@@ -460,6 +460,12 @@ private:
     if (!field.compare(0, 6, "field.") || !field.compare(0, 7, "policy.")) {
       const bool policy = field[0] == 'p';
       const std::string oid = field.substr(policy ? 7 : 6);
+
+      if (!der::isValidOID(oid)) {
+        error = "invalid OID " + oid;
+        return false;
+      }
+
       const util::Bytes encoded = der::oid(oid);
 
       util::appendBE32(out, policy ? OP_CERT_POLICY : OP_CERT_GENERIC);

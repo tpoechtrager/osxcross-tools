@@ -254,3 +254,13 @@ TEST("times") {
   REQUIRE(badReader.next(element));
   CHECK(!der::parseTime(element, seconds));
 }
+
+TEST("valid and invalid OIDs") {
+  for (const char *oid : {"1.2", "2.999.1", "1.2.840.113635.100.6.2.6",
+                          "0.39"})
+    CHECK(der::isValidOID(oid));
+
+  for (const char *oid : {"", "1", "1.", ".1", "1..2", "3.1", "1.40",
+                          "1.2.x", "1.2.-3", "1.1234567890123456789"})
+    CHECK(!der::isValidOID(oid));
+}

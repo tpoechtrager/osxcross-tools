@@ -138,7 +138,12 @@ util::Bytes integer(int64_t value);
 // An unsigned big-endian number; leading zeros are allowed.
 util::Bytes unsignedInteger(const util::Bytes &value);
 util::Bytes null();
+// 'dotted' must be valid (isValidOID()).
 util::Bytes oid(const std::string &dotted);
+
+// Two or more arcs of decimal digits that fit into 64 bits, the first one
+// 0, 1 or 2, the second one below 40 unless the first one is 2.
+bool isValidOID(const std::string &dotted);
 util::Bytes octetString(const util::Bytes &bytes);
 util::Bytes utf8String(const std::string &text);
 // UTCTime for the years 1950 to 2049, GeneralizedTime otherwise (RFC 5280,

@@ -115,6 +115,7 @@ TEST("text that does not compile") {
       "(always",  "certificate leaf[", "cdhash \"x\"",
       "bogus",    "designated anchor", "always \"x",
       "designated => always nonsense => always",
+      "certificate leaf[field.1.2.x] exists",
   };
 
   for (const char *text : texts) {

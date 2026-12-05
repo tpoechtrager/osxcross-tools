@@ -392,6 +392,32 @@ util::Bytes oid(const std::string &dotted) {
   return encode(TagOID, content);
 }
 
+bool isValidOID(const std::string &dotted) {
+  std::vector<std::string> arcs;
+  size_t start = 0;
+
+  while (start <= dotted.size()) {
+    size_t dot = dotted.find('.', start);
+
+    if (dot == std::string::npos)
+      dot = dotted.size();
+
+    const std::string arc = dotted.substr(start, dot - start);
+
+    // 18 digits always fit into 64 bits, also with the first two arcs
+    // combined.
+    if (arc.empty() || arc.size() > 18 ||
+        arc.find_first_not_of("0123456789") != std::string::npos)
+      return false;
+
+    arcs.push_back(arc);
+    start = dot + 1;
+  }
+
+  return arcs.size() >= 2 && arcs[0].size() == 1 && arcs[0][0] <= '2' &&
+         (arcs[0][0] == '2' || std::stoull(arcs[1]) < 40);
+}
+
 util::Bytes octetString(const util::Bytes &bytes) {
   return encode(TagOctetString, bytes);
 }
