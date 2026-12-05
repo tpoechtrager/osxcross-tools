@@ -123,7 +123,15 @@ $(COVERAGE_OBJ): $(HERE)framework/coverage-exec.cpp $(OBJ)/.config
 	$(Q)$(CXX) $(COMMON_FLAGS) -std=c++11 -c -o $@ $<
 endif
 
-$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ)
+# The list of the objects, so that the test program is linked again when a
+# source file is removed.
+$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS)
+$(OBJ)/.objects: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
+	  printf '%s\n' "$$UT_OBJECTS" > $@
+
+$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(CRYPTO_LIBS)
 
