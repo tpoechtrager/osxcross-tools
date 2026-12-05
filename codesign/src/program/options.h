@@ -52,7 +52,7 @@ struct Options {
   uint32_t runtimeVersion;
   bool dryRun;               // --dryrun
   bool deep;                 // --deep
-  std::string keychain;      // --keychain
+  std::vector<std::string> keychains; // --keychain
   std::string fileList;      // --file-list
   std::string bundleVersion; // --bundle-version
 

@@ -1,0 +1,170 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Signing with a certificate (codesign -s identity).
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/bundles.h"
+#include "harness/certificates.h"
+#include "harness/csverify.h"
+#include "harness/openssl.h"
+#include "harness/program.h"
+
+namespace {
+
+std::string sha1Of(const std::string &pem) {
+  std::string out = harness::runOpenSSL({"x509", "-in", pem, "-noout",
+                                         "-fingerprint", "-sha1"})
+                        .out;
+  std::string hex;
+
+  for (char c : out.substr(out.find('=') + 1)) {
+    if (isxdigit(static_cast<unsigned char>(c)))
+      hex += static_cast<char>(tolower(c));
+  }
+
+  return hex;
+}
+
+} // unnamed namespace
+
+TEST("sign with a certificate, verify and display") {
+  for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
+    ut::Context context(keyType);
+    const harness::TestPKI pki = harness::makeTestPKI(keyType, keyType + 3);
+    const std::string path = harness::copyMachO("arm64-exe", "tool");
+    ut::RunResult result = harness::runCodesign(
+        {"-f", "-s", pki.identityPEM, "-i", "com.example.tool", "-o",
+         "runtime", path});
+    REQUIRE(result.exitCode == 0);
+    CHECK_EQ(result.err, "");
+
+    const std::string cmsFile = pki.dir + "/cms.der";
+    const std::string cdFile = pki.dir + "/cd.bin";
+    const harness::SignatureCheck check = harness::checkSignature(
+        path, {"--cms-out", cmsFile, "--cd-out", cdFile});
+    CHECK_EQ(check.errors, "");
+    CHECK_EQ(check.get("0.cd0.flags"), std::to_string(0x10000));
+    CHECK_EQ(check.get("0.cd0.team"), "TEAM123456");
+    CHECK_NE(check.get("0.cms_size"), "0");
+
+    // The CMS signature covers the CodeDirectory for openssl, too.
+    result = ut::runProcess({harness::requireOpenSSL(), "cms", "-verify",
+                             "-binary", "-inform", "DER", "-in", cmsFile,
+                             "-content", cdFile, "-CAfile", pki.rootPEM,
+                             "-purpose", "any", "-out", pki.dir + "/out"},
+                            {"PATH=/usr/bin:/bin"});
+    CHECK_CONTAINS(result.err, "Verification successful");
+
+    result = harness::runCodesign({"-vv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                             ": satisfies its Designated Requirement\n");
+
+    result = harness::runCodesign({"-dvv", path});
+    CHECK_CONTAINS(result.err,
+                   "Authority=Developer ID Application: Test (TEAM123456)\n"
+                   "Authority=Test Developer ID CA\n"
+                   "Authority=Test Root CA\n"
+                   "Signed Time=");
+    CHECK_CONTAINS(result.err, "TeamIdentifier=TEAM123456\n");
+    CHECK_CONTAINS(result.err, "Internal requirements count=1 size=");
+
+    result = harness::runCodesign({"-d", "-r-", path});
+    CHECK_EQ(result.out, "designated => identifier \"com.example.tool\" and "
+                         "certificate root = H\"" +
+                             sha1Of(pki.rootPEM) + "\"\n");
+
+    result = harness::runCodesign(
+        {"-d", "--extract-certificates=" + pki.dir + "/cert", path});
+    std::string first;
+    REQUIRE(ut::readFile(pki.dir + "/cert0", first));
+    CHECK_EQ(harness::runOpenSSL({"x509", "-inform", "DER", "-in",
+                                  pki.dir + "/cert0", "-noout", "-subject"})
+                 .out,
+             "subject=CN=Developer ID Application: Test (TEAM123456), "
+             "OU=TEAM123456, O=Test, C=US\n");
+    CHECK(ut::pathExists(pki.dir + "/cert2"));
+  }
+}
+
+TEST("a changed CMS signature is found") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("x86_64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM, path}).exitCode == 0);
+
+  std::string data;
+  REQUIRE(ut::readFile(path, data));
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  // The last bytes of the CMS blob are the signature of the signer.
+  const size_t end = std::stoul(check.get("0.dataoff")) +
+                     std::stoul(check.get("0.superblob_size"));
+  data[end - 5] ^= 1;
+  REQUIRE(ut::writeFile(path, data));
+
+  const ut::RunResult result = harness::runCodesign({"-vvvv", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, ": the CMS signature is not valid\n");
+}
+
+TEST("identities from keychains") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer ID Application", "--keychain", pki.identityP12,
+       path},
+      {"OSXCROSS_CODESIGN_PASSWORD=secret"});
+
+  if (result.err.find("need the OpenSSL backend") != std::string::npos)
+    SKIP("PKCS#12 files need the OpenSSL backend");
+
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  result = harness::runCodesign(
+      {"-f", "-s", sha1Of(pki.leafPEM), path},
+      {"OSXCROSS_CODESIGN_KEYCHAIN=" + pki.identityPEM});
+  CHECK_EQ(result.exitCode, 0);
+
+  result = harness::runCodesign({"-f", "-s", "Test", "--keychain",
+                                 pki.identityPEM, "--keychain",
+                                 pki.identityPEM, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "Test: ambiguous (matches \"Developer ID "
+                             "Application: Test (TEAM123456)\"");
+
+  result = harness::runCodesign(
+      {"-f", "-s", "Nobody", "--keychain", pki.identityPEM, path});
+  CHECK_EQ(result.err, "Nobody: no identity found\n");
+}
+
+TEST("a bundle signed with a certificate") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string app = harness::makeMacApp();
+  ut::RunResult result =
+      harness::runCodesign({"-s", pki.identityPEM, "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  result = harness::runCodesign({"-v", "--deep", "-v", app});
+  CHECK_EQ(result.exitCode, 0);
+
+  std::string resources;
+  REQUIRE(ut::readFile(app + "/Contents/_CodeSignature/CodeResources",
+                       resources));
+  CHECK_CONTAINS(resources, "<string>identifier \"com.example.lib\" and "
+                            "certificate root = H\"" +
+                                sha1Of(pki.rootPEM) + "\"</string>");
+}

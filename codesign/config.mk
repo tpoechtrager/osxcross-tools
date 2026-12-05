@@ -31,6 +31,7 @@ LIB_SRCS = \
   requirements/requirements.cpp \
   x509/x509.cpp \
   cms/cms.cpp \
+  identity/identity.cpp \
   sign/identifier.cpp \
   sign/macho.cpp \
   verify/macho.cpp \

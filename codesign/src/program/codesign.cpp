@@ -14,14 +14,19 @@
 #include "program/codesign.h"
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <iostream>
+#include <memory>
 
 #include <unistd.h>
 
 #include "bundle/bundle.h"
 #include "bundle/code.h"
+#include "cms/cms.h"
 #include "display/display.h"
+#include "identity/identity.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "macho/macho.h"
@@ -174,11 +179,23 @@ bool readRequirements(const std::string &argument, bool designated,
   return true;
 }
 
-// Turns the command line into the options of the signer.
-int prepareSigning(const Options &options, sign::Options &signOptions) {
+// Turns the command line into the options of the signer. 'signer' owns
+// the signer of an identity that is not "-".
+int prepareSigning(const Options &options, sign::Options &signOptions,
+                   std::unique_ptr<identity::CertificateSigner> &signer) {
   if (options.identity != "-") {
-    std::cerr << options.identity << ": no identity found\n";
-    return 1;
+    x509::Identity found;
+    std::string error;
+
+    if (!identity::findIdentity(options.identity, options.keychains, found,
+                                error)) {
+      std::cerr << error << "\n";
+      return 1;
+    }
+
+    signer.reset(
+        new identity::CertificateSigner(found, identity::getSigningTime()));
+    signOptions.signer = signer.get();
   }
 
   signOptions.force = options.force;
@@ -412,8 +429,9 @@ int checkRequirements(const Options &options, const std::string &path,
     }
 
     plist::Value entitlements;
-    const requirements::Context context =
+    requirements::Context context =
         verify::makeContext(embedded, image, infoPlist, entitlements);
+    context.certificates = identity::getCertificates(embedded);
     util::Bytes designated;
     bool isExplicit = false, satisfied = false;
 
@@ -471,6 +489,7 @@ int checkRequirements(const Options &options, const std::string &path,
 int verifyFile(const Options &options, const std::string &path) {
   verify::Options verifyOptions;
   verifyOptions.architecture = options.architecture;
+  verifyOptions.verifyCMS = identity::verifyCMS;
   verify::Result result;
   bundle::VerifyResult bundleResult;
 
@@ -670,6 +689,26 @@ int displayRequirements(const Options &options, const std::string &path,
   return writeOutput(options.requirements, util::toBytes(text));
 }
 
+// "Dec 6, 2026 at 3:04:05 AM" in local time, as Apple's codesign prints
+// the signing time with the English locale.
+std::string formatTime(int64_t seconds) {
+  static const char *const Months[] = {"Jan", "Feb", "Mar", "Apr",
+                                       "May", "Jun", "Jul", "Aug",
+                                       "Sep", "Oct", "Nov", "Dec"};
+  const time_t value = static_cast<time_t>(seconds);
+  struct tm local;
+
+  if (!localtime_r(&value, &local))
+    return std::string();
+
+  char text[64];
+  const int hour = local.tm_hour % 12 ? local.tm_hour % 12 : 12;
+  snprintf(text, sizeof(text), "%s %d, %d at %d:%02d:%02d %s",
+           Months[local.tm_mon], local.tm_mday, local.tm_year + 1900, hour,
+           local.tm_min, local.tm_sec, local.tm_hour < 12 ? "AM" : "PM");
+  return text;
+}
+
 int displayFile(const Options &options, const std::string &path) {
   util::Bytes data;
   bundle::Bundle opened;
@@ -749,6 +788,28 @@ int displayFile(const Options &options, const std::string &path) {
                                                  image.infoPlistSize)),
           description.infoPlist);
 
+    cms::SignedData signedData;
+
+    if (!embedded.getCMS().empty() &&
+        cms::parse(embedded.getCMS(), signedData, error)) {
+      for (const x509::Certificate &certificate : signedData.chain)
+        description.authorities.push_back(certificate.commonName);
+
+      if (signedData.signingTime)
+        description.signedTime = formatTime(signedData.signingTime);
+
+      if (options.hasExtractCertificates) {
+        for (size_t i = 0; i < signedData.certificates.size(); ++i) {
+          const std::string target =
+              options.extractCertificates + std::to_string(i);
+
+          if (int status =
+                  writeOutput(target, signedData.certificates[i].der))
+            return status;
+        }
+      }
+    }
+
     std::cerr << display::describe(description, image, embedded,
                                    options.verbosity);
 
@@ -819,9 +880,10 @@ int codesign(int argc, char **argv) {
     return parsed;
 
   sign::Options signOptions;
+  std::unique_ptr<identity::CertificateSigner> signer;
 
   if (options.action == SIGN) {
-    if (int status = prepareSigning(options, signOptions))
+    if (int status = prepareSigning(options, signOptions, signer))
       return status;
   }
 

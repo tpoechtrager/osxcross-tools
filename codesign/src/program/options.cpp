@@ -233,7 +233,7 @@ public:
     } else if (name == "deep") {
       options.deep = true;
     } else if (name == "keychain") {
-      options.keychain = text;
+      options.keychains.push_back(text);
     } else if (name == "file-list") {
       options.fileList = text;
     } else if (name == "bundle-version") {

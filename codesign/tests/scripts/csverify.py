@@ -9,6 +9,10 @@
 # Lists are joined with ",". The exit status is 1 if there is a problem.
 #
 #   csverify.py FILE [--info INFO.plist] [--resources CodeResources]
+#               [--cms-out FILE] [--cd-out FILE]
+#
+# --cms-out and --cd-out write the CMS signature and the first
+# CodeDirectory of the first architecture, for "openssl cms -verify".
 #
 # For each architecture it checks that LC_CODE_SIGNATURE is the last thing
 # in the file and in __LINKEDIT, that the code limit is the offset of the
@@ -194,6 +198,10 @@ def check_slice(data, args):
             errors.append("the DER entitlements are not those of the XML")
     if 0x10000 in blobs:
         out["cms_size"] = len(blobs[0x10000]) - 8
+        if args.cms_out and not args.written:
+            open(args.cms_out, "wb").write(blobs[0x10000][8:])
+            open(args.cd_out, "wb").write(blobs[0])
+            args.written = True
     if 2 in blobs:
         out["requirements"] = blobs[2].hex()
     return out
@@ -204,7 +212,10 @@ def main():
     parser.add_argument("file")
     parser.add_argument("--info")
     parser.add_argument("--resources")
+    parser.add_argument("--cms-out")
+    parser.add_argument("--cd-out")
     args = parser.parse_args()
+    args.written = False
     data = open(args.file, "rb").read()
     results = []
     magic = struct.unpack_from(">I", data)[0]
