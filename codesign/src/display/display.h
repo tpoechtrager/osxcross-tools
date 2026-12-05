@@ -32,11 +32,6 @@ namespace display {
 // "Mach-O thin (arm64)" or "Mach-O universal (x86_64 arm64)".
 std::string getFormat(const macho::Container &container);
 
-// The CodeDirectory that the CMS signature and the CDHash use: the best of
-// SHA-1 and SHA-256, as Apple's codesign picks it.
-const signature::CodeDirectory &getBestDirectory(
-    const signature::EmbeddedSignature &embedded, util::Bytes *blob = nullptr);
-
 struct Description {
   std::string executable;  // the real path of the file
   std::string format;      // getFormat(), or the format of a bundle

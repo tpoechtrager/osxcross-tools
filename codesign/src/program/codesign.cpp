@@ -26,6 +26,7 @@
 #include "macho/image.h"
 #include "macho/macho.h"
 #include "program/options.h"
+#include "requirements/requirements.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -33,6 +34,7 @@
 #include "signature/entitlements.h"
 #include "util/file.h"
 #include "verify/macho.h"
+#include "verify/requirement.h"
 
 namespace program {
 
@@ -133,6 +135,45 @@ bool parsePreserve(const std::string &list, unsigned &preserve) {
   return true;
 }
 
+// The requirements of -r or -R: text after '=', or a file with text or a
+// compiled blob. With 'designated', a single expression becomes the
+// designated requirement of a requirement set.
+bool readRequirements(const std::string &argument, bool designated,
+                      util::Bytes &blob, std::string &error) {
+  std::string text;
+
+  if (!argument.empty() && argument[0] == '=') {
+    text = argument.substr(1);
+  } else {
+    util::Bytes data;
+
+    if (!util::readFile(argument, data)) {
+      error = argument + ": " + strerror(errno);
+      return false;
+    }
+
+    const uint32_t magic = signature::getBlobMagic(data);
+
+    if (magic == signature::MagicRequirements ||
+        magic == signature::MagicRequirement) {
+      blob = data;
+    } else {
+      text = util::toString(data);
+    }
+  }
+
+  if (!text.empty() && !requirements::compile(text, blob, error)) {
+    error = "invalid requirement: " + error;
+    return false;
+  }
+
+  if (designated &&
+      signature::getBlobMagic(blob) == signature::MagicRequirement)
+    blob = requirements::makeSet({{requirements::TypeDesignated, blob}});
+
+  return true;
+}
+
 // Turns the command line into the options of the signer.
 int prepareSigning(const Options &options, sign::Options &signOptions) {
   if (options.identity != "-") {
@@ -190,17 +231,15 @@ int prepareSigning(const Options &options, sign::Options &signOptions) {
   }
 
   if (options.hasRequirements) {
-    util::Bytes data;
+    std::string error;
 
-    if (!util::readFile(options.requirements, data) ||
-        signature::getBlobMagic(data) != signature::MagicRequirements) {
-      std::cerr << "codesign: " << options.requirements
-                << ": only compiled requirements are supported\n";
+    if (!readRequirements(options.requirements, /*designated=*/true,
+                          signOptions.requirements, error)) {
+      std::cerr << "codesign: " << error << "\n";
       return 1;
     }
 
     signOptions.hasRequirements = true;
-    signOptions.requirements = data;
   }
 
   return 0;
@@ -332,6 +371,103 @@ int signFile(const Options &options, const sign::Options &signOptions,
 // Verification
 //
 
+// Checks the designated requirement and the one of -R against the first
+// selected architecture. Returns 3 after a message if one is not
+// satisfied, as Apple's codesign does.
+int checkRequirements(const Options &options, const std::string &path,
+                      const util::Bytes &data, const plist::Value *infoPlist) {
+  macho::Container container;
+  std::string error;
+
+  if (!macho::parseContainer(data, container, error))
+    return fail(path, error);
+
+  for (const macho::Slice &entry : container.slices) {
+    if (!options.architecture.empty() &&
+        macho::getArchName(entry.cpuType, entry.cpuSubtype) !=
+            options.architecture)
+      continue;
+
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+
+    if (!macho::parseImage(slice, image, error) ||
+        !signature::readEmbeddedSignature(slice, image, embedded, error))
+      return fail(path, error);
+
+    if (!infoPlist && image.infoPlistSize) {
+      static plist::Value embeddedInfo;
+
+      if (plist::parse(
+              std::string(slice.begin() + static_cast<ptrdiff_t>(
+                                              image.infoPlistOffset),
+                          slice.begin() + static_cast<ptrdiff_t>(
+                                              image.infoPlistOffset +
+                                              image.infoPlistSize)),
+              embeddedInfo))
+        infoPlist = &embeddedInfo;
+    }
+
+    plist::Value entitlements;
+    const requirements::Context context =
+        verify::makeContext(embedded, image, infoPlist, entitlements);
+    util::Bytes designated;
+    bool isExplicit = false, satisfied = false;
+
+    if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
+                                          error) ||
+        !requirements::evaluate(designated, context, satisfied, error))
+      return fail(path, error);
+
+    if (options.verbosity >= 1)
+      std::cerr << path << ": valid on disk\n";
+
+    if (!satisfied) {
+      std::cerr << path << ": does not satisfy its designated Requirement\n";
+      return 3;
+    }
+
+    if (options.verbosity >= 1)
+      std::cerr << path << ": satisfies its Designated Requirement\n";
+
+    if (options.hasTestRequirement) {
+      util::Bytes test;
+
+      if (!readRequirements(options.testRequirement, /*designated=*/false,
+                            test, error))
+        return fail(path, error);
+
+      if (signature::getBlobMagic(test) == signature::MagicRequirements) {
+        std::vector<std::pair<uint32_t, util::Bytes>> set;
+
+        if (!requirements::parseSet(test, set, error) || set.empty())
+          return fail(path, "invalid requirement: " + error);
+
+        test = set.front().second;
+      }
+
+      if (!requirements::evaluate(test, context, satisfied, error))
+        return fail(path, error);
+
+      if (!satisfied) {
+        std::cerr << path << ": test-requirement: code failed to satisfy "
+                             "specified code requirement(s)\n";
+        return 3;
+      }
+
+      if (options.verbosity >= 1)
+        std::cerr << path << ": explicit requirement satisfied\n";
+    }
+
+    return 0;
+  }
+
+  return 0;
+}
+
 int verifyFile(const Options &options, const std::string &path) {
   verify::Options verifyOptions;
   verifyOptions.architecture = options.architecture;
@@ -406,11 +542,24 @@ int verifyFile(const Options &options, const std::string &path) {
                           " not found in the file");
   }
 
-  if (options.verbosity >= 1)
-    std::cerr << path << ": valid on disk\n"
-              << path << ": satisfies its Designated Requirement\n";
+  if (util::isDirectory(path)) {
+    bundle::Bundle opened;
+    std::string error;
+    util::Bytes data;
 
-  return 0;
+    if (!bundle::openBundle(path, options.bundleVersion, opened, error) ||
+        !util::readFile(opened.executablePath, data))
+      return fail(path, error);
+
+    return checkRequirements(options, path, data, &opened.infoPlist);
+  }
+
+  util::Bytes data;
+
+  if (!util::readFile(path, data))
+    return failErrno(path);
+
+  return checkRequirements(options, path, data, nullptr);
 }
 
 //
@@ -470,14 +619,17 @@ int displayEntitlements(const Options &options,
                                        : display::formatEntitlements(value)));
 }
 
-// "# designated => cdhash H"..."": the implicit requirement of ad-hoc
-// code, which any of its architectures satisfies.
+// The requirement set of the first architecture as text. Without a
+// designated requirement, "# designated => cdhash H"..."" follows: the
+// implicit one, which any of the architectures satisfies.
 int displayRequirements(const Options &options, const std::string &path,
                         const util::Bytes &data,
                         const macho::Container &container) {
-  std::string text;
+  std::string text, implicit;
+  bool hasDesignated = false;
 
-  for (const macho::Slice &entry : container.slices) {
+  for (size_t i = 0; i < container.slices.size(); ++i) {
+    const macho::Slice &entry = container.slices[i];
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),
         data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
@@ -489,23 +641,33 @@ int displayRequirements(const Options &options, const std::string &path,
         !signature::readEmbeddedSignature(slice, image, embedded, error))
       continue;
 
-    const signature::BlobEntry *requirements =
+    const signature::BlobEntry *set =
         embedded.findBlob(signature::SlotRequirements);
 
-    if (requirements && requirements->blob.size() >= 12 &&
-        util::readBE32(requirements->blob.data() + 8))
-      return fail(path, "the requirements of this signature cannot be "
-                        "written as text");
+    if (i == 0 && set) {
+      std::vector<std::pair<uint32_t, util::Bytes>> entries;
+
+      if (!requirements::parseSet(set->blob, entries, error) ||
+          !requirements::decompile(set->blob, text, error))
+        return fail(path, error);
+
+      for (const auto &requirement : entries)
+        hasDesignated = hasDesignated ||
+                        requirement.first == requirements::TypeDesignated;
+    }
 
     util::Bytes blob;
-    const signature::CodeDirectory &best =
-        display::getBestDirectory(embedded, &blob);
+    const signature::CodeDirectory &best = embedded.getBestDirectory(&blob);
     const util::Bytes cdHash = signature::getCDHash(blob, best.hashType);
-    text += (text.empty() ? "# designated => " : " or ") +
-            std::string("cdhash H\"") + util::toHex(cdHash.data(), 20) + "\"";
+    implicit += (implicit.empty() ? "# designated => " : " or ") +
+                std::string("cdhash H\"") + util::toHex(cdHash.data(), 20) +
+                "\"";
   }
 
-  return writeOutput(options.requirements, util::toBytes(text + "\n"));
+  if (!hasDesignated)
+    text += implicit + "\n";
+
+  return writeOutput(options.requirements, util::toBytes(text));
 }
 
 int displayFile(const Options &options, const std::string &path) {

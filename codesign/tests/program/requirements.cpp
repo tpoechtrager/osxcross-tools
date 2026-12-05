@@ -1,0 +1,86 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Requirements on the command line: -r when signing and displaying, the
+// designated requirement and -R when verifying.
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/csverify.h"
+#include "harness/program.h"
+#include "requirements/requirements.h"
+
+TEST("explicit requirements, displayed and checked") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "-", "-i", "tool.id",
+       "-r=designated => identifier tool.id and info[x] absent", path});
+  CHECK_EQ(result.exitCode, 0);
+
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.out, "designated => identifier \"tool.id\" and info[x] "
+                       "absent\n");
+
+  result = harness::runCodesign({"-vv", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                           ": satisfies its Designated Requirement\n");
+
+  result = harness::runCodesign({"-v", "-R=identifier tool.id", "-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, path + ": explicit requirement satisfied\n");
+
+  result = harness::runCodesign({"-v", "-R", "=identifier other", path});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, path + ": test-requirement: code failed to satisfy "
+                              "specified code requirement(s)\n");
+
+  // A file with text, and one with the compiled form.
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/req.txt", "identifier other\n"));
+  result = harness::runCodesign(
+      {"-f", "-s", "-", "-r", ut::tmpDir() + "/req.txt", path});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, path + ": does not satisfy its designated "
+                              "Requirement\n");
+
+  util::Bytes blob;
+  std::string error;
+  REQUIRE(requirements::compile("designated => cdhash H\"00\"", blob, error));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/req.bin", util::toString(blob)));
+  result = harness::runCodesign(
+      {"-f", "-s", "-", "-r", ut::tmpDir() + "/req.bin", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(harness::checkSignature(path).get("0.requirements"),
+           util::toHex(blob));
+
+  result = harness::runCodesign({"-f", "-s", "-", "-r=bogus", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "invalid requirement: ");
+}
+
+TEST("without requirements, the CDHash designates the code") {
+  const std::string path = harness::copyMachO("universal", "fat");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+
+  ut::RunResult result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.out, "# designated => cdhash H\"" +
+                           check.get("0.cd0.cdhash") + "\" or cdhash H\"" +
+                           check.get("1.cd0.cdhash") + "\"\n");
+
+  result = harness::runCodesign(
+      {"-v", "-R=cdhash H\"" + check.get("0.cd0.cdhash") + "\"", path});
+  CHECK_EQ(result.exitCode, 0);
+}

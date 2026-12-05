@@ -31,24 +31,6 @@ std::string getFormat(const macho::Container &container) {
          names + ")";
 }
 
-const signature::CodeDirectory &getBestDirectory(
-    const signature::EmbeddedSignature &embedded, util::Bytes *blob) {
-  size_t best = 0;
-
-  for (size_t i = 0; i < embedded.directories.size(); ++i) {
-    const uint8_t type = embedded.directories[i].hashType;
-
-    if (type > embedded.directories[best].hashType &&
-        type <= signature::HashTypeSHA256)
-      best = i;
-  }
-
-  if (blob)
-    *blob = embedded.directoryBlobs[best];
-
-  return embedded.directories[best];
-}
-
 namespace {
 
 std::string hexNumber(unsigned long long value) {
@@ -86,7 +68,7 @@ std::string describe(const Description &description,
          " location=embedded\n";
 
   util::Bytes bestBlob;
-  const signature::CodeDirectory &best = getBestDirectory(embedded, &bestBlob);
+  const signature::CodeDirectory &best = embedded.getBestDirectory(&bestBlob);
   const util::Bytes cdHash = signature::getCDHash(bestBlob, best.hashType);
 
   if (verbosity >= 4 && !image.buildVersions.empty()) {

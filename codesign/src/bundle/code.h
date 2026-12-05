@@ -26,8 +26,8 @@
 namespace bundle {
 
 // The CDHash (20 bytes) and the designated requirement (text) of signed
-// code: a Mach-O file or the main executable of a bundle. Ad-hoc code
-// without explicit requirements is designated by its CDHash.
+// code: a Mach-O file or the main executable of a bundle. Code without a
+// designated requirement is designated by its CDHash.
 bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error);
 

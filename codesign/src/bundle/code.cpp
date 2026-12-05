@@ -15,13 +15,14 @@
 
 #include "bundle/bundle.h"
 #include "bundle/resources.h"
-#include "display/display.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/embedded.h"
+#include "requirements/requirements.h"
 #include "util/file.h"
+#include "verify/requirement.h"
 
 namespace bundle {
 
@@ -141,21 +142,15 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
 
   util::Bytes blob;
   const signature::CodeDirectory &best =
-      display::getBestDirectory(embedded, &blob);
+      embedded.getBestDirectory(&blob);
   cdHash = signature::getCDHash(blob, best.hashType);
   cdHash.resize(20);
 
-  const signature::BlobEntry *requirements =
-      embedded.findBlob(signature::SlotRequirements);
-
-  if (requirements && requirements->blob.size() >= 12 &&
-      util::readBE32(requirements->blob.data() + 8)) {
-    error = "nested code with explicit requirements is not supported";
-    return false;
-  }
-
-  requirement = "cdhash H\"" + util::toHex(cdHash) + "\"";
-  return true;
+  util::Bytes designated;
+  bool isExplicit = false;
+  return verify::getDesignatedRequirement(embedded, designated, isExplicit,
+                                          error) &&
+         requirements::decompile(designated, requirement, error);
 }
 
 bool signBundle(const std::string &path, const SignOptions &options,

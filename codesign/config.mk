@@ -33,6 +33,7 @@ LIB_SRCS = \
   sign/macho.cpp \
   verify/macho.cpp \
   display/display.cpp \
+  verify/requirement.cpp \
   bundle/bundle.cpp \
   bundle/resources.cpp \
   bundle/code.cpp \

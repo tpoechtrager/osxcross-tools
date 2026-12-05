@@ -166,3 +166,30 @@ TEST("the resource rules") {
   CHECK(!bundle::matchRule(shallow.rules2, "Frameworks/x")->nested);
   CHECK(bundle::matchRule(shallow.rules, "Frameworks/x") != nullptr);
 }
+
+TEST("nested code with an explicit designated requirement") {
+  const std::string app = harness::makeMacApp();
+  const std::string contents = app + "/Contents";
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "-", "-r=designated => identifier \"com.example.lib\"",
+       contents + "/Frameworks/Lib.framework"});
+  REQUIRE(result.exitCode == 0);
+
+  for (const char *code : {"/MacOS/helper", "/PlugIns/Plugin.bundle"})
+    REQUIRE(harness::runCodesign({"-s", "-", contents + code}).exitCode == 0);
+
+  result = harness::runCodesign({"-s", "-", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  std::string resources;
+  REQUIRE(ut::readFile(contents + "/_CodeSignature/CodeResources",
+                       resources));
+  CHECK_CONTAINS(resources, "<string>identifier \"com.example.lib\""
+                            "</string>");
+  CHECK_EQ(harness::checkBundle(contents, contents + "/MacOS/App",
+                                contents + "/Info.plist")
+               .errors,
+           "");
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}

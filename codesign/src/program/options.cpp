@@ -27,7 +27,7 @@ Options::Options()
       hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
       dryRun(false), deep(false), hasEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
-      continueOnError(false), strict(true) {}
+      hasTestRequirement(false), continueOnError(false), strict(true) {}
 
 void printUsage() {
   std::cerr << "Usage: codesign -s identity [-fv*] [-o flags] [-r reqs] "
@@ -96,7 +96,7 @@ const OptionInfo OptionTable[] = {
     {"single-threaded-signing", 0, NO_ARGUMENT, IGNORED},
     {"strict", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"strip-disallowed-xattrs", 0, NO_ARGUMENT, IGNORED},
-    {"test-requirement", 'R', REQUIRED_ARGUMENT, UNSUPPORTED},
+    {"test-requirement", 'R', REQUIRED_ARGUMENT, SUPPORTED},
     {"timestamp", 0, OPTIONAL_ARGUMENT, IGNORED},
     {"validate-constraint", 0, NO_ARGUMENT, UNSUPPORTED},
     {"verbose", 'v', OPTIONAL_ARGUMENT, SUPPORTED},
@@ -252,6 +252,9 @@ public:
     } else if (name == "extract-certificates") {
       options.hasExtractCertificates = true;
       options.extractCertificates = value ? text : "codesign";
+    } else if (name == "test-requirement") {
+      options.hasTestRequirement = true;
+      options.testRequirement = text;
     } else if (name == "continue") {
       options.continueOnError = true;
     } else if (name == "strict") {

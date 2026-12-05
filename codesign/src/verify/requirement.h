@@ -1,0 +1,46 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_VERIFY_REQUIREMENT_H
+#define OSXCROSS_CODESIGN_VERIFY_REQUIREMENT_H
+
+// The designated requirement of signed code, and what a requirement is
+// evaluated against.
+
+#include <string>
+
+#include "macho/image.h"
+#include "plist/plist.h"
+#include "requirements/requirements.h"
+#include "signature/embedded.h"
+#include "util/bytes.h"
+
+namespace verify {
+
+// The designated requirement in the requirement set of the signature, or
+// the implicit one of code without it: "cdhash H"..."" with the CDHash of
+// the best CodeDirectory. 'isExplicit' tells which it is.
+bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
+                              util::Bytes &requirement, bool &isExplicit,
+                              std::string &error);
+
+// The identifier, CDHash, platform and entitlements of the signature, and
+// the Info.plist ('infoPlist' may be null). The certificates are filled in
+// by the caller.
+requirements::Context makeContext(
+    const signature::EmbeddedSignature &embedded, const macho::Image &image,
+    const plist::Value *infoPlist, plist::Value &entitlementsStorage);
+
+} // namespace verify
+
+#endif // OSXCROSS_CODESIGN_VERIFY_REQUIREMENT_H

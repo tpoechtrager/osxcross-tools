@@ -41,6 +41,11 @@ struct EmbeddedSignature {
 
   const CodeDirectory &getPrimary() const { return directories.front(); }
 
+  // The CodeDirectory that the CMS signature and the CDHash use: the best
+  // of SHA-1 and SHA-256, as Apple's codesign picks it. 'blob' receives its
+  // bytes.
+  const CodeDirectory &getBestDirectory(util::Bytes *blob = nullptr) const;
+
   // The blob of a slot; nullptr if there is none.
   const BlobEntry *findBlob(uint32_t slot) const;
 

@@ -61,8 +61,7 @@ TEST("options of Apple that only work on macOS are named and rejected") {
            {"--detached", "sig", "-s", "-", "x"},
            {"-D", "sig", "-s", "-", "x"},
            {"--check-notarization", "x"},
-           {"--launch-constraint-self", "c.plist", "-s", "-", "x"},
-           {"-R", "=anchor apple", "-v", "x"}}) {
+           {"--launch-constraint-self", "c.plist", "-s", "-", "x"}}) {
     ut::Context context(args.front());
     const ut::RunResult result = harness::runCodesign(args);
     CHECK_EQ(result.exitCode, 2);

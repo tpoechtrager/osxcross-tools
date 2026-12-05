@@ -66,6 +66,9 @@ struct Options {
   bool hasExtractCertificates; // --extract-certificates
   std::string extractCertificates;
 
+  bool hasTestRequirement;   // -R
+  std::string testRequirement;
+
   bool continueOnError;      // --continue
   bool strict;               // --strict, cleared by --no-strict
 };

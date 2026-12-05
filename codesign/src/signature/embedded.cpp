@@ -19,6 +19,23 @@ const BlobEntry *EmbeddedSignature::findBlob(uint32_t slot) const {
   return signature::findBlob(blobs, slot);
 }
 
+const CodeDirectory &EmbeddedSignature::getBestDirectory(
+    util::Bytes *blob) const {
+  size_t best = 0;
+
+  for (size_t i = 0; i < directories.size(); ++i) {
+    const uint8_t type = directories[i].hashType;
+
+    if (type > directories[best].hashType && type <= HashTypeSHA256)
+      best = i;
+  }
+
+  if (blob)
+    *blob = directoryBlobs[best];
+
+  return directories[best];
+}
+
 bool EmbeddedSignature::isLinkerSigned() const {
   return !directories.empty() && (getPrimary().flags & FlagLinkerSigned);
 }

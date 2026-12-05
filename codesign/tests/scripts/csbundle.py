@@ -97,7 +97,9 @@ def main():
             exe = executable_of(full)
             if exe is None or cdhash(exe) != value["cdhash"]:
                 errors.append("cdhash of " + key)
-            if value["requirement"] != 'cdhash H"%s"' % value["cdhash"].hex():
+            requirement = value["requirement"]
+            if (requirement.startswith("cdhash") and
+                    requirement != 'cdhash H"%s"' % value["cdhash"].hex()):
                 errors.append("requirement of " + key)
             continue
         data = open(full, "rb").read()
