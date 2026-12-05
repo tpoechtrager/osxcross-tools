@@ -1,0 +1,45 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_MACHO_EDIT_H
+#define OSXCROSS_CODESIGN_MACHO_EDIT_H
+
+// Changes to a thin Mach-O file for its code signature. The signature is
+// the last thing in the file, at the end of __LINKEDIT, which must be the
+// last segment. This is how ld64, ld64.lld and Apple's codesign lay it out.
+
+#include <cstdint>
+#include <string>
+
+#include "util/bytes.h"
+
+namespace macho {
+
+// Removes LC_CODE_SIGNATURE and the signature, and shrinks __LINKEDIT.
+// The load commands after LC_CODE_SIGNATURE move up. Fails if the file has
+// no signature or it is not at the end of the file.
+bool removeSignature(util::Bytes &slice, std::string &error);
+
+// Makes room for a signature of 'size' bytes and returns its offset. A file
+// with a signature keeps its LC_CODE_SIGNATURE and the offset of the old
+// signature, which is replaced by zeros; otherwise the load command is
+// added after the others and the signature starts at the end of the file,
+// aligned to 16 bytes. __LINKEDIT grows to cover it. Fails if there is no
+// room for another load command (the file was linked with too little
+// -headerpad), or if __LINKEDIT is not at the end of the file.
+bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
+                      std::string &error);
+
+} // namespace macho
+
+#endif // OSXCROSS_CODESIGN_MACHO_EDIT_H

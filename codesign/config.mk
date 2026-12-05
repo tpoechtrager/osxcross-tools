@@ -20,7 +20,9 @@
 LIB_SRCS = \
   util/bytes.cpp \
   macho/macho.cpp \
-  macho/file.cpp
+  macho/file.cpp \
+  macho/image.cpp \
+  macho/edit.cpp
 
 BUILTIN_CRYPTO_SRCS := $(patsubst $(ROOT)/src/%,%,\
                          $(wildcard $(ROOT)/src/crypto/builtin/*.cpp))
