@@ -1,0 +1,4 @@
+All parts of this repository (codesign, xcodebuild, xc-sdk-gen,
+test-framework, common) are under the GNU General Public License version 2
+only (GPL-2.0-only), with an exception that allows linking with OpenSSL and
+LibreSSL. See the COPYING file in each directory.
