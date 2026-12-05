@@ -21,6 +21,13 @@ tests/run.sh --verbose -j1 cms  # one at a time, and list each test that passes
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.
 
+## Comparison with Apple's codesign
+
+`tests/scripts/macos-check.sh prepare <dir>` signs programs (linked with `ld64.lld`) and an app
+on Linux and records what this codesign prints for them. On a Mac,
+`tests/scripts/macos-check.sh check <dir>` runs Apple's `codesign -v --strict`, `codesign -d`,
+`-r-`, `--entitlements` and `spctl` on the same files and compares the output.
+
 ## Layout
 
 | Path | Contents |
