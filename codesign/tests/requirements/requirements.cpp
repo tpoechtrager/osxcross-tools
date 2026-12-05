@@ -1,0 +1,178 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "requirements/requirements.h"
+
+#include "crypto/crypto.h"
+#include "framework/test.h"
+
+namespace {
+
+util::Bytes compileOrFail(const std::string &text) {
+  util::Bytes blob;
+  std::string error;
+
+  if (!requirements::compile(text, blob, error))
+    FAIL("cannot compile '" + text + "': " + error);
+
+  return blob;
+}
+
+std::string roundTrip(const std::string &text) {
+  std::string out, error;
+  REQUIRE(requirements::decompile(compileOrFail(text), out, error));
+  return out;
+}
+
+bool satisfies(const std::string &text,
+               const requirements::Context &context) {
+  bool satisfied = false;
+  std::string error;
+  REQUIRE(requirements::evaluate(compileOrFail(text), context, satisfied,
+                                 error));
+  return satisfied;
+}
+
+} // unnamed namespace
+
+// The layout of requirement.h: magic, length, kind 1, then the operations
+// as big-endian words; strings with their length, padded to 4 bytes.
+TEST("the compiled form") {
+  CHECK_EQ(util::toHex(compileOrFail("identifier \"a\" and anchor apple")),
+           "fade0c00" "00000020" "00000001"
+           "00000006"                         // and
+           "00000002" "00000001" "61000000"   // identifier "a"
+           "00000003");                       // anchor apple
+
+  CHECK_EQ(util::toHex(compileOrFail(
+               "certificate leaf[subject.OU] = ABC or "
+               "certificate 1[field.1.2.840.113635.100.6.2.6]")),
+           "fade0c00" "00000050" "00000001"
+           "00000007"                         // or
+           "0000000b" "00000000"              // cert field, leaf
+           "0000000a" "7375626a6563742e4f550000" // "subject.OU"
+           "00000001" "00000003" "41424300"   // = "ABC"
+           "0000000e" "00000001"              // cert generic, slot 1
+           "0000000a" "2a864886f763640602060000" // the OID without tag
+           "00000000");                       // exists
+
+  const util::Bytes set = compileOrFail("designated => cdhash H\"0102\"");
+  CHECK_EQ(util::toHex(set), "fade0c01" "0000002c" "00000001"
+                             "00000003" "00000014"
+                             "fade0c00" "00000018" "00000001"
+                             "00000008" "00000002" "01020000");
+}
+
+TEST("decompiled text reads back the same") {
+  const char *texts[] = {
+      "identifier \"com.example.app\" and anchor apple generic and "
+      "certificate leaf[subject.CN] = \"Apple Development: A B (XYZ)\" and "
+      "certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */",
+      "anchor apple generic and identifier \"com.google.Chrome\" and "
+      "(certificate leaf[field.1.2.840.113635.100.6.1.9] /* exists */ or "
+      "certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ and "
+      "certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and "
+      "certificate leaf[subject.OU] = EQHXZ8M8AV)",
+      "cdhash H\"0123456789abcdef0123456789abcdef01234567\"",
+      "identifier \"x\" and certificate root = "
+      "H\"611e5b662c593a08ff58d14ae22452d198df6c60\"",
+      "! (always or never)",
+      "info[CFBundleVersion] >= 10 and entitlement[\"com.apple.x\"] /* "
+      "exists */",
+      "info[A] = \"b*\" and info[B] = \"*c\" and info[C] ~ d",
+      "certificate leaf trusted and anchor trusted and platform = 1 and "
+      "notarized and legacy",
+      "certificate 2[policy.1.2.3] absent",
+  };
+
+  for (const char *text : texts) {
+    ut::Context context(text);
+    CHECK_EQ(roundTrip(text), text);
+  }
+
+  CHECK_EQ(roundTrip("designated => identifier a host => anchor apple"),
+           "designated => identifier \"a\"\nhost => anchor apple\n");
+  // Equivalent spellings.
+  CHECK_EQ(roundTrip("identifier = a and anchor = H\"00\" and cert leaf "
+                     "[subject.CN] exists"),
+           "identifier \"a\" and certificate root = H\"00\" and "
+           "certificate leaf[subject.CN] /* exists */");
+}
+
+TEST("text that does not compile") {
+  const char *texts[] = {
+      "",         "identifier",        "anchor apple and",
+      "(always",  "certificate leaf[", "cdhash \"x\"",
+      "bogus",    "designated anchor", "always \"x",
+      "designated => always nonsense => always",
+  };
+
+  for (const char *text : texts) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK(!error.empty());
+  }
+}
+
+TEST("evaluation") {
+  requirements::Context context;
+  context.identifier = "com.example.tool";
+  REQUIRE(util::fromHex("0102030405060708090a0b0c0d0e0f1011121314",
+                        context.cdHash));
+
+  requirements::Certificate leaf, intermediate, root;
+  leaf.der = util::toBytes("leaf");
+  leaf.subject["CN"] = "Developer ID Application: Example (ABCDE12345)";
+  leaf.subject["OU"] = "ABCDE12345";
+  leaf.extensions.insert("1.2.840.113635.100.6.1.13");
+  intermediate.der = util::toBytes("intermediate");
+  intermediate.extensions.insert("1.2.840.113635.100.6.2.6");
+  root.der = util::toBytes("root");
+  context.certificates = {leaf, intermediate, root};
+
+  plist::Value info = plist::makeDict();
+  info.set("CFBundleVersion", plist::makeString("12"));
+  context.infoPlist = &info;
+  plist::Value entitlements = plist::makeDict();
+  entitlements.set("com.apple.security.get-task-allow",
+                   plist::makeBoolean(true));
+  context.entitlements = &entitlements;
+  context.platform = 1;
+
+  CHECK(satisfies("identifier \"com.example.tool\"", context));
+  CHECK(!satisfies("identifier \"com.example\"", context));
+  CHECK(satisfies("cdhash H\"0102030405060708090a0b0c0d0e0f1011121314\"",
+                  context));
+  CHECK(satisfies("certificate leaf[subject.OU] = ABCDE12345 and "
+                  "certificate 1[field.1.2.840.113635.100.6.2.6] and "
+                  "certificate leaf[field.1.2.840.113635.100.6.1.13]",
+                  context));
+  CHECK(!satisfies("certificate leaf[field.1.2.840.113635.100.6.2.6]",
+                   context));
+  CHECK(satisfies("certificate leaf[subject.CN] = \"Developer ID*\"",
+                  context));
+  CHECK(satisfies("certificate root = H\"" +
+                      util::toHex(crypto::hash(crypto::SHA1,
+                                               util::toBytes("root"))) +
+                      "\"",
+                  context));
+  CHECK(!satisfies("anchor apple generic", context));
+  CHECK(satisfies("info[CFBundleVersion] = 12 and "
+                  "entitlement[\"com.apple.security.get-task-allow\"] = "
+                  "true and platform = 1",
+                  context));
+  CHECK(satisfies("info[Missing] absent and ! notarized", context));
+  CHECK(!satisfies("certificate 5[subject.CN] exists", context));
+}

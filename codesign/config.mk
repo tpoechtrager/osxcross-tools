@@ -28,6 +28,7 @@ LIB_SRCS = \
   signature/code-directory.cpp \
   signature/entitlements.cpp \
   signature/embedded.cpp \
+  requirements/requirements.cpp \
   sign/identifier.cpp \
   sign/macho.cpp \
   verify/macho.cpp \

@@ -1,0 +1,95 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
+#define OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
+
+// Code requirements ("Code Signing Requirement Language" in Apple's
+// documentation; requirement.h and reqmaker.h in libsecurity_codesigning):
+// the compiled form, which is a big-endian sequence of operations, the
+// text form, and their evaluation.
+//
+//   designated => identifier "com.example" and anchor apple generic and
+//                 certificate leaf[subject.OU] = ABCDE12345
+
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "plist/plist.h"
+#include "util/bytes.h"
+
+namespace requirements {
+
+// The types of a requirement set.
+constexpr uint32_t TypeHost = 1;
+constexpr uint32_t TypeGuest = 2;
+constexpr uint32_t TypeDesignated = 3;
+constexpr uint32_t TypeLibrary = 4;
+constexpr uint32_t TypePlugin = 5;
+
+// A requirement blob (0xfade0c00) of an expression such as
+// "identifier "a" and anchor apple".
+bool compileExpression(const std::string &text, util::Bytes &requirement,
+                       std::string &error);
+
+// Requirement text: an expression, which gives a requirement blob, or
+// "type => expression" entries ("designated => ..."), which give a
+// requirement set (0xfade0c01).
+bool compile(const std::string &text, util::Bytes &blob, std::string &error);
+
+// A requirement set of (type, requirement blob) entries.
+util::Bytes makeSet(
+    const std::vector<std::pair<uint32_t, util::Bytes>> &requirements);
+
+// The entries of a requirement set.
+bool parseSet(const util::Bytes &blob,
+              std::vector<std::pair<uint32_t, util::Bytes>> &requirements,
+              std::string &error);
+
+// The text of a requirement blob or set, as codesign -d -r- prints it.
+bool decompile(const util::Bytes &blob, std::string &text,
+               std::string &error);
+
+// What a requirement is evaluated against.
+struct Certificate {
+  util::Bytes der;
+  std::map<std::string, std::string> subject; // "CN", "OU", "O", ...
+  std::set<std::string> extensions;           // OIDs, dotted
+  std::set<std::string> policies;             // OIDs, dotted
+};
+
+struct Context {
+  Context() : infoPlist(nullptr), entitlements(nullptr), platform(0) {}
+
+  std::string identifier;
+  util::Bytes cdHash;                    // 20 bytes
+  std::vector<Certificate> certificates; // the signer first
+  const plist::Value *infoPlist;
+  const plist::Value *entitlements;
+  uint32_t platform;
+};
+
+// The SHA-1 of the DER of Apple Root CA, which "anchor apple" and
+// "anchor apple generic" name.
+extern const char *const AppleRootCASHA1;
+
+bool evaluate(const util::Bytes &requirement, const Context &context,
+              bool &satisfied, std::string &error);
+
+} // namespace requirements
+
+#endif // OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
