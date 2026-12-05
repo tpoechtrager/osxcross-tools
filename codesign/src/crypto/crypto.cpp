@@ -1,0 +1,137 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "crypto/crypto.h"
+
+#include <cstdlib>
+#include <iostream>
+
+#if !defined(CODESIGN_CRYPTO_OPENSSL) && !defined(CODESIGN_CRYPTO_BUILTIN)
+#error "no crypto backend is compiled in (see config.mk)"
+#endif
+
+#ifndef CODESIGN_DEFAULT_CRYPTO
+#error "CODESIGN_DEFAULT_CRYPTO (the default backend) is not defined"
+#endif
+
+namespace crypto {
+
+size_t getDigestSize(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+    return 20;
+  case SHA256:
+    return 32;
+  case SHA384:
+    return 48;
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return 0;
+}
+
+const char *getHashAlgorithmName(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+    return "sha1";
+  case SHA256:
+    return "sha256";
+  case SHA384:
+    return "sha384";
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return "unknown";
+}
+
+size_t getCurveFieldSize(Curve curve) { return curve == P256 ? 32 : 0; }
+
+bool Backend::decodePKCS12(const Bytes &, const std::string &,
+                           PKCS12Contents &, std::string &error) const {
+  error = "PKCS#12 files need the OpenSSL backend";
+  return false;
+}
+
+std::vector<const Backend *> getBackends() {
+  std::vector<const Backend *> backends;
+
+#ifdef CODESIGN_CRYPTO_OPENSSL
+  backends.push_back(&openssl::getBackend());
+#endif
+#ifdef CODESIGN_CRYPTO_BUILTIN
+  backends.push_back(&builtin::getBackend());
+#endif
+
+  for (size_t i = 0; i < backends.size(); ++i) {
+    if (std::string(backends[i]->getName()) == CODESIGN_DEFAULT_CRYPTO) {
+      const Backend *defaultBackend = backends[i];
+      backends.erase(backends.begin() + static_cast<ptrdiff_t>(i));
+      backends.insert(backends.begin(), defaultBackend);
+      break;
+    }
+  }
+
+  return backends;
+}
+
+const Backend *findBackend(const std::string &name) {
+  for (const Backend *backend : getBackends()) {
+    if (name == backend->getName())
+      return backend;
+  }
+
+  return nullptr;
+}
+
+const Backend &getBackend() {
+  // The choice cannot change while the program runs.
+  static const Backend *const Selected = [] {
+    const char *name = getenv("OSXCROSS_CODESIGN_CRYPTO");
+
+    if (!name || !*name)
+      return getBackends().front();
+
+    const Backend *backend = findBackend(name);
+
+    if (!backend) {
+      std::cerr << "codesign: OSXCROSS_CODESIGN_CRYPTO: the crypto backend '"
+                << name << "' is not compiled in\n";
+      exit(1);
+    }
+
+    return backend;
+  }();
+
+  return *Selected;
+}
+
+Bytes hash(HashAlgorithm algorithm, const void *data, size_t size) {
+  std::unique_ptr<Hasher> hasher = getBackend().createHasher(algorithm);
+  Bytes digest;
+
+  if (!hasher)
+    return digest;
+
+  digest.resize(getDigestSize(algorithm));
+  hasher->update(data, size);
+  hasher->finish(digest.data());
+  return digest;
+}
+
+Bytes hash(HashAlgorithm algorithm, const Bytes &data) {
+  return hash(algorithm, data.data(), data.size());
+}
+
+} // namespace crypto

@@ -1,10 +1,63 @@
 # Shared by Makefile and tests/Makefile, which set ROOT to the root of the
-# repository before they include it: the sources of codesign.
+# repository before they include it: the sources of codesign and the crypto
+# backends.
+#
+#   OPENSSL=auto|1|0    use OpenSSL 3.0 or later (default: auto, if
+#                       pkg-config finds it or a test program links)
+#   OPENSSL_CFLAGS, OPENSSL_LIBS
+#                       the flags for OpenSSL (default: from pkg-config,
+#                       else -lcrypto)
+#   CRYPTO=openssl|builtin
+#                       the default backend (default: openssl if OpenSSL is
+#                       used, else builtin)
+#
+# The builtin backend is compiled in whenever src/crypto/builtin/ has
+# sources. Both backends can be compiled in; OSXCROSS_CODESIGN_CRYPTO then
+# selects one at run time (see src/crypto/crypto.h).
 
-# The sources of codesign without main.cpp, relative to src/.
+# The sources of codesign without main.cpp and the crypto backends,
+# relative to src/.
 LIB_SRCS = \
   util/bytes.cpp
 
-ALL_LIB_SRCS = $(LIB_SRCS)
+BUILTIN_CRYPTO_SRCS := $(patsubst $(ROOT)/src/%,%,\
+                         $(wildcard $(ROOT)/src/crypto/builtin/*.cpp))
+
+OPENSSL ?= auto
+
+ifeq ($(OPENSSL),auto)
+ifneq ($(shell pkg-config --atleast-version=3.0 libcrypto 2>/dev/null && \
+               echo 1),)
+OPENSSL := 1
+else
+OPENSSL_PROBE = '\#include <openssl/opensslv.h>\n\#if OPENSSL_VERSION_MAJOR < 3\n\#error\n\#endif\nint main() { return 0; }\n'
+OPENSSL := $(shell printf $(OPENSSL_PROBE) | \
+             $(CXX) $(OPENSSL_CFLAGS) -x c++ -o /dev/null - \
+             $(or $(OPENSSL_LIBS),-lcrypto) 2>/dev/null && echo 1 || echo 0)
+endif
+endif
+
+CRYPTO_SRCS = crypto/crypto.cpp
 CRYPTO_FLAGS =
 CRYPTO_LIBS =
+
+ifeq ($(OPENSSL),1)
+OPENSSL_CFLAGS ?= $(shell pkg-config --cflags libcrypto 2>/dev/null)
+OPENSSL_LIBS ?= $(or $(shell pkg-config --libs libcrypto 2>/dev/null),\
+                     -lcrypto)
+CRYPTO_SRCS += crypto/openssl/openssl.cpp
+CRYPTO_FLAGS += -DCODESIGN_CRYPTO_OPENSSL=1 $(OPENSSL_CFLAGS)
+CRYPTO_LIBS += $(OPENSSL_LIBS)
+CRYPTO ?= openssl
+else
+CRYPTO ?= builtin
+endif
+
+ifneq ($(BUILTIN_CRYPTO_SRCS),)
+CRYPTO_SRCS += $(BUILTIN_CRYPTO_SRCS)
+CRYPTO_FLAGS += -DCODESIGN_CRYPTO_BUILTIN=1
+endif
+
+CRYPTO_FLAGS += -DCODESIGN_DEFAULT_CRYPTO='"$(CRYPTO)"'
+
+ALL_LIB_SRCS = $(CRYPTO_SRCS) $(LIB_SRCS)

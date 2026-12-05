@@ -1,0 +1,400 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// The interface of src/crypto/crypto.h, checked for every backend that is
+// compiled in against published test vectors and the openssl tool.
+
+#include "crypto/crypto.h"
+
+#include <string>
+
+#include "framework/files.h"
+#include "framework/process.h"
+#include "framework/test.h"
+#include "harness/openssl.h"
+#include "util/bytes.h"
+
+namespace {
+
+util::Bytes hex(const std::string &text) {
+  util::Bytes bytes;
+  REQUIRE(util::fromHex(text, bytes));
+  return bytes;
+}
+
+std::string digestOf(const crypto::Backend &backend,
+                     crypto::HashAlgorithm algorithm,
+                     const std::string &data) {
+  std::unique_ptr<crypto::Hasher> hasher = backend.createHasher(algorithm);
+  REQUIRE(hasher != nullptr);
+  util::Bytes digest(crypto::getDigestSize(algorithm));
+  hasher->update(data.data(), data.size());
+  hasher->finish(digest.data());
+  return util::toHex(digest);
+}
+
+crypto::RSAPrivateKey readRSAKey(const std::string &path) {
+  std::map<std::string, util::Bytes> fields = harness::readKeyFields(path);
+  crypto::RSAPrivateKey key;
+  key.modulus = fields["modulus"];
+  key.publicExponent = fields["publicExponent"];
+  key.privateExponent = fields["privateExponent"];
+  key.prime1 = fields["prime1"];
+  key.prime2 = fields["prime2"];
+  key.exponent1 = fields["exponent1"];
+  key.exponent2 = fields["exponent2"];
+  key.coefficient = fields["coefficient"];
+  REQUIRE(!key.modulus.empty() && !key.coefficient.empty());
+  return key;
+}
+
+// The RFC 6979, A.2.5 key (NIST P-256).
+crypto::ECPrivateKey rfc6979Key() {
+  crypto::ECPrivateKey key;
+  key.curve = crypto::P256;
+  key.scalar =
+      hex("c9afa9d845ba75166b5c215767b1d6934e50c3db36e89b127b8a622b120f6721");
+  return key;
+}
+
+crypto::ECPublicKey rfc6979PublicKey() {
+  crypto::ECPublicKey key;
+  key.curve = crypto::P256;
+  key.x =
+      hex("60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6");
+  key.y =
+      hex("7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299");
+  return key;
+}
+
+} // unnamed namespace
+
+TEST("the default backend comes first and each one can be found") {
+  const std::vector<const crypto::Backend *> backends = crypto::getBackends();
+  REQUIRE(!backends.empty());
+  CHECK_EQ(backends.front()->getName(), std::string(CODESIGN_DEFAULT_CRYPTO));
+
+  for (const crypto::Backend *backend : backends)
+    CHECK(crypto::findBackend(backend->getName()) == backend);
+
+  CHECK(crypto::findBackend("none") == nullptr);
+}
+
+TEST("OSXCROSS_CODESIGN_CRYPTO selects the backend") {
+  if (ut::isSubRun()) {
+    const char *name = getenv("OSXCROSS_CODESIGN_CRYPTO");
+    CHECK_EQ(crypto::getBackend().getName(),
+             std::string(name && *name ? name : CODESIGN_DEFAULT_CRYPTO));
+    return;
+  }
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    const ut::RunResult result = ut::runThisTestInNewProcess(
+        {std::string("OSXCROSS_CODESIGN_CRYPTO=") + backend->getName()});
+    CHECK_EQ(result.exitCode, 0);
+  }
+
+  const ut::RunResult empty =
+      ut::runThisTestInNewProcess({"OSXCROSS_CODESIGN_CRYPTO="});
+  CHECK_EQ(empty.exitCode, 0);
+
+  const ut::RunResult unknown =
+      ut::runThisTestInNewProcess({"OSXCROSS_CODESIGN_CRYPTO=none"});
+  CHECK_EQ(unknown.exitCode, 1);
+  CHECK_CONTAINS(unknown.err, "the crypto backend 'none' is not compiled in");
+}
+
+TEST("digest sizes and names") {
+  CHECK_EQ(crypto::getDigestSize(crypto::SHA1), 20u);
+  CHECK_EQ(crypto::getDigestSize(crypto::SHA256), 32u);
+  CHECK_EQ(crypto::getDigestSize(crypto::SHA384), 48u);
+  CHECK_EQ(crypto::getDigestSize(crypto::UNKNOWN_HASH_ALGORITHM), 0u);
+  CHECK_EQ(crypto::getHashAlgorithmName(crypto::SHA384), "sha384");
+  CHECK_EQ(crypto::getCurveFieldSize(crypto::P256), 32u);
+}
+
+// FIPS 180-4 examples ("abc") and the one million "a" of the NIST test
+// vectors.
+TEST("hashes match the FIPS 180-4 examples") {
+  const std::string million(1000000, 'a');
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    CHECK_EQ(digestOf(*backend, crypto::SHA1, "abc"),
+             "a9993e364706816aba3e25717850c26c9cd0d89d");
+    CHECK_EQ(digestOf(*backend, crypto::SHA256, "abc"),
+             "ba7816bf8f01cfea414140de5dae2223"
+             "b00361a396177a9cb410ff61f20015ad");
+    CHECK_EQ(digestOf(*backend, crypto::SHA384, "abc"),
+             "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded163"
+             "1a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+    CHECK_EQ(digestOf(*backend, crypto::SHA256, ""),
+             "e3b0c44298fc1c149afbf4c8996fb924"
+             "27ae41e4649b934ca495991b7852b855");
+    CHECK_EQ(digestOf(*backend, crypto::SHA1, million),
+             "34aa973cd4c4daa4f61eeb2bdbad27316534016f");
+    CHECK_EQ(digestOf(*backend, crypto::SHA256, million),
+             "cdc76e5c9914fb9281a1c7e284d73e67"
+             "f1809a48a497200e046d39ccc7112cd0");
+    CHECK_EQ(digestOf(*backend, crypto::SHA384, million),
+             "9d0e1809716474cb086e834e310a4a1ced149e9c00f24852"
+             "7972cec5704c2a5b07b8b3dc38ecc4ebae97ddd87f3d8985");
+    CHECK(backend->createHasher(crypto::UNKNOWN_HASH_ALGORITHM) == nullptr);
+  }
+}
+
+TEST("a hasher takes data in pieces and starts over after finish") {
+  std::string data;
+
+  for (int i = 0; i < 1000; ++i)
+    data += static_cast<char>(i * 7);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    for (crypto::HashAlgorithm algorithm :
+         {crypto::SHA1, crypto::SHA256, crypto::SHA384}) {
+      ut::Context context(std::string(backend->getName()) + " " +
+                          crypto::getHashAlgorithmName(algorithm));
+      const std::string expected = digestOf(*backend, algorithm, data);
+      std::unique_ptr<crypto::Hasher> hasher =
+          backend->createHasher(algorithm);
+      REQUIRE(hasher != nullptr);
+      CHECK(hasher->getAlgorithm() == algorithm);
+      util::Bytes digest(crypto::getDigestSize(algorithm));
+
+      for (int round = 0; round < 2; ++round) {
+        // Pieces of 0, 1, 2, ... bytes cross every block boundary.
+        size_t offset = 0;
+
+        for (size_t piece = 0; offset < data.size(); ++piece) {
+          const size_t size = std::min(piece, data.size() - offset);
+          hasher->update(size ? data.data() + offset : nullptr, size);
+          offset += size;
+        }
+
+        hasher->finish(digest.data());
+        CHECK_EQ(util::toHex(digest), expected);
+      }
+    }
+  }
+}
+
+TEST("the hash helpers use the selected backend") {
+  CHECK_EQ(util::toHex(crypto::hash(crypto::SHA256, util::toBytes("abc"))),
+           "ba7816bf8f01cfea414140de5dae2223"
+           "b00361a396177a9cb410ff61f20015ad");
+  CHECK(crypto::hash(crypto::UNKNOWN_HASH_ALGORITHM, "x", 1).empty());
+}
+
+TEST("RSA signatures are the ones of openssl pkeyutl") {
+  const std::string digestFile = ut::tmpDir() + "/digest";
+
+  for (const char *bits : {"2048", "3072", "4096"}) {
+    const std::string keyPath =
+        harness::generateKey(std::string("rsa:") + bits, "key.pem");
+    const crypto::RSAPrivateKey key = readRSAKey(keyPath);
+    crypto::RSAPublicKey publicKey;
+    publicKey.modulus = key.modulus;
+    publicKey.publicExponent = key.publicExponent;
+
+    for (crypto::HashAlgorithm algorithm :
+         {crypto::SHA1, crypto::SHA256, crypto::SHA384}) {
+      const char *name = crypto::getHashAlgorithmName(algorithm);
+      const util::Bytes digest =
+          crypto::hash(algorithm, util::toBytes(std::string("data ") + bits));
+      REQUIRE(ut::writeFile(digestFile, util::toString(digest)));
+      const std::string expected =
+          harness::runOpenSSL({"pkeyutl", "-sign", "-inkey", keyPath, "-in",
+                      digestFile, "-pkeyopt", std::string("digest:") + name})
+              .out;
+
+      for (const crypto::Backend *backend : crypto::getBackends()) {
+        ut::Context context(std::string(backend->getName()) + " " + bits +
+                            " " + name);
+        util::Bytes signature;
+        std::string error;
+        REQUIRE(backend->signRSA(key, algorithm, digest.data(), digest.size(),
+                                 signature, error));
+        CHECK_EQ(util::toString(signature), expected);
+        CHECK(backend->verifyRSA(publicKey, algorithm, digest.data(),
+                                 digest.size(), signature, error));
+
+        signature[signature.size() / 2] ^= 1;
+        CHECK(!backend->verifyRSA(publicKey, algorithm, digest.data(),
+                                  digest.size(), signature, error));
+        CHECK(!error.empty());
+      }
+    }
+  }
+}
+
+TEST("RSA keys with leading zero bytes in their integers") {
+  const std::string keyPath = harness::generateKey("rsa:2048", "key.pem");
+  crypto::RSAPrivateKey key = readRSAKey(keyPath);
+  const util::Bytes digest = crypto::hash(crypto::SHA256, "x", 1);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    util::Bytes expected, signature;
+    std::string error;
+    REQUIRE(backend->signRSA(key, crypto::SHA256, digest.data(),
+                             digest.size(), expected, error));
+
+    crypto::RSAPrivateKey padded = key;
+
+    for (util::Bytes *value :
+         {&padded.modulus, &padded.publicExponent, &padded.privateExponent,
+          &padded.prime1, &padded.prime2, &padded.exponent1,
+          &padded.exponent2, &padded.coefficient})
+      value->insert(value->begin(), 2, 0);
+
+    REQUIRE(backend->signRSA(padded, crypto::SHA256, digest.data(),
+                             digest.size(), signature, error));
+    CHECK(signature == expected);
+    CHECK_EQ(signature.size(), 256u);
+  }
+}
+
+// RFC 6979, A.2.5: P-256 with the message "sample".
+TEST("ECDSA signatures match RFC 6979") {
+  struct Vector {
+    crypto::HashAlgorithm algorithm;
+    const char *r;
+    const char *s;
+  };
+
+  const Vector vectors[] = {
+      {crypto::SHA1,
+       "61340c88c3aaebeb4f6d667f672ca9759a6ccaa9fa8811313039ee4a35471d32",
+       "6d7f147dac089441bb2e2fe8f7a3fa264b9c475098fdcf6e00d7c996e1b8b7eb"},
+      {crypto::SHA256,
+       "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716",
+       "f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8"},
+      {crypto::SHA384,
+       "0eafea039b20e9b42309fb1d89e213057cbf973dc0cfc8f129edddc800ef7719",
+       "4861f0491e6998b9455193e34e7b0d284ddd7149a74b95b9261f13abde940954"},
+  };
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    for (const Vector &vector : vectors) {
+      ut::Context context(std::string(backend->getName()) + " " +
+                          crypto::getHashAlgorithmName(vector.algorithm));
+      const util::Bytes digest = crypto::hash(vector.algorithm, "sample", 6);
+      util::Bytes signature, again;
+      std::string error;
+      REQUIRE(backend->signECDSA(rfc6979Key(), vector.algorithm,
+                                 digest.data(), digest.size(), signature,
+                                 error));
+      REQUIRE(backend->signECDSA(rfc6979Key(), vector.algorithm,
+                                 digest.data(), digest.size(), again, error));
+
+      // The signature is valid in any case; without RFC 6979 (OpenSSL
+      // before 3.2) it is not the one of the RFC.
+      CHECK(backend->verifyECDSA(rfc6979PublicKey(), vector.algorithm,
+                                 digest.data(), digest.size(), signature,
+                                 error));
+
+      if (signature != again)
+        SKIP(std::string(backend->getName()) + " has no RFC 6979 nonces");
+
+      CHECK_EQ(util::toHex(signature), std::string(vector.r) + vector.s);
+    }
+  }
+}
+
+TEST("ECDSA verification rejects wrong signatures and points") {
+  const util::Bytes digest = crypto::hash(crypto::SHA256, "sample", 6);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    util::Bytes signature;
+    std::string error;
+    REQUIRE(backend->signECDSA(rfc6979Key(), crypto::SHA256, digest.data(),
+                               digest.size(), signature, error));
+
+    util::Bytes wrong = signature;
+    wrong[5] ^= 0x80;
+    CHECK(!backend->verifyECDSA(rfc6979PublicKey(), crypto::SHA256,
+                                digest.data(), digest.size(), wrong, error));
+    CHECK(!error.empty());
+
+    wrong.assign(signature.begin(), signature.end() - 1);
+    CHECK(!backend->verifyECDSA(rfc6979PublicKey(), crypto::SHA256,
+                                digest.data(), digest.size(), wrong, error));
+
+    crypto::ECPublicKey offCurve = rfc6979PublicKey();
+    offCurve.y.back() ^= 1;
+    CHECK(!backend->verifyECDSA(offCurve, crypto::SHA256, digest.data(),
+                                digest.size(), signature, error));
+    CHECK(!error.empty());
+  }
+}
+
+TEST("the EC public key is the one of openssl") {
+  const std::string keyPath = harness::generateKey("ec:P-256", "key.pem");
+  std::map<std::string, util::Bytes> fields = harness::readKeyFields(keyPath);
+  crypto::ECPrivateKey key;
+  key.curve = crypto::P256;
+  key.scalar = fields["priv"];
+  REQUIRE(fields["pub"].size() == 65);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    crypto::ECPublicKey publicKey;
+    std::string error;
+    REQUIRE(backend->deriveECPublicKey(key, publicKey, error));
+    CHECK(publicKey.curve == crypto::P256);
+    CHECK_EQ(util::toHex(publicKey.x) + util::toHex(publicKey.y),
+             util::toHex(fields["pub"]).substr(2));
+
+    REQUIRE(backend->deriveECPublicKey(rfc6979Key(), publicKey, error));
+    CHECK(publicKey.x == rfc6979PublicKey().x);
+    CHECK(publicKey.y == rfc6979PublicKey().y);
+
+    crypto::ECPrivateKey zero;
+    zero.curve = crypto::P256;
+    zero.scalar.assign(32, 0);
+    CHECK(!backend->deriveECPublicKey(zero, publicKey, error));
+  }
+}
+
+TEST("a digest of the wrong size or an unknown algorithm fails") {
+  const util::Bytes digest(31, 0);
+  crypto::RSAPrivateKey rsa;
+  crypto::RSAPublicKey rsaPublic;
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    util::Bytes signature;
+    std::string error;
+    CHECK(!backend->signECDSA(rfc6979Key(), crypto::SHA256, digest.data(),
+                              digest.size(), signature, error));
+    CHECK(!error.empty());
+    error.clear();
+    CHECK(!backend->signRSA(rsa, crypto::UNKNOWN_HASH_ALGORITHM,
+                            digest.data(), digest.size(), signature, error));
+    CHECK(!error.empty());
+    error.clear();
+    CHECK(!backend->verifyRSA(rsaPublic, crypto::SHA256, digest.data(),
+                              digest.size(), signature, error));
+    CHECK(!error.empty());
+
+    crypto::ECPrivateKey noCurve = rfc6979Key();
+    noCurve.curve = crypto::UNKNOWN_CURVE;
+    const util::Bytes good(32, 1);
+    error.clear();
+    CHECK(!backend->signECDSA(noCurve, crypto::SHA256, good.data(),
+                              good.size(), signature, error));
+    CHECK(!error.empty());
+  }
+}
