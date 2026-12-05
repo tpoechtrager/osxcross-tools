@@ -193,3 +193,25 @@ TEST("nested code with an explicit designated requirement") {
            "");
   CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
 }
+
+TEST("embedded.provisionprofile is sealed as a file") {
+  const std::string shallow = harness::makeShallowApp();
+  const std::string mac = harness::makeMacApp();
+  REQUIRE(ut::writeFile(shallow + "/embedded.mobileprovision", "profile"));
+  REQUIRE(ut::writeFile(shallow + "/embedded.provisionprofile", "profile"));
+  REQUIRE(ut::writeFile(mac + "/Contents/embedded.provisionprofile",
+                        "profile"));
+  std::string error;
+  REQUIRE(signDeep(shallow, error));
+  REQUIRE(signDeep(mac, error));
+
+  CHECK_CONTAINS(harness::checkBundle(shallow, shallow + "/Mobile",
+                                      shallow + "/Info.plist")
+                     .files2,
+                 "embedded.mobileprovision,embedded.provisionprofile");
+  const std::string contents = mac + "/Contents";
+  CHECK_CONTAINS(harness::checkBundle(contents, contents + "/MacOS/App",
+                                      contents + "/Info.plist")
+                     .files2,
+                 ",embedded.provisionprofile");
+}
