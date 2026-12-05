@@ -22,6 +22,7 @@ LIB_SRCS = \
   util/bytes.cpp \
   util/text.cpp \
   plist/plist.cpp \
+  der/der.cpp \
   macho/macho.cpp \
   macho/file.cpp \
   macho/image.cpp \
