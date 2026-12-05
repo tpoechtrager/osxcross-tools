@@ -1,0 +1,281 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "sign/macho.h"
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/csverify.h"
+#include "harness/fixtures.h"
+#include "macho/file.h"
+#include "macho/macho.h"
+#include "signature/code-directory.h"
+
+namespace {
+
+// Signs macho/<name> with the options, writes it to the temporary directory
+// and checks it with csverify.py.
+harness::SignatureCheck signAndCheck(const std::string &name,
+                                     const sign::Options &options,
+                                     util::Bytes *signedData = nullptr) {
+  util::Bytes data = harness::readMachO(name);
+  std::string error;
+
+  if (!sign::signMachO(data, name, options, error))
+    FAIL("cannot sign " + name + ": " + error);
+
+  const std::string path = ut::tmpDir() + "/" + name;
+  REQUIRE(ut::writeFile(path, util::toString(data), 0755));
+
+  if (signedData)
+    *signedData = data;
+
+  return harness::checkSignature(path);
+}
+
+std::string uuidSuffix(const std::string &hexByte) {
+  std::string uuid;
+
+  for (int i = 0; i < 16; ++i)
+    uuid += hexByte;
+
+  return "-55554944" + uuid;
+}
+
+const std::string Entitlements =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<plist version=\"1.0\"><dict>"
+    "<key>com.apple.security.get-task-allow</key><true/>"
+    "<key>keychain-access-groups</key><array><string>A.b</string></array>"
+    "</dict></plist>\n";
+
+} // unnamed namespace
+
+TEST("ad-hoc signatures of every fixture") {
+  for (const std::string &name : harness::signableMachOs()) {
+    ut::Context context(name);
+    const harness::SignatureCheck check = signAndCheck(name, sign::Options());
+    CHECK_EQ(check.errors, "");
+    CHECK(check.isValid());
+
+    const bool arm64 = harness::machoNumber(name, "cputype") ==
+                       macho::CPUTypeARM64;
+    const bool old = name == "x86_64-versionmin" || name == "armv7-versionmin";
+    const std::string cd = old ? "0.cd1." : "0.cd0.";
+    CHECK_EQ(check.get("0.cd0.hash_type"), old ? "1" : "2");
+    CHECK_EQ(check.get(cd + "hash_type"), "2");
+    CHECK_EQ(check.has("0.cd1.identifier"), old);
+    CHECK_EQ(check.get("0.slots"), old ? "0,2,4096,65536" : "0,2,65536");
+    CHECK_EQ(check.get(cd + "page_size"), arm64 ? "16384" : "4096");
+    CHECK_EQ(check.get(cd + "version"), "132096"); // 0x20400
+    CHECK_EQ(check.get(cd + "flags"), "2");
+    CHECK_EQ(check.get(cd + "nspecial"), "2");
+    CHECK_EQ(check.get("0.cms_size"), "0");
+    CHECK_EQ(check.get("0.requirements"), "fade0c010000000c00000000");
+
+    const bool executable = harness::machoNumber(name, "filetype") == 2;
+    CHECK_EQ(check.get(cd + "exec_seg"),
+             "0," + std::to_string(harness::machoNumber(name, "text_size")) +
+                 (executable ? ",1" : ",0"));
+
+    if (name == "arm64-infoplist")
+      CHECK_EQ(check.get(cd + "identifier"), "com.example.tool");
+    else if (name == "arm64-nouuid-name")
+      CHECK_EQ(check.get(cd + "identifier"),
+               "arm64-nouuid-name-55554944000102030405060708090a0b0c0d0e0f");
+    else
+      CHECK_EQ(check.get(cd + "identifier"), name + uuidSuffix("11"));
+  }
+}
+
+TEST("every architecture of a universal file is signed") {
+  for (const char *name :
+       {"universal", "universal3", "universal64", "universal-ios"}) {
+    ut::Context context(name);
+    util::Bytes data;
+    const harness::SignatureCheck check =
+        signAndCheck(name, sign::Options(), &data);
+    CHECK_EQ(check.errors, "");
+
+    macho::Container container;
+    std::string error;
+    REQUIRE(macho::parseContainer(data, container, error));
+    CHECK(container.fat);
+    CHECK_EQ(container.fat64, std::string(name) == "universal64");
+
+    for (size_t i = 0; i < container.slices.size(); ++i) {
+      const std::string prefix = std::to_string(i) + ".cd0.";
+      CHECK_EQ(check.get(prefix + "identifier"),
+               std::string(name) + uuidSuffix("11"));
+      CHECK_EQ(container.slices[i].offset %
+                   (uint64_t(1) << container.slices[i].align),
+               0u);
+    }
+  }
+}
+
+TEST("identifier, prefix, flags, runtime and entitlements") {
+  sign::Options options;
+  options.identifier = "com.example.given";
+  options.hasFlags = true;
+  options.flags = signature::FlagRuntime | signature::FlagForceKill;
+  options.hasEntitlements = true;
+  options.entitlements = Entitlements;
+  harness::SignatureCheck check = signAndCheck("arm64-exe", options);
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.get("0.cd0.identifier"), "com.example.given");
+  CHECK_EQ(check.get("0.cd0.flags"), std::to_string(0x10202));
+  CHECK_EQ(check.get("0.cd0.version"), std::to_string(0x20500));
+  CHECK_EQ(check.get("0.cd0.runtime"), std::to_string(0x000e0000));
+  CHECK_EQ(check.get("0.cd0.nspecial"), "7");
+  CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
+
+  options = sign::Options();
+  options.prefix = "org.example.";
+  options.hasFlags = true;
+  options.flags = signature::FlagRuntime;
+  options.hasRuntimeVersion = true;
+  options.runtimeVersion = 0x000f0200;
+  check = signAndCheck("x86_64-dylib", options);
+  CHECK_EQ(check.get("0.cd0.identifier"), "org.example.x86_64-dylib");
+  CHECK_EQ(check.get("0.cd0.runtime"), std::to_string(0x000f0200));
+}
+
+TEST("page size, hash types and a code limit in one page") {
+  sign::Options options;
+  options.hasPageSize = true;
+  options.pageSize = 0;
+  options.hashTypes = {signature::HashTypeSHA384, signature::HashTypeSHA1,
+                       signature::HashTypeSHA256Truncated};
+  harness::SignatureCheck check = signAndCheck("x86_64-big", options);
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.get("0.cd0.ncode"), "1");
+  CHECK_EQ(check.get("0.cd0.page_size"), "0");
+  CHECK_EQ(check.get("0.cd0.hash_type"), "4");
+  CHECK_EQ(check.get("0.cd1.hash_type"), "1");
+  CHECK_EQ(check.get("0.cd2.hash_type"), "3");
+  CHECK_EQ(check.get("0.slots"), "0,2,4096,4097,65536");
+
+  options = sign::Options();
+  options.hasPageSize = true;
+  options.pageSize = 0x10000;
+  check = signAndCheck("arm64-big", options);
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.get("0.cd0.page_size"), "65536");
+}
+
+TEST("a signature is replaced only with force, except a linker's") {
+  sign::Options options;
+  options.hasEntitlements = true;
+  options.entitlements = Entitlements;
+  options.identifier = "first";
+  util::Bytes data = harness::readMachO("arm64-exe");
+  std::string error;
+  REQUIRE(sign::signMachO(data, "arm64-exe", options, error));
+  const util::Bytes first = data;
+
+  CHECK(!sign::signMachO(data, "arm64-exe", sign::Options(), error));
+  CHECK_EQ(error, "is already signed");
+  CHECK(data == first);
+
+  // With --preserve-metadata, the old values stay.
+  sign::Options again;
+  again.force = true;
+  again.preserve = sign::PreserveIdentifier | sign::PreserveEntitlements;
+  REQUIRE(sign::signMachO(data, "arm64-exe", again, error));
+  CHECK(data == first);
+
+  again.preserve = 0;
+  REQUIRE(sign::signMachO(data, "arm64-exe", again, error));
+  const std::string path = ut::tmpDir() + "/resigned";
+  REQUIRE(ut::writeFile(path, util::toString(data)));
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.get("0.cd0.identifier"), "arm64-exe" + uuidSuffix("11"));
+  CHECK_EQ(check.get("0.slots"), "0,2,65536");
+  // The signature keeps its place, and the file shrinks with it.
+  CHECK_EQ(check.get("0.dataoff"),
+           std::to_string(harness::machoNumber("arm64-exe", "size")));
+}
+
+TEST("the same input gives the same signature") {
+  util::Bytes a = harness::readMachO("universal3");
+  util::Bytes b = a;
+  std::string error;
+  REQUIRE(sign::signMachO(a, "x", sign::Options(), error));
+  REQUIRE(sign::signMachO(b, "x", sign::Options(), error));
+  CHECK(a == b);
+}
+
+TEST("removing the signature gives the file before") {
+  for (const char *name : {"arm64-exe", "universal", "i386-exe"}) {
+    ut::Context context(name);
+    const util::Bytes original = harness::readMachO(name);
+    util::Bytes data = original;
+    std::string error;
+    REQUIRE(sign::signMachO(data, name, sign::Options(), error));
+    REQUIRE(sign::removeMachOSignature(data, error));
+    CHECK(data == original);
+    CHECK(!sign::removeMachOSignature(data, error));
+    CHECK_EQ(error, "code object is not signed at all");
+  }
+}
+
+TEST("files that cannot be signed") {
+  util::Bytes data = harness::readMachO("arm64-object");
+  std::string error;
+  CHECK(!sign::signMachO(data, "o", sign::Options(), error));
+  CHECK_EQ(error, "only executables, libraries and bundles can be signed");
+
+  data = harness::readMachO("arm64-noroom");
+  CHECK(!sign::signMachO(data, "o", sign::Options(), error));
+  CHECK_CONTAINS(error, "-headerpad");
+
+  data = util::toBytes("#!/bin/sh\n");
+  CHECK(!sign::signMachO(data, "o", sign::Options(), error));
+  CHECK_EQ(error, "not a Mach-O file");
+}
+
+TEST("default hash types and page sizes") {
+  macho::Image image;
+  image.cpuType = macho::CPUTypeARM64;
+  CHECK_EQ(sign::getDefaultPageSize(image), 0x4000u);
+  image.cpuType = macho::CPUTypeARM64_32;
+  CHECK_EQ(sign::getDefaultPageSize(image), 0x1000u);
+
+  struct Case {
+    uint32_t platform;
+    uint32_t minOS;
+    bool sha1;
+  };
+
+  const Case cases[] = {
+      {macho::PlatformMacOS, 0x000a0b03, true},
+      {macho::PlatformMacOS, 0x000a0b04, false},
+      {macho::PlatformIOS, 0x000a0300, true},
+      {macho::PlatformIOS, 0x000b0000, false},
+      {macho::PlatformTVOS, 0x000a0000, true},
+      {macho::PlatformWatchOS, 0x00030000, true},
+      {macho::PlatformWatchOS, 0x00040000, false},
+      {macho::PlatformVisionOS, 0x00010000, false},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(std::to_string(c.platform) + " " +
+                        std::to_string(c.minOS));
+    image.buildVersions.assign(1, macho::BuildVersion{c.platform, c.minOS, 0});
+    const std::vector<uint8_t> types = sign::getDefaultHashTypes(image);
+    CHECK_EQ(types.size(), c.sha1 ? 2u : 1u);
+    CHECK_EQ(types.back(), signature::HashTypeSHA256);
+  }
+}
