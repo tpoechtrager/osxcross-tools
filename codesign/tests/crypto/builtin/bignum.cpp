@@ -116,6 +116,16 @@ TEST("division that needs the add-back step") {
   CHECK_EQ(hex(remainder), "4db4260000d34db16c15a7000158cc");
 }
 
+// Here the estimate of step D3 is two too large, which its second test
+// corrects twice.
+TEST("division that corrects the estimate twice") {
+  BigNum quotient, remainder;
+  BigNum::divide(big("800000b78000ffffffffff00ff80ffffff00b900ff800600"),
+                 big("8000ff00ff00ff00ff2e0000"), &quotient, remainder);
+  CHECK_EQ(hex(quotient), "fffe0370f728eac366b81d26");
+  CHECK_EQ(hex(remainder), "10cff272ed8a04e2e8ac0600");
+}
+
 TEST("division by one limb and by a larger number") {
   BigNum quotient, remainder;
   BigNum::divide(big("123456789abcdef0123456789"), BigNum(7), &quotient,
