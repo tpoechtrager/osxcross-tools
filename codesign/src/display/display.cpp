@@ -170,9 +170,17 @@ std::string describe(const Description &description,
            "." + std::to_string((directory.runtime >> 8) & 0xff) + "." +
            std::to_string(directory.runtime & 0xff) + "\n";
 
-  out += isBound(directory, signature::SlotResources)
-             ? "Sealed Resources=present\n"
-             : "Sealed Resources=none\n";
+  plist::Value resources;
+
+  if (!isBound(directory, signature::SlotResources))
+    out += "Sealed Resources=none\n";
+  else if (plist::parse(util::toString(description.resources), resources) &&
+           resources["rules2"].isDict())
+    out += "Sealed Resources version=2 rules=" +
+           std::to_string(resources["rules2"].size()) +
+           " files=" + std::to_string(resources["files2"].size()) + "\n";
+  else
+    out += "Sealed Resources=present\n";
 
   if (const signature::BlobEntry *requirements =
           embedded.findBlob(signature::SlotRequirements)) {

@@ -1,0 +1,63 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H
+#define OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H
+
+// The layout of bundles ("Bundle Programming Guide" and TN2206):
+//
+//   Foo.app/Contents/Info.plist, MacOS/Foo, Resources/  macOS app
+//   Foo.app/Info.plist, Foo                             iOS-style ("shallow")
+//   Foo.framework/Versions/A/Foo, Resources/Info.plist  macOS framework
+//   Foo.framework/Foo, Info.plist                       shallow framework
+//
+// The signature of the main executable seals Info.plist (special slot 1)
+// and _CodeSignature/CodeResources (slot 3), which lists the hashes of the
+// other files of the bundle.
+
+#include <string>
+
+#include "plist/plist.h"
+#include "util/bytes.h"
+
+namespace bundle {
+
+struct Bundle {
+  std::string root;          // the path that was given
+  std::string contentDir;    // what CodeResources is relative to
+  std::string infoPlistPath;
+  std::string executablePath; // empty for a bundle without code
+  util::Bytes infoPlistData;
+  plist::Value infoPlist;
+  bool shallow;              // no Contents/ directory
+  bool framework;            // a .framework
+
+  Bundle() : shallow(false), framework(false) {}
+
+  std::string getIdentifier() const;
+  std::string getCodeResourcesPath() const;
+};
+
+// Bundle extensions: a directory with one of them is nested code when it
+// is inside another bundle.
+bool hasBundleExtension(const std::string &name);
+
+// Reads the layout of the bundle at 'path'. 'version' selects the version
+// of a versioned framework (default: Versions/Current). Fails with the
+// message of Apple's codesign if the directory is not a bundle.
+bool openBundle(const std::string &path, const std::string &version,
+                Bundle &bundle, std::string &error);
+
+} // namespace bundle
+
+#endif // OSXCROSS_CODESIGN_BUNDLE_BUNDLE_H

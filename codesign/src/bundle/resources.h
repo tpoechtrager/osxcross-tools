@@ -1,0 +1,93 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_BUNDLE_RESOURCES_H
+#define OSXCROSS_CODESIGN_BUNDLE_RESOURCES_H
+
+// _CodeSignature/CodeResources: the rules that decide how each file of a
+// bundle is sealed, and the hashes of the files. "rules" and "files" are
+// the format of OS X 10.8 and older (SHA-1 of the files under
+// Resources/); "rules2" and "files2" the current one, which also seals
+// nested code by its CDHash and designated requirement, and symbolic
+// links by their target.
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <regex.h>
+
+#include "bundle/bundle.h"
+#include "plist/plist.h"
+#include "util/bytes.h"
+
+namespace bundle {
+
+struct Rule {
+  Rule() : weight(1), omit(false), optional(false), nested(false) {}
+
+  std::string pattern; // a POSIX extended regular expression
+  double weight;
+  bool omit;     // not sealed
+  bool optional; // may be missing
+  bool nested;   // code in it is sealed by its signature
+  // Compiled with regcomp(REG_EXTENDED), as Apple's codesign does.
+  std::shared_ptr<regex_t> regex;
+};
+
+struct Rules {
+  std::vector<Rule> rules;  // "rules" for "files"
+  std::vector<Rule> rules2; // "rules2" for "files2"
+};
+
+// The rules that Apple's codesign uses by default: those of a macOS bundle
+// with Contents/ or a versioned framework, or those of a shallow bundle.
+Rules getDefaultRules(bool shallow);
+
+// The rule with the highest weight that matches the path; nullptr if none
+// matches.
+const Rule *matchRule(const std::vector<Rule> &rules, const std::string &path);
+
+// What the caller knows of nested code: its CDHash (20 bytes) and its
+// designated requirement as text. 'path' is the full path of the bundle or
+// the Mach-O file.
+typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
+                           std::string &requirement, std::string &error)>
+    NestedCodeInfo;
+
+// The nested code of a bundle, deepest first, in the order in which it
+// must be signed: bundles with an extension of hasBundleExtension() and
+// Mach-O files in the places where macOS bundles have nested code
+// (Frameworks/, PlugIns/, MacOS/, ...), also in shallow bundles.
+bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
+                    std::string &error);
+
+// The content of CodeResources for the bundle as it is now. 'sha1' adds
+// the SHA-1 "hash" to the entries of files2, which systems before macOS
+// 10.11.4 and iOS 11 need.
+bool buildCodeResources(const Bundle &bundle, bool sha1,
+                        const NestedCodeInfo &nested, util::Bytes &data,
+                        std::string &error);
+
+// Compares the bundle with its CodeResources, with the rules stored in
+// them. Each problem is a line as Apple's codesign prints it: "file
+// modified: <path>", "file added: <path>" or "file missing: <path>".
+bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
+                        const NestedCodeInfo &nested,
+                        std::vector<std::string> &problems,
+                        std::string &error);
+
+} // namespace bundle
+
+#endif // OSXCROSS_CODESIGN_BUNDLE_RESOURCES_H

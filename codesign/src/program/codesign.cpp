@@ -17,6 +17,10 @@
 #include <cstring>
 #include <iostream>
 
+#include <unistd.h>
+
+#include "bundle/bundle.h"
+#include "bundle/code.h"
 #include "display/display.h"
 #include "macho/file.h"
 #include "macho/image.h"
@@ -44,13 +48,10 @@ int fail(const std::string &path, const std::string &message) {
 
 int failErrno(const std::string &path) { return fail(path, strerror(errno)); }
 
-// Reads a file that codesign works on. Directories are bundles.
+// Reads a file that codesign works on; bundles are read by their callers.
 int readCode(const std::string &path, util::Bytes &data) {
   if (!util::pathExists(path))
     return failErrno(path);
-
-  if (util::isDirectory(path))
-    return fail(path, "bundle format unrecognized, invalid, or unsuitable");
 
   if (!util::readFile(path, data))
     return failErrno(path);
@@ -234,8 +235,64 @@ bool hasSignature(const util::Bytes &data, bool &linkerSigned) {
   return found;
 }
 
+// "app bundle with Mach-O thin (arm64)" or "bundle with ...".
+std::string getBundleFormat(const bundle::Bundle &bundle) {
+  util::Bytes data;
+  macho::Container container;
+  std::string error;
+  const std::string name = util::getBaseName(bundle.root);
+  const bool app = name.size() > 4 && !name.compare(name.size() - 4, 4,
+                                                    ".app");
+
+  if (!util::readFile(bundle.executablePath, data) ||
+      !macho::parseContainer(data, container, error))
+    return "bundle";
+
+  return std::string(app ? "app bundle with " : "bundle with ") +
+         display::getFormat(container);
+}
+
+int signBundle(const Options &options, const sign::Options &signOptions,
+               const std::string &path, std::vector<std::string> &written) {
+  bundle::Bundle opened;
+  std::string error;
+
+  if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+    return fail(path, error);
+
+  util::Bytes data;
+  bool linkerSigned = false;
+
+  if (!opened.executablePath.empty() &&
+      util::readFile(opened.executablePath, data) &&
+      hasSignature(data, linkerSigned) && !linkerSigned && options.force)
+    std::cerr << path << ": replacing existing signature\n";
+
+  if (options.dryRun)
+    return 0;
+
+  bundle::SignOptions bundleOptions;
+  bundleOptions.sign = signOptions;
+  bundleOptions.deep = options.deep;
+  bundleOptions.bundleVersion = options.bundleVersion;
+
+  if (!bundle::signBundle(path, bundleOptions, written, error))
+    return fail(path, error);
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": signed " << getBundleFormat(opened) << " ["
+              << (signOptions.identifier.empty() ? opened.getIdentifier()
+                                                 : signOptions.identifier)
+              << "]\n";
+
+  return 0;
+}
+
 int signFile(const Options &options, const sign::Options &signOptions,
              const std::string &path, std::vector<std::string> &written) {
+  if (util::isDirectory(path))
+    return signBundle(options, signOptions, path, written);
+
   util::Bytes data;
 
   if (int status = readCode(path, data))
@@ -276,14 +333,43 @@ int signFile(const Options &options, const sign::Options &signOptions,
 //
 
 int verifyFile(const Options &options, const std::string &path) {
-  util::Bytes data;
-
-  if (int status = readCode(path, data))
-    return status;
-
   verify::Options verifyOptions;
   verifyOptions.architecture = options.architecture;
-  const verify::Result result = verify::verifyMachO(data, verifyOptions);
+  verify::Result result;
+  bundle::VerifyResult bundleResult;
+
+  if (util::isDirectory(path)) {
+    std::string error;
+
+    if (!bundle::verifyBundle(path, options.deep, options.bundleVersion,
+                              verifyOptions, bundleResult, error))
+      return fail(path, error);
+
+    result = bundleResult.code;
+
+    if (result.status == verify::VALID && !bundleResult.problems.empty()) {
+      std::cerr << path << ": a sealed resource is missing or invalid\n";
+
+      for (const std::string &problem : bundleResult.problems)
+        std::cerr << problem << "\n";
+
+      if (!bundleResult.subcomponent.empty())
+        std::cerr << "In subcomponent: " << bundleResult.subcomponent
+                  << "\n";
+
+      return 1;
+    }
+  } else {
+    util::Bytes data;
+
+    if (int status = readCode(path, data))
+      return status;
+
+    result = verify::verifyMachO(data, verifyOptions);
+  }
+
+  if (!bundleResult.subcomponent.empty())
+    result.architecture.clear();
 
   switch (result.status) {
   case verify::VALID:
@@ -294,6 +380,9 @@ int verifyFile(const Options &options, const std::string &path) {
     if (!result.architecture.empty())
       std::cerr << "In architecture: " << result.architecture << "\n";
 
+    if (!bundleResult.subcomponent.empty())
+      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
+
     return 1;
   case verify::INVALID:
     std::cerr << path
@@ -302,6 +391,9 @@ int verifyFile(const Options &options, const std::string &path) {
 
     if (!result.architecture.empty())
       std::cerr << "In architecture: " << result.architecture << "\n";
+
+    if (!bundleResult.subcomponent.empty())
+      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
 
     if (options.verbosity >= 3 && !result.detail.empty())
       std::cerr << path << ": " << result.detail << "\n";
@@ -418,8 +510,23 @@ int displayRequirements(const Options &options, const std::string &path,
 
 int displayFile(const Options &options, const std::string &path) {
   util::Bytes data;
+  bundle::Bundle opened;
+  std::string codePath = path;
 
-  if (int status = readCode(path, data))
+  if (util::isDirectory(path)) {
+    std::string error;
+
+    if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+      return fail(path, error);
+
+    if (opened.executablePath.empty())
+      return fail(path, "bundles without a main executable are not "
+                        "supported");
+
+    codePath = opened.executablePath;
+  }
+
+  if (int status = readCode(codePath, data))
     return status;
 
   macho::Container container;
@@ -463,10 +570,15 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
 
     display::Description description;
-    description.executable = util::getRealPath(path);
+    description.executable = util::getRealPath(codePath);
     description.format = display::getFormat(container);
 
-    if (image.infoPlistSize)
+    if (!opened.root.empty()) {
+      description.format = getBundleFormat(opened);
+      description.hasInfoPlist = true;
+      description.infoPlist = opened.infoPlist;
+      util::readFile(opened.getCodeResourcesPath(), description.resources);
+    } else if (image.infoPlistSize)
       description.hasInfoPlist = plist::parse(
           std::string(slice.begin() +
                           static_cast<ptrdiff_t>(image.infoPlistOffset),
@@ -497,20 +609,39 @@ int displayFile(const Options &options, const std::string &path) {
 int removeFile(const Options &options, const std::string &path,
                std::vector<std::string> &written) {
   util::Bytes data;
-
-  if (int status = readCode(path, data))
-    return status;
-
+  bundle::Bundle opened;
+  std::string codePath = path;
   std::string error;
+
+  if (util::isDirectory(path)) {
+    if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+      return fail(path, error);
+
+    codePath = opened.executablePath;
+  }
+
+  if (int status = readCode(codePath, data))
+    return status;
 
   if (!sign::removeMachOSignature(data, error))
     return fail(path, error);
 
-  if (!options.dryRun) {
-    if (!util::replaceFile(path, data))
-      return failErrno(path);
+  if (options.dryRun)
+    return 0;
 
-    written.push_back(path);
+  if (!util::replaceFile(codePath, data))
+    return failErrno(path);
+
+  written.push_back(codePath);
+
+  // The resources of a bundle are sealed by the removed signature.
+  if (!opened.root.empty()) {
+    const std::string resources = opened.getCodeResourcesPath();
+
+    if (unlink(resources.c_str()) && errno != ENOENT)
+      return failErrno(resources);
+
+    rmdir(util::getDirName(resources).c_str());
   }
 
   return 0;

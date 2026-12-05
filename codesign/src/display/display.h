@@ -46,6 +46,8 @@ struct Description {
   // certificates from the signer up, and the signing time.
   std::vector<std::string> authorities;
   std::string signedTime;
+  // The CodeResources of a bundle; empty for a single file.
+  util::Bytes resources;
 
   Description() : hasInfoPlist(false) {}
 };

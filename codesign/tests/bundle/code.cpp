@@ -1,0 +1,168 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Signing and checking bundles, with tests/scripts/csbundle.py as the
+// independent reference.
+
+#include "bundle/code.h"
+
+#include <unistd.h>
+
+#include "bundle/resources.h"
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/bundles.h"
+#include "harness/csverify.h"
+#include "harness/program.h"
+#include "util/file.h"
+
+namespace {
+
+bool signDeep(const std::string &path, std::string &error) {
+  bundle::SignOptions options;
+  options.deep = true;
+  std::vector<std::string> files;
+  return bundle::signBundle(path, options, files, error);
+}
+
+} // unnamed namespace
+
+TEST("a macOS app with nested code, signed with --deep") {
+  const std::string app = harness::makeMacApp();
+  std::string error;
+  REQUIRE(signDeep(app, error));
+
+  const std::string contents = app + "/Contents";
+  const harness::BundleCheck check = harness::checkBundle(
+      contents, contents + "/MacOS/App", contents + "/Info.plist");
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.files2, "Frameworks/Lib.framework,MacOS/helper,"
+                         "PlugIns/Plugin.bundle,Resources/a.txt,"
+                         "Resources/en.lproj/Localizable.strings,"
+                         "Resources/link");
+  // The rules of the format before rules2 do not omit .DS_Store.
+  CHECK_EQ(check.files, "Resources/.DS_Store,Resources/a.txt,"
+                        "Resources/en.lproj/Localizable.strings");
+
+  const harness::SignatureCheck main = harness::checkSignature(
+      contents + "/MacOS/App",
+      {"--info", contents + "/Info.plist", "--resources",
+       contents + "/_CodeSignature/CodeResources"});
+  CHECK_EQ(main.get("0.cd0.identifier"), "com.example.app");
+  CHECK_EQ(main.get("0.cd0.nspecial"), "3");
+
+  // The nested code is signed, too, the framework in its version.
+  CHECK(harness::checkSignature(contents + "/MacOS/helper").isValid());
+  const std::string version = contents + "/Frameworks/Lib.framework/"
+                                         "Versions/A";
+  const harness::SignatureCheck lib = harness::checkSignature(
+      version + "/Lib", {"--info", version + "/Resources/Info.plist",
+                         "--resources",
+                         version + "/_CodeSignature/CodeResources"});
+  CHECK(lib.isValid());
+  CHECK_EQ(lib.get("0.cd0.identifier"), "com.example.lib");
+  CHECK(ut::pathExists(contents + "/Frameworks/Lib.framework/Versions/A/"
+                                  "_CodeSignature/CodeResources"));
+}
+
+TEST("a shallow app") {
+  const std::string app = harness::makeShallowApp();
+  std::string error;
+  REQUIRE(signDeep(app, error));
+  const harness::BundleCheck check =
+      harness::checkBundle(app, app + "/Mobile", app + "/Info.plist");
+  CHECK_EQ(check.errors, "");
+  // The rules of shallow bundles seal nested code as plain files.
+  const std::string framework =
+      "Frameworks/Shallow.framework/Info.plist,"
+      "Frameworks/Shallow.framework/Shallow,"
+      "Frameworks/Shallow.framework/_CodeSignature/CodeResources";
+  CHECK_EQ(check.files2, "Assets.car,Base.lproj/Main.strings," + framework);
+  CHECK_EQ(check.files,
+           "Assets.car,Base.lproj/Main.strings," + framework + ",Info.plist");
+}
+
+TEST("without --deep, nested code must be signed") {
+  const std::string app = harness::makeMacApp();
+  bundle::SignOptions options;
+  std::vector<std::string> files;
+  std::string error;
+  CHECK(!bundle::signBundle(app, options, files, error));
+  CHECK_CONTAINS(error, "code object is not signed at all\nIn subcomponent: ");
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+}
+
+TEST("changed, added and missing resources") {
+  const std::string app = harness::makeMacApp();
+  std::string error;
+  REQUIRE(signDeep(app, error));
+
+  bundle::VerifyResult result;
+  REQUIRE(bundle::verifyBundle(app, /*deep=*/true, std::string(),
+                               verify::Options(), result, error));
+  CHECK_EQ(result.code.status, verify::VALID);
+  CHECK(result.problems.empty());
+
+  const std::string resources =
+      util::getRealPath(app) + "/Contents/Resources/";
+  REQUIRE(ut::writeFile(app + "/Contents/Resources/a.txt", "changed\n"));
+  REQUIRE(ut::writeFile(app + "/Contents/Resources/new.txt", "new\n"));
+  REQUIRE(!unlink((app + "/Contents/Resources/en.lproj/"
+                         "Localizable.strings").c_str()));
+  result = bundle::VerifyResult();
+  REQUIRE(bundle::verifyBundle(app, /*deep=*/false, std::string(),
+                               verify::Options(), result, error));
+  CHECK_EQ(result.problems,
+           std::vector<std::string>({"file modified: " + resources + "a.txt",
+                                     "file added: " + resources +
+                                         "new.txt"}));
+}
+
+TEST("a changed nested framework is found") {
+  const std::string app = harness::makeMacApp();
+  std::string error;
+  REQUIRE(signDeep(app, error));
+  const std::string lib =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/Lib";
+  std::string data;
+  REQUIRE(ut::readFile(lib, data));
+  data[0x1000] ^= 1;
+  REQUIRE(ut::writeFile(lib, data, 0755));
+
+  bundle::VerifyResult result;
+  REQUIRE(bundle::verifyBundle(app, /*deep=*/true, std::string(),
+                               verify::Options(), result, error));
+  CHECK(result.problems.empty());
+  CHECK_EQ(result.code.status, verify::INVALID);
+  CHECK_CONTAINS(result.subcomponent, "/Frameworks/Lib.framework");
+}
+
+TEST("the resource rules") {
+  const bundle::Rules mac = bundle::getDefaultRules(/*shallow=*/false);
+  CHECK_EQ(mac.rules2.size(), 13u);
+  CHECK(bundle::matchRule(mac.rules2, "Info.plist")->omit);
+  CHECK(bundle::matchRule(mac.rules2, "Resources/x/.DS_Store")->omit);
+  CHECK(bundle::matchRule(mac.rules2, "MacOS/tool")->nested);
+  CHECK(bundle::matchRule(mac.rules2, "Library/LoginItems/x.app")->nested);
+  CHECK(bundle::matchRule(mac.rules2, "Resources/de.lproj/a")->optional);
+  CHECK(!bundle::matchRule(mac.rules2, "Resources/Base.lproj/a")->optional);
+  CHECK(bundle::matchRule(mac.rules2,
+                          "Resources/de.lproj/locversion.plist")->omit);
+  CHECK_EQ(bundle::matchRule(mac.rules2, "x.dSYM/a")->weight, 11.0);
+  CHECK(bundle::matchRule(mac.rules, "Other/a") == nullptr);
+
+  const bundle::Rules shallow = bundle::getDefaultRules(/*shallow=*/true);
+  CHECK_EQ(shallow.rules2.size(), 10u);
+  CHECK(!bundle::matchRule(shallow.rules2, "Frameworks/x")->nested);
+  CHECK(bundle::matchRule(shallow.rules, "Frameworks/x") != nullptr);
+}

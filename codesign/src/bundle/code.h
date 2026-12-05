@@ -1,0 +1,64 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_BUNDLE_CODE_H
+#define OSXCROSS_CODESIGN_BUNDLE_CODE_H
+
+// Signing and checking bundles and the code nested in them.
+
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "sign/options.h"
+#include "verify/macho.h"
+
+namespace bundle {
+
+// The CDHash (20 bytes) and the designated requirement (text) of signed
+// code: a Mach-O file or the main executable of a bundle. Ad-hoc code
+// without explicit requirements is designated by its CDHash.
+bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
+                     std::string &requirement, std::string &error);
+
+struct SignOptions {
+  SignOptions() : deep(false) {}
+
+  sign::Options sign;
+  bool deep;                 // sign nested code first
+  std::string bundleVersion; // of a versioned framework
+};
+
+// Signs a bundle: the nested code if 'deep' is set (otherwise it must be
+// signed already), then _CodeSignature/CodeResources and the main
+// executable. 'signedFiles' receives the paths of the files written.
+bool signBundle(const std::string &path, const SignOptions &options,
+                std::vector<std::string> &signedFiles, std::string &error);
+
+struct VerifyResult {
+  verify::Result code;               // the main executable
+  std::vector<std::string> problems; // of the sealed resources
+  std::string subcomponent;          // nested code that failed (--deep)
+};
+
+// Checks a bundle: its main executable with Info.plist and CodeResources,
+// and the files that CodeResources seals; with 'deep', also every nested
+// code. 'verifyCMS' is passed on to verify::verifyMachO().
+bool verifyBundle(const std::string &path, bool deep,
+                  const std::string &bundleVersion,
+                  const verify::Options &codeOptions, VerifyResult &result,
+                  std::string &error);
+
+} // namespace bundle
+
+#endif // OSXCROSS_CODESIGN_BUNDLE_CODE_H

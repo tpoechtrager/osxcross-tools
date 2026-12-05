@@ -3,7 +3,7 @@
 A `codesign` for Linux and BSD hosts that signs Mach-O files and bundles for Apple's platforms in  
 the format of Apple's `codesign`. It is written for OSXCross in C++11.
 
-Work in progress: ad-hoc signatures of Mach-O files.
+Work in progress: ad-hoc signatures of Mach-O files and bundles.
 
 ## Building
 
@@ -31,6 +31,7 @@ choose. Tests: [tests/README.md](tests/README.md).
 | `src/sign/` | Signing Mach-O files. |
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
+| `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
 | `src/program/` | The command line. |
 
 ## License
