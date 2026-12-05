@@ -20,6 +20,8 @@
 # relative to src/.
 LIB_SRCS = \
   util/bytes.cpp \
+  util/text.cpp \
+  plist/plist.cpp \
   macho/macho.cpp \
   macho/file.cpp \
   macho/image.cpp \
