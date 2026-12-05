@@ -78,8 +78,10 @@ TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)
 
+CODESIGN_BIN = $(OBJ)/codesign
+
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(DATA)/.generated
+all: $(TEST_BIN) $(CODESIGN_BIN) $(DATA)/.generated
 
 # The test data is written by a script and its modules. It is written again
 # if one of them changes, and it is not part of the repository.
@@ -140,11 +142,16 @@ $(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(CRYPTO_LIBS)
 
+# The program that the tests in tests/program/ run.
+$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COVERAGE_OBJ)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COVERAGE_LINK) $(CRYPTO_LIBS)
+
 check: all
 	$(TEST_BIN)
 
 clean:
 	rm -rf $(OBJ)
 
-DEPS = $(TEST_OBJS:.o=.d) $(COVERAGE_OBJ:.o=.d)
+DEPS = $(TEST_OBJS:.o=.d) $(COVERAGE_OBJ:.o=.d) $(OBJ)/lib/main.d
 -include $(DEPS)

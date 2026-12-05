@@ -1,0 +1,299 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "display/display.h"
+
+#include <cstdio>
+
+#include "macho/macho.h"
+#include "signature/code-directory.h"
+
+namespace display {
+
+std::string getFormat(const macho::Container &container) {
+  std::string names;
+
+  for (const macho::Slice &slice : container.slices)
+    names += (names.empty() ? "" : " ") +
+             macho::getArchName(slice.cpuType, slice.cpuSubtype);
+
+  return std::string(container.fat ? "Mach-O universal (" : "Mach-O thin (") +
+         names + ")";
+}
+
+const signature::CodeDirectory &getBestDirectory(
+    const signature::EmbeddedSignature &embedded, util::Bytes *blob) {
+  size_t best = 0;
+
+  for (size_t i = 0; i < embedded.directories.size(); ++i) {
+    const uint8_t type = embedded.directories[i].hashType;
+
+    if (type > embedded.directories[best].hashType &&
+        type <= signature::HashTypeSHA256)
+      best = i;
+  }
+
+  if (blob)
+    *blob = embedded.directoryBlobs[best];
+
+  return embedded.directories[best];
+}
+
+namespace {
+
+std::string hexNumber(unsigned long long value) {
+  char text[32];
+  snprintf(text, sizeof(text), "%llx", value);
+  return text;
+}
+
+bool isBound(const signature::CodeDirectory &directory, uint32_t slot) {
+  const util::Bytes hash = directory.getSpecialSlot(slot);
+  return !hash.empty() && hash != util::Bytes(hash.size(), 0);
+}
+
+} // unnamed namespace
+
+std::string describe(const Description &description,
+                     const macho::Image &image,
+                     const signature::EmbeddedSignature &embedded,
+                     int verbosity) {
+  const signature::CodeDirectory &directory = embedded.getPrimary();
+  std::string out = "Executable=" + description.executable + "\n";
+
+  if (verbosity < 1)
+    return out;
+
+  const std::string flagNames = signature::getFlagNames(directory.flags);
+  out += "Identifier=" + directory.identifier + "\n";
+  out += "Format=" + description.format + "\n";
+  out += "CodeDirectory v=" + hexNumber(directory.version) +
+         " size=" + std::to_string(embedded.directoryBlobs[0].size()) +
+         " flags=0x" + hexNumber(directory.flags) + "(" +
+         (flagNames.empty() ? "none" : flagNames) +
+         ") hashes=" + std::to_string(directory.codeSlots.size()) + "+" +
+         std::to_string(directory.specialSlots.size()) +
+         " location=embedded\n";
+
+  util::Bytes bestBlob;
+  const signature::CodeDirectory &best = getBestDirectory(embedded, &bestBlob);
+  const util::Bytes cdHash = signature::getCDHash(bestBlob, best.hashType);
+
+  if (verbosity >= 4 && !image.buildVersions.empty()) {
+    const macho::BuildVersion &version = image.buildVersions.front();
+    out += "VersionPlatform=" + std::to_string(version.platform) + "\n";
+    out += "VersionMin=" + std::to_string(version.minOS) + "\n";
+    out += "VersionSDK=" + std::to_string(version.sdk) + "\n";
+  }
+
+  if (verbosity >= 3) {
+    out += "Hash type=" + signature::getHashTypeName(directory.hashType) +
+           " size=" + std::to_string(directory.getHashSize()) + "\n";
+    std::string choices;
+
+    for (size_t i = 0; i < embedded.directories.size(); ++i) {
+      const uint8_t type = embedded.directories[i].hashType;
+
+      if (type != signature::HashTypeSHA1 &&
+          type != signature::HashTypeSHA256)
+        continue;
+
+      const std::string name = signature::getHashTypeName(type);
+      const util::Bytes full =
+          signature::getCDHash(embedded.directoryBlobs[i], type);
+      out += "CandidateCDHash " + name + "=" +
+             util::toHex(full.data(), 20) + "\n";
+      out += "CandidateCDHashFull " + name + "=" + util::toHex(full) + "\n";
+      choices += (choices.empty() ? "" : ",") + name;
+    }
+
+    out += "Hash choices=" + choices + "\n";
+    out += "CMSDigest=" + util::toHex(cdHash) + "\n";
+    out += "CMSDigestType=" + std::to_string(best.hashType) + "\n";
+
+    if (verbosity >= 4) {
+      out += "Executable Segment base=" +
+             std::to_string(directory.execSegBase) + "\n";
+      out += "Executable Segment limit=" +
+             std::to_string(directory.execSegLimit) + "\n";
+      out += "Executable Segment flags=0x" +
+             hexNumber(directory.execSegFlags) + "\n";
+      out += "Page size=" +
+             (directory.pageSizeLog2
+                  ? std::to_string(directory.getPageSize())
+                  : std::string("none")) +
+             "\n";
+    }
+
+    out += "CDHash=" + util::toHex(cdHash.data(), 20) + "\n";
+  }
+
+  const util::Bytes cms = embedded.getCMS();
+
+  if (directory.flags & signature::FlagAdhoc) {
+    out += "Signature=adhoc\n";
+  } else if (!cms.empty()) {
+    out += "Signature size=" + std::to_string(cms.size()) + "\n";
+
+    for (const std::string &authority : description.authorities)
+      out += "Authority=" + authority + "\n";
+
+    if (!description.signedTime.empty())
+      out += "Signed Time=" + description.signedTime + "\n";
+  } else {
+    out += "Signature=none\n";
+  }
+
+  if (isBound(directory, signature::SlotInfo) && description.hasInfoPlist)
+    out += "Info.plist entries=" +
+           std::to_string(description.infoPlist.size()) + "\n";
+  else
+    out += "Info.plist=not bound\n";
+
+  out += "TeamIdentifier=" +
+         (directory.teamID.empty() ? std::string("not set")
+                                   : directory.teamID) +
+         "\n";
+
+  if (directory.version >= signature::VersionRuntime && directory.runtime)
+    out += "Runtime Version=" + std::to_string(directory.runtime >> 16) +
+           "." + std::to_string((directory.runtime >> 8) & 0xff) + "." +
+           std::to_string(directory.runtime & 0xff) + "\n";
+
+  out += isBound(directory, signature::SlotResources)
+             ? "Sealed Resources=present\n"
+             : "Sealed Resources=none\n";
+
+  if (const signature::BlobEntry *requirements =
+          embedded.findBlob(signature::SlotRequirements)) {
+    const uint32_t count = requirements->blob.size() >= 12
+                               ? util::readBE32(requirements->blob.data() + 8)
+                               : 0;
+    out += "Internal requirements count=" + std::to_string(count) +
+           " size=" + std::to_string(requirements->blob.size()) + "\n";
+  } else {
+    out += "Internal requirements=none\n";
+  }
+
+  return out;
+}
+
+namespace {
+
+void formatValue(const plist::Value &value, size_t level, std::string &out) {
+  out.append(level, '\t');
+
+  switch (value.type) {
+  case plist::Value::BOOLEAN:
+    out += value.boolean ? "[Bool] true\n" : "[Bool] false\n";
+    break;
+  case plist::Value::INTEGER:
+    out += "[Int] " + value.string + "\n";
+    break;
+  case plist::Value::STRING:
+    out += "[String] " + value.string + "\n";
+    break;
+  case plist::Value::ARRAY:
+    out += "[Array]\n";
+
+    for (const plist::Value &element : value.values)
+      formatValue(element, level + 1, out);
+
+    break;
+  case plist::Value::DICT:
+    out += "[Dict]\n";
+
+    for (size_t i = 0; i < value.keys.size(); ++i) {
+      out.append(level + 1, '\t');
+      out += "[Key] " + value.keys[i] + "\n";
+      out.append(level + 1, '\t');
+      out += "[Value]\n";
+      formatValue(value.values[i], level + 2, out);
+    }
+
+    break;
+  default:
+    out += "[Unknown]\n";
+    break;
+  }
+}
+
+std::string escapeXML(const std::string &text) {
+  std::string out;
+
+  for (char c : text) {
+    if (c == '&')
+      out += "&amp;";
+    else if (c == '<')
+      out += "&lt;";
+    else if (c == '>')
+      out += "&gt;";
+    else
+      out += c;
+  }
+
+  return out;
+}
+
+void formatXMLValue(const plist::Value &value, std::string &out) {
+  switch (value.type) {
+  case plist::Value::BOOLEAN:
+    out += value.boolean ? "<true/>" : "<false/>";
+    break;
+  case plist::Value::INTEGER:
+    out += "<integer>" + value.string + "</integer>";
+    break;
+  case plist::Value::STRING:
+    out += "<string>" + escapeXML(value.string) + "</string>";
+    break;
+  case plist::Value::ARRAY:
+    out += "<array>";
+
+    for (const plist::Value &element : value.values)
+      formatXMLValue(element, out);
+
+    out += "</array>";
+    break;
+  case plist::Value::DICT:
+    out += "<dict>";
+
+    for (size_t i = 0; i < value.keys.size(); ++i) {
+      out += "<key>" + escapeXML(value.keys[i]) + "</key>";
+      formatXMLValue(value.values[i], out);
+    }
+
+    out += "</dict>";
+    break;
+  default:
+    break;
+  }
+}
+
+} // unnamed namespace
+
+std::string formatEntitlements(const plist::Value &value) {
+  std::string out;
+  formatValue(value, 0, out);
+  return out;
+}
+
+std::string formatEntitlementsXML(const plist::Value &value) {
+  std::string out = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE "
+                    "plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                    "\"https://www.apple.com/DTDs/PropertyList-1.0.dtd\">"
+                    "<plist version=\"1.0\">";
+  formatXMLValue(value, out);
+  return out + "</plist>\n";
+}
+
+} // namespace display

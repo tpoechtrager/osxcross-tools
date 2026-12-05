@@ -1,0 +1,236 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Signing, verifying, displaying and removing signatures with the codesign
+// program. The messages are those of Apple's codesign.
+
+#include <sys/stat.h>
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/csverify.h"
+#include "harness/fixtures.h"
+#include "harness/program.h"
+
+namespace {
+
+const std::string Entitlements =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    "<plist version=\"1.0\"><dict>"
+    "<key>com.apple.security.get-task-allow</key><true/>"
+    "<key>a</key><array><string>x &amp; y</string><integer>5</integer>"
+    "</array></dict></plist>\n";
+
+std::string readText(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
+}
+
+} // unnamed namespace
+
+TEST("sign, verify and display") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  ut::RunResult result = harness::runCodesign({"-s", "-", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  CHECK(harness::checkSignature(path).isValid());
+
+  struct stat st;
+  REQUIRE(!stat(path.c_str(), &st));
+  CHECK_EQ(st.st_mode & 0777, 0755u);
+
+  result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  result = harness::runCodesign({"--verify", "--verbose", path});
+  CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                           ": satisfies its Designated Requirement\n");
+
+  result = harness::runCodesign({"-d", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "Executable=");
+  CHECK_CONTAINS(result.err, "/tool\n");
+
+  result = harness::runCodesign({"-dvvvv", path});
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK_CONTAINS(result.err, "Identifier=" + check.get("0.cd0.identifier") +
+                                 "\nFormat=Mach-O thin (arm64)\n"
+                                 "CodeDirectory v=20400 size=");
+  CHECK_CONTAINS(result.err, "flags=0x2(adhoc) hashes=3+2 "
+                             "location=embedded\n"
+                             "VersionPlatform=1\nVersionMin=720896\n"
+                             "VersionSDK=917504\nHash type=sha256 size=32\n");
+  CHECK_CONTAINS(result.err, "\nCDHash=" + check.get("0.cd0.cdhash") + "\n");
+  CHECK_CONTAINS(result.err, "Executable Segment flags=0x1\nPage size=16384\n");
+  CHECK_CONTAINS(result.err, "Signature=adhoc\nInfo.plist=not bound\n"
+                             "TeamIdentifier=not set\n"
+                             "Sealed Resources=none\n"
+                             "Internal requirements count=0 size=12\n");
+
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.out, "# designated => cdhash H\"" +
+                           check.get("0.cd0.cdhash") + "\"\n");
+}
+
+TEST("an existing signature") {
+  const std::string path = harness::copyMachO("x86_64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": is already signed\n");
+
+  result = harness::runCodesign({"-f", "-s", "-", "-i", "new.id", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": replacing existing signature\n");
+  CHECK_EQ(harness::checkSignature(path).get("0.cd0.identifier"), "new.id");
+
+  result = harness::runCodesign(
+      {"-f", "-s", "-", "--preserve-metadata=identifier", path});
+  CHECK_EQ(harness::checkSignature(path).get("0.cd0.identifier"), "new.id");
+}
+
+TEST("entitlements in and out") {
+  const std::string path = harness::copyMachO("arm64-dylib", "lib.dylib");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "-", "--entitlements", ut::tmpDir() + "/e.plist", path});
+  CHECK_EQ(result.exitCode, 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK(check.isValid());
+  CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
+
+  result = harness::runCodesign({"-d", "--entitlements", "-", path});
+  CHECK_EQ(result.out, "[Dict]\n"
+                       "\t[Key] a\n"
+                       "\t[Value]\n"
+                       "\t\t[Array]\n"
+                       "\t\t\t[String] x & y\n"
+                       "\t\t\t[Int] 5\n"
+                       "\t[Key] com.apple.security.get-task-allow\n"
+                       "\t[Value]\n"
+                       "\t\t[Bool] true\n");
+
+  result = harness::runCodesign({"-d", "--entitlements", "-", "--xml", path});
+  CHECK_EQ(result.out,
+           "<?xml version=\"1.0\" encoding=\"UTF-8\"?><!DOCTYPE plist PUBLIC "
+           "\"-//Apple//DTD PLIST 1.0//EN\" "
+           "\"https://www.apple.com/DTDs/PropertyList-1.0.dtd\"><plist "
+           "version=\"1.0\"><dict><key>a</key><array><string>x &amp; y"
+           "</string><integer>5</integer></array><key>com.apple.security."
+           "get-task-allow</key><true/></dict></plist>\n");
+
+  result = harness::runCodesign(
+      {"-d", "--entitlements", ut::tmpDir() + "/out.der", "--der", path});
+  CHECK_EQ(result.exitCode, 0);
+  // The DER of slot 7, which csverify.py compared with its own encoding.
+  const std::string der = readText(ut::tmpDir() + "/out.der");
+  REQUIRE(der.size() > 2);
+  CHECK_EQ(der[0], '\x70');
+  CHECK_EQ(static_cast<size_t>(der[1]) + 2, der.size());
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/bad.plist", "<plist><dict>"));
+  result = harness::runCodesign({"-f", "-s", "-", "--entitlements",
+                                 ut::tmpDir() + "/bad.plist", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "Failed to parse entitlements");
+}
+
+TEST("verification finds changes") {
+  const std::string path = harness::copyMachO("universal", "fat");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  std::string data = readText(path);
+  // A byte in the second architecture (arm64 at 32768).
+  data[32768 + 0x2000] ^= 1;
+  REQUIRE(ut::writeFile(path, data));
+
+  ut::RunResult result = harness::runCodesign({"-vvvv", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": invalid signature (code or signature have "
+                              "been modified)\nIn architecture: arm64\n" +
+                           path + ": page 0 has been modified\n");
+
+  result = harness::runCodesign({"-v", "-a", "x86_64", path});
+  CHECK_EQ(result.exitCode, 0);
+}
+
+TEST("files that are not signed or not Mach-O") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  ut::RunResult result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+
+  result = harness::runCodesign({"-d", path});
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/script", "#!/bin/sh\n"));
+  result = harness::runCodesign({"-s", "-", ut::tmpDir() + "/script"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, ut::tmpDir() + "/script: object file format "
+                                      "unrecognized, invalid, or "
+                                      "unsuitable\n");
+
+  result = harness::runCodesign({"-v", ut::tmpDir() + "/missing"});
+  CHECK_EQ(result.err, ut::tmpDir() + "/missing: No such file or directory\n");
+}
+
+TEST("remove the signature, dry runs and the file list") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string original = readText(path);
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", "--dryrun", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(readText(path) == original);
+
+  result = harness::runCodesign(
+      {"-s", "-", "--file-list", ut::tmpDir() + "/list", path});
+  CHECK_EQ(readText(ut::tmpDir() + "/list"), path + "\n");
+
+  result = harness::runCodesign({"--remove-signature", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(readText(path) == original);
+}
+
+TEST("several files, with and without --continue") {
+  const std::string a = harness::copyMachO("arm64-exe", "a");
+  const std::string b = harness::copyMachO("arm64-object", "b");
+  const std::string c = harness::copyMachO("x86_64-exe", "c");
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", a, b, c});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, b + ": only executables, libraries and bundles can be "
+                           "signed\n");
+  CHECK_EQ(harness::runCodesign({"-v", c}).exitCode, 1);
+
+  result = harness::runCodesign({"-f", "-s", "-", "--continue", a, b, c});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(harness::runCodesign({"-v", c}).exitCode, 0);
+}
+
+TEST("every architecture is displayed with --all-architectures") {
+  const std::string path = harness::copyMachO("universal3", "fat");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  ut::RunResult result =
+      harness::runCodesign({"-d", "-v", "--all-architectures", path});
+  CHECK_EQ(ut::countOf(result.err, "Format=Mach-O universal (x86_64 arm64 "
+                                   "arm64e)\n"),
+           3u);
+  CHECK_EQ(ut::countOf(result.err, "Page size"), 0u);
+
+  result = harness::runCodesign({"-d", "-vvvv", "-a", "arm64e", path});
+  CHECK_CONTAINS(result.err, "Page size=16384");
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(ut::countOf(result.out, " or cdhash H\""), 2u);
+}

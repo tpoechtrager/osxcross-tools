@@ -1,0 +1,578 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "program/codesign.h"
+
+#include <cerrno>
+#include <cstring>
+#include <iostream>
+
+#include "display/display.h"
+#include "macho/file.h"
+#include "macho/image.h"
+#include "macho/macho.h"
+#include "program/options.h"
+#include "sign/macho.h"
+#include "signature/blob.h"
+#include "signature/code-directory.h"
+#include "signature/embedded.h"
+#include "signature/entitlements.h"
+#include "util/file.h"
+#include "verify/macho.h"
+
+namespace program {
+
+namespace {
+
+const char *const Unsuitable =
+    "object file format unrecognized, invalid, or unsuitable";
+
+int fail(const std::string &path, const std::string &message) {
+  std::cerr << path << ": " << message << "\n";
+  return 1;
+}
+
+int failErrno(const std::string &path) { return fail(path, strerror(errno)); }
+
+// Reads a file that codesign works on. Directories are bundles.
+int readCode(const std::string &path, util::Bytes &data) {
+  if (!util::pathExists(path))
+    return failErrno(path);
+
+  if (util::isDirectory(path))
+    return fail(path, "bundle format unrecognized, invalid, or unsuitable");
+
+  if (!util::readFile(path, data))
+    return failErrno(path);
+
+  if (!macho::isMachO(data))
+    return fail(path, Unsuitable);
+
+  return 0;
+}
+
+//
+// Signing
+//
+
+bool parseHashTypes(const std::string &text, std::vector<uint8_t> &types) {
+  size_t start = 0;
+
+  while (start <= text.size()) {
+    size_t comma = text.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = text.size();
+
+    const std::string name = text.substr(start, comma - start);
+
+    if (name == "sha1")
+      types.push_back(signature::HashTypeSHA1);
+    else if (name == "sha256")
+      types.push_back(signature::HashTypeSHA256);
+    else if (name == "sha256_truncated")
+      types.push_back(signature::HashTypeSHA256Truncated);
+    else if (name == "sha384")
+      types.push_back(signature::HashTypeSHA384);
+    else
+      return false;
+
+    start = comma + 1;
+  }
+
+  return true;
+}
+
+bool parsePreserve(const std::string &list, unsigned &preserve) {
+  // Without a list, everything that can be kept is kept.
+  if (list.empty()) {
+    preserve = sign::PreserveIdentifier | sign::PreserveRequirements |
+               sign::PreserveEntitlements | sign::PreserveFlags |
+               sign::PreserveRuntime;
+    return true;
+  }
+
+  size_t start = 0;
+
+  while (start <= list.size()) {
+    size_t comma = list.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = list.size();
+
+    const std::string name = list.substr(start, comma - start);
+
+    if (name == "identifier")
+      preserve |= sign::PreserveIdentifier;
+    else if (name == "requirements")
+      preserve |= sign::PreserveRequirements;
+    else if (name == "entitlements")
+      preserve |= sign::PreserveEntitlements;
+    else if (name == "flags")
+      preserve |= sign::PreserveFlags;
+    else if (name == "runtime")
+      preserve |= sign::PreserveRuntime;
+    else if (name != "resource-rules" && name != "language" &&
+             name != "launch-constraints" && name != "library-constraints")
+      return false;
+
+    start = comma + 1;
+  }
+
+  return true;
+}
+
+// Turns the command line into the options of the signer.
+int prepareSigning(const Options &options, sign::Options &signOptions) {
+  if (options.identity != "-") {
+    std::cerr << options.identity << ": no identity found\n";
+    return 1;
+  }
+
+  signOptions.force = options.force;
+  signOptions.identifier = options.identifier;
+  signOptions.prefix = options.prefix;
+  signOptions.hasFlags = options.hasFlags;
+  signOptions.flags = options.flags;
+  signOptions.hasRuntimeVersion = options.hasRuntimeVersion;
+  signOptions.runtimeVersion = options.runtimeVersion;
+  signOptions.hasPageSize = options.hasPageSize;
+  signOptions.pageSize = options.pageSize;
+
+  if (!options.digestAlgorithms.empty() &&
+      !parseHashTypes(options.digestAlgorithms, signOptions.hashTypes)) {
+    std::cerr << "codesign: invalid digest algorithm \""
+              << options.digestAlgorithms << "\"\n";
+    return 2;
+  }
+
+  if (options.hasPreserve &&
+      !parsePreserve(options.preserve, signOptions.preserve)) {
+    std::cerr << "codesign: invalid argument \"" << options.preserve
+              << "\" for --preserve-metadata\n";
+    return 2;
+  }
+
+  if (options.hasEntitlements) {
+    util::Bytes data;
+
+    if (!util::readFile(options.entitlements, data)) {
+      std::cerr << options.entitlements << ": cannot read entitlement data\n";
+      return 1;
+    }
+
+    // Checked here, so that the message comes once and not for each file.
+    util::Bytes der;
+    std::string error;
+    std::string xml = util::toString(data);
+
+    if (signature::getBlobMagic(data) == signature::MagicEntitlements)
+      xml.erase(0, 8);
+
+    if (!signature::encodeEntitlements(xml, der, error)) {
+      std::cerr << "Failed to parse entitlements: " << error << "\n";
+      return 1;
+    }
+
+    signOptions.hasEntitlements = true;
+    signOptions.entitlements = util::toString(data);
+  }
+
+  if (options.hasRequirements) {
+    util::Bytes data;
+
+    if (!util::readFile(options.requirements, data) ||
+        signature::getBlobMagic(data) != signature::MagicRequirements) {
+      std::cerr << "codesign: " << options.requirements
+                << ": only compiled requirements are supported\n";
+      return 1;
+    }
+
+    signOptions.hasRequirements = true;
+    signOptions.requirements = data;
+  }
+
+  return 0;
+}
+
+bool hasSignature(const util::Bytes &data, bool &linkerSigned) {
+  macho::Container container;
+  std::string error;
+  bool found = false;
+  linkerSigned = true;
+
+  if (!macho::parseContainer(data, container, error))
+    return false;
+
+  for (const macho::Slice &entry : container.slices) {
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+
+    if (!macho::parseImage(slice, image, error) || !image.hasSignature)
+      continue;
+
+    found = true;
+
+    if (!signature::readEmbeddedSignature(slice, image, embedded, error) ||
+        !embedded.isLinkerSigned())
+      linkerSigned = false;
+  }
+
+  return found;
+}
+
+int signFile(const Options &options, const sign::Options &signOptions,
+             const std::string &path, std::vector<std::string> &written) {
+  util::Bytes data;
+
+  if (int status = readCode(path, data))
+    return status;
+
+  bool linkerSigned = false;
+
+  if (hasSignature(data, linkerSigned) && !linkerSigned && options.force)
+    std::cerr << path << ": replacing existing signature\n";
+
+  std::string error, identifier;
+  macho::Container container;
+  const std::string name = util::getBaseName(path);
+
+  if (!sign::getMachOIdentifier(data, name, signOptions, identifier, error) ||
+      !macho::parseContainer(data, container, error))
+    return fail(path, error);
+
+  if (!sign::signMachO(data, name, signOptions, error))
+    return fail(path, error);
+
+  if (!options.dryRun) {
+    if (!util::replaceFile(path, data))
+      return failErrno(path);
+
+    written.push_back(path);
+  }
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": signed " << display::getFormat(container) << " ["
+              << identifier << "]\n";
+
+  return 0;
+}
+
+//
+// Verification
+//
+
+int verifyFile(const Options &options, const std::string &path) {
+  util::Bytes data;
+
+  if (int status = readCode(path, data))
+    return status;
+
+  verify::Options verifyOptions;
+  verifyOptions.architecture = options.architecture;
+  const verify::Result result = verify::verifyMachO(data, verifyOptions);
+
+  switch (result.status) {
+  case verify::VALID:
+    break;
+  case verify::NOT_SIGNED:
+    std::cerr << path << ": code object is not signed at all\n";
+
+    if (!result.architecture.empty())
+      std::cerr << "In architecture: " << result.architecture << "\n";
+
+    return 1;
+  case verify::INVALID:
+    std::cerr << path
+              << ": invalid signature (code or signature have been "
+                 "modified)\n";
+
+    if (!result.architecture.empty())
+      std::cerr << "In architecture: " << result.architecture << "\n";
+
+    if (options.verbosity >= 3 && !result.detail.empty())
+      std::cerr << path << ": " << result.detail << "\n";
+
+    return 1;
+  case verify::UNSUITABLE:
+    return fail(path, Unsuitable);
+  case verify::NO_ARCHITECTURE:
+    return fail(path, "architecture " + options.architecture +
+                          " not found in the file");
+  }
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": valid on disk\n"
+              << path << ": satisfies its Designated Requirement\n";
+
+  return 0;
+}
+
+//
+// Display
+//
+
+int writeOutput(const std::string &target, const util::Bytes &data) {
+  if (!util::writeFile(target, data))
+    return failErrno(target);
+
+  return 0;
+}
+
+int displayEntitlements(const Options &options,
+                        const signature::EmbeddedSignature &embedded) {
+  std::string target = options.entitlements;
+  bool xml = options.xml;
+
+  // ":-" asked for the XML blob before macOS 12.
+  if (!target.empty() && target[0] == ':') {
+    std::cerr << "warning: Specifying ':' in the path is deprecated and will "
+                 "not work in a future release\n";
+    target.erase(0, 1);
+    xml = true;
+  }
+
+  const signature::BlobEntry *xmlBlob =
+      embedded.findBlob(signature::SlotEntitlements);
+  const signature::BlobEntry *derBlob =
+      embedded.findBlob(signature::SlotDEREntitlements);
+
+  if (!xmlBlob && !derBlob)
+    return 0;
+
+  if (options.der && derBlob)
+    return writeOutput(target, util::Bytes(derBlob->blob.begin() + 8,
+                                           derBlob->blob.end()));
+
+  plist::Value value;
+  std::string error;
+  bool found = derBlob && signature::decodeEntitlements(
+                              util::Bytes(derBlob->blob.begin() + 8,
+                                          derBlob->blob.end()),
+                              value, error);
+
+  if (!found && xmlBlob)
+    found = plist::parse(
+        std::string(xmlBlob->blob.begin() + 8, xmlBlob->blob.end()), value);
+
+  if (!found) {
+    std::cerr << "codesign: cannot read the entitlements of the signature\n";
+    return 1;
+  }
+
+  return writeOutput(target,
+                     util::toBytes(xml ? display::formatEntitlementsXML(value)
+                                       : display::formatEntitlements(value)));
+}
+
+// "# designated => cdhash H"..."": the implicit requirement of ad-hoc
+// code, which any of its architectures satisfies.
+int displayRequirements(const Options &options, const std::string &path,
+                        const util::Bytes &data,
+                        const macho::Container &container) {
+  std::string text;
+
+  for (const macho::Slice &entry : container.slices) {
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+    std::string error;
+
+    if (!macho::parseImage(slice, image, error) ||
+        !signature::readEmbeddedSignature(slice, image, embedded, error))
+      continue;
+
+    const signature::BlobEntry *requirements =
+        embedded.findBlob(signature::SlotRequirements);
+
+    if (requirements && requirements->blob.size() >= 12 &&
+        util::readBE32(requirements->blob.data() + 8))
+      return fail(path, "the requirements of this signature cannot be "
+                        "written as text");
+
+    util::Bytes blob;
+    const signature::CodeDirectory &best =
+        display::getBestDirectory(embedded, &blob);
+    const util::Bytes cdHash = signature::getCDHash(blob, best.hashType);
+    text += (text.empty() ? "# designated => " : " or ") +
+            std::string("cdhash H\"") + util::toHex(cdHash.data(), 20) + "\"";
+  }
+
+  return writeOutput(options.requirements, util::toBytes(text + "\n"));
+}
+
+int displayFile(const Options &options, const std::string &path) {
+  util::Bytes data;
+
+  if (int status = readCode(path, data))
+    return status;
+
+  macho::Container container;
+  std::string error;
+
+  if (!macho::parseContainer(data, container, error))
+    return fail(path, error);
+
+  std::vector<size_t> selected;
+
+  for (size_t i = 0; i < container.slices.size(); ++i) {
+    const macho::Slice &slice = container.slices[i];
+
+    if (options.architecture.empty() ||
+        macho::getArchName(slice.cpuType, slice.cpuSubtype) ==
+            options.architecture)
+      selected.push_back(i);
+  }
+
+  if (selected.empty())
+    return fail(path, Unsuitable);
+
+  if (!options.allArchitectures)
+    selected.resize(1);
+
+  for (size_t index : selected) {
+    const macho::Slice &entry = container.slices[index];
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+
+    if (!macho::parseImage(slice, image, error))
+      return fail(path, error);
+
+    if (!image.hasSignature)
+      return fail(path, "code object is not signed at all");
+
+    if (!signature::readEmbeddedSignature(slice, image, embedded, error))
+      return fail(path, error);
+
+    display::Description description;
+    description.executable = util::getRealPath(path);
+    description.format = display::getFormat(container);
+
+    if (image.infoPlistSize)
+      description.hasInfoPlist = plist::parse(
+          std::string(slice.begin() +
+                          static_cast<ptrdiff_t>(image.infoPlistOffset),
+                      slice.begin() +
+                          static_cast<ptrdiff_t>(image.infoPlistOffset +
+                                                 image.infoPlistSize)),
+          description.infoPlist);
+
+    std::cerr << display::describe(description, image, embedded,
+                                   options.verbosity);
+
+    if (options.hasEntitlements) {
+      if (int status = displayEntitlements(options, embedded))
+        return status;
+    }
+  }
+
+  if (options.hasRequirements)
+    return displayRequirements(options, path, data, container);
+
+  return 0;
+}
+
+//
+// Removal
+//
+
+int removeFile(const Options &options, const std::string &path,
+               std::vector<std::string> &written) {
+  util::Bytes data;
+
+  if (int status = readCode(path, data))
+    return status;
+
+  std::string error;
+
+  if (!sign::removeMachOSignature(data, error))
+    return fail(path, error);
+
+  if (!options.dryRun) {
+    if (!util::replaceFile(path, data))
+      return failErrno(path);
+
+    written.push_back(path);
+  }
+
+  return 0;
+}
+
+} // unnamed namespace
+
+int codesign(int argc, char **argv) {
+  Options options;
+  const int parsed = parseOptions(argc, argv, options);
+
+  if (parsed >= 0)
+    return parsed;
+
+  sign::Options signOptions;
+
+  if (options.action == SIGN) {
+    if (int status = prepareSigning(options, signOptions))
+      return status;
+  }
+
+  int result = 0;
+  std::vector<std::string> written;
+
+  for (const std::string &path : options.paths) {
+    int status = 0;
+
+    switch (options.action) {
+    case SIGN:
+      status = signFile(options, signOptions, path, written);
+      break;
+    case VERIFY:
+      status = verifyFile(options, path);
+      break;
+    case DISPLAY:
+      status = displayFile(options, path);
+      break;
+    case REMOVE:
+      status = removeFile(options, path, written);
+      break;
+    case NO_ACTION:
+      break;
+    }
+
+    if (status && !result)
+      result = status;
+
+    if (status && !options.continueOnError)
+      break;
+  }
+
+  if (!options.fileList.empty()) {
+    std::string list;
+
+    for (const std::string &path : written)
+      list += util::getRealPath(path) + "\n";
+
+    if (int status = writeOutput(options.fileList, util::toBytes(list)))
+      return result ? result : status;
+  }
+
+  return result;
+}
+
+} // namespace program

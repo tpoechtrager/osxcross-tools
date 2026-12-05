@@ -1,0 +1,140 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "verify/macho.h"
+
+#include "framework/test.h"
+#include "harness/fixtures.h"
+#include "macho/image.h"
+#include "sign/macho.h"
+#include "signature/blob.h"
+
+namespace {
+
+util::Bytes signedFixture(const std::string &name,
+                          const sign::Options &options = sign::Options()) {
+  util::Bytes data = harness::readMachO(name);
+  std::string error;
+  REQUIRE(sign::signMachO(data, name, options, error));
+  return data;
+}
+
+} // unnamed namespace
+
+TEST("signed fixtures are valid") {
+  for (const std::string &name : harness::signableMachOs()) {
+    ut::Context context(name);
+    const verify::Result result =
+        verify::verifyMachO(signedFixture(name), verify::Options());
+    CHECK_EQ(result.status, verify::VALID);
+    CHECK_EQ(result.detail, "");
+  }
+}
+
+TEST("a changed byte anywhere is found") {
+  const util::Bytes good = signedFixture("x86_64-versionmin");
+  macho::Image image;
+  std::string error;
+  REQUIRE(macho::parseImage(good, image, error));
+
+  // The load commands, code, __LINKEDIT and each blob of the signature.
+  const size_t offsets[] = {20, 600, 5000, image.signatureOffset - 1,
+                            image.signatureOffset + 40,
+                            image.signatureOffset + 200,
+                            image.signatureOffset + 400};
+
+  for (size_t offset : offsets) {
+    ut::Context context(std::to_string(offset));
+    util::Bytes data = good;
+    data[offset] ^= 0x40;
+    const verify::Result result =
+        verify::verifyMachO(data, verify::Options());
+    CHECK(result.status == verify::INVALID ||
+          result.status == verify::UNSUITABLE);
+  }
+}
+
+TEST("Info.plist and CodeResources of a bundle") {
+  sign::Options options;
+  options.hasInfoPlist = true;
+  options.infoPlist = util::toBytes("<plist/>");
+  options.hasResources = true;
+  options.resources = util::toBytes("resources");
+  const util::Bytes data = signedFixture("arm64-exe", options);
+
+  verify::Options verifyOptions;
+  verify::Result result = verify::verifyMachO(data, verifyOptions);
+  CHECK_EQ(result.status, verify::INVALID);
+  CHECK_EQ(result.detail, "Info.plist is bound but missing");
+
+  verifyOptions.hasInfoPlist = true;
+  verifyOptions.infoPlist = options.infoPlist;
+  result = verify::verifyMachO(data, verifyOptions);
+  CHECK_EQ(result.detail, "code has no resources but signature indicates "
+                          "they must be present");
+
+  verifyOptions.hasResources = true;
+  verifyOptions.resources = util::toBytes("changed");
+  result = verify::verifyMachO(data, verifyOptions);
+  CHECK_EQ(result.detail, "special slot 3 has been modified");
+
+  verifyOptions.resources = options.resources;
+  CHECK_EQ(verify::verifyMachO(data, verifyOptions).status, verify::VALID);
+}
+
+TEST("the architecture of a problem and a missing architecture") {
+  util::Bytes data = signedFixture("universal3");
+  verify::Options options;
+  options.architecture = "armv7";
+  CHECK_EQ(verify::verifyMachO(data, options).status,
+           verify::NO_ARCHITECTURE);
+
+  options.architecture = "arm64e";
+  CHECK_EQ(verify::verifyMachO(data, options).status, verify::VALID);
+
+  const verify::Result notSigned =
+      verify::verifyMachO(harness::readMachO("universal"), verify::Options());
+  CHECK_EQ(notSigned.status, verify::NOT_SIGNED);
+  CHECK_EQ(notSigned.architecture, "x86_64");
+}
+
+TEST("a signature that is not ad hoc needs a CMS check") {
+  // An ad-hoc signature without the flag stands for one with a
+  // certificate whose CMS blob is empty.
+  sign::Options options;
+  options.hasFlags = true;
+  util::Bytes data = signedFixture("x86_64-exe", options);
+  macho::Image image;
+  std::string error;
+  REQUIRE(macho::parseImage(data, image, error));
+  // The flags of the CodeDirectory: SuperBlob header 12 + 3 index entries.
+  const size_t flags = image.signatureOffset + 12 + 3 * 8 + 12;
+  util::writeBE32(data.data() + flags, 0);
+
+  verify::Options verifyOptions;
+  verify::Result result = verify::verifyMachO(data, verifyOptions);
+  CHECK_EQ(result.status, verify::INVALID);
+  CHECK_EQ(result.detail, "the CMS signature cannot be checked");
+
+  bool called = false;
+  verifyOptions.verifyCMS = [&](const signature::EmbeddedSignature &embedded,
+                                std::string &message) {
+    called = true;
+    CHECK(embedded.getCMS().empty());
+    message = "no signer";
+    return false;
+  };
+  result = verify::verifyMachO(data, verifyOptions);
+  CHECK(called);
+  CHECK_EQ(result.detail, "no signer");
+}

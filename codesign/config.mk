@@ -21,6 +21,7 @@
 LIB_SRCS = \
   util/bytes.cpp \
   util/text.cpp \
+  util/file.cpp \
   plist/plist.cpp \
   der/der.cpp \
   signature/blob.cpp \
@@ -29,6 +30,10 @@ LIB_SRCS = \
   signature/embedded.cpp \
   sign/identifier.cpp \
   sign/macho.cpp \
+  verify/macho.cpp \
+  display/display.cpp \
+  program/options.cpp \
+  program/codesign.cpp \
   macho/macho.cpp \
   macho/file.cpp \
   macho/image.cpp \

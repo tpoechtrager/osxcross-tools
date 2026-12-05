@@ -1,0 +1,63 @@
+# Builds codesign.
+#
+#   make                  builds ./codesign
+#   make install          installs it into $(DESTDIR)$(PREFIX)/bin
+#   make check            builds and runs the tests (tests/run.sh)
+#   make clean
+#
+#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
+#   PREFIX=<dir>             default: /usr/local
+#   V=1                      print the whole commands
+#
+# The crypto backends are chosen in config.mk (OPENSSL=0, BUILTIN=0,
+# CRYPTO=...).
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+OBJ := $(ROOT)/obj
+PREFIX ?= /usr/local
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+
+include $(ROOT)/config.mk
+
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+CXXFLAGS ?= -O2
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src $(CRYPTO_FLAGS) \
+            $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(ALL_LIB_SRCS:.cpp=.o) main.o)
+
+.PHONY: all install check clean FORCE
+all: $(ROOT)/codesign
+
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(ALL_FLAGS)|$(CRYPTO_LIBS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$CS_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$CS_CONFIG" > $@
+
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(ROOT)/codesign: $(OBJS)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(CRYPTO_LIBS)
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+	cp $(ROOT)/codesign $(DESTDIR)$(PREFIX)/bin/codesign
+
+check:
+	$(ROOT)/tests/run.sh
+
+clean:
+	rm -rf $(OBJ) $(ROOT)/codesign
+
+-include $(OBJS:.o=.d)

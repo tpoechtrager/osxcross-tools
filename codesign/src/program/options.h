@@ -1,0 +1,81 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_PROGRAM_OPTIONS_H
+#define OSXCROSS_CODESIGN_PROGRAM_OPTIONS_H
+
+// The command line of Apple's codesign (man codesign on macOS 26), read as
+// getopt_long() reads it: bundled short options ("-fs -"), arguments
+// attached or separate, "--name=value", unique prefixes of long names and
+// "--" at the end of the options.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace program {
+
+enum Action { NO_ACTION, SIGN, VERIFY, DISPLAY, REMOVE };
+
+struct Options {
+  Options();
+
+  Action action;
+  std::vector<std::string> paths;
+  int verbosity;
+
+  // Signing
+  std::string identity;      // -s
+  bool force;                // -f
+  std::string identifier;    // -i
+  std::string prefix;        // --prefix
+  bool hasFlags;             // -o
+  uint32_t flags;
+  bool hasRequirements;      // -r (also for -d)
+  std::string requirements;
+  bool hasPageSize;          // -P
+  uint32_t pageSize;
+  std::string digestAlgorithms; // --digest-algorithm
+  bool hasPreserve;          // --preserve-metadata
+  std::string preserve;
+  bool hasRuntimeVersion;    // --runtime-version
+  uint32_t runtimeVersion;
+  bool dryRun;               // --dryrun
+  bool deep;                 // --deep
+  std::string keychain;      // --keychain
+  std::string fileList;      // --file-list
+  std::string bundleVersion; // --bundle-version
+
+  // Signing and display
+  bool hasEntitlements;      // --entitlements
+  std::string entitlements;
+  bool xml;                  // --xml
+  bool der;                  // --der
+  std::string architecture;  // -a
+  bool allArchitectures;     // --all-architectures
+  bool hasExtractCertificates; // --extract-certificates
+  std::string extractCertificates;
+
+  bool continueOnError;      // --continue
+  bool strict;               // --strict, cleared by --no-strict
+};
+
+// Reads the arguments. Returns -1 to go on, or the exit status after
+// printing a message: 2 for a usage error, 0 for --help.
+int parseOptions(int argc, char **argv, Options &options);
+
+void printUsage();
+
+} // namespace program
+
+#endif // OSXCROSS_CODESIGN_PROGRAM_OPTIONS_H

@@ -3,12 +3,15 @@
 A `codesign` for Linux and BSD hosts that signs Mach-O files and bundles for Apple's platforms in  
 the format of Apple's `codesign`. It is written for OSXCross in C++11.
 
-Work in progress.
+Work in progress: ad-hoc signatures of Mach-O files.
 
 ## Building
 
 ```sh
 make
+./codesign -s - path/to/program
+./codesign -dvvv path/to/program
+./codesign -v path/to/program
 ```
 
 The crypto code sits behind the interface in `src/crypto/crypto.h`. It uses OpenSSL 3.0 or later  
@@ -19,7 +22,16 @@ choose. Tests: [tests/README.md](tests/README.md).
 
 | Directory | Contents |
 |---|---|
+| `src/util/` | Byte order, hexadecimal and base64 text, files. |
 | `src/crypto/` | Hashes and signatures behind one interface; backends in `openssl/` and `builtin/`. |
+| `src/plist/` | Property lists: reading XML and binary, writing XML. |
+| `src/der/` | Reading and writing DER (ASN.1). |
+| `src/macho/` | Reading Mach-O files and making room for a signature. |
+| `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements. |
+| `src/sign/` | Signing Mach-O files. |
+| `src/verify/` | Checking signatures. |
+| `src/display/` | The output of `codesign -d`. |
+| `src/program/` | The command line. |
 
 ## License
 
