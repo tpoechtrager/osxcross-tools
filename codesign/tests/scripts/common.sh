@@ -17,7 +17,7 @@ Variables:
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
   OPENSSL, OPENSSL_CFLAGS,          the crypto backends (see ../config.mk)
-  OPENSSL_LIBS, CRYPTO
+  OPENSSL_LIBS, BUILTIN, CRYPTO
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
   JOBS                              parallel jobs of the build and of the
@@ -85,7 +85,7 @@ setupEnvironment() {
   fi
 
   for var in CXX SANITIZE OPTIMIZE PYTHON V OPENSSL OPENSSL_CFLAGS \
-             OPENSSL_LIBS CRYPTO; do
+             OPENSSL_LIBS BUILTIN CRYPTO; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

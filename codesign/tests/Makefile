@@ -69,6 +69,11 @@ CODESIGN_FLAGS = -std=c++11 -I$(SRC) -DCODESIGN_VERSION='"$(TEST_VERSION)"' \
 TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
 
+# The tests of the builtin crypto backend need it.
+ifeq ($(BUILTIN_CRYPTO_SRCS),)
+TEST_SRCS := $(filter-out $(HERE)crypto/builtin/%,$(TEST_SRCS))
+endif
+
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)

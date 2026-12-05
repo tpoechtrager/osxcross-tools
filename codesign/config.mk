@@ -7,13 +7,14 @@
 #   OPENSSL_CFLAGS, OPENSSL_LIBS
 #                       the flags for OpenSSL (default: from pkg-config,
 #                       else -lcrypto)
+#   BUILTIN=auto|0      compile in the builtin backend (default: auto, if
+#                       src/crypto/builtin/ has sources)
 #   CRYPTO=openssl|builtin
 #                       the default backend (default: openssl if OpenSSL is
 #                       used, else builtin)
 #
-# The builtin backend is compiled in whenever src/crypto/builtin/ has
-# sources. Both backends can be compiled in; OSXCROSS_CODESIGN_CRYPTO then
-# selects one at run time (see src/crypto/crypto.h).
+# Both backends can be compiled in; OSXCROSS_CODESIGN_CRYPTO then selects
+# one at run time (see src/crypto/crypto.h).
 
 # The sources of codesign without main.cpp and the crypto backends,
 # relative to src/.
@@ -24,8 +25,14 @@ LIB_SRCS = \
   macho/image.cpp \
   macho/edit.cpp
 
+BUILTIN ?= auto
+
+ifeq ($(BUILTIN),0)
+BUILTIN_CRYPTO_SRCS =
+else
 BUILTIN_CRYPTO_SRCS := $(patsubst $(ROOT)/src/%,%,\
                          $(wildcard $(ROOT)/src/crypto/builtin/*.cpp))
+endif
 
 OPENSSL ?= auto
 

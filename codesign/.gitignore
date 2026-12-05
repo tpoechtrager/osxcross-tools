@@ -1,3 +1,4 @@
 /obj/
 /codesign
 /tests/obj/
+__pycache__/
