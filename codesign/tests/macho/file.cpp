@@ -1,0 +1,189 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "macho/file.h"
+
+#include <cstdlib>
+
+#include "framework/test.h"
+#include "harness/fixtures.h"
+#include "macho/macho.h"
+
+namespace {
+
+// "x86_64:4096:21504:12,arm64:..." from the manifest.
+std::vector<std::vector<std::string>> expectedSlices(const std::string &name) {
+  std::vector<std::vector<std::string>> slices;
+  const std::string text = harness::machoInfo(name, "slices");
+  size_t start = 0;
+
+  while (start <= text.size()) {
+    size_t end = text.find(',', start);
+
+    if (end == std::string::npos)
+      end = text.size();
+
+    std::vector<std::string> fields;
+    const std::string entry = text.substr(start, end - start);
+    size_t pos = 0;
+
+    while (pos <= entry.size()) {
+      size_t colon = entry.find(':', pos);
+
+      if (colon == std::string::npos)
+        colon = entry.size();
+
+      fields.push_back(entry.substr(pos, colon - pos));
+      pos = colon + 1;
+    }
+
+    slices.push_back(fields);
+    start = end + 1;
+  }
+
+  return slices;
+}
+
+uint64_t number(const std::string &text) {
+  return strtoull(text.c_str(), nullptr, 10);
+}
+
+} // unnamed namespace
+
+TEST("a thin file is one slice") {
+  const util::Bytes data = harness::readMachO("arm64-exe");
+  macho::Container container;
+  std::string error;
+  REQUIRE(macho::isMachO(data));
+  REQUIRE(macho::parseContainer(data, container, error));
+  CHECK(!container.fat);
+  REQUIRE(container.slices.size() == 1);
+  CHECK_EQ(container.slices[0].cpuType, macho::CPUTypeARM64);
+  CHECK_EQ(container.slices[0].offset, 0u);
+  CHECK_EQ(container.slices[0].size, data.size());
+  CHECK(macho::assemble(container, {data}) == data);
+}
+
+TEST("the slices of universal files") {
+  for (const char *name :
+       {"universal", "universal3", "universal64", "universal-ios"}) {
+    ut::Context context(name);
+    const util::Bytes data = harness::readMachO(name);
+    macho::Container container;
+    std::string error;
+    REQUIRE(macho::isMachO(data));
+    REQUIRE(macho::parseContainer(data, container, error));
+    CHECK(container.fat);
+    CHECK_EQ(container.fat64, harness::machoInfo(name, "fat64") == "1");
+
+    const auto expected = expectedSlices(name);
+    REQUIRE(container.slices.size() == expected.size());
+
+    for (size_t i = 0; i < expected.size(); ++i) {
+      const macho::Slice &slice = container.slices[i];
+      CHECK_EQ(macho::getArchName(slice.cpuType, slice.cpuSubtype),
+               expected[i][0]);
+      CHECK_EQ(slice.offset, number(expected[i][1]));
+      CHECK_EQ(slice.size, number(expected[i][2]));
+      CHECK_EQ(slice.align, number(expected[i][3]));
+    }
+
+    // Written again with the same slices, the file does not change.
+    std::vector<util::Bytes> slices;
+
+    for (const macho::Slice &slice : container.slices)
+      slices.push_back(util::Bytes(data.begin() + slice.offset,
+                                   data.begin() + slice.offset + slice.size));
+
+    CHECK(macho::assemble(container, slices) == data);
+  }
+}
+
+TEST("a slice that grows moves the slices after it") {
+  const util::Bytes data = harness::readMachO("universal");
+  macho::Container container;
+  std::string error;
+  REQUIRE(macho::parseContainer(data, container, error));
+
+  std::vector<util::Bytes> slices;
+
+  for (const macho::Slice &slice : container.slices)
+    slices.push_back(util::Bytes(data.begin() + slice.offset,
+                                 data.begin() + slice.offset + slice.size));
+
+  slices[0].resize(slices[0].size() + 0x5000, 0xaa);
+  const util::Bytes out = macho::assemble(container, slices);
+  macho::Container result;
+  REQUIRE(macho::parseContainer(out, result, error));
+  REQUIRE(result.slices.size() == 2);
+  CHECK_EQ(result.slices[0].offset, container.slices[0].offset);
+  CHECK_EQ(result.slices[0].size, slices[0].size());
+  CHECK(result.slices[1].offset >=
+        result.slices[0].offset + result.slices[0].size);
+  CHECK_EQ(result.slices[1].offset % 0x4000, 0u);
+  CHECK(util::Bytes(out.begin() + result.slices[1].offset, out.end()) ==
+        slices[1]);
+}
+
+TEST("files that are not Mach-O") {
+  struct Case {
+    const char *name;
+    util::Bytes data;
+    bool magic; // isMachO() is true
+    const char *error;
+  };
+
+  // A Java class file starts with 0xcafebabe, too, followed by its version.
+  const util::Bytes java = {0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x34};
+  const util::Bytes bigEndian = {0xfe, 0xed, 0xfa, 0xcf, 0, 0, 0, 7,
+                                 0,    0,    0,    3,    0, 0, 0, 2};
+  util::Bytes truncatedFat = {0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2};
+  truncatedFat.resize(20, 0);
+  util::Bytes outside = {0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 1,
+                         1,    0,    0,    7,    0, 0, 0, 3,
+                         0,    0,    0x10, 0,    0, 0, 0x10, 0,
+                         0,    0,    0,    12};
+
+  const Case cases[] = {
+      {"empty", util::Bytes(), false,
+       "the file is too small for a Mach-O file"},
+      {"text", util::toBytes("#!/bin/sh\necho hi\n"), false,
+       "not a Mach-O file"},
+      {"java", java, false, "not a Mach-O file"},
+      {"big-endian", bigEndian, false,
+       "big-endian Mach-O files are not supported"},
+      {"truncated fat", truncatedFat, true,
+       "the header of the universal file is truncated"},
+      {"outside", outside, true,
+       "architecture x86_64 is outside of the universal file"},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(c.name);
+    macho::Container container;
+    std::string error;
+    CHECK_EQ(macho::isMachO(c.data), c.magic);
+    CHECK(!macho::parseContainer(c.data, container, error));
+    CHECK_EQ(error, c.error);
+  }
+}
+
+TEST("overlapping slices are an error") {
+  util::Bytes data = harness::readMachO("universal");
+  // The second slice starts where the first one does.
+  util::writeBE32(data.data() + 8 + 20 + 8, util::readBE32(data.data() + 16));
+  macho::Container container;
+  std::string error;
+  CHECK(!macho::parseContainer(data, container, error));
+  CHECK_EQ(error, "the architectures of the universal file overlap");
+}

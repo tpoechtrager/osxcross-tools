@@ -18,7 +18,9 @@
 # The sources of codesign without main.cpp and the crypto backends,
 # relative to src/.
 LIB_SRCS = \
-  util/bytes.cpp
+  util/bytes.cpp \
+  macho/macho.cpp \
+  macho/file.cpp
 
 BUILTIN_CRYPTO_SRCS := $(patsubst $(ROOT)/src/%,%,\
                          $(wildcard $(ROOT)/src/crypto/builtin/*.cpp))

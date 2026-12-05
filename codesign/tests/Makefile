@@ -74,7 +74,15 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN)
+all: $(TEST_BIN) $(DATA)/.generated
+
+# The test data is written by a script and its modules. It is written again
+# if one of them changes, and it is not part of the repository.
+$(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
+                    $(wildcard $(HERE)scripts/fixtures/*.py) $(OBJ)/.config
+	$(call show,GEN test fixtures in $(DATA))
+	$(Q)rm -rf $(DATA) && $(PYTHON) -I $< --out $(DATA) >/dev/null || { echo "make: cannot run $(PYTHON) (3.4 or later) for the test data" >&2; exit 1; }
+	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(TEST_VERSION)|$(DATA)|\

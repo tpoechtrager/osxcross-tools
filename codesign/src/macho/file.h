@@ -1,0 +1,67 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_MACHO_FILE_H
+#define OSXCROSS_CODESIGN_MACHO_FILE_H
+
+// The architectures of a thin or universal ("fat") Mach-O file.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "util/bytes.h"
+
+namespace macho {
+
+// One architecture of a universal file; for a thin file, the whole file.
+struct Slice {
+  Slice() : cpuType(0), cpuSubtype(0), offset(0), size(0), align(0) {}
+
+  uint32_t cpuType;
+  uint32_t cpuSubtype;
+  uint64_t offset;
+  uint64_t size;
+  uint32_t align; // log2 of the alignment of the slice in a universal file
+};
+
+struct Container {
+  Container() : fat(false), fat64(false) {}
+
+  bool fat;   // a universal file
+  bool fat64; // with 64-bit offsets and sizes (fat_arch_64)
+  std::vector<Slice> slices;
+};
+
+// True if the data starts with the magic of a thin or universal Mach-O
+// file. Java class files share the magic of universal files and are told
+// apart by the number of architectures.
+bool isMachO(const util::Bytes &data);
+
+// Reads the header of a thin or universal file. Fails for anything else,
+// and for slices that are outside of the file or overlap. The error message
+// does not name the file.
+bool parseContainer(const util::Bytes &data, Container &container,
+                    std::string &error);
+
+// Writes a universal file with the slices in the order of
+// container.slices, which supplies the CPU types and alignments. A slice
+// keeps its offset in container if that is still behind the end of the
+// slice before it, otherwise it follows that slice at its alignment. For a
+// thin container, the result is the single slice.
+util::Bytes assemble(const Container &container,
+                     const std::vector<util::Bytes> &slices);
+
+} // namespace macho
+
+#endif // OSXCROSS_CODESIGN_MACHO_FILE_H

@@ -1,0 +1,190 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "macho/file.h"
+
+#include "macho/macho.h"
+
+namespace macho {
+
+namespace {
+
+constexpr size_t FatHeaderSize = 8;
+constexpr size_t FatArchSize = 20;
+constexpr size_t FatArch64Size = 32;
+
+// More architectures than this are a Java class file (whose version takes
+// the place of the count) or garbage.
+constexpr uint32_t MaxFatArchs = 30;
+
+// The largest alignment that a universal file may ask for (2^15, as
+// lipo writes it at most).
+constexpr uint32_t MaxAlign = 15;
+
+} // unnamed namespace
+
+bool isMachO(const util::Bytes &data) {
+  if (data.size() < 8)
+    return false;
+
+  const uint32_t le = util::readLE32(data.data());
+  const uint32_t be = util::readBE32(data.data());
+
+  if (le == Magic32 || le == Magic64)
+    return true;
+
+  return (be == MagicFat || be == MagicFat64) &&
+         util::readBE32(data.data() + 4) <= MaxFatArchs &&
+         util::readBE32(data.data() + 4) > 0;
+}
+
+bool parseContainer(const util::Bytes &data, Container &container,
+                    std::string &error) {
+  Container result;
+
+  if (data.size() < 8) {
+    error = "the file is too small for a Mach-O file";
+    return false;
+  }
+
+  const uint32_t le = util::readLE32(data.data());
+  const uint32_t be = util::readBE32(data.data());
+
+  if (le == Magic32 || le == Magic64) {
+    if (data.size() < 28) {
+      error = "the Mach-O header is truncated";
+      return false;
+    }
+
+    Slice slice;
+    slice.cpuType = util::readLE32(data.data() + 4);
+    slice.cpuSubtype = util::readLE32(data.data() + 8);
+    slice.size = data.size();
+    result.slices.push_back(slice);
+    container = result;
+    return true;
+  }
+
+  if (be != MagicFat && be != MagicFat64) {
+    if (be == Magic32 || be == Magic64)
+      error = "big-endian Mach-O files are not supported";
+    else
+      error = "not a Mach-O file";
+
+    return false;
+  }
+
+  result.fat = true;
+  result.fat64 = be == MagicFat64;
+  const uint32_t count = util::readBE32(data.data() + 4);
+  const size_t entrySize = result.fat64 ? FatArch64Size : FatArchSize;
+
+  if (count == 0 || count > MaxFatArchs) {
+    error = "not a Mach-O file";
+    return false;
+  }
+
+  const size_t headerEnd = FatHeaderSize + count * entrySize;
+
+  if (headerEnd > data.size()) {
+    error = "the header of the universal file is truncated";
+    return false;
+  }
+
+  for (uint32_t i = 0; i < count; ++i) {
+    const uint8_t *entry = data.data() + FatHeaderSize + i * entrySize;
+    Slice slice;
+    slice.cpuType = util::readBE32(entry);
+    slice.cpuSubtype = util::readBE32(entry + 4);
+
+    if (result.fat64) {
+      slice.offset = util::readBE64(entry + 8);
+      slice.size = util::readBE64(entry + 16);
+      slice.align = util::readBE32(entry + 24);
+    } else {
+      slice.offset = util::readBE32(entry + 8);
+      slice.size = util::readBE32(entry + 12);
+      slice.align = util::readBE32(entry + 16);
+    }
+
+    if (slice.offset < headerEnd || slice.offset > data.size() ||
+        slice.size > data.size() - slice.offset || slice.size == 0) {
+      error = "architecture " + getArchName(slice.cpuType, slice.cpuSubtype) +
+              " is outside of the universal file";
+      return false;
+    }
+
+    if (slice.align > MaxAlign) {
+      error = "architecture " + getArchName(slice.cpuType, slice.cpuSubtype) +
+              " has an invalid alignment";
+      return false;
+    }
+
+    for (const Slice &other : result.slices) {
+      if (slice.offset < other.offset + other.size &&
+          other.offset < slice.offset + slice.size) {
+        error = "the architectures of the universal file overlap";
+        return false;
+      }
+    }
+
+    result.slices.push_back(slice);
+  }
+
+  container = result;
+  return true;
+}
+
+util::Bytes assemble(const Container &container,
+                     const std::vector<util::Bytes> &slices) {
+  if (!container.fat)
+    return slices.empty() ? util::Bytes() : slices.front();
+
+  const size_t entrySize = container.fat64 ? FatArch64Size : FatArchSize;
+  util::Bytes out;
+  util::appendBE32(out, container.fat64 ? MagicFat64 : MagicFat);
+  util::appendBE32(out, static_cast<uint32_t>(slices.size()));
+  out.resize(FatHeaderSize + slices.size() * entrySize);
+  uint64_t end = out.size();
+
+  for (size_t i = 0; i < slices.size(); ++i) {
+    const Slice &slice = container.slices[i];
+    uint64_t offset = util::alignUp(end, uint64_t(1) << slice.align);
+
+    if (slice.offset >= offset &&
+        slice.offset % (uint64_t(1) << slice.align) == 0)
+      offset = slice.offset;
+
+    uint8_t *entry = out.data() + FatHeaderSize + i * entrySize;
+    util::writeBE32(entry, slice.cpuType);
+    util::writeBE32(entry + 4, slice.cpuSubtype);
+
+    if (container.fat64) {
+      util::writeBE64(entry + 8, offset);
+      util::writeBE64(entry + 16, slices[i].size());
+      util::writeBE32(entry + 24, slice.align);
+    } else {
+      util::writeBE32(entry + 8, static_cast<uint32_t>(offset));
+      util::writeBE32(entry + 12, static_cast<uint32_t>(slices[i].size()));
+      util::writeBE32(entry + 16, slice.align);
+    }
+
+    out.resize(offset, 0);
+    util::append(out, slices[i]);
+    end = out.size();
+  }
+
+  return out;
+}
+
+} // namespace macho
