@@ -1,0 +1,129 @@
+# Builds the tests of codesign.
+#
+#   make              builds obj/unit-tests, the codesign binary for the
+#                     program tests and the test data
+#   make check        builds and runs everything
+#   make clean
+#
+#   CXX=...           the C++ compiler (default: clang++, else g++)
+#   SANITIZE=...      sanitizers (default: address,undefined; none on OpenBSD)
+#   OPTIMIZE=...      the -O level (default: 1)
+#   COVERAGE=1        build with Clang's source-based coverage; needs a Clang
+#                     as CXX
+#   V=1               print the whole commands instead of "CXX <file>"
+#   PYTHON=...        the Python 3 that writes the test data (default:
+#                     python3)
+#   DATA=...          where the test data goes (default: obj/data)
+#
+# The crypto backends are chosen as for codesign itself (see ../config.mk).
+# Everything is built into tests/obj/, with the sanitizers, and not into the
+# obj/ of codesign.
+
+HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ROOT := $(abspath $(HERE)..)
+SRC := $(ROOT)/src
+OBJ := $(HERE)obj
+DATA ?= $(OBJ)/data
+HOST_OS := $(shell uname -s)
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+ifeq ($(HOST_OS),OpenBSD)
+SANITIZE ?=
+else
+SANITIZE ?= address,undefined
+endif
+OPTIMIZE ?= 1
+PYTHON ?= python3
+COVERAGE ?=
+
+include $(ROOT)/config.mk
+
+# A short line per step, or with V=1 the whole command.
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP
+ifneq ($(strip $(SANITIZE)),)
+COMMON_FLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer
+endif
+
+ifneq ($(strip $(COVERAGE)),)
+COMMON_FLAGS += -fprofile-instr-generate -fcoverage-mapping
+# execvp() and raise() end a process without writing its coverage data, see
+# framework/coverage-exec.cpp.
+COVERAGE_OBJ = $(OBJ)/coverage-exec.o
+COVERAGE_LINK = -Wl,--wrap=execvp -Wl,--wrap=raise $(COVERAGE_OBJ)
+endif
+
+# The version string of codesign in the tests.
+TEST_VERSION = test
+
+CODESIGN_FLAGS = -std=c++11 -I$(SRC) -DCODESIGN_VERSION='"$(TEST_VERSION)"' \
+                 $(CRYPTO_FLAGS)
+
+# The framework, the harness and the tests, in tests/ and up to two levels
+# below it.
+TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
+               $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
+
+TEST_BIN = $(OBJ)/unit-tests
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
+TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)
+
+.PHONY: all check clean FORCE
+all: $(TEST_BIN)
+
+# Objects are rebuilt if the compiler or its flags change.
+CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(TEST_VERSION)|$(DATA)|\
+         $(CRYPTO_FLAGS)|$(CRYPTO_LIBS)|$(COVERAGE)|$(PYTHON)
+# The text goes through the environment, so that the quotes in the defines do
+# not matter.
+$(OBJ)/.config: export UT_CONFIG = $(CONFIG)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$UT_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$UT_CONFIG" > $@
+
+# A recipe is one line, so that V=1 prints each command as one line.
+LIB_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) $(RECOVER)
+TEST_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(HERE) \
+             -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
+
+$(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
+
+$(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
+# The test program stops at the first report of a sanitizer, so that a test
+# cannot go on after undefined behavior.
+ifneq ($(strip $(SANITIZE)),)
+$(TEST_BIN): RECOVER = -fno-sanitize-recover=all
+endif
+
+ifneq ($(strip $(COVERAGE)),)
+$(COVERAGE_OBJ): $(HERE)framework/coverage-exec.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(COMMON_FLAGS) -std=c++11 -c -o $@ $<
+endif
+
+$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(CRYPTO_LIBS)
+
+check: all
+	$(TEST_BIN)
+
+clean:
+	rm -rf $(OBJ)
+
+DEPS = $(TEST_OBJS:.o=.d) $(COVERAGE_OBJ:.o=.d)
+-include $(DEPS)
