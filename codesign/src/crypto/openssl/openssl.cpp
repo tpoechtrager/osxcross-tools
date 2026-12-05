@@ -220,7 +220,32 @@ bool encodePoint(const ECPublicKey &key, Bytes &point, std::string &error) {
   return true;
 }
 
+// OpenSSL signs with a scalar of 0 or one beyond the order of the curve;
+// such a key is invalid (SEC 1, 3.2.1).
+bool checkScalar(const BIGNUM *scalar, std::string &error) {
+  ECGroup group(EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1));
+
+  if (!group)
+    return fail("cannot check the private key", error);
+
+  if (BN_is_zero(scalar) ||
+      BN_cmp(scalar, EC_GROUP_get0_order(group.get())) >= 0) {
+    error = "the private key is out of range";
+    return false;
+  }
+
+  return true;
+}
+
 bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
+  BigNum scalar = toBigNum(ec.scalar);
+
+  if (!scalar)
+    return fail("cannot import the EC key", error);
+
+  if (!checkScalar(scalar.get(), error))
+    return false;
+
   ParamBuilder builder(OSSL_PARAM_BLD_new());
   std::vector<BigNum> owned;
 
@@ -480,11 +505,8 @@ public:
     if (!group || !context || !scalar || !x || !y)
       return fail("cannot derive the public key", error);
 
-    if (BN_is_zero(scalar.get()) ||
-        BN_cmp(scalar.get(), EC_GROUP_get0_order(group.get())) >= 0) {
-      error = "the private key is out of range";
+    if (!checkScalar(scalar.get(), error))
       return false;
-    }
 
     ECPoint point(EC_POINT_new(group.get()));
     const size_t size = getCurveFieldSize(ec.curve);

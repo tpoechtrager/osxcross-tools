@@ -333,9 +333,7 @@ TEST("ECDSA: a private scalar out of range is an error") {
   }
 }
 
-TEST_XFAIL("the OpenSSL backend signs with d = 0 and with d >= n",
-           "ECDSA: the OpenSSL backend rejects a private scalar out of "
-           "range") {
+TEST("ECDSA: the OpenSSL backend rejects a private scalar out of range") {
   const crypto::Backend *backend = crypto::findBackend("openssl");
 
   if (!backend)
