@@ -295,49 +295,30 @@ TEST("ECDSA: malformed keys, digests, points and signatures") {
   }
 }
 
-namespace {
-
 // Zero in several lengths, n, n + 1 and 2^256 - 1.
-const char *const ScalarsOutOfRange[] = {
-    "",
-    "00",
-    "0000000000000000000000000000000000000000000000000000000000000000",
-    P256Order,
-    "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
-    "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
-
-void checkScalarsOutOfRange(const crypto::Backend &backend) {
+TEST("ECDSA: a private scalar out of range is an error") {
+  const char *const scalars[] = {
+      "",
+      "00",
+      "0000000000000000000000000000000000000000000000000000000000000000",
+      P256Order,
+      "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"};
   const util::Bytes digest(32, 0x09);
 
-  for (const char *scalar : ScalarsOutOfRange) {
-    ut::Context context(std::string(backend.getName()) + " d = " + scalar);
-    crypto::ECPrivateKey key;
-    key.curve = crypto::P256;
-    key.scalar = hex(scalar);
-    util::Bytes signature;
-    crypto::ECPublicKey publicKey;
-    std::string error;
-    CHECK(!backend.signECDSA(key, crypto::SHA256, digest.data(),
-                             digest.size(), signature, error));
-    CHECK(!backend.deriveECPublicKey(key, publicKey, error));
-  }
-}
-
-} // unnamed namespace
-
-TEST("ECDSA: a private scalar out of range is an error") {
   for (const crypto::Backend *backend : crypto::getBackends()) {
-    // See the next test.
-    if (std::string(backend->getName()) != "openssl")
-      checkScalarsOutOfRange(*backend);
+    for (const char *scalar : scalars) {
+      ut::Context context(std::string(backend->getName()) + " d = " +
+                          scalar);
+      crypto::ECPrivateKey key;
+      key.curve = crypto::P256;
+      key.scalar = hex(scalar);
+      util::Bytes signature;
+      crypto::ECPublicKey publicKey;
+      std::string error;
+      CHECK(!backend->signECDSA(key, crypto::SHA256, digest.data(),
+                                digest.size(), signature, error));
+      CHECK(!backend->deriveECPublicKey(key, publicKey, error));
+    }
   }
-}
-
-TEST("ECDSA: the OpenSSL backend rejects a private scalar out of range") {
-  const crypto::Backend *backend = crypto::findBackend("openssl");
-
-  if (!backend)
-    SKIP("the OpenSSL backend is not compiled in");
-
-  checkScalarsOutOfRange(*backend);
 }
