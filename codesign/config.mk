@@ -23,6 +23,9 @@ LIB_SRCS = \
   util/text.cpp \
   plist/plist.cpp \
   der/der.cpp \
+  signature/blob.cpp \
+  signature/code-directory.cpp \
+  signature/entitlements.cpp \
   macho/macho.cpp \
   macho/file.cpp \
   macho/image.cpp \

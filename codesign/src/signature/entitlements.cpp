@@ -1,0 +1,269 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "signature/entitlements.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <utility>
+#include <vector>
+
+#include "der/der.h"
+
+namespace signature {
+
+namespace {
+
+constexpr uint8_t TagEntitlements = der::ClassApplication | der::Constructed |
+                                    16;
+constexpr uint8_t TagDictionary = der::ClassContext | der::Constructed | 16;
+
+// Deeper nesting is rejected, so that a crafted file cannot exhaust the
+// stack.
+constexpr int MaxDepth = 64;
+
+bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
+                 std::string &error);
+
+bool encodeDictionary(const plist::Value &value, int depth, util::Bytes &out,
+                      std::string &error) {
+  // The last member of a repeated key counts, as for the reader.
+  std::vector<std::pair<std::string, const plist::Value *>> members;
+
+  for (size_t i = 0; i < value.keys.size(); ++i) {
+    bool repeated = false;
+
+    for (size_t k = i + 1; k < value.keys.size(); ++k)
+      repeated = repeated || value.keys[k] == value.keys[i];
+
+    if (!repeated)
+      members.push_back(std::make_pair(value.keys[i], &value.values[i]));
+  }
+
+  std::sort(members.begin(), members.end(),
+            [](const std::pair<std::string, const plist::Value *> &a,
+               const std::pair<std::string, const plist::Value *> &b) {
+              return a.first < b.first;
+            });
+
+  util::Bytes content;
+
+  for (const auto &member : members) {
+    util::Bytes entry = der::utf8String(member.first);
+
+    if (!encodeValue(*member.second, depth + 1, entry, error))
+      return false;
+
+    util::append(content, der::encode(der::TagSequence, entry));
+  }
+
+  util::append(out, der::encode(TagDictionary, content));
+  return true;
+}
+
+bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
+                 std::string &error) {
+  if (depth > MaxDepth) {
+    error = "the entitlements are nested too deeply";
+    return false;
+  }
+
+  switch (value.type) {
+  case plist::Value::BOOLEAN:
+    util::append(out, der::boolean(value.boolean));
+    return true;
+  case plist::Value::INTEGER: {
+    // The reader accepts up to 2^64 - 1; DER entitlements are signed 64-bit
+    // integers.
+    char *end = nullptr;
+    errno = 0;
+    const long long number = strtoll(value.string.c_str(), &end, 0);
+
+    if (*end || errno) {
+      error = "the integer " + value.string + " is too large for the "
+              "entitlements";
+      return false;
+    }
+
+    util::append(out, der::integer(number));
+    return true;
+  }
+  case plist::Value::STRING:
+    util::append(out, der::utf8String(value.string));
+    return true;
+  case plist::Value::ARRAY: {
+    util::Bytes content;
+
+    for (const plist::Value &element : value.values) {
+      if (!encodeValue(element, depth + 1, content, error))
+        return false;
+    }
+
+    util::append(out, der::encode(der::TagSequence, content));
+    return true;
+  }
+  case plist::Value::DICT:
+    return encodeDictionary(value, depth, out, error);
+  default:
+    error = "the entitlements may only have booleans, integers, strings, "
+            "arrays and dictionaries";
+    return false;
+  }
+}
+
+bool decodeValue(const der::Element &element, int depth, plist::Value &value,
+                 std::string &error);
+
+bool decodeDictionary(const der::Element &element, int depth,
+                      plist::Value &value, std::string &error) {
+  value = plist::makeDict();
+  der::Reader reader(element);
+
+  while (!reader.atEnd()) {
+    der::Element entry, key, member;
+
+    if (!reader.read(der::TagSequence, entry)) {
+      error = "invalid dictionary in the DER entitlements";
+      return false;
+    }
+
+    der::Reader entryReader(entry);
+    std::string name;
+    plist::Value memberValue;
+
+    if (!entryReader.read(der::TagUTF8String, key) ||
+        !der::parseString(key, name) || !entryReader.next(member) ||
+        !entryReader.atEnd()) {
+      error = "invalid dictionary in the DER entitlements";
+      return false;
+    }
+
+    if (!decodeValue(member, depth + 1, memberValue, error))
+      return false;
+
+    value.set(name, memberValue);
+  }
+
+  return true;
+}
+
+bool decodeValue(const der::Element &element, int depth, plist::Value &value,
+                 std::string &error) {
+  if (depth > MaxDepth) {
+    error = "the DER entitlements are nested too deeply";
+    return false;
+  }
+
+  switch (element.tag) {
+  case der::TagBoolean:
+    if (element.size != 1) {
+      error = "invalid boolean in the DER entitlements";
+      return false;
+    }
+
+    value = plist::makeBoolean(element.content[0] != 0);
+    return true;
+  case der::TagInteger: {
+    int64_t number = 0;
+
+    if (!der::parseInteger(element, number)) {
+      error = "invalid integer in the DER entitlements";
+      return false;
+    }
+
+    value = plist::makeInteger(number);
+    return true;
+  }
+  case der::TagUTF8String:
+    value = plist::makeString(
+        std::string(element.content, element.content + element.size));
+    return true;
+  case der::TagSequence: {
+    value = plist::makeArray();
+    der::Reader reader(element);
+
+    while (!reader.atEnd()) {
+      der::Element child;
+      plist::Value childValue;
+
+      if (!reader.next(child)) {
+        error = "invalid array in the DER entitlements";
+        return false;
+      }
+
+      if (!decodeValue(child, depth + 1, childValue, error))
+        return false;
+
+      value.append(childValue);
+    }
+
+    return true;
+  }
+  case TagDictionary:
+    return decodeDictionary(element, depth, value, error);
+  default:
+    error = "unknown type in the DER entitlements";
+    return false;
+  }
+}
+
+} // unnamed namespace
+
+bool encodeEntitlements(const std::string &plist, util::Bytes &der,
+                        std::string &error) {
+  plist::Value root;
+
+  if (!plist::parse(plist, root)) {
+    error = "the entitlements are not a valid property list";
+    return false;
+  }
+
+  if (!root.isDict()) {
+    error = "the entitlements are not a dictionary";
+    return false;
+  }
+
+  util::Bytes content = der::integer(1);
+
+  if (!encodeDictionary(root, 0, content, error))
+    return false;
+
+  der = der::encode(TagEntitlements, content);
+  return true;
+}
+
+bool decodeEntitlements(const util::Bytes &data, plist::Value &value,
+                        std::string &error) {
+  der::Reader reader(data);
+  der::Element top, version, dictionary;
+  int64_t number = 0;
+
+  if (!reader.read(TagEntitlements, top) || !reader.atEnd()) {
+    error = "invalid DER entitlements";
+    return false;
+  }
+
+  der::Reader content(top);
+
+  if (!content.read(der::TagInteger, version) ||
+      !der::parseInteger(version, number) || number != 1 ||
+      !content.read(TagDictionary, dictionary) || !content.atEnd()) {
+    error = "invalid DER entitlements";
+    return false;
+  }
+
+  return decodeDictionary(dictionary, 0, value, error);
+}
+
+} // namespace signature
