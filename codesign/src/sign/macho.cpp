@@ -16,6 +16,7 @@
 #include "macho/edit.h"
 #include "macho/file.h"
 #include "macho/macho.h"
+#include "sign/common.h"
 #include "sign/identifier.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -53,55 +54,6 @@ bool isSignable(uint32_t fileType) {
          fileType == macho::FileTypeFileset;
 }
 
-// The blobs of the signature besides the CodeDirectories and the CMS
-// signature, in the order of their slots.
-struct SpecialBlobs {
-  std::vector<signature::BlobEntry> blobs;
-  util::Bytes infoPlist; // hashed into slot 1, not part of the signature
-  util::Bytes resources; // hashed into slot 3
-  bool hasInfoPlist;
-  bool hasResources;
-};
-
-bool makeEntitlementBlobs(const std::string &entitlements,
-                          std::vector<signature::BlobEntry> &blobs,
-                          std::string &error) {
-  // A complete blob, as codesign -d --entitlements :- writes it with
-  // older versions, is accepted, too.
-  std::string xml = entitlements;
-  const util::Bytes bytes = util::toBytes(entitlements);
-
-  if (signature::getBlobMagic(bytes) == signature::MagicEntitlements &&
-      util::readBE32(bytes.data() + 4) == bytes.size())
-    xml = entitlements.substr(8);
-
-  util::Bytes der;
-
-  if (!signature::encodeEntitlements(xml, der, error))
-    return false;
-
-  blobs.push_back({signature::SlotEntitlements,
-                   signature::makeBlob(signature::MagicEntitlements,
-                                       util::toBytes(xml))});
-  blobs.push_back({signature::SlotDEREntitlements,
-                   signature::makeBlob(signature::MagicDEREntitlements, der)});
-  return true;
-}
-
-// The number of special slots: the highest slot that has a hash.
-uint32_t countSpecialSlots(const SpecialBlobs &special) {
-  uint32_t count = special.hasResources ? signature::SlotResources
-                   : special.hasInfoPlist ? signature::SlotInfo
-                                          : 0;
-
-  for (const signature::BlobEntry &entry : special.blobs) {
-    if (entry.slot > count)
-      count = entry.slot;
-  }
-
-  return count;
-}
-
 std::string deriveSliceIdentifier(const util::Bytes &data,
                                   const std::string &fileName,
                                   const Options &options,
@@ -109,18 +61,22 @@ std::string deriveSliceIdentifier(const util::Bytes &data,
   const util::Bytes first = getSlice(data, container.slices.front());
   macho::Image image;
   std::string ignored;
-  util::Bytes infoPlist, uuid;
+  util::Bytes infoPlist, identification;
 
   if (macho::parseImage(first, image, ignored)) {
     infoPlist = getInfoPlistSection(first, image);
 
     // Apple's codesign makes the identifier unique only for ad-hoc
     // signatures.
-    if (image.hasUUID && !options.signer)
-      uuid.assign(image.uuid, image.uuid + 16);
+    if (image.hasUUID && !options.signer) {
+      identification = util::toBytes("UUID");
+      identification.insert(identification.end(), image.uuid,
+                            image.uuid + 16);
+    }
   }
 
-  return deriveIdentifier(fileName, options.prefix, infoPlist, uuid);
+  return deriveIdentifier(fileName, options.prefix, infoPlist,
+                          identification);
 }
 
 bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
@@ -155,27 +111,18 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   const signature::CodeDirectory *oldDirectory =
       useOld ? &old.getPrimary() : nullptr;
 
-  std::string identifier = options.identifier;
+  // Apple's codesign puts entitlements only into executables, and ignores
+  // them for libraries and bundles unless it is told otherwise.
+  const bool takesEntitlements = image.fileType == macho::FileTypeExecute ||
+                                 options.forceLibraryEntitlements;
+  Metadata metadata;
 
-  if (identifier.empty() && oldDirectory &&
-      (options.preserve & PreserveIdentifier))
-    identifier = oldDirectory->identifier;
+  if (!makeMetadata(options, useOld ? &old : nullptr, derivedIdentifier,
+                    takesEntitlements, metadata, error))
+    return false;
 
-  if (identifier.empty())
-    identifier = derivedIdentifier;
-
-  uint32_t flags = 0;
-
-  if (options.hasFlags)
-    flags = options.flags;
-  else if (oldDirectory && (options.preserve & PreserveFlags))
-    flags = oldDirectory->flags;
-
-  flags &= ~(signature::FlagAdhoc | signature::FlagLinkerSigned);
-
-  if (!options.signer)
-    flags |= signature::FlagAdhoc;
-
+  const std::string &identifier = metadata.identifier;
+  const uint32_t flags = metadata.flags;
   uint32_t runtime = 0;
 
   if (flags & signature::FlagRuntime) {
@@ -188,45 +135,12 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
       runtime = image.buildVersions.front().sdk;
   }
 
-  // The blobs in the special slots.
-  SpecialBlobs special;
-  special.hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
-  special.infoPlist = options.hasInfoPlist ? options.infoPlist
-                                           : getInfoPlistSection(slice, image);
-  special.hasResources = options.hasResources;
-  special.resources = options.resources;
-
-  util::Bytes requirements;
-
-  if (options.hasRequirements)
-    requirements = options.requirements;
-  else if (oldDirectory && (options.preserve & PreserveRequirements) &&
-           old.findBlob(signature::SlotRequirements))
-    requirements = old.findBlob(signature::SlotRequirements)->blob;
-  else if (options.signer)
-    requirements = options.signer->getDesignatedRequirement(identifier);
-  else
-    requirements = signature::makeBlob(signature::MagicRequirements,
-                                       util::Bytes(4, 0));
-
-  special.blobs.push_back({signature::SlotRequirements, requirements});
-
-  // Apple's codesign puts entitlements only into executables, and ignores
-  // them for libraries and bundles unless it is told otherwise.
-  const bool takesEntitlements = image.fileType == macho::FileTypeExecute ||
-                                 options.forceLibraryEntitlements;
-
-  if (takesEntitlements && options.hasEntitlements) {
-    if (!makeEntitlementBlobs(options.entitlements, special.blobs, error))
-      return false;
-  } else if (takesEntitlements && oldDirectory &&
-             (options.preserve & PreserveEntitlements)) {
-    for (uint32_t slot :
-         {signature::SlotEntitlements, signature::SlotDEREntitlements}) {
-      if (const signature::BlobEntry *entry = old.findBlob(slot))
-        special.blobs.push_back(*entry);
-    }
-  }
+  // Info.plist and CodeResources are hashed into slots 1 and 3, but are
+  // not part of the signature.
+  const bool hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
+  const util::Bytes infoPlist = options.hasInfoPlist
+                                    ? options.infoPlist
+                                    : getInfoPlistSection(slice, image);
 
   const std::vector<uint8_t> &hashTypes = options.hashTypes;
   const uint64_t pageSize =
@@ -238,7 +152,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
                              ? signature::ExecSegMainBinary
                              : 0;
 
-  for (const signature::BlobEntry &entry : special.blobs) {
+  for (const signature::BlobEntry &entry : metadata.blobs) {
     if (entry.slot == signature::SlotEntitlements)
       execSegFlags |= signature::getExecSegFlags(
           std::string(entry.blob.begin() + 8, entry.blob.end()));
@@ -251,7 +165,10 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   if (!macho::reserveSignature(work, 0, offset, error))
     return false;
 
-  const uint32_t specialCount = countSpecialSlots(special);
+  const uint32_t specialCount = countSpecialSlots(
+      metadata.blobs, options.hasResources ? signature::SlotResources
+                      : hasInfoPlist       ? signature::SlotInfo
+                                           : 0);
   const uint64_t codeSlots =
       pageSize ? (uint64_t(offset) + pageSize - 1) / pageSize : 1;
   const uint32_t version = flags & signature::FlagRuntime
@@ -262,14 +179,14 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   // cover through LC_CODE_SIGNATURE and __LINKEDIT: it counts every
   // CodeDirectory with the 96-byte header of version 0x20500 and the CMS
   // signature as ReservedCMSSize bytes, ad hoc or not.
-  size_t size = 12 + 8 * (special.blobs.size() + hashTypes.size() + 1);
+  size_t size = 12 + 8 * (metadata.blobs.size() + hashTypes.size() + 1);
 
   for (uint8_t type : hashTypes)
     size += 96 + identifier.size() + 1 +
             (teamID.empty() ? 0 : teamID.size() + 1) +
             (specialCount + codeSlots) * signature::getHashSize(type);
 
-  for (const signature::BlobEntry &entry : special.blobs)
+  for (const signature::BlobEntry &entry : metadata.blobs)
     size += entry.blob.size();
 
   size = util::alignUp(size + ReservedCMSSize, 16);
@@ -304,16 +221,16 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     directory.runtime = runtime;
     directory.specialSlots.resize(specialCount);
 
-    if (special.hasInfoPlist)
-      directory.specialSlots[signature::SlotInfo - 1] = signature::hashData(
-          type, special.infoPlist.data(), special.infoPlist.size());
+    if (hasInfoPlist)
+      directory.specialSlots[signature::SlotInfo - 1] =
+          signature::hashData(type, infoPlist.data(), infoPlist.size());
 
-    if (special.hasResources)
+    if (options.hasResources)
       directory.specialSlots[signature::SlotResources - 1] =
-          signature::hashData(type, special.resources.data(),
-                              special.resources.size());
+          signature::hashData(type, options.resources.data(),
+                              options.resources.size());
 
-    for (const signature::BlobEntry &entry : special.blobs)
+    for (const signature::BlobEntry &entry : metadata.blobs)
       directory.specialSlots[entry.slot - 1] =
           signature::hashData(type, entry.blob.data(), entry.blob.size());
 
@@ -322,26 +239,11 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     directoryBlobs.push_back(directory.encode());
   }
 
-  util::Bytes cms;
+  util::Bytes superBlob;
 
-  if (options.signer &&
-      !options.signer->sign(directoryBlobs, hashTypes, cms, error))
+  if (!makeSignature(options, directoryBlobs, metadata.blobs, superBlob,
+                     error))
     return false;
-
-  std::vector<signature::BlobEntry> entries;
-  entries.push_back({signature::SlotCodeDirectory, directoryBlobs[0]});
-  entries.insert(entries.end(), special.blobs.begin(), special.blobs.end());
-
-  for (size_t i = 1; i < directoryBlobs.size(); ++i)
-    entries.push_back(
-        {static_cast<uint32_t>(signature::SlotAlternateCodeDirectories + i -
-                               1),
-         directoryBlobs[i]});
-
-  entries.push_back({signature::SlotSignature,
-                     signature::makeBlob(signature::MagicBlobWrapper, cms)});
-  const util::Bytes superBlob =
-      signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
 
   if (superBlob.size() > size) {
     error = "the CMS signature is larger than the space for it";

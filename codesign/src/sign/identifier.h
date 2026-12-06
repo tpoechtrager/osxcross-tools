@@ -29,16 +29,19 @@ namespace sign {
 // "macos10.11.4" "macos10", "tool.1.2" "tool.1"; "tool.1" and "x." stay.
 std::string getCanonicalName(const std::string &fileName);
 
-// The identifier of a Mach-O file that is not in a bundle: the
+// The identifier of a file that is not in a bundle: the
 // CFBundleIdentifier of its embedded Info.plist, otherwise the canonical
 // name, with 'prefix' in front if it has no dot. If it still has no dot, a
-// dash and the hexadecimal digits of "UUID" and of the LC_UUID of the first
-// architecture follow, so that the identifier is unique. 'infoPlist' and
-// 'uuid' may be empty; signatures with a certificate leave 'uuid' empty.
+// dash and the hexadecimal digits of 'identification' follow, so that the
+// identifier is unique. That is what Apple's codesign calls the
+// identification of the code (DiskRep::identification()): "UUID" and the
+// LC_UUID of the first architecture of a Mach-O file, the SHA-1 of the
+// trailer of a disk image. 'infoPlist' and 'identification' may be empty;
+// signatures with a certificate leave 'identification' empty.
 std::string deriveIdentifier(const std::string &fileName,
                              const std::string &prefix,
                              const util::Bytes &infoPlist,
-                             const util::Bytes &uuid);
+                             const util::Bytes &identification);
 
 } // namespace sign
 

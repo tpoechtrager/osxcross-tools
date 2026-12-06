@@ -36,6 +36,7 @@ LIB_SRCS = \
   identity/identity.cpp \
   identity/keychain.cpp \
   sign/identifier.cpp \
+  sign/common.cpp \
   sign/macho.cpp \
   verify/macho.cpp \
   display/display.cpp \

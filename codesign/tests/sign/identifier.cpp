@@ -44,7 +44,8 @@ TEST("canonical names") {
 }
 
 TEST("derived identifiers") {
-  const util::Bytes uuid(16, 0xaa);
+  util::Bytes uuid = util::toBytes("UUID");
+  uuid.resize(20, 0xaa);
   const std::string suffix = "-55554944" + std::string(32, 'a');
   CHECK_EQ(sign::deriveIdentifier("tool", "", util::Bytes(), uuid),
            "tool" + suffix);

@@ -1,0 +1,68 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_CODESIGN_SIGN_COMMON_H
+#define OSXCROSS_CODESIGN_SIGN_COMMON_H
+
+// What the signatures of every kind of code share: the identifier, the
+// flags, the requirements and the entitlements, taken from the options or
+// kept from the old signature, and the SuperBlob with the CMS signature.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "sign/options.h"
+#include "signature/blob.h"
+#include "signature/embedded.h"
+#include "util/bytes.h"
+
+namespace sign {
+
+struct Metadata {
+  Metadata() : flags(0) {}
+
+  std::string identifier;
+  uint32_t flags; // with adhoc for ad-hoc signatures
+  // The requirements and the entitlements, in the order of their slots.
+  std::vector<signature::BlobEntry> blobs;
+};
+
+// The metadata of a new signature. 'old' is the old signature that
+// --preserve-metadata keeps parts of; nullptr if there is none that may be
+// used. 'derivedIdentifier' applies without -i and without a kept
+// identifier. Entitlements are only added if the code 'takesEntitlements'.
+// Fails for entitlements that cannot be encoded.
+bool makeMetadata(const Options &options,
+                  const signature::EmbeddedSignature *old,
+                  const std::string &derivedIdentifier,
+                  bool takesEntitlements, Metadata &metadata,
+                  std::string &error);
+
+// The number of special slots: the highest slot of a blob, at least
+// 'lowest'.
+uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
+                           uint32_t lowest);
+
+// The SuperBlob of an embedded signature: the first CodeDirectory in slot
+// 0, 'blobs', the other CodeDirectories in the alternate slots and the
+// CMS signature of options.signer, which is empty for ad-hoc signatures.
+// options.hashTypes has the hash type of each CodeDirectory.
+bool makeSignature(const Options &options,
+                   const std::vector<util::Bytes> &directoryBlobs,
+                   const std::vector<signature::BlobEntry> &blobs,
+                   util::Bytes &superBlob, std::string &error);
+
+} // namespace sign
+
+#endif // OSXCROSS_CODESIGN_SIGN_COMMON_H

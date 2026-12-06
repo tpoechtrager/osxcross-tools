@@ -55,7 +55,7 @@ std::string getCanonicalName(const std::string &fileName) {
 std::string deriveIdentifier(const std::string &fileName,
                              const std::string &prefix,
                              const util::Bytes &infoPlist,
-                             const util::Bytes &uuid) {
+                             const util::Bytes &identification) {
   plist::Value info;
 
   if (!infoPlist.empty() && plist::parse(util::toString(infoPlist), info) &&
@@ -68,8 +68,8 @@ std::string deriveIdentifier(const std::string &fileName,
   if (identifier.find('.') == std::string::npos)
     identifier = prefix + identifier;
 
-  if (identifier.find('.') == std::string::npos && uuid.size() == 16)
-    identifier += "-" + util::toHex(util::toBytes("UUID")) + util::toHex(uuid);
+  if (identifier.find('.') == std::string::npos && !identification.empty())
+    identifier += "-" + util::toHex(identification);
 
   return identifier;
 }
