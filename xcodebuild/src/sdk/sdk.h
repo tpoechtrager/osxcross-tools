@@ -54,13 +54,17 @@ struct SDK {
   std::string canonicalName; // "macosx26.5"
   std::string version;       // "26.5"
   std::string displayName;   // "macOS 26.5"
-  const Platform *platform;  // from the canonical name
+  // ProductBuildVersion of System/Library/CoreServices/SystemVersion.plist
+  // ("25F70"); empty if the SDK has no such file.
+  std::string productBuildVersion;
+  const Platform *platform; // from the canonical name
 };
 
 // The platform name of an SDK name: "macosx26.5" -> "macosx".
 std::string getPlatformName(const std::string &sdkName);
 
-// Reads SDKSettings.json or SDKSettings.plist of the SDK directory. False
+// Reads SDKSettings.json or SDKSettings.plist of the SDK directory, and
+// the version of SystemVersion.plist. False
 // with a message if neither can be read, or the SDK has no canonical name
 // of a known platform.
 bool readSDK(const std::string &path, SDK &sdk, std::string &error);

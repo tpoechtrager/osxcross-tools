@@ -136,6 +136,15 @@ bool readSDK(const std::string &path, SDK &sdk, std::string &error) {
     return false;
   }
 
+  util::Bytes data;
+  plist::Value version;
+
+  if (util::readFile(util::joinPath(path, "System/Library/CoreServices/"
+                                          "SystemVersion.plist"),
+                     data) &&
+      plist::parse(util::toString(data), version))
+    sdk.productBuildVersion = version["ProductBuildVersion"].string;
+
   sdk.platform = findPlatform(getPlatformName(sdk.canonicalName));
 
   if (!sdk.platform) {

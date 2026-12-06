@@ -31,6 +31,12 @@ std::string makeFakeSDKs() {
                               "26.5\", \"Version\": \"26.5\"}"));
   }
 
+  // The build of the macOS SDK of Xcode 26.6.
+  REQUIRE(ut::writeFile(fakeSDKPath("macosx") +
+                            "/System/Library/CoreServices/SystemVersion.plist",
+                        "<plist version=\"1.0\"><dict><key>ProductBuildVersion"
+                        "</key><string>25F70</string></dict></plist>"));
+
   const std::string bin = ut::tmpDir() + "/bin";
   REQUIRE(ut::writeFile(bin + "/xcrun",
                         "#!/bin/sh\n"

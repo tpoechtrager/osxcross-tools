@@ -79,6 +79,11 @@ TEST("the settings of the tool project") {
   CHECK_EQ(table.get("LLVM_TARGET_TRIPLE_OS_VERSION"), "macos11.0");
   CHECK_EQ(table.get("MACH_O_TYPE"), "mh_execute");
   CHECK_EQ(table.get("PRODUCT_MODULE_NAME"), "tool");
+  CHECK_EQ(table.get("SDK_PRODUCT_BUILD_VERSION"), "25F70");
+  CHECK_EQ(table.get("PLATFORM_PRODUCT_BUILD_VERSION"), "25F70");
+  CHECK_EQ(table.get("GCC_VERSION"), "com.apple.compilers.llvm.clang.1_0");
+  CHECK_EQ(table.get("XCODE_VERSION_ACTUAL"), "2660");
+  CHECK_EQ(table.get("XCODE_PRODUCT_BUILD_VERSION"), "17F113");
   CHECK_EQ(table.get("PROJECT_FILE_PATH"), dir + "/tool.xcodeproj");
   CHECK_EQ(table.get("SDKROOT"), harness::fakeSDKPath("macosx"));
   CHECK_EQ(table.get("SDK_DIR_macosx26_5"), harness::fakeSDKPath("macosx"));

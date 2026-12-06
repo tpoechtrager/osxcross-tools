@@ -22,8 +22,8 @@
 
 namespace harness {
 
-// Creates <tmpDir>/sdks/<Platform><version>.sdk for macosx26.5 and
-// iphoneos26.5 and <tmpDir>/bin/xcrun, which answers
+// Creates <tmpDir>/sdks/<Platform><version>.sdk for macosx26.5 (build
+// 25F70) and iphoneos26.5 (no build) and <tmpDir>/bin/xcrun, which answers
 // "xcrun --sdk NAME --show-sdk-path" for "macosx", "macosx26.5",
 // "iphoneos" and "iphoneos26.5". Returns the bin directory.
 std::string makeFakeSDKs();

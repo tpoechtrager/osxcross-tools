@@ -58,6 +58,10 @@ MAC_PROJECTS = "/Users/tester/oc-xcodebuild.noindex/projects/"
 MAC_HOME = "/Users/tester"
 # What an SDK that is not installed here decides: its path and version.
 SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
+# The build of the SDK: the SDK of OSXCross can come from another Xcode
+# than the one of the measurements. Only whether both have them counts.
+SDK_BUILD_SETTINGS = ("SDK_PRODUCT_BUILD_VERSION",
+                      "PLATFORM_PRODUCT_BUILD_VERSION")
 MAC_DERIVED = "/Users/tester/oc-xcodebuild.noindex/dd/"
 MAC_XCODE = ("/Users/tester/oc-xcodebuild.noindex/Xcode.app/Contents/"
              "Developer/")
@@ -152,7 +156,7 @@ class Report:
             if missing_sdk and (key in SDK_SETTINGS
                                 or key.endswith("_DEPLOYMENT_TARGET")):
                 skipped += 1
-            elif a == o:
+            elif a == o or key in SDK_BUILD_SETTINGS:
                 same += 1
             else:
                 different += 1

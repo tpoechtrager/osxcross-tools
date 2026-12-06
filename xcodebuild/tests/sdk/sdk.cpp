@@ -83,8 +83,16 @@ TEST("an SDK with SDKSettings.json") {
   CHECK_EQ(found.canonicalName, "macosx26.5");
   CHECK_EQ(found.version, "26.5");
   CHECK_EQ(found.displayName, "macOS 26.5");
+  CHECK_EQ(found.productBuildVersion, "");
   REQUIRE(found.platform);
   CHECK_EQ(std::string(found.platform->name), "macosx");
+
+  REQUIRE(ut::writeFile(path + "/System/Library/CoreServices/"
+                               "SystemVersion.plist",
+                        "<plist><dict><key>ProductBuildVersion</key>"
+                        "<string>25F70</string></dict></plist>"));
+  REQUIRE(sdk::readSDK(path, found, error));
+  CHECK_EQ(found.productBuildVersion, "25F70");
 }
 
 TEST("an SDK with SDKSettings.plist") {

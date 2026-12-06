@@ -63,6 +63,8 @@ const Default Defaults[] = {
     {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
     {"GCC_OPTIMIZATION_LEVEL", "s"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
+    {"GCC_VERSION", "com.apple.compilers.llvm.clang.1_0"},
+    {"GCC_VERSION_IDENTIFIER", "com_apple_compilers_llvm_clang_1_0"},
     {"INFOPLIST_EXPAND_BUILD_SETTINGS", "YES"},
     {"INFOPLIST_OUTPUT_FORMAT", "same-as-input"},
     {"INSTALL_DIR", "$(INSTALL_ROOT)$(INSTALL_PATH)"},
@@ -115,6 +117,12 @@ const Default Defaults[] = {
     {"VERSION_INFO_STRING", "\"@(#)PROGRAM:$(PRODUCT_NAME)  "
                             "PROJECT:$(PROJECT_NAME)-"
                             "$(CURRENT_PROJECT_VERSION)\""},
+    // The version of Xcode that this xcodebuild follows, as the xcodebuild
+    // of OSXCross reports it with -version. Info.plist files get it.
+    {"XCODE_PRODUCT_BUILD_VERSION", "17F113"},
+    {"XCODE_VERSION_ACTUAL", "2660"},
+    {"XCODE_VERSION_MAJOR", "2600"},
+    {"XCODE_VERSION_MINOR", "2660"},
     {"arch", "$(CURRENT_ARCH)"},
     {"variant", "$(CURRENT_VARIANT)"},
 };
@@ -415,6 +423,12 @@ void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
   table.push("SDK_VERSION_ACTUAL", sdk::formatVersionNumber(sdk.version, 3));
   table.push("SDK_VERSION_MAJOR", sdk::formatVersionNumber(sdk.version, 1));
   table.push("SDK_VERSION_MINOR", sdk::formatVersionNumber(sdk.version, 2));
+
+  if (!sdk.productBuildVersion.empty()) {
+    table.push("SDK_PRODUCT_BUILD_VERSION", sdk.productBuildVersion);
+    // The platform of an SDK in Xcode has the same build.
+    table.push("PLATFORM_PRODUCT_BUILD_VERSION", sdk.productBuildVersion);
+  }
 
   if (sdk.platform)
     table.push(std::string("SDK_DIR_") + sdk.platform->name, sdk.path);
