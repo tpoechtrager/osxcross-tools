@@ -57,7 +57,7 @@ symbolic links stay. The script lists the cases in which the result of Apple's c
 |---|---|
 | `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of codesign. |
 | `harness/` | Helpers for codesign: running the program, building Mach-O files and bundles, test certificates. |
-| `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates) and `mkprofile.py` (provisioning profiles signed with it). |
+| `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates), `mkprofile.py` (provisioning profiles signed with it) and `tsa.py` (a time-stamp authority with `openssl ts`). |
 | `framework.cpp` | Tests of the framework itself. |
 
 ## Writing tests

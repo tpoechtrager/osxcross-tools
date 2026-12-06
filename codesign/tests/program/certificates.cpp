@@ -135,6 +135,15 @@ TEST("a changed CMS signature is found") {
   options.verifyCMS = identity::verifyCMS;
   CHECK_EQ(verify::verifyMachO(util::toBytes(data), options).detail,
            "the CMS signature is not valid");
+
+  // Apple's codesign on macOS 26 shows neither the certificates nor the
+  // signing time, and extracts no certificates.
+  const ut::RunResult display = harness::runCodesign(
+      {"-dvvv", "--extract-certificates=" + pki.dir + "/cert", path});
+  CHECK_EQ(display.exitCode, 0);
+  CHECK_CONTAINS(display.err, "\nAuthority=(unavailable)\nInfo.plist=");
+  CHECK_NOT_CONTAINS(display.err, "Time");
+  CHECK(!ut::pathExists(pki.dir + "/cert0"));
 }
 
 TEST("a bundle signed with a certificate") {

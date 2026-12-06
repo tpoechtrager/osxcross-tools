@@ -21,6 +21,7 @@
 #include "framework/test.h"
 #include "harness/certificates.h"
 #include "harness/openssl.h"
+#include "harness/timestamps.h"
 
 namespace {
 
@@ -206,57 +207,192 @@ util::Bytes addUnsignedAttribute(const util::Bytes &ber,
                    {encodeAll(der::TagSequence, fields)})});
 }
 
-} // unnamed namespace
+// The value of the signature of the signer of a CMS ContentInfo.
+util::Bytes getSignatureValue(const util::Bytes &ber) {
+  util::Bytes data;
+  REQUIRE(der::convertBER(ber, data));
+  der::Reader top(data);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> wrapper =
+      children(children(contentInfo).at(1));
+  const std::vector<der::Element> signers =
+      children(children(wrapper.at(0)).back());
+  util::Bytes value;
 
-TEST("the time of a time-stamp token") {
-  // The token comes from openssl ts -reply, a time-stamp authority of its
-  // own (RFC 3161); its time is the one that openssl prints for it.
-  const harness::TestPKI pki = harness::makeTestPKI();
-  const std::string d = ut::tmpDir() + "/";
-  harness::generateKey("rsa:2048", "tsa.key");
-  REQUIRE(ut::writeFile(d + "tsa.cnf",
-                        "[tsa]\ndefault_tsa = config\n[config]\n"
-                        "serial = " + d + "serial\nsigner_cert = " + d +
-                            "tsa.pem\nsigner_key = " + d +
-                            "tsa.key\nsigner_digest = sha256\n"
-                            "default_policy = 1.2.3.4\ndigests = sha256\n"
-                            "ess_cert_id_alg = sha256\n"
-                            "[ext]\nextendedKeyUsage = critical,"
-                            "timeStamping\n"));
-  REQUIRE(ut::writeFile(d + "serial", "01\n"));
-  harness::runOpenSSL({"req", "-x509", "-new", "-key", "tsa.key", "-subj",
-                       "/CN=Test TSA", "-days", "1", "-config", "tsa.cnf",
-                       "-extensions", "ext", "-out", "tsa.pem"});
-  REQUIRE(ut::writeFile(d + "data", "signature"));
-  harness::runOpenSSL({"ts", "-query", "-data", "data", "-sha256", "-cert",
-                       "-out", "query.tsq"});
-  harness::runOpenSSL({"ts", "-reply", "-queryfile", "query.tsq", "-config",
-                       "tsa.cnf", "-token_out", "-out", "token.der"});
+  for (const der::Element &field : children(signers.at(0))) {
+    if (field.tag == der::TagOctetString)
+      value = field.getContent();
+  }
+
+  return value;
+}
+
+// The time of a token as openssl ts prints it.
+int64_t getTokenTime(const std::string &tsa, const util::Bytes &token) {
+  REQUIRE(ut::writeFile(tsa + "/print.der", util::toString(token)));
   const std::string text =
-      harness::runOpenSSL({"ts", "-reply", "-in", "token.der", "-token_in",
-                           "-text"})
+      harness::runOpenSSL({"ts", "-reply", "-in", tsa + "/print.der",
+                           "-token_in", "-text"})
           .out;
   const size_t at = text.find("Time stamp: ");
   REQUIRE(at != std::string::npos);
   struct tm parts = {};
   REQUIRE(strptime(text.c_str() + at + 12, "%b %d %H:%M:%S %Y", &parts));
-  const int64_t expected = static_cast<int64_t>(timegm(&parts));
+  return static_cast<int64_t>(timegm(&parts));
+}
 
-  std::string token;
-  REQUIRE(ut::readFile(d + "token.der", token));
-  const util::Bytes attribute =
-      der::sequence({der::oid("1.2.840.113549.1.9.16.2.14"),
-                     der::encode(der::TagSet, util::toBytes(token))});
+util::Bytes makeAttribute(const char *oid, const util::Bytes &value) {
+  return der::sequence({der::oid(oid), der::encode(der::TagSet, value)});
+}
+
+const char *const OIDTimestampToken = "1.2.840.113549.1.9.16.2.14";
+
+} // unnamed namespace
+
+TEST("time-stamp tokens of openssl ts") {
+  const std::string tsa = harness::makeTestTSA();
+  const util::Bytes signature = util::toBytes("the signature value");
+  std::string error;
+
+  for (const char *digest : {"sha256", "sha1"}) {
+    ut::Context context(digest);
+    std::string nonceText;
+    const util::Bytes token = harness::makeTimestampToken(
+        tsa, signature, digest, /*certificates=*/true, &nonceText);
+    util::Bytes nonce;
+    REQUIRE(util::fromHex(nonceText.size() % 2 ? "0" + nonceText
+                                               : nonceText,
+                          nonce));
+
+    while (!nonce.empty() && nonce.front() == 0)
+      nonce.erase(nonce.begin());
+
+    cms::TimestampToken result;
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, util::Bytes(),
+                                       result, error),
+             cms::TIMESTAMP_VALID);
+    CHECK_EQ(result.time, getTokenTime(tsa, token));
+    REQUIRE(result.chain.size() == 1u);
+    CHECK_EQ(result.chain[0].commonName, "Test TSA");
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, nonce, result,
+                                       error),
+             cms::TIMESTAMP_VALID);
+
+    util::Bytes otherNonce = nonce;
+    otherNonce.back() ^= 1;
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, otherNonce, result,
+                                       error),
+             cms::TIMESTAMP_WRONG_NONCE);
+    CHECK_EQ(cms::verifyTimestampToken(token, util::toBytes("other"),
+                                       util::Bytes(), result, error),
+             cms::TIMESTAMP_WRONG_IMPRINT);
+
+    util::Bytes changed = token;
+    changed.back() ^= 1;
+    CHECK_EQ(cms::verifyTimestampToken(changed, signature, util::Bytes(),
+                                       result, error),
+             cms::TIMESTAMP_BAD_SIGNATURE);
+  }
+
+  cms::TimestampToken result;
+  CHECK_EQ(cms::verifyTimestampToken(
+               harness::makeTimestampToken(tsa, signature, "sha384"),
+               signature, util::Bytes(), result, error),
+           cms::TIMESTAMP_BAD_ALGORITHM);
+  CHECK_EQ(cms::verifyTimestampToken(
+               harness::makeTimestampToken(tsa, signature, "sha256",
+                                           /*certificates=*/false),
+               signature, util::Bytes(), result, error),
+           cms::TIMESTAMP_BAD_SIGNATURE);
+  CHECK_EQ(cms::verifyTimestampToken(util::toBytes("token"), signature,
+                                     util::Bytes(), result, error),
+           cms::TIMESTAMP_MALFORMED);
+}
+
+TEST("time-stamp authorities that are not valid") {
+  const std::string tsa = harness::makeTestTSA();
+  const util::Bytes signature = util::toBytes("the signature value");
+  const util::Bytes token = harness::makeTimestampToken(tsa, signature);
+
+  // The certificate of the authority with the same key, name and serial
+  // number, but without the extended key usage timeStamping.
+  harness::runOpenSSL({"req", "-x509", "-new", "-key", tsa + "/tsa.key",
+                       "-subj", "/CN=Test TSA/O=Test", "-set_serial", "5",
+                       "-days", "1", "-addext",
+                       "basicConstraints=critical,CA:FALSE", "-outform",
+                       "DER", "-out", tsa + "/other.der"});
+  std::string other;
+  REQUIRE(ut::readFile(tsa + "/other.der", other));
+  der::Reader top(token);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> info = children(contentInfo);
+  std::vector<util::Bytes> fields;
+
+  for (const der::Element &field : children(children(info.at(1)).at(0)))
+    fields.push_back(field.tag == der::contextTag(0, true)
+                         ? der::encode(field.tag, util::toBytes(other))
+                         : field.getEncoding());
+
+  const util::Bytes withoutUsage = der::sequence(
+      {info.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {encodeAll(der::TagSequence, fields)})});
+  cms::TimestampToken result;
+  std::string error;
+  CHECK_EQ(cms::verifyTimestampToken(withoutUsage, signature, util::Bytes(),
+                                     result, error),
+           cms::TIMESTAMP_UNTRUSTED);
+
+  // A certificate that expired before the time of the token. openssl
+  // knows -not_before from 3.4 on.
+  if (harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+      std::string::npos)
+    SKIP("openssl req has no -not_before");
+
+  const std::string expired = harness::makeTestTSA(
+      "expired", {"20200101000000Z", "20210101000000Z"});
+  CHECK_EQ(cms::verifyTimestampToken(
+               harness::makeTimestampToken(expired, signature), signature,
+               util::Bytes(), result, error),
+           cms::TIMESTAMP_BAD_TIME);
+}
+
+TEST("CMS signatures with a time-stamp token") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string tsa = harness::makeTestTSA();
   const util::Bytes content = util::toBytes("code directory");
   util::Bytes ber;
   std::string error;
   REQUIRE(cms::sign(readIdentity(pki), content, hashesOf(content),
                     1700000000, ber, error));
+  const util::Bytes token =
+      harness::makeTimestampToken(tsa, getSignatureValue(ber));
+  const util::Bytes stamped =
+      addUnsignedAttribute(ber, makeAttribute(OIDTimestampToken, token));
 
   cms::SignedData data;
-  REQUIRE(cms::parse(ber, data, error));
+  REQUIRE(cms::verify(ber, content, data, error));
   CHECK_EQ(data.timestamp, 0);
-  REQUIRE(cms::parse(addUnsignedAttribute(ber, attribute), data, error));
-  CHECK_EQ(data.timestamp, expected);
+  REQUIRE(cms::verify(stamped, content, data, error));
+  CHECK_EQ(data.timestamp, getTokenTime(tsa, token));
   CHECK_EQ(data.signingTime, 1700000000);
+  REQUIRE(cms::parse(stamped, data, error));
+  CHECK_EQ(data.timestamp, getTokenTime(tsa, token));
+
+  // A token of another signature.
+  const util::Bytes otherToken =
+      harness::makeTimestampToken(tsa, util::toBytes("other"));
+  CHECK(!cms::verify(
+      addUnsignedAttribute(ber, makeAttribute(OIDTimestampToken, otherToken)),
+      content, data, error));
+  CHECK_EQ(error, "invalid time-stamp token: the time-stamp token is not for "
+                  "this signature");
+
+  // Apple's codesign rejects every other unsigned attribute.
+  CHECK(!cms::verify(
+      addUnsignedAttribute(ber, makeAttribute("1.2.3.4", token)), content,
+      data, error));
+  CHECK_EQ(error, "unknown unsigned attribute in the CMS signature");
 }

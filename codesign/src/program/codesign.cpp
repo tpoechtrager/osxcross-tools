@@ -839,8 +839,14 @@ int describeSignature(const Options &options, display::Description description,
   cms::SignedData signedData;
   std::string error;
 
+  // Apple's codesign shows neither the certificates nor the times of a
+  // CMS signature that is not valid, also if only its time-stamp token is
+  // not.
   if (!embedded.getCMS().empty() &&
-      cms::parse(embedded.getCMS(), signedData, error)) {
+      (!identity::verifyCMS(embedded, error) ||
+       !cms::parse(embedded.getCMS(), signedData, error))) {
+    description.authorities.push_back("(unavailable)");
+  } else if (!embedded.getCMS().empty()) {
     for (const x509::Certificate &certificate : signedData.chain)
       description.authorities.push_back(certificate.commonName);
 

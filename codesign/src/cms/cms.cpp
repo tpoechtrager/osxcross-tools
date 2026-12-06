@@ -29,6 +29,8 @@ const char *const OIDSigningTime = "1.2.840.113549.1.9.5";
 const char *const OIDCDHashes = "1.2.840.113635.100.9.1";
 const char *const OIDCDHashes2 = "1.2.840.113635.100.9.2";
 const char *const OIDTimestampToken = "1.2.840.113549.1.9.16.2.14";
+const char *const OIDTSTInfo = "1.2.840.113549.1.9.16.1.4";
+const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
 const char *const OIDSHA1 = "1.3.14.3.2.26";
 const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
@@ -133,17 +135,35 @@ std::vector<x509::Certificate> buildChain(
   return chain;
 }
 
+crypto::HashAlgorithm getDigestAlgorithm(const std::string &oid) {
+  if (oid == OIDSHA256)
+    return crypto::SHA256;
+
+  if (oid == OIDSHA1)
+    return crypto::SHA1;
+
+  if (oid == OIDSHA384)
+    return crypto::SHA384;
+
+  return crypto::UNKNOWN_HASH_ALGORITHM;
+}
+
 struct SignerInfo {
+  SignerInfo() : signingTime(0), hasTimestampToken(false),
+                 hasOtherUnsignedAttributes(false) {}
+
   util::Bytes issuer;
   util::Bytes serial;
   std::string digestAlgorithm;
-  util::Bytes signedAttributes; // the [0] element with its tag
+  util::Bytes signedAttributes; // the [0] element with its tag; or empty
   std::string signatureAlgorithm;
   util::Bytes signature;
   util::Bytes messageDigest;
   int64_t signingTime;
   std::vector<util::Bytes> cdHashes;
-  int64_t timestamp;
+  bool hasTimestampToken;
+  util::Bytes timestampToken;
+  bool hasOtherUnsignedAttributes;
 };
 
 bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
@@ -187,94 +207,102 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
   return true;
 }
 
-// The genTime of a TimeStampToken (RFC 3161, 2.4.2): SignedData with a
-// TSTInfo as its content. Fractions of seconds are dropped.
-bool parseTimestampToken(const der::Element &token, int64_t &time) {
-  der::Reader contentInfo(token);
-  der::Element type, wrapper, signedData, version, algorithms, content;
-  der::Element contentType, explicitContent, octets, info, field;
-
-  if (token.tag != der::TagSequence ||
-      !contentInfo.read(der::TagOID, type) ||
-      !contentInfo.read(der::contextTag(0, true), wrapper))
-    return false;
-
-  der::Reader wrapperReader(wrapper);
-
-  if (!wrapperReader.read(der::TagSequence, signedData))
-    return false;
-
-  der::Reader fields(signedData);
-
-  if (!fields.read(der::TagInteger, version) ||
-      !fields.read(der::TagSet, algorithms) ||
-      !fields.read(der::TagSequence, content))
-    return false;
-
-  der::Reader contentReader(content);
-
-  if (!contentReader.read(der::TagOID, contentType) ||
-      !contentReader.read(der::contextTag(0, true), explicitContent))
-    return false;
-
-  der::Reader octetReader(explicitContent);
-
-  if (!octetReader.read(der::TagOctetString, octets))
-    return false;
-
-  // TSTInfo: version, policy, messageImprint, serialNumber, genTime.
-  der::Reader infoReader(octets.content, octets.size);
-
-  if (!infoReader.read(der::TagSequence, info))
-    return false;
-
-  der::Reader infoFields(info);
-
-  for (uint8_t tag : {der::TagInteger, der::TagOID, der::TagSequence,
-                      der::TagInteger}) {
-    if (!infoFields.read(tag, field))
-      return false;
-  }
-
-  if (!infoFields.read(der::TagGeneralizedTime, field))
-    return false;
-
-  std::string text(field.content, field.content + field.size);
-  const size_t dot = text.find('.');
-
-  if (dot != std::string::npos && !text.empty() && text.back() == 'Z')
-    text = text.substr(0, dot) + "Z";
-
-  const util::Bytes encoded = der::encode(der::TagGeneralizedTime,
-                                          util::toBytes(text));
-  der::Reader timeReader(encoded);
-  return timeReader.next(field) && der::parseTime(field, time);
-}
-
-// The unsigned attributes of the signer: only the time-stamp token
-// (1.2.840.113549.1.9.16.2.14) is read.
-void parseUnsignedAttributes(const der::Element &attributes,
+bool parseUnsignedAttributes(const der::Element &attributes,
                              SignerInfo &info) {
   der::Reader reader(attributes);
-  der::Element attribute, type, values, value;
 
-  while (reader.next(attribute) && attribute.tag == der::TagSequence) {
-    der::Reader fields(attribute);
+  while (!reader.atEnd()) {
+    der::Element attribute, type, values, value;
     std::string oid;
+
+    if (!reader.read(der::TagSequence, attribute))
+      return false;
+
+    der::Reader fields(attribute);
 
     if (!fields.read(der::TagOID, type) || !der::parseOID(type, oid) ||
         !fields.read(der::TagSet, values))
-      return;
+      return false;
 
     der::Reader valueReader(values);
 
-    if (oid == OIDTimestampToken && valueReader.next(value))
-      parseTimestampToken(value, info.timestamp);
+    if (oid == OIDTimestampToken && !info.hasTimestampToken &&
+        valueReader.next(value)) {
+      info.hasTimestampToken = true;
+      info.timestampToken = value.getEncoding();
+    } else {
+      info.hasOtherUnsignedAttributes = true;
+    }
   }
+
+  return true;
 }
 
-bool parseSignedData(const util::Bytes &ber, SignedData &result,
-                     SignerInfo &signer, std::string &error) {
+// A SignerInfo with an IssuerAndSerialNumber (RFC 5652, 5.3); the signed
+// attributes are optional.
+bool parseSignerInfo(const der::Element &info, SignerInfo &signer) {
+  der::Reader fields(info);
+  der::Element version, sid, issuer, serial, algorithm, element, signature;
+  der::Element algorithmOID, attributes;
+  bool present = false;
+
+  if (!fields.read(der::TagInteger, version) ||
+      !fields.read(der::TagSequence, sid))
+    return false;
+
+  der::Reader sidReader(sid);
+
+  if (!sidReader.read(der::TagSequence, issuer) ||
+      !sidReader.read(der::TagInteger, serial) ||
+      !fields.read(der::TagSequence, algorithm) ||
+      !fields.readOptional(der::contextTag(0, true), attributes, present))
+    return false;
+
+  if (present) {
+    signer.signedAttributes = attributes.getEncoding();
+
+    if (!parseAttributes(attributes, signer))
+      return false;
+  }
+
+  if (!fields.read(der::TagSequence, element) ||
+      !fields.read(der::TagOctetString, signature))
+    return false;
+
+  der::Reader algorithmReader(algorithm);
+
+  if (!algorithmReader.read(der::TagOID, algorithmOID) ||
+      !der::parseOID(algorithmOID, signer.digestAlgorithm))
+    return false;
+
+  der::Reader signatureAlgorithm(element);
+
+  if (!signatureAlgorithm.read(der::TagOID, algorithmOID) ||
+      !der::parseOID(algorithmOID, signer.signatureAlgorithm))
+    return false;
+
+  signer.issuer = issuer.getEncoding();
+  signer.serial = serial.getContent();
+  signer.signature = signature.getContent();
+
+  if (fields.readOptional(der::contextTag(1, true), element, present) &&
+      present)
+    return parseUnsignedAttributes(element, signer);
+
+  return true;
+}
+
+// The parts of a ContentInfo with SignedData that codesign uses: the
+// certificates, the encapsulated content and the first signer.
+struct ParsedSignedData {
+  std::vector<x509::Certificate> certificates;
+  std::string contentType;
+  util::Bytes content; // empty for detached content
+  SignerInfo signer;
+};
+
+bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
+                      std::string &error) {
   util::Bytes data;
 
   if (!der::convertBER(ber, data))
@@ -301,12 +329,32 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
 
   der::Reader fields(signedData);
   der::Element version, digestAlgorithms, encapsulated, certificates, infos;
+  der::Element contentType, explicitContent, octets;
   bool present = false;
 
   if (!fields.read(der::TagInteger, version) ||
       !fields.read(der::TagSet, digestAlgorithms) ||
-      !fields.read(der::TagSequence, encapsulated) ||
-      !fields.readOptional(der::contextTag(0, true), certificates, present))
+      !fields.read(der::TagSequence, encapsulated))
+    return fail("invalid CMS signature", error);
+
+  der::Reader encapsulatedReader(encapsulated);
+
+  if (!encapsulatedReader.read(der::TagOID, contentType) ||
+      !der::parseOID(contentType, result.contentType) ||
+      !encapsulatedReader.readOptional(der::contextTag(0, true),
+                                       explicitContent, present))
+    return fail("invalid CMS signature", error);
+
+  if (present) {
+    der::Reader octetReader(explicitContent);
+
+    if (!octetReader.read(der::TagOctetString, octets))
+      return fail("invalid CMS signature", error);
+
+    result.content = octets.getContent();
+  }
+
+  if (!fields.readOptional(der::contextTag(0, true), certificates, present))
     return fail("invalid CMS signature", error);
 
   if (present) {
@@ -329,63 +377,200 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
     return fail("invalid CMS signature", error);
 
   der::Reader infoReader(infos);
-  der::Element info, sid, issuer, serial, algorithm, attributes, signature;
+  der::Element info;
 
   if (!infoReader.read(der::TagSequence, info))
     return fail("the CMS signature has no signer", error);
 
-  der::Reader infoFields(info);
-
-  if (!infoFields.read(der::TagInteger, version) ||
-      !infoFields.read(der::TagSequence, sid))
-    return fail("unsupported signer in the CMS signature", error);
-
-  der::Reader sidReader(sid);
-
-  if (!sidReader.read(der::TagSequence, issuer) ||
-      !sidReader.read(der::TagInteger, serial) ||
-      !infoFields.read(der::TagSequence, algorithm) ||
-      !infoFields.read(der::contextTag(0, true), attributes) ||
-      !infoFields.read(der::TagSequence, element) ||
-      !infoFields.read(der::TagOctetString, signature))
+  if (!parseSignerInfo(info, result.signer))
     return fail("invalid signer in the CMS signature", error);
+
+  return true;
+}
+
+// The certificate of the signer and its issuers; empty if the signer's is
+// not there.
+std::vector<x509::Certificate> findChain(const ParsedSignedData &data) {
+  for (const x509::Certificate &certificate : data.certificates) {
+    if (certificate.issuer == data.signer.issuer &&
+        certificate.serial == data.signer.serial)
+      return buildChain(certificate, data.certificates);
+  }
+
+  return std::vector<x509::Certificate>();
+}
+
+// Checks the signature of 'signer' made with the key of 'leaf': over the
+// signed attributes with the message digest of 'content', or over
+// 'content' itself if there are no signed attributes.
+bool checkSignature(const SignerInfo &signer, const x509::Certificate &leaf,
+                    const util::Bytes &content, std::string &error) {
+  const crypto::HashAlgorithm digestAlgorithm =
+      getDigestAlgorithm(signer.digestAlgorithm);
+
+  if (digestAlgorithm == crypto::UNKNOWN_HASH_ALGORITHM)
+    return fail("unsupported digest algorithm in the CMS signature", error);
+
+  util::Bytes digest;
+
+  if (signer.signedAttributes.empty()) {
+    digest = crypto::hash(digestAlgorithm, content);
+  } else {
+    if (signer.messageDigest != crypto::hash(digestAlgorithm, content))
+      return fail("the CMS signature does not match the CodeDirectory",
+                  error);
+
+    // The signed attributes are [0] IMPLICIT in the SignerInfo; the
+    // signature covers them with the tag of a SET.
+    util::Bytes attributes = signer.signedAttributes;
+    attributes[0] = der::TagSet;
+    digest = crypto::hash(digestAlgorithm, attributes);
+  }
+
+  const crypto::Backend &backend = crypto::getBackend();
+  bool valid = false;
+
+  if (leaf.keyType == x509::RSA_KEY) {
+    valid = backend.verifyRSA(leaf.rsaKey, digestAlgorithm, digest.data(),
+                              digest.size(), signer.signature, error);
+  } else if (leaf.keyType == x509::EC_KEY) {
+    der::Reader reader(signer.signature);
+    der::Element sequence, r, s;
+    util::Bytes rBytes, sBytes;
+
+    if (reader.read(der::TagSequence, sequence)) {
+      der::Reader values(sequence);
+
+      if (values.read(der::TagInteger, r) &&
+          values.read(der::TagInteger, s) && der::parseUnsigned(r, rBytes) &&
+          der::parseUnsigned(s, sBytes) && rBytes.size() <= 32 &&
+          sBytes.size() <= 32) {
+        util::Bytes raw(32 - rBytes.size(), 0);
+        util::append(raw, rBytes);
+        raw.insert(raw.end(), 32 - sBytes.size(), 0);
+        util::append(raw, sBytes);
+        valid = backend.verifyECDSA(leaf.ecKey, digestAlgorithm,
+                                    digest.data(), digest.size(), raw, error);
+      }
+    }
+  }
+
+  if (!valid)
+    return fail("the CMS signature is not valid", error);
+
+  return true;
+}
+
+bool checkChain(const std::vector<x509::Certificate> &chain,
+                std::string &error) {
+  for (size_t i = 0; i + 1 < chain.size(); ++i) {
+    if (!x509::isSignedBy(chain[i], chain[i + 1], error))
+      return fail("certificate " + std::to_string(i) +
+                      " of the chain is not signed by its issuer",
+                  error);
+  }
+
+  return true;
+}
+
+// The fields of a TSTInfo (RFC 3161, 2.4.2) that are checked.
+struct TSTInfo {
+  TSTInfo() : time(0) {}
+
+  std::string imprintAlgorithm; // OID
+  util::Bytes imprint;
+  int64_t time;
+  util::Bytes nonce; // unsigned without leading zeros; empty if none
+};
+
+// TSTInfo: version, policy, messageImprint, serialNumber, genTime,
+// accuracy, ordering, nonce, ... Fractions of seconds are dropped.
+bool parseTSTInfo(const util::Bytes &der, TSTInfo &info) {
+  der::Reader top(der);
+  der::Element sequence, version, policy, imprint, serial, time, element;
+  der::Element algorithm, algorithmOID, hash;
+  bool present = false;
+
+  if (!top.read(der::TagSequence, sequence))
+    return false;
+
+  der::Reader fields(sequence);
+
+  if (!fields.read(der::TagInteger, version) ||
+      !fields.read(der::TagOID, policy) ||
+      !fields.read(der::TagSequence, imprint) ||
+      !fields.read(der::TagInteger, serial) ||
+      !fields.read(der::TagGeneralizedTime, time))
+    return false;
+
+  der::Reader imprintReader(imprint);
+
+  if (!imprintReader.read(der::TagSequence, algorithm) ||
+      !imprintReader.read(der::TagOctetString, hash))
+    return false;
 
   der::Reader algorithmReader(algorithm);
-  der::Element algorithmOID;
 
   if (!algorithmReader.read(der::TagOID, algorithmOID) ||
-      !der::parseOID(algorithmOID, signer.digestAlgorithm))
-    return fail("invalid signer in the CMS signature", error);
+      !der::parseOID(algorithmOID, info.imprintAlgorithm))
+    return false;
 
-  der::Reader signatureAlgorithm(element);
+  info.imprint = hash.getContent();
 
-  if (!signatureAlgorithm.read(der::TagOID, algorithmOID) ||
-      !der::parseOID(algorithmOID, signer.signatureAlgorithm))
-    return fail("invalid signer in the CMS signature", error);
+  // "YYYYMMDDHHMMSS.fffZ" without the fraction.
+  std::string text(time.content, time.content + time.size);
+  const size_t dot = text.find('.');
 
-  signer.issuer = issuer.getEncoding();
-  signer.serial = serial.getContent();
-  signer.signedAttributes = attributes.getEncoding();
-  signer.signature = signature.getContent();
-  signer.signingTime = 0;
-  signer.timestamp = 0;
+  if (dot != std::string::npos && !text.empty() && text.back() == 'Z')
+    text = text.substr(0, dot) + "Z";
 
-  if (!parseAttributes(attributes, signer))
+  const util::Bytes encoded = der::encode(der::TagGeneralizedTime,
+                                          util::toBytes(text));
+  der::Reader timeReader(encoded);
+
+  if (!timeReader.next(element) || !der::parseTime(element, info.time))
+    return false;
+
+  if (!fields.readOptional(der::TagSequence, element, present) ||
+      !fields.readOptional(der::TagBoolean, element, present) ||
+      !fields.readOptional(der::TagInteger, element, present))
+    return false;
+
+  return !present || der::parseUnsigned(element, info.nonce);
+}
+
+// The time of a time-stamp token, without checking it; 0 if it cannot be
+// read.
+int64_t readTimestampTime(const util::Bytes &token) {
+  ParsedSignedData data;
+  TSTInfo info;
+  std::string error;
+
+  if (!parseContentInfo(token, data, error) ||
+      data.contentType != OIDTSTInfo || !parseTSTInfo(data.content, info))
+    return 0;
+
+  return info.time;
+}
+
+bool parseSignedData(const util::Bytes &ber, SignedData &result,
+                     SignerInfo &signer, std::string &error) {
+  ParsedSignedData data;
+
+  if (!parseContentInfo(ber, data, error))
+    return false;
+
+  if (data.signer.signedAttributes.empty())
     return fail("invalid signed attributes in the CMS signature", error);
 
-  if (infoFields.readOptional(der::contextTag(1, true), element, present) &&
-      present)
-    parseUnsignedAttributes(element, signer);
-
+  signer = data.signer;
+  result.certificates = data.certificates;
   result.signingTime = signer.signingTime;
-  result.timestamp = signer.timestamp;
+  result.timestamp = signer.hasTimestampToken
+                         ? readTimestampTime(signer.timestampToken)
+                         : 0;
   result.cdHashes = signer.cdHashes;
-
-  for (const x509::Certificate &certificate : result.certificates) {
-    if (certificate.issuer == signer.issuer &&
-        certificate.serial == signer.serial)
-      result.chain = buildChain(certificate, result.certificates);
-  }
+  result.chain = findChain(data);
 
   if (result.chain.empty())
     return fail("the certificate of the signer is not in the CMS signature",
@@ -493,67 +678,95 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
   SignedData result;
   SignerInfo signer;
 
-  if (!parseSignedData(der, result, signer, error))
+  if (!parseSignedData(der, result, signer, error) ||
+      !checkSignature(signer, result.chain.front(), content, error) ||
+      !checkChain(result.chain, error))
     return false;
 
-  crypto::HashAlgorithm digestAlgorithm = crypto::UNKNOWN_HASH_ALGORITHM;
+  // Apple's codesign expects no unsigned attribute but the token.
+  if (signer.hasOtherUnsignedAttributes)
+    return fail("unknown unsigned attribute in the CMS signature", error);
 
-  if (signer.digestAlgorithm == OIDSHA256)
-    digestAlgorithm = crypto::SHA256;
-  else if (signer.digestAlgorithm == OIDSHA1)
-    digestAlgorithm = crypto::SHA1;
-  else if (signer.digestAlgorithm == OIDSHA384)
-    digestAlgorithm = crypto::SHA384;
-  else
-    return fail("unsupported digest algorithm in the CMS signature", error);
+  if (signer.hasTimestampToken) {
+    TimestampToken token;
 
-  if (signer.messageDigest != crypto::hash(digestAlgorithm, content))
-    return fail("the CMS signature does not match the CodeDirectory", error);
-
-  util::Bytes attributes = signer.signedAttributes;
-  attributes[0] = der::TagSet;
-  const util::Bytes digest = crypto::hash(digestAlgorithm, attributes);
-  const x509::Certificate &leaf = result.chain.front();
-  const crypto::Backend &backend = crypto::getBackend();
-  bool valid = false;
-
-  if (leaf.keyType == x509::RSA_KEY) {
-    valid = backend.verifyRSA(leaf.rsaKey, digestAlgorithm, digest.data(),
-                              digest.size(), signer.signature, error);
-  } else if (leaf.keyType == x509::EC_KEY) {
-    der::Reader reader(signer.signature);
-    der::Element sequence, r, s;
-    util::Bytes rBytes, sBytes;
-
-    if (reader.read(der::TagSequence, sequence)) {
-      der::Reader values(sequence);
-
-      if (values.read(der::TagInteger, r) &&
-          values.read(der::TagInteger, s) && der::parseUnsigned(r, rBytes) &&
-          der::parseUnsigned(s, sBytes) && rBytes.size() <= 32 &&
-          sBytes.size() <= 32) {
-        util::Bytes raw(32 - rBytes.size(), 0);
-        util::append(raw, rBytes);
-        raw.insert(raw.end(), 32 - sBytes.size(), 0);
-        util::append(raw, sBytes);
-        valid = backend.verifyECDSA(leaf.ecKey, digestAlgorithm,
-                                    digest.data(), digest.size(), raw, error);
-      }
+    if (verifyTimestampToken(signer.timestampToken, signer.signature,
+                             util::Bytes(), token,
+                             error) != TIMESTAMP_VALID) {
+      error = "invalid time-stamp token: " + error;
+      return false;
     }
-  }
 
-  if (!valid)
-    return fail("the CMS signature is not valid", error);
-
-  for (size_t i = 0; i + 1 < result.chain.size(); ++i) {
-    if (!x509::isSignedBy(result.chain[i], result.chain[i + 1], error))
-      return fail("certificate " + std::to_string(i) +
-                      " of the chain is not signed by its issuer",
-                  error);
+    result.timestamp = token.time;
   }
 
   data = result;
   return true;
+}
+
+TimestampStatus verifyTimestampToken(const util::Bytes &token,
+                                     const util::Bytes &signature,
+                                     const util::Bytes &nonce,
+                                     TimestampToken &result,
+                                     std::string &error) {
+  ParsedSignedData data;
+  TSTInfo info;
+
+  if (!parseContentInfo(token, data, error) ||
+      data.contentType != OIDTSTInfo || !parseTSTInfo(data.content, info)) {
+    error = "the time-stamp token cannot be read";
+    return TIMESTAMP_MALFORMED;
+  }
+
+  const std::vector<x509::Certificate> chain = findChain(data);
+
+  if (chain.empty()) {
+    error = "the certificate of the time-stamp authority is missing";
+    return TIMESTAMP_BAD_SIGNATURE;
+  }
+
+  if (!checkSignature(data.signer, chain.front(), data.content, error)) {
+    error = "the signature of the time-stamp authority is not valid";
+    return TIMESTAMP_BAD_SIGNATURE;
+  }
+
+  if (!checkChain(chain, error))
+    return TIMESTAMP_UNTRUSTED;
+
+  if (!chain.front().extendedKeyUsages.count(OIDTimeStamping)) {
+    error = "the certificate of the time-stamp authority is not for "
+            "time-stamping";
+    return TIMESTAMP_UNTRUSTED;
+  }
+
+  if (!nonce.empty() && info.nonce != nonce) {
+    error = "the nonce of the time-stamp token does not match";
+    return TIMESTAMP_WRONG_NONCE;
+  }
+
+  if (info.time < chain.front().notBefore ||
+      info.time > chain.front().notAfter) {
+    error = "the time-stamp is outside the validity of the certificate of "
+            "the time-stamp authority";
+    return TIMESTAMP_BAD_TIME;
+  }
+
+  const crypto::HashAlgorithm algorithm =
+      getDigestAlgorithm(info.imprintAlgorithm);
+
+  if (algorithm != crypto::SHA1 && algorithm != crypto::SHA256) {
+    error = "unsupported hash algorithm in the time-stamp token";
+    return TIMESTAMP_BAD_ALGORITHM;
+  }
+
+  if (info.imprint != crypto::hash(algorithm, signature)) {
+    error = "the time-stamp token is not for this signature";
+    return TIMESTAMP_WRONG_IMPRINT;
+  }
+
+  result.time = info.time;
+  result.chain = chain;
+  return TIMESTAMP_VALID;
 }
 
 } // namespace cms
