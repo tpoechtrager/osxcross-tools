@@ -178,21 +178,24 @@ TEST("identifier modifiers") {
   CHECK_EQ(modified("identifier", "\xc3\xa4x"), "__x");
   CHECK_EQ(modified("c99extidentifier", "Hello World"), "Hello_World");
   CHECK_EQ(modified("c99extidentifier", "\xc3\xa4x"), "\xc3\xa4x");
+  // Measured: a/b/c.tar.gz gives a-b-c-tar-gz.
+  CHECK_EQ(modified("rfc1034identifier", "a/b/c.tar.gz"), "a-b-c-tar-gz");
   CHECK_EQ(modified("rfc1034identifier", "Hello World_2.0"),
-           "Hello-World-2.0");
+           "Hello-World-2-0");
   CHECK_EQ(modified("rfc1034identifier", "\xc3\xa4x"), "-x");
 }
 
 TEST("path modifiers") {
   CHECK_EQ(modified("base", "a/b/c.tar.gz"), "c.tar");
   CHECK_EQ(modified("file", "a/b/c.tar.gz"), "c.tar.gz");
-  CHECK_EQ(modified("dir", "a/b/c.tar.gz"), "a/b");
+  // Measured: the slash stays.
+  CHECK_EQ(modified("dir", "a/b/c.tar.gz"), "a/b/");
   CHECK_EQ(modified("suffix", "a/b/c.tar.gz"), ".gz");
   CHECK_EQ(modified("suffix", "a/b.d/c"), "");
   CHECK_EQ(modified("suffix", ".profile"), "");
   CHECK_EQ(modified("base", ".profile"), ".profile");
   CHECK_EQ(modified("file", "a/b/"), "b");
-  CHECK_EQ(modified("dir", "a/b/"), "a");
+  CHECK_EQ(modified("dir", "a/b/"), "a/");
   CHECK_EQ(modified("dir", "/a"), "/");
   CHECK_EQ(modified("dir", "a"), "");
   CHECK_EQ(modified("standardizepath", "/a/./b/../c//d/"), "/a/c/d");
@@ -200,9 +203,11 @@ TEST("path modifiers") {
   CHECK_EQ(modified("standardizepath", "/../a"), "/a");
   CHECK_EQ(modified("standardizepath", "./"), ".");
   CHECK_EQ(modified("standardizepath", ""), "");
-  CHECK_EQ(modified("relativeto=/a/b", "/a/b/c/d"), "c/d");
-  CHECK_EQ(modified("relativeto=/a/b/x", "/a/b/c"), "../c");
+  // Measured: the value /a/b/c/d with relativeto=/a/b gives ../..
+  CHECK_EQ(modified("relativeto=/a/b", "/a/b/c/d"), "../..");
+  CHECK_EQ(modified("relativeto=/a/b/c", "/a/b/x"), "../c");
   CHECK_EQ(modified("relativeto=/a/b", "/a/b"), ".");
+  CHECK_EQ(modified("relativeto=/a/b/c/d", "/a/b"), "c/d");
 }
 
 TEST("other modifiers") {

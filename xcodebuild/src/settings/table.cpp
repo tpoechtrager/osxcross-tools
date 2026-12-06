@@ -73,7 +73,7 @@ std::string toRFC1034Identifier(const std::string &value) {
 
     if (isNameCharacter(c) && c != '_') {
       out += c;
-    } else if (c == '-' || c == '.') {
+    } else if (c == '-') {
       out += c;
     } else if (byte >= 0xC0 || byte < 0x80) {
       // One '-' for each character: the first byte of a UTF-8 sequence or
@@ -120,7 +120,8 @@ std::string getDir(const std::string &path) {
   if (slash == std::string::npos)
     return std::string();
 
-  return slash == 0 ? "/" : trimmed.substr(0, slash);
+  // The slash stays: "a/b/c.tar.gz" has the directory "a/b/".
+  return trimmed.substr(0, slash + 1);
 }
 
 std::string getSuffix(const std::string &path) {
@@ -421,7 +422,9 @@ bool applyModifier(const std::string &modifier, std::string &value) {
     if (value.empty())
       value = modifier.substr(8);
   } else if (modifier.compare(0, 11, "relativeto=") == 0) {
-    value = relativeTo(value, modifier.substr(11));
+    // The way from the value to DIR, as Apple's xcodebuild resolves it:
+    // $(H5:relativeto=/a/b) with H5 = /a/b/c/d is "../..".
+    value = relativeTo(modifier.substr(11), value);
   } else {
     return false;
   }

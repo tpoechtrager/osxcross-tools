@@ -94,15 +94,17 @@ private:
 //                           and a leading digit gets a _ in front
 //   c99extidentifier        the same, but bytes of non-ASCII characters
 //                           are kept
-//   rfc1034identifier       every character but A-Z a-z 0-9 - . becomes -
+//   rfc1034identifier       every character but A-Z a-z 0-9 - becomes -
 //   quote                   a backslash before spaces, tabs, quotes and
 //                           backslashes
 //   base, file, dir, suffix the parts of a path: "a/b.c.d" -> "b.c", "b.c.d",
-//                           "a", ".d"
+//                           "a/" (with the slash), ".d"
 //   standardizepath         removes "." and ".." components, double and
 //                           trailing slashes
 //   default=TEXT            TEXT if the value is empty
-//   relativeto=DIR          the path relative to DIR
+//   relativeto=DIR          the path from the value to DIR (the value is
+//                           the starting point, so "/a/b/c/d" with DIR
+//                           /a/b gives "../..")
 //
 // False for an unknown modifier, which leaves the value as it is.
 bool applyModifier(const std::string &modifier, std::string &value);
