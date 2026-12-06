@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "der/der.h"
+#include "signature/code-directory.h"
 
 namespace signature {
 
@@ -264,6 +265,38 @@ bool decodeEntitlements(const util::Bytes &data, plist::Value &value,
   }
 
   return decodeDictionary(dictionary, 0, value, error);
+}
+
+uint64_t getExecSegFlags(const std::string &plist) {
+  static const struct {
+    const char *key;
+    uint64_t flag;
+  } Entitlements[] = {
+      {"get-task-allow", ExecSegAllowUnsigned},
+      {"run-unsigned-code", ExecSegAllowUnsigned},
+      {"com.apple.private.cs.debugger", ExecSegDebugger},
+      {"dynamic-codesigning", ExecSegJIT},
+      {"com.apple.private.skip-library-validation",
+       ExecSegSkipLibraryValidation},
+      {"com.apple.private.amfi.can-load-cdhash", ExecSegCanLoadCDHash},
+      {"com.apple.private.amfi.can-execute-cdhash", ExecSegCanExecCDHash},
+  };
+
+  plist::Value value;
+
+  if (!plist::parse(plist, value) || !value.isDict())
+    return 0;
+
+  uint64_t flags = 0;
+
+  for (const auto &entitlement : Entitlements) {
+    const plist::Value &entry = value[entitlement.key];
+
+    if (entry.type == plist::Value::BOOLEAN && entry.boolean)
+      flags |= entitlement.flag;
+  }
+
+  return flags;
 }
 
 } // namespace signature

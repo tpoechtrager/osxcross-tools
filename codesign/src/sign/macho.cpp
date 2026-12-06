@@ -234,6 +234,16 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   const std::string teamID =
       options.signer ? options.signer->getTeamID() : std::string();
 
+  uint64_t execSegFlags = image.fileType == macho::FileTypeExecute
+                             ? signature::ExecSegMainBinary
+                             : 0;
+
+  for (const signature::BlobEntry &entry : special.blobs) {
+    if (entry.slot == signature::SlotEntitlements)
+      execSegFlags |= signature::getExecSegFlags(
+          std::string(entry.blob.begin() + 8, entry.blob.end()));
+  }
+
   // The place of the signature does not depend on its size.
   util::Bytes work = slice;
   uint32_t offset = 0;
@@ -290,9 +300,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     directory.codeLimit = offset;
     directory.execSegBase = text ? text->fileOffset : 0;
     directory.execSegLimit = text ? text->fileSize : 0;
-    directory.execSegFlags = image.fileType == macho::FileTypeExecute
-                                 ? signature::ExecSegMainBinary
-                                 : 0;
+    directory.execSegFlags = execSegFlags;
     directory.runtime = runtime;
     directory.specialSlots.resize(specialCount);
 

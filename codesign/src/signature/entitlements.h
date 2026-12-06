@@ -41,6 +41,14 @@ bool encodeEntitlements(const std::string &plist, util::Bytes &der,
 bool decodeEntitlements(const util::Bytes &der, plist::Value &value,
                         std::string &error);
 
+// The flags of the executable segment (ExecSeg*) that entitlements ask
+// for, as Apple's codesign sets them: get-task-allow and run-unsigned-code
+// allow unsigned pages, and the private entitlements of debuggers, JIT,
+// library validation and blessed CDHashes have flags of their own. Only
+// the boolean value true counts. 'plist' is the XML or binary property
+// list; 0 if it cannot be read.
+uint64_t getExecSegFlags(const std::string &plist);
+
 } // namespace signature
 
 #endif // OSXCROSS_CODESIGN_SIGNATURE_ENTITLEMENTS_H

@@ -169,6 +169,27 @@ TEST("entitlements only go into executables") {
   }
 }
 
+TEST("entitlements set flags of the executable segment") {
+  sign::Options options;
+  options.hasEntitlements = true;
+  options.entitlements =
+      "<plist><dict><key>get-task-allow</key><true/></dict></plist>";
+  harness::SignatureCheck check = signAndCheck("arm64-exe", options);
+  CHECK_EQ(check.get("0.cd0.exec_seg"),
+           "0," + std::to_string(harness::machoNumber("arm64-exe",
+                                                      "text_size")) +
+               ",17");
+
+  // A library with --force-library-entitlements gets them, too, as in
+  // Apple's Security-61901.120.67.
+  options.forceLibraryEntitlements = true;
+  check = signAndCheck("arm64-dylib", options);
+  CHECK_EQ(check.get("0.cd0.exec_seg"),
+           "0," + std::to_string(harness::machoNumber("arm64-dylib",
+                                                      "text_size")) +
+               ",16");
+}
+
 TEST("page size, hash types and a code limit in one page") {
   sign::Options options;
   options.hasPageSize = true;
