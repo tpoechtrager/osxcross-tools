@@ -803,3 +803,20 @@ TEST("sources with the same name get the MD5 of their path") {
   REQUIRE(main);
   CHECK_EQ(join(main->outputs), objects + "main.o");
 }
+
+TEST("the prefix header is included in C sources") {
+  // GCC_PREFIX_HEADER is relative to the project directory. The order of
+  // -include in front of -MMD is not measured.
+  Planned p;
+  makePlan("prefix-header", "prefix", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("prefix-header");
+  const plan::Step *main = findStep(p.steps, "CompileC", "/main.c ");
+  REQUIRE(main);
+  CHECK_CONTAINS(join(main->command),
+                 " -include " + dir + "/Support/prefix-Prefix.pch -MMD ");
+  CHECK_CONTAINS(join(main->inputs), dir + "/Support/prefix-Prefix.pch");
+
+  const plan::Step *assembly = findStep(p.steps, "CompileC", "/add.s ");
+  REQUIRE(assembly);
+  CHECK_NOT_CONTAINS(join(assembly->command), " -include ");
+}

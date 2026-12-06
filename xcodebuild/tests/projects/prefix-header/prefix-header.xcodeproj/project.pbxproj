@@ -1,0 +1,194 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		94D2369FB05F9195A0AFF168 = {
+			isa = PBXBuildFile;
+			fileRef = 55A4AEA5DF5DFB4CCFAFB5DF;
+		};
+		EE737C6D150AB9EAACA314D4 = {
+			isa = PBXBuildFile;
+			fileRef = 841FEE1AE63A2AEF3D6B2815;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0E8F4634EC393FC9E6B75BF9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = "Support/prefix-Prefix.pch";
+			sourceTree = "<group>";
+		};
+		1E3665A922F8F33A0B557702 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			includeInIndex = 0;
+			path = prefix;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		55A4AEA5DF5DFB4CCFAFB5DF = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = main.c;
+			sourceTree = "<group>";
+		};
+		841FEE1AE63A2AEF3D6B2815 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.asm;
+			path = add.s;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C8D13577A0A12010CB2E65A8 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		6059CC0AFB5E0FF8D74A7021 = {
+			isa = PBXGroup;
+			children = (
+				55A4AEA5DF5DFB4CCFAFB5DF,
+				841FEE1AE63A2AEF3D6B2815,
+				0E8F4634EC393FC9E6B75BF9,
+				DCD5B9A301900A22F009271D,
+			);
+			sourceTree = "<group>";
+		};
+		DCD5B9A301900A22F009271D = {
+			isa = PBXGroup;
+			children = (
+				1E3665A922F8F33A0B557702,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		CF80ED9413195FD13BF9694C = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 75C6A7429444F676F4F28D3D;
+			buildPhases = (
+				14BB051BEB6BB4D490DBEF06,
+				C8D13577A0A12010CB2E65A8,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = prefix;
+			productName = prefix;
+			productReference = 1E3665A922F8F33A0B557702;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D2B8E026494ED07B41585140 = {
+			isa = PBXProject;
+			buildConfigurationList = FD825F00162A75ECF677ABED;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 6059CC0AFB5E0FF8D74A7021;
+			productRefGroup = DCD5B9A301900A22F009271D;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CF80ED9413195FD13BF9694C,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		14BB051BEB6BB4D490DBEF06 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				94D2369FB05F9195A0AFF168,
+				EE737C6D150AB9EAACA314D4,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		79D305EBABDE59A2679CBB72 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		B3500B4FEA13492D8F49E467 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GCC_PREFIX_HEADER = "Support/prefix-Prefix.pch";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+			};
+			name = Release;
+		};
+		D02C6E19DE870CEB785B826C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GCC_PREFIX_HEADER = "Support/prefix-Prefix.pch";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+			};
+			name = Debug;
+		};
+		DCC9DEF6F160E04F9B5BB628 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		75C6A7429444F676F4F28D3D = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D02C6E19DE870CEB785B826C,
+				B3500B4FEA13492D8F49E467,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FD825F00162A75ECF677ABED = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCC9DEF6F160E04F9B5BB628,
+				79D305EBABDE59A2679CBB72,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D2B8E026494ED07B41585140;
+}

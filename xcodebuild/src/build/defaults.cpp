@@ -62,6 +62,7 @@ const Default Defaults[] = {
     {"FRAMEWORK_VERSION", "A"},
     {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
     {"GCC_OPTIMIZATION_LEVEL", "s"},
+    {"GCC_PFE_FILE_C_DIALECTS", "c objective-c c++ objective-c++"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
     {"GCC_VERSION", "com.apple.compilers.llvm.clang.1_0"},
     {"GCC_VERSION_IDENTIFIER", "com_apple_compilers_llvm_clang_1_0"},

@@ -58,6 +58,8 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
 - The log has no steps of Xcode's own build system: explicit modules (`ScanDependencies`,
   `PrecompileModule`), the stat cache of the SDK, response files, eager linking stubs and the
   registration of apps with Launch Services. The compiler arguments are on the command line.
+- A prefix header (`GCC_PREFIX_HEADER`) is passed with `-include` and not precompiled, also with
+  `GCC_PRECOMPILE_PREFIX_HEADER = YES`.
 - `Info.plist` has no `BuildMachineOSBuild` unless `MAC_OS_X_PRODUCT_BUILD_VERSION` is set, as
   only a Mac knows its build. The builds of the SDK come from the SDK of OSXCross.
 - Signatures have no DER entitlements file of their own (`ProcessProductPackagingDER` needs `derq`

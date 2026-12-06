@@ -310,6 +310,28 @@ struct Planner {
                           name + ".o");
   }
 
+  // The prefix header (GCC_PREFIX_HEADER) of a source in one of the
+  // dialects of GCC_PFE_FILE_C_DIALECTS, as an absolute path. It is
+  // included as it is; Xcode precompiles it with
+  // GCC_PRECOMPILE_PREFIX_HEADER, which only saves time.
+  std::string getPrefixHeader(const settings::Table &archTable,
+                              const Source &source) const {
+    const std::string header = archTable.get("GCC_PREFIX_HEADER");
+
+    if (header.empty())
+      return std::string();
+
+    for (const std::string &dialect :
+         getList(archTable, "GCC_PFE_FILE_C_DIALECTS")) {
+      if (dialect == source.language)
+        return header[0] == '/'
+                   ? header
+                   : util::joinPath(archTable.get("SRCROOT"), header);
+    }
+
+    return std::string();
+  }
+
   void compile(const Source &source, const std::string &arch) {
     const settings::Table archTable = getArchSettings(table, arch);
     const std::string object = getObjectPath(archTable, source);
@@ -347,11 +369,19 @@ struct Planner {
                                      ? "OTHER_CPLUSPLUSFLAGS"
                                      : "OTHER_CFLAGS"));
     append(c, settings::splitList(archTable.expand(source.compilerFlags)));
+    const std::string prefixHeader = getPrefixHeader(archTable, source);
+
+    if (!prefixHeader.empty())
+      append(c, {"-include", prefixHeader});
+
     append(c, {"-MMD", "-MT", "dependencies", "-MF", base + ".d",
                "--serialize-diagnostics", base + ".dia", "-c", source.path,
                "-o", object});
     // The header maps and headers of the target come in finish().
     step.inputs = {source.path};
+
+    if (!prefixHeader.empty())
+      step.inputs.push_back(prefixHeader);
     step.outputs = {object};
     step.dependencyFile = base + ".d";
   }

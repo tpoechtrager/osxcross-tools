@@ -1,0 +1,4 @@
+// Included in front of every C file of the target by GCC_PREFIX_HEADER.
+#include <stdio.h>
+
+#define PREFIX_GREETING "hello from the prefix header"
