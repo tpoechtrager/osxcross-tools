@@ -41,6 +41,27 @@ void printError(const std::string &message) {
   std::cerr << "xcodebuild: error: " << message << std::endl;
 }
 
+// The forms of the command line that this xcodebuild supports.
+void printUsage() {
+  std::cerr
+      << "\nUsage: xcodebuild [-project <projectname>] "
+         "[[-target <targetname>]...|-alltargets]\n"
+         "                  [-configuration <configurationname>] "
+         "[-arch <architecture>]...\n"
+         "                  [-sdk <sdkname>|<sdkpath>] [-xcconfig <file>] "
+         "[-showBuildSettings [-json]]\n"
+         "                  [<buildsetting>=<value>]... "
+         "[<buildaction>]...\n"
+         "       xcodebuild [-project <projectname>] -scheme <schemeName> "
+         "[-derivedDataPath <path>]\n"
+         "                  [-configuration <configurationname>] "
+         "[-showBuildSettings [-json]]\n"
+         "       xcodebuild -workspace <workspacename> -scheme <schemeName> "
+         "[-showBuildSettings]\n"
+         "       xcodebuild -list [[-project <projectname>]|"
+         "[-workspace <workspacename>]] [-json]\n";
+}
+
 std::string getCurrentDir() {
   std::vector<char> buffer(4096);
 
@@ -277,6 +298,7 @@ int run(int argc, char **argv) {
 
   if (!parseOptions(args, options, error)) {
     printError(error);
+    printUsage();
     return USAGE_ERROR;
   }
 

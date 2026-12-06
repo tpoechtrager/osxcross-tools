@@ -99,7 +99,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
     if (value || values || arg == "-jobs") {
       if (i + 1 >= args.size()) {
-        error = "option '" + arg + "' requires at least one argument";
+        error = "option '" + arg + "' requires an argument";
         return false;
       }
 
@@ -163,13 +163,14 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   }
 
   if (options.allTargets && !options.targets.empty()) {
-    error = "The -target and -alltargets options cannot be used together.";
+    error = "You cannot specify -alltargets and also specify individual "
+            "targets.";
     return false;
   }
 
   if (!options.scheme.empty() &&
       (options.allTargets || !options.targets.empty())) {
-    error = "The -scheme option cannot be used with -target or -alltargets.";
+    error = "You cannot specify both a scheme and targets.";
     return false;
   }
 

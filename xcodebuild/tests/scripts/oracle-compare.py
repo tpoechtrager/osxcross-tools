@@ -17,6 +17,12 @@
 #                         the home directory, the SDK, the hash in the
 #                         name of DerivedData) are replaced by placeholders
 #                         on both sides
+#   apple/_cli/*          the command line cases (<case>.cmd, .rc, .out,
+#                         .err): the exit code, the error message, the
+#                         invocation and, for -list and -showBuildSettings,
+#                         the output. Cases for features that this
+#                         xcodebuild does not have (-version, -showsdks,
+#                         -help) and builds are skipped.
 #
 # Usage: oracle-compare.py [--oracle DIR] [--xcodebuild PATH] [--verbose]
 #                          [name...]
@@ -36,8 +42,10 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -237,6 +245,130 @@ def compare_project(name, oracle, xcodebuild, report):
                                     project_dir, name)
 
 
+# The cases of apple/_cli that this xcodebuild does not run: they build, or
+# are about -version, -showsdks and -help.
+CLI_SKIPPED = ("configuration-nope", "no-action", "help", "version",
+               "version-sdk", "version-sdk-path", "showsdks", "showsdks-json")
+
+
+def make_cli_dirs(oracle, root):
+    """The directories that measure-cli-mac.sh used for its cases."""
+    projects = os.path.join(oracle, "projects")
+
+    def copy(source, target):
+        shutil.copytree(os.path.join(projects, source),
+                        os.path.join(root, target))
+
+    copy("tool", "tool")
+    copy("tool", "two")
+    shutil.copytree(os.path.join(projects, "tool", "tool.xcodeproj"),
+                    os.path.join(root, "two", "other.xcodeproj"))
+    copy("tool", "both")
+    workspace = os.path.join(root, "both", "both.xcworkspace")
+    os.makedirs(workspace)
+    with open(os.path.join(workspace, "contents.xcworkspacedata"), "w") as f:
+        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<Workspace\n'
+                '   version = "1.0">\n   <FileRef\n'
+                '      location = "group:tool.xcodeproj">\n'
+                '   </FileRef>\n</Workspace>\n')
+    copy("cli-sort", "schemes-only")
+    copy("schemes", "schemes")
+    os.makedirs(os.path.join(root, "empty"))
+
+
+def cli_normalizer(oracle, root):
+    """Replaces the directories of the Mac and of this run by placeholders,
+    and the program by its name."""
+    projects = os.path.join(oracle, "projects")
+
+    def normalize(text):
+        text = text.replace(MAC_PROJECTS, "<PROJECTS>/")
+        text = text.replace(projects + "/", "<PROJECTS>/")
+        text = text.replace("/Users/tester/oc-xcodebuild.noindex/cli", "<CLI>")
+        text = text.replace(root, "<CLI>")
+        return re.sub(r"(?m)^    \S*xcodebuild( |$)", r"    xcodebuild\1", text)
+
+    return normalize
+
+
+def message_lines(text):
+    """The messages of xcodebuild, without timestamps and the usage text."""
+    return [line for line in text.splitlines()
+            if line.startswith("xcodebuild: error:")
+            or line.startswith("xcodebuild: warning:")]
+
+
+def compare_cli(oracle, xcodebuild, report, only):
+    cli_dir = os.path.join(oracle, "apple", "_cli")
+    if not os.path.isdir(cli_dir):
+        return
+    root = tempfile.mkdtemp(prefix="oc-cli-")
+    try:
+        make_cli_dirs(oracle, root)
+        normalize = cli_normalizer(oracle, root)
+        for file_name in sorted(os.listdir(cli_dir)):
+            if not file_name.endswith(".cmd"):
+                continue
+            case = file_name[:-4]
+            if case in CLI_SKIPPED or (only and case not in only):
+                continue
+            compare_cli_case(case, cli_dir, root, xcodebuild, normalize,
+                             report)
+    finally:
+        shutil.rmtree(root)
+
+
+def compare_cli_case(case, cli_dir, root, xcodebuild, normalize, report):
+    label = "_cli/" + case
+    command = read(os.path.join(cli_dir, case + ".cmd")).strip()
+    directory, _, rest = command.partition("; xcodebuild")
+    directory = directory[len("cd "):]
+    args = shlex.split(rest.replace(MAC_PROJECTS,
+                                    os.path.join(os.path.dirname(cli_dir),
+                                                 "..", "projects") + "/"))
+    out, err, code = run(xcodebuild, args, os.path.join(root, directory))
+    apple_code = int(read(os.path.join(cli_dir, case + ".rc")).strip())
+    apple_out = read(os.path.join(cli_dir, case + ".out"))
+    apple_err = read(os.path.join(cli_dir, case + ".err"))
+
+    problems = []
+    if code != apple_code:
+        problems.append("exit code: apple %d, ours %d" % (apple_code, code))
+    apple_messages = message_lines(normalize(apple_err))
+    our_messages = message_lines(normalize(err))
+    if apple_messages != our_messages:
+        problems.append("messages:\n      apple: %s\n      ours:  %s"
+                        % (apple_messages, our_messages))
+
+    if "-json" in args:
+        pass
+    elif "-showBuildSettings" in args and apple_code == 0:
+        # The blocks before the settings, and the settings themselves.
+        marker = "Build settings for action"
+        a_head = normalize(apple_out).split(marker)[0]
+        o_head = normalize(out).split(marker)[0]
+        if a_head != o_head:
+            problems.append("output before the settings:\n      apple: %r"
+                            "\n      ours:  %r" % (a_head, o_head))
+        apple_settings = parse_text_settings(apple_out)
+        our_settings = parse_text_settings(out)
+        if sorted(apple_settings) != sorted(our_settings):
+            problems.append("targets: apple %s, ours %s"
+                            % (sorted(apple_settings), sorted(our_settings)))
+    elif apple_code != 0 or "-list" in args:
+        if normalize(apple_out).strip() != normalize(out).strip():
+            problems.append("stdout:\n      apple: %r\n      ours:  %r"
+                            % (normalize(apple_out), normalize(out)))
+
+    if problems:
+        report.failed = True
+        print("%s: different" % label)
+        for problem in problems:
+            print("    " + problem)
+    else:
+        print("%s: same" % label)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", default=DEFAULT_ORACLE)
@@ -250,9 +382,14 @@ def main():
                                                             "apple")))
     report = Report(options.verbose)
 
+    xcodebuild = os.path.abspath(options.xcodebuild)
     for name in names:
-        compare_project(name, options.oracle,
-                        os.path.abspath(options.xcodebuild), report)
+        if name == "_cli":
+            compare_cli(options.oracle, xcodebuild, report, ())
+        elif name.startswith("_cli/"):
+            compare_cli(options.oracle, xcodebuild, report, (name[5:],))
+        else:
+            compare_project(name, options.oracle, xcodebuild, report)
 
     return 1 if report.failed else 0
 

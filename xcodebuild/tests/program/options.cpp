@@ -82,8 +82,10 @@ TEST("build settings on the command line") {
 
 TEST("errors on the command line") {
   CHECK_EQ(parseError({"-foo"}), "invalid option '-foo'");
+  // The messages of -project, -alltargets with -target and -scheme with
+  // -target are those of Apple's xcodebuild.
   CHECK_EQ(parseError({"-project"}),
-           "option '-project' requires at least one argument");
+           "option '-project' requires an argument");
   CHECK_EQ(parseError({"-jobs", "0"}), "invalid number of jobs '0'");
   CHECK_EQ(parseError({"-jobs", "x"}), "invalid number of jobs 'x'");
   CHECK_EQ(parseError({"frobnicate"}), "Unknown build action 'frobnicate'.");
@@ -91,8 +93,11 @@ TEST("errors on the command line") {
   CHECK_EQ(parseError({"-project", "a", "-workspace", "b"}),
            "The -project and -workspace options cannot be used together.");
   CHECK_EQ(parseError({"-target", "a", "-alltargets"}),
-           "The -target and -alltargets options cannot be used together.");
+           "You cannot specify -alltargets and also specify individual "
+           "targets.");
+  CHECK_EQ(parseError({"-scheme", "s", "-target", "a"}),
+           "You cannot specify both a scheme and targets.");
   CHECK_EQ(parseError({"-scheme", "s", "-alltargets"}),
-           "The -scheme option cannot be used with -target or -alltargets.");
+           "You cannot specify both a scheme and targets.");
   CHECK_EQ(parseError({"-n", "build"}), "ok");
 }

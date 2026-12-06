@@ -127,7 +127,8 @@ TEST("shared schemes and a workspace") {
 TEST("errors of the program") {
   ut::RunResult result = harness::runXcodebuild({"-foo"});
   CHECK_EQ(result.exitCode, 64);
-  CHECK_EQ(result.err, "xcodebuild: error: invalid option '-foo'\n");
+  CHECK_EQ(result.err.substr(0, result.err.find("\n\nUsage")),
+           "xcodebuild: error: invalid option '-foo'");
   CHECK_EQ(result.out, "");
 
   result = harness::runXcodebuild({"-list"});
