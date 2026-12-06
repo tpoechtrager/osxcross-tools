@@ -1,0 +1,80 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_SDK_SDK_H
+#define OSXCROSS_XCODEBUILD_SDK_SDK_H
+
+// SDKs and platforms. An SDK is found by its name ("macosx",
+// "macosx26.5", "iphoneos") through the xcrun of OSXCross, or by its path,
+// and described by its SDKSettings.json (or SDKSettings.plist).
+
+#include <string>
+#include <vector>
+
+namespace sdk {
+
+// What xcodebuild knows of a platform. The values for macosx and
+// iphoneos are those of Xcode 26.6; the others follow the same pattern.
+struct Platform {
+  const char *name;              // PLATFORM_NAME: "macosx"
+  const char *displayName;       // PLATFORM_DISPLAY_NAME: "macOS"
+  const char *familyName;        // PLATFORM_FAMILY_NAME: "macOS"
+  const char *effectiveName;     // EFFECTIVE_PLATFORM_NAME: "" or
+                                 // "-iphoneos"
+  const char *deploymentSetting; // DEPLOYMENT_TARGET_SETTING_NAME
+  const char *tripleSystem;      // SWIFT_PLATFORM_TARGET_PREFIX: "macos"
+  const char *tripleEnvironment; // "simulator" or ""
+  const char *archsStandard;     // ARCHS_STANDARD
+  const char *archs32Bit;        // ARCHS_STANDARD_32_BIT
+  const char *archs32And64Bit;   // ARCHS_STANDARD_32_64_BIT
+  const char *validArchs;        // VALID_ARCHS
+  const char *preferredArch;     // PLATFORM_PREFERRED_ARCH
+  const char *supportedPlatforms; // SUPPORTED_PLATFORMS of a target
+};
+
+// The platform of that name, or nullptr.
+const Platform *findPlatform(const std::string &name);
+
+// All known platforms.
+const std::vector<Platform> &getPlatforms();
+
+struct SDK {
+  std::string path;
+  std::string canonicalName; // "macosx26.5"
+  std::string version;       // "26.5"
+  std::string displayName;   // "macOS 26.5"
+  const Platform *platform;  // from the canonical name
+};
+
+// The platform name of an SDK name: "macosx26.5" -> "macosx".
+std::string getPlatformName(const std::string &sdkName);
+
+// Reads SDKSettings.json or SDKSettings.plist of the SDK directory. False
+// with a message if neither can be read, or the SDK has no canonical name
+// of a known platform.
+bool readSDK(const std::string &path, SDK &sdk, std::string &error);
+
+// Finds an SDK by an absolute path or by a name, which "xcrun --sdk NAME
+// --show-sdk-path" resolves. False with a message if it cannot be found.
+bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error);
+
+// A version as a number with two digits for the minor and patch versions,
+// using only the first 'components' parts: "26.5" -> "260500" with 2 or 3
+// (SDK_VERSION_MINOR, SDK_VERSION_ACTUAL), "260000" with 1
+// (SDK_VERSION_MAJOR).
+std::string formatVersionNumber(const std::string &version, int components);
+
+} // namespace sdk
+
+#endif // OSXCROSS_XCODEBUILD_SDK_SDK_H

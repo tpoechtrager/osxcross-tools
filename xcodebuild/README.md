@@ -19,13 +19,14 @@ Tests: [tests/README.md](tests/README.md).
 
 | Directory | Contents |
 |---|---|
-| `src/util/` | Byte order, text encodings, files. |
+| `src/util/` | Byte order, text encodings, files, running programs. |
 | `src/plist/` | Property lists: reading XML, binary and OpenStep, writing XML. |
 | `src/xml/` | Reading plain XML files such as workspaces and schemes. |
 | `src/project/` | The object model of `project.pbxproj`, workspaces and schemes. |
 | `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files, references and modifiers. |
 | `src/hmap/` | Header maps (`.hmap`): writing, reading, lookup. |
 | `src/json/` | Reading JSON, and JSON output in the layout of Apple's xcodebuild. |
+| `src/sdk/` | SDKs and the platforms they are for. |
 | `src/program/` | The command line, `-list`. |
 
 ## License

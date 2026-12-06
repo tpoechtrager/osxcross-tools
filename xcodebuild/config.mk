@@ -6,6 +6,7 @@ LIB_SRCS = \
   util/bytes.cpp \
   util/text.cpp \
   util/file.cpp \
+  util/process.cpp \
   plist/plist.cpp \
   plist/openstep.cpp \
   xml/xml.cpp \
@@ -18,6 +19,7 @@ LIB_SRCS = \
   settings/table.cpp \
   hmap/hmap.cpp \
   json/json.cpp \
+  sdk/sdk.cpp \
   program/options.cpp \
   program/list.cpp \
   program/xcodebuild.cpp
