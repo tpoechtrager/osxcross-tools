@@ -33,9 +33,10 @@ struct Container {
   Workspace workspace;
   // The project, or the projects of the workspace in its order.
   std::vector<Project> projects;
-  // The schemes of the workspace and of its projects, or of the project.
-  // A project without any scheme files gets one scheme for each target,
-  // as Xcode creates them.
+  // The schemes of the workspace and of its projects, or of the project,
+  // sorted by name without regard to case, lower case first ("a A b B").
+  // Each target of a project that has no scheme file of its name gets a
+  // scheme, as Xcode creates them.
   std::vector<Scheme> schemes;
   // Warnings of the workspace and the projects, and projects of the
   // workspace that cannot be read.

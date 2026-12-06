@@ -36,12 +36,27 @@ std::string stripSlashes(std::string path) {
   return path;
 }
 
-// Reads the scheme files of a project or workspace; a project without any
-// gets the schemes of its targets.
+// Lower case letters first among the same letters: "a" before "A".
+bool schemeNameLess(const std::string &a, const std::string &b) {
+  std::string lowerA = a;
+  std::string lowerB = b;
+
+  for (char &c : lowerA)
+    c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+
+  for (char &c : lowerB)
+    c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+
+  return lowerA != lowerB ? lowerA < lowerB : a > b;
+}
+
+// Reads the scheme files of a project or workspace. A project also gets a
+// scheme for each target that has no scheme file of its name.
 void addSchemes(const std::string &containerPath, const std::string &user,
                 const Project *project, Container &container) {
   const std::vector<std::string> files =
       findSchemeFiles(containerPath, user);
+  const size_t first = container.schemes.size();
 
   for (const std::string &file : files) {
     Scheme scheme;
@@ -55,10 +70,27 @@ void addSchemes(const std::string &containerPath, const std::string &user,
       container.warnings.push_back(error);
   }
 
-  if (files.empty() && project) {
-    for (const Target *target : project->getTargets())
+  if (!project)
+    return;
+
+  const size_t shared = container.schemes.size();
+
+  for (const Target *target : project->getTargets()) {
+    bool found = false;
+
+    for (size_t i = first; i < shared && !found; ++i)
+      found = container.schemes[i].name == target->name;
+
+    if (!found)
       container.schemes.push_back(makeTargetScheme(*project, *target));
   }
+}
+
+void sortSchemes(Container &container) {
+  std::stable_sort(container.schemes.begin(), container.schemes.end(),
+                   [](const Scheme &a, const Scheme &b) {
+                     return schemeNameLess(a.name, b.name);
+                   });
 }
 
 } // unnamed namespace
@@ -114,6 +146,7 @@ bool openContainer(const std::string &path, const std::string &user,
     container.warnings = project.warnings;
     container.projects.push_back(project);
     addSchemes(container.path, user, &container.projects[0], container);
+    sortSchemes(container);
     return true;
   }
 
@@ -142,6 +175,7 @@ bool openContainer(const std::string &path, const std::string &user,
   for (const Project &project : container.projects)
     addSchemes(project.path, user, &project, container);
 
+  sortSchemes(container);
   return true;
 }
 

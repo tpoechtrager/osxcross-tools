@@ -67,14 +67,50 @@ TEST("a workspace with its schemes and those of its projects") {
   CHECK(container.isWorkspace);
   REQUIRE(container.projects.size() == 2u);
   CHECK_EQ(container.projects[1].name, "Model");
-  REQUIRE(container.schemes.size() == 3u);
-  CHECK_EQ(container.schemes[0].name, "All");
-  CHECK_EQ(container.schemes[0].containerPath, dir + "/W.xcworkspace");
-  CHECK_EQ(container.schemes[1].name, "tool");
-  CHECK_EQ(container.schemes[2].name, "Shared");
+  // Sorted by name without regard to case; the shared scheme of the
+  // workspace and those of the projects are in one list, and a project with
+  // a shared scheme gets the schemes of its targets as well.
+  std::string names;
+
+  for (const project::Scheme &scheme : container.schemes)
+    names += (names.empty() ? "" : " ") + scheme.name;
+
+  CHECK_EQ(names, "all All Shared tool tool util");
+  const project::Scheme *workspaceScheme = nullptr;
+
+  for (const project::Scheme &scheme : container.schemes) {
+    if (scheme.name == "All")
+      workspaceScheme = &scheme;
+  }
+
+  REQUIRE(workspaceScheme);
+  CHECK_EQ(workspaceScheme->containerPath, dir + "/W.xcworkspace");
   REQUIRE(container.warnings.size() == 1u);
   CHECK_EQ(container.warnings[0],
            "cannot read " + dir + "/missing/M.xcodeproj/project.pbxproj");
+}
+
+TEST("schemes are sorted without regard to case, lower case first") {
+  // Measured with -list: a A b B c1 C2.
+  const std::string dir = ut::tmpDir();
+  harness::copyProject("tool");
+  REQUIRE(ut::writeFile(dir + "/tool/tool.xcodeproj/xcshareddata/xcschemes/"
+                              "Zed.xcscheme", "<Scheme/>"));
+
+  for (const char *name : {"B", "a", "C2", "A", "b", "c1", "tool"})
+    REQUIRE(ut::writeFile(dir + "/tool/tool.xcodeproj/xcshareddata/xcschemes/" +
+                              name + ".xcscheme", "<Scheme/>"));
+
+  project::Container container;
+  std::string error;
+  REQUIRE(project::openContainer(dir + "/tool/tool.xcodeproj", "tester",
+                                 container, error));
+  std::string names;
+
+  for (const project::Scheme &scheme : container.schemes)
+    names += (names.empty() ? "" : " ") + scheme.name;
+
+  CHECK_EQ(names, "a A b B c1 C2 tool Zed");
 }
 
 TEST("the project or workspace in a directory") {
