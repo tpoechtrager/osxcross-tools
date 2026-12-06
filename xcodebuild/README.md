@@ -25,6 +25,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/project/` | The object model of `project.pbxproj`, workspaces and schemes. |
 | `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files, references and modifiers. |
 | `src/hmap/` | Header maps (`.hmap`): writing, reading, lookup. |
+| `src/json/` | JSON output in the layout of Apple's xcodebuild. |
 
 ## License
 
