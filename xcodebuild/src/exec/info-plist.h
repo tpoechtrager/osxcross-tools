@@ -1,0 +1,56 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_EXEC_INFO_PLIST_H
+#define OSXCROSS_XCODEBUILD_EXEC_INFO_PLIST_H
+
+// The Info.plist of a bundle, as Xcode's builtin-infoPlistUtility writes
+// it.
+
+#include <string>
+#include <vector>
+
+#include "plist/plist.h"
+#include "settings/table.h"
+
+namespace exec {
+
+// Adds the keys that Xcode adds to the Info.plist of a product, measured
+// with Xcode 26.6 for macOS and iOS: the builds of the SDK and of Xcode
+// (DT*), CFBundleSupportedPlatforms, and the minimum system version. For
+// iOS and the other platforms also UIDeviceFamily (TARGETED_DEVICE_FAMILY)
+// and UIRequiredDeviceCapabilities with the required architectures.
+// BuildMachineOSBuild comes from MAC_OS_X_PRODUCT_BUILD_VERSION, which only
+// a Mac has; it is left out without the setting.
+void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
+                      const std::string &platform,
+                      const std::vector<std::string> &requiredArchs);
+
+// Runs builtin-infoPlistUtility with the arguments after its name:
+//
+//   <source> -producttype <type> [-genpkginfo <PkgInfo>]
+//   [-expandbuildsettings] [-format xml|binary] -platform <platform>
+//   [-requiredArchitecture <arch>]... [-scanforprivacyfile <path>]...
+//   -o <output>
+//
+// -expandbuildsettings expands the references to build settings in the
+// strings. Without -format, the output has the format of the source.
+// PkgInfo gets CFBundlePackageType and CFBundleSignature ("APPL????").
+// False with a message on failure.
+bool processInfoPlist(const std::vector<std::string> &args,
+                      const settings::Table &table, std::string &error);
+
+} // namespace exec
+
+#endif // OSXCROSS_XCODEBUILD_EXEC_INFO_PLIST_H

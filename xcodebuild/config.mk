@@ -27,6 +27,8 @@ LIB_SRCS = \
   graph/header-maps.cpp \
   plan/flags.cpp \
   plan/plan.cpp \
+  exec/info-plist.cpp \
+  exec/builtin.cpp \
   program/options.cpp \
   program/list.cpp \
   program/selection.cpp \
