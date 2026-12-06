@@ -47,9 +47,11 @@ With `--build`, the script also builds each project with OSXCross in a temporary
 the arguments of Apple's build log, and compares the result with Apple's products: the exit code,  
 the files, directories and links of the build directory (`tree.txt`), the load commands of the  
 Mach-O files (`otool.txt`), the Info.plist files (`plists.txt`) and the signatures  
-(`codesign.txt`). A second build must not run a step that Apple's second build did not run. Then  
-it touches a source, builds again and lists the steps that ran. The scheme build of  
-`build-scheme.txt` is compared with `tree-scheme.txt`.
+(`codesign.txt`) and the header maps (`hmaps/`). A second build must not run a step that Apple's  
+second build did not run. Then it touches a source, builds again and lists the steps that ran. The  
+scheme build of `build-scheme.txt` is compared with `tree-scheme.txt`. Builds that a tool of  
+OSXCross cannot reproduce, and projects that need tools of Xcode, are listed with the reason in the  
+script (`BUILD_WORKAROUNDS`, `PLAN_SKIPPED_PROJECTS`).
 
 ```sh
 CODESIGN=/path/to/osxcross-codesign tests/scripts/oracle-compare.py --build tool

@@ -252,6 +252,16 @@ def compare_project(name, oracle, xcodebuild, report):
             apple = parse_text_settings(read(path))
             out, err, code = run(xcodebuild, args, project_dir)
             ours = parse_text_settings(out)
+        # The Mac of the oracle has no iOS platform support. For a scheme
+        # of an iOS library, Apple's xcodebuild showed the settings for the
+        # Mac instead (ios-arch-lib); this host has no destination either
+        # when xcrun finds no iOS SDK.
+        if code != 0 and apple and "Found no destinations" in err and \
+                "Supported platforms for the buildables in the current " \
+                "scheme is empty" in read(text_path):
+            print("%s: skipped (Apple's xcodebuild fell back to the Mac)"
+                  % label)
+            continue
         if code != 0 and apple:
             report.failed = True
             print("%s: xcodebuild failed: %s" % (label, err.strip()))
@@ -809,7 +819,20 @@ def build_logs(apple_dir):
     return names
 
 
+# Projects whose build plan and build are not compared, with the reason.
+# Their settings are.
+PLAN_SKIPPED_PROJECTS = {
+    "resources": "asset catalogs, .xib and .xcstrings files need actool, "
+                 "ibtool and xcstringstool of Xcode, which this xcodebuild "
+                 "does not run (README)",
+}
+
+
 def compare_plan(name, oracle, xcodebuild, report):
+    if name in PLAN_SKIPPED_PROJECTS:
+        print("%s/build.txt: skipped, %s" % (name,
+                                              PLAN_SKIPPED_PROJECTS[name]))
+        return
     apple_dir = os.path.join(oracle, "apple", name)
     for file_name in build_logs(apple_dir):
         compare_build_log(name, file_name, oracle, xcodebuild, report)
@@ -1217,7 +1240,39 @@ def run_kinds(output):
             if step.target is not None and step.kind not in SKIPPED_KINDS]
 
 
+# Builds that cannot be compared as measured because of a tool of OSXCross,
+# with the reason. "patch" changes project.pbxproj of the copy that is
+# built ((old, new) pairs), "logs" leaves out the logs of configurations
+# (build-<Config>.txt), and "ignored" lists regular expressions for the
+# lines of the comparison that are expected to differ.
+BUILD_WORKAROUNDS = {
+    "embed": {
+        "reason": "osxcross-codesign does not sign a static framework "
+                  "(FwS), Apple's codesign does; FwS is built unsigned",
+        "patch": [("\t\t\t\tMACH_O_TYPE = staticlib;\n",
+                   "\t\t\t\tMACH_O_TYPE = staticlib;\n"
+                   "\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n")],
+        "logs": [],
+        "ignored": [r"FwS\.framework/Versions/A/_CodeSignature",
+                    r"^codesign: Build/Products/Debug/FwS\.framework:"],
+    },
+    "link-opts": {
+        "reason": "the libtool of LLVM rejects -exported_symbols_list and "
+                  "-unexported_symbols_list, which Apple's libtool ignores "
+                  "for static libraries with a warning",
+        "patch": [],
+        "logs": ["build-ExportsFile.txt", "build-UnexportsFile.txt"],
+        "ignored": [r"[/_](Unexports|Exports)File([/_ ]|$)"],
+    },
+}
+
+
 def compare_build(name, oracle, xcodebuild, report, sdk):
+    if name in PLAN_SKIPPED_PROJECTS:
+        print("%s/build: skipped, %s" % (name, PLAN_SKIPPED_PROJECTS[name]))
+        return
+    if name in BUILD_WORKAROUNDS:
+        print("%s/build: %s" % (name, BUILD_WORKAROUNDS[name]["reason"]))
     apple_dir = os.path.join(oracle, "apple", name)
     log_path = os.path.join(apple_dir, "build.txt")
     # A workspace was only built with its scheme; tree.txt and the products
@@ -1244,6 +1299,14 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
                      apple_log, log_path):
     project = os.path.join(root, "projects", name)
     shutil.copytree(os.path.join(oracle, "projects", name), project)
+    workaround = BUILD_WORKAROUNDS.get(name, {"patch": [], "logs": [],
+                                              "ignored": []})
+    for old, new in workaround["patch"]:
+        pbxproj = os.path.join(project, name + ".xcodeproj", "project.pbxproj")
+        with open(pbxproj) as f:
+            text = f.read()
+        with open(pbxproj, "w") as f:
+            f.write(text.replace(old, new))
     mac_dd = MAC_DERIVED + name
     our_dd = os.path.join(root, "dd", name)
     lines = []
@@ -1277,7 +1340,7 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
 
     for file_name in sorted(os.listdir(apple_dir)):
         m = re.match(r"build-([A-Z]\w*)\.txt$", file_name)
-        if m:
+        if m and file_name not in workaround["logs"]:
             build(read(os.path.join(apple_dir, file_name)), file_name)
 
     # Without a measured second build, Apple's is taken to run nothing.
@@ -1314,6 +1377,9 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
         lines.extend("scheme: " + line for line in compare_trees(
             read_tree(tree_path), tree_of(our_dd + "-scheme")))
 
+    lines = [line for line in lines
+             if not any(re.search(pattern, line)
+                        for pattern in workaround["ignored"])]
     print("%s/build: %s" % (name, "same" if not lines else
                             "%d differences" % len(lines)))
     if lines:
@@ -1371,10 +1437,14 @@ def compare_products(apple_dir, our_dd):
         result = subprocess.run([codesign, "-dvvv", "--entitlements", "-",
                                  ours_path], stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT)
-        # Info.plist entries counts the keys that are not compared.
+        # Info.plist entries counts the keys that are not compared. A tool
+        # has its Info.plist in the binary (CREATE_INFOPLIST_SECTION_IN_
+        # BINARY), which plists.txt does not list; Apple's has these keys
+        # there as well.
         info = [k for k in skipped_keys
                 if k.startswith(path + "/") and k.endswith("Info.plist")]
-        apple = parse_codesign(text, skipped_keys[info[0]] if info else 0)
+        apple = parse_codesign(text, skipped_keys[info[0]] if info
+                               else len(PLIST_SKIPPED_KEYS))
         ours = parse_codesign(result.stdout.decode("utf-8", "replace"))
         for key in sorted(set(apple) | set(ours)):
             a = apple.get(key, "-").replace(MAC_DERIVED, "<DD>/")
