@@ -56,7 +56,35 @@ const char *getHashAlgorithmName(HashAlgorithm algorithm) {
   return "unknown";
 }
 
+size_t getHashBlockSize(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+  case SHA256:
+    return 64;
+  case SHA384:
+    return 128;
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return 0;
+}
+
 size_t getCurveFieldSize(Curve curve) { return curve == P256 ? 32 : 0; }
+
+size_t getBlockSize(BlockCipher cipher) {
+  switch (cipher) {
+  case AES:
+    return 16;
+  case TRIPLE_DES:
+  case RC2:
+    return 8;
+  case UNKNOWN_BLOCK_CIPHER:
+    break;
+  }
+
+  return 0;
+}
 
 bool Backend::decodePKCS12(const Bytes &, const std::string &,
                            PKCS12Contents &, std::string &error) const {

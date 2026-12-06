@@ -48,6 +48,11 @@ typedef std::unique_ptr<EVP_PKEY_CTX, Deleter<EVP_PKEY_CTX, EVP_PKEY_CTX_free>>
     PKeyContext;
 typedef std::unique_ptr<EVP_MD_CTX, Deleter<EVP_MD_CTX, EVP_MD_CTX_free>>
     DigestContext;
+typedef std::unique_ptr<EVP_CIPHER_CTX,
+                        Deleter<EVP_CIPHER_CTX, EVP_CIPHER_CTX_free>>
+    CipherContext;
+typedef std::unique_ptr<EVP_CIPHER, Deleter<EVP_CIPHER, EVP_CIPHER_free>>
+    Cipher;
 typedef std::unique_ptr<OSSL_PARAM_BLD,
                         Deleter<OSSL_PARAM_BLD, OSSL_PARAM_BLD_free>>
     ParamBuilder;
@@ -524,6 +529,74 @@ public:
     return true;
   }
 
+  bool decryptCBC(BlockCipher cipher, const Bytes &key, const Bytes &iv,
+                  const Bytes &input, Bytes &output,
+                  std::string &error) const override {
+    const size_t blockSize = getBlockSize(cipher);
+    const char *name = nullptr;
+
+    if (cipher == AES && key.size() == 16)
+      name = "AES-128-CBC";
+    else if (cipher == AES && key.size() == 24)
+      name = "AES-192-CBC";
+    else if (cipher == AES && key.size() == 32)
+      name = "AES-256-CBC";
+    else if (cipher == TRIPLE_DES && key.size() == 24)
+      name = "DES-EDE3-CBC";
+    else if (cipher == RC2 && !key.empty() && key.size() <= 128)
+      name = "RC2-CBC";
+
+    if (!name) {
+      error = "unsupported cipher or key size";
+      return false;
+    }
+
+    if (iv.size() != blockSize || input.size() % blockSize) {
+      error = "the input or the initialization vector does not fit the "
+              "block size";
+      return false;
+    }
+
+    if (cipher == RC2)
+      loadLegacyProvider();
+
+    Cipher implementation(EVP_CIPHER_fetch(nullptr, name, nullptr));
+
+    if (!implementation)
+      return fail(cipher == RC2 ? "RC2 needs the legacy provider of OpenSSL"
+                                : "cannot load the cipher",
+                  error);
+
+    CipherContext context(EVP_CIPHER_CTX_new());
+    const int keyBits = static_cast<int>(key.size() * 8);
+
+    if (!context ||
+        !EVP_DecryptInit_ex(context.get(), implementation.get(), nullptr,
+                            nullptr, nullptr) ||
+        !EVP_CIPHER_CTX_set_key_length(context.get(),
+                                       static_cast<int>(key.size())) ||
+        (cipher == RC2 &&
+         EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_SET_RC2_KEY_BITS,
+                             keyBits, nullptr) <= 0) ||
+        !EVP_DecryptInit_ex(context.get(), nullptr, nullptr, key.data(),
+                            iv.data()) ||
+        !EVP_CIPHER_CTX_set_padding(context.get(), 0))
+      return fail("cannot set up the cipher", error);
+
+    Bytes result(input.size() + blockSize);
+    int size = 0;
+    int finalSize = 0;
+
+    if (!EVP_DecryptUpdate(context.get(), result.data(), &size, input.data(),
+                           static_cast<int>(input.size())) ||
+        !EVP_DecryptFinal_ex(context.get(), result.data() + size, &finalSize))
+      return fail("cannot decrypt", error);
+
+    result.resize(static_cast<size_t>(size + finalSize));
+    output = result;
+    return true;
+  }
+
   bool decodePKCS12(const Bytes &file, const std::string &password,
                     PKCS12Contents &contents,
                     std::string &error) const override {
@@ -615,7 +688,7 @@ private:
     return true;
   }
 
-  // PKCS#12 files from older systems encrypt with RC2 or 3DES, which
+  // PKCS#12 files from macOS encrypt their certificates with RC2, which
   // OpenSSL 3 has only in its legacy provider. Loading a provider by hand
   // turns off the implicit default provider, so both are loaded.
   static void loadLegacyProvider() {

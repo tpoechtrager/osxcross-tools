@@ -14,9 +14,10 @@
 #ifndef OSXCROSS_CODESIGN_CRYPTO_BUILTIN_BACKEND_H
 #define OSXCROSS_CODESIGN_CRYPTO_BUILTIN_BACKEND_H
 
-// The builtin crypto backend: SHA-1, SHA-2, RSA and ECDSA on P-256 without
-// external libraries, written after the standards (FIPS 180-4, RFC 8017,
-// FIPS 186-5, RFC 6979) and textbooks (Knuth, TAOCP vol. 2; Menezes, van
+// The builtin crypto backend: SHA-1, SHA-2, RSA, ECDSA on P-256 and the
+// block ciphers of PKCS#12 without external libraries, written after the
+// standards (FIPS 180-4, RFC 8017, FIPS 186-5, RFC 6979, FIPS 197,
+// FIPS 46-3, RFC 2268) and textbooks (Knuth, TAOCP vol. 2; Menezes, van
 // Oorschot and Vanstone, Handbook of Applied Cryptography; Hankerson,
 // Menezes and Vanstone, Guide to Elliptic Curve Cryptography).
 //
@@ -24,7 +25,8 @@
 // RSA and ECDSA operations depend on the private key. The backend gives no
 // protection against timing or cache side channels.
 //
-// The methods are defined in backend.cpp, rsa.cpp and ecdsa.cpp.
+// The methods are defined in backend.cpp, rsa.cpp, ecdsa.cpp and
+// cipher.cpp.
 
 #include "crypto/crypto.h"
 
@@ -55,6 +57,11 @@ public:
                    const Bytes &signature, std::string &error) const override;
   bool deriveECPublicKey(const ECPrivateKey &key, ECPublicKey &publicKey,
                          std::string &error) const override;
+
+  // cipher.cpp
+  bool decryptCBC(BlockCipher cipher, const Bytes &key, const Bytes &iv,
+                  const Bytes &input, Bytes &output,
+                  std::string &error) const override;
 };
 
 // Checks that 'algorithm' is supported and 'digestSize' fits it; sets

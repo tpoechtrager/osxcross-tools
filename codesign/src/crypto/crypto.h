@@ -16,7 +16,8 @@
 
 /*
  * The cryptographic primitives that codesign needs: hashes, RSA and ECDSA
- * signatures over a precomputed digest, and decoding of PKCS#12 files.
+ * signatures over a precomputed digest, and the block ciphers of PKCS#12
+ * files.
  *
  * Everything else (DER, X.509, CMS, PEM, key files, the code signature
  * format) is implemented outside of src/crypto/ and only calls this
@@ -54,6 +55,10 @@ size_t getDigestSize(HashAlgorithm algorithm);
 
 // "sha1", "sha256", "sha384" or "unknown".
 const char *getHashAlgorithmName(HashAlgorithm algorithm);
+
+// The size of the blocks that the hash compresses, for HMAC: 64 for SHA1
+// and SHA256, 128 for SHA384, 0 for UNKNOWN_HASH_ALGORITHM.
+size_t getHashBlockSize(HashAlgorithm algorithm);
 
 // Incremental hash. A Hasher is used by one thread at a time; separate
 // Hashers of the same backend may run in parallel.
@@ -118,6 +123,23 @@ struct ECPrivateKey {
   Bytes scalar;
   ECPrivateKey() : curve(UNKNOWN_CURVE) {}
 };
+
+/*
+ * Block ciphers
+ *
+ * Only decryption, for the private keys and certificates in PKCS#12 files.
+ */
+
+enum BlockCipher {
+  AES,         // FIPS 197; keys of 16, 24 or 32 bytes
+  TRIPLE_DES,  // TDEA (NIST SP 800-67) with three keys: 24 bytes
+  RC2,         // RFC 2268 with 1 to 128 bytes of key; the effective key
+               // length is the length of the key, as in PKCS#12
+  UNKNOWN_BLOCK_CIPHER
+};
+
+// 16 for AES, 8 for TRIPLE_DES and RC2, 0 for UNKNOWN_BLOCK_CIPHER.
+size_t getBlockSize(BlockCipher cipher);
 
 /*
  * PKCS#12
@@ -198,6 +220,14 @@ public:
   virtual bool deriveECPublicKey(const ECPrivateKey &key,
                                  ECPublicKey &publicKey,
                                  std::string &error) const = 0;
+
+  // Decrypts 'input' in CBC mode (NIST SP 800-38A) with 'key' and the
+  // initialization vector 'iv' of getBlockSize(cipher) bytes. The size of
+  // 'input' must be a multiple of the block size. Padding is part of the
+  // output: the caller removes it.
+  virtual bool decryptCBC(BlockCipher cipher, const Bytes &key,
+                          const Bytes &iv, const Bytes &input, Bytes &output,
+                          std::string &error) const = 0;
 
   // Decrypts a PKCS#12 file (RFC 7292). Optional: the default
   // implementation fails with "PKCS#12 files need the OpenSSL backend".
