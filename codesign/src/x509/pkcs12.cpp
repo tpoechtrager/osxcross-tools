@@ -563,8 +563,19 @@ PKCS12Status Reader::decrypt(const std::string &oid,
   for (int i = 0; i < passwordCount; ++i) {
     const int index = (selected + i) % passwordCount;
     std::string attemptError;
-    const PKCS12Status status = decryptWith(passwords[index], oid, parameters,
-                                            input, output, attemptError);
+    PKCS12Status status = decryptWith(passwords[index], oid, parameters,
+                                      input, output, attemptError);
+
+    // Both kinds of encrypted data are a DER SEQUENCE. With the wrong
+    // encoding, the padding is right by chance once in about 256 tries.
+    der::Reader reader(output);
+    der::Element sequence;
+
+    if (status == PKCS12_OK &&
+        (!reader.read(der::TagSequence, sequence) || !reader.atEnd())) {
+      status = PKCS12_WRONG_PASSWORD;
+      attemptError = "cannot decrypt the PKCS#12 file (wrong password?)";
+    }
 
     if (status == PKCS12_OK)
       return status;
