@@ -54,6 +54,9 @@ public:
   void push(const Assignment &assignment);
   void push(const std::string &name, const std::string &value);
 
+  // Removes all assignments of a setting, so that it is not defined.
+  void remove(const std::string &name);
+
   // The values for the conditions of assignments.
   void setConditionValues(const ConditionValues &values);
   const ConditionValues &getConditionValues() const { return conditions; }

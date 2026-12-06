@@ -235,6 +235,12 @@ void Table::push(const std::string &name, const std::string &value) {
   push(assignment);
 }
 
+void Table::remove(const std::string &name) {
+  byName.erase(name);
+  cache.clear();
+  invalid.clear();
+}
+
 void Table::setConditionValues(const ConditionValues &values) {
   conditions = values;
   cache.clear();

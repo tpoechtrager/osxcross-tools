@@ -204,6 +204,36 @@ settings::ConditionValues getConditions(const std::string &configuration,
   return values;
 }
 
+// ARCHS keeps only the architectures that VALID_ARCHS lists. If none is
+// left, ARCHS and ARCHS_BASE are not defined (-arch nope, or -arch x86_64
+// for an iOS device).
+void filterArchs(settings::Table &table) {
+  if (!table.isDefined("VALID_ARCHS"))
+    return;
+
+  const std::vector<std::string> valid =
+      settings::splitList(table.get("VALID_ARCHS"));
+  const std::vector<std::string> archs =
+      settings::splitList(table.get("ARCHS"));
+  std::vector<std::string> kept;
+
+  for (const std::string &arch : archs) {
+    for (const std::string &name : valid) {
+      if (arch == name) {
+        kept.push_back(arch);
+        break;
+      }
+    }
+  }
+
+  if (kept.empty()) {
+    table.remove("ARCHS");
+    table.remove("ARCHS_BASE");
+  } else if (kept.size() != archs.size()) {
+    table.push("ARCHS", settings::joinList(kept));
+  }
+}
+
 } // unnamed namespace
 
 std::string getConfiguration(const project::Project &project,
@@ -311,6 +341,7 @@ bool makeSettings(const project::Project &project,
   if (request.activeArchOnly && table.get("ONLY_ACTIVE_ARCH") == "YES")
     table.push("ARCHS", request.nativeArch);
 
+  filterArchs(table);
   return true;
 }
 

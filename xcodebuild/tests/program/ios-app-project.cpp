@@ -1,0 +1,95 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+
+// -showBuildSettings of the ios-app project: an iOS application with
+// SDKROOT = iphoneos. The expected values are those that Apple's xcodebuild
+// 26.6 printed for it (the iPhoneOS SDK there is version 26.5, like the
+// fake SDK of the tests).
+
+#include <string>
+
+#include "framework/test.h"
+#include "harness/program.h"
+#include "harness/sdk.h"
+#include "harness/settings.h"
+
+namespace {
+
+harness::SettingsResult showIOSApp(
+    const std::vector<std::string> &args = std::vector<std::string>()) {
+  std::vector<std::string> all = {"-project", "ios-app.xcodeproj", "-target",
+                                  "ios-app", "-configuration", "Debug"};
+  all.insert(all.end(), args.begin(), args.end());
+  return harness::showBuildSettings("ios-app", all);
+}
+
+} // unnamed namespace
+
+TEST("ios-app: an iOS application") {
+  const harness::SettingsResult result = showIOSApp();
+  REQUIRE(result.run.exitCode == 0);
+  const std::string dir = harness::projectDir("ios-app");
+  CHECK_EQ(result.get("PLATFORM_NAME"), "iphoneos");
+  CHECK_EQ(result.get("SDKROOT"), harness::fakeSDKPath("iphoneos"));
+  CHECK_EQ(result.get("SDK_NAME"), "iphoneos26.5");
+  CHECK_EQ(result.get("EFFECTIVE_PLATFORM_NAME"), "-iphoneos");
+  CHECK_EQ(result.get("SUPPORTED_PLATFORMS"), "iphoneos iphonesimulator");
+  CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
+  CHECK_EQ(result.get("LLVM_TARGET_TRIPLE_OS_VERSION"), "ios15.0");
+  CHECK_EQ(result.get("BUILT_PRODUCTS_DIR"), dir + "/build/Debug-iphoneos");
+  CHECK_EQ(result.get("ARCHS"), "arm64");
+  CHECK_EQ(result.get("MACH_O_TYPE"), "mh_execute");
+  CHECK_EQ(result.get("FULL_PRODUCT_NAME"), "ios-app.app");
+  CHECK_EQ(result.get("CONTENTS_FOLDER_PATH"), "ios-app.app");
+  CHECK_EQ(result.get("EXECUTABLE_PATH"), "ios-app.app/ios-app");
+  CHECK_EQ(result.get("INFOPLIST_PATH"), "ios-app.app/Info.plist");
+  CHECK_EQ(result.get("INFOPLIST_OUTPUT_FORMAT"), "binary");
+  CHECK_EQ(result.get("DEBUG_INFORMATION_FORMAT"), "dwarf-with-dsym");
+  CHECK_EQ(result.get("DEAD_CODE_STRIPPING"), "YES");
+  CHECK_EQ(result.get("INSTALL_PATH"), "/Applications");
+  CHECK_EQ(result.get("CODE_SIGNING_ALLOWED"), "NO");
+  CHECK_EQ(result.get("TARGETED_DEVICE_FAMILY"), "1,2");
+}
+
+TEST("ios-app: only the architectures of the platform are used") {
+  // x86_64 is not in VALID_ARCHS of iphoneos: -arch x86_64 leaves ARCHS and
+  // ARCHS_BASE undefined, and with arm64 as well only arm64 stays.
+  harness::SettingsResult result = showIOSApp({"-arch", "x86_64"});
+  REQUIRE(result.run.exitCode == 0);
+  CHECK_CONTAINS(result.run.out, "Build settings from command line:\n"
+                                 "    ARCHS = x86_64\n");
+  CHECK_EQ(result.get("ARCHS"), "<undefined>");
+  CHECK_EQ(result.get("ARCHS_BASE"), "<undefined>");
+  CHECK_EQ(result.get("VALID_ARCHS"), "arm64 arm64e armv7 armv7s");
+
+  result = showIOSApp({"-arch", "arm64"});
+  CHECK_EQ(result.get("ARCHS"), "arm64");
+  CHECK_EQ(result.get("ARCHS_BASE"), "arm64");
+
+  result = showIOSApp({"ARCHS=x86_64 arm64"});
+  CHECK_EQ(result.get("ARCHS"), "arm64");
+  CHECK_EQ(result.get("ARCHS_BASE"), "arm64");
+}
+
+TEST("ios-app: -sdk macosx builds the same target for macOS") {
+  const harness::SettingsResult result = showIOSApp({"-sdk", "macosx"});
+  REQUIRE(result.run.exitCode == 0);
+  CHECK_EQ(result.get("PLATFORM_NAME"), "macosx");
+  CHECK_EQ(result.get("SUPPORTED_PLATFORMS"), "macosx");
+  CHECK_EQ(result.get("ARCHS"), "arm64 x86_64");
+  CHECK_EQ(result.get("BUILT_PRODUCTS_DIR"),
+           harness::projectDir("ios-app") + "/build/Debug");
+  CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
+}
