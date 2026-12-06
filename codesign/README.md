@@ -1,9 +1,9 @@
 # osxcross-codesign
 
-A `codesign` for Linux and BSD hosts that signs Mach-O files and bundles for Apple's platforms in  
-the format of Apple's `codesign`. It is written for OSXCross in C++11.
+A `codesign` for Linux and BSD hosts that signs Mach-O files, bundles and disk images for Apple's  
+platforms in the format of Apple's `codesign`. It is written for OSXCross in C++11.
 
-Work in progress: Mach-O files and bundles, ad hoc or with a certificate.
+Work in progress: Mach-O files, bundles and disk images, ad hoc or with a certificate.
 
 ## Signing with a certificate
 
@@ -46,6 +46,26 @@ For builds, store the identity without a password, for example with
 
 Verification checks the CMS signature and the certificate chain, but not whether the root is
 trusted: requirements decide that (`anchor apple`, `certificate root = H"..."`).
+
+## Disk images
+
+codesign signs disk images in Apple's UDIF format, which `hdiutil create` writes with the formats  
+UDZO, UDBZ, ULFO, ULMO and UDRO, and checks and shows their signatures:
+
+```sh
+./codesign -s "Developer ID Application" app.dmg
+./codesign -dvvv app.dmg
+./codesign -vv app.dmg
+```
+
+The signature goes between the data of the image and its trailer, so sign the image when it is  
+complete. As with Apple's `codesign`, `-f` replaces a signature, `--remove-signature` fails for  
+disk images, and `--entitlements` only applies with `--force-library-entitlements`.
+
+Encrypted images, sparse images (`.sparseimage`), CD/DVD masters (`.cdr`) and read-write images  
+(UDRW, which `hdiutil` on macOS 26 writes without a UDIF trailer) are not supported. Apple's  
+`codesign` signs encrypted images in a format of their own and the others as plain files, with the  
+signature in extended attributes.
 
 ## Building
 
