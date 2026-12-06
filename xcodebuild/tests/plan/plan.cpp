@@ -820,3 +820,16 @@ TEST("the prefix header is included in C sources") {
   REQUIRE(assembly);
   CHECK_NOT_CONTAINS(join(assembly->command), " -include ");
 }
+
+TEST("a framework without its umbrella header gets no module map") {
+  // As in the build logs of Apple's xcodebuild 26.6 for frameworks with
+  // DEFINES_MODULE = YES and no public <name>.h (genplist and embed).
+  Planned p;
+  makePlan("module-maps", "Bare", {{"ARCHS", "x86_64"}}, p);
+  CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap"));
+  CHECK(!findStep(p.steps, "Copy", "module.modulemap"));
+
+  makePlan("module-maps", "Kit", {{"ARCHS", "x86_64"}}, p);
+  CHECK(findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap"));
+  CHECK(findStep(p.steps, "Copy", "/Modules/module.modulemap "));
+}

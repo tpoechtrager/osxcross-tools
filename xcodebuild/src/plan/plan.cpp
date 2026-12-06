@@ -890,15 +890,45 @@ struct Planner {
     }
   }
 
+  bool hasPublicHeader(const std::string &name) {
+    for (const project::BuildPhase *phase : graph::getPhases(project, target)) {
+      if (phase->type != project::HEADERS)
+        continue;
+
+      for (const std::string &fileID : phase->files) {
+        auto file = project.buildFiles.find(fileID);
+
+        if (file == project.buildFiles.end())
+          continue;
+
+        bool isPublic = false;
+
+        for (const std::string &attribute : file->second.attributes)
+          isPublic |= attribute == "Public";
+
+        auto ref = project.fileReferences.find(file->second.fileRef);
+
+        if (isPublic && ref != project.fileReferences.end() &&
+            util::getBaseName(ref->second.path) == name)
+          return true;
+      }
+    }
+
+    return false;
+  }
+
   // The module map that Xcode writes for a framework that defines a
-  // module, and its copy into the product.
+  // module, and its copy into the product. Without the umbrella header
+  // <module>.h among the public headers, Xcode writes none (measured).
   void writeModuleMap() {
+    const std::string name = table.get("PRODUCT_MODULE_NAME");
+
     if (!isYes(table, "DEFINES_MODULE") ||
         table.get("WRAPPER_EXTENSION") != "framework" ||
-        !table.get("MODULEMAP_FILE").empty())
+        !table.get("MODULEMAP_FILE").empty() ||
+        !hasPublicHeader(name + ".h"))
       return;
 
-    const std::string name = table.get("PRODUCT_MODULE_NAME");
     const std::string file =
         util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
     Step &step = addStep("WriteAuxiliaryFile", file);
