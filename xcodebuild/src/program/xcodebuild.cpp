@@ -17,12 +17,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
 #include <unistd.h>
 
 #include "build/settings.h"
+#include "graph/graph.h"
+#include "graph/header-maps.h"
+#include "plan/plan.h"
 #include "program/list.h"
 #include "program/options.h"
 #include "program/selection.h"
@@ -159,6 +163,79 @@ int showBuildSettings(int argc, char **argv, const Options &options,
   return SUCCEEDED;
 }
 
+// The product names of the targets of a project, for its header maps.
+std::map<std::string, graph::TargetProduct>
+getProducts(const project::Project &project, const build::Request &request) {
+  std::map<std::string, graph::TargetProduct> products;
+
+  for (const project::Target *target : project.getTargets()) {
+    build::TargetSettings settings;
+    std::string error;
+    graph::TargetProduct &product = products[target->id];
+    product.productName = target->name;
+    product.framework =
+        target->productType.find("framework") != std::string::npos;
+
+    if (build::makeSettings(project, *target, request, settings, error))
+      product.productName = settings.table.get("PRODUCT_NAME");
+  }
+
+  return products;
+}
+
+int dryRun(int argc, char **argv, const project::Container &container,
+           const Selection &selection) {
+  std::vector<graph::Root> roots;
+
+  for (const SelectedTarget &selected : selection.targets)
+    roots.push_back({selected.project, selected.target});
+
+  graph::Graph targetGraph;
+  std::string error;
+  const bool implicit =
+      selection.scheme && selection.scheme->buildImplicitDependencies;
+
+  if (!graph::buildGraph(roots, container.projects, implicit, targetGraph,
+                         error)) {
+    printError(error);
+    return FAILED;
+  }
+
+  for (const std::string &warning : targetGraph.warnings)
+    std::cerr << "xcodebuild: warning: " << warning << std::endl;
+
+  std::cout << formatInvocation(argc, argv)
+            << formatCommandLineSettings(selection.commandLineSettings);
+  std::map<const project::Project *,
+           std::map<std::string, graph::TargetProduct>>
+      products;
+
+  for (size_t index : targetGraph.order) {
+    const graph::Node &node = targetGraph.nodes[index];
+    build::TargetSettings settings;
+
+    if (!build::makeSettings(*node.project, *node.target, selection.request,
+                             settings, error)) {
+      printError(error);
+      return FAILED;
+    }
+
+    for (const std::string &warning : settings.warnings)
+      std::cerr << "xcodebuild: warning: " << warning << std::endl;
+
+    if (!products.count(node.project))
+      products[node.project] = getProducts(*node.project, selection.request);
+
+    for (const plan::Step &step :
+         plan::planTarget(*node.project, *node.target, settings.table,
+                          products[node.project]))
+      std::cout << plan::formatStep(step, node.target->name,
+                                    node.project->name);
+  }
+
+  return SUCCEEDED;
+}
+
 } // unnamed namespace
 
 int run(int argc, char **argv) {
@@ -206,7 +283,10 @@ int run(int argc, char **argv) {
   if (options.showBuildSettings)
     return showBuildSettings(argc, argv, options, selection);
 
-  printError("only -list and -showBuildSettings are implemented");
+  if (options.dryRun)
+    return dryRun(argc, argv, container, selection);
+
+  printError("building is not implemented yet; use -dry-run");
   return USAGE_ERROR;
 }
 

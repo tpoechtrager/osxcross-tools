@@ -1,0 +1,69 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// -dry-run of the xcodebuild program: the planned steps of the targets in
+// the order of their dependencies.
+
+#include <string>
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/program.h"
+#include "harness/sdk.h"
+
+namespace {
+
+ut::RunResult runIn(const std::string &project,
+                    const std::vector<std::string> &args) {
+  const std::string bin = harness::makeFakeSDKs();
+  return harness::runXcodebuild(args, harness::projectDir(project),
+                                {"PATH=" + bin + ":/usr/bin:/bin"});
+}
+
+} // unnamed namespace
+
+TEST("-dry-run of a static library") {
+  const ut::RunResult result =
+      runIn("static-lib", {"-dry-run", "-configuration", "Debug"});
+  const std::string dir = harness::projectDir("static-lib");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_CONTAINS(result.out, "Command line invocation:\n");
+  CHECK_CONTAINS(result.out,
+                 "\nCreateUniversalBinary " + dir +
+                     "/build/Debug/libmylib.a normal arm64\\ x86_64 (in "
+                     "target 'mylib' from project 'static-lib')\n"
+                     "    cd " +
+                     dir + "\n    xcrun lipo -create ");
+  CHECK(!ut::pathExists(dir + "/build"));
+}
+
+TEST("-dry-run builds dependencies first") {
+  const ut::RunResult result =
+      runIn("model", {"-dry-run", "-target", "all", "ARCHS=x86_64"});
+  CHECK_EQ(result.exitCode, 0);
+  const size_t util = result.out.find("(in target 'util' from project");
+  const size_t tool = result.out.find("(in target 'tool' from project");
+  REQUIRE(util != std::string::npos);
+  REQUIRE(tool != std::string::npos);
+  CHECK(util < tool);
+  CHECK_NOT_CONTAINS(result.out, "(in target 'all' from project");
+}
+
+TEST("building without -dry-run is not there yet") {
+  const ut::RunResult result = runIn("tool", {"build"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_EQ(result.err, "xcodebuild: error: building is not implemented "
+                       "yet; use -dry-run\n");
+}
