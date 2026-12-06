@@ -122,6 +122,26 @@ TEST("display a signature with SHA-1 and SHA-256") {
            0);
 }
 
+TEST("the platform of Apple's platform binaries") {
+  // Apple's codesign on macOS 26 prints "Platform identifier=16" after the
+  // CodeDirectory line of /bin/ls, whose CodeDirectories have the platform
+  // byte 16. The fixture gets it after signing, so the signature is
+  // invalid, but -d shows it.
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  std::string data = readText(path);
+  const size_t directory = data.find(std::string("\xfa\xde\x0c\x02", 4),
+                                     std::stoul(check.get("0.dataoff")));
+  REQUIRE(directory != std::string::npos);
+  data[directory + 38] = 16;
+  REQUIRE(ut::writeFile(path, data));
+
+  const ut::RunResult result = harness::runCodesign({"-dv", path});
+  CHECK_CONTAINS(result.err, "location=embedded\nPlatform identifier=16\n"
+                             "Signature=adhoc\n");
+}
+
 TEST("display a signature with SHA-384 only") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   REQUIRE(harness::runCodesign(

@@ -70,6 +70,10 @@ std::string describe(const Description &description,
          std::to_string(directory.specialSlots.size()) +
          " location=embedded\n";
 
+  if (directory.platform)
+    out += "Platform identifier=" + std::to_string(directory.platform) +
+           "\n";
+
   const util::Bytes cdHash = signature::getCDHash(bestBlob, directory.hashType);
   const std::vector<size_t> byHashType = embedded.getDirectoriesByHashType();
 
@@ -131,8 +135,11 @@ std::string describe(const Description &description,
   } else if (!cms.empty()) {
     out += "Signature size=" + std::to_string(cms.size()) + "\n";
 
-    for (const std::string &authority : description.authorities)
-      out += "Authority=" + authority + "\n";
+    // Apple's codesign lists the certificates from -dvv on.
+    if (verbosity >= 2) {
+      for (const std::string &authority : description.authorities)
+        out += "Authority=" + authority + "\n";
+    }
 
     if (!description.signedTime.empty())
       out += "Signed Time=" + description.signedTime + "\n";

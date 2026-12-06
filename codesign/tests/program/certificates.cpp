@@ -81,6 +81,12 @@ TEST("sign with a certificate, verify and display") {
     CHECK_CONTAINS(result.err, "TeamIdentifier=TEAM123456\n");
     CHECK_CONTAINS(result.err, "Internal requirements count=1 size=");
 
+    // As with Apple's codesign, -dv has the signing time but not the
+    // certificates.
+    result = harness::runCodesign({"-dv", path});
+    CHECK_NOT_CONTAINS(result.err, "Authority=");
+    CHECK_CONTAINS(result.err, "\nSigned Time=");
+
     result = harness::runCodesign({"-d", "-r-", path});
     CHECK_EQ(result.out, "designated => identifier \"com.example.tool\" and "
                          "certificate root = H\"" +
