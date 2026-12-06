@@ -24,8 +24,9 @@
 namespace hmap {
 namespace {
 
-constexpr uint32_t Magic = 0x68616d70; // 'hmap'
-constexpr uint32_t SwappedMagic = 0x706d6168;
+// ('h' << 24) | ('m' << 16) | ('a' << 8) | 'p'
+constexpr uint32_t Magic = 0x686d6170;
+constexpr uint32_t SwappedMagic = 0x70616d68;
 constexpr size_t HeaderSize = 24;
 constexpr size_t BucketSize = 12;
 
@@ -185,7 +186,6 @@ std::string write(const std::vector<Entry> &entries) {
   const uint32_t bucketCount = getBucketCount(unique.size());
   std::vector<uint32_t> buckets(bucketCount * 3, 0);
   Strings strings;
-  uint32_t maxValueLength = 0;
 
   for (const Entry *entry : unique) {
     uint32_t bucket = hashKey(entry->key) & (bucketCount - 1);
@@ -196,11 +196,6 @@ std::string write(const std::vector<Entry> &entries) {
     buckets[bucket * 3] = strings.add(entry->key);
     buckets[bucket * 3 + 1] = strings.add(entry->prefix);
     buckets[bucket * 3 + 2] = strings.add(entry->suffix);
-
-    const size_t length = entry->prefix.size() + entry->suffix.size();
-
-    if (length > maxValueLength)
-      maxValueLength = static_cast<uint32_t>(length);
   }
 
   std::string out;
@@ -211,7 +206,8 @@ std::string write(const std::vector<Entry> &entries) {
                                         bucketCount * BucketSize));
   appendLE32(out, static_cast<uint32_t>(unique.size()));
   appendLE32(out, bucketCount);
-  appendLE32(out, maxValueLength);
+  // Xcode leaves the longest value at 0; Clang does not need it.
+  appendLE32(out, 0);
 
   for (uint32_t value : buckets)
     appendLE32(out, value);

@@ -20,11 +20,12 @@
 // project without search paths. The format is the one that Clang reads
 // (clang/include/clang/Lex/HeaderMapTypes.h), in little-endian byte order:
 //
-//   header   uint32 magic 0x68616d70 ('hmap', the bytes "pmah")
+//   header   uint32 magic 0x686d6170 ('hmap', the bytes "pamh")
 //            uint16 version 1, uint16 reserved 0
 //            uint32 offset of the string table
 //            uint32 number of entries, uint32 number of buckets (a power
-//            of two), uint32 the longest prefix + suffix
+//            of two), uint32 the longest prefix + suffix (0 in the maps
+//            that Xcode writes)
 //   buckets  uint32 key, prefix, suffix: offsets into the string table;
 //            key 0 marks an empty bucket
 //   strings  NUL-terminated; offset 0 is a NUL byte, so that no string
@@ -51,10 +52,14 @@ uint32_t hashKey(const std::string &key);
 
 // The number of buckets for that many entries: the smallest power of two
 // that is at least 8 and keeps the table at most three quarters full.
+// Xcode uses 8 buckets for up to 3 entries; larger maps are not measured
+// yet.
 uint32_t getBucketCount(size_t entryCount);
 
-// The bytes of a header map. Of keys that differ only in ASCII case, the
-// first one is kept. Strings that occur more than once are stored once.
+// The bytes of a header map, as Xcode writes them. Of keys that differ only
+// in ASCII case, the first one is kept. Strings that occur more than once
+// are stored once, in the order of their first use: key, prefix, suffix of
+// each entry.
 std::string write(const std::vector<Entry> &entries);
 
 // Reads a header map in either byte order. False with a message if the

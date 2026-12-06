@@ -35,7 +35,7 @@ import struct, sys
 data = open(sys.argv[1], 'rb').read()
 magic, version, reserved, strings, count, buckets, maxlen = \
     struct.unpack_from('<IHHIIII', data, 0)
-assert magic == 0x68616d70 and version == 1 and reserved == 0
+assert magic == 0x686d6170 and version == 1 and reserved == 0
 assert buckets & (buckets - 1) == 0
 print('entries=%d buckets=%d maxlen=%d strings=%d' %
       (count, buckets, maxlen, strings))
@@ -89,12 +89,12 @@ TEST("the layout of a header map with one entry") {
   const std::string data =
       hmap::write({entry("a.h", "/src/", "a.h")});
   std::string expected;
-  // header: magic 0x68616d70 in little-endian order, version, reserved,
-  // strings at 24 + 8 * 12 = 120, one
-  // entry, eight buckets, the longest value "/src/a.h"
-  expected += std::string("pmah\x01\x00\x00\x00", 8);
+  // header: magic 0x686d6170 in little-endian order, version, reserved,
+  // strings at 24 + 8 * 12 = 120, one entry, eight buckets, 0 for the
+  // longest value
+  expected += std::string("pamh\x01\x00\x00\x00", 8);
   expected += std::string("\x78\x00\x00\x00\x01\x00\x00\x00", 8);
-  expected += std::string("\x08\x00\x00\x00\x08\x00\x00\x00", 8);
+  expected += std::string("\x08\x00\x00\x00\x00\x00\x00\x00", 8);
   // "a.h" hashes to (97 + 46 + 104) * 13 = 3211, bucket 3211 & 7 = 3
   expected += std::string(3 * 12, '\0');
   expected += std::string("\x01\x00\x00\x00\x05\x00\x00\x00"
@@ -102,6 +102,33 @@ TEST("the layout of a header map with one entry") {
   expected += std::string(4 * 12, '\0');
   expected += std::string("\0a.h\0/src/\0", 11);
   CHECK_EQ(ut::quoteBytes(data), ut::quoteBytes(expected));
+}
+
+// The bytes of tool-project-headers.hmap that Xcode 26.6 wrote for the
+// tool project.
+TEST("a header map as Xcode writes it") {
+  const std::string prefix = "/Users/tester/oc-xcodebuild.noindex/projects/"
+                             "tool/";
+  std::string expected = std::string("pamh\x01\x00\x00\x00"
+                                     "\x78\x00\x00\x00\x01\x00\x00\x00"
+                                     "\x08\x00\x00\x00\x00\x00\x00\x00",
+                                     24);
+  expected += std::string(4 * 12, '\0');
+  expected += std::string("\x01\x00\x00\x00\x0b\x00\x00\x00"
+                          "\x01\x00\x00\x00",
+                          12);
+  expected += std::string(3 * 12, '\0');
+  expected += std::string("\0version.h\0", 11) + prefix + std::string(1, '\0');
+
+  CHECK_EQ(ut::quoteBytes(hmap::write({entry("version.h", prefix,
+                                             "version.h")})),
+           ut::quoteBytes(expected));
+  CHECK_EQ(ut::quoteBytes(hmap::write({})),
+           ut::quoteBytes(std::string("pamh\x01\x00\x00\x00"
+                                      "\x78\x00\x00\x00\x00\x00\x00\x00"
+                                      "\x08\x00\x00\x00\x00\x00\x00\x00",
+                                      24) +
+                          std::string(8 * 12 + 1, '\0')));
 }
 
 TEST("written maps read back") {
@@ -156,7 +183,7 @@ TEST("Clang's lookup finds the written entries") {
   const ut::RunResult result = harness::runPython(
       ClangLookup, {path, "h0.h", "H17.H", "lib/h39.h", "h40.h", "Lib/"});
   CHECK_EQ(result.out,
-           "entries=80 buckets=128 maxlen=11 strings=1560\n"
+           "entries=80 buckets=128 maxlen=0 strings=1560\n"
            "h0.h=/dir0/h0.h\n"
            "H17.H=/dir2/h17.h\n"
            "lib/h39.h=/dir/h39.h\n"
