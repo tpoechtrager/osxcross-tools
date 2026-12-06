@@ -10,4 +10,5 @@ LIB_SRCS = \
   plist/openstep.cpp \
   xml/xml.cpp \
   project/project.cpp \
-  project/workspace.cpp
+  project/workspace.cpp \
+  project/scheme.cpp
