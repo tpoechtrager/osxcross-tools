@@ -63,6 +63,26 @@ bool resolveBuildable(const project::Container &container,
   return false;
 }
 
+// Falls back to the default configuration of the project if it does not
+// have the requested one. With a scheme, Apple's xcodebuild does not warn
+// and also takes the default of the project, not that of the scheme
+// (measured with -configuration nope).
+void checkConfiguration(const project::Project &project, bool warn,
+                        Selection &selection) {
+  const std::string &name = selection.request.configuration;
+
+  if (name.empty() ||
+      project.findConfiguration(project.buildConfigurationList, name))
+    return;
+
+  if (warn)
+    selection.warnings.push_back("--- xcodebuild: WARNING: Configuration " +
+                                 name + " is not in the project. Building "
+                                 "default configuration.");
+
+  selection.request.configuration.clear();
+}
+
 std::string join(const std::vector<std::string> &items) {
   std::string out;
 
@@ -164,6 +184,8 @@ bool selectTargets(const Options &options,
 
     if (request.configuration.empty())
       request.configuration = selection.scheme->launchConfiguration;
+    else
+      checkConfiguration(container.projects[0], /*warn=*/false, selection);
 
     request.activeArchOnly = true;
 
@@ -191,13 +213,16 @@ bool selectTargets(const Options &options,
     return true;
   }
 
+  // -workspace without -scheme is an error of the options; this is a
+  // workspace that xcodebuild found in the directory.
   if (container.isWorkspace) {
-    error = "If you specify a workspace then you must also specify a "
-            "scheme. Use -list to see the schemes in this workspace.";
+    error = "Unable to open workspace '" + util::getBaseName(container.path) +
+            "', and no scheme name was provided.";
     return false;
   }
 
   const project::Project &project = container.projects[0];
+  checkConfiguration(project, /*warn=*/true, selection);
 
   if (options.allTargets) {
     for (const project::Target *target : project.getTargets())
@@ -219,6 +244,73 @@ bool selectTargets(const Options &options,
   }
 
   return true;
+}
+
+bool applyDestination(const std::string &destination, Selection &selection,
+                      std::string &error) {
+  std::vector<std::pair<std::string, std::string>> keys;
+  size_t start = 0;
+
+  while (start <= destination.size()) {
+    size_t end = destination.find(',', start);
+
+    if (end == std::string::npos)
+      end = destination.size();
+
+    std::string part = destination.substr(start, end - start);
+    start = end + 1;
+
+    if (part.compare(0, 8, "generic/") == 0) {
+      keys.push_back(std::make_pair("generic", "1"));
+      part.erase(0, 8);
+    }
+
+    const size_t equals = part.find('=');
+
+    if (equals != std::string::npos)
+      keys.push_back(std::make_pair(part.substr(0, equals),
+                                    part.substr(equals + 1)));
+  }
+
+  bool generic = false;
+  std::string platformName;
+  std::string arch;
+  std::string text;
+
+  for (const auto &key : keys) {
+    text += (text.empty() ? "" : ", ") + key.first + ":" + key.second;
+
+    if (key.first == "generic")
+      generic = true;
+    else if (key.first == "platform")
+      platformName = key.second;
+    else if (key.first == "arch")
+      arch = key.second;
+  }
+
+  sdk::SDK found;
+  std::string sdkError;
+
+  for (const sdk::Platform &platform : sdk::getPlatforms()) {
+    if (platformName != platform.displayName ||
+        !sdk::findSDK(platform.name, found, sdkError))
+      continue;
+
+    selection.request.overrides.push_back(
+        std::make_pair("SDKROOT", found.canonicalName));
+    // A scheme builds the active architecture of a destination; a generic
+    // one has none, like "Any iOS Device".
+    selection.request.activeArchOnly = selection.scheme && !generic;
+
+    if (!arch.empty())
+      selection.request.nativeArch = arch;
+
+    return true;
+  }
+
+  error = "Unable to find a destination matching the provided destination "
+          "specifier:\n\t\t{ " + text + " }";
+  return false;
 }
 
 } // namespace program

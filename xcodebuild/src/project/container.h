@@ -70,11 +70,12 @@ bool openContainer(const std::string &path, const std::string &user,
 
 // The project or workspace that xcodebuild uses in a directory without
 // -project and -workspace: the only .xcodeproj, else the only
-// .xcworkspace. With projectOnly (builds, which need a project) workspaces
-// are not looked for. False with a message if there is none or more than
-// one; 'ambiguous' (if given) tells the second case.
+// .xcworkspace. False with a message if there is none or more than one;
+// 'ambiguous' (if given) tells the second case. Apple's message for a
+// directory without either names only projects for a build
+// (buildMessage).
 bool findContainer(const std::string &dir, std::string &path,
-                   std::string &error, bool projectOnly = false,
+                   std::string &error, bool buildMessage = false,
                    bool *ambiguous = nullptr);
 
 } // namespace project

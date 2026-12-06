@@ -268,7 +268,7 @@ bool openContainer(const std::string &path, const std::string &user,
 }
 
 bool findContainer(const std::string &dir, std::string &path,
-                   std::string &error, bool projectOnly, bool *ambiguous) {
+                   std::string &error, bool buildMessage, bool *ambiguous) {
   std::vector<std::string> names;
   std::vector<std::string> projects;
   std::vector<std::string> workspaces;
@@ -284,7 +284,7 @@ bool findContainer(const std::string &dir, std::string &path,
   for (const std::string &name : names) {
     if (endsWith(name, ".xcodeproj"))
       projects.push_back(name);
-    else if (endsWith(name, ".xcworkspace") && !projectOnly)
+    else if (endsWith(name, ".xcworkspace"))
       workspaces.push_back(name);
   }
 
@@ -298,19 +298,20 @@ bool findContainer(const std::string &dir, std::string &path,
 
   if (found.empty()) {
     error = "The directory " + dir + " does not contain an Xcode project" +
-            (projectOnly ? "." : ", workspace or package.");
+            (buildMessage ? "." : ", workspace or package.");
     return false;
   }
 
-  // Apple's message for projects; the one for workspaces follows it.
-  const std::string kind = projects.empty() ? "workspace" : "project";
-  const std::string extension =
-      projects.empty() ? ".xcworkspace" : ".xcodeproj";
-  error = "The directory " + dir + " contains " +
-          std::to_string(found.size()) + " " + kind +
-          "s, including multiple " + kind + "s with the current extension (" +
-          extension + "). Specify the " + kind + " to use with the -" + kind +
-          " option.";
+  // Apple's messages, measured with two projects and two workspaces.
+  if (projects.empty())
+    error = "The directory " + dir + " contains " +
+            std::to_string(found.size()) + " workspaces. Specify the "
+            "workspace to use with the -workspace option.";
+  else
+    error = "The directory " + dir + " contains " +
+            std::to_string(found.size()) + " projects, including multiple "
+            "projects with the current extension (.xcodeproj). Specify the "
+            "project to use with the -project option.";
 
   if (ambiguous)
     *ambiguous = true;

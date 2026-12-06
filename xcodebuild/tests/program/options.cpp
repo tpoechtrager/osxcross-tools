@@ -82,22 +82,54 @@ TEST("build settings on the command line") {
 
 TEST("errors on the command line") {
   CHECK_EQ(parseError({"-foo"}), "invalid option '-foo'");
-  // The messages of -project, -alltargets with -target and -scheme with
-  // -target are those of Apple's xcodebuild.
   CHECK_EQ(parseError({"-project"}),
            "option '-project' requires an argument");
   CHECK_EQ(parseError({"-jobs", "0"}), "invalid number of jobs '0'");
   CHECK_EQ(parseError({"-jobs", "x"}), "invalid number of jobs 'x'");
-  CHECK_EQ(parseError({"frobnicate"}), "Unknown build action 'frobnicate'.");
-  CHECK_EQ(parseError({"1X=2"}), "Unknown build action '1X=2'.");
-  CHECK_EQ(parseError({"-project", "a", "-workspace", "b"}),
+  CHECK_EQ(parseError({"-n", "build"}), "ok");
+}
+
+TEST("unknown actions are kept for the program to report") {
+  // Apple's xcodebuild reports them after the invocation line.
+  program::Options options;
+  std::string error;
+  REQUIRE(program::parseOptions({"build", "frobnicate", "1X=2"}, options,
+                                error));
+  REQUIRE(options.actions.size() == 3u);
+  CHECK_EQ(options.actions[1], "frobnicate");
+  CHECK_EQ(options.actions[2], "1X=2");
+  CHECK(program::isAction("build"));
+  CHECK(!program::isAction("frobnicate"));
+}
+
+TEST("options that exclude or require each other") {
+  // The messages of Apple's xcodebuild 26.6, with its two spaces in the
+  // one about workspaces.
+  const auto check = [](const std::vector<std::string> &args) {
+    program::Options options;
+    std::string error;
+
+    if (!program::parseOptions(args, options, error))
+      return "parse error: " + error;
+
+    return program::checkOptions(options, error) ? std::string("ok") : error;
+  };
+
+  CHECK_EQ(check({"-project", "a", "-workspace", "b", "-scheme", "s"}),
            "The -project and -workspace options cannot be used together.");
-  CHECK_EQ(parseError({"-target", "a", "-alltargets"}),
+  CHECK_EQ(check({"-target", "a", "-alltargets"}),
            "You cannot specify -alltargets and also specify individual "
            "targets.");
-  CHECK_EQ(parseError({"-scheme", "s", "-target", "a"}),
+  CHECK_EQ(check({"-scheme", "s", "-target", "a"}),
            "You cannot specify both a scheme and targets.");
-  CHECK_EQ(parseError({"-scheme", "s", "-alltargets"}),
-           "You cannot specify both a scheme and targets.");
-  CHECK_EQ(parseError({"-n", "build"}), "ok");
+  CHECK_EQ(check({"-scheme", "s", "-alltargets"}),
+           "You cannot specify both a scheme and -alltargets.");
+  CHECK_EQ(check({"-workspace", "w", "-showBuildSettings"}),
+           "If you specify a workspace then you must also specify a "
+           "scheme.  Use -list to see the schemes in this workspace.");
+  CHECK_EQ(check({"-workspace", "w", "-list"}), "ok");
+  CHECK_EQ(check({"-derivedDataPath", "dd"}),
+           "The flag -scheme, -testProductsPath, or -xctestrun is required "
+           "when specifying -derivedDataPath.");
+  CHECK_EQ(check({"-derivedDataPath", "dd", "-scheme", "s"}), "ok");
 }

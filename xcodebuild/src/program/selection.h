@@ -40,6 +40,9 @@ struct Selection {
   // The settings of the command line, as "Build settings from command
   // line:" shows them: -sdk with the canonical name of the SDK.
   std::vector<std::pair<std::string, std::string>> commandLineSettings;
+  // Lines for stderr, such as the warning about a configuration that the
+  // project does not have.
+  std::vector<std::string> warnings;
 };
 
 // The architecture of this machine as Apple names it ("arm64" for
@@ -48,11 +51,21 @@ std::string getNativeArch();
 
 // Selects the targets: those of -target, all with -alltargets, those that
 // the scheme builds for running with -scheme, else the first target of the
-// project. False with a message if a target, the scheme or the
-// configuration does not exist.
+// project. False with a message if a target or the scheme does not exist.
+// A configuration that the project does not have is replaced by its
+// default configuration, with a warning unless a scheme is given, as
+// Apple's xcodebuild does (measured with -showBuildSettings and builds).
 bool selectTargets(const Options &options,
                    const project::Container &container,
                    Selection &selection, std::string &error);
+
+// Applies -destination: "generic/platform=iOS" builds for any device of
+// the platform, "platform=macOS,arch=x86_64" for the active architecture
+// (arch if given, else that of this machine). The platform is that of an
+// SDK that xcrun finds, by PLATFORM_DISPLAY_NAME. False with Apple's
+// message if there is no such SDK.
+bool applyDestination(const std::string &destination, Selection &selection,
+                      std::string &error);
 
 } // namespace program
 

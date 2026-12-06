@@ -26,6 +26,7 @@ enum ExitCode {
   USAGE_ERROR = 64, // an invalid command line
   FAILED = 65,      // a failed build or an unreadable project
   NO_INPUT = 66,    // no project or workspace
+  SOFTWARE_ERROR = 70, // a build without a destination
   CONFIG_ERROR = 78 // several projects in the directory
 };
 

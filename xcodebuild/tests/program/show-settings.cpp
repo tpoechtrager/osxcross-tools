@@ -138,8 +138,22 @@ TEST("errors of -showBuildSettings") {
            "scheme named \"nope\". The \"-list\" option can be used to find "
            "the names of the schemes in the project.\n");
 
-  result = showSettings({"-configuration", "nope", "-showBuildSettings"});
-  CHECK_EQ(result.exitCode, 65);
-  CHECK_EQ(result.err, "xcodebuild: error: The project 'tool' does not "
-                       "contain a configuration named 'nope'.\n");
+}
+
+TEST("a configuration that the project does not have") {
+  // Measured: the default configuration of the project, with a warning
+  // without -scheme, and also with -scheme instead of the scheme's Debug.
+  ut::RunResult result =
+      showSettings({"-configuration", "nope", "-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "--- xcodebuild: WARNING: Configuration nope is not "
+                       "in the project. Building default configuration.\n"
+                       "\n");
+  CHECK_CONTAINS(result.out, "\n    CONFIGURATION = Release\n");
+
+  result = showSettings({"-scheme", "tool", "-configuration", "nope",
+                         "-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_CONTAINS(result.out, "\n    CONFIGURATION = Release\n");
 }

@@ -19,9 +19,9 @@
 //
 //   xcodebuild [-project P | -workspace W] [-scheme S | -target T... |
 //              -alltargets] [-configuration C] [-sdk SDK] [-arch A]...
-//              [-xcconfig F] [-derivedDataPath D] [NAME=value]...
-//              [-list | -showBuildSettings] [-json] [-dry-run]
-//              [action]...
+//              [-destination D] [-xcconfig F] [-derivedDataPath D]
+//              [NAME=value]... [-list | -showBuildSettings] [-json]
+//              [-dry-run] [action]...
 
 #include <string>
 #include <utility>
@@ -43,11 +43,14 @@ struct Options {
   std::string configuration;
   std::string sdk;
   std::vector<std::string> archs;
+  std::string destination;
   std::string xcconfig;
   std::string derivedDataPath;
   // NAME=value, in the order of the command line.
   std::vector<std::pair<std::string, std::string>> settings;
-  std::vector<std::string> actions; // build, clean, ...
+  // build, clean, ...; unknown names too, which Apple's xcodebuild
+  // reports after the invocation line.
+  std::vector<std::string> actions;
   bool list;
   bool json;
   bool showBuildSettings;
@@ -58,9 +61,18 @@ struct Options {
 };
 
 // Reads the arguments after the program name. On an error, returns false
-// with a message such as "invalid option '-foo'".
+// with a message such as "invalid option '-foo'", after which Apple's
+// xcodebuild prints its usage.
 bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error);
+
+// Checks the options that exclude or require each other, such as -scheme
+// and -alltargets. False with Apple's message.
+bool checkOptions(const Options &options, std::string &error);
+
+// True for the build actions of Apple's xcodebuild (build, clean, archive,
+// ...).
+bool isAction(const std::string &name);
 
 } // namespace program
 

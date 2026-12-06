@@ -160,3 +160,48 @@ TEST("an SDK that no platform has") {
   CHECK_EQ(result.out, "");
   CHECK_EQ(result.err, "xcodebuild: error: SDK \"nope\" cannot be located.\n");
 }
+
+TEST("an unknown build action comes after the invocation line") {
+  // Measured with frobnicate: exit code 65.
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-project", "tool.xcodeproj", "build", "frobnicate"},
+      harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.out, "Command line invocation:\n    " +
+                           harness::xcodebuildPath() +
+                           " -project tool.xcodeproj build frobnicate\n\n");
+  CHECK_EQ(result.err,
+           "xcodebuild: error: Unknown build action 'frobnicate'.\n");
+}
+
+TEST("a workspace in the directory") {
+  // Measured with the workspace project: -scheme uses the workspace, also
+  // for a build; without -scheme it cannot be used.
+  ut::RunResult result = harness::runXcodebuild(
+      {"-scheme", "App", "-showBuildSettings"},
+      harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "Build settings for action build and target "
+                             "App:\n");
+
+  result = harness::runXcodebuild({"-showBuildSettings"},
+                                  harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.err, "xcodebuild: error: Unable to open workspace "
+                       "'ws.xcworkspace', and no scheme name was provided.\n");
+
+  result = harness::runXcodebuild({"-scheme", "App", "-dry-run"},
+                                  harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "(in target 'App' from project 'App')");
+
+  // The options are checked before the invocation line.
+  result = harness::runXcodebuild(
+      {"-workspace", "ws.xcworkspace", "-showBuildSettings"},
+      harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err, "xcodebuild: error: If you specify a workspace then "
+                       "you must also specify a scheme.  Use -list to see "
+                       "the schemes in this workspace.\n");
+}

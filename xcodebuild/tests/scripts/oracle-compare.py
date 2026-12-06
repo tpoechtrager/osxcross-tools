@@ -268,9 +268,11 @@ def compare_project(name, oracle, xcodebuild, report):
 
 
 # The cases of apple/_cli that this xcodebuild does not run: they build, or
-# are about -version, -showsdks and -help.
+# are about -version, -showsdks and -help, or -showdestinations, which lists
+# the devices and simulators that Xcode knows.
 CLI_SKIPPED = ("configuration-nope", "no-action", "help", "version",
-               "version-sdk", "version-sdk-path", "showsdks", "showsdks-json")
+               "version-sdk", "version-sdk-path", "showsdks", "showsdks-json",
+               "ios-showdestinations")
 
 
 def make_cli_dirs(oracle, root):
@@ -407,6 +409,12 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
             "Found no destinations" not in err:
         print("%s: skipped (Apple's xcodebuild found no destination)" % label)
         return
+
+    # -sdk iphoneos shows the canonical name of the SDK, which has no
+    # version here if the SDK is not installed.
+    if "SDKROOT = iphoneos\n" in out:
+        apple_out = re.sub(r"SDKROOT = iphoneos[0-9.]+\n",
+                           "SDKROOT = iphoneos\n", apple_out)
 
     problems = []
     if code != apple_code:

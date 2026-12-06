@@ -28,15 +28,6 @@ const char *const Actions[] = {
     "test-without-building", "install", "installsrc", "clean", "docbuild",
 };
 
-bool isAction(const std::string &arg) {
-  for (const char *action : Actions) {
-    if (arg == action)
-      return true;
-  }
-
-  return false;
-}
-
 // NAME=value with a setting name (with conditions) before the '='.
 bool isSetting(const std::string &arg, std::string &name,
                std::string &value) {
@@ -67,6 +58,15 @@ bool isSetting(const std::string &arg, std::string &name,
 
 } // unnamed namespace
 
+bool isAction(const std::string &name) {
+  for (const char *action : Actions) {
+    if (name == action)
+      return true;
+  }
+
+  return false;
+}
+
 bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error) {
   options = Options();
@@ -92,6 +92,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       value = &options.sdk;
     else if (arg == "-arch")
       values = &options.archs;
+    else if (arg == "-destination")
+      value = &options.destination;
     else if (arg == "-xcconfig")
       value = &options.xcconfig;
     else if (arg == "-derivedDataPath")
@@ -144,19 +146,20 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     else if (arg == "-parallelizeTargets" ||
              arg == "-hideShellScriptEnvironment")
       continue;
-    else if (isAction(arg))
-      options.actions.push_back(arg);
     else if (isSetting(arg, name, settingValue))
       options.settings.push_back(std::make_pair(name, settingValue));
     else if (!arg.empty() && arg[0] == '-') {
       error = "invalid option '" + arg + "'";
       return false;
     } else {
-      error = "Unknown build action '" + arg + "'.";
-      return false;
+      options.actions.push_back(arg);
     }
   }
 
+  return true;
+}
+
+bool checkOptions(const Options &options, std::string &error) {
   if (!options.project.empty() && !options.workspace.empty()) {
     error = "The -project and -workspace options cannot be used together.";
     return false;
@@ -168,9 +171,27 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     return false;
   }
 
-  if (!options.scheme.empty() &&
-      (options.allTargets || !options.targets.empty())) {
+  if (!options.scheme.empty() && options.allTargets) {
+    error = "You cannot specify both a scheme and -alltargets.";
+    return false;
+  }
+
+  if (!options.scheme.empty() && !options.targets.empty()) {
     error = "You cannot specify both a scheme and targets.";
+    return false;
+  }
+
+  // The two spaces are in Apple's message.
+  if (!options.workspace.empty() && options.scheme.empty() &&
+      !options.list) {
+    error = "If you specify a workspace then you must also specify a "
+            "scheme.  Use -list to see the schemes in this workspace.";
+    return false;
+  }
+
+  if (!options.derivedDataPath.empty() && options.scheme.empty()) {
+    error = "The flag -scheme, -testProductsPath, or -xctestrun is required "
+            "when specifying -derivedDataPath.";
     return false;
   }
 

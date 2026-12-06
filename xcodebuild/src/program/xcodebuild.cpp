@@ -149,7 +149,7 @@ bool getContainerPath(const Options &options, std::string &path,
 
   ambiguous = false;
 
-  // Only -list and -showBuildSettings can use a workspace in the directory.
+  // A build names only projects in its message about an empty directory.
   if (given.empty())
     return project::findContainer(cwd, path, error,
                                   !options.list && !options.showBuildSettings,
@@ -182,6 +182,33 @@ bool hasDestination(const std::vector<build::TargetSettings> &results) {
   return false;
 }
 
+// Apple's xcodebuild on a Mac without the platform of the scheme has no
+// destination to build for. Here a platform is there if its SDK is. False
+// after printing the error (exit code 64 for -showBuildSettings, 70 for a
+// build).
+bool checkDestination(const Selection &selection) {
+  if (!selection.scheme || selection.targets.empty())
+    return true;
+
+  std::vector<build::TargetSettings> results(selection.targets.size());
+
+  for (size_t i = 0; i < selection.targets.size(); ++i) {
+    std::string error;
+
+    if (!build::makeSettings(*selection.targets[i].project,
+                             *selection.targets[i].target, selection.request,
+                             results[i], error))
+      return true;
+  }
+
+  return hasDestination(results);
+}
+
+std::string getNoDestinationMessage(const Selection &selection) {
+  return "Found no destinations for the scheme '" + selection.scheme->name +
+         "' and action " + selection.request.action + ".";
+}
+
 int showBuildSettings(const Options &options, const Selection &selection) {
   // The tables are kept in a list, so that the blocks can point to them.
   std::vector<build::TargetSettings> results(selection.targets.size());
@@ -204,13 +231,16 @@ int showBuildSettings(const Options &options, const Selection &selection) {
     blocks.push_back(block);
   }
 
-  // Apple's xcodebuild on a Mac without the platform of the scheme has
-  // no destination to build for. Here a platform is there if its SDK is.
+  // The settings of the command line come before the error (measured with
+  // -sdk iphoneos).
+  if (!options.json)
+    std::cout << formatCommandLineSettings(selection.commandLineSettings)
+              << std::flush;
+
   if (selection.scheme && !blocks.empty() && !hasDestination(results)) {
-    printError("Could not configure request to show build settings: Found "
-               "no destinations for the scheme '" + selection.scheme->name +
-               "' and action " + selection.request.action + ".");
-    return FAILED;
+    printError("Could not configure request to show build settings: " +
+               getNoDestinationMessage(selection));
+    return USAGE_ERROR;
   }
 
   if (options.json) {
@@ -228,8 +258,7 @@ int showBuildSettings(const Options &options, const Selection &selection) {
                              xcconfigError))
     configurationFile = formatConfigurationFile(options.xcconfig, xcconfig);
 
-  std::cout << formatCommandLineSettings(selection.commandLineSettings)
-            << configurationFile << formatBuildSettings(blocks);
+  std::cout << configurationFile << formatBuildSettings(blocks);
   return SUCCEEDED;
 }
 
@@ -503,6 +532,11 @@ int run(int argc, char **argv) {
     return USAGE_ERROR;
   }
 
+  if (!checkOptions(options, error)) {
+    printError(error);
+    return USAGE_ERROR;
+  }
+
   if (!options.sdk.empty() && !isKnownSDK(options.sdk)) {
     printError("SDK \"" + options.sdk + "\" cannot be located.");
     return USAGE_ERROR;
@@ -512,6 +546,13 @@ int run(int argc, char **argv) {
   // xcodebuild. The JSON output has no such line.
   if (!options.json)
     std::cout << formatInvocation(argc, argv) << std::flush;
+
+  for (const std::string &action : options.actions) {
+    if (!isAction(action)) {
+      printError("Unknown build action '" + action + "'.");
+      return FAILED;
+    }
+  }
 
   std::string path;
   bool ambiguous = false;
@@ -546,6 +587,21 @@ int run(int argc, char **argv) {
     return FAILED;
   }
 
+  for (const std::string &warning : selection.warnings)
+    std::cerr << warning << "\n" << std::endl;
+
+  if (!options.destination.empty() &&
+      !applyDestination(options.destination, selection, error)) {
+    if (options.showBuildSettings) {
+      printError("Could not configure request to show build settings: " +
+                 error);
+      return USAGE_ERROR;
+    }
+
+    printError(error);
+    return SOFTWARE_ERROR;
+  }
+
   if (options.showBuildSettings)
     return showBuildSettings(options, selection);
 
@@ -558,6 +614,11 @@ int run(int argc, char **argv) {
                  "and clean are");
       return USAGE_ERROR;
     }
+  }
+
+  if (!checkDestination(selection)) {
+    printError(getNoDestinationMessage(selection));
+    return SOFTWARE_ERROR;
   }
 
   return build(options, container, selection);

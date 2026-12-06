@@ -186,22 +186,29 @@ TEST("the project or workspace in a directory") {
   CHECK_EQ(error, "cannot read the directory " + dir + "/none");
 }
 
-TEST("a build looks only for a project, and several are reported") {
+TEST("a build names only projects, and several workspaces are reported") {
   const std::string dir = ut::tmpDir();
   std::string path;
   std::string error;
   bool ambiguous = true;
-  REQUIRE(ut::writeFile(dir + "/W.xcworkspace/contents.xcworkspacedata",
-                        ""));
-  CHECK(!project::findContainer(dir, path, error, /*projectOnly=*/true,
+  CHECK(!project::findContainer(dir, path, error, /*buildMessage=*/true,
                                 &ambiguous));
   CHECK(!ambiguous);
   CHECK_EQ(error, "The directory " + dir +
                       " does not contain an Xcode project.");
 
-  REQUIRE(ut::writeFile(dir + "/P.xcodeproj/project.pbxproj", ""));
-  REQUIRE(ut::writeFile(dir + "/Q.xcodeproj/project.pbxproj", ""));
-  CHECK(!project::findContainer(dir, path, error, /*projectOnly=*/true,
+  // Measured with a workspace on its own and with two (two-ws).
+  REQUIRE(ut::writeFile(dir + "/W.xcworkspace/contents.xcworkspacedata",
+                        ""));
+  REQUIRE(project::findContainer(dir, path, error, /*buildMessage=*/true,
+                                 &ambiguous));
+  CHECK_EQ(path, dir + "/W.xcworkspace");
+
+  REQUIRE(ut::writeFile(dir + "/V.xcworkspace/contents.xcworkspacedata",
+                        ""));
+  CHECK(!project::findContainer(dir, path, error, /*buildMessage=*/true,
                                 &ambiguous));
   CHECK(ambiguous);
+  CHECK_EQ(error, "The directory " + dir + " contains 2 workspaces. Specify "
+                  "the workspace to use with the -workspace option.");
 }

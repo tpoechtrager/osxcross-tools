@@ -95,26 +95,82 @@ TEST("ios-app: -sdk macosx builds the same target for macOS") {
   CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
 }
 
-TEST("ios-app: a scheme for iOS has no destination without an iOS SDK") {
-  // Apple's xcodebuild on the Mac of the oracle, which has no iOS platform
-  // support installed, printed this for -scheme ios-app -showBuildSettings.
-  // Its exit code was not measured. The xcrun here knows only macosx.
+// Runs xcodebuild in ios-app with an xcrun that knows only macosx, as on
+// the Mac of the oracle, which has no iOS platform support installed.
+ut::RunResult runMacOnly(const std::vector<std::string> &args) {
   harness::makeFakeSDKs();
   const std::string bin = ut::tmpDir() + "/mac-only";
   REQUIRE(ut::writeFile(bin + "/xcrun",
                         "#!/bin/sh\n[ \"$2\" = macosx ] && echo " +
                             harness::fakeSDKPath("macosx") + "\n",
                         0755));
-  const ut::RunResult result = harness::runXcodebuild(
-      {"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
-       "-showBuildSettings"},
-      harness::projectDir("ios-app"), {"PATH=" + bin + ":/usr/bin:/bin"});
-  CHECK(result.exitCode != 0);
-  CHECK_CONTAINS(result.err,
-                 "xcodebuild: error: Could not configure request to show "
-                 "build settings: Found no destinations for the scheme "
-                 "'ios-app' and action build.\n");
+  return harness::runXcodebuild(args, harness::projectDir("ios-app"),
+                                {"PATH=" + bin + ":/usr/bin:/bin"});
+}
+
+TEST("ios-app: a scheme for iOS has no destination without an iOS SDK") {
+  // Measured: exit code 64 for -showBuildSettings and 70 for a build.
+  ut::RunResult result =
+      runMacOnly({"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                  "-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_EQ(result.err,
+           "xcodebuild: error: Could not configure request to show "
+           "build settings: Found no destinations for the scheme "
+           "'ios-app' and action build.\n");
   CHECK_NOT_CONTAINS(result.out, "Build settings for action");
+
+  // The settings of the command line come first.
+  result = runMacOnly({"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                       "-sdk", "iphoneos", "-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_CONTAINS(result.out, "\n\nBuild settings from command line:\n"
+                             "    SDKROOT = iphoneos\n\n");
+
+  result = runMacOnly({"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                       "-derivedDataPath", ut::tmpDir() + "/dd", "build"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_EQ(result.err, "xcodebuild: error: Found no destinations for the "
+                       "scheme 'ios-app' and action build.\n");
+}
+
+TEST("ios-app: -destination without an iOS SDK") {
+  // Apple's message continues with the destinations that are not
+  // installed, which this xcodebuild does not know.
+  ut::RunResult result = runMacOnly(
+      {"-project", "ios-app.xcodeproj", "-scheme", "ios-app", "-destination",
+       "generic/platform=iOS", "-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_EQ(result.err,
+           "xcodebuild: error: Could not configure request to show build "
+           "settings: Unable to find a destination matching the provided "
+           "destination specifier:\n\t\t{ generic:1, platform:iOS }\n");
+
+  result = runMacOnly({"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                       "-destination", "generic/platform=iOS",
+                       "-derivedDataPath", ut::tmpDir() + "/dd", "build"});
+  CHECK_EQ(result.exitCode, 70);
+  CHECK_CONTAINS(result.err, "xcodebuild: error: Unable to find a "
+                             "destination matching the provided "
+                             "destination specifier:\n");
+}
+
+TEST("ios-app: -destination selects the SDK of the platform") {
+  harness::SettingsResult result = harness::showBuildSettings(
+      "ios-app", {"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                  "-destination", "generic/platform=iOS"});
+  CHECK_EQ(result.run.exitCode, 0);
+  CHECK_EQ(result.get("ios-app", "SDKROOT"),
+           harness::fakeSDKPath("iphoneos"));
+  CHECK_EQ(result.get("ios-app", "ARCHS"), "arm64");
+
+  // macOS with an architecture: the scheme builds only that one.
+  result = harness::showBuildSettings(
+      "ios-app", {"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+                  "-destination", "platform=macOS,arch=x86_64"});
+  CHECK_EQ(result.run.exitCode, 0);
+  CHECK_EQ(result.get("ios-app", "SDKROOT"), harness::fakeSDKPath("macosx"));
+  CHECK_EQ(result.get("ios-app", "ARCHS"), "x86_64");
 }
 
 TEST("ios-app: a scheme for iOS shows its settings with an iOS SDK") {
