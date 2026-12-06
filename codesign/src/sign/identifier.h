@@ -22,11 +22,11 @@
 
 namespace sign {
 
-// The file name without its last extension, unless the extension starts
-// with a digit and the character before the dot is not a digit: "tool.1"
-// stays, "libfoo.dylib" becomes "libfoo", "tool-1.2" becomes "tool-1".
-// Apple's codesign behaves like this; the rule was found by signing 24
-// names with it on macOS 26.
+// The file name as Apple's codesign (DiskRep::canonicalIdentifier) turns
+// it into an identifier: without its last extension unless that starts
+// with a digit or is empty, and of a version at the end only the first
+// number: "libfoo.dylib" becomes "libfoo", "tool-1.2" "tool-1",
+// "macos10.11.4" "macos10", "tool.1.2" "tool.1"; "tool.1" and "x." stay.
 std::string getCanonicalName(const std::string &fileName);
 
 // The identifier of a Mach-O file that is not in a bundle: the

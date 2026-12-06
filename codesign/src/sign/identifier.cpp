@@ -26,15 +26,30 @@ bool isDigit(char c) { return isdigit(static_cast<unsigned char>(c)) != 0; }
 } // unnamed namespace
 
 std::string getCanonicalName(const std::string &fileName) {
-  const size_t dot = fileName.rfind('.');
+  std::string name = fileName;
+  const size_t dot = name.rfind('.');
 
-  if (dot == std::string::npos || dot + 1 == fileName.size())
-    return fileName;
+  if (dot != std::string::npos && dot + 1 < name.size() &&
+      !isDigit(name[dot + 1]))
+    name.erase(dot);
 
-  if (isDigit(fileName[dot + 1]) && !(dot > 0 && isDigit(fileName[dot - 1])))
-    return fileName;
+  if (name.empty() || isDigit(name[0]) || name[0] == '.')
+    return name;
 
-  return fileName.substr(0, dot);
+  // Of the digits and dots at the end, the first number stays, with the
+  // dot before it.
+  size_t end = name.size();
+
+  while (isDigit(name[end - 1]) || name[end - 1] == '.')
+    --end;
+
+  if (end < name.size() && name[end] == '.')
+    ++end;
+
+  while (end < name.size() && isDigit(name[end]))
+    ++end;
+
+  return name.substr(0, end);
 }
 
 std::string deriveIdentifier(const std::string &fileName,

@@ -16,13 +16,25 @@
 #include "framework/test.h"
 
 // The names and identifiers that Apple's codesign gave on macOS 26 (the
-// measurements of the first ad-hoc codesign of OSXCross).
+// measurements of the first ad-hoc codesign of OSXCross and of
+// macos-check.sh), and some that follow from the comments of
+// DiskRep::canonicalIdentifier() in Apple's Security-61901.120.67.
 TEST("canonical names") {
   const char *cases[][2] = {
-      {"tool", "tool"},           {"libfoo.dylib", "libfoo"},
-      {"a.b.c", "a.b"},           {"tool.1", "tool.1"},
-      {"tool-1.2", "tool-1"},     {"x.", "x."},
+      {"tool", "tool"},
+      {"libfoo.dylib", "libfoo"},
+      {"a.b.c", "a.b"},
+      {"tool.1", "tool.1"},
+      {"tool-1.2", "tool-1"},
+      {"x.", "x."},
       {"Plugin.bundle", "Plugin"},
+      {"macos10.11.4", "macos10"},
+      {"x86_64-apple-macos10.13", "x86_64-apple-macos10"},
+      // From the comments.
+      {"tool.1.2", "tool.1"},
+      {"lib.1.dylib", "lib.1"},
+      {"10.13", "10.13"},
+      {".hidden", ""},
   };
 
   for (const auto &c : cases) {
