@@ -43,11 +43,14 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
           util::Bytes &der, std::string &error);
 
 struct SignedData {
-  SignedData() : signingTime(0) {}
+  SignedData() : signingTime(0), timestamp(0) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
   int64_t signingTime;                  // 0 if there is none
+  // The time of the time-stamp token (RFC 3161) in the unsigned
+  // attributes of the signer, 0 if there is none. Not checked.
+  int64_t timestamp;
   std::vector<util::Bytes> cdHashes;    // of the property list attribute
 };
 

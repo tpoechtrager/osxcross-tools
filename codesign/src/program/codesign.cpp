@@ -783,6 +783,10 @@ int displayFile(const Options &options, const std::string &path) {
       description.hasInfoPlist = true;
       description.infoPlist = opened.infoPlist;
       util::readFile(opened.getCodeResourcesPath(), description.resources);
+      // Where stapler puts the ticket, as Apple's
+      // copyStapledTicketInBundle() looks for it.
+      description.stapledTicket =
+          util::isRegularFile(opened.root + "/Contents/CodeResources");
     } else if (image.infoPlistSize)
       description.hasInfoPlist = plist::parse(
           std::string(slice.begin() +
@@ -801,6 +805,9 @@ int displayFile(const Options &options, const std::string &path) {
 
       if (signedData.signingTime)
         description.signedTime = formatTime(signedData.signingTime);
+
+      if (signedData.timestamp)
+        description.timestamp = formatTime(signedData.timestamp);
 
       // From the signer to the root, not in the order of the CMS SET OF.
       if (options.hasExtractCertificates) {

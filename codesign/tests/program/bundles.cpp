@@ -166,3 +166,18 @@ TEST("the stapled ticket and the store receipt are not sealed") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");
 }
+
+TEST("a stapled ticket is shown from -dvv on") {
+  // As Apple's codesign on macOS 26 shows it for a notarized app.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  ut::RunResult result = harness::runCodesign({"-dvv", app});
+  CHECK_NOT_CONTAINS(result.err, "Notarization Ticket");
+
+  REQUIRE(ut::writeFile(app + "/Contents/CodeResources", "ticket"));
+  result = harness::runCodesign({"-dvv", app});
+  CHECK_CONTAINS(result.err, "Signature=adhoc\nNotarization Ticket=stapled\n"
+                             "Info.plist entries=2\n");
+  result = harness::runCodesign({"-dv", app});
+  CHECK_NOT_CONTAINS(result.err, "Notarization Ticket");
+}

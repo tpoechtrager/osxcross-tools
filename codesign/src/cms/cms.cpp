@@ -28,6 +28,7 @@ const char *const OIDMessageDigest = "1.2.840.113549.1.9.4";
 const char *const OIDSigningTime = "1.2.840.113549.1.9.5";
 const char *const OIDCDHashes = "1.2.840.113635.100.9.1";
 const char *const OIDCDHashes2 = "1.2.840.113635.100.9.2";
+const char *const OIDTimestampToken = "1.2.840.113549.1.9.16.2.14";
 const char *const OIDSHA1 = "1.3.14.3.2.26";
 const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
@@ -142,6 +143,7 @@ struct SignerInfo {
   util::Bytes messageDigest;
   int64_t signingTime;
   std::vector<util::Bytes> cdHashes;
+  int64_t timestamp;
 };
 
 bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
@@ -183,6 +185,92 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
   }
 
   return true;
+}
+
+// The genTime of a TimeStampToken (RFC 3161, 2.4.2): SignedData with a
+// TSTInfo as its content. Fractions of seconds are dropped.
+bool parseTimestampToken(const der::Element &token, int64_t &time) {
+  der::Reader contentInfo(token);
+  der::Element type, wrapper, signedData, version, algorithms, content;
+  der::Element contentType, explicitContent, octets, info, field;
+
+  if (token.tag != der::TagSequence ||
+      !contentInfo.read(der::TagOID, type) ||
+      !contentInfo.read(der::contextTag(0, true), wrapper))
+    return false;
+
+  der::Reader wrapperReader(wrapper);
+
+  if (!wrapperReader.read(der::TagSequence, signedData))
+    return false;
+
+  der::Reader fields(signedData);
+
+  if (!fields.read(der::TagInteger, version) ||
+      !fields.read(der::TagSet, algorithms) ||
+      !fields.read(der::TagSequence, content))
+    return false;
+
+  der::Reader contentReader(content);
+
+  if (!contentReader.read(der::TagOID, contentType) ||
+      !contentReader.read(der::contextTag(0, true), explicitContent))
+    return false;
+
+  der::Reader octetReader(explicitContent);
+
+  if (!octetReader.read(der::TagOctetString, octets))
+    return false;
+
+  // TSTInfo: version, policy, messageImprint, serialNumber, genTime.
+  der::Reader infoReader(octets.content, octets.size);
+
+  if (!infoReader.read(der::TagSequence, info))
+    return false;
+
+  der::Reader infoFields(info);
+
+  for (uint8_t tag : {der::TagInteger, der::TagOID, der::TagSequence,
+                      der::TagInteger}) {
+    if (!infoFields.read(tag, field))
+      return false;
+  }
+
+  if (!infoFields.read(der::TagGeneralizedTime, field))
+    return false;
+
+  std::string text(field.content, field.content + field.size);
+  const size_t dot = text.find('.');
+
+  if (dot != std::string::npos && !text.empty() && text.back() == 'Z')
+    text = text.substr(0, dot) + "Z";
+
+  const util::Bytes encoded = der::encode(der::TagGeneralizedTime,
+                                          util::toBytes(text));
+  der::Reader timeReader(encoded);
+  return timeReader.next(field) && der::parseTime(field, time);
+}
+
+// The unsigned attributes of the signer: only the time-stamp token
+// (1.2.840.113549.1.9.16.2.14) is read.
+void parseUnsignedAttributes(const der::Element &attributes,
+                             SignerInfo &info) {
+  der::Reader reader(attributes);
+  der::Element attribute, type, values, value;
+
+  while (reader.next(attribute) && attribute.tag == der::TagSequence) {
+    der::Reader fields(attribute);
+    std::string oid;
+
+    if (!fields.read(der::TagOID, type) || !der::parseOID(type, oid) ||
+        !fields.read(der::TagSet, values))
+      return;
+
+    der::Reader valueReader(values);
+
+    if (oid == OIDTimestampToken && valueReader.next(value))
+      parseTimestampToken(value, info.timestamp);
+  }
 }
 
 bool parseSignedData(const util::Bytes &ber, SignedData &result,
@@ -280,11 +368,17 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   signer.signedAttributes = attributes.getEncoding();
   signer.signature = signature.getContent();
   signer.signingTime = 0;
+  signer.timestamp = 0;
 
   if (!parseAttributes(attributes, signer))
     return fail("invalid signed attributes in the CMS signature", error);
 
+  if (infoFields.readOptional(der::contextTag(1, true), element, present) &&
+      present)
+    parseUnsignedAttributes(element, signer);
+
   result.signingTime = signer.signingTime;
+  result.timestamp = signer.timestamp;
   result.cdHashes = signer.cdHashes;
 
   for (const x509::Certificate &certificate : result.certificates) {

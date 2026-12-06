@@ -141,11 +141,18 @@ std::string describe(const Description &description,
         out += "Authority=" + authority + "\n";
     }
 
-    if (!description.signedTime.empty())
+    // Apple's codesign shows the time of the time-stamp token instead of
+    // the signing time if there is one.
+    if (!description.timestamp.empty())
+      out += "Timestamp=" + description.timestamp + "\n";
+    else if (!description.signedTime.empty())
       out += "Signed Time=" + description.signedTime + "\n";
   } else {
     out += "Signature=none\n";
   }
+
+  if (verbosity >= 2 && description.stapledTicket)
+    out += "Notarization Ticket=stapled\n";
 
   if (isBound(directory, signature::SlotInfo) && description.hasInfoPlist)
     out += "Info.plist entries=" +

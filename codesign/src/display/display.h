@@ -38,13 +38,18 @@ struct Description {
   bool hasInfoPlist;       // the Info.plist that slot 1 binds
   plist::Value infoPlist;
   // Set for signatures with a certificate: the common names of the
-  // certificates from the signer up, and the signing time.
+  // certificates from the signer up, the signing time, and the time of a
+  // time-stamp token.
   std::vector<std::string> authorities;
   std::string signedTime;
+  std::string timestamp;
   // The CodeResources of a bundle; empty for a single file.
   util::Bytes resources;
+  // A bundle with the notarization ticket of stapler in
+  // Contents/CodeResources.
+  bool stapledTicket;
 
-  Description() : hasInfoPlist(false) {}
+  Description() : hasInfoPlist(false), stapledTicket(false) {}
 };
 
 // The lines of codesign -d with -v repeated 'verbosity' times, for one
