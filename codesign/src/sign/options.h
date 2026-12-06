@@ -58,9 +58,10 @@ constexpr unsigned PreserveRuntime = 0x10;
 struct Options {
   Options()
       : signer(nullptr), force(false), hasFlags(false), flags(0),
-        hasEntitlements(false), hasRequirements(false),
-        hasRuntimeVersion(false), runtimeVersion(0), hasPageSize(false),
-        pageSize(0), preserve(0), hasInfoPlist(false), hasResources(false) {}
+        hasEntitlements(false), forceLibraryEntitlements(false),
+        hasRequirements(false), hasRuntimeVersion(false), runtimeVersion(0),
+        hasPageSize(false), pageSize(0), preserve(0), hasInfoPlist(false),
+        hasResources(false) {}
 
   const Signer *signer;  // nullptr: ad hoc
   bool force;            // replace a signature that is not a linker's
@@ -70,6 +71,8 @@ struct Options {
   uint32_t flags;         // -o, without adhoc
   bool hasEntitlements;
   std::string entitlements; // XML or binary property list, or a blob
+  // Entitlements also for code that is not an executable (MH_EXECUTE).
+  bool forceLibraryEntitlements;
   bool hasRequirements;
   util::Bytes requirements; // a requirements blob
   bool hasRuntimeVersion;

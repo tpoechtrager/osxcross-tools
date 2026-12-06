@@ -152,6 +152,23 @@ TEST("identifier, prefix, flags, runtime and entitlements") {
   CHECK_EQ(check.get("0.cd0.runtime"), std::to_string(0x000f0200));
 }
 
+TEST("entitlements only go into executables") {
+  // Apple's codesign on macOS 26 leaves them out of dylibs and bundles
+  // (MH_BUNDLE).
+  for (const char *name : {"arm64-dylib", "arm64-bundle", "x86_64-dylib"}) {
+    ut::Context context(name);
+    sign::Options options;
+    options.hasEntitlements = true;
+    options.entitlements = Entitlements;
+    harness::SignatureCheck check = signAndCheck(name, options);
+    CHECK_EQ(check.get("0.slots"), "0,2,65536");
+
+    options.forceLibraryEntitlements = true;
+    check = signAndCheck(name, options);
+    CHECK_EQ(check.get("0.slots"), "0,2,5,7,65536");
+  }
+}
+
 TEST("page size, hash types and a code limit in one page") {
   sign::Options options;
   options.hasPageSize = true;

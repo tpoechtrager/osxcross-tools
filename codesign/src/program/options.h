@@ -59,6 +59,7 @@ struct Options {
   // Signing and display
   bool hasEntitlements;      // --entitlements
   std::string entitlements;
+  bool forceLibraryEntitlements; // --force-library-entitlements
   bool xml;                  // --xml
   bool der;                  // --der
   std::string architecture;  // -a

@@ -209,10 +209,16 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
   special.blobs.push_back({signature::SlotRequirements, requirements});
 
-  if (options.hasEntitlements) {
+  // Apple's codesign puts entitlements only into executables, and ignores
+  // them for libraries and bundles unless it is told otherwise.
+  const bool takesEntitlements = image.fileType == macho::FileTypeExecute ||
+                                 options.forceLibraryEntitlements;
+
+  if (takesEntitlements && options.hasEntitlements) {
     if (!makeEntitlementBlobs(options.entitlements, special.blobs, error))
       return false;
-  } else if (oldDirectory && (options.preserve & PreserveEntitlements)) {
+  } else if (takesEntitlements && oldDirectory &&
+             (options.preserve & PreserveEntitlements)) {
     for (uint32_t slot :
          {signature::SlotEntitlements, signature::SlotDEREntitlements}) {
       if (const signature::BlobEntry *entry = old.findBlob(slot))

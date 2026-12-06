@@ -138,6 +138,21 @@ TEST("display a signature with SHA-384 only") {
                      check.get("0.cd0.sha256") + "\nCMSDigestType=2\n");
 }
 
+TEST("entitlements of libraries need --force-library-entitlements") {
+  const std::string path = harness::copyMachO("arm64-dylib", "lib.dylib");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "-", "--entitlements", ut::tmpDir() + "/e.plist", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(harness::checkSignature(path).get("0.slots"), "0,2,65536");
+
+  result = harness::runCodesign({"-f", "-s", "-", "--entitlements",
+                                 ut::tmpDir() + "/e.plist",
+                                 "--force-library-entitlements", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(harness::checkSignature(path).get("0.slots"), "0,2,5,7,65536");
+}
+
 TEST("an existing signature") {
   const std::string path = harness::copyMachO("x86_64-exe", "tool");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
@@ -157,7 +172,7 @@ TEST("an existing signature") {
 }
 
 TEST("entitlements in and out") {
-  const std::string path = harness::copyMachO("arm64-dylib", "lib.dylib");
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
   REQUIRE(ut::writeFile(ut::tmpDir() + "/e.plist", Entitlements));
   ut::RunResult result = harness::runCodesign(
       {"-s", "-", "--entitlements", ut::tmpDir() + "/e.plist", path});

@@ -247,6 +247,8 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
     signOptions.entitlements = util::toString(data);
   }
 
+  signOptions.forceLibraryEntitlements = options.forceLibraryEntitlements;
+
   if (options.hasRequirements) {
     std::string error;
 

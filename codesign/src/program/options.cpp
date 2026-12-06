@@ -25,7 +25,8 @@ Options::Options()
     : action(NO_ACTION), verbosity(0), force(false), hasFlags(false),
       flags(0), hasRequirements(false), hasPageSize(false), pageSize(0),
       hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
-      dryRun(false), deep(false), hasEntitlements(false), xml(false),
+      dryRun(false), deep(false), hasEntitlements(false),
+      forceLibraryEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), strict(true) {}
 
@@ -74,7 +75,7 @@ const OptionInfo OptionTable[] = {
     {"extract-certificates", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"file-list", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"force", 'f', NO_ARGUMENT, SUPPORTED},
-    {"force-library-entitlements", 0, NO_ARGUMENT, IGNORED},
+    {"force-library-entitlements", 0, NO_ARGUMENT, SUPPORTED},
     {"generate-entitlement-der", 0, NO_ARGUMENT, IGNORED},
     {"hosting", 'h', NO_ARGUMENT, UNSUPPORTED},
     {"identifier", 'i', REQUIRED_ARGUMENT, SUPPORTED},
@@ -241,6 +242,8 @@ public:
     } else if (name == "entitlements") {
       options.hasEntitlements = true;
       options.entitlements = text;
+    } else if (name == "force-library-entitlements") {
+      options.forceLibraryEntitlements = true;
     } else if (name == "xml") {
       options.xml = true;
     } else if (name == "der") {
