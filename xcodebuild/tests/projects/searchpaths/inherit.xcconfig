@@ -1,0 +1,4 @@
+FRAMEWORK_SEARCH_PATHS = $(inherited) $(SRCROOT)/fw
+LIBRARY_SEARCH_PATHS = $(inherited) $(SRCROOT)/lib
+HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/inc
+USER_HEADER_SEARCH_PATHS = $(inherited) $(SRCROOT)/inc2

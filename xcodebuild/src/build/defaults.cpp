@@ -57,8 +57,6 @@ const Default Defaults[] = {
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
                         "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
     {"EXECUTABLE_PATH", "$(EXECUTABLE_NAME)"},
-    // An empty $(inherited) leaves a space at the end, as in Xcode.
-    {"FRAMEWORK_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
     {"FRAMEWORK_VERSION", "A"},
     {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
     {"GCC_OPTIMIZATION_LEVEL", "s"},
@@ -78,7 +76,6 @@ const Default Defaults[] = {
                          "$(CURRENT_VARIANT)-$(CURRENT_ARCH).txt"},
     {"LIBRARY_FLAG_NOSPACE", "YES"},
     {"LIBRARY_FLAG_PREFIX", "-l"},
-    {"LIBRARY_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
     {"LINK_WITH_STANDARD_LIBRARIES", "YES"},
     {"LOCAL_ADMIN_APPS_DIR", "/Applications/Utilities"},
     {"LOCAL_APPS_DIR", "/Applications"},
@@ -432,11 +429,14 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 }
 
 void pushImplicitSettings(settings::Table &table) {
-  // Xcode puts the include directory of the products in front of whatever
-  // a project sets, also when it does not use $(inherited), and keeps the
-  // space after it when the rest is empty.
+  // Xcode puts the directory of the products and its include directory in
+  // front of whatever a project sets, also when it does not use
+  // $(inherited) (measured with searchpaths), and keeps the space after it
+  // when the rest is empty.
   table.push("HEADER_SEARCH_PATHS",
              "$(BUILT_PRODUCTS_DIR)/include $(inherited)");
+  table.push("FRAMEWORK_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)");
+  table.push("LIBRARY_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)");
 }
 
 void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {

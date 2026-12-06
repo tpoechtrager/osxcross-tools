@@ -39,7 +39,8 @@ struct Planned {
 
 void makePlan(const std::string &name, const std::string &targetName,
               const std::vector<std::pair<std::string, std::string>> &overrides,
-              Planned &planned) {
+              Planned &planned,
+              const std::string &configuration = "Debug") {
   ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
                                  .c_str());
   std::string error;
@@ -54,7 +55,7 @@ void makePlan(const std::string &name, const std::string &targetName,
   REQUIRE(target);
 
   build::Request request;
-  request.configuration = "Debug";
+  request.configuration = configuration;
   request.overrides = overrides;
   request.user = "tester";
   request.home = "/home/tester";
@@ -1025,4 +1026,22 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   sign = findStep(p.steps, "CodeSign");
   REQUIRE(sign);
   CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
+}
+
+TEST("the directory of the products is in front of all search paths") {
+  // As in Apple's log of searchpaths, whose configuration Debug sets the
+  // search paths without $(inherited).
+  Planned p;
+  makePlan("searchpaths", "searchpaths", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("searchpaths");
+  const std::string products = dir + "/build/Debug";
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 " -F" + products + " -F" + dir + "/fw -MMD ");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command), " -L" + products + " -L" + dir +
+                                          "/lib -F" + products + " -F" +
+                                          dir + "/fw -filelist ");
 }
