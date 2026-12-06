@@ -1,0 +1,53 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_SETTINGS_XCCONFIG_H
+#define OSXCROSS_XCODEBUILD_SETTINGS_XCCONFIG_H
+
+// .xcconfig files: one assignment per line, // comments, and
+//
+//   #include "other.xcconfig"    an error if the file does not exist
+//   #include? "other.xcconfig"   skipped if the file does not exist
+//
+// Included paths are relative to the directory of the including file.
+
+#include <string>
+#include <vector>
+
+#include "settings/assignment.h"
+
+namespace settings {
+
+struct XCConfig {
+  std::string path;
+  // In the order of the files, with the assignments of an included file at
+  // the place of its #include.
+  std::vector<Assignment> assignments;
+  // Every file that was read, the file itself first.
+  std::vector<std::string> files;
+  // Lines that are not understood and includes that are skipped.
+  std::vector<std::string> warnings;
+};
+
+bool readXCConfig(const std::string &path, XCConfig &config,
+                  std::string &error);
+
+// The same for the text of the file at path; includes are read from the
+// file system.
+bool parseXCConfig(const std::string &text, const std::string &path,
+                   XCConfig &config, std::string &error);
+
+} // namespace settings
+
+#endif // OSXCROSS_XCODEBUILD_SETTINGS_XCCONFIG_H

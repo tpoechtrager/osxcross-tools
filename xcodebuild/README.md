@@ -23,6 +23,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/plist/` | Property lists: reading XML, binary and OpenStep, writing XML. |
 | `src/xml/` | Reading plain XML files such as workspaces and schemes. |
 | `src/project/` | The object model of `project.pbxproj`, workspaces and schemes. |
+| `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files. |
 
 ## License
 

@@ -11,4 +11,6 @@ LIB_SRCS = \
   xml/xml.cpp \
   project/project.cpp \
   project/workspace.cpp \
-  project/scheme.cpp
+  project/scheme.cpp \
+  settings/assignment.cpp \
+  settings/xcconfig.cpp
