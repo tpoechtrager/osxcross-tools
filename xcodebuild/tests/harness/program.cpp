@@ -1,0 +1,59 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "harness/program.h"
+
+#include <cstdlib>
+
+#include "framework/files.h"
+#include "framework/test.h"
+
+namespace harness {
+
+ut::RunResult runXcodebuild(const std::vector<std::string> &args,
+                            const std::string &dir,
+                            const std::vector<std::string> &env) {
+  std::vector<std::string> command(1, xcodebuildPath());
+  command.insert(command.end(), args.begin(), args.end());
+
+  std::vector<std::string> environment = {
+      "PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester"};
+
+  // The sanitizers of the test build report through the same variables.
+  for (const char *name : {"ASAN_OPTIONS", "UBSAN_OPTIONS"}) {
+    if (const char *value = getenv(name))
+      environment.push_back(std::string(name) + "=" + value);
+  }
+
+  environment.insert(environment.end(), env.begin(), env.end());
+  return ut::runProcess(command, environment, std::string(),
+                        dir.empty() ? ut::tmpDir() : dir,
+                        6 * ut::DefaultTimeoutSeconds);
+}
+
+std::string xcodebuildPath() { return ut::executableDir() + "/xcodebuild"; }
+
+std::string projectDir(const std::string &name) {
+  return ut::sourceDir() + "/tests/projects/" + name;
+}
+
+std::string copyProject(const std::string &name) {
+  const std::string copy = ut::tmpDir() + "/" + name;
+  const ut::RunResult result = ut::runProcess(
+      {"/bin/cp", "-R", projectDir(name), copy}, {"PATH=/usr/bin:/bin"});
+  REQUIRE(result.exitCode == 0);
+  return copy;
+}
+
+} // namespace harness

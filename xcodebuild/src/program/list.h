@@ -1,0 +1,33 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_PROGRAM_LIST_H
+#define OSXCROSS_XCODEBUILD_PROGRAM_LIST_H
+
+// The output of -list and -list -json.
+
+#include <string>
+
+#include "project/container.h"
+
+namespace program {
+
+// "Information about project ..." or "... workspace ...", as text.
+std::string formatList(const project::Container &container);
+
+std::string formatListJSON(const project::Container &container);
+
+} // namespace program
+
+#endif // OSXCROSS_XCODEBUILD_PROGRAM_LIST_H

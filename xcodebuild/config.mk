@@ -12,8 +12,12 @@ LIB_SRCS = \
   project/project.cpp \
   project/workspace.cpp \
   project/scheme.cpp \
+  project/container.cpp \
   settings/assignment.cpp \
   settings/xcconfig.cpp \
   settings/table.cpp \
   hmap/hmap.cpp \
-  json/json.cpp
+  json/json.cpp \
+  program/options.cpp \
+  program/list.cpp \
+  program/xcodebuild.cpp

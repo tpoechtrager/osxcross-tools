@@ -26,6 +26,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files, references and modifiers. |
 | `src/hmap/` | Header maps (`.hmap`): writing, reading, lookup. |
 | `src/json/` | JSON output in the layout of Apple's xcodebuild. |
+| `src/program/` | The command line, `-list`. |
 
 ## License
 

@@ -1,0 +1,67 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H
+#define OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H
+
+// What -project or -workspace opens: a project, or a workspace with its
+// projects, and the schemes of both.
+
+#include <string>
+#include <vector>
+
+#include "project/project.h"
+#include "project/scheme.h"
+#include "project/workspace.h"
+
+namespace project {
+
+struct Container {
+  std::string path; // the .xcodeproj or .xcworkspace
+  bool isWorkspace;
+  Workspace workspace;
+  // The project, or the projects of the workspace in its order.
+  std::vector<Project> projects;
+  // The schemes of the workspace and of its projects, or of the project.
+  // A project without any scheme files gets one scheme for each target,
+  // as Xcode creates them.
+  std::vector<Scheme> schemes;
+  // Warnings of the workspace and the projects, and projects of the
+  // workspace that cannot be read.
+  std::vector<std::string> warnings;
+
+  // The scheme of that name, or nullptr.
+  const Scheme *findScheme(const std::string &name) const;
+};
+
+// The scheme that Xcode creates for a target of a project that has no
+// scheme files: the target for all actions, Debug for testing, running
+// and analyzing, Release for profiling and archiving.
+Scheme makeTargetScheme(const Project &project, const Target &target);
+
+// Opens a .xcodeproj or .xcworkspace. user selects the schemes in
+// xcuserdata. False with a message if the project or the workspace cannot
+// be read.
+bool openContainer(const std::string &path, const std::string &user,
+                   Container &container, std::string &error);
+
+// The project or workspace that xcodebuild uses in a directory without
+// -project and -workspace: the only .xcodeproj, else the only
+// .xcworkspace. False with a message if there is none or more than one.
+bool findContainer(const std::string &dir, std::string &path,
+                   std::string &error);
+
+} // namespace project
+
+#endif // OSXCROSS_XCODEBUILD_PROJECT_CONTAINER_H

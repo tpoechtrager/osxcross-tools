@@ -11,10 +11,6 @@
  *  exception for OpenSSL; see xcodebuild/COPYING.                     *
  ***********************************************************************/
 
-#include <cstdio>
+#include "program/xcodebuild.h"
 
-// The command line comes in a later commit.
-int main() {
-  std::fputs("xcodebuild: not implemented yet\n", stderr);
-  return 1;
-}
+int main(int argc, char **argv) { return program::run(argc, argv); }
