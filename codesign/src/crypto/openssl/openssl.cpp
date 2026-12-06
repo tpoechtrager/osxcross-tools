@@ -26,10 +26,8 @@
 #include <openssl/evp.h>
 #include <openssl/obj_mac.h>
 #include <openssl/param_build.h>
-#include <openssl/pkcs12.h>
 #include <openssl/provider.h>
 #include <openssl/rsa.h>
-#include <openssl/x509.h>
 
 namespace crypto {
 namespace openssl {
@@ -62,19 +60,6 @@ typedef std::unique_ptr<EC_GROUP, Deleter<EC_GROUP, EC_GROUP_free>> ECGroup;
 typedef std::unique_ptr<EC_POINT, Deleter<EC_POINT, EC_POINT_free>> ECPoint;
 typedef std::unique_ptr<ECDSA_SIG, Deleter<ECDSA_SIG, ECDSA_SIG_free>>
     ECDSASignature;
-typedef std::unique_ptr<PKCS12, Deleter<PKCS12, PKCS12_free>> PKCS12File;
-typedef std::unique_ptr<X509, Deleter<X509, X509_free>> Certificate;
-typedef std::unique_ptr<PKCS8_PRIV_KEY_INFO,
-                        Deleter<PKCS8_PRIV_KEY_INFO, PKCS8_PRIV_KEY_INFO_free>>
-    PrivateKeyInfo;
-
-void freeCertificateStack(STACK_OF(X509) *stack) {
-  sk_X509_pop_free(stack, X509_free);
-}
-
-typedef std::unique_ptr<STACK_OF(X509),
-                        Deleter<STACK_OF(X509), freeCertificateStack>>
-    CertificateStack;
 
 // Sets error to the reason of the oldest error in OpenSSL's queue, with
 // what failed in front of it, and empties the queue.
@@ -597,63 +582,6 @@ public:
     return true;
   }
 
-  bool decodePKCS12(const Bytes &file, const std::string &password,
-                    PKCS12Contents &contents,
-                    std::string &error) const override {
-    loadLegacyProvider();
-
-    const unsigned char *p = file.data();
-    PKCS12File p12(d2i_PKCS12(nullptr, &p, static_cast<long>(file.size())));
-
-    if (!p12)
-      return fail("cannot read the PKCS#12 file", error);
-
-    EVP_PKEY *keyResult = nullptr;
-    X509 *certificateResult = nullptr;
-    STACK_OF(X509) *chainResult = nullptr;
-
-    // An empty password is encoded either as no password or as an empty
-    // string, depending on the program that wrote the file.
-    if (!PKCS12_parse(p12.get(), password.c_str(), &keyResult,
-                      &certificateResult, &chainResult) &&
-        !(password.empty() &&
-          PKCS12_parse(p12.get(), nullptr, &keyResult, &certificateResult,
-                       &chainResult)))
-      return fail("cannot decrypt the PKCS#12 file (wrong password?)", error);
-
-    ERR_clear_error();
-    PKey key(keyResult);
-    Certificate certificate(certificateResult);
-    CertificateStack chain(chainResult);
-    PKCS12Contents result;
-
-    if (key) {
-      PrivateKeyInfo info(EVP_PKEY2PKCS8(key.get()));
-
-      if (!info || !encode(info.get(), i2d_PKCS8_PRIV_KEY_INFO,
-                           result.privateKeyInfo))
-        return fail("cannot encode the private key", error);
-    }
-
-    if (certificate) {
-      result.certificates.push_back(Bytes());
-
-      if (!encode(certificate.get(), i2d_X509, result.certificates.back()))
-        return fail("cannot encode a certificate", error);
-    }
-
-    for (int i = 0; chain && i < sk_X509_num(chain.get()); ++i) {
-      result.certificates.push_back(Bytes());
-
-      if (!encode(sk_X509_value(chain.get(), i), i2d_X509,
-                  result.certificates.back()))
-        return fail("cannot encode a certificate", error);
-    }
-
-    contents = result;
-    return true;
-  }
-
 private:
   static bool isOnCurve(const ECPublicKey &ec) {
     ECGroup group(EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1));
@@ -672,20 +600,6 @@ private:
         EC_POINT_is_on_curve(group.get(), point.get(), context.get()) == 1;
     ERR_clear_error();
     return onCurve;
-  }
-
-  template <typename T>
-  static bool encode(const T *object,
-                     int (*i2d)(const T *, unsigned char **), Bytes &der) {
-    unsigned char *buffer = nullptr;
-    const int size = i2d(object, &buffer);
-
-    if (size <= 0)
-      return false;
-
-    der.assign(buffer, buffer + size);
-    OPENSSL_free(buffer);
-    return true;
   }
 
   // PKCS#12 files from macOS encrypt their certificates with RC2, which

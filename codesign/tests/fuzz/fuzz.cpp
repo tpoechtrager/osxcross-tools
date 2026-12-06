@@ -24,6 +24,7 @@
 #include "framework/test.h"
 #include "harness/certificates.h"
 #include "harness/fixtures.h"
+#include "harness/openssl.h"
 #include "identity/identity.h"
 #include "macho/file.h"
 #include "macho/image.h"
@@ -193,5 +194,28 @@ TEST("random requirement blobs and text") {
   for (int i = 0; i < 2000; ++i) {
     const util::Bytes changed = mutate(util::toBytes(source), random);
     requirements::compile(util::toString(changed), blob, error);
+  }
+}
+
+TEST("damaged PKCS#12 files") {
+  // Without MAC, every change reaches the decryption and the bags.
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const std::string path = ut::tmpDir() + "/nomac.p12";
+  harness::runOpenSSL({"pkcs12", "-export", "-inkey", pki.leafKey, "-in",
+                       pki.leafPEM, "-certfile", pki.intermediatePEM,
+                       "-nomac", "-legacy", "-out", path, "-passout",
+                       "pass:secret"});
+  std::string withoutMAC, withMAC;
+  REQUIRE(ut::readFile(path, withoutMAC));
+  REQUIRE(ut::readFile(pki.identityP12, withMAC));
+  std::mt19937 random(4);
+
+  for (int i = 0; i < 300; ++i) {
+    for (const std::string &original : {withoutMAC, withMAC}) {
+      x509::KeyFile contents;
+      std::string error;
+      x509::readKeyFile(mutate(util::toBytes(original), random), "secret",
+                        contents, error);
+    }
   }
 }

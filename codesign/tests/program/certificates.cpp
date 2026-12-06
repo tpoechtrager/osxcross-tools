@@ -135,10 +135,6 @@ TEST("identities from keychains") {
       {"-s", "Developer ID Application", "--keychain", pki.identityP12,
        path},
       {"OSXCROSS_CODESIGN_PASSWORD=secret"});
-
-  if (result.err.find("need the OpenSSL backend") != std::string::npos)
-    SKIP("PKCS#12 files need the OpenSSL backend");
-
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");
 

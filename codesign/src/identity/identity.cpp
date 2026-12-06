@@ -60,12 +60,17 @@ bool readKeychain(const std::string &path, std::vector<x509::Identity> &all,
   }
 
   const char *password = getenv("OSXCROSS_CODESIGN_PASSWORD");
+  x509::KeyFile contents;
 
-  if (!x509::readIdentities(data, password ? password : "", all, error)) {
+  if (x509::readKeyFile(data, password ? password : "", contents, error) !=
+      x509::PKCS12_OK) {
     error = path + ": " + error;
     return false;
   }
 
+  const std::vector<x509::Identity> identities =
+      x509::buildIdentities(contents);
+  all.insert(all.end(), identities.begin(), identities.end());
   return true;
 }
 

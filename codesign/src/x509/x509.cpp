@@ -513,27 +513,91 @@ bool parsePEM(const std::string &text,
   return true;
 }
 
-namespace {
+PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
+                         KeyFile &contents, std::string &error) {
+  KeyFile result;
+  const std::string text = util::toString(file);
+  Certificate certificate;
 
-void buildIdentities(const std::vector<PrivateKey> &keys,
-                     const std::vector<Certificate> &certificates,
-                     std::vector<Identity> &identities) {
-  for (const PrivateKey &key : keys) {
-    for (const Certificate &certificate : certificates) {
-      if (!matches(key, certificate))
+  if (text.find("-----BEGIN ") != std::string::npos) {
+    std::vector<std::pair<std::string, util::Bytes>> blocks;
+
+    if (!parsePEM(text, blocks, error))
+      return PKCS12_INVALID;
+
+    for (const auto &block : blocks) {
+      if (block.first == "CERTIFICATE") {
+        if (!parseCertificate(block.second, certificate, error))
+          return PKCS12_INVALID;
+
+        result.certificates.push_back(certificate);
+      } else if (block.first == "PRIVATE KEY" ||
+                 block.first == "RSA PRIVATE KEY" ||
+                 block.first == "EC PRIVATE KEY") {
+        PrivateKey key;
+
+        if (!parsePrivateKey(block.second, key, error))
+          return PKCS12_INVALID;
+
+        result.keys.push_back(key);
+      }
+    }
+  } else if (parseCertificate(file, certificate, error)) {
+    // Apple's developer site hands out certificates as DER (.cer).
+    result.certificates.push_back(certificate);
+  } else {
+    std::vector<util::Bytes> keys, certificates;
+    const PKCS12Status status =
+        readPKCS12(file, password, keys, certificates, error);
+
+    if (status != PKCS12_OK)
+      return status;
+
+    for (const util::Bytes &der : keys) {
+      PrivateKey key;
+
+      if (!parsePrivateKey(der, key, error))
+        return PKCS12_INVALID;
+
+      result.keys.push_back(key);
+    }
+
+    for (const util::Bytes &der : certificates) {
+      if (!parseCertificate(der, certificate, error))
+        return PKCS12_INVALID;
+
+      result.certificates.push_back(certificate);
+    }
+  }
+
+  contents.keys.insert(contents.keys.end(), result.keys.begin(),
+                       result.keys.end());
+  contents.certificates.insert(contents.certificates.end(),
+                               result.certificates.begin(),
+                               result.certificates.end());
+  return PKCS12_OK;
+}
+
+std::vector<Identity> buildIdentities(const KeyFile &contents) {
+  std::vector<Identity> identities;
+  std::set<util::Bytes> seen;
+
+  for (const PrivateKey &key : contents.keys) {
+    for (const Certificate &certificate : contents.certificates) {
+      if (!matches(key, certificate) || !seen.insert(certificate.der).second)
         continue;
 
       Identity identity;
       identity.key = key;
       identity.chain.push_back(certificate);
 
-      // The issuers as far as the file has them, up to a self-signed one.
+      // The issuers as far as the certificates go, up to a self-signed one.
       while (identity.chain.size() < 10 &&
              identity.chain.back().issuer !=
                  identity.chain.back().subjectName) {
         const Certificate *issuer = nullptr;
 
-        for (const Certificate &other : certificates) {
+        for (const Certificate &other : contents.certificates) {
           if (other.subjectName == identity.chain.back().issuer)
             issuer = &other;
         }
@@ -547,78 +611,8 @@ void buildIdentities(const std::vector<PrivateKey> &keys,
       identities.push_back(identity);
     }
   }
-}
 
-} // unnamed namespace
-
-bool readIdentities(const util::Bytes &file, const std::string &password,
-                    std::vector<Identity> &identities, std::string &error) {
-  std::vector<PrivateKey> keys;
-  std::vector<Certificate> certificates;
-  const std::string text = util::toString(file);
-
-  if (text.find("-----BEGIN ") != std::string::npos) {
-    std::vector<std::pair<std::string, util::Bytes>> blocks;
-
-    if (!parsePEM(text, blocks, error))
-      return false;
-
-    for (const auto &block : blocks) {
-      if (block.first == "CERTIFICATE") {
-        Certificate certificate;
-
-        if (!parseCertificate(block.second, certificate, error))
-          return false;
-
-        certificates.push_back(certificate);
-      } else if (block.first == "PRIVATE KEY" ||
-                 block.first == "RSA PRIVATE KEY" ||
-                 block.first == "EC PRIVATE KEY") {
-        PrivateKey key;
-
-        if (!parsePrivateKey(block.second, key, error))
-          return false;
-
-        keys.push_back(key);
-      }
-    }
-  } else {
-    crypto::PKCS12Contents contents;
-    bool decoded = false;
-
-    for (const crypto::Backend *backend : crypto::getBackends()) {
-      if (backend->decodePKCS12(file, password, contents, error)) {
-        decoded = true;
-        break;
-      }
-    }
-
-    if (!decoded)
-      return false;
-
-    PrivateKey key;
-
-    if (!contents.privateKeyInfo.empty()) {
-      if (!parsePrivateKey(contents.privateKeyInfo, key, error))
-        return false;
-
-      keys.push_back(key);
-    }
-
-    for (const util::Bytes &der : contents.certificates) {
-      Certificate certificate;
-
-      if (!parseCertificate(der, certificate, error))
-        return false;
-
-      certificates.push_back(certificate);
-    }
-  }
-
-  std::vector<Identity> result;
-  buildIdentities(keys, certificates, result);
-  identities.insert(identities.end(), result.begin(), result.end());
-  return true;
+  return identities;
 }
 
 std::string getFingerprint(const Certificate &certificate) {

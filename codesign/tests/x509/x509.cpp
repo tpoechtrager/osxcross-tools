@@ -136,16 +136,12 @@ TEST("identities of PEM and PKCS#12 files") {
     ut::Context context(path);
     std::string data;
     REQUIRE(ut::readFile(path, data));
-    std::vector<x509::Identity> identities;
+    x509::KeyFile contents;
     std::string error;
-
-    const bool read = x509::readIdentities(util::toBytes(data), "secret",
-                                           identities, error);
-
-    if (!read && error == "PKCS#12 files need the OpenSSL backend")
-      SKIP(error);
-
-    REQUIRE(read);
+    REQUIRE(x509::readKeyFile(util::toBytes(data), "secret", contents,
+                              error) == x509::PKCS12_OK);
+    const std::vector<x509::Identity> identities =
+        x509::buildIdentities(contents);
     REQUIRE(identities.size() == 1);
     REQUIRE(identities[0].chain.size() == 3);
     CHECK_EQ(identities[0].chain[0].commonName,

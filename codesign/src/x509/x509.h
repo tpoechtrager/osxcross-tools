@@ -16,7 +16,7 @@
 
 // X.509 certificates (RFC 5280), private keys in PEM (RFC 7468): PKCS#1
 // (RFC 8017, A.1.2), PKCS#8 (RFC 5958) and SEC 1 (RFC 5915), and the
-// identities of a "keychain" file: a PEM file or a PKCS#12 file.
+// identities of "keychain" files: PEM, PKCS#12 or DER certificates.
 
 #include <cstdint>
 #include <map>
@@ -26,6 +26,7 @@
 
 #include "crypto/crypto.h"
 #include "util/bytes.h"
+#include "x509/pkcs12.h"
 
 namespace x509 {
 
@@ -83,17 +84,30 @@ bool parsePEM(const std::string &text,
               std::vector<std::pair<std::string, util::Bytes>> &blocks,
               std::string &error);
 
+// The private keys and certificates of one or more files.
+struct KeyFile {
+  std::vector<PrivateKey> keys;
+  std::vector<Certificate> certificates;
+};
+
+// Adds the keys and certificates of a PEM file (private keys and
+// certificates in any order), a certificate in DER, or a PKCS#12 file with
+// 'password' to 'contents'. Returns PKCS12_WRONG_PASSWORD only for PKCS#12
+// files, PKCS12_INVALID for every file that cannot be read.
+PKCS12Status readKeyFile(const util::Bytes &file, const std::string &password,
+                         KeyFile &contents, std::string &error);
+
 // A certificate with its private key and the chain to its root as far as
-// the file has it: the signer first.
+// the certificates have it: the signer first.
 struct Identity {
   PrivateKey key;
   std::vector<Certificate> chain;
 };
 
-// The identities in a PEM file (private keys and certificates in any
-// order) or a PKCS#12 file (with 'password'; needs the OpenSSL backend).
-bool readIdentities(const util::Bytes &file, const std::string &password,
-                    std::vector<Identity> &identities, std::string &error);
+// The identities of the keys: each key with every certificate of its
+// public key, in the order of the keys and then of the certificates.
+// Certificates that appear twice give one identity.
+std::vector<Identity> buildIdentities(const KeyFile &contents);
 
 // The hexadecimal SHA-1 of the certificate, as Apple's tools name
 // identities.

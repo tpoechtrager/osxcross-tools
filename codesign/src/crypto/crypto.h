@@ -142,20 +142,6 @@ enum BlockCipher {
 size_t getBlockSize(BlockCipher cipher);
 
 /*
- * PKCS#12
- */
-
-struct PKCS12Contents {
-  // The private key as an unencrypted PKCS#8 PrivateKeyInfo (RFC 5958),
-  // DER-encoded. Empty if the file has no key.
-  Bytes privateKeyInfo;
-
-  // The X.509 certificates (DER) in the order of the file. The first one
-  // matches the private key if the file names one (localKeyId).
-  std::vector<Bytes> certificates;
-};
-
-/*
  * Backends
  *
  * Every method that can fail returns false and sets 'error' to a message
@@ -228,12 +214,6 @@ public:
   virtual bool decryptCBC(BlockCipher cipher, const Bytes &key,
                           const Bytes &iv, const Bytes &input, Bytes &output,
                           std::string &error) const = 0;
-
-  // Decrypts a PKCS#12 file (RFC 7292). Optional: the default
-  // implementation fails with "PKCS#12 files need the OpenSSL backend".
-  virtual bool decodePKCS12(const Bytes &file, const std::string &password,
-                            PKCS12Contents &contents,
-                            std::string &error) const;
 };
 
 // The backends that are compiled in, the default backend first. Never

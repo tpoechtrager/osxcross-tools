@@ -86,12 +86,6 @@ size_t getBlockSize(BlockCipher cipher) {
   return 0;
 }
 
-bool Backend::decodePKCS12(const Bytes &, const std::string &,
-                           PKCS12Contents &, std::string &error) const {
-  error = "PKCS#12 files need the OpenSSL backend";
-  return false;
-}
-
 std::vector<const Backend *> getBackends() {
   std::vector<const Backend *> backends;
 

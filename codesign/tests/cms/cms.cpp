@@ -25,8 +25,11 @@ namespace {
 x509::Identity readIdentity(const harness::TestPKI &pki) {
   std::string data, error;
   REQUIRE(ut::readFile(pki.identityPEM, data));
-  std::vector<x509::Identity> identities;
-  REQUIRE(x509::readIdentities(util::toBytes(data), "", identities, error));
+  x509::KeyFile contents;
+  REQUIRE(x509::readKeyFile(util::toBytes(data), "", contents, error) ==
+          x509::PKCS12_OK);
+  const std::vector<x509::Identity> identities =
+      x509::buildIdentities(contents);
   REQUIRE(identities.size() == 1);
   return identities.front();
 }

@@ -30,6 +30,7 @@ LIB_SRCS = \
   signature/embedded.cpp \
   requirements/requirements.cpp \
   x509/x509.cpp \
+  x509/pkcs12.cpp \
   cms/cms.cpp \
   identity/identity.cpp \
   sign/identifier.cpp \

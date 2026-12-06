@@ -8,7 +8,7 @@ Work in progress: Mach-O files and bundles, ad hoc or with a certificate.
 ## Signing with a certificate
 
 macOS keeps signing identities in keychains. Here a keychain is a PEM file with a private key
-and its certificates, or a PKCS#12 file (`.p12`, needs OpenSSL):
+and its certificates, or a PKCS#12 file (`.p12`):
 
 ```sh
 ./codesign -s identity.pem app.app
