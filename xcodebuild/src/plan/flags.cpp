@@ -92,18 +92,19 @@ const Option WarningsBeforeSysroot[] = {
      ALL, false},
     {WARNING_OFF_ONLY, "GCC_WARN_ABOUT_RETURN_TYPE", "NO", "return-type",
      ALL, false},
-    {WARNING, "GCC_WARN_NON_VIRTUAL_DESTRUCTOR", "NO", "non-virtual-dtor",
-     CXX_FAMILY, false},
-    {WARNING, "GCC_WARN_HIDDEN_VIRTUAL_FUNCTIONS", "NO", "overloaded-virtual",
-     CXX_FAMILY, false},
-    {WARNING, "CLANG_WARN__EXIT_TIME_DESTRUCTORS", "NO",
-     "exit-time-destructors", CXX_FAMILY, false},
+    // Objective-C++ has the Objective-C warnings before those of C++.
     {WARNING, "CLANG_WARN_OBJC_IMPLICIT_ATOMIC_PROPERTIES", "NO",
      "implicit-atomic-properties", OBJC_FAMILY, false},
     {WARNING, "CLANG_WARN_OBJC_INTERFACE_IVARS", "NO", "objc-interface-ivars",
      OBJC_FAMILY, false},
     {WARNING, "CLANG_WARN_OBJC_REPEATED_USE_OF_WEAK", "NO",
      "arc-repeated-use-of-weak", OBJC_FAMILY, false},
+    {WARNING, "GCC_WARN_NON_VIRTUAL_DESTRUCTOR", "NO", "non-virtual-dtor",
+     CXX_FAMILY, false},
+    {WARNING, "GCC_WARN_HIDDEN_VIRTUAL_FUNCTIONS", "NO", "overloaded-virtual",
+     CXX_FAMILY, false},
+    {WARNING, "CLANG_WARN__EXIT_TIME_DESTRUCTORS", "NO",
+     "exit-time-destructors", CXX_FAMILY, false},
     {WARNING, "GCC_WARN_INITIALIZER_NOT_FULLY_BRACKETED", "NO",
      "missing-braces", ALL, false},
     {WARNING, "GCC_WARN_MISSING_PARENTHESES", "YES", "parentheses", ALL,
@@ -153,11 +154,9 @@ const Option WarningsBeforeSysroot[] = {
     {WARNING, "GCC_WARN_64_TO_32_BIT_CONVERSION", "NO", "shorten-64-to-32",
      ALL, false},
     {WARNING, "GCC_WARN_ABOUT_POINTER_SIGNEDNESS", "YES", "pointer-sign",
-     C | OBJC | ASSEMBLER, false},
+     C | OBJC, false},
     {WARNING, "GCC_WARN_ABOUT_MISSING_NEWLINE", "NO", "newline-eof", ALL,
      false},
-    {WARNING, "CLANG_WARN_CXX0X_EXTENSIONS", "NO", "c++11-extensions",
-     CXX_FAMILY, false},
     {WARNING, "GCC_WARN_MULTIPLE_DEFINITION_TYPES_FOR_SELECTOR", "NO",
      "selector", OBJC_FAMILY, false},
     {WARNING, "GCC_WARN_STRICT_SELECTOR_MATCH", "NO", "strict-selector-match",
@@ -166,6 +165,8 @@ const Option WarningsBeforeSysroot[] = {
      OBJC_FAMILY, false},
     {WARNING, "CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS", "NO",
      "deprecated-implementations", OBJC_FAMILY, false},
+    {WARNING, "CLANG_WARN_CXX0X_EXTENSIONS", "NO", "c++11-extensions",
+     CXX_FAMILY, false},
     {WARNING, "CLANG_WARN_IMPLICIT_FALLTHROUGH", "NO", "implicit-fallthrough",
      ALL, false},
 };
@@ -334,7 +335,11 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
                     : "GCC_C_LANGUAGE_STANDARD");
   const std::string library = table.get("CLANG_CXX_LIBRARY");
 
-  if (!standard.empty() && standard != "compiler-default")
+  // Assembler sources get no language standard and no -fmodules, but
+  // -gmodules (measured with objcxx-asm).
+  const bool assembler = language == LANGUAGE_ASSEMBLER;
+
+  if (!assembler && !standard.empty() && standard != "compiler-default")
     flags.push_back("-std=" + standard);
 
   if (cxx && !library.empty() && library != "compiler-default")
@@ -344,7 +349,8 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
     flags.push_back("-fobjc-arc");
 
   if (table.get("CLANG_ENABLE_MODULES") == "YES") {
-    flags.push_back("-fmodules");
+    if (!assembler)
+      flags.push_back("-fmodules");
 
     // Measured for C++ sources of projects with modules.
     if (cxx)

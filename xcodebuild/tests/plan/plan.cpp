@@ -1165,3 +1165,27 @@ TEST("the symbol lists of a static library") {
                    "lo-lib.LinkFileList " + file + " -dependency_info ");
   }
 }
+
+TEST("the flags of assembler and Objective-C++ sources") {
+  // As in Apple's log of objcxx-asm.
+  Planned p;
+  makePlan("objcxx-asm", "objcxx-asm", {{"ARCHS", "arm64"}}, p);
+  const plan::Step *assembler = findStep(p.steps, "CompileC", "/lower.s ");
+  REQUIRE(assembler);
+  const std::string command = join(assembler->command);
+  CHECK_NOT_CONTAINS(command, "-std=");
+  CHECK_NOT_CONTAINS(command, " -fmodules ");
+  CHECK_NOT_CONTAINS(command, "pointer-sign");
+  CHECK_CONTAINS(command, " -Wno-semicolon-before-method-body -gmodules "
+                          "-fpascal-strings ");
+
+  const plan::Step *objcxx = findStep(p.steps, "CompileC", "/main.mm ");
+  REQUIRE(objcxx);
+  CHECK_CONTAINS(join(objcxx->command),
+                 " -Wno-return-type -Wno-implicit-atomic-properties "
+                 "-Wno-objc-interface-ivars -Wno-arc-repeated-use-of-weak "
+                 "-Wno-non-virtual-dtor -Wno-overloaded-virtual "
+                 "-Wno-exit-time-destructors ");
+  CHECK_CONTAINS(join(objcxx->command),
+                 " -Wno-deprecated-implementations -Wno-c++11-extensions ");
+}
