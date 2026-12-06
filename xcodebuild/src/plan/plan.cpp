@@ -1154,12 +1154,12 @@ struct Planner {
 
     append(c, {"-platform", table.get("PLATFORM_NAME")});
 
-    // Measured for an iOS app with one architecture. Which architecture
-    // an app with several would require is not known, so none is given.
+    // Measured for iOS apps with arm64 and with arm64 arm64e: the first
+    // architecture.
     const std::vector<std::string> archs = getList(table, "ARCHS");
 
     if (productType == "com.apple.product-type.application" &&
-        table.get("PLATFORM_NAME") == "iphoneos" && archs.size() == 1)
+        table.get("PLATFORM_NAME") == "iphoneos" && !archs.empty())
       append(c, {"-requiredArchitecture", archs[0]});
 
     for (const std::string &framework : embeddedFrameworks)

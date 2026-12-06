@@ -705,10 +705,12 @@ TEST("an iOS app requires its architecture") {
                          "-platform iphoneos -requiredArchitecture arm64 -o " +
                wrapper + "/Info.plist");
 
+  // As in Apple's log of ios-arch.
   makePlan("ios-app", "ios-app", {{"ARCHS", "arm64 arm64e"}}, p);
   info = findStep(p.steps, "ProcessInfoPlistFile");
   REQUIRE(info);
-  CHECK_NOT_CONTAINS(join(info->command), "-requiredArchitecture");
+  CHECK_CONTAINS(join(info->command), " -requiredArchitecture arm64 -o ");
+  CHECK_NOT_CONTAINS(join(info->command), "arm64e");
 }
 
 TEST("a copied framework is signed again") {
