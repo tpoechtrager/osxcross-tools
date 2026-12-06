@@ -9,7 +9,8 @@
 #                                  to <dir>/input, the cases to
 #                                  <dir>/cases and signs each case with
 #                                  this codesign into <dir>/ours
-#   macos-check.sh check <dir>     (macOS) signs the same cases with
+#   macos-check.sh check <dir>     (macOS) makes disk images with
+#                                  hdiutil, signs the same cases with
 #                                  Apple's codesign into <dir>/apple,
 #                                  compares the results byte by byte,
 #                                  verifies ours with Apple's codesign
@@ -20,7 +21,13 @@
 #                                  and compares it with <dir>/shown;
 #                                  signs the cases with a certificate
 #                                  again with the signing times of
-#                                  Apple's files and compares the bytes
+#                                  Apple's files, and the images of
+#                                  hdiutil, and compares the bytes
+#
+# The cases "dmg-*" sign synthetic disk images (tests/scripts/fixtures/
+# dmg.py). check also makes images with hdiutil (UDZO, UDBZ, ULFO, ULMO,
+# UDRO and APFS) for the cases "hd-*" and "cert-hd-*", which compare signs
+# with this codesign and compares byte by byte.
 #
 # prepare needs ./codesign (make), Python 3, openssl and a Clang with
 # ld64.lld and llvm-lipo in PATH or in CODESIGN_TEST_CLANG (the bin
@@ -156,7 +163,46 @@ cert-mac-devid|macos11|-s $ID_DEVID $CERT -o runtime
 cert-macos10.9|macos10.9|-s $ID_DEVID $CERT
 cert-tvos14|tvos14|-s $ID_DIST $CERT
 cert-watchos9|watchos9|-s $ID_DIST $CERT
+dmg-adhoc.dmg|small.dmg|-s -
+dmg-mid.dmg|mid.dmg|-s -
+dmg-identifier.dmg|small.dmg|-s - -i com.example.dmg
+dmg-prefix.dmg|small.dmg|-s - --prefix org.example.
+dmg-flags.dmg|small.dmg|-s - -o kill,hard,runtime
+dmg-requirement.dmg|small.dmg|-s - -r='designated => identifier "com.example.x"'
+dmg-sha1.dmg|small.dmg|-s - --digest-algorithm=sha1,sha256
+dmg-sha384.dmg|small.dmg|-s - --digest-algorithm=sha384
+dmg-pagesize.dmg|mid.dmg|-s - --pagesize 4096
+dmg-entitlements.dmg|small.dmg|-s - --entitlements ../input/entitlements.plist
+dmg-entitlements-forced.dmg|small.dmg|-s - --entitlements ../input/entitlements.plist --force-library-entitlements
+dmg-again.dmg|small.dmg|-s - -i first ;; -f -s -
+dmg-preserve.dmg|small.dmg|-s - -i keep -o kill ;; -f -s - --preserve-metadata=identifier,flags
+dmg-remove.dmg|small.dmg|-s - ;; --remove-signature
+dmg-offset.dmg|offset.dmg|-s -
+dmg-noext|small.dmg|-s -
+cert-dmg-dev.dmg|small.dmg|-s $ID_DEV $CERT
+cert-dmg-devid.dmg|mid.dmg|-s $ID_DEVID $CERT -o runtime
+cert-dmg-again.dmg|small.dmg|-s - ;; -f -s $ID_DIST $CERT --digest-algorithm=sha1,sha256
 EOF
+
+  local format
+  for format in udzo udbz ulfo ulmo udro apfs; do
+    echo "hd-$format.dmg|hd-$format.dmg|-s -"
+  done
+
+  cat <<'EOF'
+hd-again.dmg|hd-udzo.dmg|-s - ;; -f -s - -i com.example.again
+cert-hd-devid.dmg|hd-udzo.dmg|-s $ID_DEVID $CERT
+EOF
+}
+
+# Cases that compare signs with this codesign: those with a certificate,
+# again with the signing times of Apple's files, and those of the images
+# that check makes with hdiutil.
+isLater() {
+  case $1 in
+    cert-*|hd-*) return 0 ;;
+  esac
+  return 1
 }
 
 # The inputs of the program cases, from main.c.
@@ -392,6 +438,14 @@ makeInputs() {
     '<key>run-unsigned-code</key><false/>' \
     '</dict></plist>' > "$in/flags.plist"
 
+  python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1])
+from fixtures import dmg
+for name, size, offset in (("small", 5000, 0), ("mid", 100000, 0),
+                           ("offset", 5000, 1000)):
+    with open("%s/%s.dmg" % (sys.argv[2], name), "wb") as f:
+        f.write(dmg.build(size, offset))' "$root/tests/scripts" "$in" ||
+    exit 1
+
   makeStoreInputs
   app "$in/App.app" APPL
   app "$in/NoType.app" ""
@@ -407,11 +461,11 @@ makeInputs() {
     echo resource > "$in/Res.bundle/Contents/Resources/file.txt"
 }
 
-# Signs every case with codesign $1 into $2, with the output and exit
-# status of each command in $2/<name>.log. The cases "cert-*" find their
-# identities in the keychain $3. With $4, a directory with Apple's files,
-# only the cases "cert-*" are signed, each command with the signing time
-# of Apple's file (SOURCE_DATE_EPOCH).
+# Signs every case whose input exists with codesign $1 into $2, with the
+# output and exit status of each command in $2/<name>.log. The cases
+# "cert-*" find their identities in the keychain $3. With $4, a directory
+# with Apple's files, only the cases of isLater are signed, those
+# "cert-*" with the signing time of Apple's file (SOURCE_DATE_EPOCH).
 signCases() {
   local codesign=$1 out=$2 keychain=$3 times=${4:-} name input commands
   local command rest
@@ -422,10 +476,11 @@ signCases() {
   CERT="--keychain $keychain --timestamp=none"
 
   while IFS='|' read -r name input commands; do
-    if [ -n "$times" ] && [ "${name#cert-}" = "$name" ]; then
+    if [ -n "$times" ] && ! isLater "$name"; then
       continue
     fi
 
+    [ -e "$dir/input/$input" ] || continue
     rm -rf "${out:?}/$name"
     cp -RP "$dir/input/$input" "$out/$name" || exit 1
     : > "$out/$name.log"
@@ -442,7 +497,7 @@ signCases() {
         *) command="$command $name" ;;
       esac
 
-      if [ -n "$times" ]; then
+      if [ -n "$times" ] && [ "${name#cert-}" != "$name" ]; then
         SOURCE_DATE_EPOCH=$(python3 -I "$root/tests/scripts/signing-time.py" \
                               "$times/${command##* }") || exit 1
         export SOURCE_DATE_EPOCH
@@ -545,19 +600,43 @@ signWithApple() {
   restoreSearchList "$saved"
 }
 
+# Disk images in the UDIF formats of hdiutil for the cases "hd-*" and
+# "cert-hd-*". hdiutil attaches a new image while it copies the folder
+# into it, and detaches it again.
+makeDiskImages() {
+  local src=$dir/hd-src pair
+  rm -rf "$src" && mkdir -p "$src/sub" || exit 1
+  echo text > "$src/file.txt"
+  cp "$dir/input/macos11" "$src/sub/program" || exit 1
+
+  for pair in udzo:UDZO udbz:UDBZ ulfo:ULFO ulmo:ULMO udro:UDRO; do
+    rm -f "$dir/input/hd-${pair%:*}.dmg"
+    hdiutil create -quiet -srcfolder "$src" -volname Test \
+      -format "${pair#*:}" -o "$dir/input/hd-${pair%:*}.dmg" || exit 1
+  done
+
+  rm -f "$dir/input/hd-apfs.dmg"
+  hdiutil create -quiet -srcfolder "$src" -volname Test -fs APFS \
+    -format UDZO -o "$dir/input/hd-apfs.dmg" || exit 1
+  rm -rf "$src"
+}
+
 check() {
   local name input commands same=0 differ=0 known=0 failed=0 later=0
   rm -rf "${dir:?}/apple" "${dir:?}/shown"
+  makeDiskImages
   signWithApple
 
   while IFS='|' read -r name input commands; do
-    if ! diff "$dir/apple/$name.log" "$dir/ours/$name.log" > /dev/null; then
+    if [ -e "$dir/ours/$name.log" ] &&
+       ! diff "$dir/apple/$name.log" "$dir/ours/$name.log" > /dev/null; then
       echo "OUTPUT $name:"
       diff "$dir/apple/$name.log" "$dir/ours/$name.log"
     fi
 
-    if [ "${name#cert-}" != "$name" ]; then
-      # Signed at other times than Apple's: compare signs them again.
+    if isLater "$name"; then
+      # Signed at other times than Apple's or not signed yet: compare
+      # signs them.
       later=$((later + 1))
     elif diff -r "$dir/apple/$name" "$dir/ours/$name" > /dev/null 2>&1; then
       same=$((same + 1))
@@ -574,6 +653,7 @@ check() {
     esac
 
     isExpected "$name" && [ "${name#cert-}" = "$name" ] && continue
+    [ -e "$dir/ours/$name.log" ] || continue
 
     if grep -q '^exit 0' "$dir/ours/$name.log" &&
        ! (cd "$dir/ours" && codesign -v --strict --deep "$name" 2> /dev/null)
@@ -585,8 +665,8 @@ check() {
 
   show codesign "$dir/apple" "$dir/shown"
   echo "identical: $same; expected differences: $known;" \
-       "other differences: $differ; with a certificate, for compare:" \
-       "$later; ours rejected by Apple: $failed"
+       "other differences: $differ; for compare: $later;" \
+       "ours rejected by Apple: $failed"
   echo "copy $dir back and run: macos-check.sh compare <dir>"
   [ "$differ" -eq 0 ] && [ "$failed" -eq 0 ]
 }
@@ -614,11 +694,12 @@ compare() {
   echo "cases: $total; expected differences: $known; other differences:" \
        "$differ"
 
-  # The cases with a certificate, signed with the times of Apple's.
+  # The cases with a certificate, signed with the times of Apple's, and
+  # the images of hdiutil.
   signCases "$root/codesign" "$dir/ours-again" "$dir/pki" "$dir/apple"
 
   while IFS='|' read -r name input commands; do
-    [ "${name#cert-}" != "$name" ] || continue
+    isLater "$name" || continue
     signed=$((signed + 1))
 
     if diff -r "$dir/apple/$name" "$dir/ours-again/$name" > /dev/null; then
@@ -628,11 +709,11 @@ compare() {
       echo "EXPECTED $name: $(expected | grep "^$name " | cut -d' ' -f2-)"
     else
       differ=$((differ + 1))
-      echo "DIFF $name (signed again with the signing times of Apple's)"
+      echo "DIFF $name (signed again, with the signing times of Apple's)"
     fi
   done < "$dir/cases"
 
-  echo "with a certificate: $signed; identical: $same"
+  echo "signed again: $signed; identical: $same"
   [ "$differ" -eq 0 ]
 }
 

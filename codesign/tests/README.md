@@ -31,23 +31,25 @@ tests/scripts/macos-check.sh check /tmp/cmp       # macOS, after copying /tmp/cm
 tests/scripts/macos-check.sh compare /tmp/cmp     # Linux, after copying it back
 ```
 
-`prepare` links programs, libraries, universal files and bundles with `ld64.lld` and signs about
-100 cases with this codesign: every platform, `-o`, `-i`, `--prefix`, `-r`, entitlements, the
-digest algorithms, signing again, `--preserve-metadata`, `--remove-signature` and `--deep`. The
-cases `cert-*` sign iOS and macOS apps with provisioning profiles and programs with the identities
-of `scripts/mkpki.sh` (development, distribution, iPhone distribution, Developer ID), nested code
-first as Xcode does. `CODESIGN_TEST_IOS_CC` (a compiler for iOS with an SDK, such as
-`arm64-apple-ios-clang` of OSXCross) builds the programs of these apps.
+`prepare` links programs, libraries, universal files and bundles with `ld64.lld`, writes synthetic
+disk images and signs about 120 cases with this codesign: every platform, `-o`, `-i`, `--prefix`,
+`-r`, entitlements, the digest algorithms, signing again, `--preserve-metadata`,
+`--remove-signature` and `--deep`. The cases `cert-*` sign iOS and macOS apps with provisioning
+profiles and programs with the identities of `scripts/mkpki.sh` (development, distribution, iPhone
+distribution, Developer ID), nested code first as Xcode does. `CODESIGN_TEST_IOS_CC` (a compiler
+for iOS with an SDK, such as `arm64-apple-ios-clang` of OSXCross) builds the programs of these
+apps.
 
-`check` signs the same cases with Apple's codesign, compares the files byte by byte and verifies
-ours with `codesign -v --strict --deep`. For the cases `cert-*`, it imports the test identities
-into a temporary keychain and puts it into the user's keychain search list while it signs, then
-restores the list and deletes the keychain. `compare` runs this codesign `-d`, `-r-`,
-`--entitlements` and `-v` on the files that Apple signed and compares the output with Apple's.
-It also signs the cases `cert-*` again with the signing times of Apple's files and compares them
-byte by byte. Use `tar` to copy the directory, so that symbolic links stay. The script lists the
-cases in which the result of Apple's codesign on macOS 26.0 is expected to differ, with the
-reason.
+`check` makes disk images with `hdiutil` in the UDIF formats UDZO, UDBZ, ULFO, ULMO and UDRO for
+the cases `hd-*` and `cert-hd-*`, signs all cases with Apple's codesign, compares the files byte by
+byte and verifies ours with `codesign -v --strict --deep`. For the cases `cert-*`, it imports the
+test identities into a temporary keychain and puts it into the user's keychain search list while it
+signs, then restores the list and deletes the keychain. `compare` runs this codesign `-d`, `-r-`,
+`--entitlements` and `-v` on the files that Apple signed and compares the output with Apple's. It
+also signs the cases `cert-*` again with the signing times of Apple's files, and the cases of the
+images of `hdiutil`, and compares them byte by byte. Use `tar` to copy the directory, so that
+symbolic links stay. The script lists the cases in which the result of Apple's codesign on macOS
+26.0 is expected to differ, with the reason.
 
 ## Layout
 
