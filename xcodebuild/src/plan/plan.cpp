@@ -139,6 +139,16 @@ struct Planner {
     if (!madeDirs.insert(dir).second)
       return;
 
+    // Apple's log creates the directory of the products before all
+    // targets, not in the target that needs it first.
+    if (dir == table.get("TARGET_BUILD_DIR")) {
+      Step &step = addStep("CreateBuildDirectory", dir);
+      step.global = true;
+      step.dir = table.get("PROJECT_FILE_PATH");
+      step.command = {"builtin-create-build-directory", dir};
+      return;
+    }
+
     addStep("MkDir", dir).command = {"/bin/mkdir", "-p", dir};
   }
 
@@ -350,6 +360,8 @@ struct Planner {
     append(c, {"-isysroot", archTable.get("SDKROOT"),
                "-O" + archTable.get("GCC_OPTIMIZATION_LEVEL")});
 
+    // The directory of the eager linking stubs is only in the log; see
+    // SKIPPED_ARGUMENT_REGEXES in tests/scripts/oracle-compare.py.
     for (const std::string &dir : getList(archTable, "LIBRARY_SEARCH_PATHS"))
       c.push_back("-L" + dir);
 
@@ -366,14 +378,31 @@ struct Planner {
          getList(archTable, "LD_RUNPATH_SEARCH_PATHS"))
       append(c, {"-Xlinker", "-rpath", "-Xlinker", path});
 
-    append(c, {"-Xlinker", "-dependency_info", "-Xlinker",
-               archTable.get("LD_DEPENDENCY_INFO_FILE")});
+    if (isYes(archTable, "DEAD_CODE_STRIPPING"))
+      append(c, {"-Xlinker", "-dead_strip"});
+
+    append(c, {"-Xlinker", "-object_path_lto", "-Xlinker",
+               util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
+                              archTable.get("PRODUCT_NAME") + "_lto.o"),
+               "-Xlinker", "-no_deduplicate", "-Xlinker", "-dependency_info",
+               "-Xlinker", archTable.get("LD_DEPENDENCY_INFO_FILE")});
+
+    const std::string library = archTable.get("CLANG_CXX_LIBRARY");
+
+    if (cxx && !library.empty() && library != "compiler-default")
+      c.push_back("-stdlib=" + library);
+
+    if (objc && isYes(archTable, "CLANG_ENABLE_OBJC_ARC"))
+      c.push_back("-fobjc-arc");
 
     if (objc)
       c.push_back("-fobjc-link-runtime");
 
     append(c, getList(archTable, "OTHER_LDFLAGS"));
     append(c, getLinkedLibraries());
+
+    if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED"))
+      append(c, {"-Xlinker", "-no_adhoc_codesign"});
 
     // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the
     // project, Apple's link line has neither option.
@@ -462,17 +491,23 @@ struct Planner {
           isPublic ? "PUBLIC_HEADERS_FOLDER_PATH"
                    : "PRIVATE_HEADERS_FOLDER_PATH");
 
-      // Headers that go to an absolute folder are installed only.
-      if ((!isPublic && !isPrivate) || folder.empty() || folder[0] == '/')
+      if ((!isPublic && !isPrivate) || folder.empty())
         continue;
 
+      // An absolute folder (/usr/local/include of a library) is below
+      // TARGET_BUILD_DIR, as in Apple's log.
       const std::string source =
           getPath(project, table, file->second.fileRef);
       const std::string dir =
-          util::joinPath(table.get("TARGET_BUILD_DIR"), folder);
+          folder[0] == '/' ? table.get("TARGET_BUILD_DIR") + folder
+                           : util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                            folder);
       const std::string destination =
           util::joinPath(dir, util::getBaseName(source));
-      makeDir(dir);
+      // Apple's log has no MkDir for the headers of an absolute folder.
+      if (folder[0] != '/')
+        makeDir(dir);
+
       addStep("CpHeader", destination + " " + source).command = {
           "/bin/cp", "-p", source, destination};
     }
@@ -648,8 +683,13 @@ planTarget(const project::Project &project, const project::Target &target,
 
 std::string formatStep(const Step &step, const std::string &targetName,
                        const std::string &projectName) {
-  std::string out = step.kind + " " + step.title + " (in target '" +
-                    targetName + "' from project '" + projectName + "')\n";
+  std::string out = step.kind + " " + step.title;
+
+  if (!step.global)
+    out += " (in target '" + targetName + "' from project '" + projectName +
+           "')";
+
+  out += "\n";
   out += "    cd " + quoteArgument(step.dir) + "\n";
 
   if (step.command.empty()) {

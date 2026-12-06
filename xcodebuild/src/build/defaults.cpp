@@ -123,6 +123,8 @@ const Default Defaults[] = {
 // are those of Xcode 26.6 for a project that does not set them.
 const Default FlagDefaults[] = {
     {"DEFINES_MODULE", "NO"},
+    // The linker does not sign when Xcode signs the product afterwards.
+    {"AD_HOC_CODE_SIGNING_ALLOWED", "YES"},
 };
 
 // The settings of the bundle layout that a product type uses.
@@ -386,6 +388,8 @@ void pushPlatformDefaults(const sdk::Platform &platform,
     table.push("CODE_SIGN_IDENTITY", "-");
     return;
   }
+
+  table.push("AD_HOC_CODE_SIGNING_ALLOWED", "NO");
 
   // Measured for iphoneos; the other platforms are taken to be the same.
   table.push("CODE_SIGN_IDENTITY", "Apple Development");

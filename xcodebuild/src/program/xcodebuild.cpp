@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -271,6 +272,7 @@ int dryRun(const project::Container &container, const Selection &selection) {
   std::map<const project::Project *,
            std::map<std::string, graph::TargetProduct>>
       products;
+  std::set<std::string> globalSteps;
 
   for (size_t index : targetGraph.order) {
     const graph::Node &node = targetGraph.nodes[index];
@@ -290,9 +292,14 @@ int dryRun(const project::Container &container, const Selection &selection) {
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          products[node.project]))
+                          products[node.project])) {
+      // A step of the whole build is planned by every target that needs it.
+      if (step.global && !globalSteps.insert(step.kind + step.title).second)
+        continue;
+
       std::cout << plan::formatStep(step, node.target->name,
                                     node.project->name);
+    }
   }
 
   return SUCCEEDED;

@@ -405,21 +405,35 @@ SKIPPED_KINDS = {
     "PrecompileModule": "explicit module builds of Xcode's scheduler",
     "ClangStatCache": "stat cache of the SDK, only for Xcode's Clang",
     "ExecuteExternalTool": "probes of the compiler and linker",
+    "ProcessProductPackaging":
+        "entitlements are not processed yet; their rules are not measured",
+    "ProcessProductPackagingDER": "needs derq, a tool of macOS",
+    "RegisterExecutionPolicyException":
+        "registers the product with the execution policy of macOS",
+    "RegisterWithLaunchServices":
+        "registers the app with the Launch Services of macOS",
+    "Validate": "check by Xcode that does not change the product",
+    "GenerateTAPI": "stub for eager linking, needs Apple's tapi",
 }
 
-# Auxiliary files of Apple's log that this xcodebuild does not write
-# (regular expressions for the title).
-SKIPPED_FILES = {
-    r"\.Dependency(Static)?MetadataFileList$":
-        "build graph metadata of Xcode's scheduler",
-    r"-common-args\.resp$":
-        "the arguments are on the command line instead of a response file",
-}
+# Steps of Apple's log that are not part of the plan, by kind and a regular
+# expression for the title.
+SKIPPED_STEPS = [
+    ("WriteAuxiliaryFile", r"\.Dependency(Static)?MetadataFileList$",
+     "build graph metadata of Xcode's scheduler"),
+    ("WriteAuxiliaryFile", r"-common-args\.resp$",
+     "the arguments are on the command line instead of a response file"),
+    ("WriteAuxiliaryFile", r"/DerivedSources/Entitlements\.plist$",
+     "entitlements are not processed yet; their rules are not measured"),
+    ("SymLink", r"^<OBJ>/EagerLinkingTBDs/",
+     "link of the stub of GenerateTAPI"),
+]
 
 # Arguments of Apple's commands that this xcodebuild does not pass, with the
 # number of arguments after it that belong to it.
 SKIPPED_ARGUMENTS = {
     "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
+    "--entitlements": (1, "the entitlements are not processed yet"),
 }
 SKIPPED_ARGUMENT_PREFIXES = {
     "-fmodules-prune-interval=": "housekeeping of Xcode's module cache",
@@ -427,6 +441,16 @@ SKIPPED_ARGUMENT_PREFIXES = {
     "-fbuild-session-file=": "housekeeping of Xcode's module cache",
     "-fmodules-validate-once-per-build-session":
         "housekeeping of Xcode's module cache",
+}
+
+# Arguments of Apple's commands that match one of these regular expressions
+# are not compared.
+SKIPPED_ARGUMENT_REGEXES = {
+    r"^-[LF]<OBJ>/EagerLinkingTBDs/":
+        "the directory of the stubs of GenerateTAPI, which this xcodebuild "
+        "does not generate",
+    r"^--generate-entitlement-der$":
+        "needs derq, a tool of macOS",
 }
 
 # The kinds whose order is compared, per target: all steps of one group come
@@ -554,6 +578,9 @@ def drop_skipped_arguments(tokens):
         elif any(token.startswith(prefix)
                  for prefix in SKIPPED_ARGUMENT_PREFIXES):
             pass
+        elif any(re.search(pattern, token)
+                 for pattern in SKIPPED_ARGUMENT_REGEXES):
+            pass
         else:
             out.append(token)
     return out
@@ -584,8 +611,8 @@ class PlanSide:
             if step.target is None or step.kind in SKIPPED_KINDS:
                 continue
             title = normalizer.text(step.title)
-            if step.kind == "WriteAuxiliaryFile" and any(
-                    re.search(pattern, title) for pattern in SKIPPED_FILES):
+            if any(step.kind == kind and re.search(pattern, title)
+                   for kind, pattern, _ in SKIPPED_STEPS):
                 continue
             command = []
             if step.kind in COMMAND_KINDS:

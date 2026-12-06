@@ -49,7 +49,8 @@ TEST("-showBuildSettings of a target") {
                "\n"
                "Build settings for action build and target tool:\n");
   CHECK_CONTAINS(result.out, "\n    ACTION = build\n"
-                             "    ALWAYS_SEARCH_USER_PATHS = NO\n"
+                             "    AD_HOC_CODE_SIGNING_ALLOWED = YES\n");
+  CHECK_CONTAINS(result.out, "\n    ALWAYS_SEARCH_USER_PATHS = NO\n"
                              "    ARCHS = arm64 x86_64\n");
   CHECK_CONTAINS(result.out,
                  "\n    BUILT_PRODUCTS_DIR = " + dir + "/build/Debug\n");

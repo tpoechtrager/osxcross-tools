@@ -47,6 +47,9 @@ struct Step {
   // writing a header map.
   std::vector<std::string> command;
   std::string content; // what WriteAuxiliaryFile writes
+  // A step of the build as a whole, not of a target: the log shows no
+  // "(in target ...)" for it and runs it in the directory of the project.
+  bool global = false;
 };
 
 // The architectures to build: ARCHS, without those that VALID_ARCHS does

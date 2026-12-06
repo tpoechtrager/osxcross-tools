@@ -135,7 +135,8 @@ TEST("a universal static library") {
   CHECK_EQ(kinds(p.steps),
            "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
            "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
-           "MkDir,CpHeader,CompileC,CompileC,CompileC,CompileC,MkDir,"
+           "MkDir,CpHeader,CompileC,CompileC,CompileC,CompileC,"
+           "CreateBuildDirectory,"
            "WriteAuxiliaryFile,Libtool,WriteAuxiliaryFile,Libtool,"
            "CreateUniversalBinary");
 
@@ -201,8 +202,11 @@ TEST("a tool for one architecture is linked in place and signed") {
                harness::fakeSDKPath("macosx") + " -O0 -L" + dir +
                "/build/Debug -F" + dir + "/build/Debug -filelist " + temp +
                "/Objects-normal/x86_64/tool.LinkFileList -Xlinker "
-               "-dependency_info -Xlinker " +
-               temp + "/Objects-normal/x86_64/tool_dependency_info.dat -o " +
+               "-object_path_lto -Xlinker " +
+               temp + "/Objects-normal/x86_64/tool_lto.o -Xlinker "
+                      "-no_deduplicate -Xlinker -dependency_info -Xlinker " +
+               temp + "/Objects-normal/x86_64/tool_dependency_info.dat "
+                      "-Xlinker -no_adhoc_codesign -o " +
                dir + "/build/Debug/tool");
   CHECK(!findStep(p.steps, "CreateUniversalBinary"));
 
@@ -225,6 +229,33 @@ TEST("a dynamic library without version settings gets no version options") {
   CHECK_CONTAINS(command, " -dynamiclib ");
   CHECK(command.find("-compatibility_version") == std::string::npos);
   CHECK(command.find("-current_version") == std::string::npos);
+}
+
+TEST("the directory of the products is created for the whole build") {
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);
+  const plan::Step *create = findStep(p.steps, "CreateBuildDirectory");
+  REQUIRE(create);
+  CHECK(create->global);
+  CHECK_EQ(create->title, harness::projectDir("tool") + "/build/Debug");
+  CHECK_EQ(join(create->command),
+           "builtin-create-build-directory " + create->title);
+  CHECK_EQ(create->dir, harness::projectDir("tool") + "/tool.xcodeproj");
+  CHECK(!findStep(p.steps, "MkDir"));
+  CHECK_EQ(plan::formatStep(*create, "tool", "tool"),
+           "CreateBuildDirectory " + create->title + "\n    cd " +
+               create->dir + "\n    builtin-create-build-directory " +
+               create->title + "\n\n");
+}
+
+TEST("a device target is linked without -no_adhoc_codesign") {
+  Planned p;
+  makePlan("tool", "tool", {{"SDKROOT", "iphoneos"}, {"ARCHS", "arm64"}}, p);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  const std::string command = join(link->command);
+  CHECK_CONTAINS(command, " -Xlinker -dead_strip -Xlinker -object_path_lto ");
+  CHECK_NOT_CONTAINS(command, "-no_adhoc_codesign");
 }
 
 TEST("a framework is linked as a dynamic library") {
@@ -278,7 +309,8 @@ TEST("scripts, copy phases and per-file flags") {
 
   const plan::Step *link = findStep(p.steps, "Ld");
   REQUIRE(link);
-  CHECK_CONTAINS(join(link->command), " -lutil -lz -o ");
+  CHECK_CONTAINS(join(link->command),
+                 " -lutil -lz -Xlinker -no_adhoc_codesign -o ");
 
   // The man page goes to /usr/share/man/man1 only when installing.
   CHECK(!findStep(p.steps, "Copy"));
