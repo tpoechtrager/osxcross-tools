@@ -286,3 +286,19 @@ TEST("an app with an embedded framework and a script") {
   result = build(dir, args);
   CHECK_EQ(getKinds(result.out), "");
 }
+
+TEST("a script of a target with a space and parentheses in its name") {
+  const std::string dir = harness::copyProject("names");
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string temp = dir + "/build/names.build/Debug/names (Mac).build";
+  CHECK_CONTAINS(result.out, "    /bin/sh -c " + dir +
+                                 "/build/names.build/Debug/names\\\\\\ "
+                                 "\\\\\\(Mac\\\\\\).build/Script-");
+  std::string ran;
+  REQUIRE(ut::readFile(temp + "/DerivedSources/ran.txt", ran));
+  CHECK_EQ(ran, "names (Mac)\n");
+  CHECK(util::isRegularFile(dir + "/build/Debug/names"));
+}

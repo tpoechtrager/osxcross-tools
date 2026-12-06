@@ -1035,7 +1035,9 @@ struct Planner {
 
     Step &step =
         addStep("PhaseScriptExecution", quoteArgument(name) + " " + script);
-    step.command = {"/bin/sh", "-c", script};
+    // sh reads the argument as a command line, so a path with spaces or
+    // parentheses ("Tool (Mac).build") is quoted in it.
+    step.command = {"/bin/sh", "-c", quoteArgument(script)};
     step.inputs = {script};
 
     for (const std::string &path : phase.inputPaths)
