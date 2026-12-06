@@ -918,3 +918,15 @@ TEST("without a module in the project, there is no overlay in the flags") {
   CHECK_CONTAINS(join(compile->command), "-all-target-headers.hmap ");
   CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
 }
+
+TEST("definitions that are not used in precompiled headers") {
+  Planned p;
+  makePlan("prefix-header", "prefix",
+           {{"ARCHS", "x86_64"},
+            {"GCC_PREPROCESSOR_DEFINITIONS_NOT_USED_IN_PRECOMPS",
+             "TESTING VERSION=2"}},
+           p);
+  const plan::Step *main = findStep(p.steps, "CompileC", "/main.c ");
+  REQUIRE(main);
+  CHECK_CONTAINS(join(main->command), " -DTESTING -DVERSION=2 -include ");
+}
