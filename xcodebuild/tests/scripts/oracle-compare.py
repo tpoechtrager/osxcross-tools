@@ -1109,6 +1109,10 @@ def run_kinds(output):
 def compare_build(name, oracle, xcodebuild, report, sdk):
     apple_dir = os.path.join(oracle, "apple", name)
     log_path = os.path.join(apple_dir, "build.txt")
+    # A workspace was only built with its scheme; tree.txt and the products
+    # are those of that build.
+    if not os.path.exists(log_path):
+        log_path = os.path.join(apple_dir, "build-scheme.txt")
     if not os.path.exists(os.path.join(apple_dir, "tree.txt")) or \
             not os.path.exists(log_path):
         return
@@ -1120,18 +1124,22 @@ def compare_build(name, oracle, xcodebuild, report, sdk):
     root = tempfile.mkdtemp(prefix="oc-build-")
     try:
         compare_build_in(name, oracle, xcodebuild, report, sdk, root,
-                         apple_dir, apple_log)
+                         apple_dir, apple_log, log_path)
     finally:
         shutil.rmtree(root)
 
 
 def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
-                     apple_log):
+                     apple_log, log_path):
     project = os.path.join(root, "projects", name)
     shutil.copytree(os.path.join(oracle, "projects", name), project)
     mac_dd = MAC_DERIVED + name
     our_dd = os.path.join(root, "dd", name)
     lines = []
+
+    if "-derivedDataPath" in (invocation(apple_log) or []):
+        mac_dd += "-scheme"
+        our_dd += "-scheme"
 
     def build(text, label, dd=mac_dd):
         args = build_args(text, dd, dd.replace(mac_dd, our_dd), sdk)
@@ -1161,10 +1169,12 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
         if m:
             build(read(os.path.join(apple_dir, file_name)), file_name)
 
+    # Without a measured second build, Apple's is taken to run nothing.
     second_path = os.path.join(apple_dir, "build-second.txt")
-    if os.path.exists(second_path):
-        second = read(second_path)
-        apple_ran = {(s.kind, s.title) for s in run_kinds(second)}
+    second = read(second_path) if os.path.exists(second_path) else apple_log
+    if second:
+        apple_ran = {(s.kind, s.title) for s in run_kinds(second)} \
+            if second is not apple_log else set()
         for step in run_kinds(build(second, "build-second.txt")):
             if (step.kind, step.title.replace(our_dd, mac_dd)) \
                     not in apple_ran:
@@ -1179,7 +1189,8 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
 
     scheme_path = os.path.join(apple_dir, "build-scheme.txt")
     tree_path = os.path.join(apple_dir, "tree-scheme.txt")
-    if os.path.exists(scheme_path) and os.path.exists(tree_path):
+    if os.path.exists(scheme_path) and os.path.exists(tree_path) and \
+            scheme_path != log_path:
         build(read(scheme_path), "build-scheme.txt", mac_dd + "-scheme")
         lines.extend("scheme: " + line for line in compare_trees(
             read_tree(tree_path), tree_of(our_dd + "-scheme")))
