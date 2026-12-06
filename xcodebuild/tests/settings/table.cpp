@@ -78,6 +78,16 @@ TEST("dollar signs that are not references") {
   CHECK_EQ(table.get("C"), "$1 $- $");
 }
 
+TEST("$$ is a dollar sign") {
+  // Measured: J1 = a$$b prints a$b, J3 = cost: 5$ prints cost: 5$.
+  settings::Table table;
+  table.push("B", "b");
+  table.push("J1", "a$$b");
+  table.push("J2", "$$(B) $$$(B) $$$$");
+  CHECK_EQ(table.get("J1"), "a$b");
+  CHECK_EQ(table.get("J2"), "$(B) $b $$");
+}
+
 TEST("the last assignment wins") {
   settings::Table table;
   table.push("A", "one");

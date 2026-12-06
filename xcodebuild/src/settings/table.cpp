@@ -322,7 +322,11 @@ std::string Table::expandText(const std::string &text,
     out += text.substr(pos, dollar - pos);
     const char next = text[dollar + 1];
 
-    if (next == '(' || next == '{') {
+    if (next == '$') {
+      // "$$" is a literal dollar sign that starts no reference.
+      out += '$';
+      pos = dollar + 2;
+    } else if (next == '(' || next == '{') {
       const size_t close = findClose(text, dollar + 2,
                                      next == '(' ? ')' : '}');
 

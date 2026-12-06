@@ -28,8 +28,8 @@
 // references ($(FLAGS_$(CONFIGURATION))). Modifiers follow the name,
 // separated by colons, and are applied from left to right:
 // $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
-// A reference to a setting without an assignment is empty. A reference
-// that refers back to itself is empty and reported.
+// "$$" is a dollar sign. A reference to a setting without an assignment is
+// empty. A reference that refers back to itself is empty and reported.
 
 #include <map>
 #include <string>
