@@ -75,6 +75,20 @@ struct Strings {
   }
 };
 
+// Puts the entry with the index into the bucket of its key's hash or, on
+// a collision, into the next free one. The table holds index + 1, 0 for a
+// free bucket.
+void insertEntry(std::vector<size_t> &table,
+                 const std::vector<const Entry *> &entries, size_t index) {
+  const size_t mask = table.size() - 1;
+  size_t bucket = hashKey(entries[index]->key) & mask;
+
+  while (table[bucket] != 0)
+    bucket = (bucket + 1) & mask;
+
+  table[bucket] = index + 1;
+}
+
 // A header map whose header has been checked.
 struct Reader {
   const std::string &data;
@@ -165,10 +179,20 @@ uint32_t hashKey(const std::string &key) {
   return hash;
 }
 
+uint32_t getCountField(size_t entryCount, uint32_t bucketCount) {
+  uint32_t extra = 0;
+
+  for (uint32_t buckets = 16; buckets <= bucketCount; buckets *= 2)
+    extra += (buckets + 5) / 6;
+
+  return static_cast<uint32_t>(entryCount) + extra;
+}
+
 uint32_t getBucketCount(size_t entryCount) {
   uint32_t count = 8;
 
-  while (count * 3 / 4 < entryCount)
+  while (3 * static_cast<uint64_t>(getCountField(entryCount, count)) >
+         2 * static_cast<uint64_t>(count))
     count *= 2;
 
   return count;
@@ -183,19 +207,43 @@ std::string write(const std::vector<Entry> &entries) {
       unique.push_back(&entry);
   }
 
-  const uint32_t bucketCount = getBucketCount(unique.size());
+  // Xcode fills a table of 8 buckets and doubles it whenever the next
+  // entry would not fit (getBucketCount()), moving the entries over in the
+  // order of the old buckets. Where colliding entries end up depends on
+  // that order; this reproduces all 1010 maps of the measurements.
+  std::vector<size_t> table(8, 0);
+
+  for (size_t i = 0; i < unique.size(); ++i) {
+    while (getBucketCount(i + 1) > table.size()) {
+      std::vector<size_t> old(table.size() * 2, 0);
+      old.swap(table);
+
+      for (size_t index : old) {
+        if (index != 0)
+          insertEntry(table, unique, index - 1);
+      }
+    }
+
+    insertEntry(table, unique, i);
+  }
+
+  const uint32_t bucketCount = static_cast<uint32_t>(table.size());
+  std::vector<size_t> bucketOf(unique.size());
+
+  for (size_t bucket = 0; bucket < table.size(); ++bucket) {
+    if (table[bucket] != 0)
+      bucketOf[table[bucket] - 1] = bucket;
+  }
+
+  // The strings are stored in the order in which the entries were added.
   std::vector<uint32_t> buckets(bucketCount * 3, 0);
   Strings strings;
 
-  for (const Entry *entry : unique) {
-    uint32_t bucket = hashKey(entry->key) & (bucketCount - 1);
-
-    while (buckets[bucket * 3] != 0)
-      bucket = (bucket + 1) & (bucketCount - 1);
-
-    buckets[bucket * 3] = strings.add(entry->key);
-    buckets[bucket * 3 + 1] = strings.add(entry->prefix);
-    buckets[bucket * 3 + 2] = strings.add(entry->suffix);
+  for (size_t i = 0; i < unique.size(); ++i) {
+    const size_t bucket = bucketOf[i];
+    buckets[bucket * 3] = strings.add(unique[i]->key);
+    buckets[bucket * 3 + 1] = strings.add(unique[i]->prefix);
+    buckets[bucket * 3 + 2] = strings.add(unique[i]->suffix);
   }
 
   std::string out;
@@ -204,7 +252,7 @@ std::string write(const std::vector<Entry> &entries) {
   appendLE16(out, 0);
   appendLE32(out, static_cast<uint32_t>(HeaderSize +
                                         bucketCount * BucketSize));
-  appendLE32(out, static_cast<uint32_t>(unique.size()));
+  appendLE32(out, getCountField(unique.size(), bucketCount));
   appendLE32(out, bucketCount);
   // Xcode leaves the longest value at 0; Clang does not need it.
   appendLE32(out, 0);

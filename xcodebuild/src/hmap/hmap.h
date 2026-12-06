@@ -23,9 +23,9 @@
 //   header   uint32 magic 0x686d6170 ('hmap', the bytes "pamh")
 //            uint16 version 1, uint16 reserved 0
 //            uint32 offset of the string table
-//            uint32 number of entries, uint32 number of buckets (a power
-//            of two), uint32 the longest prefix + suffix (0 in the maps
-//            that Xcode writes)
+//            uint32 number of entries (see getCountField()), uint32
+//            number of buckets (a power of two), uint32 the longest
+//            prefix + suffix (0 in the maps that Xcode writes)
 //   buckets  uint32 key, prefix, suffix: offsets into the string table;
 //            key 0 marks an empty bucket
 //   strings  NUL-terminated; offset 0 is a NUL byte, so that no string
@@ -50,10 +50,19 @@ struct Entry {
 // The hash of a key: the sum of its ASCII-lower-cased bytes times 13.
 uint32_t hashKey(const std::string &key);
 
+// The number that Xcode writes into the count field of the header: not the
+// number of entries, but that number plus 0, 3, 9, 20, 42, 85 and 171 for
+// 8 to 512 buckets (measured with hmap-count and hmap-count2). Each
+// doubling adds a sixth of the buckets, rounded up, which fits all
+// measured sizes and is used for larger ones. Clang does not read the
+// field.
+uint32_t getCountField(size_t entryCount, uint32_t bucketCount);
+
 // The number of buckets for that many entries: the smallest power of two
-// that is at least 8 and keeps the table at most three quarters full.
-// Xcode uses 8 buckets for up to 5 entries and 16 for 7; maps with 6
-// entries and with more than 7 are not measured.
+// that is at least 8 and whose count field stays at most two thirds of
+// it. This gives Xcode's 8 buckets for up to 5 entries, 16 for 6 and 7,
+// 32 for 8 to 12, 64 for 13 to 22, 128 for 23 to 42, 256 for 44 to 80 and
+// 512 for 100.
 uint32_t getBucketCount(size_t entryCount);
 
 // The bytes of a header map, as Xcode writes them. Of keys that differ only

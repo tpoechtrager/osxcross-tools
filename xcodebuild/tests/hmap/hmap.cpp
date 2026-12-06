@@ -86,12 +86,33 @@ TEST("the hash of a key ignores ASCII case") {
 }
 
 TEST("the number of buckets") {
-  CHECK_EQ(hmap::getBucketCount(0), 8u);
-  CHECK_EQ(hmap::getBucketCount(6), 8u);
-  CHECK_EQ(hmap::getBucketCount(7), 16u);
-  CHECK_EQ(hmap::getBucketCount(12), 16u);
-  CHECK_EQ(hmap::getBucketCount(13), 32u);
-  CHECK_EQ(hmap::getBucketCount(1000), 2048u);
+  // Measured with hmap-count and hmap-count2 (1 to 12, 13 to 42, 44 to 80
+  // and 100 public headers); 43 is not measured.
+  const struct {
+    size_t entries;
+    uint32_t buckets;
+  } rows[] = {{0, 8},    {1, 8},    {5, 8},    {6, 16},   {7, 16},
+              {8, 32},   {12, 32},  {13, 64},  {22, 64},  {23, 128},
+              {42, 128}, {44, 256}, {78, 256}, {80, 256}, {100, 512}};
+
+  for (const auto &row : rows) {
+    ut::Context context(std::to_string(row.entries) + " entries");
+    CHECK_EQ(hmap::getBucketCount(row.entries), row.buckets);
+  }
+}
+
+TEST("the count field of the header") {
+  // Measured: 6 entries in 16 buckets have 9, 7 have 10, 8 in 32 have 17,
+  // 78 in 256 have 163, 100 in 512 have 271.
+  CHECK_EQ(hmap::getCountField(0, 8), 0u);
+  CHECK_EQ(hmap::getCountField(5, 8), 5u);
+  CHECK_EQ(hmap::getCountField(6, 16), 9u);
+  CHECK_EQ(hmap::getCountField(7, 16), 10u);
+  CHECK_EQ(hmap::getCountField(8, 32), 17u);
+  CHECK_EQ(hmap::getCountField(22, 64), 42u);
+  CHECK_EQ(hmap::getCountField(42, 128), 84u);
+  CHECK_EQ(hmap::getCountField(78, 256), 163u);
+  CHECK_EQ(hmap::getCountField(100, 512), 271u);
 }
 
 TEST("the layout of a header map with one entry") {
@@ -142,9 +163,7 @@ TEST("a header map as Xcode writes it") {
 
 // The seven entries of HM-own-target-headers.hmap of the header-maps
 // project, as Xcode 26.6 wrote them: 16 buckets, with the bucket table and
-// the strings in this order. Xcode's field for the number of entries has 10
-// there; every other map that was measured has the number of entries that it
-// stores (here 7), so the bytes 12 to 15 are not compared.
+// the strings in this order, and 10 in the count field.
 TEST("a header map with seven entries has sixteen buckets") {
   const std::string dir = "/Users/tester/oc-xcodebuild.noindex/projects/"
                           "header-maps/Sources/";
@@ -172,10 +191,41 @@ TEST("a header map with seven entries has sixteen buckets") {
       "64656275696c642e6e6f696e6465782f70726f6a656374732f6865616465722d"
       "6d6170732f536f75726365732f5574696c2f00484d2f48656c7065722e6800";
   REQUIRE(data.size() == 16 + expectedAfterCount.size() / 2);
-  CHECK_EQ(data.substr(0, 12),
-           std::string("pamh\x01\x00\x00\x00\xd8\x00\x00\x00", 12));
+  CHECK_EQ(ut::quoteBytes(data.substr(0, 16)),
+           ut::quoteBytes(std::string("pamh\x01\x00\x00\x00\xd8\x00\x00\x00"
+                                      "\x0a\x00\x00\x00",
+                                      16)));
   CHECK_EQ(ut::quoteBytes(data.substr(16)),
            ut::quoteBytes(fromHex(expectedAfterCount)));
+}
+
+TEST("colliding entries keep the places of a growing table") {
+  // Zulu-all-target-headers.hmap of hmap-order: Xcode put Mike/Mike2.h
+  // before Alpha/Alpha2.h (both hash to bucket 7), because the table grew
+  // from 8 to 16 buckets with the sixth entry and moved Mike/Mike2.h first.
+  std::vector<hmap::Entry> entries;
+
+  for (const char *name : {"Alpha", "Mike", "Zulu"}) {
+    for (const char *number : {"1", "2"}) {
+      const std::string file = std::string(name) + number + ".h";
+      entries.push_back(entry(std::string(name) + "/" + file, "/p/", file));
+    }
+  }
+
+  std::vector<hmap::Entry> read;
+  std::string error;
+  const std::string data = hmap::write(entries);
+  REQUIRE(hmap::read(data, read, error));
+  std::string keys;
+
+  for (const hmap::Entry &each : read)
+    keys += " " + each.key;
+
+  CHECK_EQ(keys, " Mike/Mike2.h Alpha/Alpha2.h Alpha/Alpha1.h Mike/Mike1.h "
+                 "Zulu/Zulu2.h Zulu/Zulu1.h");
+  CHECK_EQ(hmap::lookup(data, "Mike/Mike2.h"), "/p/Mike2.h");
+  // The strings are in the order of the entries.
+  CHECK_EQ(data.substr(24 + 16 * 12, 16), std::string("\0Alpha/Alpha1.h", 16));
 }
 
 TEST("written maps read back") {
@@ -230,7 +280,7 @@ TEST("Clang's lookup finds the written entries") {
   const ut::RunResult result = harness::runPython(
       ClangLookup, {path, "h0.h", "H17.H", "lib/h39.h", "h40.h", "Lib/"});
   CHECK_EQ(result.out,
-           "entries=80 buckets=128 maxlen=0 strings=1560\n"
+           "entries=165 buckets=256 maxlen=0 strings=3096\n"
            "h0.h=/dir0/h0.h\n"
            "H17.H=/dir2/h17.h\n"
            "lib/h39.h=/dir/h39.h\n"

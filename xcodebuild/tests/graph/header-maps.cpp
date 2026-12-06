@@ -165,26 +165,22 @@ TEST("the header maps of a framework with headers in several groups") {
 }
 
 // The multi-target project has a framework Core and a static library Util.
-// Xcode wrote the same entries in the all-target maps of every target, but
-// in an order that depends on the target (Core's map starts with Util), so
-// they are compared sorted.
+// Xcode wrote the same entries in the all-target maps of every target, with
+// those of the target itself last (Core's map starts with Util).
 TEST("the header maps of a project with a framework and a library") {
   const std::string dir = harness::projectDir("multi-target") + "/";
+  const std::string core = "Core/Core.h -> <dir>/Core/Core.h\n";
+  const std::string util = "Util/util.h -> <dir>/Util/util.h\n";
+  const std::map<std::string, std::string> allTargets = {
+      {"App", core + util}, {"Core", util + core}, {"Util", core + util}};
 
-  for (const char *name : {"App", "Core", "Util"}) {
+  for (const auto &expected : allTargets) {
+    ut::Context context(expected.first);
     const std::vector<graph::HeaderMap> maps =
-        makeProjectMaps("multi-target", name);
+        makeProjectMaps("multi-target", expected.first);
     CHECK_EQ(dump(maps[1], dir), "Core.h -> Core/Core.h\n"
                                  "util.h -> Util/util.h\n");
-    std::vector<std::string> all;
-
-    for (const hmap::Entry &entry : maps[2].entries)
-      all.push_back(entry.key + " -> " + entry.prefix + entry.suffix);
-
-    std::sort(all.begin(), all.end());
-    REQUIRE(all.size() == 2u);
-    CHECK_EQ(all[0], "Core/Core.h -> " + dir + "Core/Core.h");
-    CHECK_EQ(all[1], "Util/util.h -> " + dir + "Util/util.h");
+    CHECK_EQ(dump(maps[2], dir), expected.second);
     CHECK_EQ(dump(maps[3], dir), "Util/util.h -> <dir>/Util/util.h\n");
     CHECK(maps[4].entries.empty());
     CHECK(maps[5].entries.empty());

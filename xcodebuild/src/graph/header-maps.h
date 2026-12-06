@@ -28,7 +28,8 @@
 //                                 target's product name), others as "h.h"
 //                                 -> their path
 //   T-all-target-headers.hmap     the public and private headers of all
-//                                 targets as "Q/h.h" -> their path
+//                                 targets as "Q/h.h" -> their path, those
+//                                 of T last
 //   T-all-non-framework-target-headers.hmap
 //                                 the same without framework targets
 //   T-generated-files.hmap, T.hmap

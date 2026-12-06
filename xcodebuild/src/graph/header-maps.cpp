@@ -14,6 +14,7 @@
 
 #include "graph/header-maps.h"
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
@@ -126,6 +127,43 @@ void collectHeaders(const project::Project &project, const std::string &id,
   }
 }
 
+// The targets in the order of T-all-target-headers.hmap: the others
+// sorted by the file name of their first header, then the target itself.
+// Measured with hmap-count (H10 H11 H12 H1 ... H9, whose headers are
+// H10_1.h, ..., H1_1.h) and hmap-order (Alpha Mike Zulu); the same in two
+// builds. Sorting by the length of the name, then by the name, fits these
+// projects as well.
+std::vector<const project::Target *>
+getHeaderMapOrder(const project::Project &project,
+                  const project::Target &target,
+                  const std::map<std::string, TargetProduct> &products) {
+  typedef std::pair<std::string, const project::Target *> Named;
+  std::vector<Named> others;
+
+  for (const project::Target *other : project.getTargets()) {
+    if (other == &target)
+      continue;
+
+    const std::vector<Header> headers =
+        getTargetHeaders(project, *other, products);
+    others.push_back(std::make_pair(
+        headers.empty() ? std::string() : headers[0].name, other));
+  }
+
+  std::stable_sort(others.begin(), others.end(),
+                   [](const Named &a, const Named &b) {
+                     return a.first < b.first;
+                   });
+
+  std::vector<const project::Target *> order;
+
+  for (const auto &other : others)
+    order.push_back(other.second);
+
+  order.push_back(&target);
+  return order;
+}
+
 } // unnamed namespace
 
 bool isHeader(const project::FileReference &ref) {
@@ -178,7 +216,8 @@ makeHeaderMaps(const project::Project &project,
   std::map<std::string, std::string> exportedBy;
   std::vector<Header> targetHeaders;
 
-  for (const project::Target *other : project.getTargets()) {
+  for (const project::Target *other : getHeaderMapOrder(project, target,
+                                                        products)) {
     auto product = products.find(other->id);
     const bool framework =
         product != products.end() && product->second.framework;
@@ -195,9 +234,13 @@ makeHeaderMaps(const project::Project &project,
         if (!framework)
           maps[3].entries.push_back(entry);
       }
-
-      targetHeaders.push_back(header);
     }
+  }
+
+  for (const project::Target *other : project.getTargets()) {
+    const std::vector<Header> headers =
+        getTargetHeaders(project, *other, products);
+    targetHeaders.insert(targetHeaders.end(), headers.begin(), headers.end());
   }
 
   // The project headers are in the order of the groups of the project,
