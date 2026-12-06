@@ -237,3 +237,25 @@ TEST("languages") {
   CHECK_EQ(plan::getLanguageName(language), "assembler-with-cpp");
   CHECK(!plan::parseLanguage("swift", language));
 }
+
+TEST("the hardening mode of libc++") {
+  // As in Apple's logs of cxx-rel: -O0 gives DEBUG by default, the other
+  // levels none, and CLANG_CXX_STANDARD_LIBRARY_HARDENING sets the mode.
+  settings::Table table = makeTable();
+  table.push("CLANG_CXX_LIBRARY", "libc++");
+  const std::string debug =
+      "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG";
+  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+                 debug);
+  CHECK_NOT_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+                     "HARDENING");
+
+  table.push("GCC_OPTIMIZATION_LEVEL", "s");
+  CHECK_NOT_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+                     "HARDENING");
+
+  table.push("CLANG_CXX_STANDARD_LIBRARY_HARDENING", "extensive");
+  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+                 " -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE "
+                 "-fpascal-strings -Os ");
+}

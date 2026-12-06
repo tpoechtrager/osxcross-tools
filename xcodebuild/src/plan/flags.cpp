@@ -14,6 +14,7 @@
 
 #include "plan/flags.h"
 
+#include <cctype>
 #include <string>
 #include <vector>
 
@@ -293,6 +294,27 @@ bool parseLanguage(const std::string &name, Language &language) {
   return false;
 }
 
+// CLANG_CXX_STANDARD_LIBRARY_HARDENING in upper case, or empty for none:
+// by default "DEBUG" for -O0 and, with enhanced security or bounds-safe
+// buffers, "FAST" for the other levels (Clang.xcspec; measured with
+// cxx-rel).
+std::string getHardeningMode(const settings::Table &table) {
+  std::string mode = table.get("CLANG_CXX_STANDARD_LIBRARY_HARDENING");
+
+  if (mode.empty()) {
+    if (table.get("GCC_OPTIMIZATION_LEVEL") == "0")
+      mode = "debug";
+    else if (table.get("ENABLE_ENHANCED_SECURITY") == "YES" ||
+             table.get("ENABLE_CPLUSPLUS_BOUNDS_SAFE_BUFFERS") == "YES")
+      mode = "fast";
+  }
+
+  for (char &c : mode)
+    c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+
+  return mode;
+}
+
 std::string getLanguageName(Language language) {
   switch (language) {
   case LANGUAGE_C:
@@ -367,10 +389,13 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
   if (table.get("GCC_ENABLE_TRIGRAPHS") == "YES")
     flags.push_back("-trigraphs");
 
-  // Measured with libc++ in a Debug build; the rule is not known.
-  if (cxx && library == "libc++" && table.get("GCC_OPTIMIZATION_LEVEL") == "0")
-    flags.push_back(
-        "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG");
+  if (cxx) {
+    const std::string mode = getHardeningMode(table);
+
+    if (!mode.empty())
+      flags.push_back("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_" +
+                      mode);
+  }
 
   if (table.get("GCC_ENABLE_PASCAL_STRINGS") != "NO")
     flags.push_back("-fpascal-strings");
