@@ -127,40 +127,67 @@ void collectHeaders(const project::Project &project, const std::string &id,
   }
 }
 
-// The targets in the order of T-all-target-headers.hmap: the others
-// sorted by the file name of their first header, then the target itself.
-// Measured with hmap-count (H10 H11 H12 H1 ... H9, whose headers are
-// H10_1.h, ..., H1_1.h) and hmap-order (Alpha Mike Zulu); the same in two
-// builds. Sorting by the length of the name, then by the name, fits these
-// projects as well.
+// The targets of the project that a target depends on, directly or
+// through others, and the target itself.
+void addBuiltTargets(const project::Project &project,
+                     const project::Target &target,
+                     std::set<const project::Target *> &built) {
+  if (!built.insert(&target).second)
+    return;
+
+  for (const std::string &id : target.dependencies) {
+    auto dependency = project.targetDependencies.find(id);
+
+    if (dependency == project.targetDependencies.end())
+      continue;
+
+    auto found = project.targetObjects.find(dependency->second.target);
+
+    if (found != project.targetObjects.end())
+      addBuiltTargets(project, found->second, built);
+  }
+}
+
+// The targets in the order of T-all-target-headers.hmap: first those that T
+// does not build, then its dependencies, then T itself, each group sorted
+// by the file name of the first header of a target. Measured with
+// hmap-count (H10 H11 H12 H1 ... H9, whose headers are H10_1.h, ...,
+// H1_1.h), hmap-order (Alpha Mike Zulu) and embed (FwC FwS FwA for an app
+// that depends on FwA); the same in two builds. Sorting by the length of
+// the name, then by the name, fits these projects as well.
 std::vector<const project::Target *>
 getHeaderMapOrder(const project::Project &project,
                   const project::Target &target,
                   const std::map<std::string, TargetProduct> &products) {
-  typedef std::pair<std::string, const project::Target *> Named;
-  std::vector<Named> others;
+  std::set<const project::Target *> built;
+  addBuiltTargets(project, target, built);
+
+  // The group (0 others, 1 dependencies, 2 the target), the name of the
+  // first header and the target.
+  typedef std::pair<std::pair<int, std::string>, const project::Target *>
+      Ranked;
+  std::vector<Ranked> ranked;
 
   for (const project::Target *other : project.getTargets()) {
-    if (other == &target)
-      continue;
-
     const std::vector<Header> headers =
         getTargetHeaders(project, *other, products);
-    others.push_back(std::make_pair(
-        headers.empty() ? std::string() : headers[0].name, other));
+    const int group = other == &target ? 2 : built.count(other) ? 1 : 0;
+    ranked.push_back(std::make_pair(
+        std::make_pair(group,
+                       headers.empty() ? std::string() : headers[0].name),
+        other));
   }
 
-  std::stable_sort(others.begin(), others.end(),
-                   [](const Named &a, const Named &b) {
+  std::stable_sort(ranked.begin(), ranked.end(),
+                   [](const Ranked &a, const Ranked &b) {
                      return a.first < b.first;
                    });
 
   std::vector<const project::Target *> order;
 
-  for (const auto &other : others)
-    order.push_back(other.second);
+  for (const Ranked &each : ranked)
+    order.push_back(each.second);
 
-  order.push_back(&target);
   return order;
 }
 

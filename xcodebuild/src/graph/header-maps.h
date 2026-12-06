@@ -29,7 +29,7 @@
 //                                 -> their path
 //   T-all-target-headers.hmap     the public and private headers of all
 //                                 targets as "Q/h.h" -> their path, those
-//                                 of T last
+//                                 of T and its dependencies last
 //   T-all-non-framework-target-headers.hmap
 //                                 the same without framework targets
 //   T-generated-files.hmap, T.hmap

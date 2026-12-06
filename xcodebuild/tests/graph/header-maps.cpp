@@ -193,6 +193,38 @@ TEST("the header maps of a project with a framework and a library") {
            "util.h -> Util/util.h\n");
 }
 
+TEST("the dependencies of a target come last in its all-target map") {
+  // Measured with embed: an app that depends on FwA has FwC FwS FwA.
+  // Here App depends only on Core; Util comes first although "util.h"
+  // sorts after "Core.h".
+  project::Project project;
+  std::string error;
+  const std::string dir = harness::projectDir("multi-target");
+  REQUIRE(project::readProject(dir + "/multi-target.xcodeproj", project,
+                               error));
+  const project::Target *core = project.findTarget("Core");
+  REQUIRE(core);
+  project::Target &app = project.targetObjects[project.findTarget("App")->id];
+  std::vector<std::string> kept;
+
+  for (const std::string &id : app.dependencies) {
+    if (project.targetDependencies[id].target == core->id)
+      kept.push_back(id);
+  }
+
+  REQUIRE(kept.size() == 1u);
+  app.dependencies = kept;
+  std::map<std::string, graph::TargetProduct> products;
+
+  for (const project::Target *each : project.getTargets())
+    products[each->id].productName = each->name;
+
+  const std::vector<graph::HeaderMap> maps =
+      graph::makeHeaderMaps(project, app, products);
+  CHECK_EQ(dump(maps[2], dir + "/"), "Util/util.h -> <dir>/Util/util.h\n"
+                                     "Core/Core.h -> <dir>/Core/Core.h\n");
+}
+
 TEST("a header that no target lists") {
   const std::vector<graph::HeaderMap> maps =
       makeMaps("tool", "tool", /*framework=*/false);
