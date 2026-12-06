@@ -43,6 +43,22 @@ It needs the `xcrun` of OSXCross in `PATH` to find the SDK. It fails if a settin
 this xcodebuild prints a setting that Apple's does not. If Apple's xcodebuild used an SDK that this  
 host does not have (the iPhoneOS SDK), the settings that come from that SDK are skipped.
 
+With `--build`, the script also builds each project with OSXCross in a temporary directory, with  
+the arguments of Apple's build log, and compares the result with Apple's products: the exit code,  
+the files, directories and links of the build directory (`tree.txt`), the load commands of the  
+Mach-O files (`otool.txt`), the Info.plist files (`plists.txt`) and the signatures  
+(`codesign.txt`). A second build must not run a step that Apple's second build did not run. Then  
+it touches a source, builds again and lists the steps that ran. The scheme build of  
+`build-scheme.txt` is compared with `tree-scheme.txt`.
+
+```sh
+CODESIGN=/path/to/osxcross-codesign tests/scripts/oracle-compare.py --build tool
+tests/scripts/oracle-compare.py --build --sdk /path/to/MacOSX26.4.sdk app
+```
+
+The signatures are read with the codesign of `CODESIGN`. Projects in Objective-C need an SDK with  
+the headers of Foundation and AppKit (`--sdk`); the SDK of OSXCross can be one without them.
+
 ## Layout
 
 | Path | Contents |

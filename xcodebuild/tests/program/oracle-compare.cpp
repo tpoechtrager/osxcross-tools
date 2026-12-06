@@ -24,6 +24,7 @@
 #include "harness/program.h"
 #include "harness/python.h"
 #include "harness/sdk.h"
+#include "harness/toolchain.h"
 
 namespace {
 
@@ -337,4 +338,58 @@ TEST("steps in another order than in Apple's log") {
   const ut::RunResult result = comparePlan(oracle, bin);
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.out, "    order in Apple's log: tool: CompileC ");
+}
+
+// --build with the fake tools: the oracle has the logs of a build and a
+// second build and a tree with the product and one file that this build
+// does not make.
+TEST("a build is compared with Apple's tree") {
+  const std::string bin = harness::makeFakeToolchain();
+  const std::string oracle = ut::tmpDir() + "/oracle";
+  REQUIRE(ut::makeDirs(oracle + "/projects"));
+  REQUIRE(ut::runProcess({"/bin/cp", "-R", harness::projectDir("tool"),
+                          oracle + "/projects/tool"},
+                         {"PATH=/usr/bin:/bin"})
+              .exitCode == 0);
+  const std::string dd = "/Users/tester/oc-xcodebuild.noindex/dd/tool";
+  const std::string log =
+      "Command line invocation:\n    /Applications/Xcode.app/Contents/"
+      "Developer/usr/bin/xcodebuild -project tool.xcodeproj -alltargets "
+      "-configuration Debug SYMROOT=" +
+      dd + "/Build/Products OBJROOT=" + dd +
+      "/Build/Intermediates.noindex ARCHS=x86_64 -verbose build\n\n"
+      "CompileC " +
+      dd + "/main.o " + MacProject +
+      "/main.c normal x86_64 c com.apple.compilers.llvm.clang.1_0.compiler "
+      "(in target 'tool' from project 'tool')\n    cd " +
+      MacProject + "\n    clang\n\n** BUILD SUCCEEDED **\n\nexit=0\n";
+  REQUIRE(ut::writeFile(oracle + "/apple/tool/build.txt", log));
+  REQUIRE(ut::writeFile(oracle + "/apple/tool/build-second.txt", log));
+  REQUIRE(ut::writeFile(
+      oracle + "/apple/tool/tree.txt",
+      // The fake linker writes the product without the mode of a program.
+      "Regular File|7|-rw-r--r--|./Build/Products/Debug/tool|\n"
+      "Regular File|1|-rw-r--r--|./Build/Products/Debug/extra.txt|\n"
+      "Directory|96|drwxr-xr-x|./Build/Products/Debug|\n"
+      "Directory|96|drwxr-xr-x|./Build/Products|\n"
+      "Directory|96|drwxr-xr-x|./Build|\n"
+      "Directory|96|drwxr-xr-x|.|\n"));
+
+  const ut::RunResult result = ut::runProcess(
+      {harness::requirePython(), "-I",
+       ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
+       oracle, "--xcodebuild", harness::xcodebuildPath(), "--no-plan",
+       "--build", "tool"},
+      {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
+       "USER=tester", "TMPDIR=" + ut::tmpDir()});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.out, "    touch main.c: CompileC,Ld,CodeSign\n");
+  CHECK_CONTAINS(result.out, "\n    only Apple's: Regular File "
+                             "./Build/Products/Debug/extra.txt\n");
+  CHECK_CONTAINS(result.out, "\n    only ours: Directory "
+                             "./Build/Intermediates.noindex\n");
+  // The product itself is the same file with the same mode.
+  CHECK_NOT_CONTAINS(result.out, "Products/Debug/tool:");
+  CHECK_NOT_CONTAINS(result.out, "second build ran");
 }

@@ -28,7 +28,7 @@
 #                         below
 #
 # Usage: oracle-compare.py [--oracle DIR] [--xcodebuild PATH] [--verbose]
-#                          [--no-plan] [name...]
+#                          [--no-plan] [--build [--sdk PATH]] [name...]
 #
 # The SDK is found through the xcrun of OSXCross in PATH, as by xcodebuild
 # itself. Exits with 1 if any file differs in a setting that both sides
@@ -46,6 +46,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -775,6 +776,507 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
         print("\n".join(lines))
 
 
+# ---------------------------------------------------------------------------
+# The build (--build)
+#
+# Builds each project in a temporary directory with the arguments of
+# Apple's build.txt, with SYMROOT and OBJROOT moved there, and the other
+# configurations of build-<Config>.txt into the same directories, as the
+# measurement did. Then it compares with the measurements of the products:
+#
+#   exit code        that of Apple's build ("exit=N" at the end of the log)
+#   build-second.txt a second build without changes runs no step that
+#                    Apple's second build does not run
+#   touch            after a source file is touched, the steps that run
+#                    again are listed (there is no measurement yet); a
+#                    compile step of another source is an error
+#   tree.txt         files, directories and symbolic links with their
+#                    modes; the size of the files in SIZE_COMPARED
+#   otool.txt        per Mach-O file and architecture: platform, minos,
+#                    install name, rpaths and the linked libraries; the
+#                    SDK version against the SDK of each side
+#   plists.txt       the Info.plist files, key by key
+#   codesign.txt     what "codesign -dvvv --entitlements -" shows, without
+#                    hashes and sizes (with the codesign of CODESIGN)
+#
+# build-scheme.txt is built into a DerivedData directory and compared with
+# tree-scheme.txt in the same way. What is not compared on purpose is
+# listed below with the reason.
+# ---------------------------------------------------------------------------
+
+# Paths of Apple's trees (regular expressions for the path below the build
+# directory) that this xcodebuild does not write.
+TREE_APPLE_ONLY = [
+    (r"/ExplicitPrecompiledModules(/|$)|/SwiftExplicitPrecompiledModules",
+     "explicit module builds of Xcode's scheduler"),
+    (r"/XCBuildData(/|$)", "the build database of Xcode"),
+    (r"/EagerLinkingTBDs(/|$)", "stubs of GenerateTAPI, which needs tapi"),
+    (r"-VFS(/|$)", "the overlay of the product headers (-ivfsoverlay)"),
+    (r"\.o\.scan$", "the dependency scan of explicit modules"),
+    (r"-common-args\.resp$", "the arguments are on the command line"),
+    (r"\.Dependency(Static)?MetadataFileList$",
+     "build graph metadata of Xcode's scheduler"),
+    (r"\.xcent\.der$", "ProcessProductPackagingDER needs derq of macOS"),
+    (r"^\./(CompilationCache|Index|ModuleCache|SDKStatCaches)\.noindex(/|$)",
+     "caches and the index of Xcode in DerivedData"),
+    (r"^\./(Logs|SourcePackages)(/|$)|^\./info\.plist$",
+     "logs and the description of a DerivedData directory"),
+]
+
+# Paths that only this xcodebuild writes.
+TREE_OURS_ONLY = [
+    (r"/XCBuildData/osxcross-build-state\.txt$",
+     "the records of this xcodebuild for incremental builds"),
+    (r"_lto\.o$", "ld64.lld creates the path of -object_path_lto as a "
+     "directory, also without LTO"),
+]
+
+# Files whose size is compared: they have no paths of the machine in them.
+SIZE_COMPARED = [r"/PkgInfo$", r"\.strings$", r"/module\.modulemap$",
+                 r"\.xcent$", r"/Entitlements\.plist$", r"/Script-[^/]*\.sh$"]
+
+# Keys of Info.plist that are not compared.
+PLIST_SKIPPED_KEYS = {
+    "BuildMachineOSBuild": "the build of macOS on the Mac; this host has none",
+}
+
+# Keys of Info.plist that come from the SDK. Only their presence is
+# compared: the SDK of OSXCross can come from another Xcode (build 25F71
+# instead of 25F70), and --sdk can name another version.
+PLIST_SDK_KEYS = ("DTPlatformBuild", "DTPlatformVersion", "DTSDKBuild",
+                  "DTSDKName")
+
+# The lines of "codesign -dvvv" that are compared.
+CODESIGN_FIELDS = ("Identifier", "Format", "Signature", "TeamIdentifier",
+                   "Sealed Resources", "Internal requirements count")
+
+
+def tree_of(root):
+    """{path: (type, mode, size, link)} as measure-mac.sh lists it."""
+    entries = {}
+    for directory, dirs, files in os.walk(root):
+        names = dirs + files
+        if directory == root:
+            names.append("")
+        for name in names:
+            path = os.path.join(directory, name) if name else directory
+            rel = "./" + os.path.relpath(path, root) if name else "."
+            rel = rel.replace("/./", "/")
+            info = os.lstat(path)
+            if stat.S_ISLNK(info.st_mode):
+                entries[rel] = ("Symbolic Link", "", 0, os.readlink(path))
+            elif stat.S_ISDIR(info.st_mode):
+                entries[rel] = ("Directory", stat.filemode(info.st_mode), 0,
+                                "")
+            else:
+                entries[rel] = ("Regular File", stat.filemode(info.st_mode),
+                                info.st_size, "")
+    return entries
+
+
+def read_tree(path):
+    entries = {}
+    for line in read(path).splitlines():
+        fields = line.split("|")
+        if len(fields) >= 5:
+            mode = "" if fields[0] == "Symbolic Link" else fields[2]
+            entries[fields[3]] = (fields[0], mode, int(fields[1] or 0),
+                                  fields[4])
+    return entries
+
+
+def matches(path, patterns):
+    return any(re.search(pattern, path) for pattern, _ in patterns)
+
+
+def compare_trees(apple, ours):
+    """Lines that describe the differences of two trees."""
+    lines = []
+    # The MD5 of the path of a source in the name of its object.
+    md5 = r"-[0-9a-f]{32}\.(o|d|dia)$"
+    apple = {re.sub(md5, r"-<MD5>.\1", p): e for p, e in apple.items()
+             if not matches(p, TREE_APPLE_ONLY)}
+    ours = {re.sub(md5, r"-<MD5>.\1", p): e for p, e in ours.items()
+            if not matches(p, TREE_APPLE_ONLY + TREE_OURS_ONLY)}
+    for path in sorted(set(apple) - set(ours)):
+        lines.append("only Apple's: %s %s" % (apple[path][0], path))
+    for path in sorted(set(ours) - set(apple)):
+        lines.append("only ours: %s %s" % (ours[path][0], path))
+    for path in sorted(set(apple) & set(ours)):
+        a = apple[path]
+        o = ours[path]
+        if a[0] != o[0] or a[1] != o[1] or a[3] != o[3]:
+            lines.append("%s: apple %s %s %s, ours %s %s %s"
+                         % (path, a[0], a[1], a[3], o[0], o[1], o[3]))
+        elif (a[0] == "Regular File"
+              and any(re.search(p, path) for p in SIZE_COMPARED)
+              and a[2] != o[2]):
+            lines.append("%s: size apple %d, ours %d" % (path, a[2], o[2]))
+    return lines
+
+
+def split_sections(text):
+    """{path below the build directory: text} of "=== path" sections."""
+    sections = {}
+    current = None
+    for line in text.splitlines():
+        if line.startswith("=== "):
+            current = line[4:].strip()
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    return {path: "\n".join(lines) for path, lines in sections.items()}
+
+
+def parse_macho(text):
+    """{arch: {...}} from the output of file, lipo -info, otool -L and
+    otool -l of one file, as measure-mac.sh writes it."""
+    archs = {}
+    arch = None
+    command = None
+    listing = False
+    for line in text.splitlines():
+        m = re.search(r"\(architecture (\w+)\):$", line)
+        if m:
+            arch = m.group(1)
+            info = archs.setdefault(arch, {"libraries": set(), "rpaths": [],
+                                           "id": None, "build": {}})
+            # otool -L lists the libraries; otool -l starts with
+            # "Load command".
+            listing = True
+            continue
+        m = re.match(r"^Non-fat file: .* is architecture: (\w+)", line)
+        if m:
+            arch = m.group(1)
+            archs.setdefault(arch, {"libraries": set(), "rpaths": [],
+                                    "id": None, "build": {}})
+            continue
+        if arch is None:
+            continue
+        info = archs[arch]
+        if line.startswith("Load command"):
+            listing = False
+            continue
+        if listing and line.startswith("\t"):
+            info["libraries"].add(line.strip().split(" (compatibility")[0])
+            continue
+        fields = line.split()
+        if len(fields) >= 2 and fields[0] == "cmd":
+            command = fields[1]
+        elif command == "LC_BUILD_VERSION" and len(fields) == 2 and \
+                fields[0] in ("platform", "minos", "sdk"):
+            info["build"][fields[0]] = fields[1]
+        elif command == "LC_VERSION_MIN_MACOSX" and len(fields) == 2 and \
+                fields[0] in ("version", "sdk"):
+            info["build"]["minos" if fields[0] == "version" else "sdk"] = \
+                fields[1]
+        elif command == "LC_ID_DYLIB" and fields and fields[0] == "name":
+            info["id"] = fields[1]
+        elif command == "LC_RPATH" and fields and fields[0] == "path":
+            info["rpaths"].append(fields[1])
+    return archs
+
+
+def describe_macho(path):
+    """What the otool of OSXCross shows of a file, in the form of
+    otool.txt."""
+    out = []
+    for args in (["lipo", "-info"], ["otool", "-arch", "all", "-L"],
+                 ["otool", "-arch", "all", "-l"]):
+        result = subprocess.run(["xcrun"] + args + [path],
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE)
+        out.append(result.stdout.decode("utf-8", "replace"))
+    text = "\n".join(out)
+    # A file that is not universal: otool shows no architecture.
+    m = re.search(r"Non-fat file: .* is architecture: (\w+)", text)
+    if m:
+        text = re.sub(r"^(\S+):$", r"\1 (architecture %s):" % m.group(1),
+                      text, flags=re.M)
+    return text
+
+
+def compare_macho(apple, ours, our_sdk):
+    lines = []
+    for arch in sorted(set(apple) | set(ours)):
+        if arch not in ours or arch not in apple:
+            lines.append("architecture %s: only %s" % (
+                arch, "Apple's" if arch in apple else "ours"))
+            continue
+        a = apple[arch]
+        o = ours[arch]
+        # The output of Apple's otool -l is cut after 400 lines.
+        for key in ("platform", "minos"):
+            if key in a["build"] and a["build"].get(key) != \
+                    o["build"].get(key):
+                lines.append("%s %s: apple %s, ours %s" % (
+                    arch, key, a["build"].get(key), o["build"].get(key)))
+        if "sdk" in a["build"] and o["build"].get("sdk") != our_sdk:
+            lines.append("%s sdk: ours %s, our SDK %s" % (
+                arch, o["build"].get("sdk"), our_sdk))
+        if a["id"] and a["id"] != o["id"]:
+            lines.append("%s install name: apple %s, ours %s" % (
+                arch, a["id"], o["id"]))
+        if a["rpaths"] and a["rpaths"] != o["rpaths"]:
+            lines.append("%s rpaths: apple %s, ours %s" % (
+                arch, a["rpaths"], o["rpaths"]))
+        if a["libraries"] != o["libraries"]:
+            lines.append("%s libraries: only Apple's %s, only ours %s" % (
+                arch, sorted(a["libraries"] - o["libraries"]),
+                sorted(o["libraries"] - a["libraries"])))
+    return lines
+
+
+def parse_plist_section(text):
+    import plistlib
+    start = text.find("<?xml")
+    if start < 0:
+        return None
+    try:
+        return plistlib.loads(text[start:].encode("utf-8"))
+    except Exception:
+        return None
+
+
+def compare_plists(apple, ours):
+    lines = []
+    for key in sorted(set(apple) | set(ours)):
+        if key in PLIST_SKIPPED_KEYS:
+            continue
+        if key not in ours or key not in apple:
+            lines.append("%s: only %s" % (key, "Apple's" if key in apple
+                                          else "ours"))
+        elif apple[key] != ours[key] and key not in PLIST_SDK_KEYS:
+            lines.append("%s: apple %r, ours %r" % (key, apple[key],
+                                                     ours[key]))
+    return lines
+
+
+def parse_codesign(text, skipped_plist_keys=0):
+    """The compared fields of codesign -dvvv and the entitlements."""
+    fields = {}
+    for line in text.splitlines():
+        name, _, value = line.partition("=")
+        if name in CODESIGN_FIELDS:
+            fields[name] = value
+        elif name == "CodeDirectory v":
+            m = re.search(r"flags=(\S+)", value)
+            fields["CodeDirectory flags"] = m.group(1) if m else ""
+        elif name == "Info.plist entries":
+            fields[name] = str(int(value) - skipped_plist_keys)
+        elif name == "Info.plist":
+            fields[name] = value
+    # codesign derives the identifier of a file without Info.plist from its
+    # LC_UUID, which another linker computes differently.
+    if "Identifier" in fields:
+        fields["Identifier"] = re.sub(r"-55554944[0-9a-f]{32}$", "-<UUID>",
+                                      fields["Identifier"])
+    start = text.find("[Dict]")
+    fields["entitlements"] = text[start:].strip() if start >= 0 else ""
+    return fields
+
+
+def exit_code(log):
+    """The exit code that measure-mac.sh appends to a log."""
+    m = re.search(r"^exit=(\d+)$", log, re.M)
+    return int(m.group(1)) if m else 0
+
+
+def build_args(text, dd, our_dd, sdk):
+    args = invocation(text)
+    if args is None:
+        return None
+    args = [arg.replace(dd, our_dd) for arg in args]
+    if sdk:
+        args += ["-sdk", sdk]
+    return args
+
+
+def run_kinds(output):
+    """The kinds and titles of the steps that a build ran."""
+    return [step for step in parse_steps(output)
+            if step.target is not None and step.kind not in SKIPPED_KINDS]
+
+
+def compare_build(name, oracle, xcodebuild, report, sdk):
+    apple_dir = os.path.join(oracle, "apple", name)
+    log_path = os.path.join(apple_dir, "build.txt")
+    if not os.path.exists(os.path.join(apple_dir, "tree.txt")) or \
+            not os.path.exists(log_path):
+        return
+    apple_log = read(log_path)
+    if missing_sdk(apple_log):
+        print("%s/build: skipped, there is no %s SDK" % (
+            name, missing_sdk(apple_log)))
+        return
+    root = tempfile.mkdtemp(prefix="oc-build-")
+    try:
+        compare_build_in(name, oracle, xcodebuild, report, sdk, root,
+                         apple_dir, apple_log)
+    finally:
+        shutil.rmtree(root)
+
+
+def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
+                     apple_log):
+    project = os.path.join(root, "projects", name)
+    shutil.copytree(os.path.join(oracle, "projects", name), project)
+    mac_dd = MAC_DERIVED + name
+    our_dd = os.path.join(root, "dd", name)
+    lines = []
+
+    def build(text, label, dd=mac_dd):
+        args = build_args(text, dd, dd.replace(mac_dd, our_dd), sdk)
+        out, err, code = run(xcodebuild, args, project)
+        apple_code = exit_code(text)
+        if code != apple_code:
+            lines.append("%s: exit code apple %d, ours %d" % (
+                label, apple_code, code))
+            lines.extend("  " + line for line in
+                         (err + out).strip().splitlines()[-15:])
+        return out
+
+    build(apple_log, "build")
+
+    # Apple's build of this project fails before it compiles (in
+    # ScanDependencies); only the exit codes can be compared.
+    if exit_code(apple_log) != 0:
+        print("%s/build: %s" % (name, "same exit code" if not lines else
+                                "%d differences" % len(lines)))
+        if lines:
+            report.failed = True
+            print("\n".join("    " + line for line in lines))
+        return
+
+    for file_name in sorted(os.listdir(apple_dir)):
+        m = re.match(r"build-([A-Z]\w*)\.txt$", file_name)
+        if m:
+            build(read(os.path.join(apple_dir, file_name)), file_name)
+
+    second_path = os.path.join(apple_dir, "build-second.txt")
+    if os.path.exists(second_path):
+        second = read(second_path)
+        apple_ran = {(s.kind, s.title) for s in run_kinds(second)}
+        for step in run_kinds(build(second, "build-second.txt")):
+            if (step.kind, step.title.replace(our_dd, mac_dd)) \
+                    not in apple_ran:
+                lines.append("second build ran: %s %s" % (step.kind,
+                                                          step.title))
+
+    lines.extend(compare_trees(read_tree(os.path.join(apple_dir, "tree.txt")),
+                               tree_of(our_dd)))
+    lines.extend(compare_products(apple_dir, our_dd))
+    lines.extend(compare_touch(apple_log, project, mac_dd, our_dd, sdk,
+                               xcodebuild))
+
+    scheme_path = os.path.join(apple_dir, "build-scheme.txt")
+    tree_path = os.path.join(apple_dir, "tree-scheme.txt")
+    if os.path.exists(scheme_path) and os.path.exists(tree_path):
+        build(read(scheme_path), "build-scheme.txt", mac_dd + "-scheme")
+        lines.extend("scheme: " + line for line in compare_trees(
+            read_tree(tree_path), tree_of(our_dd + "-scheme")))
+
+    print("%s/build: %s" % (name, "same" if not lines else
+                            "%d differences" % len(lines)))
+    if lines:
+        report.failed = True
+        print("\n".join("    " + line for line in lines))
+
+
+def compare_products(apple_dir, our_dd):
+    lines = []
+    our_sdk = None
+    otool = split_sections(read(os.path.join(apple_dir, "otool.txt"))) \
+        if os.path.exists(os.path.join(apple_dir, "otool.txt")) else {}
+    for path, text in sorted(otool.items()):
+        ours_path = os.path.join(our_dd, path)
+        if not os.path.exists(ours_path):
+            lines.append("otool: %s: only Apple's" % path)
+            continue
+        if " ar archive" in text or "current ar archive" in text:
+            continue
+        ours = describe_macho(ours_path)
+        if our_sdk is None:
+            our_sdk = sdk_of(ours)
+        lines.extend("otool: %s: %s" % (path, line) for line in
+                     compare_macho(parse_macho(text), parse_macho(ours),
+                                   our_sdk))
+
+    skipped_keys = {}
+    plists = split_sections(read(os.path.join(apple_dir, "plists.txt"))) \
+        if os.path.exists(os.path.join(apple_dir, "plists.txt")) else {}
+    for path, text in sorted(plists.items()):
+        import plistlib
+        apple = parse_plist_section(text)
+        ours_path = os.path.join(our_dd, path)
+        if apple is None:
+            continue
+        if not os.path.exists(ours_path):
+            lines.append("plist: %s: only Apple's" % path)
+            continue
+        with open(ours_path, "rb") as f:
+            ours = plistlib.load(f)
+        skipped_keys[path] = sum(1 for key in PLIST_SKIPPED_KEYS
+                                 if key in apple and key not in ours)
+        lines.extend("plist: %s: %s" % (path, line)
+                     for line in compare_plists(apple, ours))
+
+    codesign = os.environ.get("CODESIGN", "codesign")
+    signs = split_sections(read(os.path.join(apple_dir, "codesign.txt"))) \
+        if os.path.exists(os.path.join(apple_dir, "codesign.txt")) else {}
+    for path, text in sorted(signs.items()):
+        ours_path = os.path.join(our_dd, path)
+        if not os.path.exists(ours_path):
+            lines.append("codesign: %s: only Apple's" % path)
+            continue
+        result = subprocess.run([codesign, "-dvvv", "--entitlements", "-",
+                                 ours_path], stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT)
+        # Info.plist entries counts the keys that are not compared.
+        info = [k for k in skipped_keys
+                if k.startswith(path + "/") and k.endswith("Info.plist")]
+        apple = parse_codesign(text, skipped_keys[info[0]] if info else 0)
+        ours = parse_codesign(result.stdout.decode("utf-8", "replace"))
+        for key in sorted(set(apple) | set(ours)):
+            a = apple.get(key, "-").replace(MAC_DERIVED, "<DD>/")
+            o = ours.get(key, "-").replace(os.path.dirname(our_dd) + "/",
+                                           "<DD>/")
+            if a != o:
+                lines.append("codesign: %s: %s: apple %r, ours %r" % (
+                    path, key, a, o))
+    return lines
+
+
+def sdk_of(otool_text):
+    m = re.search(r"^\s+sdk (\S+)$", otool_text, re.M)
+    return m.group(1) if m else None
+
+
+def compare_touch(apple_log, project, mac_dd, our_dd, sdk, xcodebuild):
+    """Touches the first compiled source and lists what runs again."""
+    sources = [step.title.split(" ")[1] for step in parse_steps(apple_log)
+               if step.kind == "CompileC" and step.target]
+    if not sources:
+        return []
+    source = sources[0].replace(MAC_PROJECTS.rstrip("/"),
+                                os.path.dirname(project))
+    if not os.path.exists(source):
+        return []
+    later = os.stat(source).st_mtime + 100
+    os.utime(source, (later, later))
+    out, err, code = run(xcodebuild, build_args(apple_log, mac_dd, our_dd,
+                                                sdk), project)
+    kinds = [step.kind for step in run_kinds(out)]
+    print("    touch %s: %s" % (os.path.basename(source), ",".join(kinds)))
+    lines = []
+    for step in run_kinds(out):
+        if step.kind == "CompileC" and step.title.split(" ")[1] != source:
+            lines.append("touch: compiled another source: %s" % step.title)
+    if code != 0:
+        lines.append("touch: exit code %d" % code)
+    return lines
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", default=DEFAULT_ORACLE)
@@ -783,6 +1285,9 @@ def main():
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--no-plan", action="store_true",
                         help="do not compare the build plan")
+    parser.add_argument("--build", action="store_true",
+                        help="build the projects and compare the products")
+    parser.add_argument("--sdk", help="the SDK for --build (-sdk)")
     parser.add_argument("names", nargs="*")
     options = parser.parse_args()
 
@@ -800,6 +1305,9 @@ def main():
             compare_project(name, options.oracle, xcodebuild, report)
             if not options.no_plan:
                 compare_plan(name, options.oracle, xcodebuild, report)
+            if options.build:
+                compare_build(name, options.oracle, xcodebuild, report,
+                              options.sdk)
 
     return 1 if report.failed else 0
 
