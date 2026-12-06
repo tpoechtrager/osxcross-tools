@@ -256,21 +256,25 @@ def make_cli_dirs(oracle, root):
     projects = os.path.join(oracle, "projects")
 
     def copy(source, target):
-        shutil.copytree(os.path.join(projects, source),
-                        os.path.join(root, target))
+        if os.path.isdir(os.path.join(projects, source)):
+            shutil.copytree(os.path.join(projects, source),
+                            os.path.join(root, target))
 
     copy("tool", "tool")
     copy("tool", "two")
-    shutil.copytree(os.path.join(projects, "tool", "tool.xcodeproj"),
-                    os.path.join(root, "two", "other.xcodeproj"))
+    if os.path.isdir(os.path.join(root, "two")):
+        shutil.copytree(os.path.join(projects, "tool", "tool.xcodeproj"),
+                        os.path.join(root, "two", "other.xcodeproj"))
     copy("tool", "both")
-    workspace = os.path.join(root, "both", "both.xcworkspace")
-    os.makedirs(workspace)
-    with open(os.path.join(workspace, "contents.xcworkspacedata"), "w") as f:
-        f.write('<?xml version="1.0" encoding="UTF-8"?>\n<Workspace\n'
-                '   version = "1.0">\n   <FileRef\n'
-                '      location = "group:tool.xcodeproj">\n'
-                '   </FileRef>\n</Workspace>\n')
+    if os.path.isdir(os.path.join(root, "both")):
+        workspace = os.path.join(root, "both", "both.xcworkspace")
+        os.makedirs(workspace)
+        with open(os.path.join(workspace, "contents.xcworkspacedata"),
+                  "w") as f:
+            f.write('<?xml version="1.0" encoding="UTF-8"?>\n<Workspace\n'
+                    '   version = "1.0">\n   <FileRef\n'
+                    '      location = "group:tool.xcodeproj">\n'
+                    '   </FileRef>\n</Workspace>\n')
     copy("cli-sort", "schemes-only")
     copy("schemes", "schemes")
     os.makedirs(os.path.join(root, "empty"))
@@ -312,20 +316,19 @@ def compare_cli(oracle, xcodebuild, report, only):
             case = file_name[:-4]
             if case in CLI_SKIPPED or (only and case not in only):
                 continue
-            compare_cli_case(case, cli_dir, root, xcodebuild, normalize,
-                             report)
+            compare_cli_case(case, cli_dir, os.path.join(oracle, "projects"),
+                             root, xcodebuild, normalize, report)
     finally:
         shutil.rmtree(root)
 
 
-def compare_cli_case(case, cli_dir, root, xcodebuild, normalize, report):
+def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
+                     report):
     label = "_cli/" + case
     command = read(os.path.join(cli_dir, case + ".cmd")).strip()
     directory, _, rest = command.partition("; xcodebuild")
     directory = directory[len("cd "):]
-    args = shlex.split(rest.replace(MAC_PROJECTS,
-                                    os.path.join(os.path.dirname(cli_dir),
-                                                 "..", "projects") + "/"))
+    args = shlex.split(rest.replace(MAC_PROJECTS, projects + "/"))
     out, err, code = run(xcodebuild, args, os.path.join(root, directory))
     apple_code = int(read(os.path.join(cli_dir, case + ".rc")).strip())
     apple_out = read(os.path.join(cli_dir, case + ".out"))
@@ -340,7 +343,7 @@ def compare_cli_case(case, cli_dir, root, xcodebuild, normalize, report):
         problems.append("messages:\n      apple: %s\n      ours:  %s"
                         % (apple_messages, our_messages))
 
-    if "-json" in args:
+    if "-json" in args and "-showBuildSettings" in args:
         pass
     elif "-showBuildSettings" in args and apple_code == 0:
         # The blocks before the settings, and the settings themselves.

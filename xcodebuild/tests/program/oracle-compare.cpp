@@ -148,3 +148,66 @@ TEST("settings of an SDK that this host does not have are skipped") {
         std::string::npos);
   CHECK(result.out.find("MACOSX_DEPLOYMENT_TARGET:\n") == std::string::npos);
 }
+
+namespace {
+
+// A case of apple/_cli as measure-cli-mac.sh writes it.
+void writeCLICase(const std::string &oracle, const std::string &name,
+                  const std::string &command, int code,
+                  const std::string &out, const std::string &err) {
+  const std::string base = oracle + "/apple/_cli/" + name;
+  REQUIRE(ut::writeFile(base + ".cmd", command + "\n"));
+  REQUIRE(ut::writeFile(base + ".rc", std::to_string(code) + "\n"));
+  REQUIRE(ut::writeFile(base + ".out", out));
+  REQUIRE(ut::writeFile(base + ".err", err));
+}
+
+ut::RunResult compareCLI(const std::string &oracle, const std::string &name) {
+  return ut::runProcess(
+      {harness::requirePython(), "-I",
+       ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
+       oracle, "--xcodebuild", harness::xcodebuildPath(), "_cli/" + name},
+      {"PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester"});
+}
+
+} // unnamed namespace
+
+TEST("a command line case of the oracle") {
+  const std::string oracle = ut::tmpDir() + "/oracle";
+  REQUIRE(ut::makeDirs(oracle + "/projects"));
+  REQUIRE(ut::runProcess({"/bin/cp", "-R", harness::projectDir("tool"),
+                          oracle + "/projects/tool"},
+                         {"PATH=/usr/bin:/bin"})
+              .exitCode == 0);
+  const std::string stamp =
+      "2026-12-06 14:17:09.792 xcodebuild[28246:185268] Writing error "
+      "result bundle to /var/folders/lf/T/ResultBundle.xcresult\n";
+  const std::string message =
+      "xcodebuild: error: The project 'tool.xcodeproj' does not contain a "
+      "target named 'nope'.\n";
+  const std::string out =
+      "Command line invocation:\n    /Users/tester/oc-xcodebuild.noindex/"
+      "Xcode.app/Contents/Developer/usr/bin/xcodebuild -project "
+      "tool.xcodeproj -target nope\n\n";
+  const std::string command =
+      "cd tool; xcodebuild -project tool.xcodeproj -target nope";
+  writeCLICase(oracle, "target-nope", command, 65, out, stamp + message);
+
+  ut::RunResult result = compareCLI(oracle, "target-nope");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "_cli/target-nope: same\n");
+
+  writeCLICase(oracle, "target-nope", command, 66, out, stamp + message);
+  result = compareCLI(oracle, "target-nope");
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.out, "_cli/target-nope: different\n"
+                             "    exit code: apple 66, ours 65\n");
+
+  writeCLICase(oracle, "target-nope", command, 65, "",
+               stamp + "xcodebuild: error: other\n");
+  result = compareCLI(oracle, "target-nope");
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.out, "    messages:\n"
+                             "      apple: ['xcodebuild: error: other']\n");
+  CHECK_CONTAINS(result.out, "    stdout:\n");
+}
