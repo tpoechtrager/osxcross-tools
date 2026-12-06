@@ -182,13 +182,11 @@ bool signBundle(const std::string &path, const SignOptions &options,
     if (!findNestedCode(bundle, nested, error))
       return false;
 
-    // The options of the outer code, without what only belongs to it.
+    // Apple's codesign signs nested code with all options of the outer
+    // code, -i, -r and --entitlements included.
     SignOptions inner = options;
     inner.deep = false;
     inner.bundleVersion.clear();
-    inner.sign.identifier.clear();
-    inner.sign.hasEntitlements = false;
-    inner.sign.hasRequirements = false;
 
     for (const std::string &code : nested) {
       std::string innerError;

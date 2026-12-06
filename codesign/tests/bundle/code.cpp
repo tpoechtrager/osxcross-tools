@@ -75,6 +75,35 @@ TEST("a macOS app with nested code, signed with --deep") {
                                   "_CodeSignature/CodeResources"));
 }
 
+TEST("--deep signs nested code with all options") {
+  // Apple's codesign on macOS 26 gives the nested code the identifier,
+  // the requirements and the entitlements, which only the executables
+  // take.
+  const std::string app = harness::makeMacApp();
+  bundle::SignOptions options;
+  options.deep = true;
+  options.sign.identifier = "com.example.forced";
+  options.sign.hasEntitlements = true;
+  options.sign.entitlements =
+      "<plist><dict><key>get-task-allow</key><true/></dict></plist>";
+  std::vector<std::string> files;
+  std::string error;
+  REQUIRE(bundle::signBundle(app, options, files, error));
+
+  const std::string contents = app + "/Contents";
+  const harness::SignatureCheck helper =
+      harness::checkSignature(contents + "/MacOS/helper");
+  CHECK_EQ(helper.get("0.cd0.identifier"), "com.example.forced");
+  CHECK_EQ(helper.get("0.slots"), "0,2,5,7,65536");
+
+  const std::string lib = contents + "/Frameworks/Lib.framework/Versions/A/";
+  const harness::SignatureCheck framework = harness::checkSignature(
+      lib + "Lib", {"--info", lib + "Resources/Info.plist", "--resources",
+                    lib + "_CodeSignature/CodeResources"});
+  CHECK_EQ(framework.get("0.cd0.identifier"), "com.example.forced");
+  CHECK_EQ(framework.get("0.slots"), "0,2,65536");
+}
+
 TEST("a shallow app") {
   const std::string app = harness::makeShallowApp();
   std::string error;
