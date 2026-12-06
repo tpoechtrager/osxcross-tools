@@ -4,8 +4,10 @@ An `xcodebuild` for Linux and BSD hosts that reads Xcode projects and builds the
 compilers. It is written for OSXCross in C++11.
 
 Work in progress: it reads projects, workspaces, schemes and `.xcconfig` files, resolves build
-settings, prints `-list` and `-showBuildSettings`, and builds macOS targets written in C, C++,
-Objective-C and assembler: tools, libraries, frameworks, bundles and apps.
+settings, prints `-list` and `-showBuildSettings`, and builds targets written in C, C++,
+Objective-C and assembler for macOS, iOS, tvOS, watchOS and visionOS and their simulators: tools,
+libraries, frameworks, bundles and apps. [tests/scripts/real-projects.txt](tests/scripts/real-projects.txt)
+lists open source projects that it builds.
 
 ## Building xcodebuild
 
@@ -67,8 +69,12 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
 - `builtin-copy` does not strip binaries. Without `dsymutil`, no dSYM file is made (a warning).
 - A second build of an app with an embedded framework copies and signs nothing; Xcode copies and
   signs the framework again.
-- Only macOS is tested; iOS and the other platforms are planned with the measured settings of iOS,
-  but no SDK was available to build them.
+- The build plans of macOS and iOS device builds follow measured logs; those of the simulators,
+  tvOS, watchOS and visionOS use the same rules. Products of the simulators are signed ad hoc, as
+  their SDKs say; device builds need `CODE_SIGN_IDENTITY=-` or `CODE_SIGNING_ALLOWED=NO` without a
+  signing identity. Mac Catalyst is not supported.
+- Sources for `mig` (`.defs`) are not supported, and Xcode's tools that scripts call, such as `sed`
+  and `ln`, are those of the host.
 
 ## Source layout
 
