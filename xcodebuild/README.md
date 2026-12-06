@@ -4,14 +4,19 @@ An `xcodebuild` for Linux and BSD hosts that reads Xcode projects and builds the
 compilers. It is written for OSXCross in C++11.
 
 Work in progress: it reads projects, workspaces, schemes and `.xcconfig` files, resolves build
-settings, and prints `-list` and `-showBuildSettings`. Building comes later.
+settings, prints `-list` and `-showBuildSettings`, and with `-dry-run` the steps that would build
+the selected targets. Building itself comes later.
 
 ## Building
 
 ```sh
 make
 ./xcodebuild -list -project path/to/Foo.xcodeproj
+./xcodebuild -project path/to/Foo.xcodeproj -target Foo -showBuildSettings
+./xcodebuild -project path/to/Foo.xcodeproj -alltargets -dry-run
 ```
+
+SDKs are found with the `xcrun` of OSXCross, which must be in `PATH`.
 
 Tests: [tests/README.md](tests/README.md).
 
