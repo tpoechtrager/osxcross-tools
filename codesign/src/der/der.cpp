@@ -80,6 +80,96 @@ bool Reader::readOptional(uint8_t tag, Element &element, bool &present) {
   return !present || next(element);
 }
 
+namespace {
+
+// Deeper nesting is not BER that codesign has to read.
+constexpr int MaxBERDepth = 64;
+
+// Appends the DER form of the BER element at data[pos] to 'out' and moves
+// 'pos' behind it.
+bool convertElement(const uint8_t *data, size_t end, size_t &pos,
+                    util::Bytes &out, int depth) {
+  if (depth > MaxBERDepth || end - pos < 2)
+    return false;
+
+  const size_t start = pos;
+  const uint8_t tag = data[pos++];
+  const uint8_t first = data[pos++];
+
+  if ((tag & 0x1f) == 0x1f)
+    return false;
+
+  if (first == 0x80) {
+    if (!(tag & Constructed))
+      return false;
+
+    util::Bytes content;
+
+    while (end - pos < 2 || data[pos] != 0 || data[pos + 1] != 0) {
+      if (!convertElement(data, end, pos, content, depth + 1))
+        return false;
+    }
+
+    pos += 2;
+    util::append(out, encode(tag, content));
+    return true;
+  }
+
+  size_t length = first;
+
+  if (first & 0x80) {
+    const size_t count = first & 0x7f;
+
+    if (count > sizeof(size_t) || end - pos < count)
+      return false;
+
+    length = 0;
+
+    for (size_t i = 0; i < count; ++i)
+      length = (length << 8) | data[pos++];
+  }
+
+  if (end - pos < length)
+    return false;
+
+  const size_t contentEnd = pos + length;
+
+  if (tag & Constructed) {
+    util::Bytes content;
+    size_t inner = pos;
+
+    while (inner < contentEnd) {
+      if (!convertElement(data, contentEnd, inner, content, depth + 1))
+        return false;
+    }
+
+    if (content.size() != length ||
+        !std::equal(content.begin(), content.end(), data + pos)) {
+      util::append(out, encode(tag, content));
+      pos = contentEnd;
+      return true;
+    }
+  }
+
+  out.insert(out.end(), data + start, data + contentEnd);
+  pos = contentEnd;
+  return true;
+}
+
+} // unnamed namespace
+
+bool convertBER(const util::Bytes &ber, util::Bytes &der) {
+  util::Bytes out;
+  size_t pos = 0;
+
+  if (!convertElement(ber.data(), ber.size(), pos, out, 0) ||
+      pos != ber.size())
+    return false;
+
+  der.swap(out);
+  return true;
+}
+
 bool parseUnsigned(const Element &element, util::Bytes &value) {
   if (element.tag != TagInteger || element.size == 0 ||
       (element.content[0] & 0x80))

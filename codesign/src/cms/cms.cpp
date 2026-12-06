@@ -175,8 +175,13 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
   return true;
 }
 
-bool parseSignedData(const util::Bytes &data, SignedData &result,
+bool parseSignedData(const util::Bytes &ber, SignedData &result,
                      SignerInfo &signer, std::string &error) {
+  util::Bytes data;
+
+  if (!der::convertBER(ber, data))
+    return fail("invalid CMS signature", error);
+
   der::Reader top(data);
   der::Element contentInfo, type, wrapper, signedData, element;
   std::string oid;

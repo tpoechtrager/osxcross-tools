@@ -264,3 +264,40 @@ TEST("valid and invalid OIDs") {
                           "1.2.x", "1.2.-3", "1.1234567890123456789"})
     CHECK(!der::isValidOID(oid));
 }
+
+TEST("BER with indefinite lengths becomes DER") {
+  // SEQUENCE (indefinite) { [0] (indefinite) { INTEGER 1 }, OCTET STRING
+  // with a non-minimal length, EOC }, as X.690 8.1.3.6 allows it.
+  const util::Bytes ber = {0x30, 0x80, 0xa0, 0x80, 0x02, 0x01, 0x01,
+                           0x00, 0x00, 0x04, 0x81, 0x01, 0xaa, 0x00, 0x00};
+  util::Bytes der;
+  REQUIRE(der::convertBER(ber, der));
+  CHECK_EQ(util::toHex(der), "3009a003020101048101aa");
+
+  // DER stays as it is.
+  util::Bytes again;
+  REQUIRE(der::convertBER(der, again));
+  CHECK(again == der);
+
+  for (const util::Bytes &bad : std::vector<util::Bytes>{
+           {0x30, 0x80, 0x02, 0x01, 0x01},       // no end-of-contents
+           {0x04, 0x80, 0x00, 0x00},             // primitive, indefinite
+           {0x30, 0x03, 0x02, 0x01},             // too short
+           {0x30, 0x80, 0x00, 0x00, 0x00},       // data after it
+           {0x30, 0x80, 0x02, 0x05, 0x01, 0x00}, // an element too long
+       }) {
+    ut::Context context(util::toHex(bad));
+    CHECK(!der::convertBER(bad, der));
+  }
+
+  // Deep nesting stops.
+  util::Bytes deep;
+
+  for (int i = 0; i < 100; ++i) {
+    deep.push_back(0x30);
+    deep.push_back(0x80);
+  }
+
+  deep.insert(deep.end(), 200, 0);
+  CHECK(!der::convertBER(deep, der));
+}

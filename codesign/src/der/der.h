@@ -107,6 +107,12 @@ private:
   size_t pos;
 };
 
+// Rewrites BER with indefinite lengths, as Apple's codesign writes its CMS
+// signatures, with definite ones. Elements without an indefinite length
+// inside keep their bytes. Fails for data that is not one complete
+// element.
+bool convertBER(const util::Bytes &ber, util::Bytes &der);
+
 // The value of an INTEGER as an unsigned big-endian number without leading
 // zeros (empty for 0). Fails for negative numbers and non-minimal
 // encodings.

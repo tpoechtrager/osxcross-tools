@@ -14,6 +14,7 @@
 #include "cms/cms.h"
 
 #include "crypto/crypto.h"
+#include "der/der.h"
 #include "framework/files.h"
 #include "framework/test.h"
 #include "harness/certificates.h"
@@ -28,6 +29,15 @@ x509::Identity readIdentity(const harness::TestPKI &pki) {
   REQUIRE(x509::readIdentities(util::toBytes(data), "", identities, error));
   REQUIRE(identities.size() == 1);
   return identities.front();
+}
+
+// The encoding with an indefinite length.
+util::Bytes indefinite(uint8_t tag, const util::Bytes &content) {
+  util::Bytes out = {tag, 0x80};
+  out.insert(out.end(), content.begin(), content.end());
+  out.push_back(0);
+  out.push_back(0);
+  return out;
 }
 
 std::vector<cms::CodeDirectoryHash> hashesOf(const util::Bytes &content) {
@@ -100,4 +110,35 @@ TEST("the CDHashes property list") {
                     error));
   const std::string text = util::toString(der);
   CHECK_CONTAINS(text, "<key>cdhashes</key>\n\t<array>\n\t\t<data>\n");
+}
+
+TEST("SignedData with indefinite lengths, as Apple's codesign writes it") {
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const x509::Identity identity = readIdentity(pki);
+  const util::Bytes content = util::toBytes("the CodeDirectory");
+  util::Bytes der;
+  std::string error;
+  REQUIRE(cms::sign(identity, content, hashesOf(content), 1700000000, der,
+                    error));
+
+  // ContentInfo, its [0] and SignedData with indefinite lengths.
+  der::Reader top(der);
+  der::Element contentInfo, type, wrapper, signedData;
+  REQUIRE(top.read(der::TagSequence, contentInfo));
+  der::Reader contentReader(contentInfo);
+  REQUIRE(contentReader.read(der::TagOID, type));
+  REQUIRE(contentReader.read(der::contextTag(0, true), wrapper));
+  der::Reader wrapperReader(wrapper);
+  REQUIRE(wrapperReader.read(der::TagSequence, signedData));
+
+  util::Bytes inner = type.getEncoding();
+  util::append(inner, indefinite(der::contextTag(0, true),
+                                 indefinite(der::TagSequence,
+                                            signedData.getContent())));
+  const util::Bytes ber = indefinite(der::TagSequence, inner);
+
+  cms::SignedData data;
+  REQUIRE(cms::verify(ber, content, data, error));
+  CHECK_EQ(data.signingTime, 1700000000);
+  CHECK_EQ(data.chain.size(), 3u);
 }
