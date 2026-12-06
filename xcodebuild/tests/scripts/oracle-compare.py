@@ -301,6 +301,36 @@ def make_cli_dirs(oracle, root):
     copy("schemes", "schemes")
     os.makedirs(os.path.join(root, "empty"))
 
+    # The directories of measure-cli2-mac.sh: two workspaces side by side,
+    # a workspace next to a project, and .xcconfig files for -xcconfig.
+    copy("workspace", "two-ws")
+    if os.path.isdir(os.path.join(root, "two-ws")):
+        shutil.copytree(os.path.join(projects, "workspace", "ws.xcworkspace"),
+                        os.path.join(root, "two-ws", "ws2.xcworkspace"))
+    copy("workspace", "ws-and-proj")
+    if os.path.isdir(os.path.join(root, "ws-and-proj")):
+        shutil.copytree(os.path.join(projects, "tool", "tool.xcodeproj"),
+                        os.path.join(root, "ws-and-proj", "tool.xcodeproj"))
+        for name in ("main.c", "version.h"):
+            shutil.copy(os.path.join(projects, "tool", name),
+                        os.path.join(root, "ws-and-proj", name))
+    copy("modifiers", "modifiers")
+    xcconfigs = {
+        "simple": "S_ONE = 1\nS_TWO = 2\n",
+        "inc-only": "#include \"extra-inc.xcconfig\"\n",
+        "p-comment": "// comment\nP_ONE = 1\n",
+        "p-cond": "P_ONE = 1\nP_SDK[sdk=macosx*] = mac\n",
+        "p-hash": "P_ONE = 1\n   # hash line\nP_TWO = 2\n",
+        "p-trailing": "P_ONE = 1 // trailing\nP_TWO = 2\n",
+        "p-blank": "P_ONE = 1\n\n\nP_TWO = 2\n",
+        "p-include": "#include \"extra-inc.xcconfig\"\nP_ONE = 1\n",
+    }
+    if os.path.isdir(os.path.join(root, "modifiers")):
+        for name, text in xcconfigs.items():
+            with open(os.path.join(root, "modifiers", name + ".xcconfig"),
+                      "w") as f:
+                f.write(text)
+
 
 def cli_normalizer(oracle, root):
     """Replaces the directories of the Mac and of this run by placeholders,
@@ -310,6 +340,9 @@ def cli_normalizer(oracle, root):
     def normalize(text):
         text = text.replace(MAC_PROJECTS, "<PROJECTS>/")
         text = text.replace(projects + "/", "<PROJECTS>/")
+        # measure-cli2-mac.sh ran its cases in cli2.
+        text = text.replace("/Users/tester/oc-xcodebuild.noindex/cli2",
+                            "<CLI>")
         text = text.replace("/Users/tester/oc-xcodebuild.noindex/cli", "<CLI>")
         text = text.replace(root, "<CLI>")
         return re.sub(r"(?m)^    \S*xcodebuild( |$)", r"    xcodebuild\1", text)
@@ -358,7 +391,11 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
             return
         shutil.copytree(os.path.join(projects, directory),
                         os.path.join(root, directory))
-    args = shlex.split(rest.replace(MAC_PROJECTS, projects + "/"))
+    rest = rest.replace(MAC_PROJECTS, projects + "/")
+    for mac in ("/Users/tester/oc-xcodebuild.noindex/cli2",
+                "/Users/tester/oc-xcodebuild.noindex/cli"):
+        rest = rest.replace(mac, root)
+    args = shlex.split(rest)
     out, err, code = run(xcodebuild, args, os.path.join(root, directory))
     apple_code = int(read(os.path.join(cli_dir, case + ".rc")).strip())
     apple_out = read(os.path.join(cli_dir, case + ".out"))
@@ -543,7 +580,11 @@ def parse_steps(text):
     previous_empty = True
     for line in text.splitlines():
         m = STEP_RE.match(line)
-        if m and previous_empty and m.group(1) not in NOT_STEPS:
+        # A step usually follows an empty line. The content of a response
+        # file that WriteAuxiliaryFile printed has no newline at its end, so
+        # the next step can follow it directly; its title names the target.
+        if m and m.group(1) not in NOT_STEPS and (
+                previous_empty or TARGET_RE.search(line)):
             title = m.group(2)
             target = None
             t = TARGET_RE.search(title)
@@ -558,24 +599,29 @@ def parse_steps(text):
 
 
 class PlanNormalizer:
-    """Replaces the paths of one side by placeholders."""
+    """Replaces the paths of one side by placeholders. args is the
+    invocation of Apple's log, whose SYMROOT and OBJROOT are used for this
+    xcodebuild too."""
 
-    def __init__(self, project, side_is_apple, name):
+    def __init__(self, project, side_is_apple, name, args):
+        roots = dict(arg.split("=", 1) for arg in args
+                     if arg.startswith(("SYMROOT=", "OBJROOT=")))
+        objroot = roots.get("OBJROOT", MAC_DERIVED + name +
+                            "/Build/Intermediates.noindex")
+        symroot = roots.get("SYMROOT", MAC_DERIVED + name + "/Build/Products")
         if side_is_apple:
             self.pairs = [
                 (MAC_PROJECTS + name, "<SRC>"),
-                (MAC_DERIVED + name + "/Build/Intermediates.noindex", "<OBJ>"),
-                (MAC_DERIVED + name + "/Build/Products", "<SYM>"),
+                (objroot, "<OBJ>"),
+                (symroot, "<SYM>"),
                 (MAC_XCODE + "Toolchains/XcodeDefault.xctoolchain/usr/bin",
                  "<BIN>"),
             ]
         else:
-            # The invocation of Apple's log, with its SYMROOT and OBJROOT,
-            # is used for this xcodebuild too.
             self.pairs = [
                 (project, "<SRC>"),
-                (MAC_DERIVED + name + "/Build/Intermediates.noindex", "<OBJ>"),
-                (MAC_DERIVED + name + "/Build/Products", "<SYM>"),
+                (objroot, "<OBJ>"),
+                (symroot, "<SYM>"),
             ]
 
     def text(self, value):
@@ -682,8 +728,19 @@ class PlanSide:
         return out
 
 
+def step_arch(step):
+    """The architecture of a compile or link step, None for the steps of
+    all architectures. Its title has "normal <arch>"."""
+    m = re.search(r" normal (\S+)", step["title"])
+    if step["kind"] in ("CompileC", "Ld", "Libtool") and m:
+        return m.group(1)
+    return None
+
+
 def order_violations(side):
-    """The steps of a target that come after a step of a later group."""
+    """The steps of a target that come after a step of a later group. The
+    compile and link steps of one architecture are not ordered against
+    those of another: Apple links x86_64 while it compiles arm64."""
     rank = {}
     for index, group in enumerate(ORDERED_KINDS):
         for kind in group:
@@ -694,11 +751,18 @@ def order_violations(side):
         if step["kind"] not in rank:
             continue
         mine = rank[step["kind"]]
-        later = last.get(step["target"], -1)
+        arch = step_arch(step)
+        target = step["target"]
+        if arch is None:
+            later = max([rank for (t, _), rank in last.items()
+                         if t == target] + [-1])
+        else:
+            later = max(last.get((target, arch), -1),
+                        last.get((target, None), -1))
         if mine < later:
             problems.append("%s: %s %s comes after a later step" % (
-                step["target"], step["kind"], step["title"]))
-        last[step["target"]] = max(later, mine)
+                target, step["kind"], step["title"]))
+        last[(target, arch)] = max(last.get((target, arch), -1), mine)
     return problems
 
 
@@ -763,9 +827,9 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
         return
 
     apple = PlanSide(parse_steps(apple_text),
-                     PlanNormalizer(project_dir, True, name))
+                     PlanNormalizer(project_dir, True, name, args))
     ours = PlanSide(parse_steps(out),
-                    PlanNormalizer(project_dir, False, name))
+                    PlanNormalizer(project_dir, False, name, args))
     apple_steps = apple.keyed()
     our_steps = ours.keyed()
     # Apple's build stopped at the first failing step.
