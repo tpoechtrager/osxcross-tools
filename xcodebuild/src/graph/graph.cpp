@@ -1,0 +1,265 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "graph/graph.h"
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "util/file.h"
+
+namespace graph {
+namespace {
+
+typedef std::pair<const project::Project *, const project::Target *> Key;
+
+struct Builder {
+  const std::vector<project::Project> &projects;
+  bool implicitDependencies;
+  Graph &graph;
+  std::map<Key, size_t> indexes;
+
+  Builder(const std::vector<project::Project> &all, bool implicit,
+          Graph &result)
+      : projects(all), implicitDependencies(implicit), graph(result) {}
+
+  // The project whose path is that of the file reference of another
+  // project (containerPortal of a proxy).
+  const project::Project *findProjectByReference(
+      const project::Project &from, const std::string &referenceID) {
+    if (referenceID == from.id)
+      return &from;
+
+    project::Location location;
+
+    if (!project::locate(from, referenceID, location))
+      return nullptr;
+
+    const std::string path =
+        location.base.empty()
+            ? location.path
+            : util::joinPath(from.sourceRoot(), location.path);
+    const std::string real = util::getRealPath(path);
+
+    for (const project::Project &project : projects) {
+      if (util::getRealPath(project.path) == real)
+        return &project;
+    }
+
+    return nullptr;
+  }
+
+  // The target that a proxy points to; nullptr if it cannot be found.
+  Key resolveProxy(const project::Project &from,
+                   const std::string &proxyID) {
+    auto proxy = from.itemProxies.find(proxyID);
+
+    if (proxy == from.itemProxies.end())
+      return Key(nullptr, nullptr);
+
+    const project::Project *project =
+        findProjectByReference(from, proxy->second.containerPortal);
+
+    if (!project)
+      return Key(nullptr, nullptr);
+
+    auto target = project->targetObjects.find(
+        proxy->second.remoteGlobalIDString);
+
+    if (target == project->targetObjects.end())
+      return Key(project, project->findTarget(proxy->second.remoteInfo));
+
+    return Key(project, &target->second);
+  }
+
+  // The targets of the projects whose product has this file name.
+  Key findProductOwner(const std::string &fileName) {
+    for (const project::Project &project : projects) {
+      for (const project::Target *target : project.getTargets()) {
+        auto ref = project.fileReferences.find(target->productReference);
+
+        if (ref != project.fileReferences.end() &&
+            util::getBaseName(ref->second.path) == fileName)
+          return Key(&project, target);
+      }
+    }
+
+    return Key(nullptr, nullptr);
+  }
+
+  std::vector<Key> getExplicitDependencies(const Key &key) {
+    std::vector<Key> keys;
+    const project::Project &project = *key.first;
+
+    for (const std::string &id : key.second->dependencies) {
+      auto dependency = project.targetDependencies.find(id);
+
+      if (dependency == project.targetDependencies.end())
+        continue;
+
+      Key found(nullptr, nullptr);
+      auto target = project.targetObjects.find(dependency->second.target);
+
+      if (target != project.targetObjects.end())
+        found = Key(&project, &target->second);
+      else if (!dependency->second.targetProxy.empty())
+        found = resolveProxy(project, dependency->second.targetProxy);
+
+      if (found.second)
+        keys.push_back(found);
+      else
+        graph.warnings.push_back("target '" + key.second->name +
+                                 "': cannot find the dependency " + id);
+    }
+
+    return keys;
+  }
+
+  std::vector<Key> getImplicitDependencies(const Key &key) {
+    std::vector<Key> keys;
+    const project::Project &project = *key.first;
+
+    for (const project::BuildPhase *phase :
+         getPhases(project, *key.second)) {
+      if (phase->type != project::FRAMEWORKS)
+        continue;
+
+      for (const std::string &fileID : phase->files) {
+        auto file = project.buildFiles.find(fileID);
+
+        if (file == project.buildFiles.end())
+          continue;
+
+        auto ref = project.fileReferences.find(file->second.fileRef);
+
+        if (ref == project.fileReferences.end())
+          continue;
+
+        Key found(nullptr, nullptr);
+
+        if (ref->second.isa == "PBXReferenceProxy")
+          found = resolveProxy(project, ref->second.remoteRef);
+        else if (ref->second.sourceTree == "BUILT_PRODUCTS_DIR")
+          found = findProductOwner(util::getBaseName(ref->second.path));
+
+        if (found.second && found != key)
+          keys.push_back(found);
+      }
+    }
+
+    return keys;
+  }
+
+  size_t addNode(const Key &key, bool requested) {
+    auto it = indexes.find(key);
+
+    if (it != indexes.end()) {
+      graph.nodes[it->second].requested |= requested;
+      return it->second;
+    }
+
+    const size_t index = graph.nodes.size();
+    indexes[key] = index;
+    Node node;
+    node.project = key.first;
+    node.target = key.second;
+    node.requested = requested;
+    graph.nodes.push_back(node);
+
+    std::vector<Key> dependencies = getExplicitDependencies(key);
+
+    if (implicitDependencies) {
+      for (const Key &implicit : getImplicitDependencies(key)) {
+        bool known = false;
+
+        for (const Key &explicitKey : dependencies)
+          known |= explicitKey == implicit;
+
+        if (!known)
+          dependencies.push_back(implicit);
+      }
+    }
+
+    for (const Key &dependency : dependencies) {
+      const size_t dependencyIndex = addNode(dependency, false);
+      graph.nodes[index].dependencies.push_back(dependencyIndex);
+    }
+
+    return index;
+  }
+
+  // Depth first: dependencies before the node. state: 0 new, 1 on the
+  // stack, 2 done.
+  bool visit(size_t index, std::vector<int> &state, std::string &error) {
+    if (state[index] == 2)
+      return true;
+
+    if (state[index] == 1) {
+      error = "The target '" + graph.nodes[index].target->name +
+              "' depends on itself through its dependencies.";
+      return false;
+    }
+
+    state[index] = 1;
+
+    for (size_t dependency : graph.nodes[index].dependencies) {
+      if (!visit(dependency, state, error))
+        return false;
+    }
+
+    state[index] = 2;
+    graph.order.push_back(index);
+    return true;
+  }
+};
+
+} // unnamed namespace
+
+bool buildGraph(const std::vector<Root> &roots,
+                const std::vector<project::Project> &projects,
+                bool implicitDependencies, Graph &graph, std::string &error) {
+  graph = Graph();
+  Builder builder(projects, implicitDependencies, graph);
+  std::vector<size_t> rootIndexes;
+
+  for (const Root &root : roots)
+    rootIndexes.push_back(
+        builder.addNode(Key(root.project, root.target), /*requested=*/true));
+
+  std::vector<int> state(graph.nodes.size(), 0);
+
+  for (size_t index : rootIndexes) {
+    if (!builder.visit(index, state, error))
+      return false;
+  }
+
+  return true;
+}
+
+std::vector<const project::BuildPhase *>
+getPhases(const project::Project &project, const project::Target &target) {
+  std::vector<const project::BuildPhase *> phases;
+
+  for (const std::string &id : target.buildPhases) {
+    auto it = project.buildPhases.find(id);
+
+    if (it != project.buildPhases.end())
+      phases.push_back(&it->second);
+  }
+
+  return phases;
+}
+
+} // namespace graph

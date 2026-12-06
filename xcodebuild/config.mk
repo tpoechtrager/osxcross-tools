@@ -23,6 +23,7 @@ LIB_SRCS = \
   sdk/sdk.cpp \
   build/defaults.cpp \
   build/settings.cpp \
+  graph/graph.cpp \
   program/options.cpp \
   program/list.cpp \
   program/selection.cpp \
