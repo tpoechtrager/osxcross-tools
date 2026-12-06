@@ -68,7 +68,6 @@ mobile.app macOS 26.0 uses 16 KiB pages for arm64 before iOS 16
 watchos7 macOS 26.0 uses 16 KiB pages for arm64_32 before watchOS 9
 watchos26 macOS 26.0 adds SHA-1 for watchOS 26
 fx-universal64 macOS 26.0 signs 64-bit universal files as plain files
-resources.bundle this codesign does not sign bundles without code
 cert-ios-ec.app ECDSA signatures differ in the nonce, which Apple chooses at random
 EOF
 }
@@ -135,7 +134,17 @@ app-remove.app|App.app|-s - --deep ;; --remove-signature
 framework.framework|Lib.framework|-s -
 framework-noext|Lib.framework|-s -
 mobile.app|Mobile.app|-s - --deep
-resources.bundle|Res.bundle|-s -
+resource-only.bundle|Res.bundle|-s -
+resource-shallow.bundle|ResShallow.bundle|-s -
+resource-noid.bundle|ResNoId.bundle|-s -
+resource-only.framework|ResOnly.framework|-s -
+resource-options.bundle|Res.bundle|-s - -i com.example.given -o runtime,kill -r='designated => identifier "com.example.given"'
+resource-sha256.bundle|Res.bundle|-s - --digest-algorithm=sha256
+resource-entitlements.bundle|Res.bundle|-s - --entitlements ../input/entitlements.plist --force-library-entitlements
+resource-again.bundle|Res.bundle|-s - ;; -f -s - --digest-algorithm=sha256
+resource-preserve.bundle|Res.bundle|-s - -i keep -o kill ;; -f -s - --preserve-metadata=identifier,flags
+resource-remove.bundle|Res.bundle|-s - ;; --remove-signature
+app-resource.app|AppRes.app|-s - --deep
 EOF
 
   # Signed with certificates as Xcode signs: the nested code first, the
@@ -179,6 +188,9 @@ dmg-preserve.dmg|small.dmg|-s - -i keep -o kill ;; -f -s - --preserve-metadata=i
 dmg-remove.dmg|small.dmg|-s - ;; --remove-signature
 dmg-offset.dmg|offset.dmg|-s -
 dmg-noext|small.dmg|-s -
+cert-resource-dev.bundle|Res.bundle|-s $ID_DEV $CERT
+cert-resource-devid.bundle|Res.bundle|-s $ID_DEVID $CERT -o runtime
+cert-app-resource.app|AppRes.app|-s $ID_DEVID $CERT --deep
 cert-dmg-dev.dmg|small.dmg|-s $ID_DEV $CERT
 cert-dmg-devid.dmg|mid.dmg|-s $ID_DEVID $CERT -o runtime
 cert-dmg-again.dmg|small.dmg|-s - ;; -f -s $ID_DIST $CERT --digest-algorithm=sha1,sha256
@@ -221,8 +233,9 @@ plist() {
     echo '<?xml version="1.0" encoding="UTF-8"?>'
     echo '<plist version="1.0">'
     echo '<dict>'
-    printf '\t<key>CFBundleIdentifier</key>\n\t<string>%s</string>\n' \
-      "$identifier"
+    [ -z "$identifier" ] ||
+      printf '\t<key>CFBundleIdentifier</key>\n\t<string>%s</string>\n' \
+        "$identifier"
     [ -z "$executable" ] ||
       printf '\t<key>CFBundleExecutable</key>\n\t<string>%s</string>\n' \
         "$executable"
@@ -457,8 +470,27 @@ for name, size, offset in (("small", 5000, 0), ("mid", 100000, 0),
     com.example.shallow Shallow FMWK
   cp "$in/ios14" "$in/Mobile.app/Frameworks/Shallow.framework/Shallow"
   plist "$in/Res.bundle/Contents/Info.plist" com.example.resources "" BNDL
-  mkdir -p "$in/Res.bundle/Contents/Resources" &&
-    echo resource > "$in/Res.bundle/Contents/Resources/file.txt"
+  mkdir -p "$in/Res.bundle/Contents/Resources/en.lproj" &&
+    echo resource > "$in/Res.bundle/Contents/Resources/file.txt" &&
+    echo '"a" = "b";' > \
+      "$in/Res.bundle/Contents/Resources/en.lproj/Localizable.strings" ||
+    exit 1
+
+  # Bundles without code: shallow, without CFBundleIdentifier, a
+  # framework, and one in the PlugIns of an app, as macOS apps have them.
+  plist "$in/ResShallow.bundle/Info.plist" com.example.shallow "" BNDL
+  echo resource > "$in/ResShallow.bundle/file.txt"
+  plist "$in/ResNoId.bundle/Contents/Info.plist" "" "" BNDL
+  mkdir -p "$in/ResNoId.bundle/Contents/Resources" &&
+    echo resource > "$in/ResNoId.bundle/Contents/Resources/file.txt"
+  mkdir -p "$in/ResOnly.framework/Versions/A/Resources" &&
+    ln -s A "$in/ResOnly.framework/Versions/Current" &&
+    ln -s Versions/Current/Resources "$in/ResOnly.framework/Resources" ||
+    exit 1
+  plist "$in/ResOnly.framework/Versions/A/Resources/Info.plist" \
+    com.example.resonly "" FMWK
+  cp -R "$in/App.app" "$in/AppRes.app" &&
+    cp -R "$in/Res.bundle" "$in/AppRes.app/Contents/PlugIns/" || exit 1
 }
 
 # Signs every case whose input exists with codesign $1 into $2, with the

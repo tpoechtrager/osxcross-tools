@@ -4,7 +4,8 @@
 #
 #   signing-time.py FILE_OR_BUNDLE
 #
-# For a bundle, the main executable (CFBundleExecutable). The time is the
+# For a bundle, the main executable (CFBundleExecutable), or
+# _CodeSignature/CodeSignature of a bundle without one. The time is the
 # signingTime attribute (1.2.840.113549.1.9.5, RFC 5652, 11.3) of the CMS
 # signature, found by its encoding as Apple's codesign writes it. Fails if
 # the file has none or several different ones (one per architecture).
@@ -25,10 +26,19 @@ def executable(path):
         return path
     for info, base in ((os.path.join(path, "Contents", "Info.plist"),
                         os.path.join(path, "Contents", "MacOS")),
+                       (os.path.join(path, "Versions", "Current",
+                                     "Resources", "Info.plist"),
+                        os.path.join(path, "Versions", "Current")),
                        (os.path.join(path, "Info.plist"), path)):
         if os.path.isfile(info):
             with open(info, "rb") as f:
-                return os.path.join(base, plistlib.load(f)["CFBundleExecutable"])
+                name = plistlib.load(f).get("CFBundleExecutable", "")
+            if name and os.path.isfile(os.path.join(base, name)):
+                return os.path.join(base, name)
+            content = os.path.dirname(info)
+            if content.endswith("Resources"):
+                content = os.path.dirname(content)
+            return os.path.join(content, "_CodeSignature", "CodeSignature")
     sys.exit("signing-time.py: no executable in " + path)
 
 
