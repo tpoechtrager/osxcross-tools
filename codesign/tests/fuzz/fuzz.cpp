@@ -12,14 +12,16 @@
  ***********************************************************************/
 
 // Damaged input must give errors, never crashes: random changes to signed
-// files, signatures, requirements, certificates and CMS signatures. The
-// sanitizers of the test build turn memory errors into failures. The
-// random numbers have fixed seeds, so a failure can be repeated.
+// files and disk images, signatures, requirements, certificates and CMS
+// signatures. The sanitizers of the test build turn memory errors into
+// failures. The random numbers have fixed seeds, so a failure can be
+// repeated.
 
 #include <random>
 
 #include "cms/cms.h"
 #include "display/display.h"
+#include "dmg/dmg.h"
 #include "framework/files.h"
 #include "framework/test.h"
 #include "harness/certificates.h"
@@ -30,8 +32,10 @@
 #include "macho/file.h"
 #include "macho/image.h"
 #include "requirements/requirements.h"
+#include "sign/dmg.h"
 #include "sign/macho.h"
 #include "signature/embedded.h"
+#include "verify/dmg.h"
 #include "verify/macho.h"
 #include "x509/x509.h"
 
@@ -109,6 +113,35 @@ void readEverything(const util::Bytes &data) {
   sign::removeMachOSignature(copy, error);
 }
 
+// Runs everything that reads signed disk images.
+void readDiskImage(const util::Bytes &data) {
+  dmg::Image image;
+  signature::EmbeddedSignature embedded;
+  std::string error;
+
+  if (!dmg::parseImage(data, image, error))
+    return;
+
+  verify::Options options;
+  options.verifyCMS = identity::verifyCMS;
+  verify::verifyDiskImage(data, options);
+
+  if (signature::readDiskImageSignature(data, image, embedded, error)) {
+    display::Description description;
+    display::describe(description, macho::Image(), embedded, 4);
+    identity::getCertificates(embedded);
+  }
+
+  util::Bytes copy = data;
+  sign::Options signOptions;
+  signOptions.force = true;
+  signOptions.preserve = sign::PreserveIdentifier | sign::PreserveFlags |
+                         sign::PreserveEntitlements |
+                         sign::PreserveRequirements;
+  signOptions.forceLibraryEntitlements = true;
+  sign::signDiskImage(copy, "fuzz.dmg", signOptions, error);
+}
+
 } // unnamed namespace
 
 TEST("damaged signed Mach-O files") {
@@ -128,6 +161,33 @@ TEST("damaged signed Mach-O files") {
 
     for (int i = 0; i < 300; ++i)
       readEverything(mutate(data, random));
+  }
+}
+
+TEST("damaged signed disk images") {
+  std::mt19937 random(2);
+  sign::Options options;
+  options.hasEntitlements = true;
+  options.entitlements = "<plist><dict><key>a</key><true/></dict></plist>";
+  options.forceLibraryEntitlements = true;
+  options.hashTypes = {signature::HashTypeSHA1, signature::HashTypeSHA256};
+  std::string content, error;
+  REQUIRE(ut::readFile(harness::dataPath("dmg/small.dmg"), content));
+  util::Bytes data = util::toBytes(content);
+  REQUIRE(sign::signDiskImage(data, "small.dmg", options, error));
+
+  // The changes go into the signature and the trailer.
+  const size_t keep = data.size() - 1500;
+  const util::Bytes head(data.begin(),
+                         data.begin() + static_cast<ptrdiff_t>(keep));
+  const util::Bytes tail(data.begin() + static_cast<ptrdiff_t>(keep),
+                         data.end());
+
+  for (int i = 0; i < 1000; ++i) {
+    util::Bytes changed = head;
+    const util::Bytes mutated = mutate(tail, random);
+    changed.insert(changed.end(), mutated.begin(), mutated.end());
+    readDiskImage(changed);
   }
 }
 

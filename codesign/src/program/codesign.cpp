@@ -41,6 +41,7 @@
 #include "signature/embedded.h"
 #include "signature/entitlements.h"
 #include "util/file.h"
+#include "verify/dmg.h"
 #include "verify/macho.h"
 #include "verify/requirement.h"
 
@@ -434,11 +435,75 @@ int signFile(const Options &options, const sign::Options &signOptions,
 // Verification
 //
 
-// Checks the designated requirement and the one of -R against the first
-// selected architecture. Returns 3 after a message if one is not
-// satisfied, as Apple's codesign does.
+// Checks the designated requirement and the one of -R against a
+// signature. Returns 3 after a message if one is not satisfied, as Apple's
+// codesign does. 'image' is empty for a disk image.
 int checkRequirements(const Options &options, const std::string &path,
-                      const util::Bytes &data, const plist::Value *infoPlist) {
+                      const signature::EmbeddedSignature &embedded,
+                      const macho::Image &image,
+                      const plist::Value *infoPlist) {
+  plist::Value entitlements;
+  requirements::Context context =
+      verify::makeContext(embedded, image, infoPlist, entitlements);
+  context.certificates = identity::getCertificates(embedded);
+  util::Bytes designated;
+  std::string error;
+  bool isExplicit = false, satisfied = false;
+
+  if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
+                                        error) ||
+      !requirements::evaluate(designated, context, satisfied, error))
+    return fail(path, error);
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": valid on disk\n";
+
+  if (!satisfied) {
+    std::cerr << path << ": does not satisfy its designated Requirement\n";
+    return 3;
+  }
+
+  if (options.verbosity >= 1)
+    std::cerr << path << ": satisfies its Designated Requirement\n";
+
+  if (options.hasTestRequirement) {
+    util::Bytes test;
+
+    if (!readRequirements(options.testRequirement, /*designated=*/false,
+                          test, error))
+      return fail(path, error);
+
+    if (signature::getBlobMagic(test) == signature::MagicRequirements) {
+      std::vector<std::pair<uint32_t, util::Bytes>> set;
+
+      if (!requirements::parseSet(test, set, error) || set.empty())
+        return fail(path, "invalid requirement: " + error);
+
+      test = set.front().second;
+    }
+
+    if (!requirements::evaluate(test, context, satisfied, error))
+      return fail(path, error);
+
+    // Apple's codesign does not name the file in this message.
+    if (!satisfied) {
+      std::cerr << "test-requirement: code failed to satisfy specified "
+                   "code requirement(s)\n";
+      return 3;
+    }
+
+    if (options.verbosity >= 1)
+      std::cerr << path << ": explicit requirement satisfied\n";
+  }
+
+  return 0;
+}
+
+// checkRequirements() for the first selected architecture of a Mach-O
+// file.
+int checkMachORequirements(const Options &options, const std::string &path,
+                           const util::Bytes &data,
+                           const plist::Value *infoPlist) {
   macho::Container container;
   std::string error;
 
@@ -474,60 +539,7 @@ int checkRequirements(const Options &options, const std::string &path,
         infoPlist = &embeddedInfo;
     }
 
-    plist::Value entitlements;
-    requirements::Context context =
-        verify::makeContext(embedded, image, infoPlist, entitlements);
-    context.certificates = identity::getCertificates(embedded);
-    util::Bytes designated;
-    bool isExplicit = false, satisfied = false;
-
-    if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
-                                          error) ||
-        !requirements::evaluate(designated, context, satisfied, error))
-      return fail(path, error);
-
-    if (options.verbosity >= 1)
-      std::cerr << path << ": valid on disk\n";
-
-    if (!satisfied) {
-      std::cerr << path << ": does not satisfy its designated Requirement\n";
-      return 3;
-    }
-
-    if (options.verbosity >= 1)
-      std::cerr << path << ": satisfies its Designated Requirement\n";
-
-    if (options.hasTestRequirement) {
-      util::Bytes test;
-
-      if (!readRequirements(options.testRequirement, /*designated=*/false,
-                            test, error))
-        return fail(path, error);
-
-      if (signature::getBlobMagic(test) == signature::MagicRequirements) {
-        std::vector<std::pair<uint32_t, util::Bytes>> set;
-
-        if (!requirements::parseSet(test, set, error) || set.empty())
-          return fail(path, "invalid requirement: " + error);
-
-        test = set.front().second;
-      }
-
-      if (!requirements::evaluate(test, context, satisfied, error))
-        return fail(path, error);
-
-      // Apple's codesign does not name the file in this message.
-      if (!satisfied) {
-        std::cerr << "test-requirement: code failed to satisfy specified "
-                     "code requirement(s)\n";
-        return 3;
-      }
-
-      if (options.verbosity >= 1)
-        std::cerr << path << ": explicit requirement satisfied\n";
-    }
-
-    return 0;
+    return checkRequirements(options, path, embedded, image, infoPlist);
   }
 
   return 0;
@@ -539,6 +551,7 @@ int verifyFile(const Options &options, const std::string &path) {
   verifyOptions.verifyCMS = identity::verifyCMS;
   verify::Result result;
   bundle::VerifyResult bundleResult;
+  util::Bytes data;
 
   if (util::isDirectory(path)) {
     std::string error;
@@ -562,12 +575,11 @@ int verifyFile(const Options &options, const std::string &path) {
       return 1;
     }
   } else {
-    util::Bytes data;
-
     if (int status = readCode(path, data))
       return status;
 
-    result = verify::verifyMachO(data, verifyOptions);
+    result = isDiskImage(data) ? verify::verifyDiskImage(data, verifyOptions)
+                               : verify::verifyMachO(data, verifyOptions);
   }
 
   if (!bundleResult.subcomponent.empty())
@@ -611,21 +623,28 @@ int verifyFile(const Options &options, const std::string &path) {
   if (util::isDirectory(path)) {
     bundle::Bundle opened;
     std::string error;
-    util::Bytes data;
 
     if (!bundle::openBundle(path, options.bundleVersion, opened, error) ||
         !util::readFile(opened.executablePath, data))
       return fail(path, error);
 
-    return checkRequirements(options, path, data, &opened.infoPlist);
+    return checkMachORequirements(options, path, data, &opened.infoPlist);
   }
 
-  util::Bytes data;
+  if (isDiskImage(data)) {
+    dmg::Image image;
+    signature::EmbeddedSignature embedded;
+    std::string error;
 
-  if (!util::readFile(path, data))
-    return failErrno(path);
+    if (!dmg::parseImage(data, image, error) ||
+        !signature::readDiskImageSignature(data, image, embedded, error))
+      return fail(path, error);
 
-  return checkRequirements(options, path, data, nullptr);
+    return checkRequirements(options, path, embedded, macho::Image(),
+                             nullptr);
+  }
+
+  return checkMachORequirements(options, path, data, nullptr);
 }
 
 //
@@ -685,35 +704,23 @@ int displayEntitlements(const Options &options,
                                        : display::formatEntitlements(value)));
 }
 
-// The requirement set of the native architecture (macho::getSliceOrder())
-// as text. Without a designated requirement, "# designated => cdhash
-// H"..."" follows: the implicit one, with the CDHashes of all
-// architectures in the order of getSliceOrder().
-int displayRequirements(const Options &options, const std::string &path,
-                        const util::Bytes &data,
-                        const macho::Container &container) {
+// The requirement set of the first signature (that of the native
+// architecture of a Mach-O file, macho::getSliceOrder()) as text. Without
+// a designated requirement, "# designated => cdhash H"..."" follows: the
+// implicit one, with the CDHashes of all signatures in their order.
+int displayRequirements(
+    const Options &options, const std::string &path,
+    const std::vector<signature::EmbeddedSignature> &signatures) {
   std::string text, implicit;
   bool hasDesignated = false;
-  const std::vector<size_t> order =
-      macho::getSliceOrder(container, /*nativeFirst=*/true);
 
-  for (size_t i : order) {
-    const macho::Slice &entry = container.slices[i];
-    const util::Bytes slice(
-        data.begin() + static_cast<ptrdiff_t>(entry.offset),
-        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
-    macho::Image image;
-    signature::EmbeddedSignature embedded;
-    std::string error;
-
-    if (!macho::parseImage(slice, image, error) ||
-        !signature::readEmbeddedSignature(slice, image, embedded, error))
-      continue;
-
+  for (size_t i = 0; i < signatures.size(); ++i) {
+    const signature::EmbeddedSignature &embedded = signatures[i];
     const signature::BlobEntry *set =
         embedded.findBlob(signature::SlotRequirements);
+    std::string error;
 
-    if (i == order.front() && set) {
+    if (i == 0 && set) {
       std::vector<std::pair<uint32_t, util::Bytes>> entries;
 
       if (!requirements::parseSet(set->blob, entries, error) ||
@@ -733,6 +740,29 @@ int displayRequirements(const Options &options, const std::string &path,
     text += implicit + "\n";
 
   return writeOutput(options.requirements, util::toBytes(text));
+}
+
+// The signatures of the architectures that can be read, in the order of
+// macho::getSliceOrder() with the native one first.
+std::vector<signature::EmbeddedSignature> readMachOSignatures(
+    const util::Bytes &data, const macho::Container &container) {
+  std::vector<signature::EmbeddedSignature> signatures;
+
+  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
+    const macho::Slice &entry = container.slices[i];
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+    std::string error;
+
+    if (macho::parseImage(slice, image, error) &&
+        signature::readEmbeddedSignature(slice, image, embedded, error))
+      signatures.push_back(embedded);
+  }
+
+  return signatures;
 }
 
 // "Dec 6, 2026 at 3:04:05 AM" in local time, as Apple's codesign prints
@@ -755,6 +785,75 @@ std::string formatTime(int64_t seconds) {
   return text;
 }
 
+// Prints codesign -d for one signature, and its entitlements with
+// --entitlements. 'image' is empty for a disk image.
+int describeSignature(const Options &options, display::Description description,
+                      const macho::Image &image,
+                      const signature::EmbeddedSignature &embedded) {
+  cms::SignedData signedData;
+  std::string error;
+
+  if (!embedded.getCMS().empty() &&
+      cms::parse(embedded.getCMS(), signedData, error)) {
+    for (const x509::Certificate &certificate : signedData.chain)
+      description.authorities.push_back(certificate.commonName);
+
+    if (signedData.signingTime)
+      description.signedTime = formatTime(signedData.signingTime);
+
+    if (signedData.timestamp)
+      description.timestamp = formatTime(signedData.timestamp);
+
+    // From the signer to the root, not in the order of the CMS SET OF.
+    if (options.hasExtractCertificates) {
+      for (size_t i = 0; i < signedData.chain.size(); ++i) {
+        const std::string target =
+            options.extractCertificates + std::to_string(i);
+
+        if (int status = writeOutput(target, signedData.chain[i].der))
+          return status;
+      }
+    }
+  }
+
+  std::cerr << display::describe(description, image, embedded,
+                                 options.verbosity);
+
+  if (options.hasEntitlements)
+    return displayEntitlements(options, embedded);
+
+  return 0;
+}
+
+int displayDiskImage(const Options &options, const std::string &path,
+                     const util::Bytes &data) {
+  dmg::Image image;
+  signature::EmbeddedSignature embedded;
+  std::string error;
+
+  if (!dmg::parseImage(data, image, error))
+    return fail(path, BadDiskImage);
+
+  if (!image.signatureSize)
+    return fail(path, "code object is not signed at all");
+
+  if (!signature::readDiskImageSignature(data, image, embedded, error))
+    return fail(path, error);
+
+  display::Description description;
+  description.executable = util::getRealPath(path);
+  description.format = "disk image";
+
+  if (int status =
+          describeSignature(options, description, macho::Image(), embedded))
+    return status;
+
+  if (options.hasRequirements)
+    return displayRequirements(options, path, {embedded});
+
+  return 0;
+}
+
 int displayFile(const Options &options, const std::string &path) {
   util::Bytes data;
   bundle::Bundle opened;
@@ -775,6 +874,9 @@ int displayFile(const Options &options, const std::string &path) {
 
   if (int status = readCode(codePath, data))
     return status;
+
+  if (opened.root.empty() && isDiskImage(data))
+    return displayDiskImage(options, path, data);
 
   macho::Container container;
   std::string error;
@@ -838,42 +940,14 @@ int displayFile(const Options &options, const std::string &path) {
                                                  image.infoPlistSize)),
           description.infoPlist);
 
-    cms::SignedData signedData;
-
-    if (!embedded.getCMS().empty() &&
-        cms::parse(embedded.getCMS(), signedData, error)) {
-      for (const x509::Certificate &certificate : signedData.chain)
-        description.authorities.push_back(certificate.commonName);
-
-      if (signedData.signingTime)
-        description.signedTime = formatTime(signedData.signingTime);
-
-      if (signedData.timestamp)
-        description.timestamp = formatTime(signedData.timestamp);
-
-      // From the signer to the root, not in the order of the CMS SET OF.
-      if (options.hasExtractCertificates) {
-        for (size_t i = 0; i < signedData.chain.size(); ++i) {
-          const std::string target =
-              options.extractCertificates + std::to_string(i);
-
-          if (int status = writeOutput(target, signedData.chain[i].der))
-            return status;
-        }
-      }
-    }
-
-    std::cerr << display::describe(description, image, embedded,
-                                   options.verbosity);
-
-    if (options.hasEntitlements) {
-      if (int status = displayEntitlements(options, embedded))
-        return status;
-    }
+    if (int status = describeSignature(options, description, image,
+                                       embedded))
+      return status;
   }
 
   if (options.hasRequirements)
-    return displayRequirements(options, path, data, container);
+    return displayRequirements(options, path,
+                               readMachOSignatures(data, container));
 
   return 0;
 }
@@ -898,6 +972,11 @@ int removeFile(const Options &options, const std::string &path,
 
   if (int status = readCode(codePath, data))
     return status;
+
+  // Apple's codesign cannot remove the signature of a disk image.
+  if (isDiskImage(data))
+    return fail(path, "operation inapplicable or not supported for this "
+                      "type of code");
 
   if (!sign::removeMachOSignature(data, error))
     return fail(path, error);

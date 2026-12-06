@@ -42,6 +42,7 @@ LIB_SRCS = \
   sign/dmg.cpp \
   verify/signature.cpp \
   verify/macho.cpp \
+  verify/dmg.cpp \
   display/display.cpp \
   verify/requirement.cpp \
   bundle/bundle.cpp \

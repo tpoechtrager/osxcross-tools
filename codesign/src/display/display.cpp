@@ -111,19 +111,24 @@ std::string describe(const Description &description,
     out += "CMSDigestType=" + std::to_string(signature::HashTypeSHA256) +
            "\n";
 
-    if (verbosity >= 4) {
+    // Signatures of disk images have CodeDirectories without the fields
+    // of the executable segment.
+    if (verbosity >= 4 &&
+        directory.version >= signature::VersionExecSegment) {
       out += "Executable Segment base=" +
              std::to_string(directory.execSegBase) + "\n";
       out += "Executable Segment limit=" +
              std::to_string(directory.execSegLimit) + "\n";
       out += "Executable Segment flags=0x" +
              hexNumber(directory.execSegFlags) + "\n";
+    }
+
+    if (verbosity >= 4)
       out += "Page size=" +
              (directory.pageSizeLog2
                   ? std::to_string(directory.getPageSize())
                   : std::string("none")) +
              "\n";
-    }
 
     out += "CDHash=" + util::toHex(cdHash.data(), 20) + "\n";
   }

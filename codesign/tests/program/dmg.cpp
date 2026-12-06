@@ -11,12 +11,14 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-// Signing disk images with the codesign program, compared with what Apple's
-// codesign on macOS 26 wrote for the same images.
+// Signing, verifying and displaying disk images with the codesign program,
+// compared with what Apple's codesign on macOS 26 wrote and printed for
+// the same images.
 
 #include "crypto/crypto.h"
 #include "framework/files.h"
 #include "framework/test.h"
+#include "harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "util/bytes.h"
@@ -98,4 +100,113 @@ TEST("damaged disk images") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, path + ": disk image format unrecognized, invalid, "
                               "or unsuitable\n");
+}
+
+TEST("display and verify a signed disk image") {
+  const std::string path =
+      harness::copyDiskImage("small.dmg", "small-adhoc.dmg");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+
+  // The lines of Apple's codesign on macOS 26 for the same file.
+  ut::RunResult result = harness::runCodesign({"-dvvvv", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err.substr(result.err.find('\n') + 1),
+           "Identifier=small-adhoc-7be6fe9026f1656f3a726b0d02cb918f8e22b70c\n"
+           "Format=disk image\n"
+           "CodeDirectory v=20100 size=325 flags=0x2(adhoc) hashes=1+6 "
+           "location=embedded\n"
+           "Hash type=sha256 size=32\n"
+           "CandidateCDHash sha256=a6f69991c2be8c26684a7bfa6640a995efbbfc9b\n"
+           "CandidateCDHashFull sha256=a6f69991c2be8c26684a7bfa6640a995efbbfc"
+           "9b5f69b47fa151296de4be7d5b\n"
+           "Hash choices=sha256\n"
+           "CMSDigest=a6f69991c2be8c26684a7bfa6640a995efbbfc9b5f69b47fa151296"
+           "de4be7d5b\n"
+           "CMSDigestType=2\n"
+           "Page size=none\n"
+           "CDHash=a6f69991c2be8c26684a7bfa6640a995efbbfc9b\n"
+           "Signature=adhoc\n"
+           "Info.plist=not bound\n"
+           "TeamIdentifier=not set\n"
+           "Sealed Resources=none\n"
+           "Internal requirements count=0 size=12\n");
+  CHECK_CONTAINS(result.err, "Executable=");
+
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.out,
+           "# designated => cdhash H\"a6f69991c2be8c26684a7bfa6640a995efbbfc9b"
+           "\"\n");
+
+  result = harness::runCodesign({"-v", "--strict", "-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                           ": satisfies its Designated Requirement\n");
+
+  result = harness::runCodesign({"-v", "-R=identifier x", path});
+  CHECK_EQ(result.exitCode, 3);
+  CHECK_EQ(result.err, "test-requirement: code failed to satisfy specified "
+                       "code requirement(s)\n");
+
+  // Apple's codesign cannot remove it.
+  result = harness::runCodesign({"--remove-signature", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": operation inapplicable or not supported "
+                              "for this type of code\n");
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+}
+
+TEST("changed and unsigned disk images") {
+  // The messages of Apple's codesign on macOS 26.
+  const std::string path = harness::copyDiskImage("small.dmg");
+  ut::RunResult result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+
+  result = harness::runCodesign({"-dv", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  std::string data;
+  REQUIRE(ut::readFile(path, data));
+  data[100] ^= 1;
+  REQUIRE(ut::writeFile(path, data));
+  result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": invalid signature (code or signature have "
+                              "been modified)\n");
+}
+
+TEST("disk images with a certificate") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyDiskImage("mid.dmg", "image.dmg");
+  ut::RunResult result =
+      harness::runCodesign({"-s", pki.identityPEM, path});
+  REQUIRE(result.exitCode == 0);
+
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK(check.isValid());
+  // No suffix for signatures with a certificate.
+  CHECK_EQ(check.get("0.cd0.identifier"), "image");
+  CHECK_EQ(check.get("0.cd0.flags"), "0");
+
+  result = harness::runCodesign({"-v", "-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                           ": satisfies its Designated Requirement\n");
+
+  result = harness::runCodesign({"-dvv", path});
+  CHECK_CONTAINS(result.err, "Format=disk image\n");
+  CHECK_CONTAINS(result.err,
+                 "Authority=Developer ID Application: Test (TEAM123456)\n");
+
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_CONTAINS(result.out,
+                 "designated => identifier image and certificate root = ");
+
+  std::string data;
+  REQUIRE(ut::readFile(path, data));
+  data[data.size() - 600] ^= 1;
+  REQUIRE(ut::writeFile(path, data));
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
 }
