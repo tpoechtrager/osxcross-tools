@@ -446,25 +446,30 @@ int checkRequirements(const Options &options, const std::string &path,
   requirements::Context context =
       verify::makeContext(embedded, image, infoPlist, entitlements);
   context.certificates = identity::getCertificates(embedded);
-  util::Bytes designated;
   std::string error;
-  bool isExplicit = false, satisfied = false;
+  bool satisfied = false;
 
-  if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
-                                        error) ||
-      !requirements::evaluate(designated, context, satisfied, error))
-    return fail(path, error);
+  // Apple's codesign on macOS 26 checks the designated requirement only
+  // with -vv and more; with -v alone, code that does not satisfy it is
+  // valid.
+  if (options.verbosity >= 1) {
+    util::Bytes designated;
+    bool isExplicit = false;
 
-  if (options.verbosity >= 1)
+    if (!verify::getDesignatedRequirement(embedded, designated, isExplicit,
+                                          error) ||
+        !requirements::evaluate(designated, context, satisfied, error))
+      return fail(path, error);
+
     std::cerr << path << ": valid on disk\n";
 
-  if (!satisfied) {
-    std::cerr << path << ": does not satisfy its designated Requirement\n";
-    return 3;
-  }
+    if (!satisfied) {
+      std::cerr << path << ": does not satisfy its designated Requirement\n";
+      return 3;
+    }
 
-  if (options.verbosity >= 1)
     std::cerr << path << ": satisfies its Designated Requirement\n";
+  }
 
   if (options.hasTestRequirement) {
     util::Bytes test;

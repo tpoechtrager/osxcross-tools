@@ -51,10 +51,16 @@ TEST("explicit requirements, displayed and checked") {
   result = harness::runCodesign(
       {"-f", "-s", "-", "-r", ut::tmpDir() + "/req.txt", path});
   CHECK_EQ(result.exitCode, 0);
+  // Apple's codesign on macOS 26 checks the designated requirement only
+  // from -vv on.
   result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  result = harness::runCodesign({"-vv", path});
   CHECK_EQ(result.exitCode, 3);
-  CHECK_EQ(result.err, path + ": does not satisfy its designated "
-                              "Requirement\n");
+  CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                           ": does not satisfy its designated "
+                           "Requirement\n");
 
   util::Bytes blob;
   std::string error;
