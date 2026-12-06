@@ -905,6 +905,8 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
 #   plists.txt       the Info.plist files, key by key
 #   codesign.txt     what "codesign -dvvv --entitlements -" shows, without
 #                    hashes and sizes (with the codesign of CODESIGN)
+#   hmaps/*.hex      the header maps (xxd): the count field, the buckets
+#                    and the strings, with the project directory replaced
 #
 # build-scheme.txt is built into a DerivedData directory and compared with
 # tree-scheme.txt in the same way. What is not compared on purpose is
@@ -1293,6 +1295,8 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
     lines.extend(compare_trees(read_tree(os.path.join(apple_dir, "tree.txt")),
                                tree_of(our_dd)))
     lines.extend(compare_products(apple_dir, our_dd))
+    lines.extend(compare_hmaps(apple_dir, our_dd, MAC_PROJECTS + name,
+                               project))
     lines.extend(compare_touch(apple_log, project, mac_dd, our_dd, sdk,
                                xcodebuild))
 
@@ -1379,6 +1383,68 @@ def compare_products(apple_dir, our_dd):
             if a != o:
                 lines.append("codesign: %s: %s: apple %r, ours %r" % (
                     path, key, a, o))
+    return lines
+
+
+def parse_hmap(data, project):
+    """The count field, the keys, prefixes and suffixes of the buckets, and
+    the strings of a header map, with the project directory replaced."""
+    import struct
+    strings_offset, count, buckets = struct.unpack_from("<III", data, 8)
+
+    def string(offset):
+        start = strings_offset + offset
+        return data[start:data.index(b"\0", start)].decode(
+            "utf-8", "replace").replace(project, "<SRC>")
+
+    table = []
+    for i in range(buckets):
+        key, prefix, suffix = struct.unpack_from("<III", data, 24 + 12 * i)
+        table.append((string(key), string(prefix), string(suffix))
+                     if key else None)
+    strings = data[strings_offset:].decode("utf-8", "replace").replace(
+        project, "<SRC>").split("\0")
+    return count, table, strings
+
+
+def unhex(text):
+    """The bytes of an xxd dump."""
+    out = bytearray()
+    for line in text.splitlines():
+        m = re.match(r"^[0-9a-f]+: ((?:[0-9a-f]{2,4} ?)+)", line)
+        if m:
+            out += bytes.fromhex(m.group(1).replace(" ", ""))
+    return bytes(out)
+
+
+def compare_hmaps(apple_dir, our_dd, mac_project, our_project):
+    """The header maps of hmaps/, named after their path below the build
+    directory with "/" replaced by "_"."""
+    hmap_dir = os.path.join(apple_dir, "hmaps")
+    if not os.path.isdir(hmap_dir):
+        return []
+    ours = {}
+    for directory, _, files in os.walk(our_dd):
+        for name in files:
+            if name.endswith(".hmap"):
+                path = os.path.join(directory, name)
+                ours[os.path.relpath(path, our_dd).replace("/", "_")] = path
+    lines = []
+    for name in sorted(os.listdir(hmap_dir)):
+        if not name.endswith(".hmap.hex"):
+            continue
+        if name[:-4] not in ours:
+            lines.append("hmap: %s: only Apple's" % name[:-4])
+            continue
+        apple = parse_hmap(unhex(read(os.path.join(hmap_dir, name))),
+                           mac_project)
+        with open(ours[name[:-4]], "rb") as f:
+            mine = parse_hmap(f.read(), our_project)
+        for label, a, o in (("count", apple[0], mine[0]),
+                            ("buckets", apple[1], mine[1]),
+                            ("strings", apple[2], mine[2])):
+            if a != o:
+                lines.append("hmap: %s: %s differ" % (name[:-4], label))
     return lines
 
 
