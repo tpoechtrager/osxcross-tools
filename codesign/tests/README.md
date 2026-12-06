@@ -32,13 +32,22 @@ tests/scripts/macos-check.sh compare /tmp/cmp     # Linux, after copying it back
 ```
 
 `prepare` links programs, libraries, universal files and bundles with `ld64.lld` and signs about
-90 cases with this codesign: every platform, `-o`, `-i`, `--prefix`, `-r`, entitlements, the
-digest algorithms, signing again, `--preserve-metadata`, `--remove-signature` and `--deep`.
+100 cases with this codesign: every platform, `-o`, `-i`, `--prefix`, `-r`, entitlements, the
+digest algorithms, signing again, `--preserve-metadata`, `--remove-signature` and `--deep`. The
+cases `cert-*` sign iOS and macOS apps with provisioning profiles and programs with the identities
+of `scripts/mkpki.sh` (development, distribution, iPhone distribution, Developer ID), nested code
+first as Xcode does. `CODESIGN_TEST_IOS_CC` (a compiler for iOS with an SDK, such as
+`arm64-apple-ios-clang` of OSXCross) builds the programs of these apps.
+
 `check` signs the same cases with Apple's codesign, compares the files byte by byte and verifies
-ours with `codesign -v --strict --deep`. `compare` runs this codesign `-d`, `-r-`,
+ours with `codesign -v --strict --deep`. For the cases `cert-*`, it imports the test identities
+into a temporary keychain and puts it into the user's keychain search list while it signs, then
+restores the list and deletes the keychain. `compare` runs this codesign `-d`, `-r-`,
 `--entitlements` and `-v` on the files that Apple signed and compares the output with Apple's.
-Use `tar` to copy the directory, so that symbolic links stay. The script lists the cases in which
-the result of Apple's codesign on macOS 26.0 is expected to differ, with the reason.
+It also signs the cases `cert-*` again with the signing times of Apple's files and compares them
+byte by byte. Use `tar` to copy the directory, so that symbolic links stay. The script lists the
+cases in which the result of Apple's codesign on macOS 26.0 is expected to differ, with the
+reason.
 
 ## Layout
 
@@ -46,7 +55,7 @@ the result of Apple's codesign on macOS 26.0 is expected to differ, with the rea
 |---|---|
 | `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of codesign. |
 | `harness/` | Helpers for codesign: running the program, building Mach-O files and bundles, test certificates. |
-| `scripts/` | `common.sh` for `run.sh`, and Python scripts that write fixtures and check signatures independently of codesign. |
+| `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates) and `mkprofile.py` (provisioning profiles signed with it). |
 | `framework.cpp` | Tests of the framework itself. |
 
 ## Writing tests

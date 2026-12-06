@@ -4,7 +4,8 @@
 # tests/run.sh: the second step needs a Mac.
 #
 #   macos-check.sh prepare <dir>   (Linux) writes unsigned programs,
-#                                  libraries, universal files and bundles
+#                                  libraries, universal files, bundles,
+#                                  a test PKI and provisioning profiles
 #                                  to <dir>/input, the cases to
 #                                  <dir>/cases and signs each case with
 #                                  this codesign into <dir>/ours
@@ -16,11 +17,23 @@
 #                                  --entitlements and -v in <dir>/shown
 #   macos-check.sh compare <dir>   (Linux) prints the same with this
 #                                  codesign for the files in <dir>/apple
-#                                  and compares it with <dir>/shown
+#                                  and compares it with <dir>/shown;
+#                                  signs the cases with a certificate
+#                                  again with the signing times of
+#                                  Apple's files and compares the bytes
 #
-# prepare needs ./codesign (make), Python 3 and a Clang with ld64.lld and
-# llvm-lipo in PATH or in CODESIGN_TEST_CLANG (the bin directory). Copy
-# <dir> to the Mac and back with tar, which keeps the symbolic links.
+# prepare needs ./codesign (make), Python 3, openssl and a Clang with
+# ld64.lld and llvm-lipo in PATH or in CODESIGN_TEST_CLANG (the bin
+# directory). CODESIGN_TEST_IOS_CC, a C compiler for iOS with an SDK (such
+# as arm64-apple-ios-clang of OSXCross), builds the programs of the iOS
+# apps; without it, they are linked without libraries like the others.
+# Copy <dir> to the Mac and back with tar, which keeps the symbolic links.
+#
+# The cases "cert-*" sign with the identities of tests/scripts/mkpki.sh.
+# check imports them into a temporary keychain in <dir>. Apple's codesign
+# finds an identity only in a keychain of the user's search list, so the
+# script puts the keychain there while it signs, then restores the list
+# and deletes the keychain. It changes no trust settings.
 #
 # The check step runs with the bash 3.2 of macOS.
 
@@ -49,6 +62,7 @@ watchos7 macOS 26.0 uses 16 KiB pages for arm64_32 before watchOS 9
 watchos26 macOS 26.0 adds SHA-1 for watchOS 26
 fx-universal64 macOS 26.0 signs 64-bit universal files as plain files
 resources.bundle this codesign does not sign bundles without code
+cert-ios-ec.app ECDSA signatures differ in the nonce, which Apple chooses at random
 EOF
 }
 
@@ -115,6 +129,33 @@ framework.framework|Lib.framework|-s -
 framework-noext|Lib.framework|-s -
 mobile.app|Mobile.app|-s - --deep
 resources.bundle|Res.bundle|-s -
+EOF
+
+  # Signed with certificates as Xcode signs: the nested code first, the
+  # app with its entitlements last. $CERT selects the keychain.
+  local kind name input identity entitlements
+  for kind in dev:StoreDev:DEV:dev dist:StoreDist:DIST:dist \
+              iphone:StoreDist:IPHONE:dist ec:StoreDev:EC:dev \
+              garbage:StoreGarbage:DEV:dev wrongent:StoreDev:DEV:wrong \
+              expired:StoreExpired:DIST:dist noprofile:Store:DIST:dist; do
+    IFS=: read -r name input identity entitlements <<CASE
+$kind
+CASE
+    echo "cert-ios-$name.app|$input.app|-s \$ID_$identity \$CERT" \
+         "@/Frameworks/Inner.framework ;; -s \$ID_$identity \$CERT" \
+         "--entitlements ../input/ext.entitlements @/PlugIns/Ext.appex ;;" \
+         "-s \$ID_$identity \$CERT --entitlements" \
+         "../input/$entitlements.entitlements @"
+  done
+
+  cat <<'EOF'
+cert-ios-exe|ios-program|-s $ID_DIST $CERT --entitlements ../input/dist.entitlements
+cert-mac-store.app|MacStore.app|-s $ID_DIST $CERT --entitlements ../input/mac.entitlements
+cert-mac-devid.app|MacApp.app|-s $ID_DEVID $CERT -o runtime
+cert-mac-devid|macos11|-s $ID_DEVID $CERT -o runtime
+cert-macos10.9|macos10.9|-s $ID_DEVID $CERT
+cert-tvos14|tvos14|-s $ID_DIST $CERT
+cert-watchos9|watchos9|-s $ID_DIST $CERT
 EOF
 }
 
@@ -187,6 +228,114 @@ app() {
   cp "$in/lib-x86_64.dylib" "$contents/Frameworks/libplain.dylib"
 }
 
+# An iOS program built with the SDK of CODESIGN_TEST_IOS_CC, or linked
+# without libraries.
+iosProgram() {
+  local name=$1
+  shift
+
+  if [ -n "${CODESIGN_TEST_IOS_CC:-}" ]; then
+    TMPDIR=$dir "$CODESIGN_TEST_IOS_CC" -miphoneos-version-min=16.0 "$@" \
+      -o "$dir/input/$name" "$dir/main.c" || exit 1
+  else
+    link "$name" arm64-apple-ios16 "$@"
+  fi
+}
+
+# entitlements <file> <bundle ID> <true|false>: the entitlements of an iOS
+# app with get-task-allow.
+entitlements() {
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<plist version="1.0"><dict>' \
+    '<key>application-identifier</key>' \
+    "<string>TEAM123456.$2</string>" \
+    '<key>com.apple.developer.team-identifier</key>' \
+    '<string>TEAM123456</string>' \
+    "<key>get-task-allow</key><$3/>" \
+    '<key>keychain-access-groups</key>' \
+    "<array><string>TEAM123456.$2</string></array>" \
+    '</dict></plist>' > "$1"
+}
+
+profile() {
+  python3 -I "$root/tests/scripts/mkprofile.py" \
+    --signer "$dir/pki/profile-signing-identity.pem" --team TEAM123456 \
+    "$@" || exit 1
+}
+
+# The test PKI, the provisioning profiles and the apps of the cases
+# "cert-*": a flat iOS app with a framework and an app extension, with
+# each kind of profile, and macOS apps with and without a profile.
+makeStoreInputs() {
+  local in=$dir/input pki=$dir/pki kind copy
+  "$root/tests/scripts/mkpki.sh" "$pki" > /dev/null 2>&1 || exit 1
+
+  for kind in development:DEV distribution:DIST iphone-distribution:IPHONE \
+              development-ec:EC developer-id:DEVID; do
+    printf 'ID_%s=' "${kind#*:}"
+    openssl x509 -in "$pki/${kind%:*}.pem" -noout -fingerprint -sha1 |
+      sed 's/.*=//; s/://g'
+  done > "$dir/identities"
+
+  profile --out "$in/dev.mobileprovision" --app-id com.example.store \
+    --certificate "$pki/development.pem" \
+    --certificate "$pki/development-ec.pem" \
+    --device 00008030-001A2B3C4D5E6F70 --development
+  profile --out "$in/dist.mobileprovision" --app-id com.example.store \
+    --certificate "$pki/distribution.pem" \
+    --certificate "$pki/iphone-distribution.pem"
+  profile --out "$in/expired.mobileprovision" --app-id com.example.store \
+    --certificate "$pki/distribution.pem" --days -10
+  profile --out "$in/mac.provisionprofile" --platform OSX \
+    --app-id com.example.macstore --certificate "$pki/distribution.pem"
+  echo 'not a profile' > "$in/garbage.mobileprovision"
+
+  entitlements "$in/dev.entitlements" com.example.store true
+  entitlements "$in/dist.entitlements" com.example.store false
+  entitlements "$in/ext.entitlements" com.example.store.ext false
+  entitlements "$in/wrong.entitlements" com.example.other true
+  printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<plist version="1.0"><dict>' \
+    '<key>com.apple.application-identifier</key>' \
+    '<string>TEAM123456.com.example.macstore</string>' \
+    '<key>com.apple.developer.team-identifier</key>' \
+    '<string>TEAM123456</string>' \
+    '<key>com.apple.security.app-sandbox</key><true/>' \
+    '</dict></plist>' > "$in/mac.entitlements"
+
+  iosProgram ios-program
+  iosProgram ios-extension
+  iosProgram ios-inner -dynamiclib \
+    -Wl,-install_name,@rpath/Inner.framework/Inner
+  plist "$in/Store.app/Info.plist" com.example.store Store APPL
+  cp "$in/ios-program" "$in/Store.app/Store"
+  echo assets > "$in/Store.app/Assets.car"
+  printf 'APPL????' > "$in/Store.app/PkgInfo"
+  mkdir -p "$in/Store.app/en.lproj" &&
+    echo '"a" = "b";' > "$in/Store.app/en.lproj/Main.strings"
+  plist "$in/Store.app/Frameworks/Inner.framework/Info.plist" \
+    com.example.store.inner Inner FMWK
+  cp "$in/ios-inner" "$in/Store.app/Frameworks/Inner.framework/Inner"
+  plist "$in/Store.app/PlugIns/Ext.appex/Info.plist" com.example.store.ext \
+    Ext 'XPC!'
+  cp "$in/ios-extension" "$in/Store.app/PlugIns/Ext.appex/Ext"
+
+  for copy in Dev:dev Dist:dist Garbage:garbage Expired:expired; do
+    cp -R "$in/Store.app" "$in/Store${copy%:*}.app" &&
+      cp "$in/${copy#*:}.mobileprovision" \
+        "$in/Store${copy%:*}.app/embedded.mobileprovision" || exit 1
+  done
+
+  mkdir -p "$in/MacApp.app/Contents/MacOS" \
+    "$in/MacApp.app/Contents/Resources"
+  plist "$in/MacApp.app/Contents/Info.plist" com.example.macstore MacApp APPL
+  cp "$in/macos11" "$in/MacApp.app/Contents/MacOS/MacApp"
+  echo resource > "$in/MacApp.app/Contents/Resources/file.txt"
+  cp -R "$in/MacApp.app" "$in/MacStore.app" &&
+    cp "$in/mac.provisionprofile" \
+      "$in/MacStore.app/Contents/embedded.provisionprofile" || exit 1
+}
+
 makeInputs() {
   local in=$dir/input fixture
   mkdir -p "$in" "$dir/fixtures" || exit 1
@@ -243,6 +392,7 @@ makeInputs() {
     '<key>run-unsigned-code</key><false/>' \
     '</dict></plist>' > "$in/flags.plist"
 
+  makeStoreInputs
   app "$in/App.app" APPL
   app "$in/NoType.app" ""
   framework "$in/Lib.framework" Lib "$in/lib.dylib"
@@ -258,12 +408,24 @@ makeInputs() {
 }
 
 # Signs every case with codesign $1 into $2, with the output and exit
-# status of each command in $2/<name>.log.
+# status of each command in $2/<name>.log. The cases "cert-*" find their
+# identities in the keychain $3. With $4, a directory with Apple's files,
+# only the cases "cert-*" are signed, each command with the signing time
+# of Apple's file (SOURCE_DATE_EPOCH).
 signCases() {
-  local codesign=$1 out=$2 name input commands command rest
+  local codesign=$1 out=$2 keychain=$3 times=${4:-} name input commands
+  local command rest
   mkdir -p "$out" || exit 1
+  # shellcheck disable=SC1091
+  . "$dir/identities" || exit 1
+  # shellcheck disable=SC2034 # used by the commands of the cases
+  CERT="--keychain $keychain --timestamp=none"
 
   while IFS='|' read -r name input commands; do
+    if [ -n "$times" ] && [ "${name#cert-}" = "$name" ]; then
+      continue
+    fi
+
     rm -rf "${out:?}/$name"
     cp -RP "$dir/input/$input" "$out/$name" || exit 1
     : > "$out/$name.log"
@@ -280,6 +442,12 @@ signCases() {
         *) command="$command $name" ;;
       esac
 
+      if [ -n "$times" ]; then
+        SOURCE_DATE_EPOCH=$(python3 -I "$root/tests/scripts/signing-time.py" \
+                              "$times/${command##* }") || exit 1
+        export SOURCE_DATE_EPOCH
+      fi
+
       (cd "$out" && eval "\"$codesign\" $command") >> "$out/$name.log" 2>&1
       echo "exit $?" >> "$out/$name.log"
       [ -n "$rest" ] || break
@@ -288,9 +456,11 @@ signCases() {
 }
 
 # What codesign $1 prints for each case in $2, into $3, without the
-# directory in "Executable=". -v runs with one -v only: from -vv on,
-# Apple's codesign lists nested code ("--prepared:", "--validated:") in
-# an order that this codesign does not follow and does not print.
+# directory in "Executable=" and without "Signed Time=", which Apple's
+# codesign writes in the format of the locale. -v runs with one -v only:
+# from -vv on, Apple's codesign lists nested code ("--prepared:",
+# "--validated:") in an order that this codesign does not follow and does
+# not print.
 show() {
   local codesign=$1 from=$2 out=$3 name input commands args
   mkdir -p "$out" || exit 1
@@ -305,7 +475,8 @@ show() {
         "$codesign" $args "$name" 2>&1
         echo "exit $?"
       done
-    ) | sed -e 's#^Executable=.*/\([^/]*\)$#Executable=\1#' > "$out/$name"
+    ) | sed -e 's#^Executable=.*/\([^/]*\)$#Executable=\1#' \
+            -e '/^Signed Time=/d' > "$out/$name"
   done < "$dir/cases"
 }
 
@@ -324,14 +495,60 @@ prepare() {
 
   makeInputs
   cases > "$dir/cases"
-  signCases "$root/codesign" "$dir/ours"
+  signCases "$root/codesign" "$dir/ours" "$dir/pki"
   echo "prepared $dir; copy it to the Mac and run: macos-check.sh check <dir>"
 }
 
+# The user's keychain search list on one line, the paths in quotes.
+searchList() {
+  security list-keychains -d user | tr '\n' ' '
+}
+
+# Restores the search list $1 (from searchList). "security list-keychains
+# -s" cannot set an empty list.
+restoreSearchList() {
+  case $1 in
+    *[!\ ]*) eval "security list-keychains -d user -s $1" ;;
+    *) defaults write com.apple.security DLDBSearchList -array ;;
+  esac
+
+  echo "keychain search list restored: [$(searchList)]"
+}
+
+# Signs the cases with Apple's codesign, with the identities of the test
+# PKI in a temporary keychain that is in the search list meanwhile.
+signWithApple() {
+  local keychain=$dir/check.keychain-db saved kind
+  saved=$(searchList)
+  echo "keychain search list: [$saved]"
+  security delete-keychain "$keychain" 2> /dev/null
+  security create-keychain -p test "$keychain" &&
+    security set-keychain-settings "$keychain" &&
+    security unlock-keychain -p test "$keychain" || exit 1
+  # shellcheck disable=SC2064
+  trap "security delete-keychain '$keychain'; restoreSearchList '$saved'" \
+    EXIT
+
+  for kind in development development-ec distribution iphone-distribution \
+              developer-id; do
+    security import "$dir/pki/$kind.p12" -k "$keychain" -P test -A \
+      > /dev/null || exit 1
+  done
+
+  # Lets codesign use the keys without asking.
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+    -k test "$keychain" > /dev/null || exit 1
+  security list-keychains -d user -s "$keychain" || exit 1
+  signCases codesign "$dir/apple" "$keychain"
+  trap - EXIT
+  security delete-keychain "$keychain"
+  restoreSearchList "$saved"
+}
+
 check() {
-  local name input commands same=0 differ=0 known=0 failed=0
+  local name input commands same=0 differ=0 known=0 failed=0 later=0
   rm -rf "${dir:?}/apple" "${dir:?}/shown"
-  signCases codesign "$dir/apple"
+  signWithApple
 
   while IFS='|' read -r name input commands; do
     if ! diff "$dir/apple/$name.log" "$dir/ours/$name.log" > /dev/null; then
@@ -339,7 +556,10 @@ check() {
       diff "$dir/apple/$name.log" "$dir/ours/$name.log"
     fi
 
-    if diff -r "$dir/apple/$name" "$dir/ours/$name" > /dev/null 2>&1; then
+    if [ "${name#cert-}" != "$name" ]; then
+      # Signed at other times than Apple's: compare signs them again.
+      later=$((later + 1))
+    elif diff -r "$dir/apple/$name" "$dir/ours/$name" > /dev/null 2>&1; then
       same=$((same + 1))
     elif isExpected "$name"; then
       known=$((known + 1))
@@ -353,7 +573,7 @@ check() {
       *--remove-signature*) continue ;;
     esac
 
-    isExpected "$name" && continue
+    isExpected "$name" && [ "${name#cert-}" = "$name" ] && continue
 
     if grep -q '^exit 0' "$dir/ours/$name.log" &&
        ! (cd "$dir/ours" && codesign -v --strict --deep "$name" 2> /dev/null)
@@ -365,14 +585,15 @@ check() {
 
   show codesign "$dir/apple" "$dir/shown"
   echo "identical: $same; expected differences: $known;" \
-       "other differences: $differ; ours rejected by Apple: $failed"
+       "other differences: $differ; with a certificate, for compare:" \
+       "$later; ours rejected by Apple: $failed"
   echo "copy $dir back and run: macos-check.sh compare <dir>"
   [ "$differ" -eq 0 ] && [ "$failed" -eq 0 ]
 }
 
 compare() {
-  local name input commands differ=0 known=0 total=0
-  rm -rf "${dir:?}/shown-ours"
+  local name input commands differ=0 known=0 total=0 same=0 signed=0
+  rm -rf "${dir:?}/shown-ours" "${dir:?}/ours-again"
   show "$root/codesign" "$dir/apple" "$dir/shown-ours"
 
   while IFS='|' read -r name input commands; do
@@ -392,6 +613,26 @@ compare() {
 
   echo "cases: $total; expected differences: $known; other differences:" \
        "$differ"
+
+  # The cases with a certificate, signed with the times of Apple's.
+  signCases "$root/codesign" "$dir/ours-again" "$dir/pki" "$dir/apple"
+
+  while IFS='|' read -r name input commands; do
+    [ "${name#cert-}" != "$name" ] || continue
+    signed=$((signed + 1))
+
+    if diff -r "$dir/apple/$name" "$dir/ours-again/$name" > /dev/null; then
+      same=$((same + 1))
+    elif isExpected "$name"; then
+      known=$((known + 1))
+      echo "EXPECTED $name: $(expected | grep "^$name " | cut -d' ' -f2-)"
+    else
+      differ=$((differ + 1))
+      echo "DIFF $name (signed again with the signing times of Apple's)"
+    fi
+  done < "$dir/cases"
+
+  echo "with a certificate: $signed; identical: $same"
   [ "$differ" -eq 0 ]
 }
 
