@@ -660,6 +660,28 @@ TEST("the steps of an app") {
   CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
 }
 
+TEST("an iOS app requires its architecture") {
+  // As in the build log of Apple's xcodebuild 26.6 for ios-app.
+  Planned p;
+  makePlan("ios-app", "ios-app", {}, p);
+  const std::string dir = harness::projectDir("ios-app");
+  const std::string wrapper = dir + "/build/Debug-iphoneos/ios-app.app";
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_EQ(join(info->command),
+           "builtin-infoPlistUtility " + dir +
+               "/Info.plist -producttype "
+               "com.apple.product-type.application -genpkginfo " +
+               wrapper + "/PkgInfo -expandbuildsettings -format binary "
+                         "-platform iphoneos -requiredArchitecture arm64 -o " +
+               wrapper + "/Info.plist");
+
+  makePlan("ios-app", "ios-app", {{"ARCHS", "arm64 arm64e"}}, p);
+  info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_NOT_CONTAINS(join(info->command), "-requiredArchitecture");
+}
+
 TEST("a copied framework is signed again") {
   Planned p;
   makePlan("multi-target", "App", {{"ARCHS", "x86_64"}}, p);
