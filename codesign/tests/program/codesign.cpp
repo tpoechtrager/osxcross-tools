@@ -21,6 +21,7 @@
 #include "harness/csverify.h"
 #include "harness/fixtures.h"
 #include "harness/program.h"
+#include "util/bytes.h"
 
 namespace {
 
@@ -152,8 +153,9 @@ TEST("verification finds changes") {
   const std::string path = harness::copyMachO("universal", "fat");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   std::string data = readText(path);
-  // A byte in the second architecture (arm64 at 32768).
-  data[32768 + 0x2000] ^= 1;
+  // A byte in the second architecture, arm64.
+  const util::Bytes header = util::toBytes(data.substr(0, 48));
+  data[util::readBE32(header.data() + 8 + 20 + 8) + 0x2000] ^= 1;
   REQUIRE(ut::writeFile(path, data));
 
   ut::RunResult result = harness::runCodesign({"-vvvv", path});

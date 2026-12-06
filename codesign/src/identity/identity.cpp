@@ -180,27 +180,13 @@ std::string makeDesignatedRequirement(
 
 CertificateSigner::CertificateSigner(const x509::Identity &identity,
                                      int64_t signingTime)
-    : identity(identity), signingTime(signingTime), estimate(0) {
-  // A signature with the most CodeDirectories there can be; RSA
-  // signatures have a fixed size, ECDSA ones vary by a few bytes.
-  std::vector<cms::CodeDirectoryHash> hashes(
-      5, cms::CodeDirectoryHash{signature::HashTypeSHA384,
-                                util::Bytes(48, 0)});
-  util::Bytes der;
-  std::string error;
-
-  if (cms::sign(identity, util::Bytes(1, 0), hashes, signingTime, der,
-                error))
-    estimate = der.size() + 64;
-}
+    : identity(identity), signingTime(signingTime) {}
 
 std::string CertificateSigner::getTeamID() const {
   const auto team = identity.chain.front().subject.find("OU");
   return team == identity.chain.front().subject.end() ? std::string()
                                                       : team->second;
 }
-
-size_t CertificateSigner::estimateSize() const { return estimate; }
 
 util::Bytes CertificateSigner::getDesignatedRequirement(
     const std::string &identifier) const {

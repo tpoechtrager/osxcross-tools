@@ -53,7 +53,6 @@ public:
   CertificateSigner(const x509::Identity &identity, int64_t signingTime);
 
   std::string getTeamID() const override;
-  size_t estimateSize() const override;
   util::Bytes getDesignatedRequirement(
       const std::string &identifier) const override;
   bool sign(const std::vector<util::Bytes> &codeDirectories,
@@ -63,7 +62,6 @@ public:
 private:
   x509::Identity identity;
   int64_t signingTime;
-  size_t estimate;
 };
 
 // The time to sign with: SOURCE_DATE_EPOCH if it is set, otherwise now.

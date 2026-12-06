@@ -26,6 +26,10 @@ namespace sign {
 
 namespace {
 
+// Apple's codesign keeps this much room for the CMS signature. A larger
+// one does not fit.
+constexpr size_t ReservedCMSSize = 18000;
+
 util::Bytes getSlice(const util::Bytes &data, const macho::Slice &slice) {
   return util::Bytes(data.begin() + static_cast<ptrdiff_t>(slice.offset),
                      data.begin() +
@@ -237,20 +241,22 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   const uint32_t version = flags & signature::FlagRuntime
                                ? signature::VersionRuntime
                                : signature::VersionExecSegment;
+
+  // The space that Apple's codesign reserves, which the signed pages
+  // cover through LC_CODE_SIGNATURE and __LINKEDIT: it counts every
+  // CodeDirectory with the 96-byte header of version 0x20500 and the CMS
+  // signature as ReservedCMSSize bytes, ad hoc or not.
   size_t size = 12 + 8 * (special.blobs.size() + hashTypes.size() + 1);
 
-  for (uint8_t type : hashTypes) {
-    const size_t headerSize = version >= signature::VersionRuntime ? 96 : 88;
-    size += headerSize + identifier.size() + 1 +
+  for (uint8_t type : hashTypes)
+    size += 96 + identifier.size() + 1 +
             (teamID.empty() ? 0 : teamID.size() + 1) +
             (specialCount + codeSlots) * signature::getHashSize(type);
-  }
 
   for (const signature::BlobEntry &entry : special.blobs)
     size += entry.blob.size();
 
-  size += 8 + (options.signer ? options.signer->estimateSize() : 0);
-  size = util::alignUp(size, 16);
+  size = util::alignUp(size + ReservedCMSSize, 16);
 
   if (!macho::reserveSignature(work, static_cast<uint32_t>(size), offset,
                                error))
@@ -322,7 +328,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
       signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
 
   if (superBlob.size() > size) {
-    error = "the signature is larger than the space for it";
+    error = "the CMS signature is larger than the space for it";
     return false;
   }
 

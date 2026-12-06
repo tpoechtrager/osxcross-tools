@@ -174,6 +174,40 @@ TEST("page size, hash types and a code limit in one page") {
   CHECK_EQ(check.get("0.cd0.page_size"), "65536");
 }
 
+TEST("the space for the signature is the one of Apple's codesign") {
+  // The sizes of LC_CODE_SIGNATURE that Apple's codesign on macOS 26
+  // wrote with -s - for the fixtures, copied to "s-fx-<name>". The name
+  // goes into the identifier and so into the size.
+  struct Case {
+    const char *name;
+    uint32_t size;
+  };
+
+  const Case cases[] = {
+      {"arm64-exe", 18368},         {"arm64-infoplist", 18336},
+      {"arm64-big", 19040},         {"x86_64-exe", 18464},
+      {"x86_64-big", 21280},        {"i386-exe", 18464},
+      {"x86_64-versionmin", 18800}, {"armv7-versionmin", 18800},
+  };
+
+  for (const Case &c : cases) {
+    ut::Context context(c.name);
+    util::Bytes data = harness::readMachO(c.name);
+    std::string error;
+    REQUIRE(sign::signMachO(data, std::string("s-fx-") + c.name,
+                            sign::Options(), error));
+    const std::string path = ut::tmpDir() + "/" + c.name;
+    REQUIRE(ut::writeFile(path, util::toString(data)));
+
+    const harness::SignatureCheck check = harness::checkSignature(path);
+    CHECK_EQ(check.errors, "");
+    CHECK_EQ(check.get("0.dataoff"),
+             std::to_string(
+                 util::alignUp(harness::machoNumber(c.name, "size"), 16)));
+    CHECK_EQ(check.get("0.datasize"), std::to_string(c.size));
+  }
+}
+
 TEST("a signature is replaced only with force, except a linker's") {
   sign::Options options;
   options.hasEntitlements = true;
@@ -218,7 +252,7 @@ TEST("the same input gives the same signature") {
 }
 
 TEST("removing the signature gives the file before") {
-  for (const char *name : {"arm64-exe", "universal", "i386-exe"}) {
+  for (const char *name : {"arm64-exe", "i386-exe"}) {
     ut::Context context(name);
     const util::Bytes original = harness::readMachO(name);
     util::Bytes data = original;

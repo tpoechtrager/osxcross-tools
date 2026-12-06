@@ -35,9 +35,6 @@ public:
   // CodeDirectory; empty if there is none.
   virtual std::string getTeamID() const = 0;
 
-  // An upper bound for the size of the CMS signature.
-  virtual size_t estimateSize() const = 0;
-
   // The designated requirement of code with this identifier: a
   // requirements blob (MagicRequirements) with one entry.
   virtual util::Bytes getDesignatedRequirement(
