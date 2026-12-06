@@ -18,6 +18,7 @@
 #include <ctime>
 
 #include "util/file.h"
+#include "util/terminal.h"
 
 namespace identity {
 
@@ -199,13 +200,41 @@ std::vector<Entry> select(const std::vector<Entry> &entries,
 }
 
 bool Search::unlock(std::string &error) {
-  if (locked.empty())
-    return true;
+  const int attempts = 3;
 
-  error = locked.front().path +
-          ": the PKCS#12 file has a password; store the identity without a "
-          "password or as PEM";
-  return false;
+  for (const LockedFile &file : locked) {
+    if (!util::isInteractive()) {
+      error = file.path +
+              ": the PKCS#12 file has a password, which codesign asks for "
+              "only at a terminal; store the identity without a password "
+              "or as PEM";
+      return false;
+    }
+
+    x509::PKCS12Status status = x509::PKCS12_WRONG_PASSWORD;
+
+    for (int i = 0; i < attempts && status == x509::PKCS12_WRONG_PASSWORD;
+         ++i) {
+      std::string password;
+
+      if (!util::readPassword("Password for " + file.path + ": ",
+                              password)) {
+        error = file.path + ": no password";
+        return false;
+      }
+
+      status = x509::readKeyFile(file.data, password, contents[file.keychain],
+                                 error);
+    }
+
+    if (status != x509::PKCS12_OK) {
+      error = file.path + ": " + error;
+      return false;
+    }
+  }
+
+  locked.clear();
+  return true;
 }
 
 } // unnamed namespace

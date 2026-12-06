@@ -22,6 +22,7 @@
 #include "harness/certificates.h"
 #include "harness/openssl.h"
 #include "harness/program.h"
+#include "harness/python.h"
 
 namespace {
 
@@ -66,6 +67,43 @@ std::string writeOtherLeaf(const harness::TestPKI &pki,
   command.insert(command.end(), options.begin(), options.end());
   harness::runOpenSSL(command);
   return d + name;
+}
+
+// Runs codesign in a pseudo terminal with python's pty module and types
+// each of 'answers' after a prompt. Returns what the terminal showed and
+// the exit code in the last line.
+std::string runInTerminal(const std::vector<std::string> &args,
+                          const std::vector<std::string> &answers) {
+  static const char *const Script = R"(
+import os, pty, sys
+answers = sys.argv[1].split('|') if sys.argv[1] else []
+pid, fd = pty.fork()
+if pid == 0:
+    os.execv(sys.argv[2], sys.argv[2:])
+shown = b''
+while True:
+    try:
+        data = os.read(fd, 4096)
+    except OSError:
+        break
+    if not data:
+        break
+    shown += data
+    if shown.endswith(b': ') and answers:
+        os.write(fd, answers.pop(0).encode() + b'\n')
+_, status = os.waitpid(pid, 0)
+sys.stdout.write(shown.decode().replace('\r\n', '\n'))
+print(os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1)
+)";
+  std::string joined;
+
+  for (const std::string &answer : answers)
+    joined += (joined.empty() ? "" : "|") + answer;
+
+  std::vector<std::string> command = {joined,
+                                      ut::executableDir() + "/codesign"};
+  command.insert(command.end(), args.begin(), args.end());
+  return harness::runPython(Script, command).out;
 }
 
 } // unnamed namespace
@@ -261,7 +299,8 @@ TEST("a PKCS#12 file with a password without a terminal") {
       {"OSXCROSS_CODESIGN_PASSWORD=secret"});
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, pki.identityP12 +
-                           ": the PKCS#12 file has a password; store the "
+                           ": the PKCS#12 file has a password, which "
+                           "codesign asks for only at a terminal; store the "
                            "identity without a password or as PEM\n");
 
   result = harness::runCodesign({"-s", pki.identityP12, path});
@@ -279,4 +318,26 @@ TEST("a PKCS#12 file with a password without a terminal") {
       {"-s", "Developer ID", "--keychain", dir, path});
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");
+}
+
+TEST("the password of a PKCS#12 file at a terminal") {
+  harness::requirePython();
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string prompt = "Password for " + pki.identityP12 + ": ";
+
+  // The password is not echoed.
+  CHECK_EQ(runInTerminal({"-s", "Developer ID", "--keychain",
+                          pki.identityP12, path},
+                         {"secret"}),
+           prompt + "\n0\n");
+  CHECK_EQ(runInTerminal({"-f", "-s", pki.identityP12, path},
+                         {"wrong", "secret"}),
+           prompt + "\n" + prompt + "\n" + path +
+               ": replacing existing signature\n0\n");
+  CHECK_EQ(runInTerminal({"-f", "-s", pki.identityP12, path},
+                         {"a", "b", "c"}),
+           prompt + "\n" + prompt + "\n" + prompt + "\n" + pki.identityP12 +
+               ": the MAC of the PKCS#12 file does not match (wrong "
+               "password?)\n1\n");
 }

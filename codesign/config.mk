@@ -22,6 +22,7 @@ LIB_SRCS = \
   util/bytes.cpp \
   util/text.cpp \
   util/file.cpp \
+  util/terminal.cpp \
   plist/plist.cpp \
   der/der.cpp \
   signature/blob.cpp \

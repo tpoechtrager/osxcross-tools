@@ -36,8 +36,10 @@ cp identity.p12 ~/.config/osxcross/keychains/
 ignoring case. As on macOS, certificates that have expired are skipped. A file name (extension)  
 selects the only identity in that file.
 
-PEM files and PKCS#12 files without a password are read directly. A PKCS#12 file with a password  
-is an error: store the identity without a password, for example with  
+PEM files and PKCS#12 files without a password are read directly. For a PKCS#12 file with a  
+password, codesign asks for the password if the standard input and the standard error are a  
+terminal, and only if the other files have no match. Without a terminal, such a file is an error.  
+For builds, store the identity without a password, for example with  
 `security export -t identities -f pkcs12 -P "" -o identity.p12` on macOS, or as PEM.
 
 `SOURCE_DATE_EPOCH` sets the signing time.
