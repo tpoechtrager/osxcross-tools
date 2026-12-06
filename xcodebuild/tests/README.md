@@ -26,7 +26,7 @@ The output of Apple's xcodebuild is measured on a Mac for the test projects and 
 the repository (`_scratch/xcodebuild/oracle/` next to the checkouts, with `projects/` and  
 `apple/`). `tests/scripts/oracle-compare.py` runs this xcodebuild with the same arguments and  
 compares `-list` line by line and `-showBuildSettings` setting by setting, with the paths of the  
-Mac replaced:
+Mac replaced. It also runs the command line cases of `apple/_cli` (exit codes and error messages):
 
 ```sh
 make
@@ -35,7 +35,8 @@ tests/scripts/oracle-compare.py --verbose tool  # also list the settings that on
 ```
 
 It needs the `xcrun` of OSXCross in `PATH` to find the SDK. It fails if a setting differs or if  
-this xcodebuild prints a setting that Apple's does not.
+this xcodebuild prints a setting that Apple's does not. If Apple's xcodebuild used an SDK that this  
+host does not have (the iPhoneOS SDK), the settings that come from that SDK are skipped.
 
 ## Layout
 
