@@ -4,21 +4,69 @@ An `xcodebuild` for Linux and BSD hosts that reads Xcode projects and builds the
 compilers. It is written for OSXCross in C++11.
 
 Work in progress: it reads projects, workspaces, schemes and `.xcconfig` files, resolves build
-settings, prints `-list` and `-showBuildSettings`, and with `-dry-run` the steps that would build
-the selected targets. Building itself comes later.
+settings, prints `-list` and `-showBuildSettings`, and builds macOS targets written in C, C++,
+Objective-C and assembler: tools, libraries, frameworks, bundles and apps.
 
-## Building
+## Building xcodebuild
 
 ```sh
 make
-./xcodebuild -list -project path/to/Foo.xcodeproj
-./xcodebuild -project path/to/Foo.xcodeproj -target Foo -showBuildSettings
-./xcodebuild -project path/to/Foo.xcodeproj -alltargets -dry-run
+make install PREFIX=/usr/local
 ```
 
-SDKs are found with the `xcrun` of OSXCross, which must be in `PATH`.
-
 Tests: [tests/README.md](tests/README.md).
+
+## Building a project
+
+The compilers and tools come from OSXCross through its `xcrun`, which must be in `PATH` together
+with the Clang that OSXCross uses. Products are signed ad hoc, as Xcode does without a team, by the
+`codesign` of OSXCross (osxcross-codesign), which xcodebuild runs as a program:
+
+```sh
+export PATH=/path/to/osxcross/target/bin:$PATH
+export CODESIGN=/path/to/osxcross-codesign/codesign
+xcodebuild -project Foo.xcodeproj -alltargets
+xcodebuild -project Foo.xcodeproj -target Foo -configuration Release
+xcodebuild -workspace Foo.xcworkspace -scheme Foo
+xcodebuild -project Foo.xcodeproj -alltargets clean build
+```
+
+The products go where Xcode puts them: into `build/` next to the project, or with `-scheme` into
+`~/Library/Developer/Xcode/DerivedData/<name>-<hash>/Build/` (`-derivedDataPath <dir>` sets
+another directory). The log has the steps in the form of Xcode's log, each with its command and
+what the command printed, and ends with `** BUILD SUCCEEDED **`. A failed step ends the build with
+`** BUILD FAILED **`, the list of the failed steps and exit code 65.
+
+| Option or variable | Meaning |
+|---|---|
+| `build`, `clean` | The actions, in the order of the command line; `build` if none is given. `clean` removes what the steps of the targets wrote. Other actions are not supported. |
+| `-jobs <num>` | How many commands run at the same time; the number of processors by default. |
+| `-sdk <name or path>` | The SDK, as for Xcode; a path also selects an SDK that `xcrun` does not know. |
+| `-dry-run` | Prints the steps without running them (extension; Xcode 26 rejects the option). |
+| `<SETTING>=<value>` | Build settings for all targets, as for Xcode. `CODE_SIGNING_ALLOWED=NO` builds without signing. |
+| `CODESIGN=<path>` | The codesign program (extension); `codesign` in `PATH` if not set. |
+
+A second build runs only what is out of date: a step runs again if its command changed, an output
+is missing, an input or a header that the compiler listed in its `.d` file changed, or, for signing,
+another step of the target ran. Scripts without output files run in every build, as in Xcode. The
+records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's own build database.
+
+### Differences from Apple's xcodebuild
+
+- Asset catalogs, `.xib` and `.storyboard` files, `.xcstrings`, Core Data models, Metal and Swift
+  are not supported; resources other than `.strings` files are copied as they are.
+- The log has no steps of Xcode's own build system: explicit modules (`ScanDependencies`,
+  `PrecompileModule`), the stat cache of the SDK, response files, eager linking stubs and the
+  registration of apps with Launch Services. The compiler arguments are on the command line.
+- `Info.plist` has no `BuildMachineOSBuild` unless `MAC_OS_X_PRODUCT_BUILD_VERSION` is set, as
+  only a Mac knows its build. The builds of the SDK come from the SDK of OSXCross.
+- Signatures have no DER entitlements file of their own (`ProcessProductPackagingDER` needs `derq`
+  of macOS); `--generate-entitlement-der` is passed to codesign.
+- `builtin-copy` does not strip binaries. Without `dsymutil`, no dSYM file is made (a warning).
+- A second build of an app with an embedded framework copies and signs nothing; Xcode copies and
+  signs the framework again.
+- Only macOS is tested; iOS and the other platforms are planned with the measured settings of iOS,
+  but no SDK was available to build them.
 
 ## Source layout
 
