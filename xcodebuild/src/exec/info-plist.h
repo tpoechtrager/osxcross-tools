@@ -37,6 +37,16 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
                       const std::string &platform,
                       const std::vector<std::string> &requiredArchs);
 
+// Adds the keys of an Info.plist that Xcode generates
+// (GENERATE_INFOPLIST_FILE = YES), as measured with Xcode 26.6, where the
+// source does not have them: the CFBundle keys of the product, the
+// versions MARKETING_VERSION and CURRENT_PROJECT_VERSION, and a key for
+// each INFOPLIST_KEY_<key> setting. Settings with the value YES or NO
+// become booleans, the others strings. Empty settings add no key.
+void addGeneratedInfoPlistKeys(plist::Value &dict,
+                               const settings::Table &table,
+                               const std::string &productType);
+
 // Runs builtin-infoPlistUtility with the arguments after its name:
 //
 //   <source> -producttype <type> [-genpkginfo <PkgInfo>]
@@ -45,7 +55,9 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
 //   -o <output>
 //
 // -expandbuildsettings expands the references to build settings in the
-// strings. Without -format, the output has the format of the source.
+// strings. Without -format, the output has the format of the source. With
+// GENERATE_INFOPLIST_FILE = YES, the generated keys are added; Apple's
+// command line has no option for them either.
 // PkgInfo gets CFBundlePackageType and CFBundleSignature ("APPL????").
 // False with a message on failure.
 bool processInfoPlist(const std::vector<std::string> &args,

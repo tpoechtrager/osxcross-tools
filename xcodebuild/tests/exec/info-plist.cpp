@@ -30,7 +30,8 @@ namespace {
 
 settings::Table makeTable(
     const std::string &name,
-    const std::vector<std::pair<std::string, std::string>> &overrides) {
+    const std::vector<std::pair<std::string, std::string>> &overrides,
+    const std::string &targetName = std::string()) {
   ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
                                  .c_str());
   project::Project project;
@@ -45,8 +46,10 @@ settings::Table makeTable(
   request.home = "/home/tester";
   request.nativeArch = "x86_64";
   build::TargetSettings result;
-  REQUIRE(build::makeSettings(project, *project.findTarget(name), request,
-                              result, error));
+  const project::Target *target =
+      project.findTarget(targetName.empty() ? name : targetName);
+  REQUIRE(target);
+  REQUIRE(build::makeSettings(project, *target, request, result, error));
   return result.table;
 }
 
@@ -111,6 +114,64 @@ TEST("the Info.plist and PkgInfo of a macOS app") {
   std::string type;
   REQUIRE(ut::readFile(pkgInfo, type));
   CHECK_EQ(type, "APPL????");
+}
+
+// Writes the empty property list that Xcode generates the Info.plist from
+// (181 bytes in Apple's build of genplist).
+std::string writeEmptyPlist() {
+  const std::string path = ut::tmpDir() + "/empty.plist";
+  REQUIRE(ut::writeFile(
+      path, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist "
+            "PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/"
+            "DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n"
+            "<dict/>\n</plist>\n"));
+  return path;
+}
+
+TEST("the generated Info.plist of an app and of a tool") {
+  // As Apple's xcodebuild 26.6 wrote them for GenApp (1558 bytes) and
+  // GenTool (1222 bytes) of genplist.
+  settings::Table table = makeTable(
+      "genplist", {{"MAC_OS_X_PRODUCT_BUILD_VERSION", "25A5279m"}}, "GenApp");
+  const std::string out = ut::tmpDir() + "/Info.plist";
+  std::string error;
+  REQUIRE(exec::processInfoPlist(
+      {writeEmptyPlist(), "-producttype", "com.apple.product-type.application",
+       "-genpkginfo", ut::tmpDir() + "/PkgInfo", "-expandbuildsettings",
+       "-platform", "macosx", "-o", out},
+      table, error));
+  std::string text;
+  REQUIRE(ut::readFile(out, text));
+  CHECK_EQ(text.size(), 1558u);
+
+  plist::Value dict = readPlist(out);
+  CHECK_EQ(getKeys(dict),
+           "BuildMachineOSBuild,CFBundleDevelopmentRegion,"
+           "CFBundleDisplayName,CFBundleExecutable,CFBundleIdentifier,"
+           "CFBundleInfoDictionaryVersion,CFBundleName,CFBundlePackageType,"
+           "CFBundleShortVersionString,CFBundleSupportedPlatforms,"
+           "CFBundleVersion,DTCompiler,DTPlatformBuild,DTPlatformName,"
+           "DTPlatformVersion,DTSDKBuild,DTSDKName,DTXcode,DTXcodeBuild,"
+           "LSApplicationCategoryType,LSMinimumSystemVersion,"
+           "NSHumanReadableCopyright,NSPrincipalClass");
+  CHECK_EQ(dict["CFBundleDisplayName"].string, "Gen App");
+  CHECK_EQ(dict["CFBundlePackageType"].string, "APPL");
+  CHECK_EQ(dict["CFBundleShortVersionString"].string, "1.2");
+  CHECK_EQ(dict["CFBundleVersion"].string, "3");
+  CHECK_EQ(dict["NSPrincipalClass"].string, "NSApplication");
+
+  table = makeTable("genplist",
+                    {{"MAC_OS_X_PRODUCT_BUILD_VERSION", "25A5279m"}},
+                    "GenTool");
+  REQUIRE(exec::processInfoPlist(
+      {writeEmptyPlist(), "-producttype", "com.apple.product-type.tool",
+       "-expandbuildsettings", "-platform", "macosx", "-o", out},
+      table, error));
+  REQUIRE(ut::readFile(out, text));
+  CHECK_EQ(text.size(), 1222u);
+  dict = readPlist(out);
+  CHECK(dict["CFBundlePackageType"].type == plist::Value::NONE);
+  CHECK_EQ(dict["CFBundleExecutable"].string, "GenTool");
 }
 
 TEST("without the build of the Mac, BuildMachineOSBuild is left out") {

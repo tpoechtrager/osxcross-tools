@@ -146,6 +146,63 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   }
 }
 
+void addGeneratedInfoPlistKeys(plist::Value &dict,
+                               const settings::Table &table,
+                               const std::string &productType) {
+  static const struct {
+    const char *key;
+    const char *setting;
+  } Keys[] = {
+      {"CFBundleDevelopmentRegion", "DEVELOPMENT_LANGUAGE"},
+      {"CFBundleExecutable", "EXECUTABLE_NAME"},
+      {"CFBundleIdentifier", "PRODUCT_BUNDLE_IDENTIFIER"},
+      {"CFBundleName", "PRODUCT_NAME"},
+      {"CFBundleShortVersionString", "MARKETING_VERSION"},
+      {"CFBundleVersion", "CURRENT_PROJECT_VERSION"},
+  };
+  static const struct {
+    const char *productType;
+    const char *packageType;
+  } PackageTypes[] = {
+      {"com.apple.product-type.application", "APPL"},
+      {"com.apple.product-type.bundle", "BNDL"},
+      {"com.apple.product-type.framework", "FMWK"},
+  };
+
+  for (const auto &entry : Keys) {
+    if (!hasKey(dict, entry.key))
+      setIfDefined(dict, entry.key, table, entry.setting);
+  }
+
+  if (!hasKey(dict, "CFBundleInfoDictionaryVersion"))
+    dict.set("CFBundleInfoDictionaryVersion", plist::makeString("6.0"));
+
+  for (const auto &entry : PackageTypes) {
+    if (productType == entry.productType &&
+        !hasKey(dict, "CFBundlePackageType"))
+      dict.set("CFBundlePackageType", plist::makeString(entry.packageType));
+  }
+
+  const std::string prefix = "INFOPLIST_KEY_";
+
+  for (const std::string &name : table.getNames()) {
+    if (name.compare(0, prefix.size(), prefix) != 0 ||
+        name.size() == prefix.size())
+      continue;
+
+    const std::string key = name.substr(prefix.size());
+    const std::string value = table.get(name);
+
+    if (value.empty() || hasKey(dict, key.c_str()))
+      continue;
+
+    if (value == "YES" || value == "NO")
+      dict.set(key, plist::makeBoolean(value == "YES"));
+    else
+      dict.set(key, plist::makeString(value));
+  }
+}
+
 bool processInfoPlist(const std::vector<std::string> &args,
                       const settings::Table &table, std::string &error) {
   std::string source;
@@ -153,6 +210,7 @@ bool processInfoPlist(const std::vector<std::string> &args,
   std::string pkgInfo;
   std::string format;
   std::string platform;
+  std::string productType;
   std::vector<std::string> requiredArchs;
   bool expandSettings = false;
 
@@ -172,8 +230,9 @@ bool processInfoPlist(const std::vector<std::string> &args,
       platform = args[++i];
     } else if (arg == "-requiredArchitecture" && hasValue) {
       requiredArchs.push_back(args[++i]);
-    } else if ((arg == "-producttype" || arg == "-scanforprivacyfile") &&
-               hasValue) {
+    } else if (arg == "-producttype" && hasValue) {
+      productType = args[++i];
+    } else if (arg == "-scanforprivacyfile" && hasValue) {
       ++i;
     } else if (!arg.empty() && arg[0] != '-' && source.empty()) {
       source = arg;
@@ -205,6 +264,9 @@ bool processInfoPlist(const std::vector<std::string> &args,
 
   if (expandSettings)
     expand(dict, table);
+
+  if (table.get("GENERATE_INFOPLIST_FILE") == "YES")
+    addGeneratedInfoPlistKeys(dict, table, productType);
 
   addInfoPlistKeys(dict, table, platform, requiredArchs);
 

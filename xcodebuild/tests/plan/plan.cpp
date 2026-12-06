@@ -930,3 +930,45 @@ TEST("definitions that are not used in precompiled headers") {
   REQUIRE(main);
   CHECK_CONTAINS(join(main->command), " -DTESTING -DVERSION=2 -include ");
 }
+
+TEST("a generated Info.plist and the Info.plist section of a tool") {
+  // As in Apple's log of genplist.
+  Planned p;
+  makePlan("genplist", "GenApp", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("genplist");
+  const std::string temp = dir + "/build/genplist.build/Debug";
+  const std::string app = dir + "/build/Debug/GenApp.app";
+  const plan::Step *empty =
+      findStep(p.steps, "WriteAuxiliaryFile", "/empty-GenApp.plist");
+  REQUIRE(empty);
+  CHECK_EQ(empty->title, temp + "/GenApp.build/empty-GenApp.plist");
+  CHECK_EQ(empty->content.size(), 181u);
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_EQ(join(info->command),
+           "builtin-infoPlistUtility " + empty->title +
+               " -producttype com.apple.product-type.application "
+               "-genpkginfo " +
+               app + "/Contents/PkgInfo -expandbuildsettings -platform "
+                     "macosx -o " +
+               app + "/Contents/Info.plist");
+
+  makePlan("genplist", "GenTool", {{"ARCHS", "arm64 x86_64"}}, p);
+  const std::string tool = temp + "/GenTool.build";
+  info = findStep(p.steps, "ProcessInfoPlistFile", "/x86_64/");
+  REQUIRE(info);
+  CHECK_EQ(join(info->command),
+           "builtin-infoPlistUtility " + tool +
+               "/empty-GenTool.plist -producttype "
+               "com.apple.product-type.tool -expandbuildsettings -platform "
+               "macosx -o " +
+               tool + "/Objects-normal/x86_64/Processed-Info.plist");
+  CHECK(findStep(p.steps, "ProcessInfoPlistFile", "/arm64/"));
+  const plan::Step *link = findStep(p.steps, "Ld", " x86_64");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 "_dependency_info.dat -sectcreate __TEXT __info_plist " +
+                     tool + "/Objects-normal/x86_64/Processed-Info.plist ");
+  CHECK_CONTAINS(join(link->inputs),
+                 tool + "/Objects-normal/x86_64/Processed-Info.plist");
+}

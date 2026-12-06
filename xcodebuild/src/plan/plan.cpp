@@ -629,6 +629,12 @@ struct Planner {
 
     append(c, {"-Xlinker", "-dependency_info", "-Xlinker",
                archTable.get("LD_DEPENDENCY_INFO_FILE")});
+    const std::string infoSection = getInfoSectionPath(archTable);
+
+    if (!infoSection.empty()) {
+      append(c, {"-sectcreate", "__TEXT", "__info_plist", infoSection});
+      inputs.push_back(infoSection);
+    }
 
     const std::string library = archTable.get("CLANG_CXX_LIBRARY");
 
@@ -1055,20 +1061,79 @@ struct Planner {
   }
 
   // The Info.plist of a bundle.
-  void processInfoPlist() {
+  // The source of the Info.plist: INFOPLIST_FILE, or, with
+  // GENERATE_INFOPLIST_FILE, the empty property list that Xcode writes as
+  // the start of the generated file (empty-<name>.plist, measured). Empty
+  // without either.
+  std::string getInfoPlistSource() const {
     const std::string file = table.get("INFOPLIST_FILE");
 
-    if (file.empty() || getWrapperDir().empty())
+    if (!file.empty())
+      return file[0] == '/' ? file
+                            : util::joinPath(table.get("SRCROOT"), file);
+
+    if (!isYes(table, "GENERATE_INFOPLIST_FILE"))
+      return std::string();
+
+    return util::joinPath(table.get("TARGET_TEMP_DIR"),
+                          "empty-" + table.get("PRODUCT_NAME") + ".plist");
+  }
+
+  // The Info.plist of a tool for its section __TEXT,__info_plist
+  // (CREATE_INFOPLIST_SECTION_IN_BINARY), one for each architecture as in
+  // Apple's log. Empty if the product has none.
+  std::string getInfoSectionPath(const settings::Table &archTable) {
+    if (!isYes(table, "CREATE_INFOPLIST_SECTION_IN_BINARY") ||
+        !getWrapperDir().empty() || getInfoPlistSource().empty() ||
+        table.get("MACH_O_TYPE") != "mh_execute")
+      return std::string();
+
+    return util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
+                          "Processed-Info.plist");
+  }
+
+  // The Info.plist of a bundle, or that of the section of a tool.
+  void processInfoPlist() {
+    const std::string source = getInfoPlistSource();
+
+    if (source.empty())
       return;
 
-    const std::string source = file[0] == '/'
-                                   ? file
-                                   : util::joinPath(table.get("SRCROOT"), file);
-    const std::string output = util::joinPath(table.get("TARGET_BUILD_DIR"),
-                                              table.get("INFOPLIST_PATH"));
+    std::vector<std::string> outputs;
+
+    if (!getWrapperDir().empty()) {
+      outputs.push_back(util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                       table.get("INFOPLIST_PATH")));
+      makeLayoutDir(util::getDirName(outputs[0]));
+      usedDirs.insert(util::getDirName(outputs[0]));
+    } else {
+      for (const std::string &arch : getArchs(table)) {
+        const std::string path =
+            getInfoSectionPath(getArchSettings(table, arch));
+
+        if (!path.empty())
+          outputs.push_back(path);
+      }
+    }
+
+    if (outputs.empty())
+      return;
+
+    if (table.get("INFOPLIST_FILE").empty()) {
+      Step &empty = addStep("WriteAuxiliaryFile", source);
+      empty.content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                      "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                      "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+                      "<plist version=\"1.0\">\n<dict/>\n</plist>\n";
+      empty.outputs = {source};
+    }
+
+    for (const std::string &output : outputs)
+      processInfoPlist(source, output);
+  }
+
+  void processInfoPlist(const std::string &source, const std::string &output) {
     const std::string productType = table.get("PRODUCT_TYPE");
-    makeLayoutDir(util::getDirName(output));
-    usedDirs.insert(util::getDirName(output));
     Step &step = addStep("ProcessInfoPlistFile", output + " " + source);
     std::vector<std::string> &c = step.command;
     c = {"builtin-infoPlistUtility", source, "-producttype", productType};
