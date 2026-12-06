@@ -77,6 +77,9 @@ struct Image {
   uint32_t signatureOffset;
   uint32_t signatureSize;
 
+  // The end of the string table of LC_SYMTAB; 0 if there is none.
+  uint64_t stringTableEnd;
+
   bool hasUUID;
   uint8_t uuid[16];
 

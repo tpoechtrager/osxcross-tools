@@ -858,14 +858,13 @@ int removeFile(const Options &options, const std::string &path,
 
   written.push_back(codePath);
 
-  // The resources of a bundle are sealed by the removed signature.
+  // The resources of a bundle are sealed by the removed signature. Apple's
+  // codesign leaves the empty _CodeSignature directory.
   if (!opened.root.empty()) {
     const std::string resources = opened.getCodeResourcesPath();
 
     if (unlink(resources.c_str()) && errno != ENOENT)
       return failErrno(resources);
-
-    rmdir(util::getDirName(resources).c_str());
   }
 
   return 0;

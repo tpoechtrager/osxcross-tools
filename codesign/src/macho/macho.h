@@ -60,6 +60,7 @@ constexpr uint32_t FileTypeFileset = 12;
 
 constexpr uint32_t LCReqDyld = 0x80000000;
 constexpr uint32_t LCSegment = 0x1;
+constexpr uint32_t LCSymtab = 0x2;
 constexpr uint32_t LCIDDylib = 0xd;
 constexpr uint32_t LCSegment64 = 0x19;
 constexpr uint32_t LCUUID = 0x1b;

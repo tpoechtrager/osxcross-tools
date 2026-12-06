@@ -49,8 +49,9 @@ bool getMachOIdentifier(const util::Bytes &data, const std::string &fileName,
                         const Options &options, std::string &identifier,
                         std::string &error);
 
-// Removes the signature of every architecture that has one. Fails if none
-// has one.
+// Removes the signature of every architecture that has one. As with
+// Apple's codesign, a file without a signature is no error, and a
+// universal file is written again with its slices at multiples of 16 KiB.
 bool removeMachOSignature(util::Bytes &data, std::string &error);
 
 } // namespace sign

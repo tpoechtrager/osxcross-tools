@@ -424,7 +424,6 @@ bool removeMachOSignature(util::Bytes &data, std::string &error) {
     return false;
 
   std::vector<util::Bytes> slices;
-  bool removed = false;
 
   for (const macho::Slice &entry : container.slices) {
     util::Bytes slice = getSlice(data, entry);
@@ -433,19 +432,10 @@ bool removeMachOSignature(util::Bytes &data, std::string &error) {
     if (!macho::parseImage(slice, image, error))
       return false;
 
-    if (image.hasSignature) {
-      if (!macho::removeSignature(slice, error))
-        return false;
-
-      removed = true;
-    }
+    if (image.hasSignature && !macho::removeSignature(slice, error))
+      return false;
 
     slices.push_back(slice);
-  }
-
-  if (!removed) {
-    error = "code object is not signed at all";
-    return false;
   }
 
   data = macho::assemble(container, slices);

@@ -116,7 +116,8 @@ Image::Image()
     : is64(false), cpuType(0), cpuSubtype(0), fileType(0), flags(0),
       headerSize(0), commandCount(0), commandsSize(0), firstContentOffset(0),
       hasSignature(false), signatureCommandOffset(0), signatureOffset(0),
-      signatureSize(0), hasUUID(false), uuid(), infoPlistOffset(0),
+      signatureSize(0), stringTableEnd(0), hasUUID(false), uuid(),
+      infoPlistOffset(0),
       infoPlistSize(0) {}
 
 const Segment *Image::findSegment(const std::string &name) const {
@@ -231,6 +232,9 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
         error = "the code signature is outside of the file";
         return false;
       }
+    } else if (cmd == LCSymtab && size >= 24) {
+      result.stringTableEnd =
+          uint64_t(util::readLE32(p + 16)) + util::readLE32(p + 20);
     } else if (cmd == LCUUID && size >= 24) {
       result.hasUUID = true;
       memcpy(result.uuid, p + 8, 16);

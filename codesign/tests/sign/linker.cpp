@@ -20,6 +20,7 @@
 #include "framework/test.h"
 #include "harness/csverify.h"
 #include "harness/linker.h"
+#include "macho/image.h"
 
 namespace {
 
@@ -77,4 +78,33 @@ TEST("files of ld64.lld for several architectures and types") {
     CHECK_EQ(check.errors, "");
     CHECK_EQ(check.get("0.cd0.flags"), "2");
   }
+}
+
+TEST("removing the signature drops the padding after the string table") {
+  // ld64.lld ends the file with the string table, which Apple's codesign
+  // pads to 16 bytes for the signature and drops again on removal.
+  const std::string path =
+      harness::linkMachO("tool", {"-target", "x86_64-apple-macos10.13"});
+  const util::Bytes original = readFile(path);
+  macho::Image image;
+  std::string error;
+  REQUIRE(macho::parseImage(original, image, error));
+  REQUIRE(!image.hasSignature);
+  REQUIRE(image.stringTableEnd == original.size());
+  REQUIRE(original.size() % 16 != 0);
+
+  util::Bytes data = original;
+  REQUIRE(sign::signMachO(data, "tool", sign::Options(), error));
+  REQUIRE(sign::removeMachOSignature(data, error));
+  REQUIRE(data.size() == original.size());
+
+  // All but the size of __LINKEDIT in memory is the file of ld64.lld.
+  const size_t vmSize = image.findSegment("__LINKEDIT")->commandOffset + 32;
+  size_t differences = 0;
+
+  for (size_t i = 0; i < data.size(); ++i)
+    differences +=
+        data[i] != original[i] && (i < vmSize || i >= vmSize + 8);
+
+  CHECK_EQ(differences, 0u);
 }

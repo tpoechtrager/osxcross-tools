@@ -104,11 +104,19 @@ bool removeSignature(util::Bytes &slice, std::string &error) {
   if (!checkSignatureAtEnd(slice, image, linkedit, error))
     return false;
 
-  // Apple's codesign leaves the size in memory as it is.
-  setLinkeditSize(slice, image, *linkedit,
-                  image.signatureOffset - linkedit->fileOffset,
+  // Apple's codesign also drops the padding of up to 12 bytes between the
+  // string table and the signature, which aligned the signature to 16
+  // bytes. It leaves the size in memory as it is.
+  uint64_t end = image.signatureOffset;
+
+  if (image.stringTableEnd && image.stringTableEnd < end &&
+      end <= image.stringTableEnd + 12 &&
+      image.stringTableEnd >= linkedit->fileOffset)
+    end = image.stringTableEnd;
+
+  setLinkeditSize(slice, image, *linkedit, end - linkedit->fileOffset,
                   linkedit->vmSize);
-  slice.resize(image.signatureOffset);
+  slice.resize(end);
 
   const size_t commandsEnd = image.headerSize + image.commandsSize;
   const size_t pos = image.signatureCommandOffset;

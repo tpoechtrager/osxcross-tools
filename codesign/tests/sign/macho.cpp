@@ -294,8 +294,11 @@ TEST("removing the signature gives the file before") {
                      (i < vmSize || i >= vmSize + (image.is64 ? 8 : 4));
 
     CHECK_EQ(differences, 0u);
-    CHECK(!sign::removeMachOSignature(data, error));
-    CHECK_EQ(error, "code object is not signed at all");
+
+    // Without a signature, nothing changes, and it is no error.
+    const util::Bytes before = data;
+    CHECK(sign::removeMachOSignature(data, error));
+    CHECK(data == before);
   }
 }
 

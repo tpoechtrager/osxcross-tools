@@ -57,7 +57,9 @@ TEST("sign, verify, display and unsign an app") {
 
   result = harness::runCodesign({"--remove-signature", app});
   CHECK_EQ(result.exitCode, 0);
-  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
+  // Apple's codesign leaves the empty directory.
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+  CHECK(ut::pathExists(app + "/Contents/_CodeSignature"));
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.err, app + ": code object is not signed at all\n"
                               "In architecture: arm64\n");
