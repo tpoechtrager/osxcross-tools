@@ -1274,9 +1274,11 @@ struct Planner {
 
   // The entitlements of the signature, measured with Xcode 26.6: tools,
   // applications and dynamic libraries get them, frameworks and bundles
-  // do not. Xcode adds an empty application identifier for a product
-  // without a bundle, and get-task-allow, which lets a debugger attach, for
-  // an executable. The file of CODE_SIGN_ENTITLEMENTS is read here, as the
+  // do not. Without CODE_SIGN_ENTITLEMENTS, Xcode adds the application
+  // identifier PRODUCT_BUNDLE_IDENTIFIER for a product without a bundle
+  // (empty without the setting). It adds get-task-allow, which lets a
+  // debugger attach, for an executable, and app-sandbox with
+  // ENABLE_APP_SANDBOX. The file of CODE_SIGN_ENTITLEMENTS is read here, as the
   // log of Xcode shows the entitlements when it plans the build; the step
   // fails later if the file cannot be read.
   void processEntitlements() {
@@ -1301,12 +1303,20 @@ struct Planner {
         value = read;
     }
 
-    if (wrapperExtension.empty())
-      value.set("com.apple.application-identifier", plist::makeString(""));
+    if (wrapperExtension.empty() && file.empty())
+      value.set("com.apple.application-identifier",
+                plist::makeString(table.get("PRODUCT_BUNDLE_IDENTIFIER")));
 
     if (executable && table.get("CODE_SIGN_INJECT_BASE_ENTITLEMENTS") != "NO")
       value.set("com.apple.security.get-task-allow",
                 plist::makeBoolean(true));
+
+    if (isYes(table, "ENABLE_APP_SANDBOX"))
+      value.set("com.apple.security.app-sandbox", plist::makeBoolean(true));
+
+    // Without any entitlement, Xcode writes no file and signs without.
+    if (value.size() == 0)
+      return;
 
     const std::string content = plist::writeXML(value);
     const std::string derived =
@@ -1343,6 +1353,9 @@ struct Planner {
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
     Step &step = addStep("CodeSign", path);
     step.command = {"codesign", "--force", "--sign", identity};
+
+    if (isYes(table, "ENABLE_HARDENED_RUNTIME"))
+      append(step.command, {"-o", "runtime"});
 
     if (!entitlements.empty()) {
       append(step.command, {"--entitlements", entitlements});

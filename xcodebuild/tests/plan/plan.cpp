@@ -270,6 +270,14 @@ TEST("the entitlements of a tool") {
                temp + "/tool.xcent");
   CHECK_EQ(packaging->content, expected);
   CHECK_EQ(join(packaging->outputs), temp + "/tool.xcent");
+
+  // With a bundle identifier, as for GenTool of genplist.
+  makePlan("genplist", "GenTool", {{"ARCHS", "x86_64"}}, p);
+  derived = findStep(p.steps, "WriteAuxiliaryFile", "/Entitlements.plist");
+  REQUIRE(derived);
+  CHECK_CONTAINS(derived->content,
+                 "\t<key>com.apple.application-identifier</key>\n"
+                 "\t<string>org.example.GenTool</string>\n");
 }
 
 // Measured: a dynamic library gets the application identifier only, an
@@ -971,4 +979,48 @@ TEST("a generated Info.plist and the Info.plist section of a tool") {
                      tool + "/Objects-normal/x86_64/Processed-Info.plist ");
   CHECK_CONTAINS(join(link->inputs),
                  tool + "/Objects-normal/x86_64/Processed-Info.plist");
+}
+
+TEST("entitlements of the sandbox, the hardened runtime and none") {
+  // As in Apple's logs of the configurations of the entitle project.
+  Planned p;
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"},
+            {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.tool"},
+            {"ENABLE_APP_SANDBOX", "YES"},
+            {"ENABLE_HARDENED_RUNTIME", "YES"}},
+           p);
+  const plan::Step *packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+  CHECK_CONTAINS(packaging->content,
+                 "\t<key>com.apple.application-identifier</key>\n"
+                 "\t<string>org.example.tool</string>\n"
+                 "\t<key>com.apple.security.app-sandbox</key>\n\t<true/>\n");
+  const plan::Step *sign = findStep(p.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_CONTAINS(join(sign->command),
+                 "codesign --force --sign - -o runtime --entitlements ");
+
+  // With a file, a tool gets no application identifier.
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"},
+            {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.tool"},
+            {"CODE_SIGN_ENTITLEMENTS",
+             harness::projectDir("app") + "/app.entitlements"}},
+           p);
+  packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+  CHECK_NOT_CONTAINS(packaging->content, "application-identifier");
+
+  // An app without base entitlements and without a file has none.
+  makePlan("app", "app",
+           {{"ARCHS", "x86_64"},
+            {"CODE_SIGN_ENTITLEMENTS", ""},
+            {"CODE_SIGN_INJECT_BASE_ENTITLEMENTS", "NO"}},
+           p);
+  CHECK(!findStep(p.steps, "ProcessProductPackaging"));
+  CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "/Entitlements.plist"));
+  sign = findStep(p.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
 }
