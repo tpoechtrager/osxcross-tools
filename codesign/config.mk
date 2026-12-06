@@ -70,7 +70,7 @@ OPENSSL := $(shell printf $(OPENSSL_PROBE) | \
 endif
 endif
 
-CRYPTO_SRCS = crypto/crypto.cpp
+CRYPTO_SRCS = crypto/crypto.cpp crypto/kdf.cpp
 CRYPTO_FLAGS =
 CRYPTO_LIBS =
 
