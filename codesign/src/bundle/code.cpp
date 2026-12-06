@@ -13,6 +13,8 @@
 
 #include "bundle/code.h"
 
+#include <map>
+
 #include "bundle/bundle.h"
 #include "bundle/detached.h"
 #include "bundle/resources.h"
@@ -151,6 +153,249 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
          writeDetachedSignature(bundle, superBlob, error);
 }
 
+// The content directory as Apple's codesign shows it in messages: below
+// 'shownRoot', with the symbolic link Versions/Current of a framework
+// instead of its target.
+std::string getShownContentDir(const Bundle &bundle,
+                               const std::string &shownRoot,
+                               const std::string &version) {
+  if (bundle.shallow)
+    return shownRoot;
+
+  return util::joinPath(
+      shownRoot, bundle.versioned
+                     ? "Versions/" + (version.empty() ? std::string("Current")
+                                                      : version)
+                     : std::string("Contents"));
+}
+
+// Checks the main code of a bundle: its main executable or the files of
+// detached.h, with Info.plist and CodeResources; with options.quick only
+// the signature. 'resources' receives CodeResources if there is one.
+bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
+                   util::Bytes &resources, verify::Result &result,
+                   std::string &error) {
+  util::Bytes executable;
+  verify::Options options = codeOptions;
+  options.hasInfoPlist = true;
+  options.infoPlist = bundle.infoPlistData;
+  options.hasResources =
+      util::readFile(bundle.getCodeResourcesPath(), resources);
+  options.resources = resources;
+  signature::EmbeddedSignature embedded;
+
+  if (bundle.executablePath.empty()) {
+    std::string detail;
+
+    if (!readDetachedSignature(bundle, embedded, detail)) {
+      result.status = hasDetachedSignature(bundle) ? verify::INVALID
+                                                   : verify::NOT_SIGNED;
+      result.detail = detail;
+      return true;
+    }
+
+    verify::Components components;
+    components.hasInfoPlist = true;
+    components.infoPlist = bundle.infoPlistData;
+    components.hasResources = options.hasResources;
+    components.resources = resources;
+    verify::checkSignature(bundle.infoPlistData.data(),
+                           bundle.infoPlistData.size(), embedded, components,
+                           options, result);
+  } else if (util::readFile(bundle.executablePath, executable)) {
+    result = verify::verifyMachO(executable, options);
+  } else {
+    error = bundle.executablePath + ": cannot read the file";
+    return false;
+  }
+
+  // Apple's codesign wants the resources of a bundle sealed
+  // (SecStaticCode::loadResources(), errSecCSResourcesNotFound).
+  std::string ignored;
+
+  if (result.status == verify::VALID && !options.quick &&
+      (bundle.executablePath.empty() ||
+       readFirstSignature(bundle.executablePath, embedded, ignored))) {
+    const util::Bytes slot =
+        embedded.getPrimary().getSpecialSlot(signature::SlotResources);
+
+    if (slot.empty() || slot == util::Bytes(slot.size(), 0))
+      result.status = verify::NO_RESOURCES;
+  }
+
+  return true;
+}
+
+// The sealed CDHashes of the nested code in CodeResources, by path.
+std::map<std::string, std::string> getSealedCDHashes(
+    const util::Bytes &resources) {
+  std::map<std::string, std::string> sealed;
+  plist::Value stored;
+
+  if (!plist::parse(util::toString(resources), stored))
+    return sealed;
+
+  const plist::Value &files = stored["files2"];
+
+  for (size_t i = 0; i < files.keys.size(); ++i) {
+    if (files.values[i]["cdhash"].type == plist::Value::DATA)
+      sealed[files.keys[i]] = files.values[i]["cdhash"].string;
+  }
+
+  return sealed;
+}
+
+bool checkBundle(const std::string &path, const std::string &shownRoot,
+                 const std::string &version, bool deep,
+                 const verify::Options &codeOptions, VerifyResult &result,
+                 std::string &error);
+
+// Checks the files that CodeResources seals and the nested code in them,
+// as Apple's codesign does while it checks the resources of a bundle:
+// nested code with options.quick unless 'deep' is set, and with the
+// CDHash that CodeResources has for it. As with Apple's codesign, all of
+// it is checked; the first nested code that fails ends up in result.code
+// and result.subcomponent.
+bool checkContents(const Bundle &bundle, const std::string &shownContent,
+                   bool deep, const verify::Options &codeOptions,
+                   const util::Bytes &resources, VerifyResult &result,
+                   std::string &error) {
+  const std::map<std::string, std::string> sealed =
+      getSealedCDHashes(resources);
+  bool failed = false;
+
+  const NestedCodeInfo nested = [&](const std::string &code,
+                                    util::Bytes &cdHash,
+                                    std::string &requirement,
+                                    std::string &message) {
+    if (!getCodeIdentity(code, cdHash, requirement, message))
+      cdHash.clear();
+
+    const std::string relative = code.substr(bundle.contentDir.size() + 1);
+    const std::string shown = util::joinPath(shownContent, relative);
+    VerifyResult inner;
+    verify::Options options = codeOptions;
+    options.quick = !deep;
+    Bundle innerBundle;
+    util::Bytes data, innerResources;
+    std::string shownPrepared = shown;
+
+    if (util::isDirectory(code)) {
+      if (!openBundle(code, std::string(), innerBundle, message) ||
+          !checkMainCode(innerBundle, options, innerResources, inner.code,
+                         message))
+        return false;
+
+      if (innerBundle.versioned)
+        shownPrepared += "/Versions/Current/.";
+    } else if (util::readFile(code, data)) {
+      inner.code = verify::verifyMachO(data, options);
+    } else {
+      message = code + ": cannot read the file";
+      return false;
+    }
+
+    // Apple's codesign checks CodeResources after "--prepared".
+    const bool resourcesFailed =
+        inner.code.status == verify::INVALID_RESOURCE_DIRECTORY ||
+        inner.code.status == verify::NO_RESOURCES;
+
+    if (inner.code.status != verify::VALID && !resourcesFailed) {
+      if (!failed) {
+        failed = true;
+        result.code = inner.code;
+        result.subcomponent = shown;
+      }
+
+      return true;
+    }
+
+    // Code that does not match its seal is a problem of the resources.
+    const auto seal = sealed.find(relative);
+
+    if (seal == sealed.end() || util::toString(cdHash) != seal->second)
+      return true;
+
+    result.progress.push_back("--prepared:" + shownPrepared);
+
+    if (resourcesFailed) {
+      if (!failed) {
+        failed = true;
+        result.code = inner.code;
+        result.subcomponent = shown;
+      }
+
+      return true;
+    }
+
+    if (deep && util::isDirectory(code)) {
+      if (!checkContents(innerBundle,
+                         getShownContentDir(innerBundle, shown,
+                                            std::string()),
+                         deep, codeOptions, innerResources, inner, message))
+        return false;
+
+      result.progress.insert(result.progress.end(), inner.progress.begin(),
+                             inner.progress.end());
+
+      if (inner.code.status != verify::VALID || !inner.problems.empty()) {
+        if (!failed) {
+          failed = true;
+          result.code = inner.code;
+          result.problems = inner.problems;
+          result.nestedCodeModified = inner.nestedCodeModified;
+          result.subcomponent =
+              inner.subcomponent.empty() ? shown : inner.subcomponent;
+        }
+
+        return true;
+      }
+    }
+
+    result.progress.push_back("--validated:" + shownPrepared);
+    return true;
+  };
+
+  std::vector<std::string> problems;
+
+  if (!checkCodeResources(bundle, resources, nested, problems, error))
+    return false;
+
+  if (failed)
+    return true;
+
+  for (std::string &problem : problems) {
+    const size_t colon = problem.find(": ");
+    const std::string relative = problem.substr(colon + 2);
+
+    if (result.problems.empty())
+      result.nestedCodeModified = sealed.count(relative) != 0;
+
+    result.problems.push_back(problem.substr(0, colon + 2) +
+                              util::joinPath(shownContent, relative));
+  }
+
+  return true;
+}
+
+bool checkBundle(const std::string &path, const std::string &shownRoot,
+                 const std::string &version, bool deep,
+                 const verify::Options &codeOptions, VerifyResult &result,
+                 std::string &error) {
+  Bundle bundle;
+  util::Bytes resources;
+
+  if (!openBundle(path, version, bundle, error) ||
+      !checkMainCode(bundle, codeOptions, resources, result.code, error))
+    return false;
+
+  if (result.code.status != verify::VALID)
+    return true;
+
+  return checkContents(bundle, getShownContentDir(bundle, shownRoot, version),
+                       deep, codeOptions, resources, result, error);
+}
+
 } // unnamed namespace
 
 bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
@@ -273,99 +518,8 @@ bool verifyBundle(const std::string &path, bool deep,
                   const std::string &bundleVersion,
                   const verify::Options &codeOptions, VerifyResult &result,
                   std::string &error) {
-  Bundle bundle;
-
-  if (!openBundle(path, bundleVersion, bundle, error))
-    return false;
-
-  util::Bytes executable, resources;
-  verify::Options options = codeOptions;
-  options.hasInfoPlist = true;
-  options.infoPlist = bundle.infoPlistData;
-  options.hasResources =
-      util::readFile(bundle.getCodeResourcesPath(), resources);
-  options.resources = resources;
-
-  if (bundle.executablePath.empty()) {
-    signature::EmbeddedSignature embedded;
-    std::string detail;
-
-    if (!readDetachedSignature(bundle, embedded, detail)) {
-      result.code.status = hasDetachedSignature(bundle) ? verify::INVALID
-                                                        : verify::NOT_SIGNED;
-      result.code.detail = detail;
-    } else {
-      verify::Components components;
-      components.hasInfoPlist = true;
-      components.infoPlist = bundle.infoPlistData;
-      components.hasResources = options.hasResources;
-      components.resources = resources;
-      verify::checkSignature(bundle.infoPlistData.data(),
-                             bundle.infoPlistData.size(), embedded,
-                             components, options, result.code);
-    }
-  } else if (util::readFile(bundle.executablePath, executable)) {
-    result.code = verify::verifyMachO(executable, options);
-  } else {
-    error = bundle.executablePath + ": cannot read the file";
-    return false;
-  }
-
-  if (result.code.status != verify::VALID || !options.hasResources)
-    return true;
-
-  const NestedCodeInfo nested = [](const std::string &code,
-                                   util::Bytes &cdHash,
-                                   std::string &requirement,
-                                   std::string &message) {
-    return getCodeIdentity(code, cdHash, requirement, message);
-  };
-
-  if (!checkCodeResources(bundle, resources, nested, result.problems, error))
-    return false;
-
-  for (std::string &problem : result.problems) {
-    const size_t colon = problem.find(": ");
-    problem = problem.substr(0, colon + 2) +
-              util::joinPath(util::getRealPath(bundle.contentDir),
-                             problem.substr(colon + 2));
-  }
-
-  if (!deep || !result.problems.empty())
-    return true;
-
-  std::vector<std::string> nestedCode;
-
-  if (!findNestedCode(bundle, nestedCode, error))
-    return false;
-
-  for (const std::string &code : nestedCode) {
-    VerifyResult inner;
-
-    if (util::isDirectory(code)) {
-      if (!verifyBundle(code, /*deep=*/false, std::string(), codeOptions,
-                        inner, error))
-        return false;
-    } else {
-      util::Bytes data;
-
-      if (!util::readFile(code, data)) {
-        error = code + ": cannot read the file";
-        return false;
-      }
-
-      inner.code = verify::verifyMachO(data, codeOptions);
-    }
-
-    if (inner.code.status != verify::VALID || !inner.problems.empty()) {
-      result.code = inner.code;
-      result.problems = inner.problems;
-      result.subcomponent = util::getRealPath(code);
-      return true;
-    }
-  }
-
-  return true;
+  return checkBundle(path, util::getRealPath(path), bundleVersion, deep,
+                     codeOptions, result, error);
 }
 
 } // namespace bundle

@@ -47,15 +47,26 @@ bool signBundle(const std::string &path, const SignOptions &options,
                 std::vector<std::string> &signedFiles, std::string &error);
 
 struct VerifyResult {
-  verify::Result code;               // the main executable
+  VerifyResult() : nestedCodeModified(false) {}
+
+  verify::Result code;               // the main code, or nested code
   std::vector<std::string> problems; // of the sealed resources
-  std::string subcomponent;          // nested code that failed (--deep)
+  // The first problem is nested code that does not match its seal.
+  bool nestedCodeModified;
+  std::string subcomponent;          // nested code that failed
+  // "--prepared:<path>" and "--validated:<path>" for each nested code
+  // that was checked, as Apple's codesign prints them from -vvv on.
+  std::vector<std::string> progress;
 };
 
 // Checks a bundle: its main executable with Info.plist and CodeResources
-// (or the files of detached.h), and the files that CodeResources seals;
-// with 'deep', also every nested code. 'verifyCMS' is passed on to
-// verify::verifyMachO().
+// (or the files of detached.h), the files that CodeResources seals and
+// the signatures of the nested code; with 'deep', the nested code
+// completely, with the code nested in it. Paths in the result are
+// absolute and keep Versions/Current, as with Apple's codesign. Apple's
+// codesign checks nested code concurrently, so the order of its progress
+// lines and which of several failures it reports changes from run to run;
+// here they follow the order of the files.
 bool verifyBundle(const std::string &path, bool deep,
                   const std::string &bundleVersion,
                   const verify::Options &codeOptions, VerifyResult &result,

@@ -249,8 +249,7 @@ TEST("verification finds changes") {
   ut::RunResult result = harness::runCodesign({"-vvvv", path});
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, path + ": invalid signature (code or signature have "
-                              "been modified)\nIn architecture: arm64\n" +
-                           path + ": page 0 has been modified\n");
+                              "been modified)\nIn architecture: arm64\n");
 
   result = harness::runCodesign({"-v", "-a", "x86_64", path});
   CHECK_EQ(result.exitCode, 0);

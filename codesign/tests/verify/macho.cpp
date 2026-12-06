@@ -79,14 +79,22 @@ TEST("Info.plist and CodeResources of a bundle") {
 
   verifyOptions.hasInfoPlist = true;
   verifyOptions.infoPlist = options.infoPlist;
+  // Apple's codesign on macOS 26 reports a missing or changed
+  // CodeResources as an invalid resource directory, without the
+  // architecture.
   result = verify::verifyMachO(data, verifyOptions);
-  CHECK_EQ(result.detail, "code has no resources but signature indicates "
-                          "they must be present");
+  CHECK_EQ(result.status, verify::INVALID_RESOURCE_DIRECTORY);
+  CHECK_EQ(result.architecture, "");
 
   verifyOptions.hasResources = true;
   verifyOptions.resources = util::toBytes("changed");
   result = verify::verifyMachO(data, verifyOptions);
-  CHECK_EQ(result.detail, "special slot 3 has been modified");
+  CHECK_EQ(result.status, verify::INVALID_RESOURCE_DIRECTORY);
+
+  // A quick check, as for nested code without --deep, leaves it out.
+  verifyOptions.quick = true;
+  CHECK_EQ(verify::verifyMachO(data, verifyOptions).status, verify::VALID);
+  verifyOptions.quick = false;
 
   verifyOptions.resources = options.resources;
   CHECK_EQ(verify::verifyMachO(data, verifyOptions).status, verify::VALID);

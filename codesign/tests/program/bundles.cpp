@@ -29,7 +29,7 @@ TEST("sign, verify, display and unsign an app") {
   CHECK_CONTAINS(result.err, app + ": signed bundle with Mach-O thin "
                                    "(arm64) [com.example.app]\n");
 
-  result = harness::runCodesign({"--verify", "--deep", "-vv", app});
+  result = harness::runCodesign({"--verify", "--deep", "-v", app});
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, app + ": valid on disk\n" + app +
                            ": satisfies its Designated Requirement\n");

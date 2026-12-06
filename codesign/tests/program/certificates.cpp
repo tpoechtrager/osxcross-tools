@@ -20,6 +20,9 @@
 #include "harness/csverify.h"
 #include "harness/openssl.h"
 #include "harness/program.h"
+#include "identity/identity.h"
+#include "util/bytes.h"
+#include "verify/macho.h"
 
 namespace {
 
@@ -122,9 +125,16 @@ TEST("a changed CMS signature is found") {
   data[end - 10] ^= 1;
   REQUIRE(ut::writeFile(path, data));
 
+  // Apple's codesign does not say which part is wrong.
   const ut::RunResult result = harness::runCodesign({"-vvvv", path});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_CONTAINS(result.err, ": the CMS signature is not valid\n");
+  CHECK_EQ(result.err, path + ": invalid signature (code or signature have "
+                              "been modified)\nIn architecture: x86_64\n");
+
+  verify::Options options;
+  options.verifyCMS = identity::verifyCMS;
+  CHECK_EQ(verify::verifyMachO(util::toBytes(data), options).detail,
+           "the CMS signature is not valid");
 }
 
 TEST("a bundle signed with a certificate") {

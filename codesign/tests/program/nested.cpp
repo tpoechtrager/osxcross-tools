@@ -1,0 +1,206 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+// Verifying nested code in bundles with the codesign program: the
+// progress lines of -vvv and the messages for nested code that fails, as
+// Apple's codesign on macOS 26 prints them. Apple's codesign checks nested
+// code concurrently, so its order changes from run to run; here it is
+// that of the files.
+
+#include <cstdio>
+
+#include <unistd.h>
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/bundles.h"
+#include "harness/program.h"
+#include "util/file.h"
+
+namespace {
+
+// App.app of makeMacApp(), signed with --deep, and its real path. The
+// app of an earlier call is moved out of the way.
+std::string makeSignedApp(std::string &real) {
+  static int count = 0;
+  const std::string old = ut::tmpDir() + "/App.app";
+
+  if (ut::pathExists(old))
+    REQUIRE(!rename(old.c_str(),
+                    (old + "." + std::to_string(++count)).c_str()));
+
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  real = util::getRealPath(app);
+  return app;
+}
+
+std::string lines(const std::string &shown) {
+  return "--prepared:" + shown + "\n--validated:" + shown + "\n";
+}
+
+} // unnamed namespace
+
+TEST("progress lines for nested code") {
+  std::string real;
+  const std::string app = makeSignedApp(real);
+  const std::string valid = app + ": valid on disk\n" + app +
+                            ": satisfies its Designated Requirement\n";
+
+  // Only from -vvv on; frameworks with Versions/Current/.
+  ut::RunResult result = harness::runCodesign({"-v", "-v", app});
+  CHECK_EQ(result.err, valid);
+
+  result = harness::runCodesign({"-vvv", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err,
+           lines(real + "/Contents/Frameworks/Lib.framework/Versions/"
+                        "Current/.") +
+               lines(real + "/Contents/MacOS/helper") +
+               lines(real + "/Contents/PlugIns/Plugin.bundle") + valid);
+}
+
+TEST("code nested in nested code") {
+  // Without --deep, only the code that the app seals itself; with it,
+  // also the code that a framework seals, between the lines of the
+  // framework.
+  const std::string app = harness::makeMacApp();
+  const std::string lib = app + "/Contents/Frameworks/Lib.framework";
+  const std::string sub = lib + "/Versions/A/Frameworks/Sub.framework";
+  std::string data;
+  REQUIRE(ut::readFile(lib + "/Versions/A/Lib", data));
+  REQUIRE(ut::writeFile(sub + "/Versions/A/Sub", data, 0755));
+  harness::writeInfoPlist(sub + "/Versions/A/Resources/Info.plist",
+                          "com.example.sub", "Sub");
+  REQUIRE(ut::makeSymlink("A", sub + "/Versions/Current"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string real = util::getRealPath(app);
+  const std::string shownLib =
+      real + "/Contents/Frameworks/Lib.framework/Versions/Current/.";
+
+  ut::RunResult result = harness::runCodesign({"-vvv", app});
+  CHECK_CONTAINS(result.err, lines(shownLib));
+
+  result = harness::runCodesign({"-vvv", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err,
+                 "--prepared:" + shownLib + "\n" +
+                     lines(real + "/Contents/Frameworks/Lib.framework/"
+                                  "Versions/Current/Frameworks/"
+                                  "Sub.framework/Versions/Current/.") +
+                     "--validated:" + shownLib + "\n");
+}
+
+TEST("nested code that fails") {
+  std::string real;
+  std::string app = makeSignedApp(real);
+
+  // Unsigned: the other nested code is still checked.
+  REQUIRE(harness::runCodesign(
+              {"--remove-signature", app + "/Contents/MacOS/helper"})
+              .exitCode == 0);
+  ut::RunResult result = harness::runCodesign({"-vvv", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           lines(real + "/Contents/Frameworks/Lib.framework/Versions/"
+                        "Current/.") +
+               lines(real + "/Contents/PlugIns/Plugin.bundle") + app +
+               ": code object is not signed at all\nIn subcomponent: " +
+               real + "/Contents/MacOS/helper\nIn architecture: x86_64\n");
+
+  // Signed again after the app: it does not match its seal.
+  app = makeSignedApp(real);
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "other",
+                                app + "/Contents/PlugIns/Plugin.bundle"})
+              .exitCode == 0);
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": nested code is modified or invalid\n"
+                             "file modified: " +
+                           real + "/Contents/PlugIns/Plugin.bundle\n");
+
+  // A changed Info.plist of a framework, also without --deep.
+  app = makeSignedApp(real);
+  const std::string info =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/Resources/"
+            "Info.plist";
+  harness::writeInfoPlist(info, "com.example.changed", "Lib");
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": invalid Info.plist (plist or signature "
+                             "have been modified)\nIn subcomponent: " +
+                           real +
+                           "/Contents/Frameworks/Lib.framework\n"
+                           "In architecture: arm64\n");
+}
+
+TEST("resources of nested code with --deep") {
+  std::string real;
+  const std::string app = makeSignedApp(real);
+  const std::string lib = real + "/Contents/Frameworks/Lib.framework";
+  REQUIRE(ut::writeFile(app + "/Contents/Frameworks/Lib.framework/Versions/"
+                              "A/Resources/new.txt",
+                        "x"));
+
+  // Without --deep the resources of nested code are not checked.
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+
+  // The path of the file keeps Versions/Current; the framework is
+  // prepared, but not validated.
+  ut::RunResult result = harness::runCodesign({"-vvv", "--deep", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "--prepared:" + lib + "/Versions/Current/.\n");
+  CHECK(result.err.find("--validated:" + lib) == std::string::npos);
+  CHECK_CONTAINS(result.err, app + ": a sealed resource is missing or "
+                                   "invalid\nIn subcomponent: " +
+                                 lib + "\nfile added: " + lib +
+                                 "/Versions/Current/Resources/new.txt\n");
+}
+
+TEST("a missing CodeResources") {
+  std::string real;
+  std::string app = makeSignedApp(real);
+  REQUIRE(!unlink((app + "/Contents/Frameworks/Lib.framework/Versions/A/"
+                         "_CodeSignature/CodeResources")
+                      .c_str()));
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+
+  const std::string lib = real + "/Contents/Frameworks/Lib.framework";
+  ut::RunResult result = harness::runCodesign({"-vvv", "--deep", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "--prepared:" + lib + "/Versions/Current/.\n");
+  CHECK_CONTAINS(result.err, app + ": invalid resource directory (directory "
+                                   "or signature have been modified)\n"
+                                   "In subcomponent: " +
+                                 lib + "\n");
+
+  REQUIRE(!unlink((app + "/Contents/_CodeSignature/CodeResources").c_str()));
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": invalid resource directory (directory or "
+                             "signature have been modified)\n");
+
+  // A main executable whose signature does not seal the resources.
+  REQUIRE(!rename(app.c_str(), (app + ".old").c_str()));
+  app = harness::makeMacApp();
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": code object is not signed at all\n"
+                             "In architecture: arm64\n");
+  REQUIRE(harness::runCodesign({"-s", "-", app + "/Contents/MacOS/App"})
+              .exitCode == 0);
+  result = harness::runCodesign({"-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": code has no resources but signature "
+                             "indicates they must be present\n");
+}

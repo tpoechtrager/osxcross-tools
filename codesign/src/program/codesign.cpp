@@ -578,17 +578,10 @@ int verifyFile(const Options &options, const std::string &path) {
 
     result = bundleResult.code;
 
-    if (result.status == verify::VALID && !bundleResult.problems.empty()) {
-      std::cerr << path << ": a sealed resource is missing or invalid\n";
-
-      for (const std::string &problem : bundleResult.problems)
-        std::cerr << problem << "\n";
-
-      if (!bundleResult.subcomponent.empty())
-        std::cerr << "In subcomponent: " << bundleResult.subcomponent
-                  << "\n";
-
-      return 1;
+    // Apple's codesign prints them as it checks the nested code.
+    if (options.verbosity >= 2) {
+      for (const std::string &line : bundleResult.progress)
+        std::cerr << line << "\n";
     }
   } else {
     if (int status = readCode(path, data))
@@ -598,54 +591,55 @@ int verifyFile(const Options &options, const std::string &path) {
                                : verify::verifyMachO(data, verifyOptions);
   }
 
-  if (!bundleResult.subcomponent.empty())
-    result.architecture.clear();
+  const char *message = nullptr;
 
   switch (result.status) {
   case verify::VALID:
+    if (!bundleResult.problems.empty())
+      message = bundleResult.nestedCodeModified
+                    ? "nested code is modified or invalid"
+                    : "a sealed resource is missing or invalid";
     break;
   case verify::NOT_SIGNED:
-    std::cerr << path << ": code object is not signed at all\n";
-
-    if (!result.architecture.empty())
-      std::cerr << "In architecture: " << result.architecture << "\n";
-
-    if (!bundleResult.subcomponent.empty())
-      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
-
-    return 1;
+    message = "code object is not signed at all";
+    break;
   case verify::INVALID:
-    std::cerr << path
-              << ": invalid signature (code or signature have been "
-                 "modified)\n";
-
-    if (!result.architecture.empty())
-      std::cerr << "In architecture: " << result.architecture << "\n";
-
-    if (!bundleResult.subcomponent.empty())
-      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
-
-    if (options.verbosity >= 3 && !result.detail.empty())
-      std::cerr << path << ": " << result.detail << "\n";
-
-    return 1;
+    message = "invalid signature (code or signature have been modified)";
+    break;
   case verify::INVALID_INFO_PLIST:
-    std::cerr << path
-              << ": invalid Info.plist (plist or signature have been "
-                 "modified)\n";
-
-    if (!result.architecture.empty())
-      std::cerr << "In architecture: " << result.architecture << "\n";
-
-    if (!bundleResult.subcomponent.empty())
-      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
-
-    return 1;
+    message = "invalid Info.plist (plist or signature have been modified)";
+    break;
+  case verify::INVALID_RESOURCE_DIRECTORY:
+    message = "invalid resource directory (directory or signature have "
+              "been modified)";
+    break;
+  case verify::NO_RESOURCES:
+    message = "code has no resources but signature indicates they must be "
+              "present";
+    break;
   case verify::UNSUITABLE:
     return fail(path, Unsuitable);
   case verify::NO_ARCHITECTURE:
     return fail(path, "architecture " + options.architecture +
                           " not found in the file");
+  }
+
+  // In the order of Apple's codesign.
+  if (message) {
+    std::cerr << path << ": " << message << "\n";
+
+    if (!bundleResult.subcomponent.empty())
+      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
+
+    if (!result.architecture.empty())
+      std::cerr << "In architecture: " << result.architecture << "\n";
+
+    // Apple's codesign on macOS 26 prints no details, also not with
+    // -vvvvvv.
+    for (const std::string &problem : bundleResult.problems)
+      std::cerr << problem << "\n";
+
+    return 1;
   }
 
   if (util::isDirectory(path)) {

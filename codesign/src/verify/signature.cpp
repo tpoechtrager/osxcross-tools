@@ -29,7 +29,8 @@ bool fail(Result &result, const std::string &detail) {
 bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const signature::CodeDirectory &directory,
-                    const Components &components, Result &result) {
+                    const Components &components, bool quick,
+                    Result &result) {
   const uint8_t type = directory.hashType;
   const size_t hashSize = directory.getHashSize();
 
@@ -58,15 +59,18 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
       actual = signature::hashData(type, components.infoPlist.data(),
                                    components.infoPlist.size());
     } else if (slot == signature::SlotResources) {
-      if (stored == zero)
+      if (stored == zero || quick)
         continue;
 
-      if (!components.hasResources)
-        return fail(result, "code has no resources but signature indicates "
-                            "they must be present");
+      if (!components.hasResources ||
+          signature::hashData(type, components.resources.data(),
+                              components.resources.size()) != stored) {
+        fail(result, "CodeResources is missing or has been modified");
+        result.status = INVALID_RESOURCE_DIRECTORY;
+        return false;
+      }
 
-      actual = signature::hashData(type, components.resources.data(),
-                                   components.resources.size());
+      continue;
     } else if (slot == signature::SlotRepSpecific &&
                components.hasRepSpecific) {
       actual = signature::hashData(type, components.repSpecific.data(),
@@ -92,6 +96,9 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   // The signature covers everything before it.
   if (directory.codeLimit != codeLimit)
     return fail(result, "the code limit is not the start of the signature");
+
+  if (quick)
+    return true;
 
   const uint64_t pageSize = directory.getPageSize();
   const uint64_t pages =
@@ -134,7 +141,7 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
       return fail(result, "the CodeDirectories do not agree");
 
     if (!checkDirectory(code, codeLimit, embedded, directory, components,
-                        result))
+                        options.quick, result))
       return false;
   }
 
