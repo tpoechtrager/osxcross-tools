@@ -155,6 +155,25 @@ TEST("which steps run again") {
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
 }
 
+TEST("after a failure, only compiling goes on") {
+  // Measured with two-src: the other sources are compiled, nothing is
+  // linked.
+  plan::Step bad = makeStep("bad", "");
+  bad.command[2] = "echo bad >> order; exit 1";
+  plan::Step compile = makeStep("compile", "");
+  compile.kind = "CompileC";
+  const exec::Target target =
+      makeTarget("t", {bad, makeStep("other", ""), compile});
+  REQUIRE(util::removeTree(ut::tmpDir() + "/order"));
+  exec::Options options;
+  options.jobs = 1;
+  std::ostringstream out;
+  CHECK_EQ(exec::runBuild({target}, options, out).size(), 1u);
+  std::string order;
+  REQUIRE(ut::readFile(ut::tmpDir() + "/order", order));
+  CHECK_EQ(order, "bad\ncompile\n");
+}
+
 TEST("a failed step stops the build") {
   plan::Step bad = makeStep("bad", "");
   bad.command[2] = "echo oops; exit 3";

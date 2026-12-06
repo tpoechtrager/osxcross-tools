@@ -131,10 +131,20 @@ public:
     std::vector<Running> running;
 
     for (;;) {
-      while (!failed && !ready.empty() &&
-             running.size() < static_cast<size_t>(options.jobs)) {
-        const size_t index = *ready.begin();
-        ready.erase(ready.begin());
+      while (running.size() < static_cast<size_t>(options.jobs)) {
+        auto next = ready.begin();
+
+        // After a failure, the other sources are still compiled, but
+        // nothing else starts (measured with two-src: no Ld).
+        while (failed && next != ready.end() &&
+               !(nodes[*next].step && nodes[*next].step->kind == "CompileC"))
+          ++next;
+
+        if (next == ready.end())
+          break;
+
+        const size_t index = *next;
+        ready.erase(next);
         Node &node = nodes[index];
 
         if (!node.step || !needsToRun(node)) {
