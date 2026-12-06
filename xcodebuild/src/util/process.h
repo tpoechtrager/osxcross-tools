@@ -30,6 +30,31 @@ namespace util {
 bool captureOutput(const std::vector<std::string> &args, std::string &output,
                    int &exitCode);
 
+// A program that runs while this process does other work. Its standard
+// output and standard error go into one pipe, which waitForAny() reads.
+struct Process {
+  Process() : pid(-1), outputFD(-1), exitCode(-1) {}
+
+  int pid;
+  int outputFD;
+  std::string output;
+  int exitCode; // once it has ended; -1 if a signal ended it
+};
+
+// Starts args[0], found in PATH if it has no '/', in the directory dir.
+// The environment is that of this process with the NAME=value entries of
+// env added or replaced; PATH in env also applies to finding the program.
+// Standard input is /dev/null. False with a message if the program cannot
+// be started.
+bool startProcess(const std::vector<std::string> &args, const std::string &dir,
+                  const std::vector<std::string> &env, Process &process,
+                  std::string &error);
+
+// Reads the output of the running processes until one of them ends, and
+// returns its index. The processes must have been started and must not
+// have ended yet.
+size_t waitForAny(const std::vector<Process *> &running);
+
 } // namespace util
 
 #endif // OSXCROSS_XCODEBUILD_UTIL_PROCESS_H

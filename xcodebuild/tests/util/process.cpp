@@ -56,3 +56,59 @@ TEST("a program that ends by a signal") {
   REQUIRE(util::captureOutput({script}, output, exitCode));
   CHECK_EQ(exitCode, -1);
 }
+
+TEST("a started program writes both outputs into one") {
+  const std::string script = ut::writeScript(
+      "both", "echo \"out $1 $XB_VALUE\"; pwd; echo err >&2; exit 4");
+  util::Process process;
+  std::string error;
+  REQUIRE(util::startProcess({script, "a"}, "/", {"XB_VALUE=v=1"}, process,
+                             error));
+  std::vector<util::Process *> running = {&process};
+  CHECK_EQ(util::waitForAny(running), 0u);
+  CHECK_EQ(process.output, "out a v=1\n/\nerr\n");
+  CHECK_EQ(process.exitCode, 4);
+  CHECK_EQ(process.outputFD, -1);
+}
+
+TEST("the first program that ends is reported first") {
+  const std::string slow = ut::writeScript("slow", "sleep 1; echo slow");
+  const std::string fast = ut::writeScript("fast", "echo fast");
+  util::Process first;
+  util::Process second;
+  std::string error;
+  REQUIRE(util::startProcess({slow}, "", {}, first, error));
+  REQUIRE(util::startProcess({fast}, "", {}, second, error));
+  std::vector<util::Process *> running = {&first, &second};
+  REQUIRE(util::waitForAny(running) == 1);
+  CHECK_EQ(second.output, "fast\n");
+  CHECK_EQ(second.exitCode, 0);
+  running.erase(running.begin() + 1);
+  REQUIRE(util::waitForAny(running) == 0);
+  CHECK_EQ(first.output, "slow\n");
+}
+
+TEST("PATH of the environment finds the program") {
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/bin/only-here",
+                        "#!/bin/sh\necho here\n", 0755));
+  util::Process process;
+  std::string error;
+  REQUIRE(util::startProcess({"only-here"}, "",
+                             {"PATH=" + ut::tmpDir() + "/bin:/usr/bin:/bin"},
+                             process, error));
+  std::vector<util::Process *> running = {&process};
+  util::waitForAny(running);
+  CHECK_EQ(process.output, "here\n");
+}
+
+TEST("a program or directory that does not exist") {
+  util::Process process;
+  std::string error;
+  CHECK(!util::startProcess({ut::tmpDir() + "/missing"}, "", {}, process,
+                            error));
+  CHECK_CONTAINS(error, "cannot run " + ut::tmpDir() + "/missing: ");
+  CHECK(!util::startProcess({"/bin/sh", "-c", "true"},
+                            ut::tmpDir() + "/nowhere", {}, process, error));
+  CHECK_CONTAINS(error, "cannot enter " + ut::tmpDir() + "/nowhere: ");
+  CHECK(!util::startProcess({}, "", {}, process, error));
+}
