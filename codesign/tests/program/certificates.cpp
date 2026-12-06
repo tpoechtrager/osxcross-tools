@@ -56,7 +56,9 @@ TEST("sign with a certificate, verify and display") {
         path, {"--cms-out", cmsFile, "--cd-out", cdFile});
     CHECK_EQ(check.errors, "");
     CHECK_EQ(check.get("0.cd0.flags"), std::to_string(0x10000));
-    CHECK_EQ(check.get("0.cd0.team"), "TEAM123456");
+    // Apple's codesign takes the team ID only from certificates under
+    // Apple's root, not from those of the test PKI.
+    CHECK(!check.has("0.cd0.team"));
     CHECK_NE(check.get("0.cms_size"), "0");
 
     // The CMS signature covers the CodeDirectory for openssl, too.
@@ -78,7 +80,7 @@ TEST("sign with a certificate, verify and display") {
                    "Authority=Test Developer ID CA\n"
                    "Authority=Test Root CA\n"
                    "Signed Time=");
-    CHECK_CONTAINS(result.err, "TeamIdentifier=TEAM123456\n");
+    CHECK_CONTAINS(result.err, "TeamIdentifier=not set\n");
     CHECK_CONTAINS(result.err, "Internal requirements count=1 size=");
 
     // As with Apple's codesign, -dv has the signing time but not the

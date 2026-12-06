@@ -69,6 +69,42 @@ bool readKeychain(const std::string &path, std::vector<x509::Identity> &all,
   return true;
 }
 
+std::vector<requirements::Certificate> convertChain(
+    const std::vector<x509::Certificate> &chain) {
+  std::vector<requirements::Certificate> result;
+
+  for (const x509::Certificate &certificate : chain) {
+    requirements::Certificate entry;
+    entry.der = certificate.der;
+    entry.subject = certificate.subject;
+    entry.extensions = certificate.extensions;
+    entry.policies = certificate.policies;
+    result.push_back(entry);
+  }
+
+  return result;
+}
+
+// A chain of a development, distribution or Developer ID certificate of
+// Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
+bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
+  static const char *const Requirement =
+      "anchor apple generic and (certificate leaf[field.1.2.840.113635.100.6."
+      "1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] "
+      "exists or certificate leaf[field.1.2.840.113635.100.6.1.7] exists or "
+      "certificate leaf[field.1.2.840.113635.100.6.1.4] exists or "
+      "(certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
+      "certificate leaf[field.1.2.840.113635.100.6.1.13] exists))";
+  util::Bytes requirement;
+  requirements::Context context;
+  bool satisfied = false;
+  std::string error;
+  context.certificates = convertChain(chain);
+  return requirements::compileExpression(Requirement, requirement, error) &&
+         requirements::evaluate(requirement, context, satisfied, error) &&
+         satisfied;
+}
+
 } // unnamed namespace
 
 bool findIdentity(const std::string &name,
@@ -183,9 +219,13 @@ CertificateSigner::CertificateSigner(const x509::Identity &identity,
     : identity(identity), signingTime(signingTime) {}
 
 std::string CertificateSigner::getTeamID() const {
+  // Apple's codesign takes the team ID only from Apple's developer
+  // certificates.
   const auto team = identity.chain.front().subject.find("OU");
-  return team == identity.chain.front().subject.end() ? std::string()
-                                                      : team->second;
+  return team == identity.chain.front().subject.end() ||
+                 !isAppleDeveloperChain(identity.chain)
+             ? std::string()
+             : team->second;
 }
 
 util::Bytes CertificateSigner::getDesignatedRequirement(
@@ -227,46 +267,6 @@ int64_t getSigningTime() {
 
   return static_cast<int64_t>(time(nullptr));
 }
-
-namespace {
-
-std::vector<requirements::Certificate> convertChain(
-    const std::vector<x509::Certificate> &chain) {
-  std::vector<requirements::Certificate> result;
-
-  for (const x509::Certificate &certificate : chain) {
-    requirements::Certificate entry;
-    entry.der = certificate.der;
-    entry.subject = certificate.subject;
-    entry.extensions = certificate.extensions;
-    entry.policies = certificate.policies;
-    result.push_back(entry);
-  }
-
-  return result;
-}
-
-// A chain of a development, distribution or Developer ID certificate of
-// Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
-bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
-  static const char *const Requirement =
-      "anchor apple generic and (certificate leaf[field.1.2.840.113635.100.6."
-      "1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] "
-      "exists or certificate leaf[field.1.2.840.113635.100.6.1.7] exists or "
-      "certificate leaf[field.1.2.840.113635.100.6.1.4] exists or "
-      "(certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
-      "certificate leaf[field.1.2.840.113635.100.6.1.13] exists))";
-  util::Bytes requirement;
-  requirements::Context context;
-  bool satisfied = false;
-  std::string error;
-  context.certificates = convertChain(chain);
-  return requirements::compileExpression(Requirement, requirement, error) &&
-         requirements::evaluate(requirement, context, satisfied, error) &&
-         satisfied;
-}
-
-} // unnamed namespace
 
 bool verifyCMS(const signature::EmbeddedSignature &embedded,
                std::string &error) {

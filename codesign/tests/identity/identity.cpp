@@ -51,3 +51,14 @@ TEST("the team ID is only compared for Apple's developer certificates") {
   CHECK_EQ(embedded.getPrimary().teamID, "OTHERTEAM1");
   CHECK(identity::verifyCMS(embedded, error));
 }
+
+TEST("no team ID from certificates outside of Apple's PKI") {
+  // Apple's codesign on macOS 26 wrote no team ID for a certificate of a
+  // test CA with an organizational unit.
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  x509::Identity found;
+  std::string error;
+  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  REQUIRE(found.chain.front().subject.at("OU") == "TEAM123456");
+  CHECK_EQ(identity::CertificateSigner(found, 0).getTeamID(), "");
+}

@@ -31,8 +31,8 @@ class Signer {
 public:
   virtual ~Signer() {}
 
-  // The organizational unit of the certificate, which goes into the
-  // CodeDirectory; empty if there is none.
+  // The team ID for the CodeDirectory: the organizational unit of Apple's
+  // developer certificates, empty for other certificates.
   virtual std::string getTeamID() const = 0;
 
   // The designated requirement of code with this identifier: a
