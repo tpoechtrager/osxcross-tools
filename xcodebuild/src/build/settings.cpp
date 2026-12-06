@@ -119,7 +119,9 @@ void pushEnvironment(const project::Project &project,
   table.push("SOURCE_ROOT", "$(SRCROOT)");
   table.push("LOCROOT", "$(SRCROOT)");
   table.push("LOCSYMROOT", "$(SRCROOT)");
-  table.push("WORKSPACE_DIR", project.path);
+  table.push("WORKSPACE_DIR", request.workspaceDir.empty()
+                                  ? project.path
+                                  : request.workspaceDir);
   table.push("TARGET_NAME", target.name);
   table.push("TARGETNAME", "$(TARGET_NAME)");
   table.push("NATIVE_ARCH", request.nativeArch);

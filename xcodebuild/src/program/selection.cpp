@@ -101,6 +101,10 @@ bool selectTargets(const Options &options,
   request.user = user ? user : "";
   request.home = home ? home : "";
   request.nativeArch = getNativeArch();
+
+  if (container.isWorkspace)
+    request.workspaceDir = util::getDirName(container.path);
+
   request.configuration = options.configuration;
 
   if (!options.actions.empty())

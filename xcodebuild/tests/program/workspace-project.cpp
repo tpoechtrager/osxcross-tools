@@ -31,6 +31,9 @@ TEST("workspace: -scheme of a workspace") {
   CHECK_EQ(result.get("App", "CONFIGURATION"), "Debug");
   CHECK_EQ(result.get("App", "PROJECT_DIR"), dir + "/App");
   CHECK_EQ(result.get("App", "SRCROOT"), dir + "/App");
+  // The directory of the workspace, not the project (a project on its own
+  // has the path of the .xcodeproj here).
+  CHECK_EQ(result.get("App", "WORKSPACE_DIR"), dir);
   CHECK_EQ(result.get("App", "PRODUCT_NAME"), "App");
 }
 
@@ -48,4 +51,6 @@ TEST("workspace: HEADER_SEARCH_PATHS adds the include of the products") {
       "workspace", {"-workspace", "ws.xcworkspace", "-scheme", "Lib"});
   CHECK_EQ(lib.get("Lib", "HEADER_SEARCH_PATHS"),
            lib.get("Lib", "BUILT_PRODUCTS_DIR") + "/include ");
+  CHECK_EQ(lib.get("Lib", "WORKSPACE_DIR"),
+           harness::projectDir("workspace"));
 }

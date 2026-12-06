@@ -53,6 +53,9 @@ struct Request {
   std::string xcconfig;        // -xcconfig, an absolute path
   std::string derivedDataPath; // where SYMROOT and OBJROOT go; empty for
                                // build/ in the project directory
+  // The directory of the workspace that the build is for; empty for a
+  // project on its own. WORKSPACE_DIR is this directory, or the project.
+  std::string workspaceDir;
   std::string user;
   std::string home;
   std::string nativeArch; // the architecture of this machine
