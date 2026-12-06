@@ -43,6 +43,8 @@ struct Target {
   settings::Table table; // the settings of the target
   std::vector<plan::Step> steps;
   std::vector<size_t> dependencies; // indexes of the targets it needs
+  // Xcode's warnings about the target, which the log shows at the end.
+  std::vector<std::string> warnings;
 };
 
 struct Options {

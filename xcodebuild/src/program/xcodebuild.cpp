@@ -442,7 +442,7 @@ bool makeTargets(const project::Container &container,
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          products[key])) {
+                          products[key], &target.warnings)) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);
@@ -453,6 +453,15 @@ bool makeTargets(const project::Container &container,
   }
 
   return true;
+}
+
+void printTargetWarnings(const std::vector<exec::Target> &targets) {
+  for (const exec::Target &target : targets) {
+    for (const std::string &warning : target.warnings)
+      std::cout << warning << "\n";
+  }
+
+  std::cout << std::flush;
 }
 
 int dryRun(const project::Container &container, const Selection &selection) {
@@ -468,6 +477,7 @@ int dryRun(const project::Container &container, const Selection &selection) {
       std::cout << plan::formatStep(step, target.name, target.projectName);
   }
 
+  printTargetWarnings(targets);
   return SUCCEEDED;
 }
 
@@ -514,6 +524,7 @@ int build(const Options &options, const project::Container &container,
 
     const std::vector<std::string> failures =
         exec::runBuild(targets, execOptions, std::cout);
+    printTargetWarnings(targets);
 
     if (failures.empty()) {
       std::cout << "** BUILD SUCCEEDED **\n\n" << std::flush;

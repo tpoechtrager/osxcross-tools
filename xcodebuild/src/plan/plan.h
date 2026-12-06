@@ -89,11 +89,15 @@ settings::Table getArchSettings(const settings::Table &table,
                                 const std::string &arch);
 
 // The steps of a target. products describes all targets of the project
-// for the header maps.
+// for the header maps. warnings (if given) gets the warnings of Xcode
+// about the target, which its log shows before the result of the build,
+// such as that of a framework with DEFINES_MODULE without its umbrella
+// header.
 std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
-           const std::map<std::string, graph::TargetProduct> &products);
+           const std::map<std::string, graph::TargetProduct> &products,
+           std::vector<std::string> *warnings = nullptr);
 
 // The headers and the module map that a framework copies into its
 // product, as pairs of the path in the product and the file it comes

@@ -213,6 +213,7 @@ struct Planner {
   const settings::Table &table;
   const std::map<std::string, graph::TargetProduct> &products;
   std::vector<Step> steps;
+  std::vector<std::string> warnings;
   std::set<std::string> madeDirs;
   // Folders of the product that something is copied into.
   std::set<std::string> usedDirs;
@@ -1195,9 +1196,17 @@ struct Planner {
 
     if (!isYes(table, "DEFINES_MODULE") ||
         table.get("WRAPPER_EXTENSION") != "framework" ||
-        !table.get("MODULEMAP_FILE").empty() ||
-        !hasPublicHeader(name + ".h"))
+        !table.get("MODULEMAP_FILE").empty())
       return;
+
+    if (!hasPublicHeader(name + ".h")) {
+      warnings.push_back(project.path + ": warning: DEFINES_MODULE was set, "
+                         "but no umbrella header could be found to "
+                         "generate the module map (in target '" +
+                         target.name + "' from project '" + project.name +
+                         "')");
+      return;
+    }
 
     const std::string file =
         util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
@@ -1651,9 +1660,14 @@ settings::Table getArchSettings(const settings::Table &table,
 std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
-           const std::map<std::string, graph::TargetProduct> &products) {
+           const std::map<std::string, graph::TargetProduct> &products,
+           std::vector<std::string> *warnings) {
   Planner planner(project, target, table, products);
   planner.plan();
+
+  if (warnings)
+    *warnings = planner.warnings;
+
   return planner.steps;
 }
 

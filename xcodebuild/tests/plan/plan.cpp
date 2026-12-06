@@ -904,9 +904,22 @@ TEST("a framework without its umbrella header gets no module map") {
   CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap"));
   CHECK(!findStep(p.steps, "Copy", "module.modulemap"));
 
+  // Xcode warns at the end of the build.
+  std::vector<std::string> warnings;
+  plan::planTarget(p.project, *p.project.findTarget("Bare"),
+                   p.settings.table, {}, &warnings);
+  REQUIRE(warnings.size() == 1u);
+  CHECK_EQ(warnings[0], p.project.path + ": warning: DEFINES_MODULE was "
+                        "set, but no umbrella header could be found to "
+                        "generate the module map (in target 'Bare' from "
+                        "project 'module-maps')");
+
   makePlan("module-maps", "Kit", {{"ARCHS", "x86_64"}}, p);
   CHECK(findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap"));
   CHECK(findStep(p.steps, "Copy", "/Modules/module.modulemap "));
+  plan::planTarget(p.project, *p.project.findTarget("Kit"), p.settings.table,
+                   {}, &warnings);
+  CHECK(warnings.empty());
 }
 
 TEST("the overlay maps the product headers of frameworks to the sources") {
