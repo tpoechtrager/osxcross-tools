@@ -100,6 +100,12 @@ bool parse(const std::string &data, Value &value);
 // string. Strings must be UTF-8.
 std::string writeXML(const Value &value);
 
+// Writes the value as a binary property list (bplist00). Equal values are
+// not shared, and dictionary members are in file order; parse() reads it
+// back to the same value. Integers, reals, dates and UIDs are converted
+// from their text.
+std::string writeBinary(const Value &value);
+
 } // namespace plist
 
 #endif // OSXCROSS_XCODEBUILD_PLIST_PLIST_H

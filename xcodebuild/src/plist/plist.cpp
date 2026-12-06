@@ -1126,6 +1126,288 @@ void writeValue(const Value &value, size_t level, std::string &out) {
   }
 }
 
+//
+// Binary property lists
+//
+
+// The day count since 1970-01-01 of a date, after Howard Hinnant's
+// days_from_civil(), the inverse of civilFromDays().
+int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
+  year -= month <= 2;
+  const int64_t era = (year >= 0 ? year : year - 399) / 400;
+  const int64_t yearOfEra = year - era * 400;
+  const int64_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) /
+                                5 +
+                            day - 1;
+  const int64_t dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
+// Seconds since 2001-01-01 00:00:00 UTC of a date in the form that
+// formatDate() writes; 0 for other text.
+double parseDate(const std::string &text) {
+  long long year = 0;
+  int month = 0;
+  int day = 0;
+  int hour = 0;
+  int minute = 0;
+  int second = 0;
+
+  if (sscanf(text.c_str(), "%lld-%d-%dT%d:%d:%d", &year, &month, &day, &hour,
+             &minute, &second) != 6)
+    return 0;
+
+  return static_cast<double>(daysFromCivil(year, month, day) *
+                                 SecondsPerDay +
+                             hour * 3600 + minute * 60 + second -
+                             AppleEpochOffset);
+}
+
+// UTF-16 code units of UTF-8 text; the text is valid UTF-8.
+std::vector<uint16_t> toUTF16(const std::string &text) {
+  std::vector<uint16_t> units;
+
+  for (size_t i = 0; i < text.size();) {
+    const unsigned char lead = static_cast<unsigned char>(text[i]);
+    unsigned code = lead;
+    size_t length = 1;
+
+    if (lead >= 0xf0) {
+      code = lead & 0x07;
+      length = 4;
+    } else if (lead >= 0xe0) {
+      code = lead & 0x0f;
+      length = 3;
+    } else if (lead >= 0xc0) {
+      code = lead & 0x1f;
+      length = 2;
+    }
+
+    for (size_t k = 1; k < length && i + k < text.size(); ++k)
+      code = code << 6 | (static_cast<unsigned char>(text[i + k]) & 0x3f);
+
+    i += length;
+
+    if (code >= 0x10000) {
+      code -= 0x10000;
+      units.push_back(static_cast<uint16_t>(0xd800 | code >> 10));
+      units.push_back(static_cast<uint16_t>(0xdc00 | (code & 0x3ff)));
+    } else {
+      units.push_back(static_cast<uint16_t>(code));
+    }
+  }
+
+  return units;
+}
+
+void appendBE(std::string &out, uint64_t value, size_t size) {
+  for (size_t i = size; i > 0; --i)
+    out += static_cast<char>(value >> (8 * (i - 1)) & 0xff);
+}
+
+// The size in bytes (1, 2, 4 or 8) of an unsigned number.
+size_t getIntegerSize(uint64_t value) {
+  if (value < 0x100)
+    return 1;
+  if (value < 0x10000)
+    return 2;
+  if (value < 0x100000000ull)
+    return 4;
+  return 8;
+}
+
+// The objects of a binary property list in the order of the file: each
+// container comes before its members, a dictionary's keys before its
+// values, as in CoreFoundation.
+struct BinaryWriter {
+  struct Object {
+    const Value *value;
+    const std::string *key; // a key of a dictionary instead of a value
+    std::vector<size_t> refs;
+  };
+
+  std::vector<Object> objects;
+
+  size_t add(const Value *value, const std::string *key) {
+    const size_t index = objects.size();
+    objects.push_back(Object{value, key, std::vector<size_t>()});
+
+    if (key || (value->type != Value::ARRAY && value->type != Value::DICT))
+      return index;
+
+    std::vector<size_t> refs;
+
+    if (value->type == Value::ARRAY) {
+      for (const Value &element : value->values)
+        refs.push_back(add(&element, nullptr));
+    } else {
+      // The last member of a repeated key counts, as for XML.
+      std::vector<size_t> members;
+
+      for (size_t i = 0; i < value->keys.size(); ++i) {
+        bool repeated = false;
+
+        for (size_t k = i + 1; k < value->keys.size(); ++k)
+          repeated = repeated || value->keys[k] == value->keys[i];
+
+        if (!repeated)
+          members.push_back(i);
+      }
+
+      for (size_t i : members)
+        refs.push_back(add(nullptr, &value->keys[i]));
+
+      for (size_t i : members)
+        refs.push_back(add(&value->values[i], nullptr));
+    }
+
+    objects[index].refs = refs;
+    return index;
+  }
+
+  static void writeMarker(std::string &out, unsigned type, size_t count) {
+    if (count < 15) {
+      out += static_cast<char>(type << 4 | count);
+      return;
+    }
+
+    out += static_cast<char>(type << 4 | 0xf);
+    const size_t size = getIntegerSize(count);
+    out += static_cast<char>(0x10 | (size == 1   ? 0
+                                     : size == 2 ? 1
+                                     : size == 4 ? 2
+                                                 : 3));
+    appendBE(out, count, size);
+  }
+
+  static void writeString(std::string &out, const std::string &text) {
+    bool ascii = true;
+
+    for (char c : text)
+      ascii = ascii && static_cast<unsigned char>(c) < 0x80;
+
+    if (ascii) {
+      writeMarker(out, 0x5, text.size());
+      out += text;
+      return;
+    }
+
+    const std::vector<uint16_t> units = toUTF16(text);
+    writeMarker(out, 0x6, units.size());
+
+    for (uint16_t unit : units)
+      appendBE(out, unit, 2);
+  }
+
+  static void writeInteger(std::string &out, const std::string &text) {
+    if (!text.empty() && text[0] == '-') {
+      out += '\x13';
+      appendBE(out, static_cast<uint64_t>(strtoll(text.c_str(), nullptr, 0)),
+               8);
+      return;
+    }
+
+    const uint64_t number = strtoull(text.c_str(), nullptr, 0);
+
+    // CoreFoundation keeps numbers above the signed range in 16 bytes.
+    if (number > 0x7fffffffffffffffull) {
+      out += '\x14';
+      appendBE(out, 0, 8);
+      appendBE(out, number, 8);
+      return;
+    }
+
+    const size_t size = getIntegerSize(number);
+    out += static_cast<char>(0x10 | (size == 1   ? 0
+                                     : size == 2 ? 1
+                                     : size == 4 ? 2
+                                                 : 3));
+    appendBE(out, number, size);
+  }
+
+  static void writeDouble(std::string &out, unsigned marker, double number) {
+    uint64_t bits;
+    memcpy(&bits, &number, sizeof(bits));
+    out += static_cast<char>(marker);
+    appendBE(out, bits, 8);
+  }
+
+  void writeObject(std::string &out, const Object &object, size_t refSize) {
+    if (object.key) {
+      writeString(out, *object.key);
+      return;
+    }
+
+    const Value &value = *object.value;
+
+    switch (value.type) {
+    case Value::NONE:
+    case Value::STRING:
+      writeString(out, value.string);
+      break;
+    case Value::INTEGER:
+      writeInteger(out, value.string);
+      break;
+    case Value::REAL:
+      writeDouble(out, 0x23, strtod(value.string.c_str(), nullptr));
+      break;
+    case Value::DATE:
+      writeDouble(out, 0x33, parseDate(value.string));
+      break;
+    case Value::BOOLEAN:
+      out += value.boolean ? '\x09' : '\x08';
+      break;
+    case Value::DATA:
+      writeMarker(out, 0x4, value.string.size());
+      out += value.string;
+      break;
+    case Value::UID: {
+      const uint64_t number = strtoull(value.string.c_str(), nullptr, 0);
+      const size_t size = getIntegerSize(number);
+      out += static_cast<char>(0x80 | (size - 1));
+      appendBE(out, number, size);
+      break;
+    }
+    case Value::ARRAY:
+    case Value::DICT:
+      writeMarker(out, value.type == Value::ARRAY ? 0xa : 0xd,
+                  value.type == Value::ARRAY ? object.refs.size()
+                                             : object.refs.size() / 2);
+
+      for (size_t ref : object.refs)
+        appendBE(out, ref, refSize);
+      break;
+    }
+  }
+
+  std::string write(const Value &root) {
+    add(&root, nullptr);
+    const size_t refSize = getIntegerSize(objects.size());
+    std::string out = "bplist00";
+    std::vector<uint64_t> offsets;
+
+    for (const Object &object : objects) {
+      offsets.push_back(out.size());
+      writeObject(out, object, refSize);
+    }
+
+    const uint64_t tableOffset = out.size();
+    const size_t offsetSize = getIntegerSize(tableOffset);
+
+    for (uint64_t offset : offsets)
+      appendBE(out, offset, offsetSize);
+
+    out.append(6, '\0');
+    out += static_cast<char>(offsetSize);
+    out += static_cast<char>(refSize);
+    appendBE(out, objects.size(), 8);
+    appendBE(out, 0, 8);
+    appendBE(out, tableOffset, 8);
+    return out;
+  }
+};
+
 } // unnamed namespace
 
 std::string writeXML(const Value &value) {
@@ -1135,6 +1417,10 @@ std::string writeXML(const Value &value) {
                     "<plist version=\"1.0\">\n";
   writeValue(value, 0, out);
   return out + "</plist>\n";
+}
+
+std::string writeBinary(const Value &value) {
+  return BinaryWriter().write(value);
 }
 
 } // namespace plist

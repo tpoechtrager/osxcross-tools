@@ -643,3 +643,58 @@ TEST("the layout of written XML") {
            "</dict>\n"
            "</plist>\n");
 }
+
+TEST("written binary reads back with plistlib") {
+  plist::Value value = sampleValue();
+  value.set("real", plist::Value());
+  value.values.back().type = plist::Value::REAL;
+  value.values.back().string = "10.5";
+  value.set("date", plist::Value());
+  value.values.back().type = plist::Value::DATE;
+  value.values.back().string = "2026-11-19T12:00:00Z";
+  value.set("negative", plist::makeInteger(-2));
+  value.set("many", plist::makeArray());
+
+  for (int i = 0; i < 20; ++i)
+    value.values.back().append(plist::makeString("\xf0\x9f\x98\x80"));
+
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/out.plist",
+                        plist::writeBinary(value)));
+  const ut::RunResult result = harness::runPython(
+      "import datetime, plistlib, sys\n"
+      "v = plistlib.load(open(sys.argv[1], 'rb'))\n"
+      "assert v['zeta'] == 'a & b < c > d \\u00e4', v\n"
+      "assert v['big'] == 9007199254740993 and v['negative'] == -2, v\n"
+      "assert v['data'] == bytes((i * 13) % 256 for i in range(200))\n"
+      "assert v['list'] == ['x', {'k': ''}] and v['empty'] == {}\n"
+      "assert v['real'] == 10.5 and v['yes'] is True, v\n"
+      "assert v['date'] == datetime.datetime(2026, 11, 19, 12), v['date']\n"
+      "assert v['many'] == ['\\U0001f600'] * 20, v['many']\n"
+      "print('ok')\n",
+      {ut::tmpDir() + "/out.plist"});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.out, "ok\n");
+
+  plist::Value read;
+  REQUIRE(plist::parse(plist::writeBinary(value), read));
+  CHECK_EQ(read["date"].string, "2026-11-19T12:00:00Z");
+  CHECK_EQ(read["many"][19].string, "\xf0\x9f\x98\x80");
+}
+
+// The format of Apple's binary property lists (CFBinaryPList.c of
+// CoreFoundation): objects, the table of their offsets and a trailer.
+TEST("the bytes of a written binary property list") {
+  plist::Value value = plist::makeDict();
+  value.set("a", plist::makeString("b"));
+  const std::string expected("bplist00"
+                             "\xd1\x01\x02"
+                             "\x51\x61"
+                             "\x51\x62"
+                             "\x08\x0b\x0d"
+                             "\0\0\0\0\0\0\x01\x01"
+                             "\0\0\0\0\0\0\0\x03"
+                             "\0\0\0\0\0\0\0\0"
+                             "\0\0\0\0\0\0\0\x0f",
+                             8 + 3 + 2 + 2 + 3 + 32);
+  CHECK_EQ(plist::writeBinary(value), expected);
+}
