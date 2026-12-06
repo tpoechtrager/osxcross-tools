@@ -326,6 +326,7 @@ bool makeSettings(const project::Project &project,
                        result.haveSDK ? result.sdk.version : std::string(),
                        table);
   pushProductTypeDefaults(target.productType, *platform, table);
+  table.markProjectLevels();
 
   std::vector<std::string> ignored;
 

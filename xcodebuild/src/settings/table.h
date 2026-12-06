@@ -48,7 +48,7 @@ namespace settings {
 
 class Table {
 public:
-  Table() : problems(0) {}
+  Table() : projectStart(0), problems(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -56,6 +56,13 @@ public:
 
   // Removes all assignments of a setting, so that it is not defined.
   void remove(const std::string &name);
+
+  // Marks where the assignments of the project, its .xcconfig files and
+  // the command line start. A setting that only these assign is not listed
+  // by getNames() if its value is empty, as in Apple's -showBuildSettings
+  // (measured with $(X:suffix) of a path without a suffix); a default with
+  // an empty value is listed.
+  void markProjectLevels() { projectStart = assignments.size(); }
 
   // The values for the conditions of assignments.
   void setConditionValues(const ConditionValues &values);
@@ -68,7 +75,7 @@ public:
   // Expands the references in text; $(inherited) is empty in it.
   std::string expand(const std::string &text) const;
   // The settings that have a matching assignment and a valid value, sorted
-  // by name.
+  // by name, without the empty ones of markProjectLevels().
   std::vector<std::string> getNames() const;
 
   // Reference cycles and unknown modifiers found so far, each once.
@@ -95,6 +102,7 @@ private:
 
   std::vector<Assignment> assignments;
   std::map<std::string, std::vector<size_t>> byName;
+  size_t projectStart;
   ConditionValues conditions;
   mutable std::map<std::string, std::string> cache;
   // Counts the unresolvable references found so far; a change while a
@@ -115,7 +123,9 @@ private:
 //   quote                   a backslash before spaces, tabs, quotes and
 //                           backslashes
 //   base, file, dir, suffix the parts of a path: "a/b.c.d" -> "b.c", "b.c.d",
-//                           "a/" (with the slash), ".d"
+//                           "a/" (with the slash), ".d"; a path that ends
+//                           with a slash has no file, and a name without
+//                           a slash has the directory "./"
 //   standardizepath         removes "." and ".." components, double and
 //                           trailing slashes
 //   default=TEXT            TEXT if the value is empty

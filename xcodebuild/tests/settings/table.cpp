@@ -124,6 +124,20 @@ TEST("a setting is valid again when the assignment that broke it is gone") {
   CHECK_EQ(join(table.getNames()), "X");
 }
 
+TEST("empty settings of the project are not listed") {
+  // Measured with modifiers: S1 = $(M2:suffix) with M2 = a/b/ is missing
+  // from -showBuildSettings, BUILD_STYLE with its empty default is there.
+  settings::Table table;
+  push(table, "BUILD_STYLE", "");
+  push(table, "M2", "dir");
+  table.markProjectLevels();
+  push(table, "M2", "a/b/");
+  push(table, "S1", "$(M2:suffix)");
+  push(table, "S2", "$(M2:dir)");
+  CHECK_EQ(join(table.getNames()), "BUILD_STYLE|M2|S2");
+  CHECK(table.isDefined("S1"));
+}
+
 TEST("the last assignment wins") {
   settings::Table table;
   table.push("A", "one");
@@ -221,7 +235,8 @@ TEST("modifiers in a reference") {
 TEST("identifier modifiers") {
   CHECK_EQ(modified("identifier", "Hello World-2.0"), "Hello_World_2_0");
   CHECK_EQ(modified("identifier", "9lives"), "_9lives");
-  CHECK_EQ(modified("identifier", "\xc3\xa4x"), "__x");
+  CHECK_EQ(modified("identifier", "\xc3\xa4x"), "_x");
+  CHECK_EQ(modified("identifier", "\xc3\xa4" "1"), "_1");
   CHECK_EQ(modified("c99extidentifier", "Hello World"), "Hello_World");
   CHECK_EQ(modified("c99extidentifier", "\xc3\xa4x"), "\xc3\xa4x");
   // Measured: a/b/c.tar.gz gives a-b-c-tar-gz.
@@ -240,10 +255,15 @@ TEST("path modifiers") {
   CHECK_EQ(modified("suffix", "a/b.d/c"), "");
   CHECK_EQ(modified("suffix", ".profile"), "");
   CHECK_EQ(modified("base", ".profile"), ".profile");
-  CHECK_EQ(modified("file", "a/b/"), "b");
-  CHECK_EQ(modified("dir", "a/b/"), "a/");
+  CHECK_EQ(modified("file", "a/b/"), "");
+  CHECK_EQ(modified("base", "a/b/"), "");
+  CHECK_EQ(modified("suffix", "a/b/"), "");
+  CHECK_EQ(modified("dir", "a/b/"), "a/b/");
+  CHECK_EQ(modified("dir", "/abs/dir/file.tar.gz"), "/abs/dir/");
   CHECK_EQ(modified("dir", "/a"), "/");
-  CHECK_EQ(modified("dir", "a"), "");
+  CHECK_EQ(modified("dir", "a"), "./");
+  CHECK_EQ(modified("base", "name"), "name");
+  CHECK_EQ(modified("suffix", "name"), "");
   CHECK_EQ(modified("standardizepath", "/a/./b/../c//d/"), "/a/c/d");
   CHECK_EQ(modified("standardizepath", "a/../../b"), "../b");
   CHECK_EQ(modified("standardizepath", "/../a"), "/a");

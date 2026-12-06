@@ -66,8 +66,14 @@ std::string toIdentifier(const std::string &value, bool keepNonASCII) {
   std::string out;
 
   for (char c : value) {
-    const bool nonASCII = static_cast<unsigned char>(c) >= 0x80;
-    out += isNameCharacter(c) || (keepNonASCII && nonASCII) ? c : '_';
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (isNameCharacter(c) || (keepNonASCII && byte >= 0x80))
+      out += c;
+    else if (byte < 0x80 || byte >= 0xC0)
+      // One '_' for each character: "\xc3\xa41" is "_1" (measured with
+      // modifiers); continuation bytes of UTF-8 are skipped.
+      out += '_';
   }
 
   if (!out.empty() && isDigit(out[0]))
@@ -109,31 +115,18 @@ std::string quote(const std::string &value) {
   return out;
 }
 
+// The part after the last slash, empty for a path that ends with one
+// ("a/b/" has no file; measured with modifiers).
 std::string getFile(const std::string &path) {
-  std::string trimmed = path;
-
-  while (trimmed.size() > 1 && trimmed[trimmed.size() - 1] == '/')
-    trimmed.erase(trimmed.size() - 1);
-
-  const size_t slash = trimmed.rfind('/');
-  return slash == std::string::npos || trimmed == "/"
-             ? trimmed
-             : trimmed.substr(slash + 1);
+  const size_t slash = path.rfind('/');
+  return slash == std::string::npos ? path : path.substr(slash + 1);
 }
 
+// The part up to the last slash, with the slash: "a/b/c.tar.gz" has the
+// directory "a/b/", "a/b/" itself, and a name without a slash "./".
 std::string getDir(const std::string &path) {
-  std::string trimmed = path;
-
-  while (trimmed.size() > 1 && trimmed[trimmed.size() - 1] == '/')
-    trimmed.erase(trimmed.size() - 1);
-
-  const size_t slash = trimmed.rfind('/');
-
-  if (slash == std::string::npos)
-    return std::string();
-
-  // The slash stays: "a/b/c.tar.gz" has the directory "a/b/".
-  return trimmed.substr(0, slash + 1);
+  const size_t slash = path.rfind('/');
+  return slash == std::string::npos ? "./" : path.substr(0, slash + 1);
 }
 
 std::string getSuffix(const std::string &path) {
@@ -290,10 +283,13 @@ std::vector<std::string> Table::getNames() const {
     if (!isDefined(entry.first))
       continue;
 
-    get(entry.first);
+    const bool empty = get(entry.first).empty();
 
-    if (!invalid.count(entry.first))
-      names.push_back(entry.first);
+    if (invalid.count(entry.first) ||
+        (empty && projectStart > 0 && entry.second[0] >= projectStart))
+      continue;
+
+    names.push_back(entry.first);
   }
 
   return names;
