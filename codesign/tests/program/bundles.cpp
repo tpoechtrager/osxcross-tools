@@ -143,3 +143,26 @@ TEST("a directory that is not a bundle") {
   CHECK_EQ(result.err, ut::tmpDir() + "/plain: bundle format unrecognized, "
                                       "invalid, or unsuitable\n");
 }
+
+TEST("the stapled ticket and the store receipt are not sealed") {
+  // Apple's codesign leaves out Contents/CodeResources, where stapler
+  // puts the notarization ticket, and Contents/_MASReceipt. Before, a
+  // notarized app from macOS failed with "file added".
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::makeDirs(app + "/Contents/_MASReceipt"));
+  REQUIRE(ut::writeFile(app + "/Contents/_MASReceipt/receipt", "receipt"));
+  ut::RunResult result = harness::runCodesign({"-s", "-", "--deep", app});
+  REQUIRE(result.exitCode == 0);
+
+  const harness::BundleCheck check =
+      harness::checkBundle(app + "/Contents", app + "/Contents/MacOS/App",
+                           app + "/Contents/Info.plist");
+  CHECK_EQ(check.errors, "");
+  CHECK_NOT_CONTAINS(check.files2, "_MASReceipt");
+
+  REQUIRE(ut::writeFile(app + "/Contents/CodeResources", "ticket"));
+  REQUIRE(ut::writeFile(app + "/Contents/_MASReceipt/receipt", "changed"));
+  result = harness::runCodesign({"-v", "--strict", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+}
