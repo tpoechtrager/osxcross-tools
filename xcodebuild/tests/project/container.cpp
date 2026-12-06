@@ -30,7 +30,7 @@ TEST("a project without scheme files gets a scheme for each target") {
   REQUIRE(container.projects.size() == 1u);
   REQUIRE(container.schemes.size() == 3u);
 
-  const project::Scheme *scheme = container.findScheme("util");
+  const project::Scheme *scheme = container.findScheme("util", /*build=*/false);
   REQUIRE(scheme);
   CHECK_EQ(scheme->containerPath, path);
   CHECK_EQ(scheme->launchConfiguration, "Debug");
@@ -40,7 +40,7 @@ TEST("a project without scheme files gets a scheme for each target") {
            "A0000000000000000000T002");
   CHECK_EQ(scheme->getBuildables(project::RUN)[0]->referencedContainer,
            "container:Model.xcodeproj");
-  CHECK(!container.findScheme("Util"));
+  CHECK(!container.findScheme("Util", /*build=*/false));
 }
 
 TEST("a workspace with its schemes and those of its projects") {
@@ -73,9 +73,11 @@ TEST("a workspace with its schemes and those of its projects") {
   std::string names;
 
   for (const project::Scheme &scheme : container.schemes)
-    names += (names.empty() ? "" : " ") + scheme.name;
+    names += (names.empty() ? "" : " ") + scheme.listName;
 
-  CHECK_EQ(names, "all All Shared tool tool util");
+  // Both projects have a target "tool".
+  CHECK_EQ(names, "all All Shared tool (Model project) tool (tool project) "
+                  "util");
   const project::Scheme *workspaceScheme = nullptr;
 
   for (const project::Scheme &scheme : container.schemes) {
@@ -88,6 +90,49 @@ TEST("a workspace with its schemes and those of its projects") {
   REQUIRE(container.warnings.size() == 1u);
   CHECK_EQ(container.warnings[0],
            "cannot read " + dir + "/missing/M.xcodeproj/project.pbxproj");
+}
+
+TEST("schemes of the same name in several projects of a workspace") {
+  // Measured with ws-same: P2 and P1 (in this order in the workspace) both
+  // have a scheme Common.
+  const std::string dir = ut::tmpDir();
+  harness::copyProject("tool");
+  harness::copyProject("model");
+  REQUIRE(ut::writeFile(dir + "/W.xcworkspace/contents.xcworkspacedata",
+                        "<Workspace version='1.0'>"
+                        "<FileRef location='group:tool/tool.xcodeproj'/>"
+                        "<FileRef location='group:model/Model.xcodeproj'/>"
+                        "</Workspace>"));
+
+  for (const char *project : {"tool/tool", "model/Model"})
+    REQUIRE(ut::writeFile(dir + "/" + project + ".xcodeproj/xcshareddata/"
+                                "xcschemes/Common.xcscheme",
+                          "<Scheme/>"));
+
+  project::Container container;
+  std::string error;
+  REQUIRE(project::openContainer(dir + "/W.xcworkspace", "tester", container,
+                                 error));
+  std::string names;
+
+  for (const project::Scheme &scheme : container.schemes)
+    names += "|" + scheme.listName;
+
+  CHECK_EQ(names, "|all|Common (Model project)|Common (tool project)"
+                  "|tool (Model project)|tool (tool project)|util");
+
+  // The settings come from the first in the list, a build from the
+  // project that the workspace lists first; the full name selects one.
+  const project::Scheme *scheme =
+      container.findScheme("Common", /*build=*/false);
+  REQUIRE(scheme);
+  CHECK_EQ(scheme->containerPath, dir + "/model/Model.xcodeproj");
+  scheme = container.findScheme("Common", /*build=*/true);
+  REQUIRE(scheme);
+  CHECK_EQ(scheme->containerPath, dir + "/tool/tool.xcodeproj");
+  scheme = container.findScheme("Common (Model project)", /*build=*/true);
+  REQUIRE(scheme);
+  CHECK_EQ(scheme->containerPath, dir + "/model/Model.xcodeproj");
 }
 
 TEST("schemes are sorted without regard to case, lower case first") {

@@ -40,16 +40,20 @@ struct Container {
   std::vector<Project> projects;
   size_t ownProjects;
   // The schemes of the workspace and of its projects, or of the project,
-  // sorted by name without regard to case, lower case first ("a A b B").
-  // Each target of a project that has no scheme file of its name gets a
-  // scheme, as Xcode creates them.
+  // sorted by their listName without regard to case, lower case first
+  // ("a A b B"). Each target of a project that has no scheme file of its
+  // name gets a scheme, as Xcode creates them.
   std::vector<Scheme> schemes;
   // Warnings of the workspace and the projects, and projects of the
   // workspace that cannot be read.
   std::vector<std::string> warnings;
 
-  // The scheme of that name, or nullptr.
-  const Scheme *findScheme(const std::string &name) const;
+  // The scheme of that listName, else one of that name, or nullptr. Of
+  // several schemes with the name, Apple's xcodebuild shows the settings
+  // of the first in the list (Common of P1 in ws-same), but builds that
+  // of the project that the workspace lists first (P2); 'build' selects
+  // the second. Which rule Apple follows is not known beyond this case.
+  const Scheme *findScheme(const std::string &name, bool build) const;
 };
 
 // The scheme that Xcode creates for a target of a project that has no

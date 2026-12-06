@@ -148,7 +148,8 @@ bool selectTargets(const Options &options,
   }
 
   if (!options.scheme.empty()) {
-    selection.scheme = container.findScheme(options.scheme);
+    selection.scheme = container.findScheme(
+        options.scheme, !options.showBuildSettings && !options.list);
 
     if (!selection.scheme) {
       const std::string kind = container.isWorkspace ? "workspace" : "project";

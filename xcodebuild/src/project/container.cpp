@@ -86,22 +86,58 @@ void addSchemes(const std::string &containerPath, const std::string &user,
   }
 }
 
+// Names the schemes for -list and sorts them. Schemes of the same name in
+// several containers get the name of their project (measured with
+// ws-same).
 void sortSchemes(Container &container) {
+  for (Scheme &scheme : container.schemes) {
+    scheme.listName = scheme.name;
+
+    for (const Scheme &other : container.schemes) {
+      if (other.name == scheme.name &&
+          other.containerPath != scheme.containerPath) {
+        std::string project = util::getBaseName(scheme.containerPath);
+        project.erase(project.rfind('.'));
+        scheme.listName = scheme.name + " (" + project + " project)";
+        break;
+      }
+    }
+  }
+
   std::stable_sort(container.schemes.begin(), container.schemes.end(),
                    [](const Scheme &a, const Scheme &b) {
-                     return schemeNameLess(a.name, b.name);
+                     return schemeNameLess(a.listName, b.listName);
                    });
+}
+
+// The position of the project of a scheme in the container; the workspace
+// comes first.
+size_t getContainerIndex(const Container &container, const Scheme &scheme) {
+  for (size_t i = 0; i < container.projects.size(); ++i) {
+    if (container.projects[i].path == scheme.containerPath)
+      return i + 1;
+  }
+
+  return 0;
 }
 
 } // unnamed namespace
 
-const Scheme *Container::findScheme(const std::string &name) const {
+const Scheme *Container::findScheme(const std::string &name,
+                                    bool build) const {
+  const Scheme *found = nullptr;
+
   for (const Scheme &scheme : schemes) {
-    if (scheme.name == name)
+    if (scheme.listName == name)
       return &scheme;
+
+    if (scheme.name == name &&
+        (!found || (build && getContainerIndex(*this, scheme) <
+                                 getContainerIndex(*this, *found))))
+      found = &scheme;
   }
 
-  return nullptr;
+  return found;
 }
 
 Scheme makeTargetScheme(const Project &project, const Target &target) {

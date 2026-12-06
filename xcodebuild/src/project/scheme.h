@@ -78,6 +78,10 @@ struct Scheme {
   // The project or workspace whose scheme it is; "container:" locations
   // are relative to the directory that holds it. Set by openContainer().
   std::string containerPath;
+  // The name that -list shows: the name, or "Common (P1 project)" if
+  // several projects of a workspace have a scheme of this name. Set by
+  // openContainer().
+  std::string listName;
   bool shared;      // in xcshareddata
   std::string lastUpgradeVersion;
   std::string version;

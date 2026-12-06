@@ -36,7 +36,7 @@ std::vector<std::string> getSchemeNames(const project::Container &c) {
   std::vector<std::string> names;
 
   for (const project::Scheme &scheme : c.schemes)
-    names.push_back(scheme.name);
+    names.push_back(scheme.listName);
 
   return names;
 }
