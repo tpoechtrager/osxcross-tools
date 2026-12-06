@@ -98,3 +98,23 @@ TEST("an SDK given by its path is used by its path") {
   CHECK_CONTAINS(result.out, "    SDKROOT = macosx26.5\n");
   CHECK_CONTAINS(result.out, " -isysroot " + sdk + " ");
 }
+
+TEST("a dependency is built for the platform of its client if it allows") {
+  // ALLOW_TARGET_PLATFORM_SPECIALIZATION: "Targets will build for the
+  // platform of the active run destination, as well as the platforms of
+  // any targets which depend on them" (Xcode build settings reference).
+  const ut::RunResult result =
+      runIn("specialize", {"-dry-run", "-target", "client"});
+  const std::string dir = harness::projectDir("specialize");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "\nLibtool " + dir +
+                                 "/build/Release-iphoneos/libmulti.a normal "
+                                 "arm64 (in target 'multi' from project "
+                                 "'specialize')\n");
+  CHECK_CONTAINS(result.out, " -target arm64-apple-ios15.0 ");
+  // single does not allow it and is built for macOS.
+  CHECK_CONTAINS(result.out, "\nCreateUniversalBinary " + dir +
+                                 "/build/Release/libsingle.a normal "
+                                 "arm64\\ x86_64 (in target 'single' from "
+                                 "project 'specialize')\n");
+}

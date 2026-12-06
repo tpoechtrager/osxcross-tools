@@ -259,6 +259,69 @@ getProducts(const project::Project &project, const build::Request &request) {
   return products;
 }
 
+// The request and the settings of each node of the graph. A dependency with
+// ALLOW_TARGET_PLATFORM_SPECIALIZATION = YES is built for the platform of
+// the targets that depend on it if it supports that platform, as Apple
+// documents for this setting. Targets that depend on it from several
+// platforms would need several builds of it; it keeps its own platform
+// then. False after printing an error.
+bool makeNodeSettings(const graph::Graph &targetGraph,
+                      const build::Request &request,
+                      std::vector<build::Request> &nodeRequests,
+                      std::vector<build::TargetSettings> &nodeSettings) {
+  nodeRequests.assign(targetGraph.nodes.size(), request);
+  nodeSettings.assign(targetGraph.nodes.size(), build::TargetSettings());
+  // The SDKs of the platforms that the targets depending on a node use.
+  std::vector<std::map<std::string, std::string>> clientSDKs(
+      targetGraph.nodes.size());
+
+  // Every target before its dependencies.
+  for (auto it = targetGraph.order.rbegin(); it != targetGraph.order.rend();
+       ++it) {
+    const graph::Node &node = targetGraph.nodes[*it];
+    build::TargetSettings &settings = nodeSettings[*it];
+    std::string error;
+
+    if (!build::makeSettings(*node.project, *node.target, request, settings,
+                             error)) {
+      printError(error);
+      return false;
+    }
+
+    const std::map<std::string, std::string> &clients = clientSDKs[*it];
+    const std::string platform = settings.table.get("PLATFORM_NAME");
+
+    bool specialize = false;
+
+    if (settings.table.get("ALLOW_TARGET_PLATFORM_SPECIALIZATION") ==
+            "YES" &&
+        clients.size() == 1 && clients.begin()->first != platform) {
+      for (const std::string &each : settings::splitList(
+               settings.table.get("SUPPORTED_PLATFORMS")))
+        specialize |= each == clients.begin()->first;
+    }
+
+    if (specialize) {
+      nodeRequests[*it].overrides.push_back(
+          std::make_pair("SDKROOT", clients.begin()->second));
+      settings = build::TargetSettings();
+
+      if (!build::makeSettings(*node.project, *node.target,
+                               nodeRequests[*it], settings, error)) {
+        printError(error);
+        return false;
+      }
+    }
+
+    for (size_t dependency : node.dependencies)
+      clientSDKs[dependency][settings.table.get("PLATFORM_NAME")] =
+          settings.haveSDK ? settings.sdk.canonicalName
+                           : settings.table.get("PLATFORM_NAME");
+  }
+
+  return true;
+}
+
 // The targets to build with their dependencies, in build order, with
 // their settings and steps. Prints warnings; false after printing an
 // error.
@@ -284,7 +347,16 @@ bool makeTargets(const project::Container &container,
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-  std::map<const project::Project *,
+  std::vector<build::Request> nodeRequests;
+  std::vector<build::TargetSettings> nodeSettings;
+
+  if (!makeNodeSettings(targetGraph, selection.request, nodeRequests,
+                        nodeSettings))
+    return false;
+
+  // The products of a project for each platform that its targets are
+  // built for.
+  std::map<std::pair<const project::Project *, std::string>,
            std::map<std::string, graph::TargetProduct>>
       products;
   std::set<std::string> globalSteps;
@@ -292,19 +364,16 @@ bool makeTargets(const project::Container &container,
 
   for (size_t index : targetGraph.order) {
     const graph::Node &node = targetGraph.nodes[index];
-    build::TargetSettings settings;
-
-    if (!build::makeSettings(*node.project, *node.target, selection.request,
-                             settings, error)) {
-      printError(error);
-      return false;
-    }
+    const build::TargetSettings &settings = nodeSettings[index];
 
     for (const std::string &warning : settings.warnings)
       std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-    if (!products.count(node.project))
-      products[node.project] = getProducts(*node.project, selection.request);
+    const auto key = std::make_pair(node.project,
+                                    settings.table.get("SDKROOT"));
+
+    if (!products.count(key))
+      products[key] = getProducts(*node.project, nodeRequests[index]);
 
     exec::Target target;
     target.name = node.target->name;
@@ -316,7 +385,7 @@ bool makeTargets(const project::Container &container,
 
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          products[node.project])) {
+                          products[key])) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);
