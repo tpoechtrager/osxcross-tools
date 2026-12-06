@@ -265,12 +265,24 @@ getProducts(const project::Project &project, const build::Request &request) {
 // documents for this setting. Targets that depend on it from several
 // platforms would need several builds of it; it keeps its own platform
 // then. False after printing an error.
-bool makeNodeSettings(const graph::Graph &targetGraph,
+bool makeNodeSettings(const project::Container &container,
+                      const graph::Graph &targetGraph,
                       const build::Request &request,
                       std::vector<build::Request> &nodeRequests,
                       std::vector<build::TargetSettings> &nodeSettings) {
   nodeRequests.assign(targetGraph.nodes.size(), request);
   nodeSettings.assign(targetGraph.nodes.size(), build::TargetSettings());
+
+  // The projects that the opened project references build into its build
+  // directory, where it finds their products (not measured).
+  for (size_t i = 0; i < targetGraph.nodes.size(); ++i) {
+    const project::Project *project = targetGraph.nodes[i].project;
+
+    if (!container.isWorkspace && project != &container.projects[0])
+      nodeRequests[i].buildRoot =
+          util::joinPath(container.projects[0].sourceDir, "build");
+  }
+
   // The SDKs of the platforms that the targets depending on a node use.
   std::vector<std::map<std::string, std::string>> clientSDKs(
       targetGraph.nodes.size());
@@ -282,8 +294,8 @@ bool makeNodeSettings(const graph::Graph &targetGraph,
     build::TargetSettings &settings = nodeSettings[*it];
     std::string error;
 
-    if (!build::makeSettings(*node.project, *node.target, request, settings,
-                             error)) {
+    if (!build::makeSettings(*node.project, *node.target, nodeRequests[*it],
+                             settings, error)) {
       printError(error);
       return false;
     }
@@ -350,8 +362,8 @@ bool makeTargets(const project::Container &container,
   std::vector<build::Request> nodeRequests;
   std::vector<build::TargetSettings> nodeSettings;
 
-  if (!makeNodeSettings(targetGraph, selection.request, nodeRequests,
-                        nodeSettings))
+  if (!makeNodeSettings(container, targetGraph, selection.request,
+                        nodeRequests, nodeSettings))
     return false;
 
   // The products of a project for each platform that its targets are

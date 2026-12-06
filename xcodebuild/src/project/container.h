@@ -28,11 +28,17 @@
 namespace project {
 
 struct Container {
+  Container() : isWorkspace(false), ownProjects(0) {}
+
   std::string path; // the .xcodeproj or .xcworkspace
   bool isWorkspace;
   Workspace workspace;
-  // The project, or the projects of the workspace in its order.
+  // The project, or the projects of the workspace in its order, followed
+  // by the projects that these reference (projectReferences), as Xcode
+  // opens them for their targets. Only the first ownProjects are those of
+  // the container itself.
   std::vector<Project> projects;
+  size_t ownProjects;
   // The schemes of the workspace and of its projects, or of the project,
   // sorted by name without regard to case, lower case first ("a A b B").
   // Each target of a project that has no scheme file of its name gets a

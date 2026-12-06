@@ -302,3 +302,18 @@ TEST("a script of a target with a space and parentheses in its name") {
   CHECK_EQ(ran, "names (Mac)\n");
   CHECK(util::isRegularFile(dir + "/build/Debug/names"));
 }
+
+TEST("a target of a referenced project is built into the same products") {
+  // outer links libinner.a, the product of a target of inner.xcodeproj,
+  // which outer.xcodeproj references.
+  const std::string dir = harness::copyProject("nested");
+  const ut::RunResult result =
+      build(dir, {"-project", "outer.xcodeproj", "-target", "outer",
+                  "-configuration", "Debug", "ARCHS=x86_64"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK_CONTAINS(result.out, "(in target 'inner' from project 'inner')");
+  CHECK(util::isRegularFile(dir + "/build/Debug/libinner.a"));
+  CHECK(util::isRegularFile(dir + "/build/Debug/outer"));
+  CHECK(!util::pathExists(dir + "/inner/build"));
+}

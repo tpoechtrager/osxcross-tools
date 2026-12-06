@@ -1,0 +1,171 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		770540217BC799E7539088FE = {
+			isa = PBXBuildFile;
+			fileRef = 436D165EC9F0392BFFE0C9F6;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		436D165EC9F0392BFFE0C9F6 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = inner.c;
+			sourceTree = "<group>";
+		};
+		792A0FD97BF2F330231A518C = {
+			isa = PBXFileReference;
+			explicitFileType = archive.ar;
+			includeInIndex = 0;
+			path = libinner.a;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		71701912569DBE2280D4593C = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		2D1ABF67784E608612A16F06 = {
+			isa = PBXGroup;
+			children = (
+				792A0FD97BF2F330231A518C,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		55C5C3C69F03750B4C60EFF2 = {
+			isa = PBXGroup;
+			children = (
+				436D165EC9F0392BFFE0C9F6,
+				2D1ABF67784E608612A16F06,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		21BBE2B80E1C3DE6974102FF = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 86E64830A39BF6139387EFBE;
+			buildPhases = (
+				A2757FB98A077E2B42B69665,
+				71701912569DBE2280D4593C,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = inner;
+			productName = inner;
+			productReference = 792A0FD97BF2F330231A518C;
+			productType = "com.apple.product-type.library.static";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		F28855E4689CF06A3C415CD5 = {
+			isa = PBXProject;
+			buildConfigurationList = 999D09526C92CB5E34585FA5;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 55C5C3C69F03750B4C60EFF2;
+			productRefGroup = 2D1ABF67784E608612A16F06;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				21BBE2B80E1C3DE6974102FF,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A2757FB98A077E2B42B69665 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				770540217BC799E7539088FE,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		2E1D1386E81D352F4B6A7648 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		71ED1166A49C86ED0010ECB9 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		888CB872446A3E898699EC45 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		E29EFA68A23ADB2CAE9458AD = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		86E64830A39BF6139387EFBE = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				71ED1166A49C86ED0010ECB9,
+				888CB872446A3E898699EC45,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		999D09526C92CB5E34585FA5 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E29EFA68A23ADB2CAE9458AD,
+				2E1D1386E81D352F4B6A7648,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = F28855E4689CF06A3C415CD5;
+}

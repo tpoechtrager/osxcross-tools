@@ -131,6 +131,52 @@ Scheme makeTargetScheme(const Project &project, const Target &target) {
   return scheme;
 }
 
+// Reads the projects that the projects of the container reference, and
+// the projects that those reference, each once. One that cannot be read is
+// a warning.
+void addReferencedProjects(Container &container) {
+  std::vector<std::string> paths;
+
+  for (const Project &project : container.projects)
+    paths.push_back(util::getRealPath(project.path));
+
+  for (size_t i = 0; i < container.projects.size(); ++i) {
+    std::vector<std::string> referenced;
+
+    for (const ProjectReference &reference :
+         container.projects[i].projectReferences) {
+      Location location;
+
+      if (!locate(container.projects[i], reference.projectRef, location))
+        continue;
+
+      referenced.push_back(
+          location.base.empty()
+              ? location.path
+              : util::joinPath(container.projects[i].sourceRoot(),
+                               location.path));
+    }
+
+    for (const std::string &projectPath : referenced) {
+      const std::string real = util::getRealPath(projectPath);
+
+      if (std::find(paths.begin(), paths.end(), real) != paths.end())
+        continue;
+
+      paths.push_back(real);
+      Project project;
+      std::string projectError;
+
+      if (!readProject(projectPath, project, projectError)) {
+        container.warnings.push_back(projectError);
+        continue;
+      }
+
+      container.projects.push_back(project);
+    }
+  }
+}
+
 bool openContainer(const std::string &path, const std::string &user,
                    Container &container, std::string &error) {
   container = Container();
@@ -145,6 +191,8 @@ bool openContainer(const std::string &path, const std::string &user,
 
     container.warnings = project.warnings;
     container.projects.push_back(project);
+    container.ownProjects = 1;
+    addReferencedProjects(container);
     addSchemes(container.path, user, &container.projects[0], container);
     sortSchemes(container);
     return true;
@@ -172,8 +220,12 @@ bool openContainer(const std::string &path, const std::string &user,
     container.projects.push_back(project);
   }
 
-  for (const Project &project : container.projects)
-    addSchemes(project.path, user, &project, container);
+  container.ownProjects = container.projects.size();
+  addReferencedProjects(container);
+
+  for (size_t i = 0; i < container.ownProjects; ++i)
+    addSchemes(container.projects[i].path, user, &container.projects[i],
+               container);
 
   sortSchemes(container);
   return true;
