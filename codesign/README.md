@@ -48,6 +48,18 @@ For builds, store the identity without a password, for example with
 Verification checks the CMS signature and the certificate chain, but not whether the root is
 trusted: requirements decide that (`anchor apple`, `certificate root = H"..."`).
 
+## Verifying
+
+`codesign -v` checks a signature and prints only problems. `-vv` also checks the designated  
+requirement and prints "valid on disk", and `-vvv` lists the nested code of a bundle as it is  
+checked, in `--prepared:` and `--validated:` lines. Without `--deep`, nested code is checked by its  
+signature, its Info.plist and its seal in CodeResources; `--deep` also checks its code, its  
+resources and the code nested in it.
+
+Apple's `codesign` checks nested code concurrently: the order of its `--prepared:` and  
+`--validated:` lines, and which of several failures it reports, change from run to run. This  
+codesign follows the order of the files.
+
 ## Bundles without code
 
 Bundles with only an Info.plist and resources, such as resource bundles in `Contents/PlugIns/` of  
