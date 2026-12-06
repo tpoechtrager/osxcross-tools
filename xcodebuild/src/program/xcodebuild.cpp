@@ -157,9 +157,19 @@ int showBuildSettings(int argc, char **argv, const Options &options,
     return SUCCEEDED;
   }
 
+  std::string configurationFile;
+  settings::XCConfig xcconfig;
+  std::string xcconfigError;
+
+  // An unreadable file is reported when the settings are made.
+  if (!options.xcconfig.empty() &&
+      settings::readXCConfig(selection.request.xcconfig, xcconfig,
+                             xcconfigError))
+    configurationFile = formatConfigurationFile(options.xcconfig, xcconfig);
+
   std::cout << formatInvocation(argc, argv)
             << formatCommandLineSettings(selection.commandLineSettings)
-            << formatBuildSettings(blocks);
+            << configurationFile << formatBuildSettings(blocks);
   return SUCCEEDED;
 }
 

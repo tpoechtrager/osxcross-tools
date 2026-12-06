@@ -96,3 +96,22 @@ TEST("xcconfig: HEADER_SEARCH_PATHS has the products' include first") {
 TEST("xcconfig: OTHER_LDFLAGS with an empty $(inherited)") {
   CHECK_EQ(showXCConfig("Debug").get("OTHER_LDFLAGS"), " -ObjC");
 }
+
+TEST("xcconfig: -xcconfig overrides the files of the project") {
+  const harness::SettingsResult result =
+      showXCConfig("Debug", {"-xcconfig", "extra.xcconfig"});
+  REQUIRE(result.run.exitCode == 0);
+  CHECK_CONTAINS(result.run.out,
+                 "Build settings from configuration file 'extra.xcconfig':\n"
+                 "    EXTRA_VALUE = from-extra\n"
+                 "    OTHER_CFLAGS = $(inherited) -DFROM_EXTRA=1\n"
+                 "    PROJECT_VALUE = overridden-by-extra\n"
+                 "\n"
+                 "Build settings for action build and target xcconfig:\n");
+  CHECK_EQ(result.get("EXTRA_VALUE"), "from-extra");
+  CHECK_EQ(result.get("PROJECT_VALUE"), "overridden-by-extra");
+  CHECK_EQ(result.get("TARGET_VALUE"), "overridden-by-extra-target");
+  CHECK_EQ(result.get("NESTED"), "overridden-by-extra/debug");
+  CHECK_EQ(result.get("OTHER_CFLAGS"),
+           "-DFROM_BASE=1 -DFROM_PROJECT=1 -DFROM_TARGET=1 -DFROM_EXTRA=1");
+}

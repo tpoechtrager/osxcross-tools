@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "settings/table.h"
+#include "settings/xcconfig.h"
 
 namespace program {
 
@@ -35,6 +36,12 @@ struct SettingsBlock {
 // and an empty line; nothing if there are none.
 std::string formatCommandLineSettings(
     const std::vector<std::pair<std::string, std::string>> &settings);
+
+// "Build settings from configuration file 'F':" with the assignments of the
+// file given with -xcconfig, in the order of the file, and an empty line.
+// 'name' is the path as given on the command line.
+std::string formatConfigurationFile(const std::string &name,
+                                    const settings::XCConfig &config);
 
 // "Build settings for action build and target tool:" and the settings,
 // sorted by name, for each block.

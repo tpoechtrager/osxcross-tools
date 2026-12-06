@@ -42,6 +42,23 @@ std::string formatCommandLineSettings(
   return out + "\n";
 }
 
+std::string formatConfigurationFile(const std::string &name,
+                                    const settings::XCConfig &config) {
+  std::string out = "Build settings from configuration file '" + name +
+                    "':\n";
+
+  for (const settings::Assignment &assignment : config.assignments) {
+    out += "    " + assignment.name;
+
+    for (const settings::Condition &condition : assignment.conditions)
+      out += "[" + condition.parameter + "=" + condition.pattern + "]";
+
+    out += " = " + assignment.value + "\n";
+  }
+
+  return out + "\n";
+}
+
 std::string formatBuildSettings(const std::vector<SettingsBlock> &blocks) {
   std::string out;
 
