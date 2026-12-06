@@ -132,13 +132,18 @@ std::string formatInvocation(int argc, char **argv) {
 // The project or workspace of the options, or the one in the current
 // directory, as an absolute path.
 bool getContainerPath(const Options &options, std::string &path,
-                      std::string &error) {
+                      std::string &error, bool &ambiguous) {
   const std::string &given =
       !options.project.empty() ? options.project : options.workspace;
   const std::string cwd = getCurrentDir();
 
+  ambiguous = false;
+
+  // Only -list and -showBuildSettings can use a workspace in the directory.
   if (given.empty())
-    return project::findContainer(cwd, path, error);
+    return project::findContainer(cwd, path, error,
+                                  !options.list && !options.showBuildSettings,
+                                  &ambiguous);
 
   path = given[0] == '/' ? given : util::joinPath(cwd, given);
 
@@ -304,9 +309,11 @@ int run(int argc, char **argv) {
 
   std::string path;
 
-  if (!getContainerPath(options, path, error)) {
+  bool ambiguous = false;
+
+  if (!getContainerPath(options, path, error, ambiguous)) {
     printError(error);
-    return NO_INPUT;
+    return ambiguous ? CONFIG_ERROR : NO_INPUT;
   }
 
   const char *user = getenv("USER");

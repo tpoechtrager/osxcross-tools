@@ -18,6 +18,7 @@
 
 #include <string>
 
+#include "framework/files.h"
 #include "framework/test.h"
 #include "harness/program.h"
 
@@ -60,4 +61,41 @@ TEST("options that exclude each other") {
   CHECK_EQ(result.out, "");
   CHECK_CONTAINS(result.err, "xcodebuild: error: You cannot specify both a "
                              "scheme and targets.\n");
+}
+
+TEST("no project in the directory") {
+  // -list and -showBuildSettings also look for workspaces, a build does not.
+  ut::RunResult result = harness::runXcodebuild({"-list"});
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_CONTAINS(result.err, "xcodebuild: error: The directory " +
+                                 ut::tmpDir() +
+                                 " does not contain an Xcode project, "
+                                 "workspace or package.\n");
+
+  result = harness::runXcodebuild({"-showBuildSettings"});
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_CONTAINS(result.err, "does not contain an Xcode project, workspace "
+                             "or package.\n");
+
+  result = harness::runXcodebuild({});
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_CONTAINS(result.err, "xcodebuild: error: The directory " +
+                                 ut::tmpDir() +
+                                 " does not contain an Xcode project.\n");
+}
+
+TEST("several projects in the directory") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/a.xcodeproj/project.pbxproj", ""));
+  REQUIRE(ut::writeFile(dir + "/b.xcodeproj/project.pbxproj", ""));
+
+  for (const char *option : {"-list", "-showBuildSettings"}) {
+    const ut::RunResult result = harness::runXcodebuild({option});
+    CHECK_EQ(result.exitCode, 78);
+    CHECK_CONTAINS(result.err,
+                   "xcodebuild: error: The directory " + dir +
+                       " contains 2 projects, including multiple projects "
+                       "with the current extension (.xcodeproj). Specify "
+                       "the project to use with the -project option.\n");
+  }
 }

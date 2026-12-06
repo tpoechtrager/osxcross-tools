@@ -146,8 +146,11 @@ TEST("errors of the program") {
   REQUIRE(ut::writeFile(ut::tmpDir() + "/b.xcodeproj/project.pbxproj", "{"));
   result = harness::runXcodebuild({"-list"});
   CHECK_EQ(result.err, "xcodebuild: error: The directory " + ut::tmpDir() +
-                           " contains 2 projects. Specify which one to use "
-                           "with -project.\n");
+                           " contains 2 projects, including multiple "
+                           "projects with the current extension "
+                           "(.xcodeproj). Specify the project to use with "
+                           "the -project option.\n");
+  CHECK_EQ(result.exitCode, 78);
 
   result = harness::runXcodebuild({"-project", "a.xcodeproj", "-list"});
   CHECK_EQ(result.exitCode, 65);

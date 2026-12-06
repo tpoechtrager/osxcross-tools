@@ -25,7 +25,8 @@ enum ExitCode {
   SUCCEEDED = 0,
   USAGE_ERROR = 64, // an invalid command line
   FAILED = 65,      // a failed build or an unreadable project
-  NO_INPUT = 66     // no project or workspace
+  NO_INPUT = 66,    // no project or workspace
+  CONFIG_ERROR = 78 // several projects in the directory
 };
 
 int run(int argc, char **argv);

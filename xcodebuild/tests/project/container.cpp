@@ -134,8 +134,29 @@ TEST("the project or workspace in a directory") {
   REQUIRE(ut::writeFile(dir + "/Q.xcodeproj/project.pbxproj", ""));
   CHECK(!project::findContainer(dir, path, error));
   CHECK_EQ(error, "The directory " + dir +
-                      " contains 2 projects. Specify which one to use with "
-                      "-project.");
+                      " contains 2 projects, including multiple projects "
+                      "with the current extension (.xcodeproj). Specify the "
+                      "project to use with the -project option.");
   CHECK(!project::findContainer(dir + "/none", path, error));
   CHECK_EQ(error, "cannot read the directory " + dir + "/none");
+}
+
+TEST("a build looks only for a project, and several are reported") {
+  const std::string dir = ut::tmpDir();
+  std::string path;
+  std::string error;
+  bool ambiguous = true;
+  REQUIRE(ut::writeFile(dir + "/W.xcworkspace/contents.xcworkspacedata",
+                        ""));
+  CHECK(!project::findContainer(dir, path, error, /*projectOnly=*/true,
+                                &ambiguous));
+  CHECK(!ambiguous);
+  CHECK_EQ(error, "The directory " + dir +
+                      " does not contain an Xcode project.");
+
+  REQUIRE(ut::writeFile(dir + "/P.xcodeproj/project.pbxproj", ""));
+  REQUIRE(ut::writeFile(dir + "/Q.xcodeproj/project.pbxproj", ""));
+  CHECK(!project::findContainer(dir, path, error, /*projectOnly=*/true,
+                                &ambiguous));
+  CHECK(ambiguous);
 }

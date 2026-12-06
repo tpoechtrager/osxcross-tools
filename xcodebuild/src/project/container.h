@@ -60,9 +60,12 @@ bool openContainer(const std::string &path, const std::string &user,
 
 // The project or workspace that xcodebuild uses in a directory without
 // -project and -workspace: the only .xcodeproj, else the only
-// .xcworkspace. False with a message if there is none or more than one.
+// .xcworkspace. With projectOnly (builds, which need a project) workspaces
+// are not looked for. False with a message if there is none or more than
+// one; 'ambiguous' (if given) tells the second case.
 bool findContainer(const std::string &dir, std::string &path,
-                   std::string &error);
+                   std::string &error, bool projectOnly = false,
+                   bool *ambiguous = nullptr);
 
 } // namespace project
 

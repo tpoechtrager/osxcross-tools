@@ -180,10 +180,13 @@ bool openContainer(const std::string &path, const std::string &user,
 }
 
 bool findContainer(const std::string &dir, std::string &path,
-                   std::string &error) {
+                   std::string &error, bool projectOnly, bool *ambiguous) {
   std::vector<std::string> names;
   std::vector<std::string> projects;
   std::vector<std::string> workspaces;
+
+  if (ambiguous)
+    *ambiguous = false;
 
   if (!util::listDirectory(dir, names)) {
     error = "cannot read the directory " + dir;
@@ -193,7 +196,7 @@ bool findContainer(const std::string &dir, std::string &path,
   for (const std::string &name : names) {
     if (endsWith(name, ".xcodeproj"))
       projects.push_back(name);
-    else if (endsWith(name, ".xcworkspace"))
+    else if (endsWith(name, ".xcworkspace") && !projectOnly)
       workspaces.push_back(name);
   }
 
@@ -205,15 +208,24 @@ bool findContainer(const std::string &dir, std::string &path,
     return true;
   }
 
-  if (found.empty())
-    error = "The directory " + dir +
-            " does not contain an Xcode project, workspace or package.";
-  else
-    error = "The directory " + dir + " contains " +
-            std::to_string(found.size()) + " " +
-            (projects.empty() ? "workspaces" : "projects") +
-            ". Specify which one to use with " +
-            (projects.empty() ? "-workspace." : "-project.");
+  if (found.empty()) {
+    error = "The directory " + dir + " does not contain an Xcode project" +
+            (projectOnly ? "." : ", workspace or package.");
+    return false;
+  }
+
+  // Apple's message for projects; the one for workspaces follows it.
+  const std::string kind = projects.empty() ? "workspace" : "project";
+  const std::string extension =
+      projects.empty() ? ".xcworkspace" : ".xcodeproj";
+  error = "The directory " + dir + " contains " +
+          std::to_string(found.size()) + " " + kind +
+          "s, including multiple " + kind + "s with the current extension (" +
+          extension + "). Specify the " + kind + " to use with the -" + kind +
+          " option.";
+
+  if (ambiguous)
+    *ambiguous = true;
 
   return false;
 }
