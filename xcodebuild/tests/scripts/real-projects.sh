@@ -12,9 +12,10 @@
 # Variables: XCODEBUILD (default: xcodebuild of the repository), CODESIGN
 # (osxcross-codesign, passed on to xcodebuild).
 #
-# Each line of the list is "URL | commit | arguments | result". The
-# arguments run in the root of the clone. A result of "builds" expects exit
-# code 0, anything else ("fails: <reason>") a failure. Products go to
+# Each line of the list is "URL | commit | arguments | result". The clone
+# has the submodules of the commit, and the arguments run in its root. A
+# result of "builds" expects exit code 0, anything else ("fails:
+# <reason>") a failure. Products go to
 # WORKDIR/products/<line>, logs to WORKDIR/logs/<line>.log; for each
 # Mach-O file of the products, the platform, minos and sdk of
 # LC_BUILD_VERSION are printed.
@@ -63,7 +64,9 @@ clone() {
 
   if [ "$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null)" != "$2" ]; then
     git -C "$dir" fetch -q --depth 1 origin "$2" &&
-      git -C "$dir" checkout -q --force FETCH_HEAD || return 1
+      git -C "$dir" checkout -q --force FETCH_HEAD &&
+      git -C "$dir" submodule -q update --init --recursive --depth 1 ||
+      return 1
   fi
 
   printf '%s\n' "$dir"

@@ -32,3 +32,23 @@ https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library-iOS" -sdk iphoneos | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target Framework | fails: a script runs "sed -i ''" of macOS
+https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-macOS | builds
+https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-iOS-Dynamic CODE_SIGN_IDENTITY=- | builds
+https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-tvOS CODE_SIGN_IDENTITY=- | builds
+https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "Mac CocoaAsyncSocket" | fails: libarclite for macOS 10.8 is not in LLVM
+https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "Mac CocoaAsyncSocket" MACOSX_DEPLOYMENT_TARGET=10.13 | builds
+https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "iOS CocoaAsyncSocket" CODE_SIGN_IDENTITY=- | builds
+https://github.com/facebookarchive/pop.git | 87d1f8b74cdaa4699d7a9f6be1ff5202014c581f | -project pop.xcodeproj -target pop-ios-static | builds
+https://github.com/facebookarchive/pop.git | 87d1f8b74cdaa4699d7a9f6be1ff5202014c581f | -project pop.xcodeproj -target pop-osx-framework | fails: POPAnimator.h uses CGDirectDisplayID without importing CoreGraphics
+https://github.com/soffes/SAMKeychain.git | d3d64f8c5fa14bf2adb2d51a18ee8b6639232ca5 | -project SAMKeychain.xcodeproj -target SAMKeychain-macOS MACOSX_DEPLOYMENT_TARGET=10.13 | builds
+https://github.com/soffes/SAMKeychain.git | d3d64f8c5fa14bf2adb2d51a18ee8b6639232ca5 | -project SAMKeychain.xcodeproj -target SAMKeychain-tvOS CODE_SIGN_IDENTITY=- TVOS_DEPLOYMENT_TARGET=12.0 | builds
+https://github.com/jsonmodel/jsonmodel.git | 78f8da09899348e203cd9ac7b729c92b4a24c458 | -project JSONModel.xcodeproj -target JSONModel-mac MACOSX_DEPLOYMENT_TARGET=10.13 | builds
+https://github.com/jsonmodel/jsonmodel.git | 78f8da09899348e203cd9ac7b729c92b4a24c458 | -project JSONModel.xcodeproj -target JSONModel-watchOS CODE_SIGN_IDENTITY=- WATCHOS_DEPLOYMENT_TARGET=4.0 | builds
+https://github.com/facebookarchive/KVOController.git | 1ee564830a466f96e86c403f55fbe125c04af5f4 | -project FBKVOController.xcodeproj -target FBKVOController-OSX-Dynamic MACOSX_DEPLOYMENT_TARGET=10.13 | builds
+https://github.com/facebookarchive/KVOController.git | 1ee564830a466f96e86c403f55fbe125c04af5f4 | -project FBKVOController.xcodeproj -target FBKVOController | fails: a script runs "ln -sfh" of macOS
+https://github.com/steipete/Aspects.git | 673e51e8ed612431340e0928f44c1ab1cf40d893 | -project Aspects.xcodeproj -target Aspects-Mac MACOSX_DEPLOYMENT_TARGET=10.13 | builds
+https://github.com/slembcke/Chipmunk2D.git | f2f3d66220b8bb1568b8402c6d194d73d4e477d1 | -project xcode/Chipmunk7.xcodeproj -target Chipmunk-Mac | builds
+https://github.com/slembcke/Chipmunk2D.git | f2f3d66220b8bb1568b8402c6d194d73d4e477d1 | -project xcode/Chipmunk7.xcodeproj -target ObjectiveChipmunk-Mac | builds
+https://github.com/slembcke/Chipmunk2D.git | f2f3d66220b8bb1568b8402c6d194d73d4e477d1 | -project xcode/Chipmunk7.xcodeproj -target Chipmunk-iOS | builds
+https://github.com/SDWebImage/SDWebImage.git | c3ad5e1a9bf55c9b76d4c362430b5fcded96c502 | -project SDWebImage.xcodeproj -target SDWebImage | builds
+https://github.com/SDWebImage/SDWebImage.git | c3ad5e1a9bf55c9b76d4c362430b5fcded96c502 | -project SDWebImage.xcodeproj -target "SDWebImage static" -sdk iphoneos | builds
