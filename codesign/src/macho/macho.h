@@ -98,11 +98,6 @@ std::string getArchName(uint32_t cpuType, uint32_t cpuSubtype);
 bool parseArchName(const std::string &name, uint32_t &cpuType,
                    uint32_t &cpuSubtype);
 
-// The page size of the virtual memory of the platforms that run the CPU:
-// 16 KiB for 64-bit ARM, 4 KiB otherwise. Segment sizes in memory are
-// multiples of it.
-uint32_t getVMPageSize(uint32_t cpuType);
-
 // "macOS", "iOS", ..., or "platform <n>".
 std::string getPlatformName(uint32_t platform);
 

@@ -70,11 +70,6 @@ bool parseArchName(const std::string &name, uint32_t &cpuType,
   return false;
 }
 
-uint32_t getVMPageSize(uint32_t cpuType) {
-  return cpuType == CPUTypeARM64 || cpuType == CPUTypeARM64_32 ? 0x4000
-                                                               : 0x1000;
-}
-
 std::string getPlatformName(uint32_t platform) {
   switch (platform) {
   case PlatformMacOS:

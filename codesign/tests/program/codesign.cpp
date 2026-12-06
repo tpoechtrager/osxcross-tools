@@ -202,7 +202,9 @@ TEST("remove the signature, dry runs and the file list") {
 
   result = harness::runCodesign({"--remove-signature", path});
   CHECK_EQ(result.exitCode, 0);
-  CHECK(readText(path) == original);
+  CHECK_EQ(readText(path).size(), original.size());
+  result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
 }
 
 TEST("several files, with and without --continue") {

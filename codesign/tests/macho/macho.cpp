@@ -37,13 +37,6 @@ TEST("architecture names") {
   CHECK(!macho::parseArchName("ppc", cpuType, cpuSubtype));
 }
 
-TEST("the page size of the virtual memory") {
-  CHECK_EQ(macho::getVMPageSize(macho::CPUTypeARM64), 0x4000u);
-  CHECK_EQ(macho::getVMPageSize(macho::CPUTypeARM64_32), 0x4000u);
-  CHECK_EQ(macho::getVMPageSize(macho::CPUTypeARM), 0x1000u);
-  CHECK_EQ(macho::getVMPageSize(macho::CPUTypeX86_64), 0x1000u);
-}
-
 TEST("platform names and versions") {
   CHECK_EQ(macho::getPlatformName(macho::PlatformMacOS), "macOS");
   CHECK_EQ(macho::getPlatformName(macho::PlatformVisionOSSimulator),

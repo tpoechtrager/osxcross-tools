@@ -20,6 +20,27 @@
 #include "macho/image.h"
 #include "macho/macho.h"
 
+namespace {
+
+// The data with another size of __LINKEDIT in memory.
+util::Bytes withLinkeditVMSize(util::Bytes data, uint64_t vmSize) {
+  macho::Image image;
+  std::string error;
+  REQUIRE(macho::parseImage(data, image, error));
+  const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
+  REQUIRE(linkedit != nullptr);
+  uint8_t *p = data.data() + linkedit->commandOffset;
+
+  if (image.is64)
+    util::writeLE64(p + 32, vmSize);
+  else
+    util::writeLE32(p + 28, static_cast<uint32_t>(vmSize));
+
+  return data;
+}
+
+} // unnamed namespace
+
 TEST("room for a signature, and its removal") {
   for (const std::string &name : harness::signableMachOs()) {
     ut::Context context(name);
@@ -28,7 +49,6 @@ TEST("room for a signature, and its removal") {
     const uint64_t commandsEnd = harness::machoNumber(name, "commands_end");
     const uint64_t linkeditOffset =
         harness::machoNumber(name, "linkedit_offset");
-    const uint64_t page = harness::machoNumber(name, "vmpage");
 
     util::Bytes data = original;
     uint32_t offset = 0;
@@ -53,7 +73,8 @@ TEST("room for a signature, and its removal") {
     const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
     REQUIRE(linkedit != nullptr);
     CHECK_EQ(linkedit->fileSize, offset + 1000u - linkeditOffset);
-    CHECK_EQ(linkedit->vmSize, util::alignUp(linkedit->fileSize, page));
+    // 16 KiB, as with Apple's codesign, also for 4 KiB pages.
+    CHECK_EQ(linkedit->vmSize, util::alignUp(linkedit->fileSize, 0x4000));
 
     // A second reservation keeps the place of the first one.
     REQUIRE(macho::reserveSignature(data, 3000, offset, error));
@@ -70,6 +91,14 @@ TEST("room for a signature, and its removal") {
     REQUIRE(linkedit != nullptr);
     CHECK_EQ(data.size(), util::alignUp(size, 16));
     CHECK_EQ(linkedit->fileSize, data.size() - linkeditOffset);
+
+    // The size in memory stays the one of the signed file, as with Apple's
+    // codesign.
+    CHECK_EQ(linkedit->vmSize,
+             util::alignUp(offset + 3000u - linkeditOffset, 0x4000));
+    macho::Image before;
+    REQUIRE(macho::parseImage(original, before, error));
+    data = withLinkeditVMSize(data, before.findSegment("__LINKEDIT")->vmSize);
 
     if (size % 16 == 0)
       CHECK(data == original);

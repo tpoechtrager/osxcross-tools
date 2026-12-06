@@ -46,17 +46,13 @@ const Segment *findLinkedit(const Image &image, uint64_t end,
   return linkedit;
 }
 
-// Sets the file size of __LINKEDIT. The size in memory is rounded up to a
-// page if it was rounded before or does not cover the new size; ld64.lld
-// writes an unrounded size, which the kernel rounds when it maps the file.
+// Apple's codesign rounds the size of __LINKEDIT in memory to 16 KiB when
+// it makes room for a signature, whatever the page size of the CPU.
+constexpr uint64_t LinkeditAlignment = 0x4000;
+
 void setLinkeditSize(util::Bytes &slice, const Image &image,
-                     const Segment &linkedit, uint64_t fileSize) {
-  const uint64_t page = getVMPageSize(image.cpuType);
-  uint64_t vmSize = linkedit.vmSize;
-
-  if (vmSize == util::alignUp(linkedit.fileSize, page) || vmSize < fileSize)
-    vmSize = util::alignUp(fileSize, page);
-
+                     const Segment &linkedit, uint64_t fileSize,
+                     uint64_t vmSize) {
   uint8_t *p = slice.data() + linkedit.commandOffset;
 
   if (image.is64) {
@@ -108,8 +104,10 @@ bool removeSignature(util::Bytes &slice, std::string &error) {
   if (!checkSignatureAtEnd(slice, image, linkedit, error))
     return false;
 
+  // Apple's codesign leaves the size in memory as it is.
   setLinkeditSize(slice, image, *linkedit,
-                  image.signatureOffset - linkedit->fileOffset);
+                  image.signatureOffset - linkedit->fileOffset,
+                  linkedit->vmSize);
   slice.resize(image.signatureOffset);
 
   const size_t commandsEnd = image.headerSize + image.commandsSize;
@@ -159,8 +157,9 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
     return false;
   }
 
-  setLinkeditSize(slice, image, *linkedit,
-                  uint64_t(offset) + size - linkedit->fileOffset);
+  const uint64_t fileSize = uint64_t(offset) + size - linkedit->fileOffset;
+  setLinkeditSize(slice, image, *linkedit, fileSize,
+                  util::alignUp(fileSize, LinkeditAlignment));
   slice.resize(offset);
   slice.resize(uint64_t(offset) + size, 0);
 

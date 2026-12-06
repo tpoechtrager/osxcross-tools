@@ -18,6 +18,7 @@
 #include "harness/csverify.h"
 #include "harness/fixtures.h"
 #include "macho/file.h"
+#include "macho/image.h"
 #include "macho/macho.h"
 #include "signature/code-directory.h"
 
@@ -259,7 +260,21 @@ TEST("removing the signature gives the file before") {
     std::string error;
     REQUIRE(sign::signMachO(data, name, sign::Options(), error));
     REQUIRE(sign::removeMachOSignature(data, error));
-    CHECK(data == original);
+    REQUIRE(data.size() == original.size());
+
+    // Only the size of __LINKEDIT in memory stays the one of the signed
+    // file, as with Apple's codesign.
+    macho::Image image;
+    REQUIRE(macho::parseImage(original, image, error));
+    const size_t vmSize = image.findSegment("__LINKEDIT")->commandOffset +
+                          (image.is64 ? 32 : 28);
+    size_t differences = 0;
+
+    for (size_t i = 0; i < data.size(); ++i)
+      differences += data[i] != original[i] &&
+                     (i < vmSize || i >= vmSize + (image.is64 ? 8 : 4));
+
+    CHECK_EQ(differences, 0u);
     CHECK(!sign::removeMachOSignature(data, error));
     CHECK_EQ(error, "code object is not signed at all");
   }
