@@ -46,8 +46,9 @@ struct Container {
 };
 
 // The scheme that Xcode creates for a target of a project that has no
-// scheme files: the target for all actions, Debug for testing, running
-// and analyzing, Release for profiling and archiving.
+// scheme files, with the project as its container: the target for all
+// actions, Debug for testing, running and analyzing, Release for profiling
+// and archiving.
 Scheme makeTargetScheme(const Project &project, const Target &target);
 
 // Opens a .xcodeproj or .xcworkspace. user selects the schemes in

@@ -75,6 +75,9 @@ struct ExecutionAction {
 struct Scheme {
   std::string name; // the file name without ".xcscheme"
   std::string path;
+  // The project or workspace whose scheme it is; "container:" locations
+  // are relative to the directory that holds it. Set by openContainer().
+  std::string containerPath;
   bool shared;      // in xcshareddata
   std::string lastUpgradeVersion;
   std::string version;

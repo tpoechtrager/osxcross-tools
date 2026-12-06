@@ -47,8 +47,10 @@ void addSchemes(const std::string &containerPath, const std::string &user,
     Scheme scheme;
     std::string error;
 
-    if (readScheme(file, scheme, error))
+    if (readScheme(file, scheme, error)) {
+      scheme.containerPath = containerPath;
       container.schemes.push_back(scheme);
+    }
     else
       container.warnings.push_back(error);
   }
@@ -73,6 +75,7 @@ const Scheme *Container::findScheme(const std::string &name) const {
 Scheme makeTargetScheme(const Project &project, const Target &target) {
   Scheme scheme;
   scheme.name = target.name;
+  scheme.containerPath = project.path;
   scheme.shared = false;
   scheme.parallelizeBuildables = true;
   scheme.buildImplicitDependencies = true;

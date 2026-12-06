@@ -22,8 +22,11 @@
 
 #include <unistd.h>
 
+#include "build/settings.h"
 #include "program/list.h"
 #include "program/options.h"
+#include "program/selection.h"
+#include "program/show-settings.h"
 #include "project/container.h"
 #include "util/file.h"
 
@@ -122,6 +125,40 @@ bool getContainerPath(const Options &options, std::string &path,
   return true;
 }
 
+int showBuildSettings(int argc, char **argv, const Options &options,
+                      const Selection &selection) {
+  // The tables are kept in a list, so that the blocks can point to them.
+  std::vector<build::TargetSettings> results(selection.targets.size());
+  std::vector<SettingsBlock> blocks;
+
+  for (size_t i = 0; i < selection.targets.size(); ++i) {
+    std::string error;
+
+    if (!build::makeSettings(*selection.targets[i].project,
+                             *selection.targets[i].target, selection.request,
+                             results[i], error)) {
+      printError(error);
+      return FAILED;
+    }
+
+    SettingsBlock block;
+    block.action = selection.request.action;
+    block.target = selection.targets[i].target->name;
+    block.table = &results[i].table;
+    blocks.push_back(block);
+  }
+
+  if (options.json) {
+    std::cout << formatBuildSettingsJSON(blocks);
+    return SUCCEEDED;
+  }
+
+  std::cout << formatInvocation(argc, argv)
+            << formatCommandLineSettings(selection.commandLineSettings)
+            << formatBuildSettings(blocks);
+  return SUCCEEDED;
+}
+
 } // unnamed namespace
 
 int run(int argc, char **argv) {
@@ -159,7 +196,17 @@ int run(int argc, char **argv) {
     return SUCCEEDED;
   }
 
-  printError("only -list is implemented");
+  Selection selection;
+
+  if (!selectTargets(options, container, selection, error)) {
+    printError(error);
+    return FAILED;
+  }
+
+  if (options.showBuildSettings)
+    return showBuildSettings(argc, argv, options, selection);
+
+  printError("only -list and -showBuildSettings are implemented");
   return USAGE_ERROR;
 }
 

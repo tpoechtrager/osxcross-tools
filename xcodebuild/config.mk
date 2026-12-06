@@ -25,4 +25,6 @@ LIB_SRCS = \
   build/settings.cpp \
   program/options.cpp \
   program/list.cpp \
+  program/selection.cpp \
+  program/show-settings.cpp \
   program/xcodebuild.cpp
