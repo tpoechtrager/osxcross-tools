@@ -40,21 +40,9 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   if (directory.codeLimit != codeLimit)
     return fail(result, "the code limit is not the start of the signature");
 
-  const uint64_t pageSize = directory.getPageSize();
-  const uint64_t pages =
-      pageSize ? (directory.codeLimit + pageSize - 1) / pageSize : 1;
-
-  if (directory.codeSlots.size() != pages)
-    return fail(result, "the number of page hashes is wrong");
-
-  const std::vector<util::Bytes> hashes =
-      signature::hashPages(code, directory.codeLimit, pageSize, type);
-
-  for (size_t i = 0; i < hashes.size(); ++i) {
-    if (hashes[i] != directory.codeSlots[i])
-      return fail(result, "page " + std::to_string(i) + " has been modified");
-  }
-
+  // Apple's codesign checks the special slots before the pages, which
+  // decides the message when Info.plist is also the code of a bundle
+  // without a main executable.
   const util::Bytes zero(hashSize, 0);
 
   for (uint32_t slot = 1; slot <= directory.specialSlots.size(); ++slot) {
@@ -94,9 +82,30 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
                               " is missing");
     }
 
+    if (actual != stored && slot == signature::SlotInfo) {
+      fail(result, "Info.plist has been modified");
+      result.status = INVALID_INFO_PLIST;
+      return false;
+    }
+
     if (actual != stored)
       return fail(result, "special slot " + std::to_string(slot) +
                               " has been modified");
+  }
+
+  const uint64_t pageSize = directory.getPageSize();
+  const uint64_t pages =
+      pageSize ? (directory.codeLimit + pageSize - 1) / pageSize : 1;
+
+  if (directory.codeSlots.size() != pages)
+    return fail(result, "the number of page hashes is wrong");
+
+  const std::vector<util::Bytes> hashes =
+      signature::hashPages(code, directory.codeLimit, pageSize, type);
+
+  for (size_t i = 0; i < hashes.size(); ++i) {
+    if (hashes[i] != directory.codeSlots[i])
+      return fail(result, "page " + std::to_string(i) + " has been modified");
   }
 
   // A blob in a special slot must be covered by the CodeDirectory.

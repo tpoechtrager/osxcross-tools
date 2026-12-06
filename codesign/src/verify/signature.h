@@ -51,6 +51,7 @@ enum Status {
   VALID,
   NOT_SIGNED,  // "code object is not signed at all"
   INVALID,     // the code or the signature were modified
+  INVALID_INFO_PLIST, // Info.plist does not match special slot 1
   UNSUITABLE,  // not a Mach-O file, or a damaged one
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };

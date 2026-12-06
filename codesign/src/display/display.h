@@ -35,7 +35,9 @@ std::string getFormat(const macho::Container &container);
 struct Description {
   std::string executable;  // the real path of the file
   std::string format;      // getFormat(), or the format of a bundle
-  bool hasInfoPlist;       // the Info.plist that slot 1 binds
+  // The Info.plist that slot 1 binds, as it is now.
+  bool hasInfoPlist;
+  util::Bytes infoPlistData;
   plist::Value infoPlist;
   // Set for signatures with a certificate: the common names of the
   // certificates from the signer up, the signing time, and the time of a

@@ -618,6 +618,18 @@ int verifyFile(const Options &options, const std::string &path) {
       std::cerr << path << ": " << result.detail << "\n";
 
     return 1;
+  case verify::INVALID_INFO_PLIST:
+    std::cerr << path
+              << ": invalid Info.plist (plist or signature have been "
+                 "modified)\n";
+
+    if (!result.architecture.empty())
+      std::cerr << "In architecture: " << result.architecture << "\n";
+
+    if (!bundleResult.subcomponent.empty())
+      std::cerr << "In subcomponent: " << bundleResult.subcomponent << "\n";
+
+    return 1;
   case verify::UNSUITABLE:
     return fail(path, Unsuitable);
   case verify::NO_ARCHITECTURE:
@@ -930,20 +942,22 @@ int displayFile(const Options &options, const std::string &path) {
     if (!opened.root.empty()) {
       description.format = getBundleFormat(opened);
       description.hasInfoPlist = true;
+      description.infoPlistData = opened.infoPlistData;
       description.infoPlist = opened.infoPlist;
       util::readFile(opened.getCodeResourcesPath(), description.resources);
       // Where stapler puts the ticket, as Apple's
       // copyStapledTicketInBundle() looks for it.
       description.stapledTicket =
           util::isRegularFile(opened.root + "/Contents/CodeResources");
-    } else if (image.infoPlistSize)
-      description.hasInfoPlist = plist::parse(
-          std::string(slice.begin() +
-                          static_cast<ptrdiff_t>(image.infoPlistOffset),
-                      slice.begin() +
-                          static_cast<ptrdiff_t>(image.infoPlistOffset +
-                                                 image.infoPlistSize)),
-          description.infoPlist);
+    } else if (image.infoPlistSize) {
+      description.infoPlistData.assign(
+          slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset),
+          slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset +
+                                                 image.infoPlistSize));
+      description.hasInfoPlist =
+          plist::parse(util::toString(description.infoPlistData),
+                       description.infoPlist);
+    }
 
     if (int status = describeSignature(options, description, image,
                                        embedded))

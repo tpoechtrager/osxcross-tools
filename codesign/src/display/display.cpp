@@ -159,7 +159,13 @@ std::string describe(const Description &description,
   if (verbosity >= 2 && description.stapledTicket)
     out += "Notarization Ticket=stapled\n";
 
-  if (isBound(directory, signature::SlotInfo) && description.hasInfoPlist)
+  // Apple's codesign counts the entries only of an Info.plist that
+  // matches the signature.
+  if (isBound(directory, signature::SlotInfo) && description.hasInfoPlist &&
+      signature::hashData(directory.hashType,
+                          description.infoPlistData.data(),
+                          description.infoPlistData.size()) ==
+          directory.getSpecialSlot(signature::SlotInfo))
     out += "Info.plist entries=" +
            std::to_string(description.infoPlist.size()) + "\n";
   else

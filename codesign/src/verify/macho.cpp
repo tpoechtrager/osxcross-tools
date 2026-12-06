@@ -95,9 +95,10 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
         data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
 
     if (!checkSlice(slice, options, result)) {
-      // Apple's codesign names the architecture of an unsigned thin file,
-      // too.
-      if (container.fat || result.status == NOT_SIGNED)
+      // Apple's codesign names the architecture of an unsigned thin file
+      // and of a changed Info.plist, too.
+      if (container.fat || result.status == NOT_SIGNED ||
+          result.status == INVALID_INFO_PLIST)
         result.architecture = arch;
 
       return result;

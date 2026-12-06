@@ -181,3 +181,23 @@ TEST("a stapled ticket is shown from -dvv on") {
   result = harness::runCodesign({"-dv", app});
   CHECK_NOT_CONTAINS(result.err, "Notarization Ticket");
 }
+
+TEST("a changed Info.plist") {
+  // The messages of Apple's codesign on macOS 26 for an app whose
+  // Info.plist changed after signing: only the Info.plist line of -d
+  // changes, and -v names the architecture of a thin executable, too.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string info;
+  REQUIRE(ut::readFile(app + "/Contents/Info.plist", info));
+  REQUIRE(ut::writeFile(app + "/Contents/Info.plist", info + "<!-- x -->\n"));
+
+  ut::RunResult result = harness::runCodesign({"-v", "--strict", "-v", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": invalid Info.plist (plist or signature have "
+                             "been modified)\nIn architecture: arm64\n");
+
+  result = harness::runCodesign({"-dv", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "\nInfo.plist=not bound\n");
+}
