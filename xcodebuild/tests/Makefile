@@ -60,8 +60,8 @@ endif
 XCODEBUILD_FLAGS = -std=c++11 -I$(SRC)
 
 # The framework, the harness and the tests, in tests/ and up to two levels
-# below it.
-TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
+# below it. The sources of the test projects are not part of them.
+TEST_SRCS := $(filter-out %/coverage-exec.cpp $(HERE)projects/%, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests

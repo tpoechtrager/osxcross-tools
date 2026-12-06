@@ -54,3 +54,31 @@ TEST("workspace: HEADER_SEARCH_PATHS adds the include of the products") {
   CHECK_EQ(lib.get("Lib", "WORKSPACE_DIR"),
            harness::projectDir("workspace"));
 }
+
+TEST("workspace: -list of a workspace") {
+  ut::RunResult result = harness::runXcodebuild(
+      {"-workspace", "ws.xcworkspace", "-list"},
+      harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out,
+           "Command line invocation:\n    " + harness::xcodebuildPath() +
+               " -workspace ws.xcworkspace -list\n\n"
+               "Information about workspace \"ws\":\n"
+               "    Schemes:\n"
+               "        App\n"
+               "        Lib\n"
+               "\n");
+
+  result = harness::runXcodebuild({"-workspace", "ws.xcworkspace", "-list",
+                                   "-json"},
+                                  harness::projectDir("workspace"));
+  CHECK_EQ(result.out, "{\n"
+                       "  \"workspace\" : {\n"
+                       "    \"name\" : \"ws\",\n"
+                       "    \"schemes\" : [\n"
+                       "      \"App\",\n"
+                       "      \"Lib\"\n"
+                       "    ]\n"
+                       "  }\n"
+                       "}\n");
+}

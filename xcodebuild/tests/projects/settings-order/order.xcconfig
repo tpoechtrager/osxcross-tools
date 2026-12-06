@@ -1,0 +1,56 @@
+// A: two unconditional assignments in the same file
+A1 = one
+A1 = $(inherited) two
+// B: conditional before unconditional
+B1[arch=x86_64] = cond
+B1 = plain
+// C: two matching conditions, the more specific first
+C1[sdk=macosx*][arch=x86_64] = both
+C1[arch=x86_64] = arch-only
+C2[arch=x86_64] = arch-only
+C2[sdk=macosx*][arch=x86_64] = both
+C3[sdk=macosx*] = sdk-only
+C3[arch=x86_64] = arch-only
+F4[sdk=macosx*] = sdk-star
+// D: $(inherited) in a conditional assignment, unconditional one in the same file
+D1 = base
+D1[arch=x86_64] = $(inherited) x86
+// E: semicolon at the end, comment in value, spaces
+E1 = value;
+E2 = http://example.com/x
+E3 =    spaced   value   
+// F: condition with comma, wildcard inside the pattern
+F1[sdk=macosx*,arch=x86_64] = comma
+F2[arch=*64] = star-end
+F3[arch=x86*] = star-start
+// G: self reference and recursion
+G1 = $(G1) self
+G2 = $(G3)
+G3 = $(G2)
+// H: modifiers
+H1 = a/b/c.tar.gz
+H_BASE = $(H1:base)
+H_FILE = $(H1:file)
+H_DIR = $(H1:dir)
+H_SUFFIX = $(H1:suffix)
+H_STD = $(H1:standardizepath)
+H_ID = $(H1:identifier)
+H_C99 = $(H1:c99extidentifier)
+H_RFC = $(H1:rfc1034identifier)
+H_CHAIN = $(H1:file:base:upper)
+H_QUOTE = $(H3:quote)
+H3 = a "b" c\d 'e'
+H_DEF = $(NOPE:default=x y)
+H_STD2 = $(H4:standardizepath)
+H4 = /a/./b/../c//d/
+H_REL = $(H5:relativeto=/a/b)
+H5 = /a/b/c/d
+H_UNKNOWN = $(H1:nonsense)
+// I: bracket forms
+I1 = ${H1} $H1 $(H1)x
+I2 = $(H$(NUM))
+NUM = 1
+// J: dollar signs
+J1 = a$$b
+J2 = $(
+J3 = cost: 5$
