@@ -26,6 +26,7 @@ const char *const OIDRSA = "1.2.840.113549.1.1.1";
 const char *const OIDECPublicKey = "1.2.840.10045.2.1";
 const char *const OIDP256 = "1.2.840.10045.3.1.7";
 const char *const OIDCertificatePolicies = "2.5.29.32";
+const char *const OIDExtendedKeyUsage = "2.5.29.37";
 
 bool fail(const std::string &message, std::string &error) {
   error = message;
@@ -189,6 +190,25 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
           return false;
 
         certificate.policies.insert(text);
+      }
+    } else if (oid == OIDExtendedKeyUsage) {
+      der::Reader usageList(value.content, value.size);
+      der::Element usages;
+
+      if (!usageList.read(der::TagSequence, usages))
+        return false;
+
+      der::Reader usageReader(usages);
+
+      while (!usageReader.atEnd()) {
+        der::Element usage;
+        std::string text;
+
+        if (!usageReader.read(der::TagOID, usage) ||
+            !der::parseOID(usage, text))
+          return false;
+
+        certificate.extendedKeyUsages.insert(text);
       }
     }
   }

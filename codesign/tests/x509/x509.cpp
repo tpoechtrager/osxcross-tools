@@ -54,6 +54,10 @@ TEST("the fields of certificates") {
   CHECK(leaf.keyType == x509::RSA_KEY);
   CHECK_EQ(leaf.extensions.count("1.2.840.113635.100.6.1.13"), 1u);
   CHECK_EQ(leaf.policies.count("1.2.840.113635.100.5.1"), 1u);
+  // codeSigning, from extendedKeyUsage=critical,codeSigning.
+  CHECK(leaf.extendedKeyUsages ==
+        std::set<std::string>{"1.3.6.1.5.5.7.3.3"});
+  CHECK(root.extendedKeyUsages.empty());
   CHECK_EQ(intermediate.extensions.count("1.2.840.113635.100.6.2.6"), 1u);
   CHECK(leaf.notAfter > leaf.notBefore);
 

@@ -51,6 +51,7 @@ struct Certificate {
   crypto::ECPublicKey ecKey;
   std::set<std::string> extensions; // OIDs
   std::set<std::string> policies;   // certificatePolicies OIDs
+  std::set<std::string> extendedKeyUsages; // OIDs
   std::string signatureAlgorithm;   // OID
   util::Bytes signature;
 };
