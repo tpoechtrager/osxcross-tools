@@ -1,7 +1,7 @@
 # Builds the tests of xcodebuild.
 #
-#   make              builds obj/unit-tests and the xcodebuild binary for
-#                     the program tests
+#   make              builds obj/unit-tests, the xcodebuild binary for the
+#                     program tests and the test data
 #   make check        builds and runs everything
 #   make clean
 #
@@ -11,6 +11,9 @@
 #   COVERAGE=1        build with Clang's source-based coverage; needs a Clang
 #                     as CXX
 #   V=1               print the whole commands instead of "CXX <file>"
+#   PYTHON=...        the Python 3 that writes the test data (default:
+#                     python3)
+#   DATA=...          where the test data goes (default: obj/data)
 #
 # Everything is built into tests/obj/, with the sanitizers, and not into the
 # obj/ of xcodebuild.
@@ -32,6 +35,7 @@ else
 SANITIZE ?= address,undefined
 endif
 OPTIMIZE ?= 1
+PYTHON ?= python3
 COVERAGE ?=
 
 include $(ROOT)/config.mk
@@ -67,10 +71,18 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)
 XCODEBUILD_BIN = $(OBJ)/xcodebuild
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(XCODEBUILD_BIN)
+all: $(TEST_BIN) $(XCODEBUILD_BIN) $(DATA)/.generated
+
+# The test data is written by a script and its modules. It is written again
+# if one of them changes, and it is not part of the repository.
+$(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
+                    $(wildcard $(HERE)scripts/fixtures/*.py) $(OBJ)/.config
+	$(call show,GEN test fixtures in $(DATA))
+	$(Q)rm -rf $(DATA) && $(PYTHON) -I $< --out $(DATA) >/dev/null || { echo "make: cannot run $(PYTHON) (3.4 or later) for the test data" >&2; exit 1; }
+	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)
+CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)

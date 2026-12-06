@@ -5,4 +5,5 @@
 LIB_SRCS = \
   util/bytes.cpp \
   util/text.cpp \
-  util/file.cpp
+  util/file.cpp \
+  plist/plist.cpp

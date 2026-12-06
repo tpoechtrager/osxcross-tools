@@ -20,6 +20,7 @@ Tests: [tests/README.md](tests/README.md).
 | Directory | Contents |
 |---|---|
 | `src/util/` | Byte order, text encodings, files. |
+| `src/plist/` | Property lists: reading XML and binary, writing XML. |
 
 ## License
 

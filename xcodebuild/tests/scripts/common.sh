@@ -88,7 +88,7 @@ findMake() {
 build() {
   local jobs=${JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null ||
                        echo 2)}
-  echo "Building xcodebuild tests with $CXX ($jobs jobs)" 1>&2
+  echo "Building xcodebuild tests and fixtures with $CXX ($jobs jobs)" 1>&2
 
   if ! env -i "${cleanEnv[@]}" "$@" "$makeProgram" --no-print-directory \
        -C "$dir" -j"$jobs" all 1>&2; then

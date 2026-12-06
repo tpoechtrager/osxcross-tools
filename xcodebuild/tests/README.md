@@ -1,6 +1,6 @@
 # Tests
 
-The tests need a C++ compiler and GNU make.
+The tests need a C++ compiler, GNU make and Python 3.
 
 ## Running the tests
 
@@ -26,7 +26,7 @@ temporary directory of the test.
 |---|---|
 | `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of xcodebuild. |
 | `harness/` | Helpers for xcodebuild, such as running the program. |
-| `scripts/` | `common.sh` for `run.sh`. |
+| `scripts/` | `common.sh` for `run.sh`, and Python scripts that write the test data. |
 | `framework.cpp` | Tests of the framework itself. |
 
 ## Writing tests
