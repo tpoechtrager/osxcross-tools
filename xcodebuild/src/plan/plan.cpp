@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "graph/graph.h"
+#include "plan/flags.h"
 #include "util/file.h"
 
 namespace plan {
@@ -220,10 +221,9 @@ struct Planner {
     const settings::Table archTable = getArchSettings(table, arch);
     const std::string object = getObjectPath(archTable, source);
     const std::string base = object.substr(0, object.size() - 2);
-    const bool cxx = source.language == "c++" ||
-                     source.language == "objective-c++";
-    const bool objc = source.language == "objective-c" ||
-                      source.language == "objective-c++";
+    Language language = LANGUAGE_C;
+    parseLanguage(source.language, language);
+    const bool cxx = language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
 
     Step &step = addStep(
         "CompileC", object + " " + source.path + " normal " + arch + " " +
@@ -231,32 +231,10 @@ struct Planner {
                         " com.apple.compilers.llvm.clang.1_0.compiler");
     std::vector<std::string> &c = step.command;
     c = {"xcrun", "clang", "-x", source.language, "-target",
-         getTriple(archTable, arch), "-isysroot", archTable.get("SDKROOT")};
-
-    const std::string standard =
-        archTable.get(cxx ? "CLANG_CXX_LANGUAGE_STANDARD"
-                          : "GCC_C_LANGUAGE_STANDARD");
-
-    if (!standard.empty() && standard != "compiler-default")
-      c.push_back("-std=" + standard);
-
-    if (cxx && !archTable.get("CLANG_CXX_LIBRARY").empty() &&
-        archTable.get("CLANG_CXX_LIBRARY") != "compiler-default")
-      c.push_back("-stdlib=" + archTable.get("CLANG_CXX_LIBRARY"));
-
-    if (objc && isYes(archTable, "CLANG_ENABLE_OBJC_ARC"))
-      c.push_back("-fobjc-arc");
-
-    c.push_back("-O" + archTable.get("GCC_OPTIMIZATION_LEVEL"));
-
-    for (const std::string &definition :
-         getList(archTable, "GCC_PREPROCESSOR_DEFINITIONS"))
-      c.push_back("-D" + definition);
-
-    if (!archTable.get("DEBUG_INFORMATION_FORMAT").empty() &&
-        archTable.get("GCC_GENERATE_DEBUGGING_SYMBOLS") != "NO")
-      c.push_back("-g");
-
+         getTriple(archTable, arch)};
+    append(c, getWarningFlags(archTable, language, /*afterSysroot=*/false));
+    append(c, getWarningFlags(archTable, language, /*afterSysroot=*/true));
+    append(c, getLanguageFlags(archTable, language));
     append(c, getHeaderMapFlags());
 
     for (const std::string &dir : getList(archTable, "HEADER_SEARCH_PATHS"))

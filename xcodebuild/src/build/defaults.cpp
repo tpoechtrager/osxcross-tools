@@ -119,6 +119,12 @@ const Default Defaults[] = {
     {"variant", "$(CURRENT_VARIANT)"},
 };
 
+// Settings that decide the arguments of the compiler and linker. The values
+// are those of Xcode 26.6 for a project that does not set them.
+const Default FlagDefaults[] = {
+    {"DEFINES_MODULE", "NO"},
+};
+
 // The settings of the bundle layout that a product type uses.
 const Default WrapperDefaults[] = {
     {"WRAPPER_SUFFIX", ".$(WRAPPER_EXTENSION)"},
@@ -205,6 +211,8 @@ const Default StaticLibraryDefaults[] = {
     {"PUBLIC_HEADERS_FOLDER_PATH", "/usr/local/include"},
     {"PRIVATE_HEADERS_FOLDER_PATH", "/usr/local/include"},
     {"STRIP_STYLE", "debugging"},
+    // Static libraries are built without -gmodules.
+    {"CLANG_ENABLE_MODULE_DEBUGGING", "NO"},
 };
 
 const Default DynamicLibraryDefaults[] = {
@@ -301,7 +309,10 @@ std::string toIdentifierPart(const std::string &name) {
 
 } // unnamed namespace
 
-void pushDefaults(settings::Table &table) { pushAll(Defaults, table); }
+void pushDefaults(settings::Table &table) {
+  pushAll(Defaults, table);
+  pushAll(FlagDefaults, table);
+}
 
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,

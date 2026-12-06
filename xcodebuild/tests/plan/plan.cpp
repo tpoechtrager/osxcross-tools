@@ -71,6 +71,30 @@ void makePlan(const std::string &name, const std::string &targetName,
                                    planned.settings.table, products);
 }
 
+// The arguments of a C compile step in front of -isysroot and behind it,
+// as in the build log of Apple's xcodebuild 26.6 for a C file of a project
+// with modules.
+const char *const CWarnings =
+    "-fmessage-length=0 -fdiagnostics-show-note-include-stack "
+    "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
+    "-Wnon-modular-include-in-framework-module "
+    "-Werror=non-modular-include-in-framework-module -Wno-trigraphs "
+    "-Wno-missing-field-initializers -Wno-missing-prototypes "
+    "-Wno-return-type -Wno-missing-braces -Wparentheses -Wswitch "
+    "-Wno-unused-function -Wno-unused-label -Wno-unused-parameter "
+    "-Wno-unused-variable -Wunused-value -Wno-empty-body "
+    "-Wno-uninitialized -Wno-unknown-pragmas -Wno-shadow "
+    "-Wno-four-char-constants -Wno-conversion -Wno-constant-conversion "
+    "-Wno-int-conversion -Wno-bool-conversion -Wno-enum-conversion "
+    "-Wno-float-conversion -Wno-non-literal-null-conversion "
+    "-Wno-objc-literal-conversion -Wshorten-64-to-32 -Wpointer-sign "
+    "-Wno-newline-eof -Wno-implicit-fallthrough";
+
+const char *const CWarningsAfterSysroot =
+    "-fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion "
+    "-Wno-infinite-recursion -Wno-comma -Wno-block-capture-autoreleasing "
+    "-Wno-strict-prototypes -Wno-semicolon-before-method-body";
+
 std::string kinds(const std::vector<plan::Step> &steps) {
   std::string text;
 
@@ -123,9 +147,12 @@ TEST("a universal static library") {
                "/mylib.c normal arm64 c "
                "com.apple.compilers.llvm.clang.1_0.compiler");
   CHECK_EQ(join(p.steps[8].command),
-           "xcrun clang -x c -target arm64-apple-macos11.0 -isysroot " +
-               harness::fakeSDKPath("macosx") +
-               " -std=gnu11 -O0 -DDEBUG=1 -g -iquote " + temp +
+           "xcrun clang -x c -target arm64-apple-macos11.0 " +
+               std::string(CWarnings) + " -isysroot " +
+               harness::fakeSDKPath("macosx") + " " + CWarningsAfterSysroot +
+               " -std=gnu11 -fmodules -fpascal-strings -O0 -DDEBUG=1 -g "
+               "-iquote " +
+               temp +
                "/mylib-generated-files.hmap -I" + temp +
                "/mylib-own-target-headers.hmap -I" + temp +
                "/mylib-all-target-headers.hmap -iquote " + temp +
@@ -246,7 +273,7 @@ TEST("scripts, copy phases and per-file flags") {
   const plan::Step *compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);
   const std::string command = join(compile->command);
-  CHECK_CONTAINS(command, " -DDEBUG=1 -DMODEL=1 -g ");
+  CHECK_CONTAINS(command, " -DDEBUG=1 -DMODEL=1 -fasm-blocks -g ");
   CHECK_CONTAINS(command, " -DMAIN=1 -Wno-unused -MMD ");
 
   const plan::Step *link = findStep(p.steps, "Ld");

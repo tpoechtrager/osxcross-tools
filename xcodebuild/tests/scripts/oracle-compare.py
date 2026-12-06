@@ -58,6 +58,7 @@ MAC_PROJECTS = "/Users/tester/oc-xcodebuild.noindex/projects/"
 MAC_HOME = "/Users/tester"
 # What an SDK that is not installed here decides: its path and version.
 SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
+MAC_DERIVED = "/Users/tester/oc-xcodebuild.noindex/dd/"
 MAC_XCODE = ("/Users/tester/oc-xcodebuild.noindex/Xcode.app/Contents/"
              "Developer/")
 
@@ -505,11 +506,19 @@ class PlanNormalizer:
         if side_is_apple:
             self.pairs = [
                 (MAC_PROJECTS + name, "<SRC>"),
+                (MAC_DERIVED + name + "/Build/Intermediates.noindex", "<OBJ>"),
+                (MAC_DERIVED + name + "/Build/Products", "<SYM>"),
                 (MAC_XCODE + "Toolchains/XcodeDefault.xctoolchain/usr/bin",
                  "<BIN>"),
             ]
         else:
-            self.pairs = [(project, "<SRC>")]
+            # The invocation of Apple's log, with its SYMROOT and OBJROOT,
+            # is used for this xcodebuild too.
+            self.pairs = [
+                (project, "<SRC>"),
+                (MAC_DERIVED + name + "/Build/Intermediates.noindex", "<OBJ>"),
+                (MAC_DERIVED + name + "/Build/Products", "<SYM>"),
+            ]
 
     def text(self, value):
         for old, new in self.pairs:
