@@ -1072,3 +1072,55 @@ TEST("a recursive search path") {
   CHECK_CONTAINS(join(link->command),
                  " -L" + products + " -Llib -F" + products + " -Ffw ");
 }
+
+TEST("linker options of link-opts") {
+  // The options between -filelist and -object_path_lto in Apple's logs of
+  // the configurations of link-opts.
+  const struct {
+    const char *configuration;
+    const char *tool;
+    const char *dylib;
+  } cases[] = {
+      {"Map", "-Xlinker -map -Xlinker <temp>/lo-tool-LinkMap-normal-arm64.txt",
+       "-install_name @rpath/liblo-dyn.dylib -Xlinker -map -Xlinker "
+       "<temp>/lo-dyn-LinkMap-normal-arm64.txt"},
+      {"NoPie", "-Xlinker -no_pie",
+       "-Xlinker -no_pie -install_name @rpath/liblo-dyn.dylib"},
+      {"NoExports", "-Xlinker -no_exported_symbols",
+       "-Xlinker -no_exported_symbols -install_name @rpath/liblo-dyn.dylib"},
+      {"ExportsFile", "-exported_symbols_list <dir>/exports.txt",
+       "-exported_symbols_list <dir>/exports.txt -install_name "
+       "@rpath/liblo-dyn.dylib"},
+      {"UnexportsFile", "-unexported_symbols_list <dir>/unexports.txt",
+       "-unexported_symbols_list <dir>/unexports.txt -install_name "
+       "@rpath/liblo-dyn.dylib"},
+  };
+  const std::string dir = harness::projectDir("link-opts");
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.configuration);
+    const std::string build = dir + "/build/link-opts.build/" +
+                              entry.configuration + "/";
+
+    for (const char *target : {"lo-tool", "lo-dyn"}) {
+      Planned p;
+      makePlan("link-opts", target, {{"ARCHS", "arm64"}}, p,
+               entry.configuration);
+      const plan::Step *link = findStep(p.steps, "Ld");
+      REQUIRE(link);
+      std::string expected =
+          std::string(target) == "lo-tool" ? entry.tool : entry.dylib;
+      const std::string temp = build + target + ".build";
+      size_t pos;
+
+      while ((pos = expected.find("<temp>")) != std::string::npos)
+        expected.replace(pos, 6, temp);
+
+      while ((pos = expected.find("<dir>")) != std::string::npos)
+        expected.replace(pos, 5, dir);
+
+      CHECK_CONTAINS(join(link->command), ".LinkFileList " + expected +
+                                              " -Xlinker -object_path_lto ");
+    }
+  }
+}

@@ -679,6 +679,31 @@ struct Planner {
 
     append(c, {"-filelist", fileList});
 
+    // As in Apple's logs of link-opts, which have one of these options in
+    // each configuration; their order among each other is not measured.
+    if (isYes(archTable, "LD_NO_PIE"))
+      append(c, {"-Xlinker", "-no_pie"});
+
+    if (archTable.get("LD_EXPORT_SYMBOLS") == "NO")
+      append(c, {"-Xlinker", "-no_exported_symbols"});
+
+    for (const char *setting :
+         {"EXPORTED_SYMBOLS_FILE", "UNEXPORTED_SYMBOLS_FILE"}) {
+      const std::string file = archTable.get(setting);
+
+      if (file.empty())
+        continue;
+
+      const std::string path =
+          file[0] == '/' ? file
+                         : util::joinPath(archTable.get("SRCROOT"), file);
+      append(c, {std::string(setting) == "EXPORTED_SYMBOLS_FILE"
+                     ? "-exported_symbols_list"
+                     : "-unexported_symbols_list",
+                 path});
+      inputs.push_back(path);
+    }
+
     if (machOType == "mh_dylib")
       append(c, {"-install_name", archTable.get("LD_DYLIB_INSTALL_NAME")});
 
@@ -688,6 +713,10 @@ struct Planner {
 
     if (isYes(archTable, "DEAD_CODE_STRIPPING"))
       append(c, {"-Xlinker", "-dead_strip"});
+
+    if (isYes(archTable, "LD_GENERATE_MAP_FILE"))
+      append(c, {"-Xlinker", "-map", "-Xlinker",
+                 archTable.get("LD_MAP_FILE_PATH")});
 
     append(c, {"-Xlinker", "-object_path_lto", "-Xlinker",
                util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),

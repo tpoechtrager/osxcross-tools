@@ -1,0 +1,759 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		21E5A41B43D0CE77ABA66D0B = {
+			isa = PBXBuildFile;
+			fileRef = C0A9EB4CACACD7ABE4366FFD;
+		};
+		26C571FD2ABA7960D9F1E12F = {
+			isa = PBXBuildFile;
+			fileRef = 2EDE2A23168F81CAE66C5013;
+		};
+		81F4086FA7AFAFF62B7C9B2E = {
+			isa = PBXBuildFile;
+			fileRef = 368C83CEC50CA62AAD11075A;
+		};
+		E4983682B67E96AC1A762B45 = {
+			isa = PBXBuildFile;
+			fileRef = 2CC112E6E02477BDB90B6B89;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		263134D21DE11C0D7049031D = {
+			isa = PBXFileReference;
+			explicitFileType = archive.ar;
+			includeInIndex = 0;
+			path = "liblo-lib.a";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		2CC112E6E02477BDB90B6B89 = {
+			isa = PBXFileReference;
+			lastKnownFileType = wrapper.framework;
+			name = Foundation.framework;
+			path = System/Library/Frameworks/Foundation.framework;
+			sourceTree = SDKROOT;
+		};
+		2EDE2A23168F81CAE66C5013 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = dyn.c;
+			sourceTree = "<group>";
+		};
+		368C83CEC50CA62AAD11075A = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = main.m;
+			sourceTree = "<group>";
+		};
+		383015A6C4B0720989420666 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.dylib";
+			includeInIndex = 0;
+			path = "liblo-dyn.dylib";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		C0A9EB4CACACD7ABE4366FFD = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = lib.c;
+			sourceTree = "<group>";
+		};
+		C92821777FD987E7D6CEC357 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			includeInIndex = 0;
+			path = "lo-tool";
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		3A80B7C08A35BB9B97740822 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B13BA5237C910677C3303B0D = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E4983682B67E96AC1A762B45,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F74CDE1AD39B0BA0119F1FD3 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		504A7FFF84F58E12F55850EE = {
+			isa = PBXGroup;
+			children = (
+				C92821777FD987E7D6CEC357,
+				263134D21DE11C0D7049031D,
+				383015A6C4B0720989420666,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E04A8076B86BDD57DA49FBED = {
+			isa = PBXGroup;
+			children = (
+				368C83CEC50CA62AAD11075A,
+				C0A9EB4CACACD7ABE4366FFD,
+				2EDE2A23168F81CAE66C5013,
+				F3C7DB4C0BF762393FE949DD,
+				504A7FFF84F58E12F55850EE,
+			);
+			sourceTree = "<group>";
+		};
+		F3C7DB4C0BF762393FE949DD = {
+			isa = PBXGroup;
+			children = (
+				2CC112E6E02477BDB90B6B89,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		005DA9132D1381A43CB6C9CA = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EBE7D28ABFC727D4F0AA28DA;
+			buildPhases = (
+				BEEAC0FA1325491CCEFF20DF,
+				3A80B7C08A35BB9B97740822,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "lo-dyn";
+			productName = "lo-dyn";
+			productReference = 383015A6C4B0720989420666;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		2DBC419DC610317AEC836266 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1E4FCD9374B1F8A5BBC0DF14;
+			buildPhases = (
+				A65FA9C94467283548AB7976,
+				F74CDE1AD39B0BA0119F1FD3,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "lo-lib";
+			productName = "lo-lib";
+			productReference = 263134D21DE11C0D7049031D;
+			productType = "com.apple.product-type.library.static";
+		};
+		D5B2949A00AE26D6BB0B681A = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2238CD4896D526348BBFC550;
+			buildPhases = (
+				6244D60A674DCC2DA8AA741D,
+				B13BA5237C910677C3303B0D,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "lo-tool";
+			productName = "lo-tool";
+			productReference = C92821777FD987E7D6CEC357;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5FEE01B192465093E331DBFA = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 5CCC23D55C4A77EE60F10135;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				de,
+				Base,
+			);
+			mainGroup = E04A8076B86BDD57DA49FBED;
+			productRefGroup = 504A7FFF84F58E12F55850EE;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				D5B2949A00AE26D6BB0B681A,
+				2DBC419DC610317AEC836266,
+				005DA9132D1381A43CB6C9CA,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		6244D60A674DCC2DA8AA741D = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				81F4086FA7AFAFF62B7C9B2E,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A65FA9C94467283548AB7976 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				21E5A41B43D0CE77ABA66D0B,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BEEAC0FA1325491CCEFF20DF = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				26C571FD2ABA7960D9F1E12F,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0090AA2B9DF08759AED0BC8C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ExportsFile;
+		};
+		04D204F0F590B9A46BBCD07E = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				EXPORTED_SYMBOLS_FILE = "$(SRCROOT)/exports.txt";
+			};
+			name = ExportsFile;
+		};
+		050BC18CD12FE4E31F8D4679 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoPie;
+		};
+		05ACE441727A8FF860594C79 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = StripDylib;
+		};
+		0857C151795577178FF91387 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ARCHS = x86_64;
+			};
+			name = X8664Only;
+		};
+		1448A7DD5A6C02BC1A549A0D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Map;
+		};
+		19D6AA15E18064B165593A22 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoPie;
+		};
+		1A12185EB78740B4C6F2E225 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = StripDylib;
+		};
+		22041AF5AC4D99A415BB6ACB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				LD_GENERATE_MAP_FILE = YES;
+			};
+			name = Map;
+		};
+		23EF418A908C63A08019E626 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ObjC;
+		};
+		2814E69C72EF01A88343E3D5 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = UnexportsFile;
+		};
+		2CF3391C1FEA690264C71201 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = UnexportsFile;
+		};
+		33CA8351555428CB08ED9E67 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				UNEXPORTED_SYMBOLS_FILE = "$(SRCROOT)/unexports.txt";
+			};
+			name = UnexportsFile;
+		};
+		350825F8C402C014B3F67217 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				OTHER_LDFLAGS = (
+					"-ObjC",
+					"-framework",
+					Foundation,
+					"-lz",
+				);
+			};
+			name = ObjC;
+		};
+		3F19726E27129D5DA9A07F69 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = X8664Only;
+		};
+		48DC979579617DD08196AF3F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				LD_NO_PIE = YES;
+			};
+			name = NoPie;
+		};
+		4A4CA801F230CB76046A5453 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ObjC;
+		};
+		542A0338B954057CE7DAB8C5 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		5A0026844AF7578AC8F16B39 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = DeadStrip;
+		};
+		5BF49093CA75B56B393BE23D = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				LD_EXPORT_SYMBOLS = NO;
+			};
+			name = NoExports;
+		};
+		64CEB7C79EE5CECB49893810 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ExportsFile;
+		};
+		6938EDDB53171F0239EB3BAC = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		6A46F8F88A393E7C7FAC5C3C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Arm64Only;
+		};
+		6EBB11BF9EA02C620F909603 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEAD_CODE_STRIPPING = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"@executable_path/../Frameworks",
+					"@loader_path/lib",
+				);
+			};
+			name = DeadStrip;
+		};
+		6FB132A6A7395402F3192E54 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ExportsFile;
+		};
+		852C0B0939C4DDCED357F969 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = StripDylib;
+		};
+		8C42CDE9B0AB885E049CF6AE = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoExports;
+		};
+		8C914434571AB8CA45B3D732 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+			};
+			name = Debug;
+		};
+		8DC1B718AD2426992CF927CB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Arm64Only;
+		};
+		9135934EF990C1322120A228 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = X8664Only;
+		};
+		A9DDB99FED36349BEA277ED0 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = ObjC;
+		};
+		AA0DAB5F1969C29B3F8457DB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Map;
+		};
+		ABC2D28B801480F831848058 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEAD_CODE_STRIPPING = YES;
+				LD_DYLIB_INSTALL_NAME = "@rpath/libdyn.dylib";
+				LD_RUNPATH_SEARCH_PATHS = "@loader_path";
+			};
+			name = StripDylib;
+		};
+		AC729460A886D4E5D0AB0758 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = DeadStrip;
+		};
+		B3836B0559A85DA63449AAC5 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = UnexportsFile;
+		};
+		B71574188E5AE14B137D130C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Arm64Only;
+		};
+		B826DD4213FD7A542B274C10 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		B8C965EF7E28EE15D70E6074 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = DeadStrip;
+		};
+		DB1EA2FA438F5BC0D6027ED9 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoExports;
+		};
+		DF1C67ECF9C483B2A6B1DA9F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoExports;
+		};
+		E030E87C9C447122419C5596 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = X8664Only;
+		};
+		E3802B60345924F157FEA361 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = NoPie;
+		};
+		E8B889B0433B3DF1DFF6F5FB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ARCHS = arm64;
+			};
+			name = Arm64Only;
+		};
+		FA45C2744BC55CFE1FA2ED33 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SKIP_INSTALL = YES;
+				EXECUTABLE_PREFIX = lib;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Map;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1E4FCD9374B1F8A5BBC0DF14 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				542A0338B954057CE7DAB8C5,
+				A9DDB99FED36349BEA277ED0,
+				5A0026844AF7578AC8F16B39,
+				E3802B60345924F157FEA361,
+				FA45C2744BC55CFE1FA2ED33,
+				DF1C67ECF9C483B2A6B1DA9F,
+				0090AA2B9DF08759AED0BC8C,
+				2814E69C72EF01A88343E3D5,
+				8DC1B718AD2426992CF927CB,
+				3F19726E27129D5DA9A07F69,
+				852C0B0939C4DDCED357F969,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = StripDylib;
+		};
+		2238CD4896D526348BBFC550 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B826DD4213FD7A542B274C10,
+				23EF418A908C63A08019E626,
+				AC729460A886D4E5D0AB0758,
+				050BC18CD12FE4E31F8D4679,
+				AA0DAB5F1969C29B3F8457DB,
+				DB1EA2FA438F5BC0D6027ED9,
+				64CEB7C79EE5CECB49893810,
+				B3836B0559A85DA63449AAC5,
+				B71574188E5AE14B137D130C,
+				9135934EF990C1322120A228,
+				1A12185EB78740B4C6F2E225,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = StripDylib;
+		};
+		5CCC23D55C4A77EE60F10135 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8C914434571AB8CA45B3D732,
+				350825F8C402C014B3F67217,
+				6EBB11BF9EA02C620F909603,
+				48DC979579617DD08196AF3F,
+				22041AF5AC4D99A415BB6ACB,
+				5BF49093CA75B56B393BE23D,
+				04D204F0F590B9A46BBCD07E,
+				33CA8351555428CB08ED9E67,
+				E8B889B0433B3DF1DFF6F5FB,
+				0857C151795577178FF91387,
+				ABC2D28B801480F831848058,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = StripDylib;
+		};
+		EBE7D28ABFC727D4F0AA28DA = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6938EDDB53171F0239EB3BAC,
+				4A4CA801F230CB76046A5453,
+				B8C965EF7E28EE15D70E6074,
+				19D6AA15E18064B165593A22,
+				1448A7DD5A6C02BC1A549A0D,
+				8C42CDE9B0AB885E049CF6AE,
+				6FB132A6A7395402F3192E54,
+				2CF3391C1FEA690264C71201,
+				6A46F8F88A393E7C7FAC5C3C,
+				E030E87C9C447122419C5596,
+				05ACE441727A8FF860594C79,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = StripDylib;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5FEE01B192465093E331DBFA;
+}
