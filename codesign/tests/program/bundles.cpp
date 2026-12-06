@@ -24,7 +24,7 @@ TEST("sign, verify, display and unsign an app") {
   ut::RunResult result =
       harness::runCodesign({"-s", "-", "--deep", "-v", app});
   CHECK_EQ(result.exitCode, 0);
-  CHECK_CONTAINS(result.err, app + ": signed app bundle with Mach-O thin "
+  CHECK_CONTAINS(result.err, app + ": signed bundle with Mach-O thin "
                                    "(arm64) [com.example.app]\n");
 
   result = harness::runCodesign({"--verify", "--deep", "-vv", app});
@@ -33,9 +33,11 @@ TEST("sign, verify, display and unsign an app") {
                            ": satisfies its Designated Requirement\n");
 
   result = harness::runCodesign({"-dv", app});
+  // Without CFBundlePackageType APPL, Apple's codesign does not call it an
+  // app bundle.
   CHECK_CONTAINS(result.err, "/App.app/Contents/MacOS/App\n"
                              "Identifier=com.example.app\n"
-                             "Format=app bundle with Mach-O thin (arm64)\n");
+                             "Format=bundle with Mach-O thin (arm64)\n");
   CHECK_CONTAINS(result.err, "Info.plist entries=2\n");
   CHECK_CONTAINS(result.err, "Sealed Resources version=2 rules=13 files=6\n");
 
@@ -57,6 +59,38 @@ TEST("sign, verify, display and unsign an app") {
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.err, app + ": code object is not signed at all\n"
                               "In architecture: arm64\n");
+}
+
+TEST("an app bundle has the package type APPL") {
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::writeFile(
+      app + "/Contents/Info.plist",
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">"
+      "<dict><key>CFBundleIdentifier</key><string>com.example.app</string>"
+      "<key>CFBundleExecutable</key><string>App</string>"
+      "<key>CFBundlePackageType</key><string>APPL</string></dict>"
+      "</plist>\n"));
+  ut::RunResult result = harness::runCodesign({"-s", "-", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-dv", app});
+  CHECK_CONTAINS(result.err, "Format=app bundle with Mach-O thin (arm64)\n");
+
+  // The name does not count.
+  const std::string framework =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/Resources";
+  REQUIRE(ut::writeFile(
+      framework + "/Info.plist",
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\">"
+      "<dict><key>CFBundleIdentifier</key><string>com.example.lib</string>"
+      "<key>CFBundleExecutable</key><string>Lib</string>"
+      "<key>CFBundlePackageType</key><string>APPL</string></dict>"
+      "</plist>\n"));
+  result = harness::runCodesign(
+      {"-f", "-s", "-", app + "/Contents/Frameworks/Lib.framework"});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign(
+      {"-dv", app + "/Contents/Frameworks/Lib.framework"});
+  CHECK_CONTAINS(result.err, "Format=app bundle with Mach-O thin (arm64)\n");
 }
 
 TEST("a framework is signed in its current version") {

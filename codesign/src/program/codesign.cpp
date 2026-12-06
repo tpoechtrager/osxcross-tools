@@ -292,13 +292,15 @@ bool hasSignature(const util::Bytes &data, bool &linkerSigned) {
 }
 
 // "app bundle with Mach-O thin (arm64)" or "bundle with ...".
+// Apple's codesign calls a bundle an app bundle by CFBundlePackageType,
+// not by its name.
 std::string getBundleFormat(const bundle::Bundle &bundle) {
   util::Bytes data;
   macho::Container container;
   std::string error;
-  const std::string name = util::getBaseName(bundle.root);
-  const bool app = name.size() > 4 && !name.compare(name.size() - 4, 4,
-                                                    ".app");
+  const plist::Value &type =
+      bundle.infoPlist["CFBundlePackageType"];
+  const bool app = type.isString() && type.string == "APPL";
 
   if (!util::readFile(bundle.executablePath, data) ||
       !macho::parseContainer(data, container, error))
