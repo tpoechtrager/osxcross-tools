@@ -54,6 +54,9 @@ const Default Defaults[] = {
     {"DWARF_DSYM_FOLDER_PATH", "$(CONFIGURATION_BUILD_DIR)"},
     {"DYNAMIC_LIBRARY_EXTENSION", "dylib"},
     {"ENABLE_HEADER_DEPENDENCIES", "YES"},
+    {"EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES",
+     "*.nib *.lproj *.framework *.gch *.xcode* *.xcassets *.icon (*) "
+     ".DS_Store CVS .svn .git .hg *.pbproj *.pbxproj"},
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
                         "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
     {"EXECUTABLE_PATH", "$(EXECUTABLE_NAME)"},
@@ -92,6 +95,7 @@ const Default Defaults[] = {
     {"PROJECT_DERIVED_FILE_DIR", "$(PROJECT_TEMP_DIR)/DerivedSources"},
     {"PROJECT_TEMP_DIR", "$(PROJECT_TEMP_ROOT)/$(PROJECT_NAME).build"},
     {"PROJECT_TEMP_ROOT", "$(OBJROOT)"},
+    {"RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS", "YES"},
     {"SHARED_DERIVED_FILE_DIR", "$(BUILT_PRODUCTS_DIR)/DerivedSources"},
     {"SHARED_PRECOMPS_DIR", "$(OBJROOT)/SharedPrecompiledHeaders"},
     {"SKIP_INSTALL", "NO"},

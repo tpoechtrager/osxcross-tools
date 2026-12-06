@@ -23,6 +23,7 @@
 #include "graph/graph.h"
 #include "plan/flags.h"
 #include "plist/plist.h"
+#include "settings/assignment.h"
 #include "util/file.h"
 #include "util/md5.h"
 
@@ -36,6 +37,63 @@ std::vector<std::string> getList(const settings::Table &table,
 
 bool isYes(const settings::Table &table, const std::string &name) {
   return table.get(name) == "YES";
+}
+
+// Adds dir and the directories below it to dirs, except those whose names
+// match a pattern of EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES. Links
+// are followed with RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS = YES; the
+// depth is limited against loops of links.
+void addDirectoryTree(const settings::Table &table, const std::string &dir,
+                      int depth, std::vector<std::string> &dirs) {
+  dirs.push_back(dir);
+  std::vector<std::string> names;
+
+  if (depth > 32 || !util::listDirectory(dir, names))
+    return;
+
+  const std::vector<std::string> excluded =
+      getList(table, "EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES");
+  const bool followLinks =
+      table.get("RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS") != "NO";
+
+  for (const std::string &name : names) {
+    const std::string path = util::joinPath(dir, name);
+    bool skip = !util::isDirectory(path) ||
+                (!followLinks && util::isSymlink(path));
+
+    for (const std::string &pattern : excluded)
+      skip |= settings::matchPattern(pattern, name);
+
+    if (!skip)
+      addDirectoryTree(table, path, depth + 1, dirs);
+  }
+}
+
+// The directories of a search path setting. An entry that ends with
+// "/**" stands for its directory and all directories below it; as in
+// Apple's log of searchpaths, these are relative to the project directory,
+// the working directory of the steps, if they are below it.
+std::vector<std::string> getSearchPaths(const settings::Table &table,
+                                        const std::string &setting) {
+  std::vector<std::string> dirs;
+  const std::string root = table.get("SRCROOT") + "/";
+
+  for (const std::string &entry : getList(table, setting)) {
+    if (entry.size() < 3 || entry.compare(entry.size() - 3, 3, "/**") != 0) {
+      dirs.push_back(entry);
+      continue;
+    }
+
+    std::vector<std::string> tree;
+    addDirectoryTree(table, entry.substr(0, entry.size() - 3), 0, tree);
+
+    for (const std::string &dir : tree)
+      dirs.push_back(dir.compare(0, root.size(), root) == 0
+                         ? dir.substr(root.size())
+                         : dir);
+  }
+
+  return dirs;
 }
 
 // A JSON string: quotes, backslashes and control characters escaped.
@@ -291,7 +349,7 @@ struct Planner {
   std::vector<std::string> getUserHeaderFlags(const settings::Table &t) {
     std::vector<std::string> flags;
 
-    for (const std::string &dir : getList(t, "USER_HEADER_SEARCH_PATHS"))
+    for (const std::string &dir : getSearchPaths(t, "USER_HEADER_SEARCH_PATHS"))
       append(flags, {"-iquote", dir});
 
     return flags;
@@ -352,7 +410,7 @@ struct Planner {
     if (t.get("ENABLE_DEFAULT_HEADER_SEARCH_PATHS") != "NO")
       dirs.push_back(t.get("BUILT_PRODUCTS_DIR") + "/include");
 
-    for (const std::string &dir : getList(t, "HEADER_SEARCH_PATHS")) {
+    for (const std::string &dir : getSearchPaths(t, "HEADER_SEARCH_PATHS")) {
       bool known = false;
 
       for (const std::string &each : dirs)
@@ -468,7 +526,7 @@ struct Planner {
     c.push_back("-I" + derived);
 
     for (const std::string &dir :
-         getList(archTable, "FRAMEWORK_SEARCH_PATHS"))
+         getSearchPaths(archTable, "FRAMEWORK_SEARCH_PATHS"))
       c.push_back("-F" + dir);
 
     append(c, getList(archTable, cxx && archTable.isDefined(
@@ -582,7 +640,7 @@ struct Planner {
                       "-D", "-syslibroot", archTable.get("SDKROOT")};
 
       for (const std::string &dir :
-           getList(archTable, "LIBRARY_SEARCH_PATHS"))
+           getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
         step.command.push_back("-L" + dir);
 
       append(step.command,
@@ -611,11 +669,12 @@ struct Planner {
 
     // The directory of the eager linking stubs is only in the log; see
     // SKIPPED_ARGUMENT_REGEXES in tests/scripts/oracle-compare.py.
-    for (const std::string &dir : getList(archTable, "LIBRARY_SEARCH_PATHS"))
+    for (const std::string &dir :
+         getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
       c.push_back("-L" + dir);
 
     for (const std::string &dir :
-         getList(archTable, "FRAMEWORK_SEARCH_PATHS"))
+         getSearchPaths(archTable, "FRAMEWORK_SEARCH_PATHS"))
       c.push_back("-F" + dir);
 
     append(c, {"-filelist", fileList});

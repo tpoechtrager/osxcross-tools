@@ -1049,3 +1049,26 @@ TEST("the search paths of searchpaths") {
                                           "/lib -F" + products + " -F" +
                                           dir + "/fw -filelist ");
 }
+
+TEST("a recursive search path") {
+  // Apple's log of the configuration Recursive of searchpaths has -Iinc,
+  // -Ffw and -Llib for $(SRCROOT)/inc/** and the others, relative to the
+  // project directory. The directories below inc and the directories that
+  // EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES excludes are not
+  // measured.
+  Planned p;
+  makePlan("searchpaths", "searchpaths", {{"ARCHS", "x86_64"}}, p,
+           "Recursive");
+  const std::string products =
+      harness::projectDir("searchpaths") + "/build/Recursive";
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 " -I" + products +
+                     "/include -Iinc -Iinc/sub -Iinc/sub/deeper -I");
+  CHECK_CONTAINS(join(compile->command), " -F" + products + " -Ffw -MMD ");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 " -L" + products + " -Llib -F" + products + " -Ffw ");
+}
