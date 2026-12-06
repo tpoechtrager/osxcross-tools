@@ -141,6 +141,10 @@ TEST("the platforms macosx and iphoneos") {
   CHECK_EQ(table.get("INFOPLIST_OUTPUT_FORMAT"), "binary");
   CHECK_EQ(table.get("PLATFORM_DISPLAY_NAME"), "iOS");
   CHECK_EQ(table.get("SWIFT_PLATFORM_TARGET_PREFIX"), "ios");
+  CHECK_EQ(table.get("TARGETED_DEVICE_FAMILY"), "1");
+
+  table = makeTable("com.apple.product-type.tool", "appletvos");
+  CHECK(!table.isDefined("TARGETED_DEVICE_FAMILY"));
 }
 
 TEST("the settings of an SDK") {

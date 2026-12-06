@@ -401,6 +401,11 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 
   // Measured for iphoneos; the other platforms are taken to be the same.
   table.push("CODE_SIGN_IDENTITY", "Apple Development");
+
+  // The iPhone; measured for iphoneos.
+  if (std::string(platform.familyName) == "iOS")
+    table.push("TARGETED_DEVICE_FAMILY", "1");
+
   table.push("DEAD_CODE_STRIPPING", "YES");
   table.push("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym");
   table.push("INFOPLIST_OUTPUT_FORMAT", "binary");
