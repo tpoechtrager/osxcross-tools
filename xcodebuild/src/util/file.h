@@ -16,6 +16,7 @@
 
 // Files and paths. The functions return false and set errno on failure.
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,26 @@ bool readLink(const std::string &path, std::string &target);
 bool listDirectory(const std::string &path, std::vector<std::string> &names);
 
 bool makeDirectory(const std::string &path);
+// Creates the directory and its parents.
+bool makeDirectories(const std::string &path);
+// Deletes a file, a symbolic link or a directory with everything in it.
+// True if nothing is left at the path.
+bool removeTree(const std::string &path);
+// Copies a file, a symbolic link (as a link) or a directory with everything
+// in it to 'to', which must not exist. Names that match one of the shell
+// patterns of 'excludes' (fnmatch) are left out at every level. Files and
+// directories keep their permissions.
+bool copyTree(const std::string &from, const std::string &to,
+              const std::vector<std::string> &excludes);
+// Creates a symbolic link to target at path, replacing a file or link that
+// is there. A directory at path is not followed but kept, and fails.
+bool makeSymlink(const std::string &target, const std::string &path);
+// The time of the last modification in nanoseconds, following symbolic
+// links.
+bool getModificationTime(const std::string &path, int64_t &time);
+// Sets the time of the last access and modification to now.
+bool touchFile(const std::string &path);
+bool setMode(const std::string &path, unsigned mode);
 
 // The absolute path with symbolic links resolved; the path itself if that
 // fails.
