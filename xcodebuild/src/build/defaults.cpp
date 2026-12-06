@@ -228,6 +228,9 @@ const Default StaticLibraryDefaults[] = {
 };
 
 const Default DynamicLibraryDefaults[] = {
+    // Measured for dynamic libraries; frameworks have no such defaults.
+    {"DYLIB_COMPATIBILITY_VERSION", "1"},
+    {"DYLIB_CURRENT_VERSION", "1"},
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_dylib"},
     {"PACKAGE_TYPE", "com.apple.package-type.mach-o-dylib"},

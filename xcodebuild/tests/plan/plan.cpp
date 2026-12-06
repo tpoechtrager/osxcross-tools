@@ -349,7 +349,7 @@ TEST("inputs and outputs of the steps") {
   CHECK_EQ(join(create->outputs), dir + "/build/Debug");
 }
 
-TEST("a dynamic library without version settings gets no version options") {
+TEST("a framework without version settings gets no version options") {
   // The Ld line of the Core framework of the multi-target project, whose
   // DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION are not set, has
   // neither -compatibility_version nor -current_version.
@@ -361,6 +361,14 @@ TEST("a dynamic library without version settings gets no version options") {
   CHECK_CONTAINS(command, " -dynamiclib ");
   CHECK(command.find("-compatibility_version") == std::string::npos);
   CHECK(command.find("-current_version") == std::string::npos);
+
+  // A dynamic library without them has version 1, as lo-dyn of link-opts.
+  makePlan("link-opts", "lo-dyn", {{"ARCHS", "x86_64"}}, p);
+  link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 " -Xlinker -no_adhoc_codesign -compatibility_version 1 "
+                 "-current_version 1 -o ");
 }
 
 TEST("the directory of the products is created for the whole build") {
