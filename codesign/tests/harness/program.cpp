@@ -46,4 +46,15 @@ std::string copyMachO(const std::string &name, const std::string &as) {
   return path;
 }
 
+std::string copyDiskImage(const std::string &name, const std::string &as) {
+  std::string content;
+  const std::string path = ut::tmpDir() + "/" + (as.empty() ? name : as);
+
+  if (!ut::readFile(dataPath("dmg/" + name), content))
+    FAIL("cannot read the fixture dmg/" + name);
+
+  REQUIRE(ut::writeFile(path, content, 0644));
+  return path;
+}
+
 } // namespace harness

@@ -69,8 +69,9 @@ choose. Tests: [tests/README.md](tests/README.md).
 | `src/plist/` | Property lists: reading XML and binary, writing XML. |
 | `src/der/` | Reading and writing DER (ASN.1). |
 | `src/macho/` | Reading Mach-O files and making room for a signature. |
+| `src/dmg/` | The trailer of disk images (UDIF) and where their signature goes. |
 | `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements. |
-| `src/sign/` | Signing Mach-O files. |
+| `src/sign/` | Signing Mach-O files and disk images. |
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/requirements/` | Code requirements: compiling, decompiling, evaluating. |

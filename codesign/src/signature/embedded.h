@@ -14,14 +14,15 @@
 #ifndef OSXCROSS_CODESIGN_SIGNATURE_EMBEDDED_H
 #define OSXCROSS_CODESIGN_SIGNATURE_EMBEDDED_H
 
-// The signature that LC_CODE_SIGNATURE points to: a SuperBlob with one or
-// more CodeDirectories, the requirements, the entitlements and the CMS
-// signature.
+// The signature that LC_CODE_SIGNATURE or the trailer of a disk image
+// points to: a SuperBlob with one or more CodeDirectories, the
+// requirements, the entitlements and the CMS signature.
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "dmg/dmg.h"
 #include "macho/image.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -64,6 +65,10 @@ struct EmbeddedSignature {
 // Reads the signature of a thin Mach-O file with LC_CODE_SIGNATURE.
 bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
                            EmbeddedSignature &signature, std::string &error);
+
+// Reads the signature of a signed disk image.
+bool readDiskImageSignature(const util::Bytes &data, const dmg::Image &image,
+                            EmbeddedSignature &signature, std::string &error);
 
 } // namespace signature
 

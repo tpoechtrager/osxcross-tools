@@ -26,6 +26,7 @@
 #include "bundle/code.h"
 #include "cms/cms.h"
 #include "display/display.h"
+#include "dmg/dmg.h"
 #include "identity/identity.h"
 #include "identity/keychain.h"
 #include "macho/file.h"
@@ -33,6 +34,7 @@
 #include "macho/macho.h"
 #include "program/options.h"
 #include "requirements/requirements.h"
+#include "sign/dmg.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -48,6 +50,8 @@ namespace {
 
 const char *const Unsuitable =
     "object file format unrecognized, invalid, or unsuitable";
+const char *const BadDiskImage =
+    "disk image format unrecognized, invalid, or unsuitable";
 
 int fail(const std::string &path, const std::string &message) {
   std::cerr << path << ": " << message << "\n";
@@ -56,13 +60,26 @@ int fail(const std::string &path, const std::string &message) {
 
 int failErrno(const std::string &path) { return fail(path, strerror(errno)); }
 
-// Reads a file that codesign works on; bundles are read by their callers.
+// Apple's codesign tries Mach-O first.
+bool isDiskImage(const util::Bytes &data) {
+  return !macho::isMachO(data) && dmg::isDiskImage(data);
+}
+
+// Reads a file that codesign works on, a Mach-O file or a disk image;
+// bundles are read by their callers.
 int readCode(const std::string &path, util::Bytes &data) {
   if (!util::pathExists(path))
     return failErrno(path);
 
   if (!util::readFile(path, data))
     return failErrno(path);
+
+  if (isDiskImage(data)) {
+    dmg::Image image;
+    std::string error;
+    return dmg::parseImage(data, image, error) ? 0
+                                               : fail(path, BadDiskImage);
+  }
 
   if (!macho::isMachO(data))
     return fail(path, Unsuitable);
@@ -359,21 +376,45 @@ int signFile(const Options &options, const sign::Options &signOptions,
   if (int status = readCode(path, data))
     return status;
 
-  bool linkerSigned = false;
-
-  if (hasSignature(data, linkerSigned) && !linkerSigned && options.force)
-    std::cerr << path << ": replacing existing signature\n";
-
-  std::string error, identifier;
-  macho::Container container;
+  std::string error, identifier, format;
   const std::string name = util::getBaseName(path);
 
-  if (!sign::getMachOIdentifier(data, name, signOptions, identifier, error) ||
-      !macho::parseContainer(data, container, error))
-    return fail(path, error);
+  if (isDiskImage(data)) {
+    dmg::Image image;
+    signature::EmbeddedSignature old;
 
-  if (!sign::signMachO(data, name, signOptions, error))
-    return fail(path, error);
+    // Apple's codesign on macOS 26 reports the format and the identifier
+    // of the old signature, and none for an image without one: "signed
+    // disk image [old.id]" or "signed  []".
+    if (dmg::parseImage(data, image, error) &&
+        signature::readDiskImageSignature(data, image, old, error)) {
+      format = "disk image";
+      identifier = old.getPrimary().identifier;
+
+      if (options.force)
+        std::cerr << path << ": replacing existing signature\n";
+    }
+
+    if (!sign::signDiskImage(data, name, signOptions, error))
+      return fail(path, error);
+  } else {
+    bool linkerSigned = false;
+
+    if (hasSignature(data, linkerSigned) && !linkerSigned && options.force)
+      std::cerr << path << ": replacing existing signature\n";
+
+    macho::Container container;
+
+    if (!sign::getMachOIdentifier(data, name, signOptions, identifier,
+                                  error) ||
+        !macho::parseContainer(data, container, error))
+      return fail(path, error);
+
+    if (!sign::signMachO(data, name, signOptions, error))
+      return fail(path, error);
+
+    format = display::getFormat(container);
+  }
 
   if (!options.dryRun) {
     if (!util::replaceFile(path, data))
@@ -383,8 +424,8 @@ int signFile(const Options &options, const sign::Options &signOptions,
   }
 
   if (options.verbosity >= 1)
-    std::cerr << path << ": signed " << display::getFormat(container) << " ["
-              << identifier << "]\n";
+    std::cerr << path << ": signed " << format << " [" << identifier
+              << "]\n";
 
   return 0;
 }

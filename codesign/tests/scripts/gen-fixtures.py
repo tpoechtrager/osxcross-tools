@@ -5,6 +5,7 @@
 #   macho/manifest.txt    one line per file: "<name> key=value ...", with
 #                         the values that the generator used, for the tests
 #                         to compare with what codesign reads
+#   dmg/<name>            synthetic disk images (fixtures/dmg.py)
 #   plist/cases/          property lists and the values that Python's
 #                         plistlib reads from them (fixtures/plist_*.py, from
 #                         the tests of the OSXCross compiler wrapper)
@@ -17,7 +18,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import common, macho  # noqa: E402
+from fixtures import common, dmg, macho  # noqa: E402
 from fixtures.plist_cases import generate_plist  # noqa: E402
 
 INFO_PLIST = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -134,6 +135,15 @@ def main():
 
     with open(os.path.join(machodir, "manifest.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
+
+    # small.dmg and mid.dmg are the images that Apple's codesign signed for
+    # the expected values of tests/program/dmg.cpp. offset.dmg has the
+    # offset of a signature without its length.
+    for name, args in (("small.dmg", dict(size=5000)),
+                       ("mid.dmg", dict(size=100000)),
+                       ("offset.dmg", dict(size=5000,
+                                           signature_offset=1000))):
+        common.write_file(os.path.join(out, "dmg", name), dmg.build(**args))
 
 
 if __name__ == "__main__":

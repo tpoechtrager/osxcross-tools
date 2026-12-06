@@ -71,22 +71,18 @@ util::Bytes EmbeddedSignature::getCMS() const {
   return util::Bytes(entry->blob.begin() + 8, entry->blob.end());
 }
 
-bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
-                           EmbeddedSignature &signature, std::string &error) {
-  if (!image.hasSignature) {
-    error = "code object is not signed at all";
-    return false;
-  }
+namespace {
 
+// 'size' may be larger than the SuperBlob.
+bool parseSignature(const uint8_t *data, size_t size,
+                    EmbeddedSignature &signature, std::string &error) {
   EmbeddedSignature result;
 
-  if (!parseSuperBlob(slice.data() + image.signatureOffset,
-                      image.signatureSize, MagicEmbeddedSignature,
-                      result.blobs, error))
+  if (!parseSuperBlob(data, size, MagicEmbeddedSignature, result.blobs,
+                      error))
     return false;
 
-  result.superBlobSize = util::readBE32(slice.data() + image.signatureOffset +
-                                        4);
+  result.superBlobSize = util::readBE32(data + 4);
 
   for (uint32_t slot = SlotCodeDirectory;
        slot < SlotAlternateCodeDirectories + AlternateCodeDirectoryLimit;
@@ -113,6 +109,30 @@ bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
 
   signature = result;
   return true;
+}
+
+} // unnamed namespace
+
+bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
+                           EmbeddedSignature &signature, std::string &error) {
+  if (!image.hasSignature) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  return parseSignature(slice.data() + image.signatureOffset,
+                        image.signatureSize, signature, error);
+}
+
+bool readDiskImageSignature(const util::Bytes &data, const dmg::Image &image,
+                            EmbeddedSignature &signature, std::string &error) {
+  if (!image.signatureSize) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  return parseSignature(data.data() + image.dataEnd, image.signatureSize,
+                        signature, error);
 }
 
 } // namespace signature

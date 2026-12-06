@@ -35,6 +35,10 @@ ut::RunResult runCodesign(const std::vector<std::string> &args,
 std::string copyMachO(const std::string &name,
                       const std::string &as = std::string());
 
+// The same for the disk image dmg/<name>.
+std::string copyDiskImage(const std::string &name,
+                          const std::string &as = std::string());
+
 } // namespace harness
 
 #endif // OSXCROSS_CODESIGN_TESTS_HARNESS_PROGRAM_H

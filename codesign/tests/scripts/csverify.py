@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-# Checks the code signatures of a Mach-O file independently of codesign's
-# C++ code and prints what it found, one line per value:
+# Checks the code signatures of a Mach-O file or a disk image (UDIF)
+# independently of codesign's C++ code and prints what it found, one line
+# per value:
 #
 #   <architecture>.<key>=<value>          0.dataoff=33792
 #   <architecture>.cd<n>.<key>=<value>    0.cd0.identifier=com.example
@@ -20,6 +21,11 @@
 # blobs in the signature, the embedded or given Info.plist and the given
 # CodeResources. It also encodes the XML entitlements as DER by itself and
 # compares them with slot 7. The layouts follow cs_blobs.h and loader.h.
+#
+# A disk image has one "architecture", 0. Its signature is the SuperBlob
+# that the offset and the length at bytes 296 and 304 of the trailer (the
+# last 512 bytes) point to, right before the trailer. Special slot 6 binds
+# the trailer with the length 0; 0.identification is its SHA-1.
 # Python 3.4 or later, standard library only.
 
 import argparse
@@ -120,12 +126,40 @@ def check_slice(data, args):
     elif linkedit[0][3] < linkedit[0][2]:
         errors.append("__LINKEDIT is smaller in memory than in the file")
     text = [s for s in segments if s[0] == "__TEXT"]
+    if info is None and args.info:
+        info = open(args.info, "rb").read()
+    check_signature(data, dataoff, datasize, out, args, info=info, text=text)
+    return out
 
+
+def check_image(data, args):
+    out = {"errors": []}
+    errors = out["errors"]
+    trailer = len(data) - 512
+    dataoff, datasize = struct.unpack_from(">QQ", data, trailer + 296)
+    out["dataoff"] = dataoff
+    out["datasize"] = datasize
+    if not datasize:
+        errors.append("the trailer has no signature")
+        return out
+    if dataoff + datasize != trailer:
+        errors.append("the signature does not end at the trailer")
+    rep = bytearray(data[trailer:])
+    rep[304:312] = bytes(8)
+    rep = bytes(rep)
+    out["identification"] = hashlib.sha1(rep).hexdigest()
+    check_signature(data, dataoff, datasize, out, args, rep=rep)
+    return out
+
+
+def check_signature(data, dataoff, datasize, out, args, info=None, text=(),
+                    rep=None):
+    errors = out["errors"]
     sb = data[dataoff:dataoff + datasize]
     m, length, count = struct.unpack_from(">III", sb)
     if m != 0xFADE0CC0:
         errors.append("no SuperBlob")
-        return out
+        return
     out["superblob_size"] = length
     blobs = {}
     order = []
@@ -135,8 +169,6 @@ def check_slice(data, args):
         blobs[slot] = sb[off:off + bl]
         order.append(slot)
     out["slots"] = order
-    if info is None and args.info:
-        info = open(args.info, "rb").read()
     resources = open(args.resources, "rb").read() if args.resources else None
 
     directories = []
@@ -185,6 +217,8 @@ def check_slice(data, args):
                 want = digest(hash_type, info)
             elif n == 3 and resources is not None:
                 want = digest(hash_type, resources)
+            elif n == 6 and rep is not None:
+                want = digest(hash_type, rep)
             else:
                 want = bytes(hash_size)
             if h != want:
@@ -207,7 +241,6 @@ def check_slice(data, args):
             args.written = True
     if 2 in blobs:
         out["requirements"] = blobs[2].hex()
-    return out
 
 
 def main():
@@ -222,7 +255,9 @@ def main():
     data = open(args.file, "rb").read()
     results = []
     magic = struct.unpack_from(">I", data)[0]
-    if magic in (0xCAFEBABE, 0xCAFEBABF):
+    if data[-512:-508] == b"koly":
+        results.append(check_image(data, args))
+    elif magic in (0xCAFEBABE, 0xCAFEBABF):
         count = struct.unpack_from(">I", data, 4)[0]
         for i in range(count):
             if magic == 0xCAFEBABE:
