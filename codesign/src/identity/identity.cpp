@@ -228,6 +228,46 @@ int64_t getSigningTime() {
   return static_cast<int64_t>(time(nullptr));
 }
 
+namespace {
+
+std::vector<requirements::Certificate> convertChain(
+    const std::vector<x509::Certificate> &chain) {
+  std::vector<requirements::Certificate> result;
+
+  for (const x509::Certificate &certificate : chain) {
+    requirements::Certificate entry;
+    entry.der = certificate.der;
+    entry.subject = certificate.subject;
+    entry.extensions = certificate.extensions;
+    entry.policies = certificate.policies;
+    result.push_back(entry);
+  }
+
+  return result;
+}
+
+// A chain of a development, distribution or Developer ID certificate of
+// Apple, by the requirement of Apple's SecStaticCode::isAppleDeveloperCert.
+bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
+  static const char *const Requirement =
+      "anchor apple generic and (certificate leaf[field.1.2.840.113635.100.6."
+      "1.2] exists or certificate leaf[field.1.2.840.113635.100.6.1.12] "
+      "exists or certificate leaf[field.1.2.840.113635.100.6.1.7] exists or "
+      "certificate leaf[field.1.2.840.113635.100.6.1.4] exists or "
+      "(certificate 1[field.1.2.840.113635.100.6.2.6] exists and "
+      "certificate leaf[field.1.2.840.113635.100.6.1.13] exists))";
+  util::Bytes requirement;
+  requirements::Context context;
+  bool satisfied = false;
+  std::string error;
+  context.certificates = convertChain(chain);
+  return requirements::compileExpression(Requirement, requirement, error) &&
+         requirements::evaluate(requirement, context, satisfied, error) &&
+         satisfied;
+}
+
+} // unnamed namespace
+
 bool verifyCMS(const signature::EmbeddedSignature &embedded,
                std::string &error) {
   const util::Bytes der = embedded.getCMS();
@@ -260,39 +300,29 @@ bool verifyCMS(const signature::EmbeddedSignature &embedded,
     }
   }
 
+  // Apple's codesign compares the team ID only with the organizational
+  // unit of Apple's developer certificates.
+  const std::string &teamID = embedded.getPrimary().teamID;
   const auto team = data.chain.front().subject.find("OU");
-  const std::string expected =
-      team == data.chain.front().subject.end() ? std::string() : team->second;
 
-  if (!embedded.getPrimary().teamID.empty() &&
-      embedded.getPrimary().teamID != expected) {
-    error = "the team ID does not match the certificate";
-    return false;
-  }
+  if (teamID.empty() || team == data.chain.front().subject.end() ||
+      team->second == teamID || !isAppleDeveloperChain(data.chain))
+    return true;
 
-  return true;
+  error = "the team ID does not match the certificate";
+  return false;
 }
 
 std::vector<requirements::Certificate> getCertificates(
     const signature::EmbeddedSignature &embedded) {
-  std::vector<requirements::Certificate> result;
   cms::SignedData data;
   std::string error;
 
   if (embedded.getCMS().empty() ||
       !cms::parse(embedded.getCMS(), data, error))
-    return result;
+    return std::vector<requirements::Certificate>();
 
-  for (const x509::Certificate &certificate : data.chain) {
-    requirements::Certificate entry;
-    entry.der = certificate.der;
-    entry.subject = certificate.subject;
-    entry.extensions = certificate.extensions;
-    entry.policies = certificate.policies;
-    result.push_back(entry);
-  }
-
-  return result;
+  return convertChain(data.chain);
 }
 
 } // namespace identity
