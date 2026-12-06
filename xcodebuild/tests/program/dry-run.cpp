@@ -109,7 +109,7 @@ TEST("a dependency is built for the platform of its client if it allows") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "\nLibtool " + dir +
                                  "/build/Release-iphoneos/libmulti.a normal "
-                                 "arm64 (in target 'multi' from project "
+                                 "(in target 'multi' from project "
                                  "'specialize')\n");
   CHECK_CONTAINS(result.out, " -target arm64-apple-ios15.0 ");
   // single does not allow it and is built for macOS.

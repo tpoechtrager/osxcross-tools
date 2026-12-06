@@ -1132,3 +1132,15 @@ TEST("linker options of link-opts") {
     }
   }
 }
+
+TEST("a static library for one architecture") {
+  // As in Apple's log of the configuration Arm64Only of link-opts: the
+  // archive goes to the products, and the title has no architecture.
+  Planned p;
+  makePlan("link-opts", "lo-lib", {{"ARCHS", "arm64"}}, p);
+  const plan::Step *libtool = findStep(p.steps, "Libtool");
+  REQUIRE(libtool);
+  CHECK_EQ(libtool->title, harness::projectDir("link-opts") +
+                               "/build/Debug/liblo-lib.a normal");
+  CHECK(!findStep(p.steps, "CreateUniversalBinary"));
+}

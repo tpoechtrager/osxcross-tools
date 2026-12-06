@@ -633,7 +633,9 @@ struct Planner {
       inputs.push_back(getObjectPath(archTable, source));
 
     if (machOType == "staticlib") {
-      Step &step = addStep("Libtool", output + " normal " + arch);
+      // As for Ld, the title has no architecture if there is one.
+      Step &step =
+          addStep("Libtool", output + " normal" + (single ? "" : " " + arch));
       step.inputs = inputs;
       step.outputs = {output};
       step.command = {"xcrun", "libtool", "-static", "-arch_only", arch,
@@ -652,7 +654,8 @@ struct Planner {
       return;
     }
 
-    // The log has no architecture in the title of the only Ld step.
+    // The log has no architecture in the title of the only Ld step
+    // (measured with one architecture, link-opts).
     Step &step =
         addStep("Ld", output + " normal" + (single ? "" : " " + arch));
     std::vector<std::string> &c = step.command;
