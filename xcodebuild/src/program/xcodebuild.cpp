@@ -233,7 +233,8 @@ int showBuildSettings(const Options &options, const Selection &selection) {
   return SUCCEEDED;
 }
 
-// The product names of the targets of a project, for its header maps.
+// The products of the targets of a project, for its header maps and the
+// overlay of its product headers.
 std::map<std::string, graph::TargetProduct>
 getProducts(const project::Project &project, const build::Request &request) {
   std::map<std::string, graph::TargetProduct> products;
@@ -246,8 +247,13 @@ getProducts(const project::Project &project, const build::Request &request) {
     product.framework =
         target->productType.find("framework") != std::string::npos;
 
-    if (build::makeSettings(project, *target, request, settings, error))
-      product.productName = settings.table.get("PRODUCT_NAME");
+    if (!build::makeSettings(project, *target, request, settings, error))
+      continue;
+
+    product.productName = settings.table.get("PRODUCT_NAME");
+    product.definesModule = settings.table.get("DEFINES_MODULE") == "YES";
+    product.productHeaders =
+        plan::getProductHeaders(project, *target, settings.table);
   }
 
   return products;

@@ -31,6 +31,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "graph/header-maps.h"
@@ -88,6 +89,16 @@ std::vector<Step>
 planTarget(const project::Project &project, const project::Target &target,
            const settings::Table &table,
            const std::map<std::string, graph::TargetProduct> &products);
+
+// The headers and the module map that a framework copies into its
+// product, as pairs of the path in the product and the file it comes
+// from. The paths are those of Xcode's overlay of the product headers:
+// <WRAPPER_NAME>/Headers, PrivateHeaders or Modules, also for a framework
+// with versions. Other targets have none.
+std::vector<std::pair<std::string, std::string>>
+getProductHeaders(const project::Project &project,
+                  const project::Target &target,
+                  const settings::Table &table);
 
 // The text of a step as the build log shows it, with an empty line at the
 // end.

@@ -39,6 +39,7 @@
 
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "hmap/hmap.h"
@@ -51,10 +52,17 @@ struct HeaderMap {
   std::vector<hmap::Entry> entries;
 };
 
-// What the header maps need to know of each target of the project.
+// What the header maps and the overlay of the product headers need to
+// know of each target of the project.
 struct TargetProduct {
+  TargetProduct() : framework(false), definesModule(false) {}
+
   std::string productName; // PRODUCT_NAME
   bool framework;          // a framework product type
+  bool definesModule;      // DEFINES_MODULE = YES
+  // The headers and the module map in the product of a framework, as
+  // pairs of the path in the product and the file it comes from.
+  std::vector<std::pair<std::string, std::string>> productHeaders;
 };
 
 // True for a header file by its file type or extension.

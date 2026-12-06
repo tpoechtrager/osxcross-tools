@@ -460,7 +460,6 @@ SKIPPED_STEPS = [
 # number of arguments after it that belong to it.
 SKIPPED_ARGUMENTS = {
     "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
-    "-ivfsoverlay": (1, "headers of the product are copied before compiling"),
 }
 SKIPPED_ARGUMENT_PREFIXES = {
     "-fmodules-prune-interval=": "housekeeping of Xcode's module cache",
@@ -578,6 +577,9 @@ class PlanNormalizer:
         # Objects of sources with the same name have the MD5 of the path of
         # the source in their name, which differs between the machines.
         value = re.sub(r"-[0-9a-f]{32}\.(o|d|dia)\b", r"-<MD5>.\1", value)
+        # The directory of the overlay of the product headers has
+        # PROJECT_GUID in its name, whose input is not known.
+        value = re.sub(r"-[0-9a-f]{32}-VFS", "-<GUID>-VFS", value)
         return SDK_RE.sub(lambda m: "<SDK:%s>" % m.group(1), value)
 
     def tokens(self, line):
@@ -837,8 +839,6 @@ TREE_APPLE_ONLY = [
      "explicit module builds of Xcode's scheduler"),
     (r"/XCBuildData(/|$)", "the build database of Xcode"),
     (r"/EagerLinkingTBDs(/|$)", "stubs of GenerateTAPI, which needs tapi"),
-    (r"-VFS(-\w+)?(/|$)",
-     "the overlay of the product headers (-ivfsoverlay)"),
     (r"\.o\.scan$", "the dependency scan of explicit modules"),
     (r"-common-args\.resp$", "the arguments are on the command line"),
     (r"\.Dependency(Static)?MetadataFileList$",
@@ -924,11 +924,14 @@ def matches(path, patterns):
 def compare_trees(apple, ours):
     """Lines that describe the differences of two trees."""
     lines = []
-    # The MD5 of the path of a source in the name of its object.
-    md5 = r"-[0-9a-f]{32}\.(o|d|dia)$"
-    apple = {re.sub(md5, r"-<MD5>.\1", p): e for p, e in apple.items()
+    # The MD5 of the path of a source in the name of its object, and
+    # PROJECT_GUID in the directory of the overlay of the product headers.
+    def normalize(path):
+        path = re.sub(r"-[0-9a-f]{32}\.(o|d|dia)$", r"-<MD5>.\1", path)
+        return re.sub(r"-[0-9a-f]{32}-VFS", "-<GUID>-VFS", path)
+    apple = {normalize(p): e for p, e in apple.items()
              if not matches(p, TREE_APPLE_ONLY)}
-    ours = {re.sub(md5, r"-<MD5>.\1", p): e for p, e in ours.items()
+    ours = {normalize(p): e for p, e in ours.items()
             if not matches(p, TREE_APPLE_ONLY + TREE_OURS_ONLY)}
     for path in sorted(set(apple) - set(ours)):
         lines.append("only Apple's: %s %s" % (apple[path][0], path))

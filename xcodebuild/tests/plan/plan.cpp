@@ -67,6 +67,13 @@ void makePlan(const std::string &name, const std::string &targetName,
   for (const project::Target *each : planned.project.getTargets()) {
     products[each->id].productName = each->name;
     products[each->id].framework = false;
+    build::TargetSettings settings;
+    REQUIRE(build::makeSettings(planned.project, *each, request, settings,
+                                error));
+    products[each->id].definesModule =
+        settings.table.get("DEFINES_MODULE") == "YES";
+    products[each->id].productHeaders = plan::getProductHeaders(
+        planned.project, *each, settings.table);
   }
 
   planned.steps = plan::planTarget(planned.project, *target,
@@ -133,6 +140,15 @@ TEST("a universal static library") {
   makePlan("static-lib", "mylib", {}, p);
   const std::string dir = harness::projectDir("static-lib");
   const std::string temp = dir + "/build/static-lib.build/Debug/mylib.build";
+
+  // The overlay of the product headers comes first; it is the same for
+  // all targets of the project.
+  REQUIRE(!p.steps.empty());
+  CHECK_EQ(p.steps[0].kind, "WriteAuxiliaryFile");
+  CHECK(p.steps[0].global);
+  CHECK_EQ(p.steps[0].content,
+           "{\"case-sensitive\":\"false\",\"roots\":[],\"version\":0}");
+  p.steps.erase(p.steps.begin());
 
   CHECK_EQ(kinds(p.steps),
            "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
@@ -473,15 +489,20 @@ TEST("the layout, links and files of a framework") {
   CHECK_EQ(join(touch->command), "/usr/bin/touch -c " + wrapper);
   CHECK_EQ(p.steps.back().kind, "Touch");
 
-  // The compile steps use the map without frameworks and the response
-  // file of a module.
+  // The compile steps use the map without frameworks and the overlay of
+  // the product headers, as in Apple's log.
   const plan::Step *compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);
   CHECK_CONTAINS(join(compile->command),
                  "-gmodules -fmodule-name=MyFW -fpascal-strings ");
+  const std::string overlay =
+      dir + "/build/framework.build/Debug/framework-" +
+      util::toHex(util::toBytes(util::md5(dir + "/framework.xcodeproj"))) +
+      "-VFS/all-product-headers.yaml";
   CHECK_CONTAINS(join(compile->command),
                  " -I" + temp + "/MyFW-all-non-framework-target-headers.hmap "
-                                "-iquote ");
+                                "-ivfsoverlay " + overlay + " -iquote ");
+  CHECK_CONTAINS(join(compile->inputs), overlay);
 }
 
 TEST("scripts, copy phases and per-file flags") {
@@ -832,4 +853,68 @@ TEST("a framework without its umbrella header gets no module map") {
   makePlan("module-maps", "Kit", {{"ARCHS", "x86_64"}}, p);
   CHECK(findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap"));
   CHECK(findStep(p.steps, "Copy", "/Modules/module.modulemap "));
+}
+
+TEST("the overlay maps the product headers of frameworks to the sources") {
+  // The layout of the overlay as in Apple's all-product-headers.yaml of the
+  // framework project (1018 bytes with the paths of the Mac).
+  Planned p;
+  makePlan("module-maps", "user", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("module-maps");
+  const std::string products = dir + "/build/Debug";
+  const plan::Step *overlay = findStep(p.steps, "WriteAuxiliaryFile",
+                                       "/all-product-headers.yaml");
+  REQUIRE(overlay);
+  CHECK(overlay->global);
+  CHECK_EQ(overlay->title,
+           dir + "/build/module-maps.build/Debug/module-maps-" +
+               util::toHex(util::toBytes(
+                   util::md5(dir + "/module-maps.xcodeproj"))) +
+               "-VFS/all-product-headers.yaml");
+  CHECK_EQ(overlay->dir, dir + "/module-maps.xcodeproj");
+  const auto file = [](const std::string &name, const std::string &path) {
+    return "{\"external-contents\":\"" + path + "\",\"name\":\"" + name +
+           "\",\"type\":\"file\"}";
+  };
+  const auto root = [](const std::string &name, const std::string &files) {
+    return "{\"contents\":[" + files + "],\"name\":\"" + name +
+           "\",\"type\":\"directory\"}";
+  };
+  CHECK_EQ(
+      overlay->content,
+      "{\"case-sensitive\":\"false\",\"roots\":[" +
+          root(products + "/Bare.framework/Headers",
+               file("BareThing.h", dir + "/Bare/BareThing.h")) +
+          "," +
+          root(products + "/Kit.framework/Headers",
+               file("Kit.h", dir + "/Kit/Kit.h") + "," +
+                   file("KitCore.h", dir + "/Kit/Core/KitCore.h") + "," +
+                   file("KitPart.h", dir + "/Kit/Parts/KitPart.h")) +
+          "," +
+          root(products + "/Kit.framework/Modules",
+               file("module.modulemap",
+                    dir + "/build/module-maps.build/Debug/Kit.build/"
+                          "module.modulemap")) +
+          "," +
+          root(products + "/Kit.framework/PrivateHeaders",
+               file("KitPrivate.h", dir + "/Kit/KitPrivate.h")) +
+          "],\"version\":0}");
+
+  // The tool defines no module, but the frameworks of its project do.
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 "-all-non-framework-target-headers.hmap -ivfsoverlay " +
+                     overlay->title + " -iquote ");
+}
+
+TEST("without a module in the project, there is no overlay in the flags") {
+  // As in Apple's log of multi-target, which has a framework without
+  // DEFINES_MODULE.
+  Planned p;
+  makePlan("multi-target", "App", {{"ARCHS", "x86_64"}}, p);
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command), "-all-target-headers.hmap ");
+  CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
 }

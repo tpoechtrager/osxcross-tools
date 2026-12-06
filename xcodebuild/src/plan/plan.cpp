@@ -14,6 +14,8 @@
 
 #include "plan/plan.h"
 
+#include <algorithm>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -34,6 +36,29 @@ std::vector<std::string> getList(const settings::Table &table,
 
 bool isYes(const settings::Table &table, const std::string &name) {
   return table.get(name) == "YES";
+}
+
+// A JSON string: quotes, backslashes and control characters escaped.
+std::string toJSONString(const std::string &text) {
+  static const char Hex[] = "0123456789abcdef";
+  std::string out = "\"";
+
+  for (char c : text) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (byte < 0x20) {
+      out += "\\u00";
+      out += Hex[byte >> 4];
+      out += Hex[byte & 15];
+    } else {
+      out += c;
+    }
+  }
+
+  return out + "\"";
 }
 
 void append(std::vector<std::string> &to,
@@ -211,6 +236,35 @@ struct Planner {
     }
   }
 
+  // The overlay of the product headers (all-product-headers.yaml). The
+  // hash in Xcode's directory name is PROJECT_GUID, whose input is not
+  // known; the MD5 of the project path takes its place.
+  std::string getOverlayPath() const {
+    const std::string hash =
+        util::toHex(util::toBytes(util::md5(table.get("PROJECT_FILE_PATH"))));
+    return util::joinPath(table.get("CONFIGURATION_TEMP_DIR"),
+                          table.get("PROJECT_NAME") + "-" + hash + "-VFS" +
+                              table.get("EFFECTIVE_PLATFORM_NAME") +
+                              "/all-product-headers.yaml");
+  }
+
+  // As measured, all targets of a project compile with the overlay if one
+  // of them defines a module, also those without a module of their own.
+  bool usesOverlay() const {
+    if (isYes(table, "DEFINES_MODULE"))
+      return true;
+
+    for (const auto &product : products) {
+      if (product.second.definesModule)
+        return true;
+    }
+
+    return false;
+  }
+
+  // With the overlay, the framework headers of the other targets are found
+  // in their products, which the overlay maps to the sources. Without it,
+  // the map of all targets has them.
   std::vector<std::string> getHeaderMapFlags() {
     std::vector<std::string> flags;
 
@@ -219,16 +273,57 @@ struct Planner {
 
     const std::string base =
         util::joinPath(table.get("TARGET_TEMP_DIR"), table.get("PRODUCT_NAME"));
-    // The log has the map without the frameworks for the targets that
-    // define a module (the log of a framework); the other targets have the
-    // map of all targets.
-    const char *all = isYes(table, "DEFINES_MODULE")
-                          ? "-all-non-framework-target-headers.hmap"
-                          : "-all-target-headers.hmap";
     flags = {"-iquote", base + "-generated-files.hmap",
-             "-I" + base + "-own-target-headers.hmap", "-I" + base + all,
-             "-iquote", base + "-project-headers.hmap"};
+             "-I" + base + "-own-target-headers.hmap"};
+
+    if (usesOverlay())
+      append(flags, {"-I" + base + "-all-non-framework-target-headers.hmap",
+                     "-ivfsoverlay", getOverlayPath()});
+    else
+      flags.push_back("-I" + base + "-all-target-headers.hmap");
+
+    append(flags, {"-iquote", base + "-project-headers.hmap"});
     return flags;
+  }
+
+  // Xcode writes the overlay for every build of a project, before the
+  // targets; it maps the headers and module maps in the products of the
+  // frameworks to their sources, so that a header has one identity for
+  // #import and modules. Measured for frameworks; the headers of libraries,
+  // which Xcode lists as well, are left out.
+  void writeOverlay() {
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>>
+        roots;
+
+    for (const auto &product : products) {
+      for (const auto &header : product.second.productHeaders)
+        roots[util::getDirName(header.first)].push_back(
+            std::make_pair(util::getBaseName(header.first), header.second));
+    }
+
+    std::string content = "{\"case-sensitive\":\"false\",\"roots\":[";
+
+    for (auto root = roots.begin(); root != roots.end(); ++root) {
+      std::sort(root->second.begin(), root->second.end());
+      content += std::string(root == roots.begin() ? "" : ",") +
+                 "{\"contents\":[";
+
+      for (size_t i = 0; i < root->second.size(); ++i)
+        content += std::string(i ? "," : "") + "{\"external-contents\":" +
+                   toJSONString(root->second[i].second) +
+                   ",\"name\":" + toJSONString(root->second[i].first) +
+                   ",\"type\":\"file\"}";
+
+      content += "],\"name\":" + toJSONString(root->first) +
+                 ",\"type\":\"directory\"}";
+    }
+
+    content += "],\"version\":0}";
+    Step &step = addStep("WriteAuxiliaryFile", getOverlayPath());
+    step.global = true;
+    step.dir = table.get("PROJECT_FILE_PATH");
+    step.content = content;
+    step.outputs = {step.title};
   }
 
   std::string getTriple(const settings::Table &archTable,
@@ -1199,6 +1294,10 @@ struct Planner {
         append(headers, step.outputs);
     }
 
+    // The overlay is written once for all targets, by the first.
+    if (usesOverlay())
+      headers.push_back(getOverlayPath());
+
     for (Step &step : steps) {
       if (step.kind == "CompileC")
         append(step.inputs, headers);
@@ -1206,6 +1305,7 @@ struct Planner {
   }
 
   void plan() {
+    writeOverlay();
     writeHeaderMaps();
     writeModuleMap();
     processEntitlements();
@@ -1298,6 +1398,40 @@ planTarget(const project::Project &project, const project::Target &target,
   Planner planner(project, target, table, products);
   planner.plan();
   return planner.steps;
+}
+
+std::vector<std::pair<std::string, std::string>>
+getProductHeaders(const project::Project &project,
+                  const project::Target &target,
+                  const settings::Table &table) {
+  std::vector<std::pair<std::string, std::string>> headers;
+
+  if (table.get("WRAPPER_EXTENSION") != "framework")
+    return headers;
+
+  const std::map<std::string, graph::TargetProduct> none;
+  Planner planner(project, target, table, none);
+  planner.plan();
+  const std::string wrapper = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                             table.get("WRAPPER_NAME"));
+
+  // The copies go to Versions/A/Headers of a framework with versions;
+  // the overlay has the path through the link Headers.
+  for (const Step &step : planner.steps) {
+    if (step.outputs.empty() || step.inputs.empty() ||
+        (step.kind != "CpHeader" &&
+         (step.kind != "Copy" ||
+          util::getBaseName(step.outputs[0]) != "module.modulemap")))
+      continue;
+
+    const std::string folder =
+        util::getBaseName(util::getDirName(step.outputs[0]));
+    headers.push_back(std::make_pair(
+        wrapper + "/" + folder + "/" + util::getBaseName(step.outputs[0]),
+        step.inputs[0]));
+  }
+
+  return headers;
 }
 
 std::string formatStep(const Step &step, const std::string &targetName,
