@@ -548,6 +548,9 @@ class PlanNormalizer:
     def text(self, value):
         for old, new in self.pairs:
             value = value.replace(old, new)
+        # Objects of sources with the same name have the MD5 of the path of
+        # the source in their name, which differs between the machines.
+        value = re.sub(r"-[0-9a-f]{32}\.(o|d|dia)\b", r"-<MD5>.\1", value)
         return SDK_RE.sub(lambda m: "<SDK:%s>" % m.group(1), value)
 
     def tokens(self, line):

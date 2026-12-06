@@ -26,6 +26,8 @@
 #include "harness/program.h"
 #include "harness/sdk.h"
 #include "plan/plan.h"
+#include "util/bytes.h"
+#include "util/md5.h"
 
 namespace {
 
@@ -493,7 +495,7 @@ TEST("scripts, copy phases and per-file flags") {
   REQUIRE(script);
   CHECK_EQ(script->title, temp + "/Script-50000000000000000000H005.sh");
   CHECK_EQ(script->content, "#!/bin/sh\necho \"#define VERSION 1\" > "
-                            "\"$SCRIPT_OUTPUT_FILE_0\"\n");
+                            "\"$SCRIPT_OUTPUT_FILE_0\"\n\n");
 
   const plan::Step *run = findStep(p.steps, "PhaseScriptExecution");
   REQUIRE(run);
@@ -752,4 +754,30 @@ TEST("the products directory is in front of HEADER_SEARCH_PATHS") {
   REQUIRE(compile);
   CHECK_CONTAINS(join(compile->command),
                  " -I" + dir + "/build/Debug/include -I/x/inc -I");
+}
+
+// Apple's log of the objcxx-asm project names the objects of plain.c and
+// plain.cpp after the MD5 of the path of each source.
+TEST("sources with the same name get the MD5 of their path") {
+  Planned p;
+  makePlan("objcxx-asm", "objcxx-asm", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("objcxx-asm");
+  const std::string objects = dir + "/build/objcxx-asm.build/Debug/"
+                                    "objcxx-asm.build/Objects-normal/x86_64/";
+
+  for (const char *name : {"plain.c", "plain.cpp"}) {
+    ut::Context context(name);
+    const std::string source = dir + "/" + name;
+    const std::string object =
+        objects + "plain-" +
+        util::toHex(util::toBytes(util::md5(source))) + ".o";
+    const plan::Step *compile = findStep(p.steps, "CompileC", source + " ");
+    REQUIRE(compile);
+    CHECK_EQ(join(compile->outputs), object);
+    CHECK_CONTAINS(join(compile->command), " -o " + object);
+  }
+
+  const plan::Step *main = findStep(p.steps, "CompileC", "/main.mm ");
+  REQUIRE(main);
+  CHECK_EQ(join(main->outputs), objects + "main.o");
 }

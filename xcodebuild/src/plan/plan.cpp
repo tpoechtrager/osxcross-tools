@@ -22,6 +22,7 @@
 #include "plan/flags.h"
 #include "plist/plist.h"
 #include "util/file.h"
+#include "util/md5.h"
 
 namespace plan {
 namespace {
@@ -128,6 +129,8 @@ struct Planner {
   std::vector<std::string> embeddedFrameworks;
   // The entitlements for signing the product (.xcent), if it gets any.
   std::string entitlements;
+  // How many sources of the target have each name without suffix.
+  std::map<std::string, size_t> stemCounts;
 
   Planner(const project::Project &p, const project::Target &t,
           const settings::Table &s,
@@ -288,10 +291,23 @@ struct Planner {
     return sources;
   }
 
+  // Sources with the same name but another suffix (plain.c, plain.cpp)
+  // get the MD5 of their path in the name of the object, as in Apple's
+  // log: plain-826bc5e7e12295bf27f5d9b4af2115af.o.
   std::string getObjectPath(const settings::Table &archTable,
                             const Source &source) {
+    if (stemCounts.empty()) {
+      for (const Source &each : getSources())
+        ++stemCounts[getStem(each.path)];
+    }
+
+    const std::string stem = getStem(source.path);
+    const std::string name =
+        stemCounts[stem] > 1 ? stem + "-" + util::toHex(util::toBytes(util::md5(
+                                     source.path)))
+                  : stem;
     return util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
-                          getStem(source.path) + ".o");
+                          name + ".o");
   }
 
   void compile(const Source &source, const std::string &arch) {
@@ -973,8 +989,10 @@ struct Planner {
         table.get("TARGET_TEMP_DIR"), "Script-" + phase.id + ".sh");
     const std::string shell =
         phase.shellPath.empty() ? "/bin/sh" : phase.shellPath;
+    // The script file of Xcode ends with one more newline (measured: 179
+    // bytes for a script of 168 bytes with /bin/sh).
     Step &file = addStep("WriteAuxiliaryFile", script);
-    file.content = "#!" + shell + "\n" + phase.shellScript;
+    file.content = "#!" + shell + "\n" + phase.shellScript + "\n";
     file.outputs = {script};
 
     Step &step =
