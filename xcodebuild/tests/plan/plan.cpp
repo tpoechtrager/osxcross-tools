@@ -1028,7 +1028,7 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
 }
 
-TEST("the directory of the products is in front of all search paths") {
+TEST("the search paths of searchpaths") {
   // As in Apple's log of searchpaths, whose configuration Debug sets the
   // search paths without $(inherited).
   Planned p;
@@ -1039,6 +1039,10 @@ TEST("the directory of the products is in front of all search paths") {
   REQUIRE(compile);
   CHECK_CONTAINS(join(compile->command),
                  " -F" + products + " -F" + dir + "/fw -MMD ");
+  // USER_HEADER_SEARCH_PATHS follows the header maps.
+  CHECK_CONTAINS(join(compile->command),
+                 "/searchpaths-project-headers.hmap -iquote " + dir +
+                     "/inc2 -I" + products + "/include ");
   const plan::Step *link = findStep(p.steps, "Ld");
   REQUIRE(link);
   CHECK_CONTAINS(join(link->command), " -L" + products + " -L" + dir +

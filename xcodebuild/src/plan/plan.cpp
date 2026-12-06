@@ -286,6 +286,17 @@ struct Planner {
     return flags;
   }
 
+  // USER_HEADER_SEARCH_PATHS for #include "...", after the header maps as
+  // in Apple's log of searchpaths.
+  std::vector<std::string> getUserHeaderFlags(const settings::Table &t) {
+    std::vector<std::string> flags;
+
+    for (const std::string &dir : getList(t, "USER_HEADER_SEARCH_PATHS"))
+      append(flags, {"-iquote", dir});
+
+    return flags;
+  }
+
   // Xcode writes the overlay for every build of a project, before the
   // targets; it maps the headers and module maps in the products of the
   // frameworks to their sources, so that a header has one identity for
@@ -446,6 +457,7 @@ struct Planner {
     append(c, getWarningFlags(archTable, language, /*afterSysroot=*/true));
     append(c, getLanguageFlags(archTable, language));
     append(c, getHeaderMapFlags());
+    append(c, getUserHeaderFlags(archTable));
 
     for (const std::string &dir : getHeaderSearchPaths(archTable))
       c.push_back("-I" + dir);
