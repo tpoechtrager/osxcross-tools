@@ -170,6 +170,55 @@ ut::RunResult compareCLI(const std::string &oracle, const std::string &name) {
       {"PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir(), "USER=tester"});
 }
 
+const char *const MacBin = "/Applications/Xcode.app/Contents/Developer/"
+                           "Toolchains/XcodeDefault.xctoolchain/usr/bin/";
+
+// An oracle whose build.txt is the -dry-run output of this xcodebuild for
+// the tool project in the form of Apple's log: paths of the Mac, the tools
+// of the toolchain called by their path.
+struct PlanOracle {
+  std::string dir;
+  std::string log;
+};
+
+PlanOracle makePlanOracle(const std::string &bin) {
+  PlanOracle oracle;
+  oracle.dir = ut::tmpDir() + "/oracle";
+  REQUIRE(ut::makeDirs(oracle.dir + "/projects"));
+  REQUIRE(ut::runProcess({"/bin/cp", "-R", harness::projectDir("tool"),
+                          oracle.dir + "/projects/tool"},
+                         {"PATH=/usr/bin:/bin"})
+              .exitCode == 0);
+
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-project", "tool.xcodeproj", "-alltargets", "-configuration",
+       "Debug", "ARCHS=x86_64", "-dry-run"},
+      oracle.dir + "/projects/tool", {"PATH=" + bin + ":/usr/bin:/bin"});
+  REQUIRE(result.exitCode == 0);
+
+  std::string log = result.out;
+  replaceAll(log, " -dry-run\n", "\n");
+  replaceAll(log, harness::xcodebuildPath(),
+             "/Applications/Xcode.app/Contents/Developer/usr/bin/"
+             "xcodebuild");
+  replaceAll(log, oracle.dir + "/projects/tool", MacProject);
+  replaceAll(log, harness::fakeSDKPath("macosx"), MacSDK);
+  replaceAll(log, "    xcrun ", std::string("    ") + MacBin);
+  oracle.log = log;
+  return oracle;
+}
+
+// Runs the comparison of the build plan of the tool project.
+ut::RunResult comparePlan(const PlanOracle &oracle, const std::string &bin) {
+  REQUIRE(ut::writeFile(oracle.dir + "/apple/tool/build.txt", oracle.log));
+  return ut::runProcess(
+      {harness::requirePython(), "-I",
+       ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
+       oracle.dir, "--xcodebuild", harness::xcodebuildPath(), "tool"},
+      {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
+       "USER=tester"});
+}
+
 } // unnamed namespace
 
 TEST("a command line case of the oracle") {
@@ -210,4 +259,82 @@ TEST("a command line case of the oracle") {
   CHECK_CONTAINS(result.out, "    messages:\n"
                              "      apple: ['xcodebuild: error: other']\n");
   CHECK_CONTAINS(result.out, "    stdout:\n");
+}
+
+TEST("a build plan that matches the log") {
+  const std::string bin = harness::makeFakeSDKs();
+  const PlanOracle oracle = makePlanOracle(bin);
+  const ut::RunResult result = comparePlan(oracle, bin);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "tool/build.txt: ");
+  CHECK_CONTAINS(result.out, " steps same, 0 different or missing\n");
+}
+
+TEST("steps and arguments that are skipped on purpose") {
+  const std::string bin = harness::makeFakeSDKs();
+  PlanOracle oracle = makePlanOracle(bin);
+  const std::string target = " (in target 'tool' from project 'tool')";
+  // A step of the explicit module build, and Xcode's SDK stat cache.
+  oracle.log += "\nScanDependencies /x/main.o /x/main.c normal x86_64 c "
+                "com.apple.compilers.llvm.clang.1_0.compiler" +
+                target + "\n    cd /x\n    scan\n\n";
+  replaceAll(oracle.log, " -x c ",
+             " -x c -ivfsstatcache /var/cache/x.sdkstatcache ");
+  // A global step is not compared.
+  oracle.log += "\nCreateBuildDirectory /x/y\n    cd /x\n    mkdir\n\n";
+  const ut::RunResult result = comparePlan(oracle, bin);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, " steps same, 0 different or missing\n");
+}
+
+TEST("a response file is expanded") {
+  const std::string bin = harness::makeFakeSDKs();
+  PlanOracle oracle = makePlanOracle(bin);
+  const size_t start = oracle.log.find(" -std\\=gnu11 ");
+  REQUIRE(start != std::string::npos);
+  const size_t end = oracle.log.find(" -MMD ", start);
+  REQUIRE(end != std::string::npos);
+  const std::string flags = oracle.log.substr(start + 1, end - start - 1);
+  const std::string resp = "/Users/tester/dd/abc-common-args.resp";
+  oracle.log.replace(start + 1, end - start - 1, "@" + resp);
+  oracle.log += "\nWriteAuxiliaryFile " + resp +
+                " (in target 'tool' from project 'tool')\n    cd " +
+                MacProject + "\n    write-file " + resp + "\n" + flags +
+                "\n\n";
+  const ut::RunResult result = comparePlan(oracle, bin);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, " steps same, 0 different or missing\n");
+}
+
+TEST("a different argument and a missing step") {
+  const std::string bin = harness::makeFakeSDKs();
+  PlanOracle oracle = makePlanOracle(bin);
+  replaceAll(oracle.log, " -O0 ", " -O3 ");
+  oracle.log += "\nCpResource /x/y.txt /x/z.txt (in target 'tool' from "
+                "project 'tool')\n    cd " +
+                std::string(MacProject) + "\n    builtin-copy /x/z.txt\n\n";
+  const ut::RunResult result = comparePlan(oracle, bin);
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.out, "      replace: apple -O3 | ours -O0\n");
+  CHECK_CONTAINS(result.out, "    only Apple's: CpResource /x/y.txt "
+                             "/x/z.txt [tool]\n");
+}
+
+TEST("steps in another order than in Apple's log") {
+  const std::string bin = harness::makeFakeSDKs();
+  PlanOracle oracle = makePlanOracle(bin);
+  // The link step in front of the compile step.
+  const size_t compile = oracle.log.find("\nCompileC ");
+  const size_t link = oracle.log.find("\nLd ");
+  REQUIRE(compile != std::string::npos);
+  REQUIRE(link != std::string::npos);
+  REQUIRE(compile < link);
+  const size_t linkEnd = oracle.log.find("\n\n", link + 1) + 1;
+  const std::string linkStep = oracle.log.substr(link, linkEnd - link);
+  oracle.log.erase(link, linkEnd - link);
+  oracle.log.insert(compile, linkStep);
+  const ut::RunResult result = comparePlan(oracle, bin);
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.out, "    order in Apple's log: tool: CompileC ");
 }

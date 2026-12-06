@@ -26,12 +26,17 @@ The output of Apple's xcodebuild is measured on a Mac for the test projects and 
 the repository (`_scratch/xcodebuild/oracle/` next to the checkouts, with `projects/` and  
 `apple/`). `tests/scripts/oracle-compare.py` runs this xcodebuild with the same arguments and  
 compares `-list` line by line and `-showBuildSettings` setting by setting, with the paths of the  
-Mac replaced. It also runs the command line cases of `apple/_cli` (exit codes and error messages):
+Mac replaced. It also compares the steps of `-dry-run` with the steps of Apple's `-verbose build`  
+log (`build.txt`): kind, title and every argument of the compile, link and signing commands, and  
+the order of compiling, linking and signing. The steps and arguments that this xcodebuild does not  
+have on purpose are listed with their reasons at the top of the script. Finally it runs the command  
+line cases of `apple/_cli` (exit codes and error messages):
 
 ```sh
 make
 tests/scripts/oracle-compare.py                 # all measured projects
 tests/scripts/oracle-compare.py --verbose tool  # also list the settings that only Apple's has
+tests/scripts/oracle-compare.py --no-plan tool  # without the build plan
 ```
 
 It needs the `xcrun` of OSXCross in `PATH` to find the SDK. It fails if a setting differs or if  

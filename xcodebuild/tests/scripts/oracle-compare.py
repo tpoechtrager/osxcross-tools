@@ -23,9 +23,12 @@
 #                         the output. Cases for features that this
 #                         xcodebuild does not have (-version, -showsdks,
 #                         -help) and builds are skipped.
+#   build.txt             the build plan: the steps of the -verbose build log
+#                         against the steps of -dry-run, see "The build plan"
+#                         below
 #
 # Usage: oracle-compare.py [--oracle DIR] [--xcodebuild PATH] [--verbose]
-#                          [name...]
+#                          [--no-plan] [name...]
 #
 # The SDK is found through the xcrun of OSXCross in PATH, as by xcodebuild
 # itself. Exits with 1 if any file differs in a setting that both sides
@@ -55,6 +58,8 @@ MAC_PROJECTS = "/Users/tester/oc-xcodebuild.noindex/projects/"
 MAC_HOME = "/Users/tester"
 # What an SDK that is not installed here decides: its path and version.
 SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
+MAC_XCODE = ("/Users/tester/oc-xcodebuild.noindex/Xcode.app/Contents/"
+             "Developer/")
 
 
 def read(path):
@@ -372,12 +377,332 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
         print("%s: same" % label)
 
 
+# ---------------------------------------------------------------------------
+# The build plan
+#
+# build.txt is the log of "xcodebuild -verbose build". It consists of steps:
+#
+#   <Kind> <title> (in target 'T' from project 'P')
+#       cd <directory>
+#       <command>
+#
+# -dry-run prints the steps of this xcodebuild in the same form. The steps
+# are compared by kind and title, the commands argument by argument, after
+# the paths of both sides have been replaced by placeholders. Apple's steps
+# are run in parallel and in an order that depends on the scheduler; only
+# the order listed in ORDERED_KINDS is compared.
+#
+# Apple's log has steps that this xcodebuild does not have on purpose, and
+# arguments that it does not pass. They are listed here with their reasons.
+# ---------------------------------------------------------------------------
+
+# Steps of Apple's log that are not part of the plan. A step that is not in
+# a target ("in target" is missing) belongs to the setup of Xcode's build
+# system and is never compared.
+SKIPPED_KINDS = {
+    "ScanDependencies": "explicit module builds of Xcode's scheduler",
+    "PrecompileModule": "explicit module builds of Xcode's scheduler",
+    "ClangStatCache": "stat cache of the SDK, only for Xcode's Clang",
+    "ExecuteExternalTool": "probes of the compiler and linker",
+}
+
+# Auxiliary files of Apple's log that this xcodebuild does not write
+# (regular expressions for the title).
+SKIPPED_FILES = {
+    r"\.Dependency(Static)?MetadataFileList$":
+        "build graph metadata of Xcode's scheduler",
+    r"-common-args\.resp$":
+        "the arguments are on the command line instead of a response file",
+}
+
+# Arguments of Apple's commands that this xcodebuild does not pass, with the
+# number of arguments after it that belong to it.
+SKIPPED_ARGUMENTS = {
+    "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
+}
+SKIPPED_ARGUMENT_PREFIXES = {
+    "-fmodules-prune-interval=": "housekeeping of Xcode's module cache",
+    "-fmodules-prune-after=": "housekeeping of Xcode's module cache",
+    "-fbuild-session-file=": "housekeeping of Xcode's module cache",
+    "-fmodules-validate-once-per-build-session":
+        "housekeeping of Xcode's module cache",
+}
+
+# The kinds whose order is compared, per target: all steps of one group come
+# before all steps of the next group in both logs.
+ORDERED_KINDS = [
+    ["CompileC"],
+    ["Ld", "Libtool"],
+    ["CreateUniversalBinary"],
+    ["CodeSign"],
+]
+
+COMMAND_KINDS = ("CompileC", "Ld", "Libtool", "CreateUniversalBinary",
+                 "CodeSign")
+NOT_STEPS = {"Build", "Command", "Prepare", "The", "Target"}
+STEP_RE = re.compile(r"^([A-Z][A-Za-z]+) (.*)$")
+TARGET_RE = re.compile(r" \(in target '(.*)' from project '(.*)'\)$")
+SDK_RE = re.compile(r"(?:/[^/\s]+)*?/([A-Za-z]+)[0-9.]*\.sdk")
+
+
+class Step:
+    def __init__(self, kind, title, target):
+        self.kind = kind
+        self.title = title
+        self.target = target
+        self.lines = []
+
+    def directory(self):
+        for line in self.lines:
+            if line.startswith("    cd "):
+                return line[7:]
+        return ""
+
+    def command_line(self):
+        """The last indented line: the command that the step runs."""
+        for line in reversed(self.lines):
+            if line.startswith("    ") and line.strip():
+                return line.strip()
+        return ""
+
+    def content(self):
+        """What WriteAuxiliaryFile writes: the lines after write-file."""
+        out = []
+        found = False
+        for line in self.lines:
+            if found:
+                if not line:
+                    break
+                out.append(line)
+            elif line.startswith("    write-file "):
+                found = True
+        return "\n".join(out)
+
+
+def parse_steps(text):
+    steps = []
+    previous_empty = True
+    for line in text.splitlines():
+        m = STEP_RE.match(line)
+        if m and previous_empty and m.group(1) not in NOT_STEPS:
+            title = m.group(2)
+            target = None
+            t = TARGET_RE.search(title)
+            if t:
+                target = t.group(1)
+                title = title[:t.start()]
+            steps.append(Step(m.group(1), title, target))
+        elif steps:
+            steps[-1].lines.append(line)
+        previous_empty = not line
+    return steps
+
+
+class PlanNormalizer:
+    """Replaces the paths of one side by placeholders."""
+
+    def __init__(self, project, side_is_apple, name):
+        if side_is_apple:
+            self.pairs = [
+                (MAC_PROJECTS + name, "<SRC>"),
+                (MAC_XCODE + "Toolchains/XcodeDefault.xctoolchain/usr/bin",
+                 "<BIN>"),
+            ]
+        else:
+            self.pairs = [(project, "<SRC>")]
+
+    def text(self, value):
+        for old, new in self.pairs:
+            value = value.replace(old, new)
+        return SDK_RE.sub(lambda m: "<SDK:%s>" % m.group(1), value)
+
+    def tokens(self, line):
+        try:
+            tokens = shlex.split(line)
+        except ValueError:
+            tokens = line.split()
+        return [self.text(token) for token in tokens]
+
+
+def expand_response_files(tokens, files):
+    out = []
+    for token in tokens:
+        if token.startswith("@") and token[1:] in files:
+            out.extend(files[token[1:]])
+        else:
+            out.append(token)
+    return out
+
+
+def drop_skipped_arguments(tokens):
+    out = []
+    skip = 0
+    for token in tokens:
+        if skip:
+            skip -= 1
+        elif token in SKIPPED_ARGUMENTS:
+            skip = SKIPPED_ARGUMENTS[token][0]
+        elif any(token.startswith(prefix)
+                 for prefix in SKIPPED_ARGUMENT_PREFIXES):
+            pass
+        else:
+            out.append(token)
+    return out
+
+
+def normalize_command(tokens):
+    """Reduces the program to its name: Apple calls the tools of the
+    toolchain by their path, this xcodebuild through xcrun."""
+    if tokens and tokens[0] == "xcrun":
+        tokens = tokens[1:]
+    if tokens:
+        tokens = [os.path.basename(tokens[0])] + tokens[1:]
+    return tokens
+
+
+class PlanSide:
+    """The steps of one log, normalized."""
+
+    def __init__(self, steps, normalizer):
+        self.steps = []
+        responses = {}
+        for step in steps:
+            if (step.kind == "WriteAuxiliaryFile"
+                    and step.title.endswith(".resp")):
+                responses[normalizer.text(step.title)] = normalizer.tokens(
+                    step.content())
+        for step in steps:
+            if step.target is None or step.kind in SKIPPED_KINDS:
+                continue
+            title = normalizer.text(step.title)
+            if step.kind == "WriteAuxiliaryFile" and any(
+                    re.search(pattern, title) for pattern in SKIPPED_FILES):
+                continue
+            command = []
+            if step.kind in COMMAND_KINDS:
+                command = normalizer.tokens(step.command_line())
+                command = expand_response_files(command, responses)
+                command = normalize_command(command)
+            self.steps.append({
+                "kind": step.kind,
+                "title": title,
+                "target": step.target,
+                "directory": normalizer.text(step.directory()),
+                "command": command,
+            })
+
+    def keyed(self):
+        """{(target, kind, title, occurrence): step}"""
+        seen = {}
+        out = {}
+        for step in self.steps:
+            key = (step["target"], step["kind"], step["title"])
+            seen[key] = seen.get(key, 0) + 1
+            out[key + (seen[key],)] = step
+        return out
+
+
+def order_violations(side):
+    """The steps of a target that come after a step of a later group."""
+    rank = {}
+    for index, group in enumerate(ORDERED_KINDS):
+        for kind in group:
+            rank[kind] = index
+    problems = []
+    last = {}
+    for step in side.steps:
+        if step["kind"] not in rank:
+            continue
+        mine = rank[step["kind"]]
+        later = last.get(step["target"], -1)
+        if mine < later:
+            problems.append("%s: %s %s comes after a later step" % (
+                step["target"], step["kind"], step["title"]))
+        last[step["target"]] = max(later, mine)
+    return problems
+
+
+def diff_commands(apple, ours):
+    import difflib
+    matcher = difflib.SequenceMatcher(None, apple, ours, autojunk=False)
+    lines = []
+    for tag, a1, a2, b1, b2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        lines.append("      %s: apple %s | ours %s" % (
+            tag, " ".join(apple[a1:a2]) or "-", " ".join(ours[b1:b2]) or "-"))
+    return lines
+
+
+def compare_plan(name, oracle, xcodebuild, report):
+    apple_dir = os.path.join(oracle, "apple", name)
+    project_dir = os.path.join(oracle, "projects", name)
+    path = os.path.join(apple_dir, "build.txt")
+    if not os.path.exists(path):
+        return
+    apple_text = read(path)
+    args = invocation(apple_text)
+    if args is None:
+        return
+    # -verbose is accepted and does nothing here.
+    out, err, code = run(xcodebuild, args + ["-dry-run"], project_dir)
+    label = "%s/build.txt" % name
+    if code != 0:
+        report.failed = True
+        print("%s: xcodebuild failed: %s" % (label, err.strip()))
+        return
+
+    apple = PlanSide(parse_steps(apple_text),
+                     PlanNormalizer(project_dir, True, name))
+    ours = PlanSide(parse_steps(out),
+                    PlanNormalizer(project_dir, False, name))
+    apple_steps = apple.keyed()
+    our_steps = ours.keyed()
+    same = 0
+    lines = []
+
+    for key in sorted(set(apple_steps) - set(our_steps)):
+        lines.append("    only Apple's: %s %s [%s]" % (key[1], key[2],
+                                                        key[0]))
+    for key in sorted(set(our_steps) - set(apple_steps)):
+        lines.append("    only ours: %s %s [%s]" % (key[1], key[2], key[0]))
+    for key in sorted(set(apple_steps) & set(our_steps)):
+        a = apple_steps[key]
+        o = our_steps[key]
+        a_command = drop_skipped_arguments(a["command"])
+        problems = []
+        if a["directory"] != o["directory"]:
+            problems.append("      cd: apple %s, ours %s" % (a["directory"],
+                                                            o["directory"]))
+        if a_command != o["command"]:
+            problems.extend(diff_commands(a_command, o["command"]))
+        if problems:
+            lines.append("    %s %s [%s]:" % (key[1], key[2], key[0]))
+            lines.extend(problems)
+        else:
+            same += 1
+
+    for side, text in ((apple, "Apple's"), (ours, "ours")):
+        for problem in order_violations(side):
+            lines.append("    order in %s log: %s" % (text, problem))
+
+    print("%s: %d steps same, %d different or missing"
+          % (label, same, sum(1 for line in lines
+                              if not line.startswith("      "))))
+    if lines:
+        report.failed = True
+        print("\n".join(lines))
+
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--oracle", default=DEFAULT_ORACLE)
     parser.add_argument("--xcodebuild", default=os.path.join(ROOT,
                                                              "xcodebuild"))
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--no-plan", action="store_true",
+                        help="do not compare the build plan")
     parser.add_argument("names", nargs="*")
     options = parser.parse_args()
 
@@ -393,6 +718,8 @@ def main():
             compare_cli(options.oracle, xcodebuild, report, (name[5:],))
         else:
             compare_project(name, options.oracle, xcodebuild, report)
+            if not options.no_plan:
+                compare_plan(name, options.oracle, xcodebuild, report)
 
     return 1 if report.failed else 0
 
