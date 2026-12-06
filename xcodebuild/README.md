@@ -1,0 +1,26 @@
+# osxcross-xcodebuild
+
+An `xcodebuild` for Linux and BSD hosts that reads Xcode projects and builds them with the OSXCross
+compilers. It is written for OSXCross in C++11.
+
+Work in progress: it reads projects, workspaces, schemes and `.xcconfig` files, resolves build
+settings, and prints `-list` and `-showBuildSettings`. Building comes later.
+
+## Building
+
+```sh
+make
+./xcodebuild -list -project path/to/Foo.xcodeproj
+```
+
+Tests: [tests/README.md](tests/README.md).
+
+## Source layout
+
+| Directory | Contents |
+|---|---|
+| `src/util/` | Byte order, text encodings, files. |
+
+## License
+
+GPLv2 or later, see [COPYING](COPYING).

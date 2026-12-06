@@ -1,0 +1,8 @@
+# Shared by Makefile and tests/Makefile, which set ROOT to the root of the
+# repository before they include it.
+
+# The sources of xcodebuild without main.cpp, relative to src/.
+LIB_SRCS = \
+  util/bytes.cpp \
+  util/text.cpp \
+  util/file.cpp

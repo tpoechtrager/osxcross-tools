@@ -1,0 +1,50 @@
+# Tests
+
+The tests need a C++ compiler and GNU make.
+
+## Running the tests
+
+`run.sh` builds xcodebuild and the tests in `tests/obj/` and runs all tests:
+
+```sh
+tests/run.sh
+tests/run.sh settings           # all tests with "settings" in the name
+tests/run.sh util/text:         # all tests in tests/util/text.cpp
+tests/run.sh --verbose -j1 plist  # one at a time, and list each test that passes
+```
+
+`run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
+`tests/util/text.cpp` tests `src/util/text.cpp`. Tests that run the `xcodebuild` program are in  
+`tests/program/`.
+
+On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
+temporary directory of the test.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of xcodebuild. |
+| `harness/` | Helpers for xcodebuild, such as running the program. |
+| `scripts/` | `common.sh` for `run.sh`. |
+| `framework.cpp` | Tests of the framework itself. |
+
+## Writing tests
+
+```cpp
+TEST("what is checked") {
+  CHECK_EQ(util::readBE32(data), 0xfade0cc0u);
+}
+```
+
+`CHECK` records a failure and continues. `REQUIRE` stops on failure, and `FAIL(text)` fails and  
+stops the test. `SKIP(text)` marks a test as skipped. `CHECK_EQ` prints both values on failure.  
+In a loop, `ut::Context context("row 3");` adds the row to each failure. `ut::tmpDir()` returns a  
+per-test directory that is kept on failure. `EXPECT_EXIT(code, "stderr part") { ... };` runs a  
+block in a child process and checks how it ends.
+
+**Expected values.** Never copy them from the output of xcodebuild itself. Use what Apple's  
+`xcodebuild` prints for the same project, or the formats as Apple documents them.
+
+**Known bugs.** Test the correct behavior and mark the test with  
+`TEST_XFAIL("what is wrong", "name")`. Once the bug is fixed, the runner reports xpass and fails.
