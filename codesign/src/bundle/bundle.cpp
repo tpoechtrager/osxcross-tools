@@ -92,10 +92,10 @@ bool openBundle(const std::string &path, const std::string &version,
             : util::joinPath(result.contentDir, "MacOS");
     result.executablePath = util::joinPath(dir, executable.string);
 
-    if (!util::isRegularFile(result.executablePath)) {
-      error = "main executable failed strict validation";
-      return false;
-    }
+    // Apple's codesign on macOS 26 takes a bundle whose executable is
+    // missing as a bundle without one.
+    if (!util::isRegularFile(result.executablePath))
+      result.executablePath.clear();
   }
 
   bundle = result;

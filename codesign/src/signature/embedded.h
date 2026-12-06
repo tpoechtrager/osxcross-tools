@@ -62,6 +62,11 @@ struct EmbeddedSignature {
   util::Bytes getCMS() const;
 };
 
+// Reads a SuperBlob of an embedded signature. 'size' may be larger than
+// the SuperBlob.
+bool parseEmbeddedSignature(const uint8_t *data, size_t size,
+                            EmbeddedSignature &signature, std::string &error);
+
 // Reads the signature of a thin Mach-O file with LC_CODE_SIGNATURE.
 bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
                            EmbeddedSignature &signature, std::string &error);

@@ -1,0 +1,146 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "bundle/detached.h"
+
+#include <cerrno>
+#include <cstring>
+
+#include <unistd.h>
+
+#include "signature/blob.h"
+#include "util/file.h"
+
+namespace bundle {
+
+namespace {
+
+struct SlotFile {
+  uint32_t slot;
+  const char *name;
+};
+
+const SlotFile SlotFiles[] = {
+    {signature::SlotCodeDirectory, "CodeDirectory"},
+    {signature::SlotRequirements, "CodeRequirements"},
+    {signature::SlotEntitlements, "CodeEntitlements"},
+    {signature::SlotDEREntitlements, "CodeEntitlementDER"},
+    {signature::SlotAlternateCodeDirectories, "CodeRequirements-1"},
+    {signature::SlotAlternateCodeDirectories + 1, "CodeRequirements-2"},
+    {signature::SlotAlternateCodeDirectories + 2, "CodeRequirements-3"},
+    {signature::SlotAlternateCodeDirectories + 3, "CodeRequirements-4"},
+    {signature::SlotAlternateCodeDirectories + 4, "CodeRequirements-5"},
+    {signature::SlotSignature, "CodeSignature"},
+};
+
+std::string getSlotPath(const Bundle &bundle, const char *name) {
+  return util::joinPath(bundle.contentDir,
+                        std::string("_CodeSignature/") + name);
+}
+
+bool removeFile(const std::string &path, std::string &error) {
+  if (unlink(path.c_str()) && errno != ENOENT) {
+    error = path + ": " + strerror(errno);
+    return false;
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
+bool hasDetachedSignature(const Bundle &bundle) {
+  return util::isRegularFile(getSlotPath(bundle, "CodeDirectory"));
+}
+
+bool readDetachedSignature(const Bundle &bundle,
+                           signature::EmbeddedSignature &embedded,
+                           std::string &error) {
+  if (!hasDetachedSignature(bundle)) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  std::vector<signature::BlobEntry> entries;
+
+  for (const SlotFile &file : SlotFiles) {
+    util::Bytes data;
+
+    if (!util::readFile(getSlotPath(bundle, file.name), data))
+      continue;
+
+    // An ad-hoc signature has an empty CodeSignature.
+    if (file.slot == signature::SlotSignature)
+      data = signature::makeBlob(signature::MagicBlobWrapper, data);
+
+    entries.push_back({file.slot, data});
+  }
+
+  const util::Bytes superBlob =
+      signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
+  return signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
+                                           embedded, error);
+}
+
+bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
+                            std::string &error) {
+  std::vector<signature::BlobEntry> entries;
+
+  if (!signature::parseSuperBlob(superBlob.data(), superBlob.size(),
+                                 signature::MagicEmbeddedSignature, entries,
+                                 error))
+    return false;
+
+  for (const SlotFile &file : SlotFiles) {
+    if (!removeFile(getSlotPath(bundle, file.name), error))
+      return false;
+  }
+
+  for (const signature::BlobEntry &entry : entries) {
+    const SlotFile *file = nullptr;
+
+    for (const SlotFile &candidate : SlotFiles) {
+      if (candidate.slot == entry.slot)
+        file = &candidate;
+    }
+
+    if (!file) {
+      error = "no file for slot " + std::to_string(entry.slot);
+      return false;
+    }
+
+    const std::string path = getSlotPath(bundle, file->name);
+    const util::Bytes data =
+        entry.slot == signature::SlotSignature
+            ? util::Bytes(entry.blob.begin() + 8, entry.blob.end())
+            : entry.blob;
+
+    if (!util::writeFile(path, data)) {
+      error = path + ": " + strerror(errno);
+      return false;
+    }
+  }
+
+  return true;
+}
+
+bool removeDetachedSignature(const Bundle &bundle, std::string &error) {
+  for (const SlotFile &file : SlotFiles) {
+    if (!removeFile(getSlotPath(bundle, file.name), error))
+      return false;
+  }
+
+  return removeFile(bundle.getCodeResourcesPath(), error);
+}
+
+} // namespace bundle

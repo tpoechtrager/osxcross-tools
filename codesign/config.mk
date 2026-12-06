@@ -40,6 +40,7 @@ LIB_SRCS = \
   sign/common.cpp \
   sign/macho.cpp \
   sign/dmg.cpp \
+  sign/detached.cpp \
   verify/signature.cpp \
   verify/macho.cpp \
   verify/dmg.cpp \
@@ -47,6 +48,7 @@ LIB_SRCS = \
   verify/requirement.cpp \
   bundle/bundle.cpp \
   bundle/resources.cpp \
+  bundle/detached.cpp \
   bundle/code.cpp \
   program/options.cpp \
   program/codesign.cpp \

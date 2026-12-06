@@ -36,11 +36,7 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   if (signature::getHashAlgorithm(type) == crypto::UNKNOWN_HASH_ALGORITHM)
     return fail(result, "unsupported hash type");
 
-  // The signature covers everything before it.
-  if (directory.codeLimit != codeLimit)
-    return fail(result, "the code limit is not the start of the signature");
-
-  // Apple's codesign checks the special slots before the pages, which
+  // Apple's codesign checks the special slots before the code, which
   // decides the message when Info.plist is also the code of a bundle
   // without a main executable.
   const util::Bytes zero(hashSize, 0);
@@ -92,6 +88,10 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
       return fail(result, "special slot " + std::to_string(slot) +
                               " has been modified");
   }
+
+  // The signature covers everything before it.
+  if (directory.codeLimit != codeLimit)
+    return fail(result, "the code limit is not the start of the signature");
 
   const uint64_t pageSize = directory.getPageSize();
   const uint64_t pages =

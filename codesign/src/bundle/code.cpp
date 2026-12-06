@@ -14,9 +14,13 @@
 #include "bundle/code.h"
 
 #include "bundle/bundle.h"
+#include "bundle/detached.h"
 #include "bundle/resources.h"
+#include "crypto/crypto.h"
 #include "macho/file.h"
 #include "macho/image.h"
+#include "sign/detached.h"
+#include "sign/identifier.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/embedded.h"
@@ -27,29 +31,6 @@
 namespace bundle {
 
 namespace {
-
-// The executable of code at 'path': the main executable of a bundle or
-// the file itself.
-bool getExecutable(const std::string &path, std::string &executable,
-                   std::string &error) {
-  if (!util::isDirectory(path)) {
-    executable = path;
-    return true;
-  }
-
-  Bundle inner;
-
-  if (!openBundle(path, std::string(), inner, error))
-    return false;
-
-  if (inner.executablePath.empty()) {
-    error = "bundle has no main executable";
-    return false;
-  }
-
-  executable = inner.executablePath;
-  return true;
-}
 
 // The first architecture of a signed Mach-O file.
 bool readFirstSignature(const std::string &path,
@@ -81,7 +62,29 @@ bool readFirstSignature(const std::string &path,
   return signature::readEmbeddedSignature(slice, image, embedded, error);
 }
 
-bool usesSHA1(const std::string &executable, const sign::Options &options) {
+// The signature of code at 'path': the first architecture of a Mach-O
+// file or of the main executable of a bundle, or the files of a bundle
+// without one.
+bool readCodeSignature(const std::string &path,
+                       signature::EmbeddedSignature &embedded,
+                       std::string &error) {
+  if (!util::isDirectory(path))
+    return readFirstSignature(path, embedded, error);
+
+  Bundle inner;
+
+  if (!openBundle(path, std::string(), inner, error))
+    return false;
+
+  return inner.executablePath.empty()
+             ? readDetachedSignature(inner, embedded, error)
+             : readFirstSignature(inner.executablePath, embedded, error);
+}
+
+// Whether CodeResources gets the SHA-1 of each file: if the signature has
+// a SHA-1 CodeDirectory, which is the default for a bundle without a main
+// executable and for executables with old deployment targets.
+bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
   if (!options.hashTypes.empty()) {
     for (uint8_t type : options.hashTypes) {
       if (type == signature::HashTypeSHA1)
@@ -91,8 +94,11 @@ bool usesSHA1(const std::string &executable, const sign::Options &options) {
     return false;
   }
 
+  if (bundle.executablePath.empty())
+    return true;
+
   util::Bytes data;
-  return util::readFile(executable, data) &&
+  return util::readFile(bundle.executablePath, data) &&
          sign::getDefaultHashTypes(data).front() == signature::HashTypeSHA1;
 }
 
@@ -116,15 +122,42 @@ bool signFile(const std::string &path, const std::string &name,
   return true;
 }
 
+// Signs a bundle without a main executable with the files of
+// detached.h. Without -i and CFBundleIdentifier, the identifier is the
+// canonical name of the bundle; ad-hoc signatures add the SHA-1 of the
+// Info.plist (Apple's SingleDiskRep::identification()).
+bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
+                        const util::Bytes &resources, std::string &error) {
+  sign::Options detached = options;
+  detached.hasInfoPlist = true;
+  detached.infoPlist = bundle.infoPlistData;
+  detached.hasResources = true;
+  detached.resources = resources;
+
+  signature::EmbeddedSignature old;
+  std::string ignored;
+  const bool useOld =
+      options.force && readDetachedSignature(bundle, old, ignored);
+  const util::Bytes identification =
+      options.signer ? util::Bytes()
+                     : crypto::hash(crypto::SHA1, bundle.infoPlistData);
+  const std::string derived =
+      sign::deriveIdentifier(util::getBaseName(bundle.root), options.prefix,
+                             bundle.infoPlistData, identification);
+  util::Bytes superBlob;
+
+  return sign::signDetached(bundle.infoPlistData, derived, detached,
+                            useOld ? &old : nullptr, superBlob, error) &&
+         writeDetachedSignature(bundle, superBlob, error);
+}
+
 } // unnamed namespace
 
 bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error) {
-  std::string executable;
   signature::EmbeddedSignature embedded;
 
-  if (!getExecutable(path, executable, error) ||
-      !readFirstSignature(executable, embedded, error))
+  if (!readCodeSignature(path, embedded, error))
     return false;
 
   util::Bytes blob;
@@ -147,18 +180,15 @@ bool signBundle(const std::string &path, const SignOptions &options,
   if (!openBundle(path, options.bundleVersion, bundle, error))
     return false;
 
-  if (bundle.executablePath.empty()) {
-    error = "bundles without a main executable cannot be signed";
-    return false;
-  }
-
   // The same check as sign::signMachO(), before anything is written.
   signature::EmbeddedSignature old;
   std::string ignored;
 
   if (!options.sign.force &&
-      readFirstSignature(bundle.executablePath, old, ignored) &&
-      !old.isLinkerSigned()) {
+      (bundle.executablePath.empty()
+           ? hasDetachedSignature(bundle)
+           : readFirstSignature(bundle.executablePath, old, ignored) &&
+                 !old.isLinkerSigned())) {
     error = "is already signed";
     return false;
   }
@@ -207,9 +237,8 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   util::Bytes resources;
 
-  if (!buildCodeResources(bundle, usesSHA1(bundle.executablePath,
-                                           options.sign),
-                          nested, resources, error))
+  if (!buildCodeResources(bundle, usesSHA1(bundle, options.sign), nested,
+                          resources, error))
     return false;
 
   const std::string resourcesPath = bundle.getCodeResourcesPath();
@@ -219,6 +248,9 @@ bool signBundle(const std::string &path, const SignOptions &options,
     error = resourcesPath + ": cannot write the file";
     return false;
   }
+
+  if (bundle.executablePath.empty())
+    return signDetachedBundle(bundle, options.sign, resources, error);
 
   sign::Options mainOptions = options.sign;
   mainOptions.hasInfoPlist = true;
@@ -246,25 +278,38 @@ bool verifyBundle(const std::string &path, bool deep,
   if (!openBundle(path, bundleVersion, bundle, error))
     return false;
 
-  if (bundle.executablePath.empty()) {
-    error = "bundles without a main executable are not supported";
-    return false;
-  }
-
   util::Bytes executable, resources;
-
-  if (!util::readFile(bundle.executablePath, executable)) {
-    error = bundle.executablePath + ": cannot read the file";
-    return false;
-  }
-
   verify::Options options = codeOptions;
   options.hasInfoPlist = true;
   options.infoPlist = bundle.infoPlistData;
   options.hasResources =
       util::readFile(bundle.getCodeResourcesPath(), resources);
   options.resources = resources;
-  result.code = verify::verifyMachO(executable, options);
+
+  if (bundle.executablePath.empty()) {
+    signature::EmbeddedSignature embedded;
+    std::string detail;
+
+    if (!readDetachedSignature(bundle, embedded, detail)) {
+      result.code.status = hasDetachedSignature(bundle) ? verify::INVALID
+                                                        : verify::NOT_SIGNED;
+      result.code.detail = detail;
+    } else {
+      verify::Components components;
+      components.hasInfoPlist = true;
+      components.infoPlist = bundle.infoPlistData;
+      components.hasResources = options.hasResources;
+      components.resources = resources;
+      verify::checkSignature(bundle.infoPlistData.data(),
+                             bundle.infoPlistData.size(), embedded,
+                             components, options, result.code);
+    }
+  } else if (util::readFile(bundle.executablePath, executable)) {
+    result.code = verify::verifyMachO(executable, options);
+  } else {
+    error = bundle.executablePath + ": cannot read the file";
+    return false;
+  }
 
   if (result.code.status != verify::VALID || !options.hasResources)
     return true;

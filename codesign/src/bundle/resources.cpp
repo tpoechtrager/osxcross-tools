@@ -137,12 +137,15 @@ struct Entry {
 // The exclusions of BundleDiskRep::adjustResources() in Apple's
 // libsecurity_codesigning: the signature, CodeResources (a link into it in
 // old bundles; the stapled notarization ticket now), the receipt of the
-// Mac App Store, and the main executable.
+// Mac App Store, and the main executable, which is the Info.plist of a
+// bundle without one.
 bool isExcluded(const Bundle &bundle, const std::string &path) {
+  const std::string &code = bundle.executablePath.empty()
+                                ? bundle.infoPlistPath
+                                : bundle.executablePath;
   return path == "_CodeSignature" || path == "CodeResources" ||
          path == "_MASReceipt" ||
-         (!bundle.executablePath.empty() &&
-          util::joinPath(bundle.contentDir, path) == bundle.executablePath);
+         util::joinPath(bundle.contentDir, path) == code;
 }
 
 bool isMachOFile(const std::string &path) {

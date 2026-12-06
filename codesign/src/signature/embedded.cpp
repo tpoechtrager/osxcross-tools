@@ -71,11 +71,8 @@ util::Bytes EmbeddedSignature::getCMS() const {
   return util::Bytes(entry->blob.begin() + 8, entry->blob.end());
 }
 
-namespace {
-
-// 'size' may be larger than the SuperBlob.
-bool parseSignature(const uint8_t *data, size_t size,
-                    EmbeddedSignature &signature, std::string &error) {
+bool parseEmbeddedSignature(const uint8_t *data, size_t size,
+                            EmbeddedSignature &signature, std::string &error) {
   EmbeddedSignature result;
 
   if (!parseSuperBlob(data, size, MagicEmbeddedSignature, result.blobs,
@@ -111,8 +108,6 @@ bool parseSignature(const uint8_t *data, size_t size,
   return true;
 }
 
-} // unnamed namespace
-
 bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
                            EmbeddedSignature &signature, std::string &error) {
   if (!image.hasSignature) {
@@ -120,8 +115,8 @@ bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
     return false;
   }
 
-  return parseSignature(slice.data() + image.signatureOffset,
-                        image.signatureSize, signature, error);
+  return parseEmbeddedSignature(slice.data() + image.signatureOffset,
+                                image.signatureSize, signature, error);
 }
 
 bool readDiskImageSignature(const util::Bytes &data, const dmg::Image &image,
@@ -131,8 +126,8 @@ bool readDiskImageSignature(const util::Bytes &data, const dmg::Image &image,
     return false;
   }
 
-  return parseSignature(data.data() + image.dataEnd, image.signatureSize,
-                        signature, error);
+  return parseEmbeddedSignature(data.data() + image.dataEnd,
+                                image.signatureSize, signature, error);
 }
 
 } // namespace signature

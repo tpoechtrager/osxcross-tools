@@ -26,8 +26,8 @@
 namespace bundle {
 
 // The CDHash (20 bytes) and the designated requirement (text) of signed
-// code: a Mach-O file or the main executable of a bundle. Code without a
-// designated requirement is designated by its CDHash.
+// code: a Mach-O file, the main executable of a bundle or a bundle without
+// one. Code without a designated requirement is designated by its CDHash.
 bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error);
 
@@ -41,7 +41,8 @@ struct SignOptions {
 
 // Signs a bundle: the nested code if 'deep' is set (otherwise it must be
 // signed already), then _CodeSignature/CodeResources and the main
-// executable. 'signedFiles' receives the paths of the files written.
+// executable, or the files of detached.h for a bundle without one.
+// 'signedFiles' receives the paths of the Mach-O files written.
 bool signBundle(const std::string &path, const SignOptions &options,
                 std::vector<std::string> &signedFiles, std::string &error);
 
@@ -51,9 +52,10 @@ struct VerifyResult {
   std::string subcomponent;          // nested code that failed (--deep)
 };
 
-// Checks a bundle: its main executable with Info.plist and CodeResources,
-// and the files that CodeResources seals; with 'deep', also every nested
-// code. 'verifyCMS' is passed on to verify::verifyMachO().
+// Checks a bundle: its main executable with Info.plist and CodeResources
+// (or the files of detached.h), and the files that CodeResources seals;
+// with 'deep', also every nested code. 'verifyCMS' is passed on to
+// verify::verifyMachO().
 bool verifyBundle(const std::string &path, bool deep,
                   const std::string &bundleVersion,
                   const verify::Options &codeOptions, VerifyResult &result,

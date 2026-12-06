@@ -36,7 +36,9 @@ struct Bundle {
   std::string root;          // the path that was given
   std::string contentDir;    // what CodeResources is relative to
   std::string infoPlistPath;
-  std::string executablePath; // empty for a bundle without code
+  // Empty for a bundle without code, also if CFBundleExecutable names a
+  // file that does not exist.
+  std::string executablePath;
   util::Bytes infoPlistData;
   plist::Value infoPlist;
   bool shallow;              // no Contents/ directory
