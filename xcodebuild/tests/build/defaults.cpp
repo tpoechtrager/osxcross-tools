@@ -180,3 +180,20 @@ TEST("the settings of an SDK") {
   CHECK_EQ(table.get("SDK_VERSION_ACTUAL"), "260500");
   CHECK_EQ(table.get("SDK_VERSION_MINOR"), "260500");
 }
+
+TEST("the warning for 64 to 32 bit conversions depends on the architecture") {
+  // Apple's log has -Wshorten-64-to-32 for x86_64 and arm64 and
+  // -Wno-shorten-64-to-32 for arm64e (ios-arch); -showBuildSettings
+  // prints NO.
+  settings::Table table = makeTable("com.apple.product-type.tool", "macosx");
+  CHECK_EQ(table.get("GCC_WARN_64_TO_32_BIT_CONVERSION"), "NO");
+
+  for (const char *arch : {"x86_64", "arm64", "arm64e"}) {
+    ut::Context context(arch);
+    settings::ConditionValues values;
+    values.set("arch", arch);
+    table.setConditionValues(values);
+    CHECK_EQ(table.get("GCC_WARN_64_TO_32_BIT_CONVERSION"),
+             std::string(arch) == "arm64e" ? "NO" : "YES");
+  }
+}

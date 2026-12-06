@@ -46,6 +46,8 @@ settings::Table makeTable() {
   table.push("DEBUG_INFORMATION_FORMAT", "dwarf");
   table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "YES");
   table.push("CURRENT_ARCH", "x86_64");
+  // The default for x86_64 (src/build/defaults.cpp).
+  table.push("GCC_WARN_64_TO_32_BIT_CONVERSION", "YES");
   return table;
 }
 

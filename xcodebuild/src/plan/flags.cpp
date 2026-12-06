@@ -127,9 +127,9 @@ const Option WarningsBeforeSysroot[] = {
      "non-literal-null-conversion", ALL, false},
     {WARNING, "CLANG_WARN_OBJC_LITERAL_CONVERSION", "NO",
      "objc-literal-conversion", ALL, false},
-    // GCC_WARN_64_TO_32_BIT_CONVERSION is NO in the output of
-    // -showBuildSettings, and the log has the argument all the same.
-    {FLAG, "", "YES", "-Wshorten-64-to-32", ALL, false},
+    // The default depends on the architecture (src/build/defaults.cpp).
+    {WARNING, "GCC_WARN_64_TO_32_BIT_CONVERSION", "NO", "shorten-64-to-32",
+     ALL, false},
     {WARNING, "GCC_WARN_ABOUT_POINTER_SIGNEDNESS", "YES", "pointer-sign",
      C | OBJC | ASSEMBLER, false},
     {WARNING, "GCC_WARN_ABOUT_MISSING_NEWLINE", "NO", "newline-eof", ALL,

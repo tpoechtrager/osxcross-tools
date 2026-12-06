@@ -323,6 +323,19 @@ std::string toIdentifierPart(const std::string &name) {
 void pushDefaults(settings::Table &table) {
   pushAll(Defaults, table);
   pushAll(FlagDefaults, table);
+
+  // -showBuildSettings prints NO, but Apple's log has -Wshorten-64-to-32
+  // for x86_64 and arm64 and -Wno-shorten-64-to-32 for arm64e: a default
+  // for these architectures only.
+  table.push("GCC_WARN_64_TO_32_BIT_CONVERSION", "NO");
+
+  for (const char *arch : {"x86_64", "arm64"}) {
+    settings::Assignment assignment;
+    assignment.name = "GCC_WARN_64_TO_32_BIT_CONVERSION";
+    assignment.conditions.push_back(settings::Condition{"arch", arch});
+    assignment.value = "YES";
+    table.push(assignment);
+  }
 }
 
 void pushProductTypeDefaults(const std::string &productType,
