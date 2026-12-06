@@ -197,7 +197,8 @@ TEST("one job at a time with -jobs 1") {
   CHECK_EQ(parallel, "start\nend\nstart\nend\n");
 }
 
-TEST("clean removes the products and intermediate files") {
+TEST("clean removes the build directory") {
+  // Measured with clean-tool: -alltargets clean removes build/ as a whole.
   const std::string dir = harness::copyProject("tool");
   const std::vector<std::string> args = {"-alltargets", "-configuration",
                                          "Debug", "ARCHS=x86_64"};
@@ -207,9 +208,7 @@ TEST("clean removes the products and intermediate files") {
   const ut::RunResult result = build(dir, clean);
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "** CLEAN SUCCEEDED **\n\n");
-  CHECK(!util::pathExists(dir + "/build/Debug/tool"));
-  CHECK(!util::pathExists(dir + "/build/tool.build/Debug/tool.build"));
-  CHECK(util::isDirectory(dir + "/build/Debug"));
+  CHECK(!util::pathExists(dir + "/build"));
 
   // clean build: everything runs again.
   clean.push_back("build");
@@ -217,6 +216,24 @@ TEST("clean removes the products and intermediate files") {
   CHECK_EQ(again.exitCode, 0);
   CHECK_CONTAINS(again.out, "** CLEAN SUCCEEDED **\n\n");
   CHECK_CONTAINS(getKinds(again.out), "CompileC,Ld,CodeSign");
+}
+
+TEST("clean of a scheme removes the products and intermediate files") {
+  // Measured with clean-tool-scheme: the products directory and
+  // XCBuildData stay.
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {
+      "-scheme", "tool", "-derivedDataPath", dir + "/dd", "ARCHS=x86_64"};
+  REQUIRE(build(dir, args).exitCode == 0);
+  std::vector<std::string> clean = args;
+  clean.push_back("clean");
+  CHECK_EQ(build(dir, clean).exitCode, 0);
+  CHECK(!util::pathExists(dir + "/dd/Build/Products/Debug/tool"));
+  CHECK(!util::pathExists(dir + "/dd/Build/Intermediates.noindex/"
+                                "tool.build/Debug/tool.build"));
+  CHECK(util::isDirectory(dir + "/dd/Build/Products/Debug"));
+  CHECK(util::isDirectory(dir + "/dd/Build/Intermediates.noindex/"
+                                "XCBuildData"));
 }
 
 TEST("without dsymutil, there is no dSYM file") {

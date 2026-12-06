@@ -577,9 +577,15 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
   return Executor(targets, options, out).run();
 }
 
-bool cleanBuild(const std::vector<Target> &targets, std::string &error) {
+bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
+                std::string &error) {
   for (const Target &target : targets) {
     std::vector<std::string> paths = {target.table.get("TARGET_TEMP_DIR")};
+
+    if (buildDirectories) {
+      paths.push_back(target.table.get("SYMROOT"));
+      paths.push_back(target.table.get("OBJROOT"));
+    }
 
     for (const plan::Step &step : target.steps) {
       // The products directory itself stays, as with Xcode.

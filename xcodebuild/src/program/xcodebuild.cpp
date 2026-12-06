@@ -502,7 +502,7 @@ int build(const Options &options, const project::Container &container,
     if (action == "clean") {
       std::string error;
 
-      if (!exec::cleanBuild(targets, error)) {
+      if (!exec::cleanBuild(targets, !selection.scheme, error)) {
         printError(error);
         std::cout << "** CLEAN FAILED **\n\n";
         return FAILED;

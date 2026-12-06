@@ -62,9 +62,13 @@ std::vector<std::string> runBuild(const std::vector<Target> &targets,
                                   const Options &options, std::ostream &out);
 
 // Removes what the steps of the targets wrote: their outputs and the
-// directory of each target's intermediate files (TARGET_TEMP_DIR). False
-// with a message if something cannot be removed.
-bool cleanBuild(const std::vector<Target> &targets, std::string &error);
+// directory of each target's intermediate files (TARGET_TEMP_DIR). With
+// buildDirectories, SYMROOT and OBJROOT go as a whole, as Apple's
+// xcodebuild removes build/ for a clean without a scheme (measured with
+// -alltargets clean); a scheme keeps them. False with a message if
+// something cannot be removed.
+bool cleanBuild(const std::vector<Target> &targets, bool buildDirectories,
+                std::string &error);
 
 } // namespace exec
 
