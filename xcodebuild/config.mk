@@ -7,6 +7,7 @@ LIB_SRCS = \
   util/text.cpp \
   util/file.cpp \
   util/process.cpp \
+  util/md5.cpp \
   plist/plist.cpp \
   plist/openstep.cpp \
   xml/xml.cpp \
