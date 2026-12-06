@@ -147,12 +147,17 @@ makeHeaderMaps(const project::Project &project,
                const project::Target &target,
                const std::map<std::string, TargetProduct> &products) {
   std::vector<HeaderMap> maps(6);
-  maps[0].name = target.name + "-own-target-headers.hmap";
-  maps[1].name = target.name + "-project-headers.hmap";
-  maps[2].name = target.name + "-all-target-headers.hmap";
-  maps[3].name = target.name + "-all-non-framework-target-headers.hmap";
-  maps[4].name = target.name + "-generated-files.hmap";
-  maps[5].name = target.name + ".hmap";
+  // The files are named after PRODUCT_NAME, not after the target (measured
+  // with a target that has another PRODUCT_NAME).
+  auto product = products.find(target.id);
+  const std::string name =
+      product == products.end() ? target.name : product->second.productName;
+  maps[0].name = name + "-own-target-headers.hmap";
+  maps[1].name = name + "-project-headers.hmap";
+  maps[2].name = name + "-all-target-headers.hmap";
+  maps[3].name = name + "-all-non-framework-target-headers.hmap";
+  maps[4].name = name + "-generated-files.hmap";
+  maps[5].name = name + ".hmap";
 
   for (const Header &header : getTargetHeaders(project, target, products)) {
     const std::string qualified = header.productName + "/" + header.name;

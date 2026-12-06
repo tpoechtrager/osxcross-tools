@@ -120,6 +120,11 @@ struct Planner {
   const std::map<std::string, graph::TargetProduct> &products;
   std::vector<Step> steps;
   std::set<std::string> madeDirs;
+  // Folders of the product that something is copied into.
+  std::set<std::string> usedDirs;
+  std::string moduleMap;
+  // Frameworks that a Copy Files phase embeds.
+  std::vector<std::string> embeddedFrameworks;
 
   Planner(const project::Project &p, const project::Target &t,
           const settings::Table &s,
@@ -152,6 +157,34 @@ struct Planner {
     addStep("MkDir", dir).command = {"/bin/mkdir", "-p", dir};
   }
 
+  std::string getWrapperDir() {
+    const std::string name = table.get("WRAPPER_NAME");
+    return name.empty() ? std::string()
+                        : util::joinPath(table.get("TARGET_BUILD_DIR"), name);
+  }
+
+  // A folder of a bundle: Apple's log has a MkDir for the bundle and for each
+  // folder on the way to it (app.app, Contents, MacOS). Other folders get
+  // one MkDir.
+  void makeLayoutDir(const std::string &dir) {
+    const std::string wrapper = getWrapperDir();
+
+    if (wrapper.empty() || dir.compare(0, wrapper.size(), wrapper) != 0 ||
+        (dir.size() > wrapper.size() && dir[wrapper.size()] != '/')) {
+      makeDir(dir);
+      return;
+    }
+
+    makeDir(wrapper);
+
+    for (size_t pos = dir.find('/', wrapper.size() + 1);
+         pos != std::string::npos && pos < dir.size();
+         pos = dir.find('/', pos + 1))
+      makeDir(dir.substr(0, pos));
+
+    makeDir(dir);
+  }
+
   // Only native targets have header maps; aggregate targets compile
   // nothing.
   void writeHeaderMaps() {
@@ -175,10 +208,15 @@ struct Planner {
       return flags;
 
     const std::string base =
-        util::joinPath(table.get("TARGET_TEMP_DIR"), target.name);
+        util::joinPath(table.get("TARGET_TEMP_DIR"), table.get("PRODUCT_NAME"));
+    // The log has the map without the frameworks for the targets that
+    // define a module (the log of a framework); the other targets have the
+    // map of all targets.
+    const char *all = isYes(table, "DEFINES_MODULE")
+                          ? "-all-non-framework-target-headers.hmap"
+                          : "-all-target-headers.hmap";
     flags = {"-iquote", base + "-generated-files.hmap",
-             "-I" + base + "-own-target-headers.hmap",
-             "-I" + base + "-all-target-headers.hmap",
+             "-I" + base + "-own-target-headers.hmap", "-I" + base + all,
              "-iquote", base + "-project-headers.hmap"};
     return flags;
   }
@@ -187,6 +225,28 @@ struct Planner {
                         const std::string &arch) {
     return arch + "-apple-" + archTable.get("LLVM_TARGET_TRIPLE_OS_VERSION") +
            archTable.get("LLVM_TARGET_TRIPLE_SUFFIX");
+  }
+
+  // The directory of the products' headers comes in front of
+  // HEADER_SEARCH_PATHS also when a project sets the setting without
+  // $(inherited) (measured with an .xcconfig file).
+  std::vector<std::string> getHeaderSearchPaths(const settings::Table &t) {
+    std::vector<std::string> dirs;
+
+    if (t.get("ENABLE_DEFAULT_HEADER_SEARCH_PATHS") != "NO")
+      dirs.push_back(t.get("BUILT_PRODUCTS_DIR") + "/include");
+
+    for (const std::string &dir : getList(t, "HEADER_SEARCH_PATHS")) {
+      bool known = false;
+
+      for (const std::string &each : dirs)
+        known |= each == dir;
+
+      if (!known)
+        dirs.push_back(dir);
+    }
+
+    return dirs;
   }
 
   std::vector<Source> getSources() {
@@ -247,7 +307,7 @@ struct Planner {
     append(c, getLanguageFlags(archTable, language));
     append(c, getHeaderMapFlags());
 
-    for (const std::string &dir : getList(archTable, "HEADER_SEARCH_PATHS"))
+    for (const std::string &dir : getHeaderSearchPaths(archTable))
       c.push_back("-I" + dir);
 
     const std::string derived = archTable.get("DERIVED_FILE_DIR");
@@ -310,7 +370,7 @@ struct Planner {
 
   // Links the objects of one architecture into output.
   void link(const std::vector<Source> &sources, const std::string &arch,
-            const std::string &output) {
+            const std::string &output, bool single) {
     const settings::Table archTable = getArchSettings(table, arch);
     const std::string machOType = archTable.get("MACH_O_TYPE");
     const std::string fileList =
@@ -347,7 +407,9 @@ struct Planner {
       return;
     }
 
-    Step &step = addStep("Ld", output + " normal " + arch);
+    // The log has no architecture in the title of the only Ld step.
+    Step &step =
+        addStep("Ld", output + " normal" + (single ? "" : " " + arch));
     std::vector<std::string> &c = step.command;
     c = {"xcrun", cxx ? "clang++" : "clang", "-Xlinker", "-reproducible",
          "-target", getTriple(archTable, arch)};
@@ -383,9 +445,15 @@ struct Planner {
 
     append(c, {"-Xlinker", "-object_path_lto", "-Xlinker",
                util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
-                              archTable.get("PRODUCT_NAME") + "_lto.o"),
-               "-Xlinker", "-no_deduplicate", "-Xlinker", "-dependency_info",
-               "-Xlinker", archTable.get("LD_DEPENDENCY_INFO_FILE")});
+                              archTable.get("PRODUCT_NAME") + "_lto.o")});
+
+    // Measured: with -O0 in Debug, and without in Release (-Os) and in a
+    // build with -O2.
+    if (archTable.get("GCC_OPTIMIZATION_LEVEL") == "0")
+      append(c, {"-Xlinker", "-no_deduplicate"});
+
+    append(c, {"-Xlinker", "-dependency_info", "-Xlinker",
+               archTable.get("LD_DEPENDENCY_INFO_FILE")});
 
     const std::string library = archTable.get("CLANG_CXX_LIBRARY");
 
@@ -406,13 +474,14 @@ struct Planner {
 
     // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the
     // project, Apple's link line has neither option.
-    if (machOType == "mh_dylib" &&
-        archTable.isDefined("DYLIB_COMPATIBILITY_VERSION"))
-      append(c, {"-compatibility_version",
-                 archTable.get("DYLIB_COMPATIBILITY_VERSION")});
+    if (machOType == "mh_dylib") {
+      if (!archTable.get("DYLIB_COMPATIBILITY_VERSION").empty())
+        append(c, {"-compatibility_version",
+                   archTable.get("DYLIB_COMPATIBILITY_VERSION")});
 
-    if (machOType == "mh_dylib" && archTable.isDefined("DYLIB_CURRENT_VERSION"))
-      append(c, {"-current_version", archTable.get("DYLIB_CURRENT_VERSION")});
+      if (!archTable.get("DYLIB_CURRENT_VERSION").empty())
+        append(c, {"-current_version", archTable.get("DYLIB_CURRENT_VERSION")});
+    }
 
     append(c, {"-o", output});
   }
@@ -437,10 +506,11 @@ struct Planner {
     linked = true;
     const std::string product = util::joinPath(
         table.get("TARGET_BUILD_DIR"), table.get("EXECUTABLE_PATH"));
-    makeDir(util::getDirName(product));
+    makeLayoutDir(util::getDirName(product));
 
     if (archs.size() == 1) {
-      link(sources, archs[0], product);
+      link(sources, archs[0], product, /*single=*/true);
+      generateDSYM(product);
       return;
     }
 
@@ -451,7 +521,7 @@ struct Planner {
       const std::string binary =
           util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
                          "Binary/" + archTable.get("EXECUTABLE_NAME"));
-      link(sources, arch, binary);
+      link(sources, arch, binary, /*single=*/false);
       binaries.push_back(binary);
     }
 
@@ -465,11 +535,49 @@ struct Planner {
     step.command = {"xcrun", "lipo", "-create"};
     append(step.command, binaries);
     append(step.command, {"-output", product});
+    generateDSYM(product);
+  }
+
+  void generateDSYM(const std::string &binary) {
+    if (table.get("DEBUG_INFORMATION_FORMAT") != "dwarf-with-dsym" ||
+        table.get("MACH_O_TYPE") == "staticlib")
+      return;
+
+    const std::string dsym = util::joinPath(table.get("DWARF_DSYM_FOLDER_PATH"),
+                                            table.get("DWARF_DSYM_FILE_NAME"));
+    addStep("GenerateDSYMFile", dsym + " " + binary).command = {
+        "xcrun", "dsymutil", binary, "-o", dsym};
   }
 
   bool runsInThisBuild(const project::BuildPhase &phase) {
     return !phase.runOnlyForDeploymentPostprocessing ||
            isYes(table, "DEPLOYMENT_POSTPROCESSING");
+  }
+
+  // builtin-copy of Xcode: the options are those of the log. 'phase' is
+  // true for a Copy Files phase, which also has -remove-static-executable,
+  // and 'framework' for a framework in it.
+  std::vector<std::string> getCopyCommand(const std::string &source,
+                                          const std::string &dir, bool phase,
+                                          bool framework) {
+    std::vector<std::string> c = {
+        "builtin-copy", "-exclude", ".DS_Store", "-exclude", "CVS",
+        "-exclude", ".svn", "-exclude", ".git", "-exclude", ".hg"};
+
+    if (framework)
+      append(c, {"-exclude", "Headers", "-exclude", "PrivateHeaders",
+                 "-exclude", "Modules", "-exclude", "*.tbd"});
+
+    // The program of the toolchain; the strip of Apple's toolchain is the
+    // one that xcrun finds.
+    append(c, {"-strip-unsigned-binaries", "-strip-deterministic",
+               "-strip-tool", "strip", "-resolve-src-symlinks"});
+
+    if (phase)
+      c.push_back("-remove-static-executable");
+
+    append(c, {source, dir});
+    return c;
   }
 
   void copyHeaders(const project::BuildPhase &phase) {
@@ -504,12 +612,15 @@ struct Planner {
                                             folder);
       const std::string destination =
           util::joinPath(dir, util::getBaseName(source));
+
       // Apple's log has no MkDir for the headers of an absolute folder.
       if (folder[0] != '/')
-        makeDir(dir);
+        makeLayoutDir(dir);
 
-      addStep("CpHeader", destination + " " + source).command = {
-          "/bin/cp", "-p", source, destination};
+      usedDirs.insert(dir);
+
+      addStep("CpHeader", destination + " " + source).command =
+          getCopyCommand(source, dir, /*phase=*/false, /*framework=*/false);
     }
   }
 
@@ -556,6 +667,15 @@ struct Planner {
     if (dir.empty())
       return;
 
+    // The log creates the folder of the bundle, not the subfolder (dstPath).
+    std::string folder = dir;
+    const std::string subpath = table.expand(phase.dstPath);
+
+    if (!subpath.empty() && dir.size() > subpath.size() &&
+        dir.compare(dir.size() - subpath.size(), subpath.size(), subpath) ==
+            0)
+      folder = dir.substr(0, dir.size() - subpath.size() - 1);
+
     for (const std::string &fileID : phase.files) {
       auto file = project.buildFiles.find(fileID);
 
@@ -568,11 +688,216 @@ struct Planner {
       if (source.empty())
         continue;
 
-      makeDir(dir);
-      addStep("Copy", util::joinPath(dir, util::getBaseName(source)) + " " +
-                          source)
-          .command = {"/bin/cp", "-R", source, dir + "/"};
+      bool codeSign = false;
+      bool removeHeaders = false;
+
+      for (const std::string &attribute : file->second.attributes) {
+        codeSign |= attribute == "CodeSignOnCopy";
+        removeHeaders |= attribute == "RemoveHeadersOnCopy";
+      }
+
+      makeLayoutDir(folder);
+      usedDirs.insert(dir);
+      const std::string copied =
+          util::joinPath(dir, util::getBaseName(source));
+      addStep("Copy", copied + " " + source).command =
+          getCopyCommand(source, dir, /*phase=*/true, removeHeaders);
+
+      if (getSuffix(source) != "framework")
+        continue;
+
+      if (phase.dstSubfolderSpec == project::FRAMEWORKS_FOLDER)
+        embeddedFrameworks.push_back(copied);
+
+      if (codeSign)
+        signCopy(copied);
     }
+  }
+
+  // Signs a framework that was copied into the product. The signature is
+  // that of the version folder of a macOS framework.
+  void signCopy(const std::string &framework) {
+    const std::string identity = table.get("CODE_SIGN_IDENTITY");
+
+    if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty())
+      return;
+
+    const std::string path =
+        table.get("PLATFORM_NAME") == "macosx"
+            ? util::joinPath(framework,
+                             "Versions/" + table.get("FRAMEWORK_VERSION"))
+            : framework;
+    addStep("CodeSign", path).command = {
+        "codesign", "--force", "--sign", identity, "--timestamp=none",
+        "--preserve-metadata=identifier,entitlements,flags", path};
+  }
+
+  // The files of a Resources phase. The files of a localized group go to
+  // the .lproj folder that they are in.
+  void copyResource(const std::string &id) {
+    const std::string source = getPath(project, table, id);
+
+    if (source.empty())
+      return;
+
+    const std::string folder =
+        util::joinPath(table.get("TARGET_BUILD_DIR"),
+                       table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"));
+    std::string dir = folder;
+    const std::string parent =
+        util::getBaseName(util::getDirName(source));
+
+    if (getSuffix(parent) == "lproj")
+      dir = util::joinPath(folder, parent);
+
+    makeLayoutDir(folder);
+    usedDirs.insert(folder);
+    const std::string name = util::getBaseName(source);
+    const std::string title = util::joinPath(dir, name) + " " + source;
+
+    if (getSuffix(name) == "strings") {
+      addStep("CopyStringsFile", title).command = {
+          "builtin-copyStrings", "--validate", "--outputencoding", "UTF-16",
+          "--outfilename", name, "--outdir", dir, "--", source};
+      return;
+    }
+
+    addStep("CpResource", title).command =
+        getCopyCommand(source, dir, /*phase=*/false, /*framework=*/false);
+  }
+
+  void copyResources(const project::BuildPhase &phase) {
+    for (const std::string &fileID : phase.files) {
+      auto file = project.buildFiles.find(fileID);
+
+      if (file == project.buildFiles.end())
+        continue;
+
+      auto ref = project.fileReferences.find(file->second.fileRef);
+
+      if (ref == project.fileReferences.end())
+        continue;
+
+      if (ref->second.isa == "PBXVariantGroup") {
+        for (const std::string &child : ref->second.children)
+          copyResource(child);
+      } else {
+        copyResource(ref->first);
+      }
+    }
+  }
+
+  // The module map that Xcode writes for a framework that defines a
+  // module, and its copy into the product.
+  void writeModuleMap() {
+    if (!isYes(table, "DEFINES_MODULE") ||
+        table.get("WRAPPER_EXTENSION") != "framework" ||
+        !table.get("MODULEMAP_FILE").empty())
+      return;
+
+    const std::string name = table.get("PRODUCT_MODULE_NAME");
+    const std::string file =
+        util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
+    addStep("WriteAuxiliaryFile", file).content =
+        "framework module " + name + " {\n  umbrella header \"" + name +
+        ".h\"\n\n  export *\n  module * { export * }\n}\n";
+    moduleMap = file;
+  }
+
+  void copyModuleMap() {
+    if (moduleMap.empty())
+      return;
+
+    const std::string dir = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                           table.get("MODULES_FOLDER_PATH"));
+    makeLayoutDir(table.get("CONTENTS_FOLDER_PATH").empty()
+                      ? getWrapperDir()
+                      : util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                       table.get("CONTENTS_FOLDER_PATH")));
+    usedDirs.insert(dir);
+    addStep("Copy", util::joinPath(dir, "module.modulemap") + " " + moduleMap)
+        .command = getCopyCommand(moduleMap, dir, /*phase=*/false,
+                                  /*framework=*/false);
+  }
+
+  // The Info.plist of a bundle.
+  void processInfoPlist() {
+    const std::string file = table.get("INFOPLIST_FILE");
+
+    if (file.empty() || getWrapperDir().empty())
+      return;
+
+    const std::string source = file[0] == '/'
+                                   ? file
+                                   : util::joinPath(table.get("SRCROOT"), file);
+    const std::string output = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                              table.get("INFOPLIST_PATH"));
+    const std::string productType = table.get("PRODUCT_TYPE");
+    makeLayoutDir(util::getDirName(output));
+    usedDirs.insert(util::getDirName(output));
+    Step &step = addStep("ProcessInfoPlistFile", output + " " + source);
+    std::vector<std::string> &c = step.command;
+    c = {"builtin-infoPlistUtility", source, "-producttype", productType};
+
+    if (productType == "com.apple.product-type.application")
+      append(c, {"-genpkginfo", util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                               table.get("PKGINFO_PATH"))});
+
+    c.push_back("-expandbuildsettings");
+
+    if (table.get("INFOPLIST_OUTPUT_FORMAT") != "same-as-input")
+      append(c, {"-format", table.get("INFOPLIST_OUTPUT_FORMAT")});
+
+    append(c, {"-platform", table.get("PLATFORM_NAME")});
+
+    for (const std::string &framework : embeddedFrameworks)
+      append(c, {"-scanforprivacyfile", framework});
+
+    append(c, {"-o", output});
+  }
+
+  // The links of a framework with versions: Versions/Current and one for
+  // each folder and the executable.
+  void linkFramework() {
+    const std::string versions = table.get("VERSIONS_FOLDER_PATH");
+
+    if (versions.empty() || getWrapperDir().empty())
+      return;
+
+    const std::string wrapper = getWrapperDir();
+    const std::string contents = util::joinPath(
+        table.get("TARGET_BUILD_DIR"), table.get("CONTENTS_FOLDER_PATH"));
+    const std::string version = table.get("FRAMEWORK_VERSION");
+    addSymLink(util::joinPath(wrapper, "Versions/Current"), version);
+    std::vector<std::string> names;
+
+    for (const char *setting :
+         {"PUBLIC_HEADERS_FOLDER_PATH", "PRIVATE_HEADERS_FOLDER_PATH",
+          "MODULES_FOLDER_PATH", "UNLOCALIZED_RESOURCES_FOLDER_PATH"}) {
+      const std::string dir = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                             table.get(setting));
+
+      if (usedDirs.count(dir) && util::getDirName(dir) == contents)
+        names.push_back(util::getBaseName(dir));
+    }
+
+    names.push_back(table.get("EXECUTABLE_NAME"));
+
+    for (const std::string &name : names)
+      addSymLink(util::joinPath(wrapper, name), "Versions/Current/" + name);
+  }
+
+  void addSymLink(const std::string &path, const std::string &value) {
+    addStep("SymLink", path + " " + value).command = {"/bin/ln", "-sfh",
+                                                      value, path};
+  }
+
+  // The modification time of a bundle changes when it is finished.
+  void touchWrapper() {
+    const std::string wrapper = getWrapperDir();
+
+    if (!wrapper.empty())
+      addStep("Touch", wrapper).command = {"/usr/bin/touch", "-c", wrapper};
   }
 
   void runScript(const project::BuildPhase &phase) {
@@ -601,6 +926,7 @@ struct Planner {
 
   void plan() {
     writeHeaderMaps();
+    writeModuleMap();
 
     const std::vector<const project::BuildPhase *> phases =
         graph::getPhases(project, target);
@@ -627,6 +953,9 @@ struct Planner {
       case project::FRAMEWORKS:
         compileAndLink(/*linkNow=*/true, linked);
         break;
+      case project::RESOURCES:
+        copyResources(*phase);
+        break;
       case project::COPY_FILES:
         copyFiles(*phase);
         break;
@@ -638,8 +967,15 @@ struct Planner {
       }
     }
 
-    if (linked)
-      codeSign();
+    copyModuleMap();
+    processInfoPlist();
+
+    if (!linked)
+      return;
+
+    linkFramework();
+    codeSign();
+    touchWrapper();
   }
 };
 

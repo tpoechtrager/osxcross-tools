@@ -195,7 +195,7 @@ TEST("a tool for one architecture is linked in place and signed") {
 
   const plan::Step *link = findStep(p.steps, "Ld");
   REQUIRE(link);
-  CHECK_EQ(link->title, dir + "/build/Debug/tool normal x86_64");
+  CHECK_EQ(link->title, dir + "/build/Debug/tool normal");
   CHECK_EQ(join(link->command),
            "xcrun clang -Xlinker -reproducible -target "
            "x86_64-apple-macos11.0 -isysroot " +
@@ -270,7 +270,7 @@ TEST("a framework is linked as a dynamic library") {
   CHECK_CONTAINS(command, " -fobjc-link-runtime ");
   CHECK_CONTAINS(command, " -framework Foundation ");
   CHECK_CONTAINS(command, " -compatibility_version 1 -current_version 1 ");
-  CHECK_CONTAINS(link->title, "/MyFW.framework/Versions/A/MyFW normal arm64");
+  CHECK_CONTAINS(link->title, "/MyFW.framework/Versions/A/MyFW normal");
 
   const plan::Step *header = findStep(p.steps, "CpHeader", "MyFW.h ");
   REQUIRE(header);
@@ -281,6 +281,100 @@ TEST("a framework is linked as a dynamic library") {
   const plan::Step *sign = findStep(p.steps, "CodeSign");
   REQUIRE(sign);
   CHECK_CONTAINS(sign->title, "/MyFW.framework/Versions/A");
+}
+
+// The steps of the framework project as Apple's log has them (the log of
+// the framework project of the oracle, Xcode 26.6).
+TEST("the layout, links and files of a framework") {
+  Planned p;
+  makePlan("framework", "MyFW", {{"ARCHS", "arm64"}}, p);
+  const std::string dir = harness::projectDir("framework");
+  const std::string temp = dir + "/build/framework.build/Debug/MyFW.build";
+  const std::string wrapper = dir + "/build/Debug/MyFW.framework";
+  const std::string copy =
+      "builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn "
+      "-exclude .git -exclude .hg -strip-unsigned-binaries "
+      "-strip-deterministic -strip-tool strip -resolve-src-symlinks ";
+
+  std::string dirs;
+
+  for (const plan::Step &step : p.steps) {
+    if (step.kind == "MkDir")
+      dirs += step.title.substr(dir.size() + 13) + ",";
+  }
+
+  CHECK_EQ(dirs, "MyFW.framework,MyFW.framework/Versions,"
+                 "MyFW.framework/Versions/A,"
+                 "MyFW.framework/Versions/A/Headers,"
+                 "MyFW.framework/Versions/A/PrivateHeaders,"
+                 "MyFW.framework/Versions/A/Resources,");
+
+  const plan::Step *moduleMap =
+      findStep(p.steps, "WriteAuxiliaryFile", "module.modulemap");
+  REQUIRE(moduleMap);
+  CHECK_EQ(moduleMap->title, temp + "/module.modulemap");
+  CHECK_EQ(moduleMap->content, "framework module MyFW {\n"
+                               "  umbrella header \"MyFW.h\"\n\n"
+                               "  export *\n"
+                               "  module * { export * }\n}\n");
+  const plan::Step *copyMap = findStep(p.steps, "Copy");
+  REQUIRE(copyMap);
+  CHECK_EQ(copyMap->title,
+           wrapper + "/Versions/A/Modules/module.modulemap " + temp +
+               "/module.modulemap");
+  CHECK_EQ(join(copyMap->command),
+           copy + temp + "/module.modulemap " + wrapper +
+               "/Versions/A/Modules");
+
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_EQ(info->title, wrapper + "/Versions/A/Resources/Info.plist " + dir +
+                            "/Info.plist");
+  CHECK_EQ(join(info->command),
+           "builtin-infoPlistUtility " + dir +
+               "/Info.plist -producttype com.apple.product-type.framework "
+               "-expandbuildsettings -platform macosx -o " + wrapper +
+               "/Versions/A/Resources/Info.plist");
+
+  const plan::Step *resource = findStep(p.steps, "CpResource");
+  REQUIRE(resource);
+  CHECK_EQ(resource->title,
+           wrapper + "/Versions/A/Resources/readme.txt " + dir +
+               "/readme.txt");
+  CHECK_EQ(join(resource->command),
+           copy + dir + "/readme.txt " + wrapper + "/Versions/A/Resources");
+
+  std::string links;
+
+  for (const plan::Step &step : p.steps) {
+    if (step.kind == "SymLink")
+      links += join(step.command) + "\n";
+  }
+
+  CHECK_EQ(links,
+           "/bin/ln -sfh A " + wrapper + "/Versions/Current\n"
+           "/bin/ln -sfh Versions/Current/Headers " + wrapper + "/Headers\n"
+           "/bin/ln -sfh Versions/Current/PrivateHeaders " + wrapper +
+               "/PrivateHeaders\n"
+           "/bin/ln -sfh Versions/Current/Modules " + wrapper +
+               "/Modules\n"
+           "/bin/ln -sfh Versions/Current/Resources " + wrapper +
+               "/Resources\n"
+           "/bin/ln -sfh Versions/Current/MyFW " + wrapper + "/MyFW\n");
+  const plan::Step *touch = findStep(p.steps, "Touch");
+  REQUIRE(touch);
+  CHECK_EQ(join(touch->command), "/usr/bin/touch -c " + wrapper);
+  CHECK_EQ(p.steps.back().kind, "Touch");
+
+  // The compile steps use the map without frameworks and the response
+  // file of a module.
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 "-gmodules -fmodule-name=MyFW -fpascal-strings ");
+  CHECK_CONTAINS(join(compile->command),
+                 " -I" + temp + "/MyFW-all-non-framework-target-headers.hmap "
+                                "-iquote ");
 }
 
 TEST("scripts, copy phases and per-file flags") {
@@ -321,9 +415,12 @@ TEST("scripts, copy phases and per-file flags") {
            install);
   const plan::Step *copy = findStep(install.steps, "Copy");
   REQUIRE(copy);
-  CHECK_EQ(join(copy->command), "/bin/cp -R " + dir +
-                                    "/build/Debug/tool "
-                                    "/tmp/Model.dst/usr/share/man/man1/");
+  CHECK_EQ(join(copy->command),
+           "builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn "
+           "-exclude .git -exclude .hg -strip-unsigned-binaries "
+           "-strip-deterministic -strip-tool strip -resolve-src-symlinks "
+           "-remove-static-executable " +
+               dir + "/build/Debug/tool /tmp/Model.dst/usr/share/man/man1");
 }
 
 TEST("no header maps without USE_HEADERMAP") {
@@ -370,4 +467,171 @@ TEST("the text of a step") {
            "    cd /src/my\\ tool\n"
            "    xcrun clang -DX\\=1\n"
            "\n");
+}
+
+namespace {
+
+// The arguments of builtin-copy up to the source, as in Apple's log.
+const char *const CopyOptions =
+    "builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn "
+    "-exclude .git -exclude .hg -strip-unsigned-binaries "
+    "-strip-deterministic -strip-tool strip -resolve-src-symlinks ";
+
+std::string titlesOf(const std::vector<plan::Step> &steps,
+                     const std::string &kind, size_t cut) {
+  std::string text;
+
+  for (const plan::Step &step : steps) {
+    if (step.kind == kind)
+      text += step.title.substr(cut) + ",";
+  }
+
+  return text;
+}
+
+} // unnamed namespace
+
+TEST("the steps of an app") {
+  Planned p;
+  makePlan("app", "app", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("app");
+  const std::string wrapper = dir + "/build/Debug/app.app";
+
+  CHECK_EQ(titlesOf(p.steps, "MkDir", dir.size() + 13),
+           "app.app,app.app/Contents,app.app/Contents/MacOS,"
+           "app.app/Contents/Resources,");
+  CHECK_EQ(titlesOf(p.steps, "CreateBuildDirectory", 0), "");
+
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_EQ(info->title, wrapper + "/Contents/Info.plist " + dir +
+                            "/Info.plist");
+  CHECK_EQ(join(info->command),
+           "builtin-infoPlistUtility " + dir +
+               "/Info.plist -producttype "
+               "com.apple.product-type.application -genpkginfo " +
+               wrapper + "/Contents/PkgInfo -expandbuildsettings -platform "
+                         "macosx -o " +
+               wrapper + "/Contents/Info.plist");
+
+  const plan::Step *data = findStep(p.steps, "CpResource");
+  REQUIRE(data);
+  CHECK_EQ(data->title, wrapper + "/Contents/Resources/data.txt " + dir +
+                            "/data.txt");
+  CHECK_EQ(join(data->command), CopyOptions + dir + "/data.txt " + wrapper +
+                                    "/Contents/Resources");
+
+  const plan::Step *strings =
+      findStep(p.steps, "CopyStringsFile", "/en.lproj/");
+  REQUIRE(strings);
+  CHECK_EQ(strings->title,
+           wrapper + "/Contents/Resources/en.lproj/Localizable.strings " +
+               dir + "/en.lproj/Localizable.strings");
+  CHECK_EQ(join(strings->command),
+           "builtin-copyStrings --validate --outputencoding UTF-16 "
+           "--outfilename Localizable.strings --outdir " +
+               wrapper + "/Contents/Resources/en.lproj -- " + dir +
+               "/en.lproj/Localizable.strings");
+  CHECK(findStep(p.steps, "CopyStringsFile", "/de.lproj/"));
+
+  CHECK_EQ(p.steps.back().kind, "Touch");
+  CHECK_EQ(p.steps.back().title, wrapper);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
+}
+
+TEST("a copied framework is signed again") {
+  Planned p;
+  makePlan("multi-target", "App", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("multi-target");
+  const std::string wrapper = dir + "/build/Debug/App.app";
+  const std::string core = wrapper + "/Contents/Frameworks/Core.framework";
+
+  const plan::Step *embed =
+      findStep(p.steps, "Copy", "/Contents/Frameworks/Core.framework ");
+  REQUIRE(embed);
+  CHECK_EQ(join(embed->command),
+           "builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn "
+           "-exclude .git -exclude .hg -exclude Headers -exclude "
+           "PrivateHeaders -exclude Modules -exclude *.tbd "
+           "-strip-unsigned-binaries -strip-deterministic -strip-tool strip "
+           "-resolve-src-symlinks -remove-static-executable " +
+               dir + "/build/Debug/Core.framework " + wrapper +
+               "/Contents/Frameworks");
+
+  const plan::Step *sign = findStep(p.steps, "CodeSign", "Core.framework");
+  REQUIRE(sign);
+  CHECK_EQ(sign->title, core + "/Versions/A");
+  CHECK_EQ(join(sign->command),
+           "codesign --force --sign - --timestamp=none "
+           "--preserve-metadata=identifier,entitlements,flags " + core +
+               "/Versions/A");
+
+  // The subfolder of a Copy Files phase is not made by a MkDir.
+  const plan::Step *extra = findStep(p.steps, "Copy", "/extras/extra.txt ");
+  REQUIRE(extra);
+  CHECK_EQ(join(extra->command),
+           std::string(CopyOptions) + "-remove-static-executable " + dir +
+               "/App/extra.txt " + wrapper + "/Contents/Resources/extras");
+  CHECK_EQ(titlesOf(p.steps, "MkDir", dir.size() + 13),
+           "App.app,App.app/Contents,App.app/Contents/MacOS,"
+           "App.app/Contents/Frameworks,App.app/Contents/Resources,");
+
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_CONTAINS(join(info->command),
+                 " -platform macosx -scanforprivacyfile " + core + " -o ");
+}
+
+TEST("the headers of a library go below the products directory") {
+  Planned p;
+  makePlan("dylib", "dyn", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("dylib");
+  const plan::Step *header = findStep(p.steps, "CpHeader");
+  REQUIRE(header);
+  CHECK_EQ(header->title,
+           dir + "/build/Debug/usr/local/include/dyn.h " + dir + "/dyn.h");
+  CHECK_EQ(join(header->command),
+           CopyOptions + dir + "/dyn.h " + dir +
+               "/build/Debug/usr/local/include");
+  CHECK(!findStep(p.steps, "MkDir"));
+
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 " -Xlinker -no_adhoc_codesign -compatibility_version 1 "
+                 "-current_version 1.2.3 -o ");
+}
+
+TEST("the options of a Release build") {
+  Planned p;
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"}, {"GCC_OPTIMIZATION_LEVEL", "s"},
+            {"DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym"}},
+           p);
+  const std::string dir = harness::projectDir("tool");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_NOT_CONTAINS(join(link->command), "-no_deduplicate");
+
+  const plan::Step *dsym = findStep(p.steps, "GenerateDSYMFile");
+  REQUIRE(dsym);
+  CHECK_EQ(dsym->title, dir + "/build/Debug/tool.dSYM " + dir +
+                            "/build/Debug/tool");
+  CHECK_EQ(join(dsym->command), "xcrun dsymutil " + dir +
+                                    "/build/Debug/tool -o " + dir +
+                                    "/build/Debug/tool.dSYM");
+  CHECK(findStep(p.steps, "CodeSign"));
+}
+
+TEST("the products directory is in front of HEADER_SEARCH_PATHS") {
+  Planned p;
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"}, {"HEADER_SEARCH_PATHS", "/x/inc"}}, p);
+  const std::string dir = harness::projectDir("tool");
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 " -I" + dir + "/build/Debug/include -I/x/inc -I");
 }

@@ -84,6 +84,24 @@ std::vector<graph::HeaderMap> makeProjectMaps(const std::string &name,
 
 } // unnamed namespace
 
+TEST("the header maps are named after PRODUCT_NAME") {
+  project::Project project;
+  std::string error;
+  REQUIRE(project::readProject(
+      harness::projectDir("static-lib") + "/static-lib.xcodeproj", project,
+      error));
+  const project::Target *target = project.findTarget("mylib");
+  REQUIRE(target);
+  std::map<std::string, graph::TargetProduct> products;
+  products[target->id].productName = "mylib-staging";
+  products[target->id].framework = false;
+  const std::vector<graph::HeaderMap> maps =
+      graph::makeHeaderMaps(project, *target, products);
+  REQUIRE(maps.size() == 6u);
+  CHECK_EQ(maps[0].name, "mylib-staging-own-target-headers.hmap");
+  CHECK_EQ(maps[5].name, "mylib-staging.hmap");
+}
+
 TEST("the header maps of a static library") {
   const std::vector<graph::HeaderMap> maps =
       makeMaps("static-lib", "mylib", /*framework=*/false);

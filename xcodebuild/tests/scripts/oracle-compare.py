@@ -434,6 +434,7 @@ SKIPPED_STEPS = [
 SKIPPED_ARGUMENTS = {
     "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
     "--entitlements": (1, "the entitlements are not processed yet"),
+    "-ivfsoverlay": (1, "headers of the product are copied before compiling"),
 }
 SKIPPED_ARGUMENT_PREFIXES = {
     "-fmodules-prune-interval=": "housekeeping of Xcode's module cache",
@@ -460,10 +461,13 @@ ORDERED_KINDS = [
     ["Ld", "Libtool"],
     ["CreateUniversalBinary"],
     ["CodeSign"],
+    ["Touch"],
 ]
 
 COMMAND_KINDS = ("CompileC", "Ld", "Libtool", "CreateUniversalBinary",
-                 "CodeSign")
+                 "CodeSign", "CpHeader", "CpResource", "Copy", "SymLink",
+                 "MkDir", "Touch", "CopyStringsFile", "ProcessInfoPlistFile",
+                 "PhaseScriptExecution")
 NOT_STEPS = {"Build", "Command", "Prepare", "The", "Target"}
 STEP_RE = re.compile(r"^([A-Z][A-Za-z]+) (.*)$")
 TARGET_RE = re.compile(r" \(in target '(.*)' from project '(.*)'\)$")
@@ -593,6 +597,10 @@ def normalize_command(tokens):
         tokens = tokens[1:]
     if tokens:
         tokens = [os.path.basename(tokens[0])] + tokens[1:]
+    # The tool that builtin-copy strips with.
+    for i, token in enumerate(tokens[:-1]):
+        if token == "-strip-tool":
+            tokens[i + 1] = os.path.basename(tokens[i + 1])
     return tokens
 
 
@@ -670,19 +678,49 @@ def diff_commands(apple, ours):
     return lines
 
 
+def missing_sdk(text):
+    """The platform of Apple's log whose SDK xcrun does not find."""
+    for platform in sorted(set(re.findall(r"/Platforms/(\w+)\.platform/",
+                                          text))):
+        result = subprocess.run(
+            ["xcrun", "--sdk", platform.lower(), "--show-sdk-path"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if result.returncode != 0:
+            return platform
+    return None
+
+
+def build_logs(apple_dir):
+    """build.txt and the logs of other configurations (build-Release.txt),
+    not those of schemes and of the second build."""
+    names = []
+    for file_name in sorted(os.listdir(apple_dir)):
+        if re.match(r"^build(-[A-Za-z0-9_]+)?\.txt$", file_name) and \
+                file_name not in ("build-scheme.txt", "build-second.txt"):
+            names.append(file_name)
+    return names
+
+
 def compare_plan(name, oracle, xcodebuild, report):
     apple_dir = os.path.join(oracle, "apple", name)
+    for file_name in build_logs(apple_dir):
+        compare_build_log(name, file_name, oracle, xcodebuild, report)
+
+
+def compare_build_log(name, file_name, oracle, xcodebuild, report):
+    apple_dir = os.path.join(oracle, "apple", name)
     project_dir = os.path.join(oracle, "projects", name)
-    path = os.path.join(apple_dir, "build.txt")
-    if not os.path.exists(path):
-        return
-    apple_text = read(path)
+    label = "%s/%s" % (name, file_name)
+    apple_text = read(os.path.join(apple_dir, file_name))
     args = invocation(apple_text)
     if args is None:
         return
+    platform = missing_sdk(apple_text)
+    if platform:
+        print("%s: skipped, there is no %s SDK" % (label, platform))
+        return
     # -verbose is accepted and does nothing here.
     out, err, code = run(xcodebuild, args + ["-dry-run"], project_dir)
-    label = "%s/build.txt" % name
     if code != 0:
         report.failed = True
         print("%s: xcodebuild failed: %s" % (label, err.strip()))
@@ -694,6 +732,8 @@ def compare_plan(name, oracle, xcodebuild, report):
                     PlanNormalizer(project_dir, False, name))
     apple_steps = apple.keyed()
     our_steps = ours.keyed()
+    # Apple's build stopped at the first failing step.
+    failed = "** BUILD FAILED **" in apple_text
     same = 0
     lines = []
 
@@ -701,7 +741,9 @@ def compare_plan(name, oracle, xcodebuild, report):
         lines.append("    only Apple's: %s %s [%s]" % (key[1], key[2],
                                                         key[0]))
     for key in sorted(set(our_steps) - set(apple_steps)):
-        lines.append("    only ours: %s %s [%s]" % (key[1], key[2], key[0]))
+        if not failed:
+            lines.append("    only ours: %s %s [%s]" % (key[1], key[2],
+                                                         key[0]))
     for key in sorted(set(apple_steps) & set(our_steps)):
         a = apple_steps[key]
         o = our_steps[key]
@@ -719,16 +761,18 @@ def compare_plan(name, oracle, xcodebuild, report):
             same += 1
 
     for side, text in ((apple, "Apple's"), (ours, "ours")):
+        if side is ours and failed:
+            continue
         for problem in order_violations(side):
             lines.append("    order in %s log: %s" % (text, problem))
 
-    print("%s: %d steps same, %d different or missing"
+    print("%s: %d steps same, %d different or missing%s"
           % (label, same, sum(1 for line in lines
-                              if not line.startswith("      "))))
+                              if not line.startswith("      ")),
+             " (Apple's build failed)" if failed else ""))
     if lines:
         report.failed = True
         print("\n".join(lines))
-
 
 
 def main():
