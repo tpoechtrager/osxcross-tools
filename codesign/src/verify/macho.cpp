@@ -180,7 +180,8 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
 
   bool found = false;
 
-  for (const macho::Slice &entry : container.slices) {
+  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
+    const macho::Slice &entry = container.slices[i];
     const std::string arch =
         macho::getArchName(entry.cpuType, entry.cpuSubtype);
 
@@ -193,7 +194,9 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
         data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
 
     if (!checkSlice(slice, options, result)) {
-      if (container.fat)
+      // Apple's codesign names the architecture of an unsigned thin file,
+      // too.
+      if (container.fat || result.status == NOT_SIGNED)
         result.architecture = arch;
 
       return result;

@@ -225,7 +225,8 @@ TEST("files that are not signed or not Mach-O") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   ut::RunResult result = harness::runCodesign({"-v", path});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n"
+                               "In architecture: arm64\n");
 
   result = harness::runCodesign({"-d", path});
   CHECK_EQ(result.err, path + ": code object is not signed at all\n");
@@ -257,7 +258,8 @@ TEST("remove the signature, dry runs and the file list") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(readText(path).size(), original.size());
   result = harness::runCodesign({"-v", path});
-  CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+  CHECK_EQ(result.err, path + ": code object is not signed at all\n"
+                               "In architecture: arm64\n");
 }
 
 TEST("several files, with and without --continue") {
@@ -281,8 +283,10 @@ TEST("every architecture is displayed with --all-architectures") {
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   ut::RunResult result =
       harness::runCodesign({"-d", "-v", "--all-architectures", path});
-  CHECK_EQ(ut::countOf(result.err, "Format=Mach-O universal (x86_64 arm64 "
-                                   "arm64e)\n"),
+  // Apple's codesign sorts by the CPU subtype as a signed number: arm64e
+  // (0x80000002) before arm64 (0).
+  CHECK_EQ(ut::countOf(result.err, "Format=Mach-O universal (x86_64 arm64e "
+                                   "arm64)\n"),
            3u);
   CHECK_EQ(ut::countOf(result.err, "Page size"), 0u);
 

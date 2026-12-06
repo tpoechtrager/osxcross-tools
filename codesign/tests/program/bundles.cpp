@@ -55,7 +55,8 @@ TEST("sign, verify, display and unsign an app") {
   CHECK_EQ(result.exitCode, 0);
   CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
   result = harness::runCodesign({"-v", app});
-  CHECK_EQ(result.err, app + ": code object is not signed at all\n");
+  CHECK_EQ(result.err, app + ": code object is not signed at all\n"
+                              "In architecture: arm64\n");
 }
 
 TEST("a framework is signed in its current version") {

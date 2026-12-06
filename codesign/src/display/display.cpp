@@ -23,9 +23,10 @@ namespace display {
 std::string getFormat(const macho::Container &container) {
   std::string names;
 
-  for (const macho::Slice &slice : container.slices)
+  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/false))
     names += (names.empty() ? "" : " ") +
-             macho::getArchName(slice.cpuType, slice.cpuSubtype);
+             macho::getArchName(container.slices[i].cpuType,
+                                container.slices[i].cpuSubtype);
 
   return std::string(container.fat ? "Mach-O universal (" : "Mach-O thin (") +
          names + ")";

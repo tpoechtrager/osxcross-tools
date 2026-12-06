@@ -54,6 +54,15 @@ bool isMachO(const util::Bytes &data);
 bool parseContainer(const util::Bytes &data, Container &container,
                     std::string &error);
 
+// The indexes of the slices in the order in which Apple's codesign lists
+// the architectures: by CPU type and subtype, compared as signed numbers.
+// With 'nativeFirst', the slice that a Mac with the CPU of this host would
+// run comes first: x86_64, else i386, on x86 hosts; arm64e, else arm64,
+// on ARM hosts; else the first slice of the file. Apple's codesign shows
+// that one with -d and checks it first.
+std::vector<size_t> getSliceOrder(const Container &container,
+                                  bool nativeFirst);
+
 // Writes a universal file with the slices in the order of
 // container.slices, which supplies the CPU types. As Apple's codesign does
 // when it signs or removes a signature, every slice starts at a multiple

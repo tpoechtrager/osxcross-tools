@@ -13,6 +13,9 @@
 
 #include "macho/file.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "macho/macho.h"
 
 namespace macho {
@@ -147,6 +150,61 @@ bool parseContainer(const util::Bytes &data, Container &container,
 
   container = result;
   return true;
+}
+
+namespace {
+
+// The index of the slice for a Mac with the CPU of this host.
+size_t findNativeSlice(const Container &container) {
+#if defined(__x86_64__) || defined(__i386__)
+  static const uint32_t Preferred[][2] = {{CPUTypeX86_64, CPUSubtypeX86All},
+                                          {CPUTypeX86_64, CPUSubtypeX86_64H},
+                                          {CPUTypeX86, CPUSubtypeX86All}};
+#elif defined(__aarch64__) || defined(__arm__)
+  static const uint32_t Preferred[][2] = {{CPUTypeARM64, CPUSubtypeARM64E},
+                                          {CPUTypeARM64, CPUSubtypeARM64All}};
+#else
+  static const uint32_t Preferred[][2] = {{0, 0}};
+#endif
+
+  for (const auto &arch : Preferred) {
+    for (size_t i = 0; i < container.slices.size(); ++i) {
+      const Slice &slice = container.slices[i];
+
+      if (slice.cpuType == arch[0] &&
+          (slice.cpuSubtype & CPUSubtypeMask) == arch[1])
+        return i;
+    }
+  }
+
+  return 0;
+}
+
+} // unnamed namespace
+
+std::vector<size_t> getSliceOrder(const Container &container,
+                                  bool nativeFirst) {
+  std::vector<size_t> order;
+
+  for (size_t i = 0; i < container.slices.size(); ++i)
+    order.push_back(i);
+
+  std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) {
+    const Slice &x = container.slices[a];
+    const Slice &y = container.slices[b];
+    return std::make_pair(static_cast<int32_t>(x.cpuType),
+                          static_cast<int32_t>(x.cpuSubtype)) <
+           std::make_pair(static_cast<int32_t>(y.cpuType),
+                          static_cast<int32_t>(y.cpuSubtype));
+  });
+
+  if (nativeFirst && !order.empty()) {
+    const auto native = std::find(order.begin(), order.end(),
+                                  findNativeSlice(container));
+    std::rotate(order.begin(), native, native + 1);
+  }
+
+  return order;
 }
 
 util::Bytes assemble(const Container &container,

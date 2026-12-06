@@ -135,6 +135,37 @@ TEST("written again, every slice starts at a multiple of 16 KiB") {
         slices[1]);
 }
 
+TEST("the order of the architectures") {
+  macho::Container container;
+  container.fat = true;
+
+  for (const auto &arch : {std::make_pair(macho::CPUTypeARM64, 0u),
+                           std::make_pair(macho::CPUTypeX86_64, 3u),
+                           std::make_pair(macho::CPUTypeARM64, 0x80000002u),
+                           std::make_pair(macho::CPUTypeX86, 3u)}) {
+    macho::Slice slice;
+    slice.cpuType = arch.first;
+    slice.cpuSubtype = arch.second;
+    container.slices.push_back(slice);
+  }
+
+  // Apple's codesign on macOS 26 listed i386, x86_64, arm64e, arm64.
+  CHECK(macho::getSliceOrder(container, /*nativeFirst=*/false) ==
+        std::vector<size_t>({3, 1, 2, 0}));
+
+  const std::vector<size_t> native =
+      macho::getSliceOrder(container, /*nativeFirst=*/true);
+#if defined(__x86_64__) || defined(__i386__)
+  CHECK(native == std::vector<size_t>({1, 3, 2, 0}));
+#elif defined(__aarch64__) || defined(__arm__)
+  CHECK(native == std::vector<size_t>({2, 3, 1, 0}));
+#endif
+
+  container.slices.resize(1);
+  CHECK(macho::getSliceOrder(container, /*nativeFirst=*/true) ==
+        std::vector<size_t>({0}));
+}
+
 TEST("files that are not Mach-O") {
   struct Case {
     const char *name;

@@ -638,16 +638,19 @@ int displayEntitlements(const Options &options,
                                        : display::formatEntitlements(value)));
 }
 
-// The requirement set of the first architecture as text. Without a
-// designated requirement, "# designated => cdhash H"..."" follows: the
-// implicit one, which any of the architectures satisfies.
+// The requirement set of the native architecture (macho::getSliceOrder())
+// as text. Without a designated requirement, "# designated => cdhash
+// H"..."" follows: the implicit one, with the CDHashes of all
+// architectures in the order of getSliceOrder().
 int displayRequirements(const Options &options, const std::string &path,
                         const util::Bytes &data,
                         const macho::Container &container) {
   std::string text, implicit;
   bool hasDesignated = false;
+  const std::vector<size_t> order =
+      macho::getSliceOrder(container, /*nativeFirst=*/true);
 
-  for (size_t i = 0; i < container.slices.size(); ++i) {
+  for (size_t i : order) {
     const macho::Slice &entry = container.slices[i];
     const util::Bytes slice(
         data.begin() + static_cast<ptrdiff_t>(entry.offset),
@@ -663,7 +666,7 @@ int displayRequirements(const Options &options, const std::string &path,
     const signature::BlobEntry *set =
         embedded.findBlob(signature::SlotRequirements);
 
-    if (i == 0 && set) {
+    if (i == order.front() && set) {
       std::vector<std::pair<uint32_t, util::Bytes>> entries;
 
       if (!requirements::parseSet(set->blob, entries, error) ||
@@ -734,7 +737,7 @@ int displayFile(const Options &options, const std::string &path) {
 
   std::vector<size_t> selected;
 
-  for (size_t i = 0; i < container.slices.size(); ++i) {
+  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
     const macho::Slice &slice = container.slices[i];
 
     if (options.architecture.empty() ||
