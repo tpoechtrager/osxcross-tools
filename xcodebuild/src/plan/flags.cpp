@@ -302,7 +302,7 @@ std::string getHardeningMode(const settings::Table &table) {
   std::string mode = table.get("CLANG_CXX_STANDARD_LIBRARY_HARDENING");
 
   if (mode.empty()) {
-    if (table.get("GCC_OPTIMIZATION_LEVEL") == "0")
+    if (getOptimizationLevel(table) == "0")
       mode = "debug";
     else if (table.get("ENABLE_ENHANCED_SECURITY") == "YES" ||
              table.get("ENABLE_CPLUSPLUS_BOUNDS_SAFE_BUFFERS") == "YES")
@@ -330,6 +330,11 @@ std::string getLanguageName(Language language) {
   }
 
   return "assembler-with-cpp";
+}
+
+std::string getOptimizationLevel(const settings::Table &table) {
+  const std::string level = table.get("GCC_OPTIMIZATION_LEVEL");
+  return level.empty() ? "s" : level;
 }
 
 std::vector<std::string> getWarningFlags(const settings::Table &table,
@@ -400,7 +405,7 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
   if (table.get("GCC_ENABLE_PASCAL_STRINGS") != "NO")
     flags.push_back("-fpascal-strings");
 
-  flags.push_back("-O" + table.get("GCC_OPTIMIZATION_LEVEL"));
+  flags.push_back("-O" + getOptimizationLevel(table));
 
   for (const std::string &definition :
        settings::splitList(table.get("GCC_PREPROCESSOR_DEFINITIONS")))

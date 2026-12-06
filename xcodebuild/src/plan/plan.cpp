@@ -742,7 +742,7 @@ struct Planner {
       c.push_back("-bundle");
 
     append(c, {"-isysroot", archTable.get("SDKROOT"),
-               "-O" + archTable.get("GCC_OPTIMIZATION_LEVEL")});
+               "-O" + getOptimizationLevel(archTable)});
 
     // The directory of the eager linking stubs is only in the log; see
     // SKIPPED_ARGUMENT_REGEXES in tests/scripts/oracle-compare.py.
@@ -786,7 +786,7 @@ struct Planner {
 
     // Measured: with -O0 in Debug, and without in Release (-Os) and in a
     // build with -O2.
-    if (archTable.get("GCC_OPTIMIZATION_LEVEL") == "0")
+    if (getOptimizationLevel(archTable) == "0")
       append(c, {"-Xlinker", "-no_deduplicate"});
 
     append(c, {"-Xlinker", "-dependency_info", "-Xlinker",

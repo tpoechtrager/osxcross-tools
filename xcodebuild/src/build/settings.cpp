@@ -325,7 +325,8 @@ bool makeSettings(const project::Project &project,
   pushPlatformDefaults(*platform,
                        result.haveSDK ? result.sdk.version : std::string(),
                        table);
-  pushProductTypeDefaults(target.productType, *platform, table);
+  pushProductTypeDefaults(target.productType, *platform,
+                          probe.isDefined("INSTALL_PATH"), table);
   table.markProjectLevels();
 
   std::vector<std::string> ignored;
@@ -334,7 +335,9 @@ bool makeSettings(const project::Project &project,
                          table, ignored, error))
     return false;
 
-  pushImplicitSettings(table);
+  // An aggregate target has no product to search for headers in.
+  if (!target.productType.empty())
+    pushImplicitSettings(table);
 
   if (result.haveSDK)
     pushSDKSettings(result.sdk, table);

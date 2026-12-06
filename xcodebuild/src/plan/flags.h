@@ -45,6 +45,11 @@ bool parseLanguage(const std::string &name, Language &language);
 // The argument of -x for a language.
 std::string getLanguageName(Language language);
 
+// GCC_OPTIMIZATION_LEVEL, or "s" if the project does not set it (the
+// level of Apple's Release logs, whose -showBuildSettings does not list
+// the setting).
+std::string getOptimizationLevel(const settings::Table &table);
+
 // The diagnostics options and warnings in front of -isysroot
 // (afterSysroot is false) or behind it (afterSysroot is true).
 std::vector<std::string> getWarningFlags(const settings::Table &table,

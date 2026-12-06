@@ -238,6 +238,16 @@ TEST("languages") {
   CHECK(!plan::parseLanguage("swift", language));
 }
 
+TEST("the optimization level without GCC_OPTIMIZATION_LEVEL") {
+  // Apple's -showBuildSettings of cxx-rel (Release) does not list the
+  // setting; its log has -Os.
+  settings::Table table = makeTable();
+  table.remove("GCC_OPTIMIZATION_LEVEL");
+  CHECK_EQ(plan::getOptimizationLevel(table), "s");
+  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+                 " -Os ");
+}
+
 TEST("the hardening mode of libc++") {
   // As in Apple's logs of cxx-rel: -O0 gives DEBUG by default, the other
   // levels none, and CLANG_CXX_STANDARD_LIBRARY_HARDENING sets the mode.

@@ -35,11 +35,13 @@ namespace build {
 void pushDefaults(settings::Table &table);
 
 // The settings of a product type ("com.apple.product-type.tool"): its
-// Mach-O type, file names, wrapper layout and install path. Nothing for
-// an unknown type or an aggregate target (empty type).
+// Mach-O type, file names, wrapper layout and install path. An aggregate
+// target (empty type) has no product and is not signed. A target is not
+// installed (SKIP_INSTALL) if neither its type nor the project
+// (installPathSet) gives it an INSTALL_PATH.
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
-                             settings::Table &table);
+                             bool installPathSet, settings::Table &table);
 
 // The settings of a platform: architectures, EFFECTIVE_PLATFORM_NAME and
 // the default deployment target, which is the version of the SDK.

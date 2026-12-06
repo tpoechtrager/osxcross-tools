@@ -25,7 +25,8 @@
 namespace {
 
 settings::Table makeTable(const std::string &productType,
-                          const std::string &platform) {
+                          const std::string &platform,
+                          bool installPathSet = false) {
   settings::Table table;
   table.push("TARGET_NAME", "Thing");
   table.push("PRODUCT_NAME", "$(TARGET_NAME)");
@@ -33,7 +34,7 @@ settings::Table makeTable(const std::string &productType,
   table.push("TARGET_BUILD_DIR", "/b");
   build::pushPlatformDefaults(*sdk::findPlatform(platform), "26.5", table);
   build::pushProductTypeDefaults(productType, *sdk::findPlatform(platform),
-                                 table);
+                                 installPathSet, table);
   return table;
 }
 
@@ -50,6 +51,7 @@ TEST("a command line tool") {
   CHECK_EQ(table.get("STRIP_STYLE"), "all");
   CHECK_EQ(table.get("GCC_SYMBOLS_PRIVATE_EXTERN"), "YES");
   CHECK_EQ(table.get("CODESIGNING_FOLDER_PATH"), "/b/Thing");
+  CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
 }
 
 TEST("libraries") {
@@ -117,12 +119,24 @@ TEST("applications and bundles") {
   CHECK_EQ(table.get("STRIP_STYLE"), "non-global");
   CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.bundle/Contents/Info.plist");
   CHECK(!table.isDefined("GCC_SYMBOLS_PRIVATE_EXTERN"));
+  // Measured with genplist (no INSTALL_PATH) and bundle (INSTALL_PATH set).
+  CHECK_EQ(table.get("SKIP_INSTALL"), "YES");
+  table = makeTable("com.apple.product-type.bundle", "macosx",
+                    /*installPathSet=*/true);
+  CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
 }
 
 TEST("an aggregate target has no product settings") {
+  // Measured with the target everything of schemes-user.
   const settings::Table table = makeTable("", "macosx");
   CHECK(!table.isDefined("MACH_O_TYPE"));
   CHECK(!table.isDefined("INSTALL_PATH"));
+  CHECK(!table.isDefined("EXECUTABLE_NAME"));
+  CHECK(!table.isDefined("FULL_PRODUCT_NAME"));
+  CHECK(!table.isDefined("PRODUCT_MODULE_NAME"));
+  CHECK(!table.isDefined("LIBRARY_FLAG_PREFIX"));
+  CHECK_EQ(table.get("CODE_SIGNING_ALLOWED"), "NO");
+  CHECK_EQ(table.get("SKIP_INSTALL"), "YES");
 }
 
 TEST("the platforms macosx and iphoneos") {

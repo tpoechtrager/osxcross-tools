@@ -57,12 +57,7 @@ const Default Defaults[] = {
     {"EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES",
      "*.nib *.lproj *.framework *.gch *.xcode* *.xcassets *.icon (*) "
      ".DS_Store CVS .svn .git .hg *.pbproj *.pbxproj"},
-    {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
-                        "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
-    {"EXECUTABLE_PATH", "$(EXECUTABLE_NAME)"},
     {"FRAMEWORK_VERSION", "A"},
-    {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
-    {"GCC_OPTIMIZATION_LEVEL", "s"},
     {"GCC_PFE_FILE_C_DIALECTS", "c objective-c c++ objective-c++"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
     {"GCC_VERSION", "com.apple.compilers.llvm.clang.1_0"},
@@ -78,7 +73,6 @@ const Default Defaults[] = {
     {"LD_MAP_FILE_PATH", "$(TARGET_TEMP_DIR)/$(PRODUCT_NAME)-LinkMap-"
                          "$(CURRENT_VARIANT)-$(CURRENT_ARCH).txt"},
     {"LIBRARY_FLAG_NOSPACE", "YES"},
-    {"LIBRARY_FLAG_PREFIX", "-l"},
     {"LINK_WITH_STANDARD_LIBRARIES", "YES"},
     {"LOCAL_ADMIN_APPS_DIR", "/Applications/Utilities"},
     {"LOCAL_APPS_DIR", "/Applications"},
@@ -91,7 +85,6 @@ const Default Defaults[] = {
     {"PER_ARCH_OBJECT_FILE_DIR",
      "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))/$(CURRENT_ARCH)"},
     {"PER_VARIANT_OBJECT_FILE_DIR", "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))"},
-    {"PRODUCT_MODULE_NAME", "$(PRODUCT_NAME:c99extidentifier)"},
     {"PROJECT_DERIVED_FILE_DIR", "$(PROJECT_TEMP_DIR)/DerivedSources"},
     {"PROJECT_TEMP_DIR", "$(PROJECT_TEMP_ROOT)/$(PROJECT_NAME).build"},
     {"PROJECT_TEMP_ROOT", "$(OBJROOT)"},
@@ -127,6 +120,17 @@ const Default Defaults[] = {
     {"XCODE_VERSION_MINOR", "2660"},
     {"arch", "$(CURRENT_ARCH)"},
     {"variant", "$(CURRENT_VARIANT)"},
+};
+
+// The settings of every target that has a product; an aggregate target has
+// none of them (measured with schemes-user).
+const Default ProductDefaults[] = {
+    {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
+                        "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
+    {"EXECUTABLE_PATH", "$(EXECUTABLE_NAME)"},
+    {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
+    {"LIBRARY_FLAG_PREFIX", "-l"},
+    {"PRODUCT_MODULE_NAME", "$(PRODUCT_NAME:c99extidentifier)"},
 };
 
 // Settings that decide the arguments of the compiler and linker. The values
@@ -344,8 +348,13 @@ void pushDefaults(settings::Table &table) {
 
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
-                             settings::Table &table) {
+                             bool installPathSet, settings::Table &table) {
   const bool deep = std::string(platform.name) == "macosx";
+
+  if (productType.empty())
+    table.push("CODE_SIGNING_ALLOWED", "NO");
+  else
+    pushAll(ProductDefaults, table);
 
   for (const ProductType &type : ProductTypes) {
     if (productType != type.identifier)
@@ -370,8 +379,13 @@ void pushProductTypeDefaults(const std::string &productType,
       pushAll(DylibDefaults, table);
 
     pushAll(type.own, type.ownCount, table);
-    return;
+    break;
   }
+
+  // Measured: an aggregate target and a bundle without INSTALL_PATH are
+  // not installed, a bundle with INSTALL_PATH is.
+  if (!installPathSet && !table.isDefined("INSTALL_PATH"))
+    table.push("SKIP_INSTALL", "YES");
 }
 
 void pushPlatformDefaults(const sdk::Platform &platform,
