@@ -52,8 +52,8 @@ uint32_t hashKey(const std::string &key);
 
 // The number of buckets for that many entries: the smallest power of two
 // that is at least 8 and keeps the table at most three quarters full.
-// Xcode uses 8 buckets for up to 3 entries; larger maps are not measured
-// yet.
+// Xcode uses 8 buckets for up to 5 entries and 16 for 7; maps with 6
+// entries and with more than 7 are not measured.
 uint32_t getBucketCount(size_t entryCount);
 
 // The bytes of a header map, as Xcode writes them. Of keys that differ only

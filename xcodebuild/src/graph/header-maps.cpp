@@ -168,8 +168,10 @@ makeHeaderMaps(const project::Project &project,
     }
   }
 
-  // The headers that a target exports, by the path of the file.
-  std::set<std::string> exportedPaths;
+  // The headers that a target exports, by the path of the file, with the
+  // product of the first target that exports it.
+  std::map<std::string, std::string> exportedBy;
+  std::vector<Header> targetHeaders;
 
   for (const project::Target *other : project.getTargets()) {
     auto product = products.find(other->id);
@@ -179,7 +181,8 @@ makeHeaderMaps(const project::Project &project,
     for (const Header &header :
          getTargetHeaders(project, *other, products)) {
       if (header.exported) {
-        exportedPaths.insert(header.dir + header.name);
+        exportedBy.insert(
+            std::make_pair(header.dir + header.name, header.productName));
         const hmap::Entry entry = makeEntry(
             header.productName + "/" + header.name, header.dir, header.name);
         maps[2].entries.push_back(entry);
@@ -188,14 +191,15 @@ makeHeaderMaps(const project::Project &project,
           maps[3].entries.push_back(entry);
       }
 
-      maps[1].entries.push_back(
-          header.exported
-              ? makeEntry(header.name, header.productName + "/", header.name)
-              : makeEntry(header.name, header.dir, header.name));
+      targetHeaders.push_back(header);
     }
   }
 
+  // The project headers are in the order of the groups of the project,
+  // with the exported ones as "h.h" -> "Product/h.h", the others by their
+  // path.
   std::set<std::string> seen;
+  std::set<std::string> listed;
   std::vector<std::string> ids;
   collectHeaders(project, project.mainGroup, seen, ids);
 
@@ -204,8 +208,24 @@ makeHeaderMaps(const project::Project &project,
     const std::string name =
         util::getBaseName(project.fileReferences.at(id).path);
 
-    if (!dir.empty() && !exportedPaths.count(dir + name))
-      maps[1].entries.push_back(makeEntry(name, dir, name));
+    if (dir.empty())
+      continue;
+
+    listed.insert(dir + name);
+    auto exported = exportedBy.find(dir + name);
+    maps[1].entries.push_back(
+        exported != exportedBy.end()
+            ? makeEntry(name, exported->second + "/", name)
+            : makeEntry(name, dir, name));
+  }
+
+  // Headers of a Headers phase that no group of the project lists.
+  for (const Header &header : targetHeaders) {
+    if (listed.insert(header.dir + header.name).second)
+      maps[1].entries.push_back(
+          header.exported
+              ? makeEntry(header.name, header.productName + "/", header.name)
+              : makeEntry(header.name, header.dir, header.name));
   }
 
   return maps;

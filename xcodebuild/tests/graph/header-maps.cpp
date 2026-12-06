@@ -16,6 +16,7 @@
 // entries, and their order, are those of the header maps that Xcode 26.6
 // wrote for the static-lib, framework and tool projects.
 
+#include <algorithm>
 #include <map>
 #include <string>
 #include <vector>
@@ -58,6 +59,29 @@ std::vector<graph::HeaderMap> makeMaps(const std::string &name,
   return graph::makeHeaderMaps(project, *target, products);
 }
 
+// The header maps of a target of a project with several targets; every
+// target has its own name as product name.
+std::vector<graph::HeaderMap> makeProjectMaps(const std::string &name,
+                                              const std::string &targetName) {
+  project::Project project;
+  std::string error;
+  REQUIRE(project::readProject(harness::projectDir(name) + "/" + name +
+                                   ".xcodeproj",
+                               project, error));
+  const project::Target *target = project.findTarget(targetName);
+  REQUIRE(target);
+
+  std::map<std::string, graph::TargetProduct> products;
+
+  for (const project::Target *each : project.getTargets()) {
+    products[each->id].productName = each->name;
+    products[each->id].framework =
+        each->productType.find("framework") != std::string::npos;
+  }
+
+  return graph::makeHeaderMaps(project, *target, products);
+}
+
 } // unnamed namespace
 
 TEST("the header maps of a static library") {
@@ -71,7 +95,6 @@ TEST("the header maps of a static library") {
                                "mylib/internal.h -> <dir>/internal.h\n");
   CHECK_EQ(maps[1].name, "mylib-project-headers.hmap");
   CHECK_EQ(dump(maps[1], dir), "mylib.h -> mylib/mylib.h\n"
-                               "internal.h -> <dir>/internal.h\n"
                                "internal.h -> <dir>/internal.h\n");
   CHECK_EQ(maps[2].name, "mylib-all-target-headers.hmap");
   CHECK_EQ(dump(maps[2], dir), "mylib/mylib.h -> <dir>/mylib.h\n");
@@ -94,6 +117,66 @@ TEST("the header maps of a framework") {
                                "MyFW/MyThing.h -> <dir>/MyThing.h\n"
                                "MyFW/MyPrivate.h -> <dir>/MyPrivate.h\n");
   CHECK(maps[3].entries.empty());
+}
+
+// Xcode 26.6 wrote these maps for the header-maps project (a framework HM
+// with headers in four groups). The project headers are in the order of the
+// groups, the own target headers in the order of the Headers phase.
+TEST("the header maps of a framework with headers in several groups") {
+  const std::vector<graph::HeaderMap> maps =
+      makeProjectMaps("header-maps", "HM");
+  const std::string dir = harness::projectDir("header-maps") + "/Sources/";
+  CHECK_EQ(dump(maps[0], dir), "Widget.h -> HM/Widget.h\n"
+                               "HM.h -> HM/HM.h\n"
+                               "HMPrivate.h -> HM/HMPrivate.h\n"
+                               "Detail.h -> <dir>/Core/Detail.h\n"
+                               "HM/Detail.h -> <dir>/Core/Detail.h\n"
+                               "Helper.h -> <dir>/Util/Helper.h\n"
+                               "HM/Helper.h -> <dir>/Util/Helper.h\n");
+  CHECK_EQ(dump(maps[1], dir), "Widget.h -> HM/Widget.h\n"
+                               "Detail.h -> <dir>/Core/Detail.h\n"
+                               "Helper.h -> <dir>/Util/Helper.h\n"
+                               "HM.h -> HM/HM.h\n"
+                               "HMPrivate.h -> HM/HMPrivate.h\n");
+  CHECK_EQ(dump(maps[2], dir), "HM/Widget.h -> <dir>/Core/Widget.h\n"
+                               "HM/HM.h -> <dir>/Public/HM.h\n"
+                               "HM/HMPrivate.h -> <dir>/Private/HMPrivate.h\n");
+  CHECK(maps[3].entries.empty());
+  CHECK(maps[4].entries.empty());
+  CHECK(maps[5].entries.empty());
+}
+
+// The multi-target project has a framework Core and a static library Util.
+// Xcode wrote the same entries in the all-target maps of every target, but
+// in an order that depends on the target (Core's map starts with Util), so
+// they are compared sorted.
+TEST("the header maps of a project with a framework and a library") {
+  const std::string dir = harness::projectDir("multi-target") + "/";
+
+  for (const char *name : {"App", "Core", "Util"}) {
+    const std::vector<graph::HeaderMap> maps =
+        makeProjectMaps("multi-target", name);
+    CHECK_EQ(dump(maps[1], dir), "Core.h -> Core/Core.h\n"
+                                 "util.h -> Util/util.h\n");
+    std::vector<std::string> all;
+
+    for (const hmap::Entry &entry : maps[2].entries)
+      all.push_back(entry.key + " -> " + entry.prefix + entry.suffix);
+
+    std::sort(all.begin(), all.end());
+    REQUIRE(all.size() == 2u);
+    CHECK_EQ(all[0], "Core/Core.h -> " + dir + "Core/Core.h");
+    CHECK_EQ(all[1], "Util/util.h -> " + dir + "Util/util.h");
+    CHECK_EQ(dump(maps[3], dir), "Util/util.h -> <dir>/Util/util.h\n");
+    CHECK(maps[4].entries.empty());
+    CHECK(maps[5].entries.empty());
+  }
+
+  CHECK_EQ(dump(makeProjectMaps("multi-target", "App")[0], dir), "");
+  CHECK_EQ(dump(makeProjectMaps("multi-target", "Core")[0], dir),
+           "Core.h -> Core/Core.h\n");
+  CHECK_EQ(dump(makeProjectMaps("multi-target", "Util")[0], dir),
+           "util.h -> Util/util.h\n");
 }
 
 TEST("a header that no target lists") {

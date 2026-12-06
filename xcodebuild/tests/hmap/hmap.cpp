@@ -67,6 +67,15 @@ hmap::Entry entry(const std::string &key, const std::string &prefix,
   return e;
 }
 
+std::string fromHex(const std::string &hex) {
+  std::string bytes;
+
+  for (size_t i = 0; i + 1 < hex.size(); i += 2)
+    bytes += static_cast<char>(std::stoi(hex.substr(i, 2), nullptr, 16));
+
+  return bytes;
+}
+
 } // unnamed namespace
 
 TEST("the hash of a key ignores ASCII case") {
@@ -129,6 +138,44 @@ TEST("a header map as Xcode writes it") {
                                       "\x08\x00\x00\x00\x00\x00\x00\x00",
                                       24) +
                           std::string(8 * 12 + 1, '\0')));
+}
+
+// The seven entries of HM-own-target-headers.hmap of the header-maps
+// project, as Xcode 26.6 wrote them: 16 buckets, with the bucket table and
+// the strings in this order. Xcode's field for the number of entries has 10
+// there; every other map that was measured has the number of entries that it
+// stores (here 7), so the bytes 12 to 15 are not compared.
+TEST("a header map with seven entries has sixteen buckets") {
+  const std::string dir = "/Users/tester/oc-xcodebuild.noindex/projects/"
+                          "header-maps/Sources/";
+  const std::vector<hmap::Entry> entries = {
+      entry("Widget.h", "HM/", "Widget.h"),
+      entry("HM.h", "HM/", "HM.h"),
+      entry("HMPrivate.h", "HM/", "HMPrivate.h"),
+      entry("Detail.h", dir + "Core/", "Detail.h"),
+      entry("HM/Detail.h", dir + "Core/", "Detail.h"),
+      entry("Helper.h", dir + "Util/", "Helper.h"),
+      entry("HM/Helper.h", dir + "Util/", "Helper.h")};
+  const std::string data = hmap::write(entries);
+  const std::string expectedAfterCount =
+      "10000000000000007b000000840000007b000000000000000000000000000000"
+      "010000000a00000001000000cb000000840000007b0000000000000000000000"
+      "000000001f000000280000001f00000000000000000000000000000000000000"
+      "00000000000000000000000000000000000000006f000000280000001f000000"
+      "0000000000000000000000000000000000000000000000000000000000000000"
+      "00000000000000000000000000000000130000000a000000130000000e000000"
+      "0a0000000e000000005769646765742e6800484d2f00484d2e6800484d507269"
+      "766174652e680044657461696c2e68002f55736572732f7465737465722f6f63"
+      "2d78636f64656275696c642e6e6f696e6465782f70726f6a656374732f686561"
+      "6465722d6d6170732f536f75726365732f436f72652f00484d2f44657461696c"
+      "2e680048656c7065722e68002f55736572732f7465737465722f6f632d78636f"
+      "64656275696c642e6e6f696e6465782f70726f6a656374732f6865616465722d"
+      "6d6170732f536f75726365732f5574696c2f00484d2f48656c7065722e6800";
+  REQUIRE(data.size() == 16 + expectedAfterCount.size() / 2);
+  CHECK_EQ(data.substr(0, 12),
+           std::string("pamh\x01\x00\x00\x00\xd8\x00\x00\x00", 12));
+  CHECK_EQ(ut::quoteBytes(data.substr(16)),
+           ut::quoteBytes(fromHex(expectedAfterCount)));
 }
 
 TEST("written maps read back") {

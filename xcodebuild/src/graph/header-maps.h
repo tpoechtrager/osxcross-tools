@@ -22,10 +22,11 @@
 //                                 public or private one as "h.h" ->
 //                                 "P/h.h", a project header as "h.h" and
 //                                 "P/h.h" -> its path
-//   T-project-headers.hmap        every header of the project: public and
-//                                 private ones of a target as "h.h" ->
-//                                 "Q/h.h" (Q: that target's product
-//                                 name), others as "h.h" -> their path
+//   T-project-headers.hmap        every header of the project, in the order
+//                                 of its groups: public and private ones
+//                                 of a target as "h.h" -> "Q/h.h" (Q: that
+//                                 target's product name), others as "h.h"
+//                                 -> their path
 //   T-all-target-headers.hmap     the public and private headers of all
 //                                 targets as "Q/h.h" -> their path
 //   T-all-non-framework-target-headers.hmap
