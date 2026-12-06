@@ -15,6 +15,8 @@
 // with what Apple's codesign on macOS 26 wrote and printed for the same
 // bundles.
 
+#include <unistd.h>
+
 #include "crypto/crypto.h"
 #include "framework/files.h"
 #include "framework/test.h"
@@ -240,4 +242,18 @@ TEST("a bundle without a main executable with a certificate") {
   cms[cms.size() - 1] ^= 1;
   REQUIRE(ut::writeFile(path + "/Contents/_CodeSignature/CodeSignature", cms));
   CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
+}
+
+TEST("requirements that do not match the signature") {
+  // Apple's codesign checks them before -d -r- shows them.
+  const std::string path = makeResourceBundle();
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  REQUIRE(!unlink((path + "/Contents/_CodeSignature/CodeRequirements")
+                      .c_str()));
+
+  const ut::RunResult result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, path + ": invalid signature (code or signature "
+                                    "have been modified)\n");
+  CHECK_EQ(result.out, "");
 }

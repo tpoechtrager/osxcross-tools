@@ -759,6 +759,19 @@ int displayRequirements(
         embedded.findBlob(signature::SlotRequirements);
     std::string error;
 
+    // Apple's codesign checks the requirements against their hash in the
+    // CodeDirectory before it shows them.
+    const signature::CodeDirectory &directory = embedded.getPrimary();
+    const util::Bytes bound =
+        directory.getSpecialSlot(signature::SlotRequirements);
+
+    if (i == 0 && !bound.empty() &&
+        (set ? signature::hashData(directory.hashType, set->blob.data(),
+                                   set->blob.size()) != bound
+             : bound != util::Bytes(bound.size(), 0)))
+      return fail(path, "invalid signature (code or signature have been "
+                        "modified)");
+
     if (i == 0 && set) {
       std::vector<std::pair<uint32_t, util::Bytes>> entries;
 
