@@ -20,13 +20,31 @@ tests/run.sh --verbose -j1 plist  # one at a time, and list each test that passe
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.
 
+## Comparison with Apple's xcodebuild
+
+The output of Apple's xcodebuild is measured on a Mac for the test projects and kept outside of  
+the repository (`_scratch/xcodebuild/oracle/` next to the checkouts, with `projects/` and  
+`apple/`). `tests/scripts/oracle-compare.py` runs this xcodebuild with the same arguments and  
+compares `-list` line by line and `-showBuildSettings` setting by setting, with the paths of the  
+Mac replaced:
+
+```sh
+make
+tests/scripts/oracle-compare.py                 # all measured projects
+tests/scripts/oracle-compare.py --verbose tool  # also list the settings that only Apple's has
+```
+
+It needs the `xcrun` of OSXCross in `PATH` to find the SDK. It fails if a setting differs or if  
+this xcodebuild prints a setting that Apple's does not.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of xcodebuild. |
 | `harness/` | Helpers for xcodebuild, such as running the program. |
-| `scripts/` | `common.sh` for `run.sh`, and Python scripts that write the test data. |
+| `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, and `oracle-compare.py`. |
+| `projects/` | Test projects, written by hand. |
 | `framework.cpp` | Tests of the framework itself. |
 
 ## Writing tests
