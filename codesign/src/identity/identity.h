@@ -14,13 +14,8 @@
 #ifndef OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 #define OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 
-// Signing identities: finding the one that -s names, signing with it, and
-// checking the CMS signature of signed code.
-//
-// macOS keeps identities in keychains. Here a "keychain" is a PEM file
-// with private keys and certificates, or a PKCS#12 file; --keychain and
-// OSXCROSS_CODESIGN_KEYCHAIN (a list separated by ':') name them.
-// OSXCROSS_CODESIGN_PASSWORD is the password of PKCS#12 files.
+// Signing identities: signing with one (keychain.h finds it), and checking
+// the CMS signature of signed code.
 
 #include <memory>
 #include <string>
@@ -32,13 +27,6 @@
 #include "x509/x509.h"
 
 namespace identity {
-
-// The identity of -s: a file with exactly one identity, or one whose
-// certificate has this SHA-1 or whose common name contains 'name', in the
-// keychains.
-bool findIdentity(const std::string &name,
-                  const std::vector<std::string> &keychains,
-                  x509::Identity &identity, std::string &error);
 
 // The designated requirement that Apple's codesign gives code signed with
 // this chain: with Apple's root, the one of the kind of certificate

@@ -7,17 +7,39 @@ Work in progress: Mach-O files and bundles, ad hoc or with a certificate.
 
 ## Signing with a certificate
 
-macOS keeps signing identities in keychains. Here a keychain is a PEM file with a private key
-and its certificates, or a PKCS#12 file (`.p12`):
+macOS keeps signing identities in keychains, and `codesign -s <name>` searches them. Here a  
+keychain is a file or a directory of files:
+
+- a PEM file with private keys and certificates,
+- a PKCS#12 file (`.p12`), as `security export -f pkcs12` on macOS or `openssl pkcs12 -export`  
+  writes it,
+- a certificate in DER (`.cer`), as Apple's developer site hands it out.
+
+In a directory, codesign reads the files with the extensions `.p12`, `.pfx`, `.pem`, `.cer`,  
+`.crt`, `.der` and `.key`. The keys and certificates of all files are combined, so an  
+intermediate certificate can be in a file of its own.
+
+Without `--keychain`, codesign searches `$XDG_CONFIG_HOME/osxcross/keychains/`, or  
+`~/.config/osxcross/keychains/` if `XDG_CONFIG_HOME` is not set. This directory takes the place  
+of the keychain search list of macOS, so that Xcode projects and CMake, which only run  
+`codesign -s "Apple Development" ...`, find the identity.
 
 ```sh
-./codesign -s identity.pem app.app
+mkdir -p ~/.config/osxcross/keychains
+cp identity.p12 ~/.config/osxcross/keychains/
+./codesign -s "Apple Development" app.app
 ./codesign -s "Developer ID Application" --keychain identity.p12 app.app
+./codesign -s identity.pem app.app
 ```
 
-`-s` names a file with one identity, or the SHA-1 or a part of the common name of a certificate in
-the keychains of `--keychain` (extension) and `OSXCROSS_CODESIGN_KEYCHAIN=<file>:<file>`
-(extension). `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) unlocks PKCS#12 files.
+`-s` takes the SHA-1 of the certificate (40 hexadecimal digits) or a part of its common name,  
+ignoring case. As on macOS, certificates that have expired are skipped. A file name (extension)  
+selects the only identity in that file.
+
+PEM files and PKCS#12 files without a password are read directly. A PKCS#12 file with a password  
+is an error: store the identity without a password, for example with  
+`security export -t identities -f pkcs12 -P "" -o identity.p12` on macOS, or as PEM.
+
 `SOURCE_DATE_EPOCH` sets the signing time.
 
 Verification checks the CMS signature and the certificate chain, but not whether the root is

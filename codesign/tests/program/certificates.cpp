@@ -127,34 +127,6 @@ TEST("a changed CMS signature is found") {
   CHECK_CONTAINS(result.err, ": the CMS signature is not valid\n");
 }
 
-TEST("identities from keychains") {
-  const harness::TestPKI pki = harness::makeTestPKI();
-  const std::string path = harness::copyMachO("arm64-exe", "tool");
-
-  ut::RunResult result = harness::runCodesign(
-      {"-s", "Developer ID Application", "--keychain", pki.identityP12,
-       path},
-      {"OSXCROSS_CODESIGN_PASSWORD=secret"});
-  CHECK_EQ(result.exitCode, 0);
-  CHECK_EQ(result.err, "");
-
-  result = harness::runCodesign(
-      {"-f", "-s", sha1Of(pki.leafPEM), path},
-      {"OSXCROSS_CODESIGN_KEYCHAIN=" + pki.identityPEM});
-  CHECK_EQ(result.exitCode, 0);
-
-  result = harness::runCodesign({"-f", "-s", "Test", "--keychain",
-                                 pki.identityPEM, "--keychain",
-                                 pki.identityPEM, path});
-  CHECK_EQ(result.exitCode, 1);
-  CHECK_CONTAINS(result.err, "Test: ambiguous (matches \"Developer ID "
-                             "Application: Test (TEAM123456)\"");
-
-  result = harness::runCodesign(
-      {"-f", "-s", "Nobody", "--keychain", pki.identityPEM, path});
-  CHECK_EQ(result.err, "Nobody: no identity found\n");
-}
-
 TEST("a bundle signed with a certificate") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string app = harness::makeMacApp();

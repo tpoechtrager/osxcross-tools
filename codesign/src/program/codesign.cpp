@@ -27,6 +27,7 @@
 #include "cms/cms.h"
 #include "display/display.h"
 #include "identity/identity.h"
+#include "identity/keychain.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "macho/macho.h"

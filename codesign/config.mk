@@ -33,6 +33,7 @@ LIB_SRCS = \
   x509/pkcs12.cpp \
   cms/cms.cpp \
   identity/identity.cpp \
+  identity/keychain.cpp \
   sign/identifier.cpp \
   sign/macho.cpp \
   verify/macho.cpp \

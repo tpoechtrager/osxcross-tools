@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "identity/identity.h"
+#include "identity/keychain.h"
 
 #include "framework/test.h"
 #include "harness/certificates.h"

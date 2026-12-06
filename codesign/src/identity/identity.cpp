@@ -13,14 +13,12 @@
 
 #include "identity/identity.h"
 
-#include <cctype>
 #include <cstdlib>
 #include <ctime>
 
 #include "cms/cms.h"
 #include "crypto/crypto.h"
 #include "signature/code-directory.h"
-#include "util/file.h"
 
 namespace identity {
 
@@ -29,13 +27,6 @@ namespace {
 const char *const OIDDeveloperIDCA = "1.2.840.113635.100.6.2.6";
 const char *const OIDDeveloperIDApplication = "1.2.840.113635.100.6.1.13";
 const char *const OIDWWDRCA = "1.2.840.113635.100.6.2.1";
-
-std::string toUpper(std::string text) {
-  for (char &c : text)
-    c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
-
-  return text;
-}
 
 std::string quote(const std::string &text) {
   std::string out = "\"";
@@ -48,30 +39,6 @@ std::string quote(const std::string &text) {
   }
 
   return out + "\"";
-}
-
-bool readKeychain(const std::string &path, std::vector<x509::Identity> &all,
-                  std::string &error) {
-  util::Bytes data;
-
-  if (!util::readFile(path, data)) {
-    error = path + ": cannot read the keychain";
-    return false;
-  }
-
-  const char *password = getenv("OSXCROSS_CODESIGN_PASSWORD");
-  x509::KeyFile contents;
-
-  if (x509::readKeyFile(data, password ? password : "", contents, error) !=
-      x509::PKCS12_OK) {
-    error = path + ": " + error;
-    return false;
-  }
-
-  const std::vector<x509::Identity> identities =
-      x509::buildIdentities(contents);
-  all.insert(all.end(), identities.begin(), identities.end());
-  return true;
 }
 
 std::vector<requirements::Certificate> convertChain(
@@ -111,75 +78,6 @@ bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
 }
 
 } // unnamed namespace
-
-bool findIdentity(const std::string &name,
-                  const std::vector<std::string> &keychains,
-                  x509::Identity &identity, std::string &error) {
-  std::vector<x509::Identity> all;
-
-  if (util::isRegularFile(name)) {
-    if (!readKeychain(name, all, error))
-      return false;
-
-    if (all.size() != 1) {
-      error = name + ": the file has " + std::to_string(all.size()) +
-              " identities instead of one";
-      return false;
-    }
-
-    identity = all.front();
-    return true;
-  }
-
-  std::vector<std::string> files = keychains;
-
-  if (const char *list = getenv("OSXCROSS_CODESIGN_KEYCHAIN")) {
-    const std::string text = list;
-    size_t start = 0;
-
-    while (start <= text.size()) {
-      size_t colon = text.find(':', start);
-
-      if (colon == std::string::npos)
-        colon = text.size();
-
-      if (colon > start)
-        files.push_back(text.substr(start, colon - start));
-
-      start = colon + 1;
-    }
-  }
-
-  for (const std::string &file : files) {
-    if (!readKeychain(file, all, error))
-      return false;
-  }
-
-  std::vector<const x509::Identity *> found;
-
-  for (const x509::Identity &candidate : all) {
-    const x509::Certificate &leaf = candidate.chain.front();
-
-    if (x509::getFingerprint(leaf) == toUpper(name) ||
-        leaf.commonName.find(name) != std::string::npos)
-      found.push_back(&candidate);
-  }
-
-  if (found.empty()) {
-    error = name + ": no identity found";
-    return false;
-  }
-
-  if (found.size() > 1) {
-    error = name + ": ambiguous (matches \"" +
-            found[0]->chain.front().commonName + "\" and \"" +
-            found[1]->chain.front().commonName + "\")";
-    return false;
-  }
-
-  identity = *found.front();
-  return true;
-}
 
 std::string makeDesignatedRequirement(
     const std::string &identifier,

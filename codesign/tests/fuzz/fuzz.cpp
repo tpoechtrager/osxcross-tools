@@ -26,6 +26,7 @@
 #include "harness/fixtures.h"
 #include "harness/openssl.h"
 #include "identity/identity.h"
+#include "identity/keychain.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "requirements/requirements.h"
