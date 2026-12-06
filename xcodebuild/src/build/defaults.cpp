@@ -172,8 +172,6 @@ const Default DylibDefaults[] = {
     {"DYLIB_INSTALL_NAME_BASE", "$(INSTALL_PATH)"},
     {"LD_DYLIB_INSTALL_NAME",
      "$(DYLIB_INSTALL_NAME_BASE:standardizepath)/$(EXECUTABLE_PATH)"},
-    {"DYLIB_COMPATIBILITY_VERSION", "1"},
-    {"DYLIB_CURRENT_VERSION", "1"},
     {"STRIP_STYLE", "debugging"},
 };
 

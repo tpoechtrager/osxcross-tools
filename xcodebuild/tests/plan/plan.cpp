@@ -186,6 +186,20 @@ TEST("a tool for one architecture is linked in place and signed") {
   CHECK_EQ(p.steps.back().kind, "CodeSign");
 }
 
+TEST("a dynamic library without version settings gets no version options") {
+  // The Ld line of the Core framework of the multi-target project, whose
+  // DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION are not set, has
+  // neither -compatibility_version nor -current_version.
+  Planned p;
+  makePlan("multi-target", "Core", {{"ARCHS", "x86_64"}}, p);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  const std::string command = join(link->command);
+  CHECK_CONTAINS(command, " -dynamiclib ");
+  CHECK(command.find("-compatibility_version") == std::string::npos);
+  CHECK(command.find("-current_version") == std::string::npos);
+}
+
 TEST("a framework is linked as a dynamic library") {
   Planned p;
   makePlan("framework", "MyFW", {{"ARCHS", "arm64"}}, p);

@@ -397,10 +397,15 @@ struct Planner {
     append(c, getList(archTable, "OTHER_LDFLAGS"));
     append(c, getLinkedLibraries());
 
-    if (machOType == "mh_dylib")
+    // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the
+    // project, Apple's link line has neither option.
+    if (machOType == "mh_dylib" &&
+        archTable.isDefined("DYLIB_COMPATIBILITY_VERSION"))
       append(c, {"-compatibility_version",
-                 archTable.get("DYLIB_COMPATIBILITY_VERSION"),
-                 "-current_version", archTable.get("DYLIB_CURRENT_VERSION")});
+                 archTable.get("DYLIB_COMPATIBILITY_VERSION")});
+
+    if (machOType == "mh_dylib" && archTable.isDefined("DYLIB_CURRENT_VERSION"))
+      append(c, {"-current_version", archTable.get("DYLIB_CURRENT_VERSION")});
 
     append(c, {"-o", output});
   }
