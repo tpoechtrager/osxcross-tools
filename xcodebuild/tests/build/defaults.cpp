@@ -147,6 +147,22 @@ TEST("the platforms macosx and iphoneos") {
   CHECK(!table.isDefined("TARGETED_DEVICE_FAMILY"));
 }
 
+TEST("devices sign with an identity, simulators ad hoc") {
+  // The DefaultProperties of the SDKSettings.json of the iOS 27.3 SDKs.
+  settings::Table table = makeTable("com.apple.product-type.tool", "iphoneos");
+  CHECK_EQ(table.get("CODE_SIGN_IDENTITY"), "Apple Development");
+  CHECK_EQ(table.get("AD_HOC_CODE_SIGNING_ALLOWED"), "NO");
+
+  for (const char *platform :
+       {"iphonesimulator", "appletvsimulator", "watchsimulator",
+        "xrsimulator"}) {
+    ut::Context context(platform);
+    table = makeTable("com.apple.product-type.tool", platform);
+    CHECK_EQ(table.get("CODE_SIGN_IDENTITY"), "-");
+    CHECK_EQ(table.get("AD_HOC_CODE_SIGNING_ALLOWED"), "YES");
+  }
+}
+
 TEST("the settings of an SDK") {
   sdk::SDK found;
   found.path = "/sdks/MacOSX26.5.sdk";

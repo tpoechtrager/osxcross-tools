@@ -397,10 +397,16 @@ void pushPlatformDefaults(const sdk::Platform &platform,
     return;
   }
 
-  table.push("AD_HOC_CODE_SIGNING_ALLOWED", "NO");
-
-  // Measured for iphoneos; the other platforms are taken to be the same.
-  table.push("CODE_SIGN_IDENTITY", "Apple Development");
+  // Simulators sign ad hoc, as the DefaultProperties of their SDKs say;
+  // Apple's xcodebuild was not measured for them.
+  if (std::string(platform.tripleEnvironment) == "simulator") {
+    table.push("AD_HOC_CODE_SIGNING_ALLOWED", "YES");
+    table.push("CODE_SIGN_IDENTITY", "-");
+  } else {
+    // Measured for iphoneos; the other devices are taken to be the same.
+    table.push("AD_HOC_CODE_SIGNING_ALLOWED", "NO");
+    table.push("CODE_SIGN_IDENTITY", "Apple Development");
+  }
 
   // The iPhone; measured for iphoneos.
   if (std::string(platform.familyName) == "iOS")
