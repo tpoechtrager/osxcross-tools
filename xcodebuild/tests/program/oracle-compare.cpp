@@ -150,6 +150,16 @@ TEST("settings of an SDK that this host does not have are skipped") {
   CHECK(result.out.find("MACOSX_DEPLOYMENT_TARGET:\n") == std::string::npos);
 }
 
+TEST("settings of an SDK of another version are skipped") {
+  // Apple's SDK is version 26.4 and ours 26.5, as for the iOS 27.3 SDK of
+  // OSXCross against the iOS 26.5 SDK of the Mac.
+  const ut::RunResult result = compare("26.5", "26.4");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, " skipped (other SDK version)\n");
+  CHECK(result.out.find("    SDK_NAME:\n") == std::string::npos);
+  CHECK(result.out.find("    SDK_VERSION:\n") == std::string::npos);
+}
+
 namespace {
 
 // A case of apple/_cli as measure-cli-mac.sh writes it.

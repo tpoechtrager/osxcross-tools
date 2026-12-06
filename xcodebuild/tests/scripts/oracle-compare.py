@@ -151,11 +151,21 @@ class Report:
         lines = []
         missing_sdk = (apple.get("SDKROOT", "").startswith("/")
                        and not ours.get("SDKROOT", "/").startswith("/"))
+        # An SDK of another version than Apple's (the iOS 27.3 SDK of
+        # OSXCross against Apple's 26.5) gives other names and versions,
+        # and other deployment targets where they default to the SDK.
+        other_sdk = not missing_sdk and \
+            apple.get("SDK_VERSION") != ours.get("SDK_VERSION")
+        if other_sdk:
+            extra = [key for key in extra if not key.startswith("SDK_DIR_")]
+            missing = [key for key in missing
+                       if not key.startswith("SDK_DIR_")]
         for key in sorted(set(apple) & set(ours)):
             a = normalize(0, apple[key])
             o = normalize(1, ours[key])
-            if missing_sdk and (key in SDK_SETTINGS
-                                or key.endswith("_DEPLOYMENT_TARGET")):
+            if (missing_sdk or other_sdk) and (
+                    key in SDK_SETTINGS or key.endswith("_DEPLOYMENT_TARGET")
+                    or (other_sdk and key.startswith("SDK_"))):
                 skipped += 1
             elif a == o or key in SDK_BUILD_SETTINGS:
                 same += 1
@@ -168,8 +178,9 @@ class Report:
                          % (key, normalize(1, ours[key])))
         print("%s: %d same, %d different, %d only Apple's, %d only ours%s"
               % (label, same, different, len(missing), len(extra),
-                 ", %d skipped (SDK not installed)" % skipped
-                 if skipped else ""))
+                 ", %d skipped (%s)" % (
+                     skipped, "SDK not installed" if missing_sdk
+                     else "other SDK version") if skipped else ""))
         if lines:
             print("\n".join(lines))
             self.failed = True
@@ -819,7 +830,8 @@ TREE_APPLE_ONLY = [
      "explicit module builds of Xcode's scheduler"),
     (r"/XCBuildData(/|$)", "the build database of Xcode"),
     (r"/EagerLinkingTBDs(/|$)", "stubs of GenerateTAPI, which needs tapi"),
-    (r"-VFS(/|$)", "the overlay of the product headers (-ivfsoverlay)"),
+    (r"-VFS(-\w+)?(/|$)",
+     "the overlay of the product headers (-ivfsoverlay)"),
     (r"\.o\.scan$", "the dependency scan of explicit modules"),
     (r"-common-args\.resp$", "the arguments are on the command line"),
     (r"\.Dependency(Static)?MetadataFileList$",
@@ -847,6 +859,11 @@ SIZE_COMPARED = [r"/PkgInfo$", r"\.strings$", r"/module\.modulemap$",
 PLIST_SKIPPED_KEYS = {
     "BuildMachineOSBuild": "the build of macOS on the Mac; this host has none",
 }
+
+# Keys of the Info.plist of a dSYM bundle that dsymutil writes. The
+# dsymutil of LLVM reads the Info.plist of the product only on macOS
+# (CFBundle); elsewhere the identifier comes from the name of the bundle.
+PLIST_DSYM_SKIPPED_KEYS = ("CFBundleIdentifier",)
 
 # Keys of Info.plist that come from the SDK. Only their presence is
 # compared: the SDK of OSXCross can come from another Xcode (build 25F71
@@ -958,6 +975,8 @@ def parse_macho(text):
             arch = m.group(1)
             archs.setdefault(arch, {"libraries": set(), "rpaths": [],
                                     "id": None, "build": {}})
+            # otool -L of a file that is not universal follows.
+            listing = True
             continue
         if arch is None:
             continue
@@ -1046,10 +1065,11 @@ def parse_plist_section(text):
         return None
 
 
-def compare_plists(apple, ours):
+def compare_plists(apple, ours, dsym=False):
     lines = []
     for key in sorted(set(apple) | set(ours)):
-        if key in PLIST_SKIPPED_KEYS:
+        if key in PLIST_SKIPPED_KEYS or \
+                (dsym and key in PLIST_DSYM_SKIPPED_KEYS):
             continue
         if key not in ours or key not in apple:
             lines.append("%s: only %s" % (key, "Apple's" if key in apple
@@ -1189,7 +1209,13 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
 
     scheme_path = os.path.join(apple_dir, "build-scheme.txt")
     tree_path = os.path.join(apple_dir, "tree-scheme.txt")
-    if os.path.exists(scheme_path) and os.path.exists(tree_path) and \
+    # The Mac of the oracle has no destination for a scheme of a platform
+    # that is not installed there, and builds nothing.
+    if os.path.exists(scheme_path) and \
+            "Found no destinations" in read(scheme_path):
+        print("%s/build-scheme.txt: skipped, Apple's xcodebuild found no "
+              "destination" % name)
+    elif os.path.exists(scheme_path) and os.path.exists(tree_path) and \
             scheme_path != log_path:
         build(read(scheme_path), "build-scheme.txt", mac_dd + "-scheme")
         lines.extend("scheme: " + line for line in compare_trees(
@@ -1238,7 +1264,8 @@ def compare_products(apple_dir, our_dd):
         skipped_keys[path] = sum(1 for key in PLIST_SKIPPED_KEYS
                                  if key in apple and key not in ours)
         lines.extend("plist: %s: %s" % (path, line)
-                     for line in compare_plists(apple, ours))
+                     for line in compare_plists(apple, ours,
+                                                ".dSYM/" in path))
 
     codesign = os.environ.get("CODESIGN", "codesign")
     signs = split_sections(read(os.path.join(apple_dir, "codesign.txt"))) \
