@@ -81,7 +81,7 @@ TEST("conditional assignments") {
            "MY_DEFINE[sdk=macosx*]=macos|"
            "MY_ARCH[sdk=macosx*][arch=arm64]=mac-arm|"
            "MY_CFG[config=Release]=release|"
-           "X[arch=x86_64][sdk=macosx*]=a=b");
+           "X[arch=x86_64,sdk=macosx*]=a=b");
 }
 
 // Xcode cuts a line at the first "//", also inside a value; projects write
@@ -92,6 +92,7 @@ TEST("// starts a comment anywhere") {
            "URL=https:/$()/example.com");
 }
 
+// Measured: E1 = value; prints value.
 TEST("a semicolon at the end of a value is dropped") {
   CHECK_EQ(parsed("A = value;\nB = a;b ;\n"), "A=value|B=a;b");
 }

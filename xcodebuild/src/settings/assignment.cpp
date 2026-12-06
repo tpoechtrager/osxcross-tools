@@ -30,35 +30,25 @@ std::string trim(const std::string &text) {
   return text.substr(start, text.find_last_not_of(" \t") - start + 1);
 }
 
-// "sdk=macosx*,arch=x86_64" -> two conditions.
-bool parseConditions(const std::string &text,
-                     std::vector<Condition> &conditions) {
-  size_t start = 0;
+// "sdk=macosx*" -> one condition. A comma is part of the pattern: Apple's
+// xcodebuild never applies [sdk=macosx*,arch=x86_64], so it is not a list
+// of conditions.
+bool parseCondition(const std::string &text,
+                    std::vector<Condition> &conditions) {
+  const size_t equals = text.find('=');
 
-  for (;;) {
-    const size_t comma = text.find(',', start);
-    const std::string part = text.substr(
-        start, comma == std::string::npos ? std::string::npos
-                                          : comma - start);
-    const size_t equals = part.find('=');
+  if (equals == std::string::npos)
+    return false;
 
-    if (equals == std::string::npos)
-      return false;
+  Condition condition;
+  condition.parameter = trim(text.substr(0, equals));
+  condition.pattern = trim(text.substr(equals + 1));
 
-    Condition condition;
-    condition.parameter = trim(part.substr(0, equals));
-    condition.pattern = trim(part.substr(equals + 1));
+  if (condition.parameter.empty())
+    return false;
 
-    if (condition.parameter.empty())
-      return false;
-
-    conditions.push_back(condition);
-
-    if (comma == std::string::npos)
-      return true;
-
-    start = comma + 1;
-  }
+  conditions.push_back(condition);
+  return true;
 }
 
 } // unnamed namespace
@@ -116,8 +106,8 @@ bool parseKey(const std::string &key, Assignment &assignment) {
     const size_t close = text.find(']', pos);
 
     if (close == std::string::npos ||
-        !parseConditions(text.substr(pos + 1, close - pos - 1),
-                         assignment.conditions))
+        !parseCondition(text.substr(pos + 1, close - pos - 1),
+                        assignment.conditions))
       return false;
 
     pos = text.find_first_not_of(" \t", close + 1);

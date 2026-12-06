@@ -52,7 +52,8 @@ TEST("keys with conditions") {
   CHECK_EQ(key(" A "), "A");
   CHECK_EQ(key("A[arch=x86_64]"), "A[arch=x86_64]");
   CHECK_EQ(key("A[sdk=macosx*][arch=arm64]"), "A[sdk=macosx*][arch=arm64]");
-  CHECK_EQ(key("A[sdk=macosx*,arch=arm64]"), "A[sdk=macosx*][arch=arm64]");
+  // The comma belongs to the pattern, see "conditions with a comma".
+  CHECK_EQ(key("A[sdk=macosx*,arch=arm64]"), "A[sdk=macosx*,arch=arm64]");
   CHECK_EQ(key("A [ sdk = macosx* ] [config=Debug]"),
            "A[sdk=macosx*][config=Debug]");
   CHECK_EQ(key("A[arch=]"), "A[arch=]");
@@ -96,4 +97,19 @@ TEST("conditions match all of their parameters") {
   CHECK(!settings::matchConditions(assignment.conditions, values));
   REQUIRE(settings::parseKey("A", assignment));
   CHECK(settings::matchConditions(assignment.conditions, values));
+}
+
+TEST("conditions with a comma") {
+  // Measured: F1[sdk=macosx*,arch=x86_64] is empty for x86_64 and for arm64.
+  settings::ConditionValues values;
+  values.set("sdk", "macosx26.0");
+  values.set("arch", "x86_64");
+  settings::Assignment assignment;
+  REQUIRE(settings::parseKey("F1[sdk=macosx*,arch=x86_64]", assignment));
+  REQUIRE(assignment.conditions.size() == 1u);
+  CHECK_EQ(assignment.conditions[0].pattern, "macosx*,arch=x86_64");
+  CHECK(!settings::matchConditions(assignment.conditions, values));
+  REQUIRE(settings::parseKey("F2[sdk=macosx*,config=Debug]", assignment));
+  values.set("config", "Debug");
+  CHECK(!settings::matchConditions(assignment.conditions, values));
 }

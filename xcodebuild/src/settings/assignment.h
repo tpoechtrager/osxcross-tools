@@ -23,7 +23,9 @@
 //
 // A condition names a parameter (sdk, arch, config, variant, ...) and a
 // pattern in which '*' matches any sequence of characters. Several
-// conditions in one pair of brackets are separated by commas.
+// conditions are written one after the other, each in its own brackets. A
+// comma inside the brackets is part of the pattern: Apple's xcodebuild
+// never applies [sdk=macosx*,arch=x86_64].
 
 #include <string>
 #include <vector>
