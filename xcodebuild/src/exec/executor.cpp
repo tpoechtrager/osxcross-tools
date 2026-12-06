@@ -499,6 +499,9 @@ private:
     if (!output.empty() && output[output.size() - 1] != '\n')
       text += '\n';
 
+    if (!node.step->warning.empty())
+      out << node.step->warning << "\n";
+
     out << text << "\n" << std::flush;
   }
 
@@ -524,7 +527,11 @@ private:
     node.ran = ran;
 
     if (ran && node.step) {
-      targetRan[node.target] = true;
+      // A script without outputs runs in every build; Xcode does not sign
+      // the product again for it.
+      if (!node.step->always || !node.step->outputs.empty())
+        targetRan[node.target] = true;
+
       State &state = getState(node);
 
       if (ok) {

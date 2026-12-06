@@ -139,8 +139,12 @@ TEST("which steps run again") {
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "");
 
-  // A step that runs in every build makes the signing run, too.
+  // A script without outputs runs in every build, but the signing does
+  // not run again for it (measured with script-noout); one with outputs
+  // makes it run.
   steps.insert(steps.begin(), always);
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "always\n");
+  steps[0].outputs = {ut::tmpDir() + "/always-output"};
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "always\nsign\n");
 
   steps.erase(steps.begin());

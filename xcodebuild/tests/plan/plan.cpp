@@ -522,6 +522,41 @@ TEST("the layout, links and files of a framework") {
   CHECK_CONTAINS(join(compile->inputs), overlay);
 }
 
+TEST("a script without outputs runs in every build with a warning") {
+  // Measured with script-noout: Xcode warns once per build, and not for a
+  // phase with alwaysOutOfDate.
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const project::Target *target = p.project.findTarget("names (Mac)");
+  REQUIRE(target);
+
+  for (auto &phase : p.project.buildPhases)
+    phase.second.outputPaths.clear();
+
+  std::map<std::string, graph::TargetProduct> products;
+  std::vector<plan::Step> steps =
+      plan::planTarget(p.project, *target, p.settings.table, products);
+  const plan::Step *run = findStep(steps, "PhaseScriptExecution");
+  REQUIRE(run);
+  CHECK(run->always);
+  CHECK_EQ(run->warning,
+           "warning: Run script build phase 'Write ran.txt' will be run "
+           "during every build because it does not specify any outputs. To "
+           "address this issue, either add output dependencies to the "
+           "script phase, or configure it to run in every build by "
+           "unchecking \"Based on dependency analysis\" in the script phase. "
+           "(in target 'names (Mac)' from project 'names')");
+
+  for (auto &phase : p.project.buildPhases)
+    phase.second.alwaysOutOfDate = true;
+
+  steps = plan::planTarget(p.project, *target, p.settings.table, products);
+  run = findStep(steps, "PhaseScriptExecution");
+  REQUIRE(run);
+  CHECK(run->always);
+  CHECK_EQ(run->warning, "");
+}
+
 TEST("scripts, copy phases and per-file flags") {
   Planned p;
   makePlan("model", "tool", {{"ARCHS", "x86_64"}}, p);

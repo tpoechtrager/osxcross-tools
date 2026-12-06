@@ -71,7 +71,12 @@ struct Step {
   // The step runs again whenever an earlier step of its target ran.
   bool afterChanges = false;
   // The step runs in every build: a script without outputs, as in Xcode.
+  // Unlike other steps, it does not make the product be signed again
+  // (measured with script-noout).
   bool always = false;
+  // A line that the log shows before the step, such as Xcode's warning
+  // about a script without outputs.
+  std::string warning;
 };
 
 // The architectures to build: ARCHS, without those that VALID_ARCHS does

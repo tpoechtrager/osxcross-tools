@@ -1424,6 +1424,15 @@ struct Planner {
     // Without outputs, Xcode cannot tell whether the script is needed.
     step.barrier = true;
     step.always = phase.alwaysOutOfDate || step.outputs.empty();
+
+    if (!phase.alwaysOutOfDate && step.outputs.empty())
+      step.warning =
+          "warning: Run script build phase '" + name + "' will be run "
+          "during every build because it does not specify any outputs. To "
+          "address this issue, either add output dependencies to the script "
+          "phase, or configure it to run in every build by unchecking "
+          "\"Based on dependency analysis\" in the script phase. (in target '" +
+          target.name + "' from project '" + project.name + "')";
   }
 
   // True if the target links a product and signs it.
