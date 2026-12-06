@@ -14,10 +14,13 @@
 #include "identity/identity.h"
 #include "identity/keychain.h"
 
+#include "framework/files.h"
 #include "framework/test.h"
 #include "harness/certificates.h"
 #include "harness/fixtures.h"
+#include "harness/openssl.h"
 #include "macho/image.h"
+#include "requirements/requirements.h"
 #include "sign/macho.h"
 #include "signature/embedded.h"
 
@@ -29,6 +32,44 @@ public:
   using identity::CertificateSigner::CertificateSigner;
   std::string getTeamID() const override { return "OTHERTEAM1"; }
 };
+
+// A chain of certificates made with openssl, the leaf first, each with
+// the given organization (none if empty).
+std::vector<x509::Certificate> makeChain(
+    const std::vector<std::string> &organizations) {
+  std::vector<x509::Certificate> chain(organizations.size());
+
+  for (size_t i = organizations.size(); i-- > 0;) {
+    const std::string name = "c" + std::to_string(i);
+    const std::string subject =
+        "/CN=" + name +
+        (organizations[i].empty() ? "" : "/O=" + organizations[i]);
+    harness::generateKey("ec:P-256", name + ".key");
+
+    if (i + 1 == organizations.size()) {
+      harness::runOpenSSL({"req", "-x509", "-new", "-key", name + ".key",
+                           "-subj", subject, "-outform", "DER", "-out",
+                           name + ".der"});
+    } else {
+      const std::string issuer = "c" + std::to_string(i + 1);
+      harness::runOpenSSL({"req", "-new", "-key", name + ".key", "-subj",
+                           subject, "-out", name + ".csr"});
+      harness::runOpenSSL({"x509", "-req", "-in", name + ".csr", "-CA",
+                           issuer + ".der", "-CAkey", issuer + ".key",
+                           "-outform", "DER", "-out", name + ".der"});
+    }
+
+    std::string der, error;
+    REQUIRE(ut::readFile(ut::tmpDir() + "/" + name + ".der", der));
+    REQUIRE(x509::parseCertificate(util::toBytes(der), chain[i], error));
+  }
+
+  return chain;
+}
+
+std::string sha1Of(const x509::Certificate &certificate) {
+  return util::toHex(crypto::hash(crypto::SHA1, certificate.der));
+}
 
 } // unnamed namespace
 
@@ -82,4 +123,48 @@ TEST("identifiers with a certificate have no UUID") {
   REQUIRE(macho::parseImage(data, image, error));
   REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
   CHECK_EQ(embedded.getPrimary().identifier, "rsa-macos11");
+}
+
+TEST("designated requirements under other roots name a certificate") {
+  // DRMaker::nonAppleAnchor() in Apple's drmaker.cpp: the last certificate
+  // from the leaf up with the organization of the leaf. Apple's codesign
+  // on macOS 26 wrote 'certificate leaf = H"..."' for a leaf whose
+  // organization differs from the one of its intermediate.
+  struct Case {
+    std::vector<std::string> organizations;
+    const char *position;
+    size_t slot;
+  } cases[] = {
+      {{"Org", "Org", "Org"}, "root", 2},
+      {{"Org", "CA", "CA"}, "leaf", 0},
+      {{"Org", "Org", "Root"}, "1", 1},
+      {{"", "Org", "Org"}, "leaf", 0},
+      {{"Org", "", "Org"}, "leaf", 0},
+      {{"Org", "org", "Org"}, "leaf", 0},
+      {{"Org"}, "root", 0},
+      {{""}, "leaf", 0},
+  };
+
+  for (const Case &entry : cases) {
+    std::string name;
+
+    for (const std::string &organization : entry.organizations)
+      name += "/" + organization;
+
+    ut::Context context(name);
+    const std::vector<x509::Certificate> chain = makeChain(
+        entry.organizations);
+    const std::string text =
+        identity::makeDesignatedRequirement("a.b", chain);
+    CHECK_EQ(text, std::string("identifier \"a.b\" and certificate ") +
+                       entry.position + " = H\"" + sha1Of(chain[entry.slot]) +
+                       "\"");
+
+    // The signer compiles it; decompiled, it is the same text.
+    util::Bytes blob;
+    std::string error, decompiled;
+    REQUIRE(requirements::compileExpression(text, blob, error));
+    REQUIRE(requirements::decompile(blob, decompiled, error));
+    CHECK_EQ(decompiled, text);
+  }
 }

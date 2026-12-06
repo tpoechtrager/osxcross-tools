@@ -30,8 +30,8 @@ namespace identity {
 
 // The designated requirement that Apple's codesign gives code signed with
 // this chain: with Apple's root, the one of the kind of certificate
-// (Developer ID, Apple Development, ...); otherwise one that names the
-// root by its hash.
+// (development and distribution, Developer ID, or Apple's own);
+// otherwise one that names a certificate of the chain by its hash.
 std::string makeDesignatedRequirement(
     const std::string &identifier, const std::vector<x509::Certificate> &chain);
 

@@ -82,39 +82,61 @@ bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
 std::string makeDesignatedRequirement(
     const std::string &identifier,
     const std::vector<x509::Certificate> &chain) {
+  // After DRMaker in Apple's libsecurity_codesigning (drmaker.cpp).
   const std::string start = "identifier " + quote(identifier);
   const x509::Certificate &leaf = chain.front();
-  const x509::Certificate &root = chain.back();
-  const bool apple = util::toHex(crypto::hash(crypto::SHA1, root.der)) ==
-                     requirements::AppleRootCASHA1;
+  const bool apple =
+      util::toHex(crypto::hash(crypto::SHA1, chain.back().der)) ==
+      requirements::AppleRootCASHA1;
 
-  if (!apple)
-    return start + " and certificate root = H\"" +
-           util::toHex(crypto::hash(crypto::SHA1, root.der)) + "\"";
+  if (apple) {
+    // A leaf, an intermediate with the marker of its kind, and the root.
+    const bool threeCertificates = chain.size() == 3;
 
-  const bool hasIntermediate = chain.size() > 2;
-  const x509::Certificate *intermediate =
-      hasIntermediate ? &chain[1] : nullptr;
+    if (threeCertificates && chain[1].extensions.count(OIDWWDRCA))
+      return start + " and anchor apple generic and certificate "
+                     "leaf[subject.CN] = " +
+             quote(leaf.commonName) + " and certificate 1[field." +
+             OIDWWDRCA + "] /* exists */";
 
-  if (intermediate && intermediate->extensions.count(OIDDeveloperIDCA) &&
-      leaf.extensions.count(OIDDeveloperIDApplication)) {
-    const auto team = leaf.subject.find("OU");
-    return start + " and anchor apple generic and certificate 1[field." +
-           OIDDeveloperIDCA + "] /* exists */ and certificate leaf[field." +
-           OIDDeveloperIDApplication +
-           "] /* exists */ and certificate leaf[subject.OU] = " +
-           quote(team == leaf.subject.end() ? std::string() : team->second);
+    if (threeCertificates && chain[1].extensions.count(OIDDeveloperIDCA)) {
+      const auto team = leaf.subject.find("OU");
+      return start + " and anchor apple generic and certificate 1[field." +
+             OIDDeveloperIDCA + "] /* exists */ and certificate leaf[field." +
+             OIDDeveloperIDApplication +
+             "] /* exists */ and certificate leaf[subject.OU] = " +
+             quote(team == leaf.subject.end() ? std::string()
+                                              : team->second);
+    }
+
+    return start + " and anchor apple";
   }
 
-  std::string text = start + " and anchor apple generic and certificate "
-                             "leaf[subject.CN] = " +
-                     quote(leaf.commonName);
+  // Otherwise the requirement names the last certificate from the leaf up
+  // that has the organization of the leaf, by its hash; the root if all
+  // have it.
+  size_t slot = 0;
+  const auto organization = leaf.subject.find("O");
 
-  if (intermediate && intermediate->extensions.count(OIDWWDRCA))
-    text += std::string(" and certificate 1[field.") + OIDWWDRCA +
-            "] /* exists */";
+  if (organization != leaf.subject.end()) {
+    while (slot + 1 < chain.size()) {
+      const auto other = chain[slot + 1].subject.find("O");
 
-  return text;
+      if (other == chain[slot + 1].subject.end() ||
+          other->second != organization->second)
+        break;
+
+      ++slot;
+    }
+  }
+
+  const bool root =
+      organization != leaf.subject.end() && slot + 1 == chain.size();
+  const std::string position = root        ? "root"
+                               : slot == 0 ? "leaf"
+                                           : std::to_string(slot);
+  return start + " and certificate " + position + " = H\"" +
+         util::toHex(crypto::hash(crypto::SHA1, chain[slot].der)) + "\"";
 }
 
 CertificateSigner::CertificateSigner(const x509::Identity &identity,
