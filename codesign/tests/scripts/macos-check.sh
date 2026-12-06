@@ -145,6 +145,9 @@ resource-again.bundle|Res.bundle|-s - ;; -f -s - --digest-algorithm=sha256
 resource-preserve.bundle|Res.bundle|-s - -i keep -o kill ;; -f -s - --preserve-metadata=identifier,flags
 resource-remove.bundle|Res.bundle|-s - ;; --remove-signature
 app-resource.app|AppRes.app|-s - --deep
+app-nested.app|Nested.app|-s - --deep
+broken-unsigned.app|Nested.app|-s - --deep ;; --remove-signature @/Contents/MacOS/helper
+broken-resigned.app|Nested.app|-s - --deep ;; -f -s - -i com.example.other @/Contents/PlugIns/Plugin.bundle
 EOF
 
   # Signed with certificates as Xcode signs: the nested code first, the
@@ -491,6 +494,17 @@ for name, size, offset in (("small", 5000, 0), ("mid", 100000, 0),
     com.example.resonly "" FMWK
   cp -R "$in/App.app" "$in/AppRes.app" &&
     cp -R "$in/Res.bundle" "$in/AppRes.app/Contents/PlugIns/" || exit 1
+
+  # Code nested on two levels, for the lines of codesign -vvv: a framework
+  # in a framework, an XPC service and a bundle without code.
+  local nested=$in/Nested.app/Contents
+  local lib=$nested/Frameworks/Lib.framework/Versions/A
+  local xpc=$nested/XPCServices/Svc.xpc/Contents
+  cp -R "$in/AppRes.app" "$in/Nested.app" || exit 1
+  framework "$lib/Frameworks/Sub.framework" Sub "$in/lib.dylib"
+  mkdir -p "$xpc/MacOS" || exit 1
+  plist "$xpc/Info.plist" com.example.svc Svc 'XPC!'
+  cp "$in/macos11" "$xpc/MacOS/Svc" || exit 1
 }
 
 # Signs every case whose input exists with codesign $1 into $2, with the
@@ -544,23 +558,27 @@ signCases() {
 
 # What codesign $1 prints for each case in $2, into $3, without the
 # directory in "Executable=" and without "Signed Time=", which Apple's
-# codesign writes in the format of the locale. -v runs with one -v only:
-# from -vv on, Apple's codesign lists nested code ("--prepared:",
-# "--validated:") in an order that this codesign does not follow and does
-# not print.
+# codesign writes in the format of the locale. Paths are relative to $2.
+# Apple's codesign checks nested code concurrently and prints its lines
+# ("--prepared:", "--validated:", from -vvv on) in an order that changes
+# from run to run, so they are sorted.
 show() {
-  local codesign=$1 from=$2 out=$3 name input commands args
+  local codesign=$1 from=$2 out=$3 name input commands args output real
   mkdir -p "$out" || exit 1
 
   while IFS='|' read -r name input commands; do
     (
       cd "$from" || exit 1
+      real=$(pwd -P)
       for args in -dv -dvvvv '-d -r-' '-d --entitlements -' \
-                  '-d --entitlements - --xml' '-v --strict -v'; do
+                  '-d --entitlements - --xml' '-v --strict -v' \
+                  '-v --strict -vvv' '-v --strict --deep -vvv'; do
         echo "== codesign $args"
         # shellcheck disable=SC2086
-        "$codesign" $args "$name" 2>&1
-        echo "exit $?"
+        output=$("$codesign" $args "$name" 2>&1; echo "exit $?")
+        output=$(printf '%s\n' "$output" | sed "s#$real/##g")
+        printf '%s\n' "$output" | grep -E '^--(prepared|validated):' | sort
+        printf '%s\n' "$output" | grep -vE '^--(prepared|validated):'
       done
     ) | sed -e 's#^Executable=.*/\([^/]*\)$#Executable=\1#' \
             -e '/^Signed Time=/d' > "$out/$name"
@@ -680,8 +698,12 @@ check() {
       echo "DIFF $name"
     fi
 
+    # Cases "broken-*" change nested code after signing.
     case $commands in
       *--remove-signature*) continue ;;
+    esac
+    case $name in
+      broken-*) continue ;;
     esac
 
     isExpected "$name" && [ "${name#cert-}" = "$name" ] && continue
