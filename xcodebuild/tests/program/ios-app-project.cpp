@@ -93,3 +93,17 @@ TEST("ios-app: -sdk macosx builds the same target for macOS") {
            harness::projectDir("ios-app") + "/build/Debug");
   CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
 }
+
+TEST("ios-app: a scheme for iOS has no destination without iOS support") {
+  // Apple's xcodebuild on the Mac of the oracle, which has no iOS platform
+  // support installed, printed this for -scheme ios-app -showBuildSettings.
+  // Its exit code was not measured.
+  const harness::SettingsResult result = harness::showBuildSettings(
+      "ios-app", {"-project", "ios-app.xcodeproj", "-scheme", "ios-app"});
+  CHECK(result.run.exitCode != 0);
+  CHECK_CONTAINS(result.run.err,
+                 "xcodebuild: error: Could not configure request to show "
+                 "build settings: Found no destinations for the scheme "
+                 "'ios-app' and action build.\n");
+  CHECK(result.blocks.empty());
+}

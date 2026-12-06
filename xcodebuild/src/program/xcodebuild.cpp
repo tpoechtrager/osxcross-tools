@@ -129,6 +129,19 @@ bool getContainerPath(const Options &options, std::string &path,
   return true;
 }
 
+// True if a target of the scheme can be built for macOS.
+bool hasMacDestination(const std::vector<build::TargetSettings> &results) {
+  for (const build::TargetSettings &result : results) {
+    for (const std::string &platform :
+         settings::splitList(result.table.get("SUPPORTED_PLATFORMS"))) {
+      if (platform == "macosx")
+        return true;
+    }
+  }
+
+  return false;
+}
+
 int showBuildSettings(int argc, char **argv, const Options &options,
                       const Selection &selection) {
   // The tables are kept in a list, so that the blocks can point to them.
@@ -150,6 +163,15 @@ int showBuildSettings(int argc, char **argv, const Options &options,
     block.target = selection.targets[i].target->name;
     block.table = &results[i].table;
     blocks.push_back(block);
+  }
+
+  // Apple's xcodebuild on a Mac without the platform of the scheme has
+  // no destination to build for; only macOS is taken as available here.
+  if (selection.scheme && !blocks.empty() && !hasMacDestination(results)) {
+    printError("Could not configure request to show build settings: Found "
+               "no destinations for the scheme '" + selection.scheme->name +
+               "' and action " + selection.request.action + ".");
+    return FAILED;
   }
 
   if (options.json) {
