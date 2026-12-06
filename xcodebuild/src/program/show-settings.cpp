@@ -44,17 +44,22 @@ std::string formatCommandLineSettings(
 
 std::string formatConfigurationFile(const std::string &name,
                                     const settings::XCConfig &config) {
+  // A setting that only conditional lines assign is empty: Apple's
+  // xcodebuild shows P_SDK = for P_SDK[sdk=macosx*] = mac.
+  std::map<std::string, std::string> values;
+
+  for (const settings::Assignment &assignment : config.assignments) {
+    if (assignment.conditions.empty())
+      values[assignment.name] = assignment.value;
+    else
+      values.insert(std::make_pair(assignment.name, std::string()));
+  }
+
   std::string out = "Build settings from configuration file '" + name +
                     "':\n";
 
-  for (const settings::Assignment &assignment : config.assignments) {
-    out += "    " + assignment.name;
-
-    for (const settings::Condition &condition : assignment.conditions)
-      out += "[" + condition.parameter + "=" + condition.pattern + "]";
-
-    out += " = " + assignment.value + "\n";
-  }
+  for (const auto &value : values)
+    out += "    " + value.first + " = " + value.second + "\n";
 
   return out + "\n";
 }

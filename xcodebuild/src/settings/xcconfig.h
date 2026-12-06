@@ -38,6 +38,8 @@ struct XCConfig {
   std::vector<std::string> files;
   // Lines that are not understood and includes that are skipped.
   std::vector<std::string> warnings;
+  // The lines that are not assignments, comments or includes, trimmed.
+  std::vector<std::string> invalidLines;
 };
 
 bool readXCConfig(const std::string &path, XCConfig &config,

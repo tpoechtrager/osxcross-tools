@@ -209,6 +209,31 @@ std::string getNoDestinationMessage(const Selection &selection) {
          "' and action " + selection.request.action + ".";
 }
 
+// The block of the -xcconfig file for -showBuildSettings: its settings
+// sorted by name. Apple's xcodebuild leaves the block out and prints a
+// message if a line of the file is not an assignment (measured with
+// xcconfig-p-hash); the other lines still apply.
+std::string getConfigurationFileBlock(const Options &options,
+                                      const Selection &selection) {
+  settings::XCConfig xcconfig;
+  std::string error;
+
+  if (selection.request.xcconfig.empty() ||
+      !settings::readXCConfig(selection.request.xcconfig, xcconfig, error))
+    return std::string();
+
+  if (!xcconfig.invalidLines.empty()) {
+    std::cerr << "Ignoring configuration file '" << options.xcconfig
+              << "' because it could not be loaded.\n\tReason: File could "
+                 "not be parsed due to an error: String '"
+              << xcconfig.invalidLines[0]
+              << "' isn't a valid build setting assignment\n";
+    return std::string();
+  }
+
+  return formatConfigurationFile(options.xcconfig, xcconfig);
+}
+
 int showBuildSettings(const Options &options, const Selection &selection) {
   // The tables are kept in a list, so that the blocks can point to them.
   std::vector<build::TargetSettings> results(selection.targets.size());
@@ -248,17 +273,8 @@ int showBuildSettings(const Options &options, const Selection &selection) {
     return SUCCEEDED;
   }
 
-  std::string configurationFile;
-  settings::XCConfig xcconfig;
-  std::string xcconfigError;
-
-  // An unreadable file is reported when the settings are made.
-  if (!options.xcconfig.empty() &&
-      settings::readXCConfig(selection.request.xcconfig, xcconfig,
-                             xcconfigError))
-    configurationFile = formatConfigurationFile(options.xcconfig, xcconfig);
-
-  std::cout << configurationFile << formatBuildSettings(blocks);
+  std::cout << getConfigurationFileBlock(options, selection)
+            << formatBuildSettings(blocks);
   return SUCCEEDED;
 }
 

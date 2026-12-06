@@ -150,6 +150,7 @@ bool parseText(const std::string &text, const std::string &path, int depth,
     if (split == std::string::npos ||
         !parseKey(line.substr(0, split), assignment)) {
       config.warnings.push_back(origin + ": ignored line '" + line + "'");
+      config.invalidLines.push_back(line);
       continue;
     }
 

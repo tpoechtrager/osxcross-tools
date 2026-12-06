@@ -130,7 +130,7 @@ bool selectTargets(const Options &options,
   if (!options.actions.empty())
     request.action = options.actions.back();
 
-  if (!options.xcconfig.empty())
+  if (!options.xcconfig.empty() && util::isRegularFile(options.xcconfig))
     request.xcconfig = util::getRealPath(options.xcconfig);
 
   for (const auto &setting : options.settings)

@@ -55,6 +55,7 @@ std::string getNativeArch();
 // A configuration that the project does not have is replaced by its
 // default configuration, with a warning unless a scheme is given, as
 // Apple's xcodebuild does (measured with -showBuildSettings and builds).
+// An -xcconfig file that does not exist is left out without a message.
 bool selectTargets(const Options &options,
                    const project::Container &container,
                    Selection &selection, std::string &error);

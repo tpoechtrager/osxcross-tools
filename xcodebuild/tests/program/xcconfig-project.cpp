@@ -20,6 +20,7 @@
 
 #include <string>
 
+#include "framework/files.h"
 #include "framework/test.h"
 #include "harness/program.h"
 #include "harness/settings.h"
@@ -114,4 +115,52 @@ TEST("xcconfig: -xcconfig overrides the files of the project") {
   CHECK_EQ(result.get("NESTED"), "overridden-by-extra/debug");
   CHECK_EQ(result.get("OTHER_CFLAGS"),
            "-DFROM_BASE=1 -DFROM_PROJECT=1 -DFROM_TARGET=1 -DFROM_EXTRA=1");
+}
+
+TEST("xcconfig: the block of -xcconfig is sorted and evaluated") {
+  // Measured with p-include, p-cond and p-hash of the modifiers project:
+  // the settings sorted by name, a setting with only conditional lines
+  // empty, and no block if a line is not an assignment.
+  const std::string dir = harness::copyProject("xcconfig");
+  REQUIRE(ut::writeFile(dir + "/inc.xcconfig", "X_INC = from-include\n"));
+  REQUIRE(ut::writeFile(dir + "/p.xcconfig",
+                        "#include \"inc.xcconfig\"\nP_ONE = 1\n"
+                        "P_SDK[sdk=macosx*] = mac\n"));
+  ut::RunResult result = harness::runXcodebuild(
+      {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
+       "-showBuildSettings", "-xcconfig", "p.xcconfig"},
+      dir);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out,
+                 "\n\nBuild settings from configuration file 'p.xcconfig':\n"
+                 "    P_ONE = 1\n"
+                 "    P_SDK = \n"
+                 "    X_INC = from-include\n"
+                 "\n"
+                 "Build settings for action build and target xcconfig:\n");
+
+  REQUIRE(ut::writeFile(dir + "/h.xcconfig",
+                        "P_ONE = 1\n   # hash line\nP_TWO = 2\n"));
+  result = harness::runXcodebuild(
+      {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
+       "-showBuildSettings", "-xcconfig", "h.xcconfig"},
+      dir);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_NOT_CONTAINS(result.out, "Build settings from configuration file");
+  CHECK_CONTAINS(result.out, "\n    P_TWO = 2\n");
+  CHECK_EQ(result.err,
+           "Ignoring configuration file 'h.xcconfig' because it could not "
+           "be loaded.\n\tReason: File could not be parsed due to an error: "
+           "String '# hash line' isn't a valid build setting assignment\n");
+}
+
+TEST("xcconfig: a missing -xcconfig file is ignored") {
+  // Measured: exit code 0 and no message.
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-project", "xcconfig.xcodeproj", "-target", "xcconfig",
+       "-showBuildSettings", "-xcconfig", "nope.xcconfig"},
+      harness::projectDir("xcconfig"));
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_NOT_CONTAINS(result.out, "Build settings from configuration file");
 }
