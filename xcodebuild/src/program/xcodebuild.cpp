@@ -165,9 +165,13 @@ bool getContainerPath(const Options &options, std::string &path,
   return true;
 }
 
-// True if a target of the scheme can be built for macOS.
-bool hasMacDestination(const std::vector<build::TargetSettings> &results) {
+// True if a target of the scheme can be built for macOS or for the
+// platform of an SDK that xcrun found.
+bool hasDestination(const std::vector<build::TargetSettings> &results) {
   for (const build::TargetSettings &result : results) {
+    if (result.haveSDK)
+      return true;
+
     for (const std::string &platform :
          settings::splitList(result.table.get("SUPPORTED_PLATFORMS"))) {
       if (platform == "macosx")
@@ -201,8 +205,8 @@ int showBuildSettings(const Options &options, const Selection &selection) {
   }
 
   // Apple's xcodebuild on a Mac without the platform of the scheme has
-  // no destination to build for; only macOS is taken as available here.
-  if (selection.scheme && !blocks.empty() && !hasMacDestination(results)) {
+  // no destination to build for. Here a platform is there if its SDK is.
+  if (selection.scheme && !blocks.empty() && !hasDestination(results)) {
     printError("Could not configure request to show build settings: Found "
                "no destinations for the scheme '" + selection.scheme->name +
                "' and action " + selection.request.action + ".");

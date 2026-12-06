@@ -20,6 +20,7 @@
 
 #include <string>
 
+#include "framework/files.h"
 #include "framework/test.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
@@ -94,16 +95,32 @@ TEST("ios-app: -sdk macosx builds the same target for macOS") {
   CHECK_EQ(result.get("IPHONEOS_DEPLOYMENT_TARGET"), "15.0");
 }
 
-TEST("ios-app: a scheme for iOS has no destination without iOS support") {
+TEST("ios-app: a scheme for iOS has no destination without an iOS SDK") {
   // Apple's xcodebuild on the Mac of the oracle, which has no iOS platform
   // support installed, printed this for -scheme ios-app -showBuildSettings.
-  // Its exit code was not measured.
-  const harness::SettingsResult result = harness::showBuildSettings(
-      "ios-app", {"-project", "ios-app.xcodeproj", "-scheme", "ios-app"});
-  CHECK(result.run.exitCode != 0);
-  CHECK_CONTAINS(result.run.err,
+  // Its exit code was not measured. The xcrun here knows only macosx.
+  harness::makeFakeSDKs();
+  const std::string bin = ut::tmpDir() + "/mac-only";
+  REQUIRE(ut::writeFile(bin + "/xcrun",
+                        "#!/bin/sh\n[ \"$2\" = macosx ] && echo " +
+                            harness::fakeSDKPath("macosx") + "\n",
+                        0755));
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-project", "ios-app.xcodeproj", "-scheme", "ios-app",
+       "-showBuildSettings"},
+      harness::projectDir("ios-app"), {"PATH=" + bin + ":/usr/bin:/bin"});
+  CHECK(result.exitCode != 0);
+  CHECK_CONTAINS(result.err,
                  "xcodebuild: error: Could not configure request to show "
                  "build settings: Found no destinations for the scheme "
                  "'ios-app' and action build.\n");
-  CHECK(result.blocks.empty());
+  CHECK_NOT_CONTAINS(result.out, "Build settings for action");
+}
+
+TEST("ios-app: a scheme for iOS shows its settings with an iOS SDK") {
+  const harness::SettingsResult result = harness::showBuildSettings(
+      "ios-app", {"-project", "ios-app.xcodeproj", "-scheme", "ios-app"});
+  CHECK_EQ(result.run.exitCode, 0);
+  CHECK_EQ(result.get("ios-app", "SDKROOT"),
+           harness::fakeSDKPath("iphoneos"));
 }

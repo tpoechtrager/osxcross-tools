@@ -364,6 +364,13 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
     apple_out = read(os.path.join(cli_dir, case + ".out"))
     apple_err = read(os.path.join(cli_dir, case + ".err"))
 
+    # The Mac of the oracle has no iOS platform support; this host has a
+    # destination if xcrun finds the SDK of the scheme.
+    if "Found no destinations" in apple_err and \
+            "Found no destinations" not in err:
+        print("%s: skipped (Apple's xcodebuild found no destination)" % label)
+        return
+
     problems = []
     if code != apple_code:
         problems.append("exit code: apple %d, ours %d" % (apple_code, code))
