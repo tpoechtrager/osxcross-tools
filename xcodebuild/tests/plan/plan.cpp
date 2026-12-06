@@ -1222,3 +1222,18 @@ TEST("a source of a preprocessed type is compiled in its language") {
   CHECK_CONTAINS(compile->title, " normal x86_64 c com.apple.");
   CHECK_CONTAINS(join(compile->command), "xcrun clang -x c ");
 }
+
+TEST("the platform filters of build files") {
+  // platformFilter = macos or ios keeps a file to that platform, as Xcode
+  // shows it in the target editor.
+  Planned p;
+  makePlan("filters", "filters", {{"ARCHS", "x86_64"}}, p);
+  CHECK(findStep(p.steps, "CompileC", "/common.c "));
+  CHECK(findStep(p.steps, "CompileC", "/mac.c "));
+  CHECK(!findStep(p.steps, "CompileC", "/ios.c "));
+
+  makePlan("filters", "filters", {{"SDKROOT", "iphoneos"}}, p);
+  CHECK(findStep(p.steps, "CompileC", "/common.c "));
+  CHECK(!findStep(p.steps, "CompileC", "/mac.c "));
+  CHECK(findStep(p.steps, "CompileC", "/ios.c "));
+}

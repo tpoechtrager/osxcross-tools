@@ -432,6 +432,42 @@ struct Planner {
     return dirs;
   }
 
+  // A build file of a phase, or nullptr if it does not exist or its
+  // platform filters (platformFilter) exclude the platform of the build.
+  const project::BuildFile *findBuildFile(const std::string &id) const {
+    static const struct {
+      const char *platform;
+      const char *filter;
+    } Filters[] = {
+        {"macosx", "macos"},           {"iphoneos", "ios"},
+        {"iphonesimulator", "ios"},    {"appletvos", "tvos"},
+        {"appletvsimulator", "tvos"},  {"watchos", "watchos"},
+        {"watchsimulator", "watchos"}, {"xros", "xros"},
+        {"xrsimulator", "xros"},       {"driverkit", "driverkit"},
+    };
+    auto file = project.buildFiles.find(id);
+
+    if (file == project.buildFiles.end())
+      return nullptr;
+
+    if (file->second.platformFilters.empty())
+      return &file->second;
+
+    const std::string platform = table.get("PLATFORM_NAME");
+
+    for (const auto &entry : Filters) {
+      if (platform != entry.platform)
+        continue;
+
+      for (const std::string &filter : file->second.platformFilters) {
+        if (filter == entry.filter)
+          return &file->second;
+      }
+    }
+
+    return nullptr;
+  }
+
   std::vector<Source> getSources() {
     std::vector<Source> sources;
 
@@ -441,12 +477,12 @@ struct Planner {
         continue;
 
       for (const std::string &fileID : phase->files) {
-        auto file = project.buildFiles.find(fileID);
+        const project::BuildFile *file = findBuildFile(fileID);
 
-        if (file == project.buildFiles.end())
+        if (!file)
           continue;
 
-        auto ref = project.fileReferences.find(file->second.fileRef);
+        auto ref = project.fileReferences.find(file->fileRef);
 
         if (ref == project.fileReferences.end())
           continue;
@@ -454,7 +490,7 @@ struct Planner {
         Source source;
         source.language = getLanguage(ref->second);
         source.path = getPath(project, table, ref->first);
-        source.compilerFlags = file->second.compilerFlags;
+        source.compilerFlags = file->compilerFlags;
 
         if (!source.language.empty() && !source.path.empty())
           sources.push_back(source);
@@ -580,12 +616,12 @@ struct Planner {
         continue;
 
       for (const std::string &fileID : phase->files) {
-        auto file = project.buildFiles.find(fileID);
+        const project::BuildFile *file = findBuildFile(fileID);
 
-        if (file == project.buildFiles.end())
+        if (!file)
           continue;
 
-        auto ref = project.fileReferences.find(file->second.fileRef);
+        auto ref = project.fileReferences.find(file->fileRef);
 
         if (ref == project.fileReferences.end())
           continue;
@@ -907,15 +943,15 @@ struct Planner {
 
   void copyHeaders(const project::BuildPhase &phase) {
     for (const std::string &fileID : phase.files) {
-      auto file = project.buildFiles.find(fileID);
+      const project::BuildFile *file = findBuildFile(fileID);
 
-      if (file == project.buildFiles.end())
+      if (!file)
         continue;
 
       bool isPublic = false;
       bool isPrivate = false;
 
-      for (const std::string &attribute : file->second.attributes) {
+      for (const std::string &attribute : file->attributes) {
         isPublic |= attribute == "Public";
         isPrivate |= attribute == "Private";
       }
@@ -930,7 +966,7 @@ struct Planner {
       // An absolute folder (/usr/local/include of a library) is below
       // TARGET_BUILD_DIR, as in Apple's log.
       const std::string source =
-          getPath(project, table, file->second.fileRef);
+          getPath(project, table, file->fileRef);
       const std::string dir =
           folder[0] == '/' ? table.get("TARGET_BUILD_DIR") + folder
                            : util::joinPath(table.get("TARGET_BUILD_DIR"),
@@ -998,13 +1034,13 @@ struct Planner {
       folder = dir.substr(0, dir.size() - subpath.size() - 1);
 
     for (const std::string &fileID : phase.files) {
-      auto file = project.buildFiles.find(fileID);
+      const project::BuildFile *file = findBuildFile(fileID);
 
-      if (file == project.buildFiles.end())
+      if (!file)
         continue;
 
       const std::string source =
-          getPath(project, table, file->second.fileRef);
+          getPath(project, table, file->fileRef);
 
       if (source.empty())
         continue;
@@ -1012,7 +1048,7 @@ struct Planner {
       bool codeSign = false;
       bool removeHeaders = false;
 
-      for (const std::string &attribute : file->second.attributes) {
+      for (const std::string &attribute : file->attributes) {
         codeSign |= attribute == "CodeSignOnCopy";
         removeHeaders |= attribute == "RemoveHeadersOnCopy";
       }
@@ -1105,12 +1141,12 @@ struct Planner {
 
   void copyResources(const project::BuildPhase &phase) {
     for (const std::string &fileID : phase.files) {
-      auto file = project.buildFiles.find(fileID);
+      const project::BuildFile *file = findBuildFile(fileID);
 
-      if (file == project.buildFiles.end())
+      if (!file)
         continue;
 
-      auto ref = project.fileReferences.find(file->second.fileRef);
+      auto ref = project.fileReferences.find(file->fileRef);
 
       if (ref == project.fileReferences.end())
         continue;
@@ -1130,17 +1166,17 @@ struct Planner {
         continue;
 
       for (const std::string &fileID : phase->files) {
-        auto file = project.buildFiles.find(fileID);
+        const project::BuildFile *file = findBuildFile(fileID);
 
-        if (file == project.buildFiles.end())
+        if (!file)
           continue;
 
         bool isPublic = false;
 
-        for (const std::string &attribute : file->second.attributes)
+        for (const std::string &attribute : file->attributes)
           isPublic |= attribute == "Public";
 
-        auto ref = project.fileReferences.find(file->second.fileRef);
+        auto ref = project.fileReferences.find(file->fileRef);
 
         if (isPublic && ref != project.fileReferences.end() &&
             util::getBaseName(ref->second.path) == name)
