@@ -98,18 +98,10 @@ TEST("the slices of universal files") {
       CHECK_EQ(slice.align, number(expected[i][3]));
     }
 
-    // Written again with the same slices, the file does not change.
-    std::vector<util::Bytes> slices;
-
-    for (const macho::Slice &slice : container.slices)
-      slices.push_back(util::Bytes(data.begin() + slice.offset,
-                                   data.begin() + slice.offset + slice.size));
-
-    CHECK(macho::assemble(container, slices) == data);
   }
 }
 
-TEST("a slice that grows moves the slices after it") {
+TEST("written again, every slice starts at a multiple of 16 KiB") {
   const util::Bytes data = harness::readMachO("universal");
   macho::Container container;
   std::string error;
@@ -121,16 +113,24 @@ TEST("a slice that grows moves the slices after it") {
     slices.push_back(util::Bytes(data.begin() + slice.offset,
                                  data.begin() + slice.offset + slice.size));
 
-  slices[0].resize(slices[0].size() + 0x5000, 0xaa);
+  // The x86_64 slice has 2^12 in the fixture. Apple's codesign puts the
+  // first slice at 16 KiB and the others at the next multiple of 16 KiB,
+  // with the alignment 2^14, and ends the file with the last slice.
+  slices[0].resize(0x5000 + 1, 0xaa);
   const util::Bytes out = macho::assemble(container, slices);
   macho::Container result;
   REQUIRE(macho::parseContainer(out, result, error));
   REQUIRE(result.slices.size() == 2);
-  CHECK_EQ(result.slices[0].offset, container.slices[0].offset);
+  CHECK_EQ(result.slices[0].offset, 0x4000u);
   CHECK_EQ(result.slices[0].size, slices[0].size());
-  CHECK(result.slices[1].offset >=
-        result.slices[0].offset + result.slices[0].size);
-  CHECK_EQ(result.slices[1].offset % 0x4000, 0u);
+  CHECK_EQ(result.slices[0].align, 14u);
+  CHECK_EQ(result.slices[1].offset, 0xc000u);
+  CHECK_EQ(result.slices[1].align, 14u);
+  CHECK_EQ(out.size(), 0xc000u + slices[1].size());
+  CHECK(util::Bytes(out.begin() + 0x4000, out.begin() + 0x9001) ==
+        slices[0]);
+  CHECK(util::Bytes(out.begin() + 0x9001, out.begin() + 0xc000) ==
+        util::Bytes(0xc000 - 0x9001, 0));
   CHECK(util::Bytes(out.begin() + result.slices[1].offset, out.end()) ==
         slices[1]);
 }

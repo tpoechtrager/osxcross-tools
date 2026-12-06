@@ -31,6 +31,10 @@ constexpr uint32_t MaxFatArchs = 30;
 // lipo writes it at most).
 constexpr uint32_t MaxAlign = 15;
 
+// The alignment of the slices that assemble() writes.
+constexpr uint32_t SliceAlignmentLog2 = 14;
+constexpr uint64_t SliceAlignment = uint64_t(1) << SliceAlignmentLog2;
+
 } // unnamed namespace
 
 bool isMachO(const util::Bytes &data) {
@@ -155,16 +159,10 @@ util::Bytes assemble(const Container &container,
   util::appendBE32(out, container.fat64 ? MagicFat64 : MagicFat);
   util::appendBE32(out, static_cast<uint32_t>(slices.size()));
   out.resize(FatHeaderSize + slices.size() * entrySize);
-  uint64_t end = out.size();
 
   for (size_t i = 0; i < slices.size(); ++i) {
     const Slice &slice = container.slices[i];
-    uint64_t offset = util::alignUp(end, uint64_t(1) << slice.align);
-
-    if (slice.offset >= offset &&
-        slice.offset % (uint64_t(1) << slice.align) == 0)
-      offset = slice.offset;
-
+    const uint64_t offset = util::alignUp(out.size(), SliceAlignment);
     uint8_t *entry = out.data() + FatHeaderSize + i * entrySize;
     util::writeBE32(entry, slice.cpuType);
     util::writeBE32(entry + 4, slice.cpuSubtype);
@@ -172,16 +170,15 @@ util::Bytes assemble(const Container &container,
     if (container.fat64) {
       util::writeBE64(entry + 8, offset);
       util::writeBE64(entry + 16, slices[i].size());
-      util::writeBE32(entry + 24, slice.align);
+      util::writeBE32(entry + 24, SliceAlignmentLog2);
     } else {
       util::writeBE32(entry + 8, static_cast<uint32_t>(offset));
       util::writeBE32(entry + 12, static_cast<uint32_t>(slices[i].size()));
-      util::writeBE32(entry + 16, slice.align);
+      util::writeBE32(entry + 16, SliceAlignmentLog2);
     }
 
     out.resize(offset, 0);
     util::append(out, slices[i]);
-    end = out.size();
   }
 
   return out;

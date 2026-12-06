@@ -55,10 +55,10 @@ bool parseContainer(const util::Bytes &data, Container &container,
                     std::string &error);
 
 // Writes a universal file with the slices in the order of
-// container.slices, which supplies the CPU types and alignments. A slice
-// keeps its offset in container if that is still behind the end of the
-// slice before it, otherwise it follows that slice at its alignment. For a
-// thin container, the result is the single slice.
+// container.slices, which supplies the CPU types. As Apple's codesign does
+// when it signs or removes a signature, every slice starts at a multiple
+// of 16 KiB (alignment 2^14), the first one at 16 KiB, whatever the
+// alignments before. For a thin container, the result is the single slice.
 util::Bytes assemble(const Container &container,
                      const std::vector<util::Bytes> &slices);
 

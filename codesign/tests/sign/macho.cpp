@@ -209,6 +209,25 @@ TEST("the space for the signature is the one of Apple's codesign") {
   }
 }
 
+TEST("universal files are laid out as by Apple's codesign") {
+  // What Apple's codesign on macOS 26 wrote for the fixture, copied to
+  // "s-fx-universal3", with -s -.
+  util::Bytes data = harness::readMachO("universal3");
+  std::string error;
+  REQUIRE(sign::signMachO(data, "s-fx-universal3", sign::Options(), error));
+  macho::Container container;
+  REQUIRE(macho::parseContainer(data, container, error));
+  REQUIRE(container.slices.size() == 3);
+  CHECK_EQ(container.slices[0].offset, 16384u);
+  CHECK_EQ(container.slices[1].offset, 65536u);
+  CHECK_EQ(container.slices[2].offset, 131072u);
+
+  for (const macho::Slice &slice : container.slices)
+    CHECK_EQ(slice.align, 14u);
+
+  CHECK_EQ(data.size(), 183232u);
+}
+
 TEST("a signature is replaced only with force, except a linker's") {
   sign::Options options;
   options.hasEntitlements = true;
