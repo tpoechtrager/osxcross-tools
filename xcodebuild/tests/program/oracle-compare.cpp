@@ -340,6 +340,31 @@ TEST("steps in another order than in Apple's log") {
   CHECK_CONTAINS(result.out, "    order in Apple's log: tool: CompileC ");
 }
 
+TEST("command line cases in the directory of another project") {
+  const std::string oracle = ut::tmpDir() + "/oracle";
+  REQUIRE(ut::makeDirs(oracle + "/projects"));
+  REQUIRE(ut::runProcess({"/bin/cp", "-R", harness::projectDir("dylib"),
+                          oracle + "/projects/dylib"},
+                         {"PATH=/usr/bin:/bin"})
+              .exitCode == 0);
+  const std::string out =
+      "Command line invocation:\n    /Users/tester/oc-xcodebuild.noindex/"
+      "Xcode.app/Contents/Developer/usr/bin/xcodebuild -target nope\n\n";
+  const std::string err = "xcodebuild: error: The project 'dylib.xcodeproj' "
+                          "does not contain a target named 'nope'.\n";
+  writeCLICase(oracle, "in-dylib", "cd dylib; xcodebuild -target nope", 65,
+               out, err);
+  writeCLICase(oracle, "in-nowhere", "cd nowhere; xcodebuild -target nope",
+               65, out, err);
+
+  ut::RunResult result = compareCLI(oracle, "in-dylib");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "_cli/in-dylib: same\n");
+  result = compareCLI(oracle, "in-nowhere");
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.out, "_cli/in-nowhere: skipped (no directory nowhere)\n");
+}
+
 // --build with the fake tools: the oracle has the logs of a build and a
 // second build and a tree with the product and one file that this build
 // does not make.

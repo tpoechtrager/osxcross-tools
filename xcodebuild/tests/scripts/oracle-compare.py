@@ -339,6 +339,14 @@ def compare_cli_case(case, cli_dir, projects, root, xcodebuild, normalize,
     command = read(os.path.join(cli_dir, case + ".cmd")).strip()
     directory, _, rest = command.partition("; xcodebuild")
     directory = directory[len("cd "):]
+    # Directories that make_cli_dirs() does not make are the projects of
+    # the same name; cases in others are not compared.
+    if not os.path.isdir(os.path.join(root, directory)):
+        if not os.path.isdir(os.path.join(projects, directory)):
+            print("%s: skipped (no directory %s)" % (label, directory))
+            return
+        shutil.copytree(os.path.join(projects, directory),
+                        os.path.join(root, directory))
     args = shlex.split(rest.replace(MAC_PROJECTS, projects + "/"))
     out, err, code = run(xcodebuild, args, os.path.join(root, directory))
     apple_code = int(read(os.path.join(cli_dir, case + ".rc")).strip())
