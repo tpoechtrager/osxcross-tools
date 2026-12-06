@@ -36,14 +36,16 @@ xcodebuild -project Foo.xcodeproj -alltargets clean build
 The products go where Xcode puts them: into `build/` next to the project, or with `-scheme` into
 `~/Library/Developer/Xcode/DerivedData/<name>-<hash>/Build/` (`-derivedDataPath <dir>` sets
 another directory). The log has the steps in the form of Xcode's log, each with its command and
-what the command printed, and ends with `** BUILD SUCCEEDED **`. A failed step ends the build with
-`** BUILD FAILED **`, the list of the failed steps and exit code 65.
+what the command printed, and ends with `** BUILD SUCCEEDED **`. After a failed step, the other
+sources are still compiled, but nothing is linked; the build ends with `** BUILD FAILED **`, the
+list of the failed steps and exit code 65.
 
 | Option or variable | Meaning |
 |---|---|
-| `build`, `clean` | The actions, in the order of the command line; `build` if none is given. `clean` removes what the steps of the targets wrote. Other actions are not supported. |
+| `build`, `clean` | The actions, in the order of the command line; `build` if none is given. `clean` removes the build directory (`build/` next to the project, or `SYMROOT` and `OBJROOT`); with `-scheme`, it removes the products and intermediate files of the targets. Other actions are not supported. |
 | `-jobs <num>` | How many commands run at the same time; the number of processors by default. |
 | `-sdk <name or path>` | The SDK, as for Xcode; a path also selects an SDK that `xcrun` does not know. |
+| `-destination <specifier>` | `generic/platform=<platform>` or `platform=<platform>[,arch=<arch>]`, as for Xcode, with the platform names of Xcode (`iOS`, `iOS Simulator`, `macOS`, ...). The platform needs its SDK in OSXCross. |
 | `-dry-run` | Prints the steps without running them (extension; Xcode 26 rejects the option). |
 | `<SETTING>=<value>` | Build settings for all targets, as for Xcode. `CODE_SIGNING_ALLOWED=NO` builds without signing. |
 | `CODESIGN=<path>` | The codesign program (extension); `codesign` in `PATH` if not set. |
@@ -75,6 +77,14 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
   signing identity. Mac Catalyst is not supported.
 - Sources for `mig` (`.defs`) are not supported, and Xcode's tools that scripts call, such as `sed`
   and `ln`, are those of the host.
+- Some tools of OSXCross do less than those of Xcode: its codesign does not sign a static framework
+  (set `CODE_SIGNING_ALLOWED = NO` for such a target), and the libtool of LLVM rejects
+  `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` for static libraries, which Apple's libtool
+  ignores.
+- `-showdestinations` is not supported. `-destination` knows only `platform`, `generic` and
+  `arch`; there are no devices or simulators to choose by name or ID.
+- A scheme of a platform without an SDK has no destination; Xcode can fall back to Mac Catalyst for
+  a library, which this xcodebuild does not build.
 
 ## Source layout
 
