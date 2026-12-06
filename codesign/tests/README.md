@@ -23,10 +23,22 @@ temporary directory of the test.
 
 ## Comparison with Apple's codesign
 
-`tests/scripts/macos-check.sh prepare <dir>` signs programs (linked with `ld64.lld`) and an app
-on Linux and records what this codesign prints for them. On a Mac,
-`tests/scripts/macos-check.sh check <dir>` runs Apple's `codesign -v --strict`, `codesign -d`,
-`-r-`, `--entitlements` and `spctl` on the same files and compares the output.
+A Mac compares this codesign with Apple's in three steps:
+
+```sh
+tests/scripts/macos-check.sh prepare /tmp/cmp     # Linux
+tests/scripts/macos-check.sh check /tmp/cmp       # macOS, after copying /tmp/cmp
+tests/scripts/macos-check.sh compare /tmp/cmp     # Linux, after copying it back
+```
+
+`prepare` links programs, libraries, universal files and bundles with `ld64.lld` and signs about
+90 cases with this codesign: every platform, `-o`, `-i`, `--prefix`, `-r`, entitlements, the
+digest algorithms, signing again, `--preserve-metadata`, `--remove-signature` and `--deep`.
+`check` signs the same cases with Apple's codesign, compares the files byte by byte and verifies
+ours with `codesign -v --strict --deep`. `compare` runs this codesign `-d`, `-r-`,
+`--entitlements` and `-v` on the files that Apple signed and compares the output with Apple's.
+Use `tar` to copy the directory, so that symbolic links stay. The script lists the cases in which
+the result of Apple's codesign on macOS 26.0 is expected to differ, with the reason.
 
 ## Layout
 
