@@ -91,15 +91,18 @@ std::string makeOracle(const std::string &bin, const std::string &from,
   return oracle;
 }
 
-ut::RunResult compare(const std::string &from, const std::string &to) {
+// Compares with the oracle; with 'haveSDK' false, xcrun finds no SDK for
+// this xcodebuild.
+ut::RunResult compare(const std::string &from, const std::string &to,
+                      bool haveSDK = true) {
   const std::string bin = harness::makeFakeSDKs();
   const std::string oracle = makeOracle(bin, from, to);
   return ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
        oracle, "--xcodebuild", harness::xcodebuildPath(), "tool"},
-      {"PATH=" + bin + ":/usr/bin:/bin", "HOME=" + ut::tmpDir(),
-       "USER=tester"});
+      {std::string("PATH=") + (haveSDK ? bin + ":" : "") + "/usr/bin:/bin",
+       "HOME=" + ut::tmpDir(), "USER=tester"});
 }
 
 } // unnamed namespace
@@ -133,4 +136,15 @@ TEST("a setting with another value or only in our output") {
                              "1 only ours\n"
                              "    VALID_ARCHS: only ours: arm64 arm64e i386 "
                              "x86_64\n");
+}
+
+TEST("settings of an SDK that this host does not have are skipped") {
+  // Apple's SDKROOT is a path and ours is the name "macosx", as for the
+  // iPhoneOS SDK of the Mac on a host with only a macOS SDK.
+  const ut::RunResult result = compare("", "", /*haveSDK=*/false);
+  CHECK_CONTAINS(result.out, " skipped (SDK not installed)\n");
+  CHECK(result.out.find("    SDKROOT:\n") == std::string::npos);
+  CHECK(result.out.find("LLVM_TARGET_TRIPLE_OS_VERSION:\n") ==
+        std::string::npos);
+  CHECK(result.out.find("MACOSX_DEPLOYMENT_TARGET:\n") == std::string::npos);
 }

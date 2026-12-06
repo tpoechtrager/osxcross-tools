@@ -25,6 +25,11 @@
 # itself. Exits with 1 if any file differs in a setting that both sides
 # have or in a setting that only this xcodebuild has; settings that only
 # Apple's has are counted, and listed with --verbose.
+#
+# If Apple's xcodebuild found an SDK that this host does not have (the
+# iPhoneOS SDK of the Mac, when xcrun has only a macOS SDK), the settings
+# that come from the SDK are left out of the comparison and counted as
+# skipped.
 
 import argparse
 import json
@@ -40,6 +45,8 @@ DEFAULT_ORACLE = os.path.join(os.path.dirname(os.path.dirname(ROOT)),
                               "_scratch", "xcodebuild", "oracle")
 MAC_PROJECTS = "/Users/tester/oc-xcodebuild.noindex/projects/"
 MAC_HOME = "/Users/tester"
+# What an SDK that is not installed here decides: its path and version.
+SDK_SETTINGS = ("SDKROOT", "LLVM_TARGET_TRIPLE_OS_VERSION")
 
 
 def read(path):
@@ -119,14 +126,19 @@ class Report:
 
     def compare_settings(self, label, apple, ours, project_dir, name):
         normalize = normalizer(apple, ours, project_dir, name)
-        same = different = 0
+        same = different = skipped = 0
         missing = sorted(set(apple) - set(ours))
         extra = sorted(set(ours) - set(apple))
         lines = []
+        missing_sdk = (apple.get("SDKROOT", "").startswith("/")
+                       and not ours.get("SDKROOT", "/").startswith("/"))
         for key in sorted(set(apple) & set(ours)):
             a = normalize(0, apple[key])
             o = normalize(1, ours[key])
-            if a == o:
+            if missing_sdk and (key in SDK_SETTINGS
+                                or key.endswith("_DEPLOYMENT_TARGET")):
+                skipped += 1
+            elif a == o:
                 same += 1
             else:
                 different += 1
@@ -135,8 +147,10 @@ class Report:
         for key in extra:
             lines.append("    %s: only ours: %s"
                          % (key, normalize(1, ours[key])))
-        print("%s: %d same, %d different, %d only Apple's, %d only ours"
-              % (label, same, different, len(missing), len(extra)))
+        print("%s: %d same, %d different, %d only Apple's, %d only ours%s"
+              % (label, same, different, len(missing), len(extra),
+                 ", %d skipped (SDK not installed)" % skipped
+                 if skipped else ""))
         if lines:
             print("\n".join(lines))
             self.failed = True
