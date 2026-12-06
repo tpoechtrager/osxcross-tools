@@ -7,7 +7,7 @@
 #   - lines longer than 80 columns
 #   - tabs and trailing whitespace
 #   - "*" without a space in front of it (Image*, char**)
-#   - license header
+#   - license header (GPL in the test framework, MIT elsewhere)
 #
 # Prints the violations and exits with 1 if there are any; prints nothing
 # and exits with 0 otherwise.
@@ -99,7 +99,15 @@ report "\"*\" without a space in front of it" \
 # License header
 missing=""
 for f in "${FILES[@]}"; do
-  if ! head -20 "$f" | grep -q "GNU General Public License"; then
+  # The test framework comes from the OSXCross compiler wrapper and stays
+  # under the GPL; everything else is MIT.
+  case $f in
+    tests/framework/*|tests/framework.cpp)
+      license="GNU General Public License" ;;
+    *)
+      license="SPDX-License-Identifier: GPL-2.0-only" ;;
+  esac
+  if ! head -20 "$f" | grep -q "$license"; then
     missing+="$f"$'\n'
   fi
 done

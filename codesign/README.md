@@ -125,4 +125,6 @@ choose. Tests: [tests/README.md](tests/README.md).
 
 ## License
 
-GPLv2 or later, see [COPYING](COPYING).
+MIT, see [LICENSE](../LICENSE). The test framework (`tests/framework/` and  
+`tests/framework.cpp`) comes from the OSXCross compiler wrapper and is GPLv2 or later, see  
+[tests/framework/COPYING](tests/framework/COPYING). It is only linked into the test programs.
