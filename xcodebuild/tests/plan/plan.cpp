@@ -1189,3 +1189,27 @@ TEST("the flags of assembler and Objective-C++ sources") {
   CHECK_CONTAINS(join(objcxx->command),
                  " -Wno-deprecated-implementations -Wno-c++11-extensions ");
 }
+
+TEST("bundles and frameworks get the entitlements of their file") {
+  // As in Apple's log of ent-types; without the file they get none.
+  const std::string dir = harness::projectDir("ent-types");
+
+  for (const char *target : {"EtBundle", "EtFw"}) {
+    ut::Context context(target);
+    Planned p;
+    makePlan("ent-types", target, {{"ARCHS", "arm64"}}, p);
+    const plan::Step *packaging =
+        findStep(p.steps, "ProcessProductPackaging");
+    REQUIRE(packaging);
+    CHECK_EQ(join(packaging->inputs), dir + "/ent.entitlements");
+    CHECK_NOT_CONTAINS(packaging->content, "application-identifier");
+    CHECK_NOT_CONTAINS(packaging->content, "get-task-allow");
+    const plan::Step *sign = findStep(p.steps, "CodeSign");
+    REQUIRE(sign);
+    CHECK_CONTAINS(join(sign->command), " --entitlements ");
+
+    makePlan("ent-types", target,
+             {{"ARCHS", "arm64"}, {"CODE_SIGN_ENTITLEMENTS", ""}}, p);
+    CHECK(!findStep(p.steps, "ProcessProductPackaging"));
+  }
+}

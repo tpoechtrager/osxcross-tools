@@ -1391,7 +1391,8 @@ struct Planner {
 
   // The entitlements of the signature, measured with Xcode 26.6: tools,
   // applications and dynamic libraries get them, frameworks and bundles
-  // do not. Without CODE_SIGN_ENTITLEMENTS, Xcode adds the application
+  // only from CODE_SIGN_ENTITLEMENTS (ent-types). Without a file, Xcode
+  // adds the application
   // identifier PRODUCT_BUNDLE_IDENTIFIER for a product without a bundle
   // (empty without the setting). It adds get-task-allow, which lets a
   // debugger attach, for an executable, and app-sandbox with
@@ -1402,7 +1403,7 @@ struct Planner {
     const std::string wrapperExtension = table.get("WRAPPER_EXTENSION");
     const bool executable = table.get("MACH_O_TYPE") == "mh_execute";
 
-    if (!willSign() || (!executable && !wrapperExtension.empty()))
+    if (!willSign())
       return;
 
     const std::string file = table.get("CODE_SIGN_ENTITLEMENTS");
