@@ -1,0 +1,232 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// Build settings and the expansion of references (src/settings/table.h).
+
+#include <string>
+#include <vector>
+
+#include "framework/test.h"
+#include "settings/table.h"
+
+namespace {
+
+std::string join(const std::vector<std::string> &strings) {
+  std::string text;
+
+  for (size_t i = 0; i < strings.size(); ++i)
+    text += (i ? "|" : "") + strings[i];
+
+  return text;
+}
+
+void push(settings::Table &table, const std::string &key,
+          const std::string &value) {
+  settings::Assignment assignment;
+  REQUIRE(settings::parseKey(key, assignment));
+  assignment.value = value;
+  table.push(assignment);
+}
+
+std::string modified(const std::string &modifier, std::string value) {
+  if (!settings::applyModifier(modifier, value))
+    return "unknown";
+
+  return value;
+}
+
+} // unnamed namespace
+
+TEST("references in all three forms") {
+  settings::Table table;
+  table.push("NAME", "tool");
+  table.push("A", "$(NAME) ${NAME} $NAME $NAME.c $(NAME)x");
+  CHECK_EQ(table.get("A"), "tool tool tool tool.c toolx");
+  CHECK_EQ(table.get("MISSING"), "");
+  CHECK_EQ(table.expand("$(UNSET)/$(NAME)"), "/tool");
+}
+
+TEST("references inside the names of references") {
+  settings::Table table;
+  table.push("CONFIGURATION", "Debug");
+  table.push("FLAGS_Debug", "-O0");
+  table.push("FLAGS_Release", "-Os");
+  table.push("X", "$(FLAGS_$(CONFIGURATION))");
+  table.push("Y", "${FLAGS_${CONFIGURATION}}");
+  CHECK_EQ(table.get("X"), "-O0");
+  CHECK_EQ(table.get("Y"), "-O0");
+}
+
+TEST("dollar signs that are not references") {
+  settings::Table table;
+  table.push("A", "cost: 5$");
+  table.push("B", "$(unterminated");
+  table.push("C", "$1 $- $");
+  CHECK_EQ(table.get("A"), "cost: 5$");
+  CHECK_EQ(table.get("B"), "$(unterminated");
+  CHECK_EQ(table.get("C"), "$1 $- $");
+}
+
+TEST("the last assignment wins") {
+  settings::Table table;
+  table.push("A", "one");
+  table.push("A", "two");
+  CHECK_EQ(table.get("A"), "two");
+}
+
+TEST("$(inherited) continues down the chain") {
+  settings::Table table;
+  table.push("OTHER_CFLAGS", "-DFROM_BASE=1");
+  table.push("OTHER_CFLAGS", "$(inherited) -DFROM_PROJECT=1");
+  table.push("OTHER_CFLAGS", "${inherited} -DFROM_TARGET=1");
+  CHECK_EQ(table.get("OTHER_CFLAGS"),
+           "-DFROM_BASE=1 -DFROM_PROJECT=1 -DFROM_TARGET=1");
+
+  settings::Table empty;
+  empty.push("A", "$(inherited) x");
+  CHECK_EQ(empty.get("A"), " x");
+  CHECK_EQ(empty.expand("$(inherited)"), "");
+}
+
+TEST("conditions select assignments") {
+  settings::Table table;
+  push(table, "MY_ARCH", "default");
+  push(table, "MY_ARCH[arch=x86_64]", "intel");
+  push(table, "MY_ARCH[arch=arm64]", "arm");
+  push(table, "MY_ARCH[sdk=macosx*][arch=arm64]", "mac-arm");
+  push(table, "MY_CFG[config=Release]", "release");
+
+  CHECK_EQ(table.get("MY_ARCH"), "default");
+  CHECK(!table.isDefined("MY_CFG"));
+  CHECK_EQ(join(table.getNames()), "MY_ARCH");
+
+  settings::ConditionValues values;
+  values.set("sdk", "macosx26.0");
+  values.set("arch", "arm64");
+  values.set("config", "Release");
+  table.setConditionValues(values);
+  CHECK_EQ(table.get("MY_ARCH"), "mac-arm");
+  CHECK_EQ(table.get("MY_CFG"), "release");
+  CHECK_EQ(join(table.getNames()), "MY_ARCH|MY_CFG");
+
+  values.set("arch", "x86_64");
+  table.setConditionValues(values);
+  CHECK_EQ(table.get("MY_ARCH"), "intel");
+  CHECK_EQ(table.getConditionValues().get("arch")[0], "x86_64");
+}
+
+TEST("$(inherited) in a conditional assignment") {
+  settings::Table table;
+  push(table, "D", "base");
+  push(table, "D[arch=x86_64]", "$(inherited) x86");
+  settings::ConditionValues values;
+  values.set("arch", "x86_64");
+  table.setConditionValues(values);
+  CHECK_EQ(table.get("D"), "base x86");
+}
+
+TEST("references that refer to themselves are empty and reported") {
+  settings::Table table;
+  table.push("G1", "$(G1) self");
+  table.push("G2", "$(G3)");
+  table.push("G3", "$(G2)");
+  CHECK_EQ(table.get("G1"), " self");
+  CHECK_EQ(table.get("G2"), "");
+  CHECK_EQ(join(table.getWarnings()),
+           "the value of G1 refers to itself|"
+           "the value of G2 refers to itself");
+}
+
+TEST("a reference to its own setting is empty, not the value below") {
+  settings::Table table;
+  table.push("PATH_LIST", "/usr/bin");
+  table.push("PATH_LIST", "/opt/bin:$(PATH_LIST)");
+  CHECK_EQ(table.get("PATH_LIST"), "/opt/bin:");
+  CHECK_EQ(join(table.getWarnings()),
+           "the value of PATH_LIST refers to itself");
+}
+
+TEST("modifiers in a reference") {
+  settings::Table table;
+  table.push("MODS", "Hello World");
+  table.push("H1", "a/b/c.tar.gz");
+  table.push("NUM", "1");
+  table.push("A", "$(MODS:upper) $(MODS:lower) $(H1:file:base:upper)");
+  table.push("B", "$(NOPE:default=x y) $(H$(NUM):suffix)");
+  table.push("C", "$(H1:nonsense)");
+  CHECK_EQ(table.get("A"), "HELLO WORLD hello world C.TAR");
+  CHECK_EQ(table.get("B"), "x y .gz");
+  CHECK_EQ(table.get("C"), "a/b/c.tar.gz");
+  CHECK_EQ(join(table.getWarnings()),
+           "unknown modifier 'nonsense' in $(H1:nonsense)");
+}
+
+TEST("identifier modifiers") {
+  CHECK_EQ(modified("identifier", "Hello World-2.0"), "Hello_World_2_0");
+  CHECK_EQ(modified("identifier", "9lives"), "_9lives");
+  CHECK_EQ(modified("identifier", "\xc3\xa4x"), "__x");
+  CHECK_EQ(modified("c99extidentifier", "Hello World"), "Hello_World");
+  CHECK_EQ(modified("c99extidentifier", "\xc3\xa4x"), "\xc3\xa4x");
+  CHECK_EQ(modified("rfc1034identifier", "Hello World_2.0"),
+           "Hello-World-2.0");
+  CHECK_EQ(modified("rfc1034identifier", "\xc3\xa4x"), "-x");
+}
+
+TEST("path modifiers") {
+  CHECK_EQ(modified("base", "a/b/c.tar.gz"), "c.tar");
+  CHECK_EQ(modified("file", "a/b/c.tar.gz"), "c.tar.gz");
+  CHECK_EQ(modified("dir", "a/b/c.tar.gz"), "a/b");
+  CHECK_EQ(modified("suffix", "a/b/c.tar.gz"), ".gz");
+  CHECK_EQ(modified("suffix", "a/b.d/c"), "");
+  CHECK_EQ(modified("suffix", ".profile"), "");
+  CHECK_EQ(modified("base", ".profile"), ".profile");
+  CHECK_EQ(modified("file", "a/b/"), "b");
+  CHECK_EQ(modified("dir", "a/b/"), "a");
+  CHECK_EQ(modified("dir", "/a"), "/");
+  CHECK_EQ(modified("dir", "a"), "");
+  CHECK_EQ(modified("standardizepath", "/a/./b/../c//d/"), "/a/c/d");
+  CHECK_EQ(modified("standardizepath", "a/../../b"), "../b");
+  CHECK_EQ(modified("standardizepath", "/../a"), "/a");
+  CHECK_EQ(modified("standardizepath", "./"), ".");
+  CHECK_EQ(modified("standardizepath", ""), "");
+  CHECK_EQ(modified("relativeto=/a/b", "/a/b/c/d"), "c/d");
+  CHECK_EQ(modified("relativeto=/a/b/x", "/a/b/c"), "../c");
+  CHECK_EQ(modified("relativeto=/a/b", "/a/b"), ".");
+}
+
+TEST("other modifiers") {
+  CHECK_EQ(modified("quote", "a \"b\" c\\d 'e'"),
+           "a\\ \\\"b\\\"\\ c\\\\d\\ \\'e\\'");
+  CHECK_EQ(modified("default=x", ""), "x");
+  CHECK_EQ(modified("default=x", "y"), "y");
+  CHECK_EQ(modified("default=", ""), "");
+  CHECK_EQ(modified("lower", "\xc3\x84" "Bc"), "\xc3\x84" "bc");
+  CHECK_EQ(modified("unknown", "x"), "unknown");
+}
+
+TEST("lists from arrays") {
+  CHECK_EQ(settings::joinList({"-a", "b c", "d\"e", "", "f\\g"}),
+           "-a \"b c\" \"d\\\"e\" \"\" \"f\\\\g\"");
+  CHECK_EQ(settings::joinList({}), "");
+}
+
+TEST("lists split at spaces, with quotes and backslashes") {
+  CHECK_EQ(join(settings::splitList("  -a \"b c\" 'd e'\tf\\ g \"h\\\"i\" ")),
+           "-a|b c|d e|f g|h\"i");
+  CHECK_EQ(join(settings::splitList("\"\" x")), "|x");
+  CHECK_EQ(join(settings::splitList("")), "");
+  CHECK_EQ(join(settings::splitList(
+               settings::joinList({"-a", "b c", "d\"e", "", "f\\g"}))),
+           "-a|b c|d\"e||f\\g");
+}

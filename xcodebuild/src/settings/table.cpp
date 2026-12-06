@@ -1,0 +1,500 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "settings/table.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace settings {
+namespace {
+
+bool isNameCharacter(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9') || c == '_';
+}
+
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+// The position of the bracket that closes the one before 'start', or npos.
+// References nested in the text are skipped.
+size_t findClose(const std::string &text, size_t start, char close) {
+  int depth = 0;
+
+  for (size_t i = start; i < text.size(); ++i) {
+    const char c = text[i];
+
+    if (c == '$' && i + 1 < text.size() &&
+        (text[i + 1] == '(' || text[i + 1] == '{')) {
+      ++depth;
+      ++i;
+    } else if ((c == ')' || c == '}') && depth > 0) {
+      --depth;
+    } else if (c == close) {
+      return i;
+    }
+  }
+
+  return std::string::npos;
+}
+
+std::string toIdentifier(const std::string &value, bool keepNonASCII) {
+  std::string out;
+
+  for (char c : value) {
+    const bool nonASCII = static_cast<unsigned char>(c) >= 0x80;
+    out += isNameCharacter(c) || (keepNonASCII && nonASCII) ? c : '_';
+  }
+
+  if (!out.empty() && isDigit(out[0]))
+    out.insert(0, "_");
+
+  return out;
+}
+
+std::string toRFC1034Identifier(const std::string &value) {
+  std::string out;
+
+  for (size_t i = 0; i < value.size(); ++i) {
+    const char c = value[i];
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (isNameCharacter(c) && c != '_') {
+      out += c;
+    } else if (c == '-' || c == '.') {
+      out += c;
+    } else if (byte >= 0xC0 || byte < 0x80) {
+      // One '-' for each character: the first byte of a UTF-8 sequence or
+      // an ASCII character; continuation bytes are skipped.
+      out += '-';
+    }
+  }
+
+  return out;
+}
+
+std::string quote(const std::string &value) {
+  std::string out;
+
+  for (char c : value) {
+    if (c == ' ' || c == '\t' || c == '"' || c == '\'' || c == '\\')
+      out += '\\';
+    out += c;
+  }
+
+  return out;
+}
+
+std::string getFile(const std::string &path) {
+  std::string trimmed = path;
+
+  while (trimmed.size() > 1 && trimmed[trimmed.size() - 1] == '/')
+    trimmed.erase(trimmed.size() - 1);
+
+  const size_t slash = trimmed.rfind('/');
+  return slash == std::string::npos || trimmed == "/"
+             ? trimmed
+             : trimmed.substr(slash + 1);
+}
+
+std::string getDir(const std::string &path) {
+  std::string trimmed = path;
+
+  while (trimmed.size() > 1 && trimmed[trimmed.size() - 1] == '/')
+    trimmed.erase(trimmed.size() - 1);
+
+  const size_t slash = trimmed.rfind('/');
+
+  if (slash == std::string::npos)
+    return std::string();
+
+  return slash == 0 ? "/" : trimmed.substr(0, slash);
+}
+
+std::string getSuffix(const std::string &path) {
+  const std::string file = getFile(path);
+  const size_t dot = file.rfind('.');
+  return dot == std::string::npos || dot == 0 ? std::string()
+                                              : file.substr(dot);
+}
+
+std::string getBase(const std::string &path) {
+  const std::string file = getFile(path);
+  const std::string suffix = getSuffix(path);
+  return file.substr(0, file.size() - suffix.size());
+}
+
+std::vector<std::string> splitPath(const std::string &path) {
+  std::vector<std::string> parts;
+  size_t start = 0;
+
+  while (start <= path.size()) {
+    size_t end = path.find('/', start);
+
+    if (end == std::string::npos)
+      end = path.size();
+
+    if (end > start)
+      parts.push_back(path.substr(start, end - start));
+
+    start = end + 1;
+  }
+
+  return parts;
+}
+
+std::string standardize(const std::string &path) {
+  if (path.empty())
+    return path;
+
+  const bool absolute = path[0] == '/';
+  std::vector<std::string> parts;
+
+  for (const std::string &part : splitPath(path)) {
+    if (part == ".")
+      continue;
+
+    if (part == ".." && !parts.empty() && parts.back() != "..") {
+      parts.pop_back();
+      continue;
+    }
+
+    // ".." above the root stays at the root.
+    if (part == ".." && absolute)
+      continue;
+
+    parts.push_back(part);
+  }
+
+  std::string out = absolute ? "/" : "";
+
+  for (size_t i = 0; i < parts.size(); ++i)
+    out += (i ? "/" : "") + parts[i];
+
+  return out.empty() ? "." : out;
+}
+
+std::string relativeTo(const std::string &path, const std::string &dir) {
+  const std::vector<std::string> to = splitPath(standardize(path));
+  const std::vector<std::string> from = splitPath(standardize(dir));
+  size_t common = 0;
+
+  while (common < to.size() && common < from.size() &&
+         to[common] == from[common])
+    ++common;
+
+  std::string out;
+
+  for (size_t i = common; i < from.size(); ++i)
+    out += out.empty() ? ".." : "/..";
+
+  for (size_t i = common; i < to.size(); ++i)
+    out += (out.empty() ? "" : "/") + to[i];
+
+  return out.empty() ? "." : out;
+}
+
+bool needsQuotes(const std::string &item) {
+  return item.empty() ||
+         item.find_first_of(" \t\"'\\") != std::string::npos;
+}
+
+} // unnamed namespace
+
+void Table::push(const Assignment &assignment) {
+  byName[assignment.name].push_back(assignments.size());
+  assignments.push_back(assignment);
+  cache.clear();
+}
+
+void Table::push(const std::string &name, const std::string &value) {
+  Assignment assignment;
+  assignment.name = name;
+  assignment.value = value;
+  push(assignment);
+}
+
+void Table::setConditionValues(const ConditionValues &values) {
+  conditions = values;
+  cache.clear();
+}
+
+std::string Table::get(const std::string &name) const {
+  auto cached = cache.find(name);
+
+  if (cached != cache.end())
+    return cached->second;
+
+  std::vector<Frame> stack;
+  const std::string value = evaluate(name, assignments.size(), stack);
+  cache[name] = value;
+  return value;
+}
+
+bool Table::isDefined(const std::string &name) const {
+  auto it = byName.find(name);
+
+  if (it == byName.end())
+    return false;
+
+  for (size_t index : it->second) {
+    if (matchConditions(assignments[index].conditions, conditions))
+      return true;
+  }
+
+  return false;
+}
+
+std::string Table::expand(const std::string &text) const {
+  std::vector<Frame> stack;
+  return expandText(text, std::string(), 0, stack);
+}
+
+std::vector<std::string> Table::getNames() const {
+  std::vector<std::string> names;
+
+  for (const auto &entry : byName) {
+    if (isDefined(entry.first))
+      names.push_back(entry.first);
+  }
+
+  return names;
+}
+
+std::string Table::evaluate(const std::string &name, size_t below,
+                            std::vector<Frame> &stack) const {
+  auto it = byName.find(name);
+
+  if (it == byName.end())
+    return std::string();
+
+  const std::vector<size_t> &chain = it->second;
+
+  for (size_t i = chain.size(); i-- > 0;) {
+    const size_t index = chain[i];
+
+    if (index >= below ||
+        !matchConditions(assignments[index].conditions, conditions))
+      continue;
+
+    for (const Frame &frame : stack) {
+      if (frame.name == name && frame.index == index) {
+        warn("the value of " + name + " refers to itself");
+        return std::string();
+      }
+    }
+
+    Frame frame;
+    frame.name = name;
+    frame.index = index;
+    stack.push_back(frame);
+    const std::string value =
+        expandText(assignments[index].value, name, index, stack);
+    stack.pop_back();
+    return value;
+  }
+
+  return std::string();
+}
+
+std::string Table::expandText(const std::string &text,
+                              const std::string &name, size_t index,
+                              std::vector<Frame> &stack) const {
+  std::string out;
+  size_t pos = 0;
+
+  while (pos < text.size()) {
+    const size_t dollar = text.find('$', pos);
+
+    if (dollar == std::string::npos || dollar + 1 >= text.size()) {
+      out += text.substr(pos);
+      break;
+    }
+
+    out += text.substr(pos, dollar - pos);
+    const char next = text[dollar + 1];
+
+    if (next == '(' || next == '{') {
+      const size_t close = findClose(text, dollar + 2,
+                                     next == '(' ? ')' : '}');
+
+      if (close == std::string::npos) {
+        out += text.substr(dollar);
+        break;
+      }
+
+      out += expandReference(text.substr(dollar + 2, close - dollar - 2),
+                             name, index, stack);
+      pos = close + 1;
+    } else if (isNameCharacter(next) && !isDigit(next)) {
+      size_t end = dollar + 1;
+
+      while (end < text.size() && isNameCharacter(text[end]))
+        ++end;
+
+      out += expandReference(text.substr(dollar + 1, end - dollar - 1), name,
+                             index, stack);
+      pos = end;
+    } else {
+      out += '$';
+      pos = dollar + 1;
+    }
+  }
+
+  return out;
+}
+
+std::string Table::expandReference(const std::string &inner,
+                                   const std::string &name, size_t index,
+                                   std::vector<Frame> &stack) const {
+  // References in the name and in the arguments of modifiers are expanded
+  // first.
+  const std::string expanded = expandText(inner, name, index, stack);
+  const size_t colon = expanded.find(':');
+  const std::string reference = expanded.substr(0, colon);
+  std::string value;
+
+  if (reference == "inherited")
+    value = name.empty() ? std::string() : evaluate(name, index, stack);
+  else
+    value = evaluate(reference, assignments.size(), stack);
+
+  size_t start = colon;
+
+  while (start != std::string::npos) {
+    const size_t end = expanded.find(':', start + 1);
+    const std::string modifier = expanded.substr(
+        start + 1, end == std::string::npos ? std::string::npos
+                                            : end - start - 1);
+
+    if (!applyModifier(modifier, value))
+      warn("unknown modifier '" + modifier + "' in $(" + inner + ")");
+
+    start = end;
+  }
+
+  return value;
+}
+
+void Table::warn(const std::string &message) const {
+  if (std::find(warnings.begin(), warnings.end(), message) == warnings.end())
+    warnings.push_back(message);
+}
+
+bool applyModifier(const std::string &modifier, std::string &value) {
+  if (modifier == "lower") {
+    for (char &c : value) {
+      if (c >= 'A' && c <= 'Z')
+        c = static_cast<char>(c - 'A' + 'a');
+    }
+  } else if (modifier == "upper") {
+    for (char &c : value) {
+      if (c >= 'a' && c <= 'z')
+        c = static_cast<char>(c - 'a' + 'A');
+    }
+  } else if (modifier == "identifier") {
+    value = toIdentifier(value, /*keepNonASCII=*/false);
+  } else if (modifier == "c99extidentifier") {
+    value = toIdentifier(value, /*keepNonASCII=*/true);
+  } else if (modifier == "rfc1034identifier") {
+    value = toRFC1034Identifier(value);
+  } else if (modifier == "quote") {
+    value = quote(value);
+  } else if (modifier == "base") {
+    value = getBase(value);
+  } else if (modifier == "file") {
+    value = getFile(value);
+  } else if (modifier == "dir") {
+    value = getDir(value);
+  } else if (modifier == "suffix") {
+    value = getSuffix(value);
+  } else if (modifier == "standardizepath") {
+    value = standardize(value);
+  } else if (modifier.compare(0, 8, "default=") == 0) {
+    if (value.empty())
+      value = modifier.substr(8);
+  } else if (modifier.compare(0, 11, "relativeto=") == 0) {
+    value = relativeTo(value, modifier.substr(11));
+  } else {
+    return false;
+  }
+
+  return true;
+}
+
+std::string joinList(const std::vector<std::string> &items) {
+  std::string out;
+
+  for (const std::string &item : items) {
+    if (!out.empty())
+      out += ' ';
+
+    if (!needsQuotes(item)) {
+      out += item;
+      continue;
+    }
+
+    out += '"';
+
+    for (char c : item) {
+      if (c == '"' || c == '\\')
+        out += '\\';
+      out += c;
+    }
+
+    out += '"';
+  }
+
+  return out;
+}
+
+std::vector<std::string> splitList(const std::string &value) {
+  std::vector<std::string> items;
+  std::string item;
+  bool haveItem = false;
+
+  for (size_t i = 0; i < value.size(); ++i) {
+    const char c = value[i];
+
+    if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+      if (haveItem)
+        items.push_back(item);
+
+      item.clear();
+      haveItem = false;
+    } else if (c == '"' || c == '\'') {
+      haveItem = true;
+
+      for (++i; i < value.size() && value[i] != c; ++i) {
+        if (value[i] == '\\' && c == '"' && i + 1 < value.size())
+          ++i;
+        item += value[i];
+      }
+    } else if (c == '\\' && i + 1 < value.size()) {
+      haveItem = true;
+      item += value[++i];
+    } else {
+      haveItem = true;
+      item += c;
+    }
+  }
+
+  if (haveItem)
+    items.push_back(item);
+
+  return items;
+}
+
+} // namespace settings

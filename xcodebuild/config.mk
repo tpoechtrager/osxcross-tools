@@ -13,4 +13,5 @@ LIB_SRCS = \
   project/workspace.cpp \
   project/scheme.cpp \
   settings/assignment.cpp \
-  settings/xcconfig.cpp
+  settings/xcconfig.cpp \
+  settings/table.cpp

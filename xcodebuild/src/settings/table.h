@@ -1,0 +1,122 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_SETTINGS_TABLE_H
+#define OSXCROSS_XCODEBUILD_SETTINGS_TABLE_H
+
+// The build settings of a target in one configuration, and the expansion
+// of references to settings in their values.
+//
+// All assignments of a setting form a chain from the lowest priority
+// (defaults) to the highest (the command line). The value of a setting
+// comes from the last assignment in the chain whose conditions match;
+// $(inherited) in it stands for the value that the chain has below that
+// assignment, also if that one comes from the same file or level.
+//
+// References: $(NAME), ${NAME} and $NAME; the name may itself contain
+// references ($(FLAGS_$(CONFIGURATION))). Modifiers follow the name,
+// separated by colons, and are applied from left to right:
+// $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
+// A reference to a setting without an assignment is empty. A reference
+// that refers back to itself is empty and reported.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "settings/assignment.h"
+
+namespace settings {
+
+class Table {
+public:
+  // Adds an assignment above all that were added before.
+  void push(const Assignment &assignment);
+  void push(const std::string &name, const std::string &value);
+
+  // The values for the conditions of assignments.
+  void setConditionValues(const ConditionValues &values);
+  const ConditionValues &getConditionValues() const { return conditions; }
+
+  // The expanded value; empty if no assignment matches.
+  std::string get(const std::string &name) const;
+  // True if an assignment of the setting matches the conditions.
+  bool isDefined(const std::string &name) const;
+  // Expands the references in text; $(inherited) is empty in it.
+  std::string expand(const std::string &text) const;
+  // The settings that have a matching assignment, sorted by name.
+  std::vector<std::string> getNames() const;
+
+  // Reference cycles and unknown modifiers found so far, each once.
+  const std::vector<std::string> &getWarnings() const { return warnings; }
+
+private:
+  struct Frame {
+    std::string name;
+    size_t index;
+  };
+
+  // The value of the chain of a setting below the assignment at 'below'
+  // (an index into assignments, or assignments.size() for the whole
+  // chain).
+  std::string evaluate(const std::string &name, size_t below,
+                       std::vector<Frame> &stack) const;
+  // Expands text as the value of the assignment at 'index' of 'name'.
+  std::string expandText(const std::string &text, const std::string &name,
+                         size_t index, std::vector<Frame> &stack) const;
+  std::string expandReference(const std::string &inner,
+                              const std::string &name, size_t index,
+                              std::vector<Frame> &stack) const;
+  void warn(const std::string &message) const;
+
+  std::vector<Assignment> assignments;
+  std::map<std::string, std::vector<size_t>> byName;
+  ConditionValues conditions;
+  mutable std::map<std::string, std::string> cache;
+  mutable std::vector<std::string> warnings;
+};
+
+// Applies a modifier to a value:
+//
+//   lower, upper            ASCII case
+//   identifier              every character but A-Z a-z 0-9 _ becomes _,
+//                           and a leading digit gets a _ in front
+//   c99extidentifier        the same, but bytes of non-ASCII characters
+//                           are kept
+//   rfc1034identifier       every character but A-Z a-z 0-9 - . becomes -
+//   quote                   a backslash before spaces, tabs, quotes and
+//                           backslashes
+//   base, file, dir, suffix the parts of a path: "a/b.c.d" -> "b.c", "b.c.d",
+//                           "a", ".d"
+//   standardizepath         removes "." and ".." components, double and
+//                           trailing slashes
+//   default=TEXT            TEXT if the value is empty
+//   relativeto=DIR          the path relative to DIR
+//
+// False for an unknown modifier, which leaves the value as it is.
+bool applyModifier(const std::string &modifier, std::string &value);
+
+// Joins the elements of a setting that project.pbxproj gives as an array:
+// with spaces, and elements that contain spaces, tabs, quotes or
+// backslashes, or are empty, in double quotes with a backslash before
+// quotes and backslashes.
+std::string joinList(const std::vector<std::string> &items);
+
+// Splits a value into the items of a list as Xcode does: at spaces and
+// tabs, where quotes group and a backslash escapes the next character.
+std::vector<std::string> splitList(const std::string &value);
+
+} // namespace settings
+
+#endif // OSXCROSS_XCODEBUILD_SETTINGS_TABLE_H
