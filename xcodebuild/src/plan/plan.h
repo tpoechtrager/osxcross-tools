@@ -23,11 +23,11 @@
 //       <command>
 //
 // The compilers and tools are those of OSXCross, called through xcrun.
-// The plan covers header maps, the Headers, Sources, Frameworks, Copy
-// Files and Run Script phases, universal binaries and signing; resources,
-// Info.plist and the symbolic links of frameworks come with the build
-// itself. The compiler flags are the ones that the settings name, not
-// yet all of Xcode's defaults.
+// The plan covers header maps, the Headers, Sources, Frameworks,
+// Resources, Copy Files and Run Script phases, Info.plist, the symbolic
+// links of frameworks, universal binaries, dSYM files, entitlements and
+// signing. Commands that start with "builtin-", and the MkDir, SymLink and
+// Touch steps, are done by xcodebuild itself (src/exec/).
 
 #include <map>
 #include <string>
@@ -46,10 +46,28 @@ struct Step {
   // The command; empty for a step that this program does itself, such as
   // writing a header map.
   std::vector<std::string> command;
-  std::string content; // what WriteAuxiliaryFile writes
+  // What WriteAuxiliaryFile writes, and the entitlements that
+  // ProcessProductPackaging writes.
+  std::string content;
   // A step of the build as a whole, not of a target: the log shows no
   // "(in target ...)" for it and runs it in the directory of the project.
   bool global = false;
+
+  // The files that the step reads and writes, absolute paths. They order
+  // the steps, and decide whether a step runs again in a later build. An
+  // output can be a directory that the step creates.
+  std::vector<std::string> inputs;
+  std::vector<std::string> outputs;
+  // The file in which the compiler lists the headers that the source
+  // includes (-MF); they are inputs, too.
+  std::string dependencyFile;
+  // A step for the product as a whole, such as signing it: it runs after
+  // the earlier steps of its target and before the later ones.
+  bool barrier = false;
+  // The step runs again whenever an earlier step of its target ran.
+  bool afterChanges = false;
+  // The step runs in every build: a script without outputs, as in Xcode.
+  bool always = false;
 };
 
 // The architectures to build: ARCHS, without those that VALID_ARCHS does

@@ -212,9 +212,114 @@ TEST("a tool for one architecture is linked in place and signed") {
 
   const plan::Step *sign = findStep(p.steps, "CodeSign");
   REQUIRE(sign);
-  CHECK_EQ(join(sign->command), "codesign --force --sign - --timestamp=none " +
-                                    dir + "/build/Debug/tool");
+  CHECK_EQ(join(sign->command),
+           "codesign --force --sign - --entitlements " + temp +
+               "/tool.xcent --timestamp=none --generate-entitlement-der " +
+               dir + "/build/Debug/tool");
+  CHECK(sign->barrier);
+  CHECK(sign->afterChanges);
   CHECK_EQ(p.steps.back().kind, "CodeSign");
+}
+
+// The entitlements of the log of the tool project: an empty application
+// identifier and get-task-allow.
+TEST("the entitlements of a tool") {
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);
+  const std::string temp =
+      harness::projectDir("tool") + "/build/tool.build/Debug/tool.build";
+  const std::string expected =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+      "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+      "<plist version=\"1.0\">\n<dict>\n"
+      "\t<key>com.apple.application-identifier</key>\n"
+      "\t<string></string>\n"
+      "\t<key>com.apple.security.get-task-allow</key>\n"
+      "\t<true/>\n</dict>\n</plist>\n";
+
+  const plan::Step *derived =
+      findStep(p.steps, "WriteAuxiliaryFile", "/Entitlements.plist");
+  REQUIRE(derived);
+  CHECK_EQ(derived->title, temp + "/DerivedSources/Entitlements.plist");
+  CHECK_EQ(derived->content, expected);
+
+  const plan::Step *packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+  CHECK_EQ(packaging->title, "\"\" " + temp + "/tool.xcent");
+  CHECK_EQ(join(packaging->command),
+           "builtin-productPackagingUtility -entitlements -format xml -o " +
+               temp + "/tool.xcent");
+  CHECK_EQ(packaging->content, expected);
+  CHECK_EQ(join(packaging->outputs), temp + "/tool.xcent");
+}
+
+// Measured: a dynamic library gets the application identifier only, an
+// app with an entitlements file the entries of the file and
+// get-task-allow, a framework none.
+TEST("the entitlements of libraries, apps and frameworks") {
+  Planned dylib;
+  makePlan("dylib", "dyn", {{"ARCHS", "x86_64"}}, dylib);
+  const plan::Step *step = findStep(dylib.steps, "ProcessProductPackaging");
+  REQUIRE(step);
+  CHECK_CONTAINS(step->content, "<key>com.apple.application-identifier");
+  CHECK_NOT_CONTAINS(step->content, "get-task-allow");
+
+  Planned app;
+  makePlan("app", "app", {{"ARCHS", "x86_64"}}, app);
+  const std::string dir = harness::projectDir("app");
+  step = findStep(app.steps, "ProcessProductPackaging");
+  REQUIRE(step);
+  CHECK_EQ(step->title, dir + "/app.entitlements " + dir +
+                            "/build/app.build/Debug/app.build/app.app.xcent");
+  CHECK_CONTAINS(join(step->command), "builtin-productPackagingUtility " +
+                                          dir + "/app.entitlements "
+                                                "-entitlements -format xml");
+  CHECK_EQ(join(step->inputs), dir + "/app.entitlements");
+  CHECK_CONTAINS(step->content, "\t<key>com.apple.security.app-sandbox"
+                                "</key>\n\t<false/>\n\t<key>com.apple."
+                                "security.get-task-allow</key>\n\t<true/>");
+  CHECK_NOT_CONTAINS(step->content, "application-identifier");
+
+  Planned framework;
+  makePlan("framework", "MyFW", {{"ARCHS", "x86_64"}}, framework);
+  CHECK(!findStep(framework.steps, "ProcessProductPackaging"));
+  const plan::Step *sign = findStep(framework.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
+}
+
+TEST("inputs and outputs of the steps") {
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("tool");
+  const std::string temp = dir + "/build/tool.build/Debug/tool.build";
+  const std::string objects = temp + "/Objects-normal/x86_64";
+
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_EQ(join(compile->outputs), objects + "/main.o");
+  CHECK_EQ(compile->dependencyFile, objects + "/main.d");
+  REQUIRE(!compile->inputs.empty());
+  CHECK_EQ(compile->inputs[0], dir + "/main.c");
+  // The header maps of the target.
+  CHECK_CONTAINS(join(compile->inputs), temp + "/tool-project-headers.hmap");
+  CHECK(!compile->barrier);
+
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_EQ(join(link->inputs),
+           objects + "/tool.LinkFileList " + objects + "/main.o");
+  CHECK_EQ(join(link->outputs), dir + "/build/Debug/tool");
+
+  const plan::Step *list =
+      findStep(p.steps, "WriteAuxiliaryFile", "tool.LinkFileList");
+  REQUIRE(list);
+  CHECK_EQ(join(list->outputs), list->title);
+
+  const plan::Step *create = findStep(p.steps, "CreateBuildDirectory");
+  REQUIRE(create);
+  CHECK_EQ(join(create->outputs), dir + "/build/Debug");
 }
 
 TEST("a dynamic library without version settings gets no version options") {
@@ -394,6 +499,12 @@ TEST("scripts, copy phases and per-file flags") {
   REQUIRE(run);
   CHECK_EQ(run->title, "Generate " + temp +
                            "/Script-50000000000000000000H005.sh");
+  CHECK(run->barrier);
+  // The phase has alwaysOutOfDate = 1.
+  CHECK(run->always);
+  CHECK_EQ(join(run->inputs),
+           script->title + " " + dir + "/src/version.in");
+  CHECK_EQ(join(run->outputs), temp + "/DerivedSources/version.h");
 
   const plan::Step *compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);
@@ -565,8 +676,9 @@ TEST("a copied framework is signed again") {
   CHECK_EQ(sign->title, core + "/Versions/A");
   CHECK_EQ(join(sign->command),
            "codesign --force --sign - --timestamp=none "
-           "--preserve-metadata=identifier,entitlements,flags " + core +
-               "/Versions/A");
+           "--preserve-metadata=identifier,entitlements,flags "
+           "--generate-entitlement-der " +
+               core + "/Versions/A");
 
   // The subfolder of a Copy Files phase is not made by a MkDir.
   const plan::Step *extra = findStep(p.steps, "Copy", "/extras/extra.txt ");

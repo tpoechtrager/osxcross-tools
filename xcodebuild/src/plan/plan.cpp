@@ -20,6 +20,7 @@
 
 #include "graph/graph.h"
 #include "plan/flags.h"
+#include "plist/plist.h"
 #include "util/file.h"
 
 namespace plan {
@@ -125,6 +126,8 @@ struct Planner {
   std::string moduleMap;
   // Frameworks that a Copy Files phase embeds.
   std::vector<std::string> embeddedFrameworks;
+  // The entitlements for signing the product (.xcent), if it gets any.
+  std::string entitlements;
 
   Planner(const project::Project &p, const project::Target &t,
           const settings::Table &s,
@@ -151,10 +154,13 @@ struct Planner {
       step.global = true;
       step.dir = table.get("PROJECT_FILE_PATH");
       step.command = {"builtin-create-build-directory", dir};
+      step.outputs = {dir};
       return;
     }
 
-    addStep("MkDir", dir).command = {"/bin/mkdir", "-p", dir};
+    Step &step = addStep("MkDir", dir);
+    step.command = {"/bin/mkdir", "-p", dir};
+    step.outputs = {dir};
   }
 
   std::string getWrapperDir() {
@@ -198,6 +204,7 @@ struct Planner {
       Step &step =
           addStep("WriteAuxiliaryFile", util::joinPath(dir, map.name));
       step.content = hmap::write(map.entries);
+      step.outputs = {step.title};
     }
   }
 
@@ -327,10 +334,17 @@ struct Planner {
     append(c, {"-MMD", "-MT", "dependencies", "-MF", base + ".d",
                "--serialize-diagnostics", base + ".dia", "-c", source.path,
                "-o", object});
+    // The header maps and headers of the target come in finish().
+    step.inputs = {source.path};
+    step.outputs = {object};
+    step.dependencyFile = base + ".d";
   }
 
-  // The flags of the files in the Frameworks phase.
-  std::vector<std::string> getLinkedLibraries() {
+  // The flags of the files in the Frameworks phase. 'files' receives the
+  // paths of the files, as far as they are known: the binary of a
+  // framework, the library itself.
+  std::vector<std::string>
+  getLinkedLibraries(std::vector<std::string> &files) {
     std::vector<std::string> flags;
 
     for (const project::BuildPhase *phase :
@@ -351,6 +365,12 @@ struct Planner {
 
         const std::string name = util::getBaseName(ref->second.path);
         const std::string suffix = getSuffix(name);
+        const std::string path = getPath(project, table, ref->first);
+
+        if (!path.empty())
+          files.push_back(suffix == "framework"
+                              ? util::joinPath(path, getStem(name))
+                              : path);
 
         if (suffix == "framework") {
           flags.push_back("-framework");
@@ -359,7 +379,6 @@ struct Planner {
                    (suffix == "a" || suffix == "dylib" || suffix == "tbd")) {
           flags.push_back("-l" + getStem(name).substr(3));
         } else {
-          const std::string path = getPath(project, table, ref->first);
           flags.push_back(path.empty() ? name : path);
         }
       }
@@ -387,10 +406,18 @@ struct Planner {
               source.language == "objective-c++";
     }
 
-    addStep("WriteAuxiliaryFile", fileList).content = objects;
+    Step &list = addStep("WriteAuxiliaryFile", fileList);
+    list.content = objects;
+    list.outputs = {fileList};
+    std::vector<std::string> inputs = {fileList};
+
+    for (const Source &source : sources)
+      inputs.push_back(getObjectPath(archTable, source));
 
     if (machOType == "staticlib") {
       Step &step = addStep("Libtool", output + " normal " + arch);
+      step.inputs = inputs;
+      step.outputs = {output};
       step.command = {"xcrun", "libtool", "-static", "-arch_only", arch,
                       "-D", "-syslibroot", archTable.get("SDKROOT")};
 
@@ -467,7 +494,7 @@ struct Planner {
       c.push_back("-fobjc-link-runtime");
 
     append(c, getList(archTable, "OTHER_LDFLAGS"));
-    append(c, getLinkedLibraries());
+    append(c, getLinkedLibraries(inputs));
 
     if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED"))
       append(c, {"-Xlinker", "-no_adhoc_codesign"});
@@ -484,6 +511,8 @@ struct Planner {
     }
 
     append(c, {"-o", output});
+    step.inputs = inputs;
+    step.outputs = {output};
   }
 
   void compileAndLink(bool linkNow, bool &linked) {
@@ -535,6 +564,8 @@ struct Planner {
     step.command = {"xcrun", "lipo", "-create"};
     append(step.command, binaries);
     append(step.command, {"-output", product});
+    step.inputs = binaries;
+    step.outputs = {product};
     generateDSYM(product);
   }
 
@@ -545,8 +576,10 @@ struct Planner {
 
     const std::string dsym = util::joinPath(table.get("DWARF_DSYM_FOLDER_PATH"),
                                             table.get("DWARF_DSYM_FILE_NAME"));
-    addStep("GenerateDSYMFile", dsym + " " + binary).command = {
-        "xcrun", "dsymutil", binary, "-o", dsym};
+    Step &step = addStep("GenerateDSYMFile", dsym + " " + binary);
+    step.command = {"xcrun", "dsymutil", binary, "-o", dsym};
+    step.inputs = {binary};
+    step.outputs = {dsym};
   }
 
   bool runsInThisBuild(const project::BuildPhase &phase) {
@@ -580,6 +613,18 @@ struct Planner {
     return c;
   }
 
+  // A step that copies source into dir.
+  Step &addCopy(const std::string &kind, const std::string &source,
+                const std::string &dir, bool phase, bool framework) {
+    const std::string destination =
+        util::joinPath(dir, util::getBaseName(source));
+    Step &step = addStep(kind, destination + " " + source);
+    step.command = getCopyCommand(source, dir, phase, framework);
+    step.inputs = {source};
+    step.outputs = {destination};
+    return step;
+  }
+
   void copyHeaders(const project::BuildPhase &phase) {
     for (const std::string &fileID : phase.files) {
       auto file = project.buildFiles.find(fileID);
@@ -610,17 +655,13 @@ struct Planner {
           folder[0] == '/' ? table.get("TARGET_BUILD_DIR") + folder
                            : util::joinPath(table.get("TARGET_BUILD_DIR"),
                                             folder);
-      const std::string destination =
-          util::joinPath(dir, util::getBaseName(source));
 
       // Apple's log has no MkDir for the headers of an absolute folder.
       if (folder[0] != '/')
         makeLayoutDir(dir);
 
       usedDirs.insert(dir);
-
-      addStep("CpHeader", destination + " " + source).command =
-          getCopyCommand(source, dir, /*phase=*/false, /*framework=*/false);
+      addCopy("CpHeader", source, dir, /*phase=*/false, /*framework=*/false);
     }
   }
 
@@ -700,8 +741,7 @@ struct Planner {
       usedDirs.insert(dir);
       const std::string copied =
           util::joinPath(dir, util::getBaseName(source));
-      addStep("Copy", copied + " " + source).command =
-          getCopyCommand(source, dir, /*phase=*/true, removeHeaders);
+      addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
       if (getSuffix(source) != "framework")
         continue;
@@ -727,9 +767,17 @@ struct Planner {
             ? util::joinPath(framework,
                              "Versions/" + table.get("FRAMEWORK_VERSION"))
             : framework;
-    addStep("CodeSign", path).command = {
-        "codesign", "--force", "--sign", identity, "--timestamp=none",
-        "--preserve-metadata=identifier,entitlements,flags", path};
+    Step &step = addStep("CodeSign", path);
+    step.command = {"codesign",
+                    "--force",
+                    "--sign",
+                    identity,
+                    "--timestamp=none",
+                    "--preserve-metadata=identifier,entitlements,flags",
+                    "--generate-entitlement-der",
+                    path};
+    step.barrier = true;
+    step.afterChanges = true;
   }
 
   // The files of a Resources phase. The files of a localized group go to
@@ -756,14 +804,23 @@ struct Planner {
     const std::string title = util::joinPath(dir, name) + " " + source;
 
     if (getSuffix(name) == "strings") {
-      addStep("CopyStringsFile", title).command = {
-          "builtin-copyStrings", "--validate", "--outputencoding", "UTF-16",
-          "--outfilename", name, "--outdir", dir, "--", source};
+      Step &step = addStep("CopyStringsFile", title);
+      step.command = {"builtin-copyStrings",
+                      "--validate",
+                      "--outputencoding",
+                      "UTF-16",
+                      "--outfilename",
+                      name,
+                      "--outdir",
+                      dir,
+                      "--",
+                      source};
+      step.inputs = {source};
+      step.outputs = {util::joinPath(dir, name)};
       return;
     }
 
-    addStep("CpResource", title).command =
-        getCopyCommand(source, dir, /*phase=*/false, /*framework=*/false);
+    addCopy("CpResource", source, dir, /*phase=*/false, /*framework=*/false);
   }
 
   void copyResources(const project::BuildPhase &phase) {
@@ -798,9 +855,10 @@ struct Planner {
     const std::string name = table.get("PRODUCT_MODULE_NAME");
     const std::string file =
         util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
-    addStep("WriteAuxiliaryFile", file).content =
-        "framework module " + name + " {\n  umbrella header \"" + name +
-        ".h\"\n\n  export *\n  module * { export * }\n}\n";
+    Step &step = addStep("WriteAuxiliaryFile", file);
+    step.content = "framework module " + name + " {\n  umbrella header \"" +
+                   name + ".h\"\n\n  export *\n  module * { export * }\n}\n";
+    step.outputs = {file};
     moduleMap = file;
   }
 
@@ -815,9 +873,7 @@ struct Planner {
                       : util::joinPath(table.get("TARGET_BUILD_DIR"),
                                        table.get("CONTENTS_FOLDER_PATH")));
     usedDirs.insert(dir);
-    addStep("Copy", util::joinPath(dir, "module.modulemap") + " " + moduleMap)
-        .command = getCopyCommand(moduleMap, dir, /*phase=*/false,
-                                  /*framework=*/false);
+    addCopy("Copy", moduleMap, dir, /*phase=*/false, /*framework=*/false);
   }
 
   // The Info.plist of a bundle.
@@ -838,10 +894,15 @@ struct Planner {
     Step &step = addStep("ProcessInfoPlistFile", output + " " + source);
     std::vector<std::string> &c = step.command;
     c = {"builtin-infoPlistUtility", source, "-producttype", productType};
+    step.inputs = {source};
+    step.outputs = {output};
 
-    if (productType == "com.apple.product-type.application")
-      append(c, {"-genpkginfo", util::joinPath(table.get("TARGET_BUILD_DIR"),
-                                               table.get("PKGINFO_PATH"))});
+    if (productType == "com.apple.product-type.application") {
+      const std::string pkgInfo = util::joinPath(
+          table.get("TARGET_BUILD_DIR"), table.get("PKGINFO_PATH"));
+      append(c, {"-genpkginfo", pkgInfo});
+      step.outputs.push_back(pkgInfo);
+    }
 
     c.push_back("-expandbuildsettings");
 
@@ -888,16 +949,22 @@ struct Planner {
   }
 
   void addSymLink(const std::string &path, const std::string &value) {
-    addStep("SymLink", path + " " + value).command = {"/bin/ln", "-sfh",
-                                                      value, path};
+    Step &step = addStep("SymLink", path + " " + value);
+    step.command = {"/bin/ln", "-sfh", value, path};
+    step.outputs = {path};
   }
 
   // The modification time of a bundle changes when it is finished.
   void touchWrapper() {
     const std::string wrapper = getWrapperDir();
 
-    if (!wrapper.empty())
-      addStep("Touch", wrapper).command = {"/usr/bin/touch", "-c", wrapper};
+    if (wrapper.empty())
+      return;
+
+    Step &step = addStep("Touch", wrapper);
+    step.command = {"/usr/bin/touch", "-c", wrapper};
+    step.barrier = true;
+    step.afterChanges = true;
   }
 
   void runScript(const project::BuildPhase &phase) {
@@ -906,10 +973,93 @@ struct Planner {
         table.get("TARGET_TEMP_DIR"), "Script-" + phase.id + ".sh");
     const std::string shell =
         phase.shellPath.empty() ? "/bin/sh" : phase.shellPath;
-    addStep("WriteAuxiliaryFile", script).content =
-        "#!" + shell + "\n" + phase.shellScript;
-    addStep("PhaseScriptExecution", quoteArgument(name) + " " + script)
-        .command = {"/bin/sh", "-c", script};
+    Step &file = addStep("WriteAuxiliaryFile", script);
+    file.content = "#!" + shell + "\n" + phase.shellScript;
+    file.outputs = {script};
+
+    Step &step =
+        addStep("PhaseScriptExecution", quoteArgument(name) + " " + script);
+    step.command = {"/bin/sh", "-c", script};
+    step.inputs = {script};
+
+    for (const std::string &path : phase.inputPaths)
+      step.inputs.push_back(table.expand(path));
+
+    for (const std::string &path : phase.outputPaths)
+      step.outputs.push_back(table.expand(path));
+
+    // Without outputs, Xcode cannot tell whether the script is needed.
+    step.barrier = true;
+    step.always = phase.alwaysOutOfDate || step.outputs.empty();
+  }
+
+  // True if the target links a product and signs it.
+  bool willSign() {
+    return isYes(table, "CODE_SIGNING_ALLOWED") &&
+           !table.get("CODE_SIGN_IDENTITY").empty() &&
+           !table.get("MACH_O_TYPE").empty() && !getSources().empty() &&
+           !getArchs(table).empty();
+  }
+
+  // The entitlements of the signature, measured with Xcode 26.6: tools,
+  // applications and dynamic libraries get them, frameworks and bundles
+  // do not. Xcode adds an empty application identifier for a product
+  // without a bundle, and get-task-allow, which lets a debugger attach, for
+  // an executable. The file of CODE_SIGN_ENTITLEMENTS is read here, as the
+  // log of Xcode shows the entitlements when it plans the build; the step
+  // fails later if the file cannot be read.
+  void processEntitlements() {
+    const std::string wrapperExtension = table.get("WRAPPER_EXTENSION");
+    const bool executable = table.get("MACH_O_TYPE") == "mh_execute";
+
+    if (!willSign() || (!executable && !wrapperExtension.empty()))
+      return;
+
+    const std::string file = table.get("CODE_SIGN_ENTITLEMENTS");
+    std::string source;
+    plist::Value value = plist::makeDict();
+
+    if (!file.empty()) {
+      source = file[0] == '/' ? file
+                              : util::joinPath(table.get("SRCROOT"), file);
+      util::Bytes data;
+      plist::Value read;
+
+      if (util::readFile(source, data) &&
+          plist::parse(util::toString(data), read) && read.isDict())
+        value = read;
+    }
+
+    if (wrapperExtension.empty())
+      value.set("com.apple.application-identifier", plist::makeString(""));
+
+    if (executable && table.get("CODE_SIGN_INJECT_BASE_ENTITLEMENTS") != "NO")
+      value.set("com.apple.security.get-task-allow",
+                plist::makeBoolean(true));
+
+    const std::string content = plist::writeXML(value);
+    const std::string derived =
+        util::joinPath(table.get("DERIVED_FILE_DIR"), "Entitlements.plist");
+    Step &aux = addStep("WriteAuxiliaryFile", derived);
+    aux.content = content;
+    aux.outputs = {derived};
+
+    entitlements = util::joinPath(table.get("TARGET_TEMP_DIR"),
+                                  table.get("FULL_PRODUCT_NAME") + ".xcent");
+    Step &step = addStep("ProcessProductPackaging",
+                         (source.empty() ? "\"\"" : source) + " " +
+                             entitlements);
+    step.command = {"builtin-productPackagingUtility"};
+
+    if (!source.empty()) {
+      step.command.push_back(source);
+      step.inputs = {source};
+    }
+
+    append(step.command,
+           {"-entitlements", "-format", "xml", "-o", entitlements});
+    step.content = content;
+    step.outputs = {entitlements};
   }
 
   void codeSign() {
@@ -920,13 +1070,41 @@ struct Planner {
       return;
 
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
-    addStep("CodeSign", path).command = {"codesign", "--force", "--sign",
-                                         identity, "--timestamp=none", path};
+    Step &step = addStep("CodeSign", path);
+    step.command = {"codesign", "--force", "--sign", identity};
+
+    if (!entitlements.empty()) {
+      append(step.command, {"--entitlements", entitlements});
+      step.inputs = {entitlements};
+    }
+
+    append(step.command,
+           {"--timestamp=none", "--generate-entitlement-der", path});
+    step.barrier = true;
+    step.afterChanges = true;
+  }
+
+  // Compiling waits for the header maps and the headers of the target.
+  void addHeaderInputs() {
+    std::vector<std::string> headers;
+
+    for (const Step &step : steps) {
+      if (step.kind == "CpHeader" ||
+          (step.kind == "WriteAuxiliaryFile" &&
+           (getSuffix(step.title) == "hmap" || step.title == moduleMap)))
+        append(headers, step.outputs);
+    }
+
+    for (Step &step : steps) {
+      if (step.kind == "CompileC")
+        append(step.inputs, headers);
+    }
   }
 
   void plan() {
     writeHeaderMaps();
     writeModuleMap();
+    processEntitlements();
 
     const std::vector<const project::BuildPhase *> phases =
         graph::getPhases(project, target);
@@ -970,12 +1148,13 @@ struct Planner {
     copyModuleMap();
     processInfoPlist();
 
-    if (!linked)
-      return;
+    if (linked) {
+      linkFramework();
+      codeSign();
+      touchWrapper();
+    }
 
-    linkFramework();
-    codeSign();
-    touchWrapper();
+    addHeaderInputs();
   }
 };
 

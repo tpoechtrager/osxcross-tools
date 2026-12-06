@@ -405,8 +405,6 @@ SKIPPED_KINDS = {
     "PrecompileModule": "explicit module builds of Xcode's scheduler",
     "ClangStatCache": "stat cache of the SDK, only for Xcode's Clang",
     "ExecuteExternalTool": "probes of the compiler and linker",
-    "ProcessProductPackaging":
-        "entitlements are not processed yet; their rules are not measured",
     "ProcessProductPackagingDER": "needs derq, a tool of macOS",
     "RegisterExecutionPolicyException":
         "registers the product with the execution policy of macOS",
@@ -423,8 +421,6 @@ SKIPPED_STEPS = [
      "build graph metadata of Xcode's scheduler"),
     ("WriteAuxiliaryFile", r"-common-args\.resp$",
      "the arguments are on the command line instead of a response file"),
-    ("WriteAuxiliaryFile", r"/DerivedSources/Entitlements\.plist$",
-     "entitlements are not processed yet; their rules are not measured"),
     ("SymLink", r"^<OBJ>/EagerLinkingTBDs/",
      "link of the stub of GenerateTAPI"),
 ]
@@ -433,7 +429,6 @@ SKIPPED_STEPS = [
 # number of arguments after it that belong to it.
 SKIPPED_ARGUMENTS = {
     "-ivfsstatcache": (1, "stat cache of the SDK, only for Xcode's Clang"),
-    "--entitlements": (1, "the entitlements are not processed yet"),
     "-ivfsoverlay": (1, "headers of the product are copied before compiling"),
 }
 SKIPPED_ARGUMENT_PREFIXES = {
@@ -450,8 +445,6 @@ SKIPPED_ARGUMENT_REGEXES = {
     r"^-[LF]<OBJ>/EagerLinkingTBDs/":
         "the directory of the stubs of GenerateTAPI, which this xcodebuild "
         "does not generate",
-    r"^--generate-entitlement-der$":
-        "needs derq, a tool of macOS",
 }
 
 # The kinds whose order is compared, per target: all steps of one group come
@@ -467,7 +460,7 @@ ORDERED_KINDS = [
 COMMAND_KINDS = ("CompileC", "Ld", "Libtool", "CreateUniversalBinary",
                  "CodeSign", "CpHeader", "CpResource", "Copy", "SymLink",
                  "MkDir", "Touch", "CopyStringsFile", "ProcessInfoPlistFile",
-                 "PhaseScriptExecution")
+                 "PhaseScriptExecution", "ProcessProductPackaging")
 NOT_STEPS = {"Build", "Command", "Prepare", "The", "Target"}
 STEP_RE = re.compile(r"^([A-Z][A-Za-z]+) (.*)$")
 TARGET_RE = re.compile(r" \(in target '(.*)' from project '(.*)'\)$")
