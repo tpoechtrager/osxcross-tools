@@ -257,8 +257,9 @@ def compare_project(name, oracle, xcodebuild, report):
         # of an iOS library, it showed the settings for Mac Catalyst
         # (ios-arch-lib), which this xcodebuild does not support. Here a
         # platform has a destination if xcrun finds its SDK.
-        if "Supported platforms for the buildables in the current scheme " \
-                "is empty" in read(text_path):
+        if "Found no destinations" in read(text_path) or any(
+                values.get("EFFECTIVE_PLATFORM_NAME") == "-maccatalyst"
+                for values in apple.values()):
             print("%s: skipped (the Mac had no platform for the scheme)"
                   % label)
             continue
