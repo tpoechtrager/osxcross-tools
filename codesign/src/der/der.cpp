@@ -365,8 +365,12 @@ bool parseString(const Element &element, std::string &text) {
 }
 
 util::Bytes encode(uint8_t tag, const util::Bytes &content) {
-  util::Bytes out(1, tag);
   const size_t length = content.size();
+  // Reserved at once: GCC 16 at -O2 warns about growing a vector of one
+  // byte here (-Warray-bounds, a false positive).
+  util::Bytes out;
+  out.reserve(length + 10);
+  out.push_back(tag);
 
   if (length < 0x80) {
     out.push_back(static_cast<uint8_t>(length));
