@@ -1213,3 +1213,12 @@ TEST("bundles and frameworks get the entitlements of their file") {
     CHECK(!findStep(p.steps, "ProcessProductPackaging"));
   }
 }
+
+TEST("a source of a preprocessed type is compiled in its language") {
+  Planned p;
+  makePlan("prefix-header", "prefix", {{"ARCHS", "x86_64"}}, p);
+  const plan::Step *compile = findStep(p.steps, "CompileC", "/pre.c ");
+  REQUIRE(compile);
+  CHECK_CONTAINS(compile->title, " normal x86_64 c com.apple.");
+  CHECK_CONTAINS(join(compile->command), "xcrun clang -x c ");
+}

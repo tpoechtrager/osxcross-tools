@@ -7,6 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7EB7849860190420B0B3BAF8 = {
+			isa = PBXBuildFile;
+			fileRef = 121C5AD20E92AD6989666E30;
+		};
 		94D2369FB05F9195A0AFF168 = {
 			isa = PBXBuildFile;
 			fileRef = 55A4AEA5DF5DFB4CCFAFB5DF;
@@ -22,6 +26,12 @@
 			isa = PBXFileReference;
 			lastKnownFileType = sourcecode.c.h;
 			path = "Support/prefix-Prefix.pch";
+			sourceTree = "<group>";
+		};
+		121C5AD20E92AD6989666E30 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c.preprocessed;
+			path = pre.c;
 			sourceTree = "<group>";
 		};
 		1E3665A922F8F33A0B557702 = {
@@ -61,6 +71,7 @@
 			children = (
 				55A4AEA5DF5DFB4CCFAFB5DF,
 				841FEE1AE63A2AEF3D6B2815,
+				121C5AD20E92AD6989666E30,
 				0E8F4634EC393FC9E6B75BF9,
 				DCD5B9A301900A22F009271D,
 			);
@@ -123,6 +134,7 @@
 			files = (
 				94D2369FB05F9195A0AFF168,
 				EE737C6D150AB9EAACA314D4,
+				7EB7849860190420B0B3BAF8,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

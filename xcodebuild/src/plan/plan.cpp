@@ -138,7 +138,16 @@ std::string getStem(const std::string &path) {
 
 // The language of a source file for -x, or empty if it is not compiled.
 std::string getLanguage(const project::FileReference &ref) {
-  const std::string &type = ref.fileType();
+  std::string type = ref.fileType();
+  const std::string preprocessed = ".preprocessed";
+
+  // MMKV marks sources with #include and #if as
+  // sourcecode.cpp.objcpp.preprocessed, so Xcode compiles them as the
+  // language of the type without the suffix (the command is not measured).
+  if (type.size() > preprocessed.size() &&
+      type.compare(type.size() - preprocessed.size(), preprocessed.size(),
+                   preprocessed) == 0)
+    type.erase(type.size() - preprocessed.size());
 
   if (type == "sourcecode.c.c")
     return "c";
