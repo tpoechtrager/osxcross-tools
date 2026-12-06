@@ -40,9 +40,9 @@ struct Bundle {
   util::Bytes infoPlistData;
   plist::Value infoPlist;
   bool shallow;              // no Contents/ directory
-  bool framework;            // a .framework
+  bool versioned;            // Versions/<version>/, as in frameworks
 
-  Bundle() : shallow(false), framework(false) {}
+  Bundle() : shallow(false), versioned(false) {}
 
   std::string getIdentifier() const;
   std::string getCodeResourcesPath() const;
@@ -52,8 +52,9 @@ struct Bundle {
 // is inside another bundle.
 bool hasBundleExtension(const std::string &name);
 
-// Reads the layout of the bundle at 'path'. 'version' selects the version
-// of a versioned framework (default: Versions/Current). Fails with the
+// Reads the layout of the bundle at 'path', whatever its extension.
+// 'version' selects the version of a versioned bundle (default:
+// Versions/Current). Fails with the
 // message of Apple's codesign if the directory is not a bundle.
 bool openBundle(const std::string &path, const std::string &version,
                 Bundle &bundle, std::string &error);

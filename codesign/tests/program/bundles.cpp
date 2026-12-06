@@ -13,6 +13,8 @@
 
 // Bundles through the command line.
 
+#include <cstdio>
+
 #include "framework/files.h"
 #include "framework/test.h"
 #include "harness/bundles.h"
@@ -109,6 +111,26 @@ TEST("a framework is signed in its current version") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, framework + ": bundle format unrecognized, invalid, "
                                    "or unsuitable\n");
+}
+
+TEST("a bundle is known by its directories, not by its name") {
+  harness::makeMacApp();
+  const std::string framework = ut::tmpDir() + "/Lib";
+  REQUIRE(rename((ut::tmpDir() + "/App.app/Contents/Frameworks/"
+                                 "Lib.framework").c_str(),
+                 framework.c_str()) == 0);
+  ut::RunResult result = harness::runCodesign({"-s", "-", framework});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(ut::pathExists(framework + "/Versions/A/_CodeSignature/"
+                                   "CodeResources"));
+  result = harness::runCodesign({"-v", framework});
+  CHECK_EQ(result.exitCode, 0);
+
+  const std::string app = ut::tmpDir() + "/App";
+  REQUIRE(rename((ut::tmpDir() + "/App.app").c_str(), app.c_str()) == 0);
+  result = harness::runCodesign({"-s", "-", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK(ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
 }
 
 TEST("a directory that is not a bundle") {

@@ -48,33 +48,29 @@ bool openBundle(const std::string &path, const std::string &version,
                 Bundle &bundle, std::string &error) {
   Bundle result;
   result.root = path;
-  const std::string name = util::getBaseName(path);
-  result.framework = name.size() > 10 &&
-                     !name.compare(name.size() - 10, 10, ".framework");
 
-  const std::string versions = util::joinPath(path, "Versions");
+  // Apple's codesign goes by the directories, not by the extension:
+  // Contents/ first, then the version directory.
+  const std::string versionDir = util::joinPath(
+      path, "Versions/" + (version.empty() ? std::string("Current") : version));
 
-  if (result.framework && util::isDirectory(versions)) {
-    result.contentDir = util::joinPath(
-        versions, version.empty() ? std::string("Current") : version);
-
-    if (!util::isDirectory(result.contentDir)) {
-      error = "bundle format unrecognized, invalid, or unsuitable";
-      return false;
-    }
-
-    result.infoPlistPath =
-        util::joinPath(result.contentDir, "Resources/Info.plist");
-  } else if (util::isDirectory(util::joinPath(path, "Contents"))) {
+  if (util::isDirectory(util::joinPath(path, "Contents"))) {
     result.contentDir = util::joinPath(path, "Contents");
     result.infoPlistPath = util::joinPath(result.contentDir, "Info.plist");
+  } else if (util::isDirectory(versionDir)) {
+    result.versioned = true;
+    result.contentDir = versionDir;
+    result.infoPlistPath =
+        util::joinPath(result.contentDir, "Resources/Info.plist");
+  } else if (!version.empty()) {
+    error = "bundle format unrecognized, invalid, or unsuitable";
+    return false;
   } else {
     result.contentDir = path;
     result.shallow = true;
     result.infoPlistPath = util::joinPath(path, "Info.plist");
 
-    if (result.framework &&
-        !util::isRegularFile(result.infoPlistPath) &&
+    if (!util::isRegularFile(result.infoPlistPath) &&
         util::isRegularFile(util::joinPath(path, "Resources/Info.plist")))
       result.infoPlistPath = util::joinPath(path, "Resources/Info.plist");
   }
@@ -91,7 +87,7 @@ bool openBundle(const std::string &path, const std::string &version,
 
   if (executable.isString() && !executable.string.empty()) {
     const std::string dir =
-        result.shallow || result.framework
+        result.shallow || result.versioned
             ? result.contentDir
             : util::joinPath(result.contentDir, "MacOS");
     result.executablePath = util::joinPath(dir, executable.string);
