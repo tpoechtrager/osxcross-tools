@@ -13,6 +13,8 @@
 
 #include "signature/embedded.h"
 
+#include <algorithm>
+
 namespace signature {
 
 const BlobEntry *EmbeddedSignature::findBlob(uint32_t slot) const {
@@ -21,19 +23,39 @@ const BlobEntry *EmbeddedSignature::findBlob(uint32_t slot) const {
 
 const CodeDirectory &EmbeddedSignature::getBestDirectory(
     util::Bytes *blob) const {
+  static const uint8_t Priorities[] = {HashTypeSHA384, HashTypeSHA256,
+                                       HashTypeSHA256Truncated, HashTypeSHA1};
   size_t best = 0;
 
-  for (size_t i = 0; i < directories.size(); ++i) {
-    const uint8_t type = directories[i].hashType;
+  for (uint8_t type : Priorities) {
+    const auto found =
+        std::find_if(directories.begin(), directories.end(),
+                     [type](const CodeDirectory &directory) {
+                       return directory.hashType == type;
+                     });
 
-    if (type > directories[best].hashType && type <= HashTypeSHA256)
-      best = i;
+    if (found != directories.end()) {
+      best = static_cast<size_t>(found - directories.begin());
+      break;
+    }
   }
 
   if (blob)
     *blob = directoryBlobs[best];
 
   return directories[best];
+}
+
+std::vector<size_t> EmbeddedSignature::getDirectoriesByHashType() const {
+  std::vector<size_t> indexes;
+
+  for (size_t i = 0; i < directories.size(); ++i)
+    indexes.push_back(i);
+
+  std::stable_sort(indexes.begin(), indexes.end(), [this](size_t a, size_t b) {
+    return directories[a].hashType < directories[b].hashType;
+  });
+  return indexes;
 }
 
 bool EmbeddedSignature::isLinkerSigned() const {

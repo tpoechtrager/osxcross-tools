@@ -675,12 +675,8 @@ int displayRequirements(const Options &options, const std::string &path,
                         requirement.first == requirements::TypeDesignated;
     }
 
-    util::Bytes blob;
-    const signature::CodeDirectory &best = embedded.getBestDirectory(&blob);
-    const util::Bytes cdHash = signature::getCDHash(blob, best.hashType);
     implicit += (implicit.empty() ? "# designated => " : " or ") +
-                std::string("cdhash H\"") + util::toHex(cdHash.data(), 20) +
-                "\"";
+                verify::getImplicitRequirement(embedded);
   }
 
   if (!hasDesignated)

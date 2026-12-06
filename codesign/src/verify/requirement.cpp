@@ -37,14 +37,23 @@ bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
     }
   }
 
-  util::Bytes blob;
-  const signature::CodeDirectory &best =
-      embedded.getBestDirectory(&blob);
-  util::Bytes cdHash = signature::getCDHash(blob, best.hashType);
-  cdHash.resize(20);
   isExplicit = false;
-  return requirements::compileExpression(
-      "cdhash H\"" + util::toHex(cdHash) + "\"", requirement, error);
+  return requirements::compileExpression(getImplicitRequirement(embedded),
+                                         requirement, error);
+}
+
+std::string getImplicitRequirement(
+    const signature::EmbeddedSignature &embedded) {
+  std::string text;
+
+  for (size_t i : embedded.getDirectoriesByHashType()) {
+    const util::Bytes cdHash = signature::getCDHash(
+        embedded.directoryBlobs[i], embedded.directories[i].hashType);
+    text += (text.empty() ? "" : " or ") + std::string("cdhash H\"") +
+            util::toHex(cdHash.data(), 20) + "\"";
+  }
+
+  return text;
 }
 
 requirements::Context makeContext(

@@ -28,11 +28,18 @@
 namespace verify {
 
 // The designated requirement in the requirement set of the signature, or
-// the implicit one of code without it: "cdhash H"..."" with the CDHash of
-// the best CodeDirectory. 'isExplicit' tells which it is.
+// the implicit one of code without it (getImplicitRequirement()).
+// 'isExplicit' tells which it is.
 bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
                               util::Bytes &requirement, bool &isExplicit,
                               std::string &error);
+
+// The implicit designated requirement of one architecture as Apple's
+// codesign writes it: "cdhash H"..." or cdhash H"..."" with the CDHashes of
+// all CodeDirectories, truncated to 20 bytes, in the order of their hash
+// types.
+std::string getImplicitRequirement(
+    const signature::EmbeddedSignature &embedded);
 
 // The identifier, CDHash, platform and entitlements of the signature, and
 // the Info.plist ('infoPlist' may be null). The certificates are filled in

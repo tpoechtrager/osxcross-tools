@@ -85,6 +85,59 @@ TEST("sign, verify and display") {
                            check.get("0.cd0.cdhash") + "\"\n");
 }
 
+TEST("display a signature with SHA-1 and SHA-256") {
+  // Apple's codesign shows the SHA-256 CodeDirectory, lists the candidates
+  // in the order of their hash types and computes the CMSDigest with
+  // SHA-256 over the SHA-1 CodeDirectory. Its implicit designated
+  // requirement has both CDHashes.
+  const std::string path = harness::copyMachO("x86_64-versionmin", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  REQUIRE(check.get("0.cd0.hash_type") == "1");
+  REQUIRE(check.get("0.cd1.hash_type") == "2");
+
+  ut::RunResult result = harness::runCodesign({"-dvvvv", path});
+  CHECK_CONTAINS(result.err, "CodeDirectory v=20400 size=" +
+                                 check.get("0.cd1.length") +
+                                 " flags=0x2(adhoc) hashes=6+2 "
+                                 "location=embedded\n");
+  CHECK_CONTAINS(result.err,
+                 "Hash type=sha256 size=32\n"
+                 "CandidateCDHash sha1=" + check.get("0.cd0.cdhash") +
+                     "\nCandidateCDHashFull sha1=" +
+                     check.get("0.cd0.cdhash_full") +
+                     "\nCandidateCDHash sha256=" + check.get("0.cd1.cdhash") +
+                     "\nCandidateCDHashFull sha256=" +
+                     check.get("0.cd1.cdhash_full") +
+                     "\nHash choices=sha1,sha256\nCMSDigest=" +
+                     check.get("0.cd0.sha256") + "\nCMSDigestType=2\n");
+  CHECK_CONTAINS(result.err, "\nCDHash=" + check.get("0.cd1.cdhash") + "\n");
+
+  result = harness::runCodesign({"-d", "-r-", path});
+  CHECK_EQ(result.out, "# designated => cdhash H\"" +
+                           check.get("0.cd0.cdhash") + "\" or cdhash H\"" +
+                           check.get("0.cd1.cdhash") + "\"\n");
+  CHECK_EQ(harness::runCodesign({"-v", "-R=" + result.out.substr(15), path})
+               .exitCode,
+           0);
+}
+
+TEST("display a signature with SHA-384 only") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign(
+              {"-s", "-", "--digest-algorithm=sha384", path})
+              .exitCode == 0);
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  ut::RunResult result = harness::runCodesign({"-dvvv", path});
+  CHECK_CONTAINS(result.err,
+                 "Hash type=sha384 size=48\n"
+                 "CandidateCDHash sha384=" + check.get("0.cd0.cdhash") +
+                     "\nCandidateCDHashFull sha384=" +
+                     check.get("0.cd0.cdhash_full") +
+                     "\nHash choices=sha384\nCMSDigest=" +
+                     check.get("0.cd0.sha256") + "\nCMSDigestType=2\n");
+}
+
 TEST("an existing signature") {
   const std::string path = harness::copyMachO("x86_64-exe", "tool");
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);

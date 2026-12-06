@@ -50,7 +50,9 @@ std::string describe(const Description &description,
                      const macho::Image &image,
                      const signature::EmbeddedSignature &embedded,
                      int verbosity) {
-  const signature::CodeDirectory &directory = embedded.getPrimary();
+  util::Bytes bestBlob;
+  const signature::CodeDirectory &directory =
+      embedded.getBestDirectory(&bestBlob);
   std::string out = "Executable=" + description.executable + "\n";
 
   if (verbosity < 1)
@@ -60,16 +62,15 @@ std::string describe(const Description &description,
   out += "Identifier=" + directory.identifier + "\n";
   out += "Format=" + description.format + "\n";
   out += "CodeDirectory v=" + hexNumber(directory.version) +
-         " size=" + std::to_string(embedded.directoryBlobs[0].size()) +
+         " size=" + std::to_string(bestBlob.size()) +
          " flags=0x" + hexNumber(directory.flags) + "(" +
          (flagNames.empty() ? "none" : flagNames) +
          ") hashes=" + std::to_string(directory.codeSlots.size()) + "+" +
          std::to_string(directory.specialSlots.size()) +
          " location=embedded\n";
 
-  util::Bytes bestBlob;
-  const signature::CodeDirectory &best = embedded.getBestDirectory(&bestBlob);
-  const util::Bytes cdHash = signature::getCDHash(bestBlob, best.hashType);
+  const util::Bytes cdHash = signature::getCDHash(bestBlob, directory.hashType);
+  const std::vector<size_t> byHashType = embedded.getDirectoriesByHashType();
 
   if (verbosity >= 4 && !image.buildVersions.empty()) {
     const macho::BuildVersion &version = image.buildVersions.front();
@@ -83,13 +84,8 @@ std::string describe(const Description &description,
            " size=" + std::to_string(directory.getHashSize()) + "\n";
     std::string choices;
 
-    for (size_t i = 0; i < embedded.directories.size(); ++i) {
+    for (size_t i : byHashType) {
       const uint8_t type = embedded.directories[i].hashType;
-
-      if (type != signature::HashTypeSHA1 &&
-          type != signature::HashTypeSHA256)
-        continue;
-
       const std::string name = signature::getHashTypeName(type);
       const util::Bytes full =
           signature::getCDHash(embedded.directoryBlobs[i], type);
@@ -99,9 +95,16 @@ std::string describe(const Description &description,
       choices += (choices.empty() ? "" : ",") + name;
     }
 
+    // SHA-256 of the CodeDirectory with the lowest hash type, whatever
+    // its own hash type, as Apple's codesign computes it.
+    const util::Bytes &first = embedded.directoryBlobs[byHashType.front()];
     out += "Hash choices=" + choices + "\n";
-    out += "CMSDigest=" + util::toHex(cdHash) + "\n";
-    out += "CMSDigestType=" + std::to_string(best.hashType) + "\n";
+    out += "CMSDigest=" +
+           util::toHex(signature::hashData(signature::HashTypeSHA256,
+                                           first.data(), first.size())) +
+           "\n";
+    out += "CMSDigestType=" + std::to_string(signature::HashTypeSHA256) +
+           "\n";
 
     if (verbosity >= 4) {
       out += "Executable Segment base=" +

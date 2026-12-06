@@ -147,7 +147,8 @@ def check_slice(data, args):
         (_, cdlen, version, flags, hash_off, ident_off, nspecial, ncode,
          limit, hash_size, hash_type, platform, page) = struct.unpack_from(
              ">IIIIIIIIIBBBB", cd)
-        d = {"slot": slot, "version": version, "flags": flags,
+        d = {"slot": slot, "length": cdlen, "version": version,
+             "flags": flags,
              "hash_type": hash_type, "page_size": 1 << page if page else 0,
              "nspecial": nspecial, "ncode": ncode, "code_limit": limit,
              "platform": platform}
@@ -163,6 +164,8 @@ def check_slice(data, args):
         if version >= 0x20500:
             d["runtime"] = struct.unpack_from(">I", cd, 88)[0]
         d["cdhash"] = digest(hash_type, cd)[:20].hex()
+        d["cdhash_full"] = digest(hash_type, cd).hex()
+        d["sha256"] = hashlib.sha256(cd).hexdigest()
         if limit != dataoff:
             errors.append("code limit %d is not the signature offset" % limit)
         size = d["page_size"] or limit
