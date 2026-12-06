@@ -1,0 +1,244 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1BA70B3613B1BBEDB050FDAB = {
+			isa = PBXBuildFile;
+			fileRef = 6310684CC6C7F0AE01386759;
+		};
+		3ED156EE5E50A2B90E97EC1E = {
+			isa = PBXBuildFile;
+			fileRef = 208AF2D59FA0413F5AB88A1E;
+		};
+		41D2ECC873CF34B1CD88680A = {
+			isa = PBXBuildFile;
+			fileRef = 979AE772F7CE0BF221DA4323;
+		};
+		BB42D259168E3C3D28A0F9CB = {
+			isa = PBXBuildFile;
+			fileRef = 8A4A2F862001196F8279EBD9;
+			settings = {
+				ATTRIBUTES = (
+					Public,
+				);
+			};
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		208AF2D59FA0413F5AB88A1E = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = mylib.c;
+			sourceTree = "<group>";
+		};
+		6310684CC6C7F0AE01386759 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = internal.h;
+			sourceTree = "<group>";
+		};
+		8A4A2F862001196F8279EBD9 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = mylib.h;
+			sourceTree = "<group>";
+		};
+		979AE772F7CE0BF221DA4323 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = other.c;
+			sourceTree = "<group>";
+		};
+		C749A6254EE27DE5A40B8DC2 = {
+			isa = PBXFileReference;
+			explicitFileType = archive.ar;
+			includeInIndex = 0;
+			path = libmylib.a;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		FC02AEA1C6D7FDCC0941FBF1 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		45D371C03430D5F965940D29 = {
+			isa = PBXGroup;
+			children = (
+				8A4A2F862001196F8279EBD9,
+				6310684CC6C7F0AE01386759,
+				208AF2D59FA0413F5AB88A1E,
+				979AE772F7CE0BF221DA4323,
+				F9B9C80E3C083EFA5E4DB2E9,
+			);
+			sourceTree = "<group>";
+		};
+		F9B9C80E3C083EFA5E4DB2E9 = {
+			isa = PBXGroup;
+			children = (
+				C749A6254EE27DE5A40B8DC2,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		D94736F2420ED8BB6B38795C = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BB42D259168E3C3D28A0F9CB,
+				1BA70B3613B1BBEDB050FDAB,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		C3E81CBB2B5FE78F17ACA1C6 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E9CA177D8EEFE67D78A53E07;
+			buildPhases = (
+				D94736F2420ED8BB6B38795C,
+				9C82045EC775EA2D77BE5309,
+				FC02AEA1C6D7FDCC0941FBF1,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = mylib;
+			productName = mylib;
+			productReference = C749A6254EE27DE5A40B8DC2;
+			productType = "com.apple.product-type.library.static";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A4EF1EFAF89BAC4A7567EDE5 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 987697C4813B081026243830;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				de,
+				Base,
+			);
+			mainGroup = 45D371C03430D5F965940D29;
+			productRefGroup = F9B9C80E3C083EFA5E4DB2E9;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C3E81CBB2B5FE78F17ACA1C6,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		9C82045EC775EA2D77BE5309 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3ED156EE5E50A2B90E97EC1E,
+				41D2ECC873CF34B1CD88680A,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		000E392387031110A20C2387 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+			};
+			name = Debug;
+		};
+		3FA162675C3F569A1E098893 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				PUBLIC_HEADERS_FOLDER_PATH = include/mylib;
+				EXECUTABLE_PREFIX = lib;
+			};
+			name = Debug;
+		};
+		CE5568E35B59304EED29B7AC = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = s;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+		};
+		D82EE3C0323990F1383572BB = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				PUBLIC_HEADERS_FOLDER_PATH = include/mylib;
+				EXECUTABLE_PREFIX = lib;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		987697C4813B081026243830 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000E392387031110A20C2387,
+				CE5568E35B59304EED29B7AC,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E9CA177D8EEFE67D78A53E07 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3FA162675C3F569A1E098893,
+				D82EE3C0323990F1383572BB,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A4EF1EFAF89BAC4A7567EDE5;
+}

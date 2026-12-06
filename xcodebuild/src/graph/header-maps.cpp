@@ -1,0 +1,214 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "graph/header-maps.h"
+
+#include <set>
+#include <string>
+#include <vector>
+
+#include "graph/graph.h"
+#include "util/file.h"
+
+namespace graph {
+namespace {
+
+struct Header {
+  std::string name; // the file name
+  std::string dir;  // the directory, with a slash at the end
+  bool exported;    // public or private
+  std::string productName;
+};
+
+bool hasAttribute(const project::BuildFile &file, const char *attribute) {
+  for (const std::string &value : file.attributes) {
+    if (value == attribute)
+      return true;
+  }
+
+  return false;
+}
+
+// The absolute directory of a file reference with a slash at the end;
+// empty if it is not relative to the source root or absolute.
+std::string getDir(const project::Project &project, const std::string &id) {
+  project::Location location;
+
+  if (!project::locate(project, id, location))
+    return std::string();
+
+  std::string path;
+
+  if (location.base.empty())
+    path = location.path;
+  else if (location.base == "SOURCE_ROOT")
+    path = util::joinPath(project.sourceRoot(), location.path);
+  else
+    return std::string();
+
+  return util::getDirName(path) + "/";
+}
+
+// The headers of the Headers phases of a target, in their order.
+std::vector<Header>
+getTargetHeaders(const project::Project &project,
+                 const project::Target &target,
+                 const std::map<std::string, TargetProduct> &products) {
+  std::vector<Header> headers;
+  auto product = products.find(target.id);
+  const std::string productName =
+      product == products.end() ? target.name : product->second.productName;
+
+  for (const project::BuildPhase *phase : getPhases(project, target)) {
+    if (phase->type != project::HEADERS)
+      continue;
+
+    for (const std::string &fileID : phase->files) {
+      auto file = project.buildFiles.find(fileID);
+
+      if (file == project.buildFiles.end())
+        continue;
+
+      auto ref = project.fileReferences.find(file->second.fileRef);
+
+      if (ref == project.fileReferences.end() || !isHeader(ref->second))
+        continue;
+
+      Header header;
+      header.name = util::getBaseName(ref->second.path);
+      header.dir = getDir(project, ref->first);
+      header.exported = hasAttribute(file->second, "Public") ||
+                        hasAttribute(file->second, "Private");
+      header.productName = productName;
+
+      if (!header.dir.empty())
+        headers.push_back(header);
+    }
+  }
+
+  return headers;
+}
+
+hmap::Entry makeEntry(const std::string &key, const std::string &prefix,
+                      const std::string &suffix) {
+  hmap::Entry entry;
+  entry.key = key;
+  entry.prefix = prefix;
+  entry.suffix = suffix;
+  return entry;
+}
+
+// The header files of the project in the order of its groups.
+void collectHeaders(const project::Project &project, const std::string &id,
+                    std::set<std::string> &seen,
+                    std::vector<std::string> &ids) {
+  auto it = project.fileReferences.find(id);
+
+  if (it == project.fileReferences.end() || !seen.insert(id).second)
+    return;
+
+  if (it->second.isGroup()) {
+    for (const std::string &child : it->second.children)
+      collectHeaders(project, child, seen, ids);
+  } else if (isHeader(it->second)) {
+    ids.push_back(id);
+  }
+}
+
+} // unnamed namespace
+
+bool isHeader(const project::FileReference &ref) {
+  const std::string &type = ref.fileType();
+
+  if (!type.empty())
+    return type == "sourcecode.c.h" || type == "sourcecode.cpp.h";
+
+  const std::string name = util::getBaseName(ref.path);
+  const size_t dot = name.rfind('.');
+  const std::string suffix =
+      dot == std::string::npos ? std::string() : name.substr(dot + 1);
+  return suffix == "h" || suffix == "hh" || suffix == "hpp" ||
+         suffix == "hxx" || suffix == "h++";
+}
+
+std::vector<HeaderMap>
+makeHeaderMaps(const project::Project &project,
+               const project::Target &target,
+               const std::map<std::string, TargetProduct> &products) {
+  std::vector<HeaderMap> maps(6);
+  maps[0].name = target.name + "-own-target-headers.hmap";
+  maps[1].name = target.name + "-project-headers.hmap";
+  maps[2].name = target.name + "-all-target-headers.hmap";
+  maps[3].name = target.name + "-all-non-framework-target-headers.hmap";
+  maps[4].name = target.name + "-generated-files.hmap";
+  maps[5].name = target.name + ".hmap";
+
+  for (const Header &header : getTargetHeaders(project, target, products)) {
+    const std::string qualified = header.productName + "/" + header.name;
+
+    if (header.exported) {
+      maps[0].entries.push_back(
+          makeEntry(header.name, header.productName + "/", header.name));
+    } else {
+      maps[0].entries.push_back(
+          makeEntry(header.name, header.dir, header.name));
+      maps[0].entries.push_back(
+          makeEntry(qualified, header.dir, header.name));
+    }
+  }
+
+  // The headers that a target exports, by the path of the file.
+  std::set<std::string> exportedPaths;
+
+  for (const project::Target *other : project.getTargets()) {
+    auto product = products.find(other->id);
+    const bool framework =
+        product != products.end() && product->second.framework;
+
+    for (const Header &header :
+         getTargetHeaders(project, *other, products)) {
+      if (header.exported) {
+        exportedPaths.insert(header.dir + header.name);
+        const hmap::Entry entry = makeEntry(
+            header.productName + "/" + header.name, header.dir, header.name);
+        maps[2].entries.push_back(entry);
+
+        if (!framework)
+          maps[3].entries.push_back(entry);
+      }
+
+      maps[1].entries.push_back(
+          header.exported
+              ? makeEntry(header.name, header.productName + "/", header.name)
+              : makeEntry(header.name, header.dir, header.name));
+    }
+  }
+
+  std::set<std::string> seen;
+  std::vector<std::string> ids;
+  collectHeaders(project, project.mainGroup, seen, ids);
+
+  for (const std::string &id : ids) {
+    const std::string dir = getDir(project, id);
+    const std::string name =
+        util::getBaseName(project.fileReferences.at(id).path);
+
+    if (!dir.empty() && !exportedPaths.count(dir + name))
+      maps[1].entries.push_back(makeEntry(name, dir, name));
+  }
+
+  return maps;
+}
+
+} // namespace graph

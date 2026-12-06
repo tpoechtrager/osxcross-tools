@@ -28,7 +28,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/json/` | Reading JSON, and JSON output in the layout of Apple's xcodebuild. |
 | `src/sdk/` | SDKs and the platforms they are for. |
 | `src/build/` | The build settings of a target: defaults and levels. |
-| `src/graph/` | The targets to build, their dependencies and build phases. |
+| `src/graph/` | The targets to build, their dependencies, build phases and header maps. |
 | `src/program/` | The command line, the selection of targets, `-list` and `-showBuildSettings`. |
 
 ## License

@@ -24,6 +24,7 @@ LIB_SRCS = \
   build/defaults.cpp \
   build/settings.cpp \
   graph/graph.cpp \
+  graph/header-maps.cpp \
   program/options.cpp \
   program/list.cpp \
   program/selection.cpp \
