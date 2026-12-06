@@ -35,11 +35,18 @@ enum {
 };
 
 enum Kind {
-  // -W<name> for YES, -Wno-<name> for NO, and also -Werror=<name> for
-  // YES_ERROR.
+  // -W<name> for YES and YES_AGGRESSIVE, -Wno-<name> for NO, and
+  // -Werror=<name> for YES_ERROR, as in Clang.xcspec.
   WARNING,
+  // The same, but no argument for YES (GCC_WARN_ABOUT_RETURN_TYPE).
+  WARNING_OFF_ONLY,
+  // -W<name> -Werror=<name> unless the value is YES
+  // (CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES).
+  ERROR_UNLESS_ALLOWED,
   // The argument itself if the value is YES.
   FLAG,
+  // -f<name> for YES, -fno-<name> for NO.
+  SWITCH,
   // -isysroot <SDKROOT>, which Xcode's specification puts between the
   // warnings.
   SYSROOT,
@@ -50,7 +57,8 @@ struct Option {
   // The build setting that sets the option, or empty if the option has
   // none that is known.
   const char *setting;
-  // What the option is without a value for the setting.
+  // What the option is without a value for the setting; a reference to
+  // another setting, which has the value NO if it has none.
   const char *value;
   // The name of the warning, or the argument.
   const char *name;
@@ -59,10 +67,11 @@ struct Option {
   bool modulesOnly;
 };
 
-// The names of the settings are those of Xcode's build settings reference,
-// not measured: -showBuildSettings does not print them. An empty name is
-// an option whose setting is not known. The defaults and the order are
-// from the build logs.
+// The names of the settings are those of Xcode's build settings reference
+// and of Clang.xcspec, not measured: -showBuildSettings does not print
+// them. An empty name is an option whose setting is not known. The
+// defaults and the order are from the build logs (warn-flags measures
+// every setting).
 const Option CommonOptions[] = {
     {FLAG, "", "YES", "-fmessage-length=0", ALL, false},
     {FLAG, "", "YES", "-fdiagnostics-show-note-include-stack", ALL, false},
@@ -71,14 +80,18 @@ const Option CommonOptions[] = {
 };
 
 const Option WarningsBeforeSysroot[] = {
-    {WARNING, "", "YES_ERROR", "non-modular-include-in-framework-module",
-     ALL, true},
-    {WARNING, "", "NO", "trigraphs", ALL, false},
+    {ERROR_UNLESS_ALLOWED,
+     "CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES", "NO",
+     "non-modular-include-in-framework-module", ALL, true},
+    // -trigraphs for YES is among the language flags.
+    {WARNING_OFF_ONLY, "GCC_ENABLE_TRIGRAPHS", "NO", "trigraphs", ALL, false},
+    {FLAG, "GCC_TREAT_WARNINGS_AS_ERRORS", "NO", "-Werror", ALL, false},
     {WARNING, "GCC_WARN_ABOUT_MISSING_FIELD_INITIALIZERS", "NO",
      "missing-field-initializers", ALL, false},
     {WARNING, "GCC_WARN_ABOUT_MISSING_PROTOTYPES", "NO", "missing-prototypes",
      ALL, false},
-    {WARNING, "GCC_WARN_ABOUT_RETURN_TYPE", "NO", "return-type", ALL, false},
+    {WARNING_OFF_ONLY, "GCC_WARN_ABOUT_RETURN_TYPE", "NO", "return-type",
+     ALL, false},
     {WARNING, "GCC_WARN_NON_VIRTUAL_DESTRUCTOR", "NO", "non-virtual-dtor",
      CXX_FAMILY, false},
     {WARNING, "GCC_WARN_HIDDEN_VIRTUAL_FUNCTIONS", "NO", "overloaded-virtual",
@@ -113,20 +126,29 @@ const Option WarningsBeforeSysroot[] = {
     {WARNING, "GCC_WARN_SHADOW", "NO", "shadow", ALL, false},
     {WARNING, "GCC_WARN_FOUR_CHARACTER_CONSTANTS", "NO",
      "four-char-constants", ALL, false},
-    {WARNING, "", "NO", "conversion", ALL, false},
-    {WARNING, "CLANG_WARN_CONSTANT_CONVERSION", "NO", "constant-conversion",
+    {WARNING, "CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION", "NO", "conversion",
      ALL, false},
-    {WARNING, "CLANG_WARN_INT_CONVERSION", "NO", "int-conversion", ALL,
+    {WARNING, "CLANG_WARN_CONSTANT_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "constant-conversion",
+     ALL, false},
+    {WARNING, "CLANG_WARN_INT_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "int-conversion", ALL,
      false},
-    {WARNING, "CLANG_WARN_BOOL_CONVERSION", "NO", "bool-conversion", ALL,
+    {WARNING, "CLANG_WARN_BOOL_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "bool-conversion", ALL,
      false},
-    {WARNING, "CLANG_WARN_ENUM_CONVERSION", "NO", "enum-conversion", ALL,
+    {WARNING, "CLANG_WARN_ENUM_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "enum-conversion", ALL,
      false},
-    {WARNING, "", "NO", "float-conversion", ALL, false},
-    {WARNING, "CLANG_WARN_NON_LITERAL_NULL_CONVERSION", "NO",
+    {WARNING, "CLANG_WARN_FLOAT_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "float-conversion", ALL,
+     false},
+    {WARNING, "CLANG_WARN_NON_LITERAL_NULL_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)",
      "non-literal-null-conversion", ALL, false},
-    {WARNING, "CLANG_WARN_OBJC_LITERAL_CONVERSION", "NO",
-     "objc-literal-conversion", ALL, false},
+    {WARNING, "CLANG_WARN_OBJC_LITERAL_CONVERSION",
+     "$(CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION)", "objc-literal-conversion",
+     ALL, false},
     // The default depends on the architecture (src/build/defaults.cpp).
     {WARNING, "GCC_WARN_64_TO_32_BIT_CONVERSION", "NO", "shorten-64-to-32",
      ALL, false},
@@ -144,20 +166,22 @@ const Option WarningsBeforeSysroot[] = {
      OBJC_FAMILY, false},
     {WARNING, "CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS", "NO",
      "deprecated-implementations", OBJC_FAMILY, false},
-    {WARNING, "", "NO", "implicit-fallthrough", ALL, false},
+    {WARNING, "CLANG_WARN_IMPLICIT_FALLTHROUGH", "NO", "implicit-fallthrough",
+     ALL, false},
 };
 
 const Option SysrootOption = {SYSROOT, "", "", "", ALL, false};
 
 const Option WarningsAfterSysroot[] = {
-    {FLAG, "GCC_STRICT_ALIASING", "YES", "-fstrict-aliasing", ALL, false},
+    {SWITCH, "GCC_STRICT_ALIASING", "YES", "strict-aliasing", ALL, false},
     {WARNING, "GCC_WARN_ALLOW_INCOMPLETE_PROTOCOL", "YES", "protocol",
      OBJC_FAMILY, false},
     {WARNING, "GCC_WARN_ABOUT_DEPRECATED_FUNCTIONS", "YES",
      "deprecated-declarations", ALL, false},
     {WARNING, "GCC_WARN_ABOUT_INVALID_OFFSETOF_MACRO", "YES",
      "invalid-offsetof", CXX_FAMILY, false},
-    {WARNING, "", "NO", "sign-conversion", ALL, false},
+    {WARNING, "CLANG_WARN_IMPLICIT_SIGN_CONVERSION", "NO", "sign-conversion",
+     ALL, false},
     {WARNING, "CLANG_WARN_INFINITE_RECURSION", "NO", "infinite-recursion",
      ALL, false},
     {WARNING, "CLANG_WARN_SUSPICIOUS_MOVE", "NO", "move", CXX_FAMILY, false},
@@ -184,7 +208,8 @@ std::string getValue(const Option &option, const settings::Table &table) {
       !table.get(option.setting).empty())
     return table.get(option.setting);
 
-  return option.value;
+  const std::string value = table.expand(option.value);
+  return value.empty() ? "NO" : value;
 }
 
 void addOption(const Option &option, Language language,
@@ -201,13 +226,25 @@ void addOption(const Option &option, Language language,
   } else if (option.kind == FLAG) {
     if (value == "YES")
       flags.push_back(option.name);
+  } else if (option.kind == SWITCH) {
+    flags.push_back((value == "NO" ? "-fno-" : "-f") +
+                    std::string(option.name));
+  } else if (option.kind == ERROR_UNLESS_ALLOWED) {
+    if (value != "YES") {
+      flags.push_back(std::string("-W") + option.name);
+      flags.push_back(std::string("-Werror=") + option.name);
+    }
   } else if (value == "NO") {
     flags.push_back(std::string("-Wno-") + option.name);
-  } else if (value == "YES" || value == "YES_AGGRESSIVE") {
-    flags.push_back(std::string("-W") + option.name);
   } else if (value == "YES_ERROR") {
-    flags.push_back(std::string("-W") + option.name);
     flags.push_back(std::string("-Werror=") + option.name);
+  } else if ((value == "YES" && option.kind == WARNING) ||
+             value == "YES_AGGRESSIVE") {
+    flags.push_back(std::string("-W") + option.name);
+
+    // GCC_WARN_UNINITIALIZED_AUTOS
+    if (value == "YES_AGGRESSIVE")
+      flags.push_back("-Wconditional-" + std::string(option.name));
   }
 }
 
@@ -319,6 +356,10 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
 
   if (table.get("DEFINES_MODULE") == "YES")
     flags.push_back("-fmodule-name=" + table.get("PRODUCT_MODULE_NAME"));
+
+  // Measured without a module name (warn-flags, AllYes).
+  if (table.get("GCC_ENABLE_TRIGRAPHS") == "YES")
+    flags.push_back("-trigraphs");
 
   // Measured with libc++ in a Debug build; the rule is not known.
   if (cxx && library == "libc++" && table.get("GCC_OPTIMIZATION_LEVEL") == "0")

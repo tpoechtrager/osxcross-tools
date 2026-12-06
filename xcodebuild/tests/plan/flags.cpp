@@ -143,23 +143,50 @@ TEST("no module warnings without modules") {
   CHECK_CONTAINS(flags, "-fno-color-diagnostics -Wno-trigraphs ");
 }
 
-// Apple documents the values of a warning setting (YES, NO, YES_ERROR),
-// but the logs have only the defaults.
+// The values of warning settings as in Apple's logs of the configurations
+// of warn-flags.
 TEST("a warning setting changes the warning") {
   settings::Table table = makeTable();
   table.push("GCC_WARN_UNUSED_VARIABLE", "YES");
-  table.push("GCC_WARN_SHADOW", "YES_ERROR");
   table.push("GCC_WARN_UNUSED_VALUE", "NO");
+  table.push("GCC_WARN_UNINITIALIZED_AUTOS", "YES_AGGRESSIVE");
+  table.push("CLANG_WARN_SUSPICIOUS_IMPLICIT_CONVERSION", "YES");
+  table.push("GCC_TREAT_WARNINGS_AS_ERRORS", "YES");
   table.push("GCC_STRICT_ALIASING", "NO");
-  const std::string flags =
+  std::string flags =
       join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+  CHECK_CONTAINS(flags, " -Wno-trigraphs -Werror "
+                        "-Wno-missing-field-initializers ");
   CHECK_CONTAINS(flags, " -Wno-unused-label -Wno-unused-parameter "
                         "-Wunused-variable -Wno-unused-value ");
-  CHECK_CONTAINS(flags, " -Wno-unknown-pragmas -Wshadow -Werror=shadow "
-                        "-Wno-four-char-constants ");
+  CHECK_CONTAINS(flags, " -Wno-empty-body -Wuninitialized "
+                        "-Wconditional-uninitialized -Wno-unknown-pragmas ");
+  // The other conversion warnings follow -Wconversion by default.
+  CHECK_CONTAINS(flags, " -Wconversion -Wconstant-conversion "
+                        "-Wint-conversion -Wbool-conversion "
+                        "-Wenum-conversion -Wfloat-conversion ");
+  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, true)),
+                 "-fno-strict-aliasing ");
+
+  // YES_ERROR replaces the warning; YES of the return type has none.
+  table.push("GCC_WARN_ABOUT_RETURN_TYPE", "YES_ERROR");
+  table.push("CLANG_WARN_INT_CONVERSION", "YES_ERROR");
+  flags = join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+  CHECK_CONTAINS(flags, " -Wno-missing-prototypes -Werror=return-type "
+                        "-Wno-missing-braces ");
+  CHECK_CONTAINS(flags, " -Wconstant-conversion -Werror=int-conversion "
+                        "-Wbool-conversion ");
+  table.push("GCC_WARN_ABOUT_RETURN_TYPE", "YES");
+  flags = join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+  CHECK_CONTAINS(flags, " -Wno-missing-prototypes -Wno-missing-braces ");
+
+  // Trigraphs are a language flag.
+  table.push("GCC_ENABLE_TRIGRAPHS", "YES");
   CHECK_NOT_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C,
-                                                true)),
-                     "-fstrict-aliasing");
+                                                false)),
+                     "trigraphs");
+  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+                 " -gmodules -trigraphs -fpascal-strings ");
 }
 
 TEST("the language arguments of a C file") {
