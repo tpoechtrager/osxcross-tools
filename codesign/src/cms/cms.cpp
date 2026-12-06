@@ -31,7 +31,7 @@ const char *const OIDCDHashes2 = "1.2.840.113635.100.9.2";
 const char *const OIDSHA1 = "1.3.14.3.2.26";
 const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
-const char *const OIDRSA = "1.2.840.113549.1.1.1";
+const char *const OIDRSAWithSHA256 = "1.2.840.113549.1.1.11";
 const char *const OIDECDSAWithSHA256 = "1.2.840.10045.4.3.2";
 
 bool fail(const std::string &message, std::string &error) {
@@ -53,6 +53,16 @@ const char *getHashOID(uint8_t hashType) {
   default:
     return nullptr;
   }
+}
+
+// The BER encoding with an indefinite length, which Apple's codesign uses
+// for the outer elements of its CMS signatures.
+util::Bytes indefinite(uint8_t tag, const util::Bytes &content) {
+  util::Bytes out = {tag, 0x80};
+  util::append(out, content);
+  out.push_back(0);
+  out.push_back(0);
+  return out;
 }
 
 util::Bytes attribute(const char *oid, const util::Bytes &value) {
@@ -311,7 +321,8 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
                                      der::octetString(entry.hash)}));
   }
 
-  const util::Bytes sha256 = der::sequence({der::oid(OIDSHA256)});
+  const util::Bytes sha256 =
+      der::sequence({der::oid(OIDSHA256), der::null()});
   const util::Bytes signedAttributes = der::setOf({
       attribute(OIDContentType, der::oid(OIDData)),
       attribute(OIDSigningTime, der::time(signingTime)),
@@ -335,7 +346,7 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
 
   const util::Bytes signatureAlgorithm =
       identity.key.type == x509::RSA_KEY
-          ? der::sequence({der::oid(OIDRSA), der::null()})
+          ? der::sequence({der::oid(OIDRSAWithSHA256), der::null()})
           : der::sequence({der::oid(OIDECDSAWithSHA256)});
   const util::Bytes signerInfo = der::sequence({
       der::integer(1),
@@ -347,21 +358,28 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
       der::octetString(signature),
   });
 
-  util::Bytes certificates;
+  // The layout of Apple's codesign: the certificates as a SET OF in DER
+  // order and indefinite lengths for ContentInfo, its [0], SignedData and
+  // the empty encapsulated content.
+  std::vector<util::Bytes> chain;
 
   for (const x509::Certificate &certificate : identity.chain)
-    util::append(certificates, certificate.der);
+    chain.push_back(certificate.der);
 
-  const util::Bytes signedData = der::sequence({
-      der::integer(1),
-      der::encode(der::TagSet, sha256),
-      der::sequence({der::oid(OIDData)}),
-      der::encode(der::contextTag(0, true), certificates),
-      der::encode(der::TagSet, signerInfo),
-  });
+  util::Bytes certificates = der::setOf(chain);
+  certificates[0] = der::contextTag(0, /*constructed=*/true);
 
-  der = der::sequence({der::oid(OIDSignedData),
-                       der::encode(der::contextTag(0, true), signedData)});
+  util::Bytes signedData = der::integer(1);
+  util::append(signedData, der::encode(der::TagSet, sha256));
+  util::append(signedData, indefinite(der::TagSequence, der::oid(OIDData)));
+  util::append(signedData, certificates);
+  util::append(signedData, der::encode(der::TagSet, signerInfo));
+
+  util::Bytes contentInfo = der::oid(OIDSignedData);
+  util::append(contentInfo,
+               indefinite(der::contextTag(0, true),
+                          indefinite(der::TagSequence, signedData)));
+  der = indefinite(der::TagSequence, contentInfo);
   return true;
 }
 

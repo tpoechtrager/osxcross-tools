@@ -31,15 +31,6 @@ x509::Identity readIdentity(const harness::TestPKI &pki) {
   return identities.front();
 }
 
-// The encoding with an indefinite length.
-util::Bytes indefinite(uint8_t tag, const util::Bytes &content) {
-  util::Bytes out = {tag, 0x80};
-  out.insert(out.end(), content.begin(), content.end());
-  out.push_back(0);
-  out.push_back(0);
-  return out;
-}
-
 std::vector<cms::CodeDirectoryHash> hashesOf(const util::Bytes &content) {
   cms::CodeDirectoryHash sha1, sha256;
   sha1.hashType = 1;
@@ -112,33 +103,46 @@ TEST("the CDHashes property list") {
   CHECK_CONTAINS(text, "<key>cdhashes</key>\n\t<array>\n\t\t<data>\n");
 }
 
-TEST("SignedData with indefinite lengths, as Apple's codesign writes it") {
-  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+TEST("SignedData in the layout of Apple's codesign") {
+  // Apple's codesign on macOS 26 wrote indefinite lengths for ContentInfo,
+  // its [0], SignedData and the encapsulated content, SHA-256 with NULL
+  // parameters, sha256WithRSAEncryption and the certificates in DER order.
+  const harness::TestPKI pki = harness::makeTestPKI();
   const x509::Identity identity = readIdentity(pki);
   const util::Bytes content = util::toBytes("the CodeDirectory");
-  util::Bytes der;
+  util::Bytes ber;
   std::string error;
-  REQUIRE(cms::sign(identity, content, hashesOf(content), 1700000000, der,
+  REQUIRE(cms::sign(identity, content, hashesOf(content), 1700000000, ber,
                     error));
+  REQUIRE(ut::writeFile(pki.dir + "/sig.der", util::toString(ber)));
+  const std::string parsed =
+      harness::runOpenSSL({"asn1parse", "-inform", "DER", "-in",
+                           pki.dir + "/sig.der"})
+          .out;
+  CHECK_EQ(ut::countOf(parsed, "l=inf"), 4u);
+  // The signature algorithm of the signer follows its attributes.
+  CHECK(parsed.rfind(":sha256WithRSAEncryption") >
+        parsed.rfind(":1.2.840.113635.100.9.1"));
 
-  // ContentInfo, its [0] and SignedData with indefinite lengths.
-  der::Reader top(der);
-  der::Element contentInfo, type, wrapper, signedData;
-  REQUIRE(top.read(der::TagSequence, contentInfo));
-  der::Reader contentReader(contentInfo);
-  REQUIRE(contentReader.read(der::TagOID, type));
-  REQUIRE(contentReader.read(der::contextTag(0, true), wrapper));
-  der::Reader wrapperReader(wrapper);
-  REQUIRE(wrapperReader.read(der::TagSequence, signedData));
+  // SHA-256 with NULL parameters (300d 0609 608648016503040201 0500) in
+  // digestAlgorithms and in the SignerInfo, never without.
+  const std::string hex = util::toHex(ber);
+  CHECK_EQ(ut::countOf(hex, "300d06096086480165030402010500"), 2u);
+  CHECK_EQ(ut::countOf(hex, "300b0609608648016503040201"), 0u);
 
-  util::Bytes inner = type.getEncoding();
-  util::append(inner, indefinite(der::contextTag(0, true),
-                                 indefinite(der::TagSequence,
-                                            signedData.getContent())));
-  const util::Bytes ber = indefinite(der::TagSequence, inner);
-
+  // The same in DER is read, too.
+  util::Bytes der;
+  REQUIRE(der::convertBER(ber, der));
+  REQUIRE(der != ber);
   cms::SignedData data;
-  REQUIRE(cms::verify(ber, content, data, error));
+  REQUIRE(cms::verify(der, content, data, error));
   CHECK_EQ(data.signingTime, 1700000000);
-  CHECK_EQ(data.chain.size(), 3u);
+  REQUIRE(data.chain.size() == 3u);
+  CHECK_EQ(data.chain[0].commonName,
+           "Developer ID Application: Test (TEAM123456)");
+
+  // The certificates are sorted by their encodings.
+  REQUIRE(data.certificates.size() == 3u);
+  CHECK(data.certificates[0].der < data.certificates[1].der);
+  CHECK(data.certificates[1].der < data.certificates[2].der);
 }

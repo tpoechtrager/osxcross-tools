@@ -801,13 +801,13 @@ int displayFile(const Options &options, const std::string &path) {
       if (signedData.signingTime)
         description.signedTime = formatTime(signedData.signingTime);
 
+      // From the signer to the root, not in the order of the CMS SET OF.
       if (options.hasExtractCertificates) {
-        for (size_t i = 0; i < signedData.certificates.size(); ++i) {
+        for (size_t i = 0; i < signedData.chain.size(); ++i) {
           const std::string target =
               options.extractCertificates + std::to_string(i);
 
-          if (int status =
-                  writeOutput(target, signedData.certificates[i].der))
+          if (int status = writeOutput(target, signedData.chain[i].der))
             return status;
         }
       }

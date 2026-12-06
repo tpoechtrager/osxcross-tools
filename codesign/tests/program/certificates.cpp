@@ -115,10 +115,11 @@ TEST("a changed CMS signature is found") {
   std::string data;
   REQUIRE(ut::readFile(path, data));
   const harness::SignatureCheck check = harness::checkSignature(path);
-  // The last bytes of the CMS blob are the signature of the signer.
+  // The signature of the signer comes before the three end-of-contents
+  // markers (6 bytes) that close the CMS blob.
   const size_t end = std::stoul(check.get("0.dataoff")) +
                      std::stoul(check.get("0.superblob_size"));
-  data[end - 5] ^= 1;
+  data[end - 10] ^= 1;
   REQUIRE(ut::writeFile(path, data));
 
   const ut::RunResult result = harness::runCodesign({"-vvvv", path});
