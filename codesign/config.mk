@@ -38,6 +38,7 @@ LIB_SRCS = \
   sign/identifier.cpp \
   sign/common.cpp \
   sign/macho.cpp \
+  verify/signature.cpp \
   verify/macho.cpp \
   display/display.cpp \
   verify/requirement.cpp \

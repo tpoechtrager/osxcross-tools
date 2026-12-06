@@ -19,49 +19,10 @@
 // signature with a certificate is checked by the function that
 // Options::verifyCMS names.
 
-#include <functional>
-#include <string>
-
-#include "signature/embedded.h"
 #include "util/bytes.h"
+#include "verify/signature.h"
 
 namespace verify {
-
-struct Options {
-  Options() : hasInfoPlist(false), hasResources(false) {}
-
-  // The Info.plist and CodeResources of a bundle, for special slots 1
-  // and 3.
-  bool hasInfoPlist;
-  util::Bytes infoPlist;
-  bool hasResources;
-  util::Bytes resources;
-
-  // Only this architecture; empty: all of them.
-  std::string architecture;
-
-  // Checks the CMS signature of a signature that is not ad hoc; sets the
-  // message and returns false if it is not valid. Without it, such
-  // signatures are invalid.
-  std::function<bool(const signature::EmbeddedSignature &, std::string &)>
-      verifyCMS;
-};
-
-enum Status {
-  VALID,
-  NOT_SIGNED,  // "code object is not signed at all"
-  INVALID,     // the code or the signature were modified
-  UNSUITABLE,  // not a Mach-O file, or a damaged one
-  NO_ARCHITECTURE, // the file does not have Options::architecture
-};
-
-struct Result {
-  Result() : status(VALID) {}
-
-  Status status;
-  std::string detail;       // what is wrong, for -vvv
-  std::string architecture; // of the problem, for universal files
-};
 
 Result verifyMachO(const util::Bytes &data, const Options &options);
 

@@ -1,0 +1,145 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "verify/signature.h"
+
+#include "signature/blob.h"
+#include "signature/code-directory.h"
+
+namespace verify {
+
+namespace {
+
+bool fail(Result &result, const std::string &detail) {
+  result.status = INVALID;
+  result.detail = detail;
+  return false;
+}
+
+bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
+                    const signature::EmbeddedSignature &embedded,
+                    const signature::CodeDirectory &directory,
+                    const Components &components, Result &result) {
+  const uint8_t type = directory.hashType;
+  const size_t hashSize = directory.getHashSize();
+
+  if (signature::getHashAlgorithm(type) == crypto::UNKNOWN_HASH_ALGORITHM)
+    return fail(result, "unsupported hash type");
+
+  // The signature covers everything before it.
+  if (directory.codeLimit != codeLimit)
+    return fail(result, "the code limit is not the start of the signature");
+
+  const uint64_t pageSize = directory.getPageSize();
+  const uint64_t pages =
+      pageSize ? (directory.codeLimit + pageSize - 1) / pageSize : 1;
+
+  if (directory.codeSlots.size() != pages)
+    return fail(result, "the number of page hashes is wrong");
+
+  const std::vector<util::Bytes> hashes =
+      signature::hashPages(code, directory.codeLimit, pageSize, type);
+
+  for (size_t i = 0; i < hashes.size(); ++i) {
+    if (hashes[i] != directory.codeSlots[i])
+      return fail(result, "page " + std::to_string(i) + " has been modified");
+  }
+
+  const util::Bytes zero(hashSize, 0);
+
+  for (uint32_t slot = 1; slot <= directory.specialSlots.size(); ++slot) {
+    const util::Bytes &stored = directory.specialSlots[slot - 1];
+    const signature::BlobEntry *blob = embedded.findBlob(slot);
+    util::Bytes actual;
+
+    if (blob) {
+      actual = signature::hashData(type, blob->blob.data(), blob->blob.size());
+    } else if (slot == signature::SlotInfo) {
+      if (stored == zero)
+        continue;
+
+      if (!components.hasInfoPlist)
+        return fail(result, "Info.plist is bound but missing");
+
+      actual = signature::hashData(type, components.infoPlist.data(),
+                                   components.infoPlist.size());
+    } else if (slot == signature::SlotResources) {
+      if (stored == zero)
+        continue;
+
+      if (!components.hasResources)
+        return fail(result, "code has no resources but signature indicates "
+                            "they must be present");
+
+      actual = signature::hashData(type, components.resources.data(),
+                                   components.resources.size());
+    } else if (slot == signature::SlotRepSpecific &&
+               components.hasRepSpecific) {
+      actual = signature::hashData(type, components.repSpecific.data(),
+                                   components.repSpecific.size());
+    } else if (stored == zero) {
+      continue;
+    } else {
+      return fail(result, "the blob of special slot " + std::to_string(slot) +
+                              " is missing");
+    }
+
+    if (actual != stored)
+      return fail(result, "special slot " + std::to_string(slot) +
+                              " has been modified");
+  }
+
+  // A blob in a special slot must be covered by the CodeDirectory.
+  for (const signature::BlobEntry &entry : embedded.blobs) {
+    if (entry.slot > directory.specialSlots.size() &&
+        entry.slot < signature::SlotAlternateCodeDirectories)
+      return fail(result, "the blob of special slot " +
+                              std::to_string(entry.slot) +
+                              " is not covered");
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
+bool checkSignature(const uint8_t *code, uint64_t codeLimit,
+                    const signature::EmbeddedSignature &embedded,
+                    const Components &components, const Options &options,
+                    Result &result) {
+  const signature::CodeDirectory &primary = embedded.getPrimary();
+
+  for (const signature::CodeDirectory &directory : embedded.directories) {
+    if (directory.identifier != primary.identifier ||
+        directory.teamID != primary.teamID)
+      return fail(result, "the CodeDirectories do not agree");
+
+    if (!checkDirectory(code, codeLimit, embedded, directory, components,
+                        result))
+      return false;
+  }
+
+  if (!(primary.flags & signature::FlagAdhoc)) {
+    std::string error;
+
+    if (!options.verifyCMS)
+      return fail(result, "the CMS signature cannot be checked");
+
+    if (!options.verifyCMS(embedded, error))
+      return fail(result, error);
+  }
+
+  return true;
+}
+
+} // namespace verify
