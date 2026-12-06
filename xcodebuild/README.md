@@ -24,6 +24,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/xml/` | Reading plain XML files such as workspaces and schemes. |
 | `src/project/` | The object model of `project.pbxproj`, workspaces and schemes. |
 | `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files, references and modifiers. |
+| `src/hmap/` | Header maps (`.hmap`): writing, reading, lookup. |
 
 ## License
 

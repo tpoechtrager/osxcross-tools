@@ -14,4 +14,5 @@ LIB_SRCS = \
   project/scheme.cpp \
   settings/assignment.cpp \
   settings/xcconfig.cpp \
-  settings/table.cpp
+  settings/table.cpp \
+  hmap/hmap.cpp
