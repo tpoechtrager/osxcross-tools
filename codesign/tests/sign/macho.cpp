@@ -69,9 +69,16 @@ TEST("ad-hoc signatures of every fixture") {
     CHECK_EQ(check.errors, "");
     CHECK(check.isValid());
 
-    const bool arm64 = harness::machoNumber(name, "cputype") ==
-                       macho::CPUTypeARM64;
-    const bool old = name == "x86_64-versionmin" || name == "armv7-versionmin";
+    // 16 KiB pages for 64-bit ARM, but not for tvOS and iOS before 16;
+    // SHA-1, too, for macOS before 10.11.4, iOS before 11 and watchOS
+    // before 12.
+    const uint64_t cpuType = harness::machoNumber(name, "cputype");
+    const bool arm64 = (cpuType == macho::CPUTypeARM64 ||
+                        cpuType == macho::CPUTypeARM64_32) &&
+                       name != "arm64-tvos" && name != "arm64-ios";
+    const bool old = name == "x86_64-versionmin" ||
+                     name == "armv7-versionmin" || name == "arm64_32-exe" ||
+                     name == "armv7k-exe";
     const std::string cd = old ? "0.cd1." : "0.cd0.";
     CHECK_EQ(check.get("0.cd0.hash_type"), old ? "1" : "2");
     CHECK_EQ(check.get(cd + "hash_type"), "2");
@@ -356,35 +363,77 @@ TEST("files that cannot be signed") {
 }
 
 TEST("default hash types and page sizes") {
-  macho::Image image;
-  image.cpuType = macho::CPUTypeARM64;
-  CHECK_EQ(sign::getDefaultPageSize(image), 0x4000u);
-  image.cpuType = macho::CPUTypeARM64_32;
-  CHECK_EQ(sign::getDefaultPageSize(image), 0x1000u);
-
+  // The rules of Apple's Security-61901.120.67 (macOS 26.5).
   struct Case {
+    uint32_t cpuType;
     uint32_t platform;
     uint32_t minOS;
+    uint32_t pageSize;
     bool sha1;
   };
 
   const Case cases[] = {
-      {macho::PlatformMacOS, 0x000a0b03, true},
-      {macho::PlatformMacOS, 0x000a0b04, false},
-      {macho::PlatformIOS, 0x000a0300, true},
-      {macho::PlatformIOS, 0x000b0000, false},
-      {macho::PlatformTVOS, 0x000a0000, true},
-      {macho::PlatformWatchOS, 0x00030000, true},
-      {macho::PlatformWatchOS, 0x00040000, false},
-      {macho::PlatformVisionOS, 0x00010000, false},
+      {macho::CPUTypeX86_64, macho::PlatformMacOS, 0x000a0b03, 0x1000, true},
+      {macho::CPUTypeX86_64, macho::PlatformMacOS, 0x000a0b04, 0x1000, false},
+      {macho::CPUTypeARM64, macho::PlatformMacOS, 0x000b0000, 0x4000, false},
+      {macho::CPUTypeARM64, macho::PlatformIOS, 0x000a0300, 0x1000, true},
+      {macho::CPUTypeARM64, macho::PlatformIOS, 0x000b0000, 0x1000, false},
+      {macho::CPUTypeARM64, macho::PlatformIOS, 0x000f0700, 0x1000, false},
+      {macho::CPUTypeARM64, macho::PlatformIOS, 0x00100000, 0x4000, false},
+      {macho::CPUTypeARM, macho::PlatformIOS, 0x00100000, 0x1000, false},
+      {macho::CPUTypeARM64, macho::PlatformTVOS, 0x000a0000, 0x1000, true},
+      {macho::CPUTypeARM64, macho::PlatformTVOS, 0x00110000, 0x1000, false},
+      {macho::CPUTypeARM64_32, macho::PlatformWatchOS, 0x00080000, 0x1000,
+       true},
+      {macho::CPUTypeARM64_32, macho::PlatformWatchOS, 0x00090000, 0x4000,
+       true},
+      {macho::CPUTypeARM64, macho::PlatformWatchOS, 0x000b0000, 0x4000, true},
+      {macho::CPUTypeARM64, macho::PlatformWatchOS, 0x001a0000, 0x4000,
+       false},
+      {macho::CPUTypeARM64, macho::PlatformIOSSimulator, 0x000a0000, 0x4000,
+       false},
+      {macho::CPUTypeARM64, macho::PlatformVisionOS, 0x00010000, 0x4000,
+       false},
   };
 
   for (const Case &c : cases) {
-    ut::Context context(std::to_string(c.platform) + " " +
+    ut::Context context(std::to_string(c.cpuType) + " " +
+                        std::to_string(c.platform) + " " +
                         std::to_string(c.minOS));
+    macho::Image image;
+    image.cpuType = c.cpuType;
     image.buildVersions.assign(1, macho::BuildVersion{c.platform, c.minOS, 0});
-    const std::vector<uint8_t> types = sign::getDefaultHashTypes(image);
-    CHECK_EQ(types.size(), c.sha1 ? 2u : 1u);
-    CHECK_EQ(types.back(), signature::HashTypeSHA256);
+    CHECK_EQ(sign::getDefaultPageSize(image), c.pageSize);
   }
+}
+
+TEST("SHA-1 for all architectures if one of them needs it") {
+  // Apple's codesign on macOS 26 signed both slices of x86_64 for macOS
+  // 10.9 and arm64 for macOS 11 with SHA-1 and SHA-256.
+  macho::Container container;
+  container.fat = true;
+  container.slices.resize(2);
+  container.slices[0].cpuType = macho::CPUTypeX86_64;
+  container.slices[0].cpuSubtype = macho::CPUSubtypeX86All;
+  container.slices[1].cpuType = macho::CPUTypeARM64;
+  util::Bytes data = macho::assemble(
+      container, {harness::readMachO("x86_64-versionmin"),
+                  harness::readMachO("arm64-exe")});
+  CHECK(sign::getDefaultHashTypes(data) ==
+        std::vector<uint8_t>({signature::HashTypeSHA1,
+                              signature::HashTypeSHA256}));
+
+  std::string error;
+  REQUIRE(sign::signMachO(data, "fat", sign::Options(), error));
+  const std::string path = ut::tmpDir() + "/fat";
+  REQUIRE(ut::writeFile(path, util::toString(data)));
+  const harness::SignatureCheck check = harness::checkSignature(path);
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.get("1.cd0.hash_type"), "1");
+  CHECK_EQ(check.get("1.cd1.hash_type"), "2");
+
+  CHECK(sign::getDefaultHashTypes(harness::readMachO("universal")) ==
+        std::vector<uint8_t>({signature::HashTypeSHA256}));
+  CHECK(sign::getDefaultHashTypes(util::toBytes("#!/bin/sh\n")) ==
+        std::vector<uint8_t>({signature::HashTypeSHA256}));
 }

@@ -92,21 +92,8 @@ bool usesSHA1(const std::string &executable, const sign::Options &options) {
   }
 
   util::Bytes data;
-  macho::Container container;
-  macho::Image image;
-  std::string error;
-
-  if (!util::readFile(executable, data) ||
-      !macho::parseContainer(data, container, error))
-    return false;
-
-  const macho::Slice &entry = container.slices.front();
-  const util::Bytes slice(
-      data.begin() + static_cast<ptrdiff_t>(entry.offset),
-      data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
-
-  return macho::parseImage(slice, image, error) &&
-         sign::getDefaultHashTypes(image).front() == signature::HashTypeSHA1;
+  return util::readFile(executable, data) &&
+         sign::getDefaultHashTypes(data).front() == signature::HashTypeSHA1;
 }
 
 bool signFile(const std::string &path, const std::string &name,

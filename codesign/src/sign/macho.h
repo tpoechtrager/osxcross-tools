@@ -26,14 +26,18 @@
 
 namespace sign {
 
-// The hash types that Apple's codesign uses by default: SHA-1 for the
-// primary CodeDirectory and SHA-256 for an alternate one if the deployment
-// target is older than macOS 10.11.4, iOS 11, tvOS 11 or watchOS 4, whose
-// kernels only check SHA-1; SHA-256 alone otherwise.
-std::vector<uint8_t> getDefaultHashTypes(const macho::Image &image);
+// The hash types that Apple's codesign (Security-61901.120.67, macOS 26.5)
+// uses by default for the Mach-O file in 'data': SHA-1 for the primary
+// CodeDirectory and SHA-256 for an alternate one in every architecture if
+// one of them has a deployment target older than macOS 10.11.4, iOS 11,
+// tvOS 11 or watchOS 12 (that is, before watchOS 26); SHA-256 alone
+// otherwise, also for the other platforms.
+std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data);
 
-// The page size of the CodeDirectory: 16 KiB for arm64 and arm64e, as
-// Apple's codesign on macOS 26 writes it, 4 KiB for the others.
+// The page size of the CodeDirectory as Apple's codesign
+// (Security-61901.120.67) picks it: 16 KiB for arm64, arm64e and arm64_32,
+// except for tvOS, iOS before 16 and watchOS before 9, whose oldest
+// devices have 4 KiB pages; 4 KiB for the other CPUs.
 uint32_t getDefaultPageSize(const macho::Image &image);
 
 // Signs every architecture of the file in 'data', which is replaced on

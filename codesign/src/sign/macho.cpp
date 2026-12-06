@@ -226,9 +226,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     }
   }
 
-  const std::vector<uint8_t> hashTypes =
-      options.hashTypes.empty() ? getDefaultHashTypes(image)
-                                : options.hashTypes;
+  const std::vector<uint8_t> &hashTypes = options.hashTypes;
   const uint64_t pageSize =
       options.hasPageSize ? options.pageSize : getDefaultPageSize(image);
   const std::string teamID =
@@ -355,38 +353,64 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
 } // unnamed namespace
 
-std::vector<uint8_t> getDefaultHashTypes(const macho::Image &image) {
+std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
   std::vector<uint8_t> types;
+  macho::Container container;
+  std::string ignored;
+  bool sha1 = false;
 
-  if (!image.buildVersions.empty()) {
-    const macho::BuildVersion &version = image.buildVersions.front();
-    uint32_t firstSHA256 = 0;
+  if (macho::parseContainer(data, container, ignored)) {
+    for (const macho::Slice &entry : container.slices) {
+      macho::Image image;
 
-    switch (version.platform) {
-    case macho::PlatformMacOS:
-      firstSHA256 = 0x000a0b04; // 10.11.4
-      break;
-    case macho::PlatformIOS:
-    case macho::PlatformTVOS:
-      firstSHA256 = 0x000b0000; // 11.0
-      break;
-    case macho::PlatformWatchOS:
-      firstSHA256 = 0x00040000; // 4.0
-      break;
-    default:
-      break;
+      if (!macho::parseImage(getSlice(data, entry), image, ignored) ||
+          image.buildVersions.empty())
+        continue;
+
+      const macho::BuildVersion &version = image.buildVersions.front();
+
+      switch (version.platform) {
+      case macho::PlatformMacOS:
+        sha1 = sha1 || version.minOS < 0x000a0b04; // 10.11.4
+        break;
+      case macho::PlatformIOS:
+      case macho::PlatformTVOS:
+        sha1 = sha1 || version.minOS < 0x000b0000; // 11.0
+        break;
+      case macho::PlatformWatchOS:
+        sha1 = sha1 || version.minOS < 0x000c0000; // 12.0
+        break;
+      default:
+        break;
+      }
     }
-
-    if (version.minOS < firstSHA256)
-      types.push_back(signature::HashTypeSHA1);
   }
+
+  if (sha1)
+    types.push_back(signature::HashTypeSHA1);
 
   types.push_back(signature::HashTypeSHA256);
   return types;
 }
 
 uint32_t getDefaultPageSize(const macho::Image &image) {
-  return image.cpuType == macho::CPUTypeARM64 ? 0x4000 : 0x1000;
+  if (image.cpuType != macho::CPUTypeARM64 &&
+      image.cpuType != macho::CPUTypeARM64_32)
+    return 0x1000;
+
+  const uint32_t minOS =
+      image.buildVersions.empty() ? 0 : image.buildVersions.front().minOS;
+
+  switch (image.getPlatform()) {
+  case macho::PlatformTVOS:
+    return 0x1000;
+  case macho::PlatformIOS:
+    return minOS < 0x00100000 ? 0x1000 : 0x4000; // 16.0
+  case macho::PlatformWatchOS:
+    return minOS < 0x00090000 ? 0x1000 : 0x4000; // 9.0
+  default:
+    return 0x4000;
+  }
 }
 
 bool getMachOIdentifier(const util::Bytes &data, const std::string &fileName,
@@ -412,12 +436,17 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
 
   const std::string identifier =
       deriveSliceIdentifier(data, fileName, options, container);
+  Options sliceOptions = options;
+
+  if (sliceOptions.hashTypes.empty())
+    sliceOptions.hashTypes = getDefaultHashTypes(data);
+
   std::vector<util::Bytes> slices;
 
   for (const macho::Slice &entry : container.slices) {
     util::Bytes slice = getSlice(data, entry);
 
-    if (!signSlice(slice, identifier, options, error)) {
+    if (!signSlice(slice, identifier, sliceOptions, error)) {
       if (container.fat)
         error = "architecture " +
                 macho::getArchName(entry.cpuType, entry.cpuSubtype) + ": " +
