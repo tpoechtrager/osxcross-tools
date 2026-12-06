@@ -13,9 +13,9 @@
 
 
 // The defaults of product types and platforms (src/build/defaults.h). The
-// values of the tool product type and of macosx and iphoneos are those
-// that Apple's xcodebuild 26.6 shows; the layouts of the other product
-// types are not measured yet.
+// expected values are those that Apple's xcodebuild 26.6 shows for tools,
+// libraries, frameworks, applications and bundles, on macosx and with
+// -sdk iphoneos; the names in the tests differ.
 
 #include <string>
 
@@ -30,6 +30,7 @@ settings::Table makeTable(const std::string &productType,
   table.push("TARGET_NAME", "Thing");
   table.push("PRODUCT_NAME", "$(TARGET_NAME)");
   build::pushDefaults(table);
+  table.push("TARGET_BUILD_DIR", "/b");
   build::pushPlatformDefaults(*sdk::findPlatform(platform), "26.5", table);
   build::pushProductTypeDefaults(productType, *sdk::findPlatform(platform),
                                  table);
@@ -47,6 +48,8 @@ TEST("a command line tool") {
   CHECK_EQ(table.get("PACKAGE_TYPE"),
            "com.apple.package-type.mach-o-executable");
   CHECK_EQ(table.get("STRIP_STYLE"), "all");
+  CHECK_EQ(table.get("GCC_SYMBOLS_PRIVATE_EXTERN"), "YES");
+  CHECK_EQ(table.get("CODESIGNING_FOLDER_PATH"), "/b/Thing");
 }
 
 TEST("libraries") {
@@ -54,6 +57,9 @@ TEST("libraries") {
       makeTable("com.apple.product-type.library.static", "macosx");
   CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "libThing.a");
   CHECK_EQ(table.get("MACH_O_TYPE"), "staticlib");
+  CHECK_EQ(table.get("CODE_SIGNING_ALLOWED"), "NO");
+  CHECK(!table.isDefined("GCC_INLINES_ARE_PRIVATE_EXTERN"));
+  CHECK(!table.isDefined("GCC_SYMBOLS_PRIVATE_EXTERN"));
 
   table = makeTable("com.apple.product-type.library.dynamic", "macosx");
   CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "libThing.dylib");
@@ -73,12 +79,19 @@ TEST("frameworks on macOS and iOS") {
            "Thing.framework/Versions/A/Headers");
   CHECK_EQ(table.get("LD_DYLIB_INSTALL_NAME"),
            "/Library/Frameworks/Thing.framework/Versions/A/Thing");
+  CHECK_EQ(table.get("CODESIGNING_FOLDER_PATH"),
+           "/b/Thing.framework/Versions/A");
+  CHECK_EQ(table.get("PKGINFO_PATH"), "Thing.framework/PkgInfo");
+  CHECK_EQ(table.get("SHARED_SUPPORT_FOLDER_PATH"),
+           "Thing.framework/Versions/A/Resources");
+  CHECK_EQ(table.get("VERSIONS_FOLDER_PATH"), "Thing.framework/Versions");
 
   table = makeTable("com.apple.product-type.framework", "iphoneos");
   CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.framework/Thing");
   CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.framework/Info.plist");
   CHECK_EQ(table.get("PUBLIC_HEADERS_FOLDER_PATH"),
            "Thing.framework/Headers");
+  CHECK_EQ(table.get("SHARED_SUPPORT_FOLDER_PATH"), "Thing.framework");
 }
 
 TEST("applications and bundles") {
@@ -89,6 +102,10 @@ TEST("applications and bundles") {
   CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.app/Contents/Info.plist");
   CHECK_EQ(table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"),
            "Thing.app/Contents/Resources");
+  CHECK_EQ(table.get("PUBLIC_HEADERS_FOLDER_PATH"),
+           "Thing.app/Contents/Headers");
+  CHECK_EQ(table.get("INSTALL_PATH"), "/Applications");
+  CHECK_EQ(table.get("CODESIGNING_FOLDER_PATH"), "/b/Thing.app");
 
   table = makeTable("com.apple.product-type.application", "iphoneos");
   CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.app/Thing");
@@ -97,6 +114,9 @@ TEST("applications and bundles") {
   table = makeTable("com.apple.product-type.bundle", "macosx");
   CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.bundle");
   CHECK_EQ(table.get("MACH_O_TYPE"), "mh_bundle");
+  CHECK_EQ(table.get("STRIP_STYLE"), "non-global");
+  CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.bundle/Contents/Info.plist");
+  CHECK(!table.isDefined("GCC_SYMBOLS_PRIVATE_EXTERN"));
 }
 
 TEST("an aggregate target has no product settings") {

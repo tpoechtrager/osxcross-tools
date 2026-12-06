@@ -19,7 +19,9 @@
 // sets. They are written as references to other settings, so that a
 // project that changes one setting changes those that derive from it, as
 // in Xcode. The values come from what Apple's xcodebuild 26.6 shows with
-// -showBuildSettings; only settings that the build uses are here.
+// -showBuildSettings for tools, libraries, frameworks, applications and
+// bundles on macOS, and for a tool with -sdk iphoneos; only settings that
+// the build uses are here.
 
 #include <string>
 

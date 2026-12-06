@@ -61,9 +61,7 @@ const Default Defaults[] = {
     {"FRAMEWORK_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
     {"FRAMEWORK_VERSION", "A"},
     {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
-    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"GCC_OPTIMIZATION_LEVEL", "s"},
-    {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
     {"HEADER_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR)/include $(inherited)"},
     {"INFOPLIST_EXPAND_BUILD_SETTINGS", "YES"},
@@ -80,6 +78,10 @@ const Default Defaults[] = {
     {"LIBRARY_FLAG_PREFIX", "-l"},
     {"LIBRARY_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
     {"LINK_WITH_STANDARD_LIBRARIES", "YES"},
+    {"LOCAL_ADMIN_APPS_DIR", "/Applications/Utilities"},
+    {"LOCAL_APPS_DIR", "/Applications"},
+    {"LOCAL_DEVELOPER_DIR", "/Library/Developer"},
+    {"LOCAL_LIBRARY_DIR", "/Library"},
     {"OBJECT_FILE_DIR", "$(TARGET_TEMP_DIR)/Objects"},
     {"OBJECT_FILE_DIR_normal", "$(OBJECT_FILE_DIR)-normal"},
     {"OBJROOT", "$(SYMROOT)"},
@@ -97,6 +99,8 @@ const Default Defaults[] = {
     {"STRIP_INSTALLED_PRODUCT", "YES"},
     {"STRIP_STYLE", "all"},
     {"SYMROOT", "$(PROJECT_DIR)/build"},
+    {"SYSTEM_APPS_DIR", "/Applications"},
+    {"SYSTEM_LIBRARY_DIR", "/System/Library"},
     {"TARGET_BUILD_DIR", "$(CONFIGURATION_BUILD_DIR)"},
     {"TARGET_TEMP_DIR", "$(CONFIGURATION_TEMP_DIR)/$(TARGET_NAME).build"},
     {"TEMP_DIR", "$(TARGET_TEMP_DIR)"},
@@ -104,6 +108,8 @@ const Default Defaults[] = {
     {"TEMP_FILE_DIR", "$(TEMP_DIR)"},
     {"TEMP_ROOT", "$(OBJROOT)"},
     {"UNINSTALLED_PRODUCTS_DIR", "$(TEMP_ROOT)/UninstalledProducts"},
+    {"USER_APPS_DIR", "$(HOME)/Applications"},
+    {"USER_LIBRARY_DIR", "$(HOME)/Library"},
     {"USE_HEADERMAP", "YES"},
     {"VERSION_INFO_BUILDER", "$(USER)"},
     {"VERSION_INFO_FILE", "$(PRODUCT_NAME)_vers.c"},
@@ -120,11 +126,14 @@ const Default WrapperDefaults[] = {
     {"WRAPPER_NAME", "$(WRAPPER_PREFIX)$(PRODUCT_NAME)$(WRAPPER_SUFFIX)"},
     {"FULL_PRODUCT_NAME", "$(WRAPPER_NAME)"},
     {"EXECUTABLE_PATH", "$(EXECUTABLE_FOLDER_PATH)/$(EXECUTABLE_NAME)"},
-    {"INFOPLIST_PATH", "$(INFOPLIST_FOLDER_PATH)/Info.plist"},
+    {"INFOPLIST_PATH", "$(CONTENTS_FOLDER_PATH)/Info.plist"},
     {"PKGINFO_PATH", "$(CONTENTS_FOLDER_PATH)/PkgInfo"},
     {"FRAMEWORKS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Frameworks"},
     {"PLUGINS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PlugIns"},
     {"SHARED_SUPPORT_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/SharedSupport"},
+    {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
+    {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
     {"LOCALIZED_RESOURCES_FOLDER_PATH",
      "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/$(DEVELOPMENT_LANGUAGE).lproj"},
 };
@@ -134,32 +143,30 @@ const Default WrapperDefaults[] = {
 const Default DeepBundleDefaults[] = {
     {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)/Contents"},
     {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/MacOS"},
-    {"INFOPLIST_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
     {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
 };
 
 const Default ShallowBundleDefaults[] = {
     {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)"},
     {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
-    {"INFOPLIST_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
     {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
 };
 
-// Frameworks keep their files in Versions/A on macOS.
+// Frameworks keep their files in Versions/A on macOS, with Info.plist in
+// Resources/ and the signature on Versions/A.
 const Default DeepFrameworkDefaults[] = {
-    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)/Versions/$(FRAMEWORK_VERSION)"},
+    {"VERSIONS_FOLDER_PATH", "$(WRAPPER_NAME)/Versions"},
+    {"CONTENTS_FOLDER_PATH", "$(VERSIONS_FOLDER_PATH)/$(FRAMEWORK_VERSION)"},
     {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
-    {"INFOPLIST_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
     {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
-    {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
-    {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
-    {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
+    {"INFOPLIST_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Info.plist"},
+    {"PKGINFO_PATH", "$(WRAPPER_NAME)/PkgInfo"},
+    {"SHARED_SUPPORT_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
+    {"CODESIGNING_FOLDER_PATH", "$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)"},
 };
 
 const Default ShallowFrameworkDefaults[] = {
-    {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
-    {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
-    {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
+    {"SHARED_SUPPORT_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
 };
 
 const Default DylibDefaults[] = {
@@ -183,12 +190,15 @@ struct ProductType {
 };
 
 const Default ToolDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_execute"},
     {"PACKAGE_TYPE", "com.apple.package-type.mach-o-executable"},
     {"INSTALL_PATH", "/usr/local/bin"},
 };
 
 const Default StaticLibraryDefaults[] = {
+    {"CODE_SIGNING_ALLOWED", "NO"},
     {"MACH_O_TYPE", "staticlib"},
     {"PACKAGE_TYPE", "com.apple.package-type.static-library"},
     {"EXECUTABLE_PREFIX", "lib"},
@@ -201,6 +211,7 @@ const Default StaticLibraryDefaults[] = {
 };
 
 const Default DynamicLibraryDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_dylib"},
     {"PACKAGE_TYPE", "com.apple.package-type.mach-o-dylib"},
     {"EXECUTABLE_PREFIX", "lib"},
@@ -212,12 +223,13 @@ const Default DynamicLibraryDefaults[] = {
 };
 
 const Default FrameworkDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_dylib"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.framework"},
     {"WRAPPER_EXTENSION", "framework"},
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
                         "$(EXECUTABLE_VARIANT_SUFFIX)"},
-    {"INSTALL_PATH", "/Library/Frameworks"},
+    {"INSTALL_PATH", "$(LOCAL_LIBRARY_DIR)/Frameworks"},
 };
 
 const Default StaticFrameworkDefaults[] = {
@@ -226,18 +238,21 @@ const Default StaticFrameworkDefaults[] = {
     {"WRAPPER_EXTENSION", "framework"},
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
                         "$(EXECUTABLE_VARIANT_SUFFIX)"},
-    {"INSTALL_PATH", "/Library/Frameworks"},
+    {"INSTALL_PATH", "$(LOCAL_LIBRARY_DIR)/Frameworks"},
     {"STRIP_STYLE", "debugging"},
 };
 
 const Default ApplicationDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_execute"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.application"},
     {"WRAPPER_EXTENSION", "app"},
-    {"INSTALL_PATH", "/Applications"},
+    {"INSTALL_PATH", "$(LOCAL_APPS_DIR)"},
 };
 
 const Default BundleDefaults[] = {
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_bundle"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper"},
     {"WRAPPER_EXTENSION", "bundle"},
@@ -312,6 +327,7 @@ void pushProductTypeDefaults(const std::string &productType,
 
       if (type.framework && !deep)
         pushAll(ShallowFrameworkDefaults, table);
+
     }
 
     if (type.dylib)
