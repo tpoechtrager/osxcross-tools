@@ -50,6 +50,18 @@ size_t findClose(const std::string &text, size_t start, char close) {
   return std::string::npos;
 }
 
+bool isValidReference(const std::string &name) {
+  if (name.empty())
+    return false;
+
+  for (char c : name) {
+    if (!isNameCharacter(c))
+      return false;
+  }
+
+  return true;
+}
+
 std::string toIdentifier(const std::string &value, bool keepNonASCII) {
   std::string out;
 
@@ -213,6 +225,7 @@ void Table::push(const Assignment &assignment) {
   byName[assignment.name].push_back(assignments.size());
   assignments.push_back(assignment);
   cache.clear();
+  invalid.clear();
 }
 
 void Table::push(const std::string &name, const std::string &value) {
@@ -225,6 +238,7 @@ void Table::push(const std::string &name, const std::string &value) {
 void Table::setConditionValues(const ConditionValues &values) {
   conditions = values;
   cache.clear();
+  invalid.clear();
 }
 
 std::string Table::get(const std::string &name) const {
@@ -234,8 +248,13 @@ std::string Table::get(const std::string &name) const {
     return cached->second;
 
   std::vector<Frame> stack;
+  const size_t before = problems;
   const std::string value = evaluate(name, assignments.size(), stack);
   cache[name] = value;
+
+  if (problems != before)
+    invalid.insert(name);
+
   return value;
 }
 
@@ -262,7 +281,12 @@ std::vector<std::string> Table::getNames() const {
   std::vector<std::string> names;
 
   for (const auto &entry : byName) {
-    if (isDefined(entry.first))
+    if (!isDefined(entry.first))
+      continue;
+
+    get(entry.first);
+
+    if (!invalid.count(entry.first))
       names.push_back(entry.first);
   }
 
@@ -288,6 +312,12 @@ std::string Table::evaluate(const std::string &name, size_t below,
     for (const Frame &frame : stack) {
       if (frame.name == name && frame.index == index) {
         warn("the value of " + name + " refers to itself");
+
+        // A setting that uses its own name is only empty; a cycle through
+        // other settings makes the value invalid.
+        if (&frame != &stack.back())
+          ++problems;
+
         return std::string();
       }
     }
@@ -331,6 +361,8 @@ std::string Table::expandText(const std::string &text,
                                      next == '(' ? ')' : '}');
 
       if (close == std::string::npos) {
+        warn("unterminated reference in the value of " + name);
+        ++problems;
         out += text.substr(dollar);
         break;
       }
@@ -365,6 +397,12 @@ std::string Table::expandReference(const std::string &inner,
   const size_t colon = expanded.find(':');
   const std::string reference = expanded.substr(0, colon);
   std::string value;
+
+  if (!isValidReference(reference)) {
+    warn("invalid reference $(" + inner + ")");
+    ++problems;
+    return std::string();
+  }
 
   if (reference == "inherited")
     value = name.empty() ? std::string() : evaluate(name, index, stack);

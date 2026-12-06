@@ -30,8 +30,15 @@
 // $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
 // "$$" is a dollar sign. A reference to a setting without an assignment is
 // empty. A reference that refers back to itself is empty and reported.
+//
+// A value with a reference that cannot be resolved makes its setting
+// invalid: an unterminated "$(", a name with characters other than letters,
+// digits and underscores, or a cycle through several settings. Apple's
+// -showBuildSettings does not list such a setting, and neither does
+// getNames(). get() still returns the value, with the reference empty.
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -41,6 +48,8 @@ namespace settings {
 
 class Table {
 public:
+  Table() : problems(0) {}
+
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
   void push(const std::string &name, const std::string &value);
@@ -55,7 +64,8 @@ public:
   bool isDefined(const std::string &name) const;
   // Expands the references in text; $(inherited) is empty in it.
   std::string expand(const std::string &text) const;
-  // The settings that have a matching assignment, sorted by name.
+  // The settings that have a matching assignment and a valid value, sorted
+  // by name.
   std::vector<std::string> getNames() const;
 
   // Reference cycles and unknown modifiers found so far, each once.
@@ -84,6 +94,10 @@ private:
   std::map<std::string, std::vector<size_t>> byName;
   ConditionValues conditions;
   mutable std::map<std::string, std::string> cache;
+  // Counts the unresolvable references found so far; a change while a
+  // setting is evaluated makes that setting invalid.
+  mutable size_t problems;
+  mutable std::set<std::string> invalid;
   mutable std::vector<std::string> warnings;
 };
 

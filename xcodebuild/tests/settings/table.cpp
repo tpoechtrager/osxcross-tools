@@ -75,6 +75,7 @@ TEST("dollar signs that are not references") {
   table.push("C", "$1 $- $");
   CHECK_EQ(table.get("A"), "cost: 5$");
   CHECK_EQ(table.get("B"), "$(unterminated");
+  CHECK_EQ(join(table.getNames()), "A|C");
   CHECK_EQ(table.get("C"), "$1 $- $");
 }
 
@@ -86,6 +87,41 @@ TEST("$$ is a dollar sign") {
   table.push("J2", "$$(B) $$$(B) $$$$");
   CHECK_EQ(table.get("J1"), "a$b");
   CHECK_EQ(table.get("J2"), "$(B) $b $$");
+}
+
+TEST("settings with unresolvable references are not listed") {
+  // Measured: G2 = $(G3) with G3 = $(G2), J2 = $( and
+  // BASENAME = $(SRCROOT/foo.txt:base) are missing in -showBuildSettings,
+  // G1 = $(G1) self is listed as " self".
+  settings::Table table;
+  table.push("G1", "$(G1) self");
+  table.push("G2", "$(G3)");
+  table.push("G3", "$(G2)");
+  table.push("J2", "$(");
+  table.push("BASENAME", "$(SRCROOT/foo.txt:base)");
+  table.push("EMPTY_NAME", "$()");
+  table.push("USES_G2", "x $(G2)");
+  table.push("FINE", "fine");
+  CHECK_EQ(join(table.getNames()), "FINE|G1");
+  CHECK_EQ(table.get("G1"), " self");
+  CHECK_EQ(table.get("G2"), "");
+  CHECK_EQ(table.get("J2"), "$(");
+  CHECK_EQ(table.get("BASENAME"), "");
+  CHECK_EQ(table.get("USES_G2"), "x ");
+}
+
+TEST("a setting is valid again when the assignment that broke it is gone") {
+  settings::Table table;
+  push(table, "X", "ok");
+  push(table, "X[config=Debug]", "$(");
+  CHECK_EQ(join(table.getNames()), "X");
+  settings::ConditionValues values;
+  values.set("config", "Debug");
+  table.setConditionValues(values);
+  CHECK_EQ(join(table.getNames()), "");
+  values.set("config", "Release");
+  table.setConditionValues(values);
+  CHECK_EQ(join(table.getNames()), "X");
 }
 
 TEST("the last assignment wins") {
