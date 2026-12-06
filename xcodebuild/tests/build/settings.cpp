@@ -199,6 +199,22 @@ TEST("the settings of DerivedData") {
   CHECK_EQ(table.get("ARCHS_BASE"), "x86_64");
 }
 
+TEST("a scheme of a device platform builds all architectures") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.configuration = "Debug";
+  request.activeArchOnly = true;
+  request.overrides.push_back(std::make_pair("SDKROOT", "iphoneos"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("ONLY_ACTIVE_ARCH"), "YES");
+  CHECK_EQ(result.table.get("ARCHS"), "arm64");
+}
+
 TEST("the name of a DerivedData directory") {
   CHECK_EQ(build::getDerivedDataName(
                "/Users/tester/oc-xcodebuild.noindex/projects/tool/"

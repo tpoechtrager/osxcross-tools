@@ -338,7 +338,13 @@ bool makeSettings(const project::Project &project,
       result.configuration,
       result.haveSDK ? result.sdk.canonicalName : sdkName));
 
-  if (request.activeArchOnly && table.get("ONLY_ACTIVE_ARCH") == "YES")
+  // A scheme of a device platform builds for any device of the platform,
+  // like Xcode for "Any iOS Device", which has no active architecture.
+  const bool runsHere = std::string(platform->name) == "macosx" ||
+                        std::string(platform->tripleEnvironment) == "simulator";
+
+  if (request.activeArchOnly && runsHere &&
+      table.get("ONLY_ACTIVE_ARCH") == "YES")
     table.push("ARCHS", request.nativeArch);
 
   filterArchs(table);
