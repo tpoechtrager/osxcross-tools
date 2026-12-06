@@ -258,6 +258,8 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
   size = util::alignUp(size + ReservedCMSSize, 16);
 
+  work = slice;
+
   if (!macho::reserveSignature(work, static_cast<uint32_t>(size), offset,
                                error))
     return false;

@@ -108,6 +108,27 @@ TEST("room for a signature, and its removal") {
   }
 }
 
+TEST("a new reservation keeps the bytes of the old signature") {
+  // Apple's codesign leaves what the new signature does not overwrite.
+  util::Bytes data = harness::readMachO("x86_64-exe");
+  uint32_t offset = 0;
+  std::string error;
+  REQUIRE(macho::reserveSignature(data, 1000, offset, error));
+  std::fill(data.begin() + offset, data.end(), 0xaa);
+
+  REQUIRE(macho::reserveSignature(data, 500, offset, error));
+  REQUIRE(data.size() == offset + 500u);
+  CHECK(std::all_of(data.begin() + offset, data.end(),
+                    [](uint8_t byte) { return byte == 0xaa; }));
+
+  REQUIRE(macho::reserveSignature(data, 800, offset, error));
+  REQUIRE(data.size() == offset + 800u);
+  CHECK(std::all_of(data.begin() + offset, data.begin() + offset + 500,
+                    [](uint8_t byte) { return byte == 0xaa; }));
+  CHECK(std::all_of(data.begin() + offset + 500, data.end(),
+                    [](uint8_t byte) { return byte == 0; }));
+}
+
 TEST("the load commands after LC_CODE_SIGNATURE move up") {
   util::Bytes data = harness::readMachO("arm64-exe");
   const uint64_t commandsEnd = harness::machoNumber("arm64-exe",

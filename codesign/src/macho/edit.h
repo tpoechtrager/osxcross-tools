@@ -31,12 +31,13 @@ namespace macho {
 bool removeSignature(util::Bytes &slice, std::string &error);
 
 // Makes room for a signature of 'size' bytes and returns its offset. A file
-// with a signature keeps its LC_CODE_SIGNATURE and the offset of the old
-// signature, which is replaced by zeros; otherwise the load command is
-// added after the others and the signature starts at the end of the file,
-// aligned to 16 bytes. __LINKEDIT grows to cover it. Fails if there is no
-// room for another load command (the file was linked with too little
-// -headerpad), or if __LINKEDIT is not at the end of the file.
+// with a signature keeps its LC_CODE_SIGNATURE, the offset and, as far as
+// they fit, the bytes of the old signature, as with Apple's codesign;
+// otherwise the load command is added after the others and the signature
+// starts at the end of the file, aligned to 16 bytes, after zeros.
+// __LINKEDIT grows to cover it. Fails if there is no room for another load
+// command (the file was linked with too little -headerpad), or if
+// __LINKEDIT is not at the end of the file.
 bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
                       std::string &error);
 

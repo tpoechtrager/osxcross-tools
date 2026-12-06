@@ -168,7 +168,11 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
   const uint64_t fileSize = uint64_t(offset) + size - linkedit->fileOffset;
   setLinkeditSize(slice, image, *linkedit, fileSize,
                   util::alignUp(fileSize, LinkeditAlignment));
-  slice.resize(offset);
+  // Apple's codesign keeps the bytes of an old signature where the new
+  // one does not overwrite them.
+  if (!image.hasSignature)
+    slice.resize(offset);
+
   slice.resize(uint64_t(offset) + size, 0);
 
   size_t pos = image.signatureCommandOffset;
