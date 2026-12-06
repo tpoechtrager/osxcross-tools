@@ -42,8 +42,9 @@ TEST("explicit requirements, displayed and checked") {
 
   result = harness::runCodesign({"-v", "-R", "=identifier other", path});
   CHECK_EQ(result.exitCode, 3);
-  CHECK_EQ(result.err, path + ": test-requirement: code failed to satisfy "
-                              "specified code requirement(s)\n");
+  // Measured with Apple's codesign on macOS 26: without the path.
+  CHECK_EQ(result.err, "test-requirement: code failed to satisfy specified "
+                       "code requirement(s)\n");
 
   // A file with text, and one with the compiled form.
   REQUIRE(ut::writeFile(ut::tmpDir() + "/req.txt", "identifier other\n"));

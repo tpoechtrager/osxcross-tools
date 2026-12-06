@@ -475,9 +475,10 @@ int checkRequirements(const Options &options, const std::string &path,
       if (!requirements::evaluate(test, context, satisfied, error))
         return fail(path, error);
 
+      // Apple's codesign does not name the file in this message.
       if (!satisfied) {
-        std::cerr << path << ": test-requirement: code failed to satisfy "
-                             "specified code requirement(s)\n";
+        std::cerr << "test-requirement: code failed to satisfy specified "
+                     "code requirement(s)\n";
         return 3;
       }
 
