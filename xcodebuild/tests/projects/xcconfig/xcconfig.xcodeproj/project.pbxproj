@@ -1,0 +1,222 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D32B59662FF26041C65BF237 = {
+			isa = PBXBuildFile;
+			fileRef = 0D955468415ABEB772553DB0;
+		};
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		0203F7F63FF7AF6FA9F41767 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = extra.xcconfig;
+			sourceTree = "<group>";
+		};
+		0D955468415ABEB772553DB0 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = main.c;
+			sourceTree = "<group>";
+		};
+		16D1A331B2F434886482B734 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = base.xcconfig;
+			sourceTree = "<group>";
+		};
+		D096078AFE8FC2ACBC878AA3 = {
+			isa = PBXFileReference;
+			explicitFileType = "compiled.mach-o.executable";
+			includeInIndex = 0;
+			path = xcconfig;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		DC2DFB2624149BCD60915F85 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = target.xcconfig;
+			sourceTree = "<group>";
+		};
+		F411703C6441B3044087546C = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.xcconfig;
+			path = project.xcconfig;
+			sourceTree = "<group>";
+		};
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		C4A626CE6D44C843E43709D2 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		07DE6901A70353DF0A9B4F77 = {
+			isa = PBXGroup;
+			children = (
+				F411703C6441B3044087546C,
+				16D1A331B2F434886482B734,
+				DC2DFB2624149BCD60915F85,
+				0203F7F63FF7AF6FA9F41767,
+				0D955468415ABEB772553DB0,
+				4159B433B781EC5AFE9B4A75,
+			);
+			sourceTree = "<group>";
+		};
+		4159B433B781EC5AFE9B4A75 = {
+			isa = PBXGroup;
+			children = (
+				D096078AFE8FC2ACBC878AA3,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4E896C5579211674BBDEBBE2 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1C22AABE267C93A0D46B8954;
+			buildPhases = (
+				F44B032BA6D52125C5D77FDC,
+				C4A626CE6D44C843E43709D2,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = xcconfig;
+			productName = xcconfig;
+			productReference = D096078AFE8FC2ACBC878AA3;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A3D904AD4A6801CE25E18189 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 240F2D4C19B580E08FBEF037;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				de,
+				Base,
+			);
+			mainGroup = 07DE6901A70353DF0A9B4F77;
+			productRefGroup = 4159B433B781EC5AFE9B4A75;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4E896C5579211674BBDEBBE2,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		F44B032BA6D52125C5D77FDC = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D32B59662FF26041C65BF237,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		163B00D0BA4E494F96EE369C = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TARGET_ONLY = yes;
+				OTHER_LDFLAGS = "$(inherited) -ObjC";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+			baseConfigurationReference = DC2DFB2624149BCD60915F85;
+		};
+		280592C8C16CF13482C608A7 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+			};
+			name = Debug;
+			baseConfigurationReference = F411703C6441B3044087546C;
+		};
+		4330A2A114F147CDF5EB56F1 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+				GCC_OPTIMIZATION_LEVEL = s;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+			};
+			name = Release;
+			baseConfigurationReference = F411703C6441B3044087546C;
+		};
+		71EEE6A4C8439502A2810380 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				TARGET_ONLY = yes;
+				OTHER_LDFLAGS = "$(inherited) -ObjC";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+			baseConfigurationReference = DC2DFB2624149BCD60915F85;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1C22AABE267C93A0D46B8954 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				163B00D0BA4E494F96EE369C,
+				71EEE6A4C8439502A2810380,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		240F2D4C19B580E08FBEF037 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				280592C8C16CF13482C608A7,
+				4330A2A114F147CDF5EB56F1,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A3D904AD4A6801CE25E18189;
+}

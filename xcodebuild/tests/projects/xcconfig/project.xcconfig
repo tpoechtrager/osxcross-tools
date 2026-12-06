@@ -1,0 +1,25 @@
+#include "base.xcconfig"
+#include? "missing.xcconfig"
+
+PROJECT_VALUE = $(BASE_VALUE)-project
+OTHER_CFLAGS = $(inherited) -DFROM_PROJECT=1
+CUSTOM_LIST = $(inherited) c
+MY_DEFINE = plain
+MY_DEFINE[sdk=macosx*] = macos
+MY_DEFINE[sdk=iphoneos*] = ios
+MY_DEFINE[config=Debug] = debug
+MY_ARCH = default
+MY_ARCH[arch=x86_64] = intel
+MY_ARCH[arch=arm64] = arm
+MY_ARCH[sdk=macosx*][arch=arm64] = mac-arm
+MY_CFG[config=Release] = release
+MY_CFG[config=Debug] = debug
+NESTED = $(PROJECT_VALUE)/$(MY_DEFINE)
+MODS = Hello World
+UPPER = $(MODS:upper)
+LOWER = $(MODS:lower)
+BASENAME = $(SRCROOT/foo.txt:base)
+QUOTED = $(MODS:quote)
+DEFAULTED = $(UNSET_VAR:default=fallback)
+RFC = $(MODS:rfc1034identifier)
+C99 = $(MODS:c99extidentifier)

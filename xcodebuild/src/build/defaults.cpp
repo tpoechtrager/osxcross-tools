@@ -63,7 +63,6 @@ const Default Defaults[] = {
     {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
     {"GCC_OPTIMIZATION_LEVEL", "s"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
-    {"HEADER_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR)/include $(inherited)"},
     {"INFOPLIST_EXPAND_BUILD_SETTINGS", "YES"},
     {"INFOPLIST_OUTPUT_FORMAT", "same-as-input"},
     {"INSTALL_DIR", "$(INSTALL_ROOT)$(INSTALL_PATH)"},
@@ -384,6 +383,14 @@ void pushPlatformDefaults(const sdk::Platform &platform,
   table.push("DEAD_CODE_STRIPPING", "YES");
   table.push("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym");
   table.push("INFOPLIST_OUTPUT_FORMAT", "binary");
+}
+
+void pushImplicitSettings(settings::Table &table) {
+  // Xcode puts the include directory of the products in front of whatever
+  // a project sets, also when it does not use $(inherited), and keeps the
+  // space after it when the rest is empty.
+  table.push("HEADER_SEARCH_PATHS",
+             "$(BUILT_PRODUCTS_DIR)/include $(inherited)");
 }
 
 void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {

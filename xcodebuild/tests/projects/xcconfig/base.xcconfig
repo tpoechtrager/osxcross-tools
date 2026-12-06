@@ -1,0 +1,5 @@
+// base settings
+BASE_VALUE = base
+OTHER_CFLAGS = -DFROM_BASE=1
+HEADER_SEARCH_PATHS = $(SRCROOT)/inc
+CUSTOM_LIST = a b

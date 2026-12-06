@@ -24,8 +24,9 @@
 //   4. the .xcconfig of the target's configuration, then its settings
 //   5. the file of -xcconfig
 //   6. the command line (NAME=value, -sdk, -arch)
-//   7. the SDK (SDKROOT as a path), and ARCHS for a build of the active
-//      architecture
+//   7. the settings that are added to those of the project
+//      (HEADER_SEARCH_PATHS), the SDK (SDKROOT as a path), and ARCHS for a
+//      build of the active architecture
 //
 // Conditions are matched against the configuration, the SDK's canonical
 // name and the architecture (CURRENT_ARCH).

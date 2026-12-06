@@ -1,0 +1,4 @@
+#include "project.xcconfig"
+
+OTHER_CFLAGS = $(inherited) -DFROM_TARGET=1
+TARGET_VALUE = $(PROJECT_VALUE)-target

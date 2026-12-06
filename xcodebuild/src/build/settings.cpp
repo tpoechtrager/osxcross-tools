@@ -297,6 +297,8 @@ bool makeSettings(const project::Project &project,
                          table, ignored, error))
     return false;
 
+  pushImplicitSettings(table);
+
   if (result.haveSDK)
     pushSDKSettings(result.sdk, table);
 

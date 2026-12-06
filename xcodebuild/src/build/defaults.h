@@ -47,6 +47,11 @@ void pushPlatformDefaults(const sdk::Platform &platform,
                           const std::string &sdkVersion,
                           settings::Table &table);
 
+// Values that Xcode adds to settings of the project instead of replacing
+// them: HEADER_SEARCH_PATHS starts with $(BUILT_PRODUCTS_DIR)/include.
+// Pushed above the command line.
+void pushImplicitSettings(settings::Table &table);
+
 // The settings that describe the SDK itself (SDKROOT, SDK_NAME, ...).
 // They are pushed above everything else: SDKROOT becomes the path of the
 // SDK whatever name the project gives.
