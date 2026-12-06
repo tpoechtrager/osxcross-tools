@@ -74,7 +74,7 @@ TEST("dollar signs that are not references") {
   table.push("B", "$(unterminated");
   table.push("C", "$1 $- $");
   CHECK_EQ(table.get("A"), "cost: 5$");
-  CHECK_EQ(table.get("B"), "$(unterminated");
+  CHECK_EQ(table.get("B"), "");
   CHECK_EQ(join(table.getNames()), "A|C");
   CHECK_EQ(table.get("C"), "$1 $- $");
 }
@@ -105,7 +105,7 @@ TEST("settings with unresolvable references are not listed") {
   CHECK_EQ(join(table.getNames()), "FINE|G1");
   CHECK_EQ(table.get("G1"), " self");
   CHECK_EQ(table.get("G2"), "");
-  CHECK_EQ(table.get("J2"), "$(");
+  CHECK_EQ(table.get("J2"), "");
   CHECK_EQ(table.get("BASENAME"), "");
   CHECK_EQ(table.get("USES_G2"), "x ");
 }

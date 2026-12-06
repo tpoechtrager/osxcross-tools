@@ -62,6 +62,12 @@ void setIfDefined(plist::Value &dict, const char *key,
     dict.set(key, plist::makeString(value));
 }
 
+void setIfMissing(plist::Value &dict, const char *key,
+                  const settings::Table &table, const char *setting) {
+  if (!hasKey(dict, key))
+    setIfDefined(dict, key, table, setting);
+}
+
 // Expands the build settings in every string of a value.
 void expand(plist::Value &value, const settings::Table &table) {
   if (value.type == plist::Value::STRING) {
@@ -87,21 +93,28 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
     dict.set("CFBundleSupportedPlatforms", platforms);
   }
 
-  setIfDefined(dict, "DTCompiler", table, "GCC_VERSION");
-  setIfDefined(dict, "DTPlatformBuild", table,
+  // A key of the source is kept: DTSDKName = mine stays (measured with
+  // plist-cases); the other DT keys are taken to behave the same.
+  setIfMissing(dict, "DTCompiler", table, "GCC_VERSION");
+  setIfMissing(dict, "DTPlatformBuild", table,
                "PLATFORM_PRODUCT_BUILD_VERSION");
-  dict.set("DTPlatformName", plist::makeString(platform));
-  setIfDefined(dict, "DTPlatformVersion", table, "SDK_VERSION");
-  setIfDefined(dict, "DTSDKBuild", table, "SDK_PRODUCT_BUILD_VERSION");
-  setIfDefined(dict, "DTSDKName", table, "SDK_NAME");
-  setIfDefined(dict, "DTXcode", table, "XCODE_VERSION_ACTUAL");
-  setIfDefined(dict, "DTXcodeBuild", table, "XCODE_PRODUCT_BUILD_VERSION");
+
+  if (!hasKey(dict, "DTPlatformName"))
+    dict.set("DTPlatformName", plist::makeString(platform));
+
+  setIfMissing(dict, "DTPlatformVersion", table, "SDK_VERSION");
+  setIfMissing(dict, "DTSDKBuild", table, "SDK_PRODUCT_BUILD_VERSION");
+  setIfMissing(dict, "DTSDKName", table, "SDK_NAME");
+  setIfMissing(dict, "DTXcode", table, "XCODE_VERSION_ACTUAL");
+  setIfMissing(dict, "DTXcodeBuild", table, "XCODE_PRODUCT_BUILD_VERSION");
 
   const std::string minimum =
       table.get(table.get("DEPLOYMENT_TARGET_SETTING_NAME"));
 
+  // The deployment target replaces LSMinimumSystemVersion = 10.9 of the
+  // source (measured with plist-cases).
   if (platform == "macosx") {
-    if (!hasKey(dict, "LSMinimumSystemVersion") && !minimum.empty())
+    if (!minimum.empty())
       dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
     return;
   }

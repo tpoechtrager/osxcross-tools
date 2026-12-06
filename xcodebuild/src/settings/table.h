@@ -35,7 +35,8 @@
 // invalid: an unterminated "$(", a name with characters other than letters,
 // digits and underscores, or a cycle through several settings. Apple's
 // -showBuildSettings does not list such a setting, and neither does
-// getNames(). get() still returns the value, with the reference empty.
+// getNames(). get() still returns the value, with the reference empty and,
+// for an unterminated one, without the rest of the text.
 
 #include <map>
 #include <set>

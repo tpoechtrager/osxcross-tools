@@ -184,6 +184,22 @@ TEST("without the build of the Mac, BuildMachineOSBuild is left out") {
            "DTXcodeBuild,LSMinimumSystemVersion");
 }
 
+TEST("keys that the source sets") {
+  // Measured with PlPre of plist-cases: CFBundleSupportedPlatforms and
+  // DTSDKName of the source stay, LSMinimumSystemVersion is replaced.
+  const settings::Table table = makeTable("app", {});
+  plist::Value dict = plist::makeDict();
+  plist::Value platforms = plist::makeArray();
+  platforms.append(plist::makeString("FooOS"));
+  dict.set("CFBundleSupportedPlatforms", platforms);
+  dict.set("DTSDKName", plist::makeString("mine"));
+  dict.set("LSMinimumSystemVersion", plist::makeString("10.9"));
+  exec::addInfoPlistKeys(dict, table, "macosx", {});
+  CHECK_EQ(dict["CFBundleSupportedPlatforms"][0].string, "FooOS");
+  CHECK_EQ(dict["DTSDKName"].string, "mine");
+  CHECK_EQ(dict["LSMinimumSystemVersion"].string, "11.0");
+}
+
 TEST("the Info.plist of an iOS app") {
   const settings::Table table = makeTable(
       "ios-app", {{"PLATFORM_PRODUCT_BUILD_VERSION", "23F81a"},

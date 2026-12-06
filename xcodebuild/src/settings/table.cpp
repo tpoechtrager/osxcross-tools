@@ -362,10 +362,11 @@ std::string Table::expandText(const std::string &text,
       const size_t close = findClose(text, dollar + 2,
                                      next == '(' ? ')' : '}');
 
+      // The rest of the text is dropped, as Apple's xcodebuild does for
+      // "cost $5 $$ $(" in Info.plist ("cost $5 $ ").
       if (close == std::string::npos) {
         warn("unterminated reference in the value of " + name);
         ++problems;
-        out += text.substr(dollar);
         break;
       }
 
