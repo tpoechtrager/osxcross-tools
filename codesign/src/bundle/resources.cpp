@@ -352,8 +352,11 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
 
 bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
                    std::string &error) {
-  // Shallow bundles seal nested code as plain files, but it is signed in
-  // the same places as in other bundles.
+  // The rules of shallow bundles have no nested code: they seal it as
+  // plain files, and Apple's codesign --deep does not sign it.
+  if (bundle.shallow)
+    return true;
+
   const std::vector<Rule> rules = {makeRule(NestedDirs, 10, false, false,
                                             true)};
   std::vector<Entry> entries;

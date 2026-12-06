@@ -82,11 +82,11 @@ TEST("a shallow app") {
   const harness::BundleCheck check =
       harness::checkBundle(app, app + "/Mobile", app + "/Info.plist");
   CHECK_EQ(check.errors, "");
-  // The rules of shallow bundles seal nested code as plain files.
+  // The rules of shallow bundles seal nested code as plain files, and
+  // --deep leaves it unsigned, as Apple's codesign on macOS 26 does.
   const std::string framework =
       "Frameworks/Shallow.framework/Info.plist,"
-      "Frameworks/Shallow.framework/Shallow,"
-      "Frameworks/Shallow.framework/_CodeSignature/CodeResources";
+      "Frameworks/Shallow.framework/Shallow";
   CHECK_EQ(check.files2, "Assets.car,Base.lproj/Main.strings," + framework);
   CHECK_EQ(check.files,
            "Assets.car,Base.lproj/Main.strings," + framework + ",Info.plist");
