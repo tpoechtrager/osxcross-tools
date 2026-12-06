@@ -3,7 +3,8 @@
 A `codesign` for Linux and BSD hosts that signs Mach-O files, bundles and disk images for Apple's  
 platforms in the format of Apple's `codesign`. It is written for OSXCross in C++11.
 
-Work in progress: Mach-O files, bundles and disk images, ad hoc or with a certificate.
+Work in progress: Mach-O files, bundles (also without code) and disk images, ad hoc or with a  
+certificate.
 
 ## Signing with a certificate
 
@@ -46,6 +47,15 @@ For builds, store the identity without a password, for example with
 
 Verification checks the CMS signature and the certificate chain, but not whether the root is
 trusted: requirements decide that (`anchor apple`, `certificate root = H"..."`).
+
+## Bundles without code
+
+Bundles with only an Info.plist and resources, such as resource bundles in `Contents/PlugIns/` of  
+macOS apps, are signed as Apple's `codesign` signs them: the Info.plist takes the place of the  
+main executable, and the parts of the signature are files in `_CodeSignature/` next to  
+`CodeResources` (`CodeDirectory`, `CodeRequirements`, `CodeSignature`, ...). `--deep` signs such  
+bundles in an app, and `-d`, `-v` and `--remove-signature` work on them. A bundle whose  
+`CFBundleExecutable` names a missing file counts as one without code, as with Apple's `codesign`.
 
 ## Disk images
 
