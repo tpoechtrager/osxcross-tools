@@ -77,11 +77,11 @@ TEST("-dry-run creates the products directory once") {
                                      "/build/Release (in target");
 }
 
-TEST("building without -dry-run is not there yet") {
-  const ut::RunResult result = runIn("tool", {"build"});
+TEST("actions other than build and clean are not supported") {
+  const ut::RunResult result = runIn("tool", {"archive"});
   CHECK_EQ(result.exitCode, 64);
-  CHECK_EQ(result.err, "xcodebuild: error: building is not implemented "
-                       "yet; use -dry-run\n");
+  CHECK_EQ(result.err, "xcodebuild: error: the action 'archive' is not "
+                       "supported; only build and clean are\n");
 }
 
 TEST("an SDK given by its path is used by its path") {

@@ -988,6 +988,22 @@ struct Planner {
     for (const std::string &path : phase.outputPaths)
       step.outputs.push_back(table.expand(path));
 
+    // The variables of Apple's log for the paths of the phase.
+    for (size_t i = 1; i < step.inputs.size(); ++i)
+      step.environment.push_back("SCRIPT_INPUT_FILE_" + std::to_string(i - 1) +
+                                 "=" + step.inputs[i]);
+
+    for (size_t i = 0; i < step.outputs.size(); ++i)
+      step.environment.push_back("SCRIPT_OUTPUT_FILE_" + std::to_string(i) +
+                                 "=" + step.outputs[i]);
+
+    append(step.environment,
+           {"SCRIPT_INPUT_FILE_COUNT=" +
+                std::to_string(step.inputs.size() - 1),
+            "SCRIPT_INPUT_FILE_LIST_COUNT=0",
+            "SCRIPT_OUTPUT_FILE_COUNT=" + std::to_string(step.outputs.size()),
+            "SCRIPT_OUTPUT_FILE_LIST_COUNT=0"});
+
     // Without outputs, Xcode cannot tell whether the script is needed.
     step.barrier = true;
     step.always = phase.alwaysOutOfDate || step.outputs.empty();

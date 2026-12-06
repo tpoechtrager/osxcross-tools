@@ -1,0 +1,47 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H
+#define OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H
+
+// Fake compilers and tools for builds without OSXCross.
+
+#include <string>
+
+namespace harness {
+
+// The fake SDKs of makeFakeSDKs() and, in the same bin directory, an xcrun
+// that also runs clang, clang++, libtool, lipo and dsymutil, and a
+// codesign. The tools write their outputs (-o, -output, the .d file of
+// -MF with the source and $FAKE_HEADER) and append each call as
+// "<tool> <arguments>" to toolLog(). Variables of the environment change
+// what they do:
+//
+//   FAKE_FAIL=<name>      clang fails for the source of that file name
+//   FAKE_SLEEP=<seconds>  clang waits and writes "start" and "end" to
+//                         toolLog() + ".parallel"
+//   FAKE_NO_DSYMUTIL=1    "xcrun -f dsymutil" fails
+//
+// Returns the bin directory.
+std::string makeFakeToolchain();
+
+// The file that the fake tools append their calls to.
+std::string toolLog();
+
+// The lines of toolLog() that start with the tool name, such as "clang ".
+std::string readToolLog(const std::string &tool);
+
+} // namespace harness
+
+#endif // OSXCROSS_XCODEBUILD_TESTS_HARNESS_TOOLCHAIN_H

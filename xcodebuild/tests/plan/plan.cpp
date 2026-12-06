@@ -505,6 +505,12 @@ TEST("scripts, copy phases and per-file flags") {
   CHECK_EQ(join(run->inputs),
            script->title + " " + dir + "/src/version.in");
   CHECK_EQ(join(run->outputs), temp + "/DerivedSources/version.h");
+  CHECK_EQ(join(run->environment),
+           "SCRIPT_INPUT_FILE_0=" + dir + "/src/version.in " +
+               "SCRIPT_OUTPUT_FILE_0=" + temp +
+               "/DerivedSources/version.h SCRIPT_INPUT_FILE_COUNT=1 "
+               "SCRIPT_INPUT_FILE_LIST_COUNT=0 SCRIPT_OUTPUT_FILE_COUNT=1 "
+               "SCRIPT_OUTPUT_FILE_LIST_COUNT=0");
 
   const plan::Step *compile = findStep(p.steps, "CompileC");
   REQUIRE(compile);

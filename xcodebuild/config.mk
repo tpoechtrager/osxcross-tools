@@ -29,6 +29,8 @@ LIB_SRCS = \
   plan/plan.cpp \
   exec/info-plist.cpp \
   exec/builtin.cpp \
+  exec/state.cpp \
+  exec/executor.cpp \
   program/options.cpp \
   program/list.cpp \
   program/selection.cpp \

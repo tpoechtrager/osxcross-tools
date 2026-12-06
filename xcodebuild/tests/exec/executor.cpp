@@ -1,0 +1,169 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// Running the steps of a build (src/exec/executor.h, src/exec/state.h),
+// with shell commands as steps.
+
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "exec/executor.h"
+#include "exec/state.h"
+#include "framework/files.h"
+#include "framework/test.h"
+#include "util/file.h"
+
+namespace {
+
+// A step that appends its name to the file "order" and writes output.
+plan::Step makeStep(const std::string &name, const std::string &output,
+                    const std::vector<std::string> &inputs =
+                        std::vector<std::string>()) {
+  plan::Step step;
+  step.kind = "Run";
+  step.title = name;
+  step.dir = ut::tmpDir();
+  step.command = {"/bin/sh", "-c",
+                  "echo " + name + " >> order" +
+                      (output.empty() ? "" : "; echo x > " + output)};
+  step.inputs = inputs;
+
+  if (!output.empty())
+    step.outputs = {ut::tmpDir() + "/" + output};
+
+  return step;
+}
+
+exec::Target makeTarget(const std::string &name,
+                        const std::vector<plan::Step> &steps) {
+  exec::Target target;
+  target.name = name;
+  target.projectName = "p";
+  target.table.push("OBJROOT", ut::tmpDir() + "/obj");
+  target.steps = steps;
+  return target;
+}
+
+// Runs the targets and returns the names of the steps that ran.
+std::string runSteps(const std::vector<exec::Target> &targets,
+                     int jobs = 4) {
+  REQUIRE(util::removeTree(ut::tmpDir() + "/order"));
+  exec::Options options;
+  options.jobs = jobs;
+  std::ostringstream out;
+  const std::vector<std::string> failures =
+      exec::runBuild(targets, options, out);
+  CHECK(failures.empty());
+  std::string order;
+  ut::readFile(ut::tmpDir() + "/order", order);
+  return order;
+}
+
+} // unnamed namespace
+
+TEST("the state of a build is kept in OBJROOT") {
+  CHECK_EQ(exec::State::getPath("/b/obj"),
+           "/b/obj/XCBuildData/osxcross-build-state.txt");
+  const std::string path = exec::State::getPath(ut::tmpDir() + "/obj");
+  exec::State state;
+  state.load(path);
+  exec::Record record;
+  CHECK(!state.find("k", record));
+  record.signature = "s1";
+  record.inputs = "i1";
+  state.set("k", record);
+  state.set("gone", record);
+  state.erase("gone");
+  REQUIRE(state.save(path));
+
+  exec::State read;
+  read.load(path);
+  REQUIRE(read.find("k", record));
+  CHECK_EQ(record.signature, "s1");
+  CHECK_EQ(record.inputs, "i1");
+  CHECK(!read.find("gone", record));
+}
+
+TEST("a step waits for the step that writes its input") {
+  const std::string file = ut::tmpDir() + "/made";
+  // The reader comes first in the list, but needs the file.
+  plan::Step reader = makeStep("reader", "", {file});
+  reader.command[2] = "cat made > /dev/null && echo reader >> order";
+  exec::Target target = makeTarget("t", {makeStep("other", ""), reader,
+                                         makeStep("writer", "made")});
+  // Without the order of the steps, the reader would start before the
+  // writer; with -jobs 1, the order of the list decides the rest.
+  CHECK_EQ(runSteps({target}, 1), "other\nwriter\nreader\n");
+}
+
+TEST("a barrier waits for the earlier steps, later steps wait for it") {
+  plan::Step barrier = makeStep("barrier", "");
+  barrier.barrier = true;
+  plan::Step slow = makeStep("slow", "");
+  slow.command[2] = "sleep 0.2; echo slow >> order";
+  const exec::Target target =
+      makeTarget("t", {slow, barrier, makeStep("late", "")});
+  CHECK_EQ(runSteps({target}), "slow\nbarrier\nlate\n");
+}
+
+TEST("the steps of a target wait for the targets it depends on") {
+  plan::Step slow = makeStep("slow", "");
+  slow.command[2] = "sleep 0.2; echo slow >> order";
+  exec::Target first = makeTarget("first", {slow});
+  exec::Target second = makeTarget("second", {makeStep("second", "")});
+  second.dependencies = {0};
+  CHECK_EQ(runSteps({first, second}), "slow\nsecond\n");
+}
+
+TEST("which steps run again") {
+  plan::Step always = makeStep("always", "");
+  always.always = true;
+  plan::Step sign = makeStep("sign", "");
+  sign.barrier = true;
+  sign.afterChanges = true;
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/input", "1"));
+  std::vector<plan::Step> steps = {
+      makeStep("compile", "object", {ut::tmpDir() + "/input"}), sign};
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "");
+
+  // A step that runs in every build makes the signing run, too.
+  steps.insert(steps.begin(), always);
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "always\nsign\n");
+
+  steps.erase(steps.begin());
+  REQUIRE(util::removeTree(ut::tmpDir() + "/object"));
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
+
+  steps[0].command[2] += " ";
+  CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
+}
+
+TEST("a failed step stops the build") {
+  plan::Step bad = makeStep("bad", "");
+  bad.command[2] = "echo oops; exit 3";
+  const exec::Target target =
+      makeTarget("t", {bad, makeStep("after", "", {ut::tmpDir() + "/x"})});
+  exec::Options options;
+  std::ostringstream out;
+  const std::vector<std::string> failures =
+      exec::runBuild({target}, options, out);
+  REQUIRE(failures.size() == 1);
+  CHECK_EQ(failures[0], "Run bad (in target 't' from project 'p')");
+  CHECK_CONTAINS(out.str(), "Run bad (in target 't' from project 'p')\n"
+                            "    cd " +
+                                ut::tmpDir() + "\n    /bin/sh -c echo\\ "
+                                               "oops\\;\\ exit\\ 3\noops\n\n");
+}

@@ -35,8 +35,8 @@ Tests: [tests/README.md](tests/README.md).
 | `src/build/` | The build settings of a target: defaults and levels. |
 | `src/graph/` | The targets to build, their dependencies, build phases and header maps. |
 | `src/plan/` | The steps that build a target, in the form of Apple's build log. |
-| `src/exec/` | Running the steps: the ones that xcodebuild does itself, such as copying files and writing Info.plist. |
-| `src/program/` | The command line, the selection of targets, `-list` and `-showBuildSettings`. |
+| `src/exec/` | Running the steps in parallel and only when needed, and the steps that xcodebuild does itself, such as copying files and writing Info.plist. |
+| `src/program/` | The command line, the selection of targets, `-list`, `-showBuildSettings` and the actions. |
 
 ## License
 

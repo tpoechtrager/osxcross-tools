@@ -1,0 +1,288 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// Builds with the program and the fake tools of harness/toolchain.h. The
+// kinds and titles of the steps and the result lines follow the logs of
+// Apple's xcodebuild 26.6.
+
+#include <ctime>
+#include <string>
+#include <vector>
+
+#include <fcntl.h>
+#include <sys/stat.h>
+
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/program.h"
+#include "harness/toolchain.h"
+#include "util/file.h"
+
+namespace {
+
+// Builds the copy of a project in dir with the fake tools.
+ut::RunResult build(const std::string &dir,
+                    const std::vector<std::string> &args,
+                    const std::vector<std::string> &env =
+                        std::vector<std::string>()) {
+  std::vector<std::string> environment = {
+      "PATH=" + harness::makeFakeToolchain() + ":/usr/bin:/bin"};
+  environment.insert(environment.end(), env.begin(), env.end());
+  return harness::runXcodebuild(args, dir, environment);
+}
+
+// Sets the modification time of a file into the future, as an edit after
+// the build would.
+void touchLater(const std::string &path) {
+  struct timespec times[2];
+  times[0].tv_sec = times[1].tv_sec = time(nullptr) + 100;
+  times[0].tv_nsec = times[1].tv_nsec = 0;
+  REQUIRE(utimensat(AT_FDCWD, path.c_str(), times, 0) == 0);
+}
+
+// The kinds of the steps that ran, in the order of the log.
+std::string getKinds(const std::string &log) {
+  std::string kinds;
+  size_t start = 0;
+
+  while (start < log.size()) {
+    size_t end = log.find('\n', start);
+
+    if (end == std::string::npos)
+      end = log.size();
+
+    const std::string line = log.substr(start, end - start);
+
+    if (line.find(" (in target '") != std::string::npos &&
+        line[0] != '\t' && line[0] != ' ')
+      kinds += (kinds.empty() ? "" : ",") + line.substr(0, line.find(' '));
+
+    start = end + 1;
+  }
+
+  return kinds;
+}
+
+} // unnamed namespace
+
+TEST("a tool is built, signed, and not built again") {
+  const std::string dir = harness::copyProject("tool");
+  ut::RunResult result =
+      build(dir, {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64"});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(getKinds(result.out),
+           "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
+           "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
+           "WriteAuxiliaryFile,ProcessProductPackaging,WriteAuxiliaryFile,"
+           "CompileC,Ld,CodeSign");
+  CHECK_CONTAINS(result.out, "\nCreateBuildDirectory " + dir +
+                                 "/build/Debug\n    cd " + dir +
+                                 "/tool.xcodeproj\n");
+  CHECK(result.out.size() > 23 &&
+        result.out.substr(result.out.size() - 23) ==
+            "** BUILD SUCCEEDED **\n\n");
+  CHECK(util::isRegularFile(dir + "/build/Debug/tool"));
+  CHECK(util::isRegularFile(dir + "/build/tool.build/Debug/tool.build/"
+                                  "tool.xcent"));
+  CHECK(util::isRegularFile(dir + "/build/XCBuildData/"
+                                  "osxcross-build-state.txt"));
+  CHECK_EQ(harness::readToolLog("codesign"),
+           "codesign --force --sign - --entitlements " + dir +
+               "/build/tool.build/Debug/tool.build/tool.xcent "
+               "--timestamp=none --generate-entitlement-der " +
+               dir + "/build/Debug/tool\n");
+
+  // Nothing has changed: no step runs, as in Apple's second build.
+  const std::string calls = harness::readToolLog("");
+  result =
+      build(dir, {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64"});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(getKinds(result.out), "");
+  CHECK_CONTAINS(result.out, "\n** BUILD SUCCEEDED **\n\n");
+  CHECK_EQ(harness::readToolLog(""), calls);
+}
+
+TEST("a changed source, header or command line builds again") {
+  const std::string dir = harness::copyProject("tool");
+  const std::string header = dir + "/extra.h";
+  REQUIRE(ut::writeFile(header, "#define X 1\n"));
+  const std::vector<std::string> args = {"-alltargets", "-configuration",
+                                         "Debug", "ARCHS=x86_64"};
+  const std::vector<std::string> env = {"FAKE_HEADER=" + header};
+  REQUIRE(build(dir, args, env).exitCode == 0);
+
+  touchLater(dir + "/main.c");
+  ut::RunResult result = build(dir, args, env);
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(getKinds(result.out), "CompileC,Ld,CodeSign");
+
+  // The header is in the .d file of the compiler.
+  touchLater(header);
+  result = build(dir, args, env);
+  CHECK_EQ(getKinds(result.out), "CompileC,Ld,CodeSign");
+  CHECK_EQ(getKinds(build(dir, args, env).out), "");
+
+  std::vector<std::string> optimized = args;
+  optimized.push_back("GCC_OPTIMIZATION_LEVEL=1");
+  result = build(dir, optimized, env);
+  CHECK_EQ(getKinds(result.out), "CompileC,Ld,CodeSign");
+  CHECK_CONTAINS(result.out, " -O1 ");
+}
+
+TEST("an output that is removed is made again") {
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {"-alltargets", "ARCHS=x86_64"};
+  REQUIRE(build(dir, args).exitCode == 0);
+  REQUIRE(util::removeTree(dir + "/build/Release/tool"));
+  const ut::RunResult result = build(dir, args);
+  CHECK_EQ(getKinds(result.out), "Ld,GenerateDSYMFile,CodeSign");
+  CHECK(util::isRegularFile(dir + "/build/Release/tool"));
+}
+
+// Apple's log of a failed link of the settings-order project.
+TEST("a failed step fails the build") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64"},
+            {"FAKE_FAIL=main.c"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "main.c:1:1: error: fake failure\n\n");
+  CHECK_CONTAINS(result.out,
+                 "\n** BUILD FAILED **\n\n\nThe following build commands "
+                 "failed:\n\tCompileC " +
+                     dir + "/build/tool.build/Debug/tool.build/"
+                           "Objects-normal/x86_64/main.o " +
+                     dir + "/main.c normal x86_64 c com.apple.compilers."
+                           "llvm.clang.1_0.compiler (in target 'tool' from "
+                           "project 'tool')\n(1 failure)\n");
+  CHECK_EQ(getKinds(result.out).find("Ld"), std::string::npos);
+  CHECK(!util::pathExists(dir + "/build/Debug/tool"));
+}
+
+TEST("independent steps run at the same time") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir,
+            {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64 arm64",
+             "-jobs", "2"},
+            {"FAKE_SLEEP=0.3"});
+  REQUIRE(result.exitCode == 0);
+  std::string parallel;
+  REQUIRE(ut::readFile(harness::toolLog() + ".parallel", parallel));
+  CHECK_EQ(parallel, "start\nstart\nend\nend\n");
+}
+
+TEST("one job at a time with -jobs 1") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir,
+            {"-alltargets", "-configuration", "Debug", "ARCHS=x86_64 arm64",
+             "-jobs", "1"},
+            {"FAKE_SLEEP=0.1"});
+  REQUIRE(result.exitCode == 0);
+  std::string parallel;
+  REQUIRE(ut::readFile(harness::toolLog() + ".parallel", parallel));
+  CHECK_EQ(parallel, "start\nend\nstart\nend\n");
+}
+
+TEST("clean removes the products and intermediate files") {
+  const std::string dir = harness::copyProject("tool");
+  const std::vector<std::string> args = {"-alltargets", "-configuration",
+                                         "Debug", "ARCHS=x86_64"};
+  REQUIRE(build(dir, args).exitCode == 0);
+  std::vector<std::string> clean = args;
+  clean.push_back("clean");
+  const ut::RunResult result = build(dir, clean);
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "** CLEAN SUCCEEDED **\n\n");
+  CHECK(!util::pathExists(dir + "/build/Debug/tool"));
+  CHECK(!util::pathExists(dir + "/build/tool.build/Debug/tool.build"));
+  CHECK(util::isDirectory(dir + "/build/Debug"));
+
+  // clean build: everything runs again.
+  clean.push_back("build");
+  const ut::RunResult again = build(dir, clean);
+  CHECK_EQ(again.exitCode, 0);
+  CHECK_CONTAINS(again.out, "** CLEAN SUCCEEDED **\n\n");
+  CHECK_CONTAINS(getKinds(again.out), "CompileC,Ld,CodeSign");
+}
+
+TEST("without dsymutil, there is no dSYM file") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "ARCHS=x86_64"}, {"FAKE_NO_DSYMUTIL=1"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.out, "warning: xcrun cannot find dsymutil; no dSYM "
+                             "file for " +
+                                 dir + "/build/Release/tool.dSYM\n");
+  CHECK(!util::pathExists(dir + "/build/Release/tool.dSYM"));
+  CHECK(util::isDirectory(dir + "/build/Release"));
+}
+
+TEST("a missing codesign is an error with a hint") {
+  const std::string dir = harness::copyProject("tool");
+  const ut::RunResult result =
+      build(dir, {"-alltargets", "ARCHS=x86_64"},
+            {"CODESIGN=" + ut::tmpDir() + "/no-codesign"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "; set CODESIGN to the codesign of OSXCross, "
+                             "or CODE_SIGNING_ALLOWED=NO\n");
+
+  const ut::RunResult withoutSigning = build(
+      dir, {"-alltargets", "ARCHS=x86_64", "CODE_SIGNING_ALLOWED=NO"},
+      {"CODESIGN=" + ut::tmpDir() + "/no-codesign"});
+  CHECK_EQ(withoutSigning.exitCode, 0);
+}
+
+// The layout of the products of the multi-target project in Apple's
+// build: the framework with its links, embedded in the app without its
+// headers, and the output of the script phase.
+TEST("an app with an embedded framework and a script") {
+  const std::string dir = harness::copyProject("multi-target");
+  const std::vector<std::string> args = {"-alltargets", "-configuration",
+                                         "Debug", "ARCHS=x86_64"};
+  ut::RunResult result = build(dir, args);
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.exitCode == 0);
+  const std::string products = dir + "/build/Debug";
+  std::string target;
+  REQUIRE(util::readLink(products + "/Core.framework/Versions/Current",
+                         target));
+  CHECK_EQ(target, "A");
+  REQUIRE(util::readLink(products + "/Core.framework/Core", target));
+  CHECK_EQ(target, "Versions/Current/Core");
+  CHECK(util::isRegularFile(products +
+                            "/Core.framework/Versions/A/Headers/Core.h"));
+
+  const std::string embedded = products + "/App.app/Contents/Frameworks/"
+                                          "Core.framework";
+  CHECK(util::isRegularFile(embedded + "/Versions/A/Core"));
+  CHECK(util::isRegularFile(embedded + "/Versions/A/Resources/Info.plist"));
+  CHECK(!util::pathExists(embedded + "/Headers"));
+  CHECK(!util::pathExists(embedded + "/Versions/A/Headers"));
+
+  std::string info;
+  REQUIRE(ut::readFile(products + "/App.app/Contents/Resources/info.txt",
+                       info));
+  CHECK_EQ(info, "built App Debug\n");
+  CHECK(util::isRegularFile(products + "/App.app/Contents/Resources/"
+                                       "extras/extra.txt"));
+  CHECK(util::isRegularFile(products + "/App.app/Contents/PkgInfo"));
+  CHECK(util::isRegularFile(products + "/libUtil.a"));
+
+  // The script has an output, so it does not run again.
+  result = build(dir, args);
+  CHECK_EQ(getKinds(result.out), "");
+}

@@ -46,6 +46,9 @@ struct Step {
   // The command; empty for a step that this program does itself, such as
   // writing a header map.
   std::vector<std::string> command;
+  // NAME=value entries for the environment of the command, in addition to
+  // the build settings that a script gets.
+  std::vector<std::string> environment;
   // What WriteAuxiliaryFile writes, and the entitlements that
   // ProcessProductPackaging writes.
   std::string content;

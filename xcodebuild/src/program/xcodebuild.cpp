@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "build/settings.h"
+#include "exec/executor.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
 #include "plan/plan.h"
@@ -248,7 +249,12 @@ getProducts(const project::Project &project, const build::Request &request) {
   return products;
 }
 
-int dryRun(const project::Container &container, const Selection &selection) {
+// The targets to build with their dependencies, in build order, with
+// their settings and steps. Prints warnings; false after printing an
+// error.
+bool makeTargets(const project::Container &container,
+                 const Selection &selection,
+                 std::vector<exec::Target> &targets) {
   std::vector<graph::Root> roots;
 
   for (const SelectedTarget &selected : selection.targets)
@@ -262,17 +268,17 @@ int dryRun(const project::Container &container, const Selection &selection) {
   if (!graph::buildGraph(roots, container.projects, implicit, targetGraph,
                          error)) {
     printError(error);
-    return FAILED;
+    return false;
   }
 
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-  std::cout << formatCommandLineSettings(selection.commandLineSettings);
   std::map<const project::Project *,
            std::map<std::string, graph::TargetProduct>>
       products;
   std::set<std::string> globalSteps;
+  std::map<size_t, size_t> positions; // graph node -> index in targets
 
   for (size_t index : targetGraph.order) {
     const graph::Node &node = targetGraph.nodes[index];
@@ -281,7 +287,7 @@ int dryRun(const project::Container &container, const Selection &selection) {
     if (!build::makeSettings(*node.project, *node.target, selection.request,
                              settings, error)) {
       printError(error);
-      return FAILED;
+      return false;
     }
 
     for (const std::string &warning : settings.warnings)
@@ -290,16 +296,104 @@ int dryRun(const project::Container &container, const Selection &selection) {
     if (!products.count(node.project))
       products[node.project] = getProducts(*node.project, selection.request);
 
+    exec::Target target;
+    target.name = node.target->name;
+    target.projectName = node.project->name;
+    target.table = settings.table;
+
+    for (size_t dependency : node.dependencies)
+      target.dependencies.push_back(positions[dependency]);
+
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
                           products[node.project])) {
       // A step of the whole build is planned by every target that needs it.
-      if (step.global && !globalSteps.insert(step.kind + step.title).second)
-        continue;
-
-      std::cout << plan::formatStep(step, node.target->name,
-                                    node.project->name);
+      if (!step.global || globalSteps.insert(step.kind + step.title).second)
+        target.steps.push_back(step);
     }
+
+    positions[index] = targets.size();
+    targets.push_back(target);
+  }
+
+  return true;
+}
+
+int dryRun(const project::Container &container, const Selection &selection) {
+  std::vector<exec::Target> targets;
+
+  if (!makeTargets(container, selection, targets))
+    return FAILED;
+
+  std::cout << formatCommandLineSettings(selection.commandLineSettings);
+
+  for (const exec::Target &target : targets) {
+    for (const plan::Step &step : target.steps)
+      std::cout << plan::formatStep(step, target.name, target.projectName);
+  }
+
+  return SUCCEEDED;
+}
+
+int getProcessorCount() {
+  const long count = sysconf(_SC_NPROCESSORS_ONLN);
+  return count > 0 ? static_cast<int>(count) : 1;
+}
+
+// Runs the actions build and clean in the order of the command line.
+int build(const Options &options, const project::Container &container,
+          const Selection &selection) {
+  std::vector<exec::Target> targets;
+
+  if (!makeTargets(container, selection, targets))
+    return FAILED;
+
+  std::cout << formatCommandLineSettings(selection.commandLineSettings)
+            << std::flush;
+  exec::Options execOptions;
+  execOptions.jobs = options.jobs > 0 ? options.jobs : getProcessorCount();
+  const char *codesign = getenv("CODESIGN");
+
+  if (codesign && *codesign)
+    execOptions.codesign = codesign;
+
+  std::vector<std::string> actions = options.actions;
+
+  if (actions.empty())
+    actions.push_back("build");
+
+  for (const std::string &action : actions) {
+    if (action == "clean") {
+      std::string error;
+
+      if (!exec::cleanBuild(targets, error)) {
+        printError(error);
+        std::cout << "** CLEAN FAILED **\n\n";
+        return FAILED;
+      }
+
+      std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
+      continue;
+    }
+
+    const std::vector<std::string> failures =
+        exec::runBuild(targets, execOptions, std::cout);
+
+    if (failures.empty()) {
+      std::cout << "** BUILD SUCCEEDED **\n\n" << std::flush;
+      continue;
+    }
+
+    std::cout << "** BUILD FAILED **\n\n\nThe following build commands "
+                 "failed:\n";
+
+    for (const std::string &failure : failures)
+      std::cout << "\t" << failure << "\n";
+
+    std::cout << "(" << failures.size()
+              << (failures.size() == 1 ? " failure)\n" : " failures)\n")
+              << std::flush;
+    return FAILED;
   }
 
   return SUCCEEDED;
@@ -367,8 +461,15 @@ int run(int argc, char **argv) {
   if (options.dryRun)
     return dryRun(container, selection);
 
-  printError("building is not implemented yet; use -dry-run");
-  return USAGE_ERROR;
+  for (const std::string &action : options.actions) {
+    if (action != "build" && action != "clean") {
+      printError("the action '" + action + "' is not supported; only build "
+                 "and clean are");
+      return USAGE_ERROR;
+    }
+  }
+
+  return build(options, container, selection);
 }
 
 } // namespace program
