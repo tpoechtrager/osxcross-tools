@@ -643,3 +643,15 @@ TEST("the layout of written XML") {
            "</dict>\n"
            "</plist>\n");
 }
+
+TEST("NUL bytes after an XML property list") {
+  // As in __TEXT,__info_plist of dyld of macOS 26, whose 18 entries
+  // Apple's codesign -dv counts.
+  plist::Value value;
+  CHECK(plist::parse(std::string("<plist version=\"1.0\"><dict><key>a</key>"
+                                 "<string>b</string></dict></plist>\n") +
+                         std::string(2, '\0'),
+                     value));
+  CHECK_EQ(value["a"].string, "b");
+  CHECK(!plist::parse(std::string("<plist><dict/></plist>\0x", 24), value));
+}

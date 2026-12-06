@@ -1006,10 +1006,15 @@ bool parse(const std::string &data, Value &value) {
     BinaryParser parser(data);
     ok = !data.compare(0, 8, "bplist00") && parser.parseDocument(result);
   } else {
-    ok = isUTF8(data);
+    // __TEXT,__info_plist of some of Apple's binaries, such as dyld, ends
+    // with a NUL byte, which Apple's codesign ignores.
+    const size_t end = data.find_last_not_of('\0');
+    const std::string text =
+        data.substr(0, end == std::string::npos ? 0 : end + 1);
+    ok = isUTF8(text);
 
     if (ok) {
-      XMLParser parser(data);
+      XMLParser parser(text);
       ok = parser.parseDocument(result);
     }
   }
