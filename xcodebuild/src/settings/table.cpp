@@ -206,11 +206,6 @@ std::string relativeTo(const std::string &path, const std::string &dir) {
   return out.empty() ? "." : out;
 }
 
-bool needsQuotes(const std::string &item) {
-  return item.empty() ||
-         item.find_first_of(" \t\"'\\") != std::string::npos;
-}
-
 } // unnamed namespace
 
 void Table::push(const Assignment &assignment) {
@@ -441,20 +436,7 @@ std::string joinList(const std::vector<std::string> &items) {
     if (!out.empty())
       out += ' ';
 
-    if (!needsQuotes(item)) {
-      out += item;
-      continue;
-    }
-
-    out += '"';
-
-    for (char c : item) {
-      if (c == '"' || c == '\\')
-        out += '\\';
-      out += c;
-    }
-
-    out += '"';
+    out += item;
   }
 
   return out;

@@ -107,10 +107,9 @@ private:
 // False for an unknown modifier, which leaves the value as it is.
 bool applyModifier(const std::string &modifier, std::string &value);
 
-// Joins the elements of a setting that project.pbxproj gives as an array:
-// with spaces, and elements that contain spaces, tabs, quotes or
-// backslashes, or are empty, in double quotes with a backslash before
-// quotes and backslashes.
+// Joins the elements of a setting that project.pbxproj gives as an array
+// with spaces. Quotes and spaces inside an element stay as they are, so
+// that an element "b c" becomes two list items, as in Xcode.
 std::string joinList(const std::vector<std::string> &items);
 
 // Splits a value into the items of a list as Xcode does: at spaces and

@@ -216,8 +216,10 @@ TEST("other modifiers") {
 }
 
 TEST("lists from arrays") {
-  CHECK_EQ(settings::joinList({"-a", "b c", "d\"e", "", "f\\g"}),
-           "-a \"b c\" \"d\\\"e\" \"\" \"f\\\\g\"");
+  // Measured with -showBuildSettings: OTHER_LDFLAGS = ("-a", "b c", "d\"e")
+  // prints -a b c d"e.
+  CHECK_EQ(settings::joinList({"-a", "b c", "d\"e"}), "-a b c d\"e");
+  CHECK_EQ(settings::joinList({"-DB1=\"x\"", "f\\g"}), "-DB1=\"x\" f\\g");
   CHECK_EQ(settings::joinList({}), "");
 }
 
@@ -226,7 +228,9 @@ TEST("lists split at spaces, with quotes and backslashes") {
            "-a|b c|d e|f g|h\"i");
   CHECK_EQ(join(settings::splitList("\"\" x")), "|x");
   CHECK_EQ(join(settings::splitList("")), "");
+  // The Ld line of Apple's build log for OTHER_LDFLAGS = ("-a", "b c",
+  // "d\"e") has the arguments -a b c de.
   CHECK_EQ(join(settings::splitList(
-               settings::joinList({"-a", "b c", "d\"e", "", "f\\g"}))),
-           "-a|b c|d\"e||f\\g");
+               settings::joinList({"-a", "b c", "d\"e"}))),
+           "-a|b|c|de");
 }
