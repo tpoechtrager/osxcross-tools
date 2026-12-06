@@ -131,6 +131,15 @@ bool selectTargets(const Options &options,
 
   request.overrides = selection.commandLineSettings;
 
+  // The build finds an SDK that -sdk gives as a path by its path, not by
+  // the name that "Build settings from command line" shows.
+  if (options.sdk.find('/') != std::string::npos) {
+    for (auto &setting : request.overrides) {
+      if (setting.first == "SDKROOT")
+        setting.second = util::getRealPath(options.sdk);
+    }
+  }
+
   if (!options.derivedDataPath.empty()) {
     request.derivedDataPath = options.derivedDataPath[0] == '/'
                                   ? options.derivedDataPath

@@ -83,3 +83,18 @@ TEST("building without -dry-run is not there yet") {
   CHECK_EQ(result.err, "xcodebuild: error: building is not implemented "
                        "yet; use -dry-run\n");
 }
+
+TEST("an SDK given by its path is used by its path") {
+  harness::makeFakeSDKs();
+  const std::string sdk = ut::tmpDir() + "/other/MacOSX26.5.sdk";
+  REQUIRE(ut::writeFile(sdk + "/SDKSettings.json",
+                        "{\"CanonicalName\": \"macosx26.5\", "
+                        "\"Version\": \"26.5\"}"));
+  const ut::RunResult result = runIn(
+      "tool", {"-dry-run", "-sdk", sdk, "-configuration", "Debug"});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+  // "Build settings from command line" shows the name, as Apple's does.
+  CHECK_CONTAINS(result.out, "    SDKROOT = macosx26.5\n");
+  CHECK_CONTAINS(result.out, " -isysroot " + sdk + " ");
+}
