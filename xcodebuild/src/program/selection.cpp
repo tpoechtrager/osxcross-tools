@@ -142,13 +142,13 @@ bool selectTargets(const Options &options,
     selection.scheme = container.findScheme(options.scheme);
 
     if (!selection.scheme) {
-      error = "The " +
-              std::string(container.isWorkspace ? "workspace" : "project") +
-              " named \"" +
+      const std::string kind = container.isWorkspace ? "workspace" : "project";
+      error = "The " + kind + " named \"" +
               (container.isWorkspace ? container.workspace.name
                                      : container.projects[0].name) +
               "\" does not contain a scheme named \"" + options.scheme +
-              "\".";
+              "\". The \"-list\" option can be used to find the names of the "
+              "schemes in the " + kind + ".";
       return false;
     }
 
@@ -197,7 +197,7 @@ bool selectTargets(const Options &options,
       const project::Target *target = project.findTarget(name);
 
       if (!target) {
-        error = "The project '" + project.name +
+        error = "The project '" + util::getBaseName(project.path) +
                 "' does not contain a target named '" + name + "'.";
         return false;
       }

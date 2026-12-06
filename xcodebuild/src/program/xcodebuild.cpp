@@ -32,6 +32,7 @@
 #include "program/selection.h"
 #include "program/show-settings.h"
 #include "project/container.h"
+#include "sdk/sdk.h"
 #include "util/file.h"
 
 namespace program {
@@ -129,6 +130,13 @@ std::string formatInvocation(int argc, char **argv) {
   return out + "\n\n";
 }
 
+// False for a name that no platform has. The SDK of a platform that this
+// host does not have is accepted: its settings come out without the SDK.
+bool isKnownSDK(const std::string &nameOrPath) {
+  return nameOrPath.find('/') != std::string::npos ||
+         sdk::findPlatform(sdk::getPlatformName(nameOrPath));
+}
+
 // The project or workspace of the options, or the one in the current
 // directory, as an absolute path.
 bool getContainerPath(const Options &options, std::string &path,
@@ -168,8 +176,7 @@ bool hasMacDestination(const std::vector<build::TargetSettings> &results) {
   return false;
 }
 
-int showBuildSettings(int argc, char **argv, const Options &options,
-                      const Selection &selection) {
+int showBuildSettings(const Options &options, const Selection &selection) {
   // The tables are kept in a list, so that the blocks can point to them.
   std::vector<build::TargetSettings> results(selection.targets.size());
   std::vector<SettingsBlock> blocks;
@@ -215,8 +222,7 @@ int showBuildSettings(int argc, char **argv, const Options &options,
                              xcconfigError))
     configurationFile = formatConfigurationFile(options.xcconfig, xcconfig);
 
-  std::cout << formatInvocation(argc, argv)
-            << formatCommandLineSettings(selection.commandLineSettings)
+  std::cout << formatCommandLineSettings(selection.commandLineSettings)
             << configurationFile << formatBuildSettings(blocks);
   return SUCCEEDED;
 }
@@ -241,8 +247,7 @@ getProducts(const project::Project &project, const build::Request &request) {
   return products;
 }
 
-int dryRun(int argc, char **argv, const project::Container &container,
-           const Selection &selection) {
+int dryRun(const project::Container &container, const Selection &selection) {
   std::vector<graph::Root> roots;
 
   for (const SelectedTarget &selected : selection.targets)
@@ -262,8 +267,7 @@ int dryRun(int argc, char **argv, const project::Container &container,
   for (const std::string &warning : targetGraph.warnings)
     std::cerr << "xcodebuild: warning: " << warning << std::endl;
 
-  std::cout << formatInvocation(argc, argv)
-            << formatCommandLineSettings(selection.commandLineSettings);
+  std::cout << formatCommandLineSettings(selection.commandLineSettings);
   std::map<const project::Project *,
            std::map<std::string, graph::TargetProduct>>
       products;
@@ -307,8 +311,17 @@ int run(int argc, char **argv) {
     return USAGE_ERROR;
   }
 
-  std::string path;
+  if (!options.sdk.empty() && !isKnownSDK(options.sdk)) {
+    printError("SDK \"" + options.sdk + "\" cannot be located.");
+    return USAGE_ERROR;
+  }
 
+  // Errors from here on come after the invocation, as in Apple's
+  // xcodebuild. The JSON output has no such line.
+  if (!options.json)
+    std::cout << formatInvocation(argc, argv) << std::flush;
+
+  std::string path;
   bool ambiguous = false;
 
   if (!getContainerPath(options, path, error, ambiguous)) {
@@ -328,7 +341,7 @@ int run(int argc, char **argv) {
     if (options.json) {
       std::cout << formatListJSON(container);
     } else {
-      std::cout << formatInvocation(argc, argv) << formatList(container);
+      std::cout << formatList(container);
     }
 
     return SUCCEEDED;
@@ -342,10 +355,10 @@ int run(int argc, char **argv) {
   }
 
   if (options.showBuildSettings)
-    return showBuildSettings(argc, argv, options, selection);
+    return showBuildSettings(options, selection);
 
   if (options.dryRun)
-    return dryRun(argc, argv, container, selection);
+    return dryRun(container, selection);
 
   printError("building is not implemented yet; use -dry-run");
   return USAGE_ERROR;

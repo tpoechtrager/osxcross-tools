@@ -127,13 +127,15 @@ TEST("errors of -showBuildSettings") {
   ut::RunResult result = showSettings(
       {"-target", "nope", "-showBuildSettings"});
   CHECK_EQ(result.exitCode, 65);
-  CHECK_EQ(result.err, "xcodebuild: error: The project 'tool' does not "
-                       "contain a target named 'nope'.\n");
+  CHECK_EQ(result.err, "xcodebuild: error: The project 'tool.xcodeproj' "
+                       "does not contain a target named 'nope'.\n");
 
   result = showSettings({"-scheme", "nope", "-showBuildSettings"});
   CHECK_EQ(result.exitCode, 65);
-  CHECK_EQ(result.err, "xcodebuild: error: The project named \"tool\" does "
-                       "not contain a scheme named \"nope\".\n");
+  CHECK_EQ(result.err,
+           "xcodebuild: error: The project named \"tool\" does not contain a "
+           "scheme named \"nope\". The \"-list\" option can be used to find "
+           "the names of the schemes in the project.\n");
 
   result = showSettings({"-configuration", "nope", "-showBuildSettings"});
   CHECK_EQ(result.exitCode, 65);

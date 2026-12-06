@@ -99,3 +99,64 @@ TEST("several projects in the directory") {
                        "the project to use with the -project option.\n");
   }
 }
+
+TEST("errors after the options are read come after the invocation line") {
+  // Apple's xcodebuild prints "Command line invocation:" first for these
+  // (exit codes 65 and 66). Errors of the options themselves, and the
+  // JSON output, have no such line.
+  const std::string invocation =
+      "Command line invocation:\n    " + harness::xcodebuildPath();
+
+  ut::RunResult result = harness::runXcodebuild(
+      {"-project", "tool.xcodeproj", "-target", "nope"},
+      harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.out,
+           invocation + " -project tool.xcodeproj -target nope\n\n");
+  CHECK_EQ(result.err, "xcodebuild: error: The project 'tool.xcodeproj' does "
+                       "not contain a target named 'nope'.\n");
+
+  result = harness::runXcodebuild(
+      {"-project", "tool.xcodeproj", "-scheme", "nope"},
+      harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_EQ(result.out,
+           invocation + " -project tool.xcodeproj -scheme nope\n\n");
+  CHECK_EQ(result.err,
+           "xcodebuild: error: The project named \"tool\" does not contain a "
+           "scheme named \"nope\". The \"-list\" option can be used to find "
+           "the names of the schemes in the project.\n");
+
+  result = harness::runXcodebuild({"-project", "nope.xcodeproj", "-list"},
+                                  harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_EQ(result.out,
+           invocation + " -project nope.xcodeproj -list\n\n");
+  CHECK_EQ(result.err, "xcodebuild: error: 'nope.xcodeproj' does not "
+                       "exist.\n");
+
+  result = harness::runXcodebuild({"-workspace", "nope.xcworkspace", "-list"},
+                                  harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_EQ(result.err, "xcodebuild: error: 'nope.xcworkspace' does not "
+                       "exist.\n");
+
+  result = harness::runXcodebuild({"-list"});
+  CHECK_EQ(result.out, invocation + " -list\n\n");
+
+  result = harness::runXcodebuild({"-project", "nope.xcodeproj", "-list",
+                                   "-json"},
+                                  harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_EQ(result.out, "");
+}
+
+TEST("an SDK that no platform has") {
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-project", "tool.xcodeproj", "-target", "tool", "-sdk", "nope",
+       "-showBuildSettings"},
+      harness::projectDir("tool"));
+  CHECK_EQ(result.exitCode, 64);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err, "xcodebuild: error: SDK \"nope\" cannot be located.\n");
+}
