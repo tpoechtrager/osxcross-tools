@@ -61,6 +61,22 @@ TEST("-dry-run builds dependencies first") {
   CHECK_NOT_CONTAINS(result.out, "(in target 'all' from project");
 }
 
+TEST("-dry-run creates the products directory once") {
+  const ut::RunResult result =
+      runIn("model", {"-dry-run", "-target", "all", "ARCHS=x86_64"});
+  CHECK_EQ(result.exitCode, 0);
+  const std::string dir = harness::projectDir("model");
+  const std::string step = "\nCreateBuildDirectory " + dir + "/build/Release\n"
+                           "    cd " + dir + "/Model.xcodeproj\n"
+                           "    builtin-create-build-directory " + dir +
+                           "/build/Release\n";
+  const size_t first = result.out.find(step);
+  REQUIRE(first != std::string::npos);
+  CHECK(result.out.find(step, first + 1) == std::string::npos);
+  CHECK_NOT_CONTAINS(result.out, "CreateBuildDirectory " + dir +
+                                     "/build/Release (in target");
+}
+
 TEST("building without -dry-run is not there yet") {
   const ut::RunResult result = runIn("tool", {"build"});
   CHECK_EQ(result.exitCode, 64);
