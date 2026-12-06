@@ -1,0 +1,79 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_PLAN_PLAN_H
+#define OSXCROSS_XCODEBUILD_PLAN_PLAN_H
+
+// The steps that build a target, in the form of Apple's build log:
+//
+//   CompileC <object> <source> normal <arch> c com.apple.compilers.llvm.
+//       clang.1_0.compiler (in target 'tool' from project 'tool')
+//       cd <SRCROOT>
+//       <command>
+//
+// The compilers and tools are those of OSXCross, called through xcrun.
+// The plan covers header maps, the Headers, Sources, Frameworks, Copy
+// Files and Run Script phases, universal binaries and signing; resources,
+// Info.plist and the symbolic links of frameworks come with the build
+// itself. The compiler flags are the ones that the settings name, not
+// yet all of Xcode's defaults.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "graph/header-maps.h"
+#include "project/project.h"
+#include "settings/table.h"
+
+namespace plan {
+
+struct Step {
+  std::string kind;  // "CompileC", "Ld", ...
+  std::string title; // the rest of the first line
+  std::string dir;   // where the command runs
+  // The command; empty for a step that this program does itself, such as
+  // writing a header map.
+  std::vector<std::string> command;
+  std::string content; // what WriteAuxiliaryFile writes
+};
+
+// The architectures to build: ARCHS, without those that VALID_ARCHS does
+// not list.
+std::vector<std::string> getArchs(const settings::Table &table);
+
+// The settings for one architecture: CURRENT_ARCH, arch and the
+// condition arch=.
+settings::Table getArchSettings(const settings::Table &table,
+                                const std::string &arch);
+
+// The steps of a target. products describes all targets of the project
+// for the header maps.
+std::vector<Step>
+planTarget(const project::Project &project, const project::Target &target,
+           const settings::Table &table,
+           const std::map<std::string, graph::TargetProduct> &products);
+
+// The text of a step as the build log shows it, with an empty line at the
+// end.
+std::string formatStep(const Step &step, const std::string &targetName,
+                       const std::string &projectName);
+
+// An argument as the build log shows it: a backslash before characters
+// that a shell would interpret, such as spaces and '='.
+std::string quoteArgument(const std::string &arg);
+
+} // namespace plan
+
+#endif // OSXCROSS_XCODEBUILD_PLAN_PLAN_H

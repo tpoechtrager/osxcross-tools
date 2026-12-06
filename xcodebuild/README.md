@@ -29,6 +29,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/sdk/` | SDKs and the platforms they are for. |
 | `src/build/` | The build settings of a target: defaults and levels. |
 | `src/graph/` | The targets to build, their dependencies, build phases and header maps. |
+| `src/plan/` | The steps that build a target, in the form of Apple's build log. |
 | `src/program/` | The command line, the selection of targets, `-list` and `-showBuildSettings`. |
 
 ## License

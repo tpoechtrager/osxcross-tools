@@ -1,0 +1,300 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// The steps that build a target (src/plan/plan.h). The kinds and titles of
+// the steps and the order of the arguments that both sides have follow
+// the build log of Apple's xcodebuild 26.6 for the same projects.
+
+#include <map>
+#include <string>
+#include <vector>
+
+#include "build/settings.h"
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/program.h"
+#include "harness/sdk.h"
+#include "plan/plan.h"
+
+namespace {
+
+struct Planned {
+  project::Project project;
+  build::TargetSettings settings;
+  std::vector<plan::Step> steps;
+};
+
+void makePlan(const std::string &name, const std::string &targetName,
+              const std::vector<std::pair<std::string, std::string>> &overrides,
+              Planned &planned) {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  std::string error;
+  std::string file = name + ".xcodeproj";
+
+  if (name == "model")
+    file = "Model.xcodeproj";
+
+  REQUIRE(project::readProject(harness::projectDir(name) + "/" + file,
+                               planned.project, error));
+  const project::Target *target = planned.project.findTarget(targetName);
+  REQUIRE(target);
+
+  build::Request request;
+  request.configuration = "Debug";
+  request.overrides = overrides;
+  request.user = "tester";
+  request.home = "/home/tester";
+  request.nativeArch = "x86_64";
+  REQUIRE(build::makeSettings(planned.project, *target, request,
+                              planned.settings, error));
+
+  std::map<std::string, graph::TargetProduct> products;
+
+  for (const project::Target *each : planned.project.getTargets()) {
+    products[each->id].productName = each->name;
+    products[each->id].framework = false;
+  }
+
+  planned.steps = plan::planTarget(planned.project, *target,
+                                   planned.settings.table, products);
+}
+
+std::string kinds(const std::vector<plan::Step> &steps) {
+  std::string text;
+
+  for (const plan::Step &step : steps)
+    text += (text.empty() ? "" : ",") + step.kind;
+
+  return text;
+}
+
+std::string join(const std::vector<std::string> &items) {
+  std::string text;
+
+  for (const std::string &item : items)
+    text += (text.empty() ? "" : " ") + item;
+
+  return text;
+}
+
+const plan::Step *findStep(const std::vector<plan::Step> &steps,
+                           const std::string &kind,
+                           const std::string &titlePart = std::string()) {
+  for (const plan::Step &step : steps) {
+    if (step.kind == kind && step.title.find(titlePart) != std::string::npos)
+      return &step;
+  }
+
+  return nullptr;
+}
+
+} // unnamed namespace
+
+TEST("a universal static library") {
+  Planned p;
+  makePlan("static-lib", "mylib", {}, p);
+  const std::string dir = harness::projectDir("static-lib");
+  const std::string temp = dir + "/build/static-lib.build/Debug/mylib.build";
+
+  CHECK_EQ(kinds(p.steps),
+           "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
+           "WriteAuxiliaryFile,WriteAuxiliaryFile,WriteAuxiliaryFile,"
+           "MkDir,CpHeader,CompileC,CompileC,CompileC,CompileC,MkDir,"
+           "WriteAuxiliaryFile,Libtool,WriteAuxiliaryFile,Libtool,"
+           "CreateUniversalBinary");
+
+  CHECK_EQ(p.steps[0].title, temp + "/mylib-own-target-headers.hmap");
+  CHECK_EQ(p.steps[7].title, dir + "/build/Debug/include/mylib/mylib.h " +
+                                 dir + "/mylib.h");
+  CHECK_EQ(p.steps[8].title,
+           temp + "/Objects-normal/arm64/mylib.o " + dir +
+               "/mylib.c normal arm64 c "
+               "com.apple.compilers.llvm.clang.1_0.compiler");
+  CHECK_EQ(join(p.steps[8].command),
+           "xcrun clang -x c -target arm64-apple-macos11.0 -isysroot " +
+               harness::fakeSDKPath("macosx") +
+               " -std=gnu11 -O0 -DDEBUG=1 -g -iquote " + temp +
+               "/mylib-generated-files.hmap -I" + temp +
+               "/mylib-own-target-headers.hmap -I" + temp +
+               "/mylib-all-target-headers.hmap -iquote " + temp +
+               "/mylib-project-headers.hmap -I" + dir +
+               "/build/Debug/include -I" + temp +
+               "/DerivedSources-normal/arm64 -I" + temp +
+               "/DerivedSources/arm64 -I" + temp + "/DerivedSources -F" +
+               dir + "/build/Debug -MMD -MT dependencies -MF " + temp +
+               "/Objects-normal/arm64/mylib.d --serialize-diagnostics " +
+               temp + "/Objects-normal/arm64/mylib.dia -c " + dir +
+               "/mylib.c -o " + temp + "/Objects-normal/arm64/mylib.o");
+
+  CHECK_EQ(p.steps[13].content, temp + "/Objects-normal/arm64/mylib.o\n" +
+                                    temp + "/Objects-normal/arm64/other.o\n");
+  CHECK_EQ(p.steps[14].title, temp + "/Objects-normal/arm64/Binary/"
+                                     "libmylib.a normal arm64");
+  CHECK_EQ(join(p.steps[14].command),
+           "xcrun libtool -static -arch_only arm64 -D -syslibroot " +
+               harness::fakeSDKPath("macosx") + " -L" + dir +
+               "/build/Debug -filelist " + temp +
+               "/Objects-normal/arm64/mylib.LinkFileList -dependency_info " +
+               temp +
+               "/Objects-normal/arm64/mylib_libtool_dependency_info.dat -o " +
+               temp + "/Objects-normal/arm64/Binary/libmylib.a");
+  CHECK_EQ(p.steps[17].title,
+           dir + "/build/Debug/libmylib.a normal arm64\\ x86_64");
+  CHECK_EQ(join(p.steps[17].command),
+           "xcrun lipo -create " + temp +
+               "/Objects-normal/arm64/Binary/libmylib.a " + temp +
+               "/Objects-normal/x86_64/Binary/libmylib.a -output " + dir +
+               "/build/Debug/libmylib.a");
+}
+
+TEST("a tool for one architecture is linked in place and signed") {
+  Planned p;
+  makePlan("tool", "tool", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("tool");
+  const std::string temp = dir + "/build/tool.build/Debug/tool.build";
+
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_EQ(link->title, dir + "/build/Debug/tool normal x86_64");
+  CHECK_EQ(join(link->command),
+           "xcrun clang -Xlinker -reproducible -target "
+           "x86_64-apple-macos11.0 -isysroot " +
+               harness::fakeSDKPath("macosx") + " -O0 -L" + dir +
+               "/build/Debug -F" + dir + "/build/Debug -filelist " + temp +
+               "/Objects-normal/x86_64/tool.LinkFileList -Xlinker "
+               "-dependency_info -Xlinker " +
+               temp + "/Objects-normal/x86_64/tool_dependency_info.dat -o " +
+               dir + "/build/Debug/tool");
+  CHECK(!findStep(p.steps, "CreateUniversalBinary"));
+
+  const plan::Step *sign = findStep(p.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_EQ(join(sign->command), "codesign --force --sign - --timestamp=none " +
+                                    dir + "/build/Debug/tool");
+  CHECK_EQ(p.steps.back().kind, "CodeSign");
+}
+
+TEST("a framework is linked as a dynamic library") {
+  Planned p;
+  makePlan("framework", "MyFW", {{"ARCHS", "arm64"}}, p);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  const std::string command = join(link->command);
+  CHECK_CONTAINS(command, " -target arm64-apple-macos11.0 -dynamiclib ");
+  CHECK_CONTAINS(command, " -install_name @rpath/MyFW.framework/Versions/A/"
+                          "MyFW ");
+  CHECK_CONTAINS(command, " -fobjc-link-runtime ");
+  CHECK_CONTAINS(command, " -framework Foundation ");
+  CHECK_CONTAINS(command, " -compatibility_version 1 -current_version 1 ");
+  CHECK_CONTAINS(link->title, "/MyFW.framework/Versions/A/MyFW normal arm64");
+
+  const plan::Step *header = findStep(p.steps, "CpHeader", "MyFW.h ");
+  REQUIRE(header);
+  CHECK_CONTAINS(header->title,
+                 "/build/Debug/MyFW.framework/Versions/A/Headers/MyFW.h ");
+  CHECK(findStep(p.steps, "CpHeader", "/PrivateHeaders/MyPrivate.h "));
+
+  const plan::Step *sign = findStep(p.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_CONTAINS(sign->title, "/MyFW.framework/Versions/A");
+}
+
+TEST("scripts, copy phases and per-file flags") {
+  Planned p;
+  makePlan("model", "tool", {{"ARCHS", "x86_64"}}, p);
+  const std::string dir = harness::projectDir("model");
+  const std::string temp = dir + "/build/Model.build/Debug/tool.build";
+
+  const plan::Step *script = findStep(p.steps, "WriteAuxiliaryFile",
+                                      "Script-");
+  REQUIRE(script);
+  CHECK_EQ(script->title, temp + "/Script-50000000000000000000H005.sh");
+  CHECK_EQ(script->content, "#!/bin/sh\necho \"#define VERSION 1\" > "
+                            "\"$SCRIPT_OUTPUT_FILE_0\"\n");
+
+  const plan::Step *run = findStep(p.steps, "PhaseScriptExecution");
+  REQUIRE(run);
+  CHECK_EQ(run->title, "Generate " + temp +
+                           "/Script-50000000000000000000H005.sh");
+
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  const std::string command = join(compile->command);
+  CHECK_CONTAINS(command, " -DDEBUG=1 -DMODEL=1 -g ");
+  CHECK_CONTAINS(command, " -DMAIN=1 -Wno-unused -MMD ");
+
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command), " -lutil -lz -o ");
+
+  // The man page goes to /usr/share/man/man1 only when installing.
+  CHECK(!findStep(p.steps, "Copy"));
+
+  Planned install;
+  makePlan("model", "tool",
+           {{"ARCHS", "x86_64"}, {"DEPLOYMENT_POSTPROCESSING", "YES"}},
+           install);
+  const plan::Step *copy = findStep(install.steps, "Copy");
+  REQUIRE(copy);
+  CHECK_EQ(join(copy->command), "/bin/cp -R " + dir +
+                                    "/build/Debug/tool "
+                                    "/tmp/Model.dst/usr/share/man/man1/");
+}
+
+TEST("no header maps without USE_HEADERMAP") {
+  Planned p;
+  makePlan("tool", "tool", {{"USE_HEADERMAP", "NO"}, {"ARCHS", "arm64"}}, p);
+  CHECK(!findStep(p.steps, "WriteAuxiliaryFile", ".hmap"));
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_NOT_CONTAINS(join(compile->command), "hmap");
+}
+
+TEST("architectures") {
+  settings::Table table;
+  table.push("ARCHS", "x86_64 arm64 i386");
+  table.push("VALID_ARCHS", "arm64 x86_64");
+  CHECK_EQ(join(plan::getArchs(table)), "x86_64 arm64");
+
+  settings::Assignment assignment;
+  REQUIRE(settings::parseKey("FLAG[arch=arm64]", assignment));
+  assignment.value = "arm";
+  table.push(assignment);
+  const settings::Table arm = plan::getArchSettings(table, "arm64");
+  CHECK_EQ(arm.get("CURRENT_ARCH"), "arm64");
+  CHECK_EQ(arm.get("FLAG"), "arm");
+  CHECK(!table.isDefined("FLAG"));
+}
+
+TEST("arguments are quoted as in Apple's build log") {
+  CHECK_EQ(plan::quoteArgument("-fmessage-length=0"), "-fmessage-length\\=0");
+  CHECK_EQ(plan::quoteArgument("Run Script"), "Run\\ Script");
+  CHECK_EQ(plan::quoteArgument("/a/b_c-d.e@f:g+h,i%j"), "/a/b_c-d.e@f:g+h,i%j");
+  CHECK_EQ(plan::quoteArgument("a\"b'c$d"), "a\\\"b\\'c\\$d");
+}
+
+TEST("the text of a step") {
+  plan::Step step;
+  step.kind = "Ld";
+  step.title = "/b/tool normal x86_64";
+  step.dir = "/src/my tool";
+  step.command = {"xcrun", "clang", "-DX=1"};
+  CHECK_EQ(plan::formatStep(step, "tool", "tool"),
+           "Ld /b/tool normal x86_64 (in target 'tool' from project "
+           "'tool')\n"
+           "    cd /src/my\\ tool\n"
+           "    xcrun clang -DX\\=1\n"
+           "\n");
+}
