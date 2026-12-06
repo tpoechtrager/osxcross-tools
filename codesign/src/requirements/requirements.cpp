@@ -393,26 +393,44 @@ private:
     }
 
     ++pos;
+
+    // A '*' outside of quotes makes = a wildcard match: *"a" or *a ends
+    // with, "a"* or a* begins with, *a* contains. In quotes it is a
+    // character.
+    bool ends = match == MATCH_EQUAL && isWord("*");
+
+    if (ends)
+      ++pos;
+
+    const bool quoted = tokens[pos].kind == STRING;
     std::string value;
 
     if (!readValue(value, error))
       return false;
 
-    if (match == MATCH_EQUAL && value.size() > 1) {
-      const bool begins = value.back() == '*';
-      const bool ends = value.front() == '*';
+    bool begins = match == MATCH_EQUAL && isWord("*");
 
-      if (begins && ends && value.size() > 2) {
-        match = MATCH_CONTAINS;
-        value = value.substr(1, value.size() - 2);
-      } else if (begins) {
-        match = MATCH_BEGINS_WITH;
+    if (begins)
+      ++pos;
+
+    if (match == MATCH_EQUAL && !quoted && value.size() > 1) {
+      if (value.back() == '*') {
+        begins = true;
         value.pop_back();
-      } else if (ends) {
-        match = MATCH_ENDS_WITH;
+      }
+
+      if (value.size() > 1 && value.front() == '*') {
+        ends = true;
         value.erase(0, 1);
       }
     }
+
+    if (begins && ends)
+      match = MATCH_CONTAINS;
+    else if (begins)
+      match = MATCH_BEGINS_WITH;
+    else if (ends)
+      match = MATCH_ENDS_WITH;
 
     util::appendBE32(out, match);
     appendString(out, value);
@@ -636,12 +654,31 @@ std::string getNameOfType(uint32_t type) {
 // Decompiling
 //
 
-// A string without quotes if it consists of letters and digits only.
-std::string quote(const std::string &text) {
-  bool simple = !text.empty();
+// A string as Apple's codesign writes it: without quotes if it consists
+// of letters and digits (and dots, with 'dots'), does not start with a
+// digit and is no word of the language; as hexadecimal "0x..." if it has
+// characters that cannot be printed; in quotes otherwise.
+std::string quote(const std::string &text, bool dots = false) {
+  static const char *const Keywords[] = {
+      "guest",       "host",      "designated", "library",   "plugin",
+      "or",          "and",       "always",     "true",      "never",
+      "false",       "identifier", "cdhash",    "platform",  "notarized",
+      "legacy",      "anchor",    "apple",      "generic",   "certificate",
+      "cert",        "trusted",   "info",       "entitlement", "exists",
+      "absent",      "leaf",      "root",       "timestamp", ""};
+  bool simple = text.empty() || !isdigit(static_cast<unsigned char>(text[0]));
 
-  for (char c : text)
-    simple = simple && isalnum(static_cast<unsigned char>(c));
+  for (char c : text) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (!isgraph(byte) && !isspace(byte))
+      return "0x" + util::toHex(util::toBytes(text));
+
+    simple = simple && (isalnum(byte) || (c == '.' && dots));
+  }
+
+  for (const char *keyword : Keywords)
+    simple = simple && text != keyword;
 
   if (simple)
     return text;
@@ -700,10 +737,10 @@ bool decompileMatch(Reader &reader, std::string &out) {
     out += " ~ " + quote(text);
     return true;
   case MATCH_BEGINS_WITH:
-    out += " = \"" + text + "*\"";
+    out += " = " + quote(text) + "*";
     return true;
   case MATCH_ENDS_WITH:
-    out += " = \"*" + text + "\"";
+    out += " = *" + quote(text);
     return true;
   case MATCH_LESS_THAN:
     out += " < " + quote(text);
@@ -744,7 +781,7 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
     if (!reader.readData(data))
       return false;
 
-    out += "identifier \"" + util::toString(data) + "\"";
+    out += "identifier " + quote(util::toString(data));
     return true;
   case OP_APPLE_ANCHOR:
     out += "anchor apple";
@@ -765,7 +802,7 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
     if (!reader.readData(data) || !reader.readData(value))
       return false;
 
-    out += "info[" + quote(util::toString(data)) + "] = " +
+    out += "info[" + quote(util::toString(data), /*dots=*/true) + "] = " +
            quote(util::toString(value));
     return true;
   }
@@ -805,14 +842,14 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
       return false;
 
     out += std::string(op == OP_INFO_KEY_FIELD ? "info[" : "entitlement[") +
-           quote(util::toString(data)) + "]";
+           quote(util::toString(data), /*dots=*/true) + "]";
     return decompileMatch(reader, out);
   case OP_CERT_FIELD:
     if (!reader.readWord(slot) || !reader.readData(data))
       return false;
 
     out += "certificate " + slotName(static_cast<int32_t>(slot)) + "[" +
-           util::toString(data) + "]";
+           quote(util::toString(data), /*dots=*/true) + "]";
     return decompileMatch(reader, out);
   case OP_CERT_GENERIC:
   case OP_CERT_POLICY: {

@@ -84,28 +84,35 @@ TEST("decompiled text reads back the same") {
       "certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ and "
       "certificate leaf[subject.OU] = EQHXZ8M8AV)",
       "cdhash H\"0123456789abcdef0123456789abcdef01234567\"",
-      "identifier \"x\" and certificate root = "
+      "identifier x and certificate root = "
       "H\"611e5b662c593a08ff58d14ae22452d198df6c60\"",
       "! (always or never)",
-      "info[CFBundleVersion] >= 10 and entitlement[\"com.apple.x\"] /* "
+      "info[CFBundleVersion] >= \"10\" and entitlement[com.apple.x] /* "
       "exists */",
-      "info[A] = \"b*\" and info[B] = \"*c\" and info[C] ~ d",
+      "info[A] = b* and info[B] = *c and info[C] ~ d",
+      "info[\"a-b\"] = \"x.y\"* and identifier \"true\" and identifier "
+      "\"1a\" and identifier \"\"",
       "certificate leaf trusted and anchor trusted and platform = 1 and "
       "notarized and legacy",
       "certificate 2[policy.1.2.3] absent",
   };
 
+  // The quotes are those of Apple's codesign on macOS 26 (identifier
+  // helper, identifier "rsa-macos11", identifier "com.example.app") and of
+  // its rules in Security-61901.120.67: none for letters and digits (and
+  // dots in keys) unless the text starts with a digit or is a word of the
+  // language.
   for (const char *text : texts) {
     ut::Context context(text);
     CHECK_EQ(roundTrip(text), text);
   }
 
   CHECK_EQ(roundTrip("designated => identifier a host => anchor apple"),
-           "designated => identifier \"a\"\nhost => anchor apple\n");
+           "designated => identifier a\nhost => anchor apple\n");
   // Equivalent spellings.
   CHECK_EQ(roundTrip("identifier = a and anchor = H\"00\" and cert leaf "
                      "[subject.CN] exists"),
-           "identifier \"a\" and certificate root = H\"00\" and "
+           "identifier a and certificate root = H\"00\" and "
            "certificate leaf[subject.CN] /* exists */");
 }
 
@@ -162,7 +169,13 @@ TEST("evaluation") {
                   context));
   CHECK(!satisfies("certificate leaf[field.1.2.840.113635.100.6.2.6]",
                    context));
-  CHECK(satisfies("certificate leaf[subject.CN] = \"Developer ID*\"",
+  // In Apple's grammar, '*' is a token of its own; in quotes it is a
+  // character.
+  CHECK(satisfies("certificate leaf[subject.CN] = \"Developer ID\"*",
+                  context));
+  CHECK(!satisfies("certificate leaf[subject.CN] = \"Developer ID*\"",
+                   context));
+  CHECK(satisfies("certificate leaf[subject.CN] = *\"ID Application\"*",
                   context));
   CHECK(satisfies("certificate root = H\"" +
                       util::toHex(crypto::hash(crypto::SHA1,
