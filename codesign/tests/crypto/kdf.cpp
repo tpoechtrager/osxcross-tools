@@ -21,9 +21,9 @@
 #include <string>
 
 #include "crypto/random-input.h"
-#include "framework/test.h"
 #include "harness/openssl.h"
 #include "harness/python.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 
 namespace {

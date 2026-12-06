@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
 #ifndef OSXCROSS_UNIT_TESTS_FRAMEWORK_TEST_H
@@ -18,10 +18,10 @@
 // print both values. The helpers for files, environment and output are in
 // files.h, the process runner and EXPECT_EXIT in process.h.
 //
-// The framework (tests/framework/) is a copy of the one of the OSXCross
-// compiler wrapper (wrapper/unit-tests/framework/ in OSXCross 70e0f27d)
-// without its driver harness. It knows nothing of xcodebuild; the parts for
-// xcodebuild are in tests/harness/.
+// The framework is a copy of the one of the OSXCross compiler wrapper
+// (wrapper/unit-tests/framework/ in OSXCross 70e0f27d) without its driver
+// harness. It knows nothing of the tools that use it; their own parts are in
+// <tool>/tests/harness/.
 
 #include <cstddef>
 #include <sstream>

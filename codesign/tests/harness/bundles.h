@@ -19,7 +19,7 @@
 
 #include <string>
 
-#include "framework/process.h"
+#include "test-framework/process.h"
 
 namespace harness {
 

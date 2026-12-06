@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
-#include "framework/files.h"
+#include "test-framework/files.h"
 
 #include <cerrno>
 #include <cstdlib>
@@ -24,8 +24,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "framework/runner.h"
-#include "framework/test.h"
+#include "test-framework/runner.h"
+#include "test-framework/test.h"
 
 #ifndef UT_SOURCE_DIR
 #error "UT_SOURCE_DIR (the root of the repository) is not defined"

@@ -13,7 +13,7 @@
 
 #include "sign/identifier.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 // The names and identifiers that Apple's codesign gave on macOS 26 (the
 // measurements of the first ad-hoc codesign of OSXCross and of

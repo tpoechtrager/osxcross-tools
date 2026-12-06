@@ -18,9 +18,9 @@
 
 #include <string>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "sdk/sdk.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

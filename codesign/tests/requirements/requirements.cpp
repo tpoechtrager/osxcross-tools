@@ -14,7 +14,7 @@
 #include "requirements/requirements.h"
 
 #include "crypto/crypto.h"
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 namespace {
 

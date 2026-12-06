@@ -20,9 +20,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/test.h"
 #include "plan/flags.h"
 #include "settings/table.h"
+#include "test-framework/test.h"
 
 namespace {
 

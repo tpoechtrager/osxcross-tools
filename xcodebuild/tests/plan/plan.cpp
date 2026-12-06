@@ -21,11 +21,11 @@
 #include <vector>
 
 #include "build/settings.h"
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
 #include "plan/plan.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 #include "util/md5.h"
 

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
-#include "framework/process.h"
+#include "test-framework/process.h"
 
 #include <cerrno>
 #include <chrono>
@@ -27,9 +27,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "framework/files.h"
-#include "framework/runner.h"
-#include "framework/test.h"
+#include "test-framework/files.h"
+#include "test-framework/runner.h"
+#include "test-framework/test.h"
 
 // The profile runtime of a coverage build writes the data of a process that
 // ends with _exit() or by a signal only if it is asked to.
@@ -423,7 +423,7 @@ RunResult runThisTestInNewProcess(const std::vector<std::string> &env,
 
   std::vector<std::string> environment = env;
   setEntry(environment, "UT_SUB_RUN", detail::state().name, /*replace=*/true);
-  // The new process finds the xcodebuild binary and the data by the path of
+  // The new process finds the binary of the tool and the data by the path of
   // the real executable.
   setEntry(environment, "UT_EXECUTABLE", executablePath(), /*replace=*/true);
   return runProcess({program, "--no-color"}, nestedEnvironment(environment),

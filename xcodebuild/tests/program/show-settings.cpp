@@ -19,10 +19,10 @@
 
 #include <string>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

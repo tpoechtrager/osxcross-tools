@@ -13,7 +13,7 @@
 
 #include "signature/blob.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 namespace {
 

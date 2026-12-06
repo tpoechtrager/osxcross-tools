@@ -16,8 +16,8 @@
 
 #include <string>
 
-#include "framework/files.h"
-#include "framework/test.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/process.h"
 
 TEST("the output and exit code of a program") {

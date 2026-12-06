@@ -21,13 +21,13 @@
 
 #include <string>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/bundles.h"
 #include "harness/certificates.h"
 #include "harness/openssl.h"
 #include "harness/program.h"
 #include "harness/python.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/file.h"
 
 namespace {

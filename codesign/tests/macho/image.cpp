@@ -13,9 +13,9 @@
 
 #include "macho/image.h"
 
-#include "framework/test.h"
 #include "harness/fixtures.h"
 #include "macho/macho.h"
+#include "test-framework/test.h"
 
 TEST("the header and the segments of every fixture") {
   for (const std::string &name : harness::signableMachOs()) {

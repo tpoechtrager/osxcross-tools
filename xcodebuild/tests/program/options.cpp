@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
-#include "framework/test.h"
 #include "program/options.h"
+#include "test-framework/test.h"
 
 namespace {
 

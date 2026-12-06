@@ -14,8 +14,6 @@
 #include "identity/identity.h"
 #include "identity/keychain.h"
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/certificates.h"
 #include "harness/fixtures.h"
 #include "harness/openssl.h"
@@ -23,6 +21,8 @@
 #include "requirements/requirements.h"
 #include "sign/macho.h"
 #include "signature/embedded.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

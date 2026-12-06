@@ -13,7 +13,7 @@
 
 #include "dmg/dmg.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 
 namespace {

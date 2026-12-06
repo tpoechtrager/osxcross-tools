@@ -18,9 +18,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "project/project.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

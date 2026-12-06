@@ -63,13 +63,14 @@ the headers of Foundation and AppKit (`--sdk`); the SDK of OSXCross can be one w
 
 ## Layout
 
+The test framework is in [`../../test-framework/`](../../test-framework/), shared with the other  
+tools of the repository.
+
 | Path | Contents |
 |---|---|
-| `framework/` | The test framework. It is a copy of the framework of the OSXCross compiler wrapper (`wrapper/unit-tests/framework/`) without its driver harness and knows nothing of xcodebuild. |
 | `harness/` | Helpers for xcodebuild, such as running the program. |
 | `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, and `oracle-compare.py`. |
 | `projects/` | Test projects, written by hand. |
-| `framework.cpp` | Tests of the framework itself. |
 
 ## Writing tests
 

@@ -16,8 +16,8 @@
 
 #include <string>
 
-#include "framework/test.h"
 #include "settings/assignment.h"
+#include "test-framework/test.h"
 
 namespace {
 

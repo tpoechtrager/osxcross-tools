@@ -13,10 +13,10 @@
 
 #include "harness/certificates.h"
 
-#include "framework/files.h"
-#include "framework/process.h"
-#include "framework/test.h"
 #include "harness/openssl.h"
+#include "test-framework/files.h"
+#include "test-framework/process.h"
+#include "test-framework/test.h"
 
 namespace harness {
 

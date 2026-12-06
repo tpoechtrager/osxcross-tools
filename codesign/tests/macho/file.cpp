@@ -15,9 +15,9 @@
 
 #include <cstdlib>
 
-#include "framework/test.h"
 #include "harness/fixtures.h"
 #include "macho/macho.h"
+#include "test-framework/test.h"
 
 namespace {
 

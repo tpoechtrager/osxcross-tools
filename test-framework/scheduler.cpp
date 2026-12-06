@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
-#include "framework/scheduler.h"
+#include "test-framework/scheduler.h"
 
 #include <cerrno>
 #include <chrono>
@@ -30,7 +30,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#include "framework/process.h"
+#include "test-framework/process.h"
 
 namespace ut {
 

@@ -14,8 +14,8 @@
 
 #include "harness/sdk.h"
 
-#include "framework/files.h"
-#include "framework/test.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace harness {
 

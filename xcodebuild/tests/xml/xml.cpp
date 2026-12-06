@@ -16,7 +16,7 @@
 
 #include <string>
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 #include "xml/xml.h"
 
 namespace {

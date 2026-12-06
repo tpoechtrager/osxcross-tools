@@ -14,11 +14,11 @@
 #include "sign/dmg.h"
 
 #include "dmg/dmg.h"
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/csverify.h"
 #include "harness/fixtures.h"
 #include "signature/code-directory.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

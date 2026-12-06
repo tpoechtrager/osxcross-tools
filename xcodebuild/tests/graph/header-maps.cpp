@@ -21,9 +21,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/test.h"
 #include "graph/header-maps.h"
 #include "harness/program.h"
+#include "test-framework/test.h"
 
 namespace {
 

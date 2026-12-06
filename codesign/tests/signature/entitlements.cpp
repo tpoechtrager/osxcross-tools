@@ -13,9 +13,9 @@
 
 #include "signature/entitlements.h"
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/openssl.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

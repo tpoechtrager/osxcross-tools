@@ -13,7 +13,7 @@
 
 #include "util/bytes.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 TEST("big-endian integers") {
   const uint8_t data[] = {0xfa, 0xde, 0x0c, 0xc0, 0x01, 0x02, 0x03, 0x04};

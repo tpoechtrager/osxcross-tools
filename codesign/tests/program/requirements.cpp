@@ -14,11 +14,11 @@
 // Requirements on the command line: -r when signing and displaying, the
 // designated requirement and -R when verifying.
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "requirements/requirements.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 TEST("explicit requirements, displayed and checked") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");

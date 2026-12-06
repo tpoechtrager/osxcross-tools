@@ -16,10 +16,10 @@
 
 #include <string>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/program.h"
 #include "project/container.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 TEST("a project without scheme files gets a scheme for each target") {
   project::Container container;

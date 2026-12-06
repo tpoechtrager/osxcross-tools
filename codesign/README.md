@@ -125,6 +125,6 @@ choose. Tests: [tests/README.md](tests/README.md).
 
 ## License
 
-MIT, see [LICENSE](../LICENSE). The test framework (`tests/framework/` and  
-`tests/framework.cpp`) comes from the OSXCross compiler wrapper and is GPLv2 or later, see  
-[tests/framework/COPYING](tests/framework/COPYING). It is only linked into the test programs.
+MIT, see [LICENSE](../LICENSE). The tests use the test framework in  
+[../test-framework/](../test-framework/), which is GPLv2 or later and is not part of  
+codesign itself.

@@ -13,8 +13,8 @@
 
 // The command line of codesign, as getopt_long() reads it.
 
-#include "framework/test.h"
 #include "harness/program.h"
+#include "test-framework/test.h"
 
 TEST("without arguments, the usage") {
   const ut::RunResult result = harness::runCodesign({});

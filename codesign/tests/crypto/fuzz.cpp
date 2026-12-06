@@ -31,7 +31,7 @@
 
 #include "crypto/random-input.h"
 #include "crypto/vector-file.h"
-#include "framework/test.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 
 using randominput::randomBytes;

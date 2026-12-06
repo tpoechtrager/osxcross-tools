@@ -13,7 +13,7 @@
 
 #include "macho/macho.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 // The names are those of lipo -archs and of the -arch option of Apple's
 // compilers.

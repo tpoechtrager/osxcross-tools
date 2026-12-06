@@ -13,9 +13,9 @@
 
 #include "bundle/detached.h"
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "signature/blob.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

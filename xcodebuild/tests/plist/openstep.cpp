@@ -17,8 +17,8 @@
 
 #include <string>
 
-#include "framework/test.h"
 #include "plist/openstep.h"
+#include "test-framework/test.h"
 
 namespace {
 

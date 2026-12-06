@@ -20,9 +20,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "json/json.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/file.h"
 
 namespace {

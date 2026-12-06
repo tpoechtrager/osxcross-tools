@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
 #ifndef OSXCROSS_UNIT_TESTS_FRAMEWORK_FILES_H
@@ -35,7 +35,7 @@ std::string dataDir();
 std::string sourceDir();
 
 // The directory of the test program (tests/obj), which also holds the
-// codesign binary that the program tests run.
+// binary of the tool that the program tests run.
 std::string executableDir();
 // Path to this test executable, for tests that spawn the runner again.
 const std::string &executablePath();

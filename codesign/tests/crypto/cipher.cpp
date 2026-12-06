@@ -20,9 +20,9 @@
 #include <string>
 
 #include "crypto/random-input.h"
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/openssl.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 
 namespace {

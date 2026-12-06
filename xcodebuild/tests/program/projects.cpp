@@ -23,9 +23,9 @@
 #include <string>
 #include <vector>
 
-#include "framework/test.h"
 #include "harness/program.h"
 #include "harness/settings.h"
+#include "test-framework/test.h"
 
 namespace {
 

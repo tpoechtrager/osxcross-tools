@@ -22,8 +22,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "framework/files.h"
-#include "framework/test.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/file.h"
 
 namespace {

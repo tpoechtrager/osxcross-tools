@@ -22,6 +22,8 @@
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
 SRC := $(ROOT)/src
+# The test framework, shared with the other tools of the repository.
+FRAMEWORK := $(abspath $(ROOT)/../test-framework)
 OBJ := $(HERE)obj
 DATA ?= $(OBJ)/data
 HOST_OS := $(shell uname -s)
@@ -53,7 +55,7 @@ endif
 ifneq ($(strip $(COVERAGE)),)
 COMMON_FLAGS += -fprofile-instr-generate -fcoverage-mapping
 # execvp() and raise() end a process without writing its coverage data, see
-# framework/coverage-exec.cpp.
+# ../test-framework/coverage-exec.cpp.
 COVERAGE_OBJ = $(OBJ)/coverage-exec.o
 COVERAGE_LINK = -Wl,--wrap=execvp -Wl,--wrap=raise $(COVERAGE_OBJ)
 endif
@@ -64,7 +66,7 @@ TEST_VERSION = test
 CODESIGN_FLAGS = -std=c++11 -I$(SRC) -DCODESIGN_VERSION='"$(TEST_VERSION)"' \
                  $(CRYPTO_FLAGS)
 
-# The framework, the harness and the tests, in tests/ and up to two levels
+# The harness and the tests, in tests/ and up to two levels
 # below it.
 TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
@@ -74,9 +76,15 @@ ifeq ($(BUILTIN_CRYPTO_SRCS),)
 TEST_SRCS := $(filter-out $(HERE)crypto/builtin/%,$(TEST_SRCS))
 endif
 
+FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
+                    $(wildcard $(FRAMEWORK)/*.cpp))
+
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
-TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) $(LIB_OBJS)
+FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
+                   $(FRAMEWORK_SRCS))
+TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
+            $(FRAMEWORK_OBJS) $(LIB_OBJS)
 
 CODESIGN_BIN = $(OBJ)/codesign
 
@@ -105,6 +113,7 @@ $(OBJ)/.config: FORCE
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(HERE) \
+             -I$(abspath $(ROOT)/..) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
@@ -117,6 +126,11 @@ $(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
 
+$(OBJ)/framework/%.o: $(FRAMEWORK)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
 # The test program stops at the first report of a sanitizer, so that a test
 # cannot go on after undefined behavior.
 ifneq ($(strip $(SANITIZE)),)
@@ -124,7 +138,7 @@ $(TEST_BIN): RECOVER = -fno-sanitize-recover=all
 endif
 
 ifneq ($(strip $(COVERAGE)),)
-$(COVERAGE_OBJ): $(HERE)framework/coverage-exec.cpp $(OBJ)/.config
+$(COVERAGE_OBJ): $(FRAMEWORK)/coverage-exec.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(COMMON_FLAGS) -std=c++11 -c -o $@ $<

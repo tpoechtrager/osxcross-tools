@@ -15,10 +15,10 @@
 
 #include <algorithm>
 
-#include "framework/test.h"
 #include "harness/fixtures.h"
 #include "macho/image.h"
 #include "macho/macho.h"
+#include "test-framework/test.h"
 
 namespace {
 

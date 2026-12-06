@@ -41,8 +41,7 @@ out. [`check_coding_style.sh`](check_coding_style.sh) checks these rules.
 - A namespace ends with a comment that names it: `} // namespace macho`. An unnamed namespace ends  
   with `} // unnamed namespace`.
 - New files start with the MIT license header of the other files, with the year the file was  
-  created. Files of the test framework (`tests/framework/`, `tests/framework.cpp`) keep the GPL  
-  header of the OSXCross compiler wrapper.
+  created.
 
 ## Order
 

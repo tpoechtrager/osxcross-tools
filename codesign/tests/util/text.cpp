@@ -13,7 +13,7 @@
 
 #include "util/text.h"
 
-#include "framework/test.h"
+#include "test-framework/test.h"
 
 // RFC 4648, section 10.
 TEST("base64 test vectors") {

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools test framework                                      *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see test-framework/COPYING.                 *
  ***********************************************************************/
 
 // The test framework itself: the helpers that the other tests rely on.
@@ -31,12 +31,12 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "framework/files.h"
-#include "framework/process.h"
-#include "framework/report.h"
-#include "framework/runner.h"
-#include "framework/scheduler.h"
-#include "framework/test.h"
+#include "test-framework/files.h"
+#include "test-framework/process.h"
+#include "test-framework/report.h"
+#include "test-framework/runner.h"
+#include "test-framework/scheduler.h"
+#include "test-framework/test.h"
 
 extern char **environ;
 
@@ -95,10 +95,8 @@ TEST("temporary directory exists and is empty") {
   CHECK_EQ(entries, 0);
 }
 
-TEST("the source directory is the root of the repository") {
-  const std::string dir = ut::sourceDir();
-  CHECK(ut::pathExists(dir + "/tests/run.sh"));
-  CHECK(ut::pathExists(dir + "/config.mk"));
+TEST("the source directory holds the tests") {
+  CHECK(ut::pathExists(ut::sourceDir() + "/tests/framework.cpp"));
 }
 
 TEST("file helpers") {

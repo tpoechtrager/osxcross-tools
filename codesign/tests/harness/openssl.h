@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-#include "framework/process.h"
+#include "test-framework/process.h"
 #include "util/bytes.h"
 
 namespace harness {

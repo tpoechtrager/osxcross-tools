@@ -17,8 +17,8 @@
 
 #include <string>
 
-#include "framework/test.h"
 #include "harness/python.h"
+#include "test-framework/test.h"
 #include "util/bytes.h"
 #include "util/md5.h"
 

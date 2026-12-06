@@ -13,14 +13,14 @@
 
 #include "sign/macho.h"
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/csverify.h"
 #include "harness/fixtures.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "macho/macho.h"
 #include "signature/code-directory.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 
 namespace {
 

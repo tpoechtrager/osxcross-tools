@@ -7,7 +7,7 @@
 #   - lines longer than 80 columns
 #   - tabs and trailing whitespace
 #   - "*" without a space in front of it (Image*, char**)
-#   - license header (GPL in the test framework, MIT elsewhere)
+#   - license header
 #
 # tests/projects/ holds the sources of test projects and is not checked.
 #
@@ -58,7 +58,7 @@ report() {
 # The flags that the Makefiles pass; the values of the defines do not matter
 # here.
 FLAGS=(-std=c++11 -Isrc)
-TEST_FLAGS=("${FLAGS[@]}" -Itests -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
+TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
 # that include them.
@@ -100,15 +100,7 @@ report "\"*\" without a space in front of it" \
 # License header
 missing=""
 for f in "${FILES[@]}"; do
-  # The test framework comes from the OSXCross compiler wrapper and stays
-  # under the GPL; everything else is MIT.
-  case $f in
-    tests/framework/*|tests/framework.cpp)
-      license="GNU General Public License" ;;
-    *)
-      license="SPDX-License-Identifier: GPL-2.0-only" ;;
-  esac
-  if ! head -20 "$f" | grep -q "$license"; then
+  if ! head -20 "$f" | grep -q "SPDX-License-Identifier: GPL-2.0-only"; then
     missing+="$f"$'\n'
   fi
 done

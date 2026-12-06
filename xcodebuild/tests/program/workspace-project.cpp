@@ -19,9 +19,9 @@
 
 #include <string>
 
-#include "framework/test.h"
 #include "harness/program.h"
 #include "harness/settings.h"
+#include "test-framework/test.h"
 
 TEST("workspace: -scheme of a workspace") {
   const std::string dir = harness::projectDir("workspace");

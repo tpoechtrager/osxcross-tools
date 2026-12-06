@@ -23,10 +23,10 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
-#include "framework/files.h"
-#include "framework/test.h"
 #include "harness/program.h"
 #include "harness/toolchain.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
 #include "util/file.h"
 
 namespace {
