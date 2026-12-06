@@ -605,6 +605,33 @@ struct Planner {
     return flags;
   }
 
+  // The symbol lists of the products, for Ld and Libtool alike (link-opts).
+  // Their files are added to inputs.
+  std::vector<std::string>
+  getSymbolListFlags(const settings::Table &archTable,
+                     std::vector<std::string> &inputs) {
+    std::vector<std::string> flags;
+
+    for (const char *setting :
+         {"EXPORTED_SYMBOLS_FILE", "UNEXPORTED_SYMBOLS_FILE"}) {
+      const std::string file = archTable.get(setting);
+
+      if (file.empty())
+        continue;
+
+      const std::string path =
+          file[0] == '/' ? file
+                         : util::joinPath(archTable.get("SRCROOT"), file);
+      append(flags, {std::string(setting) == "EXPORTED_SYMBOLS_FILE"
+                         ? "-exported_symbols_list"
+                         : "-unexported_symbols_list",
+                     path});
+      inputs.push_back(path);
+    }
+
+    return flags;
+  }
+
   // Links the objects of one architecture into output.
   void link(const std::vector<Source> &sources, const std::string &arch,
             const std::string &output, bool single) {
@@ -645,8 +672,10 @@ struct Planner {
            getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
         step.command.push_back("-L" + dir);
 
+      append(step.command, {"-filelist", fileList});
+      append(step.command, getSymbolListFlags(archTable, step.inputs));
       append(step.command,
-             {"-filelist", fileList, "-dependency_info",
+             {"-dependency_info",
               util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
                              archTable.get("PRODUCT_NAME") +
                                  "_libtool_dependency_info.dat"),
@@ -690,22 +719,7 @@ struct Planner {
     if (archTable.get("LD_EXPORT_SYMBOLS") == "NO")
       append(c, {"-Xlinker", "-no_exported_symbols"});
 
-    for (const char *setting :
-         {"EXPORTED_SYMBOLS_FILE", "UNEXPORTED_SYMBOLS_FILE"}) {
-      const std::string file = archTable.get(setting);
-
-      if (file.empty())
-        continue;
-
-      const std::string path =
-          file[0] == '/' ? file
-                         : util::joinPath(archTable.get("SRCROOT"), file);
-      append(c, {std::string(setting) == "EXPORTED_SYMBOLS_FILE"
-                     ? "-exported_symbols_list"
-                     : "-unexported_symbols_list",
-                 path});
-      inputs.push_back(path);
-    }
+    append(c, getSymbolListFlags(archTable, inputs));
 
     if (machOType == "mh_dylib")
       append(c, {"-install_name", archTable.get("LD_DYLIB_INSTALL_NAME")});

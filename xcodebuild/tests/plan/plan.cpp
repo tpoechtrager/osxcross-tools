@@ -1144,3 +1144,24 @@ TEST("a static library for one architecture") {
                                "/build/Debug/liblo-lib.a normal");
   CHECK(!findStep(p.steps, "CreateUniversalBinary"));
 }
+
+TEST("the symbol lists of a static library") {
+  // Libtool gets them after -filelist, as in Apple's logs of the
+  // configurations ExportsFile and UnexportsFile of link-opts.
+  const std::string dir = harness::projectDir("link-opts");
+
+  for (const char *configuration : {"ExportsFile", "UnexportsFile"}) {
+    ut::Context context(configuration);
+    Planned p;
+    makePlan("link-opts", "lo-lib", {{"ARCHS", "arm64"}}, p, configuration);
+    const plan::Step *libtool = findStep(p.steps, "Libtool");
+    REQUIRE(libtool);
+    const std::string file = std::string(configuration) == "ExportsFile"
+                                 ? "-exported_symbols_list " + dir +
+                                       "/exports.txt"
+                                 : "-unexported_symbols_list " + dir +
+                                       "/unexports.txt";
+    CHECK_CONTAINS(join(libtool->command),
+                   "lo-lib.LinkFileList " + file + " -dependency_info ");
+  }
+}
