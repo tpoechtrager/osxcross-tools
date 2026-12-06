@@ -9,4 +9,5 @@ LIB_SRCS = \
   plist/plist.cpp \
   plist/openstep.cpp \
   xml/xml.cpp \
-  project/project.cpp
+  project/project.cpp \
+  project/workspace.cpp
