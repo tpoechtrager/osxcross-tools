@@ -34,7 +34,7 @@ std::string getCanonicalName(const std::string &fileName);
 // name, with 'prefix' in front if it has no dot. If it still has no dot, a
 // dash and the hexadecimal digits of "UUID" and of the LC_UUID of the first
 // architecture follow, so that the identifier is unique. 'infoPlist' and
-// 'uuid' may be empty.
+// 'uuid' may be empty; signatures with a certificate leave 'uuid' empty.
 std::string deriveIdentifier(const std::string &fileName,
                              const std::string &prefix,
                              const util::Bytes &infoPlist,

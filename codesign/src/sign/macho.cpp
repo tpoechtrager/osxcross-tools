@@ -114,7 +114,9 @@ std::string deriveSliceIdentifier(const util::Bytes &data,
   if (macho::parseImage(first, image, ignored)) {
     infoPlist = getInfoPlistSection(first, image);
 
-    if (image.hasUUID)
+    // Apple's codesign makes the identifier unique only for ad-hoc
+    // signatures.
+    if (image.hasUUID && !options.signer)
       uuid.assign(image.uuid, image.uuid + 16);
   }
 

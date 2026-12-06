@@ -62,3 +62,23 @@ TEST("no team ID from certificates outside of Apple's PKI") {
   REQUIRE(found.chain.front().subject.at("OU") == "TEAM123456");
   CHECK_EQ(identity::CertificateSigner(found, 0).getTeamID(), "");
 }
+
+TEST("identifiers with a certificate have no UUID") {
+  // Apple's codesign on macOS 26 gave "rsa-macos11" to a program of that
+  // name signed with a certificate; ad hoc, it adds the UUID.
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  x509::Identity found;
+  std::string error;
+  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  const identity::CertificateSigner signer(found, 0);
+  sign::Options options;
+  options.signer = &signer;
+  util::Bytes data = harness::readMachO("arm64-exe");
+  REQUIRE(sign::signMachO(data, "rsa-macos11", options, error));
+
+  macho::Image image;
+  signature::EmbeddedSignature embedded;
+  REQUIRE(macho::parseImage(data, image, error));
+  REQUIRE(signature::readEmbeddedSignature(data, image, embedded, error));
+  CHECK_EQ(embedded.getPrimary().identifier, "rsa-macos11");
+}
