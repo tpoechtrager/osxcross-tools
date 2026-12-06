@@ -21,6 +21,8 @@ LIB_SRCS = \
   hmap/hmap.cpp \
   json/json.cpp \
   sdk/sdk.cpp \
+  build/defaults.cpp \
+  build/settings.cpp \
   program/options.cpp \
   program/list.cpp \
   program/xcodebuild.cpp

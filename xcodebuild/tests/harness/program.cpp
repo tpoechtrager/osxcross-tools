@@ -36,7 +36,22 @@ ut::RunResult runXcodebuild(const std::vector<std::string> &args,
       environment.push_back(std::string(name) + "=" + value);
   }
 
-  environment.insert(environment.end(), env.begin(), env.end());
+  // An entry of env replaces the one of the same name.
+  for (const std::string &entry : env) {
+    const std::string name = entry.substr(0, entry.find('=') + 1);
+    bool replaced = false;
+
+    for (std::string &existing : environment) {
+      if (existing.compare(0, name.size(), name) == 0) {
+        existing = entry;
+        replaced = true;
+      }
+    }
+
+    if (!replaced)
+      environment.push_back(entry);
+  }
+
   return ut::runProcess(command, environment, std::string(),
                         dir.empty() ? ut::tmpDir() : dir,
                         6 * ut::DefaultTimeoutSeconds);

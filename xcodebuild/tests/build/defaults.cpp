@@ -1,0 +1,142 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// The defaults of product types and platforms (src/build/defaults.h). The
+// values of the tool product type and of macosx and iphoneos are those
+// that Apple's xcodebuild 26.6 shows; the layouts of the other product
+// types are not measured yet.
+
+#include <string>
+
+#include "build/defaults.h"
+#include "framework/test.h"
+
+namespace {
+
+settings::Table makeTable(const std::string &productType,
+                          const std::string &platform) {
+  settings::Table table;
+  table.push("TARGET_NAME", "Thing");
+  table.push("PRODUCT_NAME", "$(TARGET_NAME)");
+  build::pushDefaults(table);
+  build::pushPlatformDefaults(*sdk::findPlatform(platform), "26.5", table);
+  build::pushProductTypeDefaults(productType, *sdk::findPlatform(platform),
+                                 table);
+  return table;
+}
+
+} // unnamed namespace
+
+TEST("a command line tool") {
+  const settings::Table table =
+      makeTable("com.apple.product-type.tool", "macosx");
+  CHECK_EQ(table.get("EXECUTABLE_NAME"), "Thing");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing");
+  CHECK_EQ(table.get("INSTALL_PATH"), "/usr/local/bin");
+  CHECK_EQ(table.get("PACKAGE_TYPE"),
+           "com.apple.package-type.mach-o-executable");
+  CHECK_EQ(table.get("STRIP_STYLE"), "all");
+}
+
+TEST("libraries") {
+  settings::Table table =
+      makeTable("com.apple.product-type.library.static", "macosx");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "libThing.a");
+  CHECK_EQ(table.get("MACH_O_TYPE"), "staticlib");
+
+  table = makeTable("com.apple.product-type.library.dynamic", "macosx");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "libThing.dylib");
+  CHECK_EQ(table.get("LD_DYLIB_INSTALL_NAME"),
+           "/usr/local/lib/libThing.dylib");
+  CHECK_EQ(table.get("MACH_O_TYPE"), "mh_dylib");
+}
+
+TEST("frameworks on macOS and iOS") {
+  settings::Table table =
+      makeTable("com.apple.product-type.framework", "macosx");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.framework");
+  CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.framework/Versions/A/Thing");
+  CHECK_EQ(table.get("INFOPLIST_PATH"),
+           "Thing.framework/Versions/A/Resources/Info.plist");
+  CHECK_EQ(table.get("PUBLIC_HEADERS_FOLDER_PATH"),
+           "Thing.framework/Versions/A/Headers");
+  CHECK_EQ(table.get("LD_DYLIB_INSTALL_NAME"),
+           "/Library/Frameworks/Thing.framework/Versions/A/Thing");
+
+  table = makeTable("com.apple.product-type.framework", "iphoneos");
+  CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.framework/Thing");
+  CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.framework/Info.plist");
+  CHECK_EQ(table.get("PUBLIC_HEADERS_FOLDER_PATH"),
+           "Thing.framework/Headers");
+}
+
+TEST("applications and bundles") {
+  settings::Table table =
+      makeTable("com.apple.product-type.application", "macosx");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.app");
+  CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.app/Contents/MacOS/Thing");
+  CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.app/Contents/Info.plist");
+  CHECK_EQ(table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"),
+           "Thing.app/Contents/Resources");
+
+  table = makeTable("com.apple.product-type.application", "iphoneos");
+  CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.app/Thing");
+  CHECK_EQ(table.get("INFOPLIST_PATH"), "Thing.app/Info.plist");
+
+  table = makeTable("com.apple.product-type.bundle", "macosx");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.bundle");
+  CHECK_EQ(table.get("MACH_O_TYPE"), "mh_bundle");
+}
+
+TEST("an aggregate target has no product settings") {
+  const settings::Table table = makeTable("", "macosx");
+  CHECK(!table.isDefined("MACH_O_TYPE"));
+  CHECK(!table.isDefined("INSTALL_PATH"));
+}
+
+TEST("the platforms macosx and iphoneos") {
+  settings::Table table = makeTable("com.apple.product-type.tool", "macosx");
+  CHECK_EQ(table.get("ARCHS_STANDARD_32_64_BIT"), "arm64 x86_64 i386");
+  CHECK_EQ(table.get("DEPLOYMENT_TARGET_SETTING_NAME"),
+           "MACOSX_DEPLOYMENT_TARGET");
+  CHECK_EQ(table.get("CODE_SIGN_IDENTITY"), "-");
+  CHECK_EQ(table.get("PLATFORM_PREFERRED_ARCH"), "x86_64");
+  CHECK(!table.isDefined("EFFECTIVE_PLATFORM_NAME"));
+
+  table = makeTable("com.apple.product-type.tool", "iphoneos");
+  CHECK_EQ(table.get("ARCHS_STANDARD_32_64_BIT"), "armv7 arm64");
+  CHECK_EQ(table.get("ARCHS_STANDARD_32_BIT"), "armv7");
+  CHECK_EQ(table.get("DEAD_CODE_STRIPPING"), "YES");
+  CHECK_EQ(table.get("INFOPLIST_OUTPUT_FORMAT"), "binary");
+  CHECK_EQ(table.get("PLATFORM_DISPLAY_NAME"), "iOS");
+  CHECK_EQ(table.get("SWIFT_PLATFORM_TARGET_PREFIX"), "ios");
+}
+
+TEST("the settings of an SDK") {
+  sdk::SDK found;
+  found.path = "/sdks/MacOSX26.5.sdk";
+  found.canonicalName = "macosx26.5";
+  found.version = "26.5";
+  found.platform = sdk::findPlatform("macosx");
+
+  settings::Table table;
+  table.push("SDKROOT", "macosx");
+  build::pushSDKSettings(found, table);
+  CHECK_EQ(table.get("SDKROOT"), "/sdks/MacOSX26.5.sdk");
+  CHECK_EQ(table.get("SDK_DIR_macosx"), "/sdks/MacOSX26.5.sdk");
+  CHECK_EQ(table.get("SDK_DIR_macosx26_5"), "/sdks/MacOSX26.5.sdk");
+  CHECK_EQ(table.get("SDK_NAMES"), "macosx26.5");
+  CHECK_EQ(table.get("SDK_VERSION_ACTUAL"), "260500");
+  CHECK_EQ(table.get("SDK_VERSION_MINOR"), "260500");
+}

@@ -1,0 +1,313 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "build/settings.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "build/defaults.h"
+#include "settings/xcconfig.h"
+#include "util/bytes.h"
+#include "util/file.h"
+#include "util/md5.h"
+
+namespace build {
+namespace {
+
+// Pushes the build settings of a configuration in project.pbxproj; arrays
+// become lists.
+void pushBuildSettings(const plist::Value &buildSettings,
+                       settings::Table &table,
+                       std::vector<std::string> &warnings) {
+  for (size_t i = 0; i < buildSettings.size(); ++i) {
+    settings::Assignment assignment;
+    const plist::Value &value = buildSettings.values[i];
+
+    if (!settings::parseKey(buildSettings.keys[i], assignment)) {
+      warnings.push_back("ignored the build setting '" +
+                         buildSettings.keys[i] + "'");
+      continue;
+    }
+
+    if (value.isArray()) {
+      std::vector<std::string> items;
+
+      for (const plist::Value &item : value.values)
+        items.push_back(item.string);
+
+      assignment.value = settings::joinList(items);
+    } else {
+      assignment.value = value.string;
+    }
+
+    table.push(assignment);
+  }
+}
+
+// The path of the .xcconfig that a configuration is based on; empty if it
+// has none.
+std::string getXCConfigPath(const project::Project &project,
+                            const project::BuildConfiguration &config,
+                            std::vector<std::string> &warnings) {
+  if (config.baseConfigurationReference.empty())
+    return std::string();
+
+  project::Location location;
+
+  if (!project::locate(project, config.baseConfigurationReference,
+                       location)) {
+    warnings.push_back("cannot find the .xcconfig of the configuration " +
+                       config.name);
+    return std::string();
+  }
+
+  if (location.base.empty())
+    return location.path;
+
+  if (location.base != "SOURCE_ROOT" && location.base != "SRCROOT") {
+    warnings.push_back("the .xcconfig of the configuration " + config.name +
+                       " is relative to " + location.base +
+                       ", which is not supported");
+    return std::string();
+  }
+
+  return util::joinPath(project.sourceRoot(), location.path);
+}
+
+bool pushXCConfig(const std::string &path, settings::Table &table,
+                  std::vector<std::string> &warnings, std::string &error) {
+  settings::XCConfig config;
+
+  if (!settings::readXCConfig(path, config, error))
+    return false;
+
+  for (const settings::Assignment &assignment : config.assignments)
+    table.push(assignment);
+
+  warnings.insert(warnings.end(), config.warnings.begin(),
+                  config.warnings.end());
+  return true;
+}
+
+// The levels below the defaults: the environment and what is built.
+void pushEnvironment(const project::Project &project,
+                     const project::Target &target,
+                     const std::string &configuration,
+                     const Request &request, settings::Table &table) {
+  table.push("HOME", request.home);
+  table.push("USER", request.user);
+  table.push("ACTION", request.action);
+  table.push("CONFIGURATION", configuration);
+  table.push("PROJECT", project.name);
+  table.push("PROJECT_NAME", project.name);
+  table.push("PROJECT_DIR", project.sourceDir);
+  table.push("PROJECT_FILE_PATH", project.path);
+  table.push("SRCROOT", project.sourceRoot());
+  table.push("SOURCE_ROOT", "$(SRCROOT)");
+  table.push("LOCROOT", "$(SRCROOT)");
+  table.push("LOCSYMROOT", "$(SRCROOT)");
+  table.push("WORKSPACE_DIR", project.path);
+  table.push("TARGET_NAME", target.name);
+  table.push("TARGETNAME", "$(TARGET_NAME)");
+  table.push("NATIVE_ARCH", request.nativeArch);
+
+  if (!target.productType.empty())
+    table.push("PRODUCT_TYPE", target.productType);
+
+  if (!project.developmentRegion.empty())
+    table.push("DEVELOPMENT_LANGUAGE", project.developmentRegion);
+}
+
+// The layout of DerivedData, which replaces build/ in the project.
+void pushDerivedData(const Request &request, settings::Table &table) {
+  if (request.derivedDataPath.empty())
+    return;
+
+  table.push("SYMROOT", request.derivedDataPath + "/Build/Products");
+  table.push("OBJROOT",
+             request.derivedDataPath + "/Build/Intermediates.noindex");
+  table.push("SHARED_PRECOMPS_DIR", "$(OBJROOT)/PrecompiledHeaders");
+}
+
+// The levels from the project up to the command line.
+bool pushProjectLevels(const project::Project &project,
+                       const project::Target &target,
+                       const std::string &configuration,
+                       const Request &request, settings::Table &table,
+                       std::vector<std::string> &warnings,
+                       std::string &error) {
+  const project::BuildConfiguration *projectConfig =
+      project.findConfiguration(project.buildConfigurationList,
+                                configuration);
+  const project::BuildConfiguration *targetConfig =
+      project.findConfiguration(target.buildConfigurationList,
+                                configuration);
+
+  if (!projectConfig || !targetConfig) {
+    error = "The project '" + project.name +
+            "' does not contain a configuration named '" + configuration +
+            "'.";
+    return false;
+  }
+
+  for (const project::BuildConfiguration *config :
+       {projectConfig, targetConfig}) {
+    const std::string xcconfig = getXCConfigPath(project, *config, warnings);
+
+    if (!xcconfig.empty() && !pushXCConfig(xcconfig, table, warnings, error))
+      return false;
+
+    pushBuildSettings(config->buildSettings, table, warnings);
+  }
+
+  if (!request.xcconfig.empty() &&
+      !pushXCConfig(request.xcconfig, table, warnings, error))
+    return false;
+
+  for (const auto &entry : request.overrides) {
+    settings::Assignment assignment;
+
+    if (!settings::parseKey(entry.first, assignment))
+      continue;
+
+    assignment.value = entry.second;
+    table.push(assignment);
+  }
+
+  return true;
+}
+
+settings::ConditionValues getConditions(const std::string &configuration,
+                                        const std::string &sdkName) {
+  settings::ConditionValues values;
+  values.set("config", configuration);
+
+  if (!sdkName.empty())
+    values.set("sdk", sdkName);
+
+  values.set("variant", "normal");
+  return values;
+}
+
+} // unnamed namespace
+
+std::string getConfiguration(const project::Project &project,
+                             const Request &request) {
+  if (!request.configuration.empty())
+    return request.configuration;
+
+  auto it = project.configurationLists.find(project.buildConfigurationList);
+
+  if (it != project.configurationLists.end() &&
+      !it->second.defaultConfigurationName.empty())
+    return it->second.defaultConfigurationName;
+
+  const std::vector<std::string> names = project.getConfigurationNames();
+  return names.empty() ? std::string() : names[0];
+}
+
+std::string getDerivedDataName(const std::string &path) {
+  const std::string digest = util::md5(path);
+  const uint8_t *bytes = reinterpret_cast<const uint8_t *>(digest.data());
+  std::string hash;
+
+  // Each half of the digest, as a big-endian number, in 14 letters of base
+  // 26 with the least significant one at the end.
+  for (int half = 0; half < 2; ++half) {
+    uint64_t number = util::readBE64(bytes + 8 * half);
+    std::string letters(14, 'a');
+
+    for (int i = 13; i >= 0; --i) {
+      letters[i] = static_cast<char>('a' + number % 26);
+      number /= 26;
+    }
+
+    hash += letters;
+  }
+
+  std::string name = util::getBaseName(path);
+  const size_t dot = name.rfind('.');
+
+  if (dot != std::string::npos && dot > 0)
+    name.erase(dot);
+
+  return name + "-" + hash;
+}
+
+bool makeSettings(const project::Project &project,
+                  const project::Target &target, const Request &request,
+                  TargetSettings &result, std::string &error) {
+  result = TargetSettings();
+  result.configuration = getConfiguration(project, request);
+
+  // SDKROOT can depend on the configuration but not on the SDK; the levels
+  // without the SDK and the platform tell which SDK it is.
+  settings::Table probe;
+  pushDefaults(probe);
+
+  if (!pushProjectLevels(project, target, result.configuration, request,
+                         probe, result.warnings, error))
+    return false;
+
+  probe.setConditionValues(getConditions(result.configuration, ""));
+  std::string sdkName = probe.get("SDKROOT");
+
+  if (sdkName.empty())
+    sdkName = "macosx";
+
+  std::string sdkError;
+  result.haveSDK = sdk::findSDK(sdkName, result.sdk, sdkError);
+
+  if (!result.haveSDK)
+    result.warnings.push_back(sdkError);
+
+  const sdk::Platform *platform =
+      result.haveSDK ? result.sdk.platform
+                     : sdk::findPlatform(sdk::getPlatformName(
+                           util::getBaseName(sdkName)));
+
+  if (!platform)
+    platform = sdk::findPlatform("macosx");
+
+  settings::Table &table = result.table;
+  pushEnvironment(project, target, result.configuration, request, table);
+  pushDefaults(table);
+  pushDerivedData(request, table);
+  pushPlatformDefaults(*platform,
+                       result.haveSDK ? result.sdk.version : std::string(),
+                       table);
+  pushProductTypeDefaults(target.productType, *platform, table);
+
+  std::vector<std::string> ignored;
+
+  if (!pushProjectLevels(project, target, result.configuration, request,
+                         table, ignored, error))
+    return false;
+
+  if (result.haveSDK)
+    pushSDKSettings(result.sdk, table);
+
+  table.setConditionValues(getConditions(
+      result.configuration,
+      result.haveSDK ? result.sdk.canonicalName : sdkName));
+
+  if (request.activeArchOnly && table.get("ONLY_ACTIVE_ARCH") == "YES")
+    table.push("ARCHS", request.nativeArch);
+
+  return true;
+}
+
+} // namespace build

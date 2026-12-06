@@ -1,0 +1,55 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#ifndef OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H
+#define OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H
+
+// The default values of build settings, below everything that a project
+// sets. They are written as references to other settings, so that a
+// project that changes one setting changes those that derive from it, as
+// in Xcode. The values come from what Apple's xcodebuild 26.6 shows with
+// -showBuildSettings; only settings that the build uses are here.
+
+#include <string>
+
+#include "sdk/sdk.h"
+#include "settings/table.h"
+
+namespace build {
+
+// Settings for every target: the layout of the build directories, the
+// names of products and the defaults of the build.
+void pushDefaults(settings::Table &table);
+
+// The settings of a product type ("com.apple.product-type.tool"): its
+// Mach-O type, file names, wrapper layout and install path. Nothing for
+// an unknown type or an aggregate target (empty type).
+void pushProductTypeDefaults(const std::string &productType,
+                             const sdk::Platform &platform,
+                             settings::Table &table);
+
+// The settings of a platform: architectures, EFFECTIVE_PLATFORM_NAME and
+// the default deployment target, which is the version of the SDK.
+void pushPlatformDefaults(const sdk::Platform &platform,
+                          const std::string &sdkVersion,
+                          settings::Table &table);
+
+// The settings that describe the SDK itself (SDKROOT, SDK_NAME, ...).
+// They are pushed above everything else: SDKROOT becomes the path of the
+// SDK whatever name the project gives.
+void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table);
+
+} // namespace build
+
+#endif // OSXCROSS_XCODEBUILD_BUILD_DEFAULTS_H

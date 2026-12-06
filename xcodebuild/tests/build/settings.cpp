@@ -1,0 +1,231 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+// The build settings of a target (src/build/settings.h). Where a test uses
+// the tool project, the expected values are those that Apple's xcodebuild
+// 26.6 shows for it, with the paths of the Mac replaced.
+
+#include <string>
+
+#include "build/settings.h"
+#include "framework/files.h"
+#include "framework/test.h"
+#include "harness/program.h"
+#include "harness/sdk.h"
+
+namespace {
+
+project::Project readTestProject(const std::string &name,
+                                 const std::string &file) {
+  project::Project project;
+  std::string error;
+  REQUIRE(project::readProject(harness::projectDir(name) + "/" + file,
+                               project, error));
+  return project;
+}
+
+build::Request makeRequest() {
+  build::Request request;
+  request.user = "tester";
+  request.home = "/home/tester";
+  request.nativeArch = "x86_64";
+  return request;
+}
+
+} // unnamed namespace
+
+TEST("the settings of the tool project") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.configuration = "Debug";
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+
+  const settings::Table &table = result.table;
+  const std::string dir = harness::projectDir("tool");
+  CHECK(result.haveSDK);
+  CHECK_EQ(result.configuration, "Debug");
+  CHECK_EQ(table.get("ACTION"), "build");
+  CHECK_EQ(table.get("ARCHS"), "arm64 x86_64");
+  CHECK_EQ(table.get("BUILT_PRODUCTS_DIR"), dir + "/build/Debug");
+  CHECK_EQ(table.get("CODESIGNING_FOLDER_PATH"), dir + "/build/Debug/tool");
+  CHECK_EQ(table.get("CONFIGURATION_TEMP_DIR"),
+           dir + "/build/tool.build/Debug");
+  CHECK_EQ(table.get("DSTROOT"), "/tmp/tool.dst");
+  CHECK_EQ(table.get("EXECUTABLE_PATH"), "tool");
+  CHECK_EQ(table.get("FRAMEWORK_SEARCH_PATHS"), dir + "/build/Debug ");
+  CHECK_EQ(table.get("GCC_OPTIMIZATION_LEVEL"), "0");
+  CHECK_EQ(table.get("GCC_PREPROCESSOR_DEFINITIONS"), "DEBUG=1 ");
+  CHECK_EQ(table.get("HEADER_SEARCH_PATHS"), dir + "/build/Debug/include ");
+  CHECK_EQ(table.get("INSTALL_DIR"), "/tmp/tool.dst/usr/local/bin");
+  CHECK_EQ(table.get("LD_DEPENDENCY_INFO_FILE"),
+           dir + "/build/tool.build/Debug/tool.build/Objects-normal/"
+                 "undefined_arch/tool_dependency_info.dat");
+  CHECK_EQ(table.get("LLVM_TARGET_TRIPLE_OS_VERSION"), "macos11.0");
+  CHECK_EQ(table.get("MACH_O_TYPE"), "mh_execute");
+  CHECK_EQ(table.get("PRODUCT_MODULE_NAME"), "tool");
+  CHECK_EQ(table.get("PROJECT_FILE_PATH"), dir + "/tool.xcodeproj");
+  CHECK_EQ(table.get("SDKROOT"), harness::fakeSDKPath("macosx"));
+  CHECK_EQ(table.get("SDK_DIR_macosx26_5"), harness::fakeSDKPath("macosx"));
+  CHECK_EQ(table.get("SDK_VERSION_MAJOR"), "260000");
+  CHECK_EQ(table.get("SHARED_PRECOMPS_DIR"),
+           dir + "/build/SharedPrecompiledHeaders");
+  CHECK_EQ(table.get("TARGET_TEMP_DIR"),
+           dir + "/build/tool.build/Debug/tool.build");
+  CHECK_EQ(table.get("VERSION_INFO_STRING"),
+           "\"@(#)PROGRAM:tool  PROJECT:tool-\"");
+  CHECK_EQ(table.get("WORKSPACE_DIR"), dir + "/tool.xcodeproj");
+  CHECK_EQ(table.get("arch"), "undefined_arch");
+  CHECK(table.isDefined("BUILD_STYLE"));
+  CHECK(!table.isDefined("EFFECTIVE_PLATFORM_NAME"));
+  CHECK(!table.isDefined("EXECUTABLE_PREFIX"));
+}
+
+TEST("the default configuration and an iOS SDK") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.overrides.push_back(std::make_pair("SDKROOT", "iphoneos26.5"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+
+  const settings::Table &table = result.table;
+  const std::string dir = harness::projectDir("tool");
+  CHECK_EQ(result.configuration, "Release");
+  CHECK_EQ(table.get("ARCHS"), "arm64");
+  CHECK_EQ(table.get("BUILT_PRODUCTS_DIR"), dir + "/build/Release-iphoneos");
+  CHECK_EQ(table.get("CODE_SIGN_IDENTITY"), "Apple Development");
+  CHECK_EQ(table.get("DEBUG_INFORMATION_FORMAT"), "dwarf-with-dsym");
+  CHECK_EQ(table.get("EFFECTIVE_PLATFORM_NAME"), "-iphoneos");
+  CHECK_EQ(table.get("IPHONEOS_DEPLOYMENT_TARGET"), "26.5");
+  CHECK_EQ(table.get("LLVM_TARGET_TRIPLE_OS_VERSION"), "ios26.5");
+  CHECK_EQ(table.get("SUPPORTED_PLATFORMS"), "iphoneos iphonesimulator");
+  CHECK_EQ(table.get("VALID_ARCHS"), "arm64 arm64e armv7 armv7s");
+}
+
+TEST("xcconfig files, the project, the target and the command line") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project =
+      readTestProject("model", "Model.xcodeproj");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/extra.xcconfig",
+                        "GCC_PREPROCESSOR_DEFINITIONS = $(inherited) EXTRA=1"
+                        "\nPRODUCT_NAME = from-xcconfig\n"));
+  build::Request request = makeRequest();
+  request.configuration = "Debug";
+  request.xcconfig = ut::tmpDir() + "/extra.xcconfig";
+  request.overrides.push_back(
+      std::make_pair("GCC_PREPROCESSOR_DEFINITIONS", "CLI=1 $(inherited)"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("util"), request,
+                              result, error));
+
+  const settings::Table &table = result.table;
+  CHECK_EQ(table.get("GCC_PREPROCESSOR_DEFINITIONS"),
+           "CLI=1 DEBUG=1 MODEL=1 EXTRA=1");
+  CHECK_EQ(table.get("PRODUCT_NAME"), "from-xcconfig");
+  CHECK_EQ(table.get("EXECUTABLE_NAME"), "libfrom-xcconfig.a");
+  CHECK_EQ(table.get("PRODUCT_TYPE"),
+           "com.apple.product-type.library.static");
+  CHECK(result.warnings.empty());
+}
+
+TEST("conditions on the configuration and the SDK") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.overrides = {{"A[config=Debug]", "debug"},
+                       {"A[config=Release]", "release"},
+                       {"B[sdk=macosx*]", "mac"},
+                       {"B[sdk=iphoneos*]", "ios"},
+                       {"C[arch=x86_64]", "intel"}};
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("A"), "release");
+  CHECK_EQ(result.table.get("B"), "mac");
+  CHECK(!result.table.isDefined("C"));
+}
+
+TEST("the settings of DerivedData") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.configuration = "Debug";
+  request.derivedDataPath = "/dd";
+  request.activeArchOnly = true;
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+
+  const settings::Table &table = result.table;
+  CHECK_EQ(table.get("BUILT_PRODUCTS_DIR"), "/dd/Build/Products/Debug");
+  CHECK_EQ(table.get("OBJROOT"), "/dd/Build/Intermediates.noindex");
+  CHECK_EQ(table.get("SHARED_PRECOMPS_DIR"),
+           "/dd/Build/Intermediates.noindex/PrecompiledHeaders");
+  CHECK_EQ(table.get("TARGET_TEMP_DIR"),
+           "/dd/Build/Intermediates.noindex/tool.build/Debug/tool.build");
+  CHECK_EQ(table.get("UNINSTALLED_PRODUCTS_DIR"),
+           "/dd/Build/Intermediates.noindex/UninstalledProducts");
+  CHECK_EQ(table.get("ARCHS"), "x86_64");
+  CHECK_EQ(table.get("ARCHS_BASE"), "x86_64");
+}
+
+TEST("the name of a DerivedData directory") {
+  CHECK_EQ(build::getDerivedDataName(
+               "/Users/tester/oc-xcodebuild.noindex/projects/tool/"
+               "tool.xcodeproj"),
+           "tool-brzwmehcmhdublceixbsmjxlroyj");
+}
+
+TEST("a missing SDK is a warning") {
+  ut::ScopedEnv path("PATH", "/nonexistent");
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.overrides.push_back(std::make_pair("SDKROOT", "iphoneos"));
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK(!result.haveSDK);
+  REQUIRE(result.warnings.size() == 1u);
+  CHECK_EQ(result.warnings[0], "SDK \"iphoneos\" cannot be located.");
+  CHECK_EQ(result.table.get("SDKROOT"), "iphoneos");
+  CHECK_EQ(result.table.get("PLATFORM_NAME"), "iphoneos");
+}
+
+TEST("a configuration that does not exist") {
+  ut::ScopedEnv path("PATH", "/nonexistent");
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  request.configuration = "Profile";
+  build::TargetSettings result;
+  std::string error;
+  CHECK(!build::makeSettings(project, *project.findTarget("tool"), request,
+                             result, error));
+  CHECK_EQ(error, "The project 'tool' does not contain a configuration "
+                  "named 'Profile'.");
+}

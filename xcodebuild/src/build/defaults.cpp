@@ -1,0 +1,389 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "build/defaults.h"
+
+#include <string>
+
+namespace build {
+namespace {
+
+struct Default {
+  const char *name;
+  const char *value;
+};
+
+const Default Defaults[] = {
+    {"ALWAYS_SEARCH_USER_PATHS", "NO"},
+    {"ARCHS", "$(ARCHS_STANDARD)"},
+    {"ARCHS_BASE", "$(ARCHS)"},
+    {"BUILD_DIR", "$(SYMROOT)"},
+    {"BUILD_ROOT", "$(SYMROOT)"},
+    {"BUILD_STYLE", ""},
+    {"BUILD_VARIANTS", "normal"},
+    {"BUILT_PRODUCTS_DIR", "$(CONFIGURATION_BUILD_DIR)"},
+    {"CODESIGNING_FOLDER_PATH", "$(TARGET_BUILD_DIR)/$(FULL_PRODUCT_NAME)"},
+    {"CODE_SIGNING_ALLOWED", "YES"},
+    {"CONFIGURATION_BUILD_DIR",
+     "$(BUILD_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)"},
+    {"CONFIGURATION_TEMP_DIR",
+     "$(PROJECT_TEMP_DIR)/$(CONFIGURATION)$(EFFECTIVE_PLATFORM_NAME)"},
+    {"COPY_PHASE_STRIP", "YES"},
+    {"CURRENT_ARCH", "undefined_arch"},
+    {"CURRENT_VARIANT", "normal"},
+    {"DEAD_CODE_STRIPPING", "NO"},
+    {"DEBUG_INFORMATION_FORMAT", "dwarf"},
+    {"DEPLOYMENT_LOCATION", "NO"},
+    {"DEPLOYMENT_POSTPROCESSING", "NO"},
+    {"DERIVED_FILES_DIR", "$(DERIVED_FILE_DIR)"},
+    {"DERIVED_FILE_DIR", "$(TARGET_TEMP_DIR)/DerivedSources"},
+    {"DERIVED_SOURCES_DIR", "$(DERIVED_FILE_DIR)"},
+    {"DSTROOT", "/tmp/$(PROJECT_NAME).dst"},
+    {"DWARF_DSYM_FILE_NAME", "$(FULL_PRODUCT_NAME).dSYM"},
+    {"DWARF_DSYM_FOLDER_PATH", "$(CONFIGURATION_BUILD_DIR)"},
+    {"DYNAMIC_LIBRARY_EXTENSION", "dylib"},
+    {"ENABLE_HEADER_DEPENDENCIES", "YES"},
+    {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
+                        "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
+    {"EXECUTABLE_PATH", "$(EXECUTABLE_NAME)"},
+    // An empty $(inherited) leaves a space at the end, as in Xcode.
+    {"FRAMEWORK_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
+    {"FRAMEWORK_VERSION", "A"},
+    {"FULL_PRODUCT_NAME", "$(EXECUTABLE_NAME)"},
+    {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
+    {"GCC_OPTIMIZATION_LEVEL", "s"},
+    {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
+    {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
+    {"HEADER_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR)/include $(inherited)"},
+    {"INFOPLIST_EXPAND_BUILD_SETTINGS", "YES"},
+    {"INFOPLIST_OUTPUT_FORMAT", "same-as-input"},
+    {"INSTALL_DIR", "$(INSTALL_ROOT)$(INSTALL_PATH)"},
+    {"INSTALL_MODE_FLAG", "u+w,go-w,a+rX"},
+    {"INSTALL_ROOT", "$(DSTROOT)"},
+    {"LD_DEPENDENCY_INFO_FILE", "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))/"
+                                "$(CURRENT_ARCH)/"
+                                "$(PRODUCT_NAME)_dependency_info.dat"},
+    {"LD_MAP_FILE_PATH", "$(TARGET_TEMP_DIR)/$(PRODUCT_NAME)-LinkMap-"
+                         "$(CURRENT_VARIANT)-$(CURRENT_ARCH).txt"},
+    {"LIBRARY_FLAG_NOSPACE", "YES"},
+    {"LIBRARY_FLAG_PREFIX", "-l"},
+    {"LIBRARY_SEARCH_PATHS", "$(BUILT_PRODUCTS_DIR) $(inherited)"},
+    {"LINK_WITH_STANDARD_LIBRARIES", "YES"},
+    {"OBJECT_FILE_DIR", "$(TARGET_TEMP_DIR)/Objects"},
+    {"OBJECT_FILE_DIR_normal", "$(OBJECT_FILE_DIR)-normal"},
+    {"OBJROOT", "$(SYMROOT)"},
+    {"ONLY_ACTIVE_ARCH", "NO"},
+    {"PER_ARCH_OBJECT_FILE_DIR",
+     "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))/$(CURRENT_ARCH)"},
+    {"PER_VARIANT_OBJECT_FILE_DIR", "$(OBJECT_FILE_DIR_$(CURRENT_VARIANT))"},
+    {"PRODUCT_MODULE_NAME", "$(PRODUCT_NAME:c99extidentifier)"},
+    {"PROJECT_DERIVED_FILE_DIR", "$(PROJECT_TEMP_DIR)/DerivedSources"},
+    {"PROJECT_TEMP_DIR", "$(PROJECT_TEMP_ROOT)/$(PROJECT_NAME).build"},
+    {"PROJECT_TEMP_ROOT", "$(OBJROOT)"},
+    {"SHARED_DERIVED_FILE_DIR", "$(BUILT_PRODUCTS_DIR)/DerivedSources"},
+    {"SHARED_PRECOMPS_DIR", "$(OBJROOT)/SharedPrecompiledHeaders"},
+    {"SKIP_INSTALL", "NO"},
+    {"STRIP_INSTALLED_PRODUCT", "YES"},
+    {"STRIP_STYLE", "all"},
+    {"SYMROOT", "$(PROJECT_DIR)/build"},
+    {"TARGET_BUILD_DIR", "$(CONFIGURATION_BUILD_DIR)"},
+    {"TARGET_TEMP_DIR", "$(CONFIGURATION_TEMP_DIR)/$(TARGET_NAME).build"},
+    {"TEMP_DIR", "$(TARGET_TEMP_DIR)"},
+    {"TEMP_FILES_DIR", "$(TEMP_DIR)"},
+    {"TEMP_FILE_DIR", "$(TEMP_DIR)"},
+    {"TEMP_ROOT", "$(OBJROOT)"},
+    {"UNINSTALLED_PRODUCTS_DIR", "$(TEMP_ROOT)/UninstalledProducts"},
+    {"USE_HEADERMAP", "YES"},
+    {"VERSION_INFO_BUILDER", "$(USER)"},
+    {"VERSION_INFO_FILE", "$(PRODUCT_NAME)_vers.c"},
+    {"VERSION_INFO_STRING", "\"@(#)PROGRAM:$(PRODUCT_NAME)  "
+                            "PROJECT:$(PROJECT_NAME)-"
+                            "$(CURRENT_PROJECT_VERSION)\""},
+    {"arch", "$(CURRENT_ARCH)"},
+    {"variant", "$(CURRENT_VARIANT)"},
+};
+
+// The settings of the bundle layout that a product type uses.
+const Default WrapperDefaults[] = {
+    {"WRAPPER_SUFFIX", ".$(WRAPPER_EXTENSION)"},
+    {"WRAPPER_NAME", "$(WRAPPER_PREFIX)$(PRODUCT_NAME)$(WRAPPER_SUFFIX)"},
+    {"FULL_PRODUCT_NAME", "$(WRAPPER_NAME)"},
+    {"EXECUTABLE_PATH", "$(EXECUTABLE_FOLDER_PATH)/$(EXECUTABLE_NAME)"},
+    {"INFOPLIST_PATH", "$(INFOPLIST_FOLDER_PATH)/Info.plist"},
+    {"PKGINFO_PATH", "$(CONTENTS_FOLDER_PATH)/PkgInfo"},
+    {"FRAMEWORKS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Frameworks"},
+    {"PLUGINS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PlugIns"},
+    {"SHARED_SUPPORT_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/SharedSupport"},
+    {"LOCALIZED_RESOURCES_FOLDER_PATH",
+     "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/$(DEVELOPMENT_LANGUAGE).lproj"},
+};
+
+// A deep bundle (macOS) has Contents/ with MacOS/ and Resources/; a
+// shallow one (iOS and the other platforms) has everything at its top.
+const Default DeepBundleDefaults[] = {
+    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)/Contents"},
+    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/MacOS"},
+    {"INFOPLIST_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
+};
+
+const Default ShallowBundleDefaults[] = {
+    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)"},
+    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+    {"INFOPLIST_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+};
+
+// Frameworks keep their files in Versions/A on macOS.
+const Default DeepFrameworkDefaults[] = {
+    {"CONTENTS_FOLDER_PATH", "$(WRAPPER_NAME)/Versions/$(FRAMEWORK_VERSION)"},
+    {"EXECUTABLE_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)"},
+    {"INFOPLIST_FOLDER_PATH", "$(UNLOCALIZED_RESOURCES_FOLDER_PATH)"},
+    {"UNLOCALIZED_RESOURCES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Resources"},
+    {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
+    {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
+};
+
+const Default ShallowFrameworkDefaults[] = {
+    {"PUBLIC_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Headers"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/PrivateHeaders"},
+    {"MODULES_FOLDER_PATH", "$(CONTENTS_FOLDER_PATH)/Modules"},
+};
+
+const Default DylibDefaults[] = {
+    {"DYLIB_INSTALL_NAME_BASE", "$(INSTALL_PATH)"},
+    {"LD_DYLIB_INSTALL_NAME",
+     "$(DYLIB_INSTALL_NAME_BASE:standardizepath)/$(EXECUTABLE_PATH)"},
+    {"DYLIB_COMPATIBILITY_VERSION", "1"},
+    {"DYLIB_CURRENT_VERSION", "1"},
+    {"STRIP_STYLE", "debugging"},
+};
+
+// One product type: the settings of its own, after those of the layout
+// that it uses.
+struct ProductType {
+  const char *identifier;
+  bool wrapper;   // a bundle with WRAPPER_EXTENSION
+  bool framework; // the layout of a framework
+  bool dylib;     // DylibDefaults
+  const Default *own;
+  size_t ownCount;
+};
+
+const Default ToolDefaults[] = {
+    {"MACH_O_TYPE", "mh_execute"},
+    {"PACKAGE_TYPE", "com.apple.package-type.mach-o-executable"},
+    {"INSTALL_PATH", "/usr/local/bin"},
+};
+
+const Default StaticLibraryDefaults[] = {
+    {"MACH_O_TYPE", "staticlib"},
+    {"PACKAGE_TYPE", "com.apple.package-type.static-library"},
+    {"EXECUTABLE_PREFIX", "lib"},
+    {"EXECUTABLE_SUFFIX", ".a"},
+    {"EXECUTABLE_EXTENSION", "a"},
+    {"INSTALL_PATH", "/usr/local/lib"},
+    {"PUBLIC_HEADERS_FOLDER_PATH", "/usr/local/include"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "/usr/local/include"},
+    {"STRIP_STYLE", "debugging"},
+};
+
+const Default DynamicLibraryDefaults[] = {
+    {"MACH_O_TYPE", "mh_dylib"},
+    {"PACKAGE_TYPE", "com.apple.package-type.mach-o-dylib"},
+    {"EXECUTABLE_PREFIX", "lib"},
+    {"EXECUTABLE_SUFFIX", ".dylib"},
+    {"EXECUTABLE_EXTENSION", "dylib"},
+    {"INSTALL_PATH", "/usr/local/lib"},
+    {"PUBLIC_HEADERS_FOLDER_PATH", "/usr/local/include"},
+    {"PRIVATE_HEADERS_FOLDER_PATH", "/usr/local/include"},
+};
+
+const Default FrameworkDefaults[] = {
+    {"MACH_O_TYPE", "mh_dylib"},
+    {"PACKAGE_TYPE", "com.apple.package-type.wrapper.framework"},
+    {"WRAPPER_EXTENSION", "framework"},
+    {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
+                        "$(EXECUTABLE_VARIANT_SUFFIX)"},
+    {"INSTALL_PATH", "/Library/Frameworks"},
+};
+
+const Default StaticFrameworkDefaults[] = {
+    {"MACH_O_TYPE", "staticlib"},
+    {"PACKAGE_TYPE", "com.apple.package-type.wrapper.framework.static"},
+    {"WRAPPER_EXTENSION", "framework"},
+    {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
+                        "$(EXECUTABLE_VARIANT_SUFFIX)"},
+    {"INSTALL_PATH", "/Library/Frameworks"},
+    {"STRIP_STYLE", "debugging"},
+};
+
+const Default ApplicationDefaults[] = {
+    {"MACH_O_TYPE", "mh_execute"},
+    {"PACKAGE_TYPE", "com.apple.package-type.wrapper.application"},
+    {"WRAPPER_EXTENSION", "app"},
+    {"INSTALL_PATH", "/Applications"},
+};
+
+const Default BundleDefaults[] = {
+    {"MACH_O_TYPE", "mh_bundle"},
+    {"PACKAGE_TYPE", "com.apple.package-type.wrapper"},
+    {"WRAPPER_EXTENSION", "bundle"},
+    {"STRIP_STYLE", "non-global"},
+};
+
+#define DEFAULTS(array) array, sizeof(array) / sizeof(array[0])
+
+const ProductType ProductTypes[] = {
+    {"com.apple.product-type.tool", false, false, false,
+     DEFAULTS(ToolDefaults)},
+    {"com.apple.product-type.library.static", false, false, false,
+     DEFAULTS(StaticLibraryDefaults)},
+    {"com.apple.product-type.library.dynamic", false, false, true,
+     DEFAULTS(DynamicLibraryDefaults)},
+    {"com.apple.product-type.framework", true, true, true,
+     DEFAULTS(FrameworkDefaults)},
+    {"com.apple.product-type.framework.static", true, true, false,
+     DEFAULTS(StaticFrameworkDefaults)},
+    {"com.apple.product-type.application", true, false, false,
+     DEFAULTS(ApplicationDefaults)},
+    {"com.apple.product-type.bundle", true, false, false,
+     DEFAULTS(BundleDefaults)},
+};
+
+#undef DEFAULTS
+
+template <size_t count>
+void pushAll(const Default (&defaults)[count], settings::Table &table) {
+  for (const Default &entry : defaults)
+    table.push(entry.name, entry.value);
+}
+
+void pushAll(const Default *defaults, size_t count, settings::Table &table) {
+  for (size_t i = 0; i < count; ++i)
+    table.push(defaults[i].name, defaults[i].value);
+}
+
+std::string toIdentifierPart(const std::string &name) {
+  std::string out = name;
+
+  for (char &c : out) {
+    if (c == '.')
+      c = '_';
+  }
+
+  return out;
+}
+
+} // unnamed namespace
+
+void pushDefaults(settings::Table &table) { pushAll(Defaults, table); }
+
+void pushProductTypeDefaults(const std::string &productType,
+                             const sdk::Platform &platform,
+                             settings::Table &table) {
+  const bool deep = std::string(platform.name) == "macosx";
+
+  for (const ProductType &type : ProductTypes) {
+    if (productType != type.identifier)
+      continue;
+
+    if (type.wrapper) {
+      pushAll(WrapperDefaults, table);
+
+      if (type.framework && deep)
+        pushAll(DeepFrameworkDefaults, table);
+      else if (deep)
+        pushAll(DeepBundleDefaults, table);
+      else
+        pushAll(ShallowBundleDefaults, table);
+
+      if (type.framework && !deep)
+        pushAll(ShallowFrameworkDefaults, table);
+    }
+
+    if (type.dylib)
+      pushAll(DylibDefaults, table);
+
+    pushAll(type.own, type.ownCount, table);
+    return;
+  }
+}
+
+void pushPlatformDefaults(const sdk::Platform &platform,
+                          const std::string &sdkVersion,
+                          settings::Table &table) {
+  table.push("PLATFORM_NAME", platform.name);
+  table.push("PLATFORM_DISPLAY_NAME", platform.displayName);
+  table.push("PLATFORM_FAMILY_NAME", platform.familyName);
+  table.push("PLATFORM_PREFERRED_ARCH", platform.preferredArch);
+
+  // macOS has no EFFECTIVE_PLATFORM_NAME; $(EFFECTIVE_PLATFORM_NAME) is
+  // empty there.
+  if (*platform.effectiveName)
+    table.push("EFFECTIVE_PLATFORM_NAME", platform.effectiveName);
+
+  table.push("DEPLOYMENT_TARGET_SETTING_NAME", platform.deploymentSetting);
+  table.push(platform.deploymentSetting, sdkVersion);
+  table.push("SWIFT_PLATFORM_TARGET_PREFIX", platform.tripleSystem);
+  table.push("LLVM_TARGET_TRIPLE_VENDOR", "apple");
+  table.push("LLVM_TARGET_TRIPLE_OS_VERSION",
+             "$(SWIFT_PLATFORM_TARGET_PREFIX)"
+             "$($(DEPLOYMENT_TARGET_SETTING_NAME))");
+
+  if (*platform.tripleEnvironment)
+    table.push("LLVM_TARGET_TRIPLE_SUFFIX",
+               std::string("-") + platform.tripleEnvironment);
+
+  table.push("ARCHS_STANDARD", platform.archsStandard);
+  table.push("ARCHS_STANDARD_64_BIT", platform.archsStandard);
+  table.push("ARCHS_STANDARD_INCLUDING_64_BIT", platform.archsStandard);
+
+  if (*platform.archs32Bit)
+    table.push("ARCHS_STANDARD_32_BIT", platform.archs32Bit);
+
+  table.push("ARCHS_STANDARD_32_64_BIT", platform.archs32And64Bit);
+  table.push("VALID_ARCHS", platform.validArchs);
+  table.push("SUPPORTED_PLATFORMS", platform.supportedPlatforms);
+
+  if (std::string(platform.name) == "macosx") {
+    table.push("CODE_SIGN_IDENTITY", "-");
+    return;
+  }
+
+  // Measured for iphoneos; the other platforms are taken to be the same.
+  table.push("CODE_SIGN_IDENTITY", "Apple Development");
+  table.push("DEAD_CODE_STRIPPING", "YES");
+  table.push("DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym");
+  table.push("INFOPLIST_OUTPUT_FORMAT", "binary");
+}
+
+void pushSDKSettings(const sdk::SDK &sdk, settings::Table &table) {
+  table.push("SDKROOT", sdk.path);
+  table.push("SDK_DIR", sdk.path);
+  table.push("SDK_NAME", sdk.canonicalName);
+  table.push("SDK_NAMES", sdk.canonicalName);
+  table.push("SDK_VERSION", sdk.version);
+  table.push("SDK_VERSION_ACTUAL", sdk::formatVersionNumber(sdk.version, 3));
+  table.push("SDK_VERSION_MAJOR", sdk::formatVersionNumber(sdk.version, 1));
+  table.push("SDK_VERSION_MINOR", sdk::formatVersionNumber(sdk.version, 2));
+
+  if (sdk.platform)
+    table.push(std::string("SDK_DIR_") + sdk.platform->name, sdk.path);
+
+  table.push("SDK_DIR_" + toIdentifierPart(sdk.canonicalName), sdk.path);
+}
+
+} // namespace build

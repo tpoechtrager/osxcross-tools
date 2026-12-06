@@ -1,0 +1,52 @@
+/***********************************************************************
+ *  OSXCross xcodebuild                                                *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ ***********************************************************************/
+
+
+#include "harness/sdk.h"
+
+#include "framework/files.h"
+#include "framework/test.h"
+
+namespace harness {
+
+std::string fakeSDKPath(const std::string &platform) {
+  return ut::tmpDir() + "/sdks/" +
+         (platform == "iphoneos" ? "iPhoneOS26.5.sdk" : "MacOSX26.5.sdk");
+}
+
+std::string makeFakeSDKs() {
+  for (const char *platform : {"macosx", "iphoneos"}) {
+    REQUIRE(ut::writeFile(fakeSDKPath(platform) + "/SDKSettings.json",
+                          std::string("{\"CanonicalName\": \"") + platform +
+                              "26.5\", \"Version\": \"26.5\"}"));
+  }
+
+  const std::string bin = ut::tmpDir() + "/bin";
+  REQUIRE(ut::writeFile(bin + "/xcrun",
+                        "#!/bin/sh\n"
+                        "[ \"$1\" = --sdk ] && [ \"$3\" = --show-sdk-path ] "
+                        "|| exit 1\n"
+                        "case $2 in\n"
+                        "macosx|macosx26.5) echo " +
+                            fakeSDKPath("macosx") +
+                            " ;;\n"
+                            "iphoneos|iphoneos26.5) echo " +
+                            fakeSDKPath("iphoneos") +
+                            " ;;\n"
+                            "*) exit 1 ;;\n"
+                            "esac\n",
+                        0755));
+  return bin;
+}
+
+} // namespace harness

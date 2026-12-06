@@ -27,6 +27,7 @@ Tests: [tests/README.md](tests/README.md).
 | `src/hmap/` | Header maps (`.hmap`): writing, reading, lookup. |
 | `src/json/` | Reading JSON, and JSON output in the layout of Apple's xcodebuild. |
 | `src/sdk/` | SDKs and the platforms they are for. |
+| `src/build/` | The build settings of a target: defaults and levels. |
 | `src/program/` | The command line, `-list`. |
 
 ## License

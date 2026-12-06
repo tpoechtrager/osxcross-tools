@@ -27,7 +27,8 @@ namespace harness {
 
 // Runs xcodebuild with the arguments in dir (default: the temporary
 // directory of the test); 'env' adds "NAME=value" entries to a minimal
-// environment with USER=tester.
+// environment of PATH=/usr/bin:/bin, HOME=<the temporary directory> and
+// USER=tester, or replaces them.
 ut::RunResult runXcodebuild(const std::vector<std::string> &args,
                             const std::string &dir = std::string(),
                             const std::vector<std::string> &env =
