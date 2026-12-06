@@ -252,14 +252,14 @@ def compare_project(name, oracle, xcodebuild, report):
             apple = parse_text_settings(read(path))
             out, err, code = run(xcodebuild, args, project_dir)
             ours = parse_text_settings(out)
-        # The Mac of the oracle has no iOS platform support. For a scheme
-        # of an iOS library, Apple's xcodebuild showed the settings for the
-        # Mac instead (ios-arch-lib); this host has no destination either
-        # when xcrun finds no iOS SDK.
-        if code != 0 and apple and "Found no destinations" in err and \
-                "Supported platforms for the buildables in the current " \
-                "scheme is empty" in read(text_path):
-            print("%s: skipped (Apple's xcodebuild fell back to the Mac)"
+        # The Mac of the oracle has no iOS platform support. For the scheme
+        # of an iOS app, Apple's xcodebuild found no destination; for that
+        # of an iOS library, it showed the settings for Mac Catalyst
+        # (ios-arch-lib), which this xcodebuild does not support. Here a
+        # platform has a destination if xcrun finds its SDK.
+        if "Supported platforms for the buildables in the current scheme " \
+                "is empty" in read(text_path):
+            print("%s: skipped (the Mac had no platform for the scheme)"
                   % label)
             continue
         if code != 0 and apple:
@@ -1267,9 +1267,17 @@ BUILD_WORKAROUNDS = {
 }
 
 
+# Projects that OSXCross cannot build as Apple did, with the reason.
+BUILD_SKIPPED_PROJECTS = {
+    "ios-arch": "ld64.lld links arm64e as arm64, and lipo does not put "
+                "both into one file",
+}
+
+
 def compare_build(name, oracle, xcodebuild, report, sdk):
-    if name in PLAN_SKIPPED_PROJECTS:
-        print("%s/build: skipped, %s" % (name, PLAN_SKIPPED_PROJECTS[name]))
+    skipped = dict(PLAN_SKIPPED_PROJECTS, **BUILD_SKIPPED_PROJECTS)
+    if name in skipped:
+        print("%s/build: skipped, %s" % (name, skipped[name]))
         return
     if name in BUILD_WORKAROUNDS:
         print("%s/build: %s" % (name, BUILD_WORKAROUNDS[name]["reason"]))
