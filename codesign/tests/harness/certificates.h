@@ -37,6 +37,11 @@ struct TestPKI {
 TestPKI makeTestPKI(const std::string &keyType = "rsa:2048",
                     const std::string &name = "pki");
 
+// Runs tests/scripts/mkpki.sh, the PKI with Apple's kinds of developer
+// certificates (see there), in ut::tmpDir()/<name> and returns the
+// directory: <kind>.pem, <kind>-identity.pem, root.pem, ...
+std::string makeApplePKI(const std::string &name = "apple-pki");
+
 } // namespace harness
 
 #endif // OSXCROSS_CODESIGN_TESTS_HARNESS_CERTIFICATES_H

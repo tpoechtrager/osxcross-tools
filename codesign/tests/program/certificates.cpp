@@ -145,3 +145,49 @@ TEST("a bundle signed with a certificate") {
                             "certificate root = H\"" +
                                 sha1Of(pki.rootPEM) + "\"</string>");
 }
+
+TEST("Apple's kinds of developer certificates under another root") {
+  // Measured with Apple's codesign on macOS 26 and the identities of
+  // mkpki.sh: no team ID, as the root is not Apple's, and a designated
+  // requirement with the leaf, whose organization differs from the one
+  // of the intermediate.
+  const std::string pki = harness::makeApplePKI();
+  const struct {
+    const char *kind, *name, *intermediate;
+  } kinds[] = {
+      {"development", "Apple Development: Test Person (PERSON1234)",
+       "Test Worldwide Developer Relations CA"},
+      {"development-ec", "Apple Development: EC Person (PERSON5678)",
+       "Test Worldwide Developer Relations CA"},
+      {"distribution", "Apple Distribution: Test Org (TEAM123456)",
+       "Test Worldwide Developer Relations CA"},
+      {"iphone-distribution", "iPhone Distribution: Test Org (TEAM123456)",
+       "Test Worldwide Developer Relations CA"},
+      {"developer-id", "Developer ID Application: Test Org (TEAM123456)",
+       "Test Developer ID CA"},
+  };
+
+  for (const auto &entry : kinds) {
+    ut::Context context(entry.kind);
+    const std::string path = harness::copyMachO("arm64-ios", entry.kind);
+    ut::RunResult result = harness::runCodesign(
+        {"-s", entry.name, "--keychain", pki, "-i", "com.example.app", path});
+    REQUIRE(result.exitCode == 0);
+    CHECK_EQ(result.err, "");
+
+    result = harness::runCodesign({"-dvv", path});
+    CHECK_CONTAINS(result.err, std::string("Authority=") + entry.name +
+                                   "\nAuthority=" + entry.intermediate +
+                                   "\nAuthority=Test Root CA\n");
+    CHECK_CONTAINS(result.err, "TeamIdentifier=not set\n");
+
+    result = harness::runCodesign({"-d", "-r-", path});
+    CHECK_EQ(result.out,
+             "designated => identifier \"com.example.app\" and certificate "
+             "leaf = H\"" +
+                 sha1Of(pki + "/" + entry.kind + ".pem") + "\"\n");
+
+    result = harness::runCodesign({"-v", path});
+    CHECK_EQ(result.exitCode, 0);
+  }
+}

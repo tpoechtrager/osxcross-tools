@@ -14,6 +14,7 @@
 #include "harness/certificates.h"
 
 #include "framework/files.h"
+#include "framework/process.h"
 #include "framework/test.h"
 #include "harness/openssl.h"
 
@@ -77,6 +78,21 @@ TestPKI makeTestPKI(const std::string &keyType, const std::string &name) {
               "-certfile", d + "chain.pem", "-out", pki.identityP12,
               "-passout", "pass:secret"});
   return pki;
+}
+
+std::string makeApplePKI(const std::string &name) {
+  const std::string openssl = requireOpenSSL();
+  const std::string dir = ut::tmpDir() + "/" + name;
+  const ut::RunResult result = ut::runProcess(
+      {"/bin/sh", "-c", "exec bash \"$0\" \"$1\"",
+       ut::sourceDir() + "/tests/scripts/mkpki.sh", dir},
+      {"PATH=" + openssl.substr(0, openssl.rfind('/')) +
+       ":/usr/bin:/bin:/usr/local/bin"});
+
+  if (result.exitCode != 0)
+    FAIL("mkpki.sh failed:\n" + result.err);
+
+  return dir;
 }
 
 } // namespace harness
