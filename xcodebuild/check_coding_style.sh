@@ -9,6 +9,8 @@
 #   - "*" without a space in front of it (Image*, char**)
 #   - license header
 #
+# tests/projects/ holds the sources of test projects and is not checked.
+#
 # Prints the violations and exits with 1 if there are any; prints nothing
 # and exits with 0 otherwise.
 #
@@ -34,13 +36,13 @@ done < <(find src -name '*.cpp' -o -name '*.h' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")
-done < <(find tests -path tests/obj -prune -o -name '*.cpp' -print |
-         LC_ALL=C sort)
+done < <(find tests \( -path tests/obj -o -path tests/projects \) -prune -o \
+         -name '*.cpp' -print | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_FILES+=("$f")
-done < <(find tests -path tests/obj -prune -o \( -name '*.cpp' -o \
-         -name '*.h' \) -print | LC_ALL=C sort)
+done < <(find tests \( -path tests/obj -o -path tests/projects \) -prune -o \
+         \( -name '*.cpp' -o -name '*.h' \) -print | LC_ALL=C sort)
 
 status=0
 

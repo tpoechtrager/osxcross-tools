@@ -21,6 +21,7 @@ Tests: [tests/README.md](tests/README.md).
 |---|---|
 | `src/util/` | Byte order, text encodings, files. |
 | `src/plist/` | Property lists: reading XML, binary and OpenStep, writing XML. |
+| `src/project/` | The object model of `project.pbxproj`. |
 
 ## License
 

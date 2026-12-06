@@ -1,0 +1,406 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXAggregateTarget section */
+		A0000000000000000000A001 /* all */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = C0000000000000000000C003 /* Build configuration list for PBXAggregateTarget "all" */;
+			buildPhases = (
+			);
+			dependencies = (
+				D0000000000000000000D002 /* PBXTargetDependency */,
+			);
+			name = all;
+			productName = all;
+		};
+/* End PBXAggregateTarget section */
+
+/* Begin PBXBuildFile section */
+		B0000000000000000000B001 /* main.c in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F001 /* main.c */; settings = {COMPILER_FLAGS = "-DMAIN=1 -Wno-unused"; }; };
+		B0000000000000000000B002 /* util.c in Sources */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F002 /* util.c */; };
+		B0000000000000000000B003 /* util.h in Headers */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F003 /* util.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		B0000000000000000000B004 /* libutil.a in Frameworks */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F010 /* libutil.a */; };
+		B0000000000000000000B005 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F005 /* libz.tbd */; platformFilters = (macos, ); };
+		B0000000000000000000B006 /* tool in CopyFiles */ = {isa = PBXBuildFile; fileRef = F0000000000000000000F011 /* tool */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXBuildRule section */
+		E0000000000000000000E001 /* PBXBuildRule */ = {
+			isa = PBXBuildRule;
+			compilerSpec = com.apple.compilers.proxy.script;
+			filePatterns = "*.in";
+			fileType = pattern.proxy;
+			inputFiles = (
+			);
+			isEditable = 1;
+			outputFiles = (
+				"$(DERIVED_FILE_DIR)/$(INPUT_FILE_BASE).c",
+			);
+			script = "cp \"$INPUT_FILE_PATH\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
+		};
+/* End PBXBuildRule section */
+
+/* Begin PBXContainerItemProxy section */
+		90000000000000000000P001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 00000000000000000000R001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0000000000000000000T002;
+			remoteInfo = util;
+		};
+		90000000000000000000P002 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 00000000000000000000R001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0000000000000000000T001;
+			remoteInfo = tool;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		50000000000000000000H006 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = /usr/share/man/man1/;
+			dstSubfolderSpec = 0;
+			files = (
+				B0000000000000000000B006 /* tool in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 1;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		F0000000000000000000F001 /* main.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = main.c; sourceTree = "<group>"; };
+		F0000000000000000000F002 /* util.c */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.c; path = util.c; sourceTree = "<group>"; };
+		F0000000000000000000F003 /* util.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = include/util.h; sourceTree = "<group>"; };
+		F0000000000000000000F004 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Base.xcconfig; path = Config/Base.xcconfig; sourceTree = SOURCE_ROOT; };
+		F0000000000000000000F005 /* libz.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
+		F0000000000000000000F006 /* notes.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = /tmp/notes.txt; sourceTree = "<absolute>"; };
+		F0000000000000000000F007 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		F0000000000000000000F010 /* libutil.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = libutil.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		F0000000000000000000F011 /* tool */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = tool; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		50000000000000000000H002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B0000000000000000000B004 /* libutil.a in Frameworks */,
+				B0000000000000000000B005 /* libz.tbd in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G0000000000000000000G001 = {
+			isa = PBXGroup;
+			children = (
+				G0000000000000000000G002 /* Sources */,
+				F0000000000000000000F004 /* Base.xcconfig */,
+				F0000000000000000000F006 /* notes.txt */,
+				G0000000000000000000G003 /* Products */,
+				G0000000000000000000G004 /* Frameworks */,
+			);
+			sourceTree = "<group>";
+		};
+		G0000000000000000000G002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				F0000000000000000000F001 /* main.c */,
+				G0000000000000000000G005 /* Util */,
+				V0000000000000000000V001 /* Localizable.strings */,
+			);
+			path = src;
+			sourceTree = "<group>";
+		};
+		G0000000000000000000G003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F0000000000000000000F011 /* tool */,
+				F0000000000000000000F010 /* libutil.a */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		G0000000000000000000G004 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				F0000000000000000000F005 /* libz.tbd */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		G0000000000000000000G005 /* Util */ = {
+			isa = PBXGroup;
+			children = (
+				F0000000000000000000F002 /* util.c */,
+				F0000000000000000000F003 /* util.h */,
+			);
+			path = util;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		50000000000000000000H003 /* Headers */ = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B0000000000000000000B003 /* util.h in Headers */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		A0000000000000000000T001 /* tool */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0000000000000000000C002 /* Build configuration list for PBXNativeTarget "tool" */;
+			buildPhases = (
+				50000000000000000000H005 /* Generate */,
+				50000000000000000000H001 /* Sources */,
+				50000000000000000000H002 /* Frameworks */,
+				50000000000000000000H006 /* CopyFiles */,
+			);
+			buildRules = (
+				E0000000000000000000E001 /* PBXBuildRule */,
+			);
+			dependencies = (
+				D0000000000000000000D001 /* PBXTargetDependency */,
+			);
+			name = tool;
+			productName = tool;
+			productReference = F0000000000000000000F011 /* tool */;
+			productType = "com.apple.product-type.tool";
+		};
+		A0000000000000000000T002 /* util */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C0000000000000000000C004 /* Build configuration list for PBXNativeTarget "util" */;
+			buildPhases = (
+				50000000000000000000H003 /* Headers */,
+				50000000000000000000H004 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = util;
+			productName = util;
+			productReference = F0000000000000000000F010 /* libutil.a */;
+			productType = "com.apple.product-type.library.static";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		00000000000000000000R001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = C0000000000000000000C001 /* Build configuration list for PBXProject "Model" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = G0000000000000000000G001;
+			productRefGroup = G0000000000000000000G003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A0000000000000000000T001 /* tool */,
+				A0000000000000000000T002 /* util */,
+				A0000000000000000000A001 /* all */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		50000000000000000000H005 /* Generate */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/src/version.in",
+			);
+			name = Generate;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(DERIVED_FILE_DIR)/version.h",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "echo \"#define VERSION 1\" > \"$SCRIPT_OUTPUT_FILE_0\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		50000000000000000000H001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B0000000000000000000B001 /* main.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		50000000000000000000H004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B0000000000000000000B002 /* util.c in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D0000000000000000000D001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0000000000000000000T002 /* util */;
+			targetProxy = 90000000000000000000P001 /* PBXContainerItemProxy */;
+		};
+		D0000000000000000000D002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0000000000000000000T001 /* tool */;
+			targetProxy = 90000000000000000000P002 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		V0000000000000000000V001 /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				F0000000000000000000F007 /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		C0000000000000000000X001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F0000000000000000000F004 /* Base.xcconfig */;
+			buildSettings = {
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		C0000000000000000000X002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F0000000000000000000F004 /* Base.xcconfig */;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 11.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		C0000000000000000000X003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				"OTHER_LDFLAGS[arch=x86_64]" = "-Wl,-no_pie";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		C0000000000000000000X004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		C0000000000000000000X005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		C0000000000000000000X006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		C0000000000000000000X007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		C0000000000000000000X008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C0000000000000000000C001 /* Build configuration list for PBXProject "Model" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0000000000000000000X001 /* Debug */,
+				C0000000000000000000X002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0000000000000000000C002 /* Build configuration list for PBXNativeTarget "tool" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0000000000000000000X003 /* Debug */,
+				C0000000000000000000X004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0000000000000000000C003 /* Build configuration list for PBXAggregateTarget "all" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0000000000000000000X005 /* Debug */,
+				C0000000000000000000X006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C0000000000000000000C004 /* Build configuration list for PBXNativeTarget "util" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C0000000000000000000X007 /* Debug */,
+				C0000000000000000000X008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 00000000000000000000R001 /* Project object */;
+}

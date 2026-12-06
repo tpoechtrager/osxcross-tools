@@ -1,0 +1,2 @@
+// The settings of both configurations of the project.
+GCC_PREPROCESSOR_DEFINITIONS = MODEL=1
