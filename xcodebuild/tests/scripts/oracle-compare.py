@@ -511,11 +511,18 @@ class Step:
         return ""
 
     def command_line(self):
-        """The last indented line: the command that the step runs."""
-        for line in reversed(self.lines):
-            if line.startswith("    ") and line.strip():
-                return line.strip()
-        return ""
+        """The command that the step runs: the last line indented by four
+        spaces before the output of the command, whose diagnostics have
+        indented source lines of their own ("  12 | ...")."""
+        command = ""
+        for line in self.lines:
+            if re.match(r"^(\S+:\d+:\d+: |In file included from |ld: |"
+                        r"clang: )", line):
+                break
+            if re.match(r"^    \S", line) and \
+                    not re.match(r"^\s*\d+ \|", line):
+                command = line.strip()
+        return command
 
     def content(self):
         """What WriteAuxiliaryFile writes: the lines after write-file."""
