@@ -141,6 +141,10 @@ resource-only.bundle|Res.bundle|-s -
 resource-shallow.bundle|ResShallow.bundle|-s -
 resource-noid.bundle|ResNoId.bundle|-s -
 resource-only.framework|ResOnly.framework|-s -
+static.framework|Static.framework|-s -
+static-fat.framework|StaticFat.framework|-s -
+static-again.framework|StaticFat.framework|-s - ;; -f -s - --digest-algorithm=sha256
+static-remove.framework|StaticFat.framework|-s - ;; --remove-signature
 resource-options.bundle|Res.bundle|-s - -i com.example.given -o runtime,kill -r='designated => identifier "com.example.given"'
 resource-sha256.bundle|Res.bundle|-s - --digest-algorithm=sha256
 resource-entitlements.bundle|Res.bundle|-s - --entitlements ../input/entitlements.plist --force-library-entitlements
@@ -456,6 +460,16 @@ makeInputs() {
     "$lipo" -create "$in/macos10.9" "$in/macos11" -output "$in/fat-old" ||
     exit 1
 
+  # Static archives for static frameworks, thin and fat.
+  local arch
+  for arch in arm64 x86_64; do
+    TMPDIR=$dir "$clang" -target $arch-apple-macos11 -c \
+      -o "$dir/static-$arch.o" "$dir/main.c" &&
+      "$ar" rcs "$in/static-$arch.a" "$dir/static-$arch.o" || exit 1
+  done
+  "$lipo" -create "$in/static-arm64.a" "$in/static-x86_64.a" \
+    -output "$in/static-fat.a" || exit 1
+
   printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
     '<plist version="1.0"><dict>' \
     '<key>com.apple.security.get-task-allow</key><true/>' \
@@ -483,6 +497,8 @@ for name, size, offset in (("small", 5000, 0), ("mid", 100000, 0),
   app "$in/App.app" APPL
   app "$in/NoType.app" ""
   framework "$in/Lib.framework" Lib "$in/lib.dylib"
+  framework "$in/Static.framework" Static "$in/static-arm64.a"
+  framework "$in/StaticFat.framework" StaticFat "$in/static-fat.a"
   plist "$in/Mobile.app/Info.plist" com.example.mobile Mobile APPL
   cp "$in/ios14" "$in/Mobile.app/Mobile"
   echo assets > "$in/Mobile.app/Assets.car"
@@ -617,6 +633,7 @@ isExpected() {
 prepare() {
   clang=${CODESIGN_TEST_CLANG:+$CODESIGN_TEST_CLANG/}clang
   lipo=${CODESIGN_TEST_CLANG:+$CODESIGN_TEST_CLANG/}llvm-lipo
+  ar=${CODESIGN_TEST_CLANG:+$CODESIGN_TEST_CLANG/}llvm-ar
 
   if [ -e "$dir/input" ]; then
     echo "$dir/input exists; use an empty directory" 1>&2
