@@ -668,14 +668,16 @@ struct Planner {
       if (file.empty())
         continue;
 
-      const std::string path =
-          file[0] == '/' ? file
-                         : util::joinPath(archTable.get("SRCROOT"), file);
+      // A relative path is passed as it is (measured with
+      // EXPORTED_SYMBOLS_FILE=exports.txt on the command line); the
+      // linker runs in SRCROOT.
       append(flags, {std::string(setting) == "EXPORTED_SYMBOLS_FILE"
                          ? "-exported_symbols_list"
                          : "-unexported_symbols_list",
-                     path});
-      inputs.push_back(path);
+                     file});
+      inputs.push_back(
+          file[0] == '/' ? file
+                         : util::joinPath(archTable.get("SRCROOT"), file));
     }
 
     return flags;
@@ -760,15 +762,14 @@ struct Planner {
 
     append(c, {"-filelist", fileList});
 
-    // As in Apple's logs of link-opts, which have one of these options in
-    // each configuration; their order among each other is not measured.
-    if (isYes(archTable, "LD_NO_PIE"))
-      append(c, {"-Xlinker", "-no_pie"});
-
+    // As in Apple's log of link-opts with all of these options.
     if (archTable.get("LD_EXPORT_SYMBOLS") == "NO")
       append(c, {"-Xlinker", "-no_exported_symbols"});
 
     append(c, getSymbolListFlags(archTable, inputs));
+
+    if (isYes(archTable, "LD_NO_PIE"))
+      append(c, {"-Xlinker", "-no_pie"});
 
     if (machOType == "mh_dylib")
       append(c, {"-install_name", archTable.get("LD_DYLIB_INSTALL_NAME")});

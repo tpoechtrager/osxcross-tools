@@ -1211,6 +1211,30 @@ TEST("linker options of link-opts") {
   }
 }
 
+TEST("all linker options of link-opts at once") {
+  // As in Apple's log of the configuration StripDylib of link-opts with
+  // LD_NO_PIE=YES LD_EXPORT_SYMBOLS=NO EXPORTED_SYMBOLS_FILE=exports.txt
+  // UNEXPORTED_SYMBOLS_FILE=unexports.txt on the command line: -no_pie
+  // after the symbol lists, whose relative paths stay as they are.
+  Planned p;
+  makePlan("link-opts", "lo-dyn",
+           {{"ARCHS", "arm64"},
+            {"LD_NO_PIE", "YES"},
+            {"LD_EXPORT_SYMBOLS", "NO"},
+            {"EXPORTED_SYMBOLS_FILE", "exports.txt"},
+            {"UNEXPORTED_SYMBOLS_FILE", "unexports.txt"}},
+           p, "StripDylib");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 ".LinkFileList -Xlinker -no_exported_symbols "
+                 "-exported_symbols_list exports.txt "
+                 "-unexported_symbols_list unexports.txt -Xlinker -no_pie "
+                 "-install_name ");
+  CHECK_CONTAINS(join(link->inputs),
+                 harness::projectDir("link-opts") + "/exports.txt");
+}
+
 TEST("a static library for one architecture") {
   // As in Apple's log of the configuration Arm64Only of link-opts: the
   // archive goes to the products, and the title has no architecture.
