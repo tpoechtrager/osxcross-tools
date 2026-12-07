@@ -994,6 +994,26 @@ TEST("without a module in the project, there is no overlay in the flags") {
   CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
 }
 
+TEST("Objective-C for a simulator") {
+  // As in Apple's log of ios-app with -sdk iphonesimulator and
+  // CODE_SIGNING_ALLOWED = NO.
+  Planned p;
+  makePlan("ios-app", "ios-app",
+           {{"ARCHS", "x86_64"}, {"SDKROOT", "iphonesimulator"}}, p,
+           "Release");
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_CONTAINS(join(compile->command),
+                 " -fvisibility=hidden -fobjc-abi-version=2 "
+                 "-fobjc-legacy-dispatch -iquote ");
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 "_lto.o -Xlinker -objc_abi_version -Xlinker 2 -Xlinker "
+                 "-dependency_info ");
+  CHECK_NOT_CONTAINS(join(link->command), "-no_adhoc_codesign");
+}
+
 TEST("definitions that are not used in precompiled headers") {
   Planned p;
   makePlan("prefix-header", "prefix",

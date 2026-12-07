@@ -432,11 +432,14 @@ void pushPlatformDefaults(const sdk::Platform &platform,
     return;
   }
 
-  // Simulators sign ad hoc, as the DefaultProperties of their SDKs say;
-  // Apple's xcodebuild was not measured for them.
+  // Simulators sign ad hoc, as the DefaultProperties of their SDKs say.
+  // Measured for the four simulators with -showBuildSettings: also the
+  // Objective-C settings.
   if (std::string(platform.tripleEnvironment) == "simulator") {
     table.push("AD_HOC_CODE_SIGNING_ALLOWED", "YES");
     table.push("CODE_SIGN_IDENTITY", "-");
+    table.push("GCC_OBJC_LEGACY_DISPATCH", "YES");
+    table.push("OBJC_ABI_VERSION", "2");
   } else {
     // Measured for iphoneos; the other devices are taken to be the same.
     table.push("AD_HOC_CODE_SIGNING_ALLOWED", "NO");

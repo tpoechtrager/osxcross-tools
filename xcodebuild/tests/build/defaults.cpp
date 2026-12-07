@@ -187,7 +187,14 @@ TEST("devices sign with an identity, simulators ad hoc") {
     table = makeTable("com.apple.product-type.tool", platform);
     CHECK_EQ(table.get("CODE_SIGN_IDENTITY"), "-");
     CHECK_EQ(table.get("AD_HOC_CODE_SIGNING_ALLOWED"), "YES");
+    // Measured with -showBuildSettings of the tool project.
+    CHECK_EQ(table.get("OBJC_ABI_VERSION"), "2");
+    CHECK_EQ(table.get("GCC_OBJC_LEGACY_DISPATCH"), "YES");
   }
+
+  table = makeTable("com.apple.product-type.tool", "macosx");
+  CHECK(!table.isDefined("OBJC_ABI_VERSION"));
+  CHECK(!table.isDefined("GCC_OBJC_LEGACY_DISPATCH"));
 }
 
 TEST("the settings of an SDK") {

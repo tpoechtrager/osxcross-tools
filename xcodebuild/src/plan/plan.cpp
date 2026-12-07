@@ -793,6 +793,14 @@ struct Planner {
     if (getOptimizationLevel(archTable) == "0")
       append(c, {"-Xlinker", "-no_deduplicate"});
 
+    // Set for the simulators (measured with ios-app and tool).
+    const std::string objcABI = archTable.isDefined("LD_OBJC_ABI_VERSION")
+                                    ? archTable.get("LD_OBJC_ABI_VERSION")
+                                    : archTable.get("OBJC_ABI_VERSION");
+
+    if (!objcABI.empty())
+      append(c, {"-Xlinker", "-objc_abi_version", "-Xlinker", objcABI});
+
     append(c, {"-Xlinker", "-dependency_info", "-Xlinker",
                archTable.get("LD_DEPENDENCY_INFO_FILE")});
     const std::string infoSection = getInfoSectionPath(archTable);
@@ -816,7 +824,10 @@ struct Planner {
     append(c, getList(archTable, "OTHER_LDFLAGS"));
     append(c, getLinkedLibraries(inputs));
 
-    if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED"))
+    // Not without CODE_SIGNING_ALLOWED (measured with ios-app for the iOS
+    // simulator).
+    if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED") &&
+        isYes(archTable, "CODE_SIGNING_ALLOWED"))
       append(c, {"-Xlinker", "-no_adhoc_codesign"});
 
     // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the

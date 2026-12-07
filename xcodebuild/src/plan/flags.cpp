@@ -427,6 +427,21 @@ std::vector<std::string> getLanguageFlags(const settings::Table &table,
   if (cxx && table.get("GCC_INLINES_ARE_PRIVATE_EXTERN") == "YES")
     flags.push_back("-fvisibility-inlines-hidden");
 
+  // The SDKs of the simulators set OBJC_ABI_VERSION = 2 and
+  // GCC_OBJC_LEGACY_DISPATCH = YES (measured with ios-app for the iOS
+  // simulator).
+  if (isObjC(language)) {
+    const std::string abi = table.isDefined("GCC_OBJC_ABI_VERSION")
+                                ? table.get("GCC_OBJC_ABI_VERSION")
+                                : table.get("OBJC_ABI_VERSION");
+
+    if (!abi.empty())
+      flags.push_back("-fobjc-abi-version=" + abi);
+
+    if (table.get("GCC_OBJC_LEGACY_DISPATCH") == "YES")
+      flags.push_back("-fobjc-legacy-dispatch");
+  }
+
   return flags;
 }
 
