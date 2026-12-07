@@ -43,7 +43,8 @@ namespace build {
 
 // What the command line asks for, besides the targets.
 struct Request {
-  Request() : action("build"), activeArchOnly(false) {}
+  Request() : action("build"), activeArchOnly(false),
+              genericDestination(false) {}
 
   std::string action;        // "build", "install", ...
   std::string configuration; // empty: the default of the project
@@ -66,6 +67,10 @@ struct Request {
   // Builds of a scheme build only nativeArch if ONLY_ACTIVE_ARCH is YES,
   // as Xcode does for the run destination "My Mac".
   bool activeArchOnly;
+  // A generic destination (-destination generic/platform=...) builds all
+  // ARCHS: ONLY_ACTIVE_ARCH is NO whatever the project sets (measured
+  // with the tool project and generic/platform=macOS).
+  bool genericDestination;
 };
 
 struct TargetSettings {

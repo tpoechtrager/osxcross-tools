@@ -355,6 +355,9 @@ bool makeSettings(const project::Project &project,
   const bool runsHere = std::string(platform->name) == "macosx" ||
                         std::string(platform->tripleEnvironment) == "simulator";
 
+  if (request.genericDestination)
+    table.push("ONLY_ACTIVE_ARCH", "NO");
+
   if (request.activeArchOnly && runsHere &&
       table.get("ONLY_ACTIVE_ARCH") == "YES")
     table.push("ARCHS", request.nativeArch);

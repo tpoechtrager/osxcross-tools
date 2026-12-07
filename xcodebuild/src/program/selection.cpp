@@ -301,6 +301,7 @@ bool applyDestination(const std::string &destination, Selection &selection,
     // A scheme builds the active architecture of a destination; a generic
     // one has none, like "Any iOS Device".
     selection.request.activeArchOnly = selection.scheme && !generic;
+    selection.request.genericDestination = generic;
 
     if (!arch.empty())
       selection.request.nativeArch = arch;

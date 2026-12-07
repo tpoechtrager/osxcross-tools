@@ -163,6 +163,15 @@ TEST("ios-app: -destination selects the SDK of the platform") {
   CHECK_EQ(result.get("ios-app", "SDKROOT"),
            harness::fakeSDKPath("iphoneos"));
   CHECK_EQ(result.get("ios-app", "ARCHS"), "arm64");
+  CHECK_EQ(result.get("ios-app", "ONLY_ACTIVE_ARCH"), "NO");
+
+  // Measured with the tool project: a generic macOS destination builds
+  // every architecture, although Debug has ONLY_ACTIVE_ARCH = YES.
+  result = harness::showBuildSettings(
+      "tool", {"-scheme", "tool", "-destination", "generic/platform=macOS"});
+  CHECK_EQ(result.run.exitCode, 0);
+  CHECK_EQ(result.get("tool", "ONLY_ACTIVE_ARCH"), "NO");
+  CHECK_EQ(result.get("tool", "ARCHS"), "arm64 x86_64");
 
   // macOS with an architecture: the scheme builds only that one.
   result = harness::showBuildSettings(
