@@ -155,7 +155,12 @@ TEST("schemes are sorted without regard to case, lower case first") {
   for (const project::Scheme &scheme : container.schemes)
     names += (names.empty() ? "" : " ") + scheme.name;
 
-  CHECK_EQ(names, "a A b B c1 C2 tool Zed");
+  // The target tool gets its own scheme besides the shared one of its
+  // name; Apple's -list shows "tool" twice (measured with m3-wsonly).
+  CHECK_EQ(names, "a A b B c1 C2 tool tool Zed");
+  const project::Scheme *tool = container.findScheme("tool", /*build=*/true);
+  REQUIRE(tool);
+  CHECK(tool->shared);
 }
 
 TEST("the project or workspace in a directory") {

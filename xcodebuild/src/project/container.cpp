@@ -51,12 +51,13 @@ bool schemeNameLess(const std::string &a, const std::string &b) {
 }
 
 // Reads the scheme files of a project or workspace. A project also gets a
-// scheme for each target that has no scheme file of its name.
+// scheme for each target, even if a scheme file has the name of the
+// target: Apple's -list then shows the name twice (measured with a shared
+// scheme "tool" of the target tool, in a project and in a workspace).
 void addSchemes(const std::string &containerPath, const std::string &user,
                 const Project *project, Container &container) {
   const std::vector<std::string> files =
       findSchemeFiles(containerPath, user);
-  const size_t first = container.schemes.size();
 
   for (const std::string &file : files) {
     Scheme scheme;
@@ -73,17 +74,8 @@ void addSchemes(const std::string &containerPath, const std::string &user,
   if (!project)
     return;
 
-  const size_t shared = container.schemes.size();
-
-  for (const Target *target : project->getTargets()) {
-    bool found = false;
-
-    for (size_t i = first; i < shared && !found; ++i)
-      found = container.schemes[i].name == target->name;
-
-    if (!found)
-      container.schemes.push_back(makeTargetScheme(*project, *target));
-  }
+  for (const Target *target : project->getTargets())
+    container.schemes.push_back(makeTargetScheme(*project, *target));
 }
 
 // Names the schemes for -list and sorts them. Schemes of the same name in
