@@ -100,8 +100,9 @@ print(os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1)
   for (const std::string &answer : answers)
     joined += (joined.empty() ? "" : "|") + answer;
 
-  std::vector<std::string> command = {joined,
-                                      ut::executableDir() + "/codesign"};
+  // Offline, as in harness::runCodesign().
+  std::vector<std::string> command = {
+      joined, ut::executableDir() + "/codesign", "--timestamp=none"};
   command.insert(command.end(), args.begin(), args.end());
   return harness::runPython(Script, command).out;
 }

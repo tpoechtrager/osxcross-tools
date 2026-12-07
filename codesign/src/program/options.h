@@ -55,6 +55,9 @@ struct Options {
   std::vector<std::string> keychains; // --keychain
   std::string fileList;      // --file-list
   std::string bundleVersion; // --bundle-version
+  bool hasTimestamp;         // --timestamp
+  bool hasTimestampURL;      // --timestamp=..., also with an empty value
+  std::string timestampURL;  // or "none"
 
   // Signing and display
   bool hasEntitlements;      // --entitlements

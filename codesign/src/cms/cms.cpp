@@ -36,6 +36,8 @@ const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
 const char *const OIDRSAWithSHA256 = "1.2.840.113549.1.1.11";
 const char *const OIDECDSAWithSHA256 = "1.2.840.10045.4.3.2";
+// The policy that Apple's codesign asks for.
+const char *const OIDTimestampPolicy = "1.2.3.4.5.6";
 
 bool fail(const std::string &message, std::string &error) {
   error = message;
@@ -583,7 +585,8 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
 
 bool sign(const x509::Identity &identity, const util::Bytes &content,
           const std::vector<CodeDirectoryHash> &hashes, int64_t signingTime,
-          util::Bytes &der, std::string &error) {
+          util::Bytes &der, std::string &error,
+          const Timestamper &timestamper) {
   if (identity.chain.empty())
     return fail("the identity has no certificate", error);
 
@@ -627,7 +630,7 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
       identity.key.type == x509::RSA_KEY
           ? der::sequence({der::oid(OIDRSAWithSHA256), der::null()})
           : der::sequence({der::oid(OIDECDSAWithSHA256)});
-  const util::Bytes signerInfo = der::sequence({
+  std::vector<util::Bytes> signerFields = {
       der::integer(1),
       der::sequence({util::Bytes(leaf.issuer),
                      der::encode(der::TagInteger, leaf.serial)}),
@@ -635,7 +638,20 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
       implicitAttributes,
       signatureAlgorithm,
       der::octetString(signature),
-  });
+  };
+
+  if (timestamper) {
+    util::Bytes token;
+
+    if (!timestamper(signature, token, error))
+      return false;
+
+    signerFields.push_back(
+        der::encode(der::contextTag(1, /*constructed=*/true),
+                    attribute(OIDTimestampToken, token)));
+  }
+
+  const util::Bytes signerInfo = der::sequence(signerFields);
 
   // The layout of Apple's codesign: the certificates as a SET OF in DER
   // order and indefinite lengths for ContentInfo, its [0], SignedData and
@@ -701,6 +717,50 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
   }
 
   data = result;
+  return true;
+}
+
+util::Bytes makeTimestampRequest(const util::Bytes &signature,
+                                 const util::Bytes &nonce) {
+  return der::sequence({
+      der::integer(1),
+      der::sequence({der::sequence({der::oid(OIDSHA256), der::null()}),
+                     der::octetString(crypto::hash(crypto::SHA256,
+                                                   signature))}),
+      der::oid(OIDTimestampPolicy),
+      der::unsignedInteger(nonce),
+      der::boolean(true),
+  });
+}
+
+bool parseTimestampResponse(const util::Bytes &der, int64_t &status,
+                            util::Bytes &token) {
+  der::Reader top(der);
+  der::Element response, statusInfo, value, element;
+
+  if (!top.read(der::TagSequence, response) || !top.atEnd())
+    return false;
+
+  der::Reader fields(response);
+
+  if (!fields.read(der::TagSequence, statusInfo))
+    return false;
+
+  der::Reader statusFields(statusInfo);
+
+  if (!statusFields.read(der::TagInteger, value) ||
+      !der::parseInteger(value, status))
+    return false;
+
+  token.clear();
+
+  if (fields.atEnd())
+    return true;
+
+  if (!fields.read(der::TagSequence, element) || !fields.atEnd())
+    return false;
+
+  token = element.getEncoding();
   return true;
 }
 

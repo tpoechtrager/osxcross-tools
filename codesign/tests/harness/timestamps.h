@@ -15,8 +15,8 @@
 #define OSXCROSS_CODESIGN_TESTS_HARNESS_TIMESTAMPS_H
 
 // A time-stamp authority (RFC 3161) of the openssl tool for the tests, made
-// by tests/scripts/tsa.py. The tests that use it are skipped without
-// python3 or openssl.
+// by tests/scripts/tsa.py, and a local HTTP service with it. The tests
+// that use them are skipped without python3 or openssl.
 
 #include <string>
 #include <vector>
@@ -40,6 +40,28 @@ util::Bytes makeTimestampToken(const std::string &tsa, const util::Bytes &data,
                                const std::string &digest = "sha256",
                                bool certificates = true,
                                std::string *nonce = nullptr);
+
+// "tsa.py serve" for the authority in 'tsa', on 127.0.0.1 with a free
+// port, while the object lives. See tsa.py for the modes.
+class TestTSAServer {
+public:
+  TestTSAServer(const std::string &tsa, const std::string &mode);
+  ~TestTSAServer();
+  TestTSAServer(const TestTSAServer &) = delete;
+  TestTSAServer &operator=(const TestTSAServer &) = delete;
+
+  // "http://127.0.0.1:<port>/ts"
+  std::string getURL() const { return url; }
+
+  // The requests so far: "request-<n>.der" in the directory of the
+  // authority.
+  int getRequestCount() const;
+
+private:
+  std::string tsa;
+  std::string url;
+  int pid;
+};
 
 } // namespace harness
 

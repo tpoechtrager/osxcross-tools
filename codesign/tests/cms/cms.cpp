@@ -13,6 +13,8 @@
 
 #include "cms/cms.h"
 
+#include <algorithm>
+#include <cctype>
 #include <ctime>
 
 #include "crypto/crypto.h"
@@ -395,4 +397,110 @@ TEST("CMS signatures with a time-stamp token") {
       addUnsignedAttribute(ber, makeAttribute("1.2.3.4", token)), content,
       data, error));
   CHECK_EQ(error, "unknown unsigned attribute in the CMS signature");
+}
+
+TEST("signing with a time-stamp token") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string tsa = harness::makeTestTSA();
+  const util::Bytes content = util::toBytes("code directory");
+  util::Bytes plain, stamped, token;
+  std::string error;
+  REQUIRE(cms::sign(readIdentity(pki), content, hashesOf(content),
+                    1700000000, plain, error));
+  REQUIRE(cms::sign(readIdentity(pki), content, hashesOf(content),
+                    1700000000, stamped, error,
+                    [&](const util::Bytes &signature, util::Bytes &result,
+                        std::string &) {
+                      result = token = harness::makeTimestampToken(
+                          tsa, signature);
+                      return true;
+                    }));
+
+  // RSA signatures of PKCS#1 v1.5 are deterministic, so the signature
+  // without the token is the same.
+  util::Bytes der;
+  REQUIRE(der::convertBER(stamped, der));
+  CHECK(der == addUnsignedAttribute(plain, makeAttribute(OIDTimestampToken,
+                                                         token)));
+
+  cms::SignedData data;
+  REQUIRE(cms::verify(stamped, content, data, error));
+  CHECK_EQ(data.timestamp, getTokenTime(tsa, token));
+
+  CHECK(!cms::sign(readIdentity(pki), content, hashesOf(content), 1700000000,
+                   stamped, error,
+                   [](const util::Bytes &, util::Bytes &,
+                      std::string &message) {
+                     message = "no time-stamp";
+                     return false;
+                   }));
+  CHECK_EQ(error, "no time-stamp");
+}
+
+TEST("time-stamp requests and responses") {
+  const std::string tsa = harness::makeTestTSA();
+  const util::Bytes signature = util::toBytes("the signature value");
+
+  // The nonce is an unsigned number; one with the high bit set gets a
+  // leading zero byte, as in the requests of Apple's codesign.
+  for (const char *nonceText : {"9f07b93c5ed29d67", "0102030405060708"}) {
+    ut::Context context(nonceText);
+    util::Bytes nonce;
+    REQUIRE(util::fromHex(nonceText, nonce));
+    const util::Bytes request = cms::makeTimestampRequest(signature, nonce);
+    const std::string query = ut::tmpDir() + "/query.tsq";
+    REQUIRE(ut::writeFile(query, util::toString(request)));
+
+    const std::string text =
+        harness::runOpenSSL({"ts", "-query", "-in", query, "-text"}).out;
+    CHECK_CONTAINS(text, "Version: 1\n");
+    CHECK_CONTAINS(text, "Hash Algorithm: sha256\n");
+    CHECK_CONTAINS(text, "Certificate required: yes\n");
+    std::string upper = nonceText;
+
+    for (char &c : upper)
+      c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+
+    CHECK_CONTAINS(text, "Nonce: 0x" + upper + "\n");
+    // The policy 1.2.3.4.5.6 after the message imprint.
+    const util::Bytes policy = {0x06, 0x05, 0x2a, 0x03, 0x04, 0x05, 0x06};
+    CHECK(std::search(request.begin(), request.end(), policy.begin(),
+                      policy.end()) == request.begin() + 2 + 3 + 51);
+    const util::Bytes imprint = crypto::hash(crypto::SHA256, signature);
+    CHECK(std::search(request.begin(), request.end(), imprint.begin(),
+                      imprint.end()) != request.end());
+
+    harness::runOpenSSL({"ts", "-reply", "-queryfile", query, "-config",
+                         tsa + "/tsa.cnf", "-out", tsa + "/reply.tsr"});
+    std::string reply;
+    REQUIRE(ut::readFile(tsa + "/reply.tsr", reply));
+    int64_t status = -1;
+    util::Bytes token;
+    REQUIRE(cms::parseTimestampResponse(util::toBytes(reply), status, token));
+    CHECK_EQ(status, 0);
+
+    while (!nonce.empty() && nonce.front() == 0)
+      nonce.erase(nonce.begin());
+
+    cms::TimestampToken result;
+    std::string error;
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, nonce, result,
+                                       error),
+             cms::TIMESTAMP_VALID);
+  }
+
+  // TimeStampResp with the status rejection and no token.
+  int64_t status = -1;
+  util::Bytes token = {1};
+  CHECK(cms::parseTimestampResponse({0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 0x02},
+                                    status, token));
+  CHECK_EQ(status, 2);
+  CHECK(token.empty());
+
+  for (const util::Bytes &bad :
+       {util::Bytes(), util::toBytes("<html>"), util::Bytes{0x30, 0x00},
+        util::Bytes{0x30, 0x05, 0x30, 0x03, 0x02, 0x01, 0x00, 0x00},
+        util::Bytes{0x30, 0x07, 0x30, 0x03, 0x02, 0x01, 0x00, 0x02, 0x00}}) {
+    CHECK(!cms::parseTimestampResponse(bad, status, token));
+  }
 }

@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "http/http.h"
 #include "requirements/requirements.h"
 #include "sign/options.h"
 #include "signature/embedded.h"
@@ -35,10 +36,31 @@ namespace identity {
 std::string makeDesignatedRequirement(
     const std::string &identifier, const std::vector<x509::Certificate> &chain);
 
+// The time-stamp authority of Apple's codesign for --timestamp without a
+// URL.
+extern const char *const DefaultTimestampURL;
+
+// How long Apple's codesign waits for a time-stamp authority.
+constexpr double TimestampTimeoutSeconds = 15;
+
+// True for a chain that Apple's codesign time-stamps without --timestamp:
+// one with a Developer ID Application certificate as the leaf, whatever
+// its root.
+bool isTimestampedByDefault(const std::vector<x509::Certificate> &chain);
+
+// Asks the authority at 'url' for a time-stamp token of 'signature' and
+// checks the token. The errors are the messages of Apple's codesign, such
+// as "The timestamp service is not available.".
+bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
+                       double timeoutSeconds, util::Bytes &token,
+                       std::string &error);
+
 class CertificateSigner : public sign::Signer {
 public:
-  // 'signingTime' in seconds since 1970.
-  CertificateSigner(const x509::Identity &identity, int64_t signingTime);
+  // 'signingTime' in seconds since 1970. 'timestampURL': the time-stamp
+  // authority, nullptr for signatures without a time-stamp.
+  CertificateSigner(const x509::Identity &identity, int64_t signingTime,
+                    const http::URL *timestampURL = nullptr);
 
   std::string getTeamID() const override;
   util::Bytes getDesignatedRequirement(
@@ -50,6 +72,8 @@ public:
 private:
   x509::Identity identity;
   int64_t signingTime;
+  bool hasTimestampURL;
+  http::URL timestampURL;
 };
 
 // The time to sign with: SOURCE_DATE_EPOCH if it is set, otherwise now.

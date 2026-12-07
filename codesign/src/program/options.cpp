@@ -25,7 +25,8 @@ Options::Options()
     : action(NO_ACTION), verbosity(0), force(false), hasFlags(false),
       flags(0), hasRequirements(false), hasPageSize(false), pageSize(0),
       hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
-      dryRun(false), deep(false), hasEntitlements(false),
+      dryRun(false), deep(false), hasTimestamp(false),
+      hasTimestampURL(false), hasEntitlements(false),
       forceLibraryEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), strict(true) {}
@@ -98,7 +99,7 @@ const OptionInfo OptionTable[] = {
     {"strict", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"strip-disallowed-xattrs", 0, NO_ARGUMENT, IGNORED},
     {"test-requirement", 'R', REQUIRED_ARGUMENT, SUPPORTED},
-    {"timestamp", 0, OPTIONAL_ARGUMENT, IGNORED},
+    {"timestamp", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"validate-constraint", 0, NO_ARGUMENT, UNSUPPORTED},
     {"verbose", 'v', OPTIONAL_ARGUMENT, SUPPORTED},
     {"verify", 0, NO_ARGUMENT, SUPPORTED},
@@ -221,6 +222,10 @@ public:
     } else if (name == "preserve-metadata") {
       options.hasPreserve = true;
       options.preserve = value ? text : "";
+    } else if (name == "timestamp") {
+      options.hasTimestamp = true;
+      options.hasTimestampURL = value != nullptr;
+      options.timestampURL = text;
     } else if (name == "runtime-version") {
       if (!parseVersion(text, options.runtimeVersion)) {
         std::cerr << "codesign: invalid runtime version \"" << text

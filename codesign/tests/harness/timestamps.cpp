@@ -13,6 +13,11 @@
 
 #include "harness/timestamps.h"
 
+#include <csignal>
+
+#include <sys/wait.h>
+#include <unistd.h>
+
 #include "harness/openssl.h"
 #include "harness/python.h"
 #include "test-framework/files.h"
@@ -71,6 +76,51 @@ util::Bytes makeTimestampToken(const std::string &tsa, const util::Bytes &data,
   std::string token;
   REQUIRE(ut::readFile(base + ".der", token));
   return util::toBytes(token);
+}
+
+TestTSAServer::TestTSAServer(const std::string &tsa, const std::string &mode)
+    : tsa(tsa), pid(-1) {
+  const std::string python = requirePython();
+  const std::string openssl = requireOpenSSL();
+  const std::string script = getScript();
+  unlink((tsa + "/port").c_str());
+  pid = fork();
+  REQUIRE(pid >= 0);
+
+  if (pid == 0) {
+    const char *const env[] = {"PATH=/usr/bin:/bin", nullptr};
+    execle(python.c_str(), python.c_str(), "-I", script.c_str(), "serve",
+           tsa.c_str(), openssl.c_str(), mode.c_str(), nullptr, env);
+    _exit(127);
+  }
+
+  std::string port;
+
+  for (int i = 0; i < 300 && !ut::readFile(tsa + "/port", port); ++i)
+    usleep(20000);
+
+  if (port.empty())
+    FAIL("tsa.py serve did not start");
+
+  url = "http://127.0.0.1:" + port.substr(0, port.find('\n')) + "/ts";
+}
+
+TestTSAServer::~TestTSAServer() {
+  if (pid > 0) {
+    kill(pid, SIGKILL);
+    waitpid(pid, nullptr, 0);
+  }
+}
+
+int TestTSAServer::getRequestCount() const {
+  int count = 0;
+  std::string data;
+
+  while (ut::readFile(tsa + "/request-" + std::to_string(count + 1) + ".der",
+                      data))
+    ++count;
+
+  return count;
 }
 
 } // namespace harness

@@ -23,6 +23,7 @@
 // (RFC 3161) of the signature value can follow as an unsigned attribute.
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -36,12 +37,20 @@ struct CodeDirectoryHash {
   util::Bytes hash;  // its full hash with that type
 };
 
+// Gets a TimeStampToken (RFC 3161) for 'signature', the signature value
+// of the signer. A false return fails the signing with 'error'.
+typedef std::function<bool(const util::Bytes &signature, util::Bytes &token,
+                           std::string &error)>
+    Timestamper;
+
 // SignedData with SHA-256 as the digest. 'content' is the first
 // CodeDirectory; 'hashes' has an entry for each CodeDirectory, the first
-// one first. 'signingTime' is in seconds since 1970.
+// one first. 'signingTime' is in seconds since 1970. With 'timestamper',
+// the token goes into the unsigned attributes of the signer.
 bool sign(const x509::Identity &identity, const util::Bytes &content,
           const std::vector<CodeDirectoryHash> &hashes, int64_t signingTime,
-          util::Bytes &der, std::string &error);
+          util::Bytes &der, std::string &error,
+          const Timestamper &timestamper = Timestamper());
 
 struct SignedData {
   SignedData() : signingTime(0), timestamp(0) {}
@@ -85,6 +94,17 @@ enum TimestampStatus {
   // The message imprint is not the hash of the signature.
   TIMESTAMP_WRONG_IMPRINT
 };
+
+// A TimeStampReq (RFC 3161, 2.4.1) as Apple's codesign sends it: the
+// SHA-256 of 'signature' as the message imprint, the policy 1.2.3.4.5.6,
+// 'nonce' and a request for the authority's certificate.
+util::Bytes makeTimestampRequest(const util::Bytes &signature,
+                                 const util::Bytes &nonce);
+
+// The PKIStatus of a TimeStampResp (RFC 3161, 2.4.2) and its token, empty
+// if there is none. False if the response cannot be read.
+bool parseTimestampResponse(const util::Bytes &der, int64_t &status,
+                            util::Bytes &token);
 
 struct TimestampToken {
   TimestampToken() : time(0) {}

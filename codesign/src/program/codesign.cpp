@@ -28,6 +28,7 @@
 #include "cms/cms.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
+#include "http/http.h"
 #include "identity/identity.h"
 #include "identity/keychain.h"
 #include "macho/file.h"
@@ -203,6 +204,21 @@ bool readRequirements(const std::string &argument, bool designated,
 // the signer of an identity that is not "-".
 int prepareSigning(const Options &options, sign::Options &signOptions,
                    std::unique_ptr<identity::CertificateSigner> &signer) {
+  // Apple's codesign checks the URL also for ad-hoc signatures, which it
+  // never time-stamps.
+  const bool noTimestamp =
+      options.hasTimestampURL && options.timestampURL == "none";
+  http::URL timestampURL;
+
+  if (options.hasTimestamp && !noTimestamp &&
+      !http::parseURL(options.hasTimestampURL
+                          ? options.timestampURL
+                          : identity::DefaultTimestampURL,
+                      timestampURL)) {
+    std::cerr << "Only HTTP timestamp URLs are supported\n";
+    return 1;
+  }
+
   if (options.identity != "-") {
     x509::Identity found;
     std::string error;
@@ -213,8 +229,13 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
       return 1;
     }
 
-    signer.reset(
-        new identity::CertificateSigner(found, identity::getSigningTime()));
+    if (!options.hasTimestamp && identity::isTimestampedByDefault(found.chain))
+      http::parseURL(identity::DefaultTimestampURL, timestampURL);
+
+    const bool timestamp = !noTimestamp && !timestampURL.host.empty();
+    signer.reset(new identity::CertificateSigner(
+        found, identity::getSigningTime(),
+        timestamp ? &timestampURL : nullptr));
     signOptions.signer = signer.get();
   }
 

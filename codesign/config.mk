@@ -23,6 +23,7 @@ LIB_SRCS = \
   util/text.cpp \
   util/file.cpp \
   util/terminal.cpp \
+  http/http.cpp \
   plist/plist.cpp \
   der/der.cpp \
   dmg/dmg.cpp \

@@ -27,6 +27,10 @@ Variables:
                                     ld64.lld for the tests that link Mach-O
                                     files (default: the one in PATH; empty:
                                     none)
+  CODESIGN_TEST_TIMESTAMP_URL       a public time-stamp authority, such as
+                                    http://timestamp.apple.com/ts01, for a
+                                    test that signs with it (default: none,
+                                    the tests stay offline)
   UT_TIMEOUT_FACTOR                 multiplies the time that a process may run
   NO_COLOR, TERM                    colors, see --color
 VARIABLES
@@ -123,7 +127,8 @@ build() {
 # the tests that start one use, and ends the output of the build with an
 # empty line.
 testEnvironment() {
-  for var in CODESIGN_TEST_CLANG NO_COLOR TERM UT_TIMEOUT_FACTOR; do
+  for var in CODESIGN_TEST_CLANG CODESIGN_TEST_TIMESTAMP_URL NO_COLOR TERM \
+             UT_TIMEOUT_FACTOR; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

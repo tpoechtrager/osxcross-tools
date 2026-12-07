@@ -15,6 +15,7 @@
 
 #include <cstdlib>
 #include <ctime>
+#include <fstream>
 
 #include "cms/cms.h"
 #include "crypto/crypto.h"
@@ -139,9 +140,119 @@ std::string makeDesignatedRequirement(
          util::toHex(crypto::hash(crypto::SHA1, chain[slot].der)) + "\"";
 }
 
+const char *const DefaultTimestampURL = "http://timestamp.apple.com/ts01";
+
+bool isTimestampedByDefault(const std::vector<x509::Certificate> &chain) {
+  return !chain.empty() &&
+         chain.front().extensions.count(OIDDeveloperIDApplication);
+}
+
+bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
+                       double timeoutSeconds, util::Bytes &token,
+                       std::string &error) {
+  // The messages of Apple's Security framework (SecBase.h). The cases
+  // that were measured with Apple's codesign on macOS 26 are marked.
+  static const char *const NotAvailable =
+      "The timestamp service is not available.";
+  static const char *const Rejected = "A timestamp transaction was rejected.";
+  static const char *const NotValid = "The timestamp was not valid.";
+
+  util::Bytes nonce(8);
+  std::ifstream random("/dev/urandom", std::ios::binary);
+
+  if (!random.read(reinterpret_cast<char *>(nonce.data()),
+                   static_cast<std::streamsize>(nonce.size()))) {
+    error = "cannot read /dev/urandom";
+    return false;
+  }
+
+  http::Response response;
+  std::string detail;
+
+  switch (http::post(url, "application/timestamp-query",
+                     cms::makeTimestampRequest(signature, nonce),
+                     timeoutSeconds, response, detail)) {
+  case http::POST_OK:
+    break;
+  case http::POST_TIMED_OUT: // measured
+    error = "A timestamp was expected but was not found.";
+    return false;
+  case http::POST_FAILED: // measured: unknown host, refused, closed
+    error = NotAvailable;
+    return false;
+  }
+
+  int64_t status = 0;
+
+  // Measured: HTTP 404 and 500, an HTML page and garbage with 200.
+  if (response.status != 200 ||
+      !cms::parseTimestampResponse(response.body, status, token)) {
+    error = NotAvailable;
+    return false;
+  }
+
+  // PKIStatus (RFC 3161, 2.4.2): 0 granted, 1 grantedWithMods.
+  switch (status) {
+  case 0:
+  case 1:
+    break;
+  case 2: // measured
+    error = Rejected;
+    return false;
+  case 3: // measured
+    error = "A timestamp transaction is waiting.";
+    return false;
+  case 4:
+    error = "A timestamp authority revocation warning was issued.";
+    return false;
+  case 5:
+    error = "A timestamp authority revocation notification was issued.";
+    return false;
+  default:
+    error = NotAvailable;
+    return false;
+  }
+
+  if (token.empty()) { // measured
+    error = "The timestamp data submitted has the wrong format.";
+    return false;
+  }
+
+  cms::TimestampToken checked;
+
+  switch (cms::verifyTimestampToken(token, signature, nonce, checked,
+                                    detail)) {
+  case cms::TIMESTAMP_VALID:
+    return true;
+  case cms::TIMESTAMP_MALFORMED:
+  case cms::TIMESTAMP_BAD_SIGNATURE: // measured
+    error = NotAvailable;
+    return false;
+  // Measured with a root that macOS does not trust; codesign does not
+  // check the trust of roots.
+  case cms::TIMESTAMP_UNTRUSTED:
+    error = "The timestamp was not trusted.";
+    return false;
+  case cms::TIMESTAMP_WRONG_NONCE: // measured
+    error = Rejected;
+    return false;
+  case cms::TIMESTAMP_BAD_TIME:
+  case cms::TIMESTAMP_BAD_ALGORITHM:
+  case cms::TIMESTAMP_WRONG_IMPRINT: // measured
+    error = NotValid;
+    return false;
+  }
+
+  error = NotAvailable;
+  return false;
+}
+
 CertificateSigner::CertificateSigner(const x509::Identity &identity,
-                                     int64_t signingTime)
-    : identity(identity), signingTime(signingTime) {}
+                                     int64_t signingTime,
+                                     const http::URL *timestampURL)
+    : identity(identity), signingTime(signingTime),
+      hasTimestampURL(timestampURL != nullptr),
+      timestampURL(timestampURL ? *timestampURL : http::URL()) {}
 
 std::string CertificateSigner::getTeamID() const {
   // Apple's codesign takes the team ID only from Apple's developer
@@ -177,8 +288,19 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
         crypto::hash(signature::getHashAlgorithm(hashTypes[i]),
                      codeDirectories[i])});
 
+  if (!hasTimestampURL)
+    return cms::sign(identity, codeDirectories.front(), hashes, signingTime,
+                     der, error);
+
+  const http::URL &url = timestampURL;
   return cms::sign(identity, codeDirectories.front(), hashes, signingTime,
-                   der, error);
+                   der, error,
+                   [&url](const util::Bytes &signature, util::Bytes &token,
+                          std::string &message) {
+                     return getTimestampToken(url, signature,
+                                              TimestampTimeoutSeconds, token,
+                                              message);
+                   });
 }
 
 int64_t getSigningTime() {

@@ -24,6 +24,20 @@ namespace harness {
 ut::RunResult runCodesign(const std::vector<std::string> &args,
                           const std::vector<std::string> &env) {
   std::vector<std::string> command(1, ut::executableDir() + "/codesign");
+  bool signs = false, timestamp = false;
+
+  for (const std::string &arg : args) {
+    signs |= arg == "-s" || arg == "--sign" ||
+             arg.compare(0, 7, "--sign=") == 0;
+    timestamp |= arg.compare(0, 11, "--timestamp") == 0;
+  }
+
+  // codesign time-stamps signatures of Developer ID certificates, such as
+  // the leaf of makeTestPKI(), with Apple's service by default. The tests
+  // stay offline unless they choose a service themselves.
+  if (signs && !timestamp)
+    command.push_back("--timestamp=none");
+
   command.insert(command.end(), args.begin(), args.end());
 
   std::vector<std::string> environment = {"PATH=/usr/bin:/bin",
