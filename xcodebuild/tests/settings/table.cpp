@@ -222,6 +222,54 @@ TEST("a reference to its own setting is empty, not the value below") {
            "the value of PATH_LIST refers to itself");
 }
 
+TEST("settings that refer to one setting many times") {
+  // Each level doubles the references; without caching the values of
+  // the settings, this takes 2^40 steps.
+  settings::Table table;
+
+  for (int i = 0; i < 40; ++i)
+    table.push("D" + std::to_string(i),
+               "$(D" + std::to_string(i + 1) + ")$(D" +
+                   std::to_string(i + 1) + ")");
+
+  table.push("D40", "");
+  table.push("C1", "$(C2)$(C2)$(D0)");
+  table.push("C2", "$(C1)");
+  CHECK_EQ(table.get("D0"), "");
+  CHECK_EQ(table.get("C1"), "");
+  CHECK_EQ(join(table.getWarnings()), "the value of C1 refers to itself");
+  CHECK_EQ(join(table.getNames()).find("C1"), std::string::npos);
+}
+
+TEST("references nested too deeply are empty and reported") {
+  settings::Table table;
+  table.push("X", "x");
+  std::string deep = "a";
+
+  for (int i = 0; i < 100000; ++i)
+    deep += "$(";
+
+  deep += "X" + std::string(100000, ')');
+  table.push("A", deep);
+  table.push("B", "$(X)$(X)");
+  CHECK_EQ(table.get("A"), "a");
+  CHECK_EQ(table.get("B"), "xx");
+  CHECK_EQ(join(table.getWarnings()),
+           "references are nested too deeply in the value of A");
+
+  // A chain of settings counts as nesting, too.
+  settings::Table chain;
+
+  for (int i = 0; i < 1000; ++i)
+    chain.push("L" + std::to_string(i), "$(L" + std::to_string(i + 1) + ")");
+
+  chain.push("L1000", "end");
+  CHECK_EQ(chain.get("L0"), "");
+  CHECK_EQ(chain.get("L900"), "end");
+  CHECK_EQ(join(chain.getWarnings()),
+           "references are nested too deeply in the value of L499");
+}
+
 TEST("modifiers in a reference") {
   settings::Table table;
   table.push("MODS", "Hello World");

@@ -41,6 +41,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "settings/assignment.h"
@@ -49,7 +50,8 @@ namespace settings {
 
 class Table {
 public:
-  Table() : projectStart(0), problems(0) {}
+  Table()
+      : projectStart(0), problems(0), cutoffs(0), depth(0), tooDeep(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -80,13 +82,19 @@ public:
   // by name, without the empty ones of markProjectLevels().
   std::vector<std::string> getNames() const;
 
-  // Reference cycles and unknown modifiers found so far, each once.
+  // Reference cycles, references nested too deeply and unknown modifiers
+  // found so far, each once.
   const std::vector<std::string> &getWarnings() const { return warnings; }
 
 private:
   struct Frame {
     std::string name;
     size_t index;
+  };
+
+  struct Evaluated {
+    std::string value;
+    size_t problems; // found while the value was expanded
   };
 
   // The value of the chain of a setting below the assignment at 'below'
@@ -112,6 +120,14 @@ private:
   mutable size_t problems;
   mutable std::set<std::string> invalid;
   mutable std::vector<std::string> warnings;
+  // The value of each assignment, by name and index, that was expanded
+  // without a cutoff. Without it, settings that refer to the same
+  // setting several times take exponential time.
+  mutable std::map<std::pair<std::string, size_t>, Evaluated> evaluated;
+  // Cycles and references nested too deeply, met so far.
+  mutable size_t cutoffs;
+  mutable size_t depth;   // of the expansion in progress
+  mutable size_t tooDeep; // the times the depth reached its limit
 };
 
 // Applies a modifier to a value:

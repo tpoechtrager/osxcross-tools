@@ -218,6 +218,7 @@ void Table::push(const Assignment &assignment) {
   byName[assignment.name].push_back(assignments.size());
   assignments.push_back(assignment);
   cache.clear();
+  evaluated.clear();
   invalid.clear();
 }
 
@@ -231,12 +232,14 @@ void Table::push(const std::string &name, const std::string &value) {
 void Table::remove(const std::string &name) {
   byName.erase(name);
   cache.clear();
+  evaluated.clear();
   invalid.clear();
 }
 
 void Table::setConditionValues(const ConditionValues &values) {
   conditions = values;
   cache.clear();
+  evaluated.clear();
   invalid.clear();
 }
 
@@ -311,8 +314,17 @@ std::string Table::evaluate(const std::string &name, size_t below,
         !matchConditions(assignments[index].conditions, conditions))
       continue;
 
+    const std::pair<std::string, size_t> key(name, index);
+    auto known = evaluated.find(key);
+
+    if (known != evaluated.end()) {
+      problems += known->second.problems;
+      return known->second.value;
+    }
+
     for (const Frame &frame : stack) {
       if (frame.name == name && frame.index == index) {
+        ++cutoffs;
         warn("the value of " + name + " refers to itself");
 
         // A setting that uses its own name is only empty; a cycle through
@@ -327,10 +339,21 @@ std::string Table::evaluate(const std::string &name, size_t below,
     Frame frame;
     frame.name = name;
     frame.index = index;
+    const size_t problemsBefore = problems;
+    const size_t cutoffsBefore = cutoffs;
     stack.push_back(frame);
     const std::string value =
         expandText(assignments[index].value, name, index, stack);
     stack.pop_back();
+
+    // A value with a cycle or a cut nesting depends on the settings that
+    // are being evaluated.
+    if (cutoffs == cutoffsBefore) {
+      Evaluated &entry = evaluated[key];
+      entry.value = value;
+      entry.problems = problems - problemsBefore;
+    }
+
     return value;
   }
 
@@ -340,6 +363,19 @@ std::string Table::evaluate(const std::string &name, size_t below,
 std::string Table::expandText(const std::string &text,
                               const std::string &name, size_t index,
                               std::vector<Frame> &stack) const {
+  // Not measured with Apple's xcodebuild; real projects nest a few levels.
+  // The limit keeps the recursion within the stack.
+  const size_t maxDepth = 500;
+
+  if (depth >= maxDepth) {
+    ++cutoffs;
+    ++tooDeep;
+    warn("references are nested too deeply in the value of " + name);
+    ++problems;
+    return std::string();
+  }
+
+  ++depth;
   std::string out;
   size_t pos = 0;
 
@@ -388,6 +424,7 @@ std::string Table::expandText(const std::string &text,
     }
   }
 
+  --depth;
   return out;
 }
 
@@ -396,7 +433,13 @@ std::string Table::expandReference(const std::string &inner,
                                    std::vector<Frame> &stack) const {
   // References in the name and in the arguments of modifiers are expanded
   // first.
+  const size_t tooDeepBefore = tooDeep;
   const std::string expanded = expandText(inner, name, index, stack);
+
+  // Already reported, and a warning for each level would repeat the text.
+  if (tooDeep != tooDeepBefore)
+    return std::string();
+
   const size_t colon = expanded.find(':');
   const std::string reference = expanded.substr(0, colon);
   std::string value;
