@@ -43,8 +43,13 @@ struct Bundle {
   plist::Value infoPlist;
   bool shallow;              // no Contents/ directory
   bool versioned;            // Versions/<version>/, as in frameworks
+  // The code has the signature of detached.h: the Info.plist of a bundle
+  // without a main executable, or a main executable that is not Mach-O,
+  // such as the static archive of a static framework.
+  bool detached;
+  util::Bytes detachedCode;
 
-  Bundle() : shallow(false), versioned(false) {}
+  Bundle() : shallow(false), versioned(false), detached(false) {}
 
   std::string getIdentifier() const;
   std::string getCodeResourcesPath() const;

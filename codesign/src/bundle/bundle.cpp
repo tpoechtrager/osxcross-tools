@@ -13,9 +13,44 @@
 
 #include "bundle/bundle.h"
 
+#include "util/bytes.h"
 #include "util/file.h"
 
 namespace bundle {
+
+namespace {
+
+// A thin Mach-O file, or a fat file whose first architecture is one.
+bool isMachO(const util::Bytes &data) {
+  if (data.size() < 8)
+    return false;
+
+  const uint32_t magic = util::readLE32(data.data());
+
+  if (magic == 0xfeedface || magic == 0xfeedfacf)
+    return true;
+
+  const uint32_t fatMagic = util::readBE32(data.data());
+
+  if ((fatMagic != 0xcafebabe && fatMagic != 0xcafebabf) ||
+      data.size() < 24 || util::readBE32(data.data() + 4) == 0)
+    return false;
+
+  // The offset of the first fat_arch, 64 bits wide in a fat_arch_64.
+  const uint64_t offset =
+      fatMagic == 0xcafebabe
+          ? util::readBE32(data.data() + 16)
+          : uint64_t(util::readBE32(data.data() + 16)) << 32 |
+                util::readBE32(data.data() + 20);
+
+  if (offset == 0 || offset > data.size() - 4)
+    return false;
+
+  const uint32_t slice = util::readLE32(data.data() + offset);
+  return slice == 0xfeedface || slice == 0xfeedfacf;
+}
+
+} // namespace
 
 std::string Bundle::getIdentifier() const {
   const plist::Value &identifier = infoPlist["CFBundleIdentifier"];
@@ -96,6 +131,26 @@ bool openBundle(const std::string &path, const std::string &version,
     // missing as a bundle without one.
     if (!util::isRegularFile(result.executablePath))
       result.executablePath.clear();
+  }
+
+  if (result.executablePath.empty()) {
+    result.detached = true;
+    result.detachedCode = result.infoPlistData;
+  } else {
+    // Apple's codesign on macOS 26 signs any other file, a thin or fat
+    // static archive or text, like a bundle without a main executable,
+    // with the file as the code ("bundle with generic").
+    util::Bytes data;
+
+    if (!util::readFile(result.executablePath, data)) {
+      error = result.executablePath + ": cannot read the file";
+      return false;
+    }
+
+    if (!isMachO(data)) {
+      result.detached = true;
+      result.detachedCode.swap(data);
+    }
   }
 
   bundle = result;

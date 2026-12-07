@@ -257,3 +257,81 @@ TEST("requirements that do not match the signature") {
                                     "have been modified)\n");
   CHECK_EQ(result.out, "");
 }
+
+namespace {
+
+// A static archive with one member, as ar(1) writes it.
+std::string staticArchive(const std::string &member) {
+  std::string header = "a.o/            0           0     0     644     ";
+  const std::string size = std::to_string(member.size());
+  header += size + std::string(10 - size.size(), ' ') + "`\n";
+  return "!<arch>\n" + header + member;
+}
+
+// A fat file with two static archives, as lipo(1) writes it.
+std::string fatArchive() {
+  const std::string arm64 = staticArchive("arm64 object\n");
+  const std::string x8664 = staticArchive("x86_64 object\n");
+  util::Bytes header(0x4000, 0);
+  util::writeBE32(&header[0], 0xcafebabe);
+  util::writeBE32(&header[4], 2);
+  const uint32_t archs[2][4] = {
+      {0x0100000c, 0, 0x4000, uint32_t(arm64.size())},
+      {0x01000007, 3, 0x8000, uint32_t(x8664.size())}};
+
+  for (size_t i = 0; i < 2; ++i) {
+    for (size_t j = 0; j < 4; ++j)
+      util::writeBE32(&header[8 + i * 20 + j * 4], archs[i][j]);
+
+    util::writeBE32(&header[8 + i * 20 + 16], 14);
+  }
+
+  std::string data(header.begin(), header.end());
+  data += arm64 + std::string(0x4000 - arm64.size(), '\0') + x8664;
+  return data;
+}
+
+} // unnamed namespace
+
+TEST("a bundle whose main executable is a static archive") {
+  // Apple's codesign on macOS 26 signs a static framework like a bundle
+  // without a main executable, with the archive as the code. It leaves
+  // the archive unchanged; for a fat archive of arm64 and x86_64 objects,
+  // its files in _CodeSignature/ were the same as ours.
+  for (const std::string &archive : {staticArchive("object\n"), fatArchive()}) {
+    const std::string path = makeResourceBundle("Static.bundle");
+    const std::string executable = path + "/Contents/MacOS/Static";
+    harness::writeInfoPlist(path + "/Contents/Info.plist",
+                            "com.example.static", "Static");
+    REQUIRE(ut::writeFile(executable, archive));
+
+    ut::RunResult result = harness::runCodesign({"-s", "-", "-v", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.err,
+             path + ": signed bundle with generic [com.example.static]\n");
+    std::string content;
+    CHECK(ut::readFile(executable, content) && content == archive);
+    CHECK(ut::pathExists(path + "/Contents/_CodeSignature/CodeDirectory"));
+
+    result = harness::runCodesign({"-d", "-vvv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, "\nFormat=bundle with generic\n");
+    CHECK_CONTAINS(result.err, "flags=0x2(adhoc) hashes=1+3 location=embedded");
+    CHECK_CONTAINS(result.err, "\nHash choices=sha1,sha256\n");
+    CHECK_EQ(harness::runCodesign({"-v", "--strict", path}).exitCode, 0);
+
+    result = harness::runCodesign({"-s", "-", path});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, path + ": is already signed\n");
+
+    REQUIRE(ut::writeFile(executable, archive + "\n"));
+    CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
+
+    REQUIRE(harness::runCodesign({"--remove-signature", path}).exitCode == 0);
+    CHECK(!ut::pathExists(path + "/Contents/_CodeSignature"
+                                 "/CodeDirectory"));
+    CHECK_EQ(harness::runCodesign({"-v", path}).err,
+             path + ": code object is not signed at all\n");
+    ut::removeAll(path);
+  }
+}

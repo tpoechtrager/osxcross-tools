@@ -345,6 +345,12 @@ std::string getBundleFormat(const bundle::Bundle &bundle) {
       bundle.infoPlist["CFBundlePackageType"];
   const bool app = type.isString() && type.string == "APPL";
 
+  if (bundle.detached)
+    return bundle.executablePath.empty()
+               ? "bundle"
+               : std::string(app ? "app bundle with " : "bundle with ") +
+                     "generic";
+
   if (!util::readFile(bundle.executablePath, data) ||
       !macho::parseContainer(data, container, error))
     return "bundle";
@@ -365,7 +371,7 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   bool linkerSigned = false;
 
   if (options.force &&
-      (opened.executablePath.empty()
+      (opened.detached
            ? bundle::hasDetachedSignature(opened)
            : util::readFile(opened.executablePath, data) &&
                  hasSignature(data, linkerSigned) && !linkerSigned))
@@ -388,7 +394,7 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   signature::EmbeddedSignature embedded;
 
   // The identifier of a bundle without CFBundleIdentifier is derived.
-  if (opened.executablePath.empty() &&
+  if (opened.detached &&
       bundle::readDetachedSignature(opened, embedded, error))
     identifier = embedded.getPrimary().identifier;
 
@@ -671,7 +677,7 @@ int verifyFile(const Options &options, const std::string &path) {
     if (!bundle::openBundle(path, options.bundleVersion, opened, error))
       return fail(path, error);
 
-    if (opened.executablePath.empty()) {
+    if (opened.detached) {
       if (!bundle::readDetachedSignature(opened, embedded, error))
         return fail(path, error);
 
@@ -927,7 +933,8 @@ int displayDiskImage(const Options &options, const std::string &path,
   return 0;
 }
 
-// A bundle without a main executable, whose code is its Info.plist.
+// A bundle whose code is its Info.plist or a main executable that is not
+// Mach-O.
 int displayDetachedBundle(const Options &options, const std::string &path,
                           const bundle::Bundle &opened) {
   signature::EmbeddedSignature embedded;
@@ -937,7 +944,9 @@ int displayDetachedBundle(const Options &options, const std::string &path,
     return fail(path, error);
 
   display::Description description;
-  description.executable = util::getRealPath(opened.infoPlistPath);
+  description.executable = opened.executablePath.empty()
+                               ? util::getRealPath(opened.infoPlistPath)
+                               : util::getRealPath(opened.executablePath);
   description.format = getBundleFormat(opened);
   description.hasInfoPlist = true;
   description.infoPlistData = opened.infoPlistData;
@@ -965,7 +974,7 @@ int displayFile(const Options &options, const std::string &path) {
     if (!bundle::openBundle(path, options.bundleVersion, opened, error))
       return fail(path, error);
 
-    if (opened.executablePath.empty())
+    if (opened.detached)
       return displayDetachedBundle(options, path, opened);
 
     codePath = opened.executablePath;
@@ -1070,7 +1079,7 @@ int removeFile(const Options &options, const std::string &path,
 
     // Apple's codesign also succeeds for such a bundle without a
     // signature.
-    if (opened.executablePath.empty()) {
+    if (opened.detached) {
       if (!options.dryRun && !bundle::removeDetachedSignature(opened, error))
         return fail(path, error);
 

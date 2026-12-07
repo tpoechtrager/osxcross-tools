@@ -78,7 +78,7 @@ bool readCodeSignature(const std::string &path,
   if (!openBundle(path, std::string(), inner, error))
     return false;
 
-  return inner.executablePath.empty()
+  return inner.detached
              ? readDetachedSignature(inner, embedded, error)
              : readFirstSignature(inner.executablePath, embedded, error);
 }
@@ -96,7 +96,7 @@ bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
     return false;
   }
 
-  if (bundle.executablePath.empty())
+  if (bundle.detached)
     return true;
 
   util::Bytes data;
@@ -142,13 +142,13 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
       options.force && readDetachedSignature(bundle, old, ignored);
   const util::Bytes identification =
       options.signer ? util::Bytes()
-                     : crypto::hash(crypto::SHA1, bundle.infoPlistData);
+                     : crypto::hash(crypto::SHA1, bundle.detachedCode);
   const std::string derived =
       sign::deriveIdentifier(util::getBaseName(bundle.root), options.prefix,
                              bundle.infoPlistData, identification);
   util::Bytes superBlob;
 
-  return sign::signDetached(bundle.infoPlistData, derived, detached,
+  return sign::signDetached(bundle.detachedCode, derived, detached,
                             useOld ? &old : nullptr, superBlob, error) &&
          writeDetachedSignature(bundle, superBlob, error);
 }
@@ -184,7 +184,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   options.resources = resources;
   signature::EmbeddedSignature embedded;
 
-  if (bundle.executablePath.empty()) {
+  if (bundle.detached) {
     std::string detail;
 
     if (!readDetachedSignature(bundle, embedded, detail)) {
@@ -199,8 +199,8 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     components.infoPlist = bundle.infoPlistData;
     components.hasResources = options.hasResources;
     components.resources = resources;
-    verify::checkSignature(bundle.infoPlistData.data(),
-                           bundle.infoPlistData.size(), embedded, components,
+    verify::checkSignature(bundle.detachedCode.data(),
+                           bundle.detachedCode.size(), embedded, components,
                            options, result);
   } else if (util::readFile(bundle.executablePath, executable)) {
     result = verify::verifyMachO(executable, options);
@@ -214,7 +214,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   std::string ignored;
 
   if (result.status == verify::VALID && !options.quick &&
-      (bundle.executablePath.empty() ||
+      (bundle.detached ||
        readFirstSignature(bundle.executablePath, embedded, ignored))) {
     const util::Bytes slot =
         embedded.getPrimary().getSpecialSlot(signature::SlotResources);
@@ -430,7 +430,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
   std::string ignored;
 
   if (!options.sign.force &&
-      (bundle.executablePath.empty()
+      (bundle.detached
            ? hasDetachedSignature(bundle)
            : readFirstSignature(bundle.executablePath, old, ignored) &&
                  !old.isLinkerSigned())) {
@@ -494,7 +494,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
     return false;
   }
 
-  if (bundle.executablePath.empty())
+  if (bundle.detached)
     return signDetachedBundle(bundle, options.sign, resources, error);
 
   sign::Options mainOptions = options.sign;
