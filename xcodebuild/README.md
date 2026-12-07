@@ -37,8 +37,8 @@ The products go where Xcode puts them: into `build/` next to the project, or wit
 `~/Library/Developer/Xcode/DerivedData/<name>-<hash>/Build/` (`-derivedDataPath <dir>` sets
 another directory). The log has the steps in the form of Xcode's log, each with its command and
 what the command printed, and ends with `** BUILD SUCCEEDED **`. After a failed step, the other
-sources are still compiled, but nothing is linked; the build ends with `** BUILD FAILED **`, the
-list of the failed steps and exit code 65.
+sources are still compiled, but nothing is linked; the build ends with `** BUILD FAILED **` and the
+list of the failed steps on stderr, and exit code 65.
 
 | Option or variable | Meaning |
 |---|---|
@@ -52,7 +52,8 @@ list of the failed steps and exit code 65.
 
 A second build runs only what is out of date: a step runs again if its command changed, an output
 is missing, an input or a header that the compiler listed in its `.d` file changed, or, for signing,
-another step of the target ran. Scripts without output files run in every build, as in Xcode. The
+another step of the target ran. Scripts without output files and the copies of embedded frameworks
+run in every build, as in Xcode. The
 records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's own build database.
 
 ### Differences from Apple's xcodebuild
@@ -69,12 +70,12 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
 - Signatures have no DER entitlements file of their own (`ProcessProductPackagingDER` needs `derq`
   of macOS); `--generate-entitlement-der` is passed to codesign.
 - `builtin-copy` does not strip binaries. Without `dsymutil`, no dSYM file is made (a warning).
-- A second build of an app with an embedded framework copies and signs nothing; Xcode copies and
-  signs the framework again.
 - The build plans of macOS and iOS device builds follow measured logs; those of the simulators,
   tvOS, watchOS and visionOS use the same rules. Products of the simulators are signed ad hoc, as
-  their SDKs say; device builds need `CODE_SIGN_IDENTITY=-` or `CODE_SIGNING_ALLOWED=NO` without a
-  signing identity. Mac Catalyst is not supported.
+  their SDKs say; their entitlements are passed to codesign instead of being linked into the
+  binary (`__entitlements`), as Xcode does. A device build without `DEVELOPMENT_TEAM` or with ad hoc
+  signing stops before the first step, as in Xcode; `CODE_SIGNING_ALLOWED=NO` builds it unsigned.
+  Mac Catalyst is not supported.
 - Sources for `mig` (`.defs`) are not supported, and Xcode's tools that scripts call, such as `sed`
   and `ln`, are those of the host.
 - Some tools of OSXCross do less than those of Xcode: its codesign does not sign a static framework
