@@ -99,11 +99,12 @@ planTarget(const project::Project &project, const project::Target &target,
            const std::map<std::string, graph::TargetProduct> &products,
            std::vector<std::string> *warnings = nullptr);
 
-// The headers and the module map that a framework copies into its
-// product, as pairs of the path in the product and the file it comes
-// from. The paths are those of Xcode's overlay of the product headers:
+// The headers and the module map that a target copies into its product,
+// as pairs of the path in the product and the file it comes from. The
+// paths are those of Xcode's overlay of the product headers:
 // <WRAPPER_NAME>/Headers, PrivateHeaders or Modules, also for a framework
-// with versions. Other targets have none.
+// with versions; for a library, the last folder of its header folder in
+// the products.
 std::vector<std::pair<std::string, std::string>>
 getProductHeaders(const project::Project &project,
                   const project::Target &target,

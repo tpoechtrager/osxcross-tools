@@ -143,12 +143,19 @@ TEST("a universal static library") {
   const std::string temp = dir + "/build/static-lib.build/Debug/mylib.build";
 
   // The overlay of the product headers comes first; it is the same for
-  // all targets of the project.
+  // all targets of the project. As in Apple's all-product-headers.yaml of
+  // static-lib, the public header is in a folder named after the last
+  // part of PUBLIC_HEADERS_FOLDER_PATH (include/mylib).
   REQUIRE(!p.steps.empty());
   CHECK_EQ(p.steps[0].kind, "WriteAuxiliaryFile");
   CHECK(p.steps[0].global);
   CHECK_EQ(p.steps[0].content,
-           "{\"case-sensitive\":\"false\",\"roots\":[],\"version\":0}");
+           "{\"case-sensitive\":\"false\",\"roots\":[{\"contents\":[{"
+           "\"external-contents\":\"" +
+               dir + "/mylib.h\",\"name\":\"mylib.h\",\"type\":\"file\"}],"
+                     "\"name\":\"" +
+               dir + "/build/Debug/mylib\",\"type\":\"directory\"}],"
+                     "\"version\":0}");
   p.steps.erase(p.steps.begin());
 
   CHECK_EQ(kinds(p.steps),

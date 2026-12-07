@@ -1727,15 +1727,19 @@ getProductHeaders(const project::Project &project,
                   const project::Target &target,
                   const settings::Table &table) {
   std::vector<std::pair<std::string, std::string>> headers;
-
-  if (table.get("WRAPPER_EXTENSION") != "framework")
-    return headers;
-
   const std::map<std::string, graph::TargetProduct> none;
   Planner planner(project, target, table, none);
   planner.plan();
-  const std::string wrapper = util::joinPath(table.get("TARGET_BUILD_DIR"),
-                                             table.get("WRAPPER_NAME"));
+  // A library has its headers in a folder of the products named after the
+  // last part of its header folder: "include" for /usr/local/include,
+  // "mylib" for include/mylib (measured with dylib, static-lib and
+  // multi-target). An app has them in <WRAPPER_NAME>/Headers (measured
+  // with m3-hmapdeps).
+  const std::string wrapper =
+      table.get("WRAPPER_EXTENSION").empty()
+          ? table.get("TARGET_BUILD_DIR")
+          : util::joinPath(table.get("TARGET_BUILD_DIR"),
+                           table.get("WRAPPER_NAME"));
 
   // The copies go to Versions/A/Headers of a framework with versions;
   // the overlay has the path through the link Headers.
