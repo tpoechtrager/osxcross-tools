@@ -1,49 +1,51 @@
 # Open source projects built by real-projects.sh with the OSXCross of the
 # multi-platform branch (macOS, iOS, tvOS, watchOS and visionOS 27.3 SDKs).
+# Device builds that sign use CODE_SIGNING_ALLOWED=NO, as Apple's xcodebuild
+# refuses ad hoc signing (CODE_SIGN_IDENTITY=-) for them.
 # URL | commit | arguments in the root of the clone | result
 https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target fmdb | builds
 https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target "FMDB MacOS" | builds
-https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target FMDB-IOS | builds
+https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target FMDB-IOS IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds
 https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target "FMDB iOS" | builds
-https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target "FMDB xrOS" CODE_SIGN_IDENTITY=- | builds
+https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target "FMDB xrOS" CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/ccgus/fmdb.git | 9affbae94f9cbc5ef88261fbd0fb6dac86d3781b | -project fmdb.xcodeproj -target "FMDB watchOS" | fails: ld64.lld crashes on arm64_32
 https://github.com/BlueM/cliclick.git | e7976889c9f4d401bba887a22b2e139a8687990a | -project cliclick.xcodeproj -target cliclick | builds
 https://github.com/nygard/class-dump.git | 2c82b4ff12b2ea5d1ac23e49281d496997370841 | -project class-dump.xcodeproj -target all | fails: PLATFORM_IOSMAC is not in the macOS 27.3 SDK
 https://github.com/ios-control/ios-deploy.git | 83f7d9ef97d03af42777965e80079f05332cc580 | -project ios-deploy.xcodeproj -target ios-deploy | fails: links the private MobileDevice framework
 https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -project Lumberjack.xcodeproj -target CocoaLumberjack | builds
-https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -project Lumberjack.xcodeproj -target CocoaLumberjack -sdk iphoneos CODE_SIGN_IDENTITY=- | builds
+https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -project Lumberjack.xcodeproj -target CocoaLumberjack -sdk iphoneos CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -workspace Xcode/Lumberjack.xcworkspace -scheme CocoaLumberjack-Static | builds
-https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -workspace Xcode/Lumberjack.xcworkspace -scheme iOSStaticLibraryIntegration CODE_SIGN_IDENTITY=- | builds
+https://github.com/CocoaLumberjack/CocoaLumberjack.git | 47eaad201818d50a4f71a3bcf05f021fc6dcefc0 | -workspace Xcode/Lumberjack.xcworkspace -scheme iOSStaticLibraryIntegration CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/AFNetworking/AFNetworking.git | d9f589cc2c1fe9d55eb5eea00558010afea7a41e | -project AFNetworking.xcodeproj -target "AFNetworking macOS" | fails: imports netinet6/in6.h, which the SDK does not allow directly
 https://github.com/erikdoe/ocmock.git | 7f6e9e9b6c9ffa19a9040860da9f7a1f202b9f4d | -project Source/OCMock.xcodeproj -target OCMock | fails: XCTest is not part of OSXCross
 https://github.com/swisspol/GCDWebServer.git | c6d118f4ecc1d9c2c6130fe8522b50889e78524b | -project GCDWebServer.xcodeproj -target "GCDWebServers (Mac)" | fails: libarclite for macOS 10.7 is not in LLVM
 https://github.com/swisspol/GCDWebServer.git | c6d118f4ecc1d9c2c6130fe8522b50889e78524b | -project GCDWebServer.xcodeproj -target "GCDWebServer (Mac)" MACOSX_DEPLOYMENT_TARGET=11.0 | builds
-https://github.com/swisspol/GCDWebServer.git | c6d118f4ecc1d9c2c6130fe8522b50889e78524b | -project GCDWebServer.xcodeproj -target "GCDWebServers (iOS)" IPHONEOS_DEPLOYMENT_TARGET=15.0 GCC_TREAT_WARNINGS_AS_ERRORS=NO CODE_SIGN_IDENTITY=- | builds
+https://github.com/swisspol/GCDWebServer.git | c6d118f4ecc1d9c2c6130fe8522b50889e78524b | -project GCDWebServer.xcodeproj -target "GCDWebServers (iOS)" IPHONEOS_DEPLOYMENT_TARGET=15.0 GCC_TREAT_WARNINGS_AS_ERRORS=NO CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-Mac | builds
-https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-iOS CODE_SIGN_IDENTITY=- | builds
-https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-tvos CODE_SIGN_IDENTITY=- | builds
-https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-visionos CODE_SIGN_IDENTITY=- | builds
-https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-watchos CODE_SIGN_IDENTITY=- | fails: ld64.lld crashes on arm64_32
+https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-iOS CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-tvos CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-visionos CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/ZipArchive/ZipArchive.git | acc61be58181e635ae77718e66530b4ee7dea4be | -project ZipArchive.xcodeproj -target ZipArchive-watchos CODE_SIGNING_ALLOWED=NO | fails: ld64.lld crashes on arm64_32
 https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45adb77 | -project AppAuth.xcodeproj -target AppAuthCore | builds
 https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45adb77 | -project AppAuth.xcodeproj -target AppAuth_macOS | builds
 https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45adb77 | -project AppAuth.xcodeproj -target AppAuth-iOS CODE_SIGN_IDENTITY=- | builds
-https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45adb77 | -project AppAuth.xcodeproj -target AppAuth_tvOS CODE_SIGN_IDENTITY=- | builds
+https://github.com/openid/AppAuth-iOS.git | 4f9e72bbebe597420d014e4a24ea154bc45adb77 | -project AppAuth.xcodeproj -target AppAuth_tvOS CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Shared Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library-iOS" -sdk iphoneos | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target Framework | fails: a script runs "sed -i ''" of macOS
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-macOS | builds
-https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-iOS-Dynamic CODE_SIGN_IDENTITY=- | builds
-https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-tvOS CODE_SIGN_IDENTITY=- | builds
+https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-iOS-Dynamic CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-tvOS CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "Mac CocoaAsyncSocket" | fails: libarclite for macOS 10.8 is not in LLVM
 https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "Mac CocoaAsyncSocket" MACOSX_DEPLOYMENT_TARGET=10.13 | builds
-https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "iOS CocoaAsyncSocket" CODE_SIGN_IDENTITY=- | builds
+https://github.com/robbiehanson/CocoaAsyncSocket.git | 5ddba5e72f38e56010dbfac08b44478ee5000c0c | -project CocoaAsyncSocket.xcodeproj -target "iOS CocoaAsyncSocket" CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/facebookarchive/pop.git | 87d1f8b74cdaa4699d7a9f6be1ff5202014c581f | -project pop.xcodeproj -target pop-ios-static | fails: -Werror and warnings of the newer Clang and libc++
 https://github.com/facebookarchive/pop.git | 87d1f8b74cdaa4699d7a9f6be1ff5202014c581f | -project pop.xcodeproj -target pop-osx-framework | fails: POPAnimator.h uses CGDirectDisplayID without importing CoreGraphics
 https://github.com/soffes/SAMKeychain.git | d3d64f8c5fa14bf2adb2d51a18ee8b6639232ca5 | -project SAMKeychain.xcodeproj -target SAMKeychain-macOS MACOSX_DEPLOYMENT_TARGET=10.13 | builds
-https://github.com/soffes/SAMKeychain.git | d3d64f8c5fa14bf2adb2d51a18ee8b6639232ca5 | -project SAMKeychain.xcodeproj -target SAMKeychain-tvOS CODE_SIGN_IDENTITY=- TVOS_DEPLOYMENT_TARGET=12.0 | builds
+https://github.com/soffes/SAMKeychain.git | d3d64f8c5fa14bf2adb2d51a18ee8b6639232ca5 | -project SAMKeychain.xcodeproj -target SAMKeychain-tvOS CODE_SIGNING_ALLOWED=NO TVOS_DEPLOYMENT_TARGET=12.0 | builds
 https://github.com/jsonmodel/jsonmodel.git | 78f8da09899348e203cd9ac7b729c92b4a24c458 | -project JSONModel.xcodeproj -target JSONModel-mac MACOSX_DEPLOYMENT_TARGET=10.13 | builds
-https://github.com/jsonmodel/jsonmodel.git | 78f8da09899348e203cd9ac7b729c92b4a24c458 | -project JSONModel.xcodeproj -target JSONModel-watchOS CODE_SIGN_IDENTITY=- WATCHOS_DEPLOYMENT_TARGET=4.0 | builds
+https://github.com/jsonmodel/jsonmodel.git | 78f8da09899348e203cd9ac7b729c92b4a24c458 | -project JSONModel.xcodeproj -target JSONModel-watchOS CODE_SIGNING_ALLOWED=NO WATCHOS_DEPLOYMENT_TARGET=4.0 | builds
 https://github.com/facebookarchive/KVOController.git | 1ee564830a466f96e86c403f55fbe125c04af5f4 | -project FBKVOController.xcodeproj -target FBKVOController-OSX-Dynamic MACOSX_DEPLOYMENT_TARGET=10.13 | builds
 https://github.com/facebookarchive/KVOController.git | 1ee564830a466f96e86c403f55fbe125c04af5f4 | -project FBKVOController.xcodeproj -target FBKVOController | fails: a script runs "ln -sfh" of macOS
 https://github.com/steipete/Aspects.git | 673e51e8ed612431340e0928f44c1ab1cf40d893 | -project Aspects.xcodeproj -target Aspects-Mac MACOSX_DEPLOYMENT_TARGET=10.13 | builds
@@ -54,17 +56,17 @@ https://github.com/SDWebImage/SDWebImage.git | c3ad5e1a9bf55c9b76d4c362430b5fcde
 https://github.com/SDWebImage/SDWebImage.git | c3ad5e1a9bf55c9b76d4c362430b5fcded96c502 | -project SDWebImage.xcodeproj -target "SDWebImage static" -sdk iphoneos | builds
 https://github.com/Mantle/Mantle.git | 2a8e2123a3931038179ee06105c9e6ec336b12ea | -project Mantle.xcodeproj -target Mantle-Mac | fails: -Werror and the libc++ of the SDK warns below macOS 11
 https://github.com/Mantle/Mantle.git | 2a8e2123a3931038179ee06105c9e6ec336b12ea | -project Mantle.xcodeproj -target Mantle-Mac MACOSX_DEPLOYMENT_TARGET=11.0 | builds
-https://github.com/Mantle/Mantle.git | 2a8e2123a3931038179ee06105c9e6ec336b12ea | -project Mantle.xcodeproj -target Mantle-iOS CODE_SIGN_IDENTITY=- IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds
+https://github.com/Mantle/Mantle.git | 2a8e2123a3931038179ee06105c9e6ec336b12ea | -project Mantle.xcodeproj -target Mantle-iOS CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds
 https://github.com/ReactiveCocoa/ReactiveObjC.git | 1af6617f007cae727dce48d2031cc1e66d06f04a | -project ReactiveObjC.xcodeproj -target ReactiveObjC-macOS MACOSX_DEPLOYMENT_TARGET=11.0 | fails: -Werror and APIs that the SDK deprecates
 https://github.com/datatheorem/TrustKit.git | f0c2612a6a8c06d2be1e3488dd9ad4f75da17d24 | -project TrustKit.xcodeproj -target "TrustKit OS X" | fails: needs Swift (TrustKit-Swift.h)
 https://github.com/Tencent/MMKV.git | 007a393cd5e255e9aa68d6648f7179159bdf0f9d | -project iOS/MMKV/MMKV.xcodeproj -target "MMKV Static" | builds
-https://github.com/Tencent/MMKV.git | 007a393cd5e255e9aa68d6648f7179159bdf0f9d | -project iOS/MMKV/MMKV.xcodeproj -target MMKV -sdk iphoneos CODE_SIGN_IDENTITY=- | builds
-https://github.com/SVProgressHUD/SVProgressHUD.git | ece669b5010693024572bcf7bfd5ebede904859f | -project SVProgressHUD.xcodeproj -target SVProgressHUD-Framework CODE_SIGN_IDENTITY=- | builds
-https://github.com/jdg/MBProgressHUD.git | 4a7c5f3e53cdea77c5dcb8578c2ee5acacdf6781 | -project MBProgressHUD.xcodeproj -target "MBProgressHUD Framework" CODE_SIGN_IDENTITY=- | builds
+https://github.com/Tencent/MMKV.git | 007a393cd5e255e9aa68d6648f7179159bdf0f9d | -project iOS/MMKV/MMKV.xcodeproj -target MMKV -sdk iphoneos CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/SVProgressHUD/SVProgressHUD.git | ece669b5010693024572bcf7bfd5ebede904859f | -project SVProgressHUD.xcodeproj -target SVProgressHUD-Framework CODE_SIGNING_ALLOWED=NO | builds
+https://github.com/jdg/MBProgressHUD.git | 4a7c5f3e53cdea77c5dcb8578c2ee5acacdf6781 | -project MBProgressHUD.xcodeproj -target "MBProgressHUD Framework" CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/SnapKit/Masonry.git | 8bd77ea92bbe995e14c454f821200b222e5a8804 | -project Masonry.xcodeproj -target "Masonry OSX" MACOSX_DEPLOYMENT_TARGET=10.13 | builds
 https://github.com/microsoft/plcrashreporter.git | 0254f941c646b1ed17b243654723d0f071e990d0 | -project CrashReporter.xcodeproj -target "CrashReporter macOS" | fails: mach_exc.defs needs mig, which neither xcodebuild nor OSXCross has
 https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListDiffKit-macOS | builds
 https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListKit-macOS MACOSX_DEPLOYMENT_TARGET=11.0 | builds
-https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListKit CODE_SIGN_IDENTITY=- IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds
+https://github.com/Instagram/IGListKit.git | dc22d6399fc192c7ec7fe02f512aeee35c251505 | -project IGListKit.xcodeproj -target IGListKit CODE_SIGNING_ALLOWED=NO IPHONEOS_DEPLOYMENT_TARGET=15.0 | builds
 https://github.com/pixelglow/ZipZap.git | 88cf773d6b05850381515f008f857ce2e4f68153 | -project ZipZap.xcodeproj -target "ZipZap (macOS Framework)" | builds
 https://github.com/pixelglow/ZipZap.git | 88cf773d6b05850381515f008f857ce2e4f68153 | -project ZipZap.xcodeproj -target "ZipZap (iOS Static Library)" | builds
