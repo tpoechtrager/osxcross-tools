@@ -528,7 +528,8 @@ SKIPPED_ARGUMENT_PREFIXES = {
 # Arguments of Apple's commands that match one of these regular expressions
 # are not compared.
 SKIPPED_ARGUMENT_REGEXES = {
-    r"^-[LF]<OBJ>/EagerLinkingTBDs/":
+    # Below <OBJ>, or below <SRC>/build when OBJROOT is the default.
+    r"^-[LF](<OBJ>|<SRC>/build)/EagerLinkingTBDs/":
         "the directory of the stubs of GenerateTAPI, which this xcodebuild "
         "does not generate",
 }
@@ -860,10 +861,6 @@ PLAN_SKIPPED_LOGS = {
         "the same as build-m3_Mac.txt",
     ("m3-types", "build-m3_Sim.txt"):
         "the same as build-m3_Mac.txt",
-    ("nested", "build-m3_Nested.txt"):
-        "Xcode builds a referenced project into its own build folder and "
-        "links its library by path; this xcodebuild builds it into the "
-        "folder of the opened project",
 }
 
 
