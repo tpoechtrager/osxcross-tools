@@ -56,6 +56,8 @@ struct Value {
 
   // Replaces the member with this key, or adds it at the end.
   void set(const std::string &key, const Value &value);
+  // Removes the members with this key.
+  void remove(const std::string &key);
   // Adds an element at the end of an array.
   void append(const Value &value);
 };

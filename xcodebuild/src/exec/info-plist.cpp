@@ -182,9 +182,18 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
       {"com.apple.product-type.framework", "FMWK"},
   };
 
+  // The settings replace the keys of a source Info.plist; without
+  // MARKETING_VERSION and CURRENT_PROJECT_VERSION, its versions are
+  // removed (measured with ios-app, whose Info.plist has both versions).
+  // Other empty settings keep the key of the source.
   for (const auto &entry : Keys) {
-    if (!hasKey(dict, entry.key))
+    const std::string setting = entry.setting;
+
+    if (!table.get(setting).empty())
       setIfDefined(dict, entry.key, table, entry.setting);
+    else if (setting == "MARKETING_VERSION" ||
+             setting == "CURRENT_PROJECT_VERSION")
+      dict.remove(entry.key);
   }
 
   if (!hasKey(dict, "CFBundleInfoDictionaryVersion"))
@@ -197,23 +206,55 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
   }
 
   const std::string prefix = "INFOPLIST_KEY_";
+  const std::string iPad = "_iPad";
 
   for (const std::string &name : table.getNames()) {
     if (name.compare(0, prefix.size(), prefix) != 0 ||
         name.size() == prefix.size())
       continue;
 
-    const std::string key = name.substr(prefix.size());
+    std::string key = name.substr(prefix.size());
     const std::string value = table.get(name);
 
-    if (value.empty() || hasKey(dict, key.c_str()))
+    // Measured with ios-app: UILaunchScreen_Generation = YES gives the
+    // dictionary UILaunchScreen = {UILaunchScreen = {}}, the suffix _iPad
+    // becomes ~ipad, and the orientations are a list.
+    if (key == "UILaunchScreen_Generation") {
+      if (value != "YES")
+        continue;
+
+      plist::Value screen = plist::makeDict();
+      screen.set("UILaunchScreen", plist::makeDict());
+      dict.set("UILaunchScreen", screen);
+      continue;
+    }
+
+    if (key.size() > iPad.size() &&
+        key.compare(key.size() - iPad.size(), iPad.size(), iPad) == 0)
+      key = key.substr(0, key.size() - iPad.size()) + "~ipad";
+
+    if (value.empty())
       continue;
 
-    if (value == "YES" || value == "NO")
+    if (key.compare(0, 32, "UISupportedInterfaceOrientations") == 0) {
+      plist::Value list = plist::makeArray();
+
+      for (const std::string &item : settings::splitList(value))
+        list.append(plist::makeString(item));
+
+      dict.set(key, list);
+    } else if (value == "YES" || value == "NO") {
       dict.set(key, plist::makeBoolean(value == "YES"));
-    else
+    } else {
       dict.set(key, plist::makeString(value));
+    }
   }
+
+  // Measured for an app on iphoneos; the simulators are not measured.
+  if (productType == "com.apple.product-type.application" &&
+      table.get("PLATFORM_NAME") == "iphoneos" &&
+      !hasKey(dict, "LSRequiresIPhoneOS"))
+    dict.set("LSRequiresIPhoneOS", plist::makeBoolean(true));
 }
 
 bool processInfoPlist(const std::vector<std::string> &args,

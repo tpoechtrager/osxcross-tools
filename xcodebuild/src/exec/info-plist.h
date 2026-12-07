@@ -39,11 +39,13 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
                       const std::vector<std::string> &requiredArchs);
 
 // Adds the keys of an Info.plist that Xcode generates
-// (GENERATE_INFOPLIST_FILE = YES), as measured with Xcode 26.6, where the
-// source does not have them: the CFBundle keys of the product, the
+// (GENERATE_INFOPLIST_FILE = YES), as measured with Xcode 26.6, in place
+// of those of the source: the CFBundle keys of the product, the
 // versions MARKETING_VERSION and CURRENT_PROJECT_VERSION, and a key for
 // each INFOPLIST_KEY_<key> setting. Settings with the value YES or NO
-// become booleans, the others strings. Empty settings add no key.
+// become booleans, the orientations lists, the others strings; a key
+// that ends in _iPad ends in ~ipad. Empty settings add no key. An app for
+// iphoneos gets LSRequiresIPhoneOS.
 void addGeneratedInfoPlistKeys(plist::Value &dict,
                                const settings::Table &table,
                                const std::string &productType);

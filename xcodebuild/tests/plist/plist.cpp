@@ -698,3 +698,17 @@ TEST("the bytes of a written binary property list") {
                              8 + 3 + 2 + 2 + 3 + 32);
   CHECK_EQ(plist::writeBinary(value), expected);
 }
+
+TEST("removing a key removes all members with it") {
+  plist::Value dict = plist::makeDict();
+  dict.set("a", plist::makeString("1"));
+  dict.set("b", plist::makeString("2"));
+  dict.keys.push_back("a");
+  dict.values.push_back(plist::makeString("3"));
+  dict.remove("a");
+  REQUIRE(dict.size() == 1u);
+  CHECK_EQ(dict.keys[0], "b");
+  CHECK_EQ(dict["b"].string, "2");
+  dict.remove("missing");
+  CHECK_EQ(dict.size(), 1u);
+}

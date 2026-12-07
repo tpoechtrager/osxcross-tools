@@ -174,6 +174,59 @@ TEST("the generated Info.plist of an app and of a tool") {
   CHECK_EQ(dict["CFBundleExecutable"].string, "GenTool");
 }
 
+TEST("the generated keys of an iOS app") {
+  // As Apple's xcodebuild 26.6 wrote them for ios-app with -sdk iphoneos
+  // and these INFOPLIST_KEY_ settings on the command line.
+  settings::Table table;
+  table.push("PLATFORM_NAME", "iphoneos");
+  table.push("INFOPLIST_KEY_UISupportedInterfaceOrientations",
+             "UIInterfaceOrientationPortrait "
+             "UIInterfaceOrientationLandscapeLeft");
+  table.push("INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad",
+             "UIInterfaceOrientationPortrait");
+  table.push("INFOPLIST_KEY_UILaunchScreen_Generation", "YES");
+  table.push("INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents",
+             "YES");
+  plist::Value dict = plist::makeDict();
+  exec::addGeneratedInfoPlistKeys(dict, table,
+                                  "com.apple.product-type.application");
+  CHECK_EQ(getKeys(dict),
+           "CFBundleInfoDictionaryVersion,CFBundlePackageType,"
+           "UIApplicationSupportsIndirectInputEvents,UILaunchScreen,"
+           "UISupportedInterfaceOrientations,"
+           "UISupportedInterfaceOrientations~ipad,LSRequiresIPhoneOS");
+  CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::BOOLEAN);
+  const plist::Value &orientations = dict["UISupportedInterfaceOrientations"];
+  REQUIRE(orientations.size() == 2u);
+  CHECK_EQ(orientations[1].string, "UIInterfaceOrientationLandscapeLeft");
+  CHECK_EQ(dict["UISupportedInterfaceOrientations~ipad"].size(), 1u);
+  const plist::Value &screen = dict["UILaunchScreen"];
+  CHECK(screen.type == plist::Value::DICT);
+  CHECK(screen["UILaunchScreen"].type == plist::Value::DICT);
+  CHECK_EQ(screen["UILaunchScreen"].size(), 0u);
+}
+
+TEST("generated keys replace those of the source") {
+  // As in Apple's output for ios-app with GENERATE_INFOPLIST_FILE = YES:
+  // its Info.plist has UILaunchScreen = {} and both versions, the project
+  // has no MARKETING_VERSION and CURRENT_PROJECT_VERSION.
+  settings::Table table;
+  table.push("PLATFORM_NAME", "iphoneos");
+  table.push("EXECUTABLE_NAME", "ios-app");
+  table.push("INFOPLIST_KEY_UILaunchScreen_Generation", "YES");
+  plist::Value dict = plist::makeDict();
+  dict.set("CFBundleExecutable", plist::makeString("old"));
+  dict.set("CFBundleShortVersionString", plist::makeString("1.0"));
+  dict.set("CFBundleVersion", plist::makeString("1"));
+  dict.set("UILaunchScreen", plist::makeDict());
+  exec::addGeneratedInfoPlistKeys(dict, table,
+                                  "com.apple.product-type.application");
+  CHECK_EQ(dict["CFBundleExecutable"].string, "ios-app");
+  CHECK(dict["CFBundleShortVersionString"].type == plist::Value::NONE);
+  CHECK(dict["CFBundleVersion"].type == plist::Value::NONE);
+  CHECK_EQ(dict["UILaunchScreen"]["UILaunchScreen"].type, plist::Value::DICT);
+}
+
 TEST("without the build of the Mac, BuildMachineOSBuild is left out") {
   const settings::Table table = makeTable("app", {});
   plist::Value dict = plist::makeDict();

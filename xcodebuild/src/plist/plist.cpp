@@ -955,6 +955,15 @@ void Value::set(const std::string &key, const Value &value) {
   values.push_back(value);
 }
 
+void Value::remove(const std::string &key) {
+  for (size_t i = keys.size(); i > 0; --i) {
+    if (keys[i - 1] == key) {
+      keys.erase(keys.begin() + static_cast<std::ptrdiff_t>(i - 1));
+      values.erase(values.begin() + static_cast<std::ptrdiff_t>(i - 1));
+    }
+  }
+}
+
 void Value::append(const Value &value) { values.push_back(value); }
 
 Value makeString(const std::string &text) {
