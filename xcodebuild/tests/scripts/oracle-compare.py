@@ -714,7 +714,10 @@ class PlanSide:
         for step in steps:
             if (step.kind == "WriteAuxiliaryFile"
                     and step.title.endswith(".resp")):
-                responses[normalizer.text(step.title)] = normalizer.tokens(
+                # The title escapes the spaces of the path, @<path> in the
+                # command does not.
+                path = step.title.replace("\\ ", " ")
+                responses[normalizer.text(path)] = normalizer.tokens(
                     step.content())
         for step in steps:
             if step.target is None or step.kind in SKIPPED_KINDS:
