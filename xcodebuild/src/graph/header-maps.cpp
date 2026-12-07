@@ -150,11 +150,12 @@ void addBuiltTargets(const project::Project &project,
 
 // The targets in the order of T-all-target-headers.hmap: first those that T
 // does not build, then its dependencies, then T itself, each group sorted
-// by the file name of the first header of a target. Measured with
-// hmap-count (H10 H11 H12 H1 ... H9, whose headers are H10_1.h, ...,
-// H1_1.h), hmap-order (Alpha Mike Zulu) and embed (FwC FwS FwA for an app
-// that depends on FwA); the same in two builds. Sorting by the length of
-// the name, then by the name, fits these projects as well.
+// by the path of the first header of a target. Measured with hmap-count
+// (H10 H11 H12 H1 ... H9, whose headers are H10_1.h, ..., H1_1.h),
+// hmap-order (Alpha Mike Zulu), embed (FwC FwS FwA for an app that
+// depends on FwA) and m3-hmapdeps (Ab/z.h App/apphdr.h Mid/m.h Zed/a.h,
+// where the file names alone give another order); the same in two
+// builds.
 std::vector<const project::Target *>
 getHeaderMapOrder(const project::Project &project,
                   const project::Target &target,
@@ -162,7 +163,7 @@ getHeaderMapOrder(const project::Project &project,
   std::set<const project::Target *> built;
   addBuiltTargets(project, target, built);
 
-  // The group (0 others, 1 dependencies, 2 the target), the name of the
+  // The group (0 others, 1 dependencies, 2 the target), the path of the
   // first header and the target.
   typedef std::pair<std::pair<int, std::string>, const project::Target *>
       Ranked;
@@ -174,7 +175,8 @@ getHeaderMapOrder(const project::Project &project,
     const int group = other == &target ? 2 : built.count(other) ? 1 : 0;
     ranked.push_back(std::make_pair(
         std::make_pair(group,
-                       headers.empty() ? std::string() : headers[0].name),
+                       headers.empty() ? std::string()
+                                       : headers[0].dir + headers[0].name),
         other));
   }
 

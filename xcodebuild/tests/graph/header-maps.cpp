@@ -225,6 +225,35 @@ TEST("the dependencies of a target come last in its all-target map") {
                                      "Core/Core.h -> <dir>/Core/Core.h\n");
 }
 
+TEST("the targets of an all-target map are sorted by header path") {
+  // Measured with m3-hmapdeps: Ab/z.h, App/apphdr.h, Mid/m.h, Zed/a.h in
+  // this order, which the file names alone do not give. Here util.h is
+  // renamed to A.h, which sorts before Core.h by name, but its folder
+  // Util sorts after Core.
+  project::Project project;
+  std::string error;
+  const std::string dir = harness::projectDir("multi-target");
+  REQUIRE(project::readProject(dir + "/multi-target.xcodeproj", project,
+                               error));
+  project::Target &app = project.targetObjects[project.findTarget("App")->id];
+  app.dependencies.clear();
+
+  for (auto &ref : project.fileReferences) {
+    if (ref.second.path == "util.h")
+      ref.second.path = "A.h";
+  }
+
+  std::map<std::string, graph::TargetProduct> products;
+
+  for (const project::Target *each : project.getTargets())
+    products[each->id].productName = each->name;
+
+  const std::vector<graph::HeaderMap> maps =
+      graph::makeHeaderMaps(project, app, products);
+  CHECK_EQ(dump(maps[2], dir + "/"), "Core/Core.h -> <dir>/Core/Core.h\n"
+                                     "Util/A.h -> <dir>/Util/A.h\n");
+}
+
 TEST("a header that no target lists") {
   const std::vector<graph::HeaderMap> maps =
       makeMaps("tool", "tool", /*framework=*/false);
