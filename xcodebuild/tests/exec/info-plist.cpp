@@ -206,6 +206,25 @@ TEST("the generated keys of an iOS app") {
   CHECK_EQ(screen["UILaunchScreen"].size(), 0u);
 }
 
+TEST("an iOS Simulator app gets LSRequiresIPhoneOS") {
+  // Apple's xcodebuild 26.6 adds it for ios-app with -sdk iphonesimulator
+  // and GENERATE_INFOPLIST_FILE = YES, not without generation.
+  settings::Table table;
+  table.push("PLATFORM_NAME", "iphonesimulator");
+  plist::Value dict = plist::makeDict();
+  exec::addGeneratedInfoPlistKeys(dict, table,
+                                  "com.apple.product-type.application");
+  CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::BOOLEAN);
+  CHECK(dict["LSRequiresIPhoneOS"].boolean);
+
+  settings::Table mac;
+  mac.push("PLATFORM_NAME", "macosx");
+  dict = plist::makeDict();
+  exec::addGeneratedInfoPlistKeys(dict, mac,
+                                  "com.apple.product-type.application");
+  CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::NONE);
+}
+
 TEST("generated keys replace those of the source") {
   // As in Apple's output for ios-app with GENERATE_INFOPLIST_FILE = YES:
   // its Info.plist has UILaunchScreen = {} and both versions, the project

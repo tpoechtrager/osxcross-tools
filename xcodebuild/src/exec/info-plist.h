@@ -45,7 +45,7 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
 // each INFOPLIST_KEY_<key> setting. Settings with the value YES or NO
 // become booleans, the orientations lists, the others strings; a key
 // that ends in _iPad ends in ~ipad. Empty settings add no key. An app for
-// iphoneos gets LSRequiresIPhoneOS.
+// iphoneos or iphonesimulator gets LSRequiresIPhoneOS.
 void addGeneratedInfoPlistKeys(plist::Value &dict,
                                const settings::Table &table,
                                const std::string &productType);

@@ -250,9 +250,11 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
     }
   }
 
-  // Measured for an app on iphoneos; the simulators are not measured.
+  // Measured for an app on iphoneos and iphonesimulator.
+  const std::string platform = table.get("PLATFORM_NAME");
+
   if (productType == "com.apple.product-type.application" &&
-      table.get("PLATFORM_NAME") == "iphoneos" &&
+      (platform == "iphoneos" || platform == "iphonesimulator") &&
       !hasKey(dict, "LSRequiresIPhoneOS"))
     dict.set("LSRequiresIPhoneOS", plist::makeBoolean(true));
 }
