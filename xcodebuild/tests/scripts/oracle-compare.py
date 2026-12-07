@@ -814,7 +814,10 @@ def missing_sdk(text):
 
 def build_logs(apple_dir):
     """build.txt and the logs of other configurations (build-Release.txt),
-    not those of schemes and of the second build."""
+    not those of schemes and of the second build. Logs of builds with
+    other SDKs or settings on the command line (build-m3_Sim.txt) are
+    compared as plans; --build leaves them out, as they do not start with
+    a capital letter."""
     names = []
     for file_name in sorted(os.listdir(apple_dir)):
         if re.match(r"^build(-[A-Za-z0-9_]+)?\.txt$", file_name) and \
@@ -834,12 +837,12 @@ PLAN_SKIPPED_PROJECTS = {
 
 # Logs whose build plan is not compared, with the reason.
 PLAN_SKIPPED_LOGS = {
-    ("prefix-header", "build-PchYes.txt"):
+    ("prefix-header", "build-m3_PchYes.txt"):
         "Xcode precompiles the prefix header (ProcessPCH) into folders "
         "named after a hash of its own; this xcodebuild includes the "
         "header as it is",
-    ("prefix-header", "build-PchYesNotUsed.txt"):
-        "the same as build-PchYes.txt",
+    ("prefix-header", "build-m3_PchYesNotUsed.txt"):
+        "the same as build-m3_PchYes.txt",
 }
 
 
