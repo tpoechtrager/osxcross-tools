@@ -35,6 +35,11 @@ plan::Step makeStep(const std::string &kind,
   step.kind = kind;
   step.title = title;
   step.command = command;
+
+  // As in the plan, a step without a command writes its first output.
+  if (command.empty())
+    step.outputs = {title};
+
   return step;
 }
 

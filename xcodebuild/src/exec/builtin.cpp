@@ -232,7 +232,7 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
   const std::vector<std::string> &c = step.command;
 
   if (c.empty())
-    return writeContent(step.title, step.content, error);
+    return writeContent(step.outputs[0], step.content, error);
 
   const std::string &name = c[0];
 

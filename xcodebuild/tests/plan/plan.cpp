@@ -994,6 +994,24 @@ TEST("without a module in the project, there is no overlay in the flags") {
   CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
 }
 
+TEST("spaces of paths in titles") {
+  // As in Apple's log of names: the spaces of the paths in a title are
+  // escaped, the parentheses are not; write-file escapes both.
+  Planned p;
+  makePlan("names", "names (Mac)", {{"ARCHS", "x86_64"}}, p);
+  const std::string temp = harness::projectDir("names") +
+                           "/build/names.build/Debug/names\\ (Mac).build";
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_EQ(compile->title.substr(0, temp.size()), temp);
+  const plan::Step *list = findStep(p.steps, "WriteAuxiliaryFile",
+                                    ".LinkFileList");
+  REQUIRE(list);
+  CHECK_CONTAINS(plan::formatStep(*list, "names (Mac)", "names"),
+                 "    write-file " + harness::projectDir("names") +
+                     "/build/names.build/Debug/names\\ \\(Mac\\).build/");
+}
+
 TEST("Objective-C for a simulator") {
   // As in Apple's log of ios-app with -sdk iphonesimulator and
   // CODE_SIGNING_ALLOWED = NO.

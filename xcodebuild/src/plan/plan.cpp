@@ -207,6 +207,22 @@ struct Source {
   std::string compilerFlags;
 };
 
+// A path in the title of a step: Apple's log escapes its spaces with a
+// backslash, but not its parentheses ("names\ (Mac).build", measured with
+// names).
+std::string getTitlePath(const std::string &path) {
+  std::string out;
+
+  for (char c : path) {
+    if (c == ' ')
+      out += '\\';
+
+    out += c;
+  }
+
+  return out;
+}
+
 struct Planner {
   const project::Project &project;
   const project::Target &target;
@@ -248,7 +264,7 @@ struct Planner {
     // Apple's log creates the directory of the products before all
     // targets, not in the target that needs it first.
     if (dir == table.get("TARGET_BUILD_DIR")) {
-      Step &step = addStep("CreateBuildDirectory", dir);
+      Step &step = addStep("CreateBuildDirectory", getTitlePath(dir));
       step.global = true;
       step.dir = table.get("PROJECT_FILE_PATH");
       step.command = {"builtin-create-build-directory", dir};
@@ -256,7 +272,7 @@ struct Planner {
       return;
     }
 
-    Step &step = addStep("MkDir", dir);
+    Step &step = addStep("MkDir", getTitlePath(dir));
     step.command = {"/bin/mkdir", "-p", dir};
     step.outputs = {dir};
   }
@@ -299,10 +315,10 @@ struct Planner {
 
     for (const graph::HeaderMap &map :
          graph::makeHeaderMaps(project, target, products)) {
-      Step &step =
-          addStep("WriteAuxiliaryFile", util::joinPath(dir, map.name));
+      const std::string path = util::joinPath(dir, map.name);
+      Step &step = addStep("WriteAuxiliaryFile", getTitlePath(path));
       step.content = hmap::write(map.entries);
-      step.outputs = {step.title};
+      step.outputs = {path};
     }
   }
 
@@ -400,11 +416,12 @@ struct Planner {
     }
 
     content += "],\"version\":0}";
-    Step &step = addStep("WriteAuxiliaryFile", getOverlayPath());
+    Step &step =
+        addStep("WriteAuxiliaryFile", getTitlePath(getOverlayPath()));
     step.global = true;
     step.dir = table.get("PROJECT_FILE_PATH");
     step.content = content;
-    step.outputs = {step.title};
+    step.outputs = {getOverlayPath()};
   }
 
   std::string getTriple(const settings::Table &archTable,
@@ -553,8 +570,8 @@ struct Planner {
     const bool cxx = language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
 
     Step &step = addStep(
-        "CompileC", object + " " + source.path + " normal " + arch + " " +
-                        source.language +
+        "CompileC", getTitlePath(object) + " " + getTitlePath(source.path) +
+                        " normal " + arch + " " + source.language +
                         " com.apple.compilers.llvm.clang.1_0.compiler");
     std::vector<std::string> &c = step.command;
     c = {"xcrun", "clang", "-x", source.language, "-target",
@@ -702,7 +719,7 @@ struct Planner {
               source.language == "objective-c++";
     }
 
-    Step &list = addStep("WriteAuxiliaryFile", fileList);
+    Step &list = addStep("WriteAuxiliaryFile", getTitlePath(fileList));
     list.content = objects;
     list.outputs = {fileList};
     std::vector<std::string> inputs = {fileList};
@@ -713,7 +730,8 @@ struct Planner {
     if (machOType == "staticlib") {
       // As for Ld, the title has no architecture if there is one.
       Step &step =
-          addStep("Libtool", output + " normal" + (single ? "" : " " + arch));
+          addStep("Libtool", getTitlePath(output) + " normal" +
+                               (single ? "" : " " + arch));
       step.inputs = inputs;
       step.outputs = {output};
       step.command = {"xcrun", "libtool", "-static", "-arch_only", arch,
@@ -737,7 +755,8 @@ struct Planner {
     // The log has no architecture in the title of the only Ld step
     // (measured with one architecture, link-opts).
     Step &step =
-        addStep("Ld", output + " normal" + (single ? "" : " " + arch));
+        addStep("Ld", getTitlePath(output) + " normal" +
+                          (single ? "" : " " + arch));
     std::vector<std::string> &c = step.command;
     c = {"xcrun", cxx ? "clang++" : "clang", "-Xlinker", "-reproducible",
          "-target", getTriple(archTable, arch)};
@@ -892,7 +911,8 @@ struct Planner {
       archList += (archList.empty() ? "" : "\\ ") + arch;
 
     Step &step =
-        addStep("CreateUniversalBinary", product + " normal " + archList);
+        addStep("CreateUniversalBinary",
+                getTitlePath(product) + " normal " + archList);
     step.command = {"xcrun", "lipo", "-create"};
     append(step.command, binaries);
     append(step.command, {"-output", product});
@@ -908,7 +928,8 @@ struct Planner {
 
     const std::string dsym = util::joinPath(table.get("DWARF_DSYM_FOLDER_PATH"),
                                             table.get("DWARF_DSYM_FILE_NAME"));
-    Step &step = addStep("GenerateDSYMFile", dsym + " " + binary);
+    Step &step = addStep("GenerateDSYMFile",
+                         getTitlePath(dsym) + " " + getTitlePath(binary));
     step.command = {"xcrun", "dsymutil", binary, "-o", dsym};
     step.inputs = {binary};
     step.outputs = {dsym};
@@ -950,7 +971,8 @@ struct Planner {
                 const std::string &dir, bool phase, bool framework) {
     const std::string destination =
         util::joinPath(dir, util::getBaseName(source));
-    Step &step = addStep(kind, destination + " " + source);
+    Step &step =
+        addStep(kind, getTitlePath(destination) + " " + getTitlePath(source));
     step.command = getCopyCommand(source, dir, phase, framework);
     step.inputs = {source};
     step.outputs = {destination};
@@ -1106,7 +1128,7 @@ struct Planner {
             ? util::joinPath(framework,
                              "Versions/" + table.get("FRAMEWORK_VERSION"))
             : framework;
-    Step &step = addStep("CodeSign", path);
+    Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign",
                     "--force",
                     "--sign",
@@ -1140,7 +1162,8 @@ struct Planner {
     makeLayoutDir(folder);
     usedDirs.insert(folder);
     const std::string name = util::getBaseName(source);
-    const std::string title = util::joinPath(dir, name) + " " + source;
+    const std::string title = getTitlePath(util::joinPath(dir, name)) + " " +
+                              getTitlePath(source);
 
     if (getSuffix(name) == "strings") {
       Step &step = addStep("CopyStringsFile", title);
@@ -1232,7 +1255,7 @@ struct Planner {
 
     const std::string file =
         util::joinPath(table.get("TARGET_TEMP_DIR"), "module.modulemap");
-    Step &step = addStep("WriteAuxiliaryFile", file);
+    Step &step = addStep("WriteAuxiliaryFile", getTitlePath(file));
     step.content = "framework module " + name + " {\n  umbrella header \"" +
                    name + ".h\"\n\n  export *\n  module * { export * }\n}\n";
     step.outputs = {file};
@@ -1313,7 +1336,7 @@ struct Planner {
       return;
 
     if (table.get("INFOPLIST_FILE").empty()) {
-      Step &empty = addStep("WriteAuxiliaryFile", source);
+      Step &empty = addStep("WriteAuxiliaryFile", getTitlePath(source));
       empty.content = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
                       "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
                       "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
@@ -1327,7 +1350,8 @@ struct Planner {
 
   void processInfoPlist(const std::string &source, const std::string &output) {
     const std::string productType = table.get("PRODUCT_TYPE");
-    Step &step = addStep("ProcessInfoPlistFile", output + " " + source);
+    Step &step = addStep("ProcessInfoPlistFile",
+                         getTitlePath(output) + " " + getTitlePath(source));
     std::vector<std::string> &c = step.command;
     c = {"builtin-infoPlistUtility", source, "-producttype", productType};
     step.inputs = {source};
@@ -1394,7 +1418,7 @@ struct Planner {
   }
 
   void addSymLink(const std::string &path, const std::string &value) {
-    Step &step = addStep("SymLink", path + " " + value);
+    Step &step = addStep("SymLink", getTitlePath(path) + " " + value);
     step.command = {"/bin/ln", "-sfh", value, path};
     step.outputs = {path};
   }
@@ -1409,7 +1433,7 @@ struct Planner {
     // Xcode touches the bundle only in the build that creates it, not
     // when a later build links or signs it again (measured with
     // header-maps and multi-target).
-    Step &step = addStep("Touch", wrapper);
+    Step &step = addStep("Touch", getTitlePath(wrapper));
     step.command = {"/usr/bin/touch", "-c", wrapper};
     step.barrier = true;
   }
@@ -1422,12 +1446,13 @@ struct Planner {
         phase.shellPath.empty() ? "/bin/sh" : phase.shellPath;
     // The script file of Xcode ends with one more newline (measured: 179
     // bytes for a script of 168 bytes with /bin/sh).
-    Step &file = addStep("WriteAuxiliaryFile", script);
+    Step &file = addStep("WriteAuxiliaryFile", getTitlePath(script));
     file.content = "#!" + shell + "\n" + phase.shellScript + "\n";
     file.outputs = {script};
 
     Step &step =
-        addStep("PhaseScriptExecution", quoteArgument(name) + " " + script);
+        addStep("PhaseScriptExecution",
+                quoteArgument(name) + " " + getTitlePath(script));
     // sh reads the argument as a command line, so a path with spaces or
     // parentheses ("Tool (Mac).build") is quoted in it.
     step.command = {"/bin/sh", "-c", quoteArgument(script)};
@@ -1527,15 +1552,15 @@ struct Planner {
     const std::string content = plist::writeXML(value);
     const std::string derived =
         util::joinPath(table.get("DERIVED_FILE_DIR"), "Entitlements.plist");
-    Step &aux = addStep("WriteAuxiliaryFile", derived);
+    Step &aux = addStep("WriteAuxiliaryFile", getTitlePath(derived));
     aux.content = content;
     aux.outputs = {derived};
 
     entitlements = util::joinPath(table.get("TARGET_TEMP_DIR"),
                                   table.get("FULL_PRODUCT_NAME") + ".xcent");
     Step &step = addStep("ProcessProductPackaging",
-                         (source.empty() ? "\"\"" : source) + " " +
-                             entitlements);
+                         (source.empty() ? "\"\"" : getTitlePath(source)) +
+                             " " + getTitlePath(entitlements));
     step.command = {"builtin-productPackagingUtility"};
 
     if (!source.empty()) {
@@ -1557,7 +1582,7 @@ struct Planner {
       return;
 
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
-    Step &step = addStep("CodeSign", path);
+    Step &step = addStep("CodeSign", getTitlePath(path));
     step.command = {"codesign", "--force", "--sign", identity};
 
     if (isYes(table, "ENABLE_HARDENED_RUNTIME"))
@@ -1580,8 +1605,9 @@ struct Planner {
 
     for (const Step &step : steps) {
       if (step.kind == "CpHeader" ||
-          (step.kind == "WriteAuxiliaryFile" &&
-           (getSuffix(step.title) == "hmap" || step.title == moduleMap)))
+          (step.kind == "WriteAuxiliaryFile" && !step.outputs.empty() &&
+           (getSuffix(step.outputs[0]) == "hmap" ||
+            step.outputs[0] == moduleMap)))
         append(headers, step.outputs);
     }
 
@@ -1742,7 +1768,7 @@ std::string formatStep(const Step &step, const std::string &targetName,
   out += "    cd " + quoteArgument(step.dir) + "\n";
 
   if (step.command.empty()) {
-    out += "    write-file " + quoteArgument(step.title) + "\n";
+    out += "    write-file " + quoteArgument(step.outputs[0]) + "\n";
   } else {
     out += "    ";
 

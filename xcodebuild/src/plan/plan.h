@@ -45,7 +45,7 @@ struct Step {
   std::string title; // the rest of the first line
   std::string dir;   // where the command runs
   // The command; empty for a step that this program does itself, such as
-  // writing a header map.
+  // writing a header map, into its first output.
   std::vector<std::string> command;
   // NAME=value entries for the environment of the command, in addition to
   // the build settings that a script gets.
