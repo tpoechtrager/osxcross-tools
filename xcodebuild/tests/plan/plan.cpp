@@ -1003,7 +1003,9 @@ TEST("definitions that are not used in precompiled headers") {
            p);
   const plan::Step *main = findStep(p.steps, "CompileC", "/main.c ");
   REQUIRE(main);
-  CHECK_CONTAINS(join(main->command), " -DTESTING -DVERSION=2 -include ");
+  // As in Apple's log: after the prefix header, before -MMD.
+  CHECK_CONTAINS(join(main->command),
+                 "/Support/prefix-Prefix.pch -DTESTING -DVERSION=2 -MMD ");
 }
 
 TEST("a generated Info.plist and the Info.plist section of a tool") {

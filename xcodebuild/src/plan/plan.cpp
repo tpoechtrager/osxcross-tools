@@ -583,16 +583,17 @@ struct Planner {
                                      : "OTHER_CFLAGS"));
     append(c, settings::splitList(archTable.expand(source.compilerFlags)));
 
-    // Definitions that Xcode leaves out of precompiled headers and passes
-    // with each file; their position is not measured.
-    for (const std::string &definition : getList(
-             archTable, "GCC_PREPROCESSOR_DEFINITIONS_NOT_USED_IN_PRECOMPS"))
-      c.push_back("-D" + definition);
-
     const std::string prefixHeader = getPrefixHeader(archTable, source);
 
     if (!prefixHeader.empty())
       append(c, {"-include", prefixHeader});
+
+    // Definitions that Xcode leaves out of precompiled headers and passes
+    // with each file, after the prefix header (measured with prefix-header,
+    // with and without GCC_PRECOMPILE_PREFIX_HEADER).
+    for (const std::string &definition : getList(
+             archTable, "GCC_PREPROCESSOR_DEFINITIONS_NOT_USED_IN_PRECOMPS"))
+      c.push_back("-D" + definition);
 
     append(c, {"-MMD", "-MT", "dependencies", "-MF", base + ".d",
                "--serialize-diagnostics", base + ".dia", "-c", source.path,
