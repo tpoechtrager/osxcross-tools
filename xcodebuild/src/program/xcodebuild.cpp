@@ -313,8 +313,7 @@ getProducts(const project::Project &project, const build::Request &request) {
 // documents for this setting. Targets that depend on it from several
 // platforms would need several builds of it; it keeps its own platform
 // then. False after printing an error.
-bool makeNodeSettings(const project::Container &container,
-                      const graph::Graph &targetGraph,
+bool makeNodeSettings(const graph::Graph &targetGraph,
                       const build::Request &request,
                       std::vector<build::Request> &nodeRequests,
                       std::vector<build::TargetSettings> &nodeSettings) {
@@ -400,7 +399,7 @@ bool makeTargets(const project::Container &container,
   std::vector<build::Request> nodeRequests;
   std::vector<build::TargetSettings> nodeSettings;
 
-  if (!makeNodeSettings(container, targetGraph, selection.request,
+  if (!makeNodeSettings(targetGraph, selection.request,
                         nodeRequests, nodeSettings))
     return false;
 
