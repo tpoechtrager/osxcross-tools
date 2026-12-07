@@ -76,8 +76,7 @@ struct BuildFile {
   std::string productRef;          // XCSwiftPackageProductDependency
   std::string compilerFlags;       // settings = { COMPILER_FLAGS = ...; }
   std::vector<std::string> attributes; // settings = { ATTRIBUTES = (...); }
-  std::vector<std::string> platformFilters; // platformFilter(s): "ios",
-                                            // "maccatalyst"
+  std::vector<std::string> platformFilters; // "ios", "maccatalyst", ...
 };
 
 enum PhaseType {

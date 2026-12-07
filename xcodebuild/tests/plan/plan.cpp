@@ -1351,16 +1351,22 @@ TEST("a source of a preprocessed type is compiled in its language") {
 }
 
 TEST("the platform filters of build files") {
-  // platformFilter = macos or ios keeps a file to that platform, as Xcode
-  // shows it in the target editor.
+  // As in Apple's logs of filters: platformFilter = ios keeps ios.c to
+  // iOS and its simulator; platformFilter = macos does not keep mac.c to
+  // macOS (tvOS and visionOS build it, too).
   Planned p;
   makePlan("filters", "filters", {{"ARCHS", "x86_64"}}, p);
   CHECK(findStep(p.steps, "CompileC", "/common.c "));
   CHECK(findStep(p.steps, "CompileC", "/mac.c "));
   CHECK(!findStep(p.steps, "CompileC", "/ios.c "));
 
-  makePlan("filters", "filters", {{"SDKROOT", "iphoneos"}}, p);
-  CHECK(findStep(p.steps, "CompileC", "/common.c "));
-  CHECK(!findStep(p.steps, "CompileC", "/mac.c "));
-  CHECK(findStep(p.steps, "CompileC", "/ios.c "));
+  for (const char *sdk : {"iphoneos", "iphonesimulator", "appletvos"}) {
+    ut::Context context(sdk);
+    Planned other;
+    makePlan("filters", "filters", {{"SDKROOT", sdk}}, other);
+    CHECK(findStep(other.steps, "CompileC", "/common.c "));
+    CHECK(findStep(other.steps, "CompileC", "/mac.c "));
+    CHECK_EQ(findStep(other.steps, "CompileC", "/ios.c ") != nullptr,
+             std::string(sdk) != "appletvos");
+  }
 }

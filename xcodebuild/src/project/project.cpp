@@ -165,8 +165,16 @@ void readBuildFile(const Object &object, Project &project) {
   file.attributes = getStrings(fields["settings"], "ATTRIBUTES");
   file.platformFilters = getStrings(fields, "platformFilters");
 
-  if (file.platformFilters.empty())
-    file.platformFilters = getStrings(fields, "platformFilter");
+  // The older single platformFilter keeps a file to iOS with "ios", but
+  // Apple's xcodebuild ignores "macos" there: the file is built for every
+  // platform, while platformFilters = (macos, ) limits it to macOS
+  // (measured with filters). Other values than ios and maccatalyst are
+  // taken to be ignored as well.
+  const std::string single = getString(fields, "platformFilter");
+
+  if (file.platformFilters.empty() &&
+      (single == "ios" || single == "maccatalyst"))
+    file.platformFilters.push_back(single);
 }
 
 void readBuildPhase(const Object &object, PhaseType type, Project &project) {
