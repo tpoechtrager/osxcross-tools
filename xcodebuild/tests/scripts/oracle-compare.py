@@ -916,8 +916,8 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
 # measurement did. Then it compares with the measurements of the products:
 #
 #   exit code        that of Apple's build ("exit=N" at the end of the log)
-#   build-second.txt a second build without changes runs no step that
-#                    Apple's second build does not run
+#   build-second.txt a second build without changes runs the steps that
+#                    Apple's second build runs, and no others
 #   touch            after a source file is touched, the steps that run
 #                    again are listed (there is no measurement yet); a
 #                    compile step of another source is an error
@@ -1358,11 +1358,16 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
     if second:
         apple_ran = {(s.kind, s.title) for s in run_kinds(second)} \
             if second is not apple_log else set()
+        our_ran = set()
         for step in run_kinds(build(second, "build-second.txt")):
-            if (step.kind, step.title.replace(our_dd, mac_dd)) \
-                    not in apple_ran:
+            title = step.title.replace(our_dd, mac_dd).replace(
+                project, MAC_PROJECTS + name)
+            our_ran.add((step.kind, title))
+            if (step.kind, title) not in apple_ran:
                 lines.append("second build ran: %s %s" % (step.kind,
                                                           step.title))
+        for kind, title in sorted(apple_ran - our_ran):
+            lines.append("second build did not run: %s %s" % (kind, title))
 
     lines.extend(compare_trees(read_tree(os.path.join(apple_dir, "tree.txt")),
                                tree_of(our_dd)))
