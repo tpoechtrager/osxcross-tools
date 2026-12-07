@@ -348,7 +348,8 @@ void pushDefaults(settings::Table &table) {
 
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
-                             bool installPathSet, settings::Table &table) {
+                             const std::string *projectInstallPath,
+                             settings::Table &table) {
   const bool deep = std::string(platform.name) == "macosx";
 
   if (productType.empty())
@@ -383,8 +384,10 @@ void pushProductTypeDefaults(const std::string &productType,
   }
 
   // Measured: an aggregate target and a bundle without INSTALL_PATH are
-  // not installed, a bundle with INSTALL_PATH is.
-  if (!installPathSet && !table.isDefined("INSTALL_PATH"))
+  // not installed, a bundle with INSTALL_PATH is; a tool and a static
+  // library with an empty INSTALL_PATH are not installed.
+  if (projectInstallPath ? projectInstallPath->empty()
+                         : !table.isDefined("INSTALL_PATH"))
     table.push("SKIP_INSTALL", "YES");
 }
 

@@ -59,10 +59,11 @@ public:
   void remove(const std::string &name);
 
   // Marks where the assignments of the project, its .xcconfig files and
-  // the command line start. A setting that only these assign is not listed
-  // by getNames() if its value is empty, as in Apple's -showBuildSettings
-  // (measured with $(X:suffix) of a path without a suffix); a default with
-  // an empty value is listed.
+  // the command line start. A setting whose last assignment is one of
+  // these is not listed by getNames() if its value is empty, as in Apple's
+  // -showBuildSettings (measured with $(X:suffix) of a path without a
+  // suffix and with INSTALL_PATH = ""); a default with an empty value is
+  // listed.
   void markProjectLevels() { projectStart = assignments.size(); }
 
   // The values for the conditions of assignments.

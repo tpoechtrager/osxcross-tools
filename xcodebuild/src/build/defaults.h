@@ -37,11 +37,13 @@ void pushDefaults(settings::Table &table);
 // The settings of a product type ("com.apple.product-type.tool"): its
 // Mach-O type, file names, wrapper layout and install path. An aggregate
 // target (empty type) has no product and is not signed. A target is not
-// installed (SKIP_INSTALL) if neither its type nor the project
-// (installPathSet) gives it an INSTALL_PATH.
+// installed (SKIP_INSTALL) if the INSTALL_PATH of the project
+// (projectInstallPath, null if the project has none) is empty, or if the
+// project has none and the type gives none.
 void pushProductTypeDefaults(const std::string &productType,
                              const sdk::Platform &platform,
-                             bool installPathSet, settings::Table &table);
+                             const std::string *projectInstallPath,
+                             settings::Table &table);
 
 // The settings of a platform: architectures, EFFECTIVE_PLATFORM_NAME and
 // the default deployment target, which is the version of the SDK.

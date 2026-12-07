@@ -325,8 +325,12 @@ bool makeSettings(const project::Project &project,
   pushPlatformDefaults(*platform,
                        result.haveSDK ? result.sdk.version : std::string(),
                        table);
+  const std::string projectInstallPath = probe.get("INSTALL_PATH");
   pushProductTypeDefaults(target.productType, *platform,
-                          probe.isDefined("INSTALL_PATH"), table);
+                          probe.isDefined("INSTALL_PATH")
+                              ? &projectInstallPath
+                              : nullptr,
+                          table);
   table.markProjectLevels();
 
   std::vector<std::string> ignored;

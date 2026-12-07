@@ -136,6 +136,11 @@ TEST("empty settings of the project are not listed") {
   push(table, "S2", "$(M2:dir)");
   CHECK_EQ(join(table.getNames()), "BUILD_STYLE|M2|S2");
   CHECK(table.isDefined("S1"));
+
+  // Also a default that the project sets to an empty value (measured with
+  // INSTALL_PATH = "" in a tool target of m3-misc).
+  push(table, "M2", "");
+  CHECK_EQ(join(table.getNames()), "BUILD_STYLE|S2");
 }
 
 TEST("the last assignment wins") {

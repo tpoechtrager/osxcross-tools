@@ -286,7 +286,7 @@ std::vector<std::string> Table::getNames() const {
     const bool empty = get(entry.first).empty();
 
     if (invalid.count(entry.first) ||
-        (empty && projectStart > 0 && entry.second[0] >= projectStart))
+        (empty && projectStart > 0 && entry.second.back() >= projectStart))
       continue;
 
     names.push_back(entry.first);

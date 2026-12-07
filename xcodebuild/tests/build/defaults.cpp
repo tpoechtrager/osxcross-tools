@@ -26,7 +26,7 @@ namespace {
 
 settings::Table makeTable(const std::string &productType,
                           const std::string &platform,
-                          bool installPathSet = false) {
+                          const std::string *projectInstallPath = nullptr) {
   settings::Table table;
   table.push("TARGET_NAME", "Thing");
   table.push("PRODUCT_NAME", "$(TARGET_NAME)");
@@ -34,7 +34,7 @@ settings::Table makeTable(const std::string &productType,
   table.push("TARGET_BUILD_DIR", "/b");
   build::pushPlatformDefaults(*sdk::findPlatform(platform), "26.5", table);
   build::pushProductTypeDefaults(productType, *sdk::findPlatform(platform),
-                                 installPathSet, table);
+                                 projectInstallPath, table);
   return table;
 }
 
@@ -121,9 +121,22 @@ TEST("applications and bundles") {
   CHECK(!table.isDefined("GCC_SYMBOLS_PRIVATE_EXTERN"));
   // Measured with genplist (no INSTALL_PATH) and bundle (INSTALL_PATH set).
   CHECK_EQ(table.get("SKIP_INSTALL"), "YES");
-  table = makeTable("com.apple.product-type.bundle", "macosx",
-                    /*installPathSet=*/true);
+  const std::string installPath = "/Library/Bundles";
+  table = makeTable("com.apple.product-type.bundle", "macosx", &installPath);
   CHECK_EQ(table.get("SKIP_INSTALL"), "NO");
+}
+
+TEST("a target with an empty INSTALL_PATH is not installed") {
+  // Measured with a tool and a static library with INSTALL_PATH = "" in
+  // the target (m3-misc).
+  const std::string empty;
+  CHECK_EQ(makeTable("com.apple.product-type.tool", "macosx", &empty)
+               .get("SKIP_INSTALL"),
+           "YES");
+  CHECK_EQ(makeTable("com.apple.product-type.library.static", "macosx",
+                     &empty)
+               .get("SKIP_INSTALL"),
+           "YES");
 }
 
 TEST("an aggregate target has no product settings") {
