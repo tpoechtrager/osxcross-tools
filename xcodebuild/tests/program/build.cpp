@@ -299,9 +299,12 @@ TEST("an app with an embedded framework and a script") {
   CHECK(util::isRegularFile(products + "/App.app/Contents/PkgInfo"));
   CHECK(util::isRegularFile(products + "/libUtil.a"));
 
-  // The script has an output, so it does not run again.
+  // The script has an output, so it does not run again. As in Apple's
+  // second build of multi-target, the framework is copied and signed
+  // again, and so is the app.
   result = build(dir, args);
-  CHECK_EQ(getKinds(result.out), "");
+  CHECK_EQ(getKinds(result.out),
+           "Copy,CodeSign,ProcessInfoPlistFile,CodeSign");
 }
 
 TEST("a script of a target with a space and parentheses in its name") {

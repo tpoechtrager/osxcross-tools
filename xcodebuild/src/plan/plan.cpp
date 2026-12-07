@@ -220,6 +220,8 @@ struct Planner {
   std::string moduleMap;
   // Frameworks that a Copy Files phase embeds.
   std::vector<std::string> embeddedFrameworks;
+  // A Copy Files phase copies a framework.
+  bool copiesFramework = false;
   // The entitlements for signing the product (.xcent), if it gets any.
   std::string entitlements;
   // How many sources of the target have each name without suffix.
@@ -1058,10 +1060,17 @@ struct Planner {
       usedDirs.insert(dir);
       const std::string copied =
           util::joinPath(dir, util::getBaseName(source));
-      addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
+      Step &copy =
+          addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
 
       if (getSuffix(source) != "framework")
         continue;
+
+      // Xcode copies a framework again in every build, signs the copy and
+      // the product again and processes the Info.plist again (measured
+      // with multi-target and embed).
+      copy.always = true;
+      copiesFramework = true;
 
       if (phase.dstSubfolderSpec == project::FRAMEWORKS_FOLDER)
         embeddedFrameworks.push_back(copied);
@@ -1310,6 +1319,7 @@ struct Planner {
     c = {"builtin-infoPlistUtility", source, "-producttype", productType};
     step.inputs = {source};
     step.outputs = {output};
+    step.always = copiesFramework;
 
     if (productType == "com.apple.product-type.application") {
       const std::string pkgInfo = util::joinPath(
@@ -1383,10 +1393,12 @@ struct Planner {
     if (wrapper.empty())
       return;
 
+    // Xcode touches the bundle only in the build that creates it, not
+    // when a later build links or signs it again (measured with
+    // header-maps and multi-target).
     Step &step = addStep("Touch", wrapper);
     step.command = {"/usr/bin/touch", "-c", wrapper};
     step.barrier = true;
-    step.afterChanges = true;
   }
 
   void runScript(const project::BuildPhase &phase) {

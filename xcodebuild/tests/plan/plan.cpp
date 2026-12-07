@@ -505,6 +505,9 @@ TEST("the layout, links and files of a framework") {
   REQUIRE(touch);
   CHECK_EQ(join(touch->command), "/usr/bin/touch -c " + wrapper);
   CHECK_EQ(p.steps.back().kind, "Touch");
+  // Apple's later builds of header-maps and multi-target link and sign a
+  // framework again, but do not touch it.
+  CHECK(!touch->afterChanges);
 
   // The compile steps use the map without frameworks and the overlay of
   // the product headers, as in Apple's log.
@@ -757,7 +760,7 @@ TEST("an iOS app requires its architecture") {
   CHECK_NOT_CONTAINS(join(info->command), "arm64e");
 }
 
-TEST("a copied framework is signed again") {
+TEST("a copied framework is copied and signed again in every build") {
   Planned p;
   makePlan("multi-target", "App", {{"ARCHS", "x86_64"}}, p);
   const std::string dir = harness::projectDir("multi-target");
@@ -775,6 +778,9 @@ TEST("a copied framework is signed again") {
            "-resolve-src-symlinks -remove-static-executable " +
                dir + "/build/Debug/Core.framework " + wrapper +
                "/Contents/Frameworks");
+  // Apple's second build without changes copies and signs Core.framework
+  // and processes the Info.plist of App again (multi-target, embed).
+  CHECK(embed->always);
 
   const plan::Step *sign = findStep(p.steps, "CodeSign", "Core.framework");
   REQUIRE(sign);
@@ -799,6 +805,8 @@ TEST("a copied framework is signed again") {
   REQUIRE(info);
   CHECK_CONTAINS(join(info->command),
                  " -platform macosx -scanforprivacyfile " + core + " -o ");
+  CHECK(info->always);
+  CHECK(!extra->always);
 }
 
 TEST("the headers of a library go below the products directory") {

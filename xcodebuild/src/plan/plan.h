@@ -70,9 +70,9 @@ struct Step {
   bool barrier = false;
   // The step runs again whenever an earlier step of its target ran.
   bool afterChanges = false;
-  // The step runs in every build: a script without outputs, as in Xcode.
-  // Unlike other steps, it does not make the product be signed again
-  // (measured with script-noout).
+  // The step runs in every build, as in Xcode: a script without outputs,
+  // or the copy of a framework. A script without outputs does not make the
+  // product be signed again (measured with script-noout).
   bool always = false;
   // A line that the log shows before the step, such as Xcode's warning
   // about a script without outputs.
