@@ -79,6 +79,12 @@ main executable, and the parts of the signature are files in `_CodeSignature/` n
 bundles in an app, and `-d`, `-v` and `--remove-signature` work on them. A bundle whose  
 `CFBundleExecutable` names a missing file counts as one without code, as with Apple's `codesign`.
 
+Static frameworks, whose executable is a static archive (thin or fat), are signed the same way, with  
+the archive in place of the Info.plist; the archive stays unchanged, and `-d` shows the format  
+"bundle with generic". The same applies to any other executable that is not Mach-O. A static  
+archive outside a bundle cannot be signed yet; Apple's `codesign` keeps its signature in extended  
+attributes.
+
 ## Disk images
 
 codesign signs disk images in Apple's UDIF format, which `hdiutil create` writes with the formats  
