@@ -351,9 +351,10 @@ TEST("a script of a target with a space and parentheses in its name") {
   CHECK(util::isRegularFile(dir + "/build/Debug/names"));
 }
 
-TEST("a target of a referenced project is built into the same products") {
+TEST("a target of a referenced project is built into its own folder") {
   // outer links libinner.a, the product of a target of inner.xcodeproj,
-  // which outer.xcodeproj references.
+  // which outer.xcodeproj references. As in Apple's log of nested, inner
+  // builds into inner/build, and outer links the library by its path.
   const std::string dir = harness::copyProject("nested");
   const ut::RunResult result =
       build(dir, {"-project", "outer.xcodeproj", "-target", "outer",
@@ -361,7 +362,9 @@ TEST("a target of a referenced project is built into the same products") {
   CHECK_EQ(result.err, "");
   REQUIRE(result.exitCode == 0);
   CHECK_CONTAINS(result.out, "(in target 'inner' from project 'inner')");
-  CHECK(util::isRegularFile(dir + "/build/Debug/libinner.a"));
+  CHECK(util::isRegularFile(dir + "/inner/build/Debug/libinner.a"));
   CHECK(util::isRegularFile(dir + "/build/Debug/outer"));
-  CHECK(!util::pathExists(dir + "/inner/build"));
+  CHECK(!util::pathExists(dir + "/build/Debug/libinner.a"));
+  CHECK_CONTAINS(result.out, " " + dir + "/inner/build/Debug/libinner.a ");
+  CHECK_NOT_CONTAINS(result.out, " -linner ");
 }

@@ -64,6 +64,9 @@ struct TargetProduct {
   // The headers and the module map in the product of a framework, as
   // pairs of the path in the product and the file it comes from.
   std::vector<std::pair<std::string, std::string>> productHeaders;
+  // The product of a target of another project, which a reference proxy
+  // of this project names; empty for the targets of this project.
+  std::string productPath;
 };
 
 // True for a header file by its file type or extension.

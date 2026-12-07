@@ -135,12 +135,8 @@ void pushEnvironment(const project::Project &project,
 
 // The layout of DerivedData, which replaces build/ in the project.
 void pushDerivedData(const Request &request, settings::Table &table) {
-  if (request.derivedDataPath.empty()) {
-    if (!request.buildRoot.empty())
-      table.push("SYMROOT", request.buildRoot);
-
+  if (request.derivedDataPath.empty())
     return;
-  }
 
   table.push("SYMROOT", request.derivedDataPath + "/Build/Products");
   table.push("OBJROOT",

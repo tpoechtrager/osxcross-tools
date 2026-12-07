@@ -627,6 +627,22 @@ struct Planner {
   // The flags of the files in the Frameworks phase. 'files' receives the
   // paths of the files, as far as they are known: the binary of a
   // framework, the library itself.
+  // The path of the product of another project that a reference proxy
+  // names; empty for other file references.
+  std::string getForeignProduct(const project::FileReference &ref,
+                                const std::string &name) const {
+    if (ref.isa != "PBXReferenceProxy")
+      return std::string();
+
+    for (const auto &product : products) {
+      if (!product.second.productPath.empty() &&
+          util::getBaseName(product.second.productPath) == name)
+        return product.second.productPath;
+    }
+
+    return std::string();
+  }
+
   std::vector<std::string>
   getLinkedLibraries(std::vector<std::string> &files) {
     std::vector<std::string> flags;
@@ -649,7 +665,16 @@ struct Planner {
 
         const std::string name = util::getBaseName(ref->second.path);
         const std::string suffix = getSuffix(name);
-        const std::string path = getPath(project, table, ref->first);
+        const std::string foreign = getForeignProduct(ref->second, name);
+        const std::string path =
+            foreign.empty() ? getPath(project, table, ref->first) : foreign;
+
+        // Apple's log has the path of a library of another project.
+        if (!foreign.empty() && suffix != "framework") {
+          files.push_back(foreign);
+          flags.push_back(foreign);
+          continue;
+        }
 
         if (!path.empty())
           files.push_back(suffix == "framework"

@@ -321,16 +321,6 @@ bool makeNodeSettings(const project::Container &container,
   nodeRequests.assign(targetGraph.nodes.size(), request);
   nodeSettings.assign(targetGraph.nodes.size(), build::TargetSettings());
 
-  // The projects that the opened project references build into its build
-  // directory, where it finds their products (not measured).
-  for (size_t i = 0; i < targetGraph.nodes.size(); ++i) {
-    const project::Project *project = targetGraph.nodes[i].project;
-
-    if (!container.isWorkspace && project != &container.projects[0])
-      nodeRequests[i].buildRoot =
-          util::joinPath(container.projects[0].sourceDir, "build");
-  }
-
   // The SDKs of the platforms that the targets depending on a node use.
   std::vector<std::map<std::string, std::string>> clientSDKs(
       targetGraph.nodes.size());
@@ -443,9 +433,27 @@ bool makeTargets(const project::Container &container,
     for (size_t dependency : node.dependencies)
       target.dependencies.push_back(positions[dependency]);
 
+    // A project that the opened project references builds into its own
+    // build/; the products of its targets are linked by path (measured
+    // with nested).
+    std::map<std::string, graph::TargetProduct> nodeProducts = products[key];
+
+    for (size_t dependency : node.dependencies) {
+      const graph::Node &other = targetGraph.nodes[dependency];
+
+      if (other.project == node.project)
+        continue;
+
+      const settings::Table &table = nodeSettings[dependency].table;
+      graph::TargetProduct &product = nodeProducts[other.target->id];
+      product.productName = table.get("PRODUCT_NAME");
+      product.productPath = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                           table.get("FULL_PRODUCT_NAME"));
+    }
+
     for (const plan::Step &step :
          plan::planTarget(*node.project, *node.target, settings.table,
-                          products[key], &target.warnings)) {
+                          nodeProducts, &target.warnings)) {
       // A step of the whole build is planned by every target that needs it.
       if (!step.global || globalSteps.insert(step.kind + step.title).second)
         target.steps.push_back(step);

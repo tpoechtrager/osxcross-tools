@@ -54,10 +54,6 @@ struct Request {
   std::string xcconfig;        // -xcconfig, an absolute path
   std::string derivedDataPath; // where SYMROOT and OBJROOT go; empty for
                                // build/ in the project directory
-  // SYMROOT of a project that the opened project references: the build
-  // directory of the opened project, so that their products are found in
-  // one place. Empty: build/ in the project directory.
-  std::string buildRoot;
   // The directory of the workspace that the build is for; empty for a
   // project on its own. WORKSPACE_DIR is this directory, or the project.
   std::string workspaceDir;
