@@ -467,6 +467,46 @@ void printTargetWarnings(const std::vector<exec::Target> &targets) {
   std::cout << std::flush;
 }
 
+// Apple's xcodebuild refuses to start a build that a device platform
+// cannot sign: ad hoc, or with an identity but without a team. It prints
+// the error to stdout (measured with the tool project, -sdk iphoneos and
+// CODE_SIGN_IDENTITY unset or "-"). Manual signing without a team is not
+// measured and passes.
+bool checkSigning(const std::vector<exec::Target> &targets) {
+  bool ok = true;
+
+  for (const exec::Target &target : targets) {
+    const settings::Table &table = target.table;
+    bool signs = false;
+
+    for (const plan::Step &step : target.steps)
+      signs |= step.kind == "CodeSign";
+
+    if (!signs || table.get("AD_HOC_CODE_SIGNING_ALLOWED") != "NO")
+      continue;
+
+    const std::string where = " (in target '" + target.name +
+                              "' from project '" + target.projectName + "')";
+
+    if (table.get("CODE_SIGN_IDENTITY") == "-") {
+      std::cout << "error: Ad Hoc code signing is not allowed with SDK '"
+                << table.get("PLATFORM_DISPLAY_NAME") << " "
+                << table.get("SDK_VERSION") << "'." << where << "\n";
+      ok = false;
+    } else if (table.get("DEVELOPMENT_TEAM").empty() &&
+               table.get("CODE_SIGN_STYLE") != "Manual") {
+      std::cout << table.get("PROJECT_FILE_PATH") << ": error: Signing for \""
+                << target.name << "\" requires a development team. Select a "
+                << "development team in the Signing & Capabilities editor."
+                << where << "\n";
+      ok = false;
+    }
+  }
+
+  std::cout << std::flush;
+  return ok;
+}
+
 int dryRun(const project::Container &container, const Selection &selection) {
   std::vector<exec::Target> targets;
 
@@ -523,6 +563,11 @@ int build(const Options &options, const project::Container &container,
 
       std::cout << "** CLEAN SUCCEEDED **\n\n" << std::flush;
       continue;
+    }
+
+    if (!checkSigning(targets)) {
+      std::cerr << "** BUILD FAILED **\n\n" << std::flush;
+      return FAILED;
     }
 
     const std::vector<std::string> failures =

@@ -172,6 +172,33 @@ TEST("a failed step fails the build") {
   CHECK(!util::pathExists(dir + "/build/Debug/tool"));
 }
 
+TEST("a device build that cannot be signed does not start") {
+  // Measured with the tool project and -sdk iphoneos: without a team, and
+  // ad hoc. Nothing runs; the error is on stdout, the result on stderr.
+  const std::string dir = harness::copyProject("tool");
+  ut::RunResult result =
+      build(dir, {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out,
+                 dir + "/tool.xcodeproj: error: Signing for \"tool\" "
+                       "requires a development team. Select a development "
+                       "team in the Signing & Capabilities editor. (in "
+                       "target 'tool' from project 'tool')\n");
+  CHECK_EQ(result.err, "** BUILD FAILED **\n\n");
+  CHECK_NOT_CONTAINS(result.out, "CompileC");
+
+  result = build(dir, {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64",
+                       "CODE_SIGN_IDENTITY=-"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, "error: Ad Hoc code signing is not allowed with "
+                             "SDK 'iOS ");
+  CHECK_NOT_CONTAINS(result.out, "CompileC");
+
+  result = build(dir, {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64",
+                       "DEVELOPMENT_TEAM=ABCDE12345"});
+  CHECK_NOT_CONTAINS(result.out, "error: Signing for");
+}
+
 TEST("independent steps run at the same time") {
   const std::string dir = harness::copyProject("tool");
   const ut::RunResult result =
