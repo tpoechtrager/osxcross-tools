@@ -211,4 +211,12 @@ TEST("a build names only projects, and several workspaces are reported") {
   CHECK(ambiguous);
   CHECK_EQ(error, "The directory " + dir + " contains 2 workspaces. Specify "
                   "the workspace to use with the -workspace option.");
+
+  // A build without -scheme in a directory with only workspaces (measured
+  // with one workspace).
+  CHECK(!project::findContainer(dir, path, error, /*buildMessage=*/true,
+                                &ambiguous, /*projectsOnly=*/true));
+  CHECK(!ambiguous);
+  CHECK_EQ(error, "The directory " + dir +
+                      " does not contain an Xcode project.");
 }

@@ -195,6 +195,13 @@ TEST("a workspace in the directory") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.out, "(in target 'App' from project 'App')");
 
+  // A build without -scheme does not see the workspace (measured with a
+  // directory that has only a workspace).
+  result = harness::runXcodebuild({"-dry-run"},
+                                  harness::projectDir("workspace"));
+  CHECK_EQ(result.exitCode, 66);
+  CHECK_CONTAINS(result.err, " does not contain an Xcode project.\n");
+
   // The options are checked before the invocation line.
   result = harness::runXcodebuild(
       {"-workspace", "ws.xcworkspace", "-showBuildSettings"},

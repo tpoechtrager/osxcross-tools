@@ -268,7 +268,8 @@ bool openContainer(const std::string &path, const std::string &user,
 }
 
 bool findContainer(const std::string &dir, std::string &path,
-                   std::string &error, bool buildMessage, bool *ambiguous) {
+                   std::string &error, bool buildMessage, bool *ambiguous,
+                   bool projectsOnly) {
   std::vector<std::string> names;
   std::vector<std::string> projects;
   std::vector<std::string> workspaces;
@@ -284,7 +285,7 @@ bool findContainer(const std::string &dir, std::string &path,
   for (const std::string &name : names) {
     if (endsWith(name, ".xcodeproj"))
       projects.push_back(name);
-    else if (endsWith(name, ".xcworkspace"))
+    else if (endsWith(name, ".xcworkspace") && !projectsOnly)
       workspaces.push_back(name);
   }
 

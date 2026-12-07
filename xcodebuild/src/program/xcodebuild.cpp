@@ -150,10 +150,13 @@ bool getContainerPath(const Options &options, std::string &path,
   ambiguous = false;
 
   // A build names only projects in its message about an empty directory.
-  if (given.empty())
-    return project::findContainer(cwd, path, error,
-                                  !options.list && !options.showBuildSettings,
-                                  &ambiguous);
+  // Without -scheme, it ignores a workspace (measured with a directory
+  // that has only a workspace).
+  if (given.empty()) {
+    const bool build = !options.list && !options.showBuildSettings;
+    return project::findContainer(cwd, path, error, build, &ambiguous,
+                                  build && options.scheme.empty());
+  }
 
   path = given[0] == '/' ? given : util::joinPath(cwd, given);
 
