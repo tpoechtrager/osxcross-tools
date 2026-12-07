@@ -534,13 +534,15 @@ int build(const Options &options, const project::Container &container,
       continue;
     }
 
-    std::cout << "** BUILD FAILED **\n\n\nThe following build commands "
+    // Apple's xcodebuild prints the result of a failed build to stderr,
+    // that of a successful one to stdout (measured with m3-err).
+    std::cerr << "** BUILD FAILED **\n\n\nThe following build commands "
                  "failed:\n";
 
     for (const std::string &failure : failures)
-      std::cout << "\t" << failure << "\n";
+      std::cerr << "\t" << failure << "\n";
 
-    std::cout << "(" << failures.size()
+    std::cerr << "(" << failures.size()
               << (failures.size() == 1 ? " failure)\n" : " failures)\n")
               << std::flush;
     return FAILED;

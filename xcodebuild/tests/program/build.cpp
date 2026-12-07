@@ -159,8 +159,9 @@ TEST("a failed step fails the build") {
             {"FAKE_FAIL=main.c"});
   CHECK_EQ(result.exitCode, 65);
   CHECK_CONTAINS(result.out, "main.c:1:1: error: fake failure\n\n");
-  CHECK_CONTAINS(result.out,
-                 "\n** BUILD FAILED **\n\n\nThe following build commands "
+  // Apple's xcodebuild prints the result to stderr (measured with m3-err).
+  CHECK_CONTAINS(result.err,
+                 "** BUILD FAILED **\n\n\nThe following build commands "
                  "failed:\n\tCompileC " +
                      dir + "/build/tool.build/Debug/tool.build/"
                            "Objects-normal/x86_64/main.o " +
