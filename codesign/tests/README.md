@@ -46,7 +46,8 @@ byte and verifies ours with `codesign -v --strict --deep`. For the cases `cert-*
 test identities into a temporary keychain and puts it into the user's keychain search list while it
 signs, then restores the list and deletes the keychain. `compare` runs this codesign `-d`, `-r-`,
 `--entitlements` and `-v` on the files that Apple signed and compares the output with Apple's. It
-also signs the cases `cert-*` again with the signing times of Apple's files, and the cases of the
+also signs the cases `cert-*` again with the signing times of Apple's files (except `cert-ts-*`,
+whose time-stamps come from Apple's service), and the cases of the
 images of `hdiutil`, and compares them byte by byte. Use `tar` to copy the directory, so that
 symbolic links stay. The script lists the cases in which the result of Apple's codesign on macOS
 26.0 is expected to differ, with the reason.

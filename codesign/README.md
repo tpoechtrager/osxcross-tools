@@ -52,7 +52,8 @@ Application certificates get a time-stamp without the option, ad-hoc signatures 
 plain HTTP URLs are accepted. The authority sees only the SHA-256 of the signature. codesign waits  
 15 seconds for the answer and fails with Apple's messages, such as "The timestamp service is not  
 available.". Unlike Apple's `codesign`, it does not check whether the root of the authority's  
-certificate is trusted.
+certificate is trusted, neither when it signs nor with `-v`: Apple's `codesign -v` rejects a  
+time-stamp of an authority whose root macOS does not trust as "invalid signature".
 
 Verification checks the CMS signature and the certificate chain, but not whether the root is
 trusted: requirements decide that (`anchor apple`, `certificate root = H"..."`).

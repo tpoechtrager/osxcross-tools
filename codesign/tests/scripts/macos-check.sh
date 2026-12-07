@@ -40,7 +40,10 @@
 # check imports them into a temporary keychain in <dir>. Apple's codesign
 # finds an identity only in a keychain of the user's search list, so the
 # script puts the keychain there while it signs, then restores the list
-# and deletes the keychain. It changes no trust settings.
+# and deletes the keychain. It changes no trust settings. The cases
+# "cert-ts-*" get time-stamps from Apple's service
+# (http://timestamp.apple.com/ts01), in prepare as well; compare does not
+# sign them again.
 #
 # The check step runs with the bash 3.2 of macOS.
 
@@ -175,6 +178,12 @@ cert-mac-devid|macos11|-s $ID_DEVID $CERT -o runtime
 cert-macos10.9|macos10.9|-s $ID_DEVID $CERT
 cert-tvos14|tvos14|-s $ID_DIST $CERT
 cert-watchos9|watchos9|-s $ID_DIST $CERT
+cert-ts-dev|macos11|-s $ID_DEV $KEYCHAIN --timestamp
+cert-ts-devid|macos11|-s $ID_DEVID $KEYCHAIN
+cert-ts-devid.app|MacApp.app|-s $ID_DEVID $KEYCHAIN -o runtime --deep
+cert-ts-dmg.dmg|small.dmg|-s $ID_DEVID $KEYCHAIN
+ts-adhoc|macos11|-s - --timestamp
+ts-none|macos11|-s - --timestamp=none
 dmg-adhoc.dmg|small.dmg|-s -
 dmg-mid.dmg|mid.dmg|-s -
 dmg-identifier.dmg|small.dmg|-s - -i com.example.dmg
@@ -216,6 +225,14 @@ EOF
 isLater() {
   case $1 in
     cert-*|hd-*) return 0 ;;
+  esac
+  return 1
+}
+
+# Cases with a time-stamp of Apple's service.
+isTimestamped() {
+  case $1 in
+    cert-ts-*) return 0 ;;
   esac
   return 1
 }
@@ -520,9 +537,15 @@ signCases() {
   . "$dir/identities" || exit 1
   # shellcheck disable=SC2034 # used by the commands of the cases
   CERT="--keychain $keychain --timestamp=none"
+  # Without --timestamp=none: the cases "cert-ts-*" ask Apple's service.
+  # shellcheck disable=SC2034
+  KEYCHAIN="--keychain $keychain"
 
   while IFS='|' read -r name input commands; do
-    if [ -n "$times" ] && ! isLater "$name"; then
+    # Apple's time-stamp tokens differ in any case, and have a signing
+    # time of their own.
+    if [ -n "$times" ] && { ! isLater "$name" || isTimestamped "$name"; }
+    then
       continue
     fi
 
@@ -557,8 +580,9 @@ signCases() {
 }
 
 # What codesign $1 prints for each case in $2, into $3, without the
-# directory in "Executable=" and without "Signed Time=", which Apple's
-# codesign writes in the format of the locale. Paths are relative to $2.
+# directory in "Executable=", without "Signed Time=" and the time of
+# "Timestamp=", which Apple's codesign writes in the format of the
+# locale. Paths are relative to $2.
 # Apple's codesign checks nested code concurrently and prints its lines
 # ("--prepared:", "--validated:", from -vvv on) in an order that changes
 # from run to run, so they are sorted.
@@ -581,7 +605,8 @@ show() {
         printf '%s\n' "$output" | grep -vE '^--(prepared|validated):'
       done
     ) | sed -e 's#^Executable=.*/\([^/]*\)$#Executable=\1#' \
-            -e '/^Signed Time=/d' > "$out/$name"
+            -e '/^Signed Time=/d' -e 's/^Timestamp=.*/Timestamp=/' \
+            > "$out/$name"
   done < "$dir/cases"
 }
 
@@ -753,7 +778,9 @@ compare() {
   signCases "$root/codesign" "$dir/ours-again" "$dir/pki" "$dir/apple"
 
   while IFS='|' read -r name input commands; do
-    isLater "$name" || continue
+    if ! isLater "$name" || isTimestamped "$name"; then
+      continue
+    fi
     signed=$((signed + 1))
 
     if diff -r "$dir/apple/$name" "$dir/ours-again/$name" > /dev/null; then
