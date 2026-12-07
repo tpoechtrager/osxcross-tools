@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (src/) and the tests (tests/) against CODING_STYLE.md:
+# Checks the sources (src/), the tests (tests/) and the fuzz targets (fuzz/)
+# against CODING_STYLE.md:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in src/.clang-tidy)
@@ -69,6 +70,13 @@ if command -v "$CLANG_TIDY" &>/dev/null; then
       status=1
   done
 
+  # The fuzz targets are one source, compiled once for each target.
+  for t in $(sed -n 's/^TARGETS = //p' fuzz/Makefile); do
+    "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
+      --config-file=src/.clang-tidy "$PWD/fuzz/fuzz.cpp" -- "${FLAGS[@]}" \
+      "-DFUZZ_TARGET_$(printf %s "$t" | tr a-z A-Z)" 2>/dev/null || status=1
+  done
+
   for f in "${TEST_SOURCES[@]}"; do
     "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
       --config-file=src/.clang-tidy "$PWD/$f" -- "${TEST_FLAGS[@]}" \
@@ -79,7 +87,7 @@ else
   status=1
 fi
 
-FILES+=("${TEST_FILES[@]}")
+FILES+=("${TEST_FILES[@]}" fuzz/fuzz.cpp)
 
 # Formatting
 report "lines longer than 80 columns" \

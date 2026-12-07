@@ -2,3 +2,4 @@
 /xcodebuild
 /tests/obj/
 __pycache__/
+/fuzz/obj/

@@ -3,6 +3,7 @@
 #   make                  builds ./xcodebuild
 #   make install          installs it into $(DESTDIR)$(PREFIX)/bin
 #   make check            builds and runs the tests (tests/run.sh)
+#   make fuzz             builds the libFuzzer targets of fuzz/ (needs Clang)
 #   make clean
 #
 #   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
@@ -27,7 +28,7 @@ CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src $(CXXFLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
-.PHONY: all install check clean FORCE
+.PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xcodebuild
 
 # Objects are rebuilt if the compiler or its flags change.
@@ -52,6 +53,9 @@ install: all
 
 check:
 	$(ROOT)/tests/run.sh
+
+fuzz:
+	$(MAKE) -C $(ROOT)/fuzz
 
 clean:
 	rm -rf $(OBJ) $(ROOT)/xcodebuild

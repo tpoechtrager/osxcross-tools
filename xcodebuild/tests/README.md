@@ -74,6 +74,21 @@ tools of the repository.
 | `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, and `oracle-compare.py`. |
 | `projects/` | Test projects, written by hand. |
 
+## Fuzzing
+
+`../fuzz/` has libFuzzer targets for the parsers: `project.pbxproj` (`project`, `openstep`), XML  
+and binary property lists (`plist`), XML (`xml`), schemes (`scheme`), workspaces (`workspace`),  
+xcconfig files (`xcconfig`), the expansion of build settings (`expand`) and the command line  
+(`options`). They need a Clang with libFuzzer and are not part of the normal build:
+
+```sh
+make fuzz              # fuzz/obj/fuzz-<target>, with ASan and UBSan
+make -C fuzz corpus    # start corpus from tests/projects/ in fuzz/obj/corpus/
+fuzz/obj/fuzz-expand -max_total_time=300 fuzz/obj/corpus/expand
+```
+
+A crash or hang that the fuzzer finds becomes a regular test in `tests/`.
+
 ## Writing tests
 
 ```cpp
