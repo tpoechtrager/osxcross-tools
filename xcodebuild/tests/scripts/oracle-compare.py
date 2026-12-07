@@ -829,6 +829,17 @@ PLAN_SKIPPED_PROJECTS = {
 }
 
 
+# Logs whose build plan is not compared, with the reason.
+PLAN_SKIPPED_LOGS = {
+    ("prefix-header", "build-PchYes.txt"):
+        "Xcode precompiles the prefix header (ProcessPCH) into folders "
+        "named after a hash of its own; this xcodebuild includes the "
+        "header as it is",
+    ("prefix-header", "build-PchYesNotUsed.txt"):
+        "the same as build-PchYes.txt",
+}
+
+
 def compare_plan(name, oracle, xcodebuild, report):
     if name in PLAN_SKIPPED_PROJECTS:
         print("%s/build.txt: skipped, %s" % (name,
@@ -836,6 +847,10 @@ def compare_plan(name, oracle, xcodebuild, report):
         return
     apple_dir = os.path.join(oracle, "apple", name)
     for file_name in build_logs(apple_dir):
+        if (name, file_name) in PLAN_SKIPPED_LOGS:
+            print("%s/%s: skipped, %s" % (
+                name, file_name, PLAN_SKIPPED_LOGS[(name, file_name)]))
+            continue
         compare_build_log(name, file_name, oracle, xcodebuild, report)
 
 
