@@ -474,11 +474,12 @@ void printTargetWarnings(const std::vector<exec::Target> &targets) {
   std::cout << std::flush;
 }
 
-// Apple's xcodebuild refuses to start a build that a device platform
-// cannot sign: ad hoc, or with an identity but without a team. It prints
-// the error to stdout (measured with the tool project, -sdk iphoneos and
-// CODE_SIGN_IDENTITY unset or "-"). Manual signing without a team is not
-// measured and passes.
+// Apple's xcodebuild refuses to start a build that it cannot sign: ad hoc
+// on a device platform, or with an identity but without a team on any
+// platform, also with CODE_SIGN_STYLE = Manual. It prints the error to
+// stdout (measured with the tool project for iphoneos and macosx,
+// CODE_SIGN_IDENTITY unset, "-" or "Apple Development"). Simulators are
+// not measured with an identity and pass.
 bool checkSigning(const std::vector<exec::Target> &targets) {
   bool ok = true;
 
@@ -489,19 +490,24 @@ bool checkSigning(const std::vector<exec::Target> &targets) {
     for (const plan::Step &step : target.steps)
       signs |= step.kind == "CodeSign";
 
-    if (!signs || table.get("AD_HOC_CODE_SIGNING_ALLOWED") != "NO")
+    const bool device = table.get("AD_HOC_CODE_SIGNING_ALLOWED") == "NO";
+
+    if (!signs || (!device && table.get("PLATFORM_NAME") != "macosx"))
       continue;
 
+    const std::string identity = table.get("CODE_SIGN_IDENTITY");
     const std::string where = " (in target '" + target.name +
                               "' from project '" + target.projectName + "')";
 
-    if (table.get("CODE_SIGN_IDENTITY") == "-") {
+    if (identity == "-") {
+      if (!device)
+        continue;
+
       std::cout << "error: Ad Hoc code signing is not allowed with SDK '"
                 << table.get("PLATFORM_DISPLAY_NAME") << " "
                 << table.get("SDK_VERSION") << "'." << where << "\n";
       ok = false;
-    } else if (table.get("DEVELOPMENT_TEAM").empty() &&
-               table.get("CODE_SIGN_STYLE") != "Manual") {
+    } else if (!identity.empty() && table.get("DEVELOPMENT_TEAM").empty()) {
       std::cout << table.get("PROJECT_FILE_PATH") << ": error: Signing for \""
                 << target.name << "\" requires a development team. Select a "
                 << "development team in the Signing & Capabilities editor."

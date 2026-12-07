@@ -199,6 +199,27 @@ TEST("a device build that cannot be signed does not start") {
   CHECK_NOT_CONTAINS(result.out, "error: Signing for");
 }
 
+TEST("manual signing with an identity needs a team") {
+  // Measured with the tool project: CODE_SIGN_STYLE = Manual,
+  // CODE_SIGN_IDENTITY = "Apple Development" and no team fails before the
+  // first step, for iphoneos and for macOS.
+  const std::string dir = harness::copyProject("tool");
+  const std::string error = dir + "/tool.xcodeproj: error: Signing for "
+                                  "\"tool\" requires a development team.";
+  ut::RunResult result =
+      build(dir, {"-alltargets", "-sdk", "iphoneos", "ARCHS=arm64",
+                  "CODE_SIGN_STYLE=Manual"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, error);
+  CHECK_NOT_CONTAINS(result.out, "CompileC");
+
+  result = build(dir, {"-alltargets", "CODE_SIGN_STYLE=Manual",
+                       "CODE_SIGN_IDENTITY=Apple Development"});
+  CHECK_EQ(result.exitCode, 65);
+  CHECK_CONTAINS(result.out, error);
+  CHECK_NOT_CONTAINS(result.out, "CompileC");
+}
+
 TEST("independent steps run at the same time") {
   const std::string dir = harness::copyProject("tool");
   const ut::RunResult result =
