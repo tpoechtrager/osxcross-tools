@@ -15,6 +15,7 @@
 #include "graph/graph.h"
 
 #include <map>
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -237,6 +238,15 @@ bool buildGraph(const std::vector<Root> &roots,
   for (const Root &root : roots)
     rootIndexes.push_back(
         builder.addNode(Key(root.project, root.target), /*requested=*/true));
+
+  // Apple's xcodebuild 26.6 builds independent targets in descending
+  // order of their names, not in the order of the project (measured with
+  // -alltargets -jobs 1 and three projects of three or four targets).
+  std::stable_sort(rootIndexes.begin(), rootIndexes.end(),
+                   [&graph](size_t a, size_t b) {
+                     return graph.nodes[a].target->name >
+                            graph.nodes[b].target->name;
+                   });
 
   std::vector<int> state(graph.nodes.size(), 0);
 

@@ -77,6 +77,27 @@ TEST("explicit dependencies come first") {
   CHECK(g.warnings.empty());
 }
 
+TEST("independent targets in descending order of their names") {
+  // As Apple's xcodebuild 26.6 built m6-err2 and m6-err3 with -alltargets
+  // and -jobs 1; a dependency still comes before its dependent.
+  std::vector<project::Project> projects(1);
+  projects[0] = parse("R = { isa = PBXProject; targets = (Tgood1, Tbad,"
+                      " Tgood2, Tgood3); };\n" +
+                      target("good1", "") + target("bad", "") +
+                      target("good2", "") + target("good3", "D") +
+                      "D = { isa = PBXTargetDependency; target = Tbad; };\n");
+  const project::Project &p = projects[0];
+  std::string error;
+  graph::Graph g;
+  REQUIRE(graph::buildGraph({{&p, p.findTarget("good1")},
+                             {&p, p.findTarget("bad")},
+                             {&p, p.findTarget("good2")},
+                             {&p, p.findTarget("good3")}},
+                            projects, /*implicitDependencies=*/false, g,
+                            error));
+  CHECK_EQ(order(g), "bad,good3,good2,good1");
+}
+
 TEST("implicit dependencies through the Frameworks phase") {
   std::vector<project::Project> projects = {parse(
       "R = { isa = PBXProject; targets = (Tapp, Tlib, Tbase); };\n" +

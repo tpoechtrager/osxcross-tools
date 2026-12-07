@@ -41,7 +41,7 @@ struct Node {
 struct Graph {
   std::vector<Node> nodes;
   // The nodes in build order: every target after its dependencies, the
-  // requested targets in their order otherwise.
+  // requested targets in descending order of their names otherwise.
   std::vector<size_t> order;
   // Dependencies that cannot be resolved.
   std::vector<std::string> warnings;
