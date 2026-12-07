@@ -250,6 +250,7 @@ std::string Table::get(const std::string &name) const {
     return cached->second;
 
   std::vector<Frame> stack;
+  steps = 0;
   const size_t before = problems;
   const std::string value = evaluate(name, assignments.size(), stack);
   cache[name] = value;
@@ -276,6 +277,7 @@ bool Table::isDefined(const std::string &name) const {
 
 std::string Table::expand(const std::string &text) const {
   std::vector<Frame> stack;
+  steps = 0;
   return expandText(text, std::string(), 0, stack);
 }
 
@@ -313,6 +315,17 @@ std::string Table::evaluate(const std::string &name, size_t below,
     if (index >= below ||
         !matchConditions(assignments[index].conditions, conditions))
       continue;
+
+    // Values with cycles are not cached, and settings that refer to
+    // themselves through several $(inherited) take exponential time.
+    const size_t maxSteps = 100000;
+
+    if (++steps > maxSteps) {
+      warn("the value of " + name + " needs too many steps");
+      ++problems;
+      ++cutoffs;
+      return std::string();
+    }
 
     const std::pair<std::string, size_t> key(name, index);
     auto known = evaluated.find(key);

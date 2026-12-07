@@ -51,7 +51,8 @@ namespace settings {
 class Table {
 public:
   Table()
-      : projectStart(0), problems(0), cutoffs(0), depth(0), tooDeep(0) {}
+      : projectStart(0), problems(0), cutoffs(0), depth(0), tooDeep(0),
+        steps(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -128,6 +129,7 @@ private:
   mutable size_t cutoffs;
   mutable size_t depth;   // of the expansion in progress
   mutable size_t tooDeep; // the times the depth reached its limit
+  mutable size_t steps;   // of the expansion in progress
 };
 
 // Applies a modifier to a value:

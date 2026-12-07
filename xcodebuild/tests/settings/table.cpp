@@ -241,6 +241,23 @@ TEST("settings that refer to one setting many times") {
   CHECK_EQ(join(table.getNames()).find("C1"), std::string::npos);
 }
 
+TEST("$(inherited) many times in settings that refer to themselves") {
+  // Found by fuzzing: each assignment uses $(inherited) twice and, in a
+  // cycle, its own name, so the values are not cached.
+  settings::Table table;
+
+  for (int i = 0; i < 40; ++i)
+    table.push("P", "$(inherited)$(inherited)$(P)");
+
+  table.push("Q", "q");
+  CHECK_EQ(table.get("P"), "");
+  CHECK_EQ(table.get("Q"), "q");
+  CHECK_EQ(join(table.getWarnings()),
+           "the value of P refers to itself|"
+           "the value of P needs too many steps");
+  CHECK_EQ(join(table.getNames()), "Q");
+}
+
 TEST("references nested too deeply are empty and reported") {
   settings::Table table;
   table.push("X", "x");
