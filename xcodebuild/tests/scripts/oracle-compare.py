@@ -970,6 +970,8 @@ def compare_build_log(name, file_name, oracle, xcodebuild, report):
 #                    hashes and sizes (with the codesign of CODESIGN)
 #   hmaps/*.hex      the header maps (xxd): the count field, the buckets
 #                    and the strings, with the project directory replaced
+#   resp/*.LinkFileList
+#                    the lists of object files of the links, line by line
 #
 # build-scheme.txt is built into a DerivedData directory and compared with
 # tree-scheme.txt in the same way. What is not compared on purpose is
@@ -1314,6 +1316,42 @@ BUILD_SKIPPED_PROJECTS = {
 }
 
 
+def sdk_for(apple_log):
+    """The SDK of OSXCross for the platform of the SDK that Apple's build
+    used: the same version if there is one, else the nearest one. SDKs
+    without the headers of Foundation (a macOS SDK of the Command Line
+    Tools packaged without them) cannot build the projects in Objective-C
+    and are left out. None if xcrun has no SDK of that platform."""
+    used = re.findall(r"/SDKs/([A-Za-z]+)([0-9.]+)\.sdk\b", apple_log)
+    if not used:
+        return None
+    platform, version = max(set(used), key=used.count)
+    result = subprocess.run(["xcrun", "--sdk", platform.lower(),
+                             "--show-sdk-path"], stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+    if result.returncode != 0:
+        return None
+    sdks = os.path.dirname(result.stdout.decode().strip())
+
+    def number(text):
+        return tuple(int(part) for part in text.split(".") if part)
+
+    found = []
+    for entry in os.listdir(sdks):
+        m = re.match(r"%s([0-9.]+)\.sdk$" % platform, entry)
+        headers = os.path.join(sdks, entry, "System", "Library",
+                               "Frameworks", "Foundation.framework",
+                               "Headers", "Foundation.h")
+        if m and os.path.exists(headers):
+            found.append((m.group(1), os.path.join(sdks, entry)))
+    if not found:
+        return None
+    wanted = number(version)
+    return min(found, key=lambda item: [
+        abs(a - b) for a, b in zip(number(item[0]) + (0, 0),
+                                   wanted + (0, 0))][:2])[1]
+
+
 def compare_build(name, oracle, xcodebuild, report, sdk):
     skipped = dict(PLAN_SKIPPED_PROJECTS, **BUILD_SKIPPED_PROJECTS)
     if name in skipped:
@@ -1335,6 +1373,10 @@ def compare_build(name, oracle, xcodebuild, report, sdk):
         print("%s/build: skipped, there is no %s SDK" % (
             name, missing_sdk(apple_log)))
         return
+    if not sdk:
+        sdk = sdk_for(apple_log)
+        if sdk:
+            print("%s/build: SDK %s" % (name, os.path.basename(sdk)))
     root = tempfile.mkdtemp(prefix="oc-build-")
     try:
         compare_build_in(name, oracle, xcodebuild, report, sdk, root,
@@ -1413,6 +1455,8 @@ def compare_build_in(name, oracle, xcodebuild, report, sdk, root, apple_dir,
     lines.extend(compare_products(apple_dir, our_dd))
     lines.extend(compare_hmaps(apple_dir, our_dd, MAC_PROJECTS + name,
                                project))
+    lines.extend(compare_link_file_lists(apple_dir, mac_dd, our_dd,
+                                         MAC_PROJECTS + name, project))
     lines.extend(compare_touch(apple_log, project, mac_dd, our_dd, sdk,
                                xcodebuild))
 
@@ -1506,6 +1550,40 @@ def compare_products(apple_dir, our_dd):
             if a != o:
                 lines.append("codesign: %s: %s: apple %r, ours %r" % (
                     path, key, a, o))
+    return lines
+
+
+def compare_link_file_lists(apple_dir, mac_dd, our_dd, mac_project,
+                            project):
+    """The LinkFileList files of resp/, named after their path below the
+    DerivedData directory with "/" replaced by "_", line by line."""
+    resp = os.path.join(apple_dir, "resp")
+    if not os.path.isdir(resp):
+        return []
+    ours = {}
+    for directory, _, files in os.walk(our_dd):
+        for file_name in files:
+            if file_name.endswith(".LinkFileList"):
+                path = os.path.join(directory, file_name)
+                ours[os.path.relpath(path, our_dd).replace("/", "_")] = path
+
+    def normalize(text, dd, source):
+        text = text.replace(dd, "<DD>").replace(source, "<SRC>")
+        return re.sub(r"-[0-9a-f]{32}\.o\b", "-<MD5>.o", text).splitlines()
+
+    lines = []
+    for file_name in sorted(os.listdir(resp)):
+        if not file_name.endswith(".LinkFileList"):
+            continue
+        if file_name not in ours:
+            lines.append("LinkFileList: %s: only Apple's" % file_name)
+            continue
+        apple = normalize(read(os.path.join(resp, file_name)), mac_dd,
+                          mac_project)
+        mine = normalize(read(ours[file_name]), our_dd, project)
+        if apple != mine:
+            lines.append("LinkFileList: %s: apple %s, ours %s" % (
+                file_name, apple, mine))
     return lines
 
 
