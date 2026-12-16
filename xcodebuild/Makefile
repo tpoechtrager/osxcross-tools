@@ -8,7 +8,7 @@
 #
 #   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
 #   PREFIX=<dir>             default: /usr/local
-#   V=1                      print the whole commands
+#   V=0                      print "CXX <file>" instead of the whole commands
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 OBJ := $(ROOT)/obj
@@ -21,6 +21,7 @@ endif
 
 include $(ROOT)/config.mk
 
+V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
