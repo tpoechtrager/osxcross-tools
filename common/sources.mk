@@ -7,4 +7,5 @@ COMMON_SRCS = \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
+  util/glob.cpp \
   util/text.cpp
