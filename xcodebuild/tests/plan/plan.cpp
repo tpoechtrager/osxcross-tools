@@ -1370,3 +1370,33 @@ TEST("the platform filters of build files") {
              std::string(sdk) != "appletvos");
   }
 }
+
+TEST("the files of a synchronized folder are compiled and copied") {
+  // FwSrc of the sync-folders project: ios_only.m is limited to iOS, the
+  // explicit file type makes typed.dat a C source, Raw is copied as a folder,
+  // and Info.plist and extra.txt are exceptions of the target.
+  Planned p;
+  makePlan("sync-folders", "Fw", {{"ARCHS", "arm64"}}, p);
+  const std::string dir = harness::projectDir("sync-folders");
+  const std::string objects = dir + "/build/sync-folders.build/Debug/"
+                                    "Fw.build/Objects-normal/arm64/";
+  const std::string resources =
+      dir + "/build/Debug/Fw.framework/Versions/A/Resources/";
+  std::string compiled, copied, strings;
+
+  for (const plan::Step &step : p.steps) {
+    const std::string first = step.title.substr(0, step.title.find(' '));
+
+    if (step.kind == "CompileC")
+      compiled += first.substr(objects.size()) + ",";
+    else if (step.kind == "CpResource")
+      copied += first.substr(resources.size()) + ",";
+    else if (step.kind == "CopyStringsFile")
+      strings += first.substr(resources.size()) + ",";
+  }
+
+  CHECK_EQ(compiled, "impl.o,typed.o,");
+  CHECK_EQ(copied, "p.txt,Raw,res.json,zz-res.txt,");
+  CHECK_EQ(strings, "en.lproj/Localizable.strings,"
+                    "de.lproj/Localizable.strings,");
+}

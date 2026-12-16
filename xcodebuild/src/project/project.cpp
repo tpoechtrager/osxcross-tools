@@ -23,6 +23,7 @@
 
 #include "common/util/file.h"
 #include "plist/openstep.h"
+#include "project/sync-folders.h"
 
 namespace project {
 namespace {
@@ -712,6 +713,7 @@ bool readProject(const std::string &xcodeprojPath, Project &project,
     return false;
   }
 
+  resolveSyncFolders(project);
   return true;
 }
 

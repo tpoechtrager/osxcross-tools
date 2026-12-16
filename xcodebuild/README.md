@@ -83,6 +83,10 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
   (set `CODE_SIGNING_ALLOWED = NO` for such a target), and the libtool of LLVM rejects
   `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` for static libraries, which Apple's libtool
   ignores.
+- Synchronized folders (Xcode 16 and later) are read from disk in every build, with the file
+  types, build phases and order that Xcode 26.6 uses. If a target has two or more such folders,
+  the files of each folder follow those of the previous one; Xcode puts them somewhere inside the
+  first folder, so the order of compiling and linking differs.
 - `-showdestinations` is not supported. `-destination` knows only `platform`, `generic` and
   `arch`; there are no devices or simulators to choose by name or ID.
 - A scheme of a platform without an SDK has no destination; Xcode can fall back to Mac Catalyst for

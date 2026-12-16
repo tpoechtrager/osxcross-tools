@@ -66,6 +66,14 @@ std::string syncPath() {
   return ut::sourceDir() + "/tests/projects/sync-model/Sync.xcodeproj";
 }
 
+// The project of the exception sets is read without its folders, which do
+// not exist.
+bool parseSyncModel(project::Project &project, std::string &error) {
+  std::string text;
+  REQUIRE(ut::readFile(syncPath() + "/project.pbxproj", text));
+  return project::parseProject(text, syncPath(), project, error);
+}
+
 std::string joinMap(const std::map<std::string, std::string> &map) {
   std::string text;
 
@@ -381,7 +389,7 @@ TEST("errors") {
 TEST("the root group of a synchronized folder") {
   project::Project p;
   std::string error;
-  REQUIRE(project::readProject(syncPath(), p, error));
+  REQUIRE(parseSyncModel(p, error));
   CHECK(p.warnings.empty());
   CHECK_EQ(p.objectVersion, "77");
 
@@ -408,7 +416,7 @@ TEST("the root group of a synchronized folder") {
 TEST("the exception set of a target") {
   project::Project p;
   std::string error;
-  REQUIRE(project::readProject(syncPath(), p, error));
+  REQUIRE(parseSyncModel(p, error));
   CHECK_EQ(p.syncExceptionSets.size(), 3u);
 
   const project::SyncExceptionSet &set =
@@ -431,7 +439,7 @@ TEST("the exception set of a target") {
 TEST("the exception set of a build phase") {
   project::Project p;
   std::string error;
-  REQUIRE(project::readProject(syncPath(), p, error));
+  REQUIRE(parseSyncModel(p, error));
 
   const project::SyncExceptionSet &set =
       p.syncExceptionSets["A0000000000000000000E002"];
@@ -449,7 +457,7 @@ TEST("the exception set of a build phase") {
 TEST("an exception set without optional fields") {
   project::Project p;
   std::string error;
-  REQUIRE(project::readProject(syncPath(), p, error));
+  REQUIRE(parseSyncModel(p, error));
 
   const project::SyncExceptionSet &set =
       p.syncExceptionSets["A0000000000000000000E003"];

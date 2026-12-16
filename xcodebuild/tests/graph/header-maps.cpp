@@ -322,3 +322,50 @@ TEST("header files") {
   ref.path = "x.c";
   CHECK(!graph::isHeader(ref));
 }
+
+// The header maps that Xcode 26.6 wrote for the framework Fw of the
+// sync-folders project, whose headers are in a synchronized folder. The
+// entries are compared as sets.
+TEST("the header maps of a framework with a synchronized folder") {
+  const std::vector<graph::HeaderMap> maps =
+      makeProjectMaps("sync-folders", "Fw");
+  const std::string dir = harness::projectDir("sync-folders") + "/";
+  REQUIRE(maps.size() >= 3u);
+
+  auto sorted = [&](const graph::HeaderMap &map) {
+    std::string text = dump(map, dir);
+    std::vector<std::string> lines;
+
+    for (size_t at = 0; at < text.size();) {
+      const size_t end = text.find('\n', at);
+      lines.push_back(text.substr(at, end - at));
+      at = end + 1;
+    }
+
+    std::sort(lines.begin(), lines.end());
+    std::string result;
+
+    for (const std::string &line : lines)
+      result += line + "\n";
+
+    return result;
+  };
+
+  CHECK_EQ(maps[0].name, "Fw-own-target-headers.hmap");
+  CHECK_EQ(sorted(maps[0]), "Fw.h -> Fw/Fw.h\n"
+                            "Fw/Proj.h -> <dir>/FwSrc/Proj.h\n"
+                            "Priv.h -> Fw/Priv.h\n"
+                            "Proj.h -> <dir>/FwSrc/Proj.h\n"
+                            "SubPub.h -> Fw/SubPub.h\n");
+  CHECK_EQ(maps[1].name, "Fw-project-headers.hmap");
+  CHECK_EQ(sorted(maps[1]), "Fw.h -> Fw/Fw.h\n"
+                            "Priv.h -> Fw/Priv.h\n"
+                            "Proj.h -> <dir>/FwSrc/Proj.h\n"
+                            "SubPub.h -> Fw/SubPub.h\n"
+                            "app.h -> <dir>/AppSrc/app.h\n"
+                            "helper.h -> <dir>/ToolSrc/helper.h\n");
+  CHECK_EQ(maps[2].name, "Fw-all-target-headers.hmap");
+  CHECK_EQ(sorted(maps[2]), "Fw/Fw.h -> <dir>/FwSrc/Fw.h\n"
+                            "Fw/Priv.h -> <dir>/FwSrc/Priv.h\n"
+                            "Fw/SubPub.h -> <dir>/FwSrc/sub/SubPub.h\n");
+}

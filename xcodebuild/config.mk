@@ -8,6 +8,7 @@ LIB_SRCS = \
   plist/openstep.cpp \
   xml/xml.cpp \
   project/project.cpp \
+  project/sync-folders.cpp \
   project/workspace.cpp \
   project/scheme.cpp \
   project/container.cpp \

@@ -1,0 +1,440 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		5C0000000000000000000009 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.c;
+			path = explicit.c;
+			sourceTree = "<group>";
+		};
+		5C000000000000000000000A = {
+			isa = PBXBuildFile;
+			fileRef = 5C0000000000000000000009;
+		};
+		5C0000000000000000000008 = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000009,
+			);
+			path = Extra;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000004 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0000000000000000000013,
+			);
+			path = ToolSrc;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000005 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0000000000000000000014,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000006 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5C0000000000000000000015,
+				5C0000000000000000000016,
+			);
+			explicitFileTypes = {
+				"typed.dat" = sourcecode.c.c;
+			};
+			explicitFolders = (
+				Raw,
+			);
+			path = FwSrc;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000007 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = AppSrc;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000013 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			additionalCompilerFlagsByRelativePath = {
+				"flags.c" = "-DSYNC_FLAG=1";
+			};
+			membershipExceptions = (
+				excluded.c,
+			);
+			target = 5C000000000000000000000B;
+		};
+		5C0000000000000000000014 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				s2.c,
+			);
+			target = 5C000000000000000000000C;
+		};
+		5C0000000000000000000015 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				extra.txt,
+			);
+			platformFiltersByRelativePath = {
+				"ios_only.m" = (
+					ios,
+				);
+			};
+			privateHeaders = (
+				Priv.h,
+			);
+			publicHeaders = (
+				Fw.h,
+				sub/SubPub.h,
+			);
+			target = 5C000000000000000000000D;
+		};
+		5C0000000000000000000016 = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = 5C0000000000000000000028;
+			membershipExceptions = (
+				extra.txt,
+			);
+		};
+		5C000000000000000000000F = {
+			isa = PBXFileReference;
+			explicitFileType = compiled.mach-o.executable;
+			includeInIndex = 0;
+			path = Tool;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5C0000000000000000000010 = {
+			isa = PBXFileReference;
+			explicitFileType = compiled.mach-o.executable;
+			includeInIndex = 0;
+			path = Tool2;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5C0000000000000000000011 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.framework;
+			includeInIndex = 0;
+			path = Fw.framework;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5C0000000000000000000012 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = App.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		5C0000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				5C000000000000000000000F,
+				5C0000000000000000000010,
+				5C0000000000000000000011,
+				5C0000000000000000000012,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		5C0000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				5C0000000000000000000004,
+				5C0000000000000000000005,
+				5C0000000000000000000006,
+				5C0000000000000000000007,
+				5C0000000000000000000008,
+				5C0000000000000000000003,
+			);
+			sourceTree = "<group>";
+		};
+		5C000000000000000000002F = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = Tool;
+			};
+			name = Debug;
+		};
+		5C000000000000000000002E = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C000000000000000000002F,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C000000000000000000001A = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5C000000000000000000000A,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000001B = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000000B = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C000000000000000000002E;
+			buildPhases = (
+				5C000000000000000000001A,
+				5C000000000000000000001B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000004,
+				5C0000000000000000000005,
+			);
+			name = Tool;
+			productName = Tool;
+			productReference = 5C000000000000000000000F;
+			productType = "com.apple.product-type.tool";
+		};
+		5C0000000000000000000031 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = Tool2;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000030 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000031,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C000000000000000000001F = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000020 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000000C = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000030;
+			buildPhases = (
+				5C000000000000000000001F,
+				5C0000000000000000000020,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000005,
+			);
+			name = Tool2;
+			productName = Tool2;
+			productReference = 5C0000000000000000000010;
+			productType = "com.apple.product-type.tool";
+		};
+		5C0000000000000000000033 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = Fw;
+				INFOPLIST_FILE = FwSrc/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = org.osxcross.syncfw;
+				DEFINES_MODULE = NO;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000032 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000033,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C0000000000000000000024 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000025 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000027 = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000028 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = extra;
+			dstSubfolderSpec = 7;
+			files = (
+			);
+			name = "Copy Extra";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C0000000000000000000026 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000000D = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000032;
+			buildPhases = (
+				5C0000000000000000000027,
+				5C0000000000000000000024,
+				5C0000000000000000000025,
+				5C0000000000000000000026,
+				5C0000000000000000000028,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000006,
+			);
+			name = Fw;
+			productName = Fw;
+			productReference = 5C0000000000000000000011;
+			productType = "com.apple.product-type.framework";
+		};
+		5C0000000000000000000035 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = App;
+				INFOPLIST_FILE = AppSrc/Info.plist;
+				PRODUCT_BUNDLE_IDENTIFIER = org.osxcross.syncapp;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000034 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000035,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C0000000000000000000029 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000002A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000002B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C000000000000000000000E = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5C0000000000000000000034;
+			buildPhases = (
+				5C0000000000000000000029,
+				5C000000000000000000002A,
+				5C000000000000000000002B,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5C0000000000000000000007,
+			);
+			name = App;
+			productName = App;
+			productReference = 5C0000000000000000000012;
+			productType = "com.apple.product-type.application";
+		};
+		5C0000000000000000000019 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ONLY_ACTIVE_ARCH = YES;
+				CLANG_ENABLE_MODULES = NO;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+			};
+			name = Debug;
+		};
+		5C0000000000000000000018 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5C0000000000000000000019,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		5C0000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2600;
+			};
+			buildConfigurationList = 5C0000000000000000000018;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				de,
+				Base,
+			);
+			mainGroup = 5C0000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5C0000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5C000000000000000000000B,
+				5C000000000000000000000C,
+				5C000000000000000000000D,
+				5C000000000000000000000E,
+			);
+		};
+	};
+	rootObject = 5C0000000000000000000001;
+}
