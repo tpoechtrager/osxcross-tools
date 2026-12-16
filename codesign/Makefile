@@ -23,8 +23,8 @@ ifeq ($(origin CXX),default)
 CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 
-include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
+include $(ROOT)/config.mk
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
@@ -37,7 +37,7 @@ OBJS = $(addprefix $(OBJ)/,$(ALL_LIB_SRCS:.cpp=.o) main.o) \
        $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
 
 .PHONY: all install check fuzz clean FORCE
-all: $(ROOT)/codesign
+all: $(ROOT)/codesign$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
 $(OBJ)/.config: export CS_CONFIG = $(CXX)|$(ALL_FLAGS)|$(CRYPTO_LIBS)
@@ -56,13 +56,14 @@ $(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
-$(ROOT)/codesign: $(OBJS)
+$(ROOT)/codesign$(EXE): $(OBJS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(CRYPTO_LIBS)
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(CRYPTO_LIBS) \
+	  $(PLATFORM_LIBS)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin
-	cp $(ROOT)/codesign $(DESTDIR)$(PREFIX)/bin/codesign
+	cp $(ROOT)/codesign$(EXE) $(DESTDIR)$(PREFIX)/bin/codesign$(EXE)
 
 check:
 	$(ROOT)/tests/run.sh
@@ -71,6 +72,6 @@ fuzz:
 	$(MAKE) -C $(ROOT)/fuzz
 
 clean:
-	rm -rf $(OBJ) $(ROOT)/codesign
+	rm -rf $(OBJ) $(ROOT)/codesign $(ROOT)/codesign.exe
 
 -include $(OBJS:.o=.d)

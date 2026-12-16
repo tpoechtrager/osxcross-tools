@@ -20,11 +20,19 @@ ifeq ($(filter $(PLATFORM),posix win32),)
 $(error PLATFORM must be posix or win32, not "$(PLATFORM)")
 endif
 ifeq ($(PLATFORM),win32)
-$(error PLATFORM=win32 is not implemented yet: common/platform/win32/ is missing)
+# The Windows tools are built static, so that they run without the DLLs of
+# MinGW, and stripped (-s), which makes codesign.exe 2 MB instead of 14 MB.
+PLATFORM_LIBS = -static -s -lws2_32 -lbcrypt
+EXE = .exe
+else
+PLATFORM_LIBS =
+EXE =
 endif
 
 COMMON_SRCS += \
+  platform/windows-error.cpp \
   platform/windows-path.cpp \
   util/glob.cpp \
   $(addprefix platform/$(PLATFORM)/, \
-    env.cpp file.cpp init.cpp net.cpp path.cpp terminal.cpp)
+    env.cpp file.cpp init.cpp net.cpp path.cpp terminal.cpp \
+    $(if $(filter win32,$(PLATFORM)),native.cpp))

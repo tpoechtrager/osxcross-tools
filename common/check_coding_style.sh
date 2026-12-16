@@ -60,9 +60,38 @@ TEST_FLAGS=("${FLAGS[@]}" -Itests -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 # Names and parameter comments. The headers are checked through the sources
 # that include them.
 if command -v "$CLANG_TIDY" &>/dev/null; then
+  # The files of platform/win32/ need the headers of MinGW-w64, which the
+  # compiler x86_64-w64-mingw32-g++ knows (without its own headers of
+  # intrinsics, which clang cannot read).
+  WIN32_FLAGS=("${FLAGS[@]}" --target=x86_64-w64-mingw32)
+  MINGW=${MINGW_CXX:-x86_64-w64-mingw32-g++}
+
+  if command -v "$MINGW" &>/dev/null; then
+    while IFS= read -r dir; do
+      WIN32_FLAGS+=(-isystem "$dir")
+    done < <("$MINGW" -x c++ -E -v - < /dev/null 2>&1 |
+             sed -n '/^#include <...> search starts here:/,/^End of search/p' |
+             grep '^ /' | sed 's/^ //' |
+             grep -v '/gcc/[^/]*/[^/]*/include\(-fixed\)\?$')
+  fi
+
   for f in "${SOURCES[@]}"; do
+    case "$f" in
+    platform/win32/*)
+      if ! command -v "$MINGW" &>/dev/null; then
+        echo "$MINGW not found; $f is not checked" 1>&2
+        continue
+      fi
+
+      flags=("${WIN32_FLAGS[@]}")
+      ;;
+    *)
+      flags=("${FLAGS[@]}")
+      ;;
+    esac
+
     "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
-      --config-file=.clang-tidy "$PWD/$f" -- "${FLAGS[@]}" 2>/dev/null ||
+      --config-file=.clang-tidy "$PWD/$f" -- "${flags[@]}" 2>/dev/null ||
       status=1
   done
 

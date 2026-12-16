@@ -73,7 +73,9 @@ BUILTIN_CRYPTO_SRCS := $(patsubst $(ROOT)/src/%,%,\
                          $(wildcard $(ROOT)/src/crypto/builtin/*.cpp))
 endif
 
-ENABLE_OPENSSL ?= auto
+# The Windows build uses the builtin backend (see ../common/sources.mk for
+# PLATFORM, which the Makefile sets before it includes this file).
+ENABLE_OPENSSL ?= $(if $(filter win32,$(PLATFORM)),0,auto)
 
 ifeq ($(filter auto 1 0,$(ENABLE_OPENSSL)),)
 $(error ENABLE_OPENSSL must be auto, 1 or 0)

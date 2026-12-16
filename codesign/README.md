@@ -133,6 +133,19 @@ executable takes about 20 % longer with the builtin backend.
 | `BUILTIN=0` | Do not build the builtin backend. |
 | `CRYPTO=openssl\|builtin` | The default backend. |
 
+### Windows
+
+With MinGW-w64, the build on Linux gives `codesign.exe`, which runs without other files. It uses  
+the builtin crypto backend and the Windows API for files, the console and the network:
+
+```sh
+make CXX=x86_64-w64-mingw32-g++
+```
+
+Paths may be written as `C:\x\y`, `C:/x/y` or `\\server\share\x`; the output uses `C:/x/y`.  
+Symbolic links in a bundle are read without special rights, but the tests of `tests/` do not run on  
+Windows.
+
 The tests: [tests/README.md](tests/README.md).
 
 ## Source layout
