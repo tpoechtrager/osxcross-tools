@@ -63,6 +63,27 @@ tools of the repository.
 | `harness/` | Helpers for codesign: running the program, building Mach-O files and bundles, test certificates. |
 | `scripts/` | `common.sh` for `run.sh`, Python scripts that write fixtures and check signatures independently of codesign, `mkpki.sh` (a test PKI with Apple's kinds of developer certificates), `mkprofile.py` (provisioning profiles signed with it) and `tsa.py` (a time-stamp authority with `openssl ts`, also as a local HTTP service). |
 
+## Fuzzing
+
+`../fuzz/` has libFuzzer targets for the parsers that read untrusted bytes: DER (`der`), certificates  
+and keys in PEM and DER (`x509`), PKCS#12 (`pkcs12`), CMS and time-stamp responses (`cms`),  
+requirements (`requirements`), entitlements (`entitlements`), embedded signatures (`superblob`),  
+CodeDirectories (`codedirectory`), Mach-O files with the edits that make room for a signature  
+(`macho`), disk images (`dmg`), CodeResources (`resources`) and time-stamp URLs (`http`). Property  
+lists are a target of `../../xcodebuild/fuzz/`. The targets need a Clang with libFuzzer and are not part  
+of the normal build:
+
+```sh
+make fuzz              # fuzz/obj/fuzz-<target>, with ASan and UBSan
+make -C fuzz corpus    # start corpus from the test fixtures in fuzz/obj/corpus/
+fuzz/obj/fuzz-der -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/der
+```
+
+`make -C fuzz corpus` needs Python 3 and the `openssl` tool, and builds the test version of codesign  
+for the signed files. The response parser of the HTTP client has no entry point without a socket and is  
+not a target. A crash, hang or sanitizer report that the fuzzer finds becomes a regular test in  
+`tests/`.
+
 ## Writing tests
 
 ```cpp
