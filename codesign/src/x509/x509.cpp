@@ -15,8 +15,8 @@
 
 #include <cctype>
 
+#include "common/util/text.h"
 #include "der/der.h"
-#include "util/text.h"
 
 namespace x509 {
 

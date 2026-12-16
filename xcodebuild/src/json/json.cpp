@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-#include "util/text.h"
+#include "common/util/text.h"
 
 namespace json {
 namespace {

@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <string>
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 
 namespace util {
 namespace {

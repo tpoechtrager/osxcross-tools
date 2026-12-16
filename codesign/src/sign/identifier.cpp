@@ -15,7 +15,7 @@
 
 #include <cctype>
 
-#include "plist/plist.h"
+#include "common/plist/plist.h"
 
 namespace sign {
 

@@ -15,7 +15,7 @@
 
 #include <algorithm>
 
-#include "util/text.h"
+#include "common/util/text.h"
 
 namespace der {
 

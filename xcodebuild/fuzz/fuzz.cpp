@@ -21,8 +21,8 @@
 #include <string>
 #include <vector>
 
+#include "common/plist/plist.h"
 #include "plist/openstep.h"
-#include "plist/plist.h"
 #include "program/options.h"
 #include "project/project.h"
 #include "project/scheme.h"

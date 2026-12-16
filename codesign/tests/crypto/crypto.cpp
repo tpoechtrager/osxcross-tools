@@ -18,11 +18,11 @@
 
 #include <string>
 
+#include "common/util/bytes.h"
 #include "harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 namespace {
 

@@ -20,11 +20,11 @@
 #include <sstream>
 #include <string>
 
+#include "common/util/bytes.h"
 #include "crypto/random-input.h"
 #include "harness/openssl.h"
 #include "harness/python.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 namespace {
 

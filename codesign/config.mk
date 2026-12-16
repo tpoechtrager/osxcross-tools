@@ -27,12 +27,8 @@
 # The sources of codesign without main.cpp and the crypto backends,
 # relative to src/.
 LIB_SRCS = \
-  util/bytes.cpp \
-  util/text.cpp \
-  util/file.cpp \
   util/terminal.cpp \
   http/http.cpp \
-  plist/plist.cpp \
   der/der.cpp \
   dmg/dmg.cpp \
   signature/blob.cpp \

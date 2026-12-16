@@ -22,11 +22,11 @@
 #include <string>
 #include <vector>
 
+#include "common/util/bytes.h"
 #include "dmg/dmg.h"
 #include "macho/image.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
-#include "util/bytes.h"
 
 namespace signature {
 

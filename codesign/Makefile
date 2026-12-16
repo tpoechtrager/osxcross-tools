@@ -13,6 +13,7 @@
 # BUILTIN=0, CRYPTO=...). make prints the choice.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(ROOT)/obj
 PREFIX ?= /usr/local
 
@@ -22,15 +23,17 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 
 include $(ROOT)/config.mk
+include $(COMMON)/sources.mk
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
-ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src $(CRYPTO_FLAGS) \
-            $(CXXFLAGS)
-OBJS = $(addprefix $(OBJ)/,$(ALL_LIB_SRCS:.cpp=.o) main.o)
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
+            $(CRYPTO_FLAGS) $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(ALL_LIB_SRCS:.cpp=.o) main.o) \
+       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
 
 .PHONY: all install check clean FORCE
 all: $(ROOT)/codesign
@@ -43,6 +46,11 @@ $(OBJ)/.config: FORCE
 	  printf '%s\n' "$$CS_CONFIG" > $@
 
 $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<

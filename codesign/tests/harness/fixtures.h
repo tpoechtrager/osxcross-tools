@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 
 namespace harness {
 

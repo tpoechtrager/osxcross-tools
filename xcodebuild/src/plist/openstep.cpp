@@ -16,7 +16,7 @@
 #include <string>
 #include <utility>
 
-#include "util/text.h"
+#include "common/util/text.h"
 
 namespace plist {
 namespace {

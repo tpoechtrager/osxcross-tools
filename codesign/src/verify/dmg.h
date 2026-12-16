@@ -18,7 +18,7 @@
 // data before the signature and the trailer in special slot 6, and the CMS
 // signature.
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 #include "verify/signature.h"
 
 namespace verify {

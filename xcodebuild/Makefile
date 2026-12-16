@@ -11,6 +11,7 @@
 #   V=0                      print "CXX <file>" instead of the whole commands
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(ROOT)/obj
 PREFIX ?= /usr/local
 
@@ -20,14 +21,17 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 
 include $(ROOT)/config.mk
+include $(COMMON)/sources.mk
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
-ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src $(CXXFLAGS)
-OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
+            $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
+       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
 
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xcodebuild
@@ -40,6 +44,11 @@ $(OBJ)/.config: FORCE
 	  printf '%s\n' "$$XB_CONFIG" > $@
 
 $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<

@@ -15,13 +15,13 @@
 // compared with what Apple's codesign on macOS 26 wrote and printed for
 // the same images.
 
+#include "common/util/bytes.h"
 #include "crypto/crypto.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 namespace {
 

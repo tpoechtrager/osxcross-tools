@@ -16,6 +16,7 @@
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
 SRC := $(ROOT)/src
+COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(HERE)obj
 
 # GNU make predefines CXX as g++, so ?= would never assign.
@@ -25,16 +26,18 @@ endif
 SANITIZE ?= address,undefined
 
 include $(ROOT)/config.mk
+include $(COMMON)/sources.mk
 
 TARGETS = openstep plist project xml scheme workspace xcconfig expand options
 
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) \
+FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
         -fsanitize=fuzzer-no-link,$(SANITIZE) -fno-omit-frame-pointer \
         -fno-sanitize-recover=all
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
 
 MAKEFLAGS += -r
 .SECONDARY:
@@ -42,6 +45,11 @@ MAKEFLAGS += -r
 all: $(addprefix $(OBJ)/fuzz-,$(TARGETS))
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<

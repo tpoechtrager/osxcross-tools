@@ -22,8 +22,8 @@
 #include <functional>
 #include <string>
 
+#include "common/util/bytes.h"
 #include "signature/embedded.h"
-#include "util/bytes.h"
 
 namespace verify {
 

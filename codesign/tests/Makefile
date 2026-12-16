@@ -24,6 +24,8 @@ ROOT := $(abspath $(HERE)..)
 SRC := $(ROOT)/src
 # The test framework, shared with the other tools of the repository.
 FRAMEWORK := $(abspath $(ROOT)/../test-framework)
+# The code shared with the other tools of the repository.
+COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(HERE)obj
 DATA ?= $(OBJ)/data
 HOST_OS := $(shell uname -s)
@@ -42,6 +44,7 @@ PYTHON ?= python3
 COVERAGE ?=
 
 include $(ROOT)/config.mk
+include $(COMMON)/sources.mk
 
 # A short line per step, or with V=1 the whole command.
 Q = $(if $(filter 1,$(V)),,@)
@@ -80,7 +83,8 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o)) \
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
@@ -111,12 +115,18 @@ $(OBJ)/.config: FORCE
 	  printf '%s\n' "$$UT_CONFIG" > $@
 
 # A recipe is one line, so that V=1 prints each command as one line.
-LIB_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) $(RECOVER)
+LIB_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(abspath $(ROOT)/..) \
+            $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<

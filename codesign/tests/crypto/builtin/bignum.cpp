@@ -19,8 +19,8 @@
 #include <random>
 #include <string>
 
+#include "common/util/bytes.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 using crypto::builtin::BigNum;
 using crypto::builtin::Limb;

@@ -36,7 +36,7 @@
 #include <string>
 #include <vector>
 
-#include "plist/plist.h"
+#include "common/plist/plist.h"
 
 namespace json {
 

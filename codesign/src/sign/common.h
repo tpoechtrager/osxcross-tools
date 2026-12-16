@@ -22,10 +22,10 @@
 #include <string>
 #include <vector>
 
+#include "common/util/bytes.h"
 #include "sign/options.h"
 #include "signature/blob.h"
 #include "signature/embedded.h"
-#include "util/bytes.h"
 
 namespace sign {
 

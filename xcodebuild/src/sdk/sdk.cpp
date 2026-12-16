@@ -18,9 +18,9 @@
 #include <string>
 #include <vector>
 
+#include "common/plist/plist.h"
+#include "common/util/file.h"
 #include "json/json.h"
-#include "plist/plist.h"
-#include "util/file.h"
 #include "util/process.h"
 
 namespace sdk {

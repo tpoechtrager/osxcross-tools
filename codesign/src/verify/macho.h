@@ -19,7 +19,7 @@
 // signature with a certificate is checked by the function that
 // Options::verifyCMS names.
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 #include "verify/signature.h"
 
 namespace verify {

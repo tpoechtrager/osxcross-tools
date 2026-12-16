@@ -3,12 +3,8 @@
 
 # The sources of xcodebuild without main.cpp, relative to src/.
 LIB_SRCS = \
-  util/bytes.cpp \
-  util/text.cpp \
-  util/file.cpp \
   util/process.cpp \
   util/md5.cpp \
-  plist/plist.cpp \
   plist/openstep.cpp \
   xml/xml.cpp \
   project/project.cpp \

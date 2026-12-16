@@ -27,8 +27,8 @@
 
 #include <string>
 
-#include "plist/plist.h"
-#include "util/bytes.h"
+#include "common/plist/plist.h"
+#include "common/util/bytes.h"
 
 namespace bundle {
 

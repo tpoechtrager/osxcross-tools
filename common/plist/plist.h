@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_XCODEBUILD_PLIST_PLIST_H
-#define OSXCROSS_XCODEBUILD_PLIST_PLIST_H
+#ifndef OSXCROSS_COMMON_PLIST_PLIST_H
+#define OSXCROSS_COMMON_PLIST_PLIST_H
 
 #include <cstddef>
 #include <string>
@@ -110,4 +110,4 @@ std::string writeBinary(const Value &value);
 
 } // namespace plist
 
-#endif // OSXCROSS_XCODEBUILD_PLIST_PLIST_H
+#endif // OSXCROSS_COMMON_PLIST_PLIST_H

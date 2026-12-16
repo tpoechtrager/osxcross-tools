@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_UTIL_TEXT_H
-#define OSXCROSS_CODESIGN_UTIL_TEXT_H
+#ifndef OSXCROSS_COMMON_UTIL_TEXT_H
+#define OSXCROSS_COMMON_UTIL_TEXT_H
 
 // Text encodings: UTF-8 and base64 (RFC 4648, section 4).
 
@@ -35,4 +35,4 @@ bool decodeBase64(const std::string &text, std::string &out);
 
 } // namespace util
 
-#endif // OSXCROSS_CODESIGN_UTIL_TEXT_H
+#endif // OSXCROSS_COMMON_UTIL_TEXT_H

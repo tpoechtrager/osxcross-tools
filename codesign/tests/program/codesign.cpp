@@ -16,12 +16,12 @@
 
 #include <sys/stat.h>
 
+#include "common/util/bytes.h"
 #include "harness/csverify.h"
 #include "harness/fixtures.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 namespace {
 

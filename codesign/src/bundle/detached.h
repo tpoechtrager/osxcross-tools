@@ -25,8 +25,8 @@
 #include <string>
 
 #include "bundle/bundle.h"
+#include "common/util/bytes.h"
 #include "signature/embedded.h"
-#include "util/bytes.h"
 
 namespace bundle {
 

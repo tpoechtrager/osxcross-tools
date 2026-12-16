@@ -24,11 +24,11 @@
 #include <string>
 #include <vector>
 
+#include "common/util/bytes.h"
 #include "crypto/random-input.h"
 #include "harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 namespace {
 

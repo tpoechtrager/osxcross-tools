@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "common/util/bytes.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/openssl.h"
@@ -26,7 +27,6 @@
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 #include "x509/x509.h"
 
 namespace {

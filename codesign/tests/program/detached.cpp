@@ -17,14 +17,14 @@
 
 #include <unistd.h>
 
+#include "common/util/bytes.h"
+#include "common/util/file.h"
 #include "crypto/crypto.h"
 #include "harness/bundles.h"
 #include "harness/certificates.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
-#include "util/file.h"
 
 namespace {
 

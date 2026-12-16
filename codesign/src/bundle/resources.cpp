@@ -16,9 +16,9 @@
 #include <cstdlib>
 #include <map>
 
+#include "common/util/file.h"
 #include "crypto/crypto.h"
 #include "macho/file.h"
-#include "util/file.h"
 
 namespace bundle {
 

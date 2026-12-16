@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_XCODEBUILD_UTIL_FILE_H
-#define OSXCROSS_XCODEBUILD_UTIL_FILE_H
+#ifndef OSXCROSS_COMMON_UTIL_FILE_H
+#define OSXCROSS_COMMON_UTIL_FILE_H
 
 // Files and paths. The functions return false and set errno on failure.
 
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 
 namespace util {
 
@@ -85,4 +85,4 @@ std::string joinPath(const std::string &dir, const std::string &name);
 
 } // namespace util
 
-#endif // OSXCROSS_XCODEBUILD_UTIL_FILE_H
+#endif // OSXCROSS_COMMON_UTIL_FILE_H

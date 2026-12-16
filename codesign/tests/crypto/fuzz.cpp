@@ -29,10 +29,10 @@
 #include <string>
 #include <vector>
 
+#include "common/util/bytes.h"
 #include "crypto/random-input.h"
 #include "crypto/vector-file.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 using randominput::randomBytes;
 

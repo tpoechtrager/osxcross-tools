@@ -22,8 +22,8 @@
 #include <string>
 #include <vector>
 
+#include "common/util/bytes.h"
 #include "crypto/crypto.h"
-#include "util/bytes.h"
 
 namespace vectorfile {
 

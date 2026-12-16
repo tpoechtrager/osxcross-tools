@@ -25,6 +25,7 @@
 #include <unistd.h>
 
 #include "build/settings.h"
+#include "common/util/file.h"
 #include "exec/executor.h"
 #include "graph/graph.h"
 #include "graph/header-maps.h"
@@ -35,7 +36,6 @@
 #include "program/show-settings.h"
 #include "project/container.h"
 #include "sdk/sdk.h"
-#include "util/file.h"
 
 namespace program {
 namespace {

@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xcodebuild/COPYING.                     *
  ***********************************************************************/
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 
 #include "test-framework/test.h"
 

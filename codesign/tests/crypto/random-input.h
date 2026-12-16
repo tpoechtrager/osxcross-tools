@@ -32,7 +32,7 @@
 
 #include <random>
 
-#include "util/bytes.h"
+#include "common/util/bytes.h"
 
 namespace randominput {
 

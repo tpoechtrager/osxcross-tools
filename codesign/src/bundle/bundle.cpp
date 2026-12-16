@@ -13,8 +13,8 @@
 
 #include "bundle/bundle.h"
 
-#include "util/bytes.h"
-#include "util/file.h"
+#include "common/util/bytes.h"
+#include "common/util/file.h"
 
 namespace bundle {
 

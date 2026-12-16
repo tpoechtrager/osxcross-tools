@@ -27,7 +27,7 @@
 #include "signature/blob.h"
 #include "signature/embedded.h"
 #include "requirements/requirements.h"
-#include "util/file.h"
+#include "common/util/file.h"
 #include "verify/requirement.h"
 
 namespace bundle {

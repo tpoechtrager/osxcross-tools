@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xcodebuild/COPYING.                     *
  ***********************************************************************/
 
-#include "util/text.h"
+#include "common/util/text.h"
 
 #include "test-framework/test.h"
 

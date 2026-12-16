@@ -18,8 +18,8 @@
 
 #include <unistd.h>
 
+#include "common/util/file.h"
 #include "signature/blob.h"
-#include "util/file.h"
 
 namespace bundle {
 

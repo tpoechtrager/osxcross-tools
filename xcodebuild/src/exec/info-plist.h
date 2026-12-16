@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "plist/plist.h"
+#include "common/plist/plist.h"
 #include "settings/table.h"
 
 namespace exec {

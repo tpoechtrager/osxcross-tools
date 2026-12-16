@@ -18,9 +18,9 @@
 
 #include <string>
 
+#include "common/util/bytes.h"
 #include "crypto/vector-file.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 
 using vectorfile::Record;
 

@@ -13,9 +13,9 @@
 
 #include "cms/cms.h"
 
+#include "common/plist/plist.h"
 #include "crypto/crypto.h"
 #include "der/der.h"
-#include "plist/plist.h"
 
 namespace cms {
 

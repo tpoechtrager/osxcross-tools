@@ -13,6 +13,7 @@
 
 // Signing with a certificate (codesign -s identity).
 
+#include "common/util/bytes.h"
 #include "harness/bundles.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
@@ -21,7 +22,6 @@
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/bytes.h"
 #include "verify/macho.h"
 
 namespace {

@@ -19,9 +19,9 @@
 #include <vector>
 
 #include "build/defaults.h"
+#include "common/util/bytes.h"
+#include "common/util/file.h"
 #include "settings/xcconfig.h"
-#include "util/bytes.h"
-#include "util/file.h"
 #include "util/md5.h"
 
 namespace build {
