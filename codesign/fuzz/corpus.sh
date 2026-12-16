@@ -232,6 +232,15 @@ cat > "$out/resources/CodeResources" <<'PLIST'
 </dict></plist>
 PLIST
 
+# Patterns of the CodeResources rules, each with a text to search.
+printf '%s\n' '^(Frameworks|PlugIns)/.+\.(png|jpg)$' 'PlugIns/a/b.png' \
+  > "$out/regex/default"
+printf '%s\n' '^[0-9a-f]{40}$' '0123456789abcdef0123456789abcdef01234567' \
+  > "$out/regex/interval"
+printf '%s\n' '^(a*)*(a|aa)+[[:alpha:][.hyphen.]]x{0,2}$' 'aaaaaaaaaaaaaaaaaaaaaaaaa' \
+  > "$out/regex/nested"
+printf '%s\n' '(^$|[[:<:]]b)?\{[^]a-c]' 'a b{x' > "$out/regex/assertions"
+
 for target in "${targets[@]}"; do
   echo "  $target: $(ls "$out/$target" | wc -l) files"
 done

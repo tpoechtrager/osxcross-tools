@@ -26,11 +26,10 @@
 #include <string>
 #include <vector>
 
-#include <regex.h>
-
 #include "bundle/bundle.h"
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
+#include "util/regex.h"
 
 namespace bundle {
 
@@ -42,8 +41,9 @@ struct Rule {
   bool omit;     // not sealed
   bool optional; // may be missing
   bool nested;   // code in it is sealed by its signature
-  // Compiled with regcomp(REG_EXTENDED), as Apple's codesign does.
-  std::shared_ptr<regex_t> regex;
+  // Compiled as Apple's codesign does with regcomp(REG_EXTENDED); null if
+  // the pattern is invalid.
+  std::shared_ptr<util::Regex> regex;
 };
 
 struct Rules {

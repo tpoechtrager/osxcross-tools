@@ -35,7 +35,7 @@ include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
 
 TARGETS = der x509 pkcs12 cms requirements entitlements superblob \
-          codedirectory macho dmg resources http
+          codedirectory macho dmg resources http regex
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

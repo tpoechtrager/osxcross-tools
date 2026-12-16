@@ -27,6 +27,7 @@
 # The sources of codesign without main.cpp and the crypto backends,
 # relative to src/.
 LIB_SRCS = \
+  util/regex.cpp \
   http/http.cpp \
   der/der.cpp \
   dmg/dmg.cpp \

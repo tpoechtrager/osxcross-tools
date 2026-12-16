@@ -52,20 +52,28 @@ std::string repeat(const std::string &text, size_t count) {
 
 } // unnamed namespace
 
-TEST("a CodeResources rule that needs a lot of memory is rejected") {
+TEST("a CodeResources rule with a repetition of a repetition is invalid") {
   bundle::Bundle bundle;
   std::string error;
   REQUIRE(bundle::openBundle(harness::makeMacApp(), "", bundle, error));
-  // glibc's regcomp needs 40 to 700 MB for each of these.
+  // Apple's regcomp rejects these with REG_BADRPT. glibc's accepts them and
+  // needs 40 to 700 MB for each.
   const char *const message = "invalid resource rule ";
   const std::string stacked = "^Resources/p" + repeat("+", 20);
   CHECK_EQ(checkWithRule(bundle, stacked), message + stacked);
   const std::string intervals = "^p" + repeat("{9}", 5);
   CHECK_EQ(checkWithRule(bundle, intervals), message + intervals);
-  const std::string groups = repeat("(", 18) + "p" + repeat(")+", 18);
-  CHECK_EQ(checkWithRule(bundle, groups), message + groups);
-  const std::string deep = repeat("(", 100) + "p" + repeat(")*", 100);
-  CHECK_EQ(checkWithRule(bundle, deep), message + deep);
+}
+
+TEST("CodeResources rules with deeply nested groups") {
+  bundle::Bundle bundle;
+  std::string error;
+  REQUIRE(bundle::openBundle(harness::makeMacApp(), "", bundle, error));
+  // These needed hundreds of megabytes with glibc's regcomp.
+  CHECK_EQ(checkWithRule(bundle, repeat("(", 18) + "p" + repeat(")+", 18)),
+           "");
+  CHECK_EQ(checkWithRule(bundle, repeat("(", 100) + "p" + repeat(")*", 100)),
+           "");
 }
 
 TEST("CodeResources rules with repetitions that real rules use") {

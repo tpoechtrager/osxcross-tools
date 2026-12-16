@@ -28,140 +28,6 @@ namespace bundle {
 
 namespace {
 
-void freeRegex(regex_t *regex) {
-  regfree(regex);
-  delete regex;
-}
-
-// glibc's regcomp copies the operand of "+" and of an interval once for each
-// repetition, and it needs time and memory that grow quickly with the depth
-// of nested groups: 20 stacked "+" or 150 nested groups take hundreds of
-// megabytes. A pattern in a CodeResources file comes from whoever signed
-// the bundle, so patterns that no real rule needs are rejected before
-// regcomp sees them.
-constexpr size_t MaxRegexDepth = 32;
-constexpr uint64_t MaxRegexCopies = 1 << 14;
-
-uint64_t multiplyCopies(uint64_t a, uint64_t b) {
-  return b && a > MaxRegexCopies / b ? MaxRegexCopies + 1 : a * b;
-}
-
-// The number of copies that "+" and intervals make of the atom before them;
-// 1 for anything else.
-uint64_t getRepeatFactor(const std::string &pattern, size_t &pos) {
-  const char c = pattern[pos];
-
-  if (c == '+')
-    return 2;
-
-  if (c != '{')
-    return 1;
-
-  // "{n}", "{n,}" or "{n,m}"; without that form the brace is a literal.
-  uint64_t numbers[2] = {0, 0};
-  size_t at = pos + 1, count = 0;
-
-  while (at < pattern.size() && count < 2) {
-    if (pattern[at] >= '0' && pattern[at] <= '9') {
-      numbers[count] = std::min<uint64_t>(
-          numbers[count] * 10 + static_cast<uint64_t>(pattern[at] - '0'),
-          MaxRegexCopies + 1);
-      ++at;
-    } else if (pattern[at] == ',' && count == 0) {
-      ++count;
-      ++at;
-    } else {
-      break;
-    }
-  }
-
-  if (at >= pattern.size() || pattern[at] != '}')
-    return 1;
-
-  pos = at;
-  return std::max<uint64_t>(1, std::max(numbers[0], numbers[1]));
-}
-
-bool isRegexExpensive(const std::string &pattern) {
-  // For each open group: the copies of the atoms before the last one, and
-  // of the last one, which a repetition multiplies.
-  struct Level {
-    Level() : done(0), last(0) {}
-
-    uint64_t done;
-    uint64_t last;
-  };
-
-  std::vector<Level> levels(1);
-
-  for (size_t pos = 0; pos < pattern.size(); ++pos) {
-    Level &level = levels.back();
-    const char c = pattern[pos];
-
-    if (c == '(') {
-      if (levels.size() > MaxRegexDepth)
-        return true;
-
-      level.done += level.last;
-      level.last = 0;
-      levels.push_back(Level());
-    } else if (c == ')' && levels.size() > 1) {
-      const uint64_t inner = level.done + level.last;
-      levels.pop_back();
-      levels.back().last = std::max<uint64_t>(1, inner);
-    } else if (c == '*' || c == '?' || c == '+' || c == '{') {
-      // "{" is a literal if it does not start an interval.
-      const size_t start = pos;
-      const uint64_t factor = getRepeatFactor(pattern, pos);
-
-      if (pos == start && c == '{') {
-        level.done += level.last;
-        level.last = 1;
-      } else {
-        level.last = multiplyCopies(level.last, factor);
-      }
-    } else if (c == '|') {
-      level.done += level.last;
-      level.last = 0;
-    } else {
-      level.done += level.last;
-      level.last = 1;
-
-      if (c == '\\') {
-        ++pos;
-      } else if (c == '[') {
-        // A bracket expression ends at the first "]" after its first
-        // character, which may be "]" itself, as in "[]a]" or "[^]a]".
-        size_t at = pos + 1;
-
-        if (at < pattern.size() && pattern[at] == '^')
-          ++at;
-
-        if (at < pattern.size() && pattern[at] == ']')
-          ++at;
-
-        while (at < pattern.size() && pattern[at] != ']') {
-          if (pattern[at] == '[' && at + 1 < pattern.size() &&
-              pattern[at + 1] && strchr(":.=", pattern[at + 1])) {
-            const size_t close =
-                pattern.find(std::string(1, pattern[at + 1]) + "]", at + 2);
-            at = close == std::string::npos ? pattern.size() : close + 1;
-          }
-
-          ++at;
-        }
-
-        pos = at;
-      }
-    }
-
-    if (levels.back().done + levels.back().last > MaxRegexCopies)
-      return true;
-  }
-
-  return false;
-}
-
 // A rule without a compiled expression if the pattern is invalid.
 Rule makeRule(const std::string &pattern, double weight, bool omit,
               bool optional, bool nested) {
@@ -171,17 +37,11 @@ Rule makeRule(const std::string &pattern, double weight, bool omit,
   rule.omit = omit;
   rule.optional = optional;
   rule.nested = nested;
-  if (isRegexExpensive(pattern))
-    return rule;
+  std::shared_ptr<util::Regex> regex = std::make_shared<util::Regex>();
 
-  regex_t *regex = new regex_t;
+  if (regex->compile(pattern))
+    rule.regex = regex;
 
-  if (regcomp(regex, pattern.c_str(), REG_EXTENDED | REG_NOSUB)) {
-    delete regex;
-    return rule;
-  }
-
-  rule.regex.reset(regex, freeRegex);
   return rule;
 }
 
@@ -252,7 +112,7 @@ const Rule *matchRule(const std::vector<Rule> &rules,
 
   for (const Rule &rule : rules) {
     if ((!best || rule.weight > best->weight) && rule.regex &&
-        !regexec(rule.regex.get(), path.c_str(), 0, nullptr, 0))
+        rule.regex->search(path))
       best = &rule;
   }
 

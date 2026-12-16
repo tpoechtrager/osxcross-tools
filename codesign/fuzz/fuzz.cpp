@@ -41,6 +41,7 @@
 #include "signature/entitlements.h"
 #include "verify/dmg.h"
 #include "verify/macho.h"
+#include "util/regex.h"
 #include "verify/signature.h"
 #include "x509/pkcs12.h"
 #include "x509/x509.h"
@@ -311,6 +312,13 @@ void fuzz(const util::Bytes &data) {
     return false;
   };
   bundle::checkCodeResources(bundle, data, nested, problems, error);
+#elif defined(FUZZ_TARGET_REGEX)
+  // The pattern, a line feed and the text to search.
+  const size_t split = text.find('\n');
+  util::Regex regex;
+
+  if (regex.compile(text.substr(0, split)) && split != std::string::npos)
+    regex.search(text.substr(split + 1));
 #elif defined(FUZZ_TARGET_HTTP)
   http::URL url;
   http::parseURL(text, url);
