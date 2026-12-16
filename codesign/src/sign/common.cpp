@@ -146,7 +146,8 @@ uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
 bool makeSignature(const Options &options,
                    const std::vector<util::Bytes> &directoryBlobs,
                    const std::vector<signature::BlobEntry> &blobs,
-                   util::Bytes &superBlob, std::string &error) {
+                   util::Bytes &superBlob, std::string &error,
+                   const util::Bytes &identification) {
   util::Bytes cms;
 
   if (options.signer &&
@@ -165,6 +166,12 @@ bool makeSignature(const Options &options,
 
   entries.push_back({signature::SlotSignature,
                      signature::makeBlob(signature::MagicBlobWrapper, cms)});
+  if (options.external) {
+    entries.push_back(
+        {signature::SlotIdentification,
+         signature::makeBlob(signature::MagicBlobWrapper, identification)});
+  }
+
   superBlob =
       signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
   return true;

@@ -14,12 +14,12 @@
 #ifndef OSXCROSS_CODESIGN_SIGN_DETACHED_H
 #define OSXCROSS_CODESIGN_SIGN_DETACHED_H
 
-// Signing code that is neither Mach-O nor a disk image, whose signature is
-// kept apart from it: the Info.plist of a bundle without a main
-// executable. As Apple's codesign on macOS 26 signs it: CodeDirectories of
-// version 0x20100 with one hash over the whole file (or one per page with
-// --pagesize), SHA-1 and SHA-256 by default, no runtime version, and
-// entitlements only with --force-library-entitlements.
+// Generic code includes ordinary files signed with -D and the Info.plist
+// of a bundle without a main executable. Apple's codesign on macOS 26
+// uses CodeDirectories of version 0x20100 with one hash over the whole
+// file (or one per page with --pagesize), SHA-1 and SHA-256 by default,
+// no runtime version, and entitlements only with
+// --force-library-entitlements.
 
 #include <string>
 

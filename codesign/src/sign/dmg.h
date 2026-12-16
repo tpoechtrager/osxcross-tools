@@ -30,7 +30,8 @@ namespace sign {
 // Signs the disk image in 'data', which is replaced on success: the old
 // signature, if options.force allows to replace it, and the trailer are
 // written again after the data. 'fileName' is the name without
-// directories, for the identifier.
+// directories, for the identifier. With options.external only the
+// detached signature is returned in data.
 bool signDiskImage(util::Bytes &data, const std::string &fileName,
                    const Options &options, std::string &error);
 

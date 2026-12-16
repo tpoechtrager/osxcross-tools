@@ -54,6 +54,7 @@ constexpr uint32_t SlotLibraryConstraint = 11;
 constexpr uint32_t SlotAlternateCodeDirectories = 0x1000;
 constexpr uint32_t AlternateCodeDirectoryLimit = 5;
 constexpr uint32_t SlotSignature = 0x10000;
+constexpr uint32_t SlotIdentification = 0x10001;
 
 // Blobs that are larger are rejected when they are read.
 constexpr uint32_t MaxBlobSize = 0x10000000;

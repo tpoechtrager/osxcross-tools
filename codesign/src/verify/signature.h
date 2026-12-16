@@ -23,12 +23,16 @@
 #include <string>
 
 #include "common/util/bytes.h"
-#include "signature/embedded.h"
+#include "signature/detached.h"
 
 namespace verify {
 
 struct Options {
-  Options() : hasInfoPlist(false), hasResources(false), quick(false) {}
+  Options()
+      : external(nullptr), hasInfoPlist(false), hasResources(false),
+        quick(false) {}
+
+  const signature::DetachedSignature *external; // -D, main code only
 
   // The Info.plist and CodeResources of a bundle, for special slots 1
   // and 3.

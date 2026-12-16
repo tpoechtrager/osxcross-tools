@@ -22,8 +22,9 @@
 namespace program {
 
 Options::Options()
-    : action(NO_ACTION), verbosity(0), force(false), hasFlags(false),
-      flags(0), hasRequirements(false), hasPageSize(false), pageSize(0),
+    : action(NO_ACTION), verbosity(0), external(nullptr), force(false),
+      hasFlags(false), flags(0), hasRequirements(false), hasPageSize(false),
+      pageSize(0),
       hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
       dryRun(false), deep(false), hasTimestamp(false),
       hasTimestampURL(false), enforceConstraints(false),
@@ -67,7 +68,7 @@ const OptionInfo OptionTable[] = {
     {"continue", 0, NO_ARGUMENT, SUPPORTED},
     {"deep", 0, NO_ARGUMENT, SUPPORTED},
     {"der", 0, NO_ARGUMENT, SUPPORTED},
-    {"detached", 'D', REQUIRED_ARGUMENT, UNSUPPORTED},
+    {"detached", 'D', REQUIRED_ARGUMENT, SUPPORTED},
     {"detached-database", 0, NO_ARGUMENT, UNSUPPORTED},
     {"digest-algorithm", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"display", 'd', NO_ARGUMENT, SUPPORTED},
@@ -191,6 +192,14 @@ public:
       else
         verbose += atoi(value);
 
+      return -1;
+    }
+
+    if (name == "detached") {
+      if (text.empty())
+        return usageError("missing detached signature path");
+
+      options.detachedPath = text;
       return -1;
     }
 

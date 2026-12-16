@@ -53,7 +53,7 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
   bool useOld = false;
 
   if (image.signatureSize) {
-    if (!options.force) {
+    if (!options.force && !options.external) {
       error = "is already signed";
       return false;
     }
@@ -115,11 +115,19 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
 
   util::Bytes superBlob;
 
+  util::Bytes identification;
+
+  if (options.external)
+    identification = crypto::hash(crypto::SHA1, image.trailer);
+
   if (!makeSignature(imageOptions, directoryBlobs, metadata.blobs, superBlob,
-                     error))
+                     error, identification))
     return false;
 
-  data = dmg::assemble(data, image, superBlob);
+  if (options.external)
+    data.swap(superBlob);
+  else
+    data = dmg::assemble(data, image, superBlob);
   return true;
 }
 

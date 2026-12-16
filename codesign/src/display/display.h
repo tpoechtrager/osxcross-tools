@@ -36,6 +36,7 @@ struct Description {
   std::string executable;  // the real path of the file
   std::string format;      // getFormat(), or the format of a bundle
   // The Info.plist that slot 1 binds, as it is now.
+  bool external;
   bool hasInfoPlist;
   util::Bytes infoPlistData;
   plist::Value infoPlist;
@@ -51,7 +52,8 @@ struct Description {
   // Contents/CodeResources.
   bool stapledTicket;
 
-  Description() : hasInfoPlist(false), stapledTicket(false) {}
+  Description()
+      : external(false), hasInfoPlist(false), stapledTicket(false) {}
 };
 
 // The lines of codesign -d with -v repeated 'verbosity' times, for one

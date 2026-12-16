@@ -57,11 +57,13 @@ uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
 // The SuperBlob of an embedded signature: the first CodeDirectory in slot
 // 0, 'blobs', the other CodeDirectories in the alternate slots and the
 // CMS signature of options.signer, which is empty for ad-hoc signatures.
-// options.hashTypes has the hash type of each CodeDirectory.
+// options.hashTypes has the hash type of each CodeDirectory. With -D,
+// identification follows the CMS signature in a separate wrapper.
 bool makeSignature(const Options &options,
                    const std::vector<util::Bytes> &directoryBlobs,
                    const std::vector<signature::BlobEntry> &blobs,
-                   util::Bytes &superBlob, std::string &error);
+                   util::Bytes &superBlob, std::string &error,
+                   const util::Bytes &identification = util::Bytes());
 
 } // namespace sign
 

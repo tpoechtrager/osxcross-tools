@@ -27,10 +27,12 @@ Result verifyDiskImage(const util::Bytes &data, const Options &options) {
   if (!dmg::parseImage(data, image, error)) {
     result.status = UNSUITABLE;
     result.detail = error;
-  } else if (!image.signatureSize) {
+  } else if (!options.external && !image.signatureSize) {
     result.status = NOT_SIGNED;
-  } else if (!signature::readDiskImageSignature(data, image, embedded,
-                                                error)) {
+  } else if (!(options.external
+                   ? options.external->read(0, embedded, error)
+                   : signature::readDiskImageSignature(data, image, embedded,
+                                                       error))) {
     result.status = INVALID;
     result.detail = error;
   } else {

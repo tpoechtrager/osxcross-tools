@@ -20,6 +20,7 @@
 #include <iostream>
 #include <memory>
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "bundle/bundle.h"
@@ -38,10 +39,13 @@
 #include "macho/macho.h"
 #include "program/options.h"
 #include "requirements/requirements.h"
+#include "sign/detached.h"
 #include "sign/dmg.h"
+#include "sign/identifier.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
+#include "signature/detached.h"
 #include "signature/embedded.h"
 #include "signature/constraints.h"
 #include "signature/entitlements.h"
@@ -70,9 +74,33 @@ bool isDiskImage(const util::Bytes &data) {
   return !macho::isMachO(data) && dmg::isDiskImage(data);
 }
 
-// Reads a file that codesign works on, a Mach-O file or a disk image;
-// bundles are read by their callers.
-int readCode(const std::string &path, util::Bytes &data) {
+// With -D, archives and relocatable objects are signed as plain files,
+// even when a universal header wraps them.
+bool isGeneric(const util::Bytes &data) {
+  if (!macho::isMachO(data))
+    return !isDiskImage(data);
+
+  macho::Container container;
+  std::string error;
+
+  if (!macho::parseContainer(data, container, error))
+    return false;
+
+  for (const macho::Slice &entry : container.slices) {
+    const uint8_t *start = data.data() + entry.offset;
+
+    if (entry.size >= 8 && !memcmp(start, "!<arch>\n", 8))
+      continue;
+
+    if (entry.size < 16 || util::readLE32(start + 12) != macho::FileTypeObject)
+      return false;
+  }
+
+  return true;
+}
+
+int readCode(const std::string &path, util::Bytes &data,
+             bool allowGeneric = false) {
   if (!util::pathExists(path))
     return failErrno(path);
 
@@ -86,7 +114,7 @@ int readCode(const std::string &path, util::Bytes &data) {
                                                : fail(path, BadDiskImage);
   }
 
-  if (!macho::isMachO(data))
+  if (!allowGeneric && !macho::isMachO(data))
     return fail(path, Unsuitable);
 
   return 0;
@@ -404,6 +432,41 @@ std::string getBundleFormat(const bundle::Bundle &bundle) {
          display::getFormat(container);
 }
 
+// Reject aliases of the input before opening the output for writing.
+// In particular, a signature inside a bundle would change its resources.
+int writeDetached(const Options &options, const util::Bytes &signature) {
+  const std::string &path = options.detachedPath;
+  struct stat out;
+  const bool exists = !stat(path.c_str(), &out);
+  const std::string resolved =
+      exists ? util::getRealPath(path)
+             : util::joinPath(util::getRealPath(util::getDirName(path)),
+                              util::getBaseName(path));
+
+  if (!exists && util::isSymlink(path))
+    return fail(path, "dangling symbolic link");
+
+  for (const std::string &input : options.paths) {
+    struct stat st;
+
+    if (stat(input.c_str(), &st))
+      continue;
+
+    if (exists && st.st_dev == out.st_dev && st.st_ino == out.st_ino)
+      return fail(path, "the detached signature would overwrite its input");
+
+    if (S_ISDIR(st.st_mode) &&
+        (resolved.find(util::getRealPath(input) + "/") == 0 ||
+         (exists && out.st_nlink > 1)))
+      return fail(path, "the detached signature must be outside the bundle");
+  }
+
+  if (!util::writeFile(path == "-" ? "./-" : path, signature))
+    return failErrno(path);
+
+  return 0;
+}
+
 int signBundle(const Options &options, const sign::Options &signOptions,
                const std::string &path, std::vector<std::string> &written) {
   bundle::Bundle opened;
@@ -415,17 +478,21 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   util::Bytes data;
   bool linkerSigned = false;
 
-  if (options.force &&
+  if ((options.force || signOptions.external) &&
       (opened.detached
            ? bundle::hasDetachedSignature(opened)
            : util::readFile(opened.executablePath, data) &&
                  hasSignature(data, linkerSigned) && !linkerSigned))
-    std::cerr << path << ": replacing existing signature\n";
+    std::cerr << path << (signOptions.external
+                             ? ": not disturbing embedded signature\n"
+                             : ": replacing existing signature\n");
 
   if (options.dryRun)
     return 0;
 
   bundle::SignOptions bundleOptions;
+  util::Bytes output;
+  bundleOptions.output = signOptions.external ? &output : nullptr;
   bundleOptions.sign = signOptions;
   bundleOptions.deep = options.deep;
   bundleOptions.bundleVersion = options.bundleVersion;
@@ -433,19 +500,36 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   if (!bundle::signBundle(path, bundleOptions, written, error))
     return fail(path, error);
 
+  if (signOptions.external) {
+    if (int status = writeDetached(options, output))
+      return status;
+
+    written.push_back(opened.executablePath.empty() ? opened.infoPlistPath
+                                                    : opened.executablePath);
+  }
+
+  if (options.verbosity < 1)
+    return 0;
+
   std::string identifier = signOptions.identifier.empty()
                                ? opened.getIdentifier()
                                : signOptions.identifier;
   signature::EmbeddedSignature embedded;
 
   // The identifier of a bundle without CFBundleIdentifier is derived.
-  if (opened.detached &&
-      bundle::readDetachedSignature(opened, embedded, error))
-    identifier = embedded.getPrimary().identifier;
+  if (opened.detached && signOptions.external) {
+    signature::DetachedSignature detached;
 
-  if (options.verbosity >= 1)
-    std::cerr << path << ": signed " << getBundleFormat(opened) << " ["
-              << identifier << "]\n";
+    if (signature::parseDetachedSignature(output, detached, error) &&
+        detached.read(0, embedded, error))
+      identifier = embedded.getPrimary().identifier;
+  } else if (opened.detached &&
+             bundle::readDetachedSignature(opened, embedded, error)) {
+    identifier = embedded.getPrimary().identifier;
+  }
+
+  std::cerr << path << ": signed " << getBundleFormat(opened) << " ["
+            << identifier << "]\n";
 
   return 0;
 }
@@ -457,13 +541,29 @@ int signFile(const Options &options, const sign::Options &signOptions,
 
   util::Bytes data;
 
-  if (int status = readCode(path, data))
+  if (int status = readCode(path, data, signOptions.external))
     return status;
 
   std::string error, identifier, format;
   const std::string name = util::getBaseName(path);
 
-  if (isDiskImage(data)) {
+  if (signOptions.external && isGeneric(data)) {
+    const util::Bytes id = signOptions.signer
+                               ? util::Bytes()
+                               : crypto::hash(crypto::SHA1, data);
+    identifier = signOptions.identifier.empty()
+                     ? sign::deriveIdentifier(name, signOptions.prefix,
+                                              util::Bytes(), id)
+                     : signOptions.identifier;
+    util::Bytes output;
+
+    if (!sign::signDetached(data, identifier, signOptions, nullptr, output,
+                            error))
+      return fail(path, error);
+
+    data.swap(output);
+    format = "generic";
+  } else if (isDiskImage(data)) {
     dmg::Image image;
     signature::EmbeddedSignature old;
 
@@ -475,7 +575,9 @@ int signFile(const Options &options, const sign::Options &signOptions,
       format = "disk image";
       identifier = old.getPrimary().identifier;
 
-      if (options.force)
+      if (signOptions.external)
+        std::cerr << path << ": not disturbing embedded signature\n";
+      else if (options.force)
         std::cerr << path << ": replacing existing signature\n";
     }
 
@@ -484,8 +586,12 @@ int signFile(const Options &options, const sign::Options &signOptions,
   } else {
     bool linkerSigned = false;
 
-    if (hasSignature(data, linkerSigned) && !linkerSigned && options.force)
-      std::cerr << path << ": replacing existing signature\n";
+    if (hasSignature(data, linkerSigned) && !linkerSigned) {
+      if (signOptions.external)
+        std::cerr << path << ": not disturbing embedded signature\n";
+      else if (options.force)
+        std::cerr << path << ": replacing existing signature\n";
+    }
 
     macho::Container container;
 
@@ -501,8 +607,12 @@ int signFile(const Options &options, const sign::Options &signOptions,
   }
 
   if (!options.dryRun) {
-    if (!util::replaceFile(path, data))
+    if (signOptions.external) {
+      if (int status = writeDetached(options, data))
+        return status;
+    } else if (!util::replaceFile(path, data)) {
       return failErrno(path);
+    }
 
     written.push_back(path);
   }
@@ -587,6 +697,16 @@ int checkRequirements(const Options &options, const std::string &path,
   return 0;
 }
 
+bool readSliceSignature(const Options &options, const util::Bytes &slice,
+                        const macho::Image &image,
+                        signature::EmbeddedSignature &embedded,
+                        std::string &error) {
+  if (options.external)
+    return options.external->read(image.cpuType, embedded, error);
+
+  return signature::readEmbeddedSignature(slice, image, embedded, error);
+}
+
 // checkRequirements() for the first selected architecture of a Mach-O
 // file.
 int checkMachORequirements(const Options &options, const std::string &path,
@@ -611,7 +731,7 @@ int checkMachORequirements(const Options &options, const std::string &path,
     signature::EmbeddedSignature embedded;
 
     if (!macho::parseImage(slice, image, error) ||
-        !signature::readEmbeddedSignature(slice, image, embedded, error))
+        !readSliceSignature(options, slice, image, embedded, error))
       return fail(path, error);
 
     if (!infoPlist && image.infoPlistSize) {
@@ -635,8 +755,11 @@ int checkMachORequirements(const Options &options, const std::string &path,
 
 int verifyFile(const Options &options, const std::string &path) {
   verify::Options verifyOptions;
+  verifyOptions.external = options.external;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
+  signature::EmbeddedSignature generic;
+  bool plain = false;
   verify::Result result;
   bundle::VerifyResult bundleResult;
   util::Bytes data;
@@ -656,11 +779,23 @@ int verifyFile(const Options &options, const std::string &path) {
         std::cerr << line << "\n";
     }
   } else {
-    if (int status = readCode(path, data))
+    if (int status = readCode(path, data, options.external != nullptr))
       return status;
 
-    result = isDiskImage(data) ? verify::verifyDiskImage(data, verifyOptions)
-                               : verify::verifyMachO(data, verifyOptions);
+    plain = options.external && isGeneric(data);
+
+    if (plain) {
+      std::string error;
+
+      if (!options.external->read(0, generic, error))
+        return fail(path, error);
+
+      verify::checkSignature(data.data(), data.size(), generic,
+                             verify::Components(), verifyOptions, result);
+    } else {
+      result = isDiskImage(data) ? verify::verifyDiskImage(data, verifyOptions)
+                                 : verify::verifyMachO(data, verifyOptions);
+    }
   }
 
   const char *message = nullptr;
@@ -714,6 +849,9 @@ int verifyFile(const Options &options, const std::string &path) {
     return 1;
   }
 
+  if (plain)
+    return checkRequirements(options, path, generic, macho::Image(), nullptr);
+
   if (util::isDirectory(path)) {
     bundle::Bundle opened;
     signature::EmbeddedSignature embedded;
@@ -723,7 +861,9 @@ int verifyFile(const Options &options, const std::string &path) {
       return fail(path, error);
 
     if (opened.detached) {
-      if (!bundle::readDetachedSignature(opened, embedded, error))
+      if (!(options.external
+                ? options.external->read(0, embedded, error)
+                : bundle::readDetachedSignature(opened, embedded, error)))
         return fail(path, error);
 
       return checkRequirements(options, path, embedded, macho::Image(),
@@ -742,7 +882,10 @@ int verifyFile(const Options &options, const std::string &path) {
     std::string error;
 
     if (!dmg::parseImage(data, image, error) ||
-        !signature::readDiskImageSignature(data, image, embedded, error))
+        !(options.external
+              ? options.external->read(0, embedded, error)
+              : signature::readDiskImageSignature(data, image, embedded,
+                                                  error)))
       return fail(path, error);
 
     return checkRequirements(options, path, embedded, macho::Image(),
@@ -863,7 +1006,8 @@ int displayRequirements(
 // The signatures of the architectures that can be read, in the order of
 // macho::getSliceOrder() with the native one first.
 std::vector<signature::EmbeddedSignature> readMachOSignatures(
-    const util::Bytes &data, const macho::Container &container) {
+    const Options &options, const util::Bytes &data,
+    const macho::Container &container) {
   std::vector<signature::EmbeddedSignature> signatures;
 
   for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/true)) {
@@ -876,7 +1020,7 @@ std::vector<signature::EmbeddedSignature> readMachOSignatures(
     std::string error;
 
     if (macho::parseImage(slice, image, error) &&
-        signature::readEmbeddedSignature(slice, image, embedded, error))
+        readSliceSignature(options, slice, image, embedded, error))
       signatures.push_back(embedded);
   }
 
@@ -940,6 +1084,11 @@ int describeSignature(const Options &options, display::Description description,
     }
   }
 
+  description.external = options.external != nullptr;
+
+  if (options.external)
+    description.resources = options.external->resources;
+
   std::cerr << display::describe(description, image, embedded,
                                  options.verbosity);
 
@@ -958,10 +1107,12 @@ int displayDiskImage(const Options &options, const std::string &path,
   if (!dmg::parseImage(data, image, error))
     return fail(path, BadDiskImage);
 
-  if (!image.signatureSize)
+  if (!image.signatureSize && !options.external)
     return fail(path, "code object is not signed at all");
 
-  if (!signature::readDiskImageSignature(data, image, embedded, error))
+  if (!(options.external
+            ? options.external->read(0, embedded, error)
+            : signature::readDiskImageSignature(data, image, embedded, error)))
     return fail(path, error);
 
   display::Description description;
@@ -985,7 +1136,9 @@ int displayDetachedBundle(const Options &options, const std::string &path,
   signature::EmbeddedSignature embedded;
   std::string error;
 
-  if (!bundle::readDetachedSignature(opened, embedded, error))
+  if (!(options.external
+            ? options.external->read(0, embedded, error)
+            : bundle::readDetachedSignature(opened, embedded, error)))
     return fail(path, error);
 
   display::Description description;
@@ -1025,8 +1178,28 @@ int displayFile(const Options &options, const std::string &path) {
     codePath = opened.executablePath;
   }
 
-  if (int status = readCode(codePath, data))
+  if (int status = readCode(codePath, data, options.external != nullptr))
     return status;
+
+  if (options.external && opened.root.empty() && isGeneric(data)) {
+    signature::EmbeddedSignature embedded;
+    std::string error;
+
+    if (!options.external->read(0, embedded, error))
+      return fail(path, error);
+
+    display::Description description;
+    description.executable = util::getRealPath(codePath);
+    description.format = "generic";
+
+    if (int status = describeSignature(options, description, macho::Image(),
+                                       embedded))
+      return status;
+
+    return options.hasRequirements
+               ? displayRequirements(options, path, {embedded})
+               : 0;
+  }
 
   if (opened.root.empty() && isDiskImage(data))
     return displayDiskImage(options, path, data);
@@ -1065,15 +1238,18 @@ int displayFile(const Options &options, const std::string &path) {
     if (!macho::parseImage(slice, image, error))
       return fail(path, error);
 
-    if (!image.hasSignature)
+    if (!options.external && !image.hasSignature)
       return fail(path, "code object is not signed at all");
 
-    if (!signature::readEmbeddedSignature(slice, image, embedded, error))
+    if (!readSliceSignature(options, slice, image, embedded, error))
       return fail(path, error);
 
     display::Description description;
     description.executable = util::getRealPath(codePath);
     description.format = display::getFormat(container);
+
+    if (options.external && !options.architecture.empty())
+      description.format = "Mach-O thin (" + options.architecture + ")";
 
     if (!opened.root.empty()) {
       description.format = getBundleFormat(opened);
@@ -1102,7 +1278,7 @@ int displayFile(const Options &options, const std::string &path) {
 
   if (options.hasRequirements)
     return displayRequirements(options, path,
-                               readMachOSignatures(data, container));
+                               readMachOSignatures(options, data, container));
 
   return 0;
 }
@@ -1174,6 +1350,27 @@ int run(int argc, char **argv) {
 
   sign::Options signOptions;
   std::unique_ptr<identity::CertificateSigner> signer;
+
+  signature::DetachedSignature external;
+
+  if (!options.detachedPath.empty()) {
+    if (options.action == SIGN) {
+      signOptions.external = true;
+    } else if (options.action == VERIFY || options.action == DISPLAY) {
+      util::Bytes data;
+      std::string error;
+
+      if (!util::readFile(options.detachedPath, data))
+        return fail(options.detachedPath, "cannot load detached signature");
+
+      if (!signature::parseDetachedSignature(data, external, error))
+        return fail(options.paths.front(), error);
+
+      options.external = &external;
+    } else {
+      return fail(options.paths.front(), "invalid action for --detached");
+    }
+  }
 
   if (options.action == SIGN) {
     if (int status = prepareSigning(options, signOptions, signer))

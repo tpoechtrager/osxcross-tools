@@ -13,6 +13,7 @@
 
 #include "sign/detached.h"
 
+#include "crypto/crypto.h"
 #include "sign/common.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -80,8 +81,22 @@ bool signDetached(const util::Bytes &code,
     directoryBlobs.push_back(directory.encode());
   }
 
+  // For generic code the wrapped resources live in the same SuperBlob.
+  // The CodeDirectories above seal the unwrapped bytes.
+  util::Bytes identification;
+
+  if (options.external) {
+    identification = crypto::hash(crypto::SHA1, code);
+
+    if (options.hasResources)
+      metadata.blobs.insert(metadata.blobs.begin() + 1,
+                            {signature::SlotResources,
+                             signature::makeBlob(signature::MagicBlobWrapper,
+                                                 options.resources)});
+  }
+
   return makeSignature(detachedOptions, directoryBlobs, metadata.blobs,
-                       superBlob, error);
+                       superBlob, error, identification);
 }
 
 } // namespace sign

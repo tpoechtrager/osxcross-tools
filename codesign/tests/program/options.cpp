@@ -58,8 +58,7 @@ TEST("options of Apple that only work on macOS are named and rejected") {
   for (const std::vector<std::string> &args :
        std::vector<std::vector<std::string>>{
            {"-h", "1"},
-           {"--detached", "sig", "-s", "-", "x"},
-           {"-D", "sig", "-s", "-", "x"},
+           {"--detached-database", "-s", "-", "x"},
            {"--check-notarization", "x"}}) {
     ut::Context context(args.front());
     const ut::RunResult result = harness::runCodesign(args);

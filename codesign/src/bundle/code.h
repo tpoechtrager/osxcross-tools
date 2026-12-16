@@ -32,10 +32,11 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error);
 
 struct SignOptions {
-  SignOptions() : deep(false) {}
+  SignOptions() : deep(false), output(nullptr) {}
 
   sign::Options sign;
   bool deep;                 // sign nested code first
+  util::Bytes *output;       // -D: the signature instead of file edits
   std::string bundleVersion; // of a versioned framework
 };
 

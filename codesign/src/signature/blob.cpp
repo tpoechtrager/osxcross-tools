@@ -70,6 +70,8 @@ bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
   }
 
   std::vector<BlobEntry> result;
+  // Bound the bytes copied even if multiple indexes name the same blob.
+  size_t remaining = length - (12 + 8 * count);
 
   for (uint32_t i = 0; i < count; ++i) {
     const uint32_t slot = util::readBE32(data + 12 + 8 * i);
@@ -82,11 +84,13 @@ bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
 
     const uint32_t blobLength = util::readBE32(data + offset + 4);
 
-    if (blobLength < 8 || blobLength > length - offset) {
+    if (blobLength < 8 || blobLength > length - offset ||
+        blobLength > remaining) {
       error = "blob " + std::to_string(i) + " has an invalid length";
       return false;
     }
 
+    remaining -= blobLength;
     BlobEntry entry;
     entry.slot = slot;
     entry.blob.assign(data + offset, data + offset + blobLength);

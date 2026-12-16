@@ -35,6 +35,7 @@ LIB_SRCS = \
   signature/code-directory.cpp \
   signature/constraints.cpp \
   signature/entitlements.cpp \
+  signature/detached.cpp \
   signature/embedded.cpp \
   requirements/requirements.cpp \
   x509/x509.cpp \

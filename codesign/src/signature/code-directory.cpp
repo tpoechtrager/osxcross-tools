@@ -384,6 +384,9 @@ std::vector<util::Bytes> hashPages(const uint8_t *data, uint64_t codeLimit,
                                    uint64_t pageSize, uint8_t hashType) {
   std::vector<util::Bytes> hashes;
 
+  if (!codeLimit)
+    return hashes;
+
   if (!pageSize) {
     hashes.push_back(hashData(hashType, data, codeLimit));
     return hashes;

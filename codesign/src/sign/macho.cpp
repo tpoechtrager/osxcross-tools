@@ -13,6 +13,10 @@
 
 #include "sign/macho.h"
 
+#include <algorithm>
+#include <utility>
+
+#include "crypto/crypto.h"
 #include "macho/edit.h"
 #include "macho/file.h"
 #include "macho/macho.h"
@@ -54,6 +58,22 @@ bool isSignable(uint32_t fileType) {
          fileType == macho::FileTypeFileset;
 }
 
+util::Bytes identifySlice(const util::Bytes &slice, const macho::Image &image) {
+  if (image.hasUUID) {
+    util::Bytes id = util::toBytes("UUID");
+    id.insert(id.end(), image.uuid, image.uuid + 16);
+    return id;
+  }
+
+  // Older binaries have no UUID. The hash skips the reserved word of
+  // mach_header_64 and covers the common header and all load commands.
+  util::Bytes header(slice.begin(), slice.begin() + 28);
+  const auto commands =
+      slice.begin() + static_cast<ptrdiff_t>(image.headerSize);
+  header.insert(header.end(), commands, commands + image.commandsSize);
+  return crypto::hash(crypto::SHA1, header);
+}
+
 std::string deriveSliceIdentifier(const util::Bytes &data,
                                   const std::string &fileName,
                                   const Options &options,
@@ -68,11 +88,8 @@ std::string deriveSliceIdentifier(const util::Bytes &data,
 
     // Apple's codesign makes the identifier unique only for ad-hoc
     // signatures.
-    if (image.hasUUID && !options.signer) {
-      identification = util::toBytes("UUID");
-      identification.insert(identification.end(), image.uuid,
-                            image.uuid + 16);
-    }
+    if (!options.signer && (image.hasUUID || options.external))
+      identification = identifySlice(first, image);
   }
 
   return deriveIdentifier(fileName, options.prefix, infoPlist,
@@ -96,11 +113,24 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   bool useOld = false;
 
   if (image.hasSignature) {
+    if (options.external &&
+        image.signatureOffset < image.headerSize + image.commandsSize) {
+      error = "the signature overlaps the Mach-O header";
+      return false;
+    }
+
+    if (options.external &&
+        uint64_t(image.signatureOffset) + image.signatureSize != slice.size()) {
+      error = "data after the embedded signature";
+      return false;
+    }
+
     std::string oldError;
     const bool readable =
         signature::readEmbeddedSignature(slice, image, old, oldError);
 
-    if (!options.force && !(readable && old.isLinkerSigned())) {
+    if (!options.external && !options.force &&
+        !(readable && old.isLinkerSigned())) {
       error = "is already signed";
       return false;
     }
@@ -158,47 +188,53 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
           std::string(entry.blob.begin() + 8, entry.blob.end()));
   }
 
-  // The place of the signature does not depend on its size.
-  util::Bytes work = slice;
-  uint32_t offset = 0;
-
-  if (!macho::reserveSignature(work, 0, offset, error))
-    return false;
-
   const uint32_t specialCount = countSpecialSlots(
       metadata.blobs, options.hasResources ? signature::SlotResources
                       : hasInfoPlist       ? signature::SlotInfo
                                            : 0);
-  const uint64_t codeSlots =
-      pageSize ? (uint64_t(offset) + pageSize - 1) / pageSize : 1;
   const uint32_t version = flags & signature::FlagRuntime
                                ? signature::VersionRuntime
                                : signature::VersionExecSegment;
 
-  // The space that Apple's codesign reserves, which the signed pages
-  // cover through LC_CODE_SIGNATURE and __LINKEDIT: it counts every
-  // CodeDirectory with the 96-byte header of version 0x20500 and the CMS
-  // signature as ReservedCMSSize bytes, ad hoc or not.
-  size_t size = 12 + 8 * (metadata.blobs.size() + hashTypes.size() + 1);
+  util::Bytes work;
+  uint64_t limit = image.hasSignature ? image.signatureOffset : slice.size();
+  size_t size = 0;
 
-  for (uint8_t type : hashTypes)
-    size += 96 + identifier.size() + 1 +
-            (teamID.empty() ? 0 : teamID.size() + 1) +
-            (specialCount + codeSlots) * signature::getHashSize(type);
+  if (!options.external) {
+    work = slice;
+    uint32_t offset = 0;
 
-  for (const signature::BlobEntry &entry : metadata.blobs)
-    size += entry.blob.size();
+    if (!macho::reserveSignature(work, 0, offset, error))
+      return false;
 
-  size = util::alignUp(size + ReservedCMSSize, 16);
+    const uint64_t codeSlots =
+        pageSize ? (uint64_t(offset) + pageSize - 1) / pageSize : 1;
+    // The space that Apple's codesign reserves, which the signed pages
+    // cover through LC_CODE_SIGNATURE and __LINKEDIT: it counts every
+    // CodeDirectory with the 96-byte header of version 0x20500 and the CMS
+    // signature as ReservedCMSSize bytes, ad hoc or not.
+    size = 12 + 8 * (metadata.blobs.size() + hashTypes.size() + 1);
 
-  work = slice;
+    for (uint8_t type : hashTypes)
+      size += 96 + identifier.size() + 1 +
+              (teamID.empty() ? 0 : teamID.size() + 1) +
+              (specialCount + codeSlots) * signature::getHashSize(type);
 
-  if (!macho::reserveSignature(work, static_cast<uint32_t>(size), offset,
-                               error))
-    return false;
+    for (const signature::BlobEntry &entry : metadata.blobs)
+      size += entry.blob.size();
 
-  // The hashes cover everything before the signature, including the load
-  // commands that now point to it.
+    size = util::alignUp(size + ReservedCMSSize, 16);
+
+    work = slice;
+
+    if (!macho::reserveSignature(work, static_cast<uint32_t>(size), offset,
+                                 error))
+      return false;
+
+    limit = offset;
+  }
+
+  const util::Bytes &code = options.external ? slice : work;
   const macho::Segment *text = image.findSegment("__TEXT");
   std::vector<util::Bytes> directoryBlobs;
 
@@ -214,7 +250,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     for (uint64_t value = pageSize; value > 1; value >>= 1)
       ++directory.pageSizeLog2;
 
-    directory.codeLimit = offset;
+    directory.codeLimit = limit;
     directory.execSegBase = text ? text->fileOffset : 0;
     directory.execSegLimit = text ? text->fileSize : 0;
     directory.execSegFlags = execSegFlags;
@@ -235,11 +271,17 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
           signature::hashData(type, entry.blob.data(), entry.blob.size());
 
     directory.codeSlots =
-        signature::hashPages(work.data(), offset, pageSize, type);
+        signature::hashPages(code.data(), limit, pageSize, type);
     directoryBlobs.push_back(directory.encode());
   }
 
   util::Bytes superBlob;
+
+  if (options.external) {
+    const util::Bytes id = identifySlice(slice, image);
+    return makeSignature(options, directoryBlobs, metadata.blobs, slice,
+                         error, id);
+  }
 
   if (!makeSignature(options, directoryBlobs, metadata.blobs, superBlob,
                      error))
@@ -250,7 +292,8 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
     return false;
   }
 
-  std::copy(superBlob.begin(), superBlob.end(), work.begin() + offset);
+  std::copy(superBlob.begin(), superBlob.end(),
+            work.begin() + static_cast<ptrdiff_t>(limit));
   slice.swap(work);
   return true;
 }
@@ -362,7 +405,34 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
     slices.push_back(slice);
   }
 
-  data = macho::assemble(container, slices);
+  if (!options.external) {
+    data = macho::assemble(container, slices);
+    return true;
+  }
+
+  // Slot zero holds the components shared by all architectures.
+  std::vector<signature::BlobEntry> shared, entries;
+
+  if (options.hasResources)
+    shared.push_back({signature::SlotResources,
+                      signature::makeBlob(signature::MagicBlobWrapper,
+                                          options.resources)});
+
+  entries.push_back(
+      {0, signature::makeSuperBlob(signature::MagicEmbeddedSignature, shared)});
+
+  for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/false)) {
+    const uint32_t cpu = container.slices[i].cpuType;
+
+    if (signature::findBlob(entries, cpu)) {
+      error = "duplicate CPU type in detached signature";
+      return false;
+    }
+
+    entries.push_back({cpu, std::move(slices[i])});
+  }
+
+  data = signature::makeSuperBlob(signature::MagicDetachedSignature, entries);
   return true;
 }
 

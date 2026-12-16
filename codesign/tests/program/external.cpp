@@ -1,0 +1,223 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include "common/util/bytes.h"
+#include "crypto/crypto.h"
+#include "harness/bundles.h"
+#include "harness/certificates.h"
+#include "harness/program.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+TEST("a detached signature leaves a read-only executable unchanged") {
+  const std::string path = harness::copyMachO("x86_64-exe");
+  const std::string sig = path + ".sig";
+  std::string original, after;
+  REQUIRE(ut::readFile(path, original));
+  REQUIRE(chmod(path.c_str(), 0444) == 0);
+  REQUIRE(harness::runCodesign({"-s", "-", "-D", sig, path}).exitCode == 0);
+  REQUIRE(ut::readFile(path, after));
+  CHECK_EQ(original, after);
+  CHECK_EQ(harness::runCodesign({"--detached", sig, "-v", path}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 1);
+  REQUIRE(chmod(path.c_str(), 0644) == 0);
+  after.back() ^= 1;
+  REQUIRE(ut::writeFile(path, after));
+  CHECK_EQ(harness::runCodesign({"-D", sig, "-v", path}).exitCode, 1);
+}
+
+TEST("a detached signature must not overwrite its input through an alias") {
+  const std::string path = harness::copyMachO("arm64-exe");
+  const std::string alias = path + ".link";
+  std::string original, after;
+  REQUIRE(ut::readFile(path, original));
+  REQUIRE(symlink(path.c_str(), alias.c_str()) == 0);
+  CHECK(harness::runCodesign({"-s", "-", "-D", alias, path}).exitCode != 0);
+  CHECK(harness::runCodesign({"-s", "-", "-D", path, path}).exitCode != 0);
+  REQUIRE(ut::readFile(path, after));
+  CHECK_EQ(original, after);
+}
+
+TEST("a bad detached signature cannot fall back to the embedded signature") {
+  const std::string path = harness::copyMachO("x86_64-exe");
+  const std::string sig = path + ".sig";
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  REQUIRE(ut::writeFile(sig, "bad signature"));
+  CHECK(harness::runCodesign({"-v", "-D", sig, path}).exitCode != 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
+}
+
+TEST("detached files match the output of Apple's codesign on macOS 26") {
+  // SHA-256 of the entire output of codesign -s - -i probe -D sig file
+  // on 25A5279m. The empty file uses the default identifier.
+  const std::string note = ut::tmpDir() + "/note";
+  const std::string empty = ut::tmpDir() + "/empty";
+  REQUIRE(ut::writeFile(note, "hello\n"));
+  REQUIRE(ut::writeFile(empty, ""));
+  const struct {
+    std::string path;
+    const char *sha256;
+  } cases[] = {
+      {note,
+       "cefe5c14712dc8c7896828e67066f3d74bf44379f8485bade4f63547a3613e06"},
+      {empty,
+       "10bfd9ea26f19d9d11a5be6b9c02d8c5154657e4d03094449f8be39e18f5c872"},
+      {harness::copyMachO("x86_64-exe"),
+       "0c8a454ee4c281aaeb74697633f715b1f489d212876283a137e07101d67f207c"},
+      {harness::copyMachO("arm64-exe"),
+       "0c7d1245a237177bbd36cfd35f3034bd2d76bde944b4d0fbc9418aae2eb3ec33"},
+      {harness::copyMachO("universal"),
+       "5494a6b45a9a7b3ecc5a90c22feed875b4a8ec85cbec66958c06127bcf19541d"},
+      {harness::copyDiskImage("small.dmg"),
+       "9ef8e237b861fbb6569527f866c883e55f3009da488a32e9d2e6e639ff08b3d8"},
+  };
+
+  for (const auto &c : cases) {
+    ut::Context context(c.path);
+    const std::string sig = c.path + ".sig";
+    std::vector<std::string> args = {"-s", "-", "-D", sig};
+
+    if (c.path != empty)
+      args.insert(args.end(), {"-i", "probe"});
+
+    args.push_back(c.path);
+    REQUIRE(harness::runCodesign(args).exitCode == 0);
+    std::string data;
+    REQUIRE(ut::readFile(sig, data));
+    CHECK_EQ(util::toHex(crypto::hash(crypto::SHA256, util::toBytes(data))),
+             c.sha256);
+    CHECK_EQ(harness::runCodesign({"-vv", "-D", sig, c.path}).exitCode, 0);
+    const auto display = harness::runCodesign({"-dv", "-D", sig, c.path});
+    CHECK_CONTAINS(display.err, "location=explicit detached");
+    data.resize(data.size() - 1);
+    REQUIRE(ut::writeFile(sig, data));
+    CHECK_EQ(harness::runCodesign({"-v", "-D", sig, c.path}).exitCode, 1);
+  }
+}
+
+TEST("the external identifier is used for display and requirements") {
+  const std::string path = harness::copyMachO("universal");
+  const std::string sig = path + ".sig";
+  REQUIRE(harness::runCodesign({"-s", "-", "-i", "inside", path})
+              .exitCode == 0);
+  std::string before, after;
+  REQUIRE(ut::readFile(path, before));
+  REQUIRE(harness::runCodesign(
+              {"-s", "-", "-i", "outside", "--detached=" + sig, path})
+              .exitCode == 0);
+  REQUIRE(ut::readFile(path, after));
+  CHECK_EQ(before, after);
+  CHECK_CONTAINS(harness::runCodesign({"-dv", path}).err, "Identifier=inside");
+  CHECK_CONTAINS(harness::runCodesign({"-dv", "-D", sig, path}).err,
+                 "Identifier=outside");
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, "-R=identifier outside",
+                                 path}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, "-R=identifier inside",
+                                 path}).exitCode, 3);
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, "-a", "arm64", path})
+               .exitCode, 0);
+}
+
+TEST("a detached bundle signature carries CodeResources") {
+  for (const std::string name : {"Example.app", "Example.bundle"}) {
+    const std::string path = ut::tmpDir() + "/" + name;
+    const std::string sig = path + ".sig";
+    const std::string base = path + "/Contents/";
+    const std::string file = base + "Resources/a.txt";
+    harness::writeInfoPlist(base + "Info.plist", "org.example.App", "App");
+
+    if (name == "Example.app")
+      harness::copyMachO("arm64-exe", name + "/Contents/MacOS/App");
+
+    REQUIRE(ut::writeFile(file, "original"));
+    REQUIRE(harness::runCodesign({"-s", "-", "-D", sig, path}).exitCode == 0);
+    CHECK(!ut::pathExists(base + "_CodeSignature"));
+    CHECK_CONTAINS(harness::runCodesign({"-dvv", "-D", sig, path}).err,
+                   "Sealed Resources version=2");
+    CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 0);
+    REQUIRE(ut::writeFile(file, "changed"));
+    CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 1);
+    CHECK(harness::runCodesign({"-s", "-", "-D", file, path}).exitCode != 0);
+  }
+}
+
+TEST("a detached signature with a certificate covers the plain file") {
+  const auto pki = harness::makeTestPKI();
+  const std::string path = ut::tmpDir() + "/script";
+  const std::string sig = path + ".sig";
+  REQUIRE(ut::writeFile(path, "#!/bin/sh\nexit 0\n"));
+  REQUIRE(harness::runCodesign({"-s", pki.identityPEM, "-D", sig, path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-vv", "-D", sig, path}).exitCode, 0);
+  REQUIRE(ut::writeFile(path, "#!/bin/sh\nexit 1\n"));
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 1);
+}
+
+TEST("a detached bundle signature uses existing nested signatures") {
+  const std::string path = harness::makeMacApp();
+  const std::string sig = path + ".sig";
+  const std::string helper = path + "/Contents/MacOS/helper";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", path}).exitCode == 0);
+  std::string before, after;
+  REQUIRE(ut::readFile(helper, before));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", "-D", sig, path})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", "-D", sig, path}).exitCode,
+           0);
+  REQUIRE(ut::readFile(helper, after));
+  CHECK_EQ(before, after);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", path}).exitCode, 0);
+}
+
+TEST("the CPU type index cannot distinguish arm64 from arm64e") {
+  const std::string path = harness::copyMachO("universal3");
+  const std::string sig = path + ".sig";
+  const auto result = harness::runCodesign({"-s", "-", "-D", sig, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "duplicate CPU type");
+  CHECK(!ut::pathExists(sig));
+}
+
+TEST("a detached signature covers every page of an archive") {
+  const std::string path = ut::tmpDir() + "/lib.a";
+  const std::string sig = path + ".sig";
+  std::string contents = "!<arch>\n" + std::string(8192, 'x');
+  REQUIRE(ut::writeFile(path, contents));
+  REQUIRE(harness::runCodesign({"-s", "-", "-P", "4096", "-D", sig, path})
+              .exitCode == 0);
+  CHECK_CONTAINS(harness::runCodesign({"-dv", "-D", sig, path}).err,
+                 "hashes=3+2 location=explicit detached");
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 0);
+  contents.back() ^= 1;
+  REQUIRE(ut::writeFile(path, contents));
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 1);
+}
+
+TEST("a detached signature cannot name the same CPU twice") {
+  const std::string path = harness::copyMachO("universal");
+  const std::string sig = path + ".sig";
+  REQUIRE(harness::runCodesign({"-s", "-", "-D", sig, path}).exitCode == 0);
+  std::string data;
+  REQUIRE(ut::readFile(sig, data));
+  // macOS 26 writes the shared entry at 12 and CPU entries at 20 and 28.
+  REQUIRE(data.size() >= 36);
+  data.replace(28, 4, data.substr(20, 4));
+  REQUIRE(ut::writeFile(sig, data));
+  const auto display = harness::runCodesign({"-d", "-D", sig, path});
+  CHECK_EQ(display.exitCode, 1);
+  CHECK_CONTAINS(display.err, "invalid or unsupported format for signature");
+  CHECK_EQ(harness::runCodesign({"-v", "-D", sig, path}).exitCode, 1);
+}

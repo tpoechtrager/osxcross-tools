@@ -59,14 +59,15 @@ constexpr unsigned PreserveLibrary = 0x40;
 
 struct Options {
   Options()
-      : signer(nullptr), force(false), hasFlags(false), flags(0),
-        hasEntitlements(false), forceLibraryEntitlements(false),
+      : signer(nullptr), force(false), external(false), hasFlags(false),
+        flags(0), hasEntitlements(false), forceLibraryEntitlements(false),
         hasRequirements(false), hasRuntimeVersion(false), runtimeVersion(0),
         hasPageSize(false), pageSize(0), preserve(0), hasInfoPlist(false),
         hasResources(false) {}
 
   const Signer *signer;  // nullptr: ad hoc
   bool force;            // replace a signature that is not a linker's
+  bool external;         // -D: return a signature instead of signed code
   std::string identifier; // -i; empty: derived
   std::string prefix;     // --prefix
   bool hasFlags;

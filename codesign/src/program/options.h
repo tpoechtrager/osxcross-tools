@@ -23,6 +23,10 @@
 #include <string>
 #include <vector>
 
+namespace signature {
+struct DetachedSignature;
+} // namespace signature
+
 namespace program {
 
 enum Action { NO_ACTION, SIGN, VERIFY, DISPLAY, REMOVE, VALIDATE };
@@ -33,6 +37,9 @@ struct Options {
   Action action;
   std::vector<std::string> paths;
   int verbosity;
+
+  const signature::DetachedSignature *external;
+  std::string detachedPath; // -D, --detached
 
   // Signing
   std::string identity;      // -s

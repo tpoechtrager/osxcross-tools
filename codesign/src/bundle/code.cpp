@@ -129,7 +129,8 @@ bool signFile(const std::string &path, const std::string &name,
 // canonical name of the bundle; ad-hoc signatures add the SHA-1 of the
 // Info.plist (Apple's SingleDiskRep::identification()).
 bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
-                        const util::Bytes &resources, std::string &error) {
+                        const util::Bytes &resources, util::Bytes *output,
+                        std::string &error) {
   sign::Options detached = options;
   detached.hasInfoPlist = true;
   detached.infoPlist = bundle.infoPlistData;
@@ -139,7 +140,7 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
   signature::EmbeddedSignature old;
   std::string ignored;
   const bool useOld =
-      options.force && readDetachedSignature(bundle, old, ignored);
+      (options.force || output) && readDetachedSignature(bundle, old, ignored);
   const util::Bytes identification =
       options.signer ? util::Bytes()
                      : crypto::hash(crypto::SHA1, bundle.detachedCode);
@@ -148,9 +149,15 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
                              bundle.infoPlistData, identification);
   util::Bytes superBlob;
 
-  return sign::signDetached(bundle.detachedCode, derived, detached,
-                            useOld ? &old : nullptr, superBlob, error) &&
-         writeDetachedSignature(bundle, superBlob, error);
+  if (!sign::signDetached(bundle.detachedCode, derived, detached,
+                          useOld ? &old : nullptr, superBlob, error))
+    return false;
+
+  if (!output)
+    return writeDetachedSignature(bundle, superBlob, error);
+
+  output->swap(superBlob);
+  return true;
 }
 
 // The content directory as Apple's codesign shows it in messages: below
@@ -179,17 +186,25 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   verify::Options options = codeOptions;
   options.hasInfoPlist = true;
   options.infoPlist = bundle.infoPlistData;
-  options.hasResources =
-      util::readFile(bundle.getCodeResourcesPath(), resources);
+  if (options.external) {
+    resources = options.external->resources;
+    options.hasResources = !resources.empty();
+  } else {
+    options.hasResources =
+        util::readFile(bundle.getCodeResourcesPath(), resources);
+  }
+
   options.resources = resources;
   signature::EmbeddedSignature embedded;
 
   if (bundle.detached) {
     std::string detail;
 
-    if (!readDetachedSignature(bundle, embedded, detail)) {
-      result.status = hasDetachedSignature(bundle) ? verify::INVALID
-                                                   : verify::NOT_SIGNED;
+    if (!(options.external ? options.external->read(0, embedded, detail)
+                           : readDetachedSignature(bundle, embedded, detail))) {
+      result.status = options.external || hasDetachedSignature(bundle)
+                          ? verify::INVALID
+                          : verify::NOT_SIGNED;
       result.detail = detail;
       return true;
     }
@@ -212,6 +227,22 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   // Apple's codesign wants the resources of a bundle sealed
   // (SecStaticCode::loadResources(), errSecCSResourcesNotFound).
   std::string ignored;
+
+  if (result.status == verify::VALID && options.external &&
+      !bundle.detached) {
+    if (!options.hasResources)
+      result.status = verify::NO_RESOURCES;
+
+    for (const auto &entry : options.external->signatures) {
+      const util::Bytes slot =
+          entry.second.getPrimary().getSpecialSlot(signature::SlotResources);
+
+      if (slot.empty() || slot == util::Bytes(slot.size(), 0))
+        result.status = verify::NO_RESOURCES;
+    }
+
+    return true;
+  }
 
   if (result.status == verify::VALID && !options.quick &&
       (bundle.detached ||
@@ -392,8 +423,10 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
   if (result.code.status != verify::VALID)
     return true;
 
+  verify::Options nested = codeOptions;
+  nested.external = nullptr;
   return checkContents(bundle, getShownContentDir(bundle, shownRoot, version),
-                       deep, codeOptions, resources, result, error);
+                       deep, nested, resources, result, error);
 }
 
 } // unnamed namespace
@@ -429,7 +462,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
   signature::EmbeddedSignature old;
   std::string ignored;
 
-  if (!options.sign.force &&
+  if (!options.output && !options.sign.force &&
       (bundle.detached
            ? hasDetachedSignature(bundle)
            : readFirstSignature(bundle.executablePath, old, ignored) &&
@@ -438,7 +471,8 @@ bool signBundle(const std::string &path, const SignOptions &options,
     return false;
   }
 
-  if (options.deep) {
+  // -D must not modify nested code. Seal its existing signature.
+  if (options.deep && !options.output) {
     std::vector<std::string> nested;
 
     if (!findNestedCode(bundle, nested, error))
@@ -488,14 +522,16 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   const std::string resourcesPath = bundle.getCodeResourcesPath();
 
-  if (!util::makeDirectory(util::getDirName(resourcesPath)) ||
-      !util::writeFile(resourcesPath, resources)) {
+  if (!options.output &&
+      (!util::makeDirectory(util::getDirName(resourcesPath)) ||
+       !util::writeFile(resourcesPath, resources))) {
     error = resourcesPath + ": cannot write the file";
     return false;
   }
 
   if (bundle.detached)
-    return signDetachedBundle(bundle, options.sign, resources, error);
+    return signDetachedBundle(bundle, options.sign, resources, options.output,
+                              error);
 
   sign::Options mainOptions = options.sign;
   mainOptions.hasInfoPlist = true;
@@ -505,6 +541,17 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   if (mainOptions.identifier.empty())
     mainOptions.identifier = bundle.getIdentifier();
+
+  if (options.output) {
+    if (!util::readFile(bundle.executablePath, *options.output)) {
+      error = bundle.executablePath + ": cannot read the file";
+      return false;
+    }
+
+    return sign::signMachO(*options.output,
+                           util::getBaseName(bundle.executablePath),
+                           mainOptions, error);
+  }
 
   if (!signFile(bundle.executablePath,
                 util::getBaseName(bundle.executablePath), mainOptions, error))

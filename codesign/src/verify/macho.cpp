@@ -35,21 +35,34 @@ bool checkSlice(const util::Bytes &slice, const Options &options,
   if (!macho::parseImage(slice, image, error))
     return fail(result, UNSUITABLE, error);
 
-  if (!image.hasSignature)
+  if (!options.external && !image.hasSignature)
     return fail(result, NOT_SIGNED, "");
 
   signature::EmbeddedSignature embedded;
 
-  if (!signature::readEmbeddedSignature(slice, image, embedded, error))
-    return fail(result, INVALID, error);
+  if (options.external) {
+    if (image.hasSignature &&
+        image.signatureOffset < image.headerSize + image.commandsSize)
+      return fail(result, INVALID, "the signature overlaps the Mach-O header");
 
-  const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
+    if (image.hasSignature &&
+        uint64_t(image.signatureOffset) + image.signatureSize != slice.size())
+      return fail(result, INVALID, "data after the embedded signature");
 
-  if (uint64_t(image.signatureOffset) + image.signatureSize != slice.size() ||
-      !linkedit ||
-      linkedit->fileOffset + linkedit->fileSize != slice.size())
-    return fail(result, INVALID, "the signature is not at the end of "
-                                 "__LINKEDIT");
+    if (!options.external->read(image.cpuType, embedded, error))
+      return fail(result, INVALID, error);
+  } else {
+    if (!signature::readEmbeddedSignature(slice, image, embedded, error))
+      return fail(result, INVALID, error);
+
+    const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
+    const uint64_t end = uint64_t(image.signatureOffset) + image.signatureSize;
+
+    if (end != slice.size() || !linkedit ||
+        linkedit->fileOffset + linkedit->fileSize != slice.size())
+      return fail(result, INVALID, "the signature is not at the end of "
+                                   "__LINKEDIT");
+  }
 
   Components components;
   components.hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
@@ -63,7 +76,9 @@ bool checkSlice(const util::Bytes &slice, const Options &options,
                                             image.infoPlistSize));
   components.hasResources = options.hasResources;
   components.resources = options.resources;
-  return checkSignature(slice.data(), image.signatureOffset, embedded,
+  const uint64_t limit = image.hasSignature ? image.signatureOffset
+                                            : slice.size();
+  return checkSignature(slice.data(), limit, embedded,
                         components, options, result);
 }
 

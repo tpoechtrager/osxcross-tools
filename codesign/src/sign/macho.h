@@ -41,7 +41,8 @@ std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data);
 uint32_t getDefaultPageSize(const macho::Image &image);
 
 // Signs every architecture of the file in 'data', which is replaced on
-// success. 'fileName' is the name without directories, for the
+// success by the signed file or, with options.external, by the detached
+// signature. 'fileName' is the name without directories, for the
 // identifier. Fails without changing 'data' if an architecture cannot be
 // signed, for example because it already has a signature that is not a
 // linker's and options.force is not set.

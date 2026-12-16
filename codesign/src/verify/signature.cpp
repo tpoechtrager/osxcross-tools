@@ -102,7 +102,7 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
 
   const uint64_t pageSize = directory.getPageSize();
   const uint64_t pages =
-      pageSize ? (directory.codeLimit + pageSize - 1) / pageSize : 1;
+      pageSize ? (codeLimit + pageSize - 1) / pageSize : (codeLimit ? 1 : 0);
 
   if (directory.codeSlots.size() != pages)
     return fail(result, "the number of page hashes is wrong");

@@ -77,6 +77,10 @@ TEST("damaged SuperBlobs") {
        "the SuperBlob of the code signature has an invalid length"},
       {"offset outside", "fade0cc000000014000000010000000200000100",
        "blob 0 is outside of the SuperBlob"},
+      {"two indexes into the same short payload",
+       "fade0cc00000002400000002000000020000001c000000030000001c"
+       "fade0c0100000008",
+       "blob 1 has an invalid length"},
       {"blob too long",
        "fade0cc00000001c0000000100000002" "00000014" "fade0c01000000ff",
        "blob 0 has an invalid length"},

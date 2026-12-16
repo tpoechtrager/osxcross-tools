@@ -68,7 +68,8 @@ std::string describe(const Description &description,
          (flagNames.empty() ? "none" : flagNames) +
          ") hashes=" + std::to_string(directory.codeSlots.size()) + "+" +
          std::to_string(directory.specialSlots.size()) +
-         " location=embedded\n";
+         (description.external ? " location=explicit detached\n"
+                               : " location=embedded\n");
 
   if (directory.platform)
     out += "Platform identifier=" + std::to_string(directory.platform) +
