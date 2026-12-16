@@ -6,9 +6,6 @@
 #                         the values that the generator used, for the tests
 #                         to compare with what codesign reads
 #   dmg/<name>            synthetic disk images (fixtures/dmg.py)
-#   plist/cases/          property lists and the values that Python's
-#                         plistlib reads from them (fixtures/plist_*.py, from
-#                         the tests of the OSXCross compiler wrapper)
 #
 # Run by tests/Makefile. Python 3.4 or later, standard library only.
 
@@ -19,7 +16,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import common, dmg, macho  # noqa: E402
-from fixtures.plist_cases import generate_plist  # noqa: E402
 
 INFO_PLIST = b"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" \
@@ -99,7 +95,6 @@ def main():
     parser.add_argument("--out", required=True)
     out = parser.parse_args().out
     common.DATA_DIR = os.path.abspath(out)
-    generate_plist()
     machodir = os.path.join(out, "macho")
     os.makedirs(machodir, exist_ok=True)
     lines = []

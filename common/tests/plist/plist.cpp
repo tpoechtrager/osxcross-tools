@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-// The property list reader and writer (src/plist/plist.h). The tests of the
+// The property list reader and writer (common/plist/plist.h). The tests of the
 // reader come from the OSXCross compiler wrapper.
 
 #include <algorithm>
@@ -642,6 +642,18 @@ TEST("the layout of written XML") {
            "\t<dict/>\n"
            "</dict>\n"
            "</plist>\n");
+}
+
+TEST("NUL bytes after an XML property list") {
+  // As in __TEXT,__info_plist of dyld of macOS 26, whose 18 entries
+  // Apple's codesign -dv counts.
+  plist::Value value;
+  CHECK(plist::parse(std::string("<plist version=\"1.0\"><dict><key>a</key>"
+                                 "<string>b</string></dict></plist>\n") +
+                         std::string(2, '\0'),
+                     value));
+  CHECK_EQ(value["a"].string, "b");
+  CHECK(!plist::parse(std::string("<plist><dict/></plist>\0x", 24), value));
 }
 
 TEST("written binary reads back with plistlib") {
