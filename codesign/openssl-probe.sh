@@ -54,6 +54,10 @@ if [ -f "$result" ] && [ "$(sed -n 1p "$result")" = "$key" ]; then
   fi
 fi
 
+# config.mk reads stdout; stderr reaches the terminal at once, before the
+# probe takes a second or two.
+echo "crypto: checking the OpenSSL backend ..." 1>&2
+
 # The result is written last, so that an interrupted probe runs again.
 finish() {
   printf '%s\n%s\n' "$key" "$1" > "$result" 2>/dev/null
