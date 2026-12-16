@@ -1,0 +1,1 @@
+#define INTERNAL_WIDGET 1

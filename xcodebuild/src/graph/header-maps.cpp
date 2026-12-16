@@ -226,18 +226,31 @@ makeHeaderMaps(const project::Project &project,
   maps[4].name = name + "-generated-files.hmap";
   maps[5].name = name + ".hmap";
 
-  for (const Header &header : getTargetHeaders(project, target, products)) {
-    const std::string qualified = header.productName + "/" + header.name;
+  // Xcode adds the exported headers first, so that their names win over
+  // project headers of the same name, which then also lose
+  // "Product/name" (measured with SDL3 and with a project header before
+  // and after a public one of the same name).
+  const std::vector<Header> ownHeaders =
+      getTargetHeaders(project, target, products);
+  std::set<std::string> exportedNames;
 
+  for (const Header &header : ownHeaders) {
     if (header.exported) {
+      exportedNames.insert(header.name);
       maps[0].entries.push_back(
           makeEntry(header.name, header.productName + "/", header.name));
-    } else {
-      maps[0].entries.push_back(
-          makeEntry(header.name, header.dir, header.name));
-      maps[0].entries.push_back(
-          makeEntry(qualified, header.dir, header.name));
     }
+  }
+
+  for (const Header &header : ownHeaders) {
+    if (header.exported)
+      continue;
+
+    maps[0].entries.push_back(makeEntry(header.name, header.dir, header.name));
+
+    if (!exportedNames.count(header.name))
+      maps[0].entries.push_back(makeEntry(
+          header.productName + "/" + header.name, header.dir, header.name));
   }
 
   // The headers that a target exports, by the path of the file, with the

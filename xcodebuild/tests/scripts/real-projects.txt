@@ -34,6 +34,7 @@ https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library" | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target "Static Library-iOS" -sdk iphoneos | builds
 https://github.com/libsdl-org/SDL.git | 0000a4b07a9cf42ec8327bc2a5e466253a432b49 | -project Xcode/SDL/SDL.xcodeproj -target Framework | fails: a script runs "sed -i ''" of macOS
+https://github.com/libsdl-org/SDL.git | 4efb4a0d95e8187a77f2574d197e6843e483c5bf | -project Xcode/SDL/SDL.xcodeproj -target SDL3 | builds
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-macOS | builds
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-iOS-Dynamic CODE_SIGNING_ALLOWED=NO | builds
 https://github.com/facebookincubator/SocketRocket.git | 1ac3e84a188abe0a10db60d6fbb484ecbfcf005c | -project SocketRocket.xcodeproj -target SocketRocket-tvOS CODE_SIGNING_ALLOWED=NO | builds

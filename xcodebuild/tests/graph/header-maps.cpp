@@ -139,7 +139,8 @@ TEST("the header maps of a framework") {
 
 // Xcode 26.6 wrote these maps for the header-maps project (a framework HM
 // with headers in four groups). The project headers are in the order of the
-// groups, the own target headers in the order of the Headers phase.
+// groups, the own target headers in the order of the Headers phase, the
+// exported ones first.
 TEST("the header maps of a framework with headers in several groups") {
   const std::vector<graph::HeaderMap> maps =
       makeProjectMaps("header-maps", "HM");
@@ -162,6 +163,36 @@ TEST("the header maps of a framework with headers in several groups") {
   CHECK(maps[3].entries.empty());
   CHECK(maps[4].entries.empty());
   CHECK(maps[5].entries.empty());
+}
+
+// header-maps-dup is header-maps with a project header Internal/Widget.h
+// before the public Core/Widget.h in the Headers phase. Xcode 26.6 mapped
+// "Widget.h" to the public header and had no "HM/Widget.h" for the project
+// header; the same with the project header after the public one, and in
+// SDL3, whose SDL.h includes <SDL3/SDL_dialog.h> next to a project header
+// src/dialog/SDL_dialog.h. Adding the exported headers first also gives
+// colliding entries the buckets of Xcode's map (measured with SDL3).
+TEST("a project header with the name of a public header") {
+  const std::vector<graph::HeaderMap> maps =
+      makeProjectMaps("header-maps-dup", "HM");
+  const std::string dir =
+      harness::projectDir("header-maps-dup") + "/Sources/";
+  CHECK_EQ(dump(maps[0], dir), "Widget.h -> HM/Widget.h\n"
+                               "HM.h -> HM/HM.h\n"
+                               "HMPrivate.h -> HM/HMPrivate.h\n"
+                               "Widget.h -> <dir>/Internal/Widget.h\n"
+                               "Detail.h -> <dir>/Core/Detail.h\n"
+                               "HM/Detail.h -> <dir>/Core/Detail.h\n"
+                               "Helper.h -> <dir>/Util/Helper.h\n"
+                               "HM/Helper.h -> <dir>/Util/Helper.h\n");
+  // The project headers keep the order of the groups, so there the project
+  // header comes first and wins.
+  CHECK_EQ(dump(maps[1], dir), "Widget.h -> <dir>/Internal/Widget.h\n"
+                               "Widget.h -> HM/Widget.h\n"
+                               "Detail.h -> <dir>/Core/Detail.h\n"
+                               "Helper.h -> <dir>/Util/Helper.h\n"
+                               "HM.h -> HM/HM.h\n"
+                               "HMPrivate.h -> HM/HMPrivate.h\n");
 }
 
 // The multi-target project has a framework Core and a static library Util.
