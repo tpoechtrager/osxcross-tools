@@ -105,6 +105,29 @@ bool makeMetadata(const Options &options,
     }
   }
 
+  // An explicit launch constraint replaces the whole launch group.
+  const bool keepLaunch = (options.preserve & PreserveLaunch) &&
+                          options.constraints[0].empty() &&
+                          options.constraints[1].empty() &&
+                          options.constraints[2].empty();
+
+  for (uint32_t slot = signature::SlotLaunchConstraintSelf;
+       slot <= signature::SlotLibraryConstraint; ++slot) {
+    const util::Bytes &der =
+        options.constraints[slot - signature::SlotLaunchConstraintSelf];
+    const bool keep = slot == signature::SlotLibraryConstraint
+                          ? (options.preserve & PreserveLibrary) != 0
+                          : keepLaunch;
+
+    if (!der.empty()) {
+      metadata.blobs.push_back(
+          {slot, signature::makeBlob(signature::MagicLaunchConstraint, der)});
+    } else if (old && keep) {
+      if (const signature::BlobEntry *entry = old->findBlob(slot))
+        metadata.blobs.push_back(*entry);
+    }
+  }
+
   return true;
 }
 

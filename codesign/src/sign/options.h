@@ -54,6 +54,8 @@ constexpr unsigned PreserveRequirements = 0x2;
 constexpr unsigned PreserveEntitlements = 0x4;
 constexpr unsigned PreserveFlags = 0x8;
 constexpr unsigned PreserveRuntime = 0x10;
+constexpr unsigned PreserveLaunch = 0x20;
+constexpr unsigned PreserveLibrary = 0x40;
 
 struct Options {
   Options()
@@ -69,6 +71,7 @@ struct Options {
   std::string prefix;     // --prefix
   bool hasFlags;
   uint32_t flags;         // -o, without adhoc
+  util::Bytes constraints[4]; // DER in slot order, starting at self
   bool hasEntitlements;
   std::string entitlements; // XML or binary property list, or a blob
   // Entitlements also for code that is not an executable (MH_EXECUTE).

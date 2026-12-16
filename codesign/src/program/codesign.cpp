@@ -43,6 +43,7 @@
 #include "signature/blob.h"
 #include "signature/code-directory.h"
 #include "signature/embedded.h"
+#include "signature/constraints.h"
 #include "signature/entitlements.h"
 #include "verify/dmg.h"
 #include "verify/macho.h"
@@ -128,7 +129,8 @@ bool parsePreserve(const std::string &list, unsigned &preserve) {
   if (list.empty()) {
     preserve = sign::PreserveIdentifier | sign::PreserveRequirements |
                sign::PreserveEntitlements | sign::PreserveFlags |
-               sign::PreserveRuntime;
+               sign::PreserveRuntime | sign::PreserveLaunch |
+               sign::PreserveLibrary;
     return true;
   }
 
@@ -152,8 +154,11 @@ bool parsePreserve(const std::string &list, unsigned &preserve) {
       preserve |= sign::PreserveFlags;
     else if (name == "runtime")
       preserve |= sign::PreserveRuntime;
-    else if (name != "resource-rules" && name != "language" &&
-             name != "launch-constraints" && name != "library-constraints")
+    else if (name == "launch-constraints")
+      preserve |= sign::PreserveLaunch;
+    else if (name == "library-constraints")
+      preserve |= sign::PreserveLibrary;
+    else if (name != "resource-rules" && name != "language")
       return false;
 
     start = comma + 1;
@@ -199,6 +204,38 @@ bool readRequirements(const std::string &argument, bool designated,
     blob = requirements::makeSet({{requirements::TypeDesignated, blob}});
 
   return true;
+}
+
+int readConstraint(const Options &options, const std::string &path,
+                   bool library, util::Bytes *der) {
+  util::Bytes data;
+  plist::Value value;
+  std::string error;
+
+  if (path.empty() || !util::readFile(path, data) ||
+      !plist::parse(util::toString(data), value) || !value.isDict()) {
+    std::cerr << "Error reading constraint from " << path << "\n";
+    return 1;
+  }
+
+  if (!signature::validateConstraint(value, library, error)) {
+    const bool enforce = der && options.enforceConstraints;
+    std::cerr << (der && !enforce ? "warning: " : "error: ") << path << ": "
+              << error << "\n";
+
+    // Standalone validation reports semantic errors but exits successfully.
+    if (!der)
+      std::cerr << "Constraint validation failed\n";
+    if (enforce)
+      return 1;
+  } else if (!der && options.verbosity) {
+    std::cerr << "Constraint validated successfully\n";
+  }
+
+  if (der && !signature::encodeConstraint(value, *der, error))
+    return fail(path, error);
+
+  return 0;
 }
 
 // Turns the command line into the options of the signer. 'signer' owns
@@ -287,6 +324,13 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
 
     signOptions.hasEntitlements = true;
     signOptions.entitlements = util::toString(data);
+  }
+
+  for (size_t i = 0; i < 4; ++i) {
+    if (!options.constraints[i].empty() &&
+        readConstraint(options, options.constraints[i], i == 3,
+                       &signOptions.constraints[i]))
+      return 1;
   }
 
   signOptions.forceLibraryEntitlements = options.forceLibraryEntitlements;
@@ -1154,6 +1198,9 @@ int run(int argc, char **argv) {
       break;
     case REMOVE:
       status = removeFile(options, path, written);
+      break;
+    case VALIDATE:
+      status = readConstraint(options, path, /*library=*/false, nullptr);
       break;
     case NO_ACTION:
       break;

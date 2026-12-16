@@ -34,11 +34,11 @@ constexpr uint8_t TagDictionary = der::ClassContext | der::Constructed | 16;
 // stack.
 constexpr int MaxDepth = 64;
 
-bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
-                 std::string &error);
+bool encodeValue(const plist::Value &value, int depth, bool allowData,
+                 util::Bytes &out, std::string &error);
 
-bool encodeDictionary(const plist::Value &value, int depth, util::Bytes &out,
-                      std::string &error) {
+bool encodeDictionary(const plist::Value &value, int depth, bool allowData,
+                      util::Bytes &out, std::string &error) {
   // The last member of a repeated key counts, as for the reader.
   std::vector<std::pair<std::string, const plist::Value *>> members;
 
@@ -63,7 +63,7 @@ bool encodeDictionary(const plist::Value &value, int depth, util::Bytes &out,
   for (const auto &member : members) {
     util::Bytes entry = der::utf8String(member.first);
 
-    if (!encodeValue(*member.second, depth + 1, entry, error))
+    if (!encodeValue(*member.second, depth + 1, allowData, entry, error))
       return false;
 
     util::append(content, der::encode(der::TagSequence, entry));
@@ -73,10 +73,11 @@ bool encodeDictionary(const plist::Value &value, int depth, util::Bytes &out,
   return true;
 }
 
-bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
-                 std::string &error) {
+bool encodeValue(const plist::Value &value, int depth, bool allowData,
+                 util::Bytes &out, std::string &error) {
   if (depth > MaxDepth) {
-    error = "the entitlements are nested too deeply";
+    error = allowData ? "the constraint is nested too deeply"
+                      : "the entitlements are nested too deeply";
     return false;
   }
 
@@ -92,8 +93,8 @@ bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
     const long long number = strtoll(value.string.c_str(), &end, 0);
 
     if (*end || errno) {
-      error = "the integer " + value.string + " is too large for the "
-              "entitlements";
+      error = "the integer " + value.string + " is too large for the " +
+              (allowData ? "constraint" : "entitlements");
       return false;
     }
 
@@ -107,7 +108,7 @@ bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
     util::Bytes content;
 
     for (const plist::Value &element : value.values) {
-      if (!encodeValue(element, depth + 1, content, error))
+      if (!encodeValue(element, depth + 1, allowData, content, error))
         return false;
     }
 
@@ -115,8 +116,20 @@ bool encodeValue(const plist::Value &value, int depth, util::Bytes &out,
     return true;
   }
   case plist::Value::DICT:
-    return encodeDictionary(value, depth, out, error);
+    return encodeDictionary(value, depth, allowData, out, error);
+  case plist::Value::DATA:
+    if (allowData) {
+      util::append(out, der::octetString(util::toBytes(value.string)));
+      return true;
+    }
+
+    // Fall through.
   default:
+    if (allowData) {
+      error = "unsupported value type in constraint";
+      return false;
+    }
+
     error = "the entitlements may only have booleans, integers, strings, "
             "arrays and dictionaries";
     return false;
@@ -235,9 +248,14 @@ bool encodeEntitlements(const std::string &plist, util::Bytes &der,
     return false;
   }
 
+  return encodeDictionaryDER(root, /*allowData=*/false, der, error);
+}
+
+bool encodeDictionaryDER(const plist::Value &root, bool allowData,
+                         util::Bytes &der, std::string &error) {
   util::Bytes content = der::integer(1);
 
-  if (!encodeDictionary(root, 0, content, error))
+  if (!encodeDictionary(root, 0, allowData, content, error))
     return false;
 
   der = der::encode(TagEntitlements, content);

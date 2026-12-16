@@ -33,6 +33,7 @@ LIB_SRCS = \
   dmg/dmg.cpp \
   signature/blob.cpp \
   signature/code-directory.cpp \
+  signature/constraints.cpp \
   signature/entitlements.cpp \
   signature/embedded.cpp \
   requirements/requirements.cpp \

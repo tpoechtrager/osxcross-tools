@@ -15,7 +15,7 @@
 #define OSXCROSS_CODESIGN_SIGN_COMMON_H
 
 // What the signatures of every kind of code share: the identifier, the
-// flags, the requirements and the entitlements, taken from the options or
+// flags, requirements, entitlements and constraints from the options or
 // kept from the old signature, and the SuperBlob with the CMS signature.
 
 #include <cstdint>
@@ -34,7 +34,7 @@ struct Metadata {
 
   std::string identifier;
   uint32_t flags; // with adhoc for ad-hoc signatures
-  // The requirements and the entitlements, in the order of their slots.
+  // Requirements, entitlements and constraints in slot order.
   std::vector<signature::BlobEntry> blobs;
 };
 

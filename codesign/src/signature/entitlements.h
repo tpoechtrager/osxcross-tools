@@ -37,6 +37,10 @@ namespace signature {
 bool encodeEntitlements(const std::string &plist, util::Bytes &der,
                         std::string &error);
 
+// Constraints use the same DER dictionary format but also allow data.
+bool encodeDictionaryDER(const plist::Value &root, bool allowData,
+                         util::Bytes &der, std::string &error);
+
 // The value of DER entitlements, for codesign -d --entitlements.
 bool decodeEntitlements(const util::Bytes &der, plist::Value &value,
                         std::string &error);

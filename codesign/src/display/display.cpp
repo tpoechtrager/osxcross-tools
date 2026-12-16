@@ -130,6 +130,23 @@ std::string describe(const Description &description,
                   : std::string("none")) +
              "\n";
 
+    const bool self = embedded.findBlob(signature::SlotLaunchConstraintSelf);
+    const bool parent =
+        embedded.findBlob(signature::SlotLaunchConstraintParent);
+    const bool responsible =
+        embedded.findBlob(signature::SlotLaunchConstraintResponsible);
+
+    if (self || parent || responsible)
+      out += "Launch Constraints:\n";
+    if (self)
+      out += "\tHas Self Launch Constraints\n";
+    if (parent)
+      out += "\tHas Parent Launch Constraints\n";
+    if (responsible)
+      out += "\tHas Responsible Launch Constraints\n";
+    if (embedded.findBlob(signature::SlotLibraryConstraint))
+      out += "Library Load Constraints:\n\tHas Library Load Constraints\n";
+
     out += "CDHash=" + util::toHex(cdHash.data(), 20) + "\n";
   }
 

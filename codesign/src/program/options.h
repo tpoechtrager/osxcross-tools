@@ -25,7 +25,7 @@
 
 namespace program {
 
-enum Action { NO_ACTION, SIGN, VERIFY, DISPLAY, REMOVE };
+enum Action { NO_ACTION, SIGN, VERIFY, DISPLAY, REMOVE, VALIDATE };
 
 struct Options {
   Options();
@@ -60,6 +60,8 @@ struct Options {
   std::string timestampURL;  // or "none"
 
   // Signing and display
+  std::string constraints[4]; // self, parent, responsible, library
+  bool enforceConstraints;
   bool hasEntitlements;      // --entitlements
   std::string entitlements;
   bool forceLibraryEntitlements; // --force-library-entitlements

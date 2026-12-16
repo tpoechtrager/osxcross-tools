@@ -26,7 +26,8 @@ Options::Options()
       flags(0), hasRequirements(false), hasPageSize(false), pageSize(0),
       hasPreserve(false), hasRuntimeVersion(false), runtimeVersion(0),
       dryRun(false), deep(false), hasTimestamp(false),
-      hasTimestampURL(false), hasEntitlements(false),
+      hasTimestampURL(false), enforceConstraints(false),
+      hasEntitlements(false),
       forceLibraryEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), strict(true) {}
@@ -71,7 +72,7 @@ const OptionInfo OptionTable[] = {
     {"digest-algorithm", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"display", 'd', NO_ARGUMENT, SUPPORTED},
     {"dryrun", 0, NO_ARGUMENT, SUPPORTED},
-    {"enforce-constraint-validity", 0, NO_ARGUMENT, UNSUPPORTED},
+    {"enforce-constraint-validity", 0, NO_ARGUMENT, SUPPORTED},
     {"entitlements", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"extract-certificates", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"file-list", 0, REQUIRED_ARGUMENT, SUPPORTED},
@@ -82,10 +83,10 @@ const OptionInfo OptionTable[] = {
     {"identifier", 'i', REQUIRED_ARGUMENT, SUPPORTED},
     {"ignore-resources", 0, NO_ARGUMENT, IGNORED},
     {"keychain", 0, REQUIRED_ARGUMENT, SUPPORTED},
-    {"launch-constraint-parent", 0, REQUIRED_ARGUMENT, UNSUPPORTED},
-    {"launch-constraint-responsible", 0, REQUIRED_ARGUMENT, UNSUPPORTED},
-    {"launch-constraint-self", 0, REQUIRED_ARGUMENT, UNSUPPORTED},
-    {"library-constraint", 0, REQUIRED_ARGUMENT, UNSUPPORTED},
+    {"launch-constraint-parent", 0, REQUIRED_ARGUMENT, SUPPORTED},
+    {"launch-constraint-responsible", 0, REQUIRED_ARGUMENT, SUPPORTED},
+    {"launch-constraint-self", 0, REQUIRED_ARGUMENT, SUPPORTED},
+    {"library-constraint", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"no-strict", 0, NO_ARGUMENT, SUPPORTED},
     {"options", 'o', REQUIRED_ARGUMENT, SUPPORTED},
     {"pagesize", 'P', REQUIRED_ARGUMENT, SUPPORTED},
@@ -100,7 +101,7 @@ const OptionInfo OptionTable[] = {
     {"strip-disallowed-xattrs", 0, NO_ARGUMENT, IGNORED},
     {"test-requirement", 'R', REQUIRED_ARGUMENT, SUPPORTED},
     {"timestamp", 0, OPTIONAL_ARGUMENT, SUPPORTED},
-    {"validate-constraint", 0, NO_ARGUMENT, UNSUPPORTED},
+    {"validate-constraint", 0, NO_ARGUMENT, SUPPORTED},
     {"verbose", 'v', OPTIONAL_ARGUMENT, SUPPORTED},
     {"verify", 0, NO_ARGUMENT, SUPPORTED},
     {"xml", 0, NO_ARGUMENT, SUPPORTED},
@@ -181,6 +182,9 @@ public:
     if (name == "remove-signature")
       return setAction(REMOVE);
 
+    if (name == "validate-constraint")
+      return setAction(VALIDATE);
+
     if (name == "verbose") {
       if (fromShort || !value)
         ++vCount;
@@ -244,6 +248,16 @@ public:
       options.fileList = text;
     } else if (name == "bundle-version") {
       options.bundleVersion = text;
+    } else if (name == "launch-constraint-self") {
+      return setConstraint(0, text);
+    } else if (name == "launch-constraint-parent") {
+      return setConstraint(1, text);
+    } else if (name == "launch-constraint-responsible") {
+      return setConstraint(2, text);
+    } else if (name == "library-constraint") {
+      return setConstraint(3, text);
+    } else if (name == "enforce-constraint-validity") {
+      options.enforceConstraints = true;
     } else if (name == "entitlements") {
       options.hasEntitlements = true;
       options.entitlements = text;
@@ -293,6 +307,16 @@ public:
   }
 
 private:
+  int setConstraint(size_t index, const std::string &path) {
+    if (path.empty()) {
+      std::cerr << "Error reading constraint from \n";
+      return 1;
+    }
+
+    options.constraints[index] = path;
+    return -1;
+  }
+
   int setAction(Action action) {
     if (explicitAction && options.action != action)
       return usageError("only one of -s, -v, -d and --remove-signature is "
