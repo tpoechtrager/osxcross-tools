@@ -61,6 +61,12 @@ struct FileReference {
   std::string remoteRef;          // PBXReferenceProxy: a
                                   // PBXContainerItemProxy
   std::string currentVersion;     // XCVersionGroup
+  // PBXFileSystemSynchronizedRootGroup
+  std::vector<std::string> exceptions; // SyncExceptionSet IDs
+  // Relative path in the folder -> file type, from explicitFileTypes.
+  std::map<std::string, std::string> explicitFileTypes;
+  // Relative paths of folders that count as one file (explicitFolders).
+  std::vector<std::string> explicitFolders;
 
   bool isGroup() const;
   // The file type: explicitFileType, else lastKnownFileType.
@@ -77,6 +83,31 @@ struct BuildFile {
   std::string compilerFlags;       // settings = { COMPILER_FLAGS = ...; }
   std::vector<std::string> attributes; // settings = { ATTRIBUTES = (...); }
   std::vector<std::string> platformFilters; // "ios", "maccatalyst", ...
+};
+
+enum SyncExceptionKind {
+  // PBXFileSystemSynchronizedBuildFileExceptionSet: applies to one target.
+  SYNC_TARGET_EXCEPTIONS,
+  // PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet: moves
+  // files to one build phase.
+  SYNC_PHASE_EXCEPTIONS
+};
+
+// An exception set of a synchronized folder. All paths are relative to the
+// folder.
+struct SyncExceptionSet {
+  std::string id;
+  SyncExceptionKind kind;
+  std::string target;     // SYNC_TARGET_EXCEPTIONS: the PBXNativeTarget
+  std::string buildPhase; // SYNC_PHASE_EXCEPTIONS: the build phase
+  std::vector<std::string> membershipExceptions;
+  std::vector<std::string> publicHeaders;
+  std::vector<std::string> privateHeaders;
+  // Like COMPILER_FLAGS, ATTRIBUTES and platformFilters of a BuildFile.
+  std::map<std::string, std::string> additionalCompilerFlagsByRelativePath;
+  std::map<std::string, std::vector<std::string>> attributesByRelativePath;
+  std::map<std::string, std::vector<std::string>>
+      platformFiltersByRelativePath;
 };
 
 enum PhaseType {
@@ -238,6 +269,7 @@ struct Project {
   std::map<std::string, Object> objects;
   std::map<std::string, FileReference> fileReferences;
   std::map<std::string, BuildFile> buildFiles;
+  std::map<std::string, SyncExceptionSet> syncExceptionSets;
   std::map<std::string, BuildPhase> buildPhases;
   std::map<std::string, BuildConfiguration> buildConfigurations;
   std::map<std::string, ConfigurationList> configurationLists;

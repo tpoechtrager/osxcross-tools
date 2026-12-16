@@ -15,6 +15,7 @@
 // The project model (src/project/project.h), read from the hand-written
 // project in tests/projects/model and from small inline projects.
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -59,6 +60,29 @@ std::string wrapObjects(const std::string &objects) {
          "objects = {\n"
          "R = { isa = PBXProject; mainGroup = G; targets = (); };\n" +
          objects + "}; }";
+}
+
+std::string syncPath() {
+  return ut::sourceDir() + "/tests/projects/sync-model/Sync.xcodeproj";
+}
+
+std::string joinMap(const std::map<std::string, std::string> &map) {
+  std::string text;
+
+  for (const auto &entry : map)
+    text += (text.empty() ? "" : ",") + entry.first + "=" + entry.second;
+
+  return text;
+}
+
+std::string
+joinStringsMap(const std::map<std::string, std::vector<std::string>> &map) {
+  std::string text;
+
+  for (const auto &entry : map)
+    text += (text.empty() ? "" : ";") + entry.first + "=" + join(entry.second);
+
+  return text;
 }
 
 } // unnamed namespace
@@ -352,4 +376,109 @@ TEST("errors") {
   CHECK(!project::readProject(ut::tmpDir() + "/No.xcodeproj", p, error));
   CHECK_EQ(error, "cannot read " + ut::tmpDir() +
                       "/No.xcodeproj/project.pbxproj");
+}
+
+TEST("the root group of a synchronized folder") {
+  project::Project p;
+  std::string error;
+  REQUIRE(project::readProject(syncPath(), p, error));
+  CHECK(p.warnings.empty());
+  CHECK_EQ(p.objectVersion, "77");
+
+  const project::FileReference &root =
+      p.fileReferences["A0000000000000000000F001"];
+  CHECK_EQ(root.isa, "PBXFileSystemSynchronizedRootGroup");
+  CHECK_EQ(root.path, "Src");
+  CHECK_EQ(root.parent, "A0000000000000000000G001");
+  CHECK_EQ(join(root.exceptions),
+           "A0000000000000000000E001,A0000000000000000000E002,"
+           "A0000000000000000000E003");
+  CHECK_EQ(joinMap(root.explicitFileTypes),
+           "sub dir/other.dat=text,typed.dat=sourcecode.c.c");
+  CHECK_EQ(join(root.explicitFolders), "Raw,sub dir/Raw 2");
+
+  const project::FileReference &plain =
+      p.fileReferences["A0000000000000000000F002"];
+  CHECK(plain.exceptions.empty());
+  CHECK(plain.explicitFileTypes.empty());
+  CHECK(plain.explicitFolders.empty());
+  CHECK_EQ(p.getTargets()[1]->fileSystemSynchronizedGroups.size(), 2u);
+}
+
+TEST("the exception set of a target") {
+  project::Project p;
+  std::string error;
+  REQUIRE(project::readProject(syncPath(), p, error));
+  CHECK_EQ(p.syncExceptionSets.size(), 3u);
+
+  const project::SyncExceptionSet &set =
+      p.syncExceptionSets["A0000000000000000000E001"];
+  CHECK_EQ(set.id, "A0000000000000000000E001");
+  CHECK(set.kind == project::SYNC_TARGET_EXCEPTIONS);
+  CHECK_EQ(set.target, "A0000000000000000000T001");
+  CHECK_EQ(set.buildPhase, "");
+  CHECK_EQ(join(set.membershipExceptions), "excluded.c,sub dir/excluded 2.c");
+  CHECK_EQ(join(set.publicHeaders), "Public.h,sub/Public2.h");
+  CHECK_EQ(join(set.privateHeaders), "Private.h");
+  CHECK_EQ(joinMap(set.additionalCompilerFlagsByRelativePath),
+           "plain.c=-O0,sub dir/flags.c=-DONE=1 -DTWO=2");
+  CHECK_EQ(joinStringsMap(set.attributesByRelativePath),
+           "api.h=Public;b.h=Private,Project");
+  CHECK_EQ(joinStringsMap(set.platformFiltersByRelativePath),
+           "ios_only.m=ios,maccatalyst;mac.m=macos");
+}
+
+TEST("the exception set of a build phase") {
+  project::Project p;
+  std::string error;
+  REQUIRE(project::readProject(syncPath(), p, error));
+
+  const project::SyncExceptionSet &set =
+      p.syncExceptionSets["A0000000000000000000E002"];
+  CHECK(set.kind == project::SYNC_PHASE_EXCEPTIONS);
+  CHECK_EQ(set.buildPhase, "A0000000000000000000P002");
+  CHECK_EQ(set.target, "");
+  CHECK_EQ(join(set.membershipExceptions), "extra.txt");
+  CHECK(set.publicHeaders.empty());
+  CHECK(set.privateHeaders.empty());
+  CHECK(set.additionalCompilerFlagsByRelativePath.empty());
+  CHECK(set.attributesByRelativePath.empty());
+  CHECK(set.platformFiltersByRelativePath.empty());
+}
+
+TEST("an exception set without optional fields") {
+  project::Project p;
+  std::string error;
+  REQUIRE(project::readProject(syncPath(), p, error));
+
+  const project::SyncExceptionSet &set =
+      p.syncExceptionSets["A0000000000000000000E003"];
+  CHECK(set.kind == project::SYNC_TARGET_EXCEPTIONS);
+  CHECK_EQ(set.target, "A0000000000000000000T002");
+  CHECK(set.membershipExceptions.empty());
+  CHECK(set.publicHeaders.empty());
+  CHECK(set.platformFiltersByRelativePath.empty());
+  CHECK(p.objects.count("A0000000000000000000E003") == 1);
+}
+
+TEST("fields of the wrong type in a synchronized folder are ignored") {
+  const std::string text = wrapObjects(
+      "G = { isa = PBXFileSystemSynchronizedRootGroup; path = S;\n"
+      "  explicitFileTypes = (a); explicitFolders = { a = b; };\n"
+      "  exceptions = E; };\n"
+      "E = { isa = PBXFileSystemSynchronizedBuildFileExceptionSet;\n"
+      "  additionalCompilerFlagsByRelativePath = (x);\n"
+      "  platformFiltersByRelativePath = { a.c = ios; b.c = { c = d; }; };\n"
+      "  membershipExceptions = x.c; };\n");
+  project::Project p;
+  std::string error;
+  REQUIRE(project::parseProject(text, "/tmp/T.xcodeproj", p, error));
+  CHECK(p.warnings.empty());
+  CHECK(p.fileReferences["G"].explicitFileTypes.empty());
+  CHECK(p.fileReferences["G"].explicitFolders.empty());
+  CHECK_EQ(join(p.fileReferences["G"].exceptions), "E");
+  const project::SyncExceptionSet &set = p.syncExceptionSets["E"];
+  CHECK(set.additionalCompilerFlagsByRelativePath.empty());
+  CHECK_EQ(joinStringsMap(set.platformFiltersByRelativePath), "a.c=ios;b.c=");
+  CHECK_EQ(join(set.membershipExceptions), "x.c");
 }

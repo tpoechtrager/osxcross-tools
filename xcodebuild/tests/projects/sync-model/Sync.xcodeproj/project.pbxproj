@@ -1,0 +1,163 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A0000000000000000000E001 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			additionalCompilerFlagsByRelativePath = {
+				"sub dir/flags.c" = "-DONE=1 -DTWO=2";
+				plain.c = "-O0";
+			};
+			attributesByRelativePath = {
+				"api.h" = (
+					Public,
+				);
+				"b.h" = (
+					Private,
+					Project,
+				);
+			};
+			membershipExceptions = (
+				excluded.c,
+				"sub dir/excluded 2.c",
+			);
+			platformFiltersByRelativePath = {
+				"ios_only.m" = (
+					ios,
+					maccatalyst,
+				);
+				"mac.m" = (
+					macos,
+				);
+			};
+			privateHeaders = (
+				Private.h,
+			);
+			publicHeaders = (
+				Public.h,
+				sub/Public2.h,
+			);
+			target = A0000000000000000000T001;
+		};
+		A0000000000000000000E002 = {
+			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
+			buildPhase = A0000000000000000000P002;
+			membershipExceptions = (
+				extra.txt,
+			);
+		};
+		A0000000000000000000E003 = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			target = A0000000000000000000T002;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A0000000000000000000F001 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A0000000000000000000E001,
+				A0000000000000000000E002,
+				A0000000000000000000E003,
+			);
+			explicitFileTypes = {
+				"typed.dat" = sourcecode.c.c;
+				"sub dir/other.dat" = text;
+			};
+			explicitFolders = (
+				Raw,
+				"sub dir/Raw 2",
+			);
+			path = Src;
+			sourceTree = "<group>";
+		};
+		A0000000000000000000F002 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Plain;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		A0000000000000000000G001 = {
+			isa = PBXGroup;
+			children = (
+				A0000000000000000000F001,
+				A0000000000000000000F002,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXHeadersBuildPhase section */
+		A0000000000000000000P001 = {
+			isa = PBXHeadersBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXHeadersBuildPhase section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A0000000000000000000P002 = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = extra;
+			dstSubfolderSpec = 7;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXNativeTarget section */
+		A0000000000000000000T001 = {
+			isa = PBXNativeTarget;
+			buildPhases = (
+				A0000000000000000000P001,
+				A0000000000000000000P002,
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A0000000000000000000F001,
+			);
+			name = Fw;
+			productName = Fw;
+			productType = "com.apple.product-type.framework";
+		};
+		A0000000000000000000T002 = {
+			isa = PBXNativeTarget;
+			buildPhases = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A0000000000000000000F001,
+				A0000000000000000000F002,
+			);
+			name = Tool;
+			productName = Tool;
+			productType = "com.apple.product-type.tool";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A0000000000000000000R001 = {
+			isa = PBXProject;
+			mainGroup = A0000000000000000000G001;
+			targets = (
+				A0000000000000000000T001,
+				A0000000000000000000T002,
+			);
+		};
+/* End PBXProject section */
+	};
+	rootObject = A0000000000000000000R001;
+}

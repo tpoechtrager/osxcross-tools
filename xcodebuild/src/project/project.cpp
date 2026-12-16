@@ -15,6 +15,7 @@
 #include "project/project.h"
 
 #include <cstdlib>
+#include <map>
 #include <set>
 #include <string>
 #include <utility>
@@ -48,6 +49,49 @@ std::vector<std::string> getStrings(const plist::Value &dict,
   }
 
   return strings;
+}
+
+// A dictionary of strings. The members that are not strings are skipped.
+std::map<std::string, std::string> getStringMap(const plist::Value &dict,
+                                                const char *key) {
+  const plist::Value &value = dict[key];
+  std::map<std::string, std::string> map;
+
+  if (!value.isDict())
+    return map;
+
+  for (size_t i = 0; i < value.keys.size(); ++i) {
+    if (value.values[i].isString())
+      map[value.keys[i]] = value.values[i].string;
+  }
+
+  return map;
+}
+
+// A dictionary of arrays of strings; see getStrings.
+std::map<std::string, std::vector<std::string>>
+getStringsMap(const plist::Value &dict, const char *key) {
+  const plist::Value &value = dict[key];
+  std::map<std::string, std::vector<std::string>> map;
+
+  if (!value.isDict())
+    return map;
+
+  for (size_t i = 0; i < value.keys.size(); ++i) {
+    std::vector<std::string> &strings = map[value.keys[i]];
+    const plist::Value &element = value.values[i];
+
+    if (element.isString()) {
+      strings.push_back(element.string);
+    } else if (element.isArray()) {
+      for (const plist::Value &entry : element.values) {
+        if (entry.isString())
+          strings.push_back(entry.string);
+      }
+    }
+  }
+
+  return map;
 }
 
 // Numbers are strings in OpenStep property lists and integers in XML.
@@ -124,8 +168,6 @@ bool isOtherKnownType(const std::string &isa) {
       "XCSwiftPackageProductDependency",
       "XCRemoteSwiftPackageReference",
       "XCLocalSwiftPackageReference",
-      "PBXFileSystemSynchronizedBuildFileExceptionSet",
-      "PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet",
   };
 
   for (const char *type : Types) {
@@ -149,6 +191,9 @@ void readFileReference(const Object &object, Project &project) {
   ref.children = getStrings(fields, "children");
   ref.remoteRef = getString(fields, "remoteRef");
   ref.currentVersion = getString(fields, "currentVersion");
+  ref.exceptions = getStrings(fields, "exceptions");
+  ref.explicitFileTypes = getStringMap(fields, "explicitFileTypes");
+  ref.explicitFolders = getStrings(fields, "explicitFolders");
 
   // Xcode reads a missing sourceTree as relative to the group.
   if (ref.sourceTree.empty())
@@ -175,6 +220,25 @@ void readBuildFile(const Object &object, Project &project) {
   if (file.platformFilters.empty() &&
       (single == "ios" || single == "maccatalyst"))
     file.platformFilters.push_back(single);
+}
+
+void readSyncExceptionSet(const Object &object, SyncExceptionKind kind,
+                          Project &project) {
+  const plist::Value &fields = object.fields;
+  SyncExceptionSet &set = project.syncExceptionSets[object.id];
+  set.id = object.id;
+  set.kind = kind;
+  set.target = getString(fields, "target");
+  set.buildPhase = getString(fields, "buildPhase");
+  set.membershipExceptions = getStrings(fields, "membershipExceptions");
+  set.publicHeaders = getStrings(fields, "publicHeaders");
+  set.privateHeaders = getStrings(fields, "privateHeaders");
+  set.additionalCompilerFlagsByRelativePath =
+      getStringMap(fields, "additionalCompilerFlagsByRelativePath");
+  set.attributesByRelativePath =
+      getStringsMap(fields, "attributesByRelativePath");
+  set.platformFiltersByRelativePath =
+      getStringsMap(fields, "platformFiltersByRelativePath");
 }
 
 void readBuildPhase(const Object &object, PhaseType type, Project &project) {
@@ -326,6 +390,11 @@ bool readObject(const Object &object, Project &project) {
     readFileReference(object, project);
   else if (isa == "PBXBuildFile")
     readBuildFile(object, project);
+  else if (isa == "PBXFileSystemSynchronizedBuildFileExceptionSet")
+    readSyncExceptionSet(object, SYNC_TARGET_EXCEPTIONS, project);
+  else if (isa ==
+           "PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet")
+    readSyncExceptionSet(object, SYNC_PHASE_EXCEPTIONS, project);
   else if (phaseType != UNKNOWN_PHASE_TYPE)
     readBuildPhase(object, phaseType, project);
   else if (isa == "XCBuildConfiguration")
