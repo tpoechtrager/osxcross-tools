@@ -16,7 +16,8 @@ tests/run.sh --verbose -j1 cms  # one at a time, and list each test that passes
 
 `run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
 `tests/macho/image.cpp` tests `src/macho/image.cpp`. Tests that run the `codesign` program are in  
-`tests/program/`.
+`tests/program/`. The tests of the code in `../../common/` run with  
+`make -C ../../common check`.
 
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.

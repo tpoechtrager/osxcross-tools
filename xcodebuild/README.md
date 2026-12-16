@@ -91,8 +91,9 @@ records lie in `<OBJROOT>/XCBuildData/osxcross-build-state.txt`, next to Xcode's
 
 | Directory | Contents |
 |---|---|
-| `src/util/` | Byte order, text encodings, files, running programs. |
-| `src/plist/` | Property lists: reading XML, binary and OpenStep, writing XML. |
+| `../common/` | Shared with codesign: byte order, text encodings, files, property lists (reading XML and binary, writing XML and binary). See [../common/README.md](../common/README.md). |
+| `src/util/` | Running programs, MD5. |
+| `src/plist/` | Reading OpenStep property lists. |
 | `src/xml/` | Reading plain XML files such as workspaces and schemes. |
 | `src/project/` | The object model of `project.pbxproj`, workspaces and schemes. |
 | `src/settings/` | Build settings: assignments, conditions, `.xcconfig` files, references and modifiers. |

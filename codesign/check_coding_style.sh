@@ -54,7 +54,7 @@ report() {
 }
 
 # The defines that the Makefiles pass; their values do not matter here.
-FLAGS=(-std=c++11 -Isrc -DCODESIGN_VERSION='"0"'
+FLAGS=(-std=c++11 -Isrc -I.. -DCODESIGN_VERSION='"0"'
        -DCODESIGN_CRYPTO_OPENSSL=1 -DCODESIGN_CRYPTO_BUILTIN=1
        -DCODESIGN_DEFAULT_CRYPTO='"openssl"')
 TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')

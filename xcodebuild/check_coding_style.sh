@@ -58,7 +58,7 @@ report() {
 
 # The flags that the Makefiles pass; the values of the defines do not matter
 # here.
-FLAGS=(-std=c++11 -Isrc)
+FLAGS=(-std=c++11 -Isrc -I..)
 TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources

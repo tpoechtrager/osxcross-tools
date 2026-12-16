@@ -139,10 +139,10 @@ The tests: [tests/README.md](tests/README.md).
 
 | Directory | Contents |
 |---|---|
-| `src/util/` | Byte order, hexadecimal and base64 text, files. |
+| `../common/` | Shared with xcodebuild: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML). See [../common/README.md](../common/README.md). |
+| `src/util/` | Terminal output. |
 | `src/http/` | HTTP POST requests to time-stamp authorities. |
 | `src/crypto/` | Hashes and signatures behind one interface; backends in `openssl/` and `builtin/`. |
-| `src/plist/` | Property lists: reading XML and binary, writing XML. |
 | `src/der/` | Reading and writing DER (ASN.1). |
 | `src/macho/` | Reading Mach-O files and making room for a signature. |
 | `src/dmg/` | The trailer of disk images (UDIF) and where their signature goes. |

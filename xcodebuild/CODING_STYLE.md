@@ -22,7 +22,7 @@ concern the wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) c
 - **Abbreviations:** an abbreviation at the start of a camelCase name is written in lower case as  
   a whole (`xmlText`, `sdkRoot`), elsewhere in upper case (`parseXML()`, `targetID`,  
   `writeJSON()`).
-- **Namespaces follow the directories:** the code in `src/plist/` is in `plist`. `src/main.cpp` has no namespace.
+- **Namespaces follow the directories:** the code in `src/plist/` and `common/plist/` is in `plist`. `src/main.cpp` has no namespace.
 - **Members have no marker** (no `m_` prefix, no `_` suffix).
 - **Unknown enumerators** carry the name of their enum, so that the unscoped enums of one  
   namespace do not clash.
@@ -55,7 +55,7 @@ concern the wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) c
   A layer uses only the layers below it.
 - Byte data is `std::vector<uint8_t>` (`util::Bytes`) or `std::string`, depending on what the  
   surrounding code uses. Read and write integers of a fixed byte order with the helpers in  
-  `src/util/`, never by casting pointers.
+  `common/util/`, never by casting pointers.
 - Errors are returned (`bool` and an error message), not thrown. A message starts with a lower  
   case letter and has no trailing period, so that callers can prefix the file name.
 

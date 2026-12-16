@@ -14,8 +14,9 @@ tests/run.sh --verbose -j1 plist  # one at a time, and list each test that passe
 ```
 
 `run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
-`tests/util/text.cpp` tests `src/util/text.cpp`. Tests that run the `xcodebuild` program are in  
-`tests/program/`.
+`tests/util/md5.cpp` tests `src/util/md5.cpp`. Tests that run the `xcodebuild` program are in  
+`tests/program/`. The tests of the code in `../../common/` run with  
+`make -C ../../common check`.
 
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.
