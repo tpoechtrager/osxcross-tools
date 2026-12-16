@@ -126,6 +126,31 @@ TEST("the default configuration and an iOS SDK") {
   CHECK_EQ(table.get("VALID_ARCHS"), "arm64 arm64e armv7 armv7s");
 }
 
+// Apple's xcodebuild has COLOR_DIAGNOSTICS = NO, also on a terminal; this
+// one makes YES the default there (Request::colorDiagnostics). A value of
+// the command line or the project wins either way.
+TEST("the default of COLOR_DIAGNOSTICS") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  build::Request request = makeRequest();
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("COLOR_DIAGNOSTICS"), "NO");
+
+  request.colorDiagnostics = true;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("COLOR_DIAGNOSTICS"), "YES");
+
+  request.overrides.push_back(std::make_pair("COLOR_DIAGNOSTICS", "NO"));
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("COLOR_DIAGNOSTICS"), "NO");
+}
+
 TEST("xcconfig files, the project, the target and the command line") {
   ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
                                  .c_str());

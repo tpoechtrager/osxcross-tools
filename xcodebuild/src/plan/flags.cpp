@@ -77,7 +77,7 @@ const Option CommonOptions[] = {
     {FLAG, "", "YES", "-fmessage-length=0", ALL, false},
     {FLAG, "", "YES", "-fdiagnostics-show-note-include-stack", ALL, false},
     {FLAG, "", "YES", "-fmacro-backtrace-limit=0", ALL, false},
-    {FLAG, "", "YES", "-fno-color-diagnostics", ALL, false},
+    {SWITCH, "COLOR_DIAGNOSTICS", "NO", "color-diagnostics", ALL, false},
 };
 
 const Option WarningsBeforeSysroot[] = {

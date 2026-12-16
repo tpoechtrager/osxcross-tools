@@ -354,8 +354,10 @@ private:
     std::vector<std::string> parts;
     const settings::Table &table = targets[target].table;
 
-    for (const std::string &name : table.getNames())
-      parts.push_back(name + "=" + table.get(name));
+    for (const std::string &name : table.getNames()) {
+      if (name != "COLOR_DIAGNOSTICS")
+        parts.push_back(name + "=" + table.get(name));
+    }
 
     return settingsDigests[target] = digest(parts);
   }
@@ -364,7 +366,13 @@ private:
     const plan::Step &step = *node.step;
     std::vector<std::string> parts = {step.kind, step.title, step.dir,
                                       step.content};
-    parts.insert(parts.end(), step.command.begin(), step.command.end());
+    // Colors do not change what a step makes, so that a build on a
+    // terminal and one into a pipe do not run each other's steps again.
+    for (const std::string &arg : step.command) {
+      if (arg != "-fcolor-diagnostics" && arg != "-fno-color-diagnostics")
+        parts.push_back(arg);
+    }
+
     parts.insert(parts.end(), step.environment.begin(),
                  step.environment.end());
 

@@ -19,6 +19,7 @@
 #include <vector>
 
 #include <sys/utsname.h>
+#include <unistd.h>
 
 #include "common/util/file.h"
 #include "project/workspace.h"
@@ -121,6 +122,10 @@ bool selectTargets(const Options &options,
   request.user = user ? user : "";
   request.home = home ? home : "";
   request.nativeArch = getNativeArch();
+  // Colors on a terminal unless NO_COLOR is set (https://no-color.org).
+  const char *noColor = getenv("NO_COLOR");
+  request.colorDiagnostics =
+      isatty(STDOUT_FILENO) && (!noColor || !*noColor);
 
   if (container.isWorkspace)
     request.workspaceDir = util::getDirName(container.path);

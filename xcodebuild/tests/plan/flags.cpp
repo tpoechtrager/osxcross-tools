@@ -143,6 +143,20 @@ TEST("no module warnings without modules") {
   CHECK_CONTAINS(flags, "-fno-color-diagnostics -Wno-trigraphs ");
 }
 
+// Measured on macOS 26: COLOR_DIAGNOSTICS=YES gives -fcolor-diagnostics,
+// with the output on a terminal or not.
+TEST("COLOR_DIAGNOSTICS") {
+  settings::Table table = makeTable();
+  table.push("COLOR_DIAGNOSTICS", "YES");
+  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, false)),
+                 "-fmacro-backtrace-limit=0 -fcolor-diagnostics "
+                 "-Wnon-modular-include-in-framework-module ");
+  table.push("COLOR_DIAGNOSTICS", "NO");
+  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, false)),
+                 "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
+                 "-Wnon-modular-include-in-framework-module ");
+}
+
 // The values of warning settings as in Apple's logs of the configurations
 // of warn-flags.
 TEST("a warning setting changes the warning") {

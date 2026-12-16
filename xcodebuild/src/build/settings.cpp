@@ -125,6 +125,7 @@ void pushEnvironment(const project::Project &project,
   table.push("TARGET_NAME", target.name);
   table.push("TARGETNAME", "$(TARGET_NAME)");
   table.push("NATIVE_ARCH", request.nativeArch);
+  table.push("COLOR_DIAGNOSTICS", request.colorDiagnostics ? "YES" : "NO");
 
   if (!target.productType.empty())
     table.push("PRODUCT_TYPE", target.productType);

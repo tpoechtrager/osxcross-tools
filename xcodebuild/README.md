@@ -49,6 +49,7 @@ list of the failed steps on stderr, and exit code 65.
 | `-dry-run` | Prints the steps without running them (extension; Xcode 26 rejects the option). |
 | `<SETTING>=<value>` | Build settings for all targets, as for Xcode. `CODE_SIGNING_ALLOWED=NO` builds without signing. |
 | `CODESIGN=<path>` | The codesign program (extension); `codesign` in `PATH` if not set. |
+| `COLOR_DIAGNOSTICS=YES` | Colored warnings and errors of the compiler, as for Xcode. Without the setting, they are colored if the output goes to a terminal and `NO_COLOR` is not set (extension; Apple's xcodebuild colors them only with the setting). |
 
 A second build runs only what is out of date: a step runs again if its command changed, an output
 is missing, an input or a header that the compiler listed in its `.d` file changed, or, for signing,

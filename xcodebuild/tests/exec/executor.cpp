@@ -155,6 +155,27 @@ TEST("which steps run again") {
   CHECK_EQ(runSteps({makeTarget("t", steps)}), "compile\nsign\n");
 }
 
+// The default of COLOR_DIAGNOSTICS depends on whether the output is a
+// terminal; a build into a pipe after one on a terminal runs nothing
+// again.
+TEST("colors do not make steps run again") {
+  plan::Step compile = makeStep("compile", "object");
+  compile.command.push_back("-fcolor-diagnostics");
+  plan::Step script = makeStep("script", "script-output");
+  script.kind = "PhaseScriptExecution";
+  exec::Target target = makeTarget("t", {compile, script});
+  target.table.push("COLOR_DIAGNOSTICS", "YES");
+  CHECK_EQ(runSteps({target}), "compile\nscript\n");
+
+  target.steps[0].command.back() = "-fno-color-diagnostics";
+  target.table.push("COLOR_DIAGNOSTICS", "NO");
+  CHECK_EQ(runSteps({target}), "");
+
+  // Other settings still make the script run again.
+  target.table.push("OTHER", "1");
+  CHECK_EQ(runSteps({target}), "script\n");
+}
+
 TEST("after a failure, only compiling goes on") {
   // Measured with two-src: the other sources are compiled, nothing is
   // linked.

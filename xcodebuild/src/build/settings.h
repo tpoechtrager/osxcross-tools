@@ -44,7 +44,7 @@ namespace build {
 // What the command line asks for, besides the targets.
 struct Request {
   Request() : action("build"), activeArchOnly(false),
-              genericDestination(false) {}
+              genericDestination(false), colorDiagnostics(false) {}
 
   std::string action;        // "build", "install", ...
   std::string configuration; // empty: the default of the project
@@ -67,6 +67,9 @@ struct Request {
   // ARCHS: ONLY_ACTIVE_ARCH is NO whatever the project sets (measured
   // with the tool project and generic/platform=macOS).
   bool genericDestination;
+  // The default of COLOR_DIAGNOSTICS (extension): Apple's xcodebuild has
+  // NO also on a terminal, this one YES there.
+  bool colorDiagnostics;
 };
 
 struct TargetSettings {
