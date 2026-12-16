@@ -17,8 +17,8 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "util/terminal.h"
 
 namespace identity {
 
@@ -203,7 +203,7 @@ bool Search::unlock(std::string &error) {
   const int attempts = 3;
 
   for (const LockedFile &file : locked) {
-    if (!util::isInteractive()) {
+    if (!platform::isTerminal(0) || !platform::isTerminal(2)) {
       error = file.path +
               ": the PKCS#12 file has a password, which codesign asks for "
               "only at a terminal; store the identity without a password "
@@ -217,8 +217,8 @@ bool Search::unlock(std::string &error) {
          ++i) {
       std::string password;
 
-      if (!util::readPassword("Password for " + file.path + ": ",
-                              password)) {
+      if (!platform::readPassword("Password for " + file.path + ": ",
+                                  password)) {
         error = file.path + ": no password";
         return false;
       }
@@ -240,24 +240,17 @@ bool Search::unlock(std::string &error) {
 } // unnamed namespace
 
 std::string getDefaultKeychain() {
-  const char *config = getenv("XDG_CONFIG_HOME");
-
-  if (config && config[0] == '/')
-    return std::string(config) + "/osxcross/keychains";
-
-  const char *home = getenv("HOME");
-
-  if (home && *home)
-    return std::string(home) + "/.config/osxcross/keychains";
-
-  return std::string();
+  const std::string config = platform::getConfigDirectory();
+  return config.empty() ? config : config + "/osxcross/keychains";
 }
 
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   x509::Identity &identity, std::string &error) {
-  if (util::isRegularFile(name)) {
-    Search search(std::vector<std::string>(1, name));
+  const std::string file = platform::normalizePath(name);
+
+  if (util::isRegularFile(file)) {
+    Search search(std::vector<std::string>(1, file));
 
     if (!search.readKeychains(/*requireKeychains=*/true, error) ||
         !search.unlock(error))
@@ -266,7 +259,7 @@ bool findIdentity(const std::string &name,
     const std::vector<Entry> all = search.getEntries();
 
     if (all.size() != 1) {
-      error = name + ": the file has " + std::to_string(all.size()) +
+      error = file + ": the file has " + std::to_string(all.size()) +
               " identities instead of one";
       return false;
     }

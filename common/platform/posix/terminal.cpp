@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "util/terminal.h"
+#include "common/platform/platform.h"
 
 #include <csignal>
 #include <cstdio>
@@ -19,14 +19,14 @@
 #include <termios.h>
 #include <unistd.h>
 
-namespace util {
+namespace platform {
 
 namespace {
 
 // The settings to restore if a signal ends the program during the prompt.
 struct termios savedSettings;
 
-extern "C" void restoreAndRaise(int signalNumber) {
+extern "C" void restoreTerminalAndRaise(int signalNumber) {
   tcsetattr(STDIN_FILENO, TCSANOW, &savedSettings);
   signal(signalNumber, SIG_DFL);
   raise(signalNumber);
@@ -34,17 +34,16 @@ extern "C" void restoreAndRaise(int signalNumber) {
 
 } // unnamed namespace
 
-bool isInteractive() {
-  return isatty(STDIN_FILENO) && isatty(STDERR_FILENO);
-}
+bool isTerminal(int stream) { return isatty(stream); }
 
 bool readPassword(const std::string &prompt, std::string &password) {
-  if (!isInteractive() || tcgetattr(STDIN_FILENO, &savedSettings) != 0)
+  if (!isTerminal(STDIN_FILENO) || !isTerminal(STDERR_FILENO) ||
+      tcgetattr(STDIN_FILENO, &savedSettings) != 0)
     return false;
 
   struct sigaction action = {};
   struct sigaction oldInterrupt = {}, oldTerminate = {}, oldHangUp = {};
-  action.sa_handler = restoreAndRaise;
+  action.sa_handler = restoreTerminalAndRaise;
   sigemptyset(&action.sa_mask);
   sigaction(SIGINT, &action, &oldInterrupt);
   sigaction(SIGTERM, &action, &oldTerminate);
@@ -85,4 +84,4 @@ bool readPassword(const std::string &prompt, std::string &password) {
   return true;
 }
 
-} // namespace util
+} // namespace platform

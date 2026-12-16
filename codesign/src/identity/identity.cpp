@@ -15,9 +15,9 @@
 
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
 
 #include "cms/cms.h"
+#include "common/platform/platform.h"
 #include "crypto/crypto.h"
 #include "signature/code-directory.h"
 
@@ -158,11 +158,9 @@ bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
   static const char *const NotValid = "The timestamp was not valid.";
 
   util::Bytes nonce(8);
-  std::ifstream random("/dev/urandom", std::ios::binary);
 
-  if (!random.read(reinterpret_cast<char *>(nonce.data()),
-                   static_cast<std::streamsize>(nonce.size()))) {
-    error = "cannot read /dev/urandom";
+  if (!platform::getRandomBytes(nonce.data(), nonce.size())) {
+    error = "cannot get random numbers";
     return false;
   }
 
@@ -304,11 +302,13 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
 }
 
 int64_t getSigningTime() {
-  if (const char *epoch = getenv("SOURCE_DATE_EPOCH")) {
-    char *end = nullptr;
-    const long long value = strtoll(epoch, &end, 10);
+  std::string epoch;
 
-    if (*epoch && !*end)
+  if (platform::getEnvironment("SOURCE_DATE_EPOCH", epoch)) {
+    char *end = nullptr;
+    const long long value = strtoll(epoch.c_str(), &end, 10);
+
+    if (!epoch.empty() && !*end)
       return value;
   }
 

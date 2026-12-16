@@ -13,19 +13,12 @@
 
 #include "http/http.h"
 
-#include <cerrno>
 #include <chrono>
 #include <cstdlib>
-#include <cstring>
 #include <utility>
 #include <vector>
 
-#include <fcntl.h>
-#include <netdb.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
+#include "common/platform/platform.h"
 
 namespace http {
 
@@ -57,138 +50,24 @@ bool isDigits(const std::string &text) {
   return true;
 }
 
-class Socket {
-public:
-  Socket() : fd(-1) {}
-  ~Socket() {
-    if (fd >= 0)
-      close(fd);
-  }
-  Socket(const Socket &) = delete;
-  Socket &operator=(const Socket &) = delete;
-
-  int fd;
-};
-
-// The milliseconds until 'deadline' for poll(), at least 0.
+// The milliseconds until 'deadline', at least 0.
 int remaining(Clock::time_point deadline) {
   const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
       deadline - Clock::now());
   return left.count() > 0 ? static_cast<int>(left.count()) : 0;
 }
 
-// Waits until 'fd' is ready for 'events'; false on timeout.
-bool waitFor(int fd, short events, Clock::time_point deadline) {
-  for (;;) {
-    pollfd entry;
-    entry.fd = fd;
-    entry.events = events;
-    entry.revents = 0;
-    const int count = poll(&entry, 1, remaining(deadline));
-
-    if (count > 0)
-      return true;
-
-    if (count == 0 || errno != EINTR)
-      return false;
-  }
-}
-
-PostResult connectTo(const URL &url, Clock::time_point deadline,
-                     Socket &socket, std::string &error) {
-  addrinfo hints;
-  memset(&hints, 0, sizeof(hints));
-  hints.ai_family = AF_UNSPEC;
-  hints.ai_socktype = SOCK_STREAM;
-  addrinfo *addresses = nullptr;
-  const int status = getaddrinfo(url.host.c_str(), url.port.c_str(), &hints,
-                                 &addresses);
-
-  if (status != 0) {
-    error = url.host + ": " + gai_strerror(status);
-    return POST_FAILED;
+PostResult getResult(platform::IoResult result) {
+  switch (result) {
+  case platform::IO_OK:
+    return POST_OK;
+  case platform::IO_TIMED_OUT:
+    return POST_TIMED_OUT;
+  case platform::IO_FAILED:
+    break;
   }
 
-  PostResult result = POST_FAILED;
-  error = url.host + ": cannot connect";
-
-  for (addrinfo *address = addresses; address; address = address->ai_next) {
-    const int fd = ::socket(address->ai_family, address->ai_socktype,
-                            address->ai_protocol);
-
-    if (fd < 0)
-      continue;
-
-    if (fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK) < 0) {
-      close(fd);
-      continue;
-    }
-
-    int connected = connect(fd, address->ai_addr, address->ai_addrlen);
-
-    if (connected < 0 && errno == EINPROGRESS) {
-      if (!waitFor(fd, POLLOUT, deadline)) {
-        close(fd);
-        result = POST_TIMED_OUT;
-        error = url.host + ": connection timed out";
-        break;
-      }
-
-      int value = 0;
-      socklen_t size = sizeof(value);
-      connected = getsockopt(fd, SOL_SOCKET, SO_ERROR, &value, &size) == 0 &&
-                          value == 0
-                      ? 0
-                      : -1;
-    }
-
-    if (connected == 0) {
-      socket.fd = fd;
-      result = POST_OK;
-      break;
-    }
-
-    close(fd);
-  }
-
-  freeaddrinfo(addresses);
-  return result;
-}
-
-PostResult sendAll(int fd, const std::string &data, Clock::time_point deadline,
-                   std::string &error) {
-#ifdef SO_NOSIGPIPE
-  int one = 1;
-  setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
-#endif
-#ifdef MSG_NOSIGNAL
-  const int flags = MSG_NOSIGNAL;
-#else
-  const int flags = 0;
-#endif
-  size_t sent = 0;
-
-  while (sent < data.size()) {
-    if (!waitFor(fd, POLLOUT, deadline)) {
-      error = "the request timed out";
-      return POST_TIMED_OUT;
-    }
-
-    const ssize_t count =
-        send(fd, data.data() + sent, data.size() - sent, flags);
-
-    if (count < 0) {
-      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
-        continue;
-
-      error = std::string("cannot send the request: ") + strerror(errno);
-      return POST_FAILED;
-    }
-
-    sent += static_cast<size_t>(count);
-  }
-
-  return POST_OK;
+  return POST_FAILED;
 }
 
 // The header block ends with an empty line; 'end' is the offset after it.
@@ -348,8 +227,9 @@ PostResult post(const URL &url, const std::string &contentType,
   const Clock::time_point deadline =
       Clock::now() + std::chrono::milliseconds(
                          static_cast<int64_t>(timeoutSeconds * 1000));
-  Socket socket;
-  PostResult result = connectTo(url, deadline, socket, error);
+  platform::Connection connection;
+  PostResult result = getResult(platform::connect(
+      url.host, url.port, remaining(deadline), connection, error));
 
   if (result != POST_OK)
     return result;
@@ -362,7 +242,14 @@ PostResult post(const URL &url, const std::string &contentType,
                         "Connection: close\r\n"
                         "\r\n";
   request.append(body.begin(), body.end());
-  result = sendAll(socket.fd, request, deadline, error);
+  result = getResult(platform::sendAll(connection, request,
+                                       remaining(deadline), error));
+
+  if (result == POST_TIMED_OUT) {
+    error = "the request timed out";
+  } else if (result == POST_FAILED) {
+    error = "cannot send the request: " + error;
+  }
 
   if (result != POST_OK)
     return result;
@@ -438,26 +325,25 @@ PostResult post(const URL &url, const std::string &contentType,
       return POST_FAILED;
     }
 
-    if (!waitFor(socket.fd, POLLIN, deadline)) {
+    char buffer[4096];
+    size_t count = 0;
+    result = getResult(platform::receive(connection, buffer, sizeof(buffer),
+                                         count, remaining(deadline), error));
+
+    if (result == POST_TIMED_OUT) {
       error = "the response timed out";
-      return POST_TIMED_OUT;
+      return result;
     }
 
-    char buffer[4096];
-    const ssize_t count = recv(socket.fd, buffer, sizeof(buffer), 0);
-
-    if (count < 0) {
-      if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)
-        continue;
-
-      error = std::string("cannot read the response: ") + strerror(errno);
-      return POST_FAILED;
+    if (result == POST_FAILED) {
+      error = "cannot read the response: " + error;
+      return result;
     }
 
     if (count == 0)
       closed = true;
     else
-      data.append(buffer, static_cast<size_t>(count));
+      data.append(buffer, count);
   }
 
   response.status = status;

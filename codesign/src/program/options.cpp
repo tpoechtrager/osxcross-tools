@@ -17,6 +17,7 @@
 #include <cstring>
 #include <iostream>
 
+#include "common/platform/platform.h"
 #include "signature/code-directory.h"
 
 namespace program {
@@ -252,9 +253,9 @@ public:
     } else if (name == "deep") {
       options.deep = true;
     } else if (name == "keychain") {
-      options.keychains.push_back(text);
+      options.keychains.push_back(platform::normalizePath(text));
     } else if (name == "file-list") {
-      options.fileList = text;
+      options.fileList = platform::normalizePath(text);
     } else if (name == "bundle-version") {
       options.bundleVersion = text;
     } else if (name == "launch-constraint-self") {
@@ -269,7 +270,7 @@ public:
       options.enforceConstraints = true;
     } else if (name == "entitlements") {
       options.hasEntitlements = true;
-      options.entitlements = text;
+      options.entitlements = platform::normalizePath(text);
     } else if (name == "force-library-entitlements") {
       options.forceLibraryEntitlements = true;
     } else if (name == "xml") {
@@ -282,7 +283,8 @@ public:
       options.allArchitectures = true;
     } else if (name == "extract-certificates") {
       options.hasExtractCertificates = true;
-      options.extractCertificates = value ? text : "codesign";
+      options.extractCertificates =
+          value ? platform::normalizePath(text) : "codesign";
     } else if (name == "test-requirement") {
       options.hasTestRequirement = true;
       options.testRequirement = text;
@@ -378,7 +380,7 @@ int parseOptions(int argc, char **argv, Options &options) {
     const char *arg = argv[i];
 
     if (optionsEnded || arg[0] != '-' || !arg[1]) {
-      options.paths.push_back(arg);
+      options.paths.push_back(platform::normalizePath(arg));
       continue;
     }
 

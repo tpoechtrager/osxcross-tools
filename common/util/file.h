@@ -56,7 +56,7 @@ bool makeDirectories(const std::string &path);
 bool removeTree(const std::string &path);
 // Copies a file, a symbolic link (as a link) or a directory with everything
 // in it to 'to', which must not exist. Names that match one of the shell
-// patterns of 'excludes' (fnmatch) are left out at every level. Files and
+// patterns of 'excludes' (matchGlob()) are left out at every level. Files and
 // directories keep their permissions.
 bool copyTree(const std::string &from, const std::string &to,
               const std::vector<std::string> &excludes);

@@ -16,17 +16,14 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
 #include <iostream>
 #include <memory>
-
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "bundle/bundle.h"
 #include "bundle/code.h"
 #include "bundle/detached.h"
 #include "cms/cms.h"
+#include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "crypto/crypto.h"
 #include "display/display.h"
@@ -67,7 +64,9 @@ int fail(const std::string &path, const std::string &message) {
   return 1;
 }
 
-int failErrno(const std::string &path) { return fail(path, strerror(errno)); }
+int failErrno(const std::string &path) {
+  return fail(path, platform::getErrorMessage(errno));
+}
 
 // Apple's codesign tries Mach-O first.
 bool isDiskImage(const util::Bytes &data) {
@@ -208,7 +207,7 @@ bool readRequirements(const std::string &argument, bool designated,
     util::Bytes data;
 
     if (!util::readFile(argument, data)) {
-      error = argument + ": " + strerror(errno);
+      error = argument + ": " + platform::getErrorMessage(errno);
       return false;
     }
 
@@ -436,8 +435,8 @@ std::string getBundleFormat(const bundle::Bundle &bundle) {
 // In particular, a signature inside a bundle would change its resources.
 int writeDetached(const Options &options, const util::Bytes &signature) {
   const std::string &path = options.detachedPath;
-  struct stat out;
-  const bool exists = !stat(path.c_str(), &out);
+  platform::FileInfo out;
+  const bool exists = platform::getFileInfo(path, true, out);
   const std::string resolved =
       exists ? util::getRealPath(path)
              : util::joinPath(util::getRealPath(util::getDirName(path)),
@@ -447,17 +446,17 @@ int writeDetached(const Options &options, const util::Bytes &signature) {
     return fail(path, "dangling symbolic link");
 
   for (const std::string &input : options.paths) {
-    struct stat st;
+    platform::FileInfo st;
 
-    if (stat(input.c_str(), &st))
+    if (!platform::getFileInfo(input, true, st))
       continue;
 
-    if (exists && st.st_dev == out.st_dev && st.st_ino == out.st_ino)
+    if (exists && st.device == out.device && st.file == out.file)
       return fail(path, "the detached signature would overwrite its input");
 
-    if (S_ISDIR(st.st_mode) &&
+    if (st.type == platform::FILE_DIRECTORY &&
         (resolved.find(util::getRealPath(input) + "/") == 0 ||
-         (exists && out.st_nlink > 1)))
+         (exists && out.linkCount > 1)))
       return fail(path, "the detached signature must be outside the bundle");
   }
 
@@ -1033,17 +1032,16 @@ std::string formatTime(int64_t seconds) {
   static const char *const Months[] = {"Jan", "Feb", "Mar", "Apr",
                                        "May", "Jun", "Jul", "Aug",
                                        "Sep", "Oct", "Nov", "Dec"};
-  const time_t value = static_cast<time_t>(seconds);
-  struct tm local;
+  platform::LocalTime local;
 
-  if (!localtime_r(&value, &local))
+  if (!platform::getLocalTime(seconds, local))
     return std::string();
 
   char text[64];
-  const int hour = local.tm_hour % 12 ? local.tm_hour % 12 : 12;
+  const int hour = local.hour % 12 ? local.hour % 12 : 12;
   snprintf(text, sizeof(text), "%s %d, %d at %d:%02d:%02d %s",
-           Months[local.tm_mon], local.tm_mday, local.tm_year + 1900, hour,
-           local.tm_min, local.tm_sec, local.tm_hour < 12 ? "AM" : "PM");
+           Months[local.month - 1], local.day, local.year, hour,
+           local.minute, local.second, local.hour < 12 ? "AM" : "PM");
   return text;
 }
 
@@ -1334,7 +1332,7 @@ int removeFile(const Options &options, const std::string &path,
   if (!opened.root.empty()) {
     const std::string resources = opened.getCodeResourcesPath();
 
-    if (unlink(resources.c_str()) && errno != ENOENT)
+    if (!platform::removeFile(resources) && errno != ENOENT)
       return failErrno(resources);
   }
 

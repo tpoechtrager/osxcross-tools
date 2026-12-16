@@ -139,8 +139,7 @@ The tests: [tests/README.md](tests/README.md).
 
 | Directory | Contents |
 |---|---|
-| `../common/` | Shared with xcodebuild: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML). See [../common/README.md](../common/README.md). |
-| `src/util/` | Terminal output. |
+| `../common/` | Shared with xcodebuild: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
 | `src/http/` | HTTP POST requests to time-stamp authorities. |
 | `src/crypto/` | Hashes and signatures behind one interface; backends in `openssl/` and `builtin/`. |
 | `src/der/` | Reading and writing DER (ASN.1). |

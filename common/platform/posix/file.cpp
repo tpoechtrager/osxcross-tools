@@ -1,0 +1,305 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#include "common/platform/platform.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace platform {
+
+namespace {
+
+bool writeAll(int fd, const uint8_t *data, size_t size) {
+  size_t done = 0;
+
+  while (done < size) {
+    const ssize_t written = write(fd, data + done, size - done);
+
+    if (written < 0) {
+      if (errno == EINTR)
+        continue;
+
+      return false;
+    }
+
+    done += static_cast<size_t>(written);
+  }
+
+  return true;
+}
+
+FileType getType(mode_t mode) {
+  if (S_ISREG(mode))
+    return FILE_REGULAR;
+
+  if (S_ISDIR(mode))
+    return FILE_DIRECTORY;
+
+  return S_ISLNK(mode) ? FILE_SYMLINK : FILE_OTHER;
+}
+
+} // unnamed namespace
+
+bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
+  struct stat st;
+
+  if (followLinks ? stat(path.c_str(), &st) : lstat(path.c_str(), &st))
+    return false;
+
+#ifdef __APPLE__
+  const struct timespec &modified = st.st_mtimespec;
+#else
+  const struct timespec &modified = st.st_mtim;
+#endif
+  info.type = getType(st.st_mode);
+  info.size = static_cast<uint64_t>(st.st_size);
+  info.modificationTime = static_cast<int64_t>(modified.tv_sec) * 1000000000 +
+                          modified.tv_nsec;
+  info.mode = st.st_mode & 07777;
+  info.device = static_cast<uint64_t>(st.st_dev);
+  info.file = static_cast<uint64_t>(st.st_ino);
+  info.linkCount = static_cast<unsigned>(st.st_nlink);
+  return true;
+}
+
+bool listDirectory(const std::string &path,
+                   std::vector<DirectoryEntry> &entries) {
+  DIR *dir = opendir(path.c_str());
+
+  if (!dir)
+    return false;
+
+  std::vector<DirectoryEntry> result;
+
+  while (const dirent *entry = readdir(dir)) {
+    const std::string name = entry->d_name;
+
+    if (name == "." || name == "..")
+      continue;
+
+    DirectoryEntry item;
+    item.name = name;
+    item.type = FILE_NONE;
+
+    switch (entry->d_type) {
+    case DT_REG:
+      item.type = FILE_REGULAR;
+      break;
+    case DT_DIR:
+      item.type = FILE_DIRECTORY;
+      break;
+    case DT_LNK:
+      item.type = FILE_SYMLINK;
+      break;
+    default: {
+      // DT_UNKNOWN on some file systems, or a type without a name here.
+      FileInfo info;
+
+      if (getFileInfo(path + "/" + name, false, info))
+        item.type = info.type;
+    }
+    }
+
+    result.push_back(item);
+  }
+
+  closedir(dir);
+  std::sort(result.begin(), result.end(),
+            [](const DirectoryEntry &a, const DirectoryEntry &b) {
+              return a.name < b.name;
+            });
+  entries.swap(result);
+  return true;
+}
+
+bool readFile(const std::string &path, std::vector<uint8_t> &data) {
+  const int fd = open(path.c_str(), O_RDONLY);
+
+  if (fd < 0)
+    return false;
+
+  std::vector<uint8_t> result;
+  uint8_t buffer[65536];
+
+  for (;;) {
+    const ssize_t count = read(fd, buffer, sizeof(buffer));
+
+    if (count < 0) {
+      if (errno == EINTR)
+        continue;
+
+      const int saved = errno;
+      close(fd);
+      errno = saved;
+      return false;
+    }
+
+    if (count == 0)
+      break;
+
+    result.insert(result.end(), buffer, buffer + count);
+  }
+
+  close(fd);
+  data.swap(result);
+  return true;
+}
+
+bool writeFile(const std::string &path, const std::vector<uint8_t> &data) {
+  if (path == "-")
+    return writeAll(STDOUT_FILENO, data.data(), data.size());
+
+  const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+
+  if (fd < 0)
+    return false;
+
+  const bool ok = writeAll(fd, data.data(), data.size());
+  const int saved = errno;
+
+  if (close(fd) && ok)
+    return false;
+
+  errno = saved;
+  return ok;
+}
+
+bool replaceFile(const std::string &path, const std::vector<uint8_t> &data) {
+  const std::string target = getRealPath(path);
+  struct stat st;
+
+  if (stat(target.c_str(), &st))
+    return false;
+
+  std::string pattern = target + ".cstemp.XXXXXX";
+  std::vector<char> name(pattern.begin(), pattern.end());
+  name.push_back('\0');
+  const int fd = mkstemp(name.data());
+
+  if (fd >= 0) {
+    const bool ok = writeAll(fd, data.data(), data.size()) &&
+                    !fchmod(fd, st.st_mode & 07777);
+    int saved = errno;
+
+    if (close(fd) && ok)
+      saved = errno;
+
+    if (ok && !rename(name.data(), target.c_str()))
+      return true;
+
+    unlink(name.data());
+    errno = ok ? errno : saved;
+    return false;
+  }
+
+  const int out = open(target.c_str(), O_WRONLY | O_TRUNC);
+
+  if (out < 0)
+    return false;
+
+  const bool ok = writeAll(out, data.data(), data.size());
+  const int saved = errno;
+  close(out);
+  errno = saved;
+  return ok;
+}
+
+bool copyFile(const std::string &from, const std::string &to,
+              unsigned mode) {
+  const int in = open(from.c_str(), O_RDONLY);
+
+  if (in < 0)
+    return false;
+
+  const int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+
+  if (out < 0) {
+    const int saved = errno;
+    close(in);
+    errno = saved;
+    return false;
+  }
+
+  bool ok = true;
+  std::vector<uint8_t> buffer(65536);
+  ssize_t count;
+
+  while (ok && (count = read(in, buffer.data(), buffer.size())) != 0) {
+    if (count < 0) {
+      ok = errno == EINTR;
+      continue;
+    }
+
+    ok = writeAll(out, buffer.data(), static_cast<size_t>(count));
+  }
+
+  const int saved = errno;
+  close(in);
+  ok = !fchmod(out, static_cast<mode_t>(mode)) && ok;
+  ok = !close(out) && ok;
+  errno = saved;
+  return ok;
+}
+
+bool makeDirectory(const std::string &path, unsigned mode) {
+  return !mkdir(path.c_str(), static_cast<mode_t>(mode));
+}
+
+bool removeFile(const std::string &path) { return !unlink(path.c_str()); }
+
+bool removeDirectory(const std::string &path) { return !rmdir(path.c_str()); }
+
+bool readLink(const std::string &path, std::string &target) {
+  std::vector<char> buffer(PATH_MAX + 1);
+  const ssize_t length = readlink(path.c_str(), buffer.data(), PATH_MAX);
+
+  if (length < 0)
+    return false;
+
+  target.assign(buffer.data(), static_cast<size_t>(length));
+  return true;
+}
+
+bool makeSymlink(const std::string &target, const std::string &path) {
+  return !symlink(target.c_str(), path.c_str());
+}
+
+bool setMode(const std::string &path, unsigned mode) {
+  return !chmod(path.c_str(), static_cast<mode_t>(mode));
+}
+
+bool touchFile(const std::string &path) {
+  return !utimensat(AT_FDCWD, path.c_str(), nullptr, 0);
+}
+
+std::string getRealPath(const std::string &path) {
+  char *resolved = realpath(path.c_str(), nullptr);
+
+  if (!resolved)
+    return path;
+
+  const std::string result = resolved;
+  free(resolved);
+  return result;
+}
+
+} // namespace platform

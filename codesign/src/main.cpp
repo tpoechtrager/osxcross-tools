@@ -11,6 +11,10 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
+#include "common/platform/platform.h"
 #include "program/codesign.h"
 
-int main(int argc, char **argv) { return program::codesign(argc, argv); }
+int main(int argc, char **argv) {
+  platform::initialize(argc, argv);
+  return program::codesign(argc, argv);
+}

@@ -16,8 +16,7 @@
 #include <cerrno>
 #include <cstring>
 
-#include <unistd.h>
-
+#include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "signature/blob.h"
 
@@ -53,8 +52,8 @@ std::string getSlotPath(const Bundle &bundle, const char *name) {
 }
 
 bool removeFile(const std::string &path, std::string &error) {
-  if (unlink(path.c_str()) && errno != ENOENT) {
-    error = path + ": " + strerror(errno);
+  if (!platform::removeFile(path) && errno != ENOENT) {
+    error = path + ": " + platform::getErrorMessage(errno);
     return false;
   }
 
@@ -130,7 +129,7 @@ bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
             : entry.blob;
 
     if (!util::writeFile(path, data)) {
-      error = path + ": " + strerror(errno);
+      error = path + ": " + platform::getErrorMessage(errno);
       return false;
     }
   }
