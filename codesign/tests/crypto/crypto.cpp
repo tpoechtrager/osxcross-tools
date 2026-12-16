@@ -16,6 +16,10 @@
 
 #include "crypto/crypto.h"
 
+#ifdef CODESIGN_CRYPTO_OPENSSL
+#include <openssl/opensslv.h>
+#endif
+
 #include <string>
 
 #include "common/util/bytes.h"
@@ -113,6 +117,36 @@ TEST("OSXCROSS_CODESIGN_CRYPTO selects the backend") {
       ut::runThisTestInNewProcess({"OSXCROSS_CODESIGN_CRYPTO=none"});
   CHECK_EQ(unknown.exitCode, 1);
   CHECK_CONTAINS(unknown.err, "the crypto backend 'none' is not compiled in");
+}
+
+// RC2 needs the legacy provider of OpenSSL 3, which some systems do not
+// install; OPENSSL_MODULES without it gives the same failure.
+TEST("a failure of OpenSSL leads to the note about the builtin backend") {
+#if !defined(CODESIGN_CRYPTO_OPENSSL) || defined(LIBRESSL_VERSION_NUMBER)
+  SKIP("needs the OpenSSL backend with OpenSSL 3");
+#else
+  if (ut::isSubRun()) {
+    CHECK_EQ(crypto::getLibraryErrorNote(), "");
+    util::Bytes output;
+    std::string error;
+    CHECK(!crypto::findBackend("openssl")->decryptCBC(
+        crypto::RC2, util::Bytes(5), util::Bytes(8), util::Bytes(8), output,
+        error));
+    CHECK_CONTAINS(error, "RC2 needs the legacy provider of OpenSSL");
+#ifdef CODESIGN_CRYPTO_BUILTIN
+    CHECK_EQ(crypto::getLibraryErrorNote(),
+             "note: this error comes from OpenSSL; to sign without OpenSSL, "
+             "run codesign with OSXCROSS_CODESIGN_CRYPTO=builtin");
+#else
+    CHECK_EQ(crypto::getLibraryErrorNote(), "");
+#endif
+    return;
+  }
+
+  const ut::RunResult result = ut::runThisTestInNewProcess(
+      {"OPENSSL_MODULES=/nonexistent-osxcross-codesign"});
+  CHECK_EQ(result.exitCode, 0);
+#endif
 }
 
 TEST("digest sizes and names") {

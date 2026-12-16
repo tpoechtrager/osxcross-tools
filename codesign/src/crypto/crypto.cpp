@@ -13,6 +13,7 @@
 
 #include "crypto/crypto.h"
 
+#include <atomic>
 #include <cstdlib>
 #include <iostream>
 
@@ -115,6 +116,33 @@ const Backend *findBackend(const std::string &name) {
   }
 
   return nullptr;
+}
+
+namespace {
+
+std::atomic<bool> libraryFailed(false);
+
+} // unnamed namespace
+
+void reportLibraryError() { libraryFailed = true; }
+
+std::string getLibraryErrorNote() {
+  if (!libraryFailed || !findBackend("builtin"))
+    return std::string();
+
+  return "note: this error comes from OpenSSL; to sign without OpenSSL, run "
+         "codesign with OSXCROSS_CODESIGN_CRYPTO=builtin";
+}
+
+void exitWithLibraryError(const std::string &error) {
+  reportLibraryError();
+  std::cerr << "codesign: " << error << "\n";
+  const std::string note = getLibraryErrorNote();
+
+  if (!note.empty())
+    std::cerr << "codesign: " << note << "\n";
+
+  exit(1);
 }
 
 const Backend &getBackend() {

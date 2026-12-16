@@ -85,6 +85,7 @@ typedef std::unique_ptr<ECDSA_SIG, Deleter<ECDSA_SIG, ECDSA_SIG_free>>
 // Sets error to the reason of the oldest error in OpenSSL's queue, with
 // what failed in front of it, and empties the queue.
 bool fail(const char *what, std::string &error) {
+  reportLibraryError();
   const unsigned long code = ERR_get_error();
   error = what;
 
@@ -523,10 +524,14 @@ private:
                                        nullptr));
   }
 
-  // The digests are built into OpenSSL; they fail only without memory.
+  // The digests fail if no provider of OpenSSL offers them, for example
+  // with an OPENSSL_CONF that loads other providers only.
   static void check(int ok) {
-    if (!ok)
-      throw std::bad_alloc();
+    if (!ok) {
+      std::string error;
+      fail("OpenSSL cannot compute the hash", error);
+      exitWithLibraryError(error);
+    }
   }
 
   HashAlgorithm algorithm;

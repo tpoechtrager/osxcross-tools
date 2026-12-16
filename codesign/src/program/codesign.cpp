@@ -27,6 +27,7 @@
 #include "bundle/detached.h"
 #include "cms/cms.h"
 #include "common/util/file.h"
+#include "crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
 #include "http/http.h"
@@ -1120,9 +1121,7 @@ int removeFile(const Options &options, const std::string &path,
   return 0;
 }
 
-} // unnamed namespace
-
-int codesign(int argc, char **argv) {
+int run(int argc, char **argv) {
   Options options;
   const int parsed = parseOptions(argc, argv, options);
 
@@ -1178,6 +1177,18 @@ int codesign(int argc, char **argv) {
   }
 
   return result;
+}
+
+} // unnamed namespace
+
+int codesign(int argc, char **argv) {
+  const int status = run(argc, argv);
+  const std::string note = crypto::getLibraryErrorNote();
+
+  if (status && !note.empty())
+    std::cerr << "codesign: " << note << std::endl;
+
+  return status;
 }
 
 } // namespace program

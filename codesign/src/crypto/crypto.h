@@ -229,6 +229,21 @@ const Backend *findBackend(const std::string &name);
 // message if the variable names a backend that is not compiled in.
 const Backend &getBackend();
 
+// Called by a backend when its library fails where another backend may
+// not, such as OpenSSL without the provider of an algorithm; not for
+// invalid input or a signature that does not match. Thread-safe.
+void reportLibraryError();
+
+// After reportLibraryError(), the note that the builtin backend can be
+// used instead, if it is compiled in; otherwise empty. The program prints
+// it once after a failure.
+std::string getLibraryErrorNote();
+
+// Prints "codesign: <error>" and the note of getLibraryErrorNote() and
+// exits with 1; for a library error where the interface has no way to
+// return one (Hasher).
+[[noreturn]] void exitWithLibraryError(const std::string &error);
+
 /*
  * Helpers on top of getBackend()
  */
