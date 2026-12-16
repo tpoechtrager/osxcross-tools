@@ -11,23 +11,39 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-// The OpenSSL backend (OpenSSL 3.0 or later). Deterministic ECDSA (RFC 6979)
-// needs OpenSSL 3.2; older versions sign with a random nonce, which gives a
-// valid signature that differs from the one of the builtin backend.
+// The OpenSSL backend: OpenSSL 3.0 or later, and LibreSSL. The LibreSSL
+// code is in the branches of #ifdef LIBRESSL_VERSION_NUMBER; LibreSSL has no
+// providers and no OSSL_PARAM API, but has RC2 and 3DES built in.
+//
+// Deterministic ECDSA (RFC 6979) needs OpenSSL 3.2. Older versions and
+// LibreSSL sign with a random nonce, which gives a valid signature that
+// differs from the one of the builtin backend.
 
 #include "crypto/crypto.h"
 
 #include <mutex>
+#include <utility>
+
+#include <openssl/opensslv.h>
+
+#ifdef LIBRESSL_VERSION_NUMBER
+#define CODESIGN_LIBRESSL 1
+#elif !defined(OPENSSL_VERSION_MAJOR) || OPENSSL_VERSION_MAJOR < 3
+#error "the OpenSSL backend needs OpenSSL 3.0 or later, or LibreSSL"
+#endif
 
 #include <openssl/bn.h>
-#include <openssl/core_names.h>
 #include <openssl/ec.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/obj_mac.h>
+#include <openssl/rsa.h>
+
+#ifndef CODESIGN_LIBRESSL
+#include <openssl/core_names.h>
 #include <openssl/param_build.h>
 #include <openssl/provider.h>
-#include <openssl/rsa.h>
+#endif
 
 namespace crypto {
 namespace openssl {
@@ -49,6 +65,10 @@ typedef std::unique_ptr<EVP_MD_CTX, Deleter<EVP_MD_CTX, EVP_MD_CTX_free>>
 typedef std::unique_ptr<EVP_CIPHER_CTX,
                         Deleter<EVP_CIPHER_CTX, EVP_CIPHER_CTX_free>>
     CipherContext;
+#ifdef CODESIGN_LIBRESSL
+typedef std::unique_ptr<RSA, Deleter<RSA, RSA_free>> RSAKey;
+typedef std::unique_ptr<EC_KEY, Deleter<EC_KEY, EC_KEY_free>> ECKey;
+#else
 typedef std::unique_ptr<EVP_CIPHER, Deleter<EVP_CIPHER, EVP_CIPHER_free>>
     Cipher;
 typedef std::unique_ptr<OSSL_PARAM_BLD,
@@ -56,6 +76,7 @@ typedef std::unique_ptr<OSSL_PARAM_BLD,
     ParamBuilder;
 typedef std::unique_ptr<OSSL_PARAM, Deleter<OSSL_PARAM, OSSL_PARAM_free>>
     Params;
+#endif
 typedef std::unique_ptr<EC_GROUP, Deleter<EC_GROUP, EC_GROUP_free>> ECGroup;
 typedef std::unique_ptr<EC_POINT, Deleter<EC_POINT, EC_POINT_free>> ECPoint;
 typedef std::unique_ptr<ECDSA_SIG, Deleter<ECDSA_SIG, ECDSA_SIG_free>>
@@ -77,7 +98,9 @@ bool fail(const char *what, std::string &error) {
   return false;
 }
 
+#ifndef CODESIGN_LIBRESSL
 const char *const CurveNameP256 = "prime256v1";
+#endif
 
 const EVP_MD *getDigest(HashAlgorithm algorithm) {
   switch (algorithm) {
@@ -119,6 +142,8 @@ bool fromBigNum(const BIGNUM *number, size_t size, Bytes &value) {
   value.resize(size);
   return BN_bn2binpad(number, value.data(), static_cast<int>(size)) >= 0;
 }
+
+#ifndef CODESIGN_LIBRESSL
 
 bool pushBigNum(OSSL_PARAM_BLD *builder, const char *name, const Bytes &value,
                 std::vector<BigNum> &owned) {
@@ -182,6 +207,74 @@ bool makeRSAPublicKey(const RSAPublicKey &rsa, PKey &key,
   return makeKey("RSA", builder.get(), EVP_PKEY_PUBLIC_KEY, key, error);
 }
 
+#else // CODESIGN_LIBRESSL
+
+// LibreSSL builds the keys from RSA and EC_KEY objects. RSA_set0_*() takes
+// over the numbers only if it succeeds.
+bool assignRSAKey(RSAKey &rsa, PKey &key, std::string &error) {
+  PKey result(EVP_PKEY_new());
+
+  if (!result || !EVP_PKEY_assign_RSA(result.get(), rsa.get()))
+    return fail("cannot import the RSA key", error);
+
+  // Owned by result now.
+  rsa.release();
+  key = std::move(result);
+  return true;
+}
+
+bool makeRSAPrivateKey(const RSAPrivateKey &rsa, PKey &key,
+                       std::string &error) {
+  RSAKey result(RSA_new());
+  BigNum n = toBigNum(rsa.modulus);
+  BigNum e = toBigNum(rsa.publicExponent);
+  BigNum d = toBigNum(rsa.privateExponent);
+  BigNum p = toBigNum(rsa.prime1);
+  BigNum q = toBigNum(rsa.prime2);
+  BigNum dmp1 = toBigNum(rsa.exponent1);
+  BigNum dmq1 = toBigNum(rsa.exponent2);
+  BigNum iqmp = toBigNum(rsa.coefficient);
+
+  if (!result || !n || !e || !d || !p || !q || !dmp1 || !dmq1 || !iqmp ||
+      !RSA_set0_key(result.get(), n.get(), e.get(), d.get()))
+    return fail("cannot import the RSA key", error);
+
+  n.release();
+  e.release();
+  d.release();
+
+  if (!RSA_set0_factors(result.get(), p.get(), q.get()))
+    return fail("cannot import the RSA key", error);
+
+  p.release();
+  q.release();
+
+  if (!RSA_set0_crt_params(result.get(), dmp1.get(), dmq1.get(), iqmp.get()))
+    return fail("cannot import the RSA key", error);
+
+  dmp1.release();
+  dmq1.release();
+  iqmp.release();
+  return assignRSAKey(result, key, error);
+}
+
+bool makeRSAPublicKey(const RSAPublicKey &rsa, PKey &key,
+                      std::string &error) {
+  RSAKey result(RSA_new());
+  BigNum n = toBigNum(rsa.modulus);
+  BigNum e = toBigNum(rsa.publicExponent);
+
+  if (!result || !n || !e ||
+      !RSA_set0_key(result.get(), n.get(), e.get(), nullptr))
+    return fail("cannot import the RSA key", error);
+
+  n.release();
+  e.release();
+  return assignRSAKey(result, key, error);
+}
+
+#endif // CODESIGN_LIBRESSL
+
 bool checkCurve(Curve curve, std::string &error) {
   if (curve != P256) {
     error = "unsupported elliptic curve";
@@ -190,6 +283,8 @@ bool checkCurve(Curve curve, std::string &error) {
 
   return true;
 }
+
+#ifndef CODESIGN_LIBRESSL
 
 // The uncompressed encoding of a point (SEC 1, 2.3.3): 0x04 || x || y.
 bool encodePoint(const ECPublicKey &key, Bytes &point, std::string &error) {
@@ -210,6 +305,8 @@ bool encodePoint(const ECPublicKey &key, Bytes &point, std::string &error) {
   return true;
 }
 
+#endif // CODESIGN_LIBRESSL
+
 // OpenSSL signs with a scalar of 0 or one beyond the order of the curve;
 // such a key is invalid (SEC 1, 3.2.1).
 bool checkScalar(const BIGNUM *scalar, std::string &error) {
@@ -218,8 +315,19 @@ bool checkScalar(const BIGNUM *scalar, std::string &error) {
   if (!group)
     return fail("cannot check the private key", error);
 
-  if (BN_is_zero(scalar) ||
-      BN_cmp(scalar, EC_GROUP_get0_order(group.get())) >= 0) {
+#ifdef CODESIGN_LIBRESSL
+  // LibreSSL has no EC_GROUP_get0_order().
+  BigNum order(BN_new());
+
+  if (!order || !EC_GROUP_get_order(group.get(), order.get(), nullptr))
+    return fail("cannot check the private key", error);
+
+  const BIGNUM *limit = order.get();
+#else
+  const BIGNUM *limit = EC_GROUP_get0_order(group.get());
+#endif
+
+  if (BN_is_zero(scalar) || BN_cmp(scalar, limit) >= 0) {
     error = "the private key is out of range";
     return false;
   }
@@ -236,6 +344,20 @@ bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
   if (!checkScalar(scalar.get(), error))
     return false;
 
+#ifdef CODESIGN_LIBRESSL
+  ECKey result(EC_KEY_new_by_curve_name(NID_X9_62_prime256v1));
+  PKey pkey(EVP_PKEY_new());
+
+  // EC_KEY_set_private_key() copies the scalar.
+  if (!result || !pkey || !EC_KEY_set_private_key(result.get(), scalar.get()) ||
+      !EVP_PKEY_assign_EC_KEY(pkey.get(), result.get()))
+    return fail("cannot import the EC key", error);
+
+  // Owned by pkey now.
+  result.release();
+  key = std::move(pkey);
+  return true;
+#else
   ParamBuilder builder(OSSL_PARAM_BLD_new());
   std::vector<BigNum> owned;
 
@@ -247,9 +369,27 @@ bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
     return fail("cannot import the EC key", error);
 
   return makeKey("EC", builder.get(), EVP_PKEY_KEYPAIR, key, error);
+#endif
 }
 
 bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
+#ifdef CODESIGN_LIBRESSL
+  ECKey result(EC_KEY_new_by_curve_name(NID_X9_62_prime256v1));
+  PKey pkey(EVP_PKEY_new());
+  BigNum x = toBigNum(ec.x);
+  BigNum y = toBigNum(ec.y);
+
+  if (!result || !pkey || !x || !y ||
+      !EC_KEY_set_public_key_affine_coordinates(result.get(), x.get(),
+                                                y.get()) ||
+      !EVP_PKEY_assign_EC_KEY(pkey.get(), result.get()))
+    return fail("cannot import the EC key", error);
+
+  // Owned by pkey now.
+  result.release();
+  key = std::move(pkey);
+  return true;
+#else
   Bytes point;
 
   if (!encodePoint(ec, point, error))
@@ -267,6 +407,15 @@ bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
     return fail("cannot import the EC key", error);
 
   return makeKey("EC", builder.get(), EVP_PKEY_PUBLIC_KEY, key, error);
+#endif
+}
+
+PKeyContext newKeyContext(EVP_PKEY *key) {
+#ifdef CODESIGN_LIBRESSL
+  return PKeyContext(EVP_PKEY_CTX_new(key, nullptr));
+#else
+  return PKeyContext(EVP_PKEY_CTX_new_from_pkey(nullptr, key, nullptr));
+#endif
 }
 
 // Signs the digest with EVP_PKEY_sign(); for RSA with PKCS#1 v1.5 padding,
@@ -274,7 +423,7 @@ bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
 bool signDigest(EVP_PKEY *key, bool rsa, HashAlgorithm algorithm,
                 const uint8_t *digest, size_t digestSize, Bytes &signature,
                 std::string &error) {
-  PKeyContext context(EVP_PKEY_CTX_new_from_pkey(nullptr, key, nullptr));
+  PKeyContext context(newKeyContext(key));
 
   if (!context || EVP_PKEY_sign_init(context.get()) <= 0 ||
       (rsa && EVP_PKEY_CTX_set_rsa_padding(context.get(),
@@ -313,7 +462,7 @@ bool signDigest(EVP_PKEY *key, bool rsa, HashAlgorithm algorithm,
 bool verifyDigest(EVP_PKEY *key, bool rsa, HashAlgorithm algorithm,
                   const uint8_t *digest, size_t digestSize,
                   const Bytes &signature, std::string &error) {
-  PKeyContext context(EVP_PKEY_CTX_new_from_pkey(nullptr, key, nullptr));
+  PKeyContext context(newKeyContext(key));
 
   if (!context || EVP_PKEY_verify_init(context.get()) <= 0 ||
       (rsa && EVP_PKEY_CTX_set_rsa_padding(context.get(),
@@ -332,6 +481,22 @@ bool verifyDigest(EVP_PKEY *key, bool rsa, HashAlgorithm algorithm,
 
   return true;
 }
+
+#ifdef CODESIGN_LIBRESSL
+// The ciphers are static objects; there is nothing to free.
+struct NoDelete {
+  void operator()(const EVP_CIPHER *) const {}
+};
+typedef std::unique_ptr<const EVP_CIPHER, NoDelete> Cipher;
+
+Cipher fetchCipher(const char *name) {
+  return Cipher(EVP_get_cipherbyname(name));
+}
+#else
+Cipher fetchCipher(const char *name) {
+  return Cipher(EVP_CIPHER_fetch(nullptr, name, nullptr));
+}
+#endif
 
 class OpenSSLHasher : public Hasher {
 public:
@@ -542,10 +707,12 @@ public:
       return false;
     }
 
+#ifndef CODESIGN_LIBRESSL
     if (cipher == RC2)
       loadLegacyProvider();
+#endif
 
-    Cipher implementation(EVP_CIPHER_fetch(nullptr, name, nullptr));
+    Cipher implementation(fetchCipher(name));
 
     if (!implementation)
       return fail(cipher == RC2 ? "RC2 needs the legacy provider of OpenSSL"
@@ -602,6 +769,7 @@ private:
     return onCurve;
   }
 
+#ifndef CODESIGN_LIBRESSL
   // PKCS#12 files from macOS encrypt their certificates with RC2, which
   // OpenSSL 3 has only in its legacy provider. Loading a provider by hand
   // turns off the implicit default provider, so both are loaded.
@@ -614,6 +782,7 @@ private:
       ERR_clear_error();
     });
   }
+#endif
 };
 
 } // unnamed namespace

@@ -9,8 +9,8 @@
 #   PREFIX=<dir>             default: /usr/local
 #   V=1                      print the whole commands
 #
-# The crypto backends are chosen in config.mk (OPENSSL=0, BUILTIN=0,
-# CRYPTO=...).
+# The crypto backends are chosen in config.mk (ENABLE_OPENSSL=auto|1|0,
+# BUILTIN=0, CRYPTO=...). make prints the choice.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 OBJ := $(ROOT)/obj

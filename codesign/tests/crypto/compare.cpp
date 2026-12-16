@@ -245,7 +245,16 @@ TEST("ECDSA P-256 signatures and public keys are the same") {
                                             digest.size(), expected, error));
         REQUIRE(backends.builtin->signECDSA(key, algorithm, digest.data(),
                                             digest.size(), signature, error));
-        CHECK_EQ(util::toHex(signature), util::toHex(expected));
+
+        // OpenSSL before 3.2 and LibreSSL use random nonces; their
+        // signatures are checked by verification only.
+        util::Bytes again;
+        REQUIRE(backends.openssl->signECDSA(key, algorithm, digest.data(),
+                                            digest.size(), again, error));
+
+        if (expected == again)
+          CHECK_EQ(util::toHex(signature), util::toHex(expected));
+
         CHECK(backends.builtin->verifyECDSA(publicKey, algorithm,
                                             digest.data(), digest.size(),
                                             expected, error));

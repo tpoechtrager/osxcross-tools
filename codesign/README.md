@@ -114,9 +114,26 @@ make
 ./codesign -v path/to/program
 ```
 
-The crypto code sits behind the interface in `src/crypto/crypto.h`. It uses OpenSSL 3.0 or later  
-if it is found, and a builtin implementation otherwise; see `config.mk` for the variables that  
-choose. Tests: [tests/README.md](tests/README.md).
+The crypto code sits behind the interface in `src/crypto/crypto.h`. There are two backends: OpenSSL  
+(3.0 or later, or LibreSSL) and a builtin implementation. `make` builds both, prints which one  
+is the default (`crypto: openssl (OpenSSL 3.5.1)`) and uses OpenSSL only if a test program works:  
+it is built from the OpenSSL backend with the installed library, and checks hashes, RSA, ECDSA and  
+the ciphers of PKCS#12 files. If that fails for any reason, such as missing headers, a library  
+that does not link or does not give the right answers, the build goes on with the builtin backend.  
+The result is cached in `obj/openssl-probe/` until the compiler, the flags or the version of  
+libcrypto change; the log of the test is there too. The backends give the same signatures, except  
+for ECDSA with LibreSSL and OpenSSL before 3.2, which use random nonces. Ad hoc signing of a 200 MB  
+executable takes about 20 % longer with the builtin backend.  
+`OSXCROSS_CODESIGN_CRYPTO=openssl|builtin` selects the backend at run time.
+
+| Variable | Meaning |
+|---|---|
+| `ENABLE_OPENSSL=auto\|1\|0` | `auto` (default) tests OpenSSL as described. `1` uses it without the test, so that errors show. `0` builds the builtin backend only. |
+| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Flags for OpenSSL. Default: from `pkg-config libcrypto`, else `-lcrypto`. |
+| `BUILTIN=0` | Do not build the builtin backend. |
+| `CRYPTO=openssl\|builtin` | The default backend. |
+
+The tests: [tests/README.md](tests/README.md).
 
 ## Source layout
 

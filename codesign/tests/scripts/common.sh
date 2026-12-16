@@ -16,7 +16,7 @@ Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
-  OPENSSL, OPENSSL_CFLAGS,          the crypto backends (see ../config.mk)
+  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see ../config.mk)
   OPENSSL_LIBS, BUILTIN, CRYPTO
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
@@ -88,8 +88,8 @@ setupEnvironment() {
     PYTHON=$detectedPython
   fi
 
-  for var in CXX SANITIZE OPTIMIZE PYTHON V OPENSSL OPENSSL_CFLAGS \
-             OPENSSL_LIBS BUILTIN CRYPTO; do
+  for var in CXX SANITIZE OPTIMIZE PYTHON V ENABLE_OPENSSL \
+             OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi
