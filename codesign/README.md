@@ -1,137 +1,346 @@
 # osxcross-codesign
 
-A `codesign` for Linux and BSD hosts that signs Mach-O files, bundles and disk images for Apple's  
-platforms in the format of Apple's `codesign`. It is written for OSXCross in C++11.
+`osxcross-codesign`, installed as `codesign`, is a portable tool for signing, inspecting and  
+verifying software for Apple platforms. Its command-line interface is compatible with Apple's  
+`codesign`, with some [limitations](#compatibility-and-limitations).
 
-Work in progress: Mach-O files, bundles (also without code) and disk images, ad hoc or with a  
-certificate.
+You can sign Mach-O executables and libraries (including universal binaries), app bundles,  
+frameworks, resource bundles and UDIF disk images. Choose **ad hoc signing** to check whether  
+a build has changed since you signed it. To identify the signer as well, use a  
+**signing identity**, which consists of a certificate and its matching private key.
 
-## Signing with a certificate
+## Getting started
 
-macOS keeps signing identities in keychains, and `codesign -s <name>` searches them. Here a  
-keychain is a file or a directory of files:
+You need GNU Make and a C++11 compiler (Clang or GCC).
 
-- a PEM file with private keys and certificates,
-- a PKCS#12 file (`.p12`), as `security export -f pkcs12` on macOS or `openssl pkcs12 -export`  
-  writes it,
-- a certificate in DER (`.cer`), as Apple's developer site hands it out.
+OpenSSL (3.0 or later) and LibreSSL are optional. By default, the build tests the installed  
+library and uses it if it passes. If neither library is available or the test fails, `codesign`  
+uses its built-in cryptographic functions. You can still sign with a certificate and verify  
+signatures without installing either library.
 
-In a directory, codesign reads the files with the extensions `.p12`, `.pfx`, `.pem`, `.cer`,  
-`.crt`, `.der` and `.key`. The keys and certificates of all files are combined, so an  
-intermediate certificate can be in a file of its own.
-
-Without `--keychain`, codesign searches `$XDG_CONFIG_HOME/osxcross/keychains/`, or  
-`~/.config/osxcross/keychains/` if `XDG_CONFIG_HOME` is not set. This directory takes the place  
-of the keychain search list of macOS, so that Xcode projects and CMake, which only run  
-`codesign -s "Apple Development" ...`, find the identity.
-
-```sh
-mkdir -p ~/.config/osxcross/keychains
-cp identity.p12 ~/.config/osxcross/keychains/
-./codesign -s "Apple Development" app.app
-./codesign -s "Developer ID Application" --keychain identity.p12 app.app
-./codesign -s identity.pem app.app
-```
-
-`-s` takes the SHA-1 of the certificate (40 hexadecimal digits) or a part of its common name,  
-ignoring case. As on macOS, certificates that have expired are skipped. A file name (extension)  
-selects the only identity in that file.
-
-PEM files and PKCS#12 files without a password are read directly. For a PKCS#12 file with a  
-password, codesign asks for the password if the standard input and the standard error are a  
-terminal, and only if the other files have no match. Without a terminal, such a file is an error.  
-For builds, store the identity without a password, for example with  
-`security export -t identities -f pkcs12 -P "" -o identity.p12` on macOS, or as PEM.
-
-`SOURCE_DATE_EPOCH` sets the signing time.
-
-`--timestamp` asks a time-stamp authority (RFC 3161) for a time-stamp of the signature, by default  
-Apple's (`http://timestamp.apple.com/ts01`); `--timestamp=<URL>` names another one, and  
-`--timestamp=none` turns it off. As with Apple's `codesign`, signatures of Developer ID  
-Application certificates get a time-stamp without the option, ad-hoc signatures never, and only  
-plain HTTP URLs are accepted. The authority sees only the SHA-256 of the signature. codesign waits  
-15 seconds for the answer and fails with Apple's messages, such as "The timestamp service is not  
-available.". Unlike Apple's `codesign`, it does not check whether the root of the authority's  
-certificate is trusted, neither when it signs nor with `-v`: Apple's `codesign -v` rejects a  
-time-stamp of an authority whose root macOS does not trust as "invalid signature".
-
-Verification checks the CMS signature and the certificate chain, but not whether the root is
-trusted: requirements decide that (`anchor apple`, `certificate root = H"..."`).
-
-## Verifying
-
-`codesign -v` checks a signature and prints only problems. `-vv` also checks the designated  
-requirement and prints "valid on disk", and `-vvv` lists the nested code of a bundle as it is  
-checked, in `--prepared:` and `--validated:` lines. Without `--deep`, nested code is checked by its  
-signature, its Info.plist and its seal in CodeResources; `--deep` also checks its code, its  
-resources and the code nested in it.
-
-Apple's `codesign` checks nested code concurrently: the order of its `--prepared:` and  
-`--validated:` lines, and which of several failures it reports, change from run to run. This  
-codesign follows the order of the files.
-
-## Bundles without code
-
-Bundles with only an Info.plist and resources, such as resource bundles in `Contents/PlugIns/` of  
-macOS apps, are signed as Apple's `codesign` signs them: the Info.plist takes the place of the  
-main executable, and the parts of the signature are files in `_CodeSignature/` next to  
-`CodeResources` (`CodeDirectory`, `CodeRequirements`, `CodeSignature`, ...). `--deep` signs such  
-bundles in an app, and `-d`, `-v` and `--remove-signature` work on them. A bundle whose  
-`CFBundleExecutable` names a missing file counts as one without code, as with Apple's `codesign`.
-
-Static frameworks, whose executable is a static archive (thin or fat), are signed the same way, with  
-the archive in place of the Info.plist; the archive stays unchanged, and `-d` shows the format  
-"bundle with generic". The same applies to any other executable that is not Mach-O. A static  
-archive outside a bundle cannot be signed yet; Apple's `codesign` keeps its signature in extended  
-attributes.
-
-## Disk images
-
-codesign signs disk images in Apple's UDIF format, which `hdiutil create` writes with the formats  
-UDZO, UDBZ, ULFO, ULMO and UDRO, and checks and shows their signatures:
-
-```sh
-./codesign -s "Developer ID Application" app.dmg
-./codesign -dvvv app.dmg
-./codesign -vv app.dmg
-```
-
-The signature goes between the data of the image and its trailer, so sign the image when it is  
-complete. As with Apple's `codesign`, `-f` replaces a signature, `--remove-signature` fails for  
-disk images, and `--entitlements` only applies with `--force-library-entitlements`.
-
-Encrypted images, sparse images (`.sparseimage`), CD/DVD masters (`.cdr`) and read-write images  
-(UDRW, which `hdiutil` on macOS 26 writes without a UDIF trailer) are not supported. Apple's  
-`codesign` signs encrypted images in a format of their own and the others as plain files, with the  
-signature in extended attributes.
-
-## Building
+Run `make` (`gmake` on BSD) from the `codesign/` directory of the osxcross-tools repository.  
+The build uses shared sources in [common](../common/README.md) and produces `./codesign`.
 
 ```sh
 make
-./codesign -s - path/to/program
-./codesign -dvvv path/to/program
-./codesign -v path/to/program
 ```
 
-The crypto code sits behind the interface in `src/crypto/crypto.h`. There are two backends: OpenSSL  
-(3.0 or later, or LibreSSL) and a builtin implementation. `make` builds both, prints which one  
-is the default (`crypto: openssl (OpenSSL 3.5.1)`) and uses OpenSSL only if a test program works:  
-it is built from the OpenSSL backend with the installed library, and checks hashes, RSA, ECDSA and  
-the ciphers of PKCS#12 files. If that fails for any reason, such as missing headers, a library  
-that does not link or does not give the right answers, the build goes on with the builtin backend.  
-The result is cached in `obj/openssl-probe/` until the compiler, the flags or the version of  
-libcrypto change; the log of the test is there too. The backends give the same signatures, except  
-for ECDSA with LibreSSL and OpenSSL before 3.2, which use random nonces. Ad hoc signing of a 200 MB  
-executable takes about 20 % longer with the builtin backend.  
-`OSXCROSS_CODESIGN_CRYPTO=openssl|builtin` selects the backend at run time.
+To install the tool in `$HOME/.local/bin/`, run `make install PREFIX="$HOME/.local"`.
 
-| Variable | Meaning |
+Start with a copy of an unsigned Mach-O executable named `program`. Signing modifies it in place.  
+The dash after `-s` selects ad hoc signing, so you can try this without a certificate.
+
+```sh
+./codesign -s - program
+./codesign -dvvv program
+./codesign -vv program
+```
+
+Look for `Signature=adhoc` in the output of `-dvvv`. The last command should print  
+`program: valid on disk`. For scripts, use `-v` to verify silently and check the exit status.  
+Zero means verification succeeded.
+
+If the linker already signed the executable, use `-f` to replace the signature. You can also  
+remove it.
+
+```sh
+./codesign -f -s - program
+./codesign --remove-signature program
+```
+
+## Signing and verifying apps
+
+Pass the app directory or its main executable to sign the entire app, including its resources.  
+Signing a helper in the same directory affects only that helper.
+
+`codesign` uses `CFBundleExecutable` in `Info.plist` to identify the main executable. If the key  
+is missing or empty, it looks for a file named after the app. For example, it recognizes  
+`Example.app/Contents/MacOS/Example` even without an `Info.plist`. For a flat app without  
+an `Info.plist`, pass `Example.app` to sign the bundle. Passing `Example.app/Example` signs  
+only that file.
+
+For a versioned framework, pass the executable in the version you want to sign, or use  
+`--bundle-version` with the framework directory. A symbolic link selects its target.
+
+An app can contain other signed components, such as frameworks and plug-ins. Use `--deep`  
+to sign nested components along with the app and to verify their contents recursively.
+
+```sh
+./codesign --deep -s - Example.app
+./codesign --deep -vv Example.app
+```
+
+Without `--deep`, verification checks each directly nested component's signature, its  
+`Info.plist` and its entry in the app's `CodeResources` file. Add `--deep` to check the  
+component's code, resources and any components it contains.
+
+Use `-vv` to also check the designated requirement, the rule that identifies the signed code.  
+Use `-vvv` to see which nested components the verifier checks. It lists them in file order,  
+so the order may differ from Apple's concurrent verifier.
+
+### If signing fails
+
+`codesign` prepares all signatures for a bundle in memory, including nested code signed with  
+`--deep`. If signing or timestamping fails, the original files stay in place. The tool needs  
+space for temporary files and write access to the directories containing the files it replaces.
+
+If a file replacement fails, `codesign` tries to restore the originals in reverse order. If  
+restoration fails, the error message identifies the backup to recover. Each bundle on the  
+command line is handled separately. A crash or power loss can interrupt the update.
+
+### Testing a signing command
+
+Use `--dryrun` to try a signing command without changing the app or writing a detached  
+signature. The tool still uses your signing identity and requests a timestamp if enabled.  
+With `--deep`, the outer bundle still needs valid signatures on disk for its nested code.
+
+```sh
+./codesign -fs "Apple Development" --dryrun Example.app
+```
+
+### Listing signature files
+
+Use `--file-list` when signing or displaying a signature. It appends absolute paths to a file,  
+one per line. Pass `-` to print the list to standard output. For an app, the list includes  
+the main executable and the existing `CodeResources` file. Even with `--deep`, it describes  
+only the outer signature. A dry run can still write this list.
+
+```sh
+./codesign -d --file-list - Example.app
+./codesign -fs - --file-list signed-files.txt Example.app
+```
+
+### Checking bundle resources
+
+Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  
+and links to unsealed files. Relative links must resolve inside the bundle's content directory.  
+Absolute links must resolve to an existing path under `/System/` on the host.
+
+```sh
+./codesign -vv --deep --strict=symlinks Example.app
+```
+
+Use `--strict=sideband` to check for Finder information and resource forks. Signing rejects  
+these attributes by default. To remove them while signing, use `--strip-disallowed-xattrs` on  
+a copy of the app. A resource fork can contain data you want to keep.
+
+```sh
+./codesign -vv --strict=sideband Example.app
+./codesign -fs - --strip-disallowed-xattrs Example.app
+```
+
+On macOS this checks `com.apple.FinderInfo` and `com.apple.ResourceFork`. On Linux and FreeBSD  
+it checks the corresponding extended attributes in the user namespace. The check and removal  
+have no effect on Windows or OpenBSD. With `--dryrun`, attributes are left intact.
+
+When verifying, `--strict` and `--strict=all` enable both checks. Use `--no-strict` or  
+`--strict=none` to disable them.
+
+To check only the main code and its bound `Info.plist`, use `--ignore-resources`. This skips  
+`CodeResources`, resource files, symbolic links and nested code, even with `--deep`. A successful  
+`-vv` check then reports `valid on disk (not all contents verified)`.
+
+## Signing with a certificate
+
+On macOS, `codesign` looks up signing identities in the system's keychains. Here, a keychain  
+is a file or directory. If you have an exported PKCS#12 file, select the identity by name.
+
+```sh
+./codesign --keychain identity.p12 -s "Apple Development" Example.app
+```
+
+Use a case-insensitive substring of the certificate's common name or its full SHA-1 fingerprint  
+(40 hexadecimal digits). The search skips expired certificates. If the file contains just one  
+identity, you can pass its path directly to `-s` (extension).
+
+```sh
+./codesign -s identity.pem Example.app
+```
+
+### Make an identity available to build tools
+
+If your build runs `codesign -s "Apple Development"` without `--keychain`, put the identity in  
+the default search directory. Make sure the build can find the installed `codesign` in `PATH`.
+
+```sh
+keychains="${XDG_CONFIG_HOME:-$HOME/.config}/osxcross/keychains"
+mkdir -p "$keychains"
+cp identity.p12 "$keychains/"
+```
+
+The search combines keys and certificates from all recognized files in the directory. You can  
+keep intermediate certificates in separate files.
+
+| Format | File extensions | Contents |
+|---|---|---|
+| PKCS#12 | `.p12`, `.pfx` | An exported identity |
+| PEM | `.pem`, `.key`, `.crt` | Private keys or certificates |
+| DER | `.cer`, `.der` | A certificate, such as one downloaded from Apple |
+
+### Passwords for automated builds
+
+If the only matching identity is in a password-protected PKCS#12 file, `codesign` prompts  
+for the password at the terminal. For unattended builds, set one of these variables.
+
+| Variable | Effect |
 |---|---|
-| `ENABLE_OPENSSL=auto\|1\|0` | `auto` (default) tests OpenSSL as described. `1` uses it without the test, so that errors show. `0` builds the builtin backend only. |
-| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Flags for OpenSSL. Default: from `pkg-config libcrypto`, else `-lcrypto`. |
-| `BUILTIN=0` | Do not build the builtin backend. |
-| `CRYPTO=openssl\|builtin` | The default backend. |
+| `OSXCROSS_CODESIGN_PASSWORD_FILE=<path>` (extension) | Read the password from a file, removing one trailing LF or CRLF. |
+| `OSXCROSS_CODESIGN_PASSWORD=<password>` (extension) | Read the password from the environment, for example from a CI secret. |
+
+Prefer a secret file readable only by the build account. The same password is tried once per  
+locked file. A wrong password stops the build without prompting.
+
+```sh
+OSXCROSS_CODESIGN_PASSWORD_FILE=/run/secrets/signing-password \
+  ./codesign --keychain identity.p12 -s "Apple Development" Example.app
+```
+
+### Timestamps and trust
+
+For a Developer ID Application identity, `codesign` automatically requests a signed timestamp  
+from Apple's RFC 3161 service at `http://timestamp.apple.com/ts01`. The service receives a  
+SHA-256 hash of the signature. The request times out after 15 seconds.
+
+- `--timestamp` requests a timestamp for other certificate types.
+- `--timestamp=<URL>` selects another service. Only plain HTTP is supported.
+- `--timestamp=none` disables the request. Ad hoc signatures never include a timestamp.
+
+`SOURCE_DATE_EPOCH=<seconds>` (extension) sets the signing time in seconds since the Unix epoch.  
+It does not set the time returned by the timestamp service.
+
+Verification checks the cryptographic signature (CMS) and the certificate chain. To require a  
+specific root, use a code requirement such as `anchor apple` or `certificate root = H"..."`.  
+Neither signing nor verification checks whether macOS trusts the timestamp authority's root.  
+Apple's `codesign -v` can therefore reject a timestamp that passes verification here.
+
+## Detached signatures
+
+Use `-D` (`--detached`) to save the signature in a separate file. This works even if the input  
+is read-only or already has an embedded signature. You can also sign individual files such as  
+scripts, object files and static archives this way.
+
+```sh
+./codesign -s - --detached program.sig program
+./codesign -dvvv -D program.sig program
+./codesign -vv -D program.sig program
+```
+
+Signing leaves `program` unchanged and replaces `program.sig` if it exists. Pass the signature  
+file explicitly when inspecting or verifying it. With `-D`, the tool ignores any embedded  
+signature. Without `-D`, it does not look for a signature file next to the program.
+
+For a bundle, sign nested components first and save the signature outside the bundle. The  
+signature file includes the resource manifest. Even with `--deep`, detached signing leaves  
+nested code untouched. Use `--deep` when verifying to check nested code recursively.
+
+A detached Mach-O signature has one entry per CPU type. The tool rejects universal binaries  
+that contain two variants of the same CPU type, such as arm64 and arm64e, because the format  
+cannot distinguish them.
+
+For empty files, prefer the default identifier. On macOS 26, Apple's `codesign` rejected its  
+own detached signature for an empty file signed with `-i probe`. This tool verified the same  
+signature successfully.
+
+## Launch and library constraints
+
+A launch constraint restricts when macOS can start an executable. A library constraint restricts  
+which libraries a process can load. Define each constraint in an XML or binary property list  
+using [Apple's constraint syntax](https://developer.apple.com/documentation/security/defining-launch-environment-and-library-constraints).
+
+To check the signing identifier of a helper's parent process, save this dictionary as  
+`parent.plist`. Replace `org.example.App` with the expected identifier. The identifier alone  
+does not establish who signed the parent app.
+
+```xml
+<dict>
+    <key>signing-identifier</key>
+    <string>org.example.App</string>
+</dict>
+```
+
+```sh
+./codesign -v --validate-constraint parent.plist
+./codesign -s - --enforce-constraint-validity --launch-constraint-parent parent.plist helper
+./codesign -dvvv helper
+```
+
+Use `--launch-constraint-self` for the executable itself, `--launch-constraint-responsible` for  
+the responsible process and `--library-constraint` for libraries. Each option takes a file path.
+
+By default, signing reports validation warnings so you can use facts introduced by newer  
+systems. Use `--enforce-constraint-validity` to fail the build on a validation error. Like  
+Apple's tool on macOS 26, `--validate-constraint` can report a failed check and still exit  
+with status zero. The validator checks the structure and known facts. macOS evaluates the  
+rules when it launches a process or loads a library.
+
+When signing again, use `--preserve-metadata=launch-constraints,library-constraints` to keep  
+both groups. Supplying any launch constraint replaces the entire launch group. Supplying a  
+library constraint replaces only the library constraint.
+
+## Supported formats
+
+### Resource bundles and static frameworks
+
+For a bundle without executable code, `codesign` signs `Info.plist` and stores the signature  
+in `_CodeSignature/` alongside `CodeResources`. This also applies when `CFBundleExecutable` names  
+a missing file.
+
+For a static framework, the signature covers the archive and leaves its contents unchanged.  
+This works with thin and universal archives and other non-Mach-O executables inside bundles.  
+`-d` reports `bundle with generic`. You can inspect, verify and remove these signatures just  
+as you would for an app.
+
+### Disk images
+
+Sign the finished image. The signature goes between the image data and the UDIF trailer.
+
+```sh
+./codesign -s "Developer ID Application" Example.dmg
+./codesign -dvvv Example.dmg
+./codesign -vv Example.dmg
+```
+
+Supported UDIF formats include UDZO, UDBZ, ULFO, ULMO and UDRO. Encrypted images, sparse  
+images (`.sparseimage`), CD/DVD masters (`.cdr`) and read-write images (UDRW) are unsupported.
+
+Use `-f` to replace a disk image signature. `--remove-signature` cannot remove it. To apply  
+entitlements to a disk image, pass `--force-library-entitlements` with `--entitlements`.
+
+## Compatibility and limitations
+
+This project is still under development. It reads signing identities from files instead of  
+macOS keychains. It cannot notarize software.
+
+The following options from Apple's `codesign` cause `osxcross-codesign` to exit with status 2.
+
+| Feature | Unsupported options |
+|---|---|
+| System-wide signature database | `--detached-database` |
+| Notarization status | `--check-notarization` |
+| Hosting paths for running processes | `-h` (`--hosting`) |
+
+For compatibility with existing scripts, `osxcross-codesign` accepts but ignores  
+`--generate-entitlement-der` and `--single-threaded-signing`.
+
+A successful verification tells you that the signature matches the content checked. It does  
+not tell you whether macOS trusts the signer or will allow the app to run.
+
+## Build options
+
+The build checks for a working copy of OpenSSL (3.0 or later) or LibreSSL and prints the  
+selected crypto backend. If the test fails, the build uses the built-in implementation.  
+The test log and cached result are in `obj/openssl-probe/`.
+
+| Make variable | Effect |
+|---|---|
+| `ENABLE_OPENSSL=auto\|1\|0` | Probe the library (default), require it without probing, or disable it. |
+| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Override the flags from `pkg-config libcrypto` or the fallback `-lcrypto`. |
+| `BUILTIN=0` | Omit the built-in backend. |
+| `CRYPTO=openssl\|builtin` | Choose the default backend. |
+
+If both backends are available, set `OSXCROSS_CODESIGN_CRYPTO=openssl|builtin` (extension)  
+to select one at run time. ECDSA signatures can vary between runs with LibreSSL or OpenSSL  
+before 3.2 because these libraries use random nonces.
 
 ### Windows
 
@@ -146,9 +355,11 @@ Paths may be written as `C:\x\y`, `C:/x/y` or `\\server\share\x`; the output use
 Symbolic links in a bundle are read without special rights, but the tests of `tests/` do not run on  
 Windows.
 
-The tests: [tests/README.md](tests/README.md).
+## Development
 
-## Source layout
+Run `make check` to build and run the [test suite](tests/README.md).
+
+### Source layout
 
 | Directory | Contents |
 |---|---|
@@ -159,7 +370,7 @@ The tests: [tests/README.md](tests/README.md).
 | `src/der/` | Reading and writing DER (ASN.1). |
 | `src/macho/` | Reading Mach-O files and making room for a signature. |
 | `src/dmg/` | The trailer of disk images (UDIF) and where their signature goes. |
-| `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements. |
+| `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements and constraints. |
 | `src/sign/` | Signing Mach-O files and disk images. |
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
