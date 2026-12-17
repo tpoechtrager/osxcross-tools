@@ -26,6 +26,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -185,6 +186,81 @@ bool touchFile(const std::string &path);
 // The absolute path with symbolic links resolved; the path itself if that
 // fails.
 std::string getRealPath(const std::string &path);
+
+//
+// Threads
+//
+// Pthreads or the Win32 API; std::thread is not available on every MinGW.
+
+// The number of processors that are online; at least 1.
+unsigned getCpuCount();
+
+void sleepMilliseconds(unsigned milliseconds);
+
+class Mutex {
+public:
+  Mutex();
+  ~Mutex();
+  Mutex(const Mutex &) = delete;
+  Mutex &operator=(const Mutex &) = delete;
+
+  void lock();
+  void unlock();
+
+private:
+  friend class Condition;
+  void *impl;
+};
+
+// Locks a mutex for the lifetime of the object.
+class MutexLock {
+public:
+  explicit MutexLock(Mutex &mutex) : mutex(mutex) { mutex.lock(); }
+  ~MutexLock() { mutex.unlock(); }
+  MutexLock(const MutexLock &) = delete;
+  MutexLock &operator=(const MutexLock &) = delete;
+
+private:
+  Mutex &mutex;
+};
+
+class Condition {
+public:
+  Condition();
+  ~Condition();
+  Condition(const Condition &) = delete;
+  Condition &operator=(const Condition &) = delete;
+
+  // Unlocks the mutex, which the caller holds, waits for a notification and
+  // locks the mutex again. It can return without a notification, so callers
+  // check their condition in a loop.
+  void wait(Mutex &mutex);
+  void notifyOne();
+  void notifyAll();
+
+private:
+  void *impl;
+};
+
+// A thread that runs one function. It must not throw.
+class Thread {
+public:
+  Thread();
+  ~Thread(); // joins
+  Thread(const Thread &) = delete;
+  Thread &operator=(const Thread &) = delete;
+
+  // Starts the thread. False with errno set if the system cannot create one.
+  // A Thread object runs one function at a time: join() before the next
+  // start().
+  bool start(const std::function<void()> &function);
+
+  // Waits for the end of the function. Does nothing if no thread runs.
+  void join();
+
+private:
+  void *impl;
+};
 
 //
 // Environment, time, random numbers

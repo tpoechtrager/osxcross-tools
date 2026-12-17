@@ -44,7 +44,7 @@ include $(ROOT)/sources.mk
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP
+COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP $(THREAD_FLAGS)
 ifneq ($(strip $(SANITIZE)),)
 COMMON_FLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer \
                 -fno-sanitize-recover=all
@@ -65,7 +65,8 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(COMMON_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(COMMON_SRCS:.cpp=.o) \
+             $(THREAD_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(TESTS)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \

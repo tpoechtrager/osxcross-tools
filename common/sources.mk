@@ -27,9 +27,11 @@ ifeq ($(PLATFORM),win32)
 # The libstdc++ of MinGW needs winpthreads; GCC links it always, Clang only
 # with -pthread.
 PLATFORM_LIBS = -static -s -pthread -lws2_32 -lbcrypt
+THREAD_FLAGS =
 EXE = .exe
 else
 PLATFORM_LIBS =
+THREAD_FLAGS = -pthread
 EXE =
 endif
 
@@ -40,3 +42,10 @@ COMMON_SRCS += \
   $(addprefix platform/$(PLATFORM)/, \
     env.cpp file.cpp handle.cpp init.cpp net.cpp path.cpp terminal.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp))
+
+# Threads (Thread, Mutex and Condition of platform/platform.h, and what is
+# built on them). Only the tools that use them compile these sources, and
+# only they add THREAD_FLAGS to the compiler and linker flags: the POSIX
+# systems need -pthread, MinGW has it in PLATFORM_LIBS already.
+THREAD_SRCS = \
+  platform/$(PLATFORM)/thread.cpp

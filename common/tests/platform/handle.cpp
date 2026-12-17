@@ -138,6 +138,56 @@ TEST("FileReader reads at offsets above 4 GiB") {
   CHECK_EQ(buffer[0], '\0');
 }
 
+TEST("FileReader serves reads of several threads from one object") {
+  const std::string path = ut::tmpDir() + "/threads";
+  const std::string data = makePattern(1 << 20);
+  REQUIRE(ut::writeFile(path, data));
+  platform::FileReader reader;
+  REQUIRE(reader.open(path));
+
+  struct Worker {
+    const platform::FileReader *reader;
+    const std::string *data;
+    unsigned seed;
+    bool ok;
+
+    void run() {
+      uint64_t state = seed;
+      ok = true;
+
+      for (int i = 0; i < 2000; ++i) {
+        state = state * 6364136223846793005ull + 1442695040888963407ull;
+        const size_t offset = (state >> 33) % data->size();
+        const size_t length = (state >> 20) % 3000;
+        std::vector<char> buffer(length);
+        size_t count = 0;
+
+        if (!reader->read(offset, buffer.data(), length, count) ||
+            count != std::min(length, data->size() - offset) ||
+            (count && std::memcmp(buffer.data(), data->data() + offset, count)))
+          ok = false;
+      }
+    }
+  };
+
+  Worker workers[4];
+  platform::Thread threads[4];
+
+  for (unsigned i = 0; i < 4; ++i) {
+    workers[i].reader = &reader;
+    workers[i].data = &data;
+    workers[i].seed = i + 1;
+    workers[i].ok = false;
+    Worker *worker = &workers[i];
+    REQUIRE(threads[i].start([worker] { worker->run(); }));
+  }
+
+  for (unsigned i = 0; i < 4; ++i) {
+    threads[i].join();
+    CHECK(workers[i].ok);
+  }
+}
+
 TEST("FileWriter writes a file and counts the bytes") {
   const std::string path = ut::tmpDir() + "/out";
   const std::string data = makePattern(200000);

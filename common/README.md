@@ -28,6 +28,11 @@ each system. `sources.mk` chooses it with `PLATFORM=posix|win32`; the default is
 used by several threads at once; it works for files above 4 GiB. `FileWriter` writes a file from start
 to end and reports errors that only show when the file is closed.
 
+`Thread`, `Mutex`, `MutexLock`, `Condition`, `getCpuCount()` and `sleepMilliseconds()` use pthreads or the Win32
+API (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`), not `std::thread`, which older MinGW versions lack with the
+`win32` thread model. They are not in `COMMON_SRCS`: a tool that uses them adds `THREAD_SRCS` to its sources and
+`THREAD_FLAGS` (`-pthread` on POSIX systems) to its compiler and linker flags.
+
 ## Tests
 
 ```sh
