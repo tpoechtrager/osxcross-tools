@@ -405,20 +405,35 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
     return fail(GetLastError());
 
   std::vector<uint8_t> result;
-  uint8_t buffer[65536];
+  LARGE_INTEGER size;
+
+  // Size the buffer from the file size to avoid regrowing it. One more byte
+  // leaves room for the read that returns EOF. The file may change while it
+  // is read, so the loop still reads until EOF.
+  if (GetFileSizeEx(file.handle, &size) && size.QuadPart > 0)
+    result.resize(static_cast<size_t>(size.QuadPart) + 1);
+
+  size_t used = 0;
 
   for (;;) {
-    DWORD count = 0;
+    if (used == result.size())
+      result.resize(used + 65536);
 
-    if (!ReadFile(file.handle, buffer, sizeof(buffer), &count, nullptr))
+    DWORD count = 0;
+    const size_t room = result.size() - used;
+    const DWORD request =
+        room > 0x40000000 ? 0x40000000 : static_cast<DWORD>(room);
+
+    if (!ReadFile(file.handle, result.data() + used, request, &count, nullptr))
       return fail(GetLastError());
 
     if (count == 0)
       break;
 
-    result.insert(result.end(), buffer, buffer + count);
+    used += count;
   }
 
+  result.resize(used);
   data.swap(result);
   return true;
 }

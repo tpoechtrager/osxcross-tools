@@ -14,6 +14,7 @@
 // The POSIX implementation of platform/platform.h.
 
 #include <string>
+#include <vector>
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
@@ -63,4 +64,25 @@ TEST("renameFile moves a file and keeps its contents") {
   std::string data;
   REQUIRE(ut::readFile(backup, data));
   CHECK_EQ(data, "old");
+}
+
+TEST("readFile reads files around the size of its chunks") {
+  const size_t sizes[] = {0, 1, 65535, 65536, 65537, 200000};
+
+  for (size_t size : sizes) {
+    ut::Context context(std::to_string(size));
+    const std::string path = ut::tmpDir() + "/sized";
+    std::vector<uint8_t> content(size);
+
+    for (size_t i = 0; i < size; ++i)
+      content[i] = static_cast<uint8_t>(i * 7 + i / 251);
+
+    REQUIRE(platform::writeFile(path, content));
+    std::vector<uint8_t> data(3, 'x');
+    REQUIRE(platform::readFile(path, data));
+    CHECK(data == content);
+  }
+
+  std::vector<uint8_t> data;
+  CHECK(!platform::readFile(ut::tmpDir() + "/missing", data));
 }

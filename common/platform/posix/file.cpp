@@ -137,11 +137,22 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   if (fd < 0)
     return false;
 
+  struct stat st;
   std::vector<uint8_t> result;
-  uint8_t buffer[65536];
+
+  // Size the buffer from the file size to avoid regrowing it. One more byte
+  // leaves room for the read that returns EOF. The file may change while it
+  // is read, so the loop still reads until EOF.
+  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0)
+    result.resize(static_cast<size_t>(st.st_size) + 1);
+
+  size_t used = 0;
 
   for (;;) {
-    const ssize_t count = read(fd, buffer, sizeof(buffer));
+    if (used == result.size())
+      result.resize(used + 65536);
+
+    const ssize_t count = read(fd, result.data() + used, result.size() - used);
 
     if (count < 0) {
       if (errno == EINTR)
@@ -156,9 +167,10 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
     if (count == 0)
       break;
 
-    result.insert(result.end(), buffer, buffer + count);
+    used += static_cast<size_t>(count);
   }
 
+  result.resize(used);
   close(fd);
   data.swap(result);
   return true;
