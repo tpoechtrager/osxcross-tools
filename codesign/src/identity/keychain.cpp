@@ -200,14 +200,47 @@ std::vector<Entry> select(const std::vector<Entry> &entries,
 }
 
 bool Search::unlock(std::string &error) {
-  const int attempts = 3;
+  if (locked.empty())
+    return true;
+
+  std::string password, path;
+  const bool fromFile =
+      platform::getEnvironment("OSXCROSS_CODESIGN_PASSWORD_FILE", path);
+  const bool fromEnv =
+      platform::getEnvironment("OSXCROSS_CODESIGN_PASSWORD", password);
+
+  if (fromFile && fromEnv) {
+    error = "set only one of OSXCROSS_CODESIGN_PASSWORD and "
+            "OSXCROSS_CODESIGN_PASSWORD_FILE";
+    return false;
+  }
+
+  if (fromFile) {
+    util::Bytes data;
+
+    if (!util::readFile(platform::normalizePath(path), data)) {
+      error = "cannot read OSXCROSS_CODESIGN_PASSWORD_FILE";
+      return false;
+    }
+
+    password = util::toString(data);
+
+    if (!password.empty() && password.back() == '\n') {
+      password.pop_back();
+
+      if (!password.empty() && password.back() == '\r')
+        password.pop_back();
+    }
+  }
+
+  const bool prompt = !fromFile && !fromEnv;
+  const int attempts = prompt ? 3 : 1;
 
   for (const LockedFile &file : locked) {
-    if (!platform::isTerminal(0) || !platform::isTerminal(2)) {
+    if (prompt && (!platform::isTerminal(0) || !platform::isTerminal(2))) {
       error = file.path +
-              ": the PKCS#12 file has a password, which codesign asks for "
-              "only at a terminal; store the identity without a password "
-              "or as PEM";
+              ": the PKCS#12 file has a password; set "
+              "OSXCROSS_CODESIGN_PASSWORD_FILE or use a terminal";
       return false;
     }
 
@@ -215,10 +248,8 @@ bool Search::unlock(std::string &error) {
 
     for (int i = 0; i < attempts && status == x509::PKCS12_WRONG_PASSWORD;
          ++i) {
-      std::string password;
-
-      if (!platform::readPassword("Password for " + file.path + ": ",
-                                  password)) {
+      if (prompt && !platform::readPassword("Password for " + file.path +
+                                            ": ", password)) {
         error = file.path + ": no password";
         return false;
       }

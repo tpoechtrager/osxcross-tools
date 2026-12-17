@@ -47,8 +47,8 @@ std::string getDefaultKeychain();
 // separate files. 'keychains' empty means the default keychain.
 //
 // PKCS#12 files with a password are opened only if the other files have
-// no match. codesign then asks for the password at the terminal; without
-// a terminal, such a file is an error.
+// no match. Read the password from the configured file or environment
+// variable, or prompt at the terminal.
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   x509::Identity &identity, std::string &error);

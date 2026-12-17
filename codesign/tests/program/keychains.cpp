@@ -291,20 +291,43 @@ TEST("certificates that have expired or are not valid yet are left out") {
   }
 }
 
-TEST("a PKCS#12 file with a password without a terminal") {
+TEST("a PKCS#12 password from the environment or a file") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
 
   ut::RunResult result = harness::runCodesign(
       {"-s", "Developer ID", "--keychain", pki.identityP12, path},
       {"OSXCROSS_CODESIGN_PASSWORD=secret"});
-  CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, pki.identityP12 +
-                           ": the PKCS#12 file has a password, which "
-                           "codesign asks for only at a terminal; store the "
-                           "identity without a password or as PEM\n");
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", path}).exitCode, 0);
 
-  result = harness::runCodesign({"-s", pki.identityP12, path});
+  const std::string file = ut::tmpDir() + "/password";
+  const std::string env = "OSXCROSS_CODESIGN_PASSWORD_FILE=" + file;
+  const std::vector<std::string> args = {"-fs", pki.identityP12, path};
+  result = harness::runCodesign(args, {env});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "cannot read OSXCROSS_CODESIGN_PASSWORD_FILE");
+
+  for (const char *text : {"secret", "secret\n", "secret\r\n"}) {
+    REQUIRE(ut::writeFile(file, text));
+    REQUIRE(harness::runCodesign(args, {env}).exitCode == 0);
+  }
+
+  result = harness::runCodesign(args, {env, "OSXCROSS_CODESIGN_PASSWORD=x"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "set only one");
+
+  REQUIRE(ut::writeFile(file, "secret \n"));
+  result = harness::runCodesign(args, {env});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "wrong password");
+  CHECK(result.err.find("secret") == std::string::npos);
+}
+
+TEST("a PKCS#12 file without a password source or terminal") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  auto result = harness::runCodesign({"-s", pki.identityP12, path});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, ": the PKCS#12 file has a password");
 
