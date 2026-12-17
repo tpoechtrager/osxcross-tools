@@ -94,6 +94,60 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data);
 bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
                bool append = false);
 
+// Reads a file at any offset, for files of any size (also above 4 GiB).
+// Several threads may call read() on the same object at the same time, as
+// no call depends on the position of an earlier one.
+class FileReader {
+public:
+  FileReader();
+  ~FileReader();
+  FileReader(const FileReader &) = delete;
+  FileReader &operator=(const FileReader &) = delete;
+
+  bool open(const std::string &path);
+  void close();
+  bool isOpen() const { return handle != -1; }
+
+  // The size when the file was opened.
+  uint64_t getSize() const { return size; }
+
+  // Reads 'size' bytes at 'offset' into 'buffer'. 'count' is less than
+  // 'size' only if the file ends before: it is 0 for an offset at or
+  // behind the end.
+  bool read(uint64_t offset, void *buffer, size_t size, size_t &count) const;
+
+  intptr_t handle; // the descriptor or HANDLE; -1 if not open
+  uint64_t size;
+};
+
+// Writes a file from its start to its end in one go.
+class FileWriter {
+public:
+  FileWriter();
+  ~FileWriter(); // closes the file and ignores errors; see close()
+  FileWriter(const FileWriter &) = delete;
+  FileWriter &operator=(const FileWriter &) = delete;
+
+  // Creates the file or truncates it. 'mode' is the permission bits of a
+  // new file (POSIX; Windows ignores it).
+  bool open(const std::string &path, unsigned mode = 0644);
+
+  // Writes all of the data or fails.
+  bool write(const void *data, size_t size);
+
+  // Closes the file. False if the system reports an error that is only seen
+  // when the file is closed. Does nothing for a file that is not open.
+  bool close();
+
+  bool isOpen() const { return handle != -1; }
+
+  // The number of bytes written so far.
+  uint64_t getWritten() const { return written; }
+
+  intptr_t handle; // the descriptor or HANDLE; -1 if not open
+  uint64_t written;
+};
+
 // Replaces the content of an existing file and keeps its mode. The data is
 // written to a new file next to it, which is then renamed, so that a
 // program that has the old file open keeps its content and a failure

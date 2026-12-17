@@ -38,5 +38,5 @@ COMMON_SRCS += \
   platform/windows-path.cpp \
   util/glob.cpp \
   $(addprefix platform/$(PLATFORM)/, \
-    env.cpp file.cpp init.cpp net.cpp path.cpp terminal.cpp \
+    env.cpp file.cpp handle.cpp init.cpp net.cpp path.cpp terminal.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp))

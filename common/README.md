@@ -9,7 +9,7 @@ Code that codesign and xcodebuild share:
 | `util/text.*` | Base64, UTF-8. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
-| `platform/` | The interface to the operating system (`platform.h`) and its implementation for POSIX systems (`posix/`). |
+| `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
 
 The namespaces are `plist`, `platform` and `util`. The tools include the headers as `"common/plist/plist.h"`  
 with the root of the repository in the include path, and compile the sources listed in  
@@ -23,6 +23,10 @@ terminal or network connections. It calls `platform/platform.h`, which has one i
 each system. `sources.mk` chooses it with `PLATFORM=posix|win32`; the default is `win32` if
 `$(CXX) -dumpmachine` names MinGW, else `posix`. Paths inside the tools use `/` on every system;
 `platform::normalizePath()` converts a path from the command line or the environment.
+
+`FileReader` reads a file at an offset (`pread()`, or `ReadFile()` with an offset on Windows) and may be
+used by several threads at once; it works for files above 4 GiB. `FileWriter` writes a file from start
+to end and reports errors that only show when the file is closed.
 
 ## Tests
 
