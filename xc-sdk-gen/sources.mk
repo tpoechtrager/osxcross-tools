@@ -11,8 +11,15 @@ LIB_SRCS = \
   compress/xz.cpp \
   extract/async-sink.cpp \
   extract/chunks.cpp \
+  extract/extractor.cpp \
   extract/file-source.cpp \
+  extract/index.cpp \
+  extract/output.cpp \
+  extract/plan.cpp \
+  extract/run.cpp \
   extract/verify.cpp \
+  program/options.cpp \
+  program/program.cpp \
   sdk/additions.cpp \
   sdk/choose.cpp \
   sdk/path.cpp \

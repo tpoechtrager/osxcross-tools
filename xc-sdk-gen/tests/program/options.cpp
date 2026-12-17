@@ -1,0 +1,146 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "program/options.h"
+
+#include "test-framework/test.h"
+
+namespace {
+
+bool parse(const std::vector<std::string> &args, program::Options &options,
+           std::string &error) {
+  return program::parseOptions(args, options, error);
+}
+
+} // unnamed namespace
+
+TEST("the defaults") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"a.xip"}, options, error));
+  CHECK_EQ(options.inputs.size(), 1u);
+  CHECK_EQ(options.inputs[0], "a.xip");
+  CHECK_EQ(options.run.extract.outputDir, ".");
+  REQUIRE(options.run.platforms.size() == 1);
+  CHECK_EQ(options.run.platforms[0], "MacOSX");
+  CHECK_EQ(options.run.extract.level, 5);
+  CHECK(options.run.extract.jobs >= 1);
+  CHECK(options.run.extract.jobs <= program::DefaultJobsCap);
+  CHECK(!options.run.list);
+  CHECK(!options.run.force);
+  CHECK(!options.run.verbose);
+  CHECK(!options.run.extract.reproducible);
+  CHECK(!options.run.extract.fullScan);
+  CHECK(!options.help);
+  CHECK(!options.version);
+}
+
+TEST("options in short and long form, with values in all the ways") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"-o", "out", "-p", "ios,tvos", "-j", "3", "--level", "9",
+                 "-l", "-f", "-v", "--reproducible", "--full-scan", "a.xip",
+                 "b.xip"},
+                options, error));
+  CHECK_EQ(options.run.extract.outputDir, "out");
+  REQUIRE(options.run.platforms.size() == 2);
+  CHECK_EQ(options.run.platforms[0], "iPhoneOS");
+  CHECK_EQ(options.run.platforms[1], "AppleTVOS");
+  CHECK_EQ(options.run.extract.jobs, 3u);
+  CHECK_EQ(options.run.extract.level, 9);
+  CHECK(options.run.list);
+  CHECK(options.run.force);
+  CHECK(options.run.verbose);
+  CHECK(options.run.extract.reproducible);
+  CHECK(options.run.extract.fullScan);
+  CHECK_EQ(options.inputs.size(), 2u);
+
+  REQUIRE(parse({"--output-dir=out2", "--platform=all", "--jobs=8",
+                 "--level=0", "--list", "--force", "--verbose", "a.xip"},
+                options, error));
+  CHECK_EQ(options.run.extract.outputDir, "out2");
+  CHECK_EQ(options.run.platforms.size(), 9u);
+  CHECK_EQ(options.run.extract.jobs, 8u);
+  CHECK_EQ(options.run.extract.level, 0);
+
+  REQUIRE(parse({"-oout3", "-pmacos", "-j2", "a.xip"}, options, error));
+  CHECK_EQ(options.run.extract.outputDir, "out3");
+  CHECK_EQ(options.run.platforms[0], "MacOSX");
+  CHECK_EQ(options.run.extract.jobs, 2u);
+
+  // The platforms of several -p are added.
+  REQUIRE(parse({"-p", "ios", "-p", "macos", "a.xip"}, options, error));
+  REQUIRE(options.run.platforms.size() == 2);
+  CHECK_EQ(options.run.platforms[0], "iPhoneOS");
+  CHECK_EQ(options.run.platforms[1], "MacOSX");
+}
+
+TEST("-- ends the options, and inputs can come between options") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"a.xip", "-v", "--", "-b.xip", "--list"}, options, error));
+  CHECK(options.run.verbose);
+  CHECK(!options.run.list);
+  REQUIRE(options.inputs.size() == 3);
+  CHECK_EQ(options.inputs[1], "-b.xip");
+  CHECK_EQ(options.inputs[2], "--list");
+}
+
+TEST("help and version need no input") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"--help"}, options, error));
+  CHECK(options.help);
+  REQUIRE(parse({"-h"}, options, error));
+  CHECK(options.help);
+  REQUIRE(parse({"--version"}, options, error));
+  CHECK(options.version);
+  CHECK_CONTAINS(program::usage(), "usage: xc-sdk-gen [options] <input.xip>");
+  CHECK_CONTAINS(program::usage(), "--reproducible");
+  CHECK_CONTAINS(program::usage(), "ios-simulator");
+}
+
+TEST("usage errors") {
+  struct Row {
+    std::vector<std::string> args;
+    const char *message;
+  };
+  const Row rows[] = {
+      {{}, "no input"},
+      {{"-v"}, "no input"},
+      {{"--bogus", "a.xip"}, "unknown option --bogus"},
+      {{"-x", "a.xip"}, "unknown option -x"},
+      {{"-o"}, "needs a value"},
+      {{"a.xip", "--level"}, "needs a value"},
+      {{"-o", "", "a.xip"}, "output directory"},
+      {{"-p", "linux", "a.xip"}, "unknown platform 'linux'"},
+      {{"-p", "macOS", "a.xip"}, "unknown platform"},
+      {{"-p", ",", "a.xip"}, "no platform"},
+      {{"-j", "0", "a.xip"}, "jobs"},
+      {{"-j", "1025", "a.xip"}, "jobs"},
+      {{"-j", "x", "a.xip"}, "jobs"},
+      {{"-j", "-1", "a.xip"}, "jobs"},
+      {{"--level", "10", "a.xip"}, "level"},
+      {{"--level=", "a.xip"}, "level"},
+      {{"--reproducible=1", "a.xip"}, "takes no value"},
+      {{"-v=1", "a.xip"}, "unknown"},
+  };
+
+  for (const Row &row : rows) {
+    ut::Context context(row.message);
+    program::Options options;
+    std::string error;
+    CHECK(!parse(row.args, options, error));
+    CHECK_CONTAINS(error, row.message);
+  }
+}

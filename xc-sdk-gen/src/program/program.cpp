@@ -1,0 +1,54 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "program/program.h"
+
+#include <iostream>
+
+#include "common/platform/platform.h"
+#include "program/options.h"
+
+namespace program {
+
+int run(const std::vector<std::string> &args) {
+  Options options;
+  std::string error;
+
+  if (!parseOptions(args, options, error)) {
+    std::cerr << "xc-sdk-gen: " << error << "\n"
+              << "Try 'xc-sdk-gen --help' for more information.\n";
+    return 2;
+  }
+
+  if (options.help) {
+    std::cout << usage();
+    return 0;
+  }
+
+  if (options.version) {
+    std::cout << "xc-sdk-gen " << Version << "\n";
+    return 0;
+  }
+
+  for (const std::string &input : options.inputs) {
+    if (!extract::processInput(platform::normalizePath(input), options.run,
+                               std::cout, std::cerr, error)) {
+      std::cerr << "xc-sdk-gen: " << error << "\n";
+      return 1;
+    }
+  }
+
+  return 0;
+}
+
+} // namespace program

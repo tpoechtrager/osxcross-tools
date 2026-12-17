@@ -1,0 +1,31 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#ifndef XC_SDK_GEN_PROGRAM_PROGRAM_H
+#define XC_SDK_GEN_PROGRAM_PROGRAM_H
+
+#include <string>
+#include <vector>
+
+namespace program {
+
+const char *const Version = "0.1.0";
+
+// Runs the program with the arguments after the program name. Returns the
+// exit status: 0, 1 for an error while working and 2 for a mistake in the
+// command line.
+int run(const std::vector<std::string> &args);
+
+} // namespace program
+
+#endif // XC_SDK_GEN_PROGRAM_PROGRAM_H

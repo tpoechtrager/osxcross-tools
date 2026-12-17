@@ -1,0 +1,470 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include <algorithm>
+#include <cstdlib>
+#include <iostream>
+#include <regex>
+#include <set>
+#include <sstream>
+
+#include "common/util/file.h"
+#include "harness/fixtures.h"
+#include "harness/python.h"
+#include "harness/tarcheck.h"
+#include "program/program.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+typedef std::vector<uint8_t> Bytes;
+
+struct Result {
+  Result() : status(-1) {}
+
+  int status;
+  std::string out;
+  std::string err;
+};
+
+// Runs the program in this process with the arguments, and collects what it
+// prints.
+Result runTool(const std::vector<std::string> &args) {
+  Result result;
+  std::ostringstream out;
+  std::ostringstream err;
+  std::streambuf *oldOut = std::cout.rdbuf(out.rdbuf());
+  std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
+  result.status = program::run(args);
+  std::cout.rdbuf(oldOut);
+  std::cerr.rdbuf(oldErr);
+  result.out = out.str();
+  result.err = err.str();
+  return result;
+}
+
+std::string xip(const std::string &name) {
+  return ut::dataDir() + "/xip/" + name + ".in";
+}
+
+std::string expectation(const std::string &name, const std::string &sdk) {
+  return ut::dataDir() + "/xip/" + name + "." + sdk + ".expect";
+}
+
+// The lines of "-p all": platform and SDK name.
+typedef std::vector<std::pair<std::string, std::string> > Plan;
+
+Plan plan(const std::string &name) {
+  std::string text;
+  REQUIRE(ut::readFile(ut::dataDir() + "/xip/" + name + ".plan", text));
+  Plan lines;
+  std::istringstream stream(text);
+  std::string line;
+
+  while (std::getline(stream, line)) {
+    size_t tab = line.find('\t');
+
+    if (tab != std::string::npos)
+      lines.push_back(
+          std::make_pair(line.substr(0, tab), line.substr(tab + 1)));
+  }
+
+  return lines;
+}
+
+std::vector<std::string> files(const std::string &dir) {
+  std::vector<std::string> names;
+
+  if (util::isDirectory(dir))
+    REQUIRE(util::listDirectory(dir, names));
+
+  std::sort(names.begin(), names.end());
+  return names;
+}
+
+std::string freshDir(const std::string &name) {
+  const std::string dir = ut::tmpDir() + "/" + name;
+  ut::removeAll(dir);
+  return dir;
+}
+
+// Every tarball in 'dir' has what the expectation of its SDK lists.
+void checkOutputs(const std::string &caseName, const std::string &dir,
+                  const std::vector<std::string> &sdks) {
+  std::vector<std::string> want;
+
+  for (const std::string &sdk : sdks)
+    want.push_back(sdk + ".tar.xz");
+
+  std::sort(want.begin(), want.end());
+  CHECK(files(dir) == want);
+
+  // build.sh of OSXCross takes the file (SDK_TARBALL_REGEX of
+  // tools/lib/sdk.sh, which ignores the case).
+  const std::regex accepted(
+      "^(MacOSX|iPhoneOS|iPhoneSimulator|AppleTVOS|AppleTVSimulator|WatchOS|"
+      "WatchSimulator|XROS|XRSimulator)[^/]*\\.(tar\\.(xz|gz|bz2)|zip)$",
+      std::regex::extended | std::regex::icase);
+
+  for (const std::string &file : files(dir))
+    CHECK(std::regex_match(file, accepted));
+
+  for (const std::string &sdk : sdks) {
+    ut::Context context(caseName + " " + sdk);
+    std::string problems;
+    CHECK(harness::checkTar(dir + "/" + sdk + ".tar.xz",
+                            expectation(caseName, sdk), problems));
+
+    if (!problems.empty() && problems.find(" 0 problems") == std::string::npos)
+      FAIL(problems);
+  }
+}
+
+std::vector<std::string> sdkNames(const std::string &caseName,
+                                  const std::string &platform = "") {
+  std::vector<std::string> names;
+
+  for (const auto &line : plan(caseName)) {
+    if (platform.empty() || line.first == platform)
+      names.push_back(line.second);
+  }
+
+  return names;
+}
+
+Bytes bytesOf(const std::string &path) {
+  return harness::loadFile(path);
+}
+
+} // unnamed namespace
+
+// The .xip files are made by tests/scripts/fixtures/xip.py; what the
+// tarballs must contain is computed there from the made-up Xcode by the
+// rules of gen_sdk_package.sh.
+TEST("all SDKs of the made-up Xcodes come out as the expectation says") {
+  const char *cases[] = {"sorted",         "tree",        "tree-seed2",
+                         "chunk-512",      "one-chunk",   "toolchain-lib",
+                         "toolchain-both", "toolchain-none", "beta-only",
+                         "beta-and-release", "checksum-none", "names"};
+
+  for (const char *name : cases) {
+    ut::Context context(name);
+    const std::string dir = freshDir(std::string("all-") + name);
+    Result result =
+        runTool({"-p", "all", "-j", "3", "-o", dir, xip(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_EQ(result.out, "");
+    checkOutputs(name, dir, sdkNames(name));
+  }
+}
+
+TEST("only macOS is made without -p") {
+  const std::string dir = freshDir("default");
+  Result result = runTool({"-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  checkOutputs("sorted", dir, sdkNames("sorted", "MacOSX"));
+  CHECK_EQ(files(dir).size(), 1u);
+
+  const std::string some = freshDir("some");
+  result = runTool(
+      {"-p", "ios,tvos-simulator,tvos", "-o", some, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  // AppleTVSimulator is not in the made-up Xcode: a warning.
+  CHECK_CONTAINS(result.err, "no SDK of AppleTVSimulator");
+  std::vector<std::string> sdks;
+
+  for (const char *platform : {"iPhoneOS", "AppleTVOS"})
+    sdks.push_back(sdkNames("sorted", platform)[0]);
+
+  checkOutputs("sorted", some, sdks);
+}
+
+TEST("the same bytes with any number of threads and with a full scan") {
+  const std::string base = freshDir("bytes-1");
+  REQUIRE(runTool({"-p", "all", "-j", "1", "-o", base, xip("tree")}).status ==
+          0);
+
+  struct Variant {
+    const char *name;
+    std::vector<std::string> args;
+  };
+  const Variant variants[] = {
+      {"j8", {"-j", "8"}},
+      {"j2", {"-j", "2"}},
+      {"full-scan", {"--full-scan", "-j", "5"}},
+      {"full-scan-j1", {"--full-scan", "-j", "1"}},
+  };
+
+  for (const Variant &variant : variants) {
+    ut::Context context(variant.name);
+    const std::string dir = freshDir(std::string("bytes-") + variant.name);
+    std::vector<std::string> args = variant.args;
+    args.push_back("-p");
+    args.push_back("all");
+    args.push_back("-o");
+    args.push_back(dir);
+    args.push_back(xip("tree"));
+    REQUIRE(runTool(args).status == 0);
+    CHECK(files(dir) == files(base));
+
+    for (const std::string &name : files(base))
+      CHECK(bytesOf(dir + "/" + name) == bytesOf(base + "/" + name));
+  }
+}
+
+TEST("a reproducible run gives the same bytes and fixed attributes") {
+  harness::requirePython();
+  const std::string first = freshDir("repro-1");
+  const std::string second = freshDir("repro-2");
+  const std::string third = freshDir("repro-3");
+  unsetenv("SOURCE_DATE_EPOCH");
+  setenv("TZ", "Asia/Tokyo", 1);
+  REQUIRE(runTool({"--reproducible", "-p", "all", "-j", "1", "-o", first,
+                   xip("tree")})
+              .status == 0);
+  setenv("TZ", "America/Los_Angeles", 1);
+  REQUIRE(runTool({"--reproducible", "--full-scan", "-p", "all", "-j", "7",
+                   "-o", second, xip("tree")})
+              .status == 0);
+  CHECK(files(first) == files(second));
+
+  for (const std::string &name : files(first))
+    CHECK(bytesOf(first + "/" + name) == bytesOf(second + "/" + name));
+
+  // The attributes: the owner, the names, the modes and the time.
+  const std::string attributes = ut::tmpDir() + "/repro.attributes";
+  REQUIRE(ut::writeFile(attributes,
+                        "owner=0:0\nno-names=1\nmodes=755,644\n"
+                        "mtime=946684800\nmtime-all=1\n"));
+
+  for (const std::string &sdk : sdkNames("tree")) {
+    ut::Context context(sdk);
+    std::string problems;
+    CHECK(harness::checkTar(first + "/" + sdk + ".tar.xz",
+                            expectation("tree", sdk), problems, attributes));
+    CHECK_CONTAINS(problems, " 0 problems");
+  }
+
+  // With SOURCE_DATE_EPOCH: no entry is later than it.
+  setenv("SOURCE_DATE_EPOCH", "1500000000", 1);
+  REQUIRE(runTool({"--reproducible", "-p", "macos", "-o", third, xip("tree")})
+              .status == 0);
+  unsetenv("SOURCE_DATE_EPOCH");
+  REQUIRE(ut::writeFile(attributes,
+                        "owner=0:0\nno-names=1\nmodes=755,644\n"
+                        "mtime=1500000000\nmtime-all=1\n"));
+  std::string problems;
+  const std::string sdk = sdkNames("tree", "MacOSX")[0];
+  CHECK(harness::checkTar(third + "/" + sdk + ".tar.xz",
+                          expectation("tree", sdk), problems, attributes));
+  CHECK_CONTAINS(problems, " 0 problems");
+
+  // Without the option, modes and times are those of the archive.
+  const std::string plain = freshDir("plain");
+  REQUIRE(runTool({"-p", "macos", "-o", plain, xip("tree")}).status == 0);
+  REQUIRE(ut::writeFile(attributes, "mtime=1700000000\nmtime-all=1\n"));
+  CHECK(harness::checkTar(plain + "/" + sdk + ".tar.xz",
+                          expectation("tree", sdk), problems, attributes));
+  CHECK_CONTAINS(problems, " 0 problems");
+}
+
+TEST("a wrong SOURCE_DATE_EPOCH is a usage error") {
+  setenv("SOURCE_DATE_EPOCH", "yesterday", 1);
+  Result result = runTool({"--reproducible", "-o", freshDir("sde"),
+                           xip("sorted")});
+  unsetenv("SOURCE_DATE_EPOCH");
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.err, "SOURCE_DATE_EPOCH");
+}
+
+TEST("--list shows the SDKs and writes nothing") {
+  const std::string dir = freshDir("list");
+  Result result = runTool({"--list", "-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out,
+           "macos\tMacOSX27.3.sdk\tMacOSX27.3.sdk.tar.xz\n"
+           "ios\tiPhoneOS27.3.sdk\tiPhoneOS27.3.sdk.tar.xz\n"
+           "ios-simulator\tiPhoneSimulator27.3.sdk\t"
+           "iPhoneSimulator27.3.sdk.tar.xz\n"
+           "tvos\tAppleTVOS27.3.sdk\tAppleTVOS27.3.sdk.tar.xz\n");
+  CHECK(!util::pathExists(dir));
+
+  // An Xcode without macOS can be listed.
+  result = runTool({"-l", xip("no-macos")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "ios\tiPhoneOS27.3.sdk");
+  CHECK_NOT_CONTAINS(result.out, "macos");
+}
+
+TEST("the SHA-1 of the Content is checked, and a mismatch is an error") {
+  const std::string dir = freshDir("sha");
+  Result result = runTool({"-o", dir, xip("checksum-wrong")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "damaged");
+  CHECK_CONTAINS(result.err, "SHA-1");
+  CHECK(files(dir).empty());
+
+  result = runTool({"-l", xip("checksum-wrong")});
+  CHECK_EQ(result.status, 1);
+
+  // A damaged byte in the chunks is found, too, if the archive has a
+  // checksum and xz does not.
+  Bytes data = bytesOf(xip("sorted"));
+  data[data.size() / 2] ^= 0x40;
+  const std::string damaged = ut::tmpDir() + "/damaged.xip";
+  REQUIRE(util::writeFile(damaged, data));
+  result = runTool({"-o", dir, damaged});
+  CHECK_EQ(result.status, 1);
+  CHECK(files(dir).empty());
+
+  // Without a checksum in the archive, there is nothing to check.
+  result = runTool({"-v", "-o", freshDir("no-sha"), xip("checksum-none")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "no SHA-1");
+}
+
+TEST("progress with -v, and the chunks that are not decoded") {
+  Result all = runTool({"-v", "--full-scan", "-o", freshDir("v1"),
+                        xip("sorted")});
+  Result part = runTool({"-v", "-o", freshDir("v2"), xip("sorted")});
+  CHECK_EQ(all.status, 0);
+  CHECK_EQ(part.status, 0);
+  CHECK_CONTAINS(part.err, "SHA-1 verified");
+  CHECK_CONTAINS(part.err, "index pass:");
+  CHECK_CONTAINS(part.err, "wrote ");
+
+  // "extract pass: <n> of <m> chunks decoded"
+  auto decoded = [](const std::string &text, size_t &n, size_t &m) {
+    size_t at = text.find("extract pass: ");
+    REQUIRE(at != std::string::npos);
+    n = std::stoul(text.substr(at + 14));
+    m = std::stoul(text.substr(text.find(" of ", at) + 4));
+  };
+  size_t allDecoded, allTotal, partDecoded, partTotal;
+  decoded(all.err, allDecoded, allTotal);
+  decoded(part.err, partDecoded, partTotal);
+  CHECK_EQ(allDecoded, allTotal);
+  CHECK_EQ(partTotal, allTotal);
+  CHECK(partDecoded < allDecoded);
+  CHECK(partDecoded > 0);
+}
+
+TEST("existing tarballs are only replaced with -f") {
+  const std::string dir = freshDir("force");
+  REQUIRE(runTool({"-o", dir, xip("sorted")}).status == 0);
+  const std::string sdk = sdkNames("sorted", "MacOSX")[0];
+  const std::string path = dir + "/" + sdk + ".tar.xz";
+  REQUIRE(util::writeFile(path, Bytes(3, 'x')));
+
+  Result result = runTool({"-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "exists");
+  CHECK_CONTAINS(result.err, "-f");
+  CHECK(bytesOf(path) == Bytes(3, 'x'));
+
+  result = runTool({"-f", "-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  std::string problems;
+  CHECK(harness::checkTar(path, expectation("sorted", sdk), problems));
+}
+
+TEST("an Xcode without macOS fails by default and works for other platforms") {
+  const std::string dir = freshDir("nomac");
+  Result result = runTool({"-o", dir, xip("no-macos")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no SDK of macOS");
+  CHECK(files(dir).empty());
+
+  result = runTool({"-p", "ios", "-o", dir, xip("no-macos")});
+  CHECK_EQ(result.status, 0);
+  checkOutputs("no-macos", dir, sdkNames("no-macos", "iPhoneOS"));
+}
+
+TEST("failed runs leave no output, and the output directory is made") {
+  // The tarball of the second SDK cannot be made, because there is a
+  // directory with its name: the first one is deleted again, and the
+  // directory stays.
+  const std::string dir = freshDir("fail");
+  REQUIRE(util::makeDirectories(dir + "/" + sdkNames("sorted", "iPhoneOS")[0] +
+                                ".tar.xz"));
+  Result result = runTool({"-f", "-p", "macos,ios", "-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK(!result.err.empty());
+  CHECK(files(dir) == std::vector<std::string>(
+                          1, sdkNames("sorted", "iPhoneOS")[0] + ".tar.xz"));
+  CHECK(util::isDirectory(dir + "/" + sdkNames("sorted", "iPhoneOS")[0] +
+                          ".tar.xz"));
+
+  const std::string made = freshDir("made") + "/a/b";
+  result = runTool({"-o", made, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(files(made).size(), 1u);
+}
+
+TEST("bad inputs") {
+  const std::string dir = freshDir("bad");
+  Result result = runTool({"-o", dir, ut::tmpDir() + "/missing.xip"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "missing.xip");
+
+  // Not a XAR archive.
+  const std::string text = ut::tmpDir() + "/text.xip";
+  REQUIRE(util::writeFile(text, Bytes(1000, 'a')));
+  result = runTool({"-o", dir, text});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "not a XAR archive");
+
+  // A XAR archive that is not an Xcode: the archives of the XAR tests.
+  const std::string other = ut::dataDir() + "/xar/bsdtar-none.in";
+  result = runTool({"-o", dir, other});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "no Content");
+
+  // A directory.
+  result = runTool({"-o", dir, ut::tmpDir()});
+  CHECK_EQ(result.status, 1);
+
+  // The first input that fails ends the run; usage errors come first.
+  result = runTool({"-p", "bogus", xip("sorted")});
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.err, "Try 'xc-sdk-gen --help'");
+  CHECK(files(dir).empty());
+}
+
+TEST("several inputs are made one after the other") {
+  const std::string dir = freshDir("several");
+  Result result = runTool({"-o", dir, xip("names"), xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(files(dir).size(), 3u);
+
+  // The second one has a name that exists: the first stays.
+  const std::string again = freshDir("several-2");
+  result = runTool({"-o", again, xip("sorted"), xip("tree")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "exists");
+  CHECK_EQ(files(again).size(), 1u);
+}
+
+TEST("--help and --version") {
+  Result result = runTool({"--help"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "usage: xc-sdk-gen");
+  result = runTool({"--version"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, std::string("xc-sdk-gen ") + program::Version);
+  result = runTool({});
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.err, "no input file");
+}

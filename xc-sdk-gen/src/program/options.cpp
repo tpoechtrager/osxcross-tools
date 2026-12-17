@@ -1,0 +1,252 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "program/options.h"
+
+#include <algorithm>
+#include <cstdlib>
+
+#include "common/platform/platform.h"
+#include "sdk/platforms.h"
+
+namespace program {
+
+namespace {
+
+bool parseNumber(const std::string &text, long long minimum, long long maximum,
+                 long long &value) {
+  if (text.empty() || text.size() > 12)
+    return false;
+
+  for (char c : text) {
+    if (c < '0' || c > '9')
+      return false;
+  }
+
+  value = std::strtoll(text.c_str(), nullptr, 10);
+  return value >= minimum && value <= maximum;
+}
+
+std::vector<std::string> splitList(const std::string &text) {
+  std::vector<std::string> parts;
+  size_t start = 0;
+
+  while (start <= text.size()) {
+    size_t comma = text.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = text.size();
+
+    if (comma > start)
+      parts.push_back(text.substr(start, comma - start));
+
+    start = comma + 1;
+  }
+
+  return parts;
+}
+
+} // unnamed namespace
+
+std::string usage() {
+  return "usage: xc-sdk-gen [options] <input.xip>...\n"
+         "\n"
+         "Writes the SDKs of an Xcode .xip as tarballs for OSXCross, such as\n"
+         "MacOSX27.3.sdk.tar.xz.\n"
+         "\n"
+         "  -o, --output-dir <dir>  where the tarballs go (default: the\n"
+         "                          current directory)\n"
+         "  -p, --platform <list>   comma-separated: " +
+         sdk::optionList() +
+         ",\n"
+         "                          or all (default: macos)\n"
+         "  -l, --list              list the SDKs in the input and write\n"
+         "                          nothing\n"
+         "  -j, --jobs <n>          number of threads (default: the number\n"
+         "                          of processors, at most " +
+         std::to_string(DefaultJobsCap) +
+         ")\n"
+         "      --level <0-9>       xz compression level (default: 5)\n"
+         "      --reproducible      the same output for the same input on\n"
+         "                          every machine: owner 0:0, modes 0755 and\n"
+         "                          0644, times of SOURCE_DATE_EPOCH or\n"
+         "                          2000-01-01, fixed xz block size\n"
+         "      --full-scan         decode all of the Content, not only the\n"
+         "                          parts with the SDKs (the result is the\n"
+         "                          same)\n"
+         "  -f, --force             overwrite existing tarballs\n"
+         "  -v, --verbose           print progress\n"
+         "  -h, --help              print this help\n"
+         "      --version           print the version\n";
+}
+
+bool parseOptions(const std::vector<std::string> &args, Options &options,
+                  std::string &error) {
+  options = Options();
+  std::vector<std::string> platformOptions;
+  bool jobsGiven = false;
+  options.run.extract.outputDir = ".";
+
+  for (size_t i = 0; i < args.size(); i++) {
+    std::string arg = args[i];
+    std::string value;
+    bool hasValue = false;
+
+    if (arg == "--") {
+      for (size_t j = i + 1; j < args.size(); j++)
+        options.inputs.push_back(args[j]);
+
+      break;
+    }
+
+    if (arg.size() < 2 || arg[0] != '-') {
+      options.inputs.push_back(arg);
+      continue;
+    }
+
+    // --name=value and -xVALUE
+    if (arg[1] == '-') {
+      size_t equals = arg.find('=');
+
+      if (equals != std::string::npos) {
+        value = arg.substr(equals + 1);
+        arg = arg.substr(0, equals);
+        hasValue = true;
+      }
+    } else if (arg.size() > 2 && std::string("ojp").find(arg[1]) !=
+                                     std::string::npos) {
+      value = arg.substr(2);
+      arg = arg.substr(0, 2);
+      hasValue = true;
+    }
+
+    // The options that take a value.
+    const bool takesValue = arg == "-o" || arg == "--output-dir" ||
+                            arg == "-p" || arg == "--platform" ||
+                            arg == "-j" || arg == "--jobs" ||
+                            arg == "--level";
+
+    if (takesValue && !hasValue) {
+      if (i + 1 >= args.size()) {
+        error = "option " + arg + " needs a value";
+        return false;
+      }
+
+      value = args[++i];
+    } else if (!takesValue && hasValue) {
+      error = "option " + arg + " takes no value";
+      return false;
+    }
+
+    long long number = 0;
+
+    if (arg == "-o" || arg == "--output-dir") {
+      if (value.empty()) {
+        error = "the output directory is empty";
+        return false;
+      }
+
+      options.run.extract.outputDir = platform::normalizePath(value);
+    } else if (arg == "-p" || arg == "--platform") {
+      std::vector<std::string> names = splitList(value);
+
+      if (names.empty()) {
+        error = "no platform in '" + value + "'";
+        return false;
+      }
+
+      platformOptions.insert(platformOptions.end(), names.begin(),
+                             names.end());
+    } else if (arg == "-j" || arg == "--jobs") {
+      if (!parseNumber(value, 1, 1024, number)) {
+        error = "the number of jobs must be from 1 to 1024, not '" + value +
+                "'";
+        return false;
+      }
+
+      options.run.extract.jobs = static_cast<unsigned>(number);
+      jobsGiven = true;
+    } else if (arg == "--level") {
+      if (!parseNumber(value, 0, 9, number)) {
+        error = "the compression level must be from 0 to 9, not '" + value +
+                "'";
+        return false;
+      }
+
+      options.run.extract.level = static_cast<int>(number);
+    } else if (arg == "-l" || arg == "--list") {
+      options.run.list = true;
+    } else if (arg == "--reproducible") {
+      options.run.extract.reproducible = true;
+    } else if (arg == "--full-scan") {
+      options.run.extract.fullScan = true;
+    } else if (arg == "-f" || arg == "--force") {
+      options.run.force = true;
+    } else if (arg == "-v" || arg == "--verbose") {
+      options.run.verbose = true;
+    } else if (arg == "-h" || arg == "--help") {
+      options.help = true;
+    } else if (arg == "--version") {
+      options.version = true;
+    } else {
+      error = "unknown option " + arg;
+      return false;
+    }
+  }
+
+  if (options.help || options.version)
+    return true;
+
+  if (platformOptions.empty())
+    platformOptions.push_back("macos");
+
+  std::string unknown;
+
+  if (!sdk::platformDirectories(platformOptions, options.run.platforms,
+                                unknown)) {
+    error = "unknown platform '" + unknown + "'; the platforms are " +
+            sdk::optionList() + ", all";
+    return false;
+  }
+
+  if (!jobsGiven) {
+    options.run.extract.jobs =
+        std::min(platform::getCpuCount(), DefaultJobsCap);
+  }
+
+  if (options.inputs.empty()) {
+    error = "no input file";
+    return false;
+  }
+
+  // SOURCE_DATE_EPOCH: seconds, from the environment.
+  std::string epoch;
+
+  if (options.run.extract.reproducible &&
+      platform::getEnvironment("SOURCE_DATE_EPOCH", epoch) &&
+      !epoch.empty()) {
+    long long number = 0;
+
+    if (!parseNumber(epoch, 0, 2000000000, number)) {
+      error = "SOURCE_DATE_EPOCH is not a number of seconds";
+      return false;
+    }
+
+    options.run.extract.hasSourceDateEpoch = true;
+    options.run.extract.sourceDateEpoch = number;
+  }
+
+  return true;
+}
+
+} // namespace program

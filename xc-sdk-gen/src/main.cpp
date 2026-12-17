@@ -11,12 +11,13 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include <cstdio>
+#include <string>
+#include <vector>
 
 #include "common/platform/platform.h"
+#include "program/program.h"
 
 int main(int argc, char **argv) {
   platform::initialize(argc, argv);
-  fputs("xc-sdk-gen: not implemented yet\n", stderr);
-  return 1;
+  return program::run(std::vector<std::string>(argv + 1, argv + argc));
 }

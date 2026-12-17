@@ -1,0 +1,111 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#ifndef XC_SDK_GEN_EXTRACT_INDEX_H
+#define XC_SDK_GEN_EXTRACT_INDEX_H
+
+// The first pass over the Content of an .xip: all chunks are decoded and the
+// cpio headers are read, the data is skipped. What it finds:
+//
+//  - the SDK directories, the symbolic links in the SDKs directories (the
+//    versioned names) and which SDKs have libc++ headers of their own,
+//    which decide the names and contents of the tarballs;
+//  - the entries of the toolchain that go into the SDKs (the libc++ headers
+//    and the manual pages, a few MB), which are kept in memory;
+//  - for each chunk which SDK directories have entries in it, and where the
+//    first header in it is, so that the second pass can decode only the
+//    chunks that it needs and start reading in the middle of the stream.
+//
+// No order of the entries is assumed (Xcode 16 and later sort them by base
+// name, older ones have them in the order of the tree).
+
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "archive/pbzx.h"
+#include "archive/source.h"
+#include "extract/chunks.h"
+#include "sdk/additions.h"
+
+namespace extract {
+
+const uint64_t NoHeader = UINT64_MAX;
+// The number of SDK directories that an .xip may have (one bit each in the
+// mask of a chunk).
+const size_t MaxSdkDirectories = 64;
+// The toolchain files that are kept in memory.
+const uint64_t MaxToolchainBytes = 128u << 20;
+
+struct SdkDirectory {
+  SdkDirectory() : hasLibcxxVersion(false), bytes(0) {}
+
+  std::string app;
+  std::string platform; // "MacOSX"
+  std::string name;     // "MacOSX.sdk"
+  bool hasLibcxxVersion;
+  uint64_t bytes; // the data of its files
+};
+
+struct SdkLink {
+  std::string app;
+  std::string platform;
+  std::string name;
+  std::string target;
+};
+
+struct ToolchainItem {
+  std::string app;
+  sdk::ToolchainEntry entry;
+};
+
+// A hard link of an SDK whose data is stored with another entry. In the
+// cpio archive of an .xip every link of a file has the size of the file, but
+// only the first of them (in the order of the archive) has the data; the
+// others have placeholder bytes ("NULLcanary" and zeros), as cpio -i treats
+// them, which makes a link of the first. The index records where the data
+// is and where it must go.
+struct LinkTarget {
+  size_t directory; // the SDK directory
+  std::string rest; // the path in it
+};
+
+struct Index {
+  Index() : toolchainBytes(0) {}
+
+  std::vector<archive::PbzxChunk> chunks;
+  std::vector<uint64_t> firstHeader; // for each chunk, or NoHeader
+  std::vector<uint64_t> masks;       // for each chunk, a bit for each directory
+  std::vector<SdkDirectory> directories;
+  std::vector<SdkLink> links;
+  std::vector<std::string> apps; // the Xcode*.app directories
+  std::vector<ToolchainItem> toolchain;
+  uint64_t toolchainBytes;
+  // The links of SDK entries to the file that has the data, by the offset of
+  // the header of the entry that has it; and the offsets of the headers of
+  // those links. Such an entry is written when its first link is read.
+  std::unordered_map<uint64_t, std::vector<LinkTarget> > linkTargets;
+  std::unordered_set<uint64_t> linkMembers;
+};
+
+// Decodes all chunks with 'threads' threads and fills the index.
+bool buildIndex(const archive::Source &content,
+                const std::vector<archive::PbzxChunk> &chunks,
+                unsigned threads, Index &index, ChunkStats &stats,
+                std::string &error);
+
+} // namespace extract
+
+#endif // XC_SDK_GEN_EXTRACT_INDEX_H
