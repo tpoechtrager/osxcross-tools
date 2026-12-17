@@ -182,6 +182,10 @@ std::string getShownContentDir(const Bundle &bundle,
 bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
                    util::Bytes &resources, verify::Result &result,
                    std::string &error) {
+  if (codeOptions.strictSideband &&
+      !checkMainSideband(bundle, CHECK_XATTRS, error))
+    return false;
+
   util::Bytes executable;
   verify::Options options = codeOptions;
   options.hasInfoPlist = true;
@@ -395,7 +399,8 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
   std::vector<std::string> problems;
 
   if (!checkCodeResources(bundle, resources, nested, problems, error,
-                          codeOptions.strictSymlinks))
+                          codeOptions.strictSymlinks,
+                          codeOptions.strictSideband))
     return false;
 
   if (failed)
@@ -477,6 +482,9 @@ bool signBundle(const std::string &path, const SignOptions &options,
     return false;
   }
 
+  if (!checkMainSideband(bundle, options.sideband, error))
+    return false;
+
   // -D must not modify nested code. Seal its existing signature.
   if (options.deep && !options.output) {
     std::vector<std::string> nested;
@@ -495,8 +503,9 @@ bool signBundle(const std::string &path, const SignOptions &options,
       const bool ok =
           util::isDirectory(code)
               ? signBundle(code, inner, signedFiles, innerError)
-              : signFile(code, util::getBaseName(code), inner.sign,
-                         innerError);
+              : checkSideband(code, inner.sideband, innerError) &&
+                    signFile(code, util::getBaseName(code), inner.sign,
+                             innerError);
 
       if (!ok) {
         error = innerError + "\nIn subcomponent: " + code;
@@ -523,7 +532,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
   util::Bytes resources;
 
   if (!buildCodeResources(bundle, usesSHA1(bundle, options.sign), nested,
-                          resources, error))
+                          resources, error, options.sideband))
     return false;
 
   const std::string resourcesPath = bundle.getCodeResourcesPath();

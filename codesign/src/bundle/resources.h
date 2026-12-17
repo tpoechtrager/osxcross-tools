@@ -73,12 +73,20 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
 bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
                     std::string &error);
 
+enum Sideband { IGNORE_XATTRS, CHECK_XATTRS, STRIP_XATTRS };
+
+bool checkSideband(const std::string &path, Sideband mode, std::string &error);
+
+bool checkMainSideband(const Bundle &bundle, Sideband mode,
+                       std::string &error);
+bool checkDryRunSideband(const Bundle &bundle, std::string &error);
+
 // The content of CodeResources for the bundle as it is now. 'sha1' adds
 // the SHA-1 "hash" to the entries of files2, which systems before macOS
 // 10.11.4 and iOS 11 need.
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
-                        std::string &error);
+                        std::string &error, Sideband mode = CHECK_XATTRS);
 
 // Compares the bundle with its CodeResources, with the rules stored in
 // them. Each problem is a line as Apple's codesign prints it: "file
@@ -86,7 +94,8 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
-                        std::string &error, bool strictSymlinks = false);
+                        std::string &error, bool strictSymlinks = false,
+                        bool strictSideband = false);
 
 } // namespace bundle
 

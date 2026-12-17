@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "bundle/resources.h"
 #include "sign/options.h"
 #include "verify/macho.h"
 
@@ -32,10 +33,11 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error);
 
 struct SignOptions {
-  SignOptions() : deep(false), output(nullptr) {}
+  SignOptions() : deep(false), sideband(CHECK_XATTRS), output(nullptr) {}
 
   sign::Options sign;
   bool deep;                 // sign nested code first
+  Sideband sideband;
   util::Bytes *output;       // -D: the signature instead of file edits
   std::string bundleVersion; // of a versioned framework
 };

@@ -466,6 +466,13 @@ int writeDetached(const Options &options, const util::Bytes &signature) {
   return 0;
 }
 
+bundle::Sideband signingSideband(const Options &options) {
+  if (options.stripXattrs)
+    return options.dryRun ? bundle::IGNORE_XATTRS : bundle::STRIP_XATTRS;
+
+  return options.noStrict ? bundle::IGNORE_XATTRS : bundle::CHECK_XATTRS;
+}
+
 int signBundle(const Options &options, const sign::Options &signOptions,
                const std::string &path, std::vector<std::string> &written) {
   bundle::Bundle opened;
@@ -486,14 +493,20 @@ int signBundle(const Options &options, const sign::Options &signOptions,
                              ? ": not disturbing embedded signature\n"
                              : ": replacing existing signature\n");
 
-  if (options.dryRun)
+  if (options.dryRun) {
+    if (signingSideband(options) == bundle::CHECK_XATTRS &&
+        !bundle::checkDryRunSideband(opened, error))
+      return fail(path, error);
+
     return 0;
+  }
 
   bundle::SignOptions bundleOptions;
   util::Bytes output;
   bundleOptions.output = signOptions.external ? &output : nullptr;
   bundleOptions.sign = signOptions;
   bundleOptions.deep = options.deep;
+  bundleOptions.sideband = signingSideband(options);
   bundleOptions.bundleVersion = options.bundleVersion;
 
   if (!bundle::signBundle(path, bundleOptions, written, error))
@@ -599,7 +612,8 @@ int signFile(const Options &options, const sign::Options &signOptions,
         !macho::parseContainer(data, container, error))
       return fail(path, error);
 
-    if (!sign::signMachO(data, name, signOptions, error))
+    if (!bundle::checkSideband(path, signingSideband(options), error) ||
+        !sign::signMachO(data, name, signOptions, error))
       return fail(path, error);
 
     format = display::getFormat(container);
@@ -762,6 +776,7 @@ int verifyFile(const Options &options, const std::string &path) {
   verifyOptions.external = options.external;
   verifyOptions.ignoreResources = options.ignoreResources;
   verifyOptions.strictSymlinks = options.strictSymlinks;
+  verifyOptions.strictSideband = options.strictSideband;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
   signature::EmbeddedSignature generic;
@@ -787,6 +802,13 @@ int verifyFile(const Options &options, const std::string &path) {
   } else {
     if (int status = readCode(path, data, options.external != nullptr))
       return status;
+
+    if (options.strictSideband) {
+      std::string error;
+
+      if (!bundle::checkSideband(path, bundle::CHECK_XATTRS, error))
+        return fail(path, error);
+    }
 
     plain = options.external && isGeneric(data);
 

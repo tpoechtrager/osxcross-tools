@@ -71,7 +71,7 @@ TEST("options without an effect are accepted") {
   const std::string path = harness::copyMachO("arm64-exe");
   const ut::RunResult result = harness::runCodesign(
       {"-s", "-", "--timestamp=none", "--generate-entitlement-der",
-       "--strip-disallowed-xattrs", "--single-threaded-signing",
+       "--single-threaded-signing",
        "--force-library-entitlements", "--timest", path});
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");

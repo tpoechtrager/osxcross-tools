@@ -13,6 +13,14 @@
 
 // Bundles through the command line.
 
+#if defined(__APPLE__) || defined(__linux__)
+#include <sys/xattr.h>
+#elif defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/extattr.h>
+#endif
+
+#include <cerrno>
 #include <cstdio>
 
 #include "common/util/file.h"
@@ -278,3 +286,83 @@ TEST("unknown strict options are rejected") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, "invalid strict option - unknown\n");
 }
+
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+namespace {
+
+void addAttribute(const std::string &path, const std::string &name) {
+  const char data[32] = "TEST";
+#ifdef __APPLE__
+  const int result = setxattr(path.c_str(), name.c_str(), data, sizeof(data),
+                              0, 0);
+#elif defined(__linux__)
+  const int result = setxattr(path.c_str(), ("user." + name).c_str(), data,
+                              sizeof(data), 0);
+#else
+  const ssize_t result = extattr_set_file(path.c_str(), EXTATTR_NAMESPACE_USER,
+                                          name.c_str(), data, sizeof(data));
+#endif
+  if (result < 0 && errno == ENOTSUP)
+    SKIP("no extended attributes on the test filesystem");
+
+  REQUIRE(result >= 0);
+}
+
+} // namespace
+
+TEST("sideband checks and strips disallowed attributes on resources") {
+  const std::string app = harness::makeMacApp();
+  const std::string file = app + "/Contents/Resources/a.txt";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  addAttribute(file, "com.apple.FinderInfo");
+  addAttribute(file, "com.apple.ResourceFork");
+  addAttribute(file, "org.example.keep");
+  CHECK_EQ(harness::runCodesign({"-fs", "-", "--dryrun", app}).exitCode, 1);
+  CHECK_EQ(harness::runCodesign(
+               {"-fs", "-", "--dryrun", "--strip-disallowed-xattrs", app})
+               .exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict=symlinks", app}).exitCode,
+           0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", "--ignore-resources", app})
+               .exitCode, 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", "--no-strict", app})
+               .exitCode, 0);
+
+  for (const char *flag : {"--strict=sideband", "--strict", "--strict=all"}) {
+    const auto result = harness::runCodesign({"-v", flag, app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, app + ": resource fork, Finder information, or "
+                               "similar detritus not allowed\n");
+  }
+
+  CHECK_EQ(harness::runCodesign({"-fs", "-", app}).exitCode, 1);
+  REQUIRE(harness::runCodesign({"-fs", "-", "--strip-disallowed-xattrs", app})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict=sideband", app}).exitCode,
+           0);
+  addAttribute(app + "/Contents/MacOS/App", "com.apple.ResourceFork");
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", "--ignore-resources", app})
+               .exitCode, 1);
+#ifdef __APPLE__
+  CHECK_EQ(getxattr(file.c_str(), "org.example.keep", nullptr, 0, 0, 0), 32);
+#elif defined(__linux__)
+  CHECK_EQ(getxattr(file.c_str(), "user.org.example.keep", nullptr, 0), 32);
+#else
+  CHECK_EQ(extattr_get_file(file.c_str(), EXTATTR_NAMESPACE_USER,
+                            "org.example.keep", nullptr, 0), 32);
+#endif
+}
+
+TEST("sideband checks a standalone executable") {
+  const std::string file = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-fs", "-", file}).exitCode == 0);
+  addAttribute(file, "com.apple.ResourceFork");
+  CHECK_EQ(harness::runCodesign({"-v", "--strict=sideband", file}).exitCode,
+           1);
+  CHECK_EQ(harness::runCodesign({"-fs", "-", file}).exitCode, 1);
+  REQUIRE(harness::runCodesign({"-fs", "-", "--strip-disallowed-xattrs", file})
+              .exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict", file}).exitCode, 0);
+}
+#endif

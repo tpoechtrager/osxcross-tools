@@ -13,7 +13,15 @@
 
 #include "bundle/resources.h"
 
+#if defined(__APPLE__) || defined(__linux__)
+#include <sys/xattr.h>
+#elif defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/extattr.h>
+#endif
+
 #include <algorithm>
+#include <cerrno>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -335,7 +343,8 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 
 bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
                 bool version2, bool sha1, const NestedCodeInfo &nested,
-                plist::Value &files, std::string &error) {
+                plist::Value &files, std::string &error,
+                Sideband mode = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
   if (!walk(bundle, rules, version2, std::string(), entries, error))
@@ -345,6 +354,10 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
 
   for (const Entry &entry : entries) {
     plist::Value value;
+
+    if (mode != IGNORE_XATTRS && entry.kind != SYMLINK_ENTRY &&
+        !checkSideband(entry.fullPath, mode, error))
+      return false;
 
     if (!makeEntry(entry, sha1, version2, nested, value, error))
       return false;
@@ -436,16 +449,99 @@ bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
   return collectNested(bundle, paths, error);
 }
 
+// Never follow a resource link when inspecting or removing metadata.
+bool checkSideband(const std::string &path, Sideband mode, std::string &error) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  if (mode == IGNORE_XATTRS)
+    return true;
+
+  const char *names[] = {"com.apple.FinderInfo", "com.apple.ResourceFork"};
+
+  for (const char *name : names) {
+#ifdef __APPLE__
+    const ssize_t size = getxattr(path.c_str(), name, nullptr, 0, 0,
+                                  XATTR_NOFOLLOW);
+    const int missing = ENOATTR;
+#elif defined(__linux__)
+    const std::string key = std::string("user.") + name;
+    const ssize_t size = lgetxattr(path.c_str(), key.c_str(), nullptr, 0);
+    const int missing = ENODATA;
+#else
+    const ssize_t size = extattr_get_link(path.c_str(), EXTATTR_NAMESPACE_USER,
+                                          name, nullptr, 0);
+    const int missing = ENOATTR;
+#endif
+
+    if (size < 0) {
+      if (errno == missing || errno == ENOTSUP)
+        continue;
+
+      error = path + ": " + platform::getErrorMessage(errno);
+      return false;
+    }
+
+    if (mode == CHECK_XATTRS) {
+      error = "resource fork, Finder information, or similar detritus "
+              "not allowed";
+      return false;
+    }
+
+#ifdef __APPLE__
+    const int result = removexattr(path.c_str(), name, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+    const int result = lremovexattr(path.c_str(), key.c_str());
+#else
+    const int result =
+        extattr_delete_link(path.c_str(), EXTATTR_NAMESPACE_USER, name);
+#endif
+
+    if (result < 0 && errno != missing) {
+      error = path + ": " + platform::getErrorMessage(errno);
+      return false;
+    }
+  }
+#else
+  (void)path;
+  (void)mode;
+  (void)error;
+#endif
+  return true;
+}
+
+bool checkMainSideband(const Bundle &bundle, Sideband mode,
+                       std::string &error) {
+  return checkSideband(bundle.root, mode, error) &&
+         (bundle.executablePath.empty() ||
+          checkSideband(bundle.executablePath, mode, error));
+}
+
+bool checkDryRunSideband(const Bundle &bundle, std::string &error) {
+  const Rules rules = getDefaultRules(bundle.shallow);
+  std::vector<Entry> entries;
+
+  if (!checkMainSideband(bundle, CHECK_XATTRS, error) ||
+      !walk(bundle, rules.rules2, true, std::string(), entries, error))
+    return false;
+
+  for (const Entry &entry : entries) {
+    if (entry.kind != SYMLINK_ENTRY &&
+        !checkSideband(entry.fullPath, CHECK_XATTRS, error))
+      return false;
+  }
+
+  return true;
+}
+
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
-                        std::string &error) {
+                        std::string &error, Sideband mode) {
   const Rules rules = getDefaultRules(bundle.shallow);
   plist::Value files, files2;
 
   if (!buildFiles(bundle, rules.rules, /*version2=*/false, sha1, nested,
                   files, error) ||
       !buildFiles(bundle, rules.rules2, /*version2=*/true, sha1, nested,
-                  files2, error))
+                  files2, error, mode))
     return false;
 
   plist::Value root = plist::makeDict();
@@ -460,7 +556,8 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
-                        std::string &error, bool strictSymlinks) {
+                        std::string &error, bool strictSymlinks,
+                        bool strictSideband) {
   plist::Value stored;
 
   if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
@@ -496,7 +593,7 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
   };
 
   if (!buildFiles(bundle, rules, /*version2=*/true, sha1, tolerant, actual,
-                  error))
+                  error, strictSideband ? CHECK_XATTRS : IGNORE_XATTRS))
     return false;
 
   std::map<std::string, const plist::Value *> expected, found;

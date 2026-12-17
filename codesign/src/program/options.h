@@ -84,6 +84,9 @@ struct Options {
 
   bool continueOnError;      // --continue
   bool ignoreResources;      // --ignore-resources
+  bool strictSideband;       // --strict or --strict=sideband
+  bool noStrict;             // --no-strict when signing
+  bool stripXattrs;          // --strip-disallowed-xattrs
   bool strictSymlinks;       // --strict or --strict=symlinks
 };
 

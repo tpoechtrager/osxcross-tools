@@ -30,7 +30,8 @@ namespace verify {
 struct Options {
   Options()
       : external(nullptr), hasInfoPlist(false), hasResources(false),
-        quick(false), ignoreResources(false), strictSymlinks(false) {}
+        quick(false), ignoreResources(false), strictSymlinks(false),
+        strictSideband(false) {}
 
   const signature::DetachedSignature *external; // -D, main code only
 
@@ -52,6 +53,7 @@ struct Options {
   // Unlike a quick check, --ignore-resources still checks all code pages.
   bool ignoreResources;
   bool strictSymlinks;
+  bool strictSideband;
 
   // Checks the CMS signature of a signature that is not ad hoc; sets the
   // message and returns false if it is not valid. Without it, such

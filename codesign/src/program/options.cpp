@@ -33,6 +33,7 @@ Options::Options()
       forceLibraryEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
       hasTestRequirement(false), continueOnError(false), ignoreResources(false),
+      strictSideband(false), noStrict(false), stripXattrs(false),
       strictSymlinks(false) {}
 
 void printUsage() {
@@ -101,7 +102,7 @@ const OptionInfo OptionTable[] = {
     {"sign", 's', REQUIRED_ARGUMENT, SUPPORTED},
     {"single-threaded-signing", 0, NO_ARGUMENT, IGNORED},
     {"strict", 0, OPTIONAL_ARGUMENT, SUPPORTED},
-    {"strip-disallowed-xattrs", 0, NO_ARGUMENT, IGNORED},
+    {"strip-disallowed-xattrs", 0, NO_ARGUMENT, SUPPORTED},
     {"test-requirement", 'R', REQUIRED_ARGUMENT, SUPPORTED},
     {"timestamp", 0, OPTIONAL_ARGUMENT, SUPPORTED},
     {"validate-constraint", 0, NO_ARGUMENT, SUPPORTED},
@@ -293,14 +294,23 @@ public:
       options.continueOnError = true;
     } else if (name == "ignore-resources") {
       options.ignoreResources = true;
+    } else if (name == "strip-disallowed-xattrs") {
+      options.stripXattrs = true;
     } else if (name == "no-strict") {
-      options.strictSymlinks = false;
+      options.noStrict = true;
+      options.strictSideband = options.strictSymlinks = false;
     } else if (name == "strict") {
-      if (text.empty() || text == "all" || text == "symlinks")
+      options.noStrict = false;
+
+      if (text.empty() || text == "all") {
+        options.strictSideband = options.strictSymlinks = true;
+      } else if (text == "none") {
+        options.strictSideband = options.strictSymlinks = false;
+      } else if (text == "symlinks") {
         options.strictSymlinks = true;
-      else if (text == "none")
-        options.strictSymlinks = false;
-      else if (text != "sideband") {
+      } else if (text == "sideband") {
+        options.strictSideband = true;
+      } else {
         std::cerr << "invalid strict option - " << text << "\n";
         return 1;
       }
