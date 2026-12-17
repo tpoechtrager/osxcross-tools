@@ -2,6 +2,7 @@
 # xc-sdk-gen without main.cpp, relative to src/.
 LIB_SRCS = \
   archive/source.cpp \
+  archive/xar.cpp \
   archive/xml.cpp \
   compress/inflate.cpp \
   compress/xz.cpp
