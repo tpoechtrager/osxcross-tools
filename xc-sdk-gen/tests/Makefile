@@ -1,0 +1,164 @@
+# Builds the tests of xc-sdk-gen.
+#
+#   make              builds obj/unit-tests and the test data
+#   make check        builds and runs everything
+#   make clean
+#
+#   CXX=...           the C++ compiler (default: clang++, else g++)
+#   CC=...            the C compiler for liblzma (default: from CXX)
+#   SANITIZE=...      sanitizers (default: address,undefined; none on OpenBSD)
+#   OPTIMIZE=...      the -O level (default: 1)
+#   COVERAGE=1        build with Clang's source-based coverage; needs a Clang
+#                     as CXX
+#   V=1               print the whole commands instead of "CXX <file>"
+#   PYTHON=...        the Python 3 that writes the test data (default:
+#                     python3)
+#   DATA=...          where the test data goes (default: obj/data)
+#
+# Everything is built into tests/obj/, with the sanitizers, and not into the
+# obj/ of xc-sdk-gen. liblzma is built without sanitizers (third_party/xz).
+
+HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+ROOT := $(abspath $(HERE)..)
+SRC := $(ROOT)/src
+# The test framework, shared with the other tools of the repository.
+FRAMEWORK := $(abspath $(ROOT)/../test-framework)
+# The code shared with the other tools of the repository.
+COMMON := $(abspath $(ROOT)/../common)
+OBJ := $(HERE)obj
+DATA ?= $(OBJ)/data
+HOST_OS := $(shell uname -s)
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+ifeq ($(HOST_OS),OpenBSD)
+SANITIZE ?=
+else
+SANITIZE ?= address,undefined
+endif
+OPTIMIZE ?= 1
+PYTHON ?= python3
+COVERAGE ?=
+
+include $(COMMON)/sources.mk
+include $(ROOT)/sources.mk
+
+# A short line per step, or with V=1 the whole command.
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+include $(ROOT)/third_party/xz/xz.mk
+
+COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP
+ifneq ($(strip $(SANITIZE)),)
+COMMON_FLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer
+endif
+
+ifneq ($(strip $(COVERAGE)),)
+COMMON_FLAGS += -fprofile-instr-generate -fcoverage-mapping
+# execvp() and raise() end a process without writing its coverage data, see
+# ../test-framework/coverage-exec.cpp.
+COVERAGE_OBJ = $(OBJ)/coverage-exec.o
+COVERAGE_LINK = -Wl,--wrap=execvp -Wl,--wrap=raise $(COVERAGE_OBJ)
+endif
+
+# The harness and the tests, in tests/ and up to two levels below it.
+TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
+               $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
+FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
+                    $(wildcard $(FRAMEWORK)/*.cpp))
+
+TEST_BIN = $(OBJ)/unit-tests
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o)) \
+           $(patsubst $(OBJ)/xz/%,$(OBJ)/xz/%,$(XZ_OBJS))
+FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
+                   $(FRAMEWORK_SRCS))
+TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
+            $(FRAMEWORK_OBJS) $(LIB_OBJS)
+
+.PHONY: all check clean FORCE
+all: $(TEST_BIN) $(DATA)/.generated
+
+# The test data is written by a script and its modules. It is written again
+# if one of them changes, and it is not part of the repository.
+$(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
+                    $(wildcard $(HERE)scripts/fixtures/*.py) $(OBJ)/.config
+	$(call show,GEN test fixtures in $(DATA))
+	$(Q)rm -rf $(DATA) && $(PYTHON) -I $< --out $(DATA) >/dev/null || { echo "make: cannot run $(PYTHON) (3.4 or later) for the test data" >&2; exit 1; }
+	@touch $@
+
+# Objects are rebuilt if the compiler or its flags change.
+CONFIG = $(CXX)|$(CC)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
+         $(XZ_CFLAGS)
+# The text goes through the environment, so that the quotes in the defines do
+# not matter.
+$(OBJ)/.config: export UT_CONFIG = $(CONFIG)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$UT_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$UT_CONFIG" > $@
+
+# A recipe is one line, so that V=1 prints each command as one line.
+LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(abspath $(ROOT)/..) \
+            $(XZ_CPPFLAGS) $(RECOVER)
+TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
+             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) \
+             -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
+
+$(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
+
+$(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
+$(OBJ)/framework/%.o: $(FRAMEWORK)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
+# The test program stops at the first report of a sanitizer, so that a test
+# cannot go on after undefined behavior.
+ifneq ($(strip $(SANITIZE)),)
+$(TEST_BIN): RECOVER = -fno-sanitize-recover=all
+endif
+
+ifneq ($(strip $(COVERAGE)),)
+$(COVERAGE_OBJ): $(FRAMEWORK)/coverage-exec.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(COMMON_FLAGS) -std=c++11 -c -o $@ $<
+endif
+
+# The list of the objects, so that the test program is linked again when a
+# source file is removed.
+$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS)
+$(OBJ)/.objects: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
+	  printf '%s\n' "$$UT_OBJECTS" > $@
+
+$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(XZ_LIBS) \
+	  $(PLATFORM_LIBS)
+
+check: all
+	$(TEST_BIN)
+
+clean:
+	rm -rf $(OBJ)
+
+DEPS = $(TEST_OBJS:.o=.d) $(COVERAGE_OBJ:.o=.d)
+-include $(DEPS)
