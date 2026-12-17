@@ -1,0 +1,109 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "sdk/path.h"
+
+#include "test-framework/test.h"
+
+TEST("isAppName takes what gen_sdk_package.sh takes") {
+  CHECK(sdk::isAppName("Xcode.app"));
+  CHECK(sdk::isAppName("Xcode-beta.app"));
+  CHECK(sdk::isAppName("Xcode_27.3.app"));
+  CHECK(sdk::isAppName("Xcode 27.app"));
+  CHECK(!sdk::isAppName("Xcode"));
+  CHECK(!sdk::isAppName("xcode.app"));
+  CHECK(!sdk::isAppName("Xcode.app/Contents"));
+  CHECK(!sdk::isAppName("Safari.app"));
+  CHECK(!sdk::isAppName(".app"));
+  CHECK(!sdk::isAppName(""));
+}
+
+TEST("stripDotSlash") {
+  CHECK_EQ(sdk::stripDotSlash("./Xcode.app"), "Xcode.app");
+  CHECK_EQ(sdk::stripDotSlash("."), "");
+  CHECK_EQ(sdk::stripDotSlash("Xcode.app"), "Xcode.app");
+  CHECK_EQ(sdk::stripDotSlash("./"), "");
+  CHECK_EQ(sdk::stripDotSlash(".hidden"), ".hidden");
+}
+
+TEST("classify finds the entries of an SDK") {
+  const std::string base =
+      "./Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/"
+      "SDKs/";
+  sdk::Location l = sdk::classify(base + "MacOSX27.3.sdk/usr/include/stdio.h");
+  CHECK_EQ(l.kind, sdk::Location::SDK_ENTRY);
+  CHECK_EQ(l.app, "Xcode.app");
+  CHECK_EQ(l.platform, "MacOSX");
+  CHECK_EQ(l.sdk, "MacOSX27.3.sdk");
+  CHECK_EQ(l.rest, "usr/include/stdio.h");
+
+  l = sdk::classify(base + "MacOSX.sdk");
+  CHECK_EQ(l.kind, sdk::Location::SDK_ENTRY);
+  CHECK_EQ(l.sdk, "MacOSX.sdk");
+  CHECK_EQ(l.rest, "");
+
+  l = sdk::classify(base + "MacOSX.sdk/a");
+  CHECK_EQ(l.rest, "a");
+
+  // Without "./" and with another application and platform.
+  l = sdk::classify("Xcode-beta.app/Contents/Developer/Platforms/"
+                    "iPhoneSimulator.platform/Developer/SDKs/x.sdk/a/b c");
+  CHECK_EQ(l.kind, sdk::Location::SDK_ENTRY);
+  CHECK_EQ(l.app, "Xcode-beta.app");
+  CHECK_EQ(l.platform, "iPhoneSimulator");
+  CHECK_EQ(l.rest, "a/b c");
+}
+
+TEST("classify finds the entries of the toolchain") {
+  const std::string base =
+      "./Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain";
+  sdk::Location l = sdk::classify(base + "/usr/share/man/man1/ls.1");
+  CHECK_EQ(l.kind, sdk::Location::TOOLCHAIN);
+  CHECK_EQ(l.app, "Xcode.app");
+  CHECK_EQ(l.rest, "usr/share/man/man1/ls.1");
+
+  l = sdk::classify(base);
+  CHECK_EQ(l.kind, sdk::Location::TOOLCHAIN);
+  CHECK_EQ(l.rest, "");
+
+  CHECK_EQ(sdk::classify(base + "x/usr").kind, sdk::Location::OTHER);
+  CHECK_EQ(sdk::classify("./Xcode.app/Contents/Developer/Toolchains/Other."
+                         "xctoolchain/usr")
+               .kind,
+           sdk::Location::OTHER);
+}
+
+TEST("classify refuses everything else") {
+  const char *paths[] = {
+      ".",
+      "./Xcode.app",
+      "./Xcode.app/Contents",
+      "./Xcode.app/Contents/Developer/usr/share/man/man1/ls.1",
+      "./Xcode.app/Contents/Developer/Platforms",
+      "./Xcode.app/Contents/Developer/Platforms/MacOSX.platform",
+      "./Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs",
+      "./Xcode.app/Contents/Developer/Platforms/MacOSX/Developer/SDKs/x.sdk/a",
+      "./Xcode.app/Contents/Developer/Platforms/.platform/Developer/SDKs/x/a",
+      "./Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Library/x/y",
+      "./Safari.app/Contents/Developer/Platforms/MacOSX.platform/Developer/"
+      "SDKs/x.sdk/a",
+      "./Xcode.app/Contents/Resources/Platforms/MacOSX.platform/Developer/"
+      "SDKs/x.sdk/a",
+      "",
+  };
+
+  for (const char *path : paths) {
+    ut::Context context(path);
+    CHECK_EQ(sdk::classify(path).kind, sdk::Location::OTHER);
+  }
+}

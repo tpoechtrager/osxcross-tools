@@ -8,4 +8,8 @@ LIB_SRCS = \
   archive/xar.cpp \
   archive/xml.cpp \
   compress/inflate.cpp \
-  compress/xz.cpp
+  compress/xz.cpp \
+  sdk/additions.cpp \
+  sdk/choose.cpp \
+  sdk/path.cpp \
+  sdk/platforms.cpp

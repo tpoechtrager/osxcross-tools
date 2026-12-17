@@ -1,0 +1,57 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#ifndef XC_SDK_GEN_SDK_PATH_H
+#define XC_SDK_GEN_SDK_PATH_H
+
+// Where a path of the cpio archive of an Xcode .xip belongs. The paths look
+// like ./Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/
+// SDKs/MacOSX27.3.sdk/usr/include/stdio.h.
+
+#include <string>
+
+namespace sdk {
+
+struct Location {
+  enum Kind {
+    OTHER,
+    SDK_ENTRY, // an entry in the SDKs directory of a platform
+    TOOLCHAIN  // an entry of XcodeDefault.xctoolchain
+  };
+
+  Location() : kind(OTHER) {}
+
+  Kind kind;
+  std::string app;      // "Xcode.app", "Xcode-beta.app"
+  std::string platform; // SDK_ENTRY: "MacOSX" for MacOSX.platform
+  std::string sdk;      // SDK_ENTRY: the name in the SDKs directory,
+                        // empty for the SDKs directory itself
+  // SDK_ENTRY: the path inside the SDK directory, empty for the directory
+  // itself. TOOLCHAIN: the path inside the toolchain ("usr/share/man/man1").
+  std::string rest;
+};
+
+// True for the name of the application: Xcode.app, Xcode-beta.app,
+// Xcode_16.app (what "^Xcode.*.app" of gen_sdk_package.sh matches, without
+// a '/').
+bool isAppName(const std::string &name);
+
+// The path without a leading "./"; "." gives the empty string.
+std::string stripDotSlash(const std::string &path);
+
+// Classifies a path of the archive (with or without the "./").
+Location classify(const std::string &path);
+
+} // namespace sdk
+
+#endif // XC_SDK_GEN_SDK_PATH_H
