@@ -21,6 +21,10 @@
 #include <string>
 #include <vector>
 
+#include "archive/cpio.h"
+#include "archive/pbzx.h"
+#include "archive/source.h"
+#include "archive/xar.h"
 #include "compress/inflate.h"
 #include "compress/xz.h"
 
@@ -80,6 +84,118 @@ FUZZ_UNUSED void fuzzXz(const uint8_t *data, size_t size) {
   compress::decodeXz(data, size, out, 8u << 20, error, 64u << 20);
 }
 
+FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  archive::XarReader reader;
+  std::string error;
+
+  if (!reader.open(source, error))
+    return;
+
+  for (const archive::XarFile &file : reader.files()) {
+    uint64_t offset, length;
+
+    if (reader.find(file.path) == nullptr)
+      __builtin_trap();
+
+    if (file.hasData && reader.dataRange(file, offset, length, error)) {
+      if (offset + length > size)
+        __builtin_trap();
+
+      archive::SliceSource window(source, offset, length);
+      uint8_t byte;
+      window.read(0, &byte, length != 0 ? 1 : 0, error);
+    }
+  }
+}
+
+FUZZ_UNUSED void fuzzPbzx(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  std::vector<archive::PbzxChunk> chunks;
+  std::string error;
+
+  if (!archive::listPbzxChunks(source, chunks, error))
+    return;
+
+  uint64_t start = 0;
+
+  for (const archive::PbzxChunk &chunk : chunks) {
+    if (chunk.start != start || chunk.offset + chunk.storedSize > size)
+      __builtin_trap();
+
+    start += chunk.size;
+
+    // Chunks of up to 4 MiB are decoded, so that the fuzzer does not ask for
+    // gigabytes.
+    if (chunk.size > (4u << 20))
+      continue;
+
+    std::vector<uint8_t> out(static_cast<size_t>(chunk.size));
+    archive::decodePbzxChunk(chunk, data + chunk.offset, out.data(), error);
+  }
+}
+
+// Reads and skips entries by turns; checks that the data adds up.
+class FuzzCpioHandler : public archive::CpioHandler {
+public:
+  FuzzCpioHandler() : count(0), received(0), reading(false) {}
+
+  Action entry(const archive::CpioEntry &entry) override {
+    if (entry.dataOffset < entry.headerOffset + 77 && entry.name != "")
+      __builtin_trap();
+
+    reading = (count++ & 1) == 0;
+    received = 0;
+    return reading ? READ_DATA : SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *, size_t size) override {
+    if (!reading || size == 0)
+      __builtin_trap();
+
+    received += size;
+    return true;
+  }
+
+  bool entryEnd(const archive::CpioEntry &entry) override {
+    if (received != (reading ? entry.size : 0))
+      __builtin_trap();
+
+    return true;
+  }
+
+  size_t count;
+  uint64_t received;
+  bool reading;
+};
+
+FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
+  if (size < 1)
+    return;
+
+  // The first byte chooses the size of the pieces, and the start offset.
+  size_t piece = 1 + (data[0] & 0x7f) * ((data[0] >> 7) ? 29 : 1);
+  uint64_t start = (data[0] & 1) ? 0 : 8;
+  data++;
+  size--;
+  FuzzCpioHandler handler;
+  archive::CpioReader reader(handler);
+  reader.start(start);
+  std::string error;
+
+  for (size_t pos = 0; pos < size;) {
+    size_t step = std::min(piece, size - pos);
+
+    if (!reader.feed(data + pos, step, error))
+      return;
+
+    pos += step;
+
+    if (reader.offset() != start + pos)
+      __builtin_trap();
+  }
+}
+
 } // unnamed namespace
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
@@ -87,6 +203,12 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzInflate(data, size);
 #elif defined(FUZZ_TARGET_XZ)
   fuzzXz(data, size);
+#elif defined(FUZZ_TARGET_XAR)
+  fuzzXar(data, size);
+#elif defined(FUZZ_TARGET_PBZX)
+  fuzzPbzx(data, size);
+#elif defined(FUZZ_TARGET_CPIO)
+  fuzzCpio(data, size);
 #else
 #error "no fuzz target selected"
 #endif

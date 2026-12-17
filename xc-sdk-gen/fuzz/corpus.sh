@@ -57,4 +57,18 @@ if "xz" in targets:
     for name, fmt, raw in cases("xz", 20000):
         with open(os.path.join(out, "xz", name), "wb") as f:
             f.write(raw)
+
+for target in ("xar", "pbzx"):
+    if target in targets:
+        for name, fmt, raw in cases(target, 400000):
+            with open(os.path.join(out, target, name), "wb") as f:
+                f.write(raw)
+
+if "cpio" in targets:
+    # The first byte is the size of the pieces (odd: start at 0).
+    for name, fmt, raw in cases("cpio", 20000):
+        for first in (1, 0x81, 0x10):
+            with open(os.path.join(out, "cpio", "%s-%d" % (name, first)),
+                      "wb") as f:
+                f.write(bytes([first]) + raw)
 PYTHON
