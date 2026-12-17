@@ -36,6 +36,14 @@ void writeInfoPlist(const std::string &path, const std::string &identifier,
 //   PlugIns/Plugin.bundle (arm64-bundle)
 std::string makeMacApp();
 
+// ut::tmpDir()/Ppc.app, a Mac OS X app of PowerPC files:
+//
+//   Contents/Info.plist, MacOS/Ppc (universal-ppc: ppc and i386),
+//   MacOS/helper (ppc64-exe), Resources/a.txt,
+//   Frameworks/Lib.framework (versioned, ppc-dylib) and
+//   PlugIns/Plugin.bundle (ppc-bundle)
+std::string makePowerPCApp();
+
 // ut::tmpDir()/Mobile.app, an iOS app without Contents/: Info.plist,
 // Mobile (arm64-ios), Assets.car, Base.lproj/Main.strings and
 // Frameworks/Shallow.framework (Shallow, Info.plist).

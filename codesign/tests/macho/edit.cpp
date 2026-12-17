@@ -32,9 +32,9 @@ util::Bytes withLinkeditVMSize(util::Bytes data, uint64_t vmSize) {
   uint8_t *p = data.data() + linkedit->commandOffset;
 
   if (image.is64)
-    util::writeLE64(p + 32, vmSize);
+    macho::write64(p + 32, vmSize, image.bigEndian);
   else
-    util::writeLE32(p + 28, static_cast<uint32_t>(vmSize));
+    macho::write32(p + 28, static_cast<uint32_t>(vmSize), image.bigEndian);
 
   return data;
 }
@@ -50,6 +50,7 @@ TEST("room for a signature, and its removal") {
     const uint64_t linkeditOffset =
         harness::machoNumber(name, "linkedit_offset");
 
+    const bool be = harness::machoNumber(name, "bigendian") == 1;
     util::Bytes data = original;
     uint32_t offset = 0;
     std::string error;
@@ -58,12 +59,12 @@ TEST("room for a signature, and its removal") {
     CHECK_EQ(data.size(), offset + 1000u);
 
     // The new load command follows the others.
-    CHECK_EQ(util::readLE32(data.data() + commandsEnd),
+    CHECK_EQ(macho::read32(data.data() + commandsEnd, be),
              macho::LCCodeSignature);
-    CHECK_EQ(util::readLE32(data.data() + commandsEnd + 4), 16u);
-    CHECK_EQ(util::readLE32(data.data() + commandsEnd + 8), offset);
-    CHECK_EQ(util::readLE32(data.data() + commandsEnd + 12), 1000u);
-    CHECK_EQ(util::readLE32(data.data() + 16),
+    CHECK_EQ(macho::read32(data.data() + commandsEnd + 4, be), 16u);
+    CHECK_EQ(macho::read32(data.data() + commandsEnd + 8, be), offset);
+    CHECK_EQ(macho::read32(data.data() + commandsEnd + 12, be), 1000u);
+    CHECK_EQ(macho::read32(data.data() + 16, be),
              harness::machoNumber(name, "ncmds") + 1);
 
     macho::Image image;
@@ -80,7 +81,7 @@ TEST("room for a signature, and its removal") {
     REQUIRE(macho::reserveSignature(data, 3000, offset, error));
     CHECK_EQ(offset, util::alignUp(size, 16));
     CHECK_EQ(data.size(), offset + 3000u);
-    CHECK_EQ(util::readLE32(data.data() + 16),
+    CHECK_EQ(macho::read32(data.data() + 16, be),
              harness::machoNumber(name, "ncmds") + 1);
 
     // The padding before the signature stays in __LINKEDIT, so the file is
@@ -105,6 +106,83 @@ TEST("room for a signature, and its removal") {
     else
       CHECK(std::equal(original.begin() + linkeditOffset, original.end(),
                        data.begin() + linkeditOffset));
+  }
+}
+
+// The bytes that a PowerPC file must have after the edits, written down
+// from <mach-o/loader.h> and not computed with the code under test.
+TEST("a big-endian file is edited in its byte order") {
+  for (const char *name : {"ppc-exe", "ppc64-exe"}) {
+    ut::Context context(name);
+    const util::Bytes original = harness::readMachO(name);
+    const uint64_t commandsEnd = harness::machoNumber(name, "commands_end");
+    const uint64_t ncmds = harness::machoNumber(name, "ncmds");
+    const bool is64 = harness::machoNumber(name, "is64") == 1;
+    const uint64_t linkeditOffset =
+        harness::machoNumber(name, "linkedit_offset");
+    const uint64_t offset = util::alignUp(original.size(), 16);
+    util::Bytes data = original;
+    uint32_t signatureOffset = 0;
+    std::string error;
+    REQUIRE(macho::reserveSignature(data, 0x1234, signatureOffset, error));
+    REQUIRE(signatureOffset == offset);
+
+    // LC_CODE_SIGNATURE: cmd 0x1d, cmdsize 16, dataoff, datasize.
+    const uint8_t expected[16] = {
+        0,    0,    0,    0x1d, 0,    0,    0, 16,
+        uint8_t(offset >> 24), uint8_t(offset >> 16), uint8_t(offset >> 8),
+        uint8_t(offset), 0, 0, 0x12, 0x34};
+    CHECK(std::equal(expected, expected + 16, data.begin() + commandsEnd));
+
+    // ncmds and sizeofcmds, at 16 and 20.
+    const uint32_t newCommands = static_cast<uint32_t>(ncmds + 1);
+    CHECK(data[16] == 0 && data[17] == 0 && data[18] == 0 &&
+          data[19] == newCommands);
+    const uint32_t newSize =
+        static_cast<uint32_t>(commandsEnd - (is64 ? 32 : 28) + 16);
+    CHECK(data[20] == 0 && data[21] == 0 && data[22] == (newSize >> 8) &&
+          data[23] == (newSize & 0xff));
+
+    // The size of __LINKEDIT in the file and in memory, in big-endian.
+    macho::Image image;
+    REQUIRE(macho::parseImage(data, image, error));
+    const macho::Segment *linkedit = image.findSegment("__LINKEDIT");
+    REQUIRE(linkedit != nullptr);
+    const uint8_t *p = data.data() + linkedit->commandOffset;
+    const uint64_t fileSize = offset + 0x1234 - linkeditOffset;
+    const uint64_t vmSize = util::alignUp(fileSize, 0x4000);
+
+    if (is64) {
+      CHECK_EQ(util::readBE64(p + 32), vmSize);
+      CHECK_EQ(util::readBE64(p + 48), fileSize);
+    } else {
+      CHECK_EQ(util::readBE32(p + 28), vmSize);
+      CHECK_EQ(util::readBE32(p + 36), fileSize);
+    }
+
+    // Everything before the signature and the new command is as it was.
+    CHECK(std::equal(original.begin() + commandsEnd + 16,
+                     original.begin() + linkeditOffset,
+                     data.begin() + commandsEnd + 16));
+    CHECK(std::equal(original.begin() + linkeditOffset, original.end(),
+                     data.begin() + linkeditOffset));
+
+    // Replacing keeps the position and writes the new size only.
+    uint32_t again = 0;
+    REQUIRE(macho::reserveSignature(data, 0x2000, again, error));
+    CHECK_EQ(again, signatureOffset);
+    CHECK(data[commandsEnd + 14] == 0x20 && data[commandsEnd + 15] == 0);
+    CHECK(data[16 + 3] == newCommands);
+
+    // Removing restores the original bytes, but for the padding.
+    REQUIRE(macho::removeSignature(data, error));
+    CHECK_EQ(data.size(), offset);
+    CHECK(data[19] == ncmds);
+    CHECK(std::equal(original.begin() + linkeditOffset, original.end(),
+                     data.begin() + linkeditOffset));
+    CHECK(std::all_of(data.begin() + commandsEnd,
+                      data.begin() + commandsEnd + 16,
+                      [](uint8_t byte) { return byte == 0; }));
   }
 }
 
@@ -161,6 +239,15 @@ TEST("files without room or with data after __LINKEDIT") {
   data = harness::readMachO("arm64-exactroom");
   CHECK(macho::reserveSignature(data, 100, offset, error));
 
+  // The same with 32-bit PowerPC files: 12 and 16 bytes of room.
+  data = harness::readMachO("ppc-noroom");
+  CHECK(!macho::reserveSignature(data, 100, offset, error));
+  CHECK_CONTAINS(error, "there is no room for LC_CODE_SIGNATURE");
+  CHECK(data == harness::readMachO("ppc-noroom"));
+
+  data = harness::readMachO("ppc-exactroom");
+  CHECK(macho::reserveSignature(data, 100, offset, error));
+
   data = harness::readMachO("arm64-trailing");
   CHECK(!macho::reserveSignature(data, 100, offset, error));
   CHECK_EQ(error, "__LINKEDIT does not end at the end of the file");
@@ -168,6 +255,47 @@ TEST("files without room or with data after __LINKEDIT") {
   data = harness::readMachO("arm64-exe");
   CHECK(!macho::removeSignature(data, error));
   CHECK_EQ(error, "the file has no code signature");
+}
+
+TEST("damaged big-endian files are errors and stay unchanged") {
+  const util::Bytes good = harness::readMachO("ppc-exe");
+  uint32_t offset = 0;
+  std::string error;
+
+  // __LINKEDIT is not at the end of the file.
+  util::Bytes data = good;
+  data.push_back(0);
+  util::Bytes before = data;
+  CHECK(!macho::reserveSignature(data, 100, offset, error));
+  CHECK_EQ(error, "__LINKEDIT does not end at the end of the file");
+  CHECK(data == before);
+
+  // sizeofcmds as a little-endian writer would store it.
+  data = good;
+  util::writeLE32(data.data() + 20, util::readBE32(good.data() + 20));
+  before = data;
+  CHECK(!macho::reserveSignature(data, 100, offset, error));
+  CHECK(data == before);
+  CHECK(!macho::removeSignature(data, error));
+  CHECK(data == before);
+
+  // A signed file whose signature range ends before the end of the file.
+  data = good;
+  REQUIRE(macho::reserveSignature(data, 64, offset, error));
+  const uint64_t commandsEnd = harness::machoNumber("ppc-exe", "commands_end");
+  util::writeBE32(data.data() + commandsEnd + 12, 32);
+  before = data;
+  CHECK(!macho::removeSignature(data, error));
+  CHECK_EQ(error, "the code signature is not at the end of the file");
+  CHECK(!macho::reserveSignature(data, 64, offset, error));
+  CHECK(data == before);
+
+  // A signature range outside of the file.
+  util::writeBE32(data.data() + commandsEnd + 12, 0x7ffffff0);
+  before = data;
+  CHECK(!macho::removeSignature(data, error));
+  CHECK_EQ(error, "the code signature is outside of the file");
+  CHECK(data == before);
 }
 
 TEST("a signature that is not at the end of the file") {

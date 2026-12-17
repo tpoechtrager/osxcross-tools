@@ -16,8 +16,8 @@
 
 // The parts of a thin Mach-O file that code signing reads: the header, the
 // segments, LC_CODE_SIGNATURE, LC_UUID, the platform and the embedded
-// Info.plist. Little-endian files only, which covers all of Apple's
-// current platforms.
+// Info.plist. Both byte orders: x86 and ARM files are little-endian,
+// PowerPC files big-endian. The fields are decoded to host order.
 
 #include <cstddef>
 #include <cstdint>
@@ -59,6 +59,7 @@ struct Image {
   Image();
 
   bool is64;
+  bool bigEndian; // the byte order of the fields in the file
   uint32_t cpuType;
   uint32_t cpuSubtype;
   uint32_t fileType;

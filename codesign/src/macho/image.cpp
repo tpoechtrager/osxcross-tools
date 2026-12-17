@@ -44,7 +44,7 @@ std::string readName(const uint8_t *p) {
 }
 
 bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
-                  bool is64, Segment &segment, std::string &error) {
+                  bool is64, bool be, Segment &segment, std::string &error) {
   const uint8_t *p = slice.data() + pos;
   const size_t headerSize = is64 ? 72 : 56;
   const size_t sectionSize = is64 ? 80 : 68;
@@ -59,17 +59,17 @@ bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
   uint32_t sectionCount;
 
   if (is64) {
-    segment.vmAddress = util::readLE64(p + 24);
-    segment.vmSize = util::readLE64(p + 32);
-    segment.fileOffset = util::readLE64(p + 40);
-    segment.fileSize = util::readLE64(p + 48);
-    sectionCount = util::readLE32(p + 64);
+    segment.vmAddress = read64(p + 24, be);
+    segment.vmSize = read64(p + 32, be);
+    segment.fileOffset = read64(p + 40, be);
+    segment.fileSize = read64(p + 48, be);
+    sectionCount = read32(p + 64, be);
   } else {
-    segment.vmAddress = util::readLE32(p + 24);
-    segment.vmSize = util::readLE32(p + 28);
-    segment.fileOffset = util::readLE32(p + 32);
-    segment.fileSize = util::readLE32(p + 36);
-    sectionCount = util::readLE32(p + 48);
+    segment.vmAddress = read32(p + 24, be);
+    segment.vmSize = read32(p + 28, be);
+    segment.fileOffset = read32(p + 32, be);
+    segment.fileSize = read32(p + 36, be);
+    sectionCount = read32(p + 48, be);
   }
 
   if (segment.fileOffset > slice.size() ||
@@ -90,15 +90,15 @@ bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
     section.name = readName(s);
 
     if (is64) {
-      section.address = util::readLE64(s + 32);
-      section.size = util::readLE64(s + 40);
-      section.offset = util::readLE32(s + 48);
-      section.flags = util::readLE32(s + 64);
+      section.address = read64(s + 32, be);
+      section.size = read64(s + 40, be);
+      section.offset = read32(s + 48, be);
+      section.flags = read32(s + 64, be);
     } else {
-      section.address = util::readLE32(s + 32);
-      section.size = util::readLE32(s + 36);
-      section.offset = util::readLE32(s + 40);
-      section.flags = util::readLE32(s + 56);
+      section.address = read32(s + 32, be);
+      section.size = read32(s + 36, be);
+      section.offset = read32(s + 40, be);
+      section.flags = read32(s + 56, be);
     }
 
     if (isZeroFill(section.flags))
@@ -113,12 +113,11 @@ bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
 } // unnamed namespace
 
 Image::Image()
-    : is64(false), cpuType(0), cpuSubtype(0), fileType(0), flags(0),
-      headerSize(0), commandCount(0), commandsSize(0), firstContentOffset(0),
-      hasSignature(false), signatureCommandOffset(0), signatureOffset(0),
-      signatureSize(0), stringTableEnd(0), hasUUID(false), uuid(),
-      infoPlistOffset(0),
-      infoPlistSize(0) {}
+    : is64(false), bigEndian(false), cpuType(0), cpuSubtype(0), fileType(0),
+      flags(0), headerSize(0), commandCount(0), commandsSize(0),
+      firstContentOffset(0), hasSignature(false), signatureCommandOffset(0),
+      signatureOffset(0), signatureSize(0), stringTableEnd(0), hasUUID(false),
+      uuid(), infoPlistOffset(0), infoPlistSize(0) {}
 
 const Segment *Image::findSegment(const std::string &name) const {
   for (const Segment &segment : segments) {
@@ -141,17 +140,13 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
     return false;
   }
 
-  const uint32_t magic = util::readLE32(slice.data());
-
-  if (magic != Magic32 && magic != Magic64) {
-    error = util::readBE32(slice.data()) == Magic32 ||
-                    util::readBE32(slice.data()) == Magic64
-                ? "big-endian Mach-O files are not supported"
-                : "not a thin Mach-O file";
+  if (!readThinMagic(slice.data(), slice.size(), result.is64,
+                     result.bigEndian)) {
+    error = "not a thin Mach-O file";
     return false;
   }
 
-  result.is64 = magic == Magic64;
+  const bool be = result.bigEndian;
   result.headerSize = result.is64 ? 32 : 28;
 
   if (slice.size() < result.headerSize) {
@@ -159,12 +154,12 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
     return false;
   }
 
-  result.cpuType = util::readLE32(slice.data() + 4);
-  result.cpuSubtype = util::readLE32(slice.data() + 8);
-  result.fileType = util::readLE32(slice.data() + 12);
-  result.commandCount = util::readLE32(slice.data() + 16);
-  result.commandsSize = util::readLE32(slice.data() + 20);
-  result.flags = util::readLE32(slice.data() + 24);
+  result.cpuType = read32(slice.data() + 4, be);
+  result.cpuSubtype = read32(slice.data() + 8, be);
+  result.fileType = read32(slice.data() + 12, be);
+  result.commandCount = read32(slice.data() + 16, be);
+  result.commandsSize = read32(slice.data() + 20, be);
+  result.flags = read32(slice.data() + 24, be);
 
   if (result.commandsSize > slice.size() - result.headerSize) {
     error = "the load commands do not fit into the file";
@@ -181,8 +176,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
       return false;
     }
 
-    const uint32_t cmd = util::readLE32(slice.data() + pos);
-    const uint32_t size = util::readLE32(slice.data() + pos + 4);
+    const uint32_t cmd = read32(slice.data() + pos, be);
+    const uint32_t size = read32(slice.data() + pos + 4, be);
     const uint8_t *p = slice.data() + pos;
 
     if (size < 8 || size > commandsEnd - pos || size % 4) {
@@ -193,8 +188,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
     if (cmd == LCSegment || cmd == LCSegment64) {
       Segment segment;
 
-      if (!parseSegment(slice, pos, size, cmd == LCSegment64, segment,
-                        error))
+      if (!parseSegment(slice, pos, size, cmd == LCSegment64, be,
+                        segment, error))
         return false;
 
       // __TEXT starts at offset 0 with the header; its sections start
@@ -224,8 +219,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
 
       result.hasSignature = true;
       result.signatureCommandOffset = pos;
-      result.signatureOffset = util::readLE32(p + 8);
-      result.signatureSize = util::readLE32(p + 12);
+      result.signatureOffset = read32(p + 8, be);
+      result.signatureSize = read32(p + 12, be);
 
       if (result.signatureOffset > slice.size() ||
           result.signatureSize > slice.size() - result.signatureOffset) {
@@ -234,15 +229,15 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
       }
     } else if (cmd == LCSymtab && size >= 24) {
       result.stringTableEnd =
-          uint64_t(util::readLE32(p + 16)) + util::readLE32(p + 20);
+          uint64_t(read32(p + 16, be)) + read32(p + 20, be);
     } else if (cmd == LCUUID && size >= 24) {
       result.hasUUID = true;
       memcpy(result.uuid, p + 8, 16);
     } else if (cmd == LCBuildVersion && size >= 24) {
       BuildVersion version;
-      version.platform = util::readLE32(p + 8);
-      version.minOS = util::readLE32(p + 12);
-      version.sdk = util::readLE32(p + 16);
+      version.platform = read32(p + 8, be);
+      version.minOS = read32(p + 12, be);
+      version.sdk = read32(p + 16, be);
       result.buildVersions.push_back(version);
     } else if ((cmd == LCVersionMinMacOSX || cmd == LCVersionMinIPhoneOS ||
                 cmd == LCVersionMinTVOS || cmd == LCVersionMinWatchOS) &&
@@ -252,8 +247,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
                          : cmd == LCVersionMinIPhoneOS ? PlatformIOS
                          : cmd == LCVersionMinTVOS     ? PlatformTVOS
                                                        : PlatformWatchOS;
-      version.minOS = util::readLE32(p + 8);
-      version.sdk = util::readLE32(p + 12);
+      version.minOS = read32(p + 8, be);
+      version.sdk = read32(p + 12, be);
       result.buildVersions.push_back(version);
     }
 

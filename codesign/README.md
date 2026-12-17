@@ -306,6 +306,19 @@ images (`.sparseimage`), CD/DVD masters (`.cdr`) and read-write images (UDRW) ar
 Use `-f` to replace a disk image signature. `--remove-signature` cannot remove it. To apply  
 entitlements to a disk image, pass `--force-library-entitlements` with `--entitlements`.
 
+### PowerPC files
+
+`codesign` signs, inspects, verifies and unsigns `ppc` and `ppc64` Mach-O files, thin or in  
+universal files together with Intel or ARM slices. Select a slice with `-a ppc` or `-a ppc64`.
+
+Files without a minimum OS version, such as those built for Mac OS X 10.4, get SHA-1 and SHA-256  
+hashes, as with Apple's `codesign`. This applies to all architectures.
+
+The signatures match those of Apple's `codesign` on macOS 26, except for one field: Apple's  
+`codesign` stores the size of `__TEXT` byte-swapped in the CodeDirectory of PowerPC files, and  
+`osxcross-codesign` stores the correct size. Each tool verifies the other's signatures, and the  
+Mac OS X releases that run PowerPC code do not read this field.
+
 ## Compatibility and limitations
 
 This project is still under development. It reads signing identities from files instead of  

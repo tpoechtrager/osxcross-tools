@@ -68,6 +68,29 @@ std::string makeMacApp() {
   return app;
 }
 
+std::string makePowerPCApp() {
+  const std::string app = ut::tmpDir() + "/Ppc.app";
+  const std::string contents = app + "/Contents";
+  writeInfoPlist(contents + "/Info.plist", "com.example.ppc", "Ppc");
+  writeMachO("universal-ppc", contents + "/MacOS/Ppc");
+  writeMachO("ppc64-exe", contents + "/MacOS/helper");
+  REQUIRE(ut::writeFile(contents + "/Resources/a.txt", "resource a\n"));
+
+  const std::string framework = contents + "/Frameworks/Lib.framework";
+  writeMachO("ppc-dylib", framework + "/Versions/A/Lib");
+  writeInfoPlist(framework + "/Versions/A/Resources/Info.plist",
+                 "com.example.lib", "Lib");
+  REQUIRE(ut::makeSymlink("A", framework + "/Versions/Current"));
+  REQUIRE(ut::makeSymlink("Versions/Current/Lib", framework + "/Lib"));
+  REQUIRE(ut::makeSymlink("Versions/Current/Resources",
+                          framework + "/Resources"));
+
+  const std::string plugin = contents + "/PlugIns/Plugin.bundle/Contents";
+  writeInfoPlist(plugin + "/Info.plist", "com.example.plugin", "Plugin");
+  writeMachO("ppc-bundle", plugin + "/MacOS/Plugin");
+  return app;
+}
+
 std::string makeShallowApp() {
   const std::string app = ut::tmpDir() + "/Mobile.app";
   writeInfoPlist(app + "/Info.plist", "com.example.mobile", "Mobile");

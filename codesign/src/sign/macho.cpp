@@ -192,9 +192,14 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
       metadata.blobs, options.hasResources ? signature::SlotResources
                       : hasInfoPlist       ? signature::SlotInfo
                                            : 0);
+  // Apple's codesign (macOS 26.0) writes version 0x20100, without the
+  // executable segment, for ad-hoc signatures of slices that have no
+  // version command, on every CPU. Old PowerPC files are such slices.
+  const bool legacy = image.buildVersions.empty() && teamID.empty();
   const uint32_t version = flags & signature::FlagRuntime
                                ? signature::VersionRuntime
-                               : signature::VersionExecSegment;
+                           : legacy ? signature::VersionScatter
+                                    : signature::VersionExecSegment;
 
   util::Bytes work;
   uint64_t limit = image.hasSignature ? image.signatureOffset : slice.size();
@@ -310,9 +315,14 @@ std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
     for (const macho::Slice &entry : container.slices) {
       macho::Image image;
 
-      if (!macho::parseImage(getSlice(data, entry), image, ignored) ||
-          image.buildVersions.empty())
+      if (!macho::parseImage(getSlice(data, entry), image, ignored))
         continue;
+
+      // Without a version command, Apple's codesign adds SHA-1, too.
+      if (image.buildVersions.empty()) {
+        sha1 = true;
+        continue;
+      }
 
       const macho::BuildVersion &version = image.buildVersions.front();
 

@@ -71,32 +71,36 @@ TEST("ad-hoc signatures of every fixture") {
 
     // 16 KiB pages for 64-bit ARM, but not for tvOS and iOS before 16;
     // SHA-1, too, for macOS before 10.11.4, iOS before 11 and watchOS
-    // before 12.
+    // before 12. Without a version command, Apple's codesign signs with
+    // SHA-1 and SHA-256 and writes CodeDirectory version 0x20100 without
+    // the executable segment (measured on macOS 26.0, for every CPU).
+    const bool noVersion = name.find("noversion") != std::string::npos;
     const uint64_t cpuType = harness::machoNumber(name, "cputype");
     const bool arm64 = (cpuType == macho::CPUTypeARM64 ||
                         cpuType == macho::CPUTypeARM64_32) &&
                        name != "arm64-tvos" && name != "arm64-ios";
     const bool old = name == "x86_64-versionmin" ||
                      name == "armv7-versionmin" || name == "arm64_32-exe" ||
-                     name == "armv7k-exe";
+                     name == "armv7k-exe" || name.compare(0, 3, "ppc") == 0;
     const std::string cd = old ? "0.cd1." : "0.cd0.";
     CHECK_EQ(check.get("0.cd0.hash_type"), old ? "1" : "2");
     CHECK_EQ(check.get(cd + "hash_type"), "2");
     CHECK_EQ(check.has("0.cd1.identifier"), old);
     CHECK_EQ(check.get("0.slots"), old ? "0,2,4096,65536" : "0,2,65536");
     CHECK_EQ(check.get(cd + "page_size"), arm64 ? "16384" : "4096");
-    CHECK_EQ(check.get(cd + "version"), "132096"); // 0x20400
+    CHECK_EQ(check.get(cd + "version"), noVersion ? "131328" : "132096");
     CHECK_EQ(check.get(cd + "flags"), "2");
     CHECK_EQ(check.get(cd + "nspecial"), "2");
     CHECK_EQ(check.get("0.cms_size"), "0");
     CHECK_EQ(check.get("0.requirements"), "fade0c010000000c00000000");
 
     const bool executable = harness::machoNumber(name, "filetype") == 2;
-    CHECK_EQ(check.get(cd + "exec_seg"),
-             "0," + std::to_string(harness::machoNumber(name, "text_size")) +
-                 (executable ? ",1" : ",0"));
+    if (!noVersion)
+      CHECK_EQ(check.get(cd + "exec_seg"),
+               "0," + std::to_string(harness::machoNumber(name, "text_size")) +
+                   (executable ? ",1" : ",0"));
 
-    if (name == "arm64-infoplist")
+    if (name == "arm64-infoplist" || name == "ppc-infoplist")
       CHECK_EQ(check.get(cd + "identifier"), "com.example.tool");
     else if (name == "arm64-nouuid-name")
       CHECK_EQ(check.get(cd + "identifier"),
@@ -108,7 +112,9 @@ TEST("ad-hoc signatures of every fixture") {
 
 TEST("every architecture of a universal file is signed") {
   for (const char *name :
-       {"universal", "universal3", "universal64", "universal-ios"}) {
+       {"universal", "universal3", "universal64", "universal-ios",
+        "universal-ppc", "universal-i386-ppc", "universal-ppc-ppc64",
+        "universal64-ppc64"}) {
     ut::Context context(name);
     util::Bytes data;
     const harness::SignatureCheck check =
@@ -119,7 +125,8 @@ TEST("every architecture of a universal file is signed") {
     std::string error;
     REQUIRE(macho::parseContainer(data, container, error));
     CHECK(container.fat);
-    CHECK_EQ(container.fat64, std::string(name) == "universal64");
+    CHECK_EQ(container.fat64, std::string(name) == "universal64" ||
+                                  std::string(name) == "universal64-ppc64");
 
     for (size_t i = 0; i < container.slices.size(); ++i) {
       const std::string prefix = std::to_string(i) + ".cd0.";

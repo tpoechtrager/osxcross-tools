@@ -74,9 +74,48 @@ TEST("a thin file is one slice") {
   CHECK(macho::assemble(container, {data}) == data);
 }
 
+TEST("a big-endian thin file is one slice") {
+  struct Case {
+    const char *name;
+    uint32_t cpuType;
+    uint32_t cpuSubtype;
+    const char *arch;
+  };
+
+  const Case cases[] = {{"ppc-exe", 18, 0, "ppc"},
+                        {"ppc970-exe", 18, 100, "ppc970"},
+                        {"ppc64-exe", 0x01000012, 0, "ppc64"},
+                        {"ppc64-dylib", 0x01000012, 0, "ppc64"}};
+
+  for (const Case &c : cases) {
+    ut::Context context(c.name);
+    const util::Bytes data = harness::readMachO(c.name);
+    macho::Container container;
+    std::string error;
+    REQUIRE(macho::isMachO(data));
+    REQUIRE(macho::parseContainer(data, container, error));
+    CHECK(!container.fat);
+    REQUIRE(container.slices.size() == 1);
+    CHECK_EQ(container.slices[0].cpuType, c.cpuType);
+    CHECK_EQ(container.slices[0].cpuSubtype, c.cpuSubtype);
+    CHECK_EQ(container.slices[0].size, data.size());
+    CHECK_EQ(macho::getArchName(c.cpuType, c.cpuSubtype), c.arch);
+  }
+
+  // Thin files with 16 bytes: truncated in both widths.
+  const util::Bytes cut = {0xfe, 0xed, 0xfa, 0xce, 0, 0, 0, 18,
+                           0,    0,    0,    0,    0, 0, 0, 2};
+  macho::Container container;
+  std::string error;
+  CHECK(!macho::parseContainer(cut, container, error));
+  CHECK_EQ(error, "the Mach-O header is truncated");
+}
+
 TEST("the slices of universal files") {
   for (const char *name :
-       {"universal", "universal3", "universal64", "universal-ios"}) {
+       {"universal", "universal3", "universal64", "universal-ios",
+        "universal-ppc", "universal-i386-ppc", "universal-ppc-ppc64",
+        "universal64-ppc64"}) {
     ut::Context context(name);
     const util::Bytes data = harness::readMachO(name);
     macho::Container container;
@@ -135,6 +174,23 @@ TEST("written again, every slice starts at a multiple of 16 KiB") {
         slices[1]);
 }
 
+TEST("the order of PowerPC and x86 architectures") {
+  const util::Bytes data = harness::readMachO("universal-ppc-ppc64");
+  macho::Container container;
+  std::string error;
+  REQUIRE(macho::parseContainer(data, container, error));
+  REQUIRE(container.slices.size() == 4);
+  std::vector<std::string> names;
+
+  // By CPU type: i386 (7), ppc (18), x86_64 (0x01000007), ppc64
+  // (0x01000012).
+  for (size_t index : macho::getSliceOrder(container, false))
+    names.push_back(macho::getArchName(container.slices[index].cpuType,
+                                       container.slices[index].cpuSubtype));
+
+  CHECK(names == std::vector<std::string>({"i386", "ppc", "x86_64", "ppc64"}));
+}
+
 TEST("the order of the architectures") {
   macho::Container container;
   container.fat = true;
@@ -176,8 +232,8 @@ TEST("files that are not Mach-O") {
 
   // A Java class file starts with 0xcafebabe, too, followed by its version.
   const util::Bytes java = {0xca, 0xfe, 0xba, 0xbe, 0x00, 0x00, 0x00, 0x34};
-  const util::Bytes bigEndian = {0xfe, 0xed, 0xfa, 0xcf, 0, 0, 0, 7,
-                                 0,    0,    0,    3,    0, 0, 0, 2};
+  const util::Bytes shortBigEndian = {0xfe, 0xed, 0xfa, 0xcf, 0, 0, 0, 7,
+                                      0,    0,    0,    3,    0, 0, 0, 2};
   util::Bytes truncatedFat = {0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2};
   truncatedFat.resize(20, 0);
   util::Bytes outside = {0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 1,
@@ -191,8 +247,8 @@ TEST("files that are not Mach-O") {
       {"text", util::toBytes("#!/bin/sh\necho hi\n"), false,
        "not a Mach-O file"},
       {"java", java, false, "not a Mach-O file"},
-      {"big-endian", bigEndian, false,
-       "big-endian Mach-O files are not supported"},
+      {"truncated big-endian", shortBigEndian, true,
+       "the Mach-O header is truncated"},
       {"truncated fat", truncatedFat, true,
        "the header of the universal file is truncated"},
       {"outside", outside, true,

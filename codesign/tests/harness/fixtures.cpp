@@ -80,7 +80,7 @@ std::vector<std::string> signableMachOs() {
     const auto entry = manifest.find(name);
 
     if (entry->second.count("fat") || name == "arm64-object" ||
-        name == "arm64-noroom")
+        name == "arm64-noroom" || name == "ppc-noroom")
       continue;
 
     result.push_back(name);

@@ -54,13 +54,14 @@ void setLinkeditSize(util::Bytes &slice, const Image &image,
                      const Segment &linkedit, uint64_t fileSize,
                      uint64_t vmSize) {
   uint8_t *p = slice.data() + linkedit.commandOffset;
+  const bool be = image.bigEndian;
 
   if (image.is64) {
-    util::writeLE64(p + 32, vmSize);
-    util::writeLE64(p + 48, fileSize);
+    write64(p + 32, vmSize, be);
+    write64(p + 48, fileSize, be);
   } else {
-    util::writeLE32(p + 28, static_cast<uint32_t>(vmSize));
-    util::writeLE32(p + 36, static_cast<uint32_t>(fileSize));
+    write32(p + 28, static_cast<uint32_t>(vmSize), be);
+    write32(p + 36, static_cast<uint32_t>(fileSize), be);
   }
 }
 
@@ -120,13 +121,13 @@ bool removeSignature(util::Bytes &slice, std::string &error) {
 
   const size_t commandsEnd = image.headerSize + image.commandsSize;
   const size_t pos = image.signatureCommandOffset;
-  const uint32_t size = util::readLE32(slice.data() + pos + 4);
+  const uint32_t size = read32(slice.data() + pos + 4, image.bigEndian);
   slice.erase(slice.begin() + static_cast<ptrdiff_t>(pos),
               slice.begin() + static_cast<ptrdiff_t>(pos + size));
   slice.insert(slice.begin() + static_cast<ptrdiff_t>(commandsEnd - size),
                size, 0);
-  util::writeLE32(slice.data() + 16, image.commandCount - 1);
-  util::writeLE32(slice.data() + 20, image.commandsSize - size);
+  write32(slice.data() + 16, image.commandCount - 1, image.bigEndian);
+  write32(slice.data() + 20, image.commandsSize - size, image.bigEndian);
   return true;
 }
 
@@ -179,15 +180,15 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
 
   if (!image.hasSignature) {
     pos = image.headerSize + image.commandsSize;
-    util::writeLE32(slice.data() + pos, LCCodeSignature);
-    util::writeLE32(slice.data() + pos + 4, LinkeditDataCommandSize);
-    util::writeLE32(slice.data() + 16, image.commandCount + 1);
-    util::writeLE32(slice.data() + 20,
-                    image.commandsSize + LinkeditDataCommandSize);
+    write32(slice.data() + pos, LCCodeSignature, image.bigEndian);
+    write32(slice.data() + pos + 4, LinkeditDataCommandSize, image.bigEndian);
+    write32(slice.data() + 16, image.commandCount + 1, image.bigEndian);
+    write32(slice.data() + 20, image.commandsSize + LinkeditDataCommandSize,
+            image.bigEndian);
   }
 
-  util::writeLE32(slice.data() + pos + 8, offset);
-  util::writeLE32(slice.data() + pos + 12, size);
+  write32(slice.data() + pos + 8, offset, image.bigEndian);
+  write32(slice.data() + pos + 12, size, image.bigEndian);
   return true;
 }
 

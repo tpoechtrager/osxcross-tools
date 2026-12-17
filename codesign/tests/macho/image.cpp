@@ -13,6 +13,8 @@
 
 #include "macho/image.h"
 
+#include <algorithm>
+
 #include "harness/fixtures.h"
 #include "macho/macho.h"
 #include "test-framework/test.h"
@@ -25,6 +27,7 @@ TEST("the header and the segments of every fixture") {
     std::string error;
     REQUIRE(macho::parseImage(data, image, error));
     CHECK_EQ(image.is64, harness::machoNumber(name, "is64") == 1);
+    CHECK_EQ(image.bigEndian, harness::machoNumber(name, "bigendian") == 1);
     CHECK_EQ(image.cpuType, harness::machoNumber(name, "cputype"));
     CHECK_EQ(image.cpuSubtype, harness::machoNumber(name, "cpusubtype"));
     CHECK_EQ(image.fileType, harness::machoNumber(name, "filetype"));
@@ -45,15 +48,70 @@ TEST("the header and the segments of every fixture") {
     REQUIRE(text != nullptr);
     CHECK_EQ(text->fileOffset, 0u);
     CHECK_EQ(text->fileSize, harness::machoNumber(name, "text_size"));
+    CHECK_EQ(text->vmAddress, harness::machoNumber(name, "text_vmaddr"));
     CHECK(image.findSegment("__NOTHING") == nullptr);
 
     REQUIRE(image.buildVersions.size() ==
             harness::machoNumber(name, "platforms"));
     CHECK_EQ(image.getPlatform(), harness::machoNumber(name, "platform"));
-    CHECK_EQ(image.buildVersions[0].minOS,
-             harness::machoNumber(name, "minos"));
-    CHECK_EQ(image.buildVersions[0].sdk, harness::machoNumber(name, "sdk"));
+
+    if (!image.buildVersions.empty()) {
+      CHECK_EQ(image.buildVersions[0].minOS,
+               harness::machoNumber(name, "minos"));
+      CHECK_EQ(image.buildVersions[0].sdk, harness::machoNumber(name, "sdk"));
+    }
   }
+}
+
+TEST("big-endian files are decoded from their raw bytes") {
+  // The bytes of the 32-bit PowerPC executable, from <mach-o/loader.h>:
+  // magic, CPU_TYPE_POWERPC, CPU_SUBTYPE_POWERPC_ALL, MH_EXECUTE.
+  const util::Bytes ppc = harness::readMachO("ppc-exe");
+  const uint8_t header[16] = {0xfe, 0xed, 0xfa, 0xce, 0, 0, 0, 18,
+                              0,    0,    0,    0,    0, 0, 0, 2};
+  REQUIRE(ppc.size() > 28);
+  CHECK(std::equal(header, header + 16, ppc.begin()));
+  macho::Image image;
+  std::string error;
+  REQUIRE(macho::parseImage(ppc, image, error));
+  CHECK(image.bigEndian);
+  CHECK(!image.is64);
+  CHECK_EQ(image.cpuType, macho::CPUTypePPC);
+  CHECK_EQ(image.cpuSubtype, macho::CPUSubtypePPCAll);
+  CHECK_EQ(image.fileType, macho::FileTypeExecute);
+  CHECK_EQ(image.headerSize, 28u);
+  // LC_VERSION_MIN_MACOSX 10.4, SDK 10.4.11 of a Mac OS X 10.4 program.
+  REQUIRE(image.buildVersions.size() == 1);
+  CHECK_EQ(image.buildVersions[0].platform, macho::PlatformMacOS);
+  CHECK_EQ(image.buildVersions[0].minOS, 0x000a0400u);
+  CHECK_EQ(image.buildVersions[0].sdk, 0x000a040bu);
+
+  const util::Bytes ppc64 = harness::readMachO("ppc64-dylib");
+  const uint8_t header64[16] = {0xfe, 0xed, 0xfa, 0xcf, 0x01, 0, 0, 0x12,
+                                0,    0,    0,    0,    0,    0, 0, 6};
+  REQUIRE(ppc64.size() > 32);
+  CHECK(std::equal(header64, header64 + 16, ppc64.begin()));
+  REQUIRE(macho::parseImage(ppc64, image, error));
+  CHECK(image.bigEndian);
+  CHECK(image.is64);
+  CHECK_EQ(image.cpuType, macho::CPUTypePPC64);
+  CHECK_EQ(image.fileType, macho::FileTypeDylib);
+  CHECK_EQ(image.headerSize, 32u);
+  const macho::Segment *text = image.findSegment("__TEXT");
+  REQUIRE(text != nullptr);
+  // Above 4 GiB, so that a truncation to 32 bits shows.
+  CHECK_EQ(text->vmAddress, 0x123450000ull);
+  REQUIRE(text->sections.size() == 1);
+  CHECK_EQ(text->sections[0].address,
+           0x123450000ull + text->sections[0].offset);
+  CHECK_EQ(text->sections[0].name, "__text");
+  CHECK_EQ(text->sections[0].flags, 0x80000400u);
+
+  // The same program without any version command.
+  REQUIRE(macho::parseImage(harness::readMachO("ppc-noversion"), image,
+                            error));
+  CHECK(image.buildVersions.empty());
+  CHECK_EQ(image.getPlatform(), 0u);
 }
 
 TEST("the embedded Info.plist") {
@@ -71,6 +129,13 @@ TEST("the embedded Info.plist") {
 
   REQUIRE(macho::parseImage(harness::readMachO("arm64-exe"), image, error));
   CHECK_EQ(image.infoPlistSize, 0u);
+
+  const util::Bytes ppc = harness::readMachO("ppc-infoplist");
+  REQUIRE(macho::parseImage(ppc, image, error));
+  REQUIRE(image.infoPlistSize > 0);
+  CHECK_EQ(std::string(ppc.begin() + image.infoPlistOffset,
+                       ppc.begin() + image.infoPlistOffset + 5),
+           "<?xml");
 }
 
 TEST("zero-fill sections have no file offset") {
@@ -117,6 +182,43 @@ TEST("damaged load commands are errors") {
     util::writeLE32(data.data() + c.offset, c.value);
     CHECK(!macho::parseImage(data, image, error));
     CHECK_EQ(error, c.error);
+  }
+
+  // The same damage in a big-endian file, with the values in its byte
+  // order. It has the layout of the file above.
+  const util::Bytes goodBE = harness::readMachO("ppc64-exe");
+
+  for (const Case &c : cases) {
+    ut::Context context(std::string("big-endian ") + c.name);
+    util::Bytes data = goodBE;
+    util::writeBE32(data.data() + c.offset, c.value);
+    CHECK(!macho::parseImage(data, image, error));
+    CHECK_EQ(error, c.error);
+  }
+
+  // Commands that were swapped as if the file were little-endian.
+  util::Bytes swapped = goodBE;
+  util::writeLE32(swapped.data() + 20, util::readBE32(goodBE.data() + 20));
+  CHECK(!macho::parseImage(swapped, image, error));
+  swapped = goodBE;
+  util::writeLE32(swapped.data() + 36, util::readBE32(goodBE.data() + 36));
+  CHECK(!macho::parseImage(swapped, image, error));
+  CHECK_EQ(error, "load command 0 has an invalid size");
+
+  for (const char *name : {"ppc-exe", "ppc64-exe"}) {
+    ut::Context context(name);
+    const util::Bytes whole = harness::readMachO(name);
+    const size_t headerSize = whole[3] == 0xcf ? 32 : 28;
+
+    for (const size_t length : {size_t(3), size_t(20), headerSize - 1}) {
+      util::Bytes cut(whole.begin(), whole.begin() + length);
+      CHECK(!macho::parseImage(cut, image, error));
+      CHECK_EQ(error, "the Mach-O header is truncated");
+    }
+
+    // The load commands stop in the middle of the file.
+    util::Bytes cut(whole.begin(), whole.begin() + headerSize + 40);
+    CHECK(!macho::parseImage(cut, image, error));
   }
 
   util::Bytes truncated(good.begin(), good.begin() + 20);

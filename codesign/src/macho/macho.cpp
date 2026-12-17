@@ -13,6 +13,8 @@
 
 #include "macho/macho.h"
 
+#include "common/util/bytes.h"
+
 namespace macho {
 
 namespace {
@@ -34,6 +36,13 @@ const ArchInfo Archs[] = {
     {"armv7s", CPUTypeARM, CPUSubtypeARMV7S},
     {"armv7k", CPUTypeARM, CPUSubtypeARMV7K},
     {"armv6", CPUTypeARM, CPUSubtypeARMV6},
+    {"ppc", CPUTypePPC, CPUSubtypePPCAll},
+    {"ppc750", CPUTypePPC, CPUSubtypePPC750},
+    {"ppc7400", CPUTypePPC, CPUSubtypePPC7400},
+    {"ppc7450", CPUTypePPC, CPUSubtypePPC7450},
+    {"ppc970", CPUTypePPC, CPUSubtypePPC970},
+    {"ppc64", CPUTypePPC64, CPUSubtypePPCAll},
+    {"ppc970-64", CPUTypePPC64, CPUSubtypePPC970},
 };
 
 } // unnamed namespace
@@ -53,6 +62,12 @@ std::string getArchName(uint32_t cpuType, uint32_t cpuSubtype) {
   if (cpuType == CPUTypeX86)
     return "i386";
 
+  if (cpuType == CPUTypePPC)
+    return "ppc";
+
+  if (cpuType == CPUTypePPC64)
+    return "ppc64";
+
   return "cputype " + std::to_string(cpuType) + " subtype " +
          std::to_string(subtype);
 }
@@ -68,6 +83,51 @@ bool parseArchName(const std::string &name, uint32_t &cpuType,
   }
 
   return false;
+}
+
+bool readThinMagic(const uint8_t *data, size_t size, bool &is64,
+                   bool &bigEndian) {
+  if (size < 4)
+    return false;
+
+  const uint32_t be = util::readBE32(data);
+  const uint32_t le = util::readLE32(data);
+
+  if (be == Magic32 || be == Magic64) {
+    is64 = be == Magic64;
+    bigEndian = true;
+    return true;
+  }
+
+  if (le == Magic32 || le == Magic64) {
+    is64 = le == Magic64;
+    bigEndian = false;
+    return true;
+  }
+
+  return false;
+}
+
+uint32_t read32(const uint8_t *p, bool bigEndian) {
+  return bigEndian ? util::readBE32(p) : util::readLE32(p);
+}
+
+uint64_t read64(const uint8_t *p, bool bigEndian) {
+  return bigEndian ? util::readBE64(p) : util::readLE64(p);
+}
+
+void write32(uint8_t *p, uint32_t value, bool bigEndian) {
+  if (bigEndian)
+    util::writeBE32(p, value);
+  else
+    util::writeLE32(p, value);
+}
+
+void write64(uint8_t *p, uint64_t value, bool bigEndian) {
+  if (bigEndian)
+    util::writeBE64(p, value);
+  else
+    util::writeLE64(p, value);
 }
 
 std::string getPlatformName(uint32_t platform) {

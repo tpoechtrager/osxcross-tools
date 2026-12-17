@@ -77,10 +77,16 @@ def der_entitlements(xml):
 def check_slice(data, args):
     out = {"errors": []}
     errors = out["errors"]
+    # A PowerPC file is big-endian: its magic reads as 0xFEEDFACE or
+    # 0xFEEDFACF in the byte order of the file.
     magic = struct.unpack_from("<I", data)[0]
+    E = "<"
+    if magic not in (0xFEEDFACE, 0xFEEDFACF):
+        E = ">"
+        magic = struct.unpack_from(">I", data)[0]
     is64 = magic == 0xFEEDFACF
     cputype, cpusubtype, filetype, ncmds, sizeofcmds = struct.unpack_from(
-        "<iIIII", data, 4)
+        E + "iIIII", data, 4)
     out["cputype"] = cputype & 0xFFFFFFFF
     out["cpusubtype"] = cpusubtype & 0xFFFFFF
     pos = 32 if is64 else 28
@@ -88,15 +94,15 @@ def check_slice(data, args):
     segments = []
     info = None
     for _ in range(ncmds):
-        cmd, size = struct.unpack_from("<II", data, pos)
+        cmd, size = struct.unpack_from(E + "II", data, pos)
         if cmd in (0x19, 0x1):
             if cmd == 0x19:
                 name, vmaddr, vmsize, fileoff, filesize, _, _, nsects, _ = \
-                    struct.unpack_from("<16sQQQQiiII", data, pos + 8)
+                    struct.unpack_from(E + "16sQQQQiiII", data, pos + 8)
                 sect, ssize = 72, 80
             else:
                 name, vmaddr, vmsize, fileoff, filesize, _, _, nsects, _ = \
-                    struct.unpack_from("<16sIIIIiiII", data, pos + 8)
+                    struct.unpack_from(E + "16sIIIIiiII", data, pos + 8)
                 sect, ssize = 56, 68
             name = name.rstrip(b"\0").decode()
             segments.append((name, fileoff, filesize, vmsize))
@@ -104,13 +110,13 @@ def check_slice(data, args):
                 s = pos + sect + i * ssize
                 sname = data[s:s + 16].rstrip(b"\0").decode()
                 if cmd == 0x19:
-                    _, ssz, soff = struct.unpack_from("<QQI", data, s + 32)
+                    _, ssz, soff = struct.unpack_from(E + "QQI", data, s + 32)
                 else:
-                    _, ssz, soff = struct.unpack_from("<III", data, s + 32)
+                    _, ssz, soff = struct.unpack_from(E + "III", data, s + 32)
                 if name == "__TEXT" and sname == "__info_plist":
                     info = data[soff:soff + ssz]
         elif cmd == 0x1D:
-            sig = struct.unpack_from("<II", data, pos + 8)
+            sig = struct.unpack_from(E + "II", data, pos + 8)
         pos += size
     if sig is None:
         errors.append("no LC_CODE_SIGNATURE")

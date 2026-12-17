@@ -44,10 +44,10 @@ bool isMachO(const util::Bytes &data) {
   if (data.size() < 8)
     return false;
 
-  const uint32_t le = util::readLE32(data.data());
   const uint32_t be = util::readBE32(data.data());
+  bool is64, bigEndian;
 
-  if (le == Magic32 || le == Magic64)
+  if (readThinMagic(data.data(), data.size(), is64, bigEndian))
     return true;
 
   return (be == MagicFat || be == MagicFat64) &&
@@ -64,18 +64,18 @@ bool parseContainer(const util::Bytes &data, Container &container,
     return false;
   }
 
-  const uint32_t le = util::readLE32(data.data());
   const uint32_t be = util::readBE32(data.data());
+  bool is64, bigEndian;
 
-  if (le == Magic32 || le == Magic64) {
-    if (data.size() < 28) {
+  if (readThinMagic(data.data(), data.size(), is64, bigEndian)) {
+    if (data.size() < (is64 ? 32u : 28u)) {
       error = "the Mach-O header is truncated";
       return false;
     }
 
     Slice slice;
-    slice.cpuType = util::readLE32(data.data() + 4);
-    slice.cpuSubtype = util::readLE32(data.data() + 8);
+    slice.cpuType = read32(data.data() + 4, bigEndian);
+    slice.cpuSubtype = read32(data.data() + 8, bigEndian);
     slice.size = data.size();
     result.slices.push_back(slice);
     container = result;
@@ -83,11 +83,7 @@ bool parseContainer(const util::Bytes &data, Container &container,
   }
 
   if (be != MagicFat && be != MagicFat64) {
-    if (be == Magic32 || be == Magic64)
-      error = "big-endian Mach-O files are not supported";
-    else
-      error = "not a Mach-O file";
-
+    error = "not a Mach-O file";
     return false;
   }
 

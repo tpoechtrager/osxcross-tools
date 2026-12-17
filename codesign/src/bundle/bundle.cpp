@@ -18,6 +18,7 @@
 #include "common/platform/platform.h"
 #include "common/util/bytes.h"
 #include "common/util/file.h"
+#include "macho/macho.h"
 
 namespace bundle {
 
@@ -28,9 +29,9 @@ bool isMachO(const util::Bytes &data) {
   if (data.size() < 8)
     return false;
 
-  const uint32_t magic = util::readLE32(data.data());
+  bool is64, bigEndian;
 
-  if (magic == 0xfeedface || magic == 0xfeedfacf)
+  if (macho::readThinMagic(data.data(), data.size(), is64, bigEndian))
     return true;
 
   const uint32_t fatMagic = util::readBE32(data.data());
@@ -49,8 +50,8 @@ bool isMachO(const util::Bytes &data) {
   if (offset == 0 || offset > data.size() - 4)
     return false;
 
-  const uint32_t slice = util::readLE32(data.data() + offset);
-  return slice == 0xfeedface || slice == 0xfeedfacf;
+  return macho::readThinMagic(data.data() + offset, data.size() - offset,
+                              is64, bigEndian);
 }
 
 } // namespace

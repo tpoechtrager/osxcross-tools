@@ -91,7 +91,11 @@ bool isGeneric(const util::Bytes &data) {
     if (entry.size >= 8 && !memcmp(start, "!<arch>\n", 8))
       continue;
 
-    if (entry.size < 16 || util::readLE32(start + 12) != macho::FileTypeObject)
+    bool is64, bigEndian;
+
+    if (entry.size < 16 ||
+        !macho::readThinMagic(start, entry.size, is64, bigEndian) ||
+        macho::read32(start + 12, bigEndian) != macho::FileTypeObject)
       return false;
   }
 

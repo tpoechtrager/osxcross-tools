@@ -1,7 +1,8 @@
 # Writes synthetic Mach-O files for the tests, independently of the C++ code
 # of codesign. The layout follows <mach-o/loader.h>: a header, the load
 # commands, padding up to the first section ("headerpad"), the segments and
-# __LINKEDIT at the end. The content is deterministic filler, so the files
+# __LINKEDIT at the end. PowerPC files are big-endian, all others
+# little-endian; the packing of every field names its byte order. The content is deterministic filler, so the files
 # cannot run, but every field that code signing reads is real.
 
 import random
@@ -35,6 +36,10 @@ ARCHS = {
     "armv7": (12, 9, False),
     "armv7s": (12, 11, False),
     "armv7k": (12, 12, False),
+    # PowerPC files are big-endian (CPU_TYPE_POWERPC is 18).
+    "ppc": (18, 0, False),
+    "ppc970": (18, 100, False),
+    "ppc64": (0x01000012, 0, True),
 }
 
 PLATFORMS = {
@@ -45,6 +50,10 @@ PLATFORMS = {
 
 VERSION_MIN = {"macos": LC_VERSION_MIN_MACOSX, "ios": LC_VERSION_MIN_IPHONEOS,
                "tvos": LC_VERSION_MIN_TVOS, "watchos": LC_VERSION_MIN_WATCHOS}
+
+
+def byte_order(arch):
+    return ">" if arch.startswith("ppc") else "<"
 
 
 def vm_page_size(arch):
@@ -80,9 +89,16 @@ class Segment:
 def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
           sdk="14.0", version_min=False, text_size=0x3000, data_size=0x800,
           linkedit_size=0x400, headerpad=0x100, info_plist=None,
-          uuid=b"\x11" * 16, seed=1, zerofill_size=0, extra_platforms=()):
-    """Returns the bytes of a thin Mach-O file and a dict of its layout."""
+          uuid=b"\x11" * 16, seed=1, zerofill_size=0, extra_platforms=(),
+          no_version=False, vmbase=None, room=None):
+    """Returns the bytes of a thin Mach-O file and a dict of its layout.
+
+    no_version leaves out the version command; vmbase is the address of
+    __TEXT (default: 0, or 4 GiB behind __PAGEZERO for a 64-bit program).
+    room is the exact number of bytes between the load commands and the first
+    section (a multiple of 4), instead of headerpad rounded up to 16."""
     cputype, cpusubtype, is64 = ARCHS[arch]
+    E = byte_order(arch)
     page = vm_page_size(arch)
     header_size = 32 if is64 else 28
     seg_cmd = LC_SEGMENT_64 if is64 else LC_SEGMENT
@@ -104,16 +120,22 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
 
     commands_size = sum(seg_size + sect_size * len(s) for _, s in segments)
     commands_size += 24  # LC_UUID
-    platforms = [platform] + list(extra_platforms)
+    platforms = [] if no_version else [platform] + list(extra_platforms)
     commands_size += (16 if version_min else 24) * len(platforms)
     commands_end = header_size + commands_size
     first_section = align(commands_end + headerpad, 16)
+    sect_align = 16
+    if room is not None:
+        first_section = commands_end + room
+        sect_align = 4
 
     # Lay out the segments.
     layout = {"commands_end": commands_end, "first_content": first_section,
               "page": page}
     out = bytearray()
     vmaddr = 0x100000000 if (filetype == "exe" and is64) else 0
+    if vmbase is not None:
+        vmaddr = vmbase
     file_offset = 0
     seg_commands = []
     contents = bytearray()
@@ -137,7 +159,7 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
                 sect_entries.append((sname, vmaddr + pos - start, ssize, 0,
                                      0x1))
                 continue
-            pos = align(pos, 16)
+            pos = align(pos, sect_align)
             if sname == "__info_plist":
                 data = info_plist
             else:
@@ -167,42 +189,42 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
     for (name, addr, vmsize, fileoff, filesize, prot, _,
          sections) in seg_commands:
         if is64:
-            cmd = struct.pack("<II16sQQQQiiII", seg_cmd,
+            cmd = struct.pack(E + "II16sQQQQiiII", seg_cmd,
                               seg_size + sect_size * len(sections),
                               name16(name), addr, vmsize, fileoff, filesize,
                               prot, prot, len(sections), 0)
         else:
-            cmd = struct.pack("<II16sIIIIiiII", seg_cmd,
+            cmd = struct.pack(E + "II16sIIIIiiII", seg_cmd,
                               seg_size + sect_size * len(sections),
                               name16(name), addr, vmsize, fileoff, filesize,
                               prot, prot, len(sections), 0)
         for sname, saddr, ssize, soff, sflags in sections:
             if is64:
-                cmd += struct.pack("<16s16sQQIIIIIIII", name16(sname),
+                cmd += struct.pack(E + "16s16sQQIIIIIIII", name16(sname),
                                    name16(name), saddr, ssize, soff, 4, 0, 0,
                                    sflags, 0, 0, 0)
             else:
-                cmd += struct.pack("<16s16sIIIIIIIII", name16(sname),
+                cmd += struct.pack(E + "16s16sIIIIIIIII", name16(sname),
                                    name16(name), saddr, ssize, soff, 2, 0, 0,
                                    sflags, 0, 0)
         commands += cmd
 
-    commands += struct.pack("<II16s", LC_UUID, 24, uuid)
+    commands += struct.pack(E + "II16s", LC_UUID, 24, uuid)
     for p in platforms:
         if version_min:
-            commands += struct.pack("<IIII", VERSION_MIN[p], 16,
+            commands += struct.pack(E + "IIII", VERSION_MIN[p], 16,
                                     pack_version(minos), pack_version(sdk))
         else:
-            commands += struct.pack("<IIIIII", LC_BUILD_VERSION, 24,
+            commands += struct.pack(E + "IIIIII", LC_BUILD_VERSION, 24,
                                     PLATFORMS[p], pack_version(minos),
                                     pack_version(sdk), 0)
 
     assert len(commands) == commands_size
     ncmds = len(seg_commands) + 1 + len(platforms)
-    header = struct.pack("<IIIIII", MH_MAGIC_64 if is64 else MH_MAGIC,
+    header = struct.pack(E + "IIIIII", MH_MAGIC_64 if is64 else MH_MAGIC,
                          cputype, cpusubtype, FILE_TYPES[filetype], ncmds,
                          commands_size)
-    header += struct.pack("<I", 0x200085) + (b"\0\0\0\0" if is64 else b"")
+    header += struct.pack(E + "I", 0x200085) + (b"\0\0\0\0" if is64 else b"")
     out = bytearray(contents)
     out[0:commands_end] = header + commands
     layout["size"] = len(out)

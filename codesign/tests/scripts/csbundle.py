@@ -36,13 +36,15 @@ def first_slice(data):
 
 def cdhash(path):
     data = first_slice(open(path, "rb").read())
-    is64 = struct.unpack_from("<I", data)[0] == 0xFEEDFACF
-    ncmds = struct.unpack_from("<I", data, 16)[0]
+    E = "<" if struct.unpack_from("<I", data)[0] in (
+        0xFEEDFACE, 0xFEEDFACF) else ">"
+    is64 = struct.unpack_from(E + "I", data)[0] == 0xFEEDFACF
+    ncmds = struct.unpack_from(E + "I", data, 16)[0]
     pos = 32 if is64 else 28
     for _ in range(ncmds):
-        cmd, size = struct.unpack_from("<II", data, pos)
+        cmd, size = struct.unpack_from(E + "II", data, pos)
         if cmd == 0x1D:
-            off, _ = struct.unpack_from("<II", data, pos + 8)
+            off, _ = struct.unpack_from(E + "II", data, pos + 8)
             count = struct.unpack_from(">I", data, off + 8)[0]
             best = None
             for i in range(count):
@@ -98,9 +100,14 @@ def main():
             if exe is None or cdhash(exe) != value["cdhash"]:
                 errors.append("cdhash of " + key)
             requirement = value["requirement"]
-            if (requirement.startswith("cdhash") and
-                    requirement != 'cdhash H"%s"' % value["cdhash"].hex()):
-                errors.append("requirement of " + key)
+            # Code with SHA-1 and SHA-256 CodeDirectories (a deployment
+            # target before 10.11.4) lists both CDHashes, joined by "or".
+            if requirement.startswith("cdhash"):
+                parts = requirement.split(" or ")
+                wanted = 'cdhash H"%s"' % value["cdhash"].hex()
+                if wanted not in parts or not all(
+                        p.startswith('cdhash H"') for p in parts):
+                    errors.append("requirement of " + key)
             continue
         data = open(full, "rb").read()
         if value["hash2"] != hashlib.sha256(data).digest():
