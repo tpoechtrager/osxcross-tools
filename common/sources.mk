@@ -48,4 +48,5 @@ COMMON_SRCS += \
 # only they add THREAD_FLAGS to the compiler and linker flags: the POSIX
 # systems need -pthread, MinGW has it in PLATFORM_LIBS already.
 THREAD_SRCS = \
-  platform/$(PLATFORM)/thread.cpp
+  platform/$(PLATFORM)/thread.cpp \
+  util/ordered-pool.cpp

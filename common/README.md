@@ -9,6 +9,7 @@ Code that codesign and xcodebuild share:
 | `util/text.*` | Base64, UTF-8. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
+| `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_SRCS`). |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
 
 The namespaces are `plist`, `platform` and `util`. The tools include the headers as `"common/plist/plist.h"`  
@@ -32,6 +33,15 @@ to end and reports errors that only show when the file is closed.
 API (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`), not `std::thread`, which older MinGW versions lack with the
 `win32` thread model. They are not in `COMMON_SRCS`: a tool that uses them adds `THREAD_SRCS` to its sources and
 `THREAD_FLAGS` (`-pthread` on POSIX systems) to its compiler and linker flags.
+
+## Ordered pool
+
+`util::OrderedPool` runs jobs on worker threads and hands them back in the order of submission. A
+producer thread calls `submit()` with an `OrderedJob`, a consumer thread calls `take()`. The pool holds at
+most `capacity` jobs, counted from `submit()` to `take()`, so `submit()` blocks when the consumer is slow
+and the memory of the results stays bounded. `close()` ends the input; `take()` returns the jobs that are
+left and then a null pointer. `abort()` wakes both sides after an error. The producer and the consumer
+must be different threads.
 
 ## Tests
 
