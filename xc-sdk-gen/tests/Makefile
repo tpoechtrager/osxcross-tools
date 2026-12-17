@@ -72,7 +72,7 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
 
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o)) \
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) \
            $(patsubst $(OBJ)/xz/%,$(OBJ)/xz/%,$(XZ_OBJS))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
@@ -103,9 +103,9 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(abspath $(ROOT)/..) \
-            $(XZ_CPPFLAGS) $(RECOVER)
+            $(XZ_CPPFLAGS) $(THREAD_FLAGS) $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
-             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) \
+             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) $(THREAD_FLAGS) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config

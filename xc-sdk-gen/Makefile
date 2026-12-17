@@ -37,9 +37,9 @@ include $(ROOT)/third_party/xz/xz.mk
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(XZ_CPPFLAGS) $(CXXFLAGS)
+            $(XZ_CPPFLAGS) $(THREAD_FLAGS) $(CXXFLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
-       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o)) $(XZ_OBJS)
+       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
 
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xc-sdk-gen$(EXE)

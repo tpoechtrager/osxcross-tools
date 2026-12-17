@@ -1,0 +1,53 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "extract/file-source.h"
+
+#include <cerrno>
+#include <cstring>
+
+namespace extract {
+
+bool FileSource::open(const std::string &path, std::string &error) {
+  if (!reader.open(path)) {
+    error = path + ": " + strerror(errno);
+    return false;
+  }
+
+  return true;
+}
+
+bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t size,
+                      std::string &error) const {
+  if (offset > reader.getSize() || size > reader.getSize() - offset) {
+    error = "read beyond the end of the file";
+    return false;
+  }
+
+  size_t count = 0;
+
+  if (!reader.read(offset, buffer, size, count)) {
+    error = std::string("cannot read the file: ") + strerror(errno);
+    return false;
+  }
+
+  if (count != size) {
+    error = "the file is shorter than it was";
+    return false;
+  }
+
+  bytesRead += size;
+  return true;
+}
+
+} // namespace extract

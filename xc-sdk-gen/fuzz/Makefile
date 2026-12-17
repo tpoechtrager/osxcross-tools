@@ -43,10 +43,10 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 include $(ROOT)/third_party/xz/xz.mk
 
 FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(XZ_CPPFLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
+        $(XZ_CPPFLAGS) $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o)) $(XZ_OBJS)
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
 
 MAKEFLAGS += -r
 .SECONDARY:

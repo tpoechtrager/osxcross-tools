@@ -9,6 +9,10 @@ LIB_SRCS = \
   archive/xml.cpp \
   compress/inflate.cpp \
   compress/xz.cpp \
+  extract/async-sink.cpp \
+  extract/chunks.cpp \
+  extract/file-source.cpp \
+  extract/verify.cpp \
   sdk/additions.cpp \
   sdk/choose.cpp \
   sdk/path.cpp \
