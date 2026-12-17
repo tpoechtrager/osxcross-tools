@@ -335,6 +335,45 @@ TEST("the SHA-1 of the Content is checked, and a mismatch is an error") {
   CHECK_CONTAINS(result.err, "no SHA-1");
 }
 
+TEST("the SHA-1 is checked with any number of threads, beside any pass") {
+  for (const char *jobs : {"1", "2", "3", "4", "16"}) {
+    ut::Context context(std::string("-j") + jobs);
+    const std::string dir = freshDir(std::string("sha-j") + jobs);
+    Result result = runTool({"-j", jobs, "-p", "all", "-o", dir,
+                             xip("checksum-wrong")});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "damaged");
+    CHECK(files(dir).empty());
+
+    result = runTool({"-j", jobs, "-l", xip("checksum-wrong")});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "damaged");
+
+    // The right one passes, and says so.
+    result = runTool({"-v", "-j", jobs, "-o",
+                      freshDir(std::string("ok-j") + jobs), xip("sorted")});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.err, "SHA-1 verified");
+  }
+}
+
+TEST("with fewer threads fewer tarballs are written at a time") {
+  // Each pass decodes the chunks of the tarballs that it writes, so a single
+  // thread decodes more chunks in all than many threads, which write all
+  // tarballs in one pass.
+  auto decoded = [](const std::string &jobs) {
+    Result result = runTool({"-v", "-j", jobs, "-p", "all", "-o",
+                             freshDir("batch-j" + jobs), xip("sorted")});
+    REQUIRE(result.status == 0);
+    size_t at = result.err.find("extract pass: ");
+    REQUIRE(at != std::string::npos);
+    return std::stoul(result.err.substr(at + 14));
+  };
+
+  CHECK(decoded("1") > decoded("16"));
+  CHECK(decoded("2") > decoded("16"));
+}
+
 TEST("progress with -v, and the chunks that are not decoded") {
   Result all = runTool({"-v", "--full-scan", "-o", freshDir("v1"),
                         xip("sorted")});

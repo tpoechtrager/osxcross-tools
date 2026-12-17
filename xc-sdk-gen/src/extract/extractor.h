@@ -32,7 +32,7 @@ namespace extract {
 struct ExtractOptions {
   ExtractOptions()
       : jobs(1), level(5), reproducible(false), fullScan(false),
-        hasSourceDateEpoch(false), sourceDateEpoch(0) {}
+        hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false) {}
 
   std::string outputDir;
   unsigned jobs;
@@ -41,6 +41,8 @@ struct ExtractOptions {
   bool fullScan;
   bool hasSourceDateEpoch;
   int64_t sourceDateEpoch;
+  // Another thread checks the SHA-1 meanwhile, and is one of the 'jobs'.
+  bool hashing;
 };
 
 // The time of all entries of a reproducible tarball if SOURCE_DATE_EPOCH is
@@ -49,6 +51,13 @@ const int64_t ReproducibleTime = 946684800;
 
 // The size of the xz blocks of a reproducible tarball, in bytes of input.
 const uint64_t ReproducibleBlockSize = 32u << 20;
+
+// Shares 'threads' between tarballs in proportion to the sizes of their data,
+// at least one each (there must not be more sizes than threads). The sum is
+// 'threads', except for the rounding that the minimum of one thread causes
+// when a tarball is much smaller than the others.
+std::vector<unsigned> splitThreads(const std::vector<uint64_t> &sizes,
+                                   unsigned threads);
 
 // Writes the tarballs of the plan into options.outputDir. 'created' receives
 // the paths of the files that were opened, also after an error, so that the

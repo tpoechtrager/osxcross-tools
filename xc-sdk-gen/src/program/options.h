@@ -34,7 +34,7 @@ struct Options {
 
 // The number of threads that -j uses by default: the number of processors,
 // but not more than DefaultJobsCap.
-const unsigned DefaultJobsCap = 16;
+const unsigned DefaultJobsCap = 8;
 
 // Reads the arguments (without the program name). Returns false with a
 // message for a usage error.

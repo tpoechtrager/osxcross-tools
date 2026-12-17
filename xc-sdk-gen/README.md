@@ -36,7 +36,8 @@ xc-sdk-gen [options] <input.xip>...
                           watchos, watchos-simulator, xros, xros-simulator, or all
                           (default: macos)
   -l, --list              list the SDKs in the input and write nothing
-  -j, --jobs <n>          number of threads (default: the number of processors, at most 16)
+  -j, --jobs <n>          number of threads that decode and encode (default: the number of
+                          processors, at most 8)
       --level <0-9>       xz compression level (default: 5)
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
@@ -60,6 +61,13 @@ xc-sdk-gen [options] <input.xip>...
   times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC, and a fixed block size
   of the xz stream (32 MiB). Without the option, modes, times and owner ids are those of the
   archive. The bytes of a tarball do not depend on `-j` in either mode.
+- `-j` is the number of threads that decode and encode together: a quarter decodes (at least one)
+  and the rest encodes, shared between the tarballs by their size. A tarball needs an encoder
+  thread (about 100 MB of memory), so only as many tarballs are written at a time as there are
+  encoder threads, the largest first, and the others follow in more passes over the chunks that
+  they need. With `-j1` there is one decoder and one encoder, and one tarball at a time. The
+  SHA-1 check runs beside the decoders in the first pass (one of the `-j` threads), and before
+  them with `-j1`. The bytes of the tarballs do not depend on `-j`.
 - An existing tarball is not overwritten without `-f`. If a run fails, the tarballs that it
   started are deleted.
 - Exit status: 0, 1 for an error while working (the message says which file), 2 for a mistake on the
@@ -89,9 +97,9 @@ tool writes the data to every tarball and path that has a link.
 
 ## Limits
 
-- Memory depends on `-j` and on the platforms, not on the size of the `.xip`: about 100 MB for
-  each worker of each xz encoder, up to 64 MiB of queue for each tarball, and four chunks of
-  16 MiB for each decoder thread. A file that is a hard link inside one SDK is kept in memory while
+- Memory depends on `-j`, not on the size of the `.xip`: about 100 MB for each encoder thread
+  (level 5), up to 16 MiB of queue for each tarball that is written, and a few chunks of 16 MiB
+  for each decoder thread. A file that is a hard link inside one SDK is kept in memory while
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.

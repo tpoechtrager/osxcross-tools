@@ -13,6 +13,7 @@
 
 #include "extract/run.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 
@@ -81,16 +82,28 @@ bool processInput(const std::string &path, const RunOptions &options,
     log << path << ": " << chunks.size() << " chunks, " << length
         << " bytes\n";
 
+  // The SHA-1 of the Content: checked on a thread of its own, beside the
+  // decoders of the index pass if only the SDKs are listed, and else beside
+  // the second pass, in which the encoders are the slow part. With fewer than
+  // three threads it is checked first, by itself.
   Sha1Verifier verifier;
+  const bool hashing = contentFile->archivedChecksumStyle == "sha1" &&
+                       contentFile->archivedChecksum.size() == 40;
+  const unsigned jobs = std::max(1u, options.extract.jobs);
+  const bool early = hashing && (options.list || jobs < 3);
   bool verifying = false;
 
-  if (contentFile->archivedChecksumStyle == "sha1" &&
-      contentFile->archivedChecksum.size() == 40) {
+  if (early) {
     if (!verifier.start(content, contentFile->archivedChecksum, error))
       return false;
 
     verifying = true;
-  } else if (options.verbose) {
+
+    if (jobs <= 1 && !verifier.finish(error)) {
+      error = path + ": " + error;
+      return false;
+    }
+  } else if (!hashing && options.verbose) {
     log << path << ": the archive has no SHA-1 of the Content to check\n";
   }
 
@@ -98,8 +111,9 @@ bool processInput(const std::string &path, const RunOptions &options,
   ChunkStats indexStats;
   auto begin = std::chrono::steady_clock::now();
   const uint64_t readBefore = file.getBytesRead();
-  bool indexed = buildIndex(content, chunks, options.extract.jobs, index,
-                            indexStats, error);
+  const unsigned indexThreads = verifying && jobs > 1 ? jobs - 1 : jobs;
+  bool indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
+                            error);
 
   if (!indexed) {
     verifier.cancel();
@@ -107,7 +121,7 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
-  if (verifying && !verifier.finish(error)) {
+  if (verifying && jobs > 1 && !verifier.finish(error)) {
     error = path + ": " + error;
     return false;
   }
@@ -166,15 +180,35 @@ bool processInput(const std::string &path, const RunOptions &options,
   std::vector<std::string> created;
   begin = std::chrono::steady_clock::now();
   const uint64_t readExtract = file.getBytesRead();
+  ExtractOptions extractOptions = options.extract;
 
-  if (!extractSdks(content, index, plan, options.extract, stats, created,
-                   error)) {
+  if (hashing && !early) {
+    if (!verifier.start(content, contentFile->archivedChecksum, error))
+      return false;
+
+    extractOptions.hashing = true;
+  }
+
+  bool extracted = extractSdks(content, index, plan, extractOptions, stats,
+                               created, error);
+
+  if (!extracted)
+    verifier.cancel();
+
+  // A damaged .xip may still give tarballs: they are deleted.
+  if (extracted && extractOptions.hashing && !verifier.finish(error))
+    extracted = false;
+
+  if (!extracted) {
     for (const std::string &createdPath : created)
       util::removeTree(createdPath);
 
     error = path + ": " + error;
     return false;
   }
+
+  if (options.verbose && extractOptions.hashing)
+    log << path << ": SHA-1 verified\n";
 
   if (options.verbose) {
     log << path << ": extract pass: " << stats.chunks << " of "

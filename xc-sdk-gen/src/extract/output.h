@@ -29,7 +29,7 @@
 namespace extract {
 
 // The bytes that can wait for the encoder of one tarball.
-const size_t QueueBytes = 64u << 20;
+const size_t QueueBytes = 16u << 20;
 
 class OutputFile {
 public:
