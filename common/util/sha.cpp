@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,15 +8,14 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "crypto/builtin/sha.h"
+#include "common/util/sha.h"
 
 #include <cstring>
 
-namespace crypto {
-namespace builtin {
+namespace util {
 
 namespace {
 
@@ -400,5 +399,4 @@ void Sha384::compress(const uint8_t *block) {
   state[7] += h;
 }
 
-} // namespace builtin
-} // namespace crypto
+} // namespace util

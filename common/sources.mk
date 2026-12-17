@@ -7,6 +7,7 @@ COMMON_SRCS = \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
+  util/sha.cpp \
   util/text.cpp
 
 # The system interface (platform/platform.h): platform/<system>/ has one

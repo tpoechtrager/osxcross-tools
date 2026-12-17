@@ -6,6 +6,7 @@ Code that codesign and xcodebuild share:
 |---|---|
 | `plist/` | Property lists: reading XML and binary, writing XML and binary. |
 | `util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
+| `util/sha.*` | SHA-1, SHA-256 and SHA-384. |
 | `util/text.*` | Base64, UTF-8. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |

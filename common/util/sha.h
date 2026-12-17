@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_CRYPTO_BUILTIN_SHA_H
-#define OSXCROSS_CODESIGN_CRYPTO_BUILTIN_SHA_H
+#ifndef OSXCROSS_COMMON_UTIL_SHA_H
+#define OSXCROSS_COMMON_UTIL_SHA_H
 
 // SHA-1, SHA-256 and SHA-384 after FIPS 180-4. Each class hashes one
 // message at a time: update() any number of times, then finish(), which
@@ -21,8 +21,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace crypto {
-namespace builtin {
+namespace util {
 
 class Sha1 {
 public:
@@ -85,7 +84,6 @@ private:
   uint64_t totalSize;
 };
 
-} // namespace builtin
-} // namespace crypto
+} // namespace util
 
-#endif // OSXCROSS_CODESIGN_CRYPTO_BUILTIN_SHA_H
+#endif // OSXCROSS_COMMON_UTIL_SHA_H
