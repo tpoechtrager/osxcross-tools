@@ -1,6 +1,7 @@
 # Shared by Makefile, tests/Makefile and fuzz/Makefile: the sources of
 # xc-sdk-gen without main.cpp, relative to src/.
 LIB_SRCS = \
+  archive/pbzx.cpp \
   archive/source.cpp \
   archive/xar.cpp \
   archive/xml.cpp \

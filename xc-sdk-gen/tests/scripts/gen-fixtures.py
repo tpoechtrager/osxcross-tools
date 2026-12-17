@@ -5,6 +5,7 @@
 #              encoder in fixtures/inflate.py wrote (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
+#   pbzx/      pbzx streams that a small writer makes (manifest.txt)
 #   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
 #   xml/       documents and the trees that ElementTree reads (manifest.txt)
 #
@@ -19,7 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import inflate, xar, xml, xz  # noqa: E402
+from fixtures import inflate, pbzx, xar, xml, xz  # noqa: E402
 
 
 def main():
@@ -27,6 +28,7 @@ def main():
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     inflate.write(os.path.join(args.out, "inflate"))
+    pbzx.write(os.path.join(args.out, "pbzx"))
     xar.write(os.path.join(args.out, "xar"))
     xml.write(os.path.join(args.out, "xml"))
     xz.write(os.path.join(args.out, "xz"))
