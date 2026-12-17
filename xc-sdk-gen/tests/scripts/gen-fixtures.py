@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # Writes the test data of xc-sdk-gen into the directory given by --out:
 #
+#   inflate/   deflate and zlib streams that Python's zlib or a small
+#              encoder in fixtures/inflate.py wrote (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
 #
@@ -15,13 +17,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import xz  # noqa: E402
+from fixtures import inflate, xz  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    inflate.write(os.path.join(args.out, "inflate"))
     xz.write(os.path.join(args.out, "xz"))
 
 

@@ -1,0 +1,231 @@
+# Test data for compress/inflate: streams from Python's zlib, from a small
+# deflate encoder with exact control of the symbols (to reach every length
+# and distance), and damaged copies. The expected output always comes from
+# Python's zlib, or from the token list that the encoder was given (and is
+# then checked with zlib).
+
+import os
+import random
+import zlib
+
+from . import common
+
+
+def compress(data, level=6, wbits=15, strategy=zlib.Z_DEFAULT_STRATEGY,
+             memlevel=8):
+    c = zlib.compressobj(level, zlib.DEFLATED, wbits, memlevel, strategy)
+    return c.compress(data) + c.flush()
+
+
+class BitWriter:
+    def __init__(self):
+        self.out = bytearray()
+        self.acc = 0
+        self.count = 0
+
+    def bits(self, value, count):
+        """Least significant bit first, as deflate packs everything but
+        Huffman codes."""
+        self.acc |= value << self.count
+        self.count += count
+        while self.count >= 8:
+            self.out.append(self.acc & 255)
+            self.acc >>= 8
+            self.count -= 8
+
+    def code(self, value, length):
+        """A Huffman code: most significant bit first."""
+        reverse = int(format(value, "0%db" % length)[::-1], 2)
+        self.bits(reverse, length)
+
+    def finish(self):
+        if self.count:
+            self.out.append(self.acc & 255)
+            self.acc = 0
+            self.count = 0
+        return bytes(self.out)
+
+
+LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35,
+               43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258]
+LENGTH_EXTRA = [0] * 8 + [1] * 4 + [2] * 4 + [3] * 4 + [4] * 4 + [5] * 4 + [0]
+DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257,
+             385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289,
+             16385, 24577]
+DIST_EXTRA = [0, 0, 0, 0] + [i for i in range(1, 14) for _ in range(2)]
+
+
+def fixed_literal(w, symbol):
+    if symbol < 144:
+        w.code(0x30 + symbol, 8)
+    elif symbol < 256:
+        w.code(0x190 + symbol - 144, 9)
+    elif symbol < 280:
+        w.code(symbol - 256, 7)
+    else:
+        w.code(0xc0 + symbol - 280, 8)
+
+
+def fixed_block(tokens, last=True):
+    """A block with the fixed code. A token is a byte (literal) or a
+    (length, distance) tuple. Returns (deflate bytes, expected output)."""
+    w = BitWriter()
+    out = bytearray()
+    w.bits(1 if last else 0, 1)
+    w.bits(1, 2)
+    for t in tokens:
+        if isinstance(t, tuple):
+            length, dist = t
+            assert 3 <= length <= 258 and 1 <= dist <= 32768
+            assert dist <= len(out)
+            i = max(k for k in range(29) if LENGTH_BASE[k] <= length)
+            if length == 258:
+                i = 28
+            fixed_literal(w, 257 + i)
+            w.bits(length - LENGTH_BASE[i], LENGTH_EXTRA[i])
+            j = max(k for k in range(30) if DIST_BASE[k] <= dist)
+            w.code(j, 5)
+            w.bits(dist - DIST_BASE[j], DIST_EXTRA[j])
+            for _ in range(length):
+                out.append(out[-dist])
+        else:
+            fixed_literal(w, t)
+            out.append(t)
+    fixed_literal(w, 256)
+    return w.finish(), bytes(out)
+
+
+def checked(raw, expected):
+    """The reference decoder must agree with the encoder here."""
+    assert zlib.decompress(raw, -15) == expected
+    return raw
+
+
+def wrap_zlib(raw, data):
+    return (b"\x78\x9c" + raw + zlib.adler32(data).to_bytes(4, "big"))
+
+
+def distance_cases(m):
+    # Every distance from 1 to 32768, with lengths that cycle through all
+    # of 3..258, behind 32768 random bytes.
+    rnd = random.Random("distances")
+    head = [rnd.getrandbits(8) for _ in range(32768)]
+    tokens = list(head)
+    for i, dist in enumerate(range(1, 32769)):
+        tokens.append((3 + i % 256, dist))
+    raw, out = fixed_block(tokens)
+    m.add("all-distances-raw", "raw", checked(raw, out), out)
+    m.add("all-distances-zlib", "zlib", wrap_zlib(raw, out), out)
+    # Every length symbol at the longest and the shortest distance.
+    tokens = [rnd.getrandbits(8) for _ in range(40000)]
+    for length in range(3, 259):
+        tokens.append((length, 1))
+        tokens.append((length, 32768))
+    raw, out = fixed_block(tokens)
+    m.add("all-lengths-raw", "raw", checked(raw, out), out)
+    # A match that crosses 32768 bytes of output more than once.
+    tokens = [1, 2, 3] + [(258, 3)] * 400
+    raw, out = fixed_block(tokens)
+    m.add("overlap-raw", "raw", checked(raw, out), out)
+
+
+def zlib_cases(m):
+    sizes = [0, 1, 2, 3, 100, 1000, 32767, 32768, 32769, 65535, 65536, 300000]
+    for kind in ("text", "random", "zeros", "pattern"):
+        for size in sizes:
+            if kind == "text":
+                data = common.text_bytes(size, size)
+            elif kind == "random":
+                data = common.random_bytes(size, size)
+            elif kind == "zeros":
+                data = bytes(size)
+            else:
+                data = (common.TEXT * (size // 50 + 1))[:size]
+            for level in (0, 1, 6, 9):
+                if size > 70000 and level not in (0, 6):
+                    continue
+                name = "%s-%d-l%d" % (kind, size, level)
+                m.add(name + "-zlib", "zlib", compress(data, level), data)
+                m.add(name + "-raw", "raw",
+                      compress(data, level, wbits=-15), data)
+    data = common.text_bytes("strategies", 100000)
+    for sname, strategy in (("filtered", zlib.Z_FILTERED),
+                            ("huffman", zlib.Z_HUFFMAN_ONLY),
+                            ("rle", zlib.Z_RLE), ("fixed", zlib.Z_FIXED)):
+        m.add("strategy-" + sname, "zlib",
+              compress(data, 6, strategy=strategy), data)
+        m.add("strategy-%s-raw" % sname, "raw",
+              compress(data, 6, -15, strategy=strategy), data)
+    for wbits in range(9, 16):
+        m.add("wbits-%d" % wbits, "zlib", compress(data, 6, wbits), data)
+    for memlevel in (1, 5, 9):
+        m.add("memlevel-%d" % memlevel, "zlib",
+              compress(data, 6, memlevel=memlevel), data)
+    # Several blocks, stored and empty ones in between (flushes).
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    pieces = [common.text_bytes(i, 3000 + i * 997) for i in range(8)]
+    raw = b""
+    for i, piece in enumerate(pieces):
+        raw += c.compress(piece)
+        raw += c.flush(zlib.Z_SYNC_FLUSH if i % 2 else zlib.Z_FULL_FLUSH)
+    raw += c.flush()
+    m.add("flushes-raw", "raw", raw, b"".join(pieces))
+    # Hand made: the shortest streams.
+    m.add("empty-stored-raw", "raw", b"\x01\x00\x00\xff\xff", b"")
+    m.add("empty-fixed-raw", "raw", b"\x03\x00", b"")
+    m.add("a-fixed-raw", "raw", b"\x4b\x04\x00", b"a")
+    m.add("empty-zlib", "zlib", b"\x78\x9c\x03\x00\x00\x00\x00\x01", b"")
+    # The code length code with one code, and a distance code that has one
+    # code of one bit, which zlib accepts.
+    c = zlib.compressobj(9, zlib.DEFLATED, -15, 9, zlib.Z_HUFFMAN_ONLY)
+    data = b"aaaaaaaaaa" * 100
+    m.add("huffman-single-raw", "raw", c.compress(data) + c.flush(), data)
+
+
+def damaged_cases(m, sources):
+    """Copies of good streams with one change. The reference decides
+    whether the result is an error."""
+    rnd = random.Random("damage")
+    n = 0
+    for name, fmt, data in sources:
+        wbits = 15 if fmt == "zlib" else -15
+        for i in range(60):
+            bad = bytearray(data)
+            kind = rnd.choice(("flip", "flip", "flip", "cut", "byte"))
+            if kind == "flip":
+                pos = rnd.randrange(len(bad))
+                bad[pos] ^= 1 << rnd.randrange(8)
+            elif kind == "byte":
+                pos = rnd.randrange(len(bad))
+                bad[pos] = rnd.randrange(256)
+            else:
+                del bad[rnd.randrange(len(bad)):]
+            try:
+                d = zlib.decompressobj(wbits)
+                out = d.decompress(bytes(bad))
+                ok = d.eof
+            except zlib.error:
+                ok = False
+            m.add("damaged-%s-%d" % (name, n), fmt, bytes(bad),
+                  out if ok else None)
+            n += 1
+
+
+def write(directory):
+    m = common.Manifest(directory)
+    distance_cases(m)
+    zlib_cases(m)
+    sources = []
+    for name, data in (("text", common.text_bytes(1, 6000)),
+                       ("random", common.random_bytes(2, 2000)),
+                       ("mixed", common.text_bytes(3, 3000) +
+                        common.random_bytes(4, 500) + bytes(2000))):
+        for level in (1, 6, 9, 0):
+            sources.append(("%s-l%d-zlib" % (name, level), "zlib",
+                            compress(data, level)))
+            sources.append(("%s-l%d-raw" % (name, level), "raw",
+                            compress(data, level, -15)))
+    for name in ("strategy-fixed", "strategy-huffman"):
+        pass
+    damaged_cases(m, sources)
+    m.close()
