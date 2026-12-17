@@ -1,0 +1,82 @@
+# Builds xc-sdk-gen.
+#
+#   make                  builds ./xc-sdk-gen
+#   make install          installs it into $(DESTDIR)$(PREFIX)/bin
+#   make check            builds and runs the tests (tests/run.sh)
+#   make fuzz             builds the libFuzzer targets of fuzz/ (needs Clang)
+#   make clean
+#
+#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
+#   CC                       the C compiler for liblzma (default: from CXX)
+#   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
+#                            liblzma from, instead of downloading it
+#   PREFIX=<dir>             default: /usr/local
+#   V=0                      print "CXX <file>" instead of the whole commands
+#
+# liblzma is built from the release tarball named in third_party/xz/
+# xz.version; see third_party/xz/README.md.
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(ROOT)/../common)
+OBJ := $(ROOT)/obj
+PREFIX ?= /usr/local
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+
+include $(COMMON)/sources.mk
+include $(ROOT)/sources.mk
+
+V ?= 1
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+include $(ROOT)/third_party/xz/xz.mk
+
+CXXFLAGS ?= -O2
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
+            $(XZ_CPPFLAGS) $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
+       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o)) $(XZ_OBJS)
+
+.PHONY: all install check fuzz clean FORCE
+all: $(ROOT)/xc-sdk-gen$(EXE)
+
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export XG_CONFIG = $(CXX)|$(CC)|$(ALL_FLAGS)|$(XZ_CFLAGS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$XG_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$XG_CONFIG" > $@
+
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(ROOT)/xc-sdk-gen$(EXE): $(OBJS)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(XZ_LIBS) \
+	  $(PLATFORM_LIBS)
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+	cp $(ROOT)/xc-sdk-gen$(EXE) $(DESTDIR)$(PREFIX)/bin/xc-sdk-gen$(EXE)
+
+check:
+	$(ROOT)/tests/run.sh
+
+fuzz:
+	$(MAKE) -C $(ROOT)/fuzz
+
+clean:
+	rm -rf $(OBJ) $(ROOT)/xc-sdk-gen $(ROOT)/xc-sdk-gen.exe
+
+-include $(OBJS:.o=.d)

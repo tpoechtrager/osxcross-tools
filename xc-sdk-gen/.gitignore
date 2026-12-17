@@ -1,0 +1,7 @@
+/obj/
+/xc-sdk-gen
+/xc-sdk-gen.exe
+/tests/obj/
+/fuzz/obj/
+/third_party/xz/download/
+__pycache__/

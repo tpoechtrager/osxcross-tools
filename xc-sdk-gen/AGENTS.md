@@ -1,0 +1,28 @@
+# AGENTS.md
+
+Rules for AI agents working on xc-sdk-gen.
+
+- The rules of OSXCross apply: its `AGENTS.md` (commits, testing, reporting) and `CLAUDE.md`
+  (wording of comments, docs and commit messages).
+- Code follows [../codesign/CODING_STYLE.md](../codesign/CODING_STYLE.md); run
+  `./check_coding_style.sh` before a commit. It also checks the layers below.
+- Every commit builds and passes `tests/run.sh`, and brings the tests of what it adds. Keep
+  commits small and on one topic. Subject: `[xc-sdk-gen] <area>: <Imperative summary>`, such as
+  `[xc-sdk-gen] compress: Add an inflate decoder`. A `Testing:` section lists only what was run.
+- Expected values in tests come from independent references (Python's `zlib`, `lzma` and
+  `tarfile`, `bsdtar`, `cpio`, `xz`, hand-made vectors), never from the output of the code under
+  test.
+- No dependencies except liblzma (`third_party/xz/`), and only `src/compress/xz.cpp` includes
+  `lzma.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
+- Layers: `src/compress/`, `src/archive/` and `src/image/` include only `common/`, the standard
+  library and the layers below them (`archive` may use `compress`, `image` both). They know
+  nothing of `src/sdk/`, `src/extract/` or `src/program/`, and their tests do not either. This
+  keeps `git mv` into `../common/` possible.
+- Format code reads its input through `archive::Source` (offset and size, no file handle) and
+  writes through `compress::Sink`, so that the tests use memory and the tool uses files.
+- Byte order: read and write every format byte by byte (`common/util/bytes.h`), never by casting
+  a pointer.
+- Memory depends on `-j`, never on the size of an input or an SDK.
+- Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.
+- `../common/` is shared with codesign and xcodebuild. Do not change it from this tool's
+  branch.
