@@ -368,3 +368,15 @@ TEST("a failure of OpenSSL names the builtin backend") {
 #endif
 #endif
 }
+
+TEST("file-list reports successful targets only and supports stdout") {
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
+  const auto result = harness::runCodesign(
+      {"-d", "--continue", "--file-list", "-", path + ".missing", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.out, path + "\n");
+  CHECK_EQ(harness::runCodesign(
+               {"-fs", "-", "--dryrun", "--file-list", "-", path}).out,
+           path + "\n");
+}

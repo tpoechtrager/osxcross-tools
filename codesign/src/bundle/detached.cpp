@@ -62,6 +62,27 @@ bool removeFile(const std::string &path, std::string &error) {
 
 } // unnamed namespace
 
+void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths) {
+  // codesign lists alternate CodeDirectories but not CodeRequirements.
+  for (const char *name : {"CodeDirectory", "CodeSignature", "CodeResources"}) {
+    const std::string path = getSlotPath(bundle, name);
+
+    if (util::isRegularFile(path))
+      paths.push_back(path);
+  }
+
+  for (const SlotFile &file : SlotFiles) {
+    if (file.slot < signature::SlotAlternateCodeDirectories ||
+        file.slot >= signature::SlotSignature)
+      continue;
+
+    const std::string path = getSlotPath(bundle, file.name);
+
+    if (util::isRegularFile(path))
+      paths.push_back(path);
+  }
+}
+
 bool hasDetachedSignature(const Bundle &bundle) {
   return util::isRegularFile(getSlotPath(bundle, "CodeDirectory"));
 }

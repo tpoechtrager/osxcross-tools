@@ -33,10 +33,12 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
                      std::string &requirement, std::string &error);
 
 struct SignOptions {
-  SignOptions() : deep(false), sideband(CHECK_XATTRS), output(nullptr) {}
+  SignOptions()
+      : deep(false), dryRun(false), sideband(CHECK_XATTRS), output(nullptr) {}
 
   sign::Options sign;
   bool deep;                 // sign nested code first
+  bool dryRun;               // compute signatures without writing them
   Sideband sideband;
   util::Bytes *output;       // -D: the signature instead of file edits
   std::string bundleVersion; // of a versioned framework
@@ -45,9 +47,8 @@ struct SignOptions {
 // Signs a bundle: the nested code if 'deep' is set (otherwise it must be
 // signed already), then _CodeSignature/CodeResources and the main
 // executable, or the files of detached.h for a bundle without one.
-// 'signedFiles' receives the paths of the Mach-O files written.
 bool signBundle(const std::string &path, const SignOptions &options,
-                std::vector<std::string> &signedFiles, std::string &error);
+                std::string &error);
 
 struct VerifyResult {
   VerifyResult() : nestedCodeModified(false) {}

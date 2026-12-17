@@ -423,16 +423,18 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   return true;
 }
 
-bool writeFile(const std::string &path, const std::vector<uint8_t> &data) {
+bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
+               bool append) {
   if (path == "-") {
     const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     return out != INVALID_HANDLE_VALUE && out != nullptr &&
            writeAll(out, data.data(), data.size());
   }
 
-  Handle file(CreateFileW(nativePath(path).c_str(), GENERIC_WRITE,
-                          FILE_SHARE_READ, nullptr, CREATE_ALWAYS,
-                          FILE_ATTRIBUTE_NORMAL, nullptr));
+  const DWORD access = append ? FILE_APPEND_DATA : GENERIC_WRITE;
+  const DWORD creation = append ? OPEN_ALWAYS : CREATE_ALWAYS;
+  Handle file(CreateFileW(nativePath(path).c_str(), access, FILE_SHARE_READ,
+                          nullptr, creation, FILE_ATTRIBUTE_NORMAL, nullptr));
 
   if (!file.isValid())
     return fail(GetLastError());

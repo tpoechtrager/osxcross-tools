@@ -19,6 +19,7 @@
 #include <cstdlib>
 
 #include "common/util/bytes.h"
+#include "harness/bundles.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/openssl.h"
@@ -206,4 +207,20 @@ TEST("a public time-stamp authority") {
   result = harness::runCodesign({"-dvv", path});
   CHECK_CONTAINS(result.err, "\nTimestamp=");
   CHECK_EQ(harness::runCodesign({"-v", "--strict", path}).exitCode, 0);
+}
+
+TEST("a bundle dry run signs with the identity and requests a time-stamp") {
+  const std::string app = harness::makeMacApp();
+  const std::string pki = harness::makeApplePKI();
+  const std::string tsa = harness::makeTestTSA();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string main = app + "/Contents/MacOS/App";
+  const std::string original = readText(main);
+  harness::TestTSAServer server(tsa, "reply");
+  const auto result = harness::runCodesign(
+      {"-fs", pki + "/development-identity.pem", "--dryrun",
+       "--timestamp=" + server.getURL(), app});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(server.getRequestCount(), 1);
+  CHECK(readText(main) == original);
 }

@@ -31,8 +31,7 @@ namespace {
 bool signDeep(const std::string &path, std::string &error) {
   bundle::SignOptions options;
   options.deep = true;
-  std::vector<std::string> files;
-  return bundle::signBundle(path, options, files, error);
+  return bundle::signBundle(path, options, error);
 }
 
 } // unnamed namespace
@@ -86,9 +85,8 @@ TEST("--deep signs nested code with all options") {
   options.sign.hasEntitlements = true;
   options.sign.entitlements =
       "<plist><dict><key>get-task-allow</key><true/></dict></plist>";
-  std::vector<std::string> files;
   std::string error;
-  REQUIRE(bundle::signBundle(app, options, files, error));
+  REQUIRE(bundle::signBundle(app, options, error));
 
   const std::string contents = app + "/Contents";
   const harness::SignatureCheck helper =
@@ -124,9 +122,8 @@ TEST("a shallow app") {
 TEST("without --deep, nested code must be signed") {
   const std::string app = harness::makeMacApp();
   bundle::SignOptions options;
-  std::vector<std::string> files;
   std::string error;
-  CHECK(!bundle::signBundle(app, options, files, error));
+  CHECK(!bundle::signBundle(app, options, error));
   CHECK_CONTAINS(error, "code object is not signed at all\nIn subcomponent: ");
   CHECK(!ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
 }

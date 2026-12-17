@@ -79,7 +79,6 @@ bool checkSideband(const std::string &path, Sideband mode, std::string &error);
 
 bool checkMainSideband(const Bundle &bundle, Sideband mode,
                        std::string &error);
-bool checkDryRunSideband(const Bundle &bundle, std::string &error);
 
 // The content of CodeResources for the bundle as it is now. 'sha1' adds
 // the SHA-1 "hash" to the entries of files2, which systems before macOS

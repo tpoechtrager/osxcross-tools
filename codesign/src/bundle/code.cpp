@@ -105,7 +105,7 @@ bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
 }
 
 bool signFile(const std::string &path, const std::string &name,
-              const sign::Options &options, std::string &error) {
+              const sign::Options &options, bool dryRun, std::string &error) {
   util::Bytes data;
 
   if (!util::readFile(path, data)) {
@@ -116,7 +116,7 @@ bool signFile(const std::string &path, const std::string &name,
   if (!sign::signMachO(data, name, options, error))
     return false;
 
-  if (!util::replaceFile(path, data)) {
+  if (!dryRun && !util::replaceFile(path, data)) {
     error = path + ": cannot write the file";
     return false;
   }
@@ -130,7 +130,7 @@ bool signFile(const std::string &path, const std::string &name,
 // Info.plist (Apple's SingleDiskRep::identification()).
 bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
                         const util::Bytes &resources, util::Bytes *output,
-                        std::string &error) {
+                        bool dryRun, std::string &error) {
   sign::Options detached = options;
   detached.hasInfoPlist = true;
   detached.infoPlist = bundle.infoPlistData;
@@ -154,7 +154,7 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
     return false;
 
   if (!output)
-    return writeDetachedSignature(bundle, superBlob, error);
+    return dryRun || writeDetachedSignature(bundle, superBlob, error);
 
   output->swap(superBlob);
   return true;
@@ -463,7 +463,7 @@ bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
 }
 
 bool signBundle(const std::string &path, const SignOptions &options,
-                std::vector<std::string> &signedFiles, std::string &error) {
+                std::string &error) {
   Bundle bundle;
 
   if (!openBundle(path, options.bundleVersion, bundle, error))
@@ -502,18 +502,15 @@ bool signBundle(const std::string &path, const SignOptions &options,
       std::string innerError;
       const bool ok =
           util::isDirectory(code)
-              ? signBundle(code, inner, signedFiles, innerError)
+              ? signBundle(code, inner, innerError)
               : checkSideband(code, inner.sideband, innerError) &&
                     signFile(code, util::getBaseName(code), inner.sign,
-                             innerError);
+                             inner.dryRun, innerError);
 
       if (!ok) {
         error = innerError + "\nIn subcomponent: " + code;
         return false;
       }
-
-      if (!util::isDirectory(code))
-        signedFiles.push_back(code);
     }
   }
 
@@ -537,7 +534,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   const std::string resourcesPath = bundle.getCodeResourcesPath();
 
-  if (!options.output &&
+  if (!options.output && !options.dryRun &&
       (!util::makeDirectory(util::getDirName(resourcesPath)) ||
        !util::writeFile(resourcesPath, resources))) {
     error = resourcesPath + ": cannot write the file";
@@ -546,7 +543,7 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   if (bundle.detached)
     return signDetachedBundle(bundle, options.sign, resources, options.output,
-                              error);
+                              options.dryRun, error);
 
   sign::Options mainOptions = options.sign;
   mainOptions.hasInfoPlist = true;
@@ -568,12 +565,9 @@ bool signBundle(const std::string &path, const SignOptions &options,
                            mainOptions, error);
   }
 
-  if (!signFile(bundle.executablePath,
-                util::getBaseName(bundle.executablePath), mainOptions, error))
-    return false;
-
-  signedFiles.push_back(bundle.executablePath);
-  return true;
+  return signFile(bundle.executablePath,
+                  util::getBaseName(bundle.executablePath), mainOptions,
+                  options.dryRun, error);
 }
 
 bool verifyBundle(const std::string &path, bool deep,

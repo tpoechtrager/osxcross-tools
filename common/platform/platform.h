@@ -90,8 +90,9 @@ bool listDirectory(const std::string &path,
 
 bool readFile(const std::string &path, std::vector<uint8_t> &data);
 
-// Creates or overwrites a file; "-" is the standard output.
-bool writeFile(const std::string &path, const std::vector<uint8_t> &data);
+// Creates, overwrites or appends to a file; "-" is the standard output.
+bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
+               bool append = false);
 
 // Replaces the content of an existing file and keeps its mode. The data is
 // written to a new file next to it, which is then renamed, so that a

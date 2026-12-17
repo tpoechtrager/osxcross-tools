@@ -164,11 +164,13 @@ bool readFile(const std::string &path, std::vector<uint8_t> &data) {
   return true;
 }
 
-bool writeFile(const std::string &path, const std::vector<uint8_t> &data) {
+bool writeFile(const std::string &path, const std::vector<uint8_t> &data,
+               bool append) {
   if (path == "-")
     return writeAll(STDOUT_FILENO, data.data(), data.size());
 
-  const int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+  const int flags = O_WRONLY | O_CREAT | (append ? O_APPEND : O_TRUNC);
+  const int fd = open(path.c_str(), flags, 0644);
 
   if (fd < 0)
     return false;

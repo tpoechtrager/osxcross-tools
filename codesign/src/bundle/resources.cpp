@@ -515,23 +515,6 @@ bool checkMainSideband(const Bundle &bundle, Sideband mode,
           checkSideband(bundle.executablePath, mode, error));
 }
 
-bool checkDryRunSideband(const Bundle &bundle, std::string &error) {
-  const Rules rules = getDefaultRules(bundle.shallow);
-  std::vector<Entry> entries;
-
-  if (!checkMainSideband(bundle, CHECK_XATTRS, error) ||
-      !walk(bundle, rules.rules2, true, std::string(), entries, error))
-    return false;
-
-  for (const Entry &entry : entries) {
-    if (entry.kind != SYMLINK_ENTRY &&
-        !checkSideband(entry.fullPath, CHECK_XATTRS, error))
-      return false;
-  }
-
-  return true;
-}
-
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode) {

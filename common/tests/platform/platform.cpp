@@ -17,6 +17,7 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 TEST("POSIX paths are not changed") {
@@ -39,4 +40,16 @@ TEST("the base name and directory name with a root") {
   CHECK_EQ(util::getDirName("a"), ".");
   CHECK_EQ(util::getBaseName("a/b"), "b");
   CHECK_EQ(util::getDirName("a/b"), "a");
+}
+
+TEST("appending creates a file and keeps earlier writes") {
+  const std::string path = ut::tmpDir() + "/list";
+  REQUIRE(platform::writeFile(path, {'a'}, true));
+  REQUIRE(platform::writeFile(path, {'b'}, true));
+  std::string data;
+  REQUIRE(ut::readFile(path, data));
+  CHECK_EQ(data, "ab");
+  REQUIRE(platform::writeFile(path, {'c'}));
+  REQUIRE(ut::readFile(path, data));
+  CHECK_EQ(data, "c");
 }

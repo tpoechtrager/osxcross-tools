@@ -366,3 +366,88 @@ TEST("sideband checks a standalone executable") {
   CHECK_EQ(harness::runCodesign({"-v", "--strict", file}).exitCode, 0);
 }
 #endif
+
+TEST("file-list appends the outer bundle signature for sign and display") {
+  const std::string app = harness::makeMacApp();
+  const std::string list = ut::tmpDir() + "/list";
+  const std::string dir = util::getRealPath(app) + "/Contents/";
+  const std::string paths = dir + "MacOS/App\n" +
+                            dir + "_CodeSignature/CodeResources\n";
+  REQUIRE(ut::writeFile(list, "first\n"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", "--file-list", list, app})
+              .exitCode == 0);
+  REQUIRE(harness::runCodesign({"-d", "--file-list", list, app}).exitCode ==
+          0);
+  std::string text;
+  REQUIRE(ut::readFile(list, text));
+  CHECK_EQ(text, "first\n" + paths + paths);
+  CHECK_EQ(harness::runCodesign({"-d", "--file-list", "-", app}).out, paths);
+  CHECK_EQ(harness::runCodesign(
+               {"-d", "--file-list", "-", dir + "MacOS/App"}).out, paths);
+  CHECK_EQ(harness::runCodesign(
+               {"-fs", "-", "--dryrun", "--file-list", "-", app}).out,
+           paths);
+}
+
+TEST("a bundle dry run checks nested code and leaves the bundle intact") {
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/";
+  const std::string main = dir + "MacOS/App";
+  const std::string helper = dir + "MacOS/helper";
+  const std::string resources = dir + "_CodeSignature/CodeResources";
+  std::string original, data;
+  REQUIRE(ut::readFile(helper, original));
+  auto result = harness::runCodesign({"-s", "-", "--dryrun", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "In subcomponent:");
+  result = harness::runCodesign({"-s", "-", "--deep", "--dryrun", app});
+  CHECK_EQ(result.exitCode, 1);
+  REQUIRE(ut::readFile(helper, data));
+  CHECK_EQ(data, original);
+  CHECK(!ut::pathExists(dir + "_CodeSignature"));
+
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  result = harness::runCodesign({"-s", "-", "--dryrun", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_CONTAINS(result.err, "is already signed");
+  std::string code, seal;
+  REQUIRE(ut::readFile(main, code));
+  REQUIRE(ut::readFile(helper, original));
+  REQUIRE(ut::readFile(resources, seal));
+  REQUIRE(ut::writeFile(dir + "Resources/a.txt", "modified"));
+  result = harness::runCodesign(
+      {"-fs", "-", "-i", "test.new", "--deep", "--dryrun", app});
+  REQUIRE(result.exitCode == 0);
+  REQUIRE(ut::readFile(main, data));
+  CHECK(data == code);
+  REQUIRE(ut::readFile(helper, data));
+  CHECK(data == original);
+  REQUIRE(ut::readFile(resources, data));
+  CHECK(data == seal);
+
+  const std::string output = ut::tmpDir() + "/app.sig";
+  REQUIRE(harness::runCodesign({"-s", "-", "-D", output, "--dryrun", app})
+              .exitCode == 0);
+  CHECK(!ut::pathExists(output));
+}
+
+TEST("file-list and dry runs for a resource bundle") {
+  const std::string app = ut::tmpDir() + "/Resources.bundle";
+  const std::string dir = app + "/Contents/";
+  REQUIRE(ut::makeDirs(dir + "Resources"));
+  REQUIRE(ut::writeFile(dir + "Info.plist",
+                        "<plist><dict><key>CFBundleIdentifier</key>"
+                        "<string>test.resources</string></dict></plist>"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--dryrun", app}).exitCode == 0);
+  CHECK(!ut::pathExists(dir + "_CodeSignature"));
+  const auto result =
+      harness::runCodesign({"-s", "-", "--file-list", "-", app});
+  REQUIRE(result.exitCode == 0);
+  const std::string root = util::getRealPath(app) + "/Contents/";
+  const std::string sig = root + "_CodeSignature/";
+  CHECK_EQ(result.out, root + "Info.plist\n" + sig + "CodeDirectory\n" +
+                           sig + "CodeSignature\n" + sig + "CodeResources\n" +
+                           sig + "CodeRequirements-1\n");
+  CHECK_EQ(harness::runCodesign({"-d", "--file-list", "-", app}).out,
+           result.out);
+}

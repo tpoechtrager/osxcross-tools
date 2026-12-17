@@ -466,6 +466,45 @@ int writeDetached(const Options &options, const util::Bytes &signature) {
   return 0;
 }
 
+// --file-list describes the outer signature, even with --deep.
+void listSignatureFiles(const std::string &path, const std::string &version,
+                        std::vector<std::string> &paths) {
+  bundle::Bundle opened;
+  std::string error;
+
+  if (util::isDirectory(path)) {
+    if (!bundle::openBundle(path, version, opened, error))
+      return;
+
+    if (opened.detached) {
+      paths.push_back(opened.infoPlistPath);
+      bundle::listDetachedFiles(opened, paths);
+      return;
+    }
+
+    paths.push_back(opened.executablePath);
+  } else {
+    paths.push_back(path);
+
+    // The main executable can also be named directly.
+    const std::string executable = util::getRealPath(path);
+    const std::string dir = util::getDirName(executable);
+    const std::string contents = util::getDirName(dir);
+
+    if (util::getBaseName(dir) != "MacOS" ||
+        util::getBaseName(contents) != "Contents" ||
+        !bundle::openBundle(util::getDirName(contents), version, opened,
+                            error) ||
+        opened.executablePath != executable)
+      return;
+  }
+
+  const std::string resources = opened.getCodeResourcesPath();
+
+  if (util::isRegularFile(resources))
+    paths.push_back(resources);
+}
+
 bundle::Sideband signingSideband(const Options &options) {
   if (options.stripXattrs)
     return options.dryRun ? bundle::IGNORE_XATTRS : bundle::STRIP_XATTRS;
@@ -474,7 +513,7 @@ bundle::Sideband signingSideband(const Options &options) {
 }
 
 int signBundle(const Options &options, const sign::Options &signOptions,
-               const std::string &path, std::vector<std::string> &written) {
+               const std::string &path) {
   bundle::Bundle opened;
   std::string error;
 
@@ -493,31 +532,21 @@ int signBundle(const Options &options, const sign::Options &signOptions,
                              ? ": not disturbing embedded signature\n"
                              : ": replacing existing signature\n");
 
-  if (options.dryRun) {
-    if (signingSideband(options) == bundle::CHECK_XATTRS &&
-        !bundle::checkDryRunSideband(opened, error))
-      return fail(path, error);
-
-    return 0;
-  }
-
   bundle::SignOptions bundleOptions;
   util::Bytes output;
   bundleOptions.output = signOptions.external ? &output : nullptr;
   bundleOptions.sign = signOptions;
   bundleOptions.deep = options.deep;
+  bundleOptions.dryRun = options.dryRun;
   bundleOptions.sideband = signingSideband(options);
   bundleOptions.bundleVersion = options.bundleVersion;
 
-  if (!bundle::signBundle(path, bundleOptions, written, error))
+  if (!bundle::signBundle(path, bundleOptions, error))
     return fail(path, error);
 
-  if (signOptions.external) {
+  if (signOptions.external && !options.dryRun) {
     if (int status = writeDetached(options, output))
       return status;
-
-    written.push_back(opened.executablePath.empty() ? opened.infoPlistPath
-                                                    : opened.executablePath);
   }
 
   if (options.verbosity < 1)
@@ -547,9 +576,9 @@ int signBundle(const Options &options, const sign::Options &signOptions,
 }
 
 int signFile(const Options &options, const sign::Options &signOptions,
-             const std::string &path, std::vector<std::string> &written) {
+             const std::string &path) {
   if (util::isDirectory(path))
-    return signBundle(options, signOptions, path, written);
+    return signBundle(options, signOptions, path);
 
   util::Bytes data;
 
@@ -626,8 +655,6 @@ int signFile(const Options &options, const sign::Options &signOptions,
     } else if (!util::replaceFile(path, data)) {
       return failErrno(path);
     }
-
-    written.push_back(path);
   }
 
   if (options.verbosity >= 1)
@@ -1412,7 +1439,7 @@ int run(int argc, char **argv) {
 
     switch (options.action) {
     case SIGN:
-      status = signFile(options, signOptions, path, written);
+      status = signFile(options, signOptions, path);
       break;
     case VERIFY:
       status = verifyFile(options, path);
@@ -1430,6 +1457,10 @@ int run(int argc, char **argv) {
       break;
     }
 
+    if (!status && !options.fileList.empty() &&
+        (options.action == SIGN || options.action == DISPLAY))
+      listSignatureFiles(path, options.bundleVersion, written);
+
     if (status && !result)
       result = status;
 
@@ -1437,14 +1468,17 @@ int run(int argc, char **argv) {
       break;
   }
 
-  if (!options.fileList.empty()) {
+  if (!options.fileList.empty() && !written.empty()) {
     std::string list;
 
     for (const std::string &path : written)
       list += util::getRealPath(path) + "\n";
 
-    if (int status = writeOutput(options.fileList, util::toBytes(list)))
+    if (!platform::writeFile(options.fileList, util::toBytes(list),
+                             /*append=*/true)) {
+      const int status = failErrno(options.fileList);
       return result ? result : status;
+    }
   }
 
   return result;

@@ -23,12 +23,16 @@
 // CodeDirectories as CodeRequirements-1, CodeRequirements-2, ...
 
 #include <string>
+#include <vector>
 
 #include "bundle/bundle.h"
 #include "common/util/bytes.h"
 #include "signature/embedded.h"
 
 namespace bundle {
+
+// The files in _CodeSignature that hold the signature of the Info.plist.
+void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths);
 
 // True if the bundle has _CodeSignature/CodeDirectory.
 bool hasDetachedSignature(const Bundle &bundle);
