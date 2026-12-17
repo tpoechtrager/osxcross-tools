@@ -201,3 +201,80 @@ TEST("a changed Info.plist") {
   CHECK_EQ(result.exitCode, 0);
   CHECK_CONTAINS(result.err, "\nInfo.plist=not bound\n");
 }
+
+TEST("ignore-resources skips the manifest, nested code and resources") {
+  const std::string app = harness::makeMacApp();
+  const std::string contents = app + "/Contents/";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  REQUIRE(ut::writeFile(contents + "Resources/a.txt", "changed"));
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 1);
+  CHECK_EQ(harness::runCodesign({"-v", "--ignore-resources", app}).exitCode,
+           0);
+
+  REQUIRE(ut::writeFile(contents + "MacOS/helper", "changed"));
+  REQUIRE(std::remove((contents + "_CodeSignature/CodeResources").c_str()) ==
+          0);
+  const auto result = harness::runCodesign(
+      {"-vvv", "--ignore-resources", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, app + ": valid on disk (not all contents verified)\n" +
+                           app + ": satisfies its Designated Requirement\n");
+}
+
+TEST("ignore-resources still checks Info.plist and the executable") {
+  const std::string app = harness::makeMacApp();
+  const std::string info = app + "/Contents/Info.plist";
+  const std::string main = app + "/Contents/MacOS/App";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string data;
+  REQUIRE(ut::readFile(info, data));
+  REQUIRE(ut::writeFile(info, data + "\n"));
+  CHECK_CONTAINS(harness::runCodesign({"-v", "--ignore-resources", app}).err,
+                 "invalid Info.plist");
+  REQUIRE(ut::writeFile(info, data));
+  REQUIRE(ut::readFile(main, data));
+  REQUIRE(data.size() > 4096);
+  data[4096] ^= 1;
+  REQUIRE(ut::writeFile(main, data));
+  CHECK_CONTAINS(harness::runCodesign({"-v", "--ignore-resources", app}).err,
+                 "invalid signature");
+}
+
+TEST("strict symlinks resolves chains and checks the sealed destination") {
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/Resources/";
+  REQUIRE(ut::makeSymlink("link", dir + "chain"));
+  REQUIRE(ut::makeSymlink("../MacOS/App", dir + "main"));
+  REQUIRE(ut::makeSymlink("en.lproj", dir + "directory"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--strict=symlinks", app}).exitCode,
+           0);
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/outside", "outside"));
+  const std::string link = dir + "bad";
+  const std::string targets[] = {"missing", "bad", "../../../outside",
+                                 "../Info.plist", ".DS_Store", dir + "a.txt"};
+
+  for (const std::string &target : targets) {
+    ut::Context context(target);
+    REQUIRE(ut::makeSymlink(target, link));
+    REQUIRE(harness::runCodesign({"-fs", "-", app}).exitCode == 0);
+    CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+    const auto strict =
+        harness::runCodesign({"-v", "--strict=symlinks", app});
+    CHECK_EQ(strict.exitCode, 1);
+    CHECK_EQ(strict.err,
+             app + ": invalid destination for symbolic link in bundle\n");
+    CHECK_EQ(harness::runCodesign({"-v", "--strict", app}).exitCode, 1);
+    CHECK_EQ(harness::runCodesign({"-v", "--strict=all", "--no-strict", app})
+                 .exitCode, 0);
+    CHECK_EQ(harness::runCodesign(
+                 {"-v", "--strict", "--ignore-resources", app}).exitCode, 0);
+    REQUIRE(std::remove(link.c_str()) == 0);
+  }
+}
+
+TEST("unknown strict options are rejected") {
+  const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "invalid strict option - unknown\n");
+}

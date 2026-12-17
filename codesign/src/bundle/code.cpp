@@ -186,7 +186,9 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
   verify::Options options = codeOptions;
   options.hasInfoPlist = true;
   options.infoPlist = bundle.infoPlistData;
-  if (options.external) {
+  if (options.ignoreResources) {
+    options.hasResources = false;
+  } else if (options.external) {
     resources = options.external->resources;
     options.hasResources = !resources.empty();
   } else {
@@ -223,6 +225,9 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     error = bundle.executablePath + ": cannot read the file";
     return false;
   }
+
+  if (options.ignoreResources)
+    return true;
 
   // Apple's codesign wants the resources of a bundle sealed
   // (SecStaticCode::loadResources(), errSecCSResourcesNotFound).
@@ -389,7 +394,8 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
 
   std::vector<std::string> problems;
 
-  if (!checkCodeResources(bundle, resources, nested, problems, error))
+  if (!checkCodeResources(bundle, resources, nested, problems, error,
+                          codeOptions.strictSymlinks))
     return false;
 
   if (failed)
@@ -420,7 +426,7 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
       !checkMainCode(bundle, codeOptions, resources, result.code, error))
     return false;
 
-  if (result.code.status != verify::VALID)
+  if (result.code.status != verify::VALID || codeOptions.ignoreResources)
     return true;
 
   verify::Options nested = codeOptions;

@@ -86,7 +86,7 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
-                        std::string &error);
+                        std::string &error, bool strictSymlinks = false);
 
 } // namespace bundle
 

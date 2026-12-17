@@ -653,7 +653,12 @@ int checkRequirements(const Options &options, const std::string &path,
         !requirements::evaluate(designated, context, satisfied, error))
       return fail(path, error);
 
-    std::cerr << path << ": valid on disk\n";
+    std::cerr << path << ": valid on disk";
+
+    if (options.ignoreResources)
+      std::cerr << " (not all contents verified)";
+
+    std::cerr << "\n";
 
     if (!satisfied) {
       std::cerr << path << ": does not satisfy its designated Requirement\n";
@@ -755,6 +760,8 @@ int checkMachORequirements(const Options &options, const std::string &path,
 int verifyFile(const Options &options, const std::string &path) {
   verify::Options verifyOptions;
   verifyOptions.external = options.external;
+  verifyOptions.ignoreResources = options.ignoreResources;
+  verifyOptions.strictSymlinks = options.strictSymlinks;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
   signature::EmbeddedSignature generic;

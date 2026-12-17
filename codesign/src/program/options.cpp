@@ -32,7 +32,8 @@ Options::Options()
       hasEntitlements(false),
       forceLibraryEntitlements(false), xml(false),
       der(false), allArchitectures(false), hasExtractCertificates(false),
-      hasTestRequirement(false), continueOnError(false), strict(true) {}
+      hasTestRequirement(false), continueOnError(false), ignoreResources(false),
+      strictSymlinks(false) {}
 
 void printUsage() {
   std::cerr << "Usage: codesign -s identity [-fv*] [-o flags] [-r reqs] "
@@ -83,7 +84,7 @@ const OptionInfo OptionTable[] = {
     {"generate-entitlement-der", 0, NO_ARGUMENT, IGNORED},
     {"hosting", 'h', NO_ARGUMENT, UNSUPPORTED},
     {"identifier", 'i', REQUIRED_ARGUMENT, SUPPORTED},
-    {"ignore-resources", 0, NO_ARGUMENT, IGNORED},
+    {"ignore-resources", 0, NO_ARGUMENT, SUPPORTED},
     {"keychain", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"launch-constraint-parent", 0, REQUIRED_ARGUMENT, SUPPORTED},
     {"launch-constraint-responsible", 0, REQUIRED_ARGUMENT, SUPPORTED},
@@ -290,10 +291,19 @@ public:
       options.testRequirement = text;
     } else if (name == "continue") {
       options.continueOnError = true;
-    } else if (name == "strict") {
-      options.strict = true;
+    } else if (name == "ignore-resources") {
+      options.ignoreResources = true;
     } else if (name == "no-strict") {
-      options.strict = false;
+      options.strictSymlinks = false;
+    } else if (name == "strict") {
+      if (text.empty() || text == "all" || text == "symlinks")
+        options.strictSymlinks = true;
+      else if (text == "none")
+        options.strictSymlinks = false;
+      else if (text != "sideband") {
+        std::cerr << "invalid strict option - " << text << "\n";
+        return 1;
+      }
     }
 
     return -1;

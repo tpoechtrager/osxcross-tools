@@ -83,7 +83,8 @@ struct Options {
   std::string testRequirement;
 
   bool continueOnError;      // --continue
-  bool strict;               // --strict, cleared by --no-strict
+  bool ignoreResources;      // --ignore-resources
+  bool strictSymlinks;       // --strict or --strict=symlinks
 };
 
 // Reads the arguments. Returns -1 to go on, or the exit status after

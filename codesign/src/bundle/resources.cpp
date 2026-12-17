@@ -20,6 +20,7 @@
 #include <map>
 #include <vector>
 
+#include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "crypto/crypto.h"
 #include "macho/file.h"
@@ -391,6 +392,42 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
   return true;
 }
 
+// getRealPath returns its input on failure. A resolved link cannot
+// name itself, so this also rejects broken links and cycles.
+bool validDestination(
+    const Bundle &bundle, const std::string &path, const std::string &target,
+    const std::map<std::string, const plist::Value *> &sealed) {
+  const std::string link = util::joinPath(bundle.contentDir, path);
+  const std::string destination = util::getRealPath(link);
+
+  if (destination == link)
+    return false;
+
+  if (platform::isAbsolutePath(target))
+    return destination.find("/System/") == 0;
+
+  const std::string root = util::getRealPath(bundle.contentDir);
+
+  if (destination == root)
+    return true;
+
+  if (destination.find(root + "/") != 0)
+    return false;
+
+  const std::string relative = destination.substr(root.size() + 1);
+
+  if (relative == "_CodeSignature" || relative.find("_CodeSignature/") == 0 ||
+      relative == "_MASReceipt" || relative.find("_MASReceipt/") == 0)
+    return false;
+
+  if (util::isDirectory(destination) || sealed.count(relative))
+    return true;
+
+  // The main executable is signed separately and absent from files2.
+  return !bundle.executablePath.empty() &&
+         destination == util::getRealPath(bundle.executablePath);
+}
+
 } // unnamed namespace
 
 bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
@@ -423,7 +460,7 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
-                        std::string &error) {
+                        std::string &error, bool strictSymlinks) {
   plist::Value stored;
 
   if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
@@ -488,8 +525,14 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                       a["hash2"].type == b["hash2"].type &&
                       a["cdhash"].type == b["cdhash"].type;
 
-    if (!same)
+    if (!same) {
       problems.push_back("file modified: " + entry.first);
+    } else if (strictSymlinks && b["symlink"].isString() &&
+               !validDestination(bundle, entry.first, b["symlink"].string,
+                                 expected)) {
+      error = "invalid destination for symbolic link in bundle";
+      return false;
+    }
   }
 
   for (const auto &entry : found) {

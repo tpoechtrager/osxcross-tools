@@ -29,7 +29,7 @@ bool fail(Result &result, const std::string &detail) {
 bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
                     const signature::EmbeddedSignature &embedded,
                     const signature::CodeDirectory &directory,
-                    const Components &components, bool quick,
+                    const Components &components, const Options &options,
                     Result &result) {
   const uint8_t type = directory.hashType;
   const size_t hashSize = directory.getHashSize();
@@ -59,7 +59,7 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
       actual = signature::hashData(type, components.infoPlist.data(),
                                    components.infoPlist.size());
     } else if (slot == signature::SlotResources) {
-      if (stored == zero || quick)
+      if (stored == zero || options.quick || options.ignoreResources)
         continue;
 
       if (!components.hasResources ||
@@ -97,7 +97,7 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   if (directory.codeLimit != codeLimit)
     return fail(result, "the code limit is not the start of the signature");
 
-  if (quick)
+  if (options.quick)
     return true;
 
   const uint64_t pageSize = directory.getPageSize();
@@ -141,7 +141,7 @@ bool checkSignature(const uint8_t *code, uint64_t codeLimit,
       return fail(result, "the CodeDirectories do not agree");
 
     if (!checkDirectory(code, codeLimit, embedded, directory, components,
-                        options.quick, result))
+                        options, result))
       return false;
   }
 
