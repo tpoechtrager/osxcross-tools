@@ -16,6 +16,7 @@
 #include <lzma.h>
 
 #include <algorithm>
+#include <cstring>
 
 namespace compress {
 
@@ -117,6 +118,129 @@ bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,
 
     capacity = capacity > maxSize / 4 ? maxSize : capacity * 4;
   }
+}
+
+uint64_t xzBlockSize(int level) {
+  lzma_options_lzma lzma;
+
+  if (level < 0 || level > 9 ||
+      lzma_lzma_preset(&lzma, static_cast<uint32_t>(level)))
+    return 0;
+
+  return std::min<uint64_t>(3ull * lzma.dict_size, 64ull << 20);
+}
+
+bool encodeXzBlock(int level, const uint8_t *data, size_t size,
+                   XzBlock &result, std::string &error) {
+  lzma_options_lzma lzma;
+
+  if (size == 0 || level < 0 || level > 9 ||
+      lzma_lzma_preset(&lzma, static_cast<uint32_t>(level))) {
+    error = "invalid xz block";
+    return false;
+  }
+
+  lzma_filter filters[2];
+  filters[0].id = LZMA_FILTER_LZMA2;
+  filters[0].options = &lzma;
+  filters[1].id = LZMA_VLI_UNKNOWN;
+  filters[1].options = nullptr;
+
+  lzma_block block;
+  memset(&block, 0, sizeof(block));
+  block.version = 0;
+  block.check = LZMA_CHECK_CRC64;
+  block.filters = filters;
+
+  // The output is not initialized, so that only the pages that the encoder
+  // writes use memory.
+  const size_t capacity = lzma_block_buffer_bound(size);
+
+  if (capacity == 0) {
+    error = "xz block too large";
+    return false;
+  }
+
+  std::unique_ptr<uint8_t[]> out(new uint8_t[capacity]);
+  size_t position = 0;
+  lzma_ret code = lzma_block_buffer_encode(&block, nullptr, data, size,
+                                           out.get(), &position, capacity);
+
+  if (code != LZMA_OK) {
+    error = describe(code);
+    return false;
+  }
+
+  result.data.assign(out.get(), out.get() + position);
+  result.unpaddedSize = lzma_block_unpadded_size(&block);
+  result.uncompressedSize = size;
+  return true;
+}
+
+struct XzStream::Impl {
+  Impl() : index(lzma_index_init(nullptr)) {}
+
+  ~Impl() {
+    if (index)
+      lzma_index_end(index, nullptr);
+  }
+
+  lzma_index *index;
+};
+
+XzStream::XzStream() : impl(new Impl()) {}
+
+XzStream::~XzStream() {}
+
+void XzStream::header(std::vector<uint8_t> &out) const {
+  lzma_stream_flags flags;
+  memset(&flags, 0, sizeof(flags));
+  flags.check = LZMA_CHECK_CRC64;
+  out.resize(LZMA_STREAM_HEADER_SIZE);
+
+  if (lzma_stream_header_encode(&flags, out.data()) != LZMA_OK)
+    out.clear();
+}
+
+bool XzStream::add(const XzBlock &block, std::string &error) {
+  if (!impl->index ||
+      lzma_index_append(impl->index, nullptr, block.unpaddedSize,
+                        block.uncompressedSize) != LZMA_OK) {
+    error = "cannot add a block to the xz index";
+    return false;
+  }
+
+  return true;
+}
+
+bool XzStream::trailer(std::vector<uint8_t> &out, std::string &error) {
+  if (!impl->index) {
+    error = "out of memory";
+    return false;
+  }
+
+  const size_t indexSize = static_cast<size_t>(lzma_index_size(impl->index));
+  out.resize(indexSize + LZMA_STREAM_HEADER_SIZE);
+  size_t position = 0;
+
+  if (lzma_index_buffer_encode(impl->index, out.data(), &position,
+                               indexSize) != LZMA_OK ||
+      position != indexSize) {
+    error = "cannot write the xz index";
+    return false;
+  }
+
+  lzma_stream_flags flags;
+  memset(&flags, 0, sizeof(flags));
+  flags.check = LZMA_CHECK_CRC64;
+  flags.backward_size = indexSize;
+
+  if (lzma_stream_footer_encode(&flags, out.data() + indexSize) != LZMA_OK) {
+    error = "cannot write the xz footer";
+    return false;
+  }
+
+  return true;
 }
 
 struct XzEncoder::Impl {

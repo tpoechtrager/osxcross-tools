@@ -56,6 +56,72 @@ Bytes encode(const Bytes &data, const compress::XzEncoderOptions &options,
   return sink.bytes;
 }
 
+// The stream of 'data' in blocks of 'blockSize' bytes of input, put together
+// from independently encoded blocks. The blocks are encoded in reverse order
+// on purpose: the bytes must not depend on it.
+Bytes assemble(const Bytes &data, int level, size_t blockSize,
+               size_t *blocks = nullptr) {
+  std::vector<compress::XzBlock> parts;
+
+  for (size_t pos = 0; pos < data.size(); pos += blockSize)
+    parts.push_back(compress::XzBlock());
+
+  for (size_t i = parts.size(); i-- > 0;) {
+    size_t pos = i * blockSize;
+    size_t size = std::min(blockSize, data.size() - pos);
+    std::string error;
+    REQUIRE(compress::encodeXzBlock(level, data.data() + pos, size, parts[i],
+                                    error));
+  }
+
+  compress::XzStream stream;
+  Bytes out;
+  stream.header(out);
+  std::string error;
+
+  for (const compress::XzBlock &part : parts) {
+    REQUIRE(stream.add(part, error));
+    out.insert(out.end(), part.data.begin(), part.data.end());
+  }
+
+  Bytes trailer;
+  REQUIRE(stream.trailer(trailer, error));
+  out.insert(out.end(), trailer.begin(), trailer.end());
+
+  if (blocks)
+    *blocks = parts.size();
+
+  return out;
+}
+
+// Python and, if there is one, the xz tool read the stream: the data, the
+// number of blocks and the integrity.
+void checkWithTools(const Bytes &packed, const Bytes &data, size_t blocks) {
+  harness::requirePython();
+  const std::string path = ut::tmpDir() + "/stream.xz";
+  const std::string original = ut::tmpDir() + "/stream-original";
+  REQUIRE(util::writeFile(path, packed));
+  REQUIRE(util::writeFile(original, data));
+  harness::runPython(
+      "import lzma, sys\n"
+      "packed = open(sys.argv[1], 'rb').read()\n"
+      "assert lzma.decompress(packed) == open(sys.argv[2], 'rb').read()\n"
+      "assert packed[:8].hex() == 'fd377a585a000004'\n",
+      {path, original});
+  const std::vector<std::string> env = {"PATH=/usr/bin:/bin:/usr/sbin"};
+  const ut::RunResult test = ut::runProcess({"xz", "-t", path}, env);
+
+  // Without an xz tool the process cannot start.
+  if (test.exitCode == 127 || test.exitCode == -1)
+    return;
+
+  CHECK_EQ(test.exitCode, 0);
+  const ut::RunResult list =
+      ut::runProcess({"xz", "--list", "--robot", path}, env);
+  CHECK_EQ(list.exitCode, 0);
+  CHECK_CONTAINS(list.out, "totals\t1\t" + std::to_string(blocks) + "\t");
+}
+
 class FailingSink : public compress::Sink {
 public:
   bool write(const uint8_t *, size_t) override { return false; }
@@ -248,4 +314,71 @@ TEST("xz encoder reports bad options, misuse and a failing sink") {
 
   CHECK(failed);
   CHECK_CONTAINS(error, "write");
+}
+
+TEST("xz blocks make a stream of several blocks") {
+  Bytes data = sampleData(700000, 5);
+
+  for (int level : {0, 5}) {
+    ut::Context context("level " + std::to_string(level));
+    size_t blocks = 0;
+    Bytes packed = assemble(data, level, 200000, &blocks);
+    CHECK_EQ(blocks, static_cast<size_t>(4));
+    Bytes output;
+    std::string error;
+    REQUIRE(compress::decodeXz(packed.data(), packed.size(), output, 1 << 24,
+                               error));
+    CHECK(output == data);
+    CHECK(assemble(data, level, 200000) == packed);
+    checkWithTools(packed, data, blocks);
+  }
+}
+
+TEST("xz blocks: one block, and a stream that ends at a block boundary") {
+  Bytes one = sampleData(50000, 6);
+  size_t blocks = 0;
+  Bytes packed = assemble(one, 1, 200000, &blocks);
+  CHECK_EQ(blocks, static_cast<size_t>(1));
+  checkWithTools(packed, one, blocks);
+
+  // Exactly two blocks, and the one byte more that makes a third.
+  Bytes exact = sampleData(400000, 7);
+  packed = assemble(exact, 1, 200000, &blocks);
+  CHECK_EQ(blocks, static_cast<size_t>(2));
+  checkWithTools(packed, exact, blocks);
+
+  Bytes more = exact;
+  more.push_back('x');
+  packed = assemble(more, 1, 200000, &blocks);
+  CHECK_EQ(blocks, static_cast<size_t>(3));
+  checkWithTools(packed, more, blocks);
+}
+
+TEST("xz stream without blocks") {
+  Bytes none;
+  size_t blocks = 99;
+  Bytes packed = assemble(none, 5, 200000, &blocks);
+  CHECK_EQ(blocks, static_cast<size_t>(0));
+  // Header, an index of 8 bytes and the footer.
+  CHECK_EQ(packed.size(), static_cast<size_t>(32));
+  Bytes output;
+  std::string error;
+  REQUIRE(compress::decodeXz(packed.data(), packed.size(), output, 100,
+                             error));
+  CHECK(output.empty());
+  checkWithTools(packed, none, 0);
+}
+
+TEST("xz blocks: sizes of the blocks and invalid input") {
+  CHECK_EQ(compress::xzBlockSize(5), static_cast<uint64_t>(24) << 20);
+  CHECK_EQ(compress::xzBlockSize(0), static_cast<uint64_t>(768) << 10);
+  CHECK_EQ(compress::xzBlockSize(9), static_cast<uint64_t>(64) << 20);
+  CHECK_EQ(compress::xzBlockSize(10), static_cast<uint64_t>(0));
+
+  compress::XzBlock block;
+  std::string error;
+  uint8_t byte = 0;
+  CHECK(!compress::encodeXzBlock(5, &byte, 0, block, error));
+  CHECK(!compress::encodeXzBlock(10, &byte, 1, block, error));
+  CHECK(!compress::encodeXzBlock(-1, &byte, 1, block, error));
 }

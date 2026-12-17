@@ -64,6 +64,55 @@ struct XzEncoderOptions {
   uint64_t blockSize;
 };
 
+// The size of the blocks of a stream at 'level', in bytes of input: three
+// times the dictionary of the level, as "xz -T" chooses it, but at most
+// 64 MiB. It depends on the level only, so the output does not depend on the
+// liblzma version or the number of threads. An encoder holds one block of
+// input and its state (about 40 MiB at level 5), and a block of output
+// that is as large as the input only if the data cannot be compressed.
+uint64_t xzBlockSize(int level);
+
+// One block of an xz stream (LZMA2, CRC64), encoded on its own.
+struct XzBlock {
+  XzBlock() : unpaddedSize(0), uncompressedSize(0) {}
+
+  std::vector<uint8_t> data; // block header, data, padding and check
+  uint64_t unpaddedSize;     // for the index of the stream
+  uint64_t uncompressedSize;
+};
+
+// Compresses 'size' bytes (at least 1) into a block. Blocks are independent,
+// so any number of threads can call this at the same time, and the stream
+// is the same whichever thread encodes which block.
+bool encodeXzBlock(int level, const uint8_t *data, size_t size,
+                   XzBlock &block, std::string &error);
+
+// Puts blocks together to a stream: header(), the blocks in order, trailer().
+// A stream without blocks is valid. 'level' of the encoder does not matter
+// to the stream, the decoder reads the filter from each block.
+class XzStream {
+public:
+  XzStream();
+  ~XzStream();
+
+  XzStream(const XzStream &) = delete;
+  XzStream &operator=(const XzStream &) = delete;
+
+  // The 12 bytes that start the stream (empty if the encoder failed, which
+  // cannot happen with these flags).
+  void header(std::vector<uint8_t> &out) const;
+
+  // Records a block, which the caller writes after the previous one.
+  bool add(const XzBlock &block, std::string &error);
+
+  // The index and the footer, which end the stream.
+  bool trailer(std::vector<uint8_t> &out, std::string &error);
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+};
+
 // Writes one xz stream (LZMA2, CRC64) with the multithreaded encoder of
 // liblzma. The encoder is used even for one thread, so that the bytes do not
 // depend on the number of threads. Each worker holds the memory of one
