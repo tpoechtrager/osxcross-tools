@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+#
+# corpus.sh <obj> <xc-sdk-gen-root> <target>...: writes the start corpus of
+# the fuzz targets to <obj>/corpus/<target>/. The files come from the test
+# fixtures (tests/scripts/gen-fixtures.py). Called by "make corpus".
+
+set -eu
+
+obj=$1
+root=$2
+shift 2
+targets=("$@")
+python=${PYTHON:-python3}
+work=$obj/corpus-src
+out=$obj/corpus
+
+rm -rf "$work" "$out"
+mkdir -p "$work" "$out"
+
+for target in "${targets[@]}"; do
+  mkdir -p "$out/$target"
+done
+
+"$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
+  > /dev/null
+
+"$python" -I - "$work/data" "$out" "${targets[@]}" <<'PYTHON'
+import os
+import sys
+
+data, out = sys.argv[1], sys.argv[2]
+targets = sys.argv[3:]
+
+
+def cases(directory, limit):
+    """(name, format, input) of the cases, the small ones first."""
+    base = os.path.join(data, directory)
+    result = []
+    for line in open(os.path.join(base, "manifest.txt")):
+        name, fmt, _ = line.rstrip("\n").split("\t")
+        raw = open(os.path.join(base, name + ".in"), "rb").read()
+        if len(raw) <= limit:
+            result.append((name, fmt, raw))
+    return result
+
+
+if "inflate" in targets:
+    # The first byte is the format (bit 0: zlib) and the sizes of the
+    # pieces, the second the size of the output buffers.
+    for name, fmt, raw in cases("inflate", 20000):
+        head = bytes([1 if fmt == "zlib" else 0, 0])
+        for variant, first in (("a", head[0]), ("b", head[0] | 0x1e)):
+            with open(os.path.join(out, "inflate", name + variant), "wb") as f:
+                f.write(bytes([first, 0x35]) + raw)
+
+if "xz" in targets:
+    for name, fmt, raw in cases("xz", 20000):
+        with open(os.path.join(out, "xz", name), "wb") as f:
+            f.write(raw)
+PYTHON
