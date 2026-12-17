@@ -108,6 +108,9 @@ bool copyFile(const std::string &from, const std::string &to, unsigned mode);
 // The directory must not exist yet (errno is EEXIST if it does).
 bool makeDirectory(const std::string &path, unsigned mode);
 
+// Moves a file on the same filesystem. The destination must be unused.
+bool renameFile(const std::string &from, const std::string &to);
+
 // Deletes a file or a symbolic link, not a directory.
 bool removeFile(const std::string &path);
 

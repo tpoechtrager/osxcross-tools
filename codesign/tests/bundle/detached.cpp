@@ -106,3 +106,25 @@ TEST("the files of a detached signature") {
   CHECK(!bundle::readDetachedSignature(bundle, embedded, error));
   CHECK_EQ(error, "code object is not signed at all");
 }
+
+TEST("a failed replacement restores old signature slots") {
+  const bundle::Bundle bundle = makeBundle();
+  const util::Bytes old = signature::makeSuperBlob(
+      signature::MagicEmbeddedSignature,
+      {{signature::SlotCodeDirectory, makeDirectory(1)},
+       {signature::SlotAlternateCodeDirectories, makeDirectory(2)}});
+  std::string error;
+  REQUIRE(bundle::writeDetachedSignature(bundle, old, error));
+  const std::string dir = bundle.contentDir + "/_CodeSignature/";
+  REQUIRE(ut::makeDirs(dir + "CodeSignature"));
+  const util::Bytes replacement = signature::makeSuperBlob(
+      signature::MagicEmbeddedSignature,
+      {{signature::SlotCodeDirectory, makeDirectory(2)},
+       {signature::SlotSignature,
+        signature::makeBlob(signature::MagicBlobWrapper, util::Bytes())}});
+  CHECK(!bundle::writeDetachedSignature(bundle, replacement, error));
+  CHECK_CONTAINS(error, "CodeSignature: not a regular file");
+  CHECK(readSlot(bundle, "CodeDirectory") == util::toString(makeDirectory(1)));
+  CHECK(readSlot(bundle, "CodeRequirements-1") ==
+        util::toString(makeDirectory(2)));
+}

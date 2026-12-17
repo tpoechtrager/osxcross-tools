@@ -47,6 +47,8 @@ struct SignOptions {
 // Signs a bundle: the nested code if 'deep' is set (otherwise it must be
 // signed already), then _CodeSignature/CodeResources and the main
 // executable, or the files of detached.h for a bundle without one.
+// No changes are installed until all signatures are ready. If installing
+// a file fails, restore earlier files in reverse order.
 bool signBundle(const std::string &path, const SignOptions &options,
                 std::string &error);
 

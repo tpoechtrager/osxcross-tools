@@ -241,3 +241,21 @@ TEST("embedded.provisionprofile is sealed as a file") {
                      .files2,
                  ",embedded.provisionprofile");
 }
+
+TEST("a universal helper is sealed with both architectures") {
+  const std::string app = harness::makeMacApp();
+  const std::string helper = app + "/Contents/MacOS/helper";
+  const std::string seal = app + "/Contents/_CodeSignature/CodeResources";
+  const std::string fat = harness::copyMachO("universal", "fat");
+  REQUIRE(rename(fat.c_str(), helper.c_str()) == 0);
+  std::string error;
+  REQUIRE(signDeep(app, error));
+  std::string contents;
+  REQUIRE(ut::readFile(seal, contents));
+  CHECK_CONTAINS(contents, " or cdhash H");
+  const auto original = contents;
+  REQUIRE(harness::runCodesign({"-fs", "-", app}).exitCode == 0);
+  REQUIRE(ut::readFile(seal, contents));
+  CHECK(contents == original);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}

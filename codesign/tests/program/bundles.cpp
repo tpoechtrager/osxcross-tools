@@ -23,6 +23,7 @@
 #include <cerrno>
 #include <cstdio>
 
+#include "bundle/changes.h"
 #include "common/util/file.h"
 #include "harness/bundles.h"
 #include "harness/program.h"
@@ -354,6 +355,32 @@ TEST("sideband checks and strips disallowed attributes on resources") {
 #endif
 }
 
+TEST("a failed attribute removal restores files and resource forks") {
+  const std::string app = harness::makeMacApp();
+  const std::string file = app + "/Contents/Resources/a.txt";
+  const std::string code = app + "/Contents/MacOS/App";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  addAttribute(file, "com.apple.ResourceFork");
+
+  bundle::Changes changes;
+  bundle::Sideband strip(bundle::STRIP_XATTRS);
+  strip.pending = &changes.attributes;
+  std::string error;
+  REQUIRE(bundle::checkSideband(file, strip, error));
+  REQUIRE(changes.attributes.size() == 1);
+  const auto original = changes.attributes.front();
+  changes.attributes.push_back({file + ".missing", original.name, {}});
+  changes.write(code, util::toBytes("replacement"));
+  CHECK(!changes.apply(error));
+  CHECK_CONTAINS(error, ".missing");
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+
+  changes.attributes.clear();
+  REQUIRE(bundle::checkSideband(file, strip, error));
+  REQUIRE(changes.attributes.size() == 1);
+  CHECK(changes.attributes.front().value == original.value);
+}
+
 TEST("sideband checks a standalone executable") {
   const std::string file = harness::copyMachO("arm64-exe", "tool");
   REQUIRE(harness::runCodesign({"-fs", "-", file}).exitCode == 0);
@@ -450,4 +477,55 @@ TEST("file-list and dry runs for a resource bundle") {
                            sig + "CodeRequirements-1\n");
   CHECK_EQ(harness::runCodesign({"-d", "--file-list", "-", app}).out,
            result.out);
+}
+
+TEST("a late write failure rolls back nested code and its resource seals") {
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/";
+  const std::string helper = dir + "MacOS/helper";
+  const std::string lib = dir + "Frameworks/Lib.framework/Versions/A/";
+  const std::string seal = dir + "_CodeSignature/CodeResources";
+  const std::string saved = ut::tmpDir() + "/seal";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string oldHelper, oldLib, oldResources, data;
+  REQUIRE(ut::readFile(helper, oldHelper));
+  REQUIRE(ut::readFile(lib + "Lib", oldLib));
+  REQUIRE(ut::readFile(lib + "_CodeSignature/CodeResources", oldResources));
+
+  // A directory cannot be replaced with a file, even as root. The outer
+  // resource seal is installed after the nested components.
+  REQUIRE(rename(seal.c_str(), saved.c_str()) == 0);
+  REQUIRE(ut::makeDirs(seal));
+  const auto result = harness::runCodesign(
+      {"-fs", "-", "--deep", "-i", "test.new", "--digest-algorithm=sha1",
+       app});
+  REQUIRE(result.exitCode == 1);
+  CHECK_CONTAINS(result.err, "CodeResources: not a regular file");
+  REQUIRE(ut::readFile(helper, data));
+  CHECK(data == oldHelper);
+  REQUIRE(ut::readFile(lib + "Lib", data));
+  CHECK(data == oldLib);
+  REQUIRE(ut::readFile(lib + "_CodeSignature/CodeResources", data));
+  CHECK(data == oldResources);
+  REQUIRE(util::isDirectory(seal));
+  REQUIRE(util::removeTree(seal));
+  REQUIRE(rename(saved.c_str(), seal.c_str()) == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}
+
+TEST("failed first signing removes new nested signature directories") {
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/";
+  const std::string lib = dir + "Frameworks/Lib.framework/Versions/A/";
+  const std::string seal = dir + "_CodeSignature/CodeResources";
+  REQUIRE(ut::makeDirs(seal));
+  std::string before, after;
+  REQUIRE(ut::readFile(lib + "Lib", before));
+  const auto result = harness::runCodesign({"-s", "-", "--deep", app});
+  REQUIRE(result.exitCode == 1);
+  CHECK_CONTAINS(result.err, "CodeResources: not a regular file");
+  CHECK(!ut::pathExists(lib + "_CodeSignature"));
+  REQUIRE(ut::readFile(lib + "Lib", after));
+  CHECK(before == after);
+  CHECK(util::isDirectory(seal));
 }

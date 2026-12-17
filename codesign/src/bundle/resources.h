@@ -73,7 +73,23 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
 bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
                     std::string &error);
 
-enum Sideband { IGNORE_XATTRS, CHECK_XATTRS, STRIP_XATTRS };
+enum SidebandMode { IGNORE_XATTRS, CHECK_XATTRS, STRIP_XATTRS };
+
+struct Attribute {
+  std::string path;
+  std::string name;
+  util::Bytes value;
+};
+
+struct Sideband {
+  Sideband(SidebandMode mode) : mode(mode), pending(nullptr) {}
+
+  SidebandMode mode;
+  std::vector<Attribute> *pending;
+};
+
+bool stripAttributes(const std::vector<Attribute> &attributes,
+                     std::string &error);
 
 bool checkSideband(const std::string &path, Sideband mode, std::string &error);
 

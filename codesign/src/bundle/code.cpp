@@ -14,8 +14,10 @@
 #include "bundle/code.h"
 
 #include <map>
+#include <utility>
 
 #include "bundle/bundle.h"
+#include "bundle/changes.h"
 #include "bundle/detached.h"
 #include "bundle/resources.h"
 #include "crypto/crypto.h"
@@ -34,24 +36,33 @@ namespace bundle {
 
 namespace {
 
-// The first architecture of a signed Mach-O file.
-bool readFirstSignature(const std::string &path,
-                        signature::EmbeddedSignature &embedded,
-                        std::string &error) {
-  util::Bytes data;
-  macho::Container container;
-  macho::Image image;
+// CodeResources stores a single CDHash but the implicit requirement
+// must accept every architecture of a universal binary.
+struct CodeIdentity {
+  util::Bytes cdHash;
+  std::string requirement;
+};
 
-  if (!util::readFile(path, data) ||
-      !macho::parseContainer(data, container, error)) {
-    error = "code object is not signed at all";
-    return false;
-  }
+bool describeIdentity(const signature::EmbeddedSignature &embedded,
+                      CodeIdentity &identity, bool &isExplicit,
+                      std::string &error) {
+  util::Bytes blob;
+  const signature::CodeDirectory &best = embedded.getBestDirectory(&blob);
+  identity.cdHash = signature::getCDHash(blob, best.hashType);
+  identity.cdHash.resize(20);
 
-  const macho::Slice &entry = container.slices.front();
+  util::Bytes designated;
+  return verify::getDesignatedRequirement(embedded, designated, isExplicit,
+                                          error) &&
+         requirements::decompile(designated, identity.requirement, error);
+}
+
+bool readSlice(const util::Bytes &data, const macho::Slice &entry,
+               signature::EmbeddedSignature &embedded, std::string &error) {
   const util::Bytes slice(
       data.begin() + static_cast<ptrdiff_t>(entry.offset),
       data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+  macho::Image image;
 
   if (!macho::parseImage(slice, image, error))
     return false;
@@ -64,23 +75,80 @@ bool readFirstSignature(const std::string &path,
   return signature::readEmbeddedSignature(slice, image, embedded, error);
 }
 
-// The signature of code at 'path': the first architecture of a Mach-O
-// file or of the main executable of a bundle, or the files of a bundle
-// without one.
-bool readCodeSignature(const std::string &path,
-                       signature::EmbeddedSignature &embedded,
-                       std::string &error) {
-  if (!util::isDirectory(path))
-    return readFirstSignature(path, embedded, error);
+bool readFirstSignature(const std::string &path,
+                        signature::EmbeddedSignature &embedded,
+                        std::string &error) {
+  util::Bytes data;
+  macho::Container container;
 
-  Bundle inner;
-
-  if (!openBundle(path, std::string(), inner, error))
+  if (!util::readFile(path, data) ||
+      !macho::parseContainer(data, container, error)) {
+    error = "code object is not signed at all";
     return false;
+  }
 
-  return inner.detached
-             ? readDetachedSignature(inner, embedded, error)
-             : readFirstSignature(inner.executablePath, embedded, error);
+  return readSlice(data, container.slices.front(), embedded, error);
+}
+
+bool getMachOIdentity(const util::Bytes &data, CodeIdentity &identity,
+                      std::string &error) {
+  macho::Container container;
+
+  if (!macho::parseContainer(data, container, error)) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  for (size_t i = 0; i < container.slices.size(); ++i) {
+    signature::EmbeddedSignature embedded;
+
+    if (!readSlice(data, container.slices[i], embedded, error))
+      return false;
+
+    if (i == 0) {
+      bool isExplicit = false;
+
+      if (!describeIdentity(embedded, identity, isExplicit, error))
+        return false;
+
+      if (isExplicit)
+        break;
+    } else {
+      identity.requirement += " or " + verify::getImplicitRequirement(embedded);
+    }
+  }
+
+  return true;
+}
+
+bool readIdentity(const std::string &path, CodeIdentity &identity,
+                  std::string &error) {
+  std::string code = path;
+
+  if (util::isDirectory(path)) {
+    Bundle inner;
+
+    if (!openBundle(path, std::string(), inner, error))
+      return false;
+
+    if (inner.detached) {
+      signature::EmbeddedSignature embedded;
+      bool isExplicit = false;
+      return readDetachedSignature(inner, embedded, error) &&
+             describeIdentity(embedded, identity, isExplicit, error);
+    }
+
+    code = inner.executablePath;
+  }
+
+  util::Bytes data;
+
+  if (!util::readFile(code, data)) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  return getMachOIdentity(data, identity, error);
 }
 
 // Whether CodeResources gets the SHA-1 of each file: if the signature has
@@ -105,7 +173,8 @@ bool usesSHA1(const Bundle &bundle, const sign::Options &options) {
 }
 
 bool signFile(const std::string &path, const std::string &name,
-              const sign::Options &options, bool dryRun, std::string &error) {
+              const sign::Options &options, Changes &changes,
+              CodeIdentity *prepared, std::string &error) {
   util::Bytes data;
 
   if (!util::readFile(path, data)) {
@@ -116,11 +185,10 @@ bool signFile(const std::string &path, const std::string &name,
   if (!sign::signMachO(data, name, options, error))
     return false;
 
-  if (!dryRun && !util::replaceFile(path, data)) {
-    error = path + ": cannot write the file";
+  if (prepared && !getMachOIdentity(data, *prepared, error))
     return false;
-  }
 
+  changes.write(util::getRealPath(path), std::move(data));
   return true;
 }
 
@@ -130,7 +198,9 @@ bool signFile(const std::string &path, const std::string &name,
 // Info.plist (Apple's SingleDiskRep::identification()).
 bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
                         const util::Bytes &resources, util::Bytes *output,
-                        bool dryRun, std::string &error) {
+                        Changes &changes,
+                        CodeIdentity *prepared,
+                        std::string &error) {
   sign::Options detached = options;
   detached.hasInfoPlist = true;
   detached.infoPlist = bundle.infoPlistData;
@@ -153,8 +223,18 @@ bool signDetachedBundle(const Bundle &bundle, const sign::Options &options,
                           useOld ? &old : nullptr, superBlob, error))
     return false;
 
+  if (prepared) {
+    signature::EmbeddedSignature embedded;
+    bool isExplicit = false;
+
+    if (!signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
+                                           embedded, error) ||
+        !describeIdentity(embedded, *prepared, isExplicit, error))
+      return false;
+  }
+
   if (!output)
-    return dryRun || writeDetachedSignature(bundle, superBlob, error);
+    return prepareDetachedSignature(bundle, superBlob, changes, error);
 
   output->swap(superBlob);
   return true;
@@ -440,30 +520,13 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
                        deep, nested, resources, result, error);
 }
 
-} // unnamed namespace
+// The parent must seal the new signatures while the old files are
+// still in place. Nested code is visited from the leaves upwards.
+using Signatures = std::map<std::string, CodeIdentity>;
 
-bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
-                     std::string &requirement, std::string &error) {
-  signature::EmbeddedSignature embedded;
-
-  if (!readCodeSignature(path, embedded, error))
-    return false;
-
-  util::Bytes blob;
-  const signature::CodeDirectory &best =
-      embedded.getBestDirectory(&blob);
-  cdHash = signature::getCDHash(blob, best.hashType);
-  cdHash.resize(20);
-
-  util::Bytes designated;
-  bool isExplicit = false;
-  return verify::getDesignatedRequirement(embedded, designated, isExplicit,
-                                          error) &&
-         requirements::decompile(designated, requirement, error);
-}
-
-bool signBundle(const std::string &path, const SignOptions &options,
-                std::string &error) {
+bool prepareBundle(const std::string &path, const SignOptions &options,
+                   Changes &changes, Signatures &signatures,
+                   CodeIdentity *prepared, std::string &error) {
   Bundle bundle;
 
   if (!openBundle(path, options.bundleVersion, bundle, error))
@@ -500,12 +563,15 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
     for (const std::string &code : nested) {
       std::string innerError;
+      // A dry run still seals the signatures on disk, as on macOS.
+      auto *next = options.dryRun ? nullptr : &signatures[code];
       const bool ok =
           util::isDirectory(code)
-              ? signBundle(code, inner, innerError)
+              ? prepareBundle(code, inner, changes, signatures, next,
+                              innerError)
               : checkSideband(code, inner.sideband, innerError) &&
                     signFile(code, util::getBaseName(code), inner.sign,
-                             inner.dryRun, innerError);
+                             changes, next, innerError);
 
       if (!ok) {
         error = innerError + "\nIn subcomponent: " + code;
@@ -514,10 +580,17 @@ bool signBundle(const std::string &path, const SignOptions &options,
     }
   }
 
-  const NestedCodeInfo nested = [](const std::string &code,
+  const NestedCodeInfo nested = [&](const std::string &code,
                                    util::Bytes &cdHash,
                                    std::string &requirement,
                                    std::string &message) {
+    const auto it = signatures.find(code);
+    if (it != signatures.end()) {
+      cdHash = it->second.cdHash;
+      requirement = it->second.requirement;
+      return true;
+    }
+
     if (!getCodeIdentity(code, cdHash, requirement, message)) {
       message += "\nIn subcomponent: " + code;
       return false;
@@ -532,18 +605,12 @@ bool signBundle(const std::string &path, const SignOptions &options,
                           resources, error, options.sideband))
     return false;
 
-  const std::string resourcesPath = bundle.getCodeResourcesPath();
-
-  if (!options.output && !options.dryRun &&
-      (!util::makeDirectory(util::getDirName(resourcesPath)) ||
-       !util::writeFile(resourcesPath, resources))) {
-    error = resourcesPath + ": cannot write the file";
-    return false;
-  }
+  if (!options.output && !options.dryRun)
+    changes.write(bundle.getCodeResourcesPath(), resources);
 
   if (bundle.detached)
     return signDetachedBundle(bundle, options.sign, resources, options.output,
-                              options.dryRun, error);
+                              changes, prepared, error);
 
   sign::Options mainOptions = options.sign;
   mainOptions.hasInfoPlist = true;
@@ -567,7 +634,34 @@ bool signBundle(const std::string &path, const SignOptions &options,
 
   return signFile(bundle.executablePath,
                   util::getBaseName(bundle.executablePath), mainOptions,
-                  options.dryRun, error);
+                  changes, prepared, error);
+}
+
+} // unnamed namespace
+
+bool getCodeIdentity(const std::string &path, util::Bytes &cdHash,
+                     std::string &requirement, std::string &error) {
+  CodeIdentity identity;
+
+  if (!readIdentity(path, identity, error))
+    return false;
+
+  cdHash.swap(identity.cdHash);
+  requirement.swap(identity.requirement);
+  return true;
+}
+
+bool signBundle(const std::string &path, const SignOptions &options,
+                std::string &error) {
+  Changes changes(options.dryRun);
+  Signatures signatures;
+  SignOptions staged = options;
+  staged.sideband.pending = &changes.attributes;
+
+  if (!prepareBundle(path, staged, changes, signatures, nullptr, error))
+    return false;
+
+  return options.dryRun || options.output || changes.apply(error);
 }
 
 bool verifyBundle(const std::string &path, bool deep,

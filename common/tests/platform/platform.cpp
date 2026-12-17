@@ -53,3 +53,14 @@ TEST("appending creates a file and keeps earlier writes") {
   REQUIRE(ut::readFile(path, data));
   CHECK_EQ(data, "c");
 }
+
+TEST("renameFile moves a file and keeps its contents") {
+  const std::string path = ut::tmpDir() + "/original";
+  const std::string backup = ut::tmpDir() + "/backup";
+  REQUIRE(ut::writeFile(path, "old"));
+  REQUIRE(platform::renameFile(path, backup));
+  CHECK(!ut::pathExists(path));
+  std::string data;
+  REQUIRE(ut::readFile(backup, data));
+  CHECK_EQ(data, "old");
+}

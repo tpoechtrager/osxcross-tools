@@ -516,6 +516,13 @@ bool makeDirectory(const std::string &path, unsigned) {
   return true;
 }
 
+bool renameFile(const std::string &from, const std::string &to) {
+  if (!MoveFileW(nativeEntry(from).c_str(), nativeEntry(to).c_str()))
+    return fail(GetLastError());
+
+  return true;
+}
+
 bool removeFile(const std::string &path) {
   const std::wstring native = nativeEntry(path);
   const DWORD attributes = GetFileAttributesW(native.c_str());
@@ -570,9 +577,8 @@ bool makeSymlink(const std::string &, const std::string &) {
   return false;
 }
 
-bool setMode(const std::string &, unsigned) {
-  errno = ENOSYS;
-  return false;
+bool setMode(const std::string &path, unsigned mode) {
+  return makeReadOnly(path, !(mode & 0200));
 }
 
 bool touchFile(const std::string &) {

@@ -224,3 +224,26 @@ TEST("a bundle dry run signs with the identity and requests a time-stamp") {
   CHECK_EQ(server.getRequestCount(), 1);
   CHECK(readText(main) == original);
 }
+
+TEST("a rejected time-stamp leaves the previous bundle signature valid") {
+  const std::string app = harness::makeMacApp();
+  const std::string pki = harness::makeApplePKI();
+  const std::string tsa = harness::makeTestTSA();
+  const std::string main = app + "/Contents/MacOS/App";
+  const std::string seal = app + "/Contents/_CodeSignature/CodeResources";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string original = readText(main);
+  const std::string resources = readText(seal);
+
+  // SHA-1 adds a second hash to files2. An early write of CodeResources
+  // would invalidate the SHA-256 signature that is still in the executable.
+  harness::TestTSAServer server(tsa, "status:2");
+  const auto result = harness::runCodesign(
+      {"-fs", pki + "/development-identity.pem", "--digest-algorithm=sha1",
+       "--timestamp=" + server.getURL(), app});
+  REQUIRE(result.exitCode == 1);
+  CHECK_CONTAINS(result.err, "A timestamp transaction was rejected.");
+  CHECK(readText(main) == original);
+  CHECK(readText(seal) == resources);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}

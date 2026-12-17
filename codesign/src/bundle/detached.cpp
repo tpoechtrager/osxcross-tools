@@ -16,6 +16,7 @@
 #include <cerrno>
 #include <cstring>
 
+#include "bundle/changes.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "signature/blob.h"
@@ -118,6 +119,14 @@ bool readDetachedSignature(const Bundle &bundle,
 
 bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
                             std::string &error) {
+  Changes changes;
+  return prepareDetachedSignature(bundle, superBlob, changes, error) &&
+         changes.apply(error);
+}
+
+bool prepareDetachedSignature(const Bundle &bundle,
+                              const util::Bytes &superBlob,
+                              Changes &changes, std::string &error) {
   std::vector<signature::BlobEntry> entries;
 
   if (!signature::parseSuperBlob(superBlob.data(), superBlob.size(),
@@ -125,34 +134,34 @@ bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
                                  error))
     return false;
 
-  for (const SlotFile &file : SlotFiles) {
-    if (!removeFile(getSlotPath(bundle, file.name), error))
-      return false;
-  }
-
   for (const signature::BlobEntry &entry : entries) {
-    const SlotFile *file = nullptr;
+    bool known = false;
 
-    for (const SlotFile &candidate : SlotFiles) {
-      if (candidate.slot == entry.slot)
-        file = &candidate;
-    }
+    for (const SlotFile &file : SlotFiles)
+      known |= file.slot == entry.slot;
 
-    if (!file) {
+    if (!known) {
       error = "no file for slot " + std::to_string(entry.slot);
       return false;
     }
+  }
 
-    const std::string path = getSlotPath(bundle, file->name);
-    const util::Bytes data =
-        entry.slot == signature::SlotSignature
-            ? util::Bytes(entry.blob.begin() + 8, entry.blob.end())
-            : entry.blob;
+  for (const SlotFile &file : SlotFiles) {
+    const std::string path = getSlotPath(bundle, file.name);
+    const signature::BlobEntry *found = nullptr;
 
-    if (!util::writeFile(path, data)) {
-      error = path + ": " + platform::getErrorMessage(errno);
-      return false;
+    for (const signature::BlobEntry &entry : entries) {
+      if (file.slot == entry.slot)
+        found = &entry;
     }
+
+    if (!found)
+      changes.remove(path);
+    else if (file.slot == signature::SlotSignature)
+      changes.write(path, util::Bytes(found->blob.begin() + 8,
+                                      found->blob.end()));
+    else
+      changes.write(path, found->blob);
   }
 
   return true;

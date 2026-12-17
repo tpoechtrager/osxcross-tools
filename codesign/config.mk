@@ -56,6 +56,7 @@ LIB_SRCS = \
   bundle/bundle.cpp \
   bundle/resources.cpp \
   bundle/detached.cpp \
+  bundle/changes.cpp \
   bundle/code.cpp \
   program/options.cpp \
   program/codesign.cpp \

@@ -31,6 +31,8 @@
 
 namespace bundle {
 
+class Changes;
+
 // The files in _CodeSignature that hold the signature of the Info.plist.
 void listDetachedFiles(const Bundle &bundle, std::vector<std::string> &paths);
 
@@ -42,6 +44,10 @@ bool hasDetachedSignature(const Bundle &bundle);
 bool readDetachedSignature(const Bundle &bundle,
                            signature::EmbeddedSignature &embedded,
                            std::string &error);
+
+bool prepareDetachedSignature(const Bundle &bundle,
+                              const util::Bytes &superBlob,
+                              Changes &changes, std::string &error);
 
 // Writes the blobs of a SuperBlob into the files and removes those of an
 // older signature that the new one does not have, as Apple's codesign

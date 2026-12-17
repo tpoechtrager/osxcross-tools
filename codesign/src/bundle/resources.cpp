@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "common/platform/platform.h"
@@ -344,7 +345,7 @@ bool rulesFromPlist(const plist::Value &dict, std::vector<Rule> &rules,
 bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
                 bool version2, bool sha1, const NestedCodeInfo &nested,
                 plist::Value &files, std::string &error,
-                Sideband mode = IGNORE_XATTRS) {
+                Sideband sideband = IGNORE_XATTRS) {
   std::vector<Entry> entries;
 
   if (!walk(bundle, rules, version2, std::string(), entries, error))
@@ -355,8 +356,8 @@ bool buildFiles(const Bundle &bundle, const std::vector<Rule> &rules,
   for (const Entry &entry : entries) {
     plist::Value value;
 
-    if (mode != IGNORE_XATTRS && entry.kind != SYMLINK_ENTRY &&
-        !checkSideband(entry.fullPath, mode, error))
+    if (sideband.mode != IGNORE_XATTRS && entry.kind != SYMLINK_ENTRY &&
+        !checkSideband(entry.fullPath, sideband, error))
       return false;
 
     if (!makeEntry(entry, sha1, version2, nested, value, error))
@@ -449,82 +450,151 @@ bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
   return collectNested(bundle, paths, error);
 }
 
-// Never follow a resource link when inspecting or removing metadata.
-bool checkSideband(const std::string &path, Sideband mode, std::string &error) {
 #if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
-  if (mode == IGNORE_XATTRS)
-    return true;
+namespace {
 
-  const char *names[] = {"com.apple.FinderInfo", "com.apple.ResourceFork"};
-
-  for (const char *name : names) {
-#ifdef __APPLE__
-    const ssize_t size = getxattr(path.c_str(), name, nullptr, 0, 0,
-                                  XATTR_NOFOLLOW);
-    const int missing = ENOATTR;
-#elif defined(__linux__)
-    const std::string key = std::string("user.") + name;
-    const ssize_t size = lgetxattr(path.c_str(), key.c_str(), nullptr, 0);
-    const int missing = ENODATA;
+#ifdef __linux__
+const int MissingAttribute = ENODATA;
 #else
-    const ssize_t size = extattr_get_link(path.c_str(), EXTATTR_NAMESPACE_USER,
-                                          name, nullptr, 0);
-    const int missing = ENOATTR;
+const int MissingAttribute = ENOATTR;
 #endif
 
+// Never follow a resource link when inspecting or changing metadata.
+ssize_t readAttribute(const char *path, const char *name, void *data,
+                      size_t size) {
+#ifdef __APPLE__
+  return getxattr(path, name, data, size, 0, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return lgetxattr(path, name, data, size);
+#else
+  return extattr_get_link(path, EXTATTR_NAMESPACE_USER, name, data, size);
+#endif
+}
+
+bool removeAttribute(const char *path, const char *name) {
+#ifdef __APPLE__
+  return !removexattr(path, name, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return !lremovexattr(path, name);
+#else
+  return !extattr_delete_link(path, EXTATTR_NAMESPACE_USER, name);
+#endif
+}
+
+bool restoreAttribute(const Attribute &saved) {
+  const char *path = saved.path.c_str();
+  const char *name = saved.name.c_str();
+  const void *data = saved.value.data();
+  const size_t size = saved.value.size();
+#ifdef __APPLE__
+  return !setxattr(path, name, data, size, 0, XATTR_NOFOLLOW);
+#elif defined(__linux__)
+  return !lsetxattr(path, name, data, size, 0);
+#else
+  return extattr_set_link(path, EXTATTR_NAMESPACE_USER, name, data, size) ==
+         static_cast<ssize_t>(size);
+#endif
+}
+
+} // unnamed namespace
+#endif
+
+bool stripAttributes(const std::vector<Attribute> &attributes,
+                     std::string &error) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  std::vector<const Attribute *> removed;
+
+  for (const Attribute &item : attributes) {
+    if (removeAttribute(item.path.c_str(), item.name.c_str())) {
+      removed.push_back(&item);
+    } else if (errno != MissingAttribute) {
+      error = item.path + ": " + platform::getErrorMessage(errno);
+
+      for (const Attribute *old : removed) {
+        if (!restoreAttribute(*old))
+          error += "\ncannot restore " + old->name + " on " + old->path;
+      }
+
+      return false;
+    }
+  }
+#else
+  (void)attributes;
+  (void)error;
+#endif
+  return true;
+}
+
+bool checkSideband(const std::string &path, Sideband sideband,
+                   std::string &error) {
+#if defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+  if (sideband.mode == IGNORE_XATTRS)
+    return true;
+
+#ifdef __linux__
+  const char *names[] = {"user.com.apple.FinderInfo",
+                         "user.com.apple.ResourceFork"};
+#else
+  const char *names[] = {"com.apple.FinderInfo", "com.apple.ResourceFork"};
+#endif
+
+  for (const char *name : names) {
+    const ssize_t size = readAttribute(path.c_str(), name, nullptr, 0);
+
     if (size < 0) {
-      if (errno == missing || errno == ENOTSUP)
+      if (errno == MissingAttribute || errno == ENOTSUP)
         continue;
 
       error = path + ": " + platform::getErrorMessage(errno);
       return false;
     }
 
-    if (mode == CHECK_XATTRS) {
+    if (sideband.mode == CHECK_XATTRS) {
       error = "resource fork, Finder information, or similar detritus "
               "not allowed";
       return false;
     }
 
-#ifdef __APPLE__
-    const int result = removexattr(path.c_str(), name, XATTR_NOFOLLOW);
-#elif defined(__linux__)
-    const int result = lremovexattr(path.c_str(), key.c_str());
-#else
-    const int result =
-        extattr_delete_link(path.c_str(), EXTATTR_NAMESPACE_USER, name);
-#endif
+    if (sideband.pending) {
+      util::Bytes data(static_cast<size_t>(size));
 
-    if (result < 0 && errno != missing) {
+      if (readAttribute(path.c_str(), name, data.data(), data.size()) != size) {
+        error = path + ": cannot save " + name;
+        return false;
+      }
+
+      sideband.pending->push_back({path, name, std::move(data)});
+    } else if (!removeAttribute(path.c_str(), name) &&
+               errno != MissingAttribute) {
       error = path + ": " + platform::getErrorMessage(errno);
       return false;
     }
   }
 #else
   (void)path;
-  (void)mode;
+  (void)sideband;
   (void)error;
 #endif
   return true;
 }
 
-bool checkMainSideband(const Bundle &bundle, Sideband mode,
+bool checkMainSideband(const Bundle &bundle, Sideband sideband,
                        std::string &error) {
-  return checkSideband(bundle.root, mode, error) &&
+  return checkSideband(bundle.root, sideband, error) &&
          (bundle.executablePath.empty() ||
-          checkSideband(bundle.executablePath, mode, error));
+          checkSideband(bundle.executablePath, sideband, error));
 }
 
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
-                        std::string &error, Sideband mode) {
+                        std::string &error, Sideband sideband) {
   const Rules rules = getDefaultRules(bundle.shallow);
   plist::Value files, files2;
 
   if (!buildFiles(bundle, rules.rules, /*version2=*/false, sha1, nested,
                   files, error) ||
       !buildFiles(bundle, rules.rules2, /*version2=*/true, sha1, nested,
-                  files2, error, mode))
+                  files2, error, sideband))
     return false;
 
   plist::Value root = plist::makeDict();
