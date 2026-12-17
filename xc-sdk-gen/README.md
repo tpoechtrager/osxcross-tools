@@ -1,10 +1,10 @@
 # xc-sdk-gen
 
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.xz` and so on) straight
-from an Xcode `.xip`, without extracting it to disk.
-
-**Status:** under construction. The format layers are in (`src/compress/` and `src/archive/`,
-with tests and fuzz targets); the program that ties them together does nothing yet.
+from an Xcode `.xip`. It reads the `.xip` once or twice and writes the tarballs, without
+extracting the Xcode to disk (which takes 40 GB and more for a recent Xcode). It is a replacement
+for `tools/gen_sdk_package_pbzx.sh` of OSXCross, and the tarballs have the same content as those
+of `tools/gen_sdk_package.sh`.
 
 ## Build
 
@@ -17,6 +17,87 @@ make check            # the tests (needs Python 3)
 The build needs a C++11 compiler, GNU make and a C compiler. It downloads the source of
 liblzma once (see [third_party/xz/README.md](third_party/xz/README.md); `XZ_SOURCE=<file>` for
 an offline build). Windows binaries are built on Linux with `make CXX=x86_64-w64-mingw32-g++`.
+There are no other dependencies: the readers of XAR, pbzx, cpio and zlib and the writer of tar are
+part of the tool.
+
+## Usage
+
+```sh
+xc-sdk-gen Xcode_27.3.xip                          # MacOSX27.3.sdk.tar.xz in the current directory
+xc-sdk-gen -p all -o sdks Xcode_27.3.xip           # all platforms into sdks/
+xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
+```
+
+```
+xc-sdk-gen [options] <input.xip>...
+
+  -o, --output-dir <dir>  where the tarballs go (default: the current directory)
+  -p, --platform <list>   comma-separated: macos, ios, ios-simulator, tvos, tvos-simulator,
+                          watchos, watchos-simulator, xros, xros-simulator, or all
+                          (default: macos)
+  -l, --list              list the SDKs in the input and write nothing
+  -j, --jobs <n>          number of threads (default: the number of processors, at most 16)
+      --level <0-9>       xz compression level (default: 5)
+      --reproducible      the same output for the same input on every machine
+      --full-scan         decode all of the Content, not only the parts with the SDKs
+  -f, --force             overwrite existing tarballs
+  -v, --verbose           print progress
+  -h, --help              print this help
+      --version           print the version
+```
+
+- The names are those of `gen_sdk_package.sh`: for each SDK of a platform, the alias in the SDKs
+  directory with the most version components (`MacOSX27.3.sdk` and not `MacOSX27.sdk`), and the
+  top directory of the tarball has the name of the file. `build.sh` takes them as they are. An SDK
+  that has no alias with a version in its name is not packed. A platform that the Xcode does not
+  have is a warning, except macOS, which is an error.
+- The libc++ headers of the toolchain are added to an SDK that has none of its own, and the manual
+  pages of the toolchain to the SDK of macOS, as `gen_sdk_package.sh` does; files of the
+  toolchain replace files of the SDK with the same path.
+- Hard links become copies, as with `cp -R`.
+- `--reproducible`: owner 0:0 without names, modes 0755 for directories, executables and symbolic
+  links and 0644 for the rest, all times set to `SOURCE_DATE_EPOCH` (or at most that time for the
+  times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC, and a fixed block size
+  of the xz stream (32 MiB). Without the option, modes, times and owner ids are those of the
+  archive. The bytes of a tarball do not depend on `-j` in either mode.
+- An existing tarball is not overwritten without `-f`. If a run fails, the tarballs that it
+  started are deleted.
+- Exit status: 0, 1 for an error while working (the message says which file), 2 for a mistake on the
+  command line.
+
+## How it works
+
+The Content of an `.xip` is a cpio archive in chunks of 16 MiB that are compressed on their own
+(pbzx). The order of the entries depends on the Xcode (a tree up to Xcode 12, all directories
+first and then the files sorted by name in Xcode 16), and the names of the SDKs, whether they
+have libc++ headers and where their files are is known only after reading the archive. So the tool
+reads it twice:
+
+1. The index pass decodes all chunks with all threads, reads the cpio headers (the data is
+   skipped), and checks the SHA-1 of the Content against the checksum in the XAR table of
+   contents on another thread: the xz chunks have no check of their own, so this is the only
+   protection against a damaged download. A mismatch is an error. It records the SDK directories
+   and their aliases, the files of the toolchain that go into the SDKs (a few MB, kept in
+   memory), and for each chunk which SDKs have entries in it.
+2. The second pass decodes only the chunks that have entries of the SDKs that are made (about half
+   in Xcode 27.3 when all platforms are made, less for fewer; `--full-scan` decodes all of them),
+   routes the entries to the tarballs, and writes each through its own xz encoder.
+
+Hard links in the archive: only the first link of a file (in the order of the archive) has the
+data, the others have the bytes `NULLcanary` and zeros, which `cpio -i` replaces by a link. The
+tool writes the data to every tarball and path that has a link.
+
+## Limits
+
+- Memory depends on `-j` and on the platforms, not on the size of the `.xip`: about 100 MB for
+  each worker of each xz encoder, up to 64 MiB of queue for each tarball, and four chunks of
+  16 MiB for each decoder thread. A file that is a hard link inside one SDK is kept in memory while
+  it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
+  go into the SDKs are limited to 128 MiB.
+- At most 64 SDK directories in an `.xip`.
+- Xcode 8 and later (`.xip`). Disk images (`.dmg`) of older Xcodes are not supported yet.
+- The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
+  GNU tar pads them.
 
 ## Source layout
 
@@ -24,8 +105,11 @@ an offline build). Windows binaries are built on Linux with `make CXX=x86_64-w64
 |---|---|
 | `src/compress/` | `inflate` (deflate and zlib decoder), `xz` (decoder and multithreaded encoder on liblzma), `sink` (the output interface) |
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `cpio` (streaming reader), `tar` (writer) |
+| `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the queue before an encoder and the SHA-1 check |
+| `src/program/` | the command line |
 | `third_party/xz/` | fetch script and make fragment for liblzma |
-| `tests/` | unit tests per module; `tests/scripts/` writes the test data with Python, bsdtar, GNU cpio and xz |
+| `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
 | `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
 
 Code that is not tied to the tool goes to [`../common/`](../common/) (platform, utilities). The
@@ -44,9 +128,17 @@ fuzz/obj/fuzz-cpio -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/c
 ```
 
 Expected values come from independent tools: Python's `zlib`, `lzma`, `tarfile` and
-`xml.etree`, `bsdtar`, GNU `cpio` and `tar`, and the `xz` tool (see
-[`tests/scripts/gen-fixtures.py`](tests/scripts/gen-fixtures.py)). Sanitizers are on in the test
-build.
+`xml.etree`, `bsdtar`, GNU `cpio` and `tar`, the `xz` tool, and for the whole tool the rules of
+`gen_sdk_package.sh` in Python (see [`tests/scripts/gen-fixtures.py`](tests/scripts/gen-fixtures.py)).
+Sanitizers are on in the test build.
+
+To compare with a real Xcode:
+
+```sh
+tests/scripts/reference.sh Xcode_27.3.xip /tmp/ref      # gen_sdk_package.sh on the SDKs of the .xip
+xc-sdk-gen -p all -o /tmp/out Xcode_27.3.xip
+for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(basename $f); done
+```
 
 ## License
 
