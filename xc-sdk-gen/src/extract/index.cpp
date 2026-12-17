@@ -119,6 +119,8 @@ private:
   SdkLink pendingLink;
   ToolchainItem pendingItem;
   LinkGroup *pendingGroup;
+  bool seenNonDirectory = false;
+  std::string previousBase;
 };
 
 archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
@@ -160,6 +162,20 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
   }
 
   const std::string path = sdk::stripDotSlash(e.name);
+
+  // The order of the archive, for the messages.
+  if (e.isDirectory()) {
+    if (seenNonDirectory)
+      index.sortedByName = false;
+  } else {
+    const std::string base = path.substr(path.rfind('/') + 1);
+
+    if (seenNonDirectory && base < previousBase)
+      index.sortedByName = false;
+
+    previousBase = base;
+    seenNonDirectory = true;
+  }
 
   if (e.isDirectory() && path.find('/') == std::string::npos &&
       sdk::isAppName(path))

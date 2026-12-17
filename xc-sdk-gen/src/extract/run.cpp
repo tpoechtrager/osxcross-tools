@@ -113,7 +113,11 @@ bool processInput(const std::string &path, const RunOptions &options,
   }
 
   if (options.verbose)
-    log << path << ": index pass: " << indexStats.chunks << " chunks decoded, "
+    log << path << ": entries: "
+        << (index.sortedByName ? "directories first, then sorted by name"
+                               : "in the order of a tree")
+        << "\n"
+        << path << ": index pass: " << indexStats.chunks << " chunks decoded, "
         << (file.getBytesRead() - readBefore) << " bytes read, "
         << seconds(begin) << " s" << (verifying ? ", SHA-1 verified" : "")
         << "\n";

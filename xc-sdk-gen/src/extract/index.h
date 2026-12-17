@@ -83,7 +83,7 @@ struct LinkTarget {
 };
 
 struct Index {
-  Index() : toolchainBytes(0) {}
+  Index() : toolchainBytes(0), sortedByName(true) {}
 
   std::vector<archive::PbzxChunk> chunks;
   std::vector<uint64_t> firstHeader; // for each chunk, or NoHeader
@@ -93,6 +93,10 @@ struct Index {
   std::vector<std::string> apps; // the Xcode*.app directories
   std::vector<ToolchainItem> toolchain;
   uint64_t toolchainBytes;
+  // True if all directories come first, and then the other entries sorted by
+  // the bytes of their base names (Xcode 16 and later); else the entries are
+  // in the order of a tree. For the messages only: nothing depends on it.
+  bool sortedByName;
   // The links of SDK entries to the file that has the data, by the offset of
   // the header of the entry that has it; and the offsets of the headers of
   // those links. Such an entry is written when its first link is read.
