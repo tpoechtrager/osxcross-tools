@@ -88,6 +88,34 @@ bool checkSignatureAtEnd(const util::Bytes &slice, const Image &image,
   return true;
 }
 
+bool locateSignature(const util::Bytes &slice, const Image &image,
+                     const Segment *&linkedit, uint32_t &offset,
+                     std::string &error) {
+  if (image.hasSignature) {
+    if (!checkSignatureAtEnd(slice, image, linkedit, error))
+      return false;
+
+    offset = image.signatureOffset;
+    return true;
+  }
+
+  linkedit = findLinkedit(image, slice.size(), error);
+
+  if (!linkedit)
+    return false;
+
+  const size_t commandsEnd = image.headerSize + image.commandsSize;
+
+  if (commandsEnd + LinkeditDataCommandSize > image.firstContentOffset) {
+    error = "there is no room for LC_CODE_SIGNATURE after the load "
+            "commands; link with -Wl,-headerpad,0x100 or more";
+    return false;
+  }
+
+  offset = static_cast<uint32_t>(util::alignUp(slice.size(), 16));
+  return true;
+}
+
 } // unnamed namespace
 
 bool removeSignature(util::Bytes &slice, std::string &error) {
@@ -131,6 +159,12 @@ bool removeSignature(util::Bytes &slice, std::string &error) {
   return true;
 }
 
+bool getSignatureOffset(const util::Bytes &slice, const Image &image,
+                        uint32_t &offset, std::string &error) {
+  const Segment *linkedit = nullptr;
+  return locateSignature(slice, image, linkedit, offset, error);
+}
+
 bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
                       std::string &error) {
   Image image;
@@ -139,27 +173,8 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
   if (!parseImage(slice, image, error))
     return false;
 
-  if (image.hasSignature) {
-    if (!checkSignatureAtEnd(slice, image, linkedit, error))
-      return false;
-
-    offset = image.signatureOffset;
-  } else {
-    linkedit = findLinkedit(image, slice.size(), error);
-
-    if (!linkedit)
-      return false;
-
-    const size_t commandsEnd = image.headerSize + image.commandsSize;
-
-    if (commandsEnd + LinkeditDataCommandSize > image.firstContentOffset) {
-      error = "there is no room for LC_CODE_SIGNATURE after the load "
-              "commands; link with -Wl,-headerpad,0x100 or more";
-      return false;
-    }
-
-    offset = static_cast<uint32_t>(util::alignUp(slice.size(), 16));
-  }
+  if (!locateSignature(slice, image, linkedit, offset, error))
+    return false;
 
   if (uint64_t(offset) + size > 0xffffffffu) {
     error = "the file is too large for a code signature";
@@ -169,6 +184,8 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
   const uint64_t fileSize = uint64_t(offset) + size - linkedit->fileOffset;
   setLinkeditSize(slice, image, *linkedit, fileSize,
                   util::alignUp(fileSize, LinkeditAlignment));
+  // Reserve the final size, so that the vector does not double its buffer.
+  slice.reserve(uint64_t(offset) + size);
   // Apple's codesign keeps the bytes of an old signature where the new
   // one does not overwrite them.
   if (!image.hasSignature)

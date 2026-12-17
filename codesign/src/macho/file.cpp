@@ -238,4 +238,12 @@ util::Bytes assemble(const Container &container,
   return out;
 }
 
+util::Bytes assemble(const Container &container,
+                     std::vector<util::Bytes> &&slices) {
+  if (!container.fat)
+    return slices.empty() ? util::Bytes() : std::move(slices.front());
+
+  return assemble(container, slices);
+}
+
 } // namespace macho

@@ -19,6 +19,32 @@
 #include "macho/macho.h"
 #include "test-framework/test.h"
 
+TEST("parseImage reads a slice from a pointer and a length") {
+  for (const std::string &name : harness::signableMachOs()) {
+    ut::Context context(name);
+    const util::Bytes data = harness::readMachO(name);
+    macho::Image expected, image;
+    std::string error;
+    REQUIRE(macho::parseImage(data, expected, error));
+
+    // The slice lies inside a larger buffer, as in a universal file.
+    util::Bytes buffer(100, 0xff);
+    buffer.insert(buffer.end(), data.begin(), data.end());
+    buffer.resize(buffer.size() + 100, 0xff);
+    REQUIRE(macho::parseImage(buffer.data() + 100, data.size(), image, error));
+    CHECK_EQ(image.cpuType, expected.cpuType);
+    CHECK_EQ(image.fileType, expected.fileType);
+    CHECK_EQ(image.commandsSize, expected.commandsSize);
+    CHECK_EQ(image.segments.size(), expected.segments.size());
+    CHECK_EQ(image.hasSignature, expected.hasSignature);
+
+    // The length limits what is read, not the buffer behind it.
+    CHECK(!macho::parseImage(buffer.data() + 100,
+                             expected.headerSize + expected.commandsSize - 1,
+                             image, error));
+  }
+}
+
 TEST("the header and the segments of every fixture") {
   for (const std::string &name : harness::signableMachOs()) {
     ut::Context context(name);

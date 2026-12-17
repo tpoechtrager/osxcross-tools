@@ -22,6 +22,7 @@
 #include <string>
 
 #include "common/util/bytes.h"
+#include "macho/image.h"
 
 namespace macho {
 
@@ -29,6 +30,11 @@ namespace macho {
 // The load commands after LC_CODE_SIGNATURE move up. Fails if the file has
 // no signature or it is not at the end of the file.
 bool removeSignature(util::Bytes &slice, std::string &error);
+
+// Returns the offset that reserveSignature() would return for the parsed
+// 'image' of 'slice', with the same failures, without changing the slice.
+bool getSignatureOffset(const util::Bytes &slice, const Image &image,
+                        uint32_t &offset, std::string &error);
 
 // Makes room for a signature of 'size' bytes and returns its offset. A file
 // with a signature keeps its LC_CODE_SIGNATURE, the offset and, as far as

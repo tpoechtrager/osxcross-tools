@@ -227,6 +227,40 @@ TEST("the load commands after LC_CODE_SIGNATURE move up") {
   CHECK(data == harness::readMachO("arm64-exe"));
 }
 
+TEST("getSignatureOffset matches reserveSignature and keeps the slice") {
+  for (const std::string &name : harness::signableMachOs()) {
+    ut::Context context(name);
+    const util::Bytes original = harness::readMachO(name);
+    macho::Image image;
+    std::string error;
+    REQUIRE(macho::parseImage(original, image, error));
+
+    uint32_t probed = 0, reserved = 0;
+    const bool probe =
+        macho::getSignatureOffset(original, image, probed, error);
+    util::Bytes data = original;
+    CHECK_EQ(macho::reserveSignature(data, 64, reserved, error), probe);
+
+    if (probe)
+      CHECK_EQ(probed, reserved);
+  }
+
+  // A signed file keeps its offset.
+  util::Bytes data = harness::readMachO("arm64-exe");
+  uint32_t offset = 0, again = 0;
+  std::string error;
+  REQUIRE(macho::reserveSignature(data, 500, offset, error));
+  macho::Image image;
+  REQUIRE(macho::parseImage(data, image, error));
+  REQUIRE(macho::getSignatureOffset(data, image, again, error));
+  CHECK_EQ(again, offset);
+
+  data = harness::readMachO("arm64-noroom");
+  REQUIRE(macho::parseImage(data, image, error));
+  CHECK(!macho::getSignatureOffset(data, image, offset, error));
+  CHECK_CONTAINS(error, "there is no room for LC_CODE_SIGNATURE");
+}
+
 TEST("files without room or with data after __LINKEDIT") {
   uint32_t offset = 0;
   std::string error;

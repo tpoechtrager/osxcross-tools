@@ -43,9 +43,10 @@ std::string readName(const uint8_t *p) {
   return std::string(reinterpret_cast<const char *>(p), length);
 }
 
-bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
-                  bool is64, bool be, Segment &segment, std::string &error) {
-  const uint8_t *p = slice.data() + pos;
+bool parseSegment(const uint8_t *slice, size_t sliceSize, size_t pos,
+                  uint32_t size, bool is64, bool be, Segment &segment,
+                  std::string &error) {
+  const uint8_t *p = slice + pos;
   const size_t headerSize = is64 ? 72 : 56;
   const size_t sectionSize = is64 ? 80 : 68;
 
@@ -72,8 +73,8 @@ bool parseSegment(const util::Bytes &slice, size_t pos, uint32_t size,
     sectionCount = read32(p + 48, be);
   }
 
-  if (segment.fileOffset > slice.size() ||
-      segment.fileSize > slice.size() - segment.fileOffset) {
+  if (segment.fileOffset > sliceSize ||
+      segment.fileSize > sliceSize - segment.fileOffset) {
     error = "segment " + segment.name + " is outside of the file";
     return false;
   }
@@ -133,14 +134,19 @@ uint32_t Image::getPlatform() const {
 }
 
 bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
+  return parseImage(slice.data(), slice.size(), image, error);
+}
+
+bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
+                std::string &error) {
   Image result;
 
-  if (slice.size() < 28) {
+  if (sliceSize < 28) {
     error = "the Mach-O header is truncated";
     return false;
   }
 
-  if (!readThinMagic(slice.data(), slice.size(), result.is64,
+  if (!readThinMagic(slice, sliceSize, result.is64,
                      result.bigEndian)) {
     error = "not a thin Mach-O file";
     return false;
@@ -149,25 +155,25 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
   const bool be = result.bigEndian;
   result.headerSize = result.is64 ? 32 : 28;
 
-  if (slice.size() < result.headerSize) {
+  if (sliceSize < result.headerSize) {
     error = "the Mach-O header is truncated";
     return false;
   }
 
-  result.cpuType = read32(slice.data() + 4, be);
-  result.cpuSubtype = read32(slice.data() + 8, be);
-  result.fileType = read32(slice.data() + 12, be);
-  result.commandCount = read32(slice.data() + 16, be);
-  result.commandsSize = read32(slice.data() + 20, be);
-  result.flags = read32(slice.data() + 24, be);
+  result.cpuType = read32(slice + 4, be);
+  result.cpuSubtype = read32(slice + 8, be);
+  result.fileType = read32(slice + 12, be);
+  result.commandCount = read32(slice + 16, be);
+  result.commandsSize = read32(slice + 20, be);
+  result.flags = read32(slice + 24, be);
 
-  if (result.commandsSize > slice.size() - result.headerSize) {
+  if (result.commandsSize > sliceSize - result.headerSize) {
     error = "the load commands do not fit into the file";
     return false;
   }
 
   const size_t commandsEnd = result.headerSize + result.commandsSize;
-  result.firstContentOffset = slice.size();
+  result.firstContentOffset = sliceSize;
   size_t pos = result.headerSize;
 
   for (uint32_t i = 0; i < result.commandCount; ++i) {
@@ -176,9 +182,9 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
       return false;
     }
 
-    const uint32_t cmd = read32(slice.data() + pos, be);
-    const uint32_t size = read32(slice.data() + pos + 4, be);
-    const uint8_t *p = slice.data() + pos;
+    const uint32_t cmd = read32(slice + pos, be);
+    const uint32_t size = read32(slice + pos + 4, be);
+    const uint8_t *p = slice + pos;
 
     if (size < 8 || size > commandsEnd - pos || size % 4) {
       error = "load command " + std::to_string(i) + " has an invalid size";
@@ -188,7 +194,7 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
     if (cmd == LCSegment || cmd == LCSegment64) {
       Segment segment;
 
-      if (!parseSegment(slice, pos, size, cmd == LCSegment64, be,
+      if (!parseSegment(slice, sliceSize, pos, size, cmd == LCSegment64, be,
                         segment, error))
         return false;
 
@@ -203,8 +209,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
           result.firstContentOffset = section.offset;
 
         if (segment.name == "__TEXT" && section.name == "__info_plist" &&
-            section.offset && section.offset <= slice.size() &&
-            section.size <= slice.size() - section.offset) {
+            section.offset && section.offset <= sliceSize &&
+            section.size <= sliceSize - section.offset) {
           result.infoPlistOffset = section.offset;
           result.infoPlistSize = section.size;
         }
@@ -222,8 +228,8 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
       result.signatureOffset = read32(p + 8, be);
       result.signatureSize = read32(p + 12, be);
 
-      if (result.signatureOffset > slice.size() ||
-          result.signatureSize > slice.size() - result.signatureOffset) {
+      if (result.signatureOffset > sliceSize ||
+          result.signatureSize > sliceSize - result.signatureOffset) {
         error = "the code signature is outside of the file";
         return false;
       }

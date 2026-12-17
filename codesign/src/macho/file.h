@@ -71,6 +71,10 @@ std::vector<size_t> getSliceOrder(const Container &container,
 util::Bytes assemble(const Container &container,
                      const std::vector<util::Bytes> &slices);
 
+// The same, but a thin file moves its slice instead of copying it.
+util::Bytes assemble(const Container &container,
+                     std::vector<util::Bytes> &&slices);
+
 } // namespace macho
 
 #endif // OSXCROSS_CODESIGN_MACHO_FILE_H

@@ -41,12 +41,10 @@ util::Bytes getSlice(const util::Bytes &data, const macho::Slice &slice) {
                          static_cast<ptrdiff_t>(slice.offset + slice.size));
 }
 
-util::Bytes getInfoPlistSection(const util::Bytes &slice,
+util::Bytes getInfoPlistSection(const uint8_t *slice,
                                 const macho::Image &image) {
-  return util::Bytes(
-      slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset),
-      slice.begin() +
-          static_cast<ptrdiff_t>(image.infoPlistOffset + image.infoPlistSize));
+  return util::Bytes(slice + image.infoPlistOffset,
+                     slice + image.infoPlistOffset + image.infoPlistSize);
 }
 
 bool isSignable(uint32_t fileType) {
@@ -58,7 +56,7 @@ bool isSignable(uint32_t fileType) {
          fileType == macho::FileTypeFileset;
 }
 
-util::Bytes identifySlice(const util::Bytes &slice, const macho::Image &image) {
+util::Bytes identifySlice(const uint8_t *slice, const macho::Image &image) {
   if (image.hasUUID) {
     util::Bytes id = util::toBytes("UUID");
     id.insert(id.end(), image.uuid, image.uuid + 16);
@@ -67,9 +65,8 @@ util::Bytes identifySlice(const util::Bytes &slice, const macho::Image &image) {
 
   // Older binaries have no UUID. The hash skips the reserved word of
   // mach_header_64 and covers the common header and all load commands.
-  util::Bytes header(slice.begin(), slice.begin() + 28);
-  const auto commands =
-      slice.begin() + static_cast<ptrdiff_t>(image.headerSize);
+  util::Bytes header(slice, slice + 28);
+  const uint8_t *commands = slice + image.headerSize;
   header.insert(header.end(), commands, commands + image.commandsSize);
   return crypto::hash(crypto::SHA1, header);
 }
@@ -78,18 +75,19 @@ std::string deriveSliceIdentifier(const util::Bytes &data,
                                   const std::string &fileName,
                                   const Options &options,
                                   const macho::Container &container) {
-  const util::Bytes first = getSlice(data, container.slices.front());
+  const macho::Slice &first = container.slices.front();
+  const uint8_t *begin = data.data() + first.offset;
   macho::Image image;
   std::string ignored;
   util::Bytes infoPlist, identification;
 
-  if (macho::parseImage(first, image, ignored)) {
-    infoPlist = getInfoPlistSection(first, image);
+  if (macho::parseImage(begin, first.size, image, ignored)) {
+    infoPlist = getInfoPlistSection(begin, image);
 
     // Apple's codesign makes the identifier unique only for ad-hoc
     // signatures.
     if (!options.signer && (image.hasUUID || options.external))
-      identification = identifySlice(first, image);
+      identification = identifySlice(begin, image);
   }
 
   return deriveIdentifier(fileName, options.prefix, infoPlist,
@@ -170,7 +168,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   const bool hasInfoPlist = options.hasInfoPlist || image.infoPlistSize;
   const util::Bytes infoPlist = options.hasInfoPlist
                                     ? options.infoPlist
-                                    : getInfoPlistSection(slice, image);
+                                    : getInfoPlistSection(slice.data(), image);
 
   const std::vector<uint8_t> &hashTypes = options.hashTypes;
   const uint64_t pageSize =
@@ -206,10 +204,9 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   size_t size = 0;
 
   if (!options.external) {
-    work = slice;
     uint32_t offset = 0;
 
-    if (!macho::reserveSignature(work, 0, offset, error))
+    if (!macho::getSignatureOffset(slice, image, offset, error))
       return false;
 
     const uint64_t codeSlots =
@@ -230,7 +227,10 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
     size = util::alignUp(size + ReservedCMSSize, 16);
 
-    work = slice;
+    // Allocate the final size once. reserveSignature() then does not grow
+    // the buffer.
+    work.reserve(uint64_t(offset) + size);
+    work.assign(slice.begin(), slice.end());
 
     if (!macho::reserveSignature(work, static_cast<uint32_t>(size), offset,
                                  error))
@@ -283,7 +283,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
   util::Bytes superBlob;
 
   if (options.external) {
-    const util::Bytes id = identifySlice(slice, image);
+    const util::Bytes id = identifySlice(slice.data(), image);
     return makeSignature(options, directoryBlobs, metadata.blobs, slice,
                          error, id);
   }
@@ -315,7 +315,8 @@ std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
     for (const macho::Slice &entry : container.slices) {
       macho::Image image;
 
-      if (!macho::parseImage(getSlice(data, entry), image, ignored))
+      if (!macho::parseImage(data.data() + entry.offset, entry.size, image,
+                             ignored))
         continue;
 
       // Without a version command, Apple's codesign adds SHA-1, too.
@@ -412,11 +413,11 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
       return false;
     }
 
-    slices.push_back(slice);
+    slices.push_back(std::move(slice));
   }
 
   if (!options.external) {
-    data = macho::assemble(container, slices);
+    data = macho::assemble(container, std::move(slices));
     return true;
   }
 
@@ -464,10 +465,10 @@ bool removeMachOSignature(util::Bytes &data, std::string &error) {
     if (image.hasSignature && !macho::removeSignature(slice, error))
       return false;
 
-    slices.push_back(slice);
+    slices.push_back(std::move(slice));
   }
 
-  data = macho::assemble(container, slices);
+  data = macho::assemble(container, std::move(slices));
   return true;
 }
 

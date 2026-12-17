@@ -100,6 +100,8 @@ struct Image {
 // Reads the header and the load commands. Fails for data that is not a
 // thin Mach-O file or whose load commands or segments do not fit into it.
 bool parseImage(const util::Bytes &slice, Image &image, std::string &error);
+bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
+                std::string &error);
 
 } // namespace macho
 

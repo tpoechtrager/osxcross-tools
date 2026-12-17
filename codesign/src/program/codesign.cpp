@@ -391,18 +391,19 @@ bool hasSignature(const util::Bytes &data, bool &linkerSigned) {
     return false;
 
   for (const macho::Slice &entry : container.slices) {
-    const util::Bytes slice(
-        data.begin() + static_cast<ptrdiff_t>(entry.offset),
-        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    const uint8_t *slice = data.data() + entry.offset;
     macho::Image image;
     signature::EmbeddedSignature embedded;
 
-    if (!macho::parseImage(slice, image, error) || !image.hasSignature)
+    if (!macho::parseImage(slice, entry.size, image, error) ||
+        !image.hasSignature)
       continue;
 
     found = true;
 
-    if (!signature::readEmbeddedSignature(slice, image, embedded, error) ||
+    if (!signature::parseEmbeddedSignature(slice + image.signatureOffset,
+                                           image.signatureSize, embedded,
+                                           error) ||
         !embedded.isLinkerSigned())
       linkerSigned = false;
   }
