@@ -4,6 +4,7 @@ LIB_SRCS = \
   archive/cpio.cpp \
   archive/pbzx.cpp \
   archive/source.cpp \
+  archive/tar.cpp \
   archive/xar.cpp \
   archive/xml.cpp \
   compress/inflate.cpp \
