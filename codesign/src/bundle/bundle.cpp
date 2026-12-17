@@ -13,6 +13,9 @@
 
 #include "bundle/bundle.h"
 
+#include <cerrno>
+
+#include "common/platform/platform.h"
 #include "common/util/bytes.h"
 #include "common/util/file.h"
 
@@ -110,10 +113,21 @@ bool openBundle(const std::string &path, const std::string &version,
       result.infoPlistPath = util::joinPath(path, "Resources/Info.plist");
   }
 
-  if (!util::readFile(result.infoPlistPath, result.infoPlistData) ||
-      !plist::parse(util::toString(result.infoPlistData),
-                    result.infoPlist) ||
-      !result.infoPlist.isDict()) {
+  const bool hasInfo =
+      util::readFile(result.infoPlistPath, result.infoPlistData);
+
+  if (hasInfo && (!plist::parse(util::toString(result.infoPlistData),
+                                result.infoPlist) ||
+                  !result.infoPlist.isDict())) {
+    error = "bundle format unrecognized, invalid, or unsuitable";
+    return false;
+  }
+
+  platform::FileInfo info;
+
+  if (!hasInfo && (result.versioned ||
+                   platform::getFileInfo(result.infoPlistPath, false, info) ||
+                   errno != ENOENT)) {
     error = "bundle format unrecognized, invalid, or unsuitable";
     return false;
   }
@@ -133,6 +147,25 @@ bool openBundle(const std::string &path, const std::string &version,
       result.executablePath.clear();
   }
 
+  if (result.executablePath.empty() && !result.versioned &&
+      (!executable.isString() || executable.string.empty())) {
+    std::string name = util::getBaseName(path);
+    const size_t dot = name.rfind('.');
+    if (dot != std::string::npos)
+      name.resize(dot);
+    const std::string directory =
+        result.shallow ? result.contentDir
+                       : util::joinPath(result.contentDir, "MacOS");
+    const std::string candidate = util::joinPath(directory, name);
+    if (util::isRegularFile(candidate))
+      result.executablePath = candidate;
+  }
+
+  if (!hasInfo && result.executablePath.empty()) {
+    error = "bundle format unrecognized, invalid, or unsuitable";
+    return false;
+  }
+
   if (result.executablePath.empty()) {
     result.detached = true;
     result.detachedCode = result.infoPlistData;
@@ -148,6 +181,10 @@ bool openBundle(const std::string &path, const std::string &version,
     }
 
     if (!isMachO(data)) {
+      if (!hasInfo) {
+        error = "bundle format unrecognized, invalid, or unsuitable";
+        return false;
+      }
       result.detached = true;
       result.detachedCode.swap(data);
     }

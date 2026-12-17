@@ -466,6 +466,57 @@ int writeDetached(const Options &options, const util::Bytes &signature) {
   return 0;
 }
 
+bool findExecutableBundle(const std::string &path, const std::string &version,
+                          bundle::Bundle &bundle, std::string &error) {
+  if (!util::isRegularFile(path))
+    return false;
+
+  const std::string executable = util::getRealPath(path);
+  const std::string dir = util::getDirName(executable);
+  const std::string contents = util::getDirName(dir);
+  const bool macApp = util::getBaseName(dir) == "MacOS" &&
+                      util::getBaseName(contents) == "Contents";
+  std::string root = dir;
+  std::string selected = version;
+
+  if (macApp) {
+    root = util::getDirName(contents);
+  } else if (util::getBaseName(contents) == "Versions") {
+    root = util::getDirName(contents);
+    if (selected.empty())
+      selected = util::getBaseName(dir);
+  }
+
+  std::string bundleError;
+
+  if (bundle::openBundle(root, selected, bundle, bundleError)) {
+    const std::string name = bundle.infoPlist["CFBundleExecutable"].string;
+
+    if (bundle.shallow && bundle.infoPlistData.empty())
+      return false;
+
+    if (!name.empty() &&
+        (name == "." || name == ".." ||
+         util::getBaseName(platform::normalizePath(name)) != name))
+      return false;
+
+    return !bundle.executablePath.empty() &&
+           util::getRealPath(bundle.executablePath) == executable;
+  }
+
+  // A malformed Info.plist must not silently turn the expected main
+  // executable of a macOS app into a standalone signing target.
+  if (macApp && util::isRegularFile(util::joinPath(contents, "Info.plist"))) {
+    const std::string name = util::getBaseName(root);
+    const size_t dot = name.rfind('.');
+
+    if (name.substr(0, dot) == util::getBaseName(executable))
+      error = bundleError;
+  }
+
+  return false;
+}
+
 // --file-list describes the outer signature, even with --deep.
 void listSignatureFiles(const std::string &path, const std::string &version,
                         std::vector<std::string> &paths) {
@@ -486,16 +537,7 @@ void listSignatureFiles(const std::string &path, const std::string &version,
   } else {
     paths.push_back(path);
 
-    // The main executable can also be named directly.
-    const std::string executable = util::getRealPath(path);
-    const std::string dir = util::getDirName(executable);
-    const std::string contents = util::getDirName(dir);
-
-    if (util::getBaseName(dir) != "MacOS" ||
-        util::getBaseName(contents) != "Contents" ||
-        !bundle::openBundle(util::getDirName(contents), version, opened,
-                            error) ||
-        opened.executablePath != executable)
+    if (!findExecutableBundle(path, version, opened, error))
       return;
   }
 
@@ -513,13 +555,8 @@ bundle::Sideband signingSideband(const Options &options) {
 }
 
 int signBundle(const Options &options, const sign::Options &signOptions,
-               const std::string &path) {
-  bundle::Bundle opened;
+               const std::string &path, const bundle::Bundle &opened) {
   std::string error;
-
-  if (!bundle::openBundle(path, options.bundleVersion, opened, error))
-    return fail(path, error);
-
   util::Bytes data;
   bool linkerSigned = false;
 
@@ -539,9 +576,11 @@ int signBundle(const Options &options, const sign::Options &signOptions,
   bundleOptions.deep = options.deep;
   bundleOptions.dryRun = options.dryRun;
   bundleOptions.sideband = signingSideband(options);
-  bundleOptions.bundleVersion = options.bundleVersion;
+  bundleOptions.bundleVersion = opened.versioned
+                                    ? util::getBaseName(opened.contentDir)
+                                    : options.bundleVersion;
 
-  if (!bundle::signBundle(path, bundleOptions, error))
+  if (!bundle::signBundle(opened.root, bundleOptions, error))
     return fail(path, error);
 
   if (signOptions.external && !options.dryRun) {
@@ -577,15 +616,33 @@ int signBundle(const Options &options, const sign::Options &signOptions,
 
 int signFile(const Options &options, const sign::Options &signOptions,
              const std::string &path) {
-  if (util::isDirectory(path))
-    return signBundle(options, signOptions, path);
+  bundle::Bundle opened;
+  std::string error;
+
+  if (util::isDirectory(path)) {
+
+    if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+      return fail(path, error);
+
+    return signBundle(options, signOptions, path, opened);
+  }
+
+  if (findExecutableBundle(path, std::string(), opened, error)) {
+    if (opened.versioned && !options.bundleVersion.empty())
+      return fail(path, "cannot find code object on disk");
+
+    return signBundle(options, signOptions, path, opened);
+  }
+
+  if (!error.empty())
+    return fail(path, error);
 
   util::Bytes data;
 
   if (int status = readCode(path, data, signOptions.external))
     return status;
 
-  std::string error, identifier, format;
+  std::string identifier, format;
   const std::string name = util::getBaseName(path);
 
   if (signOptions.external && isGeneric(data)) {

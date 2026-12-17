@@ -197,8 +197,9 @@ TEST("a missing CodeResources") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, app + ": code object is not signed at all\n"
                              "In architecture: arm64\n");
-  REQUIRE(harness::runCodesign({"-s", "-", app + "/Contents/MacOS/App"})
-              .exitCode == 0);
+  const std::string standalone = harness::copyMachO("arm64-exe");
+  REQUIRE(harness::runCodesign({"-s", "-", standalone}).exitCode == 0);
+  REQUIRE(!rename(standalone.c_str(), (app + "/Contents/MacOS/App").c_str()));
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, app + ": code has no resources but signature "

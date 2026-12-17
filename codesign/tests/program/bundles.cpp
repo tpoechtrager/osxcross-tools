@@ -529,3 +529,130 @@ TEST("failed first signing removes new nested signature directories") {
   CHECK(before == after);
   CHECK(util::isDirectory(seal));
 }
+
+TEST("signing the main executable signs its app") {
+  const std::string app = harness::makeMacApp();
+  const std::string main = app + "/Contents/MacOS/App";
+  const std::string seal = app + "/Contents/_CodeSignature/CodeResources";
+  const auto result = harness::runCodesign(
+      {"-s", "-", "--deep", "--file-list", "-", main});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(result.out,
+           util::getRealPath(main) + "\n" + util::getRealPath(seal) + "\n");
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+
+  const auto existing = harness::runCodesign({"-s", "-", main});
+  CHECK_EQ(existing.exitCode, 1);
+  CHECK_CONTAINS(existing.err, main + ": is already signed");
+
+  REQUIRE(ut::writeFile(app + "/Contents/Resources/a.txt", "modified"));
+  REQUIRE(harness::runCodesign({"-fs", "-", "--dryrun", main}).exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 1);
+  REQUIRE(harness::runCodesign({"-fs", "-", main}).exitCode == 0);
+  CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+}
+
+TEST("signing a helper in an app signs only the helper") {
+  const std::string app = harness::makeMacApp();
+  const std::string helper = app + "/Contents/MacOS/helper";
+  const auto result =
+      harness::runCodesign({"-s", "-", "--file-list", "-", helper});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(result.out, util::getRealPath(helper) + "\n");
+  CHECK_EQ(harness::runCodesign({"-v", helper}).exitCode, 0);
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
+}
+
+TEST("a symlink to a shallow app's main executable signs its app") {
+  const std::string app = harness::makeShallowApp();
+  const std::string main = app + "/Mobile";
+  const std::string link = ut::tmpDir() + "/launcher";
+  REQUIRE(ut::makeSymlink(main, link));
+
+  const auto result =
+      harness::runCodesign({"-s", "-", "--file-list", "-", link});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(result.out,
+           util::getRealPath(main) + "\n" +
+               util::getRealPath(app + "/_CodeSignature/CodeResources") + "\n");
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+}
+
+TEST("signing an explicit framework executable selects its version") {
+  const std::string app = harness::makeMacApp();
+  const std::string framework = app + "/Contents/Frameworks/Lib.framework";
+  const std::string main = framework + "/Versions/A/Lib";
+  const std::string seal =
+      framework + "/Versions/A/_CodeSignature/CodeResources";
+  const auto explicitVersion =
+      harness::runCodesign({"-s", "-", "--bundle-version=A", main});
+  CHECK_EQ(explicitVersion.exitCode, 1);
+  CHECK_EQ(explicitVersion.err, main + ": cannot find code object on disk\n");
+
+  const auto result =
+      harness::runCodesign({"-s", "-", "--file-list", "-", main});
+  REQUIRE(result.exitCode == 0);
+  CHECK_EQ(result.out,
+           util::getRealPath(main) + "\n" + util::getRealPath(seal) + "\n");
+  CHECK_EQ(harness::runCodesign({"-v", framework}).exitCode, 0);
+}
+
+TEST("a malformed app plist rejects its expected main executable") {
+  const std::string app = harness::makeMacApp();
+  const std::string main = app + "/Contents/MacOS/App";
+  REQUIRE(ut::writeFile(app + "/Contents/Info.plist", "invalid plist"));
+  const auto result = harness::runCodesign({"-s", "-", main});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           main + ": bundle format unrecognized, invalid, or unsuitable\n");
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
+}
+
+TEST("a macOS app main executable without CFBundleExecutable") {
+  for (const bool hasInfo : {false, true}) {
+    const std::string app = harness::makeMacApp();
+    const std::string main = app + "/Contents/MacOS/App";
+    const std::string info = app + "/Contents/Info.plist";
+    if (hasInfo) {
+      REQUIRE(ut::writeFile(info, "<plist><dict><key>CFBundleIdentifier</key>"
+                                  "<string>test.app</string></dict></plist>"));
+    } else {
+      REQUIRE(std::remove(info.c_str()) == 0);
+    }
+    REQUIRE(harness::runCodesign({"-s", "-", "--deep", main}).exitCode == 0);
+    CHECK(ut::pathExists(app + "/Contents/_CodeSignature/CodeResources"));
+    CHECK_EQ(harness::runCodesign({"-v", "--deep", app}).exitCode, 0);
+    REQUIRE(util::removeTree(app));
+  }
+}
+
+TEST("a shallow bundle without Info.plist must be named as a directory") {
+  const std::string app = ut::tmpDir() + "/Bare.app";
+  REQUIRE(ut::makeDirs(app));
+  const std::string source = harness::copyMachO("arm64-exe");
+  const std::string main = app + "/Bare";
+  REQUIRE(rename(source.c_str(), main.c_str()) == 0);
+  REQUIRE(harness::runCodesign({"-s", "-", main}).exitCode == 0);
+  CHECK(!ut::pathExists(app + "/_CodeSignature"));
+  REQUIRE(harness::runCodesign({"-fs", "-", app}).exitCode == 0);
+  CHECK(ut::pathExists(app + "/_CodeSignature/CodeResources"));
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+}
+
+TEST("removing a bound Info.plist invalidates the signature") {
+  const std::string app = harness::makeMacApp();
+  const std::string info = app + "/Contents/Info.plist";
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  REQUIRE(std::remove(info.c_str()) == 0);
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 1);
+}
+
+TEST("a different CFBundleExecutable does not select the app") {
+  const std::string app = harness::makeMacApp();
+  const std::string main = app + "/Contents/MacOS/App";
+  REQUIRE(ut::writeFile(app + "/Contents/Info.plist",
+                        "<plist><dict><key>CFBundleExecutable</key>"
+                        "<string>Other</string></dict></plist>"));
+  REQUIRE(harness::runCodesign({"-s", "-", main}).exitCode == 0);
+  CHECK(!ut::pathExists(app + "/Contents/_CodeSignature"));
+}

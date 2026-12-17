@@ -268,7 +268,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
 
   util::Bytes executable;
   verify::Options options = codeOptions;
-  options.hasInfoPlist = true;
+  options.hasInfoPlist = !bundle.infoPlistData.empty();
   options.infoPlist = bundle.infoPlistData;
   if (options.ignoreResources) {
     options.hasResources = false;
@@ -296,7 +296,7 @@ bool checkMainCode(const Bundle &bundle, const verify::Options &codeOptions,
     }
 
     verify::Components components;
-    components.hasInfoPlist = true;
+    components.hasInfoPlist = !bundle.infoPlistData.empty();
     components.infoPlist = bundle.infoPlistData;
     components.hasResources = options.hasResources;
     components.resources = resources;
@@ -613,7 +613,7 @@ bool prepareBundle(const std::string &path, const SignOptions &options,
                               changes, prepared, error);
 
   sign::Options mainOptions = options.sign;
-  mainOptions.hasInfoPlist = true;
+  mainOptions.hasInfoPlist = !bundle.infoPlistData.empty();
   mainOptions.infoPlist = bundle.infoPlistData;
   mainOptions.hasResources = true;
   mainOptions.resources = resources;
