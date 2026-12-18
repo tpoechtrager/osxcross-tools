@@ -314,13 +314,14 @@ TEST("entities and character references") {
      "\\xf0\\x90\\x80\\x80\\xf4\\x8f\\xbf\\xbf\""},
     {stringDocument("&#1114111;"), "S\"\\xf4\\x8f\\xbf\\xbf\""},
     {stringDocument("&#xD7FF;&#xE000;"), "S\"\\xed\\x9f\\xbf\\xee\\x80\\x80\""},
-    // U+FFFE and U+FFFF are accepted (XML does not allow them).
-    {stringDocument("&#xFFFE;&#xFFFF;"),
-     "S\"\\xef\\xbf\\xbe\\xef\\xbf\\xbf\""},
-    // NUL, the surrogates and what is above U+10FFFF are refused.
+    // NUL, the surrogates, U+FFFE, U+FFFF and what is above U+10FFFF are
+    // refused.
     {stringDocument("&#0;"), "reject"},
     {stringDocument("&#xD800;"), "reject"},
     {stringDocument("&#xDFFF;"), "reject"},
+    {stringDocument("&#xFFFE;"), "reject"},
+    {stringDocument("&#xFFFF;"), "reject"},
+    {stringDocument("&#65534;"), "reject"},
     {stringDocument("&#x110000;"), "reject"},
     {stringDocument("&#1114112;"), "reject"},
     // Only digits, a lower case 'x' and hexadecimal digits are allowed.

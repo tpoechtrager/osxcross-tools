@@ -420,7 +420,8 @@ struct XMLParser {
       const unsigned long code = strtoul(digits.c_str(), &end, hex ? 16 : 10);
 
       if (*end || !code || code > 0x10FFFF ||
-          (code >= 0xD800 && code <= 0xDFFF))
+          (code >= 0xD800 && code <= 0xDFFF) || code == 0xFFFE ||
+          code == 0xFFFF)
         return false;
 
       util::appendUTF8(out, static_cast<unsigned>(code));

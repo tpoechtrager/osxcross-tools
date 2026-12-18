@@ -76,8 +76,9 @@ Value makeDict();
 //
 // XML input must be UTF-8, with an optional byte order mark; other bytes are
 // an error. The characters are otherwise taken as they are, as CoreFoundation
-// does: control characters, U+FFFE and U+FFFF are accepted, and CR LF and CR
-// stay in the text.
+// does: control characters and the UTF-8 forms of U+FFFE and U+FFFF are
+// accepted, and CR LF and CR stay in the text. A numeric character reference
+// to U+FFFE or U+FFFF is an error, as in XML 1.0.
 // The optional <plist> wrapper may have attributes. Value and key elements
 // must be attribute-free. Whitespace, comments, processing instructions
 // and DOCTYPE declarations are skipped between elements and after the
