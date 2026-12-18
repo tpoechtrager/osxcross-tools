@@ -12,8 +12,9 @@ Rules for AI agents working on xc-sdk-gen.
 - Expected values in tests come from independent references (Python's `zlib`, `lzma` and
   `tarfile`, `bsdtar`, `cpio`, `xz`, hand-made vectors), never from the output of the code under
   test.
-- No dependencies except liblzma (`third_party/xz/`), and only `src/compress/xz.cpp` includes
-  `lzma.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
+- No dependencies except liblzma (`third_party/xz/`) and libdeflate (`third_party/libdeflate/`),
+  and only `src/compress/xz.cpp` includes `lzma.h` and only `src/compress/gzip.cpp` includes
+  `libdeflate.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
 - Layers: `src/compress/`, `src/archive/` and `src/image/` include only `common/`, the standard
   library and the layers below them (`archive` may use `compress`, `image` both). They know
   nothing of `src/sdk/`, `src/extract/` or `src/program/`, and their tests do not either. This
@@ -26,6 +27,9 @@ Rules for AI agents working on xc-sdk-gen.
   that is meant: a few words for each chunk, and for each hard-linked SDK file a few words.
 - The cpio archive of an `.xip` has the data of a hard-linked file only with its first link in
   the stream; see README.md. Nothing may use the data of another link.
+- The Apple Archive of an `.aea` has no times and every hard link has its data; its records are
+  sorted by path, which the first pass uses and checks (`src/extract/aea-index.cpp`). A segment
+  is checked by its SHA-256 whenever it is decoded.
 - Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.
 - `../common/` is shared with codesign and xcodebuild. Do not change it from this tool's
   branch.
