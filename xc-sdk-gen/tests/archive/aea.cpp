@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "archive/aea.h"
+#include "archive/aar.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -48,6 +49,34 @@ std::string hex(const uint8_t *data, size_t size) {
 
   return text;
 }
+
+// Counts the entries of the payload of a real file and checks their order:
+// bytewise sorted by path, a parent before its children.
+class RealHandler : public archive::AarHandler {
+public:
+  RealHandler() : directories(0), files(0), links(0), others(0), sorted(true) {}
+
+  Action entry(const archive::AarEntry &e) override {
+    if (e.isDirectory())
+      directories++;
+    else if (e.isRegular())
+      files++;
+    else if (e.isSymlink())
+      links++;
+    else
+      others++;
+
+    if (!previous.empty() && !(previous < e.path))
+      sorted = false;
+
+    previous = e.path;
+    return SKIP_DATA;
+  }
+
+  size_t directories, files, links, others;
+  bool sorted;
+  std::string previous;
+};
 
 const archive::AeaSegment *find(const std::vector<archive::AeaSegment> &list,
                                 size_t index) {
@@ -385,4 +414,41 @@ TEST("the AEA reader reads a real Xcode file") {
   }
 
   CHECK(decoded >= 17);
+
+  // The payload is an Apple Archive: the records of the first segments, which
+  // the Python reader of tests/scripts/aar-list.py sees as well, and with
+  // XC_SDK_GEN_TEST_AEA_ALL=1 all of them (167 552 for Xcode 27.3).
+  RealHandler handler;
+  archive::AarReader reader(handler);
+  const size_t limit = all ? segments.size() : 6;
+
+  for (size_t i = 0; i < limit; i++) {
+    ut::Context context("segment " + std::to_string(i));
+    Bytes stored(static_cast<size_t>(segments[i].storedSize));
+    Bytes out(static_cast<size_t>(segments[i].size));
+    REQUIRE(source.read(segments[i].offset, stored.data(), stored.size(),
+                        error));
+    REQUIRE(archive::decodeAeaSegment(segments[i], stored.data(), out.data(),
+                                      true, error));
+    REQUIRE(reader.feed(out.data(), out.size(), error));
+    CHECK_EQ(reader.offset(), segments[i].start + segments[i].size);
+  }
+
+  CHECK(handler.sorted);
+  CHECK_EQ(handler.others, 0u);
+
+  if (all) {
+    CHECK(reader.finish(error));
+    CHECK_EQ(reader.offset(), info.payloadSize);
+    CHECK(handler.directories + handler.files + handler.links > 100000);
+
+    // Xcode_27.3.aea, as the Python reader counts it.
+    if (info.payloadSize == 10466523582ull) {
+      CHECK_EQ(handler.directories, 30087u);
+      CHECK_EQ(handler.files, 126208u);
+      CHECK_EQ(handler.links, 11257u);
+    }
+  } else {
+    CHECK(handler.directories + handler.files + handler.links > 100);
+  }
 }

@@ -1,0 +1,287 @@
+# Test data for archive/aar: Apple Archive streams that a small writer here
+# makes in the shape of the payload of Xcode_27.3.aea (see FINDINGS-AEA.md),
+# with some fields that the Xcode file does not have, and damaged ones. The
+# expected result is a listing that a second, separate reader in this file
+# makes from the bytes (parse() below, which also reads the real payload,
+# tests/scripts/aar-list.py):
+#
+#   <header offset> TAB <data offset> TAB <size> TAB <type> TAB
+#   <mode in octal> TAB <uid> TAB <gid> TAB <mtime or -> TAB <path> TAB
+#   <link target>
+#
+# and ends with the line "end <length of the stream>". The test compares the
+# data with the bytes of the stream at <data offset>.
+
+import os
+import struct
+
+from . import common
+
+
+def record(fields):
+    """A record from a list of (key, value bytes) with the values already
+    in the layout of their type."""
+    body = b"".join(key.encode("ascii") + value for key, value in fields)
+    return b"AA01" + struct.pack("<H", 6 + len(body)) + body
+
+
+def u(key, value):
+    width = int(key[3])
+    return key, value.to_bytes(width, "little")
+
+
+def p(key, text):
+    raw = text if isinstance(text, bytes) else text.encode("utf-8")
+    return key, struct.pack("<H", len(raw)) + raw
+
+
+def blob(size):
+    """The DAT field of the size, in the smallest type that holds it, as
+    the Xcode file does."""
+    if size < 1 << 16:
+        return "DATA", struct.pack("<H", size)
+    return "DATB", struct.pack("<I", size)
+
+
+def parse(data):
+    """Reads a stream. Returns the entries (dicts) and the end offset.
+    Raises ValueError if it is not valid."""
+    entries = []
+    pos = 0
+    while pos < len(data):
+        if data[pos:pos + 4] != b"AA01" or len(data) - pos < 6:
+            raise ValueError("record at %d" % pos)
+        length = struct.unpack_from("<H", data, pos + 4)[0]
+        if length < 6 or pos + length > len(data):
+            raise ValueError("length at %d" % pos)
+        e = {"header": pos, "data": pos + length, "size": 0, "mode": 0,
+             "uid": 0, "gid": 0, "mtime": None, "link": b"", "path": None,
+             "type": None}
+        at = pos + 6
+        end = pos + length
+        seen = set()
+        while at < end:
+            key = data[at:at + 4].decode("latin1")
+            at += 4
+            kind = key[3]
+            if kind in "1248":
+                width = int(kind)
+                value = int.from_bytes(data[at:at + width], "little")
+                at += width
+            elif kind == "P":
+                n = struct.unpack_from("<H", data, at)[0]
+                value = data[at + 2:at + 2 + n]
+                at += 2 + n
+            elif kind == "T":
+                value = struct.unpack_from("<qI", data, at)
+                at += 12
+            elif kind in "ABC":
+                width = {"A": 2, "B": 4, "C": 8}[kind]
+                value = int.from_bytes(data[at:at + width], "little")
+                at += width
+                if key[:3] != "DAT":
+                    raise ValueError("blob")
+            else:
+                raise ValueError("type %r" % kind)
+            if at > end:
+                raise ValueError("cut field")
+            if key in seen:
+                raise ValueError("duplicate")
+            seen.add(key)
+            if key == "TYP1":
+                e["type"] = value
+            elif key == "PATP":
+                e["path"] = value
+            elif key == "LNKP":
+                e["link"] = value
+            elif key[:3] == "UID" and kind in "1248":
+                e["uid"] = value
+            elif key[:3] == "GID" and kind in "1248":
+                e["gid"] = value
+            elif key[:3] == "MOD" and kind in "1248":
+                e["mode"] = value
+            elif key == "MTMT":
+                e["mtime"] = value
+            elif key[:3] == "DAT":
+                e["size"] = value
+        if e["type"] is None or not e["path"]:
+            raise ValueError("no type or path")
+        for name in ("uid", "gid", "mode"):
+            if e[name] > 0xffffffff:
+                raise ValueError(name)
+        pos = e["data"] + e["size"]
+        if pos > len(data):
+            raise ValueError("data cut")
+        entries.append(e)
+    return entries, pos
+
+
+def listing(data):
+    entries, end = parse(data)
+    lines = []
+    for e in entries:
+        mtime = "-" if e["mtime"] is None else "%d.%d" % e["mtime"]
+        lines.append("\t".join(str(x) for x in (
+            e["header"], e["data"], e["size"], chr(e["type"]),
+            "%o" % e["mode"], e["uid"], e["gid"], mtime,
+            e["path"].decode("utf-8"), e["link"].decode("utf-8"))))
+    lines.append("end %d" % end)
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def directory(path, mode=0o40755):
+    return record([u("TYP1", ord("D")), p("PATP", path), u("UID1", 0),
+                   u("GID1", 0), u("MOD2", mode)])
+
+
+def symlink(path, target, mode=0o120755):
+    return record([u("TYP1", ord("L")), p("PATP", path), p("LNKP", target),
+                   u("UID1", 0), u("GID1", 0), u("MOD2", mode)])
+
+
+def regular(path, content, mode=0o100644):
+    """A file as Xcode_27.3.aea has it: DATA or DATB, then FLG1 and AFT1."""
+    return record([u("TYP1", ord("F")), p("PATP", path), u("UID1", 0),
+                   u("GID1", 0), u("MOD2", mode), blob(len(content)),
+                   u("FLG1", 0x20), u("AFT1", 0x0e)]) + content
+
+
+def xcode_stream():
+    """A stream in the order of the Xcode file: sorted by the bytes of the
+    path, a parent before its children."""
+    items = []
+    items.append((b"Xcode.app", directory("Xcode.app")))
+    items.append((b"Xcode.app/Contents", directory("Xcode.app/Contents")))
+    base = "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer"
+    sdks = base + "/SDKs"
+    for path in ("Xcode.app/Contents/Developer", base[:-10], base, sdks,
+                 sdks + "/MacOSX.sdk", sdks + "/MacOSX.sdk/usr",
+                 sdks + "/MacOSX.sdk/usr/include",
+                 sdks + "/MacOSX.sdk/usr/include/c++",
+                 sdks + "/MacOSX.sdk/usr/include/c++/v1"):
+        items.append((path.encode(), directory(path)))
+    files = {
+        "usr/include/c++/v1/version": common.text_bytes("v", 3000),
+        "usr/include/stdio.h": common.text_bytes("s", 70000),
+        "usr/include/empty.h": b"",
+        "usr/include/a b.h": b"x",
+        "usr/include/café.h": b"utf-8",
+        "SDKSettings.json": common.text_bytes("j", 8067),
+        "big.bin": common.random_bytes("big", 300000),
+        "limit-65535.bin": common.random_bytes("l1", 65535),
+        "limit-65536.bin": common.random_bytes("l2", 65536),
+    }
+    for name, content in files.items():
+        path = sdks + "/MacOSX.sdk/" + name
+        items.append((path.encode(), regular(path, content)))
+    path = sdks + "/MacOSX.sdk/" + "d" * 150 + "/" + "e" * 120 + "/f"
+    items.append((path.encode(), regular(path, b"a path of 273 bytes")))
+    for name, target in (("MacOSX27.3.sdk", "MacOSX.sdk"),
+                         ("MacOSX.sdk/usr/lib-link", "../x" * 40)):
+        path = sdks + "/" + name
+        items.append((path.encode(), symlink(path, target)))
+    path = sdks + "/MacOSX.sdk/exec"
+    items.append((path.encode(), regular(path, b"\xcf\xfa\xed\xfe",
+                                         0o100755)))
+    path = sdks + "/MacOSX.sdk/readonly"
+    items.append((path.encode(), regular(path, b"ro", 0o100444)))
+    items.sort(key=lambda item: item[0])
+    return b"".join(item[1] for item in items)
+
+
+def write(directory_name):
+    m = common.Manifest(directory_name)
+
+    def good(name, data):
+        m.add(name, "aar", data, listing(data))
+
+    good("xcode-shape", xcode_stream())
+    good("empty-stream", b"")
+    good("small", directory("a") + directory("a/b") +
+         regular("a/b/empty", b"") + regular("a/b/one", b"1") +
+         symlink("a/b/link", "one") + regular("a/b/hundred", bytes(range(100))) +
+         directory("c"))
+
+    # The first records of Xcode_27.3.aea, byte for byte, and a file record
+    # with the shape of its first file (DATB, FLG1, AFT1).
+    real = bytes.fromhex(
+        "41413031" "2a00" "54595031" "44" "50415450" "0900" +
+        b"Xcode.app".hex() + "55494431" "00" "47494431" "00" "4d4f4432" "ed41")
+    assert real == directory("Xcode.app")
+    path = "Xcode.app/Contents/Frameworks/X.framework/Versions/A/X"
+    shape = bytes.fromhex(
+        "41413031d700" "54595031" "46" "50415450" "a400") + \
+        (path + "Q" * (0xa4 - len(path))).encode() + bytes.fromhex(
+        "55494431" "00" "47494431" "00" "4d4f4432" "ed81"
+        "44415442" "c0480400" "464c4731" "20" "41465431" "0e")
+    assert len(shape) == 0xd7
+    good("real-shape", real + shape + b"\xcf\xfa\xed\xfe" *
+         (0x448c0 // 4))
+
+    # Fields that the Xcode file does not have, in other orders.
+    extra = (
+        record([u("TYP1", ord("F")), p("PATP", "all/fields"),
+                ("MTMT", struct.pack("<qI", 1700000000, 123456789)),
+                u("UID4", 501), u("GID2", 20), u("MOD4", 0o100600),
+                ("DATC", struct.pack("<Q", 5)), u("XYZ8", 1 << 63),
+                p("XATP", b"\0\1\2\3"), ("CTMT", bytes(12)),
+                u("FLG1", 3)]) + b"hello" +
+        record([p("PATP", "reordered"), u("MOD1", 0o77), u("GID8", 7),
+                u("UID2", 300), u("TYP1", ord("D"))]) +
+        record([u("TYP1", ord("L")), p("LNKP", "x"), p("PATP", "link"),
+                ("MTMT", struct.pack("<qI", -5, 0))]) +
+        record([u("TYP1", ord("F")), p("PATP", "a-blob"),
+                ("DATA", struct.pack("<H", 3))]) + b"abc" +
+        record([u("TYP1", ord("F")), p("PATP", "zero-blob"),
+                ("DATA", struct.pack("<H", 0))]) +
+        record([u("TYP1", ord("F")), p("PATP", "no-blob")]) +
+        record([u("TYP1", ord("P")), p("PATP", "fifo")]) +
+        record([u("TYP1", ord("F")), p("PATP", "b-blob"),
+                ("DATB", struct.pack("<I", 4))]) + b"wxyz"
+    )
+    good("other-fields", extra)
+
+    long_path = "p" * 65000
+    good("longest-record", record([u("TYP1", ord("D")), p("PATP", long_path),
+                                   u("MOD2", 0o40755)]))
+    good("many-small-records", b"".join(
+        directory("d%05d" % i) for i in range(3000)))
+
+    ok = regular("f", b"data") + directory("d")
+
+    def raw(name, data):
+        m.add("invalid-" + name, "aar", data, None)
+
+    raw("bad-magic", b"AA02" + ok[4:])
+    raw("bad-magic-later", ok + b"AA0" + b"2" + ok[4:])
+    raw("length-zero", b"AA01\0\0")
+    raw("length-five", b"AA01\5\0")
+    raw("garbage", bytes(range(40)))
+    raw("record-cut", ok[:len(ok) - 5])
+    raw("prefix-cut", ok + b"AA0")
+    raw("data-cut", ok[:len(regular("f", b"data")) - 1])
+    raw("field-cut", record([u("TYP1", ord("D")), p("PATP", "d")])[:-1] +
+        b"")
+    inner = b"AA01" + struct.pack("<H", 6 + 5) + b"TYP1D"
+    raw("no-path", inner)
+    raw("no-type", record([p("PATP", "x")]))
+    raw("empty-path", record([u("TYP1", ord("D")), p("PATP", "")]))
+    raw("duplicate-type", record([u("TYP1", ord("D")), u("TYP1", ord("F")),
+                                  p("PATP", "x")]))
+    raw("duplicate-data", record([u("TYP1", ord("F")), p("PATP", "x"),
+                                  ("DATA", b"\1\0"), ("DATB", b"\1\0\0\0")]))
+    raw("unknown-type", record([u("TYP1", ord("D")), p("PATP", "x"),
+                                ("ABCX", b"1234")]))
+    raw("other-blob", record([u("TYP1", ord("F")), p("PATP", "x"),
+                              ("XATA", b"\1\0")]) + b"z")
+    raw("string-cut", record([u("TYP1", ord("D")),
+                              ("PATP", struct.pack("<H", 50) + b"short")]))
+    raw("time-cut", record([u("TYP1", ord("D")), p("PATP", "x"),
+                            ("MTMT", bytes(8))]))
+    raw("uid-too-large", record([u("TYP1", ord("D")), p("PATP", "x"),
+                                 u("UID8", 1 << 32)]))
+    raw("mode-too-large", record([u("TYP1", ord("D")), p("PATP", "x"),
+                                  u("MOD8", 1 << 40)]))
+    raw("failed-record-in-the-middle", directory("a") + b"AA01\3\0" +
+        directory("b"))
+    m.close()

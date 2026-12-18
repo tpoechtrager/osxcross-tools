@@ -60,7 +60,7 @@ MAKEFLAGS += -r
 all: $(addprefix $(OBJ_ROOT)/fuzz-,$(TARGETS))
 
 # The targets with a source file of their own: fuzz-<name>.cpp.
-OWN_TARGETS = aea
+OWN_TARGETS = aea aar
 all: $(addprefix $(OBJ)/fuzz-,$(OWN_TARGETS))
 
 $(addprefix $(OBJ)/target/,$(OWN_TARGETS:=.o)): $(OBJ)/target/%.o: $(HERE)fuzz-%.cpp

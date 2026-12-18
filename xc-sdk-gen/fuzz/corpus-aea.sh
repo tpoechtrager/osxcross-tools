@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # corpus-aea.sh <obj> <xc-sdk-gen-root>: writes the start corpus of the
-# target aea to <obj>/corpus/<target>/. The files come from the test
+# targets aea and aar to <obj>/corpus/<target>/. The files come from the test
 # fixtures (tests/scripts/gen-fixtures.py). Called by "make corpus".
 
 set -eu
@@ -13,7 +13,7 @@ work=$obj/corpus-aea-src
 out=$obj/corpus
 
 rm -rf "$work"
-mkdir -p "$work" "$out/aea"
+mkdir -p "$work" "$out/aea" "$out/aar"
 
 "$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
   > /dev/null
@@ -37,4 +37,11 @@ def cases(directory, limit):
 for name, raw in cases("aea", 400000):
     with open(os.path.join(out, "aea", name), "wb") as f:
         f.write(raw)
+
+# The first byte is the size of the pieces (odd: start at 0).
+for name, raw in cases("aar", 20000):
+    for first in (1, 0x81, 0x10):
+        with open(os.path.join(out, "aar", "%s-%d" % (name, first)),
+                  "wb") as f:
+            f.write(bytes([first]) + raw)
 PYTHON
