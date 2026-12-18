@@ -72,10 +72,13 @@ def write(directory):
         # matter here.
         if case not in ("tree", "beta-only", "beta-and-release", "names",
                         "toolchain-lib", "toolchain-both", "toolchain-none",
-                        "no-macos"):
+                        "no-macos", "big"):
             continue
         m.add("dmg-" + case, "dmg", image_of(volume_of(tree)), b"")
         xip.write_expectation(m, "dmg-" + case, tree)
+
+    # Too many SDK directories.
+    m.add("dmg-sdk-flood", "dmg", image_of(volume_of(xip.flood())), b"")
 
     # An old image: the SDKs of macOS are installer packages in Packages.
     packages = {

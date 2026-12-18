@@ -494,6 +494,8 @@ TEST("damaged Xcode files are refused with a message and leave no output") {
       {"cpio-no-end", "the cpio archive in the Content has no end"},
       {"cpio-cut", "the cpio archive in the Content has no end"},
       {"sdk-flood", "more SDK directories than this tool handles"},
+      {"content-not-pbzx", "content-not-pbzx.in: "},
+      {"xar-truncated", "xar-truncated.in: "},
   };
 
   for (const auto &test : bad) {
@@ -535,7 +537,7 @@ TEST("the table and the line say how much is compressed") {
   // The fixtures are done before the usual pause between two lines, so the
   // pause is switched off.
   setenv("XC_SDK_GEN_PROGRESS_MS", "0", 1);
-  // At level 0 a block is 768 KiB; the file "big" has 3 MiB that do not
+  // At level 0 a block is 768 KiB; the file "big" has 5 MiB that do not
   // compress.
   Result table = runTool({"--level", "0", "-p", "all", "-o",
                           freshDir("pace-table"), xip("big")}, true, true);
@@ -560,6 +562,17 @@ TEST("the table and the line say how much is compressed") {
   CHECK_CONTAINS(table.err, "Wrote to ");
   CHECK_CONTAINS(verbose.err, "Wrote /");
   CHECK_CONTAINS(line.err, "Wrote /");
+}
+
+TEST("the output directory cannot be made, or is a file") {
+  const std::string file = ut::tmpDir() + "/not-a-directory";
+  REQUIRE(util::writeFile(file, Bytes(10, 'x')));
+  Result result = runTool({"-o", file + "/sub", xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "cannot make the directory " + file + "/sub");
+  result = runTool({"-o", file, xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK(!result.err.empty());
 }
 
 TEST("several inputs are made one after the other") {

@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include <algorithm>
+#include <cstdlib>
 #include <sstream>
 
 #include "common/util/file.h"
@@ -92,6 +93,51 @@ TEST("an Xcode in a disk image gives the same tarballs as the .xip") {
     CHECK_CONTAINS(result.err, "Reading ");
     checkTarballs(name, dir);
   }
+}
+
+TEST("a file of more than 4 MiB is read in pieces, with any number of "
+     "threads") {
+  const std::string base = freshDirectory("dmg-big-1");
+  REQUIRE(runTool({"-p", "all", "-j", "1", "-o", base, image("dmg-big")})
+              .status == 0);
+  checkTarballs("dmg-big", base);
+
+  for (const char *jobs : {"2", "8"}) {
+    ut::Context context(std::string("-j") + jobs);
+    const std::string dir = freshDirectory(std::string("dmg-big-") + jobs);
+    REQUIRE(runTool({"-p", "all", "-j", jobs, "-o", dir, image("dmg-big")})
+                .status == 0);
+
+    for (const std::string &name : filesIn(base))
+      CHECK(harness::loadFile(base + "/" + name) ==
+            harness::loadFile(dir + "/" + name));
+  }
+}
+
+TEST("a disk image with too many SDK directories is refused") {
+  const std::string dir = freshDirectory("dmg-flood");
+  harness::Result result = runTool({"-p", "all", "-o", dir,
+                                    image("dmg-sdk-flood")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "more SDK directories than this tool handles");
+  CHECK(filesIn(dir).empty());
+}
+
+TEST("a disk image shows its progress and the compression") {
+  setenv("XC_SDK_GEN_PROGRESS_MS", "0", 1);
+  harness::Result table = runTool({"--level", "0", "-p", "all", "-o",
+                                   freshDirectory("dmg-pace-table"),
+                                   image("dmg-big")}, true, true);
+  harness::Result line = runTool({"--level", "0", "-p", "all", "-o",
+                                  freshDirectory("dmg-pace-line"),
+                                  image("dmg-big")}, true, false);
+  unsetenv("XC_SDK_GEN_PROGRESS_MS");
+  CHECK_EQ(table.status, 0);
+  CHECK_EQ(line.status, 0);
+  CHECK_CONTAINS(table.err, "Extracting: ");
+  CHECK_CONTAINS(table.err, "writing");
+  CHECK_CONTAINS(line.err, "\r  Extracting: ");
+  CHECK_CONTAINS(line.err, " compressed, ");
 }
 
 TEST("the tarballs from a disk image do not depend on the number of threads") {

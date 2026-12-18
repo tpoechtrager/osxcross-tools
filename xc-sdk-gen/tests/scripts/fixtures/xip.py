@@ -430,6 +430,15 @@ def xcode(app="Xcode.app", version="27.3", libcxx="include"):
     return t
 
 
+def flood():
+    """An Xcode with more SDK directories than the tool handles (64)."""
+    t = xcode()
+    for i in range(70):
+        t.dir("Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/"
+              "Developer/SDKs/iPhoneOS%d.0.sdk" % i)
+    return t
+
+
 def cases():
     """The made-up Xcodes: [(case, tree, order, chunk, checksum, expect,
     seed)]. The disk images use the same trees."""
@@ -484,11 +493,12 @@ def cases():
     t.file(base + "/MacOSX10.15.sdk/usr/include/stdio.h", b"10.15")
     make("names", t, "tree")
 
-    # A file that does not compress, larger than a block at level 0: the
-    # blocks go to the encoders while the Xcode is read.
+    # A file that does not compress, larger than a block at level 0 (the
+    # blocks go to the encoders while the Xcode is read) and than the 4 MiB
+    # that a disk image reads ahead.
     t = xcode()
     t.file("Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/"
-           "SDKs/MacOSX.sdk/usr/lib/big.bin", blob(7, 3 << 20))
+           "SDKs/MacOSX.sdk/usr/lib/big.bin", blob(7, 5 << 20))
     make("big", t, "sorted")
 
     # No SDK of macOS at all.
@@ -522,11 +532,14 @@ def write(directory):
           xar(pbzx(raw[:raw.index(b"TRAILER!!!") - 76], 4096)), b"")
     # The archive ends in the data of an entry.
     m.add("cpio-cut", "xip", xar(pbzx(raw[:len(raw) // 2], 4096)), b"")
+    # Content that is not a pbzx stream, and an archive that ends inside the
+    # Content.
+    m.add("content-not-pbzx", "xip", xar(b"this is not a pbzx stream" * 20),
+          b"")
+    whole = xar(pbzx(raw, 4096))
+    m.add("xar-truncated", "xip", whole[:len(whole) // 2], b"")
     # More SDK directories than the tool handles (64).
-    t = xcode()
-    for i in range(70):
-        t.dir("Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/"
-              "Developer/SDKs/iPhoneOS%d.0.sdk" % i)
-    m.add("sdk-flood", "xip", xar(pbzx(cpio(t, "sorted", 1), 4096)), b"")
+    m.add("sdk-flood", "xip", xar(pbzx(cpio(flood(), "sorted", 1), 4096)),
+          b"")
 
     m.close()
