@@ -1,8 +1,9 @@
 # xc-sdk-gen
 
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.xz` and so on) straight
-from an Xcode `.xip` or `.dmg` (Xcode 3 to 27). It reads the file once or twice and writes the
-tarballs, without extracting the Xcode to disk (which takes 40 GB and more for a recent Xcode).
+from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 3 to 27 and later). It reads the file once or
+twice and writes the tarballs, without extracting the Xcode to disk (which takes 40 GB and more for
+a recent Xcode).
 It is a replacement for `tools/gen_sdk_package_pbzx.sh` and `gen_sdk_package_p7zip.sh` of
 OSXCross, and the tarballs have the same content as those of `tools/gen_sdk_package.sh`. The kind
 of the input is told by its bytes, not by the name of the file.
@@ -16,8 +17,9 @@ make check            # the tests (needs Python 3)
 ```
 
 The build needs a C++11 compiler, GNU make and a C compiler. It downloads the source of
-liblzma once (see [third_party/xz/README.md](third_party/xz/README.md); `XZ_SOURCE=<file>` for
-an offline build). Windows binaries are built on Linux with `make CXX=x86_64-w64-mingw32-g++`.
+liblzma and of libdeflate once (see [third_party/xz/README.md](third_party/xz/README.md) and
+[third_party/libdeflate/README.md](third_party/libdeflate/README.md); `XZ_SOURCE=<file>` and
+`LIBDEFLATE_SOURCE=<file>` for an offline build). Windows binaries are built on Linux with `make CXX=x86_64-w64-mingw32-g++`.
 There are no other dependencies: the readers of XAR, pbzx, cpio and zlib and the writer of tar are
 part of the tool.
 
@@ -25,6 +27,7 @@ part of the tool.
 
 ```sh
 xc-sdk-gen Xcode_27.3.xip                          # MacOSX27.3.sdk.tar.xz in the current directory
+xc-sdk-gen --format gz Xcode_27.3.aea              # MacOSX27.3.sdk.tar.gz, much faster to write
 xc-sdk-gen -p all -o sdks Xcode_27.3.xip           # all platforms into sdks/
 xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
 ```
@@ -39,7 +42,7 @@ Xcode.app has 9 SDKs:
 ```
 
 ```
-xc-sdk-gen [options] <input.xip|input.dmg>...
+xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 
   -o, --output-dir <dir>  where the tarballs go (default: the current directory)
   -p, --platform <list>   comma-separated: macos, ios, ios-simulator, tvos, tvos-simulator,
@@ -48,11 +51,17 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
   -l, --list              list the SDKs in the input and write nothing
   -j, --jobs <n>          number of threads, as given (default: the number of processors,
                           fewer if the available memory is not enough)
-      --level <0-9>       xz compression level (default: 5)
+      --format <xz|gz>    compression of the tarballs: xz (.tar.xz, default) or gzip (.tar.gz,
+                          much faster, 55 to 90% larger)
+      --level <n>         compression level: 0 to 9 for xz (default: 5), 1 to 12 for gz
+                          (default: 6)
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
-      --no-verify         do not check the checksum of the input; faster, but a damaged
-                          download is not noticed
+      --full-index        .aea: read all segments in the first pass, not only those with the
+                          SDKs (the result is the same)
+      --no-verify         do not check the checksum of the input (the SHA-1 of an .xip, the
+                          SHA-256 of each segment of an .aea); faster, but a damaged download
+                          is not noticed
   -f, --force             overwrite existing tarballs
   -v, --verbose           say more about what is done; -vv says even more
   -q, --quiet             print errors only
@@ -112,6 +121,13 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
   times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC. Without the option,
   modes, times and owner ids are those of the archive. The bytes of a tarball do not depend on
   `-j` in either mode.
+- `--format gz` writes gzip files (written by libdeflate): the data is cut into blocks of 4 MiB,
+  each compressed on its own into one gzip member (no name, time 0, OS 255), and the file is the
+  members one after the other, which `gzip`, `tar` and Python read as one stream. The bytes depend
+  on the level only, not on `-j`. Level 6 compresses the macOS SDK of Xcode 27.3 at about 300 MB/s
+  per thread to 12.6% of the tar data (xz level 5: 8.1%, at about 11 MB/s per thread); level 9
+  gives 12.3% at 150 MB/s, and levels 10 to 12 are much slower for 1.5 to 3.5% less. The content of
+  the `.tar.gz` files is the same as that of the `.tar.xz` files.
 - The xz stream is cut into independent blocks of three times the dictionary of the level (24 MiB
   at level 5, as `xz -T` does; at most 64 MiB), which makes the bytes depend on the level only.
   `xz -t`, `xz --list` and Python's `lzma` read the files. Blocks cost a little compression
@@ -167,6 +183,29 @@ Hard links in the archive: only the first link of a file (in the order of the ar
 data, the others have the bytes `NULLcanary` and zeros, which `cpio -i` replaces by a link. The
 tool writes the data to every tarball and path that has a link.
 
+## Apple Encrypted Archives
+
+An `.aea` (the form of Xcode after 27.3) is a file of segments of 16 MiB that are compressed on
+their own (xz, or stored raw), each with its SHA-256 in a table, with an Apple Archive in them:
+records with the path, type, mode and data of each entry, sorted by the bytes of the path. Only
+profile 0 (signed, not encrypted) is read; the signature and the MACs need keys and are not
+checked. The tool checks the SHA-256 of every segment that it decodes, and a mismatch is an error. `--no-verify` leaves it out.
+
+The segments are used like the chunks of an `.xip`, with differences that come from the archive:
+
+- Hard links are files that have their data, so there is nothing to look up for them.
+- There are no times. The entries get the time of the run (taken once, the same for all entries,
+  as extracting the archive would give); with `--reproducible` the usual rule applies.
+- Because the records are sorted by path, everything below a path is one range. The first pass
+  does not decode all segments: it reads the first record of every 8th segment, narrows down where
+  the SDKs of the platforms and the files of the toolchain that go into them begin and end, and
+  decodes only the segments in between (418 of 624 segments in Xcode 27.3 for all platforms: 227
+  to find the ranges and 191 in them). It checks the order that it relies on (the sampled records and the records that it
+  reads must increase) and reads all segments instead if they do not (also for a file of fewer
+  than 16 segments). `--full-index` always reads all segments.
+- The `.aea` of Xcode 27.3 is not the same build as its `.xip`: the SDKs differ in 13 empty
+  directories, 8 Mach-O files, the modes of some directories and links, and the times.
+
 ## Disk images
 
 A `.dmg` is a UDIF container (blocks of a disk that are compressed on their own) with an Apple
@@ -183,7 +222,12 @@ instead of files there, and give an error, as the script does.
 
 ## Limits
 
-- Memory depends on `-j`, not on the size of the `.xip`: about 150 MB for each slot (an encoder
+- With `--format gz` the memory is much smaller: a block is 4 MiB and the state of an encoder
+  0.2 to 8.6 MiB (libdeflate, levels 1 and 10 to 12). Xcode 27.3 from an `.aea` with all
+  platforms: 0.16 GB at `-j1`, 0.23 GB at `-j4`, 0.45 GB at `-j8`, 0.83 GB at `-j16`. The default of `-j` uses
+  this estimate too, so that a run with `--format gz` gets more threads than one with xz when the
+  memory is short.
+- Memory with xz depends on `-j`, not on the size of the `.xip`: about 150 MB for each slot (an encoder
   holds a block of 24 MiB at level 5 and about 94 MiB of state; at most two more blocks wait for an
   encoder) plus about 300 MB for the tarballs (a block that is being filled for each, 24 MiB) and
   the first pass. Xcode 27.3 with all platforms: 0.5 GB at `-j1`, 0.9 GB at `-j4`, 1.4 GB at
@@ -191,8 +235,8 @@ instead of files there, and give an error, as the script does.
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
-- `.xip` of Xcode 8 and later, `.dmg` of Xcode 3 and later (UDIF images with zlib, bzip2 or ADC
-  blocks and an HFS+ volume; no `.dmg` of the Command Line Tools yet). HFS compression of types
+- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, `.dmg` of Xcode 3 and later (UDIF images with zlib,
+  bzip2 or ADC blocks and an HFS+ volume; no `.dmg` of the Command Line Tools yet). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
   GNU tar pads them.
@@ -201,13 +245,13 @@ instead of files there, and give an error, as the script does.
 
 | Path | Contents |
 |---|---|
-| `src/compress/` | `inflate` (deflate and zlib decoder), `bzip2`, `adc` (decoders for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `sink` (the output interface) |
-| `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `cpio` (streaming reader), `tar` (writer) |
+| `src/compress/` | `inflate` (deflate and zlib decoder), `bzip2`, `adc` (decoders for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `gzip` (block encoder on libdeflate), `sink` (the output interface) |
+| `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `aea` (segment list and decoding of an .aea), `aar` (streaming reader of Apple Archive records), `cpio` (streaming reader), `tar` (writer) |
 | `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the shared block encoder pool, the thread budget and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
-| `third_party/xz/` | fetch script and make fragment for liblzma |
+| `third_party/xz/`, `third_party/libdeflate/` | fetch script and make fragment for liblzma and libdeflate |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
 | `imgtool/` | `image-tool`, a program to look at disk images with `src/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
 | `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
@@ -237,6 +281,7 @@ To compare with a real Xcode:
 
 ```sh
 tests/scripts/reference.sh Xcode_27.3.xip /tmp/ref      # gen_sdk_package.sh on the SDKs of the .xip
+tests/scripts/reference-aea.sh Xcode_27.3.aea /tmp/refa   # the same for an .aea (Python reads it)
 tests/scripts/reference-dmg.sh Xcode_7.3.1.dmg /tmp/refd imgtool/obj/image-tool   # for a .dmg (7z)
 xc-sdk-gen -p all -o /tmp/out Xcode_27.3.xip
 for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(basename $f); done
@@ -244,5 +289,6 @@ for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(b
 
 ## License
 
-MIT, see [../LICENSE](../LICENSE). liblzma is built in; see
-[third_party/xz/README.md](third_party/xz/README.md).
+MIT, see [../LICENSE](../LICENSE). liblzma and libdeflate are built in; see
+[third_party/xz/README.md](third_party/xz/README.md) and
+[third_party/libdeflate/README.md](third_party/libdeflate/README.md).
