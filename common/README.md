@@ -26,7 +26,7 @@ Code that the tools share:
 | `udif/` | The 512-byte trailer of a UDIF disk image (.dmg): the magic and the fields (`trailer.h`). The readers of the images are in `formats/image/`. |
 | `macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
-| `fuzz/` | libFuzzer targets of the formats (`make -C fuzz`, needs Clang). |
+| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions and URLs (`make -C fuzz`, needs Clang). |
 
 The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.

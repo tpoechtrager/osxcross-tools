@@ -171,16 +171,27 @@ if command -v "$CLANG_TIDY" &>/dev/null; then
       2>/dev/null || status=1
   done
 
+  # The value of a variable of fuzz/Makefile, with its continuation lines.
+  fuzzTargets() {
+    sed -e ':a' -e '/\\$/N' -e 's/\\\n[[:space:]]*//' -e 'ta' fuzz/Makefile |
+      sed -n "s/^$1 = //p"
+  }
+
+  if [ -z "$(fuzzTargets TARGETS)" ]; then
+    echo "fuzz/Makefile has no TARGETS" 1>&2
+    status=1
+  fi
+
   # fuzz.cpp is one source that the Makefile compiles once for each target
   # of TARGETS, each with its own macro; the OWN_TARGETS have a file of their
   # own.
-  for t in $(sed -n 's/^TARGETS = //p' fuzz/Makefile); do
+  for t in $(fuzzTargets TARGETS); do
     "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
       --config-file=.clang-tidy "$PWD/fuzz/fuzz.cpp" -- "${FLAGS[@]}" \
       "-DFUZZ_TARGET_$(printf %s "$t" | tr a-z A-Z)" 2>/dev/null || status=1
   done
 
-  for t in $(sed -n 's/^OWN_TARGETS = //p' fuzz/Makefile); do
+  for t in $(fuzzTargets OWN_TARGETS); do
     "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
       --config-file=.clang-tidy "$PWD/fuzz/fuzz-$t.cpp" -- "${FLAGS[@]}" \
       2>/dev/null || status=1

@@ -1,4 +1,4 @@
-# Builds the libFuzzer targets of common/formats. Not part of the normal build.
+# Builds the libFuzzer targets of common/. Not part of the normal build.
 #
 #   make                 builds obj/fuzz-<target> for every target
 #   make corpus          writes the start corpus of every target into
@@ -9,6 +9,7 @@
 #   SANITIZE=...         default: address,undefined
 #   V=0                  print "CXX <file>" instead of the whole commands
 #
+# The crypto backends are chosen as for the tools (see crypto/crypto.mk).
 # The libraries are built into common/obj/ with the flags of the targets;
 # liblzma, libdeflate and libbz2 are built as for the tools, without the
 # sanitizers.
@@ -39,7 +40,8 @@ LDFLAGS =
 
 # The targets that fuzz.cpp builds, and those with a source file of their own:
 # fuzz-<name>.cpp.
-TARGETS = xz adc udif hfsplus xar pbzx cpio
+TARGETS = xz adc udif hfsplus xar pbzx cpio \
+          der x509 pkcs12 cms requirements regex http
 OWN_TARGETS = aea aar xml partitions
 
 V ?= 1
@@ -48,7 +50,7 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
-COMMON_MODULES = formats
+COMMON_MODULES = formats codesign crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk

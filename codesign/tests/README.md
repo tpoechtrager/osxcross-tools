@@ -66,22 +66,24 @@ tools of the repository.
 
 ## Fuzzing
 
-`../fuzz/` has libFuzzer targets for the parsers that read untrusted bytes: DER (`der`), certificates  
-and keys in PEM and DER (`x509`), PKCS#12 (`pkcs12`), CMS and time-stamp responses (`cms`),  
-requirements (`requirements`), entitlements (`entitlements`), embedded signatures (`superblob`),  
-CodeDirectories (`codedirectory`), Mach-O files with the edits that make room for a signature  
-(`macho`), disk images (`dmg`), CodeResources (`resources`) and time-stamp URLs (`http`). Property  
-lists are a target of `../../xcodebuild/fuzz/`. The targets need a Clang with libFuzzer and are not part  
-of the normal build:
+`../fuzz/` has libFuzzer targets for the code of codesign that reads untrusted bytes: entitlements  
+(`entitlements`), embedded signatures (`superblob`), CodeDirectories (`codedirectory`), Mach-O files  
+with the edits that make room for a signature (`macho`), disk images (`dmg`) and CodeResources  
+(`resources`). The parsers of the signature format, crypto, requirements, regular expressions and  
+time-stamp URLs are targets of `../../common/fuzz/` (`der`, `x509`, `pkcs12`, `cms`, `requirements`,  
+`regex`, `http`), and property lists of `../../xcodebuild/fuzz/`. The targets need a Clang with  
+libFuzzer and are not part of the normal build:
 
 ```sh
 make fuzz              # fuzz/obj/fuzz-<target>, with ASan and UBSan
 make -C fuzz corpus    # start corpus from the test fixtures in fuzz/obj/corpus/
-fuzz/obj/fuzz-der -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/der
+fuzz/obj/fuzz-macho -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/macho
 ```
 
 `make -C fuzz corpus` needs Python 3 and the `openssl` tool, and builds the test version of codesign  
-for the signed files. The response parser of the HTTP client has no entry point without a socket and is  
+for the signed files. It also writes the DER, CMS and requirement blobs of the signatures into  
+`fuzz/obj/corpus/for-common/<target>/`, as more seeds for the targets of the same name in  
+`common/fuzz`. The response parser of the HTTP client has no entry point without a socket and is  
 not a target. A crash, hang or sanitizer report that the fuzzer finds becomes a regular test in  
 `tests/`.
 

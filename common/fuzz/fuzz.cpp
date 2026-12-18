@@ -11,9 +11,9 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-// libFuzzer targets for the parsers of common/formats. Each target is built
-// into a program of its own (see Makefile), with -DFUZZ_TARGET_<NAME>. Errors
-// in the input are fine; crashes, hangs and sanitizer reports are not.
+// libFuzzer targets for the parsers of common/. Each target is built into a
+// program of its own (see Makefile), with -DFUZZ_TARGET_<NAME>. Errors in the
+// input are fine; crashes, hangs and sanitizer reports are not.
 
 #include <algorithm>
 #include <cstddef>
@@ -21,6 +21,12 @@
 #include <string>
 #include <vector>
 
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/requirements/requirements.h"
+#include "common/crypto/cms/cms.h"
+#include "common/crypto/der/der.h"
+#include "common/crypto/x509/pkcs12.h"
+#include "common/crypto/x509/x509.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
@@ -30,6 +36,10 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/http/http.h"
+#include "common/plist/plist.h"
+#include "common/util/bytes.h"
+#include "common/util/regex.h"
 
 namespace {
 
@@ -226,6 +236,147 @@ FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
   }
 }
 
+// Walks the elements, and into the constructed ones, up to a depth that
+// keeps the recursion small.
+FUZZ_UNUSED void walkDER(const uint8_t *data, size_t size, int depth) {
+  der::Reader reader(data, size);
+  der::Element element;
+
+  while (reader.next(element)) {
+    int64_t number;
+    std::string text;
+    util::Bytes bytes;
+    der::parseInteger(element, number);
+    der::parseUnsigned(element, bytes);
+    der::parseOID(element, text);
+    der::parseTime(element, number);
+    der::parseString(element, text);
+
+    if ((element.tag & der::Constructed) && depth < 16)
+      walkDER(element.content, element.size, depth + 1);
+  }
+}
+
+FUZZ_UNUSED void fuzzDer(const util::Bytes &data) {
+  walkDER(data.data(), data.size(), 0);
+  util::Bytes converted;
+
+  if (der::convertBER(data, converted))
+    walkDER(converted.data(), converted.size(), 0);
+}
+
+FUZZ_UNUSED void fuzzX509(const util::Bytes &data) {
+  const std::string text(data.begin(), data.end());
+  std::string error;
+  std::vector<std::pair<std::string, util::Bytes>> blocks;
+
+  if (x509::parsePEM(text, blocks, error)) {
+    for (const auto &block : blocks) {
+      x509::Certificate certificate;
+      x509::PrivateKey key;
+      x509::parseCertificate(block.second, certificate, error);
+      x509::parsePrivateKey(block.second, key, error);
+    }
+  }
+
+  x509::Certificate certificate;
+  x509::PrivateKey key;
+
+  if (x509::parseCertificate(data, certificate, error)) {
+    x509::isSignedBy(certificate, certificate, error);
+    x509::matches(key, certificate);
+    x509::getFingerprint(certificate);
+  }
+
+  if (x509::parsePrivateKey(data, key, error))
+    x509::matches(key, certificate);
+
+  x509::KeyFile contents;
+
+  if (x509::readKeyFile(data, "", contents, error) == x509::PKCS12_OK)
+    x509::buildIdentities(contents);
+}
+
+FUZZ_UNUSED void fuzzPkcs12(const util::Bytes &data) {
+  std::string error;
+  std::vector<util::Bytes> keys, certificates;
+  x509::readPKCS12(data, "", keys, certificates, error);
+  x509::readPKCS12(data, "fuzz", keys, certificates, error);
+}
+
+FUZZ_UNUSED void fuzzCms(const util::Bytes &data) {
+  std::string error;
+  cms::SignedData signedData;
+  util::Bytes converted;
+  const util::Bytes content(20, 0x11);
+  cms::parse(data, signedData, error);
+  cms::verify(data, content, signedData, error);
+
+  if (der::convertBER(data, converted))
+    cms::parse(converted, signedData, error);
+
+  int64_t status;
+  util::Bytes token;
+  cms::parseTimestampResponse(data, status, token);
+  cms::TimestampToken result;
+  cms::verifyTimestampToken(data, content, util::Bytes(), result, error);
+  cms::verifyTimestampToken(token, content, util::Bytes(1, 7), result, error);
+}
+
+FUZZ_UNUSED void fuzzRequirements(const util::Bytes &data) {
+  const std::string text(data.begin(), data.end());
+  std::string error;
+  util::Bytes blob;
+  std::string decompiled;
+
+  if (requirements::compile(text, blob, error))
+    requirements::decompile(blob, decompiled, error);
+
+  // The input as a compiled requirement, as a set, and as a blob of a
+  // signature.
+  std::vector<blob::Entry> entries;
+  requirements::parseSet(data, entries, error);
+  requirements::decompile(data, decompiled, error);
+
+  plist::Value info, entitlements;
+  plist::parse("<plist><dict><key>a</key><string>b</string></dict></plist>",
+               info);
+  plist::parse("<plist><dict><key>a</key><true/></dict></plist>",
+               entitlements);
+  requirements::Context context;
+  context.identifier = "com.example.fuzz";
+  context.cdHash = util::Bytes(20, 0x33);
+  context.infoPlist = &info;
+  context.entitlements = &entitlements;
+  requirements::Certificate certificate;
+  certificate.der = util::Bytes(8, 0x44);
+  certificate.subject["CN"] = "fuzz";
+  certificate.subject["OU"] = "ABCDE12345";
+  certificate.extensions.insert("1.2.840.113635.100.6.1.13");
+  context.certificates.push_back(certificate);
+  context.certificates.push_back(certificate);
+  bool satisfied;
+  requirements::evaluate(data, context, satisfied, error);
+
+  if (!blob.empty())
+    requirements::evaluate(blob, context, satisfied, error);
+}
+
+FUZZ_UNUSED void fuzzRegex(const util::Bytes &data) {
+  // The pattern, a line feed and the text to search.
+  const std::string text(data.begin(), data.end());
+  const size_t split = text.find('\n');
+  util::Regex regex;
+
+  if (regex.compile(text.substr(0, split)) && split != std::string::npos)
+    regex.search(text.substr(split + 1));
+}
+
+FUZZ_UNUSED void fuzzHttp(const util::Bytes &data) {
+  http::URL url;
+  http::parseURL(std::string(data.begin(), data.end()), url);
+}
+
 } // unnamed namespace
 
 // NOLINTNEXTLINE(readability-identifier-naming)
@@ -244,6 +395,20 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzPbzx(data, size);
 #elif defined(FUZZ_TARGET_CPIO)
   fuzzCpio(data, size);
+#elif defined(FUZZ_TARGET_DER)
+  fuzzDer(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_X509)
+  fuzzX509(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_PKCS12)
+  fuzzPkcs12(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_CMS)
+  fuzzCms(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_REQUIREMENTS)
+  fuzzRequirements(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_REGEX)
+  fuzzRegex(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_HTTP)
+  fuzzHttp(util::Bytes(data, data + size));
 #else
 #error "no fuzz target selected"
 #endif

@@ -14,8 +14,8 @@
 #
 # Running a target:
 #
-#   obj/fuzz-der -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
-#     obj/corpus/der
+#   obj/fuzz-macho -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
+#     obj/corpus/macho
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
@@ -35,8 +35,7 @@ LDFLAGS =
 include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
 
-TARGETS = der x509 pkcs12 cms requirements entitlements superblob \
-          codedirectory macho dmg resources http regex
+TARGETS = entitlements superblob codedirectory macho dmg resources
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

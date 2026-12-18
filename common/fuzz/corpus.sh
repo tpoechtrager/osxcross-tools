@@ -2,7 +2,11 @@
 #
 # corpus.sh <obj> <common> <target>...: writes the start corpus of the fuzz
 # targets to <obj>/corpus/<target>/. The files come from the test fixtures
-# (tests/scripts/gen-fixtures.py). Called by "make corpus".
+# (tests/scripts/gen-fixtures.py) and the test PKI (tests/scripts/mkpki.sh,
+# needs the openssl tool; without it the crypto targets get only the small
+# files below). The DER, CMS and requirement blobs of signed Mach-O files are
+# written by "make corpus" in codesign/fuzz, into obj/corpus/for-common/.
+# Called by "make corpus".
 
 set -eu
 
@@ -91,3 +95,75 @@ if "partitions" in targets:
         with open(os.path.join(out, "partitions", name), "wb") as f:
             f.write(raw[:70000])
 PYTHON
+
+if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
+  for pem in "$work"/pki/*.pem; do
+    cp "$pem" "$out/x509/$(basename "$pem")"
+  done
+
+  for key in "$work"/pki/*.key; do
+    cp "$key" "$out/x509/$(basename "$key").pem"
+    openssl pkey -in "$key" -outform der \
+      > "$out/x509/$(basename "$key").der" 2> /dev/null || true
+  done
+
+  for crt in "$work"/pki/development.pem "$work"/pki/developer-id.pem \
+             "$work"/pki/development-ec.pem; do
+    [ -f "$crt" ] || continue
+    openssl x509 -in "$crt" -outform der \
+      > "$out/x509/$(basename "$crt" .pem).der"
+    cp "$out/x509/$(basename "$crt" .pem).der" "$out/der/"
+  done
+
+  for p12 in "$work"/pki/*.p12; do
+    cp "$p12" "$out/pkcs12/$(basename "$p12")"
+    cp "$p12" "$out/x509/$(basename "$p12")"
+  done
+
+  # PKCS#12 files with other schemes and an empty password.
+  for kind in development developer-id; do
+    [ -f "$work/pki/$kind-identity.pem" ] || continue
+    openssl pkcs12 -export -in "$work/pki/$kind.pem" \
+      -inkey "$work/pki/$kind.key" -passout pass: \
+      -out "$out/pkcs12/$kind-empty.p12" > /dev/null 2>&1 || true
+    openssl pkcs12 -export -in "$work/pki/$kind.pem" \
+      -inkey "$work/pki/$kind.key" -passout pass:fuzz -legacy \
+      -out "$out/pkcs12/$kind-legacy.p12" > /dev/null 2>&1 || true
+    openssl pkcs12 -export -in "$work/pki/$kind.pem" \
+      -inkey "$work/pki/$kind.key" -passout pass: -nomac -keypbe AES-256-CBC \
+      -out "$out/pkcs12/$kind-nomac.p12" > /dev/null 2>&1 || true
+  done
+
+  printf 'fuzz' > "$work/content"
+  openssl cms -sign -binary -in "$work/content" \
+    -signer "$work/pki/development.pem" -inkey "$work/pki/development.key" \
+    -certfile "$work/pki/chain.pem" -outform der -nodetach \
+    > "$out/cms/openssl-attached.der" 2> /dev/null || true
+  openssl cms -sign -binary -in "$work/content" \
+    -signer "$work/pki/development.pem" -inkey "$work/pki/development.key" \
+    -outform der > "$out/cms/openssl-detached.der" 2> /dev/null || true
+fi
+
+# Small files for the targets that need no tool: a time-stamp response (a
+# status without a token), URLs, requirements and patterns of the rules of
+# CodeResources, each with a text to search.
+printf '\x30\x05\x30\x03\x02\x01\x02' > "$out/cms/tsresp-rejected"
+printf '%s\n' 'http://timestamp.example.com/ts' 'http://[::1]:8080/a?b#c' \
+  'HTTP://host:80' > "$out/http/urls"
+printf '%s' 'designated => identifier "a" and anchor apple generic and certificate leaf[subject.OU] = "TEAM123456"' \
+  > "$out/requirements/designated.txt"
+printf '%s' 'identifier "com.example" and info[CFBundleVersion] >= "2" or entitlement["a"] exists and !(anchor apple)' \
+  > "$out/requirements/expression.txt"
+printf '%s\n' 'host => anchor apple' 'library => cdhash H"0000000000000000000000000000000000000000"' \
+  > "$out/requirements/set.txt"
+printf '%s\n' '^(Frameworks|PlugIns)/.+\.(png|jpg)$' 'PlugIns/a/b.png' \
+  > "$out/regex/default"
+printf '%s\n' '^[0-9a-f]{40}$' '0123456789abcdef0123456789abcdef01234567' \
+  > "$out/regex/interval"
+printf '%s\n' '^(a*)*(a|aa)+[[:alpha:][.hyphen.]]x{0,2}$' 'aaaaaaaaaaaaaaaaaaaaaaaaa' \
+  > "$out/regex/nested"
+printf '%s\n' '(^$|[[:<:]]b)?\{[^]a-c]' 'a b{x' > "$out/regex/assertions"
+
+for target in "${targets[@]}"; do
+  echo "  $target: $(ls "$out/$target" | wc -l) files"
+done
