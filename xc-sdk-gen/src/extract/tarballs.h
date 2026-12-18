@@ -24,10 +24,10 @@
 #include <string>
 #include <vector>
 
-#include "extract/block-pool.h"
+#include "common/util/thread-budget.h"
+#include "common/util/worker-pool.h"
 #include "extract/extractor.h"
 #include "extract/router.h"
-#include "extract/thread-budget.h"
 
 namespace extract {
 
@@ -35,7 +35,7 @@ class TarballSet {
 public:
   // 'index', 'plan', 'options' and 'pool' must outlive the object.
   TarballSet(const Index &index, const Plan &plan,
-             const ExtractOptions &options, BlockPool &pool);
+             const ExtractOptions &options, util::WorkerPool &pool);
 
   TarballSet(const TarballSet &) = delete;
   TarballSet &operator=(const TarballSet &) = delete;
@@ -51,7 +51,7 @@ public:
   uint64_t directoryMask() const;
 
   // Says with -v how many threads and how much memory there are.
-  void describe(const ThreadBudget &budget) const;
+  void describe(const util::ThreadBudget &budget) const;
 
   // True if the progress should be shown again now: the first time, then at
   // most four times a second with a table, ten times a second with a line.
@@ -75,7 +75,7 @@ private:
   std::string compressing() const;
 
   const ExtractOptions &options;
-  BlockPool &pool;
+  util::WorkerPool &pool;
   std::vector<std::unique_ptr<Target> > targets;
   std::unique_ptr<Router> entries;
   size_t blockSize;

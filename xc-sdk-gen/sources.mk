@@ -3,7 +3,6 @@
 LIB_SRCS = \
   extract/aea-index.cpp \
   extract/aea.cpp \
-  extract/block-pool.cpp \
   extract/chunks.cpp \
   extract/clt.cpp \
   extract/dmg.cpp \
@@ -18,7 +17,6 @@ LIB_SRCS = \
   extract/run.cpp \
   extract/tarballs.cpp \
   extract/threads.cpp \
-  extract/thread-budget.cpp \
   extract/verify.cpp \
   program/options.cpp \
   program/program.cpp \

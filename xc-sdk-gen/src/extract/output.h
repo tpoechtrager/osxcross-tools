@@ -15,7 +15,7 @@
 #define XC_SDK_GEN_EXTRACT_OUTPUT_H
 
 // One tarball that is written. The tar entries are cut into blocks of
-// 'blockSize' bytes, which the threads of a shared BlockPool compress
+// 'blockSize' bytes, which the threads of a shared util::WorkerPool compress
 // independently. The block that completes next in the order of the file is
 // written by the thread that finishes it, so no thread is needed for the file.
 //
@@ -32,10 +32,10 @@
 #include <string>
 
 #include "common/formats/archive/tar.h"
-#include "common/platform/platform.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
-#include "extract/block-pool.h"
+#include "common/platform/platform.h"
+#include "common/util/worker-pool.h"
 #include "extract/extractor.h"
 
 namespace extract {
@@ -44,7 +44,7 @@ class OutputFile {
 public:
   // 'blockSize' is the size of the blocks of input; the pool must outlive the
   // object.
-  OutputFile(BlockPool &pool, int level, size_t blockSize,
+  OutputFile(util::WorkerPool &pool, int level, size_t blockSize,
              OutputFormat format = FORMAT_XZ);
 
   // Waits for the blocks that are still in the pool.
@@ -125,7 +125,7 @@ private:
   void waitForJobs();
   void fail(const std::string &text);
 
-  BlockPool &pool;
+  util::WorkerPool &pool;
   const int level;
   const size_t blockSize;
   const OutputFormat format;

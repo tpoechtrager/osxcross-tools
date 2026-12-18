@@ -66,13 +66,13 @@ private:
 class ChunkJob : public util::OrderedJob {
 public:
   ChunkJob(const archive::Source &content, const archive::PbzxChunk &chunk,
-           size_t runIndex, size_t index, ThreadBudget *budget,
+           size_t runIndex, size_t index, util::ThreadBudget *budget,
            const ChunkDecoder *decoder, BufferStock *stock)
       : content(content), chunk(chunk), runIndex(runIndex), index(index),
         budget(budget), decoder(decoder), stock(stock), ok(false) {}
 
   void run() override {
-    BudgetSlot slot(budget);
+    util::BudgetSlot slot(budget);
     std::vector<uint8_t> stored =
         stock->get(static_cast<size_t>(chunk.storedSize));
 
@@ -91,7 +91,7 @@ public:
   archive::PbzxChunk chunk;
   size_t runIndex;
   size_t index;
-  ThreadBudget *budget;
+  util::ThreadBudget *budget;
   const ChunkDecoder *decoder;
   BufferStock *stock;
   bool ok;
@@ -103,7 +103,7 @@ public:
 void produce(const archive::Source &content,
              const std::vector<archive::PbzxChunk> &chunks,
              const std::vector<ChunkRun> &runs, util::OrderedPool &pool,
-             ThreadBudget *budget, const ChunkDecoder *decoder,
+             util::ThreadBudget *budget, const ChunkDecoder *decoder,
              BufferStock *stock) {
   for (size_t r = 0; r < runs.size(); r++) {
     for (size_t c = runs[r].first; c <= runs[r].last; c++) {
@@ -125,7 +125,7 @@ bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error, ThreadBudget *budget,
+                  std::string &error, util::ThreadBudget *budget,
                   const ChunkDecoder *decoder) {
   size_t total = 0;
 

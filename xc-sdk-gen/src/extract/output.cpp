@@ -23,7 +23,7 @@
 namespace extract {
 
 // Compresses one block. It owns the input until it has been compressed.
-class OutputFile::Job : public BlockJob {
+class OutputFile::Job : public util::WorkerJob {
 public:
   Job(OutputFile &owner, size_t sequence, std::unique_ptr<uint8_t[]> data,
       size_t size)
@@ -83,13 +83,12 @@ bool OutputFile::BlockSink::flush() {
   return owner.submit(std::move(buffer), size);
 }
 
-OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize,
+OutputFile::OutputFile(util::WorkerPool &pool, int level, size_t blockSize,
                        OutputFormat format)
     : pool(pool), level(level), blockSize(blockSize), format(format),
-      sink(*this),
-      opened(false), flushed(false), outputBytes(0), timing(false),
-      sentBytes(0), encodedBytes(0), runningInput(0), submitted(0),
-      written(0), running(0), writing(false), failed(false) {}
+      sink(*this), opened(false), flushed(false), outputBytes(0), timing(false),
+      sentBytes(0), encodedBytes(0), runningInput(0), submitted(0), written(0),
+      running(0), writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
@@ -145,8 +144,8 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
     }
   }
 
-  std::unique_ptr<BlockJob> job(new Job(*this, sequence, std::move(data),
-                                        size));
+  std::unique_ptr<util::WorkerJob> job(
+      new Job(*this, sequence, std::move(data), size));
 
   if (pool.submit(std::move(job)))
     return true;

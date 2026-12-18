@@ -8,17 +8,17 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "extract/block-pool.h"
+#include "common/util/worker-pool.h"
 
 #include <utility>
 
-namespace extract {
+namespace util {
 
-BlockPool::BlockPool(ThreadBudget &budget, unsigned threadCount,
-                     size_t maxJobs)
+WorkerPool::WorkerPool(ThreadBudget &budget, unsigned threadCount,
+                       size_t maxJobs)
     : budget(budget), maxJobs(maxJobs ? maxJobs : 1), pending(0),
       aborted(false), stopping(false) {
   for (unsigned i = 0; i < (threadCount ? threadCount : 1); i++) {
@@ -31,7 +31,7 @@ BlockPool::BlockPool(ThreadBudget &budget, unsigned threadCount,
   }
 }
 
-BlockPool::~BlockPool() {
+WorkerPool::~WorkerPool() {
   {
     platform::MutexLock lock(mutex);
     aborted = true;
@@ -43,7 +43,7 @@ BlockPool::~BlockPool() {
   threads.clear(); // joins
 }
 
-void BlockPool::work() {
+void WorkerPool::work() {
   platform::MutexLock lock(mutex);
 
   for (;;) {
@@ -68,7 +68,7 @@ void BlockPool::work() {
         continue;
     }
 
-    std::unique_ptr<BlockJob> job = std::move(queue.front());
+    std::unique_ptr<WorkerJob> job = std::move(queue.front());
     queue.pop_front();
     const bool cancelled = aborted;
     mutex.unlock();
@@ -81,7 +81,7 @@ void BlockPool::work() {
   }
 }
 
-bool BlockPool::submit(std::unique_ptr<BlockJob> job) {
+bool WorkerPool::submit(std::unique_ptr<WorkerJob> job) {
   platform::MutexLock lock(mutex);
 
   while (pending >= maxJobs && !aborted)
@@ -96,10 +96,10 @@ bool BlockPool::submit(std::unique_ptr<BlockJob> job) {
   return true;
 }
 
-void BlockPool::abort() {
+void WorkerPool::abort() {
   platform::MutexLock lock(mutex);
   aborted = true;
   spaceReady.notifyAll();
 }
 
-} // namespace extract
+} // namespace util

@@ -89,6 +89,8 @@ MODULE_SRCS_common += \
 # these objects only if it calls them.
 MODULE_SRCS_common += \
   platform/$(PLATFORM)/thread.cpp \
-  util/ordered-pool.cpp
+  util/ordered-pool.cpp \
+  util/thread-budget.cpp \
+  util/worker-pool.cpp
 
 endif

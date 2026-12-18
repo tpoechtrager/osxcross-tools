@@ -26,7 +26,7 @@
 
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
-#include "extract/thread-budget.h"
+#include "common/util/thread-budget.h"
 
 namespace extract {
 
@@ -87,7 +87,7 @@ bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error, ThreadBudget *budget = nullptr,
+                  std::string &error, util::ThreadBudget *budget = nullptr,
                   const ChunkDecoder *decoder = nullptr);
 
 } // namespace extract

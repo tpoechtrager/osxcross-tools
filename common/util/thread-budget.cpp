@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "extract/thread-budget.h"
+#include "common/util/thread-budget.h"
 
-namespace extract {
+namespace util {
 
 ThreadBudget::ThreadBudget(unsigned slots)
     : total(slots ? slots : 1), free(total), nextTicket(0), serving(0) {}
@@ -36,4 +36,4 @@ void ThreadBudget::release() {
   changed.notifyAll();
 }
 
-} // namespace extract
+} // namespace util

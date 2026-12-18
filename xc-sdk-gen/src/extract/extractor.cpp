@@ -25,12 +25,12 @@
 #include "common/formats/compress/xz.h"
 #include "common/util/file.h"
 #include "common/util/format.h"
-#include "extract/block-pool.h"
+#include "common/util/thread-budget.h"
+#include "common/util/worker-pool.h"
 #include "extract/entry-reader.h"
 #include "extract/output.h"
 #include "extract/router.h"
 #include "extract/tarballs.h"
-#include "extract/thread-budget.h"
 #include "sdk/additions.h"
 #include "sdk/path.h"
 
@@ -139,18 +139,19 @@ private:
 // so that the queued blocks are not compressed for nothing.
 bool extractAll(const archive::Source &content, const Index &index,
                 const Plan &plan, const ExtractOptions &options,
-                ThreadBudget &budget, BlockPool &pool, ChunkStats &stats,
-                std::vector<std::string> &created, std::string &error) {
+                util::ThreadBudget &budget, util::WorkerPool &pool,
+                ChunkStats &stats, std::vector<std::string> &created,
+                std::string &error) {
   TarballSet tarballs(index, plan, options, pool);
 
   struct AbortOnFailure {
-    explicit AbortOnFailure(BlockPool &pool) : pool(pool), ok(false) {}
+    explicit AbortOnFailure(util::WorkerPool &pool) : pool(pool), ok(false) {}
     ~AbortOnFailure() {
       if (!ok)
         pool.abort();
     }
 
-    BlockPool &pool;
+    util::WorkerPool &pool;
     bool ok;
   } guard(pool);
 
@@ -250,8 +251,8 @@ bool extractSdks(const archive::Source &content, const Index &index,
   // slots wait for an encoder.
   const unsigned hashThreads = options.hashing && options.jobs > 1 ? 1 : 0;
   const unsigned slots = std::max(1u, options.jobs - hashThreads);
-  ThreadBudget budget(slots);
-  BlockPool pool(budget, slots, slots + 2);
+  util::ThreadBudget budget(slots);
+  util::WorkerPool pool(budget, slots, slots + 2);
 
   if (pool.getThreadCount() == 0) {
     error = "cannot start threads";

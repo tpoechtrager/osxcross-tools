@@ -29,11 +29,11 @@
 #include "common/util/format.h"
 #include "common/util/ordered-pool.h"
 #include "common/util/text.h"
-#include "extract/block-pool.h"
+#include "common/util/thread-budget.h"
+#include "common/util/worker-pool.h"
 #include "extract/index.h"
 #include "extract/plan-run.h"
 #include "extract/tarballs.h"
-#include "extract/thread-budget.h"
 #include "sdk/path.h"
 
 namespace extract {
@@ -259,7 +259,7 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
 // of a pool; the entries are taken in the order of the walk.
 class EntryJob : public util::OrderedJob {
 public:
-  EntryJob(const image::HfsVolume &volume, ThreadBudget &budget,
+  EntryJob(const image::HfsVolume &volume, util::ThreadBudget &budget,
            const image::HfsEntry &entry, uint64_t id)
       : entry(entry), id(id), volume(volume), budget(budget), loaded(false),
         ok(true) {}
@@ -271,7 +271,7 @@ public:
                      entry.size > PrefetchLimit))
       return;
 
-    BudgetSlot slot(&budget);
+    util::BudgetSlot slot(&budget);
 
     if (symlink) {
       std::string target;
@@ -291,7 +291,7 @@ public:
 
 private:
   const image::HfsVolume &volume;
-  ThreadBudget &budget;
+  util::ThreadBudget &budget;
 
 public:
   bool loaded;
@@ -303,7 +303,7 @@ public:
 // pool, in the order of the catalog.
 class Feeder : public image::HfsVisitor {
 public:
-  Feeder(const image::HfsVolume &volume, ThreadBudget &budget,
+  Feeder(const image::HfsVolume &volume, util::ThreadBudget &budget,
          util::OrderedPool &pool, const Index &index, const Plan &plan)
       : next(0), volume(volume), budget(budget), pool(pool), app(plan.app) {
     for (const OutputPlan &output : plan.outputs) {
@@ -345,7 +345,7 @@ public:
 
 private:
   const image::HfsVolume &volume;
-  ThreadBudget &budget;
+  util::ThreadBudget &budget;
   util::OrderedPool &pool;
   std::string app;
   std::set<std::string> routes;
@@ -460,8 +460,8 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
 
   // -j is the number of threads that read files, decode or compress.
   const unsigned slots = std::max(1u, options.jobs);
-  ThreadBudget budget(slots);
-  BlockPool blocks(budget, slots, slots + 2);
+  util::ThreadBudget budget(slots);
+  util::WorkerPool blocks(budget, slots, slots + 2);
 
   if (blocks.getThreadCount() == 0) {
     error = "cannot start threads";
@@ -472,13 +472,13 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
   const size_t first = created.size();
 
   struct AbortOnFailure {
-    explicit AbortOnFailure(BlockPool &pool) : pool(pool), ok(false) {}
+    explicit AbortOnFailure(util::WorkerPool &pool) : pool(pool), ok(false) {}
     ~AbortOnFailure() {
       if (!ok)
         pool.abort();
     }
 
-    BlockPool &pool;
+    util::WorkerPool &pool;
     bool ok;
   } guard(blocks);
 
@@ -562,7 +562,7 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
         for (uint64_t pos = 0; good && pos < e.size;) {
           const size_t part = static_cast<size_t>(
               std::min<uint64_t>(piece.size(), e.size - pos));
-          BudgetSlot slot(&budget);
+          util::BudgetSlot slot(&budget);
           good = image.volume.readFile(e, pos, piece.data(), part, error) &&
                  router.data(entry, piece.data(), part);
           pos += part;

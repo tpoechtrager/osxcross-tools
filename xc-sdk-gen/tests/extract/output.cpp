@@ -14,15 +14,14 @@
 #include "extract/output.h"
 
 #include <algorithm>
-#include <atomic>
 #include <memory>
 
-#include "common/util/file.h"
 #include "common/formats/compress/xz.h"
-#include "extract/block-pool.h"
-#include "extract/thread-budget.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"
+#include "common/util/file.h"
+#include "common/util/thread-budget.h"
+#include "common/util/worker-pool.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -88,8 +87,8 @@ Bytes expectedTar(const std::vector<Piece> &pieces) {
 Bytes writeFile(const std::vector<Piece> &pieces, unsigned slots, int level,
                 size_t blockSize, const std::string &name) {
   const std::string path = ut::tmpDir() + "/" + name;
-  extract::ThreadBudget budget(slots);
-  extract::BlockPool pool(budget, slots, slots + 2);
+  util::ThreadBudget budget(slots);
+  util::WorkerPool pool(budget, slots, slots + 2);
   extract::OutputFile file(pool, level, blockSize);
   std::string error;
   REQUIRE(file.open(path, error));
@@ -153,8 +152,8 @@ TEST("the file says how much input is sent to the encoders and how much is "
      "compressed") {
   const std::vector<Piece> pieces = {{"sdk/a", 250000, 1}, {"sdk/b", 90000, 2}};
   const size_t blockSize = 100000;
-  extract::ThreadBudget budget(2);
-  extract::BlockPool pool(budget, 2, 4);
+  util::ThreadBudget budget(2);
+  util::WorkerPool pool(budget, 2, 4);
   extract::OutputFile file(pool, 1, blockSize);
   std::string error;
   REQUIRE(file.open(ut::tmpDir() + "/progress.xz", error));
@@ -204,8 +203,8 @@ TEST("a tarball with one block, with none but the end, and one that ends "
 }
 
 TEST("a tarball that cannot be created, and one that is abandoned") {
-  extract::ThreadBudget budget(2);
-  extract::BlockPool pool(budget, 2, 4);
+  util::ThreadBudget budget(2);
+  util::WorkerPool pool(budget, 2, 4);
   std::string error;
   {
     extract::OutputFile file(pool, 1, 4096);
@@ -249,8 +248,8 @@ TEST("a tarball that cannot be created, and one that is abandoned") {
 #ifndef _WIN32
 // /dev/full accepts the open and refuses every write (disk full).
 TEST("a full disk is an error and not a hang") {
-  extract::ThreadBudget budget(2);
-  extract::BlockPool pool(budget, 2, 4);
+  util::ThreadBudget budget(2);
+  util::WorkerPool pool(budget, 2, 4);
   std::string error;
 
   // xz: the header of the stream cannot be written.
@@ -310,8 +309,8 @@ TEST("a full disk is an error and not a hang") {
 #endif
 
 TEST("finish() of a file that is not open, and of one that is finished") {
-  extract::ThreadBudget budget(1);
-  extract::BlockPool pool(budget, 1, 2);
+  util::ThreadBudget budget(1);
+  util::WorkerPool pool(budget, 1, 2);
   extract::OutputFile file(pool, 1, 4096);
   std::string error;
   CHECK(!file.finish(error));
@@ -322,125 +321,4 @@ TEST("finish() of a file that is not open, and of one that is finished") {
   REQUIRE(file.finish(error));
   CHECK(!file.isOpen());
   CHECK(!file.finish(error));
-}
-
-TEST("an aborted pool runs the queued jobs as cancelled and refuses more") {
-  class Marking : public extract::BlockJob {
-  public:
-    Marking(std::atomic<int> &normal, std::atomic<int> &cancelled)
-        : normal(normal), cancelled(cancelled) {}
-
-    void run(bool wasCancelled) override {
-      (wasCancelled ? cancelled : normal)++;
-    }
-
-  private:
-    std::atomic<int> &normal;
-    std::atomic<int> &cancelled;
-  };
-
-  std::atomic<int> normal(0);
-  std::atomic<int> cancelled(0);
-  extract::ThreadBudget budget(1);
-
-  {
-    // The only slot is held, so the worker waits for it while all three jobs
-    // stay in the queue.
-    std::unique_ptr<extract::BudgetSlot> held(
-        new extract::BudgetSlot(&budget));
-    extract::BlockPool pool(budget, 1, 4);
-
-    for (int i = 0; i < 3; i++)
-      REQUIRE(pool.submit(std::unique_ptr<extract::BlockJob>(
-          new Marking(normal, cancelled))));
-
-    pool.abort();
-    CHECK(!pool.submit(std::unique_ptr<extract::BlockJob>(
-        new Marking(normal, cancelled))));
-    held.reset();
-  }
-
-  // The destructor waits for the queue: every job ran once, as cancelled,
-  // also the one whose worker was already waiting for the slot.
-  CHECK_EQ(normal.load(), 0);
-  CHECK_EQ(cancelled.load(), 3);
-}
-
-TEST("a job waiting for a slot is cancelled by abort") {
-  struct Marking : public extract::BlockJob {
-    Marking(std::atomic<int> &normal, std::atomic<int> &cancelled)
-        : normal(normal), cancelled(cancelled) {}
-
-    void run(bool wasCancelled) override {
-      (wasCancelled ? cancelled : normal)++;
-    }
-
-    std::atomic<int> &normal;
-    std::atomic<int> &cancelled;
-  };
-
-  std::atomic<int> normal(0);
-  std::atomic<int> cancelled(0);
-  extract::ThreadBudget budget(1);
-  std::unique_ptr<extract::BudgetSlot> held(new extract::BudgetSlot(&budget));
-
-  {
-    extract::BlockPool pool(budget, 1, 1);
-    REQUIRE(pool.submit(
-        std::unique_ptr<extract::BlockJob>(new Marking(normal, cancelled))));
-    pool.abort();
-    held.reset();
-  }
-
-  CHECK_EQ(normal.load(), 0);
-  CHECK_EQ(cancelled.load(), 1);
-}
-
-TEST("the busy threads never exceed the slots") {
-  const unsigned slots = 3;
-  const int jobs = 40;
-  extract::ThreadBudget budget(slots);
-  std::atomic<int> busy(0);
-  std::atomic<int> most(0);
-  std::atomic<int> finished(0);
-
-  class Counting : public extract::BlockJob {
-  public:
-    Counting(std::atomic<int> &busy, std::atomic<int> &most,
-             std::atomic<int> &finished)
-        : busy(busy), most(most), finished(finished) {}
-
-    void run(bool cancelled) override {
-      if (!cancelled) {
-        int now = ++busy;
-        int seen = most.load();
-
-        while (now > seen && !most.compare_exchange_weak(seen, now)) {
-        }
-
-        platform::sleepMilliseconds(5);
-        --busy;
-      }
-
-      ++finished;
-    }
-
-  private:
-    std::atomic<int> &busy;
-    std::atomic<int> &most;
-    std::atomic<int> &finished;
-  };
-
-  // More threads than slots.
-  extract::BlockPool pool(budget, 8, 20);
-
-  for (int i = 0; i < jobs; i++)
-    REQUIRE(pool.submit(std::unique_ptr<extract::BlockJob>(
-        new Counting(busy, most, finished))));
-
-  while (finished.load() != jobs)
-    platform::sleepMilliseconds(5);
-
-  CHECK(most.load() >= 2);
-  CHECK(most.load() <= static_cast<int>(slots));
 }

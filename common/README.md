@@ -13,6 +13,7 @@ Code that the tools share:
 | `util/format.*` | Sizes, durations and plurals as short text for messages. |
 | `util/glob.*` | Shell patterns for file names. |
 | `util/regex.*` | Regular expressions of POSIX with the behavior of macOS. |
+| `util/worker-pool.*`, `util/thread-budget.*` | `WorkerPool`: worker threads that run queued jobs with a bound on queued and running jobs, each job while it holds a slot of a `ThreadBudget`, which limits the busy threads of several pools (needs `THREAD_FLAGS` when linking). |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |

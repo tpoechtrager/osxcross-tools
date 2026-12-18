@@ -28,14 +28,13 @@
 namespace extract {
 
 TarballSet::TarballSet(const Index &index, const Plan &plan,
-                       const ExtractOptions &options, BlockPool &pool)
-    : options(options), pool(pool),
-      targets(makeTargets(index, plan)),
+                       const ExtractOptions &options, util::WorkerPool &pool)
+    : options(options), pool(pool), targets(makeTargets(index, plan)),
       entries(new Router(targets, index, plan.app, options)),
-      blockSize(options.format == FORMAT_GZ
-                    ? compress::GzipBlockSize
-                    : static_cast<size_t>(
-                          compress::xzBlockSize(options.level))),
+      blockSize(
+          options.format == FORMAT_GZ
+              ? compress::GzipBlockSize
+              : static_cast<size_t>(compress::xzBlockSize(options.level))),
       shownOnce(false), extractionDone(false), progressMillis(-1) {
   std::string text;
 
@@ -206,7 +205,7 @@ std::string TarballSet::compressing() const {
          " compressed, " + util::plural(blocks, "block", "blocks") + " running";
 }
 
-void TarballSet::describe(const ThreadBudget &budget) const {
+void TarballSet::describe(const util::ThreadBudget &budget) const {
   Reporter *reporter = options.reporter;
 
   if (reporter == nullptr)

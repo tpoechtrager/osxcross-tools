@@ -8,28 +8,28 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef XC_SDK_GEN_EXTRACT_THREAD_BUDGET_H
-#define XC_SDK_GEN_EXTRACT_THREAD_BUDGET_H
+#ifndef OSXCROSS_COMMON_UTIL_THREAD_BUDGET_H
+#define OSXCROSS_COMMON_UTIL_THREAD_BUDGET_H
 
-// The number of threads that may work at the same time. The decoders of the
-// chunks and the encoders of the xz blocks each have threads of their own
-// (so that one kind can use all the slots while the other has nothing to
-// do), but a thread works only while it holds a slot, which makes -j N the
-// bound of the busy threads in total. Waiting threads get the slots in the
-// order in which they asked.
+// The number of threads that may work at the same time. Several groups of
+// threads (for example the decoders and the encoders of a pipeline) can each
+// have threads of their own, so that one group can use all the slots while
+// the other has nothing to do. A thread works only while it holds a slot,
+// which bounds the busy threads in total. Waiting threads get the slots in
+// the order in which they asked.
 
 #include <cstdint>
 
 #include "common/platform/platform.h"
 
-namespace extract {
+namespace util {
 
 class ThreadBudget {
 public:
-  // At least 1 slot.
+  // 'slots' is the number of slots; 0 means 1.
   explicit ThreadBudget(unsigned slots);
 
   ThreadBudget(const ThreadBudget &) = delete;
@@ -38,8 +38,10 @@ public:
   unsigned slots() const { return total; }
 
   // Blocks until a slot is free and all threads that asked before have got
-  // theirs.
+  // theirs. A blocked acquire() cannot be cancelled.
   void acquire();
+
+  // Gives a slot back. Only a thread that holds one calls it.
   void release();
 
 private:
@@ -51,7 +53,8 @@ private:
   uint64_t serving;
 };
 
-// Holds a slot for the lifetime of the object.
+// Holds a slot for the lifetime of the object. Without a budget (a null
+// pointer) it holds nothing. The budget must outlive the object.
 class BudgetSlot {
 public:
   explicit BudgetSlot(ThreadBudget *budget) : budget(budget) {
@@ -71,6 +74,6 @@ private:
   ThreadBudget *budget;
 };
 
-} // namespace extract
+} // namespace util
 
-#endif // XC_SDK_GEN_EXTRACT_THREAD_BUDGET_H
+#endif // OSXCROSS_COMMON_UTIL_THREAD_BUDGET_H
