@@ -246,6 +246,84 @@ TEST("a tarball that cannot be created, and one that is abandoned") {
   CHECK(failed);
 }
 
+#ifndef _WIN32
+// /dev/full accepts the open and refuses every write (disk full).
+TEST("a full disk is an error and not a hang") {
+  extract::ThreadBudget budget(2);
+  extract::BlockPool pool(budget, 2, 4);
+  std::string error;
+
+  // xz: the header of the stream cannot be written.
+  {
+    extract::OutputFile file(pool, 1, 4096);
+    CHECK(!file.open("/dev/full", error));
+    CHECK_CONTAINS(error, "cannot write the file");
+    CHECK(!file.isOpen());
+  }
+
+  // gzip has no header: the blocks fail, one after the other, and the
+  // tarball ends with the error. Several blocks and slots, so that a failed
+  // block is dropped while others run.
+  for (extract::OutputFormat format :
+       {extract::FORMAT_GZ, extract::FORMAT_XZ}) {
+    ut::Context context(format == extract::FORMAT_GZ ? "gzip" : "xz");
+    const std::string target =
+        format == extract::FORMAT_GZ ? std::string("/dev/full")
+                                     : ut::tmpDir() + "/full.xz";
+    extract::OutputFile file(pool, 1, 4096, format);
+    REQUIRE(file.open(target, error));
+
+    // The writes stop at the first block that failed: the data of the tar
+    // archive is put in until a call fails, which is the point of the test.
+    std::string putError;
+    archive::TarEntry entry;
+    entry.path = "a";
+    entry.mode = 0644;
+    entry.size = 200000;
+    entry.type = archive::TarEntry::FILE;
+    bool put = file.tar().begin(entry, putError);
+    const Bytes data(3000, 'x');
+
+    for (size_t pos = 0; put && pos < entry.size; pos += data.size())
+      put = file.tar().write(data.data(),
+                             std::min<size_t>(data.size(), entry.size - pos),
+                             putError);
+
+    if (put)
+      put = file.tar().end(putError);
+
+    error.clear();
+    const bool ok = file.finish(error);
+
+    if (format == extract::FORMAT_GZ) {
+      CHECK(!ok);
+      CHECK_EQ(file.failureText(), "/dev/full: cannot write the file");
+    } else {
+      CHECK(ok);
+      CHECK_EQ(error, "");
+      CHECK_EQ(file.failureText(), "");
+    }
+
+    CHECK_EQ(file.blocksLeft(), 0u);
+  }
+}
+#endif
+
+TEST("finish() of a file that is not open, and of one that is finished") {
+  extract::ThreadBudget budget(1);
+  extract::BlockPool pool(budget, 1, 2);
+  extract::OutputFile file(pool, 1, 4096);
+  std::string error;
+  CHECK(!file.finish(error));
+  CHECK_CONTAINS(error, "not open");
+
+  REQUIRE(file.open(ut::tmpDir() + "/twice.xz", error));
+  writeEntries(file.tar(), {{"a", 100, 11}});
+  REQUIRE(file.finish(error));
+  CHECK(!file.isOpen());
+  CHECK(!file.finish(error));
+}
+
 TEST("the busy threads never exceed the slots") {
   const unsigned slots = 3;
   const int jobs = 40;

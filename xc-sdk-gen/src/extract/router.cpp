@@ -165,6 +165,27 @@ archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
   return e.isRegular() && e.size != 0 ? READ_DATA : SKIP_DATA;
 }
 
+// A tar writer only knows that its sink failed; the file knows why (the disk
+// is full, a block could not be compressed) and which file it is.
+bool Router::fail(const std::string &text) {
+  if (!failed) {
+    error = text;
+
+    for (const std::unique_ptr<Target> &target : targets) {
+      const std::string reason =
+          target->file != nullptr ? target->file->failureText() : std::string();
+
+      if (!reason.empty()) {
+        error = reason;
+        break;
+      }
+    }
+  }
+
+  failed = true;
+  return false;
+}
+
 bool Router::data(const archive::CpioEntry &, const uint8_t *bytes,
                   size_t size) {
   if (symlink) {

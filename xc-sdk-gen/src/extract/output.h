@@ -71,6 +71,9 @@ public:
 
   bool isOpen() const { return opened; }
 
+  // Why the file failed, with its path; empty if it did not.
+  std::string failureText() const;
+
   // The bytes of the file so far (the whole file after finish()). May be
   // called while blocks are written.
   uint64_t fileBytes() const;
@@ -125,6 +128,7 @@ private:
   const size_t blockSize;
   const OutputFormat format;
   platform::FileWriter file;
+  std::string filePath;
   compress::XzStream stream;
   BlockSink sink;
   std::unique_ptr<archive::TarWriter> writer;

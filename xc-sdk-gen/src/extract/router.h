@@ -101,13 +101,7 @@ private:
   archive::TarEntry tarEntry(const Target &target, const std::string &rest,
                              const archive::CpioEntry &e) const;
   void normalize(archive::TarEntry &entry, int64_t mtime) const;
-  bool fail(const std::string &text) {
-    if (!failed)
-      error = text;
-
-    failed = true;
-    return false;
-  }
+  bool fail(const std::string &text);
 
   std::vector<std::unique_ptr<Target> > &targets;
   const Index &index;

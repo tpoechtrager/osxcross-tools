@@ -93,6 +93,7 @@ OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize,
 OutputFile::~OutputFile() { abandon(); }
 
 bool OutputFile::open(const std::string &path, std::string &error) {
+  filePath = path;
   if (!file.open(path)) {
     error = path + ": " + strerror(errno);
     return false;
@@ -194,7 +195,7 @@ void OutputFile::complete(size_t sequence, Result &result) {
     else if (format == FORMAT_XZ && !stream.add(block.block, error))
       ok = false;
     else if (!file.write(block.block.data.data(), block.block.data.size())) {
-      error = "cannot write the file";
+      error = filePath + ": cannot write the file";
       ok = false;
     }
 
@@ -216,6 +217,11 @@ void OutputFile::complete(size_t sequence, Result &result) {
   writing = false;
   running--;
   changed.notifyAll();
+}
+
+std::string OutputFile::failureText() const {
+  platform::MutexLock lock(mutex);
+  return failed ? failure : std::string();
 }
 
 uint64_t OutputFile::fileBytes() const {
@@ -307,7 +313,7 @@ bool OutputFile::finish(std::string &error) {
     if (!stream.trailer(trailer, error))
       ok = false;
     else if (!file.write(trailer.data(), trailer.size())) {
-      error = "cannot write the file";
+      error = filePath + ": cannot write the file";
       ok = false;
     } else {
       outputBytes += trailer.size();
@@ -318,7 +324,7 @@ bool OutputFile::finish(std::string &error) {
   opened = false;
 
   if (!file.close() && ok) {
-    error = "cannot write the file";
+    error = filePath + ": cannot write the file";
     ok = false;
   }
 

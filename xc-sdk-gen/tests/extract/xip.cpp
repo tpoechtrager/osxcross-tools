@@ -18,6 +18,10 @@
 #include <set>
 #include <sstream>
 
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "common/util/file.h"
 #include "harness/fixtures.h"
@@ -505,6 +509,27 @@ TEST("damaged Xcode files are refused with a message and leave no output") {
     }
   }
 }
+
+#ifndef _WIN32
+TEST("a disk that is full is reported with the name of the file") {
+  // The tarball is a link to /dev/full, where every write fails; -f lets the
+  // tool write to it.
+  const std::string dir = freshDir("full");
+  const std::string link = dir + "/MacOSX27.3.sdk.tar.gz";
+  REQUIRE(mkdir(dir.c_str(), 0755) == 0);
+
+  for (unsigned jobs : {1u, 4u}) {
+    ut::Context context(std::to_string(jobs) + " jobs");
+    // A failed run removes the link, so it is made again.
+    unlink(link.c_str());
+    REQUIRE(symlink("/dev/full", link.c_str()) == 0);
+    Result result = runTool({"-f", "--format", "gz", "--level", "1", "-j",
+                             std::to_string(jobs), "-o", dir, xip("big")});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "MacOSX27.3.sdk.tar.gz: cannot write the file");
+  }
+}
+#endif
 
 TEST("the table and the line say how much is compressed") {
   // The fixtures are done before the usual pause between two lines, so the
