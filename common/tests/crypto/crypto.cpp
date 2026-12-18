@@ -97,6 +97,7 @@ TEST("the default backend comes first and each one can be found") {
 
 TEST("OSXCROSS_TOOLS_CRYPTO selects the backend") {
   if (ut::isSubRun()) {
+    crypto::setProgramName("some-tool");
     const char *name = getenv("OSXCROSS_TOOLS_CRYPTO");
     CHECK_EQ(crypto::getBackend().getName(),
              std::string(name && *name ? name : OSXCROSS_TOOLS_DEFAULT_CRYPTO));
@@ -117,7 +118,8 @@ TEST("OSXCROSS_TOOLS_CRYPTO selects the backend") {
   const ut::RunResult unknown =
       ut::runThisTestInNewProcess({"OSXCROSS_TOOLS_CRYPTO=none"});
   CHECK_EQ(unknown.exitCode, 1);
-  CHECK_CONTAINS(unknown.err, "the crypto backend 'none' is not compiled in");
+  CHECK_CONTAINS(unknown.err, "some-tool: OSXCROSS_TOOLS_CRYPTO: the crypto "
+                              "backend 'none' is not compiled in");
 }
 
 // RC2 needs the legacy provider of OpenSSL 3, which some systems do not
@@ -136,8 +138,9 @@ TEST("a failure of OpenSSL leads to the note about the builtin backend") {
     CHECK_CONTAINS(error, "RC2 needs the legacy provider of OpenSSL");
 #ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
     CHECK_EQ(crypto::getLibraryErrorNote(),
-             "note: this error comes from OpenSSL; to sign without OpenSSL, "
-             "run codesign with OSXCROSS_TOOLS_CRYPTO=builtin");
+             "note: this error comes from OpenSSL; set "
+             "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto code "
+             "instead");
 #else
     CHECK_EQ(crypto::getLibraryErrorNote(), "");
 #endif

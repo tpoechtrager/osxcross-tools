@@ -356,9 +356,9 @@ TEST("a failure of OpenSSL names the builtin backend") {
   CHECK_CONTAINS(result.err, "codesign: OpenSSL cannot compute the hash: ");
 #ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
   CHECK_CONTAINS(result.err,
-                 "codesign: note: this error comes from OpenSSL; to sign "
-                 "without OpenSSL, run codesign with "
-                 "OSXCROSS_TOOLS_CRYPTO=builtin\n");
+                 "codesign: note: this error comes from OpenSSL; set "
+                 "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto "
+                 "code instead\n");
   result = harness::runCodesign(
       {"-s", "-", path},
       {"OPENSSL_CONF=" + config, "OSXCROSS_TOOLS_CRYPTO=builtin"});

@@ -239,7 +239,12 @@ void reportLibraryError();
 // it once after a failure.
 std::string getLibraryErrorNote();
 
-// Prints "codesign: <error>" and the note of getLibraryErrorNote() and
+// The name in front of the messages of exitWithLibraryError() and of an
+// unknown OSXCROSS_TOOLS_CRYPTO (default: "osxcross-tools"). The program sets
+// it once at the start.
+void setProgramName(const std::string &name);
+
+// Prints "<program>: <error>" and the note of getLibraryErrorNote() and
 // exits with 1; for a library error where the interface has no way to
 // return one (Hasher).
 [[noreturn]] void exitWithLibraryError(const std::string &error);

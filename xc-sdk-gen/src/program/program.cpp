@@ -15,6 +15,7 @@
 
 #include <iostream>
 
+#include "common/crypto/crypto.h"
 #include "common/platform/platform.h"
 #include "program/options.h"
 
@@ -26,6 +27,7 @@ int run(const std::vector<std::string> &args) {
 }
 
 int run(const std::vector<std::string> &args, bool progressLine, bool ansi) {
+  crypto::setProgramName("xc-sdk-gen");
   Options options;
   std::string error;
 

@@ -123,7 +123,14 @@ namespace {
 
 std::atomic<bool> libraryFailed(false);
 
+std::string &programName() {
+  static std::string name = "osxcross-tools";
+  return name;
+}
+
 } // unnamed namespace
+
+void setProgramName(const std::string &name) { programName() = name; }
 
 void reportLibraryError() { libraryFailed = true; }
 
@@ -131,17 +138,17 @@ std::string getLibraryErrorNote() {
   if (!libraryFailed || !findBackend("builtin"))
     return std::string();
 
-  return "note: this error comes from OpenSSL; to sign without OpenSSL, run "
-         "codesign with OSXCROSS_TOOLS_CRYPTO=builtin";
+  return "note: this error comes from OpenSSL; set "
+         "OSXCROSS_TOOLS_CRYPTO=builtin to use the builtin crypto code instead";
 }
 
 void exitWithLibraryError(const std::string &error) {
   reportLibraryError();
-  std::cerr << "codesign: " << error << "\n";
+  std::cerr << programName() << ": " << error << "\n";
   const std::string note = getLibraryErrorNote();
 
   if (!note.empty())
-    std::cerr << "codesign: " << note << "\n";
+    std::cerr << programName() << ": " << note << "\n";
 
   exit(1);
 }
@@ -157,7 +164,8 @@ const Backend &getBackend() {
     const Backend *backend = findBackend(name);
 
     if (!backend) {
-      std::cerr << "codesign: OSXCROSS_TOOLS_CRYPTO: the crypto backend '"
+      std::cerr << programName()
+                << ": OSXCROSS_TOOLS_CRYPTO: the crypto backend '"
                 << name << "' is not compiled in\n";
       exit(1);
     }

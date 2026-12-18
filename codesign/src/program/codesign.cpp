@@ -1549,6 +1549,7 @@ int run(int argc, char **argv) {
 } // unnamed namespace
 
 int codesign(int argc, char **argv) {
+  crypto::setProgramName("codesign");
   const int status = run(argc, argv);
   const std::string note = crypto::getLibraryErrorNote();
 
