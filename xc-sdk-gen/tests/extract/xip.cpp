@@ -40,13 +40,14 @@ struct Result {
 
 // Runs the program in this process with the arguments, and collects what it
 // prints.
-Result runTool(const std::vector<std::string> &args) {
+Result runTool(const std::vector<std::string> &args,
+               bool progressLine = false) {
   Result result;
   std::ostringstream out;
   std::ostringstream err;
   std::streambuf *oldOut = std::cout.rdbuf(out.rdbuf());
   std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
-  result.status = program::run(args);
+  result.status = program::run(args, progressLine);
   std::cout.rdbuf(oldOut);
   std::cerr.rdbuf(oldErr);
   result.out = out.str();
@@ -173,7 +174,7 @@ TEST("only macOS is made without -p") {
   const std::string dir = freshDir("default");
   Result result = runTool({"-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 0);
-  CHECK_EQ(result.err, "");
+  CHECK_CONTAINS(result.err, "Writing 1 SDK");
   checkOutputs("sorted", dir, sdkNames("sorted", "MacOSX"));
   CHECK_EQ(files(dir).size(), 1u);
 
@@ -182,7 +183,7 @@ TEST("only macOS is made without -p") {
       {"-p", "ios,tvos-simulator,tvos", "-o", some, xip("sorted")});
   CHECK_EQ(result.status, 0);
   // AppleTVSimulator is not in the made-up Xcode: a warning.
-  CHECK_CONTAINS(result.err, "no SDK of AppleTVSimulator");
+  CHECK_CONTAINS(result.err, "this Xcode has no SDK of AppleTVSimulator");
   std::vector<std::string> sdks;
 
   for (const char *platform : {"iPhoneOS", "AppleTVOS"})
@@ -332,7 +333,7 @@ TEST("the SHA-1 of the Content is checked, and a mismatch is an error") {
   // Without a checksum in the archive, there is nothing to check.
   result = runTool({"-v", "-o", freshDir("no-sha"), xip("checksum-none")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "no SHA-1");
+  CHECK_CONTAINS(result.err, "no SHA-1 of the Content");
 }
 
 TEST("the SHA-1 is checked with any number of threads, beside any pass") {
@@ -353,7 +354,7 @@ TEST("the SHA-1 is checked with any number of threads, beside any pass") {
     result = runTool({"-v", "-j", jobs, "-o",
                       freshDir(std::string("ok-j") + jobs), xip("sorted")});
     CHECK_EQ(result.status, 0);
-    CHECK_CONTAINS(result.err, "SHA-1 verified");
+    CHECK_CONTAINS(result.err, "Checksum of the Content (SHA-1): ok");
   }
 }
 
@@ -369,7 +370,7 @@ TEST("any number of threads decodes each chunk once and writes the same "
     Result result = runTool({"-v", "-j", jobs, "-p", "all", "-o", dir,
                              xip("sorted")});
     REQUIRE(result.status == 0);
-    size_t at = result.err.find("extract pass: ");
+    size_t at = result.err.find("Extract pass: ");
     REQUIRE(at != std::string::npos);
     const size_t decoded = std::stoul(result.err.substr(at + 14));
     std::vector<std::string> list = files(dir);
@@ -400,13 +401,13 @@ TEST("progress with -v, and the chunks that are not decoded") {
   Result part = runTool({"-v", "-o", freshDir("v2"), xip("sorted")});
   CHECK_EQ(all.status, 0);
   CHECK_EQ(part.status, 0);
-  CHECK_CONTAINS(part.err, "SHA-1 verified");
-  CHECK_CONTAINS(part.err, "index pass:");
-  CHECK_CONTAINS(part.err, "wrote ");
+  CHECK_CONTAINS(part.err, "Checksum of the Content (SHA-1): ok");
+  CHECK_CONTAINS(part.err, "Index pass:");
+  CHECK_CONTAINS(part.err, "Wrote ");
 
-  // "extract pass: <n> of <m> chunks decoded"
+  // "Extract pass: <n> of <m> chunks decoded"
   auto decoded = [](const std::string &text, size_t &n, size_t &m) {
-    size_t at = text.find("extract pass: ");
+    size_t at = text.find("Extract pass: ");
     REQUIRE(at != std::string::npos);
     n = std::stoul(text.substr(at + 14));
     m = std::stoul(text.substr(text.find(" of ", at) + 4));
@@ -526,4 +527,116 @@ TEST("--help and --version") {
   result = runTool({});
   CHECK_EQ(result.status, 2);
   CHECK_CONTAINS(result.err, "no input file");
+}
+
+TEST("the output says what happens, and does not change the tarballs") {
+  const std::string quiet = freshDir("out-q");
+  const std::string normal = freshDir("out-n");
+  const std::string verbose = freshDir("out-v");
+  const std::string debug = freshDir("out-vv");
+  Result q = runTool({"-q", "-p", "all", "-o", quiet, xip("tree")});
+  Result n = runTool({"-p", "all", "-o", normal, xip("tree")});
+  Result v = runTool({"-v", "-p", "all", "-o", verbose, xip("tree")});
+  Result vv = runTool({"-vv", "-p", "all", "-o", debug, xip("tree")});
+  CHECK_EQ(q.status, 0);
+  CHECK_EQ(n.status, 0);
+  CHECK_EQ(v.status, 0);
+  CHECK_EQ(vv.status, 0);
+
+  // -q: nothing. Else one line for each stage, and no more lines of the
+  // kinds of the next level. The streams are pipes, so there is no progress
+  // line and no carriage return anywhere.
+  CHECK_EQ(q.err, "");
+  CHECK_CONTAINS(n.err, "Reading tree.in (");
+  CHECK_CONTAINS(n.err, "Found Xcode.app with ");
+  CHECK_CONTAINS(n.err, "Writing 4 SDKs to ");
+  CHECK_CONTAINS(n.err, "Checksum of the Content (SHA-1): ok");
+  CHECK_CONTAINS(n.err, "Done: 4 tarballs, ");
+  CHECK_CONTAINS(n.err, " threads)");
+  CHECK(n.err.find("Extract pass") == std::string::npos);
+  CHECK(n.err.find("Index pass") == std::string::npos);
+  CHECK(n.err.find("Extracting:") == std::string::npos);
+
+  for (const std::string *text : {&n.err, &v.err, &vv.err})
+    CHECK(text->find('\r') == std::string::npos);
+
+  size_t wrote = 0;
+
+  for (size_t at = n.err.find("Wrote "); at != std::string::npos;
+       at = n.err.find("Wrote ", at + 1))
+    wrote++;
+
+  CHECK_EQ(wrote, 4u);
+
+  // -v adds the numbers: threads and memory, the passes, what goes into each
+  // SDK, the compression of each tarball.
+  CHECK_CONTAINS(v.err, "Threads: ");
+  CHECK_CONTAINS(v.err, "memory: about ");
+  CHECK_CONTAINS(v.err, "Index pass: ");
+  CHECK_CONTAINS(v.err, "Extract pass: ");
+  CHECK_CONTAINS(v.err, "chunks decoded (");
+  CHECK_CONTAINS(v.err, " skipped)");
+  CHECK_CONTAINS(v.err, "libc++ headers ");
+  CHECK_CONTAINS(v.err, "manual pages ");
+  CHECK_CONTAINS(v.err, "Hard links of the SDKs: ");
+  CHECK_CONTAINS(v.err, "of tar data, compressed to ");
+  CHECK_CONTAINS(v.err, "Entries are in the order of a tree");
+  CHECK(v.err.find("Chunk runs:") == std::string::npos);
+  CHECK_CONTAINS(vv.err, "Chunk runs: ");
+  CHECK(v.err.size() > n.err.size());
+  CHECK(vv.err.size() > v.err.size());
+
+  // The same bytes whatever is said.
+  for (const std::string &name : files(normal)) {
+    ut::Context context(name);
+    CHECK(bytesOf(normal + "/" + name) == bytesOf(quiet + "/" + name));
+    CHECK(bytesOf(normal + "/" + name) == bytesOf(verbose + "/" + name));
+    CHECK(bytesOf(normal + "/" + name) == bytesOf(debug + "/" + name));
+  }
+
+  CHECK_EQ(files(normal).size(), 4u);
+  CHECK_EQ(files(quiet), files(normal));
+}
+
+TEST("errors are printed with -q, and -q does not go with -v") {
+  Result result = runTool({"-q", "-o", freshDir("q-error"), "missing.xip"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "missing.xip");
+
+  result = runTool({"-q", "-v", xip("sorted")});
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.err, "-q and -v");
+
+  // A listing is printed with -q, and nothing else.
+  result = runTool({"-q", "-l", xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  CHECK(!result.out.empty());
+
+  // A warning is not an error.
+  result = runTool({"-q", "-p", "tvos-simulator", "-o", freshDir("q-warning"),
+                    xip("sorted")});
+  CHECK_EQ(result.err, "");
+}
+
+TEST("a terminal gets a progress line that is rewritten and removed") {
+  const std::string dir = freshDir("progress");
+  Result result = runTool({"-p", "all", "-o", dir, xip("tree")}, true);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "\r  Extracting: ");
+  CHECK_CONTAINS(result.err, " chunks), ");
+  CHECK_CONTAINS(result.err, "/s");
+
+  // Every line that starts with the progress is ended by a carriage return
+  // before the next text, so that no line is left on the screen: the text
+  // after the last carriage return is the last line of output.
+  CHECK(result.err.find("\nExtracting") == std::string::npos);
+  const size_t last = result.err.rfind('\r');
+  REQUIRE(last != std::string::npos);
+  CHECK(result.err.find("Wrote ", last) != std::string::npos);
+
+  // -q has no progress line either.
+  result = runTool({"-q", "-p", "all", "-o", freshDir("progress-q"),
+                    xip("tree")}, true);
+  CHECK_EQ(result.err, "");
 }

@@ -16,9 +16,11 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <set>
 
 #include "archive/pbzx.h"
 #include "archive/xar.h"
+#include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "extract/file-source.h"
 #include "extract/index.h"
@@ -35,10 +37,22 @@ double seconds(std::chrono::steady_clock::time_point since) {
                                        since).count();
 }
 
+uint64_t sizeOf(const std::string &path) {
+  platform::FileReader reader;
+  return reader.open(path) ? reader.getSize() : 0;
+}
+
+std::string plural(uint64_t count, const char *one, const char *many) {
+  return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
 } // unnamed namespace
 
 bool processInput(const std::string &path, const RunOptions &options,
-                  std::ostream &out, std::ostream &log, std::string &error) {
+                  std::ostream &out, Reporter &report, std::string &error) {
+  const std::chrono::steady_clock::time_point started =
+      std::chrono::steady_clock::now();
+  const std::string fileName = baseName(path);
   FileSource file;
 
   if (!file.open(path, error))
@@ -78,9 +92,12 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
-  if (options.verbose)
-    log << path << ": " << chunks.size() << " chunks, " << length
-        << " bytes\n";
+  report.line(NORMAL, "Reading " + fileName + " (" +
+                          formatBytes(file.size()) + ")");
+  report.line(VERBOSE, "  The Content of the archive is " +
+                           formatBytes(length) + " in " +
+                           plural(chunks.size(), "chunk", "chunks") +
+                           " (pbzx)");
 
   // The SHA-1 of the Content: checked on a thread of its own, beside the
   // decoders of the index pass if only the SDKs are listed, and else beside
@@ -103,8 +120,9 @@ bool processInput(const std::string &path, const RunOptions &options,
       error = path + ": " + error;
       return false;
     }
-  } else if (!hashing && options.verbose) {
-    log << path << ": the archive has no SHA-1 of the Content to check\n";
+  } else if (!hashing) {
+    report.line(VERBOSE,
+                "  The archive has no SHA-1 of the Content to check");
   }
 
   Index index;
@@ -126,15 +144,26 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
-  if (options.verbose)
-    log << path << ": entries: "
-        << (index.sortedByName ? "directories first, then sorted by name"
-                               : "in the order of a tree")
-        << "\n"
-        << path << ": index pass: " << indexStats.chunks << " chunks decoded, "
-        << (file.getBytesRead() - readBefore) << " bytes read, "
-        << seconds(begin) << " s" << (verifying ? ", SHA-1 verified" : "")
-        << "\n";
+  report.line(VERBOSE,
+              std::string("  Entries are ") +
+                  (index.sortedByName ? "directories first, then sorted by "
+                                        "name (Xcode 13 and later)"
+                                      : "in the order of a tree (Xcode 12 "
+                                        "and earlier)"));
+  report.line(VERBOSE, "  Index pass: " + plural(indexStats.chunks, "chunk",
+                                                  "chunks") +
+                           " decoded, " +
+                           formatBytes(file.getBytesRead() - readBefore) +
+                           " read, " + formatSeconds(seconds(begin)));
+
+  if (verifying)
+    report.line(NORMAL, "Checksum of the Content (SHA-1): ok");
+
+  report.line(VERBOSE, "  Hard links of the SDKs: " +
+                           plural(index.linkMembers.size(), "link", "links") +
+                           " to " +
+                           plural(index.linkTargets.size(), "file", "files") +
+                           " that have the data; the tarballs get copies");
 
   Plan plan;
   std::vector<std::string> platforms = options.platforms;
@@ -151,9 +180,34 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
+  // All SDKs that the application has, for the message.
+  if (!options.list) {
+    Plan everything;
+    std::vector<std::string> names;
+    std::string ignored;
+    std::vector<std::string> allPlatforms;
+
+    for (const sdk::PlatformName &name : sdk::platformNames())
+      allPlatforms.push_back(name.directory);
+
+    if (makePlan(index, allPlatforms, false, everything, ignored)) {
+      for (const OutputPlan &output : everything.outputs)
+        names.push_back(output.name);
+    }
+
+    std::string text;
+
+    for (size_t i = 0; i < names.size(); i++)
+      text += (i ? ", " : "") + names[i];
+
+    report.line(NORMAL, "Found " + plan.app + " with " +
+                            plural(names.size(), "SDK", "SDKs") +
+                            (names.empty() ? "" : ": " + text));
+  }
+
   for (const std::string &warning : plan.warnings) {
     if (!options.list)
-      log << "xc-sdk-gen: " << path << ": warning: " << warning << "\n";
+      report.line(NORMAL, "Warning: " + warning);
   }
 
   if (options.list) {
@@ -176,11 +230,34 @@ bool processInput(const std::string &path, const RunOptions &options,
     }
   }
 
+  {
+    std::string text;
+
+    for (size_t i = 0; i < plan.outputs.size(); i++)
+      text += (i ? ", " : "") + plan.outputs[i].name;
+
+    report.line(NORMAL, "Writing " +
+                            plural(plan.outputs.size(), "SDK", "SDKs") +
+                            " to " + options.extract.outputDir + ": " + text);
+  }
+
+  for (const OutputPlan &output : plan.outputs) {
+    const SdkDirectory &directory = index.directories[output.directory];
+    report.line(VERBOSE,
+                "  " + output.name + ": the directory " + directory.name +
+                    " of " + output.platform + ".platform, " +
+                    formatBytes(output.bytes) + " of files, libc++ headers " +
+                    (output.libcxx ? "from the toolchain" : "of the SDK") +
+                    (output.man ? ", with the manual pages of the toolchain"
+                                : ", no manual pages"));
+  }
+
   ChunkStats stats;
   std::vector<std::string> created;
   begin = std::chrono::steady_clock::now();
   const uint64_t readExtract = file.getBytesRead();
   ExtractOptions extractOptions = options.extract;
+  extractOptions.reporter = &report;
 
   if (hashing && !early) {
     if (!verifier.start(content, contentFile->archivedChecksum, error))
@@ -207,19 +284,26 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
-  if (options.verbose && extractOptions.hashing)
-    log << path << ": SHA-1 verified\n";
+  if (extractOptions.hashing)
+    report.line(NORMAL, "Checksum of the Content (SHA-1): ok");
 
-  if (options.verbose) {
-    log << path << ": extract pass: " << stats.chunks << " of "
-        << chunks.size() << " chunks decoded, "
-        << (file.getBytesRead() - readExtract) << " bytes read, "
-        << seconds(begin) << " s\n";
+  report.line(VERBOSE,
+              "  Extract pass: " + std::to_string(stats.chunks) + " of " +
+                  plural(chunks.size(), "chunk", "chunks") + " decoded (" +
+                  std::to_string(chunks.size() - stats.chunks) +
+                  " skipped), " +
+                  formatBytes(file.getBytesRead() - readExtract) + " read, " +
+                  formatSeconds(seconds(begin)));
+  uint64_t totalSize = 0;
 
-    for (const std::string &name : created)
-      log << path << ": wrote " << name << "\n";
-  }
+  for (const std::string &name : created)
+    totalSize += sizeOf(name);
 
+  report.line(NORMAL,
+              "Done: " + plural(created.size(), "tarball", "tarballs") + ", " +
+                  formatBytes(totalSize) + ", in " +
+                  formatSeconds(seconds(started)) + " (" +
+                  plural(options.extract.jobs, "thread", "threads") + ")");
   return true;
 }
 

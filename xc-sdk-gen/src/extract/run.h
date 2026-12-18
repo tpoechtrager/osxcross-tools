@@ -22,24 +22,25 @@
 #include <vector>
 
 #include "extract/extractor.h"
+#include "extract/report.h"
 
 namespace extract {
 
 struct RunOptions {
-  RunOptions() : list(false), force(false), verbose(false) {}
+  RunOptions() : list(false), force(false), verbosity(NORMAL) {}
 
   ExtractOptions extract;
   std::vector<std::string> platforms; // directory names ("MacOSX")
   bool list;
   bool force;
-  bool verbose;
+  Verbosity verbosity;
 };
 
 // Processes one input. The listing goes to 'out', progress and warnings to
-// 'log'. If it fails, the tarballs that were started are deleted, and the
+// 'report'. If it fails, the tarballs that were started are deleted, and the
 // reason is in 'error'.
 bool processInput(const std::string &path, const RunOptions &options,
-                  std::ostream &out, std::ostream &log, std::string &error);
+                  std::ostream &out, Reporter &report, std::string &error);
 
 } // namespace extract
 

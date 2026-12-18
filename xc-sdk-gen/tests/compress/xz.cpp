@@ -248,3 +248,12 @@ TEST("xz blocks: sizes of the blocks and invalid input") {
   CHECK(!compress::encodeXzBlock(10, &byte, 1, block, error));
   CHECK(!compress::encodeXzBlock(-1, &byte, 1, block, error));
 }
+
+TEST("the memory of an xz encoder grows with the level") {
+  // About 94 MB at level 5 (xz documents 94 MiB), little at level 0.
+  CHECK(compress::xzEncoderMemory(5) > (90u << 20));
+  CHECK(compress::xzEncoderMemory(5) < (110u << 20));
+  CHECK(compress::xzEncoderMemory(0) < (10u << 20));
+  CHECK(compress::xzEncoderMemory(9) > compress::xzEncoderMemory(5));
+  CHECK_EQ(compress::xzEncoderMemory(10), static_cast<uint64_t>(0));
+}

@@ -27,13 +27,15 @@
 #include "extract/chunks.h"
 #include "extract/index.h"
 #include "extract/plan.h"
+#include "extract/report.h"
 
 namespace extract {
 
 struct ExtractOptions {
   ExtractOptions()
       : jobs(1), level(5), reproducible(false), fullScan(false),
-        hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false) {}
+        hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false),
+        reporter(nullptr) {}
 
   std::string outputDir;
   unsigned jobs;
@@ -44,6 +46,8 @@ struct ExtractOptions {
   int64_t sourceDateEpoch;
   // Another thread checks the SHA-1 meanwhile, and is one of the 'jobs'.
   bool hashing;
+  // Where progress and the lines about the tarballs go; may be null.
+  Reporter *reporter;
 };
 
 // The time of all entries of a reproducible tarball if SOURCE_DATE_EPOCH is

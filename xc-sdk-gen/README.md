@@ -42,11 +42,32 @@ xc-sdk-gen [options] <input.xip>...
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
   -f, --force             overwrite existing tarballs
-  -v, --verbose           print progress
+  -v, --verbose           say more about what is done; -vv says even more
+  -q, --quiet             print errors only
   -h, --help              print this help
       --version           print the version
 ```
 
+- What the tool says goes to the standard error (the listing of `--list` goes to the standard
+  output). By default it is one line for each stage and for each tarball:
+
+  ```
+  Reading Xcode_27.3.xip (2.07 GB)
+  Found Xcode.app with 9 SDKs: MacOSX27.3.sdk, iPhoneOS27.3.sdk, ...
+  Writing 1 SDK to .: MacOSX27.3.sdk
+  Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries)
+  Checksum of the Content (SHA-1): ok
+  Done: 1 tarball, 74.6 MB, in 21.3 s (8 threads)
+  ```
+
+  On a terminal, a progress line (percent of the chunks, MB/s of decoded data) is rewritten in
+  place while the tarballs are written; on a file or a pipe there is none, and no carriage
+  return. `-v` adds the numbers behind the lines: the size and the order of the entries, the
+  passes over the chunks (decoded, skipped, bytes read), the threads and the memory that the
+  tool needs at most, what goes into each SDK (directory, libc++ headers, manual pages) and the
+  size of each tarball before and after compression. `-vv` also prints the runs of chunks that
+  are decoded. `-q` prints nothing but errors (and a warning is not an error). The tarballs are
+  the same whatever is said.
 - The names are those of `gen_sdk_package.sh`: for each SDK of a platform, the alias in the SDKs
   directory with the most version components (`MacOSX27.3.sdk` and not `MacOSX27.sdk`), and the
   top directory of the tarball has the name of the file. `build.sh` takes them as they are. An SDK

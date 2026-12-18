@@ -21,6 +21,10 @@
 namespace program {
 
 int run(const std::vector<std::string> &args) {
+  return run(args, platform::isTerminal(2));
+}
+
+int run(const std::vector<std::string> &args, bool progressLine) {
   Options options;
   std::string error;
 
@@ -40,9 +44,12 @@ int run(const std::vector<std::string> &args) {
     return 0;
   }
 
+  extract::Reporter report(std::cerr, options.run.verbosity, progressLine);
+
   for (const std::string &input : options.inputs) {
     if (!extract::processInput(platform::normalizePath(input), options.run,
-                               std::cout, std::cerr, error)) {
+                               std::cout, report, error)) {
+      report.endProgress();
       std::cerr << "xc-sdk-gen: " << error << "\n";
       return 1;
     }

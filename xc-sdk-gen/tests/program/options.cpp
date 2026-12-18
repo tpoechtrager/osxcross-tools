@@ -38,7 +38,7 @@ TEST("the defaults") {
   CHECK(options.run.extract.jobs <= program::DefaultJobsCap);
   CHECK(!options.run.list);
   CHECK(!options.run.force);
-  CHECK(!options.run.verbose);
+  CHECK_EQ(options.run.verbosity, extract::NORMAL);
   CHECK(!options.run.extract.reproducible);
   CHECK(!options.run.extract.fullScan);
   CHECK(!options.help);
@@ -60,7 +60,7 @@ TEST("options in short and long form, with values in all the ways") {
   CHECK_EQ(options.run.extract.level, 9);
   CHECK(options.run.list);
   CHECK(options.run.force);
-  CHECK(options.run.verbose);
+  CHECK_EQ(options.run.verbosity, extract::VERBOSE);
   CHECK(options.run.extract.reproducible);
   CHECK(options.run.extract.fullScan);
   CHECK_EQ(options.inputs.size(), 2u);
@@ -89,7 +89,7 @@ TEST("-- ends the options, and inputs can come between options") {
   program::Options options;
   std::string error;
   REQUIRE(parse({"a.xip", "-v", "--", "-b.xip", "--list"}, options, error));
-  CHECK(options.run.verbose);
+  CHECK_EQ(options.run.verbosity, extract::VERBOSE);
   CHECK(!options.run.list);
   REQUIRE(options.inputs.size() == 3);
   CHECK_EQ(options.inputs[1], "-b.xip");
@@ -143,4 +143,25 @@ TEST("usage errors") {
     CHECK(!parse(row.args, options, error));
     CHECK_CONTAINS(error, row.message);
   }
+}
+
+TEST("-q, -v and -vv choose how much is said") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::NORMAL);
+  REQUIRE(parse({"-q", "a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::QUIET);
+  REQUIRE(parse({"--quiet", "a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::QUIET);
+  REQUIRE(parse({"-v", "a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::VERBOSE);
+  REQUIRE(parse({"-vv", "a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::DEBUG);
+  REQUIRE(parse({"-v", "--verbose", "a.xip"}, options, error));
+  CHECK_EQ(options.run.verbosity, extract::DEBUG);
+  CHECK(!parse({"-q", "-v", "a.xip"}, options, error));
+  CHECK_CONTAINS(error, "-q and -v");
+  CHECK(!parse({"-vq", "a.xip"}, options, error));
+  CHECK(program::usage().find("--quiet") != std::string::npos);
 }

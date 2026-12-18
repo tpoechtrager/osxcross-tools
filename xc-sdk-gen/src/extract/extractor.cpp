@@ -14,6 +14,8 @@
 #include "extract/extractor.h"
 
 #include <algorithm>
+#include <chrono>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <set>
@@ -424,8 +426,11 @@ bool Router::finishTarget(Target &target) {
 class ExtractConsumer : public ChunkConsumer {
 public:
   ExtractConsumer(const Index &index, Router &router,
-                  const std::vector<ChunkRun> &runs, bool fullScan)
+                  const std::vector<ChunkRun> &runs, bool fullScan,
+                  Reporter *reporter, size_t totalChunks)
       : index(index), router(router), runs(runs), fullScan(fullScan),
+        reporter(reporter), totalChunks(totalChunks), doneChunks(0),
+        decodedBytes(0), started(std::chrono::steady_clock::now()),
         reader(router), skip(0) {}
 
   bool beginRun(size_t run, std::string &error) override {
@@ -448,6 +453,10 @@ public:
 
   bool chunk(size_t, size_t, const std::vector<uint8_t> &data,
              std::string &error) override {
+    doneChunks++;
+    decodedBytes += data.size();
+    showProgress();
+
     if (!reader.feed(data.data() + skip, data.size() - skip, error))
       return false;
 
@@ -478,10 +487,45 @@ private:
     return false;
   }
 
+  // The progress line, at most ten times a second.
+  void showProgress() {
+    if (reporter == nullptr || !reporter->hasProgressLine())
+      return;
+
+    const std::chrono::steady_clock::time_point now =
+        std::chrono::steady_clock::now();
+
+    // The first chunk shows the line at once.
+    if (doneChunks > 1 && now - lastShown < std::chrono::milliseconds(100))
+      return;
+
+    lastShown = now;
+    const double elapsed =
+        std::chrono::duration<double>(now - started).count();
+    char text[128];
+    snprintf(text, sizeof(text), "  Extracting: %u%% (%llu of %llu chunks), "
+                                 "%s/s",
+             static_cast<unsigned>(totalChunks == 0
+                                       ? 100
+                                       : doneChunks * 100 / totalChunks),
+             static_cast<unsigned long long>(doneChunks),
+             static_cast<unsigned long long>(totalChunks),
+             formatBytes(elapsed > 0
+                             ? static_cast<uint64_t>(decodedBytes / elapsed)
+                             : 0).c_str());
+    reporter->progress(text);
+  }
+
   const Index &index;
   Router &router;
   const std::vector<ChunkRun> &runs;
   bool fullScan;
+  Reporter *reporter;
+  uint64_t totalChunks;
+  uint64_t doneChunks;
+  uint64_t decodedBytes;
+  std::chrono::steady_clock::time_point started;
+  std::chrono::steady_clock::time_point lastShown;
   archive::CpioReader reader;
   size_t skip;
 };
@@ -548,6 +592,7 @@ bool extractAll(const archive::Source &content, const Index &index,
   } guard(pool);
 
   Router router(targets, index, plan.app, options);
+  const size_t createdBefore = created.size();
   const size_t blockSize =
       static_cast<size_t>(compress::xzBlockSize(options.level));
 
@@ -579,7 +624,40 @@ bool extractAll(const archive::Source &content, const Index &index,
     }
   }
 
-  ExtractConsumer consumer(index, router, runs, options.fullScan);
+  size_t totalChunks = 0;
+
+  for (const ChunkRun &run : runs)
+    totalChunks += run.last - run.first + 1;
+
+  Reporter *reporter = options.reporter;
+
+  if (reporter != nullptr) {
+    const uint64_t blockSize64 = blockSize;
+    // The blocks that are being filled (one for each tarball), the two blocks
+    // beyond the slots that wait for an encoder, and the index, and for each
+    // slot: the state of an encoder, its block, and the decoded chunks that
+    // belong to a slot (two of 16 MiB). Within 10% of what was measured with
+    // Xcode 27.3.
+    const uint64_t estimate =
+        (targets.size() + 2) * blockSize64 + (60u << 20) +
+        budget.slots() * (compress::xzEncoderMemory(options.level) +
+                          blockSize64 + (32u << 20));
+    reporter->line(VERBOSE,
+                   "Threads: " + std::to_string(options.jobs) +
+                       " (decoding the chunks and compressing the blocks "
+                       "share " + std::to_string(budget.slots()) +
+                       "), xz blocks of " +
+                       std::to_string(blockSize64 >> 20) +
+                       " MiB, memory: about " + formatBytes(estimate) +
+                       " at most");
+    reporter->line(DEBUG, "Chunk runs: " + std::to_string(runs.size()) +
+                              ", chunks to decode: " +
+                              std::to_string(totalChunks) + " of " +
+                              std::to_string(index.chunks.size()));
+  }
+
+  ExtractConsumer consumer(index, router, runs, options.fullScan, reporter,
+                           totalChunks);
 
   // Decoding takes a small part of the work, so half as many decoder threads
   // as slots are enough; each holds a decoded chunk of 16 MiB.
@@ -605,6 +683,22 @@ bool extractAll(const archive::Source &content, const Index &index,
   for (size_t i = 0; i < targets.size(); i++) {
     if (!targets[i]->file->finish(error))
       return false;
+
+    if (reporter != nullptr) {
+      const OutputFile &file = *targets[i]->file;
+      const uint64_t before = file.tar().bytesWritten();
+      const uint64_t entries = file.tar().entryCount();
+      reporter->line(NORMAL, "Wrote " + created[createdBefore + i] + " (" +
+                                 formatBytes(file.fileBytes()) + ", " +
+                                 std::to_string(entries) + " entries)");
+      char ratio[32];
+      snprintf(ratio, sizeof(ratio), "%.1f%%",
+               before == 0 ? 0.0 : 100.0 * file.fileBytes() / before);
+      reporter->line(VERBOSE,
+                     "  " + targets[i]->plan->fileName + ": " +
+                         formatBytes(before) + " of tar data, compressed to " +
+                         formatBytes(file.fileBytes()) + " (" + ratio + ")");
+    }
   }
 
   guard.ok = true;

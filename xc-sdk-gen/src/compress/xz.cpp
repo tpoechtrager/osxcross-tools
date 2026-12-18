@@ -130,6 +130,21 @@ uint64_t xzBlockSize(int level) {
   return std::min<uint64_t>(3ull * lzma.dict_size, 64ull << 20);
 }
 
+uint64_t xzEncoderMemory(int level) {
+  lzma_options_lzma lzma;
+
+  if (level < 0 || level > 9 ||
+      lzma_lzma_preset(&lzma, static_cast<uint32_t>(level)))
+    return 0;
+
+  lzma_filter filters[2];
+  filters[0].id = LZMA_FILTER_LZMA2;
+  filters[0].options = &lzma;
+  filters[1].id = LZMA_VLI_UNKNOWN;
+  filters[1].options = nullptr;
+  return lzma_raw_encoder_memusage(filters);
+}
+
 bool encodeXzBlock(int level, const uint8_t *data, size_t size,
                    XzBlock &result, std::string &error) {
   lzma_options_lzma lzma;

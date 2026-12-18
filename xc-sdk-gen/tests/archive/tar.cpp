@@ -519,3 +519,19 @@ TEST("the tar writer stays failed after the sink failed") {
   CHECK(!writer.end(error));
   CHECK(!writer.begin(file("b", 0), error));
 }
+
+TEST("the tar writer counts the entries") {
+  compress::MemorySink sink;
+  archive::TarWriter writer(sink);
+  std::string error;
+  CHECK_EQ(writer.entryCount(), static_cast<uint64_t>(0));
+  REQUIRE(writer.begin(file("a", 0), error));
+  REQUIRE(writer.end(error));
+  archive::TarEntry dir = file("d", 0);
+  dir.type = archive::TarEntry::DIRECTORY;
+  REQUIRE(writer.begin(dir, error));
+  REQUIRE(writer.end(error));
+  CHECK_EQ(writer.entryCount(), static_cast<uint64_t>(2));
+  REQUIRE(writer.finish(error));
+  CHECK_EQ(writer.entryCount(), static_cast<uint64_t>(2));
+}

@@ -60,6 +60,11 @@ bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,
 // that is as large as the input only if the data cannot be compressed.
 uint64_t xzBlockSize(int level);
 
+// The memory that the state of one encoder needs at 'level', in bytes
+// (without the input and the output); 0 for an invalid level. About 94 MB at
+// level 5.
+uint64_t xzEncoderMemory(int level);
+
 // One block of an xz stream (LZMA2, CRC64), encoded on its own.
 struct XzBlock {
   XzBlock() : unpaddedSize(0), uncompressedSize(0) {}

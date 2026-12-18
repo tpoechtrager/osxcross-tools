@@ -106,7 +106,7 @@ void initHeader(uint8_t *header) {
 
 TarWriter::TarWriter(compress::Sink &sink)
     : sink(sink), inEntry(false), finished(false), failed(false), dataLeft(0),
-      entrySize(0), written(0) {}
+      entrySize(0), written(0), entries(0) {}
 
 bool TarWriter::put(const uint8_t *data, size_t size, std::string &error) {
   if (size == 0)
@@ -264,6 +264,7 @@ bool TarWriter::begin(const TarEntry &entry, std::string &error) {
     return false;
 
   inEntry = true;
+  entries++;
   dataLeft = size;
   entrySize = size;
   return true;

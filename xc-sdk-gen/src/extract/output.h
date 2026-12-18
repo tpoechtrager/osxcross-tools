@@ -51,6 +51,7 @@ public:
   bool open(const std::string &path, std::string &error);
 
   archive::TarWriter &tar() { return *writer; }
+  const archive::TarWriter &tar() const { return *writer; }
 
   // Writes the end of the tar archive and sends the last block to the pool.
   // Calling it for all tarballs before finish() keeps the pool busy.
@@ -64,6 +65,9 @@ public:
   void abandon();
 
   bool isOpen() const { return opened; }
+
+  // After finish(): the size of the tarball file in bytes.
+  uint64_t fileBytes() const { return outputBytes; }
 
 private:
   struct Result {
@@ -104,6 +108,7 @@ private:
   std::unique_ptr<archive::TarWriter> writer;
   bool opened;
   bool flushed;
+  uint64_t outputBytes;
 
   platform::Mutex mutex;
   platform::Condition changed;

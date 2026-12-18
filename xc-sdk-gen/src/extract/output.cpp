@@ -78,7 +78,8 @@ bool OutputFile::BlockSink::flush() {
 
 OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize)
     : pool(pool), level(level), blockSize(blockSize), sink(*this),
-      opened(false), flushed(false), submitted(0), written(0), running(0),
+      opened(false), flushed(false), outputBytes(0), submitted(0),
+      written(0), running(0),
       writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
@@ -98,6 +99,7 @@ bool OutputFile::open(const std::string &path, std::string &error) {
     return false;
   }
 
+  outputBytes = header.size();
   writer.reset(new archive::TarWriter(sink));
   opened = true;
   return true;
@@ -176,11 +178,14 @@ void OutputFile::complete(size_t sequence, Result &result) {
       ok = false;
     }
 
+    const size_t blockBytes = block.block.data.size();
     block = Result();
     mutex.lock();
 
     if (!ok)
       fail(error);
+    else if (!skip)
+      outputBytes += blockBytes;
 
     written++;
     changed.notifyAll();
@@ -249,6 +254,8 @@ bool OutputFile::finish(std::string &error) {
     else if (!file.write(trailer.data(), trailer.size())) {
       error = "cannot write the file";
       ok = false;
+    } else {
+      outputBytes += trailer.size();
     }
   }
 

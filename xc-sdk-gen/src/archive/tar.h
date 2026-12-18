@@ -84,6 +84,9 @@ public:
   // The number of bytes that were passed on to the sink.
   uint64_t bytesWritten() const { return written; }
 
+  // The number of entries that were started.
+  uint64_t entryCount() const { return entries; }
+
 private:
   bool put(const uint8_t *data, size_t size, std::string &error);
 
@@ -94,6 +97,7 @@ private:
   uint64_t dataLeft;
   uint64_t entrySize;
   uint64_t written;
+  uint64_t entries;
 };
 
 } // namespace archive

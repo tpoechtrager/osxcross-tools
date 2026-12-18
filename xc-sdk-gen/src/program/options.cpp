@@ -80,12 +80,14 @@ std::string usage() {
          "      --reproducible      the same output for the same input on\n"
          "                          every machine: owner 0:0, modes 0755 and\n"
          "                          0644, times of SOURCE_DATE_EPOCH or\n"
-         "                          2000-01-01, fixed xz block size\n"
+         "                          2000-01-01\n"
          "      --full-scan         decode all of the Content, not only the\n"
          "                          parts with the SDKs (the result is the\n"
          "                          same)\n"
          "  -f, --force             overwrite existing tarballs\n"
-         "  -v, --verbose           print progress\n"
+         "  -v, --verbose           say more about what is done; -vv says\n"
+         "                          even more\n"
+         "  -q, --quiet             print errors only\n"
          "  -h, --help              print this help\n"
          "      --version           print the version\n";
 }
@@ -95,6 +97,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   options = Options();
   std::vector<std::string> platformOptions;
   bool jobsGiven = false;
+  int verbose = 0;
+  bool quiet = false;
   options.run.extract.outputDir = ".";
 
   for (size_t i = 0; i < args.size(); i++) {
@@ -111,6 +115,13 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
     if (arg.size() < 2 || arg[0] != '-') {
       options.inputs.push_back(arg);
+      continue;
+    }
+
+    // -v, -vv and so on
+    if (arg.size() > 2 && arg[1] == 'v' &&
+        arg.find_first_not_of('v', 1) == std::string::npos) {
+      verbose += static_cast<int>(arg.size()) - 1;
       continue;
     }
 
@@ -193,7 +204,9 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     } else if (arg == "-f" || arg == "--force") {
       options.run.force = true;
     } else if (arg == "-v" || arg == "--verbose") {
-      options.run.verbose = true;
+      verbose++;
+    } else if (arg == "-q" || arg == "--quiet") {
+      quiet = true;
     } else if (arg == "-h" || arg == "--help") {
       options.help = true;
     } else if (arg == "--version") {
@@ -206,6 +219,16 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
   if (options.help || options.version)
     return true;
+
+  if (quiet && verbose > 0) {
+    error = "-q and -v cannot be used together";
+    return false;
+  }
+
+  options.run.verbosity = quiet ? extract::QUIET
+                          : verbose >= 2 ? extract::DEBUG
+                          : verbose == 1 ? extract::VERBOSE
+                                         : extract::NORMAL;
 
   if (platformOptions.empty())
     platformOptions.push_back("macos");
