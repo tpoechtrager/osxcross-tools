@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (plist/, platform/, util/) and the tests (tests/)
+# Checks the sources (plist/, platform/, tools/, util/) and the tests (tests/)
 # against the CODING_STYLE.md of the tools:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
@@ -27,11 +27,12 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find plist platform util -name '*.cpp' | LC_ALL=C sort)
+done < <(find plist platform tools util -name '*.cpp' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find plist platform util -name '*.cpp' -o -name '*.h' | LC_ALL=C sort)
+done < <(find plist platform tools util -name '*.cpp' -o -name '*.h' |
+         LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")

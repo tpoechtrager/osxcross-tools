@@ -11,6 +11,7 @@ Code that codesign and xcodebuild share:
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_SRCS`). |
+| `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `xc-sdk-gen/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
 
 The namespaces are `plist`, `platform` and `util`. The tools include the headers as `"common/plist/plist.h"`  
