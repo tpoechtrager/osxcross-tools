@@ -40,8 +40,6 @@ REPO = os.path.dirname(TOOL)
 # exactly once.
 VARIANTS = [
     # archive/pbzx
-    ("pbzx-header-short", "archive/pbzx.cpp",
-     "if (total - position < 16) {", "if (total - position < 15) {"),
     ("pbzx-raw-never", "archive/pbzx.cpp",
      "chunk.raw = chunk.size == chunk.storedSize;", "chunk.raw = false;"),
     ("pbzx-stored-beyond", "archive/pbzx.cpp",

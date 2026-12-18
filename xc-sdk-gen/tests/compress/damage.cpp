@@ -233,3 +233,67 @@ TEST("xz: every prefix fails and a changed byte is found or harmless") {
 
   CHECK(tried > 1000);
 }
+
+// The CRCs of a stream are in places that can be found: the CRC of the first
+// block after "BZh9" and its 48-bit magic (bits 80 to 111), and the CRC of
+// the stream after the 48-bit end magic 0x177245385090.
+TEST("bzip2: a changed CRC of a block or of the stream is found") {
+  size_t blocks = 0, streams = 0;
+
+  for (const harness::Case &entry : smallCases("bzip2", 400, 1)) {
+    if (entry.input.size() < 30 || entry.input[0] != 'B' ||
+        entry.input[1] != 'Z' || entry.expected.empty() ||
+        entry.expected.size() > (1u << 17))
+      continue;
+
+    ut::Context context(entry.name);
+
+    // The CRC of the first block: every bit of it.
+    for (size_t bit = 80; bit < 112; bit++) {
+      Bytes input = entry.input;
+      input[bit / 8] ^= static_cast<uint8_t>(0x80 >> (bit % 8));
+      Bytes output;
+      std::string error;
+      CHECK(!compress::decodeBzip2(input.data(), input.size(), output,
+                                   1 << 24, error));
+      CHECK_CONTAINS(error, "checksum");
+      blocks++;
+    }
+
+    // The end magic, searched from the end at every bit position.
+    const size_t bits = entry.input.size() * 8;
+    size_t magicAt = 0;
+
+    for (size_t at = bits - 80; at + 48 <= bits && at < bits; at++) {
+      uint64_t value = 0;
+
+      for (size_t k = 0; k < 48; k++) {
+        const size_t bit = at + k;
+        value = (value << 1) | ((entry.input[bit / 8] >> (7 - bit % 8)) & 1);
+      }
+
+      if (value == 0x177245385090ull) {
+        magicAt = at;
+        break;
+      }
+    }
+
+    // Only a stream of one block has the magic in the last bytes.
+    if (magicAt == 0)
+      continue;
+
+    for (size_t bit = magicAt + 48; bit < magicAt + 80; bit++) {
+      Bytes input = entry.input;
+      input[bit / 8] ^= static_cast<uint8_t>(0x80 >> (bit % 8));
+      Bytes output;
+      std::string error;
+      CHECK(!compress::decodeBzip2(input.data(), input.size(), output,
+                                   1 << 24, error));
+      CHECK_CONTAINS(error, "checksum");
+      streams++;
+    }
+  }
+
+  CHECK(blocks >= 32);
+  CHECK(streams >= 32);
+}
