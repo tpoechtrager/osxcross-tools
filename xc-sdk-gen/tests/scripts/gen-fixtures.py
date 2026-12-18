@@ -45,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (adc, bzip2, cpio, dmg, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xip, xml, xz)
-from fixtures import aar, aea, aeaxcode, clt  # noqa: E402
+from fixtures import aar, aea, aeaxcode, clt, xarodd  # noqa: E402
 
 
 def main():
@@ -66,6 +66,7 @@ def main():
     partitions.write(os.path.join(args.out, "partitions"))
     udif.write(os.path.join(args.out, "udif"))
     xar.write(os.path.join(args.out, "xar"))
+    xarodd.write(os.path.join(args.out, "xarodd"))
     xip.write(os.path.join(args.out, "xip"))
     xml.write(os.path.join(args.out, "xml"))
     xz.write(os.path.join(args.out, "xz"))

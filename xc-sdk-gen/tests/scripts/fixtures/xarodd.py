@@ -1,0 +1,103 @@
+# Test data for archive/xar: archives whose table of contents is written by
+# hand here, with the elements and attributes that bsdtar and Apple's tools
+# do not write: a missing or invalid number, directories nested too deep, a
+# name in base64, an encoding that nobody knows, a checksum that lies outside
+# of the archive. The table is the only thing that is wrong in them.
+
+import base64
+import hashlib
+import struct
+import zlib
+
+from . import common
+
+
+def archive(toc_text, heap_data=b"", digest_offset=0, digest_size=20,
+            digest=True):
+    packed = zlib.compress(toc_text.encode("utf-8"))
+    heap = bytearray(bytes(digest_size))
+    if digest:
+        heap[:digest_size] = hashlib.sha1(packed).digest()
+    heap += heap_data
+    header = struct.pack(">4sHHQQI", b"xar!", 28, 1, len(packed),
+                         len(toc_text.encode("utf-8")), 1)
+    return header + packed + bytes(heap)
+
+
+def toc(files, checksum='<checksum style="sha1"><offset>0</offset>'
+        '<size>20</size></checksum>'):
+    return ('<?xml version="1.0" encoding="UTF-8"?><xar><toc>%s%s</toc></xar>'
+            % (checksum, files))
+
+
+def file_element(name, data="", kind="file", children="", name_attr=""):
+    name_part = "" if name is None else "<name%s>%s</name>" % (name_attr,
+                                                                 name)
+    return ('<file id="1">%s<type>%s</type>%s%s</file>' %
+            (name_part, kind, data, children))
+
+
+def data(length=4, offset=20, size=4, encoding="application/octet-stream"):
+    parts = ["<length>%s</length>" % length] if length is not None else []
+    if offset is not None:
+        parts.append("<offset>%s</offset>" % offset)
+    parts.append("<size>%s</size>" % size)
+    parts.append('<encoding style="%s"/>' % encoding)
+    return "<data>%s</data>" % "".join(parts)
+
+
+def write(directory):
+    m = common.Manifest(directory)
+    payload = b"abcd"
+
+    def add(name, text, **kw):
+        m.add(name, "xar", archive(text, payload, **kw), b"")
+
+    add("good", toc(file_element("file", data())))
+    add("no-offset", toc(file_element("file", data(offset=None))))
+    add("bad-number", toc(file_element("file", data(offset="12x"))))
+    add("number-too-long", toc(file_element("file", data(offset="1" * 25))))
+    add("number-too-large", toc(file_element("file",
+                                             data(offset="9223372036854775808"
+                                                  ))))
+    add("no-name", toc(file_element(None, data())))
+    add("empty-name", toc(file_element("", data())))
+    add("base64-name", toc(file_element(
+        base64.b64encode("café".encode("utf-8")).decode("ascii"),
+        data(), name_attr=' enctype="base64"')))
+    add("base64-invalid", toc(file_element("!!!!", data(),
+                                            name_attr=' enctype="base64"')))
+    add("unknown-encoding", toc(file_element(
+        "file", data(encoding="application/x-unknown"))))
+    add("encodings", toc(
+        file_element("a", data(encoding="application/x-gzip")) +
+        file_element("b", data(encoding="application/x-bzip2")) +
+        file_element("c", data(encoding="application/x-xz")) +
+        file_element("d", data(encoding="application/x-lzma")) +
+        file_element("e", data(encoding="")) ))
+    add("directory-with-children", toc(file_element(
+        "dir", kind="directory", children=file_element(
+            "sub", kind="directory", children=file_element(
+                "file", data())))))
+    deep = file_element("leaf", data())
+    for i in range(70):
+        deep = file_element("d%d" % i, kind="directory", children=deep)
+    add("nested-too-deep", toc(deep))
+    ok_deep = file_element("leaf", data())
+    for i in range(58):
+        ok_deep = file_element("d%d" % i, kind="directory", children=ok_deep)
+    add("nested-deep-enough", toc(ok_deep))
+    add("no-data", toc(file_element("file")))
+    add("data-beyond-archive", toc(file_element(
+        "file", data(length=1000, offset=1000))))
+    add("checksum-beyond-archive", toc(
+        file_element("file", data()),
+        checksum='<checksum style="sha1"><offset>100000</offset>'
+        '<size>20</size></checksum>'))
+    add("checksum-overflow", toc(
+        file_element("file", data()),
+        checksum='<checksum style="sha1"><offset>9223372036854775807'
+        '</offset><size>20</size></checksum>'))
+    add("not-a-toc", "<foo/>")
+    add("no-toc-element", "<xar></xar>")
+    m.close()
