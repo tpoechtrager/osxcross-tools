@@ -6,6 +6,11 @@ HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
 include $(HERE)sources.mk
 
+# The archiver that matches the compiler, unless AR is set (find-ar.sh).
+ifeq ($(origin AR),default)
+AR := $(shell $(HERE)find-ar.sh '$(firstword $(COMMON_LIB_CXX))')
+endif
+
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
