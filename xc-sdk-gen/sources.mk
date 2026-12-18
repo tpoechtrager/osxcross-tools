@@ -19,6 +19,7 @@ LIB_SRCS = \
   extract/output.cpp \
   extract/plan.cpp \
   extract/report.cpp \
+  extract/router.cpp \
   extract/run.cpp \
   extract/thread-budget.cpp \
   extract/verify.cpp \
