@@ -324,6 +324,48 @@ TEST("finish() of a file that is not open, and of one that is finished") {
   CHECK(!file.finish(error));
 }
 
+TEST("an aborted pool runs the queued jobs as cancelled and refuses more") {
+  class Marking : public extract::BlockJob {
+  public:
+    Marking(std::atomic<int> &normal, std::atomic<int> &cancelled)
+        : normal(normal), cancelled(cancelled) {}
+
+    void run(bool wasCancelled) override {
+      (wasCancelled ? cancelled : normal)++;
+    }
+
+  private:
+    std::atomic<int> &normal;
+    std::atomic<int> &cancelled;
+  };
+
+  std::atomic<int> normal(0);
+  std::atomic<int> cancelled(0);
+  extract::ThreadBudget budget(1);
+
+  {
+    // The only slot is held, so the worker takes the first job and waits for
+    // the slot; the other two stay in the queue.
+    std::unique_ptr<extract::BudgetSlot> held(
+        new extract::BudgetSlot(&budget));
+    extract::BlockPool pool(budget, 1, 4);
+
+    for (int i = 0; i < 3; i++)
+      REQUIRE(pool.submit(std::unique_ptr<extract::BlockJob>(
+          new Marking(normal, cancelled))));
+
+    pool.abort();
+    CHECK(!pool.submit(std::unique_ptr<extract::BlockJob>(
+        new Marking(normal, cancelled))));
+    held.reset();
+  }
+
+  // The destructor waits for the queue: every job ran once. The first had
+  // been taken before the abort and runs normally.
+  CHECK_EQ(normal.load() + cancelled.load(), 3);
+  CHECK(cancelled.load() >= 2);
+}
+
 TEST("the busy threads never exceed the slots") {
   const unsigned slots = 3;
   const int jobs = 40;
