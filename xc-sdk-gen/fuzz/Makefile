@@ -34,7 +34,7 @@ LDFLAGS =
 include $(COMMON)/sources.mk
 include $(ROOT)/sources.mk
 
-TARGETS = inflate xz xar pbzx cpio
+TARGETS = inflate xz bzip2 adc xar pbzx cpio
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

@@ -7,6 +7,8 @@ LIB_SRCS = \
   archive/tar.cpp \
   archive/xar.cpp \
   archive/xml.cpp \
+  compress/adc.cpp \
+  compress/bzip2.cpp \
   compress/inflate.cpp \
   compress/xz.cpp \
   extract/block-pool.cpp \

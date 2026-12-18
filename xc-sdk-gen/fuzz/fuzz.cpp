@@ -25,6 +25,8 @@
 #include "archive/pbzx.h"
 #include "archive/source.h"
 #include "archive/xar.h"
+#include "compress/adc.h"
+#include "compress/bzip2.h"
 #include "compress/inflate.h"
 #include "compress/xz.h"
 
@@ -82,6 +84,22 @@ FUZZ_UNUSED void fuzzXz(const uint8_t *data, size_t size) {
   std::vector<uint8_t> out;
   std::string error;
   compress::decodeXz(data, size, out, 8u << 20, error, 64u << 20);
+}
+
+FUZZ_UNUSED void fuzzBzip2(const uint8_t *data, size_t size) {
+  std::vector<uint8_t> out;
+  std::string error;
+  compress::decodeBzip2(data, size, out, 8u << 20, error);
+}
+
+FUZZ_UNUSED void fuzzAdc(const uint8_t *data, size_t size) {
+  std::vector<uint8_t> out(1u << 20);
+  size_t outSize = 0;
+  std::string error;
+  compress::decodeAdc(data, size, out.data(), out.size(), outSize, error);
+
+  if (outSize > out.size())
+    __builtin_trap();
 }
 
 FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
@@ -203,6 +221,10 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzInflate(data, size);
 #elif defined(FUZZ_TARGET_XZ)
   fuzzXz(data, size);
+#elif defined(FUZZ_TARGET_BZIP2)
+  fuzzBzip2(data, size);
+#elif defined(FUZZ_TARGET_ADC)
+  fuzzAdc(data, size);
 #elif defined(FUZZ_TARGET_XAR)
   fuzzXar(data, size);
 #elif defined(FUZZ_TARGET_PBZX)

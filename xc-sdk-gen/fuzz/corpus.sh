@@ -53,10 +53,11 @@ if "inflate" in targets:
             with open(os.path.join(out, "inflate", name + variant), "wb") as f:
                 f.write(bytes([first, 0x35]) + raw)
 
-if "xz" in targets:
-    for name, fmt, raw in cases("xz", 20000):
-        with open(os.path.join(out, "xz", name), "wb") as f:
-            f.write(raw)
+for target in ("xz", "bzip2", "adc"):
+    if target in targets:
+        for name, fmt, raw in cases(target, 20000):
+            with open(os.path.join(out, target, name), "wb") as f:
+                f.write(raw)
 
 for target in ("xar", "pbzx"):
     if target in targets:

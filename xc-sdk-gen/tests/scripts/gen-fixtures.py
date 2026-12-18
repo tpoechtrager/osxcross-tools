@@ -3,6 +3,10 @@
 #
 #   inflate/   deflate and zlib streams that Python's zlib or a small
 #              encoder in fixtures/inflate.py wrote (manifest.txt)
+#   adc/       ADC streams from a small encoder in fixtures/adc.py
+#              (manifest.txt)
+#   bzip2/     bzip2 streams from Python's bz2 and the bzip2 tool
+#              (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
 #   cpio/      cpio archives from GNU cpio, bsdtar and a small writer
@@ -24,13 +28,15 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import cpio, inflate, pbzx, xar, xip, xml, xz  # noqa: E402
+from fixtures import adc, bzip2, cpio, inflate, pbzx, xar, xip, xml, xz  # noqa: E402
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
+    adc.write(os.path.join(args.out, "adc"))
+    bzip2.write(os.path.join(args.out, "bzip2"))
     inflate.write(os.path.join(args.out, "inflate"))
     cpio.write(os.path.join(args.out, "cpio"))
     pbzx.write(os.path.join(args.out, "pbzx"))
