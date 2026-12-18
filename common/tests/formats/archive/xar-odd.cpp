@@ -84,20 +84,32 @@ TEST("the XAR reader words the errors of the table of contents as XML") {
     const char *name;
     const char *error;
   } rows[] = {
-      {"xml-text",
-       "invalid XAR table of contents: no root element at offset 0"},
-      {"xml-mismatch",
-       "invalid XAR table of contents: mismatched end tag at offset 15"},
-      {"xml-unterminated",
-       "invalid XAR table of contents: unterminated element at offset 10"},
-      {"xml-entity",
-       "invalid XAR table of contents: unknown entity at offset 10"},
-      {"xml-reference", "invalid XAR table of contents: invalid character "
-                       "reference at offset 10"},
-      {"xml-attribute",
-       "invalid XAR table of contents: attribute given twice at offset 21"},
-      {"xml-too-deep", "invalid XAR table of contents: elements nested too "
-                       "deep at offset 192"}};
+      {"xml-text", "no root element at offset 0"},
+      {"xml-mismatch", "mismatched end tag at offset 15"},
+      {"xml-unterminated", "unterminated element at offset 10"},
+      {"xml-entity", "unknown entity at offset 10"},
+      {"xml-reference", "invalid character reference at offset 10"},
+      {"xml-attribute", "attribute given twice at offset 21"},
+      {"xml-name", "name expected at offset 6"},
+      {"xml-start-tag", "unterminated start tag at offset 9"},
+      {"xml-slash", "'>' expected after '/' at offset 9"},
+      {"xml-space",
+       "white space expected between attributes at offset 15"},
+      {"xml-equals", "'=' expected after an attribute name at offset 11"},
+      {"xml-quote", "quoted attribute value expected at offset 12"},
+      {"xml-unterminated-attribute",
+       "unterminated attribute value at offset 14"},
+      {"xml-lt-attribute", "'<' in an attribute value at offset 13"},
+      {"xml-end-tag", "'>' expected in the end tag at offset 16"},
+      {"xml-comment", "unterminated comment at offset 11"},
+      {"xml-pi", "unterminated processing instruction at offset 8"},
+      {"xml-cdata", "unterminated CDATA section at offset 15"},
+      {"xml-doctype", "unterminated DOCTYPE at offset 11"},
+      {"xml-unterminated-entity", "unterminated entity at offset 5"},
+      {"xml-no-root", "no root element at offset 10"},
+      {"xml-after-root", "data after the root element at offset 11"},
+      {"xml-after-root-open", "data after the root element at offset 6"},
+      {"xml-too-deep", "elements nested too deep at offset 192"}};
   std::vector<harness::Case> cases = loaded();
 
   for (const auto &row : rows) {
@@ -107,7 +119,8 @@ TEST("the XAR reader words the errors of the table of contents as XML") {
     archive::XarReader reader;
     std::string error;
     CHECK(!reader.open(source, error));
-    CHECK_EQ(error, row.error);
+    CHECK_EQ(error,
+             std::string("invalid XAR table of contents: ") + row.error);
   }
 }
 
