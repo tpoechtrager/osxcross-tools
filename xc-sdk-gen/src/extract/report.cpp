@@ -44,7 +44,8 @@ std::string Reporter::rowText(size_t row) const {
 
 void Reporter::beginTable(const std::string &header,
                           const std::vector<std::string> &labels,
-                          const std::vector<std::string> &states) {
+                          const std::vector<std::string> &states,
+                          const std::string &columns) {
   if (!shows(NORMAL))
     return;
 
@@ -57,6 +58,12 @@ void Reporter::beginTable(const std::string &header,
     labelWidth = std::max(labelWidth, label.size());
 
   stream << header << "\n";
+
+  if (!columns.empty()) {
+    labelWidth = std::max<size_t>(labelWidth, 3);
+    stream << "  SDK" << std::string(labelWidth + 3 - 3, ' ') << columns
+           << "\n";
+  }
 
   for (size_t i = 0; i < labels.size(); i++)
     stream << rowText(i) << "\n";

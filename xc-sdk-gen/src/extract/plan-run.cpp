@@ -83,6 +83,14 @@ std::string columns(const Plan &everything,
   return text;
 }
 
+// The header of the columns after the names: the state, the tar data that
+// was read from the input so far, the size of the output so far, and the
+// speed of the tar data. The widths are those of the rows (see
+// rowState() in tarballs.cpp).
+std::string tableColumns() {
+  return "State           " "Tar data" "    " "  Output" "  Rate";
+}
+
 // A table of the SDKs of a plan, for -v: name, platform, size, where the
 // libc++ headers come from, and whether the manual pages of the toolchain
 // are added. The size is right-aligned. The lines end with "\n".
@@ -267,7 +275,7 @@ bool runPlan(const std::string &path, const Index &index,
                : std::to_string(written)) +
           " to " + options.extract.outputDir +
           (everything.outputs.empty() ? "" : ":"),
-      labels, action);
+      labels, action, tableColumns());
 
   // With -p all, the block above says which SDKs there are.
   if (options.platforms.size() < sdk::platformNames().size()) {

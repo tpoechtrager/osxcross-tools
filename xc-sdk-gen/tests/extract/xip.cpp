@@ -760,6 +760,8 @@ TEST("a terminal with escape sequences gets a table that is rewritten") {
   // row (4 rows), each line erased and written again.
   CHECK_CONTAINS(b.err, "  MacOSX27.3.sdk            write\n");
   CHECK_CONTAINS(b.err, "\r\x1b[4A\x1b[2K  MacOSX27.3.sdk            ");
+  CHECK_CONTAINS(b.err, "  SDK ");
+  CHECK_CONTAINS(b.err, "State           Tar data      Output  Rate\n");
   CHECK_CONTAINS(b.err, "waiting");
   CHECK_CONTAINS(b.err, "done");
   CHECK_CONTAINS(b.err, " -> ");

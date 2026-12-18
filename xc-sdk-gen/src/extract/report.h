@@ -67,9 +67,12 @@ public:
   // setRow() and the progress line stays below them; the next line() or
   // endProgress() ends the table. Elsewhere the lines are printed once, as
   // line(NORMAL, ...) does, and setRow() does nothing.
+  // 'columns', if not empty, is the text of a header row above the rows, after
+  // the column of the labels (which is called SDK); it is printed once.
   void beginTable(const std::string &header,
                   const std::vector<std::string> &labels,
-                  const std::vector<std::string> &states);
+                  const std::vector<std::string> &states,
+                  const std::string &columns = std::string());
 
   // True while a table is redrawn in place.
   bool liveTable() const { return rows != 0; }

@@ -150,6 +150,24 @@ TEST("a table with escape sequences is rewritten in place") {
   CHECK_EQ(out.str().substr(again), "\r1%");
 }
 
+TEST("a table can have a row of column names, printed once") {
+  std::ostringstream out;
+  extract::Reporter report(out, extract::NORMAL, true, true);
+  report.beginTable("Found 2 SDKs:", {"A.sdk", "LongName.sdk"},
+                    {"write", "skip"}, "State  Size");
+  report.setRow(0, "done  1 MB");
+  report.progress("x");
+  CHECK_CONTAINS(out.str(), "Found 2 SDKs:\n  SDK            State  Size\n"
+                            "  A.sdk          write\n");
+  size_t count = 0;
+
+  for (size_t at = out.str().find("State  Size"); at != std::string::npos;
+       at = out.str().find("State  Size", at + 1))
+    count++;
+
+  CHECK_EQ(count, 1u);
+}
+
 TEST("-q has no table and no lines") {
   std::ostringstream out;
   extract::Reporter report(out, extract::QUIET, true, true);
