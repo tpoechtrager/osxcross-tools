@@ -26,7 +26,7 @@ namespace extract {
 
 struct OutputPlan {
   OutputPlan()
-      : directory(0), libcxx(false), man(false), bytes(0) {}
+      : directory(0), libcxx(false), man(false), package(false), bytes(0) {}
 
   std::string platform; // "MacOSX"
   std::string name;     // "MacOSX27.3.sdk"
@@ -34,6 +34,7 @@ struct OutputPlan {
   size_t directory;     // the index of the SDK directory with the files
   bool libcxx;          // the libc++ headers of the toolchain are added
   bool man;             // the manual pages of the toolchain are added
+  bool package;         // an installer package that is copied as it is
   uint64_t bytes;       // the data of its files
 };
 

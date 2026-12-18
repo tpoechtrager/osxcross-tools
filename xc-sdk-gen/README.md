@@ -28,6 +28,15 @@ xc-sdk-gen -p all -o sdks Xcode_27.3.xip           # all platforms into sdks/
 xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
 ```
 
+`--list` prints the SDKs one for each line with the `-p` option that selects each:
+
+```
+Xcode.app has 9 SDKs:
+  MacOSX27.3.sdk             -p macos
+  iPhoneOS27.3.sdk           -p ios
+  ...
+```
+
 ```
 xc-sdk-gen [options] <input.xip>...
 
@@ -53,8 +62,11 @@ xc-sdk-gen [options] <input.xip>...
 
   ```
   Reading Xcode_27.3.xip (2.07 GB)
-  Found Xcode.app with 9 SDKs: MacOSX27.3.sdk, iPhoneOS27.3.sdk, ...
-  Writing 1 SDK to .: MacOSX27.3.sdk
+  Found 9 SDKs in Xcode.app, writing 1 to .:
+    MacOSX27.3.sdk             write
+    iPhoneOS27.3.sdk           skip
+    iPhoneSimulator27.3.sdk    skip
+    ...
   Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries)
   Checksum of the Content (SHA-1): ok
   Done: 1 tarball, 74.6 MB, in 21.3 s (8 threads)

@@ -42,6 +42,40 @@ uint64_t sizeOf(const std::string &path) {
   return reader.open(path) ? reader.getSize() : 0;
 }
 
+// All SDKs of the application: the plan for every platform.
+bool planEverything(const Index &index, Plan &everything) {
+  std::vector<std::string> platforms;
+  std::string ignored;
+
+  for (const sdk::PlatformName &name : sdk::platformNames())
+    platforms.push_back(name.directory);
+
+  return makePlan(index, platforms, false, everything, ignored);
+}
+
+std::string displayName(const OutputPlan &output) {
+  return output.package ? output.fileName : output.name;
+}
+
+// The names of the SDKs, one for each line, with a second column.
+std::string columns(const Plan &everything,
+                    const std::vector<std::string> &second) {
+  size_t width = 0;
+
+  for (const OutputPlan &output : everything.outputs)
+    width = std::max(width, displayName(output).size());
+
+  std::string text;
+
+  for (size_t i = 0; i < everything.outputs.size(); i++) {
+    const std::string name = displayName(everything.outputs[i]);
+    text += "\n  " + name + std::string(width + 3 - name.size(), ' ') +
+            second[i];
+  }
+
+  return text;
+}
+
 std::string plural(uint64_t count, const char *one, const char *many) {
   return std::to_string(count) + " " + (count == 1 ? one : many);
 }
@@ -180,44 +214,55 @@ bool processInput(const std::string &path, const RunOptions &options,
     return false;
   }
 
-  // All SDKs that the application has, for the message.
-  std::vector<std::string> foundNames;
-
-  if (!options.list) {
-    Plan everything;
-    std::vector<std::string> &names = foundNames;
-    std::string ignored;
-    std::vector<std::string> allPlatforms;
-
-    for (const sdk::PlatformName &name : sdk::platformNames())
-      allPlatforms.push_back(name.directory);
-
-    if (makePlan(index, allPlatforms, false, everything, ignored)) {
-      for (const OutputPlan &output : everything.outputs)
-        names.push_back(output.name);
-    }
-
-    std::string text;
-
-    for (size_t i = 0; i < names.size(); i++)
-      text += (i ? ", " : "") + names[i];
-
-    report.line(NORMAL, "Found " + plan.app + " with " +
-                            plural(names.size(), "SDK", "SDKs") +
-                            (names.empty() ? "" : ": " + text));
-  }
-
-  for (const std::string &warning : plan.warnings) {
-    if (!options.list)
-      report.line(NORMAL, "Warning: " + warning);
-  }
-
   if (options.list) {
-    for (const OutputPlan &output : plan.outputs)
-      out << sdk::optionOf(output.platform) << "\t" << output.name << "\t"
-          << output.fileName << "\n";
+    // The listing is the output of the program.
+    std::vector<std::string> option;
 
+    for (const OutputPlan &output : plan.outputs)
+      option.push_back("-p " + sdk::optionOf(output.platform));
+
+    out << plan.app << " has " << plural(plan.outputs.size(), "SDK", "SDKs")
+        << ":" << columns(plan, option) << "\n";
     return true;
+  }
+
+  // All SDKs of the application, and which of them are written.
+  Plan everything;
+
+  if (!planEverything(index, everything))
+    everything = plan;
+
+  std::vector<std::string> action;
+  size_t written = 0;
+
+  for (const OutputPlan &output : everything.outputs) {
+    bool chosen = false;
+
+    for (const OutputPlan &selected : plan.outputs)
+      chosen = chosen || (selected.name == output.name &&
+                          selected.fileName == output.fileName);
+
+    action.push_back(chosen ? "write" : "skip");
+    written += chosen ? 1 : 0;
+  }
+
+  report.line(NORMAL,
+              "Found " + (everything.outputs.empty()
+                              ? std::string("no SDKs")
+                              : plural(everything.outputs.size(), "SDK",
+                                       "SDKs")) +
+                  " in " + plan.app + ", writing " +
+                  (written == everything.outputs.size() && written != 0
+                       ? std::string("all")
+                       : std::to_string(written)) +
+                  " to " + options.extract.outputDir +
+                  (everything.outputs.empty() ? "" : ":") +
+                  columns(everything, action));
+
+  // With -p all, the block above says which SDKs there are.
+  if (options.platforms.size() < sdk::platformNames().size()) {
+    for (const std::string &warning : plan.warnings)
+      report.line(NORMAL, "Warning: " + warning);
   }
 
   if (!options.force) {
@@ -230,32 +275,6 @@ bool processInput(const std::string &path, const RunOptions &options,
         return false;
       }
     }
-  }
-
-  {
-    std::vector<std::string> written;
-
-    for (const OutputPlan &output : plan.outputs)
-      written.push_back(output.name);
-
-    std::string text;
-
-    // With -p all and every SDK of the Xcode, the list was just shown.
-    if (written == foundNames) {
-      text = std::string("all ") + std::to_string(written.size()) +
-             (written.size() == 1 ? " SDK" : " SDKs");
-    } else {
-      text = plural(written.size(), "SDK", "SDKs");
-    }
-
-    std::string names;
-
-    for (size_t i = 0; i < written.size(); i++)
-      names += (i ? ", " : "") + written[i];
-
-    report.line(NORMAL, "Writing " + text + " to " +
-                            options.extract.outputDir +
-                            (written == foundNames ? "" : ": " + names));
   }
 
   for (const OutputPlan &output : plan.outputs) {

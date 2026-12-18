@@ -174,8 +174,9 @@ TEST("only macOS is made without -p") {
   const std::string dir = freshDir("default");
   Result result = runTool({"-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "Writing 1 SDK to ");
-  CHECK_CONTAINS(result.err, ": MacOSX27.3.sdk\n");
+  CHECK_CONTAINS(result.err, "Found 4 SDKs in Xcode.app, writing 1 to ");
+  CHECK_CONTAINS(result.err, "  MacOSX27.3.sdk            write\n");
+  CHECK_CONTAINS(result.err, "  iPhoneOS27.3.sdk          skip\n");
   checkOutputs("sorted", dir, sdkNames("sorted", "MacOSX"));
   CHECK_EQ(files(dir).size(), 1u);
 
@@ -296,17 +297,17 @@ TEST("--list shows the SDKs and writes nothing") {
   Result result = runTool({"--list", "-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 0);
   CHECK_EQ(result.out,
-           "macos\tMacOSX27.3.sdk\tMacOSX27.3.sdk.tar.xz\n"
-           "ios\tiPhoneOS27.3.sdk\tiPhoneOS27.3.sdk.tar.xz\n"
-           "ios-simulator\tiPhoneSimulator27.3.sdk\t"
-           "iPhoneSimulator27.3.sdk.tar.xz\n"
-           "tvos\tAppleTVOS27.3.sdk\tAppleTVOS27.3.sdk.tar.xz\n");
+           "Xcode.app has 4 SDKs:\n"
+           "  MacOSX27.3.sdk            -p macos\n"
+           "  iPhoneOS27.3.sdk          -p ios\n"
+           "  iPhoneSimulator27.3.sdk   -p ios-simulator\n"
+           "  AppleTVOS27.3.sdk         -p tvos\n");
   CHECK(!util::pathExists(dir));
 
   // An Xcode without macOS can be listed.
   result = runTool({"-l", xip("no-macos")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.out, "ios\tiPhoneOS27.3.sdk");
+  CHECK_CONTAINS(result.out, "iPhoneOS27.3.sdk          -p ios\n");
   CHECK_NOT_CONTAINS(result.out, "macos");
 }
 
@@ -549,11 +550,11 @@ TEST("the output says what happens, and does not change the tarballs") {
   // line and no carriage return anywhere.
   CHECK_EQ(q.err, "");
   CHECK_CONTAINS(n.err, "Reading tree.in (");
-  CHECK_CONTAINS(n.err, "Found Xcode.app with ");
-  CHECK_CONTAINS(n.err, "Writing all 4 SDKs to ");
-  // The list is not repeated.
-  CHECK(n.err.find("SDKs to ") != std::string::npos);
-  CHECK(n.err.find(".sdk\nWriting") == std::string::npos);
+  CHECK_CONTAINS(n.err, "Found 4 SDKs in Xcode.app, writing all to ");
+  CHECK_CONTAINS(n.err, "  AppleTVOS27.3.sdk         write\n");
+  CHECK_NOT_CONTAINS(n.err, "skip");
+  // With -p all there are no warnings about the platforms that are missing.
+  CHECK_NOT_CONTAINS(n.err, "Warning");
   CHECK_CONTAINS(n.err, "Checksum of the Content (SHA-1): ok");
   CHECK_CONTAINS(n.err, "Done: 4 tarballs, ");
   CHECK_CONTAINS(n.err, " threads)");
