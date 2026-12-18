@@ -32,7 +32,9 @@ struct Result {
 
 // Runs the program in this process with the arguments and collects what it
 // prints. 'progressLine' says whether the standard error is a terminal, 'ansi'
-// whether it understands escape sequences.
+// whether it understands escape sequences. The arguments get --format xz in
+// front, since the expectations of the tests are .tar.xz files; a --format in
+// 'args' comes later and wins.
 Result runTool(const std::vector<std::string> &args,
                bool progressLine = false, bool ansi = false);
 

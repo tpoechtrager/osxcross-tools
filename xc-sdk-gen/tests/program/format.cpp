@@ -27,8 +27,8 @@ TEST("--format and --level: the defaults and the range of each format") {
   program::Options options;
   std::string error;
   REQUIRE(parse({"a.aea"}, options, error));
-  CHECK_EQ(options.run.extract.format, extract::FORMAT_XZ);
-  CHECK_EQ(options.run.extract.level, 5);
+  CHECK_EQ(options.run.extract.format, extract::FORMAT_GZ);
+  CHECK_EQ(options.run.extract.level, 6);
 
   REQUIRE(parse({"--format", "gz", "a.aea"}, options, error));
   CHECK_EQ(options.run.extract.format, extract::FORMAT_GZ);
@@ -43,10 +43,11 @@ TEST("--format and --level: the defaults and the range of each format") {
   CHECK_EQ(options.run.extract.level, 12);
   REQUIRE(parse({"--format", "gz", "--level", "1", "a.aea"}, options, error));
   CHECK_EQ(options.run.extract.level, 1);
-  REQUIRE(parse({"--level", "0", "a.aea"}, options, error));
+  REQUIRE(parse({"--level", "0", "--format", "xz", "a.aea"}, options, error));
   CHECK_EQ(options.run.extract.level, 0);
-  REQUIRE(parse({"--level", "9", "a.aea"}, options, error));
-  CHECK_EQ(options.run.extract.level, 9);
+  REQUIRE(parse({"--level", "12", "a.aea"}, options, error));
+  CHECK_EQ(options.run.extract.format, extract::FORMAT_GZ);
+  CHECK_EQ(options.run.extract.level, 12);
 }
 
 TEST("--format and --level: what is refused") {
@@ -55,10 +56,10 @@ TEST("--format and --level: what is refused") {
     const char *message;
   };
   const Row rows[] = {
-      {{"--format", "bz2", "a.aea"}, "must be xz or gz"},
-      {{"--format", "", "a.aea"}, "must be xz or gz"},
+      {{"--format", "bz2", "a.aea"}, "must be gz or xz"},
+      {{"--format", "", "a.aea"}, "must be gz or xz"},
       {{"--format"}, "needs a value"},
-      {{"--level", "10", "a.aea"}, "xz must be from 0 to 9"},
+      {{"--level", "0", "a.aea"}, "gz must be from 1 to 12"},
       {{"--level", "12", "--format", "xz", "a.aea"}, "xz must be from 0 to 9"},
       {{"--format", "gz", "--level", "0", "a.aea"}, "gz must be from 1 to 12"},
       {{"--format", "gz", "--level", "13", "a.aea"}, "level"},

@@ -101,7 +101,7 @@ std::string usage() {
          "\n"
          "Writes the SDKs of an Xcode .xip, .aea or .dmg, or of a Command\n"
          "Line Tools .dmg, as tarballs for OSXCross, such as\n"
-         "MacOSX27.3.sdk.tar.xz.\n"
+         "MacOSX27.3.sdk.tar.gz.\n"
          "\n"
          "  -o, --output-dir <dir>  where the tarballs go (default: the\n"
          "                          current directory)\n"
@@ -115,11 +115,11 @@ std::string usage() {
          "  -j, --jobs <n>          number of threads, as given (default: the\n"
          "                          number of processors, fewer if the\n"
          "                          memory that is available is not enough)\n"
-         "      --format <xz|gz>    the compression of the tarballs: xz\n"
-         "                          (default, .tar.xz) or gzip (.tar.gz, much\n"
-         "                          faster, larger)\n"
-         "      --level <n>         compression level: 0 to 9 for xz\n"
-         "                          (default: 5), 1 to 12 for gz (default: 6)\n"
+         "      --format <gz|xz>    the compression of the tarballs: gzip\n"
+         "                          (default, .tar.gz) or xz (.tar.xz,\n"
+         "                          smaller, slower)\n"
+         "      --level <n>         compression level: 1 to 12 for gz\n"
+         "                          (default: 6), 0 to 9 for xz (default: 5)\n"
          "      --reproducible      the same output for the same input on\n"
          "                          every machine: owner 0:0, modes 0755 and\n"
          "                          0644, times of SOURCE_DATE_EPOCH or\n"
@@ -151,6 +151,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   int verbose = 0;
   bool quiet = false;
   options.run.extract.outputDir = ".";
+  options.run.extract.format = extract::FORMAT_GZ;
 
   for (size_t i = 0; i < args.size(); i++) {
     std::string arg = args[i];
@@ -244,7 +245,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       else if (value == "gz")
         options.run.extract.format = extract::FORMAT_GZ;
       else {
-        error = "the format must be xz or gz, not '" + value + "'";
+        error = "the format must be gz or xz, not '" + value + "'";
         return false;
       }
     } else if (arg == "--level") {
@@ -310,8 +311,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       return false;
     }
 
-    if (level >= 0)
-      options.run.extract.level = level;
+    options.run.extract.level = level >= 0 ? level : 5;
   }
 
   if (platformOptions.empty())

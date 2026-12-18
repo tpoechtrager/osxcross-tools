@@ -38,7 +38,8 @@ TEST("the defaults") {
   REQUIRE(parse({"-p", "macos", "a.xip"}, macos, error));
   REQUIRE(macos.run.platforms.size() == 1);
   CHECK_EQ(macos.run.platforms[0], "MacOSX");
-  CHECK_EQ(options.run.extract.level, 5);
+  CHECK_EQ(options.run.extract.format, extract::FORMAT_GZ);
+  CHECK_EQ(options.run.extract.level, 6);
   CHECK(options.run.extract.jobs >= 1);
   // Without -j: all processors (the memory decides later).
   CHECK_EQ(options.run.extract.jobs, platform::getCpuCount());
@@ -73,12 +74,12 @@ TEST("options in short and long form, with values in all the ways") {
   CHECK_EQ(options.inputs.size(), 2u);
 
   REQUIRE(parse({"--output-dir=out2", "--platform=all", "--jobs=8",
-                 "--level=0", "--list", "--force", "--verbose", "a.xip"},
+                 "--level=1", "--list", "--force", "--verbose", "a.xip"},
                 options, error));
   CHECK_EQ(options.run.extract.outputDir, "out2");
   CHECK_EQ(options.run.platforms.size(), 9u);
   CHECK_EQ(options.run.extract.jobs, 8u);
-  CHECK_EQ(options.run.extract.level, 0);
+  CHECK_EQ(options.run.extract.level, 1);
 
   REQUIRE(parse({"-oout3", "-pmacos", "-j2", "a.xip"}, options, error));
   CHECK_EQ(options.run.extract.outputDir, "out3");
@@ -138,7 +139,7 @@ TEST("usage errors") {
       {{"-j", "1025", "a.xip"}, "jobs"},
       {{"-j", "x", "a.xip"}, "jobs"},
       {{"-j", "-1", "a.xip"}, "jobs"},
-      {{"--level", "10", "a.xip"}, "level"},
+      {{"--level", "13", "a.xip"}, "level"},
       {{"--level=", "a.xip"}, "level"},
       {{"--reproducible=1", "a.xip"}, "takes no value"},
       {{"-v=1", "a.xip"}, "unknown"},

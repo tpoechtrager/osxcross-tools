@@ -31,7 +31,11 @@ Result runTool(const std::vector<std::string> &args, bool progressLine,
   std::ostringstream err;
   std::streambuf *oldOut = std::cout.rdbuf(out.rdbuf());
   std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
-  result.status = program::run(args, progressLine, ansi);
+  std::vector<std::string> all;
+  all.push_back("--format");
+  all.push_back("xz");
+  all.insert(all.end(), args.begin(), args.end());
+  result.status = program::run(all, progressLine, ansi);
   std::cout.rdbuf(oldOut);
   std::cerr.rdbuf(oldErr);
   result.out = out.str();

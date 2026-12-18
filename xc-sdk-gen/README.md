@@ -1,6 +1,6 @@
 # xc-sdk-gen
 
-Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.xz` and so on) straight
+Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.gz` and so on) straight
 from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 3 to 27 and later) or a Command Line Tools `.dmg`. It reads the file once or
 twice and writes the tarballs, without extracting the Xcode to disk (which takes 40 GB and more for
 a recent Xcode).
@@ -38,8 +38,8 @@ one at run time if both are built in.
 
 ```sh
 xc-sdk-gen Xcode_27.3.xip                          # the SDKs of all platforms, here in the current directory
-xc-sdk-gen -p macos Xcode_27.3.xip                 # only MacOSX27.3.sdk.tar.xz
-xc-sdk-gen --format gz -p macos Xcode_27.3.aea     # MacOSX27.3.sdk.tar.gz, much faster to write
+xc-sdk-gen -p macos Xcode_27.3.xip                 # only MacOSX27.3.sdk.tar.gz
+xc-sdk-gen --format xz -p macos Xcode_27.3.aea     # MacOSX27.3.sdk.tar.xz, smaller, much slower to write
 xc-sdk-gen -o sdks Xcode_27.3.xip                  # all platforms into sdks/
 xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
 ```
@@ -63,10 +63,10 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   -l, --list              list the SDKs in the input and write nothing
   -j, --jobs <n>          number of threads, as given (default: the number of processors,
                           fewer if the available memory is not enough)
-      --format <xz|gz>    compression of the tarballs: xz (.tar.xz, default) or gzip (.tar.gz,
-                          much faster, 55 to 90% larger)
-      --level <n>         compression level: 0 to 9 for xz (default: 5), 1 to 12 for gz
-                          (default: 6)
+      --format <gz|xz>    compression of the tarballs: gzip (.tar.gz, default) or xz (.tar.xz,
+                          35 to 47% smaller, much slower)
+      --level <n>         compression level: 1 to 12 for gz (default: 6), 0 to 9 for xz
+                          (default: 5)
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
       --full-index        .aea: read all segments in the first pass, not only those with the
@@ -82,7 +82,7 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 ```
 
 - What the tool says goes to the standard error (the listing of `--list` goes to the standard
-  output). By default it is one line for each stage and for each tarball:
+  output). By default it is one line for each stage and for each tarball (here with `--format xz`):
 
   ```
   Reading Xcode_27.3.xip (2.07 GB)
