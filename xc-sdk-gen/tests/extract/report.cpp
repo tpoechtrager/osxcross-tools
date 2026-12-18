@@ -184,6 +184,26 @@ TEST("a wait that takes long says what it waits for") {
   extract::waitWithNotice(live, "Waiting", late, half);
   CHECK_CONTAINS(terminal.str(), "\r  Waiting: 50%");
 
+  // With a tick function the caller says what to show: the line "Waiting ..."
+  // comes once on a pipe, the tick is called more than once.
+  begin = std::chrono::steady_clock::now();
+  int ticks = 0;
+  std::ostringstream ticked;
+  extract::Reporter pipe(ticked, extract::NORMAL, false);
+  extract::waitWithNotice(pipe, "Waiting", late, half,
+                          [&ticks]() { ticks++; });
+  CHECK_EQ(ticked.str(), "Waiting ...\n");
+  CHECK(ticks >= 2);
+
+  // On a terminal the tick replaces the percent.
+  begin = std::chrono::steady_clock::now();
+  std::ostringstream tickTerminal;
+  extract::Reporter tickLive(tickTerminal, extract::NORMAL, true);
+  extract::waitWithNotice(tickLive, "Waiting", late, half,
+                          [&tickLive]() { tickLive.progress("  custom"); });
+  CHECK_CONTAINS(tickTerminal.str(), "custom");
+  CHECK(tickTerminal.str().find("50%") == std::string::npos);
+
   // And not with -q.
   begin = std::chrono::steady_clock::now();
   std::ostringstream silent;

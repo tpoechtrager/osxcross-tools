@@ -101,9 +101,13 @@ private:
 // reader is told what the program waits for: with a terminal the progress
 // line shows "<what>: 83%" (from fraction(), 0 to 1), else one line
 // "<what> ..." is printed. Nothing is said with -q or if there is no wait.
+// With 'tick', that function is called instead of showing the percentage,
+// about ten times a second after the first second, and says what it wants
+// (the progress line, or a line now and then); 'fraction' is not used then.
 void waitWithNotice(Reporter &report, const std::string &what,
                     const std::function<bool()> &done,
-                    const std::function<double()> &fraction);
+                    const std::function<double()> &fraction,
+                    const std::function<void()> &tick = nullptr);
 
 // "2.07 GB", "74.6 MB", "812 kB", "12 bytes": units of 1000, three digits.
 std::string formatBytes(uint64_t bytes);

@@ -69,6 +69,11 @@ public:
               std::string &error);
 
 private:
+  // "1.2 GB of 3.4 GB compressed, 24 blocks running": the input of all
+  // tarballs that the encoders have finished, and the input that was sent to
+  // them. Empty before the first block was sent.
+  std::string compressing() const;
+
   const ExtractOptions &options;
   BlockPool &pool;
   std::vector<std::unique_ptr<Target> > targets;

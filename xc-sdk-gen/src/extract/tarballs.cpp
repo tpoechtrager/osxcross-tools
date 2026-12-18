@@ -13,11 +13,13 @@
 
 #include "extract/tarballs.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "common/util/file.h"
 #include "compress/gzip.h"
 #include "compress/xz.h"
+#include "extract/plan-run.h"
 #include "extract/threads.h"
 
 namespace extract {
@@ -73,9 +75,17 @@ bool TarballSet::open(std::vector<std::string> &created, std::string &error) {
 
 namespace {
 
-// "writing  1.20 GB -> 74.1 MB  108 MB/s"
+double secondsBetween(std::chrono::steady_clock::time_point from,
+                      std::chrono::steady_clock::time_point to) {
+  return std::chrono::duration<double>(to - from).count();
+}
+
+// "writing  1.20 GB -> 74.1 MB  108 MB/s  compressed 41%"
+// 'encoded' is the part of 'tar' that the encoders have finished; the packed
+// bytes only grow when the blocks before are written, which takes long at
+// high levels.
 std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
-                     double perSecond) {
+                     double perSecond, uint64_t encoded) {
   std::string tarText = formatBytes(tar);
   std::string packedText = formatBytes(packed);
 
@@ -85,7 +95,12 @@ std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
          std::string(packedText.size() < 8 ? 8 - packedText.size() : 0, ' ') +
          packedText + "  " +
          (perSecond >= 1 ? formatBytes(static_cast<uint64_t>(perSecond)) + "/s"
-                         : std::string("-"));
+                         : std::string("-")) +
+         (state == "done" || tar == 0
+              ? std::string()
+              : "  compressed " +
+                    std::to_string(std::min<uint64_t>(
+                        100, encoded * 100 / tar)) + "%");
 }
 
 } // unnamed namespace
@@ -146,11 +161,33 @@ void TarballSet::show(const std::string &total) {
 
       reporter->setRow(static_cast<size_t>(row),
                        rowState("writing", tar, file.fileBytes(),
-                                rate.perSecond));
+                                rate.perSecond, file.inputEncoded()));
     }
   }
 
-  reporter->progress(total);
+  const std::string compression = compressing();
+  reporter->progress(compression.empty() ? total : total + ", " + compression);
+}
+
+std::string TarballSet::compressing() const {
+  uint64_t sent = 0;
+  uint64_t encoded = 0;
+  size_t blocks = 0;
+
+  for (const std::unique_ptr<Target> &target : targets) {
+    if (target->file == nullptr)
+      continue;
+
+    sent += target->file->inputSent();
+    encoded += target->file->inputEncoded();
+    blocks += target->file->blocksLeft();
+  }
+
+  if (sent == 0)
+    return std::string();
+
+  return formatBytes(encoded) + " of " + formatBytes(sent) + " compressed, " +
+         plural(blocks, "block", "blocks") + " running";
 }
 
 void TarballSet::describe(const ThreadBudget &budget) const {
@@ -191,10 +228,9 @@ bool TarballSet::finish(const std::vector<std::string> &created,
 
   if (reporter != nullptr) {
     // The last blocks of every tarball are in the pool now.
-    size_t first = 0;
-
-    for (const std::unique_ptr<Target> &target : targets)
-      first += target->file->blocksLeft();
+    const std::chrono::steady_clock::time_point begin =
+        std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point told = begin;
 
     waitWithNotice(
         *reporter, "Finishing the tarballs",
@@ -206,15 +242,22 @@ bool TarballSet::finish(const std::vector<std::string> &created,
 
           return true;
         },
-        [this, first]() {
-          size_t left = 0;
+        nullptr,
+        [&]() {
+          const std::chrono::steady_clock::time_point now =
+              std::chrono::steady_clock::now();
+          const std::string waited = formatSeconds(secondsBetween(begin, now));
 
-          for (const std::unique_ptr<Target> &target : targets)
-            left += target->file->blocksLeft();
-
-          return first == 0 ? 1.0
-                            : 1.0 - static_cast<double>(left) /
-                                        static_cast<double>(first);
+          // A terminal gets the progress line (show() adds what is
+          // compressed), a log a line every 30 s.
+          if (reporter->hasProgressLine()) {
+            if (due())
+              show("  Finishing the tarballs: " + waited);
+          } else if (secondsBetween(told, now) >= 30) {
+            told = now;
+            reporter->line(NORMAL, "  Compressing: " + compressing() + ", " +
+                                       waited);
+          }
         });
   }
 
@@ -240,14 +283,20 @@ bool TarballSet::finish(const std::vector<std::string> &created,
       if (row >= 0)
         reporter->setRow(static_cast<size_t>(row),
                          rowState("done", file.tar().bytesWritten(),
-                                  file.fileBytes(), speed[i]));
+                                  file.fileBytes(), speed[i],
+                                  file.inputEncoded()));
     }
   }
+
+  // With a live table its rows have all these numbers; the lines then only
+  // add the paths with -v.
+  const bool live = reporter->liveTable();
+  const Verbosity wroteLevel = live ? VERBOSE : NORMAL;
 
   for (size_t i = 0; i < targets.size(); i++) {
     const OutputFile &file = *targets[i]->file;
     const uint64_t before = file.tar().bytesWritten();
-    reporter->line(NORMAL,
+    reporter->line(wroteLevel,
                    "Wrote " + created[first + i] + " (" +
                        formatBytes(file.fileBytes()) + ", " +
                        std::to_string(file.tar().entryCount()) + " entries" +
@@ -263,6 +312,9 @@ bool TarballSet::finish(const std::vector<std::string> &created,
                        formatBytes(before) + " of tar data, compressed to " +
                        formatBytes(file.fileBytes()) + " (" + ratio + ")");
   }
+
+  if (live)
+    reporter->line(NORMAL, "Wrote to " + options.outputDir);
 
   return true;
 }

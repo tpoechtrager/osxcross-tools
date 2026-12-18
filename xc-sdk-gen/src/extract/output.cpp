@@ -31,6 +31,7 @@ public:
 
   void run(bool cancelled) override {
     Result result;
+    result.inputSize = size;
 
     if (cancelled)
       result.error = "cancelled";
@@ -86,7 +87,8 @@ OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize,
     : pool(pool), level(level), blockSize(blockSize), format(format),
       sink(*this),
       opened(false), flushed(false), outputBytes(0), timing(false),
-      submitted(0), written(0), running(0), writing(false), failed(false) {}
+      sentBytes(0), encodedBytes(0), submitted(0), written(0), running(0),
+      writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
@@ -131,6 +133,7 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
       return false;
 
     sequence = submitted++;
+    sentBytes += size;
     running++;
 
     if (!timing) {
@@ -149,6 +152,7 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
   // The pool did not take the job, so it will not run.
   platform::MutexLock lock(mutex);
   submitted--;
+  sentBytes -= size;
   running--;
   fail("cannot compress the data");
   changed.notifyAll();
@@ -159,6 +163,7 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
 // are ready in the order of the file, unless another thread does it.
 void OutputFile::complete(size_t sequence, Result &result) {
   platform::MutexLock lock(mutex);
+  encodedBytes += result.inputSize;
   ready[sequence] = std::move(result);
 
   if (writing) {
@@ -221,6 +226,16 @@ uint64_t OutputFile::fileBytes() const {
 size_t OutputFile::blocksLeft() const {
   platform::MutexLock lock(mutex);
   return submitted - written;
+}
+
+uint64_t OutputFile::inputSent() const {
+  platform::MutexLock lock(mutex);
+  return sentBytes;
+}
+
+uint64_t OutputFile::inputEncoded() const {
+  platform::MutexLock lock(mutex);
+  return encodedBytes;
 }
 
 double OutputFile::activeSeconds() const {

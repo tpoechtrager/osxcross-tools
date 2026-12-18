@@ -149,6 +149,30 @@ TEST("a tarball has the same bytes for any number of threads") {
       {ut::tmpDir() + "/one.xz", ut::tmpDir() + "/expected.tar"});
 }
 
+TEST("the file says how much input is sent to the encoders and how much is "
+     "compressed") {
+  const std::vector<Piece> pieces = {{"sdk/a", 250000, 1}, {"sdk/b", 90000, 2}};
+  const size_t blockSize = 100000;
+  extract::ThreadBudget budget(2);
+  extract::BlockPool pool(budget, 2, 4);
+  extract::OutputFile file(pool, 1, blockSize);
+  std::string error;
+  REQUIRE(file.open(ut::tmpDir() + "/progress.xz", error));
+  CHECK_EQ(file.inputSent(), 0u);
+  CHECK_EQ(file.inputEncoded(), 0u);
+  writeEntries(file.tar(), pieces);
+  REQUIRE(file.flush(error));
+
+  // Everything is sent after flush(), and the last blocks may still run.
+  const uint64_t tarBytes = file.tar().bytesWritten();
+  CHECK_EQ(file.inputSent(), tarBytes);
+  CHECK(file.inputEncoded() <= file.inputSent());
+
+  REQUIRE(file.finish(error));
+  CHECK_EQ(file.inputEncoded(), tarBytes);
+  CHECK_EQ(file.blocksLeft(), 0u);
+}
+
 TEST("a tarball with one block, with none but the end, and one that ends "
      "at a block boundary") {
   // One block.

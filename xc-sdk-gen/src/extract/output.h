@@ -78,6 +78,12 @@ public:
   // The blocks that were sent to the pool and are not written yet.
   size_t blocksLeft() const;
 
+  // The bytes of input that were sent to the pool, and those whose blocks
+  // are compressed (written or waiting for an earlier block). The difference
+  // is what the encoders are working on.
+  uint64_t inputSent() const;
+  uint64_t inputEncoded() const;
+
   // The seconds from the first block that went to the pool until the last one
   // was written (until now, while blocks are still written); 0 before the
   // first block.
@@ -85,10 +91,11 @@ public:
 
 private:
   struct Result {
-    Result() : ok(false) {}
+    Result() : ok(false), inputSize(0) {}
 
     bool ok;
     std::string error;
+    size_t inputSize;
     compress::XzBlock block;
   };
 
@@ -132,6 +139,8 @@ private:
   platform::Condition changed;
   // Compressed blocks that wait for the ones before them.
   std::map<size_t, Result> ready;
+  uint64_t sentBytes;    // input of the blocks sent to the pool
+  uint64_t encodedBytes; // input of the blocks that are compressed
   size_t submitted;  // blocks sent to the pool
   size_t written;    // blocks that the file has, or that were dropped
   size_t running;    // jobs of this file that have not returned

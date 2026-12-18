@@ -132,7 +132,8 @@ void Reporter::endProgress() {
 
 void waitWithNotice(Reporter &report, const std::string &what,
                     const std::function<bool()> &done,
-                    const std::function<double()> &fraction) {
+                    const std::function<double()> &fraction,
+                    const std::function<void()> &tick) {
   const std::chrono::steady_clock::time_point begin =
       std::chrono::steady_clock::now();
   bool told = false;
@@ -142,7 +143,12 @@ void waitWithNotice(Reporter &report, const std::string &what,
         std::chrono::steady_clock::now() - begin).count();
 
     if (waited > 1.0) {
-      if (report.hasProgressLine()) {
+      if (tick) {
+        if (!report.hasProgressLine() && !told)
+          report.line(NORMAL, what + " ...");
+
+        tick();
+      } else if (report.hasProgressLine()) {
         char percent[32];
         snprintf(percent, sizeof(percent), ": %u%%",
                  static_cast<unsigned>(std::min(1.0, fraction()) * 100));
