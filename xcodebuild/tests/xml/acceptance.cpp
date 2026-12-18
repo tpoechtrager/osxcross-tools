@@ -137,7 +137,7 @@ TEST("the document: BOM, misc items, one root element, DOCTYPE") {
   });
 }
 
-TEST("DOCTYPE may stand anywhere, up to the first '>', no internal subset") {
+TEST("DOCTYPE may stand anywhere, no internal subset") {
   checkRows({
     {"<!DOCTYPE a><a/>", "a"},
     {"<!DOCTYPE a>\n<a/>", "a"},
@@ -154,12 +154,13 @@ TEST("DOCTYPE may stand anywhere, up to the first '>', no internal subset") {
     {"<a/><!DOCTYPE a>", "a"},
     {"<a><!DOCTYPE a></a>", "a"},
     {"<a><!DOCTYPE a>t</a>", "a\"t\""},
-    // The first '>' ends it, also inside a quoted string.
-    {"<!DOCTYPE a SYSTEM \"a>b\"><a/>",
-     "error: line 1: expected an element"},
-    {"<!DOCTYPE a SYSTEM 'a>b'><a/>", "error: line 1: expected an element"},
-    {"<!DOCTYPE a \"><a/>", "a"},
-    // A '[' before the first '>' is refused.
+    // A quoted string may hold '>' and '['.
+    {"<!DOCTYPE a SYSTEM \"a>b\"><a/>", "a"},
+    {"<!DOCTYPE a SYSTEM 'a>b'><a/>", "a"},
+    {"<!DOCTYPE a SYSTEM \"[\"><a/>", "a"},
+    {"<!DOCTYPE a \"><a/>", "error: line 1: unterminated DOCTYPE"},
+    // A '[' outside of a quoted string starts an internal subset, which is
+    // refused.
     {"<!DOCTYPE a [<!ENTITY x \"y\">]><a/>",
      "error: line 1: a DOCTYPE with an internal subset is not supported"},
     {"<!DOCTYPE a [ ]><a/>",

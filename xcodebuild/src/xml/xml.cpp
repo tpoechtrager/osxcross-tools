@@ -83,6 +83,32 @@ struct Parser {
     return true;
   }
 
+  // <!DOCTYPE name ...>. The '>' inside a quoted string does not end it.
+  // An internal subset in brackets is refused.
+  bool skipDoctype() {
+    size_t i = pos + 9;
+
+    while (i < text.size()) {
+      const char c = text[i++];
+
+      if (c == '"' || c == '\'') {
+        const size_t end = text.find(c, i);
+
+        if (end == std::string::npos)
+          break;
+
+        i = end + 1;
+      } else if (c == '[') {
+        return fail("a DOCTYPE with an internal subset is not supported");
+      } else if (c == '>') {
+        pos = i;
+        return true;
+      }
+    }
+
+    return fail("unterminated DOCTYPE");
+  }
+
   // Comments, processing instructions and DOCTYPE declarations between
   // elements.
   bool skipMisc(bool &skipped) {
@@ -94,18 +120,8 @@ struct Parser {
     if (startsWith("<?"))
       return skipPast("?>", "processing instruction");
 
-    if (startsWith("<!DOCTYPE")) {
-      const size_t end = text.find('>', pos);
-
-      if (end == std::string::npos)
-        return fail("unterminated DOCTYPE");
-
-      if (text.find('[', pos) < end)
-        return fail("a DOCTYPE with an internal subset is not supported");
-
-      pos = end + 1;
-      return true;
-    }
+    if (startsWith("<!DOCTYPE"))
+      return skipDoctype();
 
     skipped = false;
     return true;
