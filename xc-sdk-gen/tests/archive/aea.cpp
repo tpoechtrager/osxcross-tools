@@ -452,3 +452,22 @@ TEST("the AEA reader reads a real Xcode file") {
     CHECK(handler.directories + handler.files + handler.links > 100);
   }
 }
+
+TEST("the AEA reader says that a segment reaches beyond the file by one byte") {
+  std::vector<harness::Case> cases = harness::loadCases("aea");
+
+  for (const harness::Case &entry : cases) {
+    if (entry.name != "invalid-slot-stored-one-too-many")
+      continue;
+
+    archive::MemorySource source(entry.input);
+    archive::AeaInfo info;
+    std::vector<archive::AeaSegment> segments;
+    std::string error;
+    CHECK(!archive::listAeaSegments(source, info, segments, error));
+    CHECK_CONTAINS(error, "not inside");
+    return;
+  }
+
+  FAIL("no case");
+}

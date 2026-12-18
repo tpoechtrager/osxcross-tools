@@ -277,6 +277,9 @@ def write(directory):
         "payload-huge": patched(root, struct.pack("<Q", 1 << 62), 8),
         "first-slot-size": patched(slot(0), struct.pack("<I", 9999), 4),
         "last-slot-size": patched(slot(3), struct.pack("<I", 9999), 4),
+        "slot-stored-one-too-many": patched(
+            slot(3) + 4, struct.pack(
+                "<I", struct.unpack_from("<I", ok, slot(3) + 4)[0] + 1), 4),
         "slot-stored-zero": patched(slot(1) + 4, bytes(4), 4),
         "slot-stored-too-large": patched(
             slot(1) + 4, struct.pack("<I", 0xffffffff), 4),

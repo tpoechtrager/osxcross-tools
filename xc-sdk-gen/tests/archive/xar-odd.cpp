@@ -53,6 +53,11 @@ TEST("the XAR reader names what is wrong in the table of contents") {
                                   "cut off"},
       {"checksum-overflow", "checksum of the XAR table of contents is cut "
                             "off"},
+      {"header-size-27", "invalid XAR header size"},
+      {"version-0", "unsupported XAR version 0"},
+      {"version-2", "unsupported XAR version 2"},
+      {"checksum-one-too-far", "checksum of the XAR table of contents is "
+                               "cut off"},
       {"not-a-toc", ""},
       {"no-toc-element", ""}};
   std::vector<harness::Case> cases = loaded();
@@ -68,6 +73,19 @@ TEST("the XAR reader names what is wrong in the table of contents") {
     CHECK_CONTAINS(error, row.error);
     CHECK(reader.files().empty());
   }
+}
+
+TEST("a checksum that ends at the end of the archive is not cut off") {
+  std::vector<harness::Case> cases = loaded();
+  const harness::Case &entry = find(cases, "checksum-ends-at-the-end");
+  archive::MemorySource source(entry.input);
+  archive::XarReader reader;
+  std::string error;
+  // The bytes at the end are not the digest, so it does not match, but the
+  // range is inside the archive: this is not the failure of the range.
+  CHECK(!reader.open(source, error));
+  CHECK_NOT_CONTAINS(error, "cut off");
+  CHECK(!error.empty());
 }
 
 TEST("the XAR reader reads base64 names, directories and odd encodings") {

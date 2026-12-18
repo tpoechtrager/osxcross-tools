@@ -201,3 +201,42 @@ TEST("an Apple partition map with a block size that the driver map gives") {
   CHECK_EQ(partitions[0].offset, 4u * block);
   CHECK_EQ(partitions[0].size, 8u * block);
 }
+
+TEST("an Apple partition map stops at the number of entries, and at a block "
+     "without the signature") {
+  Bytes disk(64 * 512, 0);
+  disk[510] = 0x55;
+  disk[511] = 0xaa;
+  auto be32 = [&](size_t at, uint32_t v) {
+    disk[at] = static_cast<uint8_t>(v >> 24);
+    disk[at + 1] = static_cast<uint8_t>(v >> 16);
+    disk[at + 2] = static_cast<uint8_t>(v >> 8);
+    disk[at + 3] = static_cast<uint8_t>(v);
+  };
+  // No driver map: the entries start at block 1 of 512 bytes. The first says
+  // that there are two; there are four with the signature.
+  for (size_t i = 0; i < 4; i++) {
+    const size_t at = 512 * (1 + i);
+    disk[at] = 'P';
+    disk[at + 1] = 'M';
+    be32(at + 4, 2);
+    be32(at + 8, 10 + 10 * static_cast<uint32_t>(i));
+    be32(at + 12, 5);
+  }
+
+  {
+    archive::MemorySource source(disk);
+    std::vector<image::Partition> partitions;
+    std::string error;
+    REQUIRE(image::readPartitions(source, partitions, error));
+    CHECK_EQ(partitions.size(), 2u);
+  }
+
+  // The second block has 'P' but not 'M': the map ends there.
+  disk[512 * 2 + 1] = 'X';
+  archive::MemorySource source(disk);
+  std::vector<image::Partition> partitions;
+  std::string error;
+  REQUIRE(image::readPartitions(source, partitions, error));
+  CHECK_EQ(partitions.size(), 1u);
+}

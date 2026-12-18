@@ -98,6 +98,21 @@ def write(directory):
         file_element("file", data()),
         checksum='<checksum style="sha1"><offset>9223372036854775807'
         '</offset><size>20</size></checksum>'))
+    good = archive(toc(file_element("file", data())), payload)
+    # The header size and the version one step beyond what is accepted.
+    for name, at, fmt, value in (("header-size-27", 4, ">H", 27),
+                                 ("version-0", 6, ">H", 0),
+                                 ("version-2", 6, ">H", 2)):
+        raw = bytearray(good)
+        struct.pack_into(fmt, raw, at, value)
+        m.add(name, "xar", bytes(raw), b"")
+    # The digest is 20 bytes at 'offset' in the heap, which has 20 + 4 bytes:
+    # 4 is the last place that fits, 5 is one byte beyond the archive.
+    for name, offset in (("checksum-one-too-far", 5),
+                         ("checksum-ends-at-the-end", 4)):
+        add(name, toc(file_element("file", data()),
+                      checksum='<checksum style="sha1"><offset>%d</offset>'
+                      '<size>20</size></checksum>' % offset))
     add("not-a-toc", "<foo/>")
     add("no-toc-element", "<xar></xar>")
     m.close()

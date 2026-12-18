@@ -491,3 +491,20 @@ TEST("the Apple Archive reader reads the records of the real file") {
     CHECK_EQ(file.dataOffset, 42u + 0xd7);
   }
 }
+
+TEST("the Apple Archive reader says that a record is too short") {
+  for (const harness::Case &entry : harness::loadCases("aar")) {
+    if (entry.name != "invalid-length-zero" &&
+        entry.name != "invalid-length-five" &&
+        entry.name != "invalid-bad-magic")
+      continue;
+
+    ut::Context context(entry.name);
+    Recorder recorder(Recorder::READ_ALL);
+    archive::AarReader reader(recorder);
+    std::string error;
+    CHECK(!feedAll(reader, entry.input, 0, 0, error));
+    CHECK_CONTAINS(error, entry.name == "invalid-bad-magic" ? "not an Apple"
+                                                            : "length");
+  }
+}
