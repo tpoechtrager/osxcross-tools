@@ -21,8 +21,8 @@
 #include <memory>
 #include <set>
 
+#include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
-#include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
 #include "common/platform/platform.h"
 #include "common/udif/trailer.h"
@@ -47,7 +47,7 @@ const uint64_t PrefetchLimit = 4u << 20;
 // The bytes that the jobs of the files hold at most.
 const size_t JobsPerSlot = 4;
 
-// The disk image, its partition and the volume in it.
+// The disk image and the volume in it.
 struct DiskImage {
   explicit DiskImage(uint64_t cacheBytes) : udif(cacheBytes) {}
 
@@ -55,31 +55,19 @@ struct DiskImage {
     if (!udif.open(file, error))
       return false;
 
-    std::vector<image::Partition> partitions;
-
-    if (!image::readPartitions(udif, partitions, error))
+    switch (hfs.open(udif, error)) {
+    case image::HfsDisk::OPENED:
+      return true;
+    case image::HfsDisk::NO_VOLUME:
+      error = "no HFS+ volume in the disk image (" + error + ")";
       return false;
-
-    std::string reason;
-
-    for (const image::Partition &partition : partitions) {
-      slice.reset(new archive::SliceSource(udif, partition.offset,
-                                           partition.size));
-
-      if (volume.open(*slice, reason)) {
-        scheme = partition.scheme;
-        return true;
-      }
+    default:
+      return false;
     }
-
-    error = "no HFS+ volume in the disk image (" + reason + ")";
-    return false;
   }
 
   image::UdifImage udif;
-  std::unique_ptr<archive::SliceSource> slice;
-  image::HfsVolume volume;
-  std::string scheme;
+  image::HfsDisk hfs;
 };
 
 // The first walk: the application, the SDK directories and their aliases,
@@ -420,7 +408,8 @@ bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
       const size_t part = static_cast<size_t>(
           std::min<uint64_t>(buffer.size(), entry->size - pos));
 
-      if (!image.volume.readFile(*entry, pos, buffer.data(), part, error) ||
+      if (!image.hfs.volume().readFile(*entry, pos, buffer.data(), part,
+                                       error) ||
           !writer.write(buffer.data(), part)) {
         if (error.empty())
           error = "cannot write " + path;
@@ -499,13 +488,13 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
     return false;
   }
 
-  Feeder feeder(image.volume, budget, pool, index, plan);
+  Feeder feeder(image.hfs.volume(), budget, pool, index, plan);
   bool walked = true;
   std::string walkError;
   platform::Thread producer;
 
   if (!producer.start([&]() {
-        walked = image.volume.walk(feeder, walkError);
+        walked = image.hfs.volume().walk(feeder, walkError);
         pool.close();
       })) {
     error = "cannot start a thread";
@@ -564,7 +553,8 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
           const size_t part = static_cast<size_t>(
               std::min<uint64_t>(piece.size(), e.size - pos));
           util::BudgetSlot slot(&budget);
-          good = image.volume.readFile(e, pos, piece.data(), part, error) &&
+          good = image.hfs.volume().readFile(e, pos, piece.data(), part,
+                                             error) &&
                  router.data(entry, piece.data(), part);
           pos += part;
         }
@@ -676,18 +666,18 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
               "  UDIF disk image of " + util::formatBytes(image.udif.size()) +
                   " in " +
                   util::plural(image.udif.blocks().size(), "block", "blocks") +
-                  ", partitions: " + image.scheme + ", HFS+ volume '" +
-                  image.volume.volumeName() + "'");
+                  ", partitions: " + image.hfs.partition().scheme +
+                  ", HFS+ volume '" + image.hfs.volume().volumeName() + "'");
 
   Index index;
   std::vector<image::HfsEntry> packages;
-  Indexer indexer(image.volume, index, packages);
+  Indexer indexer(image.hfs.volume(), index, packages);
   const std::chrono::steady_clock::time_point begin =
       std::chrono::steady_clock::now();
   std::string walkError;
   notice.reset(new PhaseNotice(report, "Reading the index",
                                archive::bytesReadFromNow(file), file.size()));
-  const bool walked = image.volume.walk(indexer, walkError);
+  const bool walked = image.hfs.volume().walk(indexer, walkError);
   notice->end();
 
   if (!walked || indexer.failed) {

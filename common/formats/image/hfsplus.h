@@ -150,6 +150,24 @@ private:
   std::string name;
 };
 
+// A file of a volume as a source of bytes, for the readers of archives. The
+// volume must outlive it. The entry is copied.
+class HfsFileSource : public archive::Source {
+public:
+  HfsFileSource(const HfsVolume &volume, const HfsEntry &entry)
+      : volume(volume), entry(entry) {}
+
+  uint64_t size() const override { return entry.size; }
+
+  // Fails for a range beyond the end of the file.
+  bool read(uint64_t offset, uint8_t *buffer, size_t size,
+            std::string &error) const override;
+
+private:
+  const HfsVolume &volume;
+  HfsEntry entry;
+};
+
 } // namespace image
 
 #endif // OSXCROSS_COMMON_FORMATS_IMAGE_HFSPLUS_H

@@ -36,6 +36,7 @@
 
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
@@ -275,57 +276,52 @@ public:
   bool found;
 };
 
-int rsrc(const image::UdifImage &udif, const std::string &path) {
-  std::vector<image::Partition> partitions;
+// The volume of the image file at 'path', or the diagnostic and false.
+int openVolume(image::HfsDisk &disk, const std::string &path) {
   std::string error;
 
-  if (!image::readPartitions(udif, partitions, error))
+  switch (disk.openFile(path, error)) {
+  case image::HfsDisk::OPENED:
+    return 0;
+  case image::HfsDisk::NO_VOLUME:
+    return fail("no HFS+ volume");
+  default:
     return fail(error);
-
-  for (const image::Partition &p : partitions) {
-    archive::SliceSource slice(udif, p.offset, p.size);
-    image::HfsVolume volume;
-
-    if (!volume.open(slice, error))
-      continue;
-
-    Finder finder(path, slice, volume.blockSize());
-
-    if (!volume.walk(finder, error))
-      return fail(error);
-
-    return finder.found ? 0 : fail("no such file");
   }
-
-  return fail("no HFS+ volume");
 }
 
-int list(const image::UdifImage &udif, bool hash) {
-  std::vector<image::Partition> partitions;
-  std::string error;
+int rsrc(const std::string &imagePath, const std::string &path) {
+  image::HfsDisk disk;
 
-  if (!image::readPartitions(udif, partitions, error))
+  if (openVolume(disk, imagePath) != 0)
+    return 1;
+
+  std::string error;
+  Finder finder(path, disk.partitionSource(), disk.volume().blockSize());
+
+  if (!disk.volume().walk(finder, error))
     return fail(error);
 
-  for (const image::Partition &p : partitions) {
-    archive::SliceSource slice(udif, p.offset, p.size);
-    image::HfsVolume volume;
+  return finder.found ? 0 : fail("no such file");
+}
 
-    if (!volume.open(slice, error))
-      continue;
+int list(const std::string &imagePath, bool hash) {
+  image::HfsDisk disk;
 
-    fprintf(stderr, "volume '%s'%s, blocks of %u bytes\n",
-            volume.volumeName().c_str(),
-            volume.isCaseSensitive() ? " (HFSX)" : "", volume.blockSize());
-    Lister lister(volume, hash);
+  if (openVolume(disk, imagePath) != 0)
+    return 1;
 
-    if (!volume.walk(lister, error))
-      return fail(error);
+  const image::HfsVolume &volume = disk.volume();
+  std::string error;
+  fprintf(stderr, "volume '%s'%s, blocks of %u bytes\n",
+          volume.volumeName().c_str(),
+          volume.isCaseSensitive() ? " (HFSX)" : "", volume.blockSize());
+  Lister lister(volume, hash);
 
-    return lister.failed ? 2 : 0;
-  }
+  if (!disk.volume().walk(lister, error))
+    return fail(error);
 
-  return fail("no HFS+ volume");
+  return lister.failed ? 2 : 0;
 }
 
 } // unnamed namespace
@@ -335,6 +331,13 @@ int main(int argc, char **argv) {
     return fail("usage: image-tool info|dump <image.dmg> [...]");
 
   const std::string command = argv[1];
+
+  if (command == "rsrc" && argc == 4)
+    return rsrc(argv[2], argv[3]);
+
+  if (command == "ls")
+    return list(argv[2], argc > 3 && strcmp(argv[3], "-s") == 0);
+
   archive::FileSource file;
   std::string error;
 
@@ -351,12 +354,6 @@ int main(int argc, char **argv) {
 
   if (command == "bench" && argc == 4)
     return bench(udif, static_cast<unsigned>(atoi(argv[3])));
-
-  if (command == "rsrc" && argc == 4)
-    return rsrc(udif, argv[3]);
-
-  if (command == "ls")
-    return list(udif, argc > 3 && strcmp(argv[3], "-s") == 0);
 
   if (command == "dump" && argc == 4)
     return dump(udif, static_cast<size_t>(atoi(argv[3])));

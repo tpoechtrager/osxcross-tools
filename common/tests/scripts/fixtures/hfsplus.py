@@ -657,6 +657,19 @@ def model(hfsx=False):
     return b
 
 
+def hfsx_model():
+    """A case-sensitive volume with names that differ only in their case."""
+    x = Builder(hfsx=True)
+    x.add("Case", "file", content=b"upper\n")
+    x.add("case", "file", content=b"lower\n")
+    x.add("CASE", "file", content=b"all upper\n")
+    x.add("sub", "dir")
+    x.add("sub/same", "file", content=b"1\n")
+    x.add("Sub", "dir")
+    x.add("Sub/same", "file", content=b"2\n")
+    return x
+
+
 def write(directory):
     m = common.Manifest(directory)
     cases = []
@@ -666,14 +679,7 @@ def write(directory):
     b = model()
     cases.append(("hfsplus-wrapper", b.build(wrapper=True), b.listing()))
 
-    x = Builder(hfsx=True)
-    x.add("Case", "file", content=b"upper\n")
-    x.add("case", "file", content=b"lower\n")
-    x.add("CASE", "file", content=b"all upper\n")
-    x.add("sub", "dir")
-    x.add("sub/same", "file", content=b"1\n")
-    x.add("Sub", "dir")
-    x.add("Sub/same", "file", content=b"2\n")
+    x = hfsx_model()
     cases.append(("hfsx", x.build(), x.listing()))
 
     n = Builder()

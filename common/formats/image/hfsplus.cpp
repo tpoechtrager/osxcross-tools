@@ -1181,4 +1181,14 @@ bool HfsVolume::readLink(const HfsEntry &entry, std::string &target,
   return true;
 }
 
+bool HfsFileSource::read(uint64_t offset, uint8_t *buffer, size_t size,
+                         std::string &error) const {
+  if (offset > entry.size || size > entry.size - offset) {
+    error = "a read beyond the end of " + entry.path;
+    return false;
+  }
+
+  return size == 0 || volume.readFile(entry, offset, buffer, size, error);
+}
+
 } // namespace image

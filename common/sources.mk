@@ -24,6 +24,7 @@ MODULE_SRCS_formats = \
   formats/compress/gzip.cpp \
   formats/compress/xz.cpp \
   formats/compress/zlib.cpp \
+  formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
   formats/image/udif.cpp

@@ -20,8 +20,8 @@
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
-#include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
 #include "common/util/bytes.h"
 #include "common/util/format.h"
@@ -52,7 +52,7 @@ enum PayloadFormat { FORMAT_OTHER, FORMAT_PBZX };
 
 const std::string Root = "Library/Developer/CommandLineTools/";
 
-// The disk image, its partition and the volume in it (as in dmg.cpp).
+// The disk image and the volume in it (as in dmg.cpp).
 struct Disk {
   explicit Disk(uint64_t cacheBytes) : udif(cacheBytes) {}
 
@@ -60,28 +60,19 @@ struct Disk {
     if (!udif.open(file, error))
       return false;
 
-    std::vector<image::Partition> partitions;
-
-    if (!image::readPartitions(udif, partitions, error))
+    switch (hfs.open(udif, error)) {
+    case image::HfsDisk::OPENED:
+      return true;
+    case image::HfsDisk::NO_VOLUME:
+      error = "no HFS+ volume in the disk image (" + error + ")";
       return false;
-
-    std::string reason;
-
-    for (const image::Partition &partition : partitions) {
-      slice.reset(new archive::SliceSource(udif, partition.offset,
-                                           partition.size));
-
-      if (volume.open(*slice, reason))
-        return true;
+    default:
+      return false;
     }
-
-    error = "no HFS+ volume in the disk image (" + reason + ")";
-    return false;
   }
 
   image::UdifImage udif;
-  std::unique_ptr<archive::SliceSource> slice;
-  image::HfsVolume volume;
+  image::HfsDisk hfs;
 };
 
 // The installer packages in the root of the volume and the directories in it.
@@ -118,30 +109,6 @@ public:
 
   bool hasXcode;
   std::vector<image::HfsEntry> packages;
-};
-
-// A file of the volume as a source.
-class HfsFileSource : public archive::Source {
-public:
-  HfsFileSource(const image::HfsVolume &volume, const image::HfsEntry &entry)
-      : volume(volume), entry(entry) {}
-
-  uint64_t size() const override { return entry.size; }
-
-  bool read(uint64_t offset, uint8_t *buffer, size_t size,
-            std::string &error) const override {
-    if (offset > entry.size || size > entry.size - offset) {
-      error = "a read beyond the end of " + entry.path;
-      return false;
-    }
-
-    return size == 0 ||
-           volume.readFile(entry, offset, buffer, size, error);
-  }
-
-private:
-  const image::HfsVolume &volume;
-  image::HfsEntry entry;
 };
 
 // Library/Developer/CommandLineTools/SDKs/<sdk>/... becomes the path of an
@@ -385,7 +352,7 @@ bool isCommandLineToolsImage(const archive::Source &file) {
 
   FindPackages find;
 
-  if (!disk.volume.walk(find, error))
+  if (!disk.hfs.volume().walk(find, error))
     return false;
 
   return !find.hasXcode && !find.packages.empty();
@@ -413,7 +380,7 @@ bool processCommandLineTools(const archive::FileSource &file,
 
   FindPackages find;
 
-  if (!disk.volume.walk(find, error)) {
+  if (!disk.hfs.volume().walk(find, error)) {
     error = path + ": " + error;
     return false;
   }
@@ -432,7 +399,7 @@ bool processCommandLineTools(const archive::FileSource &file,
     return false;
   }
 
-  HfsFileSource pkg(disk.volume, *flat);
+  image::HfsFileSource pkg(disk.hfs.volume(), *flat);
   archive::XarReader xar;
 
   if (!xar.open(pkg, error)) {
