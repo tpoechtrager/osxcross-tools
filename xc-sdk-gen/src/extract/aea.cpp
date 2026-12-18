@@ -118,7 +118,7 @@ bool processAea(const FileSource &file, const std::string &path,
 
   {
     PhaseNotice notice(report, "Reading the segment tables",
-                       [&file]() { return file.getBytesRead(); }, file.size());
+                       bytesReadFromNow(file), file.size());
     listed = archive::listAeaSegments(file, info, segments, error);
   }
 
@@ -160,7 +160,7 @@ bool processAea(const FileSource &file, const std::string &path,
   bool indexed = false;
   bool sorted = false;
   std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
-      report, "Reading the index", [&file]() { return file.getBytesRead(); },
+      report, "Reading the index", bytesReadFromNow(file),
       file.size()));
 
   if (!options.extract.fullIndex) {
@@ -187,7 +187,7 @@ bool processAea(const FileSource &file, const std::string &path,
     begin = std::chrono::steady_clock::now();
     notice.reset(new PhaseNotice(
         report, "Reading all segments",
-        [&file]() { return file.getBytesRead(); }, file.size()));
+        bytesReadFromNow(file), file.size()));
 
     if (!buildAeaIndexFull(file, chunks, decoder, jobs, time, index,
                            indexStats, error)) {

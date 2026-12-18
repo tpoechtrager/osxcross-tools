@@ -409,7 +409,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
             (4u << 20));
   std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
       report, "Reading the disk image",
-      [&file]() { return file.getBytesRead(); }, file.size()));
+      bytesReadFromNow(file), file.size()));
 
   if (!disk.open(file, error)) {
     error = path + ": " + error;
@@ -573,7 +573,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   }
 
   notice.reset(new PhaseNotice(report, "Reading the index",
-                               [&file]() { return file.getBytesRead(); },
+                               bytesReadFromNow(file),
                                file.size()));
   CltMapper mapper;
   IndexBuilder builder(index, error);

@@ -50,4 +50,9 @@ bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t size,
   return true;
 }
 
+std::function<uint64_t()> bytesReadFromNow(const FileSource &file) {
+  const uint64_t before = file.getBytesRead();
+  return [&file, before]() { return file.getBytesRead() - before; };
+}
+
 } // namespace extract

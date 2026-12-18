@@ -419,6 +419,37 @@ TEST("progress with -v, and the chunks that are not decoded") {
   CHECK(partDecoded > 0);
 }
 
+TEST("the bytes that a pass reads do not include those of the checksum") {
+  // The SHA-1 runs beside the passes with -j2; the bytes that each pass
+  // reports must be the same as without it.
+  // "<pass>: <n> chunks decoded, <bytes> read, <seconds>"
+  auto readBy = [](const std::string &text, const std::string &pass,
+                   std::string &bytes) {
+    const size_t at = text.find(pass);
+    REQUIRE(at != std::string::npos);
+    const size_t end = text.find(" read, ", at);
+    REQUIRE(end != std::string::npos);
+    const size_t begin = text.rfind(", ", end);
+    REQUIRE(begin != std::string::npos && begin > at);
+    bytes = text.substr(begin + 2, end - begin - 2);
+  };
+  Result checked = runTool({"-v", "-j", "2", "-o", freshDir("read-sha"),
+                            xip("sorted")});
+  Result unchecked = runTool({"-v", "-j", "2", "--no-verify", "-o",
+                              freshDir("read-nosha"), xip("sorted")});
+  REQUIRE(checked.status == 0);
+  REQUIRE(unchecked.status == 0);
+  CHECK_CONTAINS(checked.err, "Checksum of the input (SHA-1): ok");
+
+  for (const char *pass : {"Index pass: ", "Extract pass: "}) {
+    std::string withSha, withoutSha;
+    readBy(checked.err, pass, withSha);
+    readBy(unchecked.err, pass, withoutSha);
+    CHECK(!withSha.empty());
+    CHECK_EQ(withSha, withoutSha);
+  }
+}
+
 TEST("existing tarballs are only replaced with -f") {
   const std::string dir = freshDir("force");
   REQUIRE(runTool({"-o", dir, xip("sorted")}).status == 0);

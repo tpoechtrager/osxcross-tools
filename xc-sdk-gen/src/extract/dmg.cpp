@@ -661,7 +661,7 @@ bool processDiskImage(const FileSource &file, const std::string &path,
                                         4) * (4u << 20));
   std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
       report, "Reading the disk image",
-      [&file]() { return file.getBytesRead(); }, file.size()));
+      bytesReadFromNow(file), file.size()));
 
   if (!image.open(file, error)) {
     error = path + ": " + error;
@@ -684,7 +684,7 @@ bool processDiskImage(const FileSource &file, const std::string &path,
       std::chrono::steady_clock::now();
   std::string walkError;
   notice.reset(new PhaseNotice(report, "Reading the index",
-                               [&file]() { return file.getBytesRead(); },
+                               bytesReadFromNow(file),
                                file.size()));
   const bool walked = image.volume.walk(indexer, walkError);
   notice->end();

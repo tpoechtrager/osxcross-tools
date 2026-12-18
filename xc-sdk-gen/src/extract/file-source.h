@@ -17,6 +17,7 @@
 // An archive::Source on a file, read at offsets with platform::FileReader.
 
 #include <atomic>
+#include <functional>
 #include <string>
 
 #include "archive/source.h"
@@ -41,6 +42,10 @@ private:
   platform::FileReader reader;
   mutable std::atomic<uint64_t> bytesRead;
 };
+
+// The bytes read from 'file' from the call on, for a PhaseNotice: what was
+// read before does not count. The file must outlive the function.
+std::function<uint64_t()> bytesReadFromNow(const FileSource &file);
 
 } // namespace extract
 

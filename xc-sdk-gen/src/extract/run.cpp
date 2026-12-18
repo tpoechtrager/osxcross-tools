@@ -157,11 +157,28 @@ bool processXip(FileSource &file, const std::string &path,
   // The SHA-1 of the Content is checked on a thread of its own, from the
   // start: it reads the file while the index pass does, and what is left of it
   // runs beside the second pass. It is one of the -j threads. With one thread
-  // it is checked first, by itself. --no-verify leaves it out.
-  Sha1Verifier verifier;
+  // it is checked first, by itself. --no-verify leaves it out. It reads through
+  // a handle of its own, so that the bytes that the passes read (progress and
+  // -v) do not include its bytes.
   const bool hashing = options.verify &&
                        contentFile->archivedChecksumStyle == "sha1" &&
                        contentFile->archivedChecksum.size() == 40;
+  FileSource hashFile;
+
+  if (hashing) {
+    if (!hashFile.open(path, error))
+      return false;
+
+    if (hashFile.size() != file.size()) {
+      error = path + ": the file changed while it was read";
+      return false;
+    }
+  }
+
+  // Checks the range against the size of the file, so after open().
+  archive::SliceSource hashContent(hashFile, offset, length);
+
+  Sha1Verifier verifier;
   const unsigned jobs = std::max(1u, options.extract.jobs);
   bool verifying = false;
 
@@ -173,7 +190,7 @@ bool processXip(FileSource &file, const std::string &path,
   }
 
   if (hashing) {
-    if (!verifier.start(content, contentFile->archivedChecksum, error))
+    if (!verifier.start(hashContent, contentFile->archivedChecksum, error))
       return false;
 
     verifying = true;
@@ -205,8 +222,10 @@ bool processXip(FileSource &file, const std::string &path,
   bool indexed;
 
   {
-    PhaseNotice notice(report, "Reading the index",
-                       [&file]() { return file.getBytesRead(); }, file.size());
+    PhaseNotice notice(
+        report, "Reading the index",
+        bytesReadFromNow(file),
+        length);
     indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
                          error);
   }
