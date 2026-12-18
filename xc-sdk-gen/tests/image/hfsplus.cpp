@@ -15,8 +15,10 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <atomic>
 #include <cstring>
 
+#include "common/platform/platform.h"
 #include "common/util/sha.h"
 #include "harness/fixtures.h"
 #include "test-framework/test.h"
@@ -310,4 +312,68 @@ TEST("hfsplus refuses what is not an HFS+ volume") {
   Bytes tiny(100, 0);
   archive::MemorySource small(tiny);
   CHECK(!volume.open(small, error));
+}
+
+TEST("hfsplus content can be read by several threads at once") {
+  std::vector<harness::Case> cases = harness::loadCases("hfsplus");
+
+  for (const harness::Case &entry : cases) {
+    if (entry.name != "hfsplus")
+      continue;
+
+    archive::MemorySource source(entry.input);
+    image::HfsVolume volume;
+    std::string error;
+    REQUIRE(volume.open(source, error));
+
+    // The entries of the volume with their expected hash, from the listing.
+    struct Collect : public image::HfsVisitor {
+      Action entry(const image::HfsEntry &e) override {
+        if (e.type == image::HfsEntry::FILE)
+          entries.push_back(e);
+
+        return CONTINUE;
+      }
+
+      std::vector<image::HfsEntry> entries;
+    } collect;
+
+    REQUIRE(volume.walk(collect, error));
+    CHECK(collect.entries.size() > 100);
+    std::atomic<int> failures(0);
+    std::atomic<size_t> next(0);
+    platform::Thread threads[4];
+
+    for (int t = 0; t < 4; t++) {
+      threads[t].start([&]() {
+        for (;;) {
+          const size_t i = next++;
+
+          if (i >= collect.entries.size())
+            return;
+
+          const image::HfsEntry &e = collect.entries[i];
+
+          // The path is the first column of its line in the listing.
+          const std::string text(entry.expected.begin(),
+                                 entry.expected.end());
+          const size_t at = text.find("\n" + e.path + "\t");
+          const size_t from = at == std::string::npos
+                                  ? text.find(e.path + "\t") : at + 1;
+          const size_t end = text.find('\n', from);
+          const std::string line = text.substr(from, end - from);
+          const std::string expected = line.substr(line.rfind('\t') + 1);
+          const std::string got = contentHash(volume, e, 3000);
+
+          if (expected != got && expected != "ERROR")
+            failures++;
+        }
+      });
+    }
+
+    for (int t = 0; t < 4; t++)
+      threads[t].join();
+
+    CHECK_EQ(failures.load(), 0);
+  }
 }

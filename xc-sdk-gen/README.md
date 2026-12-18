@@ -140,13 +140,15 @@ tool writes the data to every tarball and path that has a link.
 
 | Path | Contents |
 |---|---|
-| `src/compress/` | `inflate` (deflate and zlib decoder), `xz` (decoder, block encoder and stream assembly on liblzma), `sink` (the output interface) |
+| `src/compress/` | `inflate` (deflate and zlib decoder), `bzip2`, `adc` (decoders for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `sink` (the output interface) |
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `cpio` (streaming reader), `tar` (writer) |
+| `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
 | `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `third_party/xz/` | fetch script and make fragment for liblzma |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
+| `imgtool/` | `image-tool`, a program to look at disk images with `src/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
 | `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
 
 Code that is not tied to the tool goes to [`../common/`](../common/) (platform, utilities). The

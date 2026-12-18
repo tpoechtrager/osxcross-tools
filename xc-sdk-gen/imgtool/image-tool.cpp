@@ -19,6 +19,8 @@
 //   image-tool ls <image.dmg> [-s]          the files of the HFS+ volume:
 //       path, type, mode, uid, gid, mtime, size, link inode, storage and,
 //       with -s, the SHA-1 of the content (or the target of a link)
+//   image-tool bench <image.dmg> <threads> reads the whole disk with that many
+//       threads and prints the speed
 //   image-tool rsrc <image.dmg> <path>      the raw resource fork of a file
 //       that is compressed with decmpfs type 4, to stdout
 
@@ -26,10 +28,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
+#include <chrono>
 #include <map>
 #include <string>
 
 #include "extract/file-source.h"
+#include "common/platform/platform.h"
 #include "common/util/sha.h"
 #include "image/hfsplus.h"
 #include "image/partitions.h"
@@ -182,6 +187,57 @@ public:
   bool failed;
 };
 
+// The threads take the next piece of 4 MiB of the disk until it is read.
+int bench(const image::UdifImage &udif, unsigned threadCount) {
+  const uint64_t piece = 4u << 20;
+  std::atomic<uint64_t> next(0);
+  std::atomic<int> failures(0);
+  std::atomic<uint64_t> sum(0);
+  std::vector<platform::Thread> threads(threadCount);
+  const std::chrono::steady_clock::time_point begin =
+      std::chrono::steady_clock::now();
+
+  for (platform::Thread &thread : threads) {
+    thread.start([&]() {
+      std::vector<uint8_t> buffer(static_cast<size_t>(piece));
+      std::string error;
+
+      for (;;) {
+        const uint64_t at = next.fetch_add(piece);
+
+        if (at >= udif.size())
+          return;
+
+        const size_t size = static_cast<size_t>(
+            std::min<uint64_t>(piece, udif.size() - at));
+
+        if (!udif.read(at, buffer.data(), size, error)) {
+          failures++;
+          return;
+        }
+
+        uint64_t local = 0;
+
+        for (size_t i = 0; i < size; i += 64)
+          local += buffer[i];
+
+        sum += local;
+      }
+    });
+  }
+
+  for (platform::Thread &thread : threads)
+    thread.join();
+
+  const double seconds = std::chrono::duration<double>(
+      std::chrono::steady_clock::now() - begin).count();
+  printf("%u threads: %.1f s, %.0f MB/s of disk (checksum %llu)%s\n",
+         threadCount, seconds, udif.size() / 1e6 / seconds,
+         static_cast<unsigned long long>(sum.load()),
+         failures ? ", READ ERRORS" : "");
+  return failures ? 1 : 0;
+}
+
 class Finder : public image::HfsVisitor {
 public:
   Finder(const std::string &path, const archive::Source &volume,
@@ -290,6 +346,9 @@ int main(int argc, char **argv) {
 
   if (command == "info")
     return info(udif);
+
+  if (command == "bench" && argc == 4)
+    return bench(udif, static_cast<unsigned>(atoi(argv[3])));
 
   if (command == "rsrc" && argc == 4)
     return rsrc(udif, argv[3]);
