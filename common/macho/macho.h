@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_FORMATS_MACHO_MACHO_H
-#define OSXCROSS_COMMON_FORMATS_MACHO_MACHO_H
+#ifndef OSXCROSS_COMMON_MACHO_MACHO_H
+#define OSXCROSS_COMMON_MACHO_MACHO_H
 
 // Constants of the Mach-O format (<mach-o/loader.h>, <mach-o/fat.h> and
 // <mach/machine.h> in Apple's SDKs) and the names of architectures and
@@ -132,4 +132,4 @@ std::string formatVersion(uint32_t version);
 
 } // namespace macho
 
-#endif // OSXCROSS_COMMON_FORMATS_MACHO_MACHO_H
+#endif // OSXCROSS_COMMON_MACHO_MACHO_H

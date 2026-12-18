@@ -1,4 +1,4 @@
-# The Mach-O fixtures: synthetic files for the tests of formats/macho and of
+# The Mach-O fixtures: synthetic files for the tests of macho/ and of
 # the tools that read them, with the values that the generator used for them
 # (macho/manifest.txt).
 

@@ -36,7 +36,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
-COMMON_MODULES = crypto macho
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 

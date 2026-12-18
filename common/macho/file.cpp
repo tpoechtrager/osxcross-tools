@@ -11,12 +11,12 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "common/formats/macho/file.h"
+#include "common/macho/file.h"
 
 #include <algorithm>
 #include <utility>
 
-#include "common/formats/macho/macho.h"
+#include "common/macho/macho.h"
 
 namespace macho {
 

@@ -18,7 +18,7 @@
 
 #include "harness/csverify.h"
 #include "harness/linker.h"
-#include "common/formats/macho/image.h"
+#include "common/macho/image.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

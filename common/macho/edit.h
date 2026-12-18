@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_FORMATS_MACHO_EDIT_H
-#define OSXCROSS_COMMON_FORMATS_MACHO_EDIT_H
+#ifndef OSXCROSS_COMMON_MACHO_EDIT_H
+#define OSXCROSS_COMMON_MACHO_EDIT_H
 
 // Changes to a thin Mach-O file for its code signature. The signature is
 // the last thing in the file, at the end of __LINKEDIT, which must be the
@@ -22,7 +22,7 @@
 #include <string>
 
 #include "common/util/bytes.h"
-#include "common/formats/macho/image.h"
+#include "common/macho/image.h"
 
 namespace macho {
 
@@ -49,4 +49,4 @@ bool reserveSignature(util::Bytes &slice, uint32_t size, uint32_t &offset,
 
 } // namespace macho
 
-#endif // OSXCROSS_COMMON_FORMATS_MACHO_EDIT_H
+#endif // OSXCROSS_COMMON_MACHO_EDIT_H

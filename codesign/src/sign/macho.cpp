@@ -17,9 +17,9 @@
 #include <utility>
 
 #include "common/crypto/crypto.h"
-#include "common/formats/macho/edit.h"
-#include "common/formats/macho/file.h"
-#include "common/formats/macho/macho.h"
+#include "common/macho/edit.h"
+#include "common/macho/file.h"
+#include "common/macho/macho.h"
 #include "sign/common.h"
 #include "sign/identifier.h"
 #include "signature/blob.h"

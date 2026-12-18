@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_FORMATS_MACHO_FILE_H
-#define OSXCROSS_COMMON_FORMATS_MACHO_FILE_H
+#ifndef OSXCROSS_COMMON_MACHO_FILE_H
+#define OSXCROSS_COMMON_MACHO_FILE_H
 
 // The architectures of a thin or universal ("fat") Mach-O file.
 
@@ -77,4 +77,4 @@ util::Bytes assemble(const Container &container,
 
 } // namespace macho
 
-#endif // OSXCROSS_COMMON_FORMATS_MACHO_FILE_H
+#endif // OSXCROSS_COMMON_MACHO_FILE_H

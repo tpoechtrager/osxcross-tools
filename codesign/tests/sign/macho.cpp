@@ -15,9 +15,9 @@
 
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/formats/macho/file.h"
-#include "common/formats/macho/image.h"
-#include "common/formats/macho/macho.h"
+#include "common/macho/file.h"
+#include "common/macho/image.h"
+#include "common/macho/macho.h"
 #include "signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

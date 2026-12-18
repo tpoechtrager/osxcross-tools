@@ -11,13 +11,13 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "common/formats/macho/edit.h"
+#include "common/macho/edit.h"
 
 #include <algorithm>
 
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/formats/macho/image.h"
-#include "common/formats/macho/macho.h"
+#include "common/macho/image.h"
+#include "common/macho/macho.h"
 #include "test-framework/test.h"
 
 namespace {

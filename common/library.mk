@@ -38,13 +38,12 @@
 #   formats  formats/ (libosxcross-tools-formats.a), needs crypto and common.
 #            The libraries it uses are in formats/external.mk (SYSTEM_LZMA,
 #            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
-#   macho    formats/macho/ (libosxcross-tools-macho.a), needs common.
 #   crypto   crypto/ (libosxcross-tools-crypto.a), needs common. The
 #            backends are chosen in crypto/crypto.mk (ENABLE_OPENSSL,
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
 #            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
 #            defines for code that has an #ifdef for a backend.
-#   common   plist/, util/, platform/, http/ and json/
+#   common   plist/, util/, platform/, http/, json/ and macho/
 #            (libosxcross-tools-common.a)
 
 # The rules below must not become the default goal of the including Makefile.
@@ -56,9 +55,8 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats macho crypto common
+COMMON_LIB_ORDER = formats crypto common
 COMMON_LIB_DEPS_formats = crypto common
-COMMON_LIB_DEPS_macho = common
 COMMON_LIB_DEPS_crypto = common
 COMMON_LIB_DEPS_common =
 
@@ -85,8 +83,6 @@ COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell pri
 # Flags and libraries of the modules that use external libraries.
 COMMON_LIB_FLAGS_common = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_common =
-COMMON_LIB_FLAGS_macho = $(COMMON_LIB_FLAGS)
-COMMON_LIB_CONFIG_macho =
 COMMON_LIB_LIBS :=
 CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)

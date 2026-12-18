@@ -85,7 +85,7 @@ FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
 TEST_OBJS = $(patsubst $(TESTS)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
             $(FRAMEWORK_OBJS)
 
-COMMON_MODULES = formats macho
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS)
 include $(ROOT)/library.mk
 

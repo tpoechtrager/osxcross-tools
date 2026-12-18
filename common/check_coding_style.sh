@@ -165,10 +165,11 @@ report "files without a license header" "${missing%$'\n'}"
 
 # Layers: each directory includes only itself and the ones below it (the
 # paths are those of the includes, as in "common/formats/archive/xar.h").
-# The code of common/ without crypto/ and formats/ is the base layer. crypto/
-# includes only itself and the base. formats/ may include crypto/, and in it
-# compress uses nothing of the other directories, archive may use compress, and
-# image both. The tests may also include the harness and the test framework.
+# The code of common/ without crypto/ and formats/ is the base layer. macho/
+# includes only itself and the rest of the base; the other directories of the
+# base do not include macho/. crypto/ includes only itself and the base.
+# formats/ may include crypto/, and in it compress uses nothing of the other
+# directories, archive may use compress, and image both. The tests may also include the harness and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp
 # include libdeflate.h, only image/udif.cpp includes bzlib.h, and only
 # crypto/openssl/ includes the headers of OpenSSL.
@@ -183,16 +184,17 @@ check_layer() {
   done < <(find "$dir" \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
 }
 
-BASE='common/(plist|util|platform|http|json)'
+BASE_LOW='common/(plist|util|platform|http|json)'
+BASE='common/(plist|util|platform|http|json|macho)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
-check_layer formats/macho "$BASE|common/formats/macho"
+check_layer macho "$BASE_LOW|common/macho"
 for dir in plist util platform http json; do
-  check_layer "$dir" "$BASE"
+  check_layer "$dir" "$BASE_LOW"
 done
 check_layer tools "$BASE|$CRYPTO"
 
@@ -202,7 +204,7 @@ check_layer tests/formats/compress \
   "$BASE|$CRYPTO|common/formats/compress|$TESTS"
 check_layer tests/formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
-check_layer tests/formats/macho "$BASE|common/formats/macho|$TESTS"
+check_layer tests/macho "$BASE|$TESTS"
 check_layer tests/formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
 report "includes that break the layers (see README.md)" \

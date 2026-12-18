@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_FORMATS_MACHO_IMAGE_H
-#define OSXCROSS_COMMON_FORMATS_MACHO_IMAGE_H
+#ifndef OSXCROSS_COMMON_MACHO_IMAGE_H
+#define OSXCROSS_COMMON_MACHO_IMAGE_H
 
 // The parts of a thin Mach-O file that code signing reads: the header, the
 // segments, LC_CODE_SIGNATURE, LC_UUID, the platform and the embedded
@@ -105,4 +105,4 @@ bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
 
 } // namespace macho
 
-#endif // OSXCROSS_COMMON_FORMATS_MACHO_IMAGE_H
+#endif // OSXCROSS_COMMON_MACHO_IMAGE_H
