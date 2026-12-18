@@ -396,6 +396,6 @@ Run `make check` to build and run the [test suite](tests/README.md).
 
 ## License
 
-MIT, see [LICENSE](../LICENSE). The tests use the test framework in  
-[../test-framework/](../test-framework/), which is GPLv2 or later and is not part of  
-codesign itself.
+GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see  
+[COPYING](COPYING). It uses the code in [../common/](../common/) (same license). The tests use  
+the test framework in [../test-framework/](../test-framework/).

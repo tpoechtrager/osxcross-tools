@@ -335,6 +335,6 @@ for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(b
 
 ## License
 
-MIT, see [../LICENSE](../LICENSE). liblzma and libdeflate are built in; see
-[third_party/xz/README.md](third_party/xz/README.md) and
-[third_party/libdeflate/README.md](third_party/libdeflate/README.md).
+GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see
+[COPYING](COPYING). It uses the code in [../common/](../common/) (same license). liblzma,
+libdeflate and libbz2 are linked in; see [third_party/README.md](third_party/README.md).

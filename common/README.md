@@ -61,4 +61,5 @@ test data and as a reference (`plistlib`); `make` fails without it (`PYTHON=<pat
 
 ## License
 
-MIT, see [../LICENSE](../LICENSE).
+GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see  
+[COPYING](COPYING).

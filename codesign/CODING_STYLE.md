@@ -40,7 +40,7 @@ out. [`check_coding_style.sh`](check_coding_style.sh) checks these rules.
   comment: `parseImage(data, /*strict=*/true)`.
 - A namespace ends with a comment that names it: `} // namespace macho`. An unnamed namespace ends  
   with `} // unnamed namespace`.
-- New files start with the MIT license header of the other files, with the year the file was  
+- New files start with the license header of the other files, with the year the file was  
   created.
 
 ## Order

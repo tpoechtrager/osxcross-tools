@@ -39,7 +39,7 @@ concern the wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) c
   comment: `expand(text, /*quote=*/true)`.
 - A namespace ends with a comment that names it: `} // namespace plist`. An unnamed namespace ends  
   with `} // unnamed namespace`.
-- New files start with the MIT license header of the other files, with the year the file was  
+- New files start with the license header of the other files, with the year the file was  
   created.
 
 ## Order

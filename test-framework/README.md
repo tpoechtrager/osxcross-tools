@@ -13,5 +13,5 @@ their test programs (`<tool>/tests/Makefile`).
 
 ## License
 
-GPLv2 or later, see [COPYING](COPYING). It is only linked into the test programs, not into codesign  
-or xcodebuild.
+GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see  
+[COPYING](COPYING). It is only linked into the test programs, not into the tools.

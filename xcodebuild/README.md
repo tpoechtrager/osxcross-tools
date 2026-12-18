@@ -175,5 +175,6 @@ See the [test guide](tests/README.md) for instructions on running the tests.
 
 ## License
 
-`xcodebuild` is licensed under the [MIT License](../LICENSE). The tests use a separate  
-[test framework](../test-framework/) licensed under GPLv2 or later.
+GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see  
+[COPYING](COPYING). It uses the code in [../common/](../common/) (same license). The tests use  
+the [test framework](../test-framework/).
