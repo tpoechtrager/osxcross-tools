@@ -18,6 +18,7 @@
 #include <set>
 
 #include "common/formats/compress/zlib.h"
+#include "common/util/bytes.h"
 
 namespace image {
 
@@ -40,30 +41,6 @@ const uint32_t CompressedBlockSize = 65536;
 const uint32_t UfCompressed = 0x20;
 const uint32_t TypeFolder = 1;
 const uint32_t TypeFile = 2;
-
-uint16_t be16(const uint8_t *p) {
-  return static_cast<uint16_t>((p[0] << 8) | p[1]);
-}
-
-uint32_t be32(const uint8_t *p) {
-  return (static_cast<uint32_t>(p[0]) << 24) |
-         (static_cast<uint32_t>(p[1]) << 16) |
-         (static_cast<uint32_t>(p[2]) << 8) | p[3];
-}
-
-uint64_t be64(const uint8_t *p) {
-  return (static_cast<uint64_t>(be32(p)) << 32) | be32(p + 4);
-}
-
-uint32_t le32(const uint8_t *p) {
-  return (static_cast<uint32_t>(p[3]) << 24) |
-         (static_cast<uint32_t>(p[2]) << 16) |
-         (static_cast<uint32_t>(p[1]) << 8) | p[0];
-}
-
-uint64_t le64(const uint8_t *p) {
-  return (static_cast<uint64_t>(le32(p + 4)) << 32) | le32(p);
-}
 
 // UTF-16 units to UTF-8; an unpaired surrogate becomes U+FFFD. The '/' of
 // an HFS+ name is the ':' that the POSIX layer shows (and the other way
@@ -134,12 +111,12 @@ struct Fork {
 
 Fork parseFork(const uint8_t *p) {
   Fork fork;
-  fork.logicalSize = be64(p);
-  fork.totalBlocks = be32(p + 12);
+  fork.logicalSize = util::readBE64(p);
+  fork.totalBlocks = util::readBE32(p + 12);
 
   for (int i = 0; i < 8; i++) {
-    fork.extents[i].start = be32(p + 16 + 8 * i);
-    fork.extents[i].count = be32(p + 20 + 8 * i);
+    fork.extents[i].start = util::readBE32(p + 16 + 8 * i);
+    fork.extents[i].count = util::readBE32(p + 20 + 8 * i);
   }
 
   return fork;
@@ -213,8 +190,8 @@ struct Node {
     if (i >= records)
       return false;
 
-    const uint32_t first = be16(data.data() + size - 2 * (i + 1));
-    const uint32_t end = be16(data.data() + size - 2 * (i + 2));
+    const uint32_t first = util::readBE16(data.data() + size - 2 * (i + 1));
+    const uint32_t end = util::readBE16(data.data() + size - 2 * (i + 2));
 
     if (first < 14 || end < first || end > size - 2 * (records + 1))
       return false;
@@ -246,11 +223,11 @@ public:
         !reader->read(extents, forkSize, 0, head, sizeof(head), error))
       return fail(error, "invalid B-tree");
 
-    nodeSize = be16(head + 14 + 18);
-    depth = be16(head + 14);
-    root = be32(head + 14 + 2);
-    firstLeaf = be32(head + 14 + 10);
-    totalNodes = be32(head + 14 + 22);
+    nodeSize = util::readBE16(head + 14 + 18);
+    depth = util::readBE16(head + 14);
+    root = util::readBE32(head + 14 + 2);
+    firstLeaf = util::readBE32(head + 14 + 10);
+    totalNodes = util::readBE32(head + 14 + 22);
 
     if (nodeSize < 512 || nodeSize > 32768 || (nodeSize & (nodeSize - 1)) ||
         head[8] != 1 || depth > 16 ||
@@ -276,8 +253,8 @@ public:
       return false;
 
     node.kind = static_cast<int8_t>(node.data[8]);
-    node.next = be32(node.data.data());
-    node.records = be16(node.data.data() + 10);
+    node.next = util::readBE32(node.data.data());
+    node.records = util::readBE16(node.data.data() + 10);
 
     if (node.records * 2u + 14 > nodeSize) {
       error = "invalid B-tree node";
@@ -324,7 +301,7 @@ public:
           return false;
         }
 
-        const size_t keyLength = be16(p);
+        const size_t keyLength = util::readBE16(p);
         const size_t dataAt = (2 + keyLength + 1) & ~static_cast<size_t>(1);
 
         if (dataAt + 4 > length) {
@@ -336,7 +313,7 @@ public:
           break;
 
         chosen = static_cast<int>(i);
-        child = be32(p + dataAt);
+        child = util::readBE32(p + dataAt);
       }
 
       if (chosen < 0) {
@@ -363,7 +340,7 @@ public:
           return false;
         }
 
-        const size_t keyLength = be16(p);
+        const size_t keyLength = util::readBE16(p);
         const size_t dataAt = (2 + keyLength + 1) & ~static_cast<size_t>(1);
 
         if (dataAt > length) {
@@ -417,7 +394,7 @@ int compareNames(const uint8_t *name, size_t units,
   const size_t common = std::min(units, search.size());
 
   for (size_t i = 0; i < common; i++) {
-    uint32_t a = be16(name + 2 * i);
+    uint32_t a = util::readBE16(name + 2 * i);
     uint32_t b = search[i];
 
     if (!binary) {
@@ -447,12 +424,12 @@ struct CatalogSearch {
     if (length < 6)
       return 1;
 
-    const uint32_t keyParent = be32(key);
+    const uint32_t keyParent = util::readBE32(key);
 
     if (keyParent != parent)
       return keyParent < parent ? -1 : 1;
 
-    const size_t units = be16(key + 4);
+    const size_t units = util::readBE16(key + 4);
 
     if (6 + units * 2 > length)
       return 1;
@@ -470,7 +447,7 @@ struct ExtentsSearch {
     if (length < 10)
       return 1;
 
-    const uint32_t keyFile = be32(key + 2);
+    const uint32_t keyFile = util::readBE32(key + 2);
 
     if (keyFile != fileId)
       return keyFile < fileId ? -1 : 1;
@@ -478,7 +455,7 @@ struct ExtentsSearch {
     if (key[0] != forkType)
       return key[0] < forkType ? -1 : 1;
 
-    const uint32_t start = be32(key + 6);
+    const uint32_t start = util::readBE32(key + 6);
 
     if (start != startBlock)
       return start < startBlock ? -1 : 1;
@@ -495,16 +472,16 @@ struct AttributeSearch {
     if (length < 12)
       return 1;
 
-    const uint32_t keyFile = be32(key + 2);
+    const uint32_t keyFile = util::readBE32(key + 2);
 
     if (keyFile != fileId)
       return keyFile < fileId ? -1 : 1;
 
     // The search has the empty name and start block 0.
-    if (be16(key + 10) != 0)
+    if (util::readBE16(key + 10) != 0)
       return 1;
 
-    const uint32_t start = be32(key + 6);
+    const uint32_t start = util::readBE32(key + 6);
     return start == 0 ? 0 : 1;
   }
 };
@@ -575,8 +552,8 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
   // An HFS wrapper: the HFS+ volume is embedded in the allocation blocks of
   // an HFS volume.
   if (header[0] == 'B' && header[1] == 'D') {
-    const uint32_t wrapperBlock = be32(header + 20);
-    const uint64_t firstBlock = be16(header + 28);
+    const uint32_t wrapperBlock = util::readBE32(header + 20);
+    const uint64_t firstBlock = util::readBE16(header + 28);
 
     if (header[124] != 'H' || (header[125] != '+' && header[125] != 'X') ||
         wrapperBlock == 0) {
@@ -584,8 +561,8 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
       return false;
     }
 
-    base = firstBlock * 512 + static_cast<uint64_t>(be16(header + 126)) *
-                                  wrapperBlock;
+    base = firstBlock * 512 +
+           static_cast<uint64_t>(util::readBE16(header + 126)) * wrapperBlock;
 
     if (base > partition.size() ||
         partition.size() - base < 1024 + sizeof(header) ||
@@ -600,8 +577,8 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
 
   impl->hfsx = header[1] == 'X';
   caseSensitive = impl->hfsx;
-  impl->blockSize = be32(header + 40);
-  impl->totalBlocks = be32(header + 44);
+  impl->blockSize = util::readBE32(header + 40);
+  impl->totalBlocks = util::readBE32(header + 44);
 
   if (impl->blockSize < 512 || impl->blockSize > (1u << 30) ||
       (impl->blockSize & (impl->blockSize - 1)) != 0 ||
@@ -660,7 +637,7 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
     return false;
 
   if (top.empty() || top[0].type != TypeFolder || top[0].record.size() < 88 ||
-      be32(top[0].record.data() + 8) != RootFolderId) {
+      util::readBE32(top[0].record.data() + 8) != RootFolderId) {
     error = "the HFS+ volume has no root folder";
     return false;
   }
@@ -678,7 +655,7 @@ bool HfsVolume::open(const archive::Source &partition, std::string &error) {
   for (const Child &child : rootChildren) {
     if (child.type == TypeFolder && child.record.size() >= 88 &&
         child.name == inodes)
-      impl->privateDirectory = be32(child.record.data() + 8);
+      impl->privateDirectory = util::readBE32(child.record.data() + 8);
   }
 
   return true;
@@ -720,8 +697,8 @@ bool HfsVolume::Impl::completeExtents(const Fork &fork, uint32_t fileId,
               found = true;
 
               for (int i = 0; i < 8; i++) {
-                const HfsExtent extent = {be32(data + 8 * i),
-                                          be32(data + 8 * i + 4)};
+                const HfsExtent extent = {util::readBE32(data + 8 * i),
+                                          util::readBE32(data + 8 * i + 4)};
 
                 if (extent.count == 0)
                   break;
@@ -762,15 +739,15 @@ bool HfsVolume::Impl::listChildren(uint32_t parent,
       search,
       [&](const uint8_t *key, size_t keyLength, const uint8_t *data,
           size_t dataLength) {
-        if (keyLength < 6 || be32(key) != parent)
+        if (keyLength < 6 || util::readBE32(key) != parent)
           return false;
 
-        const size_t units = be16(key + 4);
+        const size_t units = util::readBE16(key + 4);
 
         if (dataLength < 2 || 6 + units * 2 > keyLength)
           return false;
 
-        const uint32_t type = be16(data);
+        const uint32_t type = util::readBE16(data);
 
         if (type != TypeFolder && type != TypeFile)
           return true;
@@ -779,7 +756,7 @@ bool HfsVolume::Impl::listChildren(uint32_t parent,
         child.type = type;
 
         for (size_t i = 0; i < units; i++)
-          child.name.push_back(be16(key + 6 + 2 * i));
+          child.name.push_back(util::readBE16(key + 6 + 2 * i));
 
         child.record.assign(data, data + dataLength);
         children.push_back(child);
@@ -807,7 +784,7 @@ bool HfsVolume::Impl::findInode(uint32_t inode, Child &file,
           [&](const uint8_t *key, size_t keyLength, const uint8_t *data,
               size_t dataLength) {
             if (search(key, keyLength) == 0 && dataLength >= 248 &&
-                be16(data) == TypeFile) {
+                util::readBE16(data) == TypeFile) {
               file.type = TypeFile;
               file.record.assign(data, data + dataLength);
               found = true;
@@ -829,7 +806,7 @@ bool HfsVolume::Impl::findInode(uint32_t inode, Child &file,
 // The decmpfs attribute of a compressed file.
 bool HfsVolume::Impl::fillCompression(const uint8_t *record, HfsEntry &entry,
                                       std::string &error) {
-  const uint32_t fileId = be32(record + 8);
+  const uint32_t fileId = util::readBE32(record + 8);
   std::vector<uint8_t> value;
   bool found = false;
   const std::vector<uint16_t> wanted = ascii16("com.apple.decmpfs");
@@ -842,22 +819,22 @@ bool HfsVolume::Impl::fillCompression(const uint8_t *record, HfsEntry &entry,
             search,
             [&](const uint8_t *key, size_t keyLength, const uint8_t *data,
                 size_t dataLength) {
-              if (keyLength < 12 || be32(key + 2) != fileId)
+              if (keyLength < 12 || util::readBE32(key + 2) != fileId)
                 return false;
 
-              const size_t units = be16(key + 10);
+              const size_t units = util::readBE16(key + 10);
 
               if (12 + units * 2 > keyLength || units != wanted.size())
                 return true;
 
               for (size_t i = 0; i < units; i++) {
-                if (be16(key + 12 + 2 * i) != wanted[i])
+                if (util::readBE16(key + 12 + 2 * i) != wanted[i])
                   return true;
               }
 
               // Inline data: type, 8 reserved bytes, size and the bytes.
-              if (dataLength >= 16 && be32(data) == 0x10) {
-                const size_t size = be32(data + 12);
+              if (dataLength >= 16 && util::readBE32(data) == 0x10) {
+                const size_t size = util::readBE32(data + 12);
 
                 if (size <= dataLength - 16 && size <= MaxInlineSize) {
                   value.assign(data + 16, data + 16 + size);
@@ -877,8 +854,8 @@ bool HfsVolume::Impl::fillCompression(const uint8_t *record, HfsEntry &entry,
     return true;
   }
 
-  entry.compression = le32(value.data() + 4);
-  entry.size = le64(value.data() + 8);
+  entry.compression = util::readLE32(value.data() + 4);
+  entry.size = util::readLE64(value.data() + 8);
 
   if (entry.compression == 3) {
     if (entry.size > MaxInlineContent) {
@@ -916,7 +893,7 @@ bool HfsVolume::Impl::fillFile(const Child &child, const std::string &path,
                     memcmp(record + 52, "hfs+", 4) == 0;
 
   if (link) {
-    entry.linkInode = be32(record + 44);
+    entry.linkInode = util::readBE32(record + 44);
 
     if (!findInode(entry.linkInode, inode, error))
       return false;
@@ -925,12 +902,12 @@ bool HfsVolume::Impl::fillFile(const Child &child, const std::string &path,
   }
 
   entry.path = path;
-  entry.fileId = be32(record + 8);
-  entry.uid = be32(record + 32);
-  entry.gid = be32(record + 36);
-  const uint32_t fileMode = be16(record + 42);
+  entry.fileId = util::readBE32(record + 8);
+  entry.uid = util::readBE32(record + 32);
+  entry.gid = util::readBE32(record + 36);
+  const uint32_t fileMode = util::readBE16(record + 42);
   const uint32_t ownerFlags = record[41];
-  const uint32_t modified = be32(record + 16);
+  const uint32_t modified = util::readBE32(record + 16);
   entry.mtime = modified == 0 ? 0 : static_cast<int64_t>(modified) -
                                         HfsEpochOffset;
   entry.hasPermissions = fileMode != 0;
@@ -999,13 +976,13 @@ bool HfsVolume::Impl::visitDirectory(uint32_t directory,
       const uint8_t *record = child.record.data();
       entry.path = path;
       entry.type = HfsEntry::DIRECTORY;
-      entry.fileId = be32(record + 8);
-      entry.uid = be32(record + 32);
-      entry.gid = be32(record + 36);
-      const uint32_t fileMode = be16(record + 42);
+      entry.fileId = util::readBE32(record + 8);
+      entry.uid = util::readBE32(record + 32);
+      entry.gid = util::readBE32(record + 36);
+      const uint32_t fileMode = util::readBE16(record + 42);
       entry.hasPermissions = fileMode != 0;
       entry.mode = entry.hasPermissions ? fileMode : (040000 | 0755);
-      const uint32_t modified = be32(record + 16);
+      const uint32_t modified = util::readBE32(record + 16);
       entry.mtime = modified == 0 ? 0 : static_cast<int64_t>(modified) -
                                             HfsEpochOffset;
     } else if (!fillFile(child, path, entry, error)) {
@@ -1118,14 +1095,14 @@ bool HfsVolume::readFile(const HfsEntry &entry, uint64_t offset,
                            error))
       return false;
 
-    const uint64_t tableAt = static_cast<uint64_t>(be32(head)) + 4;
+    const uint64_t tableAt = static_cast<uint64_t>(util::readBE32(head)) + 4;
     uint8_t countBytes[4];
 
     if (!impl->reader.read(entry.rsrcExtents, entry.rsrcSize, tableAt,
                            countBytes, 4, error))
       return false;
 
-    const uint32_t blocks = le32(countBytes);
+    const uint32_t blocks = util::readLE32(countBytes);
     const uint64_t expected =
         (entry.size + CompressedBlockSize - 1) / CompressedBlockSize;
 
@@ -1147,8 +1124,8 @@ bool HfsVolume::readFile(const HfsEntry &entry, uint64_t offset,
 
     for (uint64_t b = first; b <= last; b++) {
       const uint8_t *row = table.data() + (b - first) * 8;
-      const uint64_t at = tableAt + le32(row);
-      const uint32_t packedSize = le32(row + 4);
+      const uint64_t at = tableAt + util::readLE32(row);
+      const uint32_t packedSize = util::readLE32(row + 4);
       const uint64_t blockStart = b * CompressedBlockSize;
       const size_t plainSize = static_cast<size_t>(std::min<uint64_t>(
           CompressedBlockSize, entry.size - blockStart));

@@ -15,6 +15,8 @@
 
 #include <libdeflate.h>
 
+#include "common/util/bytes.h"
+
 namespace compress {
 
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
@@ -75,9 +77,7 @@ ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
   }
 
   const uint8_t *p = in + 2 + used;
-  const uint32_t expected = static_cast<uint32_t>(p[0]) << 24 |
-                            static_cast<uint32_t>(p[1]) << 16 |
-                            static_cast<uint32_t>(p[2]) << 8 | p[3];
+  const uint32_t expected = util::readBE32(p);
 
   if (libdeflate_adler32(1, out, produced) != expected) {
     error = "zlib checksum mismatch";

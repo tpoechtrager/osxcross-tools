@@ -16,31 +16,13 @@
 #include <algorithm>
 #include <cstring>
 
+#include "common/util/bytes.h"
+
 namespace image {
 
 namespace {
 
 const size_t MaxEntries = 4096;
-
-uint16_t be16(const uint8_t *p) {
-  return static_cast<uint16_t>((p[0] << 8) | p[1]);
-}
-
-uint32_t be32(const uint8_t *p) {
-  return (static_cast<uint32_t>(p[0]) << 24) |
-         (static_cast<uint32_t>(p[1]) << 16) |
-         (static_cast<uint32_t>(p[2]) << 8) | p[3];
-}
-
-uint32_t le32(const uint8_t *p) {
-  return (static_cast<uint32_t>(p[3]) << 24) |
-         (static_cast<uint32_t>(p[2]) << 16) |
-         (static_cast<uint32_t>(p[1]) << 8) | p[0];
-}
-
-uint64_t le64(const uint8_t *p) {
-  return (static_cast<uint64_t>(le32(p + 4)) << 32) | le32(p);
-}
 
 // A text field that ends at the first zero byte.
 std::string cString(const uint8_t *p, size_t size) {
@@ -125,7 +107,7 @@ bool readApm(const archive::Source &disk, const uint8_t *first,
   uint32_t blockSize = 512;
 
   if (first[0] == 'E' && first[1] == 'R') {
-    const uint32_t declared = be16(first + 2);
+    const uint32_t declared = util::readBE16(first + 2);
 
     if (declared >= 512 && declared <= 65536 &&
         (declared & (declared - 1)) == 0)
@@ -151,12 +133,12 @@ bool readApm(const archive::Source &disk, const uint8_t *first,
       break;
 
     if (i == 0)
-      count = std::min<uint32_t>(be32(entry.data() + 4), MaxEntries);
+      count = std::min<uint32_t>(util::readBE32(entry.data() + 4), MaxEntries);
 
-    const uint64_t start = static_cast<uint64_t>(be32(entry.data() + 8)) *
-                           blockSize;
-    const uint64_t size = static_cast<uint64_t>(be32(entry.data() + 12)) *
-                          blockSize;
+    const uint64_t start =
+        static_cast<uint64_t>(util::readBE32(entry.data() + 8)) * blockSize;
+    const uint64_t size =
+        static_cast<uint64_t>(util::readBE32(entry.data() + 12)) * blockSize;
 
     if (!fits(start, size, disk.size()))
       continue;
@@ -175,9 +157,9 @@ bool readApm(const archive::Source &disk, const uint8_t *first,
 
 bool readGpt(const archive::Source &disk, const uint8_t *header,
              std::vector<Partition> &out, std::string &error) {
-  const uint64_t tableLba = le64(header + 72);
-  const uint32_t count = le32(header + 80);
-  const uint32_t entrySize = le32(header + 84);
+  const uint64_t tableLba = util::readLE64(header + 72);
+  const uint32_t count = util::readLE32(header + 80);
+  const uint32_t entrySize = util::readLE32(header + 84);
 
   if (count == 0 || count > MaxEntries || entrySize < 128 ||
       entrySize > 4096 || tableLba > disk.size() / 512)
@@ -204,8 +186,8 @@ bool readGpt(const archive::Source &disk, const uint8_t *header,
     if (!used)
       continue;
 
-    const uint64_t firstLba = le64(entry + 32);
-    const uint64_t lastLba = le64(entry + 40);
+    const uint64_t firstLba = util::readLE64(entry + 32);
+    const uint64_t lastLba = util::readLE64(entry + 40);
 
     if (lastLba < firstLba || firstLba > disk.size() / 512)
       continue;
@@ -238,8 +220,10 @@ void readMbr(const uint8_t *sector, uint64_t diskSize,
     if (type == 0)
       continue;
 
-    const uint64_t start = static_cast<uint64_t>(le32(entry + 8)) * 512;
-    const uint64_t size = static_cast<uint64_t>(le32(entry + 12)) * 512;
+    const uint64_t start =
+        static_cast<uint64_t>(util::readLE32(entry + 8)) * 512;
+    const uint64_t size =
+        static_cast<uint64_t>(util::readLE32(entry + 12)) * 512;
 
     if (!fits(start, size, diskSize))
       continue;

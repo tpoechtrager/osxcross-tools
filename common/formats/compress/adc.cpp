@@ -15,6 +15,8 @@
 
 #include <cstring>
 
+#include "common/util/bytes.h"
+
 namespace compress {
 
 bool decodeAdc(const uint8_t *in, size_t inSize, uint8_t *out,
@@ -40,7 +42,7 @@ bool decodeAdc(const uint8_t *in, size_t inSize, uint8_t *out,
       }
 
       length = (control & 0x3f) + 4u;
-      distance = ((static_cast<size_t>(in[pos]) << 8) | in[pos + 1]) + 1;
+      distance = static_cast<size_t>(util::readBE16(in + pos)) + 1;
       pos += 2;
     } else {
       if (inSize - pos < 1) {

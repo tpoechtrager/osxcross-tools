@@ -19,9 +19,10 @@
 
 #include <bzlib.h>
 
-#include "common/plist/plist.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/zlib.h"
+#include "common/plist/plist.h"
+#include "common/util/bytes.h"
 
 namespace image {
 
@@ -37,16 +38,6 @@ const uint64_t MaxPlistSize = 64u << 20;
 const uint64_t MaxDecodedBlock = 64u << 20;
 const size_t TableHeaderSize = 204;
 const size_t BlockEntrySize = 40;
-
-uint32_t be32(const uint8_t *p) {
-  return (static_cast<uint32_t>(p[0]) << 24) |
-         (static_cast<uint32_t>(p[1]) << 16) |
-         (static_cast<uint32_t>(p[2]) << 8) | p[3];
-}
-
-uint64_t be64(const uint8_t *p) {
-  return (static_cast<uint64_t>(be32(p)) << 32) | be32(p + 4);
-}
 
 bool addOverflows(uint64_t a, uint64_t b) { return a > UINT64_MAX - b; }
 
@@ -135,10 +126,10 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
     return false;
   }
 
-  const uint64_t dataOffset = be64(koly + 24);
-  const uint64_t dataLength = be64(koly + 32);
-  const uint64_t xmlOffset = be64(koly + 216);
-  const uint64_t xmlLength = be64(koly + 224);
+  const uint64_t dataOffset = util::readBE64(koly + 24);
+  const uint64_t dataLength = util::readBE64(koly + 32);
+  const uint64_t xmlOffset = util::readBE64(koly + 216);
+  const uint64_t xmlLength = util::readBE64(koly + 224);
 
   if (xmlLength == 0) {
     error = "UDIF image without an XML property list is not supported";
@@ -186,7 +177,7 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
     const uint8_t *table =
         reinterpret_cast<const uint8_t *>(data.string.data());
 
-    if (memcmp(table, "mish", 4) != 0 || be32(table + 4) != 1) {
+    if (memcmp(table, "mish", 4) != 0 || util::readBE32(table + 4) != 1) {
       error = "invalid UDIF block table";
       return false;
     }
@@ -195,10 +186,10 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
     info.name = item["Name"].isString() ? item["Name"].string : "";
     info.id = static_cast<int32_t>(
         strtol(item["ID"].string.c_str(), nullptr, 10));
-    info.sector = be64(table + 8);
-    info.sectors = be64(table + 16);
-    const uint64_t base = be64(table + 24);
-    const uint32_t count = be32(table + 200);
+    info.sector = util::readBE64(table + 8);
+    info.sectors = util::readBE64(table + 16);
+    const uint64_t base = util::readBE64(table + 24);
+    const uint32_t count = util::readBE32(table + 200);
 
     if (count > (data.string.size() - TableHeaderSize) / BlockEntrySize) {
       error = "UDIF block table is truncated";
@@ -208,11 +199,11 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
     for (uint32_t i = 0; i < count; i++) {
       const uint8_t *entry = table + TableHeaderSize + i * BlockEntrySize;
       UdifBlock block;
-      block.type = be32(entry);
-      block.sector = be64(entry + 8);
-      block.sectors = be64(entry + 16);
-      block.offset = be64(entry + 24);
-      block.length = be64(entry + 32);
+      block.type = util::readBE32(entry);
+      block.sector = util::readBE64(entry + 8);
+      block.sectors = util::readBE64(entry + 16);
+      block.offset = util::readBE64(entry + 24);
+      block.length = util::readBE64(entry + 32);
 
       if (block.type == UDIF_COMMENT || block.type == UDIF_END)
         continue;
