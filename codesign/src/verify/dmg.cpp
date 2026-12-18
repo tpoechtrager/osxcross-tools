@@ -31,7 +31,7 @@ Result verifyDiskImage(const util::Bytes &data, const Options &options) {
     result.status = NOT_SIGNED;
   } else if (!(options.external
                    ? options.external->read(0, embedded, error)
-                   : signature::readDiskImageSignature(data, image, embedded,
+                   : dmg::readDiskImageSignature(data, image, embedded,
                                                        error))) {
     result.status = INVALID;
     result.detail = error;

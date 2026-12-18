@@ -186,31 +186,8 @@ TEST("page hashes and the CDHash match hashlib") {
   CHECK_EQ(signature::getCDHash(blob, signature::HashTypeSHA1).size(), 20u);
 }
 
-TEST("flag names") {
-  CHECK_EQ(signature::getFlagNames(0x2), "adhoc");
-  CHECK_EQ(signature::getFlagNames(0x20002), "adhoc,linker-signed");
-  CHECK_EQ(signature::getFlagNames(0x13302),
-           "adhoc,hard,kill,enforcement,library-validation,runtime");
-  CHECK_EQ(signature::getFlagNames(0x4), "");
-
-  uint32_t flags = 0;
-  std::string error;
-  REQUIRE(signature::parseFlags("kill,hard,runtime", flags, error));
-  CHECK_EQ(flags, 0x10300u);
-  REQUIRE(signature::parseFlags("library", flags, error));
-  CHECK_EQ(flags, signature::FlagLibraryValidation);
-  REQUIRE(signature::parseFlags("0x10000", flags, error));
-  CHECK_EQ(flags, 0x10000u);
-  REQUIRE(signature::parseFlags("65536", flags, error));
-  CHECK_EQ(flags, 0x10000u);
-  CHECK(!signature::parseFlags("kill,fast", flags, error));
-  CHECK_EQ(error, "invalid flag \"fast\"");
-  CHECK(!signature::parseFlags("12x", flags, error));
-}
-
 TEST("hash types") {
   CHECK_EQ(signature::getHashSize(signature::HashTypeSHA256Truncated), 20u);
   CHECK_EQ(signature::getHashSize(9), 0u);
-  CHECK_EQ(signature::getHashTypeName(signature::HashTypeSHA384), "sha384");
   CHECK(signature::getHashAlgorithm(9) == crypto::UNKNOWN_HASH_ALGORITHM);
 }

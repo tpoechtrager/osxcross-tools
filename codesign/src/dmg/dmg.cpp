@@ -21,9 +21,6 @@ namespace {
 
 constexpr uint32_t Version = 4;
 constexpr size_t MinimumDataSize = 8;
-// The magic of an embedded signature (signature/blob.h), which is a layer
-// above this one.
-constexpr uint32_t MagicEmbeddedSignature = 0xfade0cc0;
 
 } // unnamed namespace
 
@@ -60,7 +57,8 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
 
   if (length &&
       (length < 12 ||
-       util::readBE32(data.data() + result.dataEnd) != MagicEmbeddedSignature ||
+       util::readBE32(data.data() + result.dataEnd) !=
+           signature::MagicEmbeddedSignature ||
        util::readBE32(data.data() + result.dataEnd + 4) != length)) {
     error = "the signature is not a SuperBlob of its length";
     return false;
@@ -72,6 +70,19 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
   udif::setSignatureLength(result.trailer.data(), 0);
   image = result;
   return true;
+}
+
+bool readDiskImageSignature(const util::Bytes &data, const Image &image,
+                            signature::EmbeddedSignature &signature,
+                            std::string &error) {
+  if (!image.signatureSize) {
+    error = "code object is not signed at all";
+    return false;
+  }
+
+  return signature::parseEmbeddedSignature(data.data() + image.dataEnd,
+                                           image.signatureSize, signature,
+                                           error);
 }
 
 util::Bytes assemble(const util::Bytes &data, const Image &image,

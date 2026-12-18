@@ -14,6 +14,8 @@
 #include "dmg/dmg.h"
 
 #include "common/util/bytes.h"
+#include "signature/blob.h"
+#include "signature/code-directory.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -129,4 +131,42 @@ TEST("signature fields that Apple's codesign rejects") {
     CHECK(!dmg::parseImage(c.data, image, error));
     CHECK(!error.empty());
   }
+}
+
+TEST("reading the embedded signature of a disk image") {
+  signature::CodeDirectory directory;
+  directory.identifier = "image-id";
+  directory.hashType = signature::HashTypeSHA256;
+  signature::BlobEntry entry;
+  entry.slot = signature::SlotCodeDirectory;
+  entry.blob = directory.encode();
+  const util::Bytes superBlob = signature::makeSuperBlob(
+      signature::MagicEmbeddedSignature,
+      std::vector<signature::BlobEntry>(1, entry));
+  util::Bytes data = makeImage(1000, 1000, superBlob.size());
+  data.insert(data.begin() + 1000, superBlob.begin(), superBlob.end());
+
+  dmg::Image image;
+  std::string error;
+  REQUIRE(dmg::parseImage(data, image, error));
+  signature::EmbeddedSignature embedded;
+  REQUIRE(dmg::readDiskImageSignature(data, image, embedded, error));
+  CHECK_EQ(embedded.directories.size(), 1u);
+  CHECK_EQ(embedded.getPrimary().identifier, "image-id");
+  CHECK_EQ(embedded.superBlobSize, superBlob.size());
+
+  // An unsigned image has no signature to read.
+  const util::Bytes unsignedData = makeImage(1000);
+  REQUIRE(dmg::parseImage(unsignedData, image, error));
+  CHECK(!dmg::readDiskImageSignature(unsignedData, image, embedded, error));
+  CHECK_EQ(error, "code object is not signed at all");
+
+  // A SuperBlob without a CodeDirectory is not a signature.
+  const util::Bytes empty = signature::makeSuperBlob(
+      signature::MagicEmbeddedSignature, std::vector<signature::BlobEntry>());
+  data = makeImage(1000, 1000, empty.size());
+  data.insert(data.begin() + 1000, empty.begin(), empty.end());
+  REQUIRE(dmg::parseImage(data, image, error));
+  CHECK(!dmg::readDiskImageSignature(data, image, embedded, error));
+  CHECK_EQ(error, "the code signature has no CodeDirectory");
 }

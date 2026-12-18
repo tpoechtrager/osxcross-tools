@@ -30,6 +30,7 @@
 #include "signature/embedded.h"
 #include "requirements/requirements.h"
 #include "common/util/file.h"
+#include "policy/directory.h"
 #include "verify/requirement.h"
 
 namespace bundle {
@@ -47,7 +48,8 @@ bool describeIdentity(const signature::EmbeddedSignature &embedded,
                       CodeIdentity &identity, bool &isExplicit,
                       std::string &error) {
   util::Bytes blob;
-  const signature::CodeDirectory &best = embedded.getBestDirectory(&blob);
+  const signature::CodeDirectory &best =
+      policy::getBestDirectory(embedded, &blob);
   identity.cdHash = signature::getCDHash(blob, best.hashType);
   identity.cdHash.resize(20);
 

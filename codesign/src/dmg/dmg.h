@@ -20,13 +20,15 @@
 // big-endian fields in the reserved space of the trailer record its
 // offset and length (UDIFFileHeader in Apple's diskimagerep.cpp).
 // codesign does not read the rest of the image, so the compression of the
-// image does not matter. The layout of the trailer is in common/udif/.
+// image does not matter. The layout of the trailer is in common/udif/. The
+// signature in it is the embedded signature of signature/.
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
 #include "common/util/bytes.h"
+#include "signature/embedded.h"
 
 namespace dmg {
 
@@ -55,6 +57,13 @@ struct Image {
 // as Apple's codesign does ("disk image format unrecognized, invalid, or
 // unsuitable").
 bool parseImage(const util::Bytes &data, Image &image, std::string &error);
+
+// Reads the embedded signature of a signed disk image (the SuperBlob at
+// image.dataEnd). Fails for an image that is not signed ("code object is not
+// signed at all") and for a signature that does not parse.
+bool readDiskImageSignature(const util::Bytes &data, const Image &image,
+                            signature::EmbeddedSignature &signature,
+                            std::string &error);
 
 // The data of the image up to image.dataEnd, 'signature' and the trailer
 // with the offset and the length of the signature.

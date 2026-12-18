@@ -23,7 +23,6 @@
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "dmg/dmg.h"
 #include "common/macho/image.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -41,15 +40,6 @@ struct EmbeddedSignature {
   uint32_t superBlobSize;
 
   const CodeDirectory &getPrimary() const { return directories.front(); }
-
-  // The CodeDirectory that Apple's codesign shows and whose CDHash it
-  // uses: the first of SHA-384, SHA-256, truncated SHA-256 and SHA-1.
-  // 'blob' receives its bytes.
-  const CodeDirectory &getBestDirectory(util::Bytes *blob = nullptr) const;
-
-  // The indexes of the CodeDirectories in the order of their hash types,
-  // in which Apple's codesign lists them.
-  std::vector<size_t> getDirectoriesByHashType() const;
 
   // The blob of a slot; nullptr if there is none.
   const BlobEntry *findBlob(uint32_t slot) const;
@@ -70,10 +60,6 @@ bool parseEmbeddedSignature(const uint8_t *data, size_t size,
 // Reads the signature of a thin Mach-O file with LC_CODE_SIGNATURE.
 bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
                            EmbeddedSignature &signature, std::string &error);
-
-// Reads the signature of a signed disk image.
-bool readDiskImageSignature(const util::Bytes &data, const dmg::Image &image,
-                            EmbeddedSignature &signature, std::string &error);
 
 } // namespace signature
 

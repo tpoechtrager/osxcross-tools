@@ -13,6 +13,7 @@
 
 #include "verify/requirement.h"
 
+#include "policy/directory.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
 #include "signature/entitlements.h"
@@ -46,7 +47,7 @@ std::string getImplicitRequirement(
     const signature::EmbeddedSignature &embedded) {
   std::string text;
 
-  for (size_t i : embedded.getDirectoriesByHashType()) {
+  for (size_t i : policy::getDirectoriesByHashType(embedded)) {
     const util::Bytes cdHash = signature::getCDHash(
         embedded.directoryBlobs[i], embedded.directories[i].hashType);
     text += (text.empty() ? "" : " or ") + std::string("cdhash H\"") +
@@ -62,7 +63,7 @@ requirements::Context makeContext(
   requirements::Context context;
   util::Bytes blob;
   const signature::CodeDirectory &best =
-      embedded.getBestDirectory(&blob);
+      policy::getBestDirectory(embedded, &blob);
   context.identifier = embedded.getPrimary().identifier;
   context.cdHash = signature::getCDHash(blob, best.hashType);
   context.cdHash.resize(20);

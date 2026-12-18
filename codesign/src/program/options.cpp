@@ -18,6 +18,7 @@
 #include <iostream>
 
 #include "common/platform/platform.h"
+#include "policy/names.h"
 #include "signature/code-directory.h"
 
 namespace program {
@@ -215,7 +216,7 @@ public:
     else if (name == "options") {
       std::string error;
 
-      if (!signature::parseFlags(text, options.flags, error))
+      if (!policy::parseFlags(text, options.flags, error))
         return usageError(error);
 
       options.hasFlags = true;

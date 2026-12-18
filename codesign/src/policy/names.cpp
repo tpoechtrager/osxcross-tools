@@ -1,0 +1,153 @@
+/***********************************************************************
+ *  OSXCross codesign                                                  *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see codesign/COPYING.                       *
+ ***********************************************************************/
+
+#include "policy/names.h"
+
+#include <cctype>
+#include <cstdlib>
+
+#include "signature/code-directory.h"
+
+namespace policy {
+
+namespace {
+
+struct HashName {
+  uint8_t type;
+  const char *option;
+  const char *display;
+};
+
+const HashName HashNames[] = {
+    {signature::HashTypeSHA1, "sha1", "sha1"},
+    {signature::HashTypeSHA256, "sha256", "sha256"},
+    {signature::HashTypeSHA256Truncated, "sha256_truncated",
+     "sha256 (truncated)"},
+    {signature::HashTypeSHA384, "sha384", "sha384"},
+};
+
+struct FlagName {
+  uint32_t flag;
+  const char *name;
+};
+
+// In the order of the bits. "library" is accepted for -o, too.
+const FlagName FlagNames[] = {
+    {signature::FlagHost, "host"},
+    {signature::FlagAdhoc, "adhoc"},
+    {signature::FlagForceHard, "hard"},
+    {signature::FlagForceKill, "kill"},
+    {signature::FlagForceExpiration, "expires"},
+    {signature::FlagRestrict, "restrict"},
+    {signature::FlagEnforcement, "enforcement"},
+    {signature::FlagLibraryValidation, "library-validation"},
+    {signature::FlagRuntime, "runtime"},
+    {signature::FlagLinkerSigned, "linker-signed"},
+};
+
+} // unnamed namespace
+
+std::string getFlagNames(uint32_t flags) {
+  std::string names;
+
+  for (const FlagName &flag : FlagNames) {
+    if (flags & flag.flag)
+      names += (names.empty() ? "" : ",") + std::string(flag.name);
+  }
+
+  return names;
+}
+
+bool parseFlags(const std::string &text, uint32_t &flags,
+                std::string &error) {
+  if (!text.empty() && isdigit(static_cast<unsigned char>(text[0]))) {
+    char *end = nullptr;
+    const unsigned long long value = strtoull(text.c_str(), &end, 0);
+
+    if (*end || value > 0xffffffffu) {
+      error = "invalid flags \"" + text + "\"";
+      return false;
+    }
+
+    flags = static_cast<uint32_t>(value);
+    return true;
+  }
+
+  uint32_t result = 0;
+  size_t start = 0;
+
+  while (start <= text.size()) {
+    size_t comma = text.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = text.size();
+
+    const std::string name = text.substr(start, comma - start);
+    uint32_t flag = name == "library" ? signature::FlagLibraryValidation : 0;
+
+    for (const FlagName &entry : FlagNames) {
+      if (name == entry.name)
+        flag = entry.flag;
+    }
+
+    if (!flag) {
+      error = "invalid flag \"" + name + "\"";
+      return false;
+    }
+
+    result |= flag;
+    start = comma + 1;
+  }
+
+  flags = result;
+  return true;
+}
+
+std::string getHashTypeName(uint8_t hashType) {
+  for (const HashName &hash : HashNames) {
+    if (hash.type == hashType)
+      return hash.display;
+  }
+
+  return "unknown";
+}
+
+bool parseHashTypes(const std::string &text, std::vector<uint8_t> &types) {
+  size_t start = 0;
+
+  while (start <= text.size()) {
+    size_t comma = text.find(',', start);
+
+    if (comma == std::string::npos)
+      comma = text.size();
+
+    const std::string name = text.substr(start, comma - start);
+    bool found = false;
+
+    for (const HashName &hash : HashNames) {
+      if (name == hash.option) {
+        types.push_back(hash.type);
+        found = true;
+      }
+    }
+
+    if (!found)
+      return false;
+
+    start = comma + 1;
+  }
+
+  return true;
+}
+
+} // namespace policy

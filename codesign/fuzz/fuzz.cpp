@@ -29,11 +29,13 @@
 #include "dmg/dmg.h"
 #include "common/http/http.h"
 #include "identity/identity.h"
+#include "policy/names.h"
 #include "common/macho/edit.h"
 #include "common/macho/file.h"
 #include "common/macho/image.h"
 #include "requirements/requirements.h"
 #include "sign/dmg.h"
+#include "sign/exec-segment.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -156,7 +158,7 @@ FUZZ_UNUSED void readDiskImage(const util::Bytes &data) {
   options.verifyCMS = identity::verifyCMS;
   verify::verifyDiskImage(data, options);
 
-  if (signature::readDiskImageSignature(data, image, embedded, error))
+  if (dmg::readDiskImageSignature(data, image, embedded, error))
     display::describe(display::Description(), macho::Image(), embedded, 4);
 
   util::Bytes copy = data;
@@ -270,7 +272,7 @@ void fuzz(const util::Bytes &data) {
     display::formatEntitlementsXML(value);
   }
 
-  signature::getExecSegFlags(text);
+  sign::getExecSegFlags(text);
 #elif defined(FUZZ_TARGET_SUPERBLOB)
   readSignature(data);
   std::vector<signature::BlobEntry> entries;
@@ -287,14 +289,14 @@ void fuzz(const util::Bytes &data) {
 #elif defined(FUZZ_TARGET_CODEDIRECTORY)
   signature::CodeDirectory directory;
   uint32_t flags;
-  signature::parseFlags(text, flags, error);
+  policy::parseFlags(text, flags, error);
 
   if (signature::parseCodeDirectory(data, directory, error)) {
     directory.encode();
     directory.getSpecialSlot(1);
     directory.getPageSize();
     signature::getCDHash(data, directory.hashType);
-    signature::getFlagNames(directory.flags);
+    policy::getFlagNames(directory.flags);
   }
 #elif defined(FUZZ_TARGET_MACHO)
   readMachO(data);

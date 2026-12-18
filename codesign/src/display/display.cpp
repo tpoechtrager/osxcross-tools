@@ -16,6 +16,8 @@
 #include <cstdio>
 
 #include "common/macho/macho.h"
+#include "policy/directory.h"
+#include "policy/names.h"
 #include "signature/code-directory.h"
 
 namespace display {
@@ -53,13 +55,13 @@ std::string describe(const Description &description,
                      int verbosity) {
   util::Bytes bestBlob;
   const signature::CodeDirectory &directory =
-      embedded.getBestDirectory(&bestBlob);
+      policy::getBestDirectory(embedded, &bestBlob);
   std::string out = "Executable=" + description.executable + "\n";
 
   if (verbosity < 1)
     return out;
 
-  const std::string flagNames = signature::getFlagNames(directory.flags);
+  const std::string flagNames = policy::getFlagNames(directory.flags);
   out += "Identifier=" + directory.identifier + "\n";
   out += "Format=" + description.format + "\n";
   out += "CodeDirectory v=" + hexNumber(directory.version) +
@@ -75,8 +77,10 @@ std::string describe(const Description &description,
     out += "Platform identifier=" + std::to_string(directory.platform) +
            "\n";
 
-  const util::Bytes cdHash = signature::getCDHash(bestBlob, directory.hashType);
-  const std::vector<size_t> byHashType = embedded.getDirectoriesByHashType();
+  const util::Bytes cdHash =
+      signature::getCDHash(bestBlob, directory.hashType);
+  const std::vector<size_t> byHashType =
+      policy::getDirectoriesByHashType(embedded);
 
   if (verbosity >= 4 && !image.buildVersions.empty()) {
     const macho::BuildVersion &version = image.buildVersions.front();
@@ -86,13 +90,13 @@ std::string describe(const Description &description,
   }
 
   if (verbosity >= 3) {
-    out += "Hash type=" + signature::getHashTypeName(directory.hashType) +
+    out += "Hash type=" + policy::getHashTypeName(directory.hashType) +
            " size=" + std::to_string(directory.getHashSize()) + "\n";
     std::string choices;
 
     for (size_t i : byHashType) {
       const uint8_t type = embedded.directories[i].hashType;
-      const std::string name = signature::getHashTypeName(type);
+      const std::string name = policy::getHashTypeName(type);
       const util::Bytes full =
           signature::getCDHash(embedded.directoryBlobs[i], type);
       out += "CandidateCDHash " + name + "=" +

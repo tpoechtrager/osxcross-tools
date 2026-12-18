@@ -31,6 +31,7 @@
 #include "common/http/http.h"
 #include "identity/identity.h"
 #include "identity/keychain.h"
+#include "policy/names.h"
 #include "common/macho/file.h"
 #include "common/macho/image.h"
 #include "common/macho/macho.h"
@@ -126,34 +127,6 @@ int readCode(const std::string &path, util::Bytes &data,
 //
 // Signing
 //
-
-bool parseHashTypes(const std::string &text, std::vector<uint8_t> &types) {
-  size_t start = 0;
-
-  while (start <= text.size()) {
-    size_t comma = text.find(',', start);
-
-    if (comma == std::string::npos)
-      comma = text.size();
-
-    const std::string name = text.substr(start, comma - start);
-
-    if (name == "sha1")
-      types.push_back(signature::HashTypeSHA1);
-    else if (name == "sha256")
-      types.push_back(signature::HashTypeSHA256);
-    else if (name == "sha256_truncated")
-      types.push_back(signature::HashTypeSHA256Truncated);
-    else if (name == "sha384")
-      types.push_back(signature::HashTypeSHA384);
-    else
-      return false;
-
-    start = comma + 1;
-  }
-
-  return true;
-}
 
 bool parsePreserve(const std::string &list, unsigned &preserve) {
   // Without a list, everything that can be kept is kept.
@@ -319,7 +292,8 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
   signOptions.pageSize = options.pageSize;
 
   if (!options.digestAlgorithms.empty() &&
-      !parseHashTypes(options.digestAlgorithms, signOptions.hashTypes)) {
+      !policy::parseHashTypes(options.digestAlgorithms,
+                              signOptions.hashTypes)) {
     std::cerr << "codesign: invalid digest algorithm \""
               << options.digestAlgorithms << "\"\n";
     return 2;
@@ -674,7 +648,7 @@ int signFile(const Options &options, const sign::Options &signOptions,
     // of the old signature, and none for an image without one: "signed
     // disk image [old.id]" or "signed  []".
     if (dmg::parseImage(data, image, error) &&
-        signature::readDiskImageSignature(data, image, old, error)) {
+        dmg::readDiskImageSignature(data, image, old, error)) {
       format = "disk image";
       identifier = old.getPrimary().identifier;
 
@@ -1001,7 +975,7 @@ int verifyFile(const Options &options, const std::string &path) {
     if (!dmg::parseImage(data, image, error) ||
         !(options.external
               ? options.external->read(0, embedded, error)
-              : signature::readDiskImageSignature(data, image, embedded,
+              : dmg::readDiskImageSignature(data, image, embedded,
                                                   error)))
       return fail(path, error);
 
@@ -1228,7 +1202,7 @@ int displayDiskImage(const Options &options, const std::string &path,
 
   if (!(options.external
             ? options.external->read(0, embedded, error)
-            : signature::readDiskImageSignature(data, image, embedded, error)))
+            : dmg::readDiskImageSignature(data, image, embedded, error)))
     return fail(path, error);
 
   display::Description description;

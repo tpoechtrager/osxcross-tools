@@ -21,6 +21,7 @@
 #include "common/macho/file.h"
 #include "common/macho/macho.h"
 #include "sign/common.h"
+#include "sign/exec-segment.h"
 #include "sign/identifier.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"
@@ -182,7 +183,7 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
 
   for (const signature::BlobEntry &entry : metadata.blobs) {
     if (entry.slot == signature::SlotEntitlements)
-      execSegFlags |= signature::getExecSegFlags(
+      execSegFlags |= getExecSegFlags(
           std::string(entry.blob.begin() + 8, entry.blob.end()));
   }
 

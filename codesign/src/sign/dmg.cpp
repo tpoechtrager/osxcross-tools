@@ -59,7 +59,7 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
     }
 
     std::string oldError;
-    useOld = signature::readDiskImageSignature(data, image, old, oldError);
+    useOld = dmg::readDiskImageSignature(data, image, old, oldError);
   }
 
   Metadata metadata;

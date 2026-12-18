@@ -41,9 +41,6 @@ size_t getHashSize(uint8_t hashType);
 // type.
 crypto::HashAlgorithm getHashAlgorithm(uint8_t hashType);
 
-// "sha1", "sha256", "sha256 (truncated)", "sha384"; "unknown" otherwise.
-std::string getHashTypeName(uint8_t hashType);
-
 // The hash of a type, truncated if the type is.
 util::Bytes hashData(uint8_t hashType, const uint8_t *data, size_t size);
 
@@ -58,16 +55,6 @@ constexpr uint32_t FlagEnforcement = 0x1000;
 constexpr uint32_t FlagLibraryValidation = 0x2000;
 constexpr uint32_t FlagRuntime = 0x10000;
 constexpr uint32_t FlagLinkerSigned = 0x20000;
-
-// The names in the order of the bits, joined by ",", as codesign -d prints
-// them ("adhoc,runtime"); unknown bits are left out.
-std::string getFlagNames(uint32_t flags);
-
-// The value of codesign -o: names joined by "," or a number (decimal, 0x
-// hexadecimal or 0 octal). Fails for an unknown name and names it in
-// 'error'.
-bool parseFlags(const std::string &text, uint32_t &flags,
-                std::string &error);
 
 // The flags of the executable segment.
 constexpr uint64_t ExecSegMainBinary = 0x1;

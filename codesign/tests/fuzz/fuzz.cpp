@@ -126,7 +126,7 @@ void readDiskImage(const util::Bytes &data) {
   options.verifyCMS = identity::verifyCMS;
   verify::verifyDiskImage(data, options);
 
-  if (signature::readDiskImageSignature(data, image, embedded, error)) {
+  if (dmg::readDiskImageSignature(data, image, embedded, error)) {
     display::Description description;
     display::describe(description, macho::Image(), embedded, 4);
     identity::getCertificates(embedded);

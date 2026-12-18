@@ -15,6 +15,9 @@ LIB_SRCS = \
   requirements/requirements.cpp \
   identity/identity.cpp \
   identity/keychain.cpp \
+  policy/directory.cpp \
+  policy/names.cpp \
+  sign/exec-segment.cpp \
   sign/identifier.cpp \
   sign/common.cpp \
   sign/macho.cpp \

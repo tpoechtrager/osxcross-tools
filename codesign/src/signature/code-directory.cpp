@@ -48,104 +48,10 @@ crypto::HashAlgorithm getHashAlgorithm(uint8_t hashType) {
   }
 }
 
-std::string getHashTypeName(uint8_t hashType) {
-  switch (hashType) {
-  case HashTypeSHA1:
-    return "sha1";
-  case HashTypeSHA256:
-    return "sha256";
-  case HashTypeSHA256Truncated:
-    return "sha256 (truncated)";
-  case HashTypeSHA384:
-    return "sha384";
-  default:
-    return "unknown";
-  }
-}
-
 util::Bytes hashData(uint8_t hashType, const uint8_t *data, size_t size) {
   util::Bytes digest = crypto::hash(getHashAlgorithm(hashType), data, size);
   digest.resize(getHashSize(hashType));
   return digest;
-}
-
-namespace {
-
-struct FlagName {
-  uint32_t flag;
-  const char *name;
-};
-
-// In the order of the bits. "library" is accepted for -o, too.
-const FlagName FlagNames[] = {
-    {FlagHost, "host"},
-    {FlagAdhoc, "adhoc"},
-    {FlagForceHard, "hard"},
-    {FlagForceKill, "kill"},
-    {FlagForceExpiration, "expires"},
-    {FlagRestrict, "restrict"},
-    {FlagEnforcement, "enforcement"},
-    {FlagLibraryValidation, "library-validation"},
-    {FlagRuntime, "runtime"},
-    {FlagLinkerSigned, "linker-signed"},
-};
-
-} // unnamed namespace
-
-std::string getFlagNames(uint32_t flags) {
-  std::string names;
-
-  for (const FlagName &flag : FlagNames) {
-    if (flags & flag.flag)
-      names += (names.empty() ? "" : ",") + std::string(flag.name);
-  }
-
-  return names;
-}
-
-bool parseFlags(const std::string &text, uint32_t &flags,
-                std::string &error) {
-  if (!text.empty() && isdigit(static_cast<unsigned char>(text[0]))) {
-    char *end = nullptr;
-    const unsigned long long value = strtoull(text.c_str(), &end, 0);
-
-    if (*end || value > 0xffffffffu) {
-      error = "invalid flags \"" + text + "\"";
-      return false;
-    }
-
-    flags = static_cast<uint32_t>(value);
-    return true;
-  }
-
-  uint32_t result = 0;
-  size_t start = 0;
-
-  while (start <= text.size()) {
-    size_t comma = text.find(',', start);
-
-    if (comma == std::string::npos)
-      comma = text.size();
-
-    const std::string name = text.substr(start, comma - start);
-    uint32_t flag = name == "library" ? FlagLibraryValidation : 0;
-
-    for (const FlagName &entry : FlagNames) {
-      if (name == entry.name)
-        flag = entry.flag;
-    }
-
-    if (!flag) {
-      error = "invalid flag \"" + name + "\"";
-      return false;
-    }
-
-    result |= flag;
-    start = comma + 1;
-  }
-
-  flags = result;
-  return true;
 }
 
 CodeDirectory::CodeDirectory()
