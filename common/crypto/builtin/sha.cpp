@@ -13,6 +13,7 @@
 
 #include "common/crypto/builtin/sha.h"
 
+#include <cstdlib>
 #include <cstring>
 
 namespace util {
@@ -57,7 +58,7 @@ inline void storeBE64(uint8_t *p, uint64_t x) {
 template <typename Hash, size_t blockSize>
 void bufferedUpdate(Hash &hash, uint8_t (&buffer)[blockSize],
                     size_t &bufferSize, const uint8_t *data, size_t size,
-                    void (Hash::*compress)(const uint8_t *)) {
+                    void (Hash::*compress)(const uint8_t *, size_t)) {
   if (bufferSize) {
     size_t n = blockSize - bufferSize;
 
@@ -72,12 +73,17 @@ void bufferedUpdate(Hash &hash, uint8_t (&buffer)[blockSize],
     if (bufferSize < blockSize)
       return;
 
-    (hash.*compress)(buffer);
+    (hash.*compress)(buffer, 1);
     bufferSize = 0;
   }
 
-  for (; size >= blockSize; data += blockSize, size -= blockSize)
-    (hash.*compress)(data);
+  const size_t blocks = size / blockSize;
+
+  if (blocks) {
+    (hash.*compress)(data, blocks);
+    data += blocks * blockSize;
+    size -= blocks * blockSize;
+  }
 
   if (size) {
     std::memcpy(buffer, data, size);
@@ -172,18 +178,18 @@ const uint64_t Sha384Initial[8] = {
 template <typename Hash, size_t blockSize>
 void pad(Hash &hash, uint8_t (&buffer)[blockSize], size_t &bufferSize,
          uint64_t totalSize, size_t lengthSize,
-         void (Hash::*compress)(const uint8_t *)) {
+         void (Hash::*compress)(const uint8_t *, size_t)) {
   buffer[bufferSize++] = 0x80;
 
   if (bufferSize > blockSize - lengthSize) {
     std::memset(buffer + bufferSize, 0, blockSize - bufferSize);
-    (hash.*compress)(buffer);
+    (hash.*compress)(buffer, 1);
     bufferSize = 0;
   }
 
   std::memset(buffer + bufferSize, 0, blockSize - 8 - bufferSize);
   storeBE64(buffer + blockSize - 8, totalSize << 3);
-  (hash.*compress)(buffer);
+  (hash.*compress)(buffer, 1);
   bufferSize = 0;
 }
 
@@ -195,6 +201,229 @@ constexpr size_t Sha256::DigestSize;
 constexpr size_t Sha256::BlockSize;
 constexpr size_t Sha384::DigestSize;
 constexpr size_t Sha384::BlockSize;
+
+//
+// The compression functions of SHA-1 and SHA-256. On x86 CPUs with the SHA
+// extensions (CPUID leaf 7: SHA; leaf 1: SSSE3 and SSE4.1) they use SHA-NI;
+// the choice is made once, at the first use. OSXCROSS_TOOLS_SHA=generic
+// selects the C code. Only the functions with SHA-NI instructions are
+// compiled for the CPU features; the rest of the file is not.
+//
+
+#if (defined(__x86_64__) || defined(__i386__)) &&                          \
+    ((defined(__clang__) && __clang_major__ >= 4) ||                       \
+     (!defined(__clang__) && defined(__GNUC__) && __GNUC__ >= 5))
+#define OSXCROSS_SHA_NI 1
+#include <cpuid.h>
+#include <immintrin.h>
+#endif
+
+namespace {
+
+void sha1CompressGeneric(uint32_t *state, const uint8_t *blocks,
+                         size_t count);
+void sha256CompressGeneric(uint32_t *state, const uint8_t *blocks,
+                           size_t count);
+
+#ifdef OSXCROSS_SHA_NI
+
+#define OSXCROSS_SHA_NI_TARGET __attribute__((target("sha,ssse3,sse4.1")))
+
+// Each group of 4 rounds adds the schedule words w[i % 4] and then
+// computes the next ones; the loops are unrolled so that the words stay
+// in registers.
+#if defined(__clang__)
+#define OSXCROSS_SHA_UNROLL _Pragma("clang loop unroll(full)")
+#elif defined(__GNUC__) && __GNUC__ >= 8
+#define OSXCROSS_SHA_UNROLL _Pragma("GCC unroll 16")
+#else
+#define OSXCROSS_SHA_UNROLL
+#endif
+
+OSXCROSS_SHA_NI_TARGET
+void sha256CompressNI(uint32_t *state, const uint8_t *block, size_t count) {
+  const __m128i byteSwap =
+      _mm_set_epi64x(0x0c0d0e0f08090a0bLL, 0x0405060700010203LL);
+  // The instructions want the state as ABEF and CDGH.
+  __m128i tmp = _mm_loadu_si128(reinterpret_cast<const __m128i *>(state));
+  __m128i state1 =
+      _mm_loadu_si128(reinterpret_cast<const __m128i *>(state + 4));
+  tmp = _mm_shuffle_epi32(tmp, 0xb1);
+  state1 = _mm_shuffle_epi32(state1, 0x1b);
+  __m128i state0 = _mm_alignr_epi8(tmp, state1, 8);
+  state1 = _mm_blend_epi16(state1, tmp, 0xf0);
+  __m128i w[4];
+
+  for (; count; --count, block += 64) {
+    const __m128i saved0 = state0;
+    const __m128i saved1 = state1;
+
+    OSXCROSS_SHA_UNROLL
+    for (int i = 0; i < 16; ++i) {
+      if (i < 4) {
+        w[i] = _mm_shuffle_epi8(
+            _mm_loadu_si128(
+                reinterpret_cast<const __m128i *>(block + 16 * i)),
+            byteSwap);
+      } else {
+        // W[i] from W[i-4] .. W[i-1], which are w[i & 3] .. w[(i + 3) & 3].
+        __m128i t = _mm_sha256msg1_epu32(w[i & 3], w[(i + 1) & 3]);
+        t = _mm_add_epi32(
+            t, _mm_alignr_epi8(w[(i + 3) & 3], w[(i + 2) & 3], 4));
+        w[i & 3] = _mm_sha256msg2_epu32(t, w[(i + 3) & 3]);
+      }
+
+      __m128i msg = _mm_add_epi32(
+          w[i & 3], _mm_loadu_si128(
+                        reinterpret_cast<const __m128i *>(Sha256K + 4 * i)));
+      state1 = _mm_sha256rnds2_epu32(state1, state0, msg);
+      msg = _mm_shuffle_epi32(msg, 0x0e);
+      state0 = _mm_sha256rnds2_epu32(state0, state1, msg);
+    }
+
+    state0 = _mm_add_epi32(state0, saved0);
+    state1 = _mm_add_epi32(state1, saved1);
+  }
+
+  tmp = _mm_shuffle_epi32(state0, 0x1b);
+  state1 = _mm_shuffle_epi32(state1, 0xb1);
+  state0 = _mm_blend_epi16(tmp, state1, 0xf0);
+  state1 = _mm_alignr_epi8(state1, tmp, 8);
+  _mm_storeu_si128(reinterpret_cast<__m128i *>(state), state0);
+  _mm_storeu_si128(reinterpret_cast<__m128i *>(state + 4), state1);
+}
+
+// One group of 4 rounds of SHA-1 with the function number 'f' (0 to 3,
+// the immediate of the instruction): 'group' is the number of the group.
+#define OSXCROSS_SHA1_GROUP(group, f)                                         \
+  do {                                                                        \
+    const int i = (group);                                                    \
+    if (i < 4) {                                                              \
+      w[i] = _mm_shuffle_epi8(                                                \
+          _mm_loadu_si128(                                                    \
+              reinterpret_cast<const __m128i *>(block + 16 * i)),             \
+          byteSwap);                                                          \
+    } else {                                                                  \
+      __m128i t = _mm_sha1msg1_epu32(w[i & 3], w[(i + 1) & 3]);               \
+      t = _mm_xor_si128(t, w[(i + 2) & 3]);                                   \
+      w[i & 3] = _mm_sha1msg2_epu32(t, w[(i + 3) & 3]);                       \
+    }                                                                         \
+    const __m128i e = i == 0 ? _mm_add_epi32(e0, w[0])                        \
+                             : _mm_sha1nexte_epu32(previous, w[i & 3]);       \
+    previous = abcd;                                                          \
+    abcd = _mm_sha1rnds4_epu32(abcd, e, f);                                   \
+  } while (0)
+
+OSXCROSS_SHA_NI_TARGET
+void sha1CompressNI(uint32_t *state, const uint8_t *block, size_t count) {
+  const __m128i byteSwap =
+      _mm_set_epi64x(0x0001020304050607LL, 0x08090a0b0c0d0e0fLL);
+  __m128i abcd = _mm_shuffle_epi32(
+      _mm_loadu_si128(reinterpret_cast<const __m128i *>(state)), 0x1b);
+  __m128i e0 = _mm_set_epi32(static_cast<int>(state[4]), 0, 0, 0);
+  __m128i previous = abcd;
+  __m128i w[4];
+
+  for (; count; --count, block += 64) {
+    const __m128i savedAbcd = abcd;
+
+    OSXCROSS_SHA1_GROUP(0, 0);
+    OSXCROSS_SHA1_GROUP(1, 0);
+    OSXCROSS_SHA1_GROUP(2, 0);
+    OSXCROSS_SHA1_GROUP(3, 0);
+    OSXCROSS_SHA1_GROUP(4, 0);
+    OSXCROSS_SHA1_GROUP(5, 1);
+    OSXCROSS_SHA1_GROUP(6, 1);
+    OSXCROSS_SHA1_GROUP(7, 1);
+    OSXCROSS_SHA1_GROUP(8, 1);
+    OSXCROSS_SHA1_GROUP(9, 1);
+    OSXCROSS_SHA1_GROUP(10, 2);
+    OSXCROSS_SHA1_GROUP(11, 2);
+    OSXCROSS_SHA1_GROUP(12, 2);
+    OSXCROSS_SHA1_GROUP(13, 2);
+    OSXCROSS_SHA1_GROUP(14, 2);
+    OSXCROSS_SHA1_GROUP(15, 3);
+    OSXCROSS_SHA1_GROUP(16, 3);
+    OSXCROSS_SHA1_GROUP(17, 3);
+    OSXCROSS_SHA1_GROUP(18, 3);
+    OSXCROSS_SHA1_GROUP(19, 3);
+
+    e0 = _mm_sha1nexte_epu32(previous, e0);
+    abcd = _mm_add_epi32(abcd, savedAbcd);
+    previous = abcd;
+  }
+
+  _mm_storeu_si128(reinterpret_cast<__m128i *>(state),
+                   _mm_shuffle_epi32(abcd, 0x1b));
+  state[4] = static_cast<uint32_t>(_mm_extract_epi32(e0, 3));
+}
+
+bool hasShaNI() {
+  unsigned eax, ebx, ecx, edx;
+
+  if (!__get_cpuid(1, &eax, &ebx, &ecx, &edx))
+    return false;
+
+  const bool ssse3 = (ecx & (1u << 9)) != 0;
+  const bool sse41 = (ecx & (1u << 19)) != 0;
+
+  if (!ssse3 || !sse41 || __get_cpuid_max(0, nullptr) < 7)
+    return false;
+
+  __cpuid_count(7, 0, eax, ebx, ecx, edx);
+  return (ebx & (1u << 29)) != 0;
+}
+
+#endif // OSXCROSS_SHA_NI
+
+typedef void (*CompressFunction)(uint32_t *state, const uint8_t *blocks,
+                                size_t count);
+
+struct ShaDispatch {
+  CompressFunction sha1;
+  CompressFunction sha256;
+  const char *name;
+};
+
+ShaDispatch chooseSha() {
+  ShaDispatch dispatch = {sha1CompressGeneric, sha256CompressGeneric,
+                          "generic"};
+#ifdef OSXCROSS_SHA_NI
+  const char *forced = std::getenv("OSXCROSS_TOOLS_SHA");
+
+  if (!(forced && std::strcmp(forced, "generic") == 0) && hasShaNI()) {
+    dispatch.sha1 = sha1CompressNI;
+    dispatch.sha256 = sha256CompressNI;
+    dispatch.name = "sha-ni";
+  }
+#endif
+  return dispatch;
+}
+
+const ShaDispatch &getBestSha() {
+  static const ShaDispatch Best = chooseSha();
+  return Best;
+}
+
+ShaDispatch &getSha() {
+  static ShaDispatch current = getBestSha();
+  return current;
+}
+
+} // unnamed namespace
+
+const char *getShaImplementation() { return getSha().name; }
+
+void useGenericSha(bool generic) {
+  if (generic) {
+    ShaDispatch &current = getSha();
+    current.sha1 = sha1CompressGeneric;
+    current.sha256 = sha256CompressGeneric;
+    current.name = "generic";
+  } else {
+    getSha() = getBestSha();
+  }
+}
 
 //
 // SHA-1 (FIPS 180-4, 6.1)
@@ -215,6 +444,10 @@ void Sha1::update(const uint8_t *data, size_t size) {
   bufferedUpdate(*this, buffer, bufferSize, data, size, &Sha1::compress);
 }
 
+void Sha1::compress(const uint8_t *blocks, size_t count) {
+  getSha().sha1(state, blocks, count);
+}
+
 void Sha1::finish(uint8_t *digest) {
   pad(*this, buffer, bufferSize, totalSize, 8, &Sha1::compress);
 
@@ -222,7 +455,9 @@ void Sha1::finish(uint8_t *digest) {
     storeBE32(digest + 4 * i, state[i]);
 }
 
-void Sha1::compress(const uint8_t *block) {
+namespace {
+
+void sha1Block(uint32_t *state, const uint8_t *block) {
   uint32_t w[80];
 
   for (int t = 0; t < 16; ++t)
@@ -266,6 +501,14 @@ void Sha1::compress(const uint8_t *block) {
   state[4] += e;
 }
 
+void sha1CompressGeneric(uint32_t *state, const uint8_t *blocks,
+                         size_t count) {
+  for (; count; --count, blocks += Sha1::BlockSize)
+    sha1Block(state, blocks);
+}
+
+} // unnamed namespace
+
 //
 // SHA-256 (FIPS 180-4, 6.2)
 //
@@ -281,6 +524,10 @@ void Sha256::update(const uint8_t *data, size_t size) {
   bufferedUpdate(*this, buffer, bufferSize, data, size, &Sha256::compress);
 }
 
+void Sha256::compress(const uint8_t *blocks, size_t count) {
+  getSha().sha256(state, blocks, count);
+}
+
 void Sha256::finish(uint8_t *digest) {
   pad(*this, buffer, bufferSize, totalSize, 8, &Sha256::compress);
 
@@ -288,7 +535,9 @@ void Sha256::finish(uint8_t *digest) {
     storeBE32(digest + 4 * i, state[i]);
 }
 
-void Sha256::compress(const uint8_t *block) {
+namespace {
+
+void sha256Block(uint32_t *state, const uint8_t *block) {
   uint32_t w[64];
 
   for (int t = 0; t < 16; ++t)
@@ -332,6 +581,14 @@ void Sha256::compress(const uint8_t *block) {
   state[7] += h;
 }
 
+void sha256CompressGeneric(uint32_t *state, const uint8_t *blocks,
+                           size_t count) {
+  for (; count; --count, blocks += Sha256::BlockSize)
+    sha256Block(state, blocks);
+}
+
+} // unnamed namespace
+
 //
 // SHA-384 (FIPS 180-4, 6.4 and 6.5)
 //
@@ -355,7 +612,12 @@ void Sha384::finish(uint8_t *digest) {
     storeBE64(digest + 8 * i, state[i]);
 }
 
-void Sha384::compress(const uint8_t *block) {
+void Sha384::compress(const uint8_t *blocks, size_t count) {
+  for (; count; --count, blocks += BlockSize)
+    compressBlock(blocks);
+}
+
+void Sha384::compressBlock(const uint8_t *block) {
   uint64_t w[80];
 
   for (int t = 0; t < 16; ++t)

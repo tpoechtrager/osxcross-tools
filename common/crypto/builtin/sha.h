@@ -23,6 +23,17 @@
 
 namespace util {
 
+// The code that compresses the blocks of SHA-1 and SHA-256: "sha-ni" if the
+// CPU has the SHA extensions of x86, else "generic". The environment variable
+// OSXCROSS_TOOLS_SHA=generic selects the generic C code. SHA-384 always uses
+// C.
+const char *getShaImplementation();
+
+// For the tests: true selects the generic code for SHA-1 and SHA-256, false
+// the code that was chosen at the start. Not thread-safe; call it while no
+// hash is running.
+void useGenericSha(bool generic);
+
 class Sha1 {
 public:
   static constexpr size_t DigestSize = 20;
@@ -34,7 +45,7 @@ public:
   void finish(uint8_t *digest);
 
 private:
-  void compress(const uint8_t *block);
+  void compress(const uint8_t *blocks, size_t count);
 
   uint32_t state[5];
   uint8_t buffer[BlockSize];
@@ -53,7 +64,7 @@ public:
   void finish(uint8_t *digest);
 
 private:
-  void compress(const uint8_t *block);
+  void compress(const uint8_t *blocks, size_t count);
 
   uint32_t state[8];
   uint8_t buffer[BlockSize];
@@ -74,7 +85,9 @@ public:
   void finish(uint8_t *digest);
 
 private:
-  void compress(const uint8_t *block);
+  void compress(const uint8_t *blocks, size_t count);
+
+  void compressBlock(const uint8_t *block);
 
   uint64_t state[8];
   uint8_t buffer[BlockSize];
