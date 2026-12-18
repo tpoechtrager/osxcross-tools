@@ -15,7 +15,10 @@
 #define XC_SDK_GEN_EXTRACT_BLOCK_POOL_H
 
 // The threads that encode the xz blocks of all tarballs. The jobs run in the
-// order of submission; each runs while it holds a slot of the ThreadBudget.
+// order of submission; each runs while it holds a slot of the ThreadBudget. A
+// worker takes the slot before it takes the job, so a job that abort()
+// finds in the queue runs as cancelled, also if a worker is already waiting
+// for a slot for it.
 // At most 'maxJobs' jobs are queued or running, so that the blocks of
 // input that wait for an encoder have a bound: submit() blocks until a
 // job ends.
@@ -59,7 +62,8 @@ public:
   // and the job is deleted, after abort() or without a worker.
   bool submit(std::unique_ptr<BlockJob> job);
 
-  // The queued jobs run as cancelled; submit() fails from now on.
+  // The jobs still in the queue run as cancelled; a job that a worker has
+  // taken out of the queue runs normally. submit() fails from now on.
   void abort();
 
 private:

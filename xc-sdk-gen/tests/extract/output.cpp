@@ -344,8 +344,8 @@ TEST("an aborted pool runs the queued jobs as cancelled and refuses more") {
   extract::ThreadBudget budget(1);
 
   {
-    // The only slot is held, so the worker takes the first job and waits for
-    // the slot; the other two stay in the queue.
+    // The only slot is held, so the worker waits for it while all three jobs
+    // stay in the queue.
     std::unique_ptr<extract::BudgetSlot> held(
         new extract::BudgetSlot(&budget));
     extract::BlockPool pool(budget, 1, 4);
@@ -360,10 +360,40 @@ TEST("an aborted pool runs the queued jobs as cancelled and refuses more") {
     held.reset();
   }
 
-  // The destructor waits for the queue: every job ran once. The first had
-  // been taken before the abort and runs normally.
-  CHECK_EQ(normal.load() + cancelled.load(), 3);
-  CHECK(cancelled.load() >= 2);
+  // The destructor waits for the queue: every job ran once, as cancelled,
+  // also the one whose worker was already waiting for the slot.
+  CHECK_EQ(normal.load(), 0);
+  CHECK_EQ(cancelled.load(), 3);
+}
+
+TEST("a job waiting for a slot is cancelled by abort") {
+  struct Marking : public extract::BlockJob {
+    Marking(std::atomic<int> &normal, std::atomic<int> &cancelled)
+        : normal(normal), cancelled(cancelled) {}
+
+    void run(bool wasCancelled) override {
+      (wasCancelled ? cancelled : normal)++;
+    }
+
+    std::atomic<int> &normal;
+    std::atomic<int> &cancelled;
+  };
+
+  std::atomic<int> normal(0);
+  std::atomic<int> cancelled(0);
+  extract::ThreadBudget budget(1);
+  std::unique_ptr<extract::BudgetSlot> held(new extract::BudgetSlot(&budget));
+
+  {
+    extract::BlockPool pool(budget, 1, 1);
+    REQUIRE(pool.submit(
+        std::unique_ptr<extract::BlockJob>(new Marking(normal, cancelled))));
+    pool.abort();
+    held.reset();
+  }
+
+  CHECK_EQ(normal.load(), 0);
+  CHECK_EQ(cancelled.load(), 1);
 }
 
 TEST("the busy threads never exceed the slots") {

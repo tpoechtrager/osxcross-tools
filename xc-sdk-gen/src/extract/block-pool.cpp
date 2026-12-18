@@ -53,18 +53,27 @@ void BlockPool::work() {
     if (queue.empty())
       return;
 
+    // The slot comes first and the job leaves the queue afterwards, so that
+    // abort() still reaches a job while its worker waits for the slot. A
+    // worker that finds the queue empty again (another worker was faster)
+    // gives the slot back.
+    std::unique_ptr<BudgetSlot> slot;
+
+    if (!aborted) {
+      mutex.unlock();
+      slot.reset(new BudgetSlot(&budget));
+      mutex.lock();
+
+      if (queue.empty())
+        continue;
+    }
+
     std::unique_ptr<BlockJob> job = std::move(queue.front());
     queue.pop_front();
     const bool cancelled = aborted;
     mutex.unlock();
-
-    if (cancelled) {
-      job->run(true);
-    } else {
-      BudgetSlot slot(&budget);
-      job->run(false);
-    }
-
+    job->run(cancelled);
+    slot.reset();
     job.reset();
     mutex.lock();
     pending--;
