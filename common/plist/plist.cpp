@@ -305,15 +305,19 @@ struct XMLParser {
     if (tag.closing)
       ++pos;
 
+    // XML 1.0 names: a letter, '_', ':' or a byte from 0x80 first, then
+    // also digits, '-' and '.'.
     while (!atEnd()) {
-      const char c = text[pos];
-      const bool nameChar = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                            (c >= '0' && c <= '9') || c == '_' || c == '-' ||
-                            c == '.' || c == ':';
-      if (!nameChar)
+      const unsigned char c = static_cast<unsigned char>(text[pos]);
+      const bool nameStart = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                             c == '_' || c == ':' || c >= 0x80;
+      const bool nameChar =
+          nameStart || (c >= '0' && c <= '9') || c == '-' || c == '.';
+
+      if (tag.name.empty() ? !nameStart : !nameChar)
         break;
 
-      tag.name += c;
+      tag.name += static_cast<char>(c);
       ++pos;
     }
 

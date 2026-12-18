@@ -151,7 +151,7 @@ TEST("<plist> may have attributes, which are not read") {
   });
 }
 
-TEST("tag names are ASCII letters, digits and \"_-.:\"") {
+TEST("tag names follow XML 1.0, the rest of the tag is attributes") {
   checkRows({
     {"<PLIST><string>x</string></PLIST>", "reject"},
     {"< plist><string>x</string></plist>", "reject"},
@@ -159,13 +159,17 @@ TEST("tag names are ASCII letters, digits and \"_-.:\"") {
     {"<plist.><string>x</string></plist>", "reject"},
     {"<plist:><string>x</string></plist>", "reject"},
     {"<plist><string-x>x</string-x></plist>", "reject"},
-    // The name ends before a byte of another kind, which then is read as
-    // the start of the attributes; they need no white space in front.
-    {"<plist\xc3\xa9><string>x</string></plist>", "S\"x\""},
-    {"<plist\"x\"><string>x</string></plist>", "S\"x\""},
-    {"<plist=><string>x</string></plist>", "S\"x\""},
+    // A digit, '-' or '.' does not start a name; a byte from 0x80 is a name
+    // character.
+    {"<1plist><string>x</string></1plist>", "reject"},
+    {"<plist><-string>x</-string></plist>", "reject"},
+    {"<plist\xc3\xa9><string>x</string></plist>", "reject"},
     {"<plist><string\xc3\xa9>x</string></plist>", "reject"},
     {"<plist><string>x</string\xc3\xa9></plist>", "reject"},
+    // The name ends before a byte of another kind, which then is read as
+    // the start of the attributes; they need no white space in front.
+    {"<plist\"x\"><string>x</string></plist>", "S\"x\""},
+    {"<plist=><string>x</string></plist>", "S\"x\""},
     {"<plist><true\"x\"/></plist>", "reject"},
     {"<plist><true/x></plist>", "reject"},
   });
