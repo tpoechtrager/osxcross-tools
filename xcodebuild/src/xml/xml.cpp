@@ -14,7 +14,6 @@
 
 #include "xml/xml.h"
 
-#include <cstdlib>
 #include <string>
 #include <utility>
 
@@ -166,12 +165,31 @@ struct Parser {
     else if (name.size() > 1 && name[0] == '#') {
       const bool hex = name[1] == 'x';
       const std::string digits = name.substr(hex ? 2 : 1);
-      char *last = nullptr;
-      const unsigned long code = strtoul(digits.c_str(), &last, hex ? 16 : 10);
+      unsigned long code = 0;
+      bool valid = !digits.empty();
 
-      if (digits.empty() || *last || code == 0 || code > 0x10FFFF ||
-          (code >= 0xD800 && code < 0xE000) ||
-          digits.find_first_of("+- ") != std::string::npos)
+      // Only digits (hexadecimal ones after "&#x"), no sign, white space or
+      // "0x" prefix, as in XML 1.0.
+      for (size_t i = 0; valid && i < digits.size(); ++i) {
+        const char c = digits[i];
+        int digit = -1;
+
+        if (c >= '0' && c <= '9')
+          digit = c - '0';
+        else if (hex && c >= 'a' && c <= 'f')
+          digit = c - 'a' + 10;
+        else if (hex && c >= 'A' && c <= 'F')
+          digit = c - 'A' + 10;
+
+        if (digit < 0) {
+          valid = false;
+        } else {
+          code = code * (hex ? 16 : 10) + static_cast<unsigned>(digit);
+          valid = code <= 0x10FFFF;
+        }
+      }
+
+      if (!valid || code == 0 || (code >= 0xD800 && code < 0xE000))
         return fail("invalid character reference &" + name + ";");
 
       util::appendUTF8(out, static_cast<unsigned>(code));

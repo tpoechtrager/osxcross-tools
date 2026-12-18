@@ -283,7 +283,7 @@ TEST("predefined entities") {
   });
 }
 
-TEST("character references: strtoul decides what a number is") {
+TEST("character references") {
   checkRows({
     {"<a>&#65;&#x41;&#x4a;&#x4A;</a>", "a\"AAJJ\""},
     {"<a>&#1;&#x1f;</a>", "a\"\\x01\\x1f\""},
@@ -316,13 +316,11 @@ TEST("character references: strtoul decides what a number is") {
     {"<a>&#xg;</a>", "error: line 1: invalid character reference &#xg;"},
     {"<a>&#6a;</a>", "error: line 1: invalid character reference &#6a;"},
     {"<a>&#x41g;</a>", "error: line 1: invalid character reference &#x41g;"},
-    // What strtoul accepts besides digits: white space other than a space in
-    // front of the number, and "0x" or "0X" in front of hexadecimal digits.
-    // XML does not allow either.
-    {"<a>&#\t65;</a>", "a\"A\""},
-    {"<a>&#\n65;</a>", "a\"A\""},
-    {"<a>&#x0x41;</a>", "a\"A\""},
-    {"<a>&#x0X41;</a>", "a\"A\""},
+    // XML 1.0 allows nothing but digits: no leading white space, no "0x".
+    {"<a>&#\t65;</a>", "error: line 1: invalid character reference &#\t65;"},
+    {"<a>&#\n65;</a>", "error: line 2: invalid character reference &#\n65;"},
+    {"<a>&#x0x41;</a>", "error: line 1: invalid character reference &#x0x41;"},
+    {"<a>&#x0X41;</a>", "error: line 1: invalid character reference &#x0X41;"},
     // Leading zeros are digits: up to 12 characters after '&' in all.
     {"<a>&#0000000065;</a>", "a\"A\""},
     {"<a>&#x000000041;</a>", "a\"A\""},
