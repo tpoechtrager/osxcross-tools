@@ -16,6 +16,10 @@
 #include <string>
 #include <vector>
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "common/platform/process.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -73,18 +77,29 @@ TEST("a started program writes both outputs into one") {
 }
 
 TEST("the first program that ends is reported first") {
-  const std::string slow = ut::writeScript("slow", "sleep 1; echo slow");
+  // The slow program ends only after the test wrote to the FIFO, so that
+  // the order does not depend on timing.
+  const std::string fifo = ut::tmpDir() + "/slow-fifo";
+  REQUIRE(mkfifo(fifo.c_str(), 0600) == 0);
+  const std::string slow =
+      ut::writeScript("slow", "read line < \"$1\"; echo slow");
   const std::string fast = ut::writeScript("fast", "echo fast");
   platform::Process first;
   platform::Process second;
   std::string error;
-  REQUIRE(platform::startProcess({slow}, "", {}, first, error));
+  REQUIRE(platform::startProcess({slow, fifo}, "", {}, first, error));
   REQUIRE(platform::startProcess({fast}, "", {}, second, error));
   std::vector<platform::Process *> running = {&first, &second};
   REQUIRE(platform::waitForAny(running) == 1);
   CHECK_EQ(second.output, "fast\n");
   CHECK_EQ(second.exitCode, 0);
   running.erase(running.begin() + 1);
+
+  // Opening for writing waits until the program has opened the FIFO.
+  const int fd = open(fifo.c_str(), O_WRONLY);
+  REQUIRE(fd >= 0);
+  CHECK_EQ(write(fd, "go\n", 3), 3);
+  close(fd);
   REQUIRE(platform::waitForAny(running) == 0);
   CHECK_EQ(first.output, "slow\n");
 }

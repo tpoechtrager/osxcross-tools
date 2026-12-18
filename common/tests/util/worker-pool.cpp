@@ -181,33 +181,48 @@ TEST("a job waiting for a slot is cancelled by abort") {
 }
 
 TEST("the destructor runs the queued jobs as cancelled") {
+  // Declared before the pool, which still uses them while it is destroyed.
+  Gate started;
+  Gate gate;
   std::atomic<int> normal(0);
   std::atomic<int> cancelled(0);
+  std::atomic<int> extra(0);
   util::ThreadBudget budget(1);
-  std::unique_ptr<util::BudgetSlot> held(new util::BudgetSlot(&budget));
-  Gate release;
-
-  // The pool is destroyed while its worker waits for the slot; another thread
-  // gives the slot back, so that the destructor can join.
   platform::Thread releaser;
-  REQUIRE(releaser.start([&] {
-    release.wait();
-    held.reset();
-  }));
 
   {
-    util::WorkerPool pool(budget, 1, 4);
+    util::WorkerPool pool(budget, 1, 1000);
+    REQUIRE(pool.submit(
+        std::unique_ptr<util::WorkerJob>(new Blocking(started, gate))));
+    started.wait();
 
     for (int i = 0; i < 2; i++)
       REQUIRE(pool.submit(
           std::unique_ptr<util::WorkerJob>(new Marking(normal, cancelled))));
 
-    release.release();
+    // The first job runs and the two others are queued behind it. It may only
+    // end once the destructor has aborted the pool, or the worker could take
+    // a queued job normally. submit() fails from the abort on, which is how
+    // this thread sees it. The pool is still alive then, because the
+    // destructor cannot join before the gate is open. The jobs that this
+    // thread submits before are queued like the two others.
+    REQUIRE(releaser.start([&] {
+      for (;;) {
+        if (!pool.submit(std::unique_ptr<util::WorkerJob>(
+                new Marking(normal, cancelled))))
+          break;
+
+        extra++;
+        platform::sleepMilliseconds(1);
+      }
+
+      gate.release();
+    }));
   }
 
   releaser.join();
   CHECK_EQ(normal.load(), 0);
-  CHECK_EQ(cancelled.load(), 2);
+  CHECK_EQ(cancelled.load(), 2 + extra.load());
 }
 
 TEST("a rejected job is destroyed") {
@@ -297,12 +312,16 @@ TEST("the busy threads never exceed the slots") {
   std::atomic<int> busy(0);
   std::atomic<int> most(0);
   std::atomic<int> finished(0);
+  std::atomic<int> entered(0);
+  Gate allIn;
 
   class Counting : public util::WorkerJob {
   public:
     Counting(std::atomic<int> &busy, std::atomic<int> &most,
-             std::atomic<int> &finished)
-        : busy(busy), most(most), finished(finished) {}
+             std::atomic<int> &finished, std::atomic<int> &entered,
+             Gate &allIn, int slots)
+        : busy(busy), most(most), finished(finished), entered(entered),
+          allIn(allIn), slots(slots) {}
 
     void run(bool cancelled) override {
       if (!cancelled) {
@@ -312,7 +331,18 @@ TEST("the busy threads never exceed the slots") {
         while (now > seen && !most.compare_exchange_weak(seen, now)) {
         }
 
-        platform::sleepMilliseconds(5);
+        // The first jobs wait until all slots are in use at once, so the
+        // test does not depend on how the threads are scheduled. The others
+        // only widen the window in which a budget that lets too many through
+        // would be seen.
+        if (now == slots)
+          allIn.release();
+
+        if (entered++ < slots)
+          allIn.wait();
+        else
+          platform::sleepMilliseconds(1);
+
         --busy;
       }
 
@@ -323,6 +353,9 @@ TEST("the busy threads never exceed the slots") {
     std::atomic<int> &busy;
     std::atomic<int> &most;
     std::atomic<int> &finished;
+    std::atomic<int> &entered;
+    Gate &allIn;
+    int slots;
   };
 
   {
@@ -331,7 +364,8 @@ TEST("the busy threads never exceed the slots") {
 
     for (int i = 0; i < jobs; i++)
       REQUIRE(pool.submit(std::unique_ptr<util::WorkerJob>(
-          new Counting(busy, most, finished))));
+          new Counting(busy, most, finished, entered, allIn,
+                       static_cast<int>(slots)))));
 
     // The destructor would cancel the jobs that have not started.
     while (finished.load() != jobs)
@@ -339,6 +373,6 @@ TEST("the busy threads never exceed the slots") {
   }
 
   CHECK_EQ(finished.load(), jobs);
-  CHECK(most.load() >= 2);
+  CHECK_EQ(most.load(), static_cast<int>(slots));
   CHECK(most.load() <= static_cast<int>(slots));
 }
