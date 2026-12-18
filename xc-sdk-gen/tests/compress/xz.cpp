@@ -14,6 +14,7 @@
 #include "compress/xz.h"
 
 #include <algorithm>
+#include <atomic>
 
 #include "common/util/file.h"
 #include "harness/fixtures.h"
@@ -181,6 +182,56 @@ TEST("xz decoder is correct after a failure and with other dictionary sizes") {
     } else {
       REQUIRE(ok);
       CHECK(output == data);
+    }
+  }
+}
+
+TEST("a block encoded in pieces has the bytes of lzma_block_buffer_encode") {
+  // Compressible data, data that does not compress (liblzma stores it in
+  // uncompressed chunks), and a mix.
+  Bytes random(300000);
+  uint32_t state = 12345;
+
+  for (uint8_t &byte : random) {
+    state = state * 1664525u + 1013904223u;
+    byte = static_cast<uint8_t>(state >> 24);
+  }
+
+  Bytes mixed = sampleData(200000, 3);
+  std::copy(random.begin(), random.begin() + 70000, mixed.begin() + 50000);
+
+  const struct {
+    const char *name;
+    const Bytes *data;
+  } inputs[] = {{"text", nullptr}, {"random", &random}, {"mixed", &mixed}};
+  const Bytes text = sampleData(300000, 4);
+
+  for (const auto &input : inputs) {
+    const Bytes &data = input.data != nullptr ? *input.data : text;
+
+    for (int level : {0, 3, 6}) {
+      for (size_t size : {size_t(1), size_t(100), size_t(65535),
+                          size_t(65536), size_t(65537), data.size()}) {
+        size = std::min(size, data.size());
+        ut::Context context(std::string(input.name) + " level " +
+                            std::to_string(level) + " size " +
+                            std::to_string(size));
+        compress::XzBlock whole;
+        std::string error;
+        REQUIRE(compress::encodeXzBlock(level, data.data(), size, whole,
+                                        error));
+
+        for (size_t step : {size_t(1000), size_t(65536), size_t(1) << 20}) {
+          compress::XzBlock pieces;
+          std::atomic<uint64_t> consumed(0);
+          REQUIRE(compress::encodeXzBlock(level, data.data(), size, pieces,
+                                          error, &consumed, step));
+          CHECK(pieces.data == whole.data);
+          CHECK_EQ(pieces.unpaddedSize, whole.unpaddedSize);
+          CHECK_EQ(pieces.uncompressedSize, whole.uncompressedSize);
+          CHECK_EQ(consumed.load(), size);
+        }
+      }
     }
   }
 }

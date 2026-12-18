@@ -21,6 +21,7 @@
 // one or several streams at the same time.
 
 #include <cstddef>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -77,8 +78,15 @@ struct XzBlock {
 // Compresses 'size' bytes (at least 1) into a block. Blocks are independent,
 // so any number of threads can call this at the same time, and the stream
 // is the same whichever thread encodes which block.
+//
+// If 'consumed' is not null, the bytes of the input that the encoder has
+// taken are added to it while it works (in steps of 'step' bytes), so that
+// another thread can show the progress; they all are added when the call
+// returns. The bytes of the block do not depend on 'consumed' and 'step'.
 bool encodeXzBlock(int level, const uint8_t *data, size_t size,
-                   XzBlock &block, std::string &error);
+                   XzBlock &block, std::string &error,
+                   std::atomic<uint64_t> *consumed = nullptr,
+                   size_t step = 1u << 20);
 
 // Puts blocks together to a stream: header(), the blocks in order, trailer().
 // A stream without blocks is valid. 'level' of the encoder does not matter

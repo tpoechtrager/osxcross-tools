@@ -40,7 +40,8 @@ public:
                                             result.block.data, result.error);
     else
       result.ok = compress::encodeXzBlock(owner.level, data.get(), size,
-                                          result.block, result.error);
+                                          result.block, result.error,
+                                          &owner.runningInput);
 
     data.reset();
     owner.complete(sequence, result);
@@ -87,8 +88,8 @@ OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize,
     : pool(pool), level(level), blockSize(blockSize), format(format),
       sink(*this),
       opened(false), flushed(false), outputBytes(0), timing(false),
-      sentBytes(0), encodedBytes(0), submitted(0), written(0), running(0),
-      writing(false), failed(false) {}
+      sentBytes(0), encodedBytes(0), runningInput(0), submitted(0),
+      written(0), running(0), writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
@@ -165,6 +166,9 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
 void OutputFile::complete(size_t sequence, Result &result) {
   platform::MutexLock lock(mutex);
   encodedBytes += result.inputSize;
+
+  if (format == FORMAT_XZ && result.ok)
+    runningInput -= result.inputSize;
   ready[sequence] = std::move(result);
 
   if (writing) {
@@ -241,7 +245,7 @@ uint64_t OutputFile::inputSent() const {
 
 uint64_t OutputFile::inputEncoded() const {
   platform::MutexLock lock(mutex);
-  return encodedBytes;
+  return std::min(encodedBytes + runningInput.load(), sentBytes);
 }
 
 double OutputFile::activeSeconds() const {

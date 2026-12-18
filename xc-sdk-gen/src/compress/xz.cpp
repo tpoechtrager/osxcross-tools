@@ -156,28 +156,11 @@ uint64_t xzEncoderMemory(int level) {
   return lzma_raw_encoder_memusage(filters);
 }
 
-bool encodeXzBlock(int level, const uint8_t *data, size_t size,
-                   XzBlock &result, std::string &error) {
-  lzma_options_lzma lzma;
+namespace {
 
-  if (size == 0 || level < 0 || level > 9 ||
-      lzma_lzma_preset(&lzma, static_cast<uint32_t>(level))) {
-    error = "invalid xz block";
-    return false;
-  }
-
-  lzma_filter filters[2];
-  filters[0].id = LZMA_FILTER_LZMA2;
-  filters[0].options = &lzma;
-  filters[1].id = LZMA_VLI_UNKNOWN;
-  filters[1].options = nullptr;
-
-  lzma_block block;
-  memset(&block, 0, sizeof(block));
-  block.version = 0;
-  block.check = LZMA_CHECK_CRC64;
-  block.filters = filters;
-
+// The block as lzma_block_buffer_encode() makes it, in one call.
+bool encodeWhole(lzma_block &block, const uint8_t *data, size_t size,
+                 XzBlock &result, std::string &error) {
   // The output is not initialized, so that only the pages that the encoder
   // writes use memory.
   const size_t capacity = lzma_block_buffer_bound(size);
@@ -200,6 +183,173 @@ bool encodeXzBlock(int level, const uint8_t *data, size_t size,
   result.data.assign(out.get(), out.get() + position);
   result.unpaddedSize = lzma_block_unpadded_size(&block);
   result.uncompressedSize = size;
+  return true;
+}
+
+// The same block, with the encoder fed in pieces so that the caller can see
+// how far it is. This follows block_encode_normal() and
+// block_buffer_encode() of liblzma (common/block_buffer_encoder.c): the
+// header with the sizes, the LZMA2 data, padding to four bytes, the CRC64.
+// The data of a block that does not fit the limit of liblzma (more than the
+// same data in uncompressed LZMA2 chunks, which the encoder cannot reach by
+// itself) is left to lzma_block_buffer_encode(); 'fits' is false then.
+bool encodeInPieces(lzma_block &block, lzma_filter *filters,
+                    const uint8_t *data, size_t size, XzBlock &result,
+                    std::string &error, std::atomic<uint64_t> *consumed,
+                    size_t step, bool &fits) {
+  fits = true;
+  // lzma2_bound(): LZMA2 chunks of at most 64 KiB, each with three bytes of
+  // header, and the end marker.
+  const uint64_t bound = size + ((size + 0xFFFF) / 0x10000) * 3 + 1;
+  block.uncompressed_size = size;
+  block.compressed_size = bound;
+  lzma_ret code = lzma_block_header_size(&block);
+
+  if (code != LZMA_OK) {
+    error = describe(code);
+    return false;
+  }
+
+  const size_t headerSize = block.header_size;
+  const size_t checkSize = lzma_check_size(block.check);
+  const size_t capacity = headerSize + static_cast<size_t>(bound) + 3 +
+                          checkSize;
+  std::unique_ptr<uint8_t[]> out(new uint8_t[capacity]);
+
+  lzma_stream stream = LZMA_STREAM_INIT;
+  code = lzma_raw_encoder(&stream, filters);
+
+  if (code != LZMA_OK) {
+    error = describe(code);
+    return false;
+  }
+
+  stream.next_out = out.get() + headerSize;
+  stream.avail_out = static_cast<size_t>(bound);
+  size_t position = 0;
+  size_t reported = 0;
+
+  while (code == LZMA_OK) {
+    const size_t piece = std::min(step, size - position);
+    stream.next_in = data + position;
+    stream.avail_in = piece;
+    const lzma_action action =
+        position + piece == size ? LZMA_FINISH : LZMA_RUN;
+
+    // A piece is taken in full, or the output is full.
+    do {
+      code = lzma_code(&stream, action);
+    } while (code == LZMA_OK && stream.avail_in != 0 && stream.avail_out != 0);
+
+    position += piece - stream.avail_in;
+
+    if (consumed != nullptr) {
+      consumed->fetch_add(position - reported);
+      reported = position;
+    }
+
+    if (code == LZMA_OK && stream.avail_out == 0)
+      break; // the output limit: the data does not compress
+
+    if (action == LZMA_RUN && code != LZMA_OK)
+      break;
+  }
+
+  const size_t packed = static_cast<size_t>(bound) - stream.avail_out;
+  lzma_end(&stream);
+
+  if (code != LZMA_STREAM_END) {
+    // What was counted is taken back; the block is counted when it is done.
+    if (reported != 0)
+      consumed->fetch_sub(reported);
+
+    if (code == LZMA_OK || code == LZMA_BUF_ERROR) {
+      fits = false;
+      return false;
+    }
+
+    error = describe(code);
+    return false;
+  }
+
+  consumed->fetch_add(size - reported);
+  block.compressed_size = packed;
+  code = lzma_block_header_encode(&block, out.get());
+
+  if (code != LZMA_OK) {
+    error = describe(code);
+    return false;
+  }
+
+  size_t end = headerSize + packed;
+
+  for (size_t i = packed; (i & 3) != 0; i++)
+    out[end++] = 0;
+
+  const uint64_t crc = lzma_crc64(data, size, 0);
+
+  for (int i = 0; i < 8; i++)
+    out[end++] = static_cast<uint8_t>(crc >> (8 * i));
+
+  result.data.assign(out.get(), out.get() + end);
+  result.unpaddedSize = lzma_block_unpadded_size(&block);
+  result.uncompressedSize = size;
+  return true;
+}
+
+} // unnamed namespace
+
+bool encodeXzBlock(int level, const uint8_t *data, size_t size,
+                   XzBlock &result, std::string &error,
+                   std::atomic<uint64_t> *consumed, size_t step) {
+  lzma_options_lzma lzma;
+
+  if (size == 0 || level < 0 || level > 9 ||
+      lzma_lzma_preset(&lzma, static_cast<uint32_t>(level))) {
+    error = "invalid xz block";
+    return false;
+  }
+
+  lzma_filter filters[2];
+  filters[0].id = LZMA_FILTER_LZMA2;
+  filters[0].options = &lzma;
+  filters[1].id = LZMA_VLI_UNKNOWN;
+  filters[1].options = nullptr;
+
+  lzma_block block;
+  memset(&block, 0, sizeof(block));
+  block.version = 0;
+  block.check = LZMA_CHECK_CRC64;
+  block.filters = filters;
+
+  if (consumed == nullptr || step == 0) {
+    if (!encodeWhole(block, data, size, result, error))
+      return false;
+
+    if (consumed != nullptr)
+      consumed->fetch_add(size);
+  } else {
+    bool fits;
+
+    if (!encodeInPieces(block, filters, data, size, result, error, consumed,
+                        step, fits)) {
+      if (fits)
+        return false;
+
+      // Incompressible data: liblzma writes it as uncompressed chunks.
+      memset(&block, 0, sizeof(block));
+      block.version = 0;
+      block.check = LZMA_CHECK_CRC64;
+      block.filters = filters;
+      error.clear();
+
+      if (!encodeWhole(block, data, size, result, error))
+        return false;
+
+      consumed->fetch_add(size);
+    }
+  }
+
   return true;
 }
 

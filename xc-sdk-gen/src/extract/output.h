@@ -25,6 +25,7 @@
 // format each block is one gzip member, and the file is the members one after
 // the other (no header and no trailer).
 
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <memory>
@@ -81,9 +82,10 @@ public:
   // The blocks that were sent to the pool and are not written yet.
   size_t blocksLeft() const;
 
-  // The bytes of input that were sent to the pool, and those whose blocks
-  // are compressed (written or waiting for an earlier block). The difference
-  // is what the encoders are working on.
+  // The bytes of input that were sent to the pool, and those that are
+  // compressed: the blocks that are finished (written or waiting for an
+  // earlier block) and, with xz, the part of the running blocks that the
+  // encoders have taken. The difference is what is still to do.
   uint64_t inputSent() const;
   uint64_t inputEncoded() const;
 
@@ -145,6 +147,9 @@ private:
   std::map<size_t, Result> ready;
   uint64_t sentBytes;    // input of the blocks sent to the pool
   uint64_t encodedBytes; // input of the blocks that are compressed
+  // Input that the xz encoders of the running blocks have taken so far; a
+  // finished block moves its bytes to encodedBytes.
+  std::atomic<uint64_t> runningInput;
   size_t submitted;  // blocks sent to the pool
   size_t written;    // blocks that the file has, or that were dropped
   size_t running;    // jobs of this file that have not returned
