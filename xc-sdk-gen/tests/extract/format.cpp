@@ -175,14 +175,15 @@ TEST("every level of gz makes valid tarballs, and levels differ in size") {
 
 TEST("the existing check of names applies to .tar.gz as to .tar.xz") {
   const std::string dir = freshDirectory("gz-force");
-  REQUIRE(runTool({"--format", "gz", "-o", dir, path(Inputs[0])}).status == 0);
-  harness::Result result = runTool({"--format", "gz", "-o", dir,
+  REQUIRE(runTool({"-p", "macos", "--format", "gz", "-o", dir,
+                   path(Inputs[0])}).status == 0);
+  harness::Result result = runTool({"-p", "macos", "--format", "gz", "-o", dir,
                                     path(Inputs[0])});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, ".tar.gz exists");
 
   // The xz tarball is another file.
-  CHECK_EQ(runTool({"-o", dir, path(Inputs[0])}).status, 0);
+  CHECK_EQ(runTool({"-p", "macos", "-o", dir, path(Inputs[0])}).status, 0);
   CHECK_EQ(filesIn(dir).size(), 2u);
 }
 

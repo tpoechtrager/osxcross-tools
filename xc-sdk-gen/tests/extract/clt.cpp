@@ -99,7 +99,7 @@ TEST("the SDKs of a Command Line Tools image come out as the expectation") {
   for (const char *name : Good) {
     ut::Context context(name);
     const std::string dir = freshDirectory(std::string("clt-") + name);
-    harness::Result result = runTool({"-o", dir, input(name)});
+    harness::Result result = runTool({"-p", "macos", "-o", dir, input(name)});
     CHECK_EQ(result.status, 0);
     CHECK_CONTAINS(result.err, "Reading ");
     CHECK_CONTAINS(result.err, "Checksums of the packages (SHA-1): ok");
@@ -108,18 +108,19 @@ TEST("the SDKs of a Command Line Tools image come out as the expectation") {
 }
 
 TEST("the libc++ headers are read from the tools only for an SDK without") {
-  harness::Result result = runTool({"-v", "-o", freshDirectory("clt-v1"),
+  harness::Result result = runTool({"-p", "macos", "-v", "-o",
+                                    freshDirectory("clt-v1"),
                                     input("clt-mojave")});
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.err, "libc++ headers from CLTools_Executables.pkg");
 
   // The package of the tools of this image does not decode: it is not read.
-  result = runTool({"-v", "-o", freshDirectory("clt-v2"),
+  result = runTool({"-p", "macos", "-v", "-o", freshDirectory("clt-v2"),
                     input("clt-libcxx-in-sdk")});
   CHECK_EQ(result.status, 0);
   CHECK_NOT_CONTAINS(result.err, "libc++ headers from");
 
-  result = runTool({"-v", "-o", freshDirectory("clt-v3"),
+  result = runTool({"-p", "macos", "-v", "-o", freshDirectory("clt-v3"),
                     input("clt-no-executables")});
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.err, "an SDK has no libc++ headers");
@@ -127,22 +128,22 @@ TEST("the libc++ headers are read from the tools only for an SDK without") {
 
 TEST("the same bytes with any number of threads and with a full scan") {
   const std::string base = freshDirectory("clt-bytes-1");
-  REQUIRE(runTool({"--reproducible", "-j", "1", "-o", base,
+  REQUIRE(runTool({"-p", "macos", "--reproducible", "-j", "1", "-o", base,
                    input("clt-two-sdks")}).status == 0);
 
   for (const char *jobs : {"2", "3", "8", "16"}) {
     ut::Context context(std::string("-j") + jobs);
     const std::string dir = freshDirectory(std::string("clt-bytes-") + jobs);
-    REQUIRE(runTool({"--reproducible", "--full-scan", "-j", jobs, "-o", dir,
-                     input("clt-two-sdks")}).status == 0);
+    REQUIRE(runTool({"-p", "macos", "--reproducible", "--full-scan", "-j",
+                     jobs, "-o", dir, input("clt-two-sdks")}).status == 0);
     CHECK(sameFiles(base, dir));
   }
 }
 
 TEST("--format gz and --list work for a Command Line Tools image") {
   const std::string dir = freshDirectory("clt-gz");
-  REQUIRE(runTool({"--format", "gz", "-o", dir, input("clt-two-sdks")})
-              .status == 0);
+  REQUIRE(runTool({"-p", "macos", "--format", "gz", "-o", dir,
+                   input("clt-two-sdks")}).status == 0);
   checkTarballs("clt-two-sdks", dir, ".tar.gz");
 
   harness::Result result = runTool({"--list", input("clt-two-sdks")});
@@ -169,7 +170,7 @@ TEST("an image without an SDK says so") {
   for (const char *name : {"clt-no-sdk", "clt-2012"}) {
     ut::Context context(name);
     const std::string dir = freshDirectory(std::string("clt-nosdk-") + name);
-    harness::Result result = runTool({"-o", dir, input(name)});
+    harness::Result result = runTool({"-p", "macos", "-o", dir, input(name)});
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.err, "has no SDK");
     CHECK_CONTAINS(result.err, "Xcode 8.3");
@@ -181,12 +182,14 @@ TEST("an image without an SDK says so") {
 
 TEST("a wrong checksum of a package is an error unless --no-verify") {
   const std::string dir = freshDirectory("clt-damaged");
-  harness::Result result = runTool({"-o", dir, input("clt-damaged")});
+  harness::Result result = runTool({"-p", "macos", "-o", dir,
+                                    input("clt-damaged")});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "checksum of CLTools_SDK_0.pkg is wrong");
   CHECK(filesIn(dir).empty());
 
-  result = runTool({"--no-verify", "-o", dir, input("clt-damaged")});
+  result = runTool({"-p", "macos", "--no-verify", "-o", dir,
+                    input("clt-damaged")});
   CHECK_EQ(result.status, 0);
   checkTarballs("clt-damaged", dir);
 }

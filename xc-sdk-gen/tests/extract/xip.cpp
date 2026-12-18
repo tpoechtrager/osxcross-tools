@@ -149,15 +149,23 @@ TEST("all SDKs of the made-up Xcodes come out as the expectation says") {
   }
 }
 
-TEST("only macOS is made without -p") {
+TEST("all SDKs are made without -p, and only macOS with -p macos") {
   const std::string dir = freshDir("default");
   Result result = runTool({"-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "Found 4 SDKs in Xcode.app, writing 1 to ");
+  CHECK_CONTAINS(result.err, "Found 4 SDKs in Xcode.app, writing all to ");
   CHECK_CONTAINS(result.err, "  MacOSX27.3.sdk            write\n");
+  CHECK_CONTAINS(result.err, "  iPhoneOS27.3.sdk          write\n");
+  checkOutputs("sorted", dir, sdkNames("sorted"));
+  CHECK_EQ(files(dir).size(), 4u);
+
+  const std::string macos = freshDir("macos-only");
+  result = runTool({"-p", "macos", "-o", macos, xip("sorted")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "Found 4 SDKs in Xcode.app, writing 1 to ");
   CHECK_CONTAINS(result.err, "  iPhoneOS27.3.sdk          skip\n");
-  checkOutputs("sorted", dir, sdkNames("sorted", "MacOSX"));
-  CHECK_EQ(files(dir).size(), 1u);
+  checkOutputs("sorted", macos, sdkNames("sorted", "MacOSX"));
+  CHECK_EQ(files(macos).size(), 1u);
 
   const std::string some = freshDir("some");
   result = runTool(
@@ -449,7 +457,7 @@ TEST("failed runs leave no output, and the output directory is made") {
                           ".tar.xz"));
 
   const std::string made = freshDir("made") + "/a/b";
-  result = runTool({"-o", made, xip("sorted")});
+  result = runTool({"-p", "macos", "-o", made, xip("sorted")});
   CHECK_EQ(result.status, 0);
   CHECK_EQ(files(made).size(), 1u);
 }
@@ -577,13 +585,14 @@ TEST("the output directory cannot be made, or is a file") {
 
 TEST("several inputs are made one after the other") {
   const std::string dir = freshDir("several");
-  Result result = runTool({"-o", dir, xip("names"), xip("sorted")});
+  Result result = runTool({"-p", "macos", "-o", dir, xip("names"),
+                          xip("sorted")});
   CHECK_EQ(result.status, 0);
   CHECK_EQ(files(dir).size(), 3u);
 
   // The second one has a name that exists: the first stays.
   const std::string again = freshDir("several-2");
-  result = runTool({"-o", again, xip("sorted"), xip("tree")});
+  result = runTool({"-p", "macos", "-o", again, xip("sorted"), xip("tree")});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "exists");
   CHECK_EQ(files(again).size(), 1u);
@@ -792,7 +801,8 @@ TEST("--no-verify skips the checksum of the input, and only that") {
   CHECK_EQ(wrong.status, 1);
   CHECK_CONTAINS(wrong.err, "damaged");
   const std::string skipped = freshDir("verify-wrong-off");
-  wrong = runTool({"--no-verify", "-o", skipped, xip("checksum-wrong")});
+  wrong = runTool({"-p", "macos", "--no-verify", "-o", skipped,
+                   xip("checksum-wrong")});
   CHECK_EQ(wrong.status, 0);
   CHECK_EQ(files(skipped).size(), 1u);
 

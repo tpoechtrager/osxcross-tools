@@ -107,7 +107,7 @@ std::string usage() {
          "                          current directory)\n"
          "  -p, --platform <list>   " +
          wrap("comma-separated: " + sdk::optionList() +
-                  ", or all (default: macos)",
+                  ", or all (default: all)",
               26, 66) +
          "\n"
          "  -l, --list              list the SDKs in the input and write\n"
@@ -315,7 +315,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   }
 
   if (platformOptions.empty())
-    platformOptions.push_back("macos");
+    platformOptions.push_back("all");
 
   std::string unknown;
 

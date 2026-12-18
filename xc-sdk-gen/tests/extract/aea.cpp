@@ -338,7 +338,7 @@ TEST("the SHA-256 of the segments is not checked if it is switched off") {
 
 TEST("--no-verify lets a damaged segment through on the command line") {
   const std::string dir = freshDirectory("aea-noverify");
-  harness::Result result = runTool({"--no-verify", "-o", dir,
+  harness::Result result = runTool({"-p", "macos", "--no-verify", "-o", dir,
                                     input("aea-damaged")});
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.err, "not checked (--no-verify)");

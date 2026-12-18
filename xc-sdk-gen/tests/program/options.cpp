@@ -32,8 +32,12 @@ TEST("the defaults") {
   CHECK_EQ(options.inputs.size(), 1u);
   CHECK_EQ(options.inputs[0], "a.xip");
   CHECK_EQ(options.run.extract.outputDir, ".");
-  REQUIRE(options.run.platforms.size() == 1);
-  CHECK_EQ(options.run.platforms[0], "MacOSX");
+  // All platforms; with -p macos it is one.
+  CHECK(options.run.platforms.size() > 1);
+  program::Options macos;
+  REQUIRE(parse({"-p", "macos", "a.xip"}, macos, error));
+  REQUIRE(macos.run.platforms.size() == 1);
+  CHECK_EQ(macos.run.platforms[0], "MacOSX");
   CHECK_EQ(options.run.extract.level, 5);
   CHECK(options.run.extract.jobs >= 1);
   // Without -j: all processors (the memory decides later).
@@ -180,7 +184,7 @@ TEST("the help text has lines of at most 80 columns, also the platform list") {
     start = end + 1;
   }
 
-  CHECK_CONTAINS(text, "or all (default: macos)");
+  CHECK_CONTAINS(text, "or all (default: all)");
   CHECK_CONTAINS(text, "xros-simulator,");
 }
 

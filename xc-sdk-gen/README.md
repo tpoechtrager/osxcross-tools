@@ -26,9 +26,10 @@ part of the tool.
 ## Usage
 
 ```sh
-xc-sdk-gen Xcode_27.3.xip                          # MacOSX27.3.sdk.tar.xz in the current directory
-xc-sdk-gen --format gz Xcode_27.3.aea              # MacOSX27.3.sdk.tar.gz, much faster to write
-xc-sdk-gen -p all -o sdks Xcode_27.3.xip           # all platforms into sdks/
+xc-sdk-gen Xcode_27.3.xip                          # the SDKs of all platforms, here in the current directory
+xc-sdk-gen -p macos Xcode_27.3.xip                 # only MacOSX27.3.sdk.tar.xz
+xc-sdk-gen --format gz -p macos Xcode_27.3.aea     # MacOSX27.3.sdk.tar.gz, much faster to write
+xc-sdk-gen -o sdks Xcode_27.3.xip                  # all platforms into sdks/
 xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
 ```
 
@@ -47,7 +48,7 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   -o, --output-dir <dir>  where the tarballs go (default: the current directory)
   -p, --platform <list>   comma-separated: macos, ios, ios-simulator, tvos, tvos-simulator,
                           watchos, watchos-simulator, xros, xros-simulator, or all
-                          (default: macos)
+                          (default: all)
   -l, --list              list the SDKs in the input and write nothing
   -j, --jobs <n>          number of threads, as given (default: the number of processors,
                           fewer if the available memory is not enough)
@@ -74,14 +75,16 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 
   ```
   Reading Xcode_27.3.xip (2.07 GB)
-  Found 9 SDKs in Xcode.app, writing 1 to .:
+  Found 9 SDKs in Xcode.app, writing all to .:
     MacOSX27.3.sdk             write
-    iPhoneOS27.3.sdk           skip
-    iPhoneSimulator27.3.sdk    skip
+    iPhoneOS27.3.sdk           write
+    iPhoneSimulator27.3.sdk    write
     ...
   Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries, 305 MB/s)
+  Wrote ./iPhoneOS27.3.sdk.tar.xz (20.3 MB, 10465 entries, 11.5 MB/s)
+  ...
   Checksum of the input (SHA-1): ok
-  Done: 1 tarball, 74.6 MB, in 21.3 s (8 threads)
+  Done: 9 tarballs, 252 MB, in 28.7 s (8 threads)
   ```
 
   On a terminal that understands ANSI escape sequences (on Windows, 10 and later), the list of
