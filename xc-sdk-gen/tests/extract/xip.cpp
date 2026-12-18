@@ -174,7 +174,8 @@ TEST("only macOS is made without -p") {
   const std::string dir = freshDir("default");
   Result result = runTool({"-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "Writing 1 SDK");
+  CHECK_CONTAINS(result.err, "Writing 1 SDK to ");
+  CHECK_CONTAINS(result.err, ": MacOSX27.3.sdk\n");
   checkOutputs("sorted", dir, sdkNames("sorted", "MacOSX"));
   CHECK_EQ(files(dir).size(), 1u);
 
@@ -549,7 +550,10 @@ TEST("the output says what happens, and does not change the tarballs") {
   CHECK_EQ(q.err, "");
   CHECK_CONTAINS(n.err, "Reading tree.in (");
   CHECK_CONTAINS(n.err, "Found Xcode.app with ");
-  CHECK_CONTAINS(n.err, "Writing 4 SDKs to ");
+  CHECK_CONTAINS(n.err, "Writing all 4 SDKs to ");
+  // The list is not repeated.
+  CHECK(n.err.find("SDKs to ") != std::string::npos);
+  CHECK(n.err.find(".sdk\nWriting") == std::string::npos);
   CHECK_CONTAINS(n.err, "Checksum of the Content (SHA-1): ok");
   CHECK_CONTAINS(n.err, "Done: 4 tarballs, ");
   CHECK_CONTAINS(n.err, " threads)");

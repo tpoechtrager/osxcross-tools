@@ -165,3 +165,17 @@ TEST("-q, -v and -vv choose how much is said") {
   CHECK(!parse({"-vq", "a.xip"}, options, error));
   CHECK(program::usage().find("--quiet") != std::string::npos);
 }
+
+TEST("the help text has lines of at most 80 columns, also the platform list") {
+  const std::string text = program::usage();
+  size_t start = 0;
+
+  while (start < text.size()) {
+    const size_t end = text.find('\n', start);
+    CHECK(end - start <= 80);
+    start = end + 1;
+  }
+
+  CHECK_CONTAINS(text, "or all (default: macos)");
+  CHECK_CONTAINS(text, "xros-simulator,");
+}

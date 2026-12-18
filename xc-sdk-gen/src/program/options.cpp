@@ -58,6 +58,44 @@ std::vector<std::string> splitList(const std::string &text) {
 
 } // unnamed namespace
 
+// The text with line breaks at spaces, so that the lines are at most 'width'
+// columns wide with 'indent' spaces in front of every line but the first.
+std::string wrap(const std::string &text, size_t indent, size_t width) {
+  std::string out;
+  size_t column = indent;
+  size_t start = 0;
+
+  while (start < text.size()) {
+    size_t end = text.find(' ', start);
+
+    if (end == std::string::npos)
+      end = text.size();
+
+    const std::string word = text.substr(start, end - start);
+
+    if (column + word.size() > width && column > indent) {
+      // A word that ends in a comma stays at the end of its line.
+      if (!out.empty() && out[out.size() - 1] == ' ')
+        out.erase(out.size() - 1);
+
+      out += "\n" + std::string(indent, ' ');
+      column = indent;
+    }
+
+    out += word;
+    column += word.size();
+
+    if (end < text.size()) {
+      out += ' ';
+      column++;
+    }
+
+    start = end + 1;
+  }
+
+  return out;
+}
+
 std::string usage() {
   return "usage: xc-sdk-gen [options] <input.xip>...\n"
          "\n"
@@ -66,10 +104,11 @@ std::string usage() {
          "\n"
          "  -o, --output-dir <dir>  where the tarballs go (default: the\n"
          "                          current directory)\n"
-         "  -p, --platform <list>   comma-separated: " +
-         sdk::optionList() +
-         ",\n"
-         "                          or all (default: macos)\n"
+         "  -p, --platform <list>   " +
+         wrap("comma-separated: " + sdk::optionList() +
+                  ", or all (default: macos)",
+              26, 66) +
+         "\n"
          "  -l, --list              list the SDKs in the input and write\n"
          "                          nothing\n"
          "  -j, --jobs <n>          number of threads (default: the number\n"
