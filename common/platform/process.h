@@ -16,11 +16,12 @@
 
 // Running other programs. POSIX only: there is no win32 implementation.
 //
-// Both ways start a child with fork() and exec. The child inherits no
-// descriptor of this process except the three standard ones that these
-// functions set up, but fork() is not safe while other threads of this
-// process fork or change descriptors at the same time: do not call these
-// functions then.
+// Both ways start a child with fork() and exec. The child gets /dev/null as
+// standard input and the pipe of the function as its output. It also
+// inherits every other descriptor of this process that is not marked
+// FD_CLOEXEC; the functions do not close them. fork() is not safe while
+// other threads of this process fork or change descriptors at the same time:
+// do not call these functions then.
 
 #include <string>
 #include <vector>
