@@ -55,3 +55,54 @@ TEST("UTF-8 of each length") {
   util::appendUTF8(out, 0x1f600);
   CHECK_EQ(out, "A\xc3\xa4\xe2\x82\xac\xf0\x9f\x98\x80");
 }
+
+TEST("startsWith and endsWith") {
+  CHECK(util::startsWith("abc", "ab"));
+  CHECK(util::startsWith("abc", "abc"));
+  CHECK(util::startsWith("abc", ""));
+  CHECK(util::startsWith("", ""));
+  CHECK(!util::startsWith("abc", "abcd"));
+  CHECK(!util::startsWith("abc", "bc"));
+  CHECK(!util::startsWith("", "a"));
+  CHECK(!util::startsWith("abc", "AB"));
+
+  CHECK(util::endsWith("abc", "bc"));
+  CHECK(util::endsWith("abc", "abc"));
+  CHECK(util::endsWith("abc", ""));
+  CHECK(util::endsWith("", ""));
+  CHECK(!util::endsWith("abc", "xabc"));
+  CHECK(!util::endsWith("abc", "ab"));
+  CHECK(!util::endsWith("", "a"));
+  CHECK(!util::endsWith("abc", "BC"));
+  CHECK(util::endsWith(std::string("a\0b", 3), std::string("\0b", 2)));
+}
+
+TEST("trimSpace removes space, tab, CR and LF at both ends") {
+  CHECK_EQ(util::trimSpace(""), "");
+  CHECK_EQ(util::trimSpace("abc"), "abc");
+  CHECK_EQ(util::trimSpace(" \t\r\nabc\n\r\t "), "abc");
+  CHECK_EQ(util::trimSpace("  a b\tc  "), "a b\tc");
+  CHECK_EQ(util::trimSpace(" \t\r\n"), "");
+  CHECK_EQ(util::trimSpace("a"), "a");
+  // Vertical tab, form feed and bytes of 0x80 and above are not space.
+  CHECK_EQ(util::trimSpace("\v\fa\f\v"), "\v\fa\f\v");
+  CHECK_EQ(util::trimSpace("\xc2\xa0x\xc2\xa0"), "\xc2\xa0x\xc2\xa0");
+  CHECK_EQ(util::trimSpace(std::string(" a\0b ", 5)), std::string("a\0b", 3));
+}
+
+TEST("trimBlanks removes space and tab only") {
+  CHECK_EQ(util::trimBlanks(""), "");
+  CHECK_EQ(util::trimBlanks(" \t abc \t "), "abc");
+  CHECK_EQ(util::trimBlanks(" \t "), "");
+  CHECK_EQ(util::trimBlanks("a b"), "a b");
+  CHECK_EQ(util::trimBlanks("\r\n a \r\n"), "\r\n a \r\n");
+  CHECK_EQ(util::trimBlanks(" \na\n "), "\na\n");
+}
+
+TEST("asciiLower changes A to Z only") {
+  CHECK_EQ(util::asciiLower(""), "");
+  CHECK_EQ(util::asciiLower("ABCxyzXYZ"), "abcxyzxyz");
+  CHECK_EQ(util::asciiLower("A-Z@[`{09"), "a-z@[`{09");
+  CHECK_EQ(util::asciiLower("\xc3\x84\xff"), "\xc3\x84\xff");
+  CHECK_EQ(util::asciiLower(std::string("A\0B", 3)), std::string("a\0b", 3));
+}

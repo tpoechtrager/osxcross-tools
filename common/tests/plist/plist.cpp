@@ -23,6 +23,7 @@
 
 #include "common/plist/plist.h"
 #include "common/tests/harness/python.h"
+#include "common/util/text.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
@@ -46,11 +47,6 @@ std::vector<std::string> listFiles(const std::string &dir) {
 
   closedir(handle);
   return names;
-}
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         !text.compare(text.size() - suffix.size(), suffix.size(), suffix);
 }
 
 std::string canonical(const plist::Value &value) {
@@ -169,7 +165,7 @@ void checkCases(const std::string &prefix, const char *exclude = nullptr) {
   int count = 0;
 
   for (const std::string &name : names) {
-    if (!endsWith(name, ".plist") || name.compare(0, prefix.size(), prefix) ||
+    if (!util::endsWith(name, ".plist") || !util::startsWith(name, prefix) ||
         (exclude && !name.compare(0, strlen(exclude), exclude)))
       continue;
 

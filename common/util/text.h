@@ -14,11 +14,32 @@
 #ifndef OSXCROSS_COMMON_UTIL_TEXT_H
 #define OSXCROSS_COMMON_UTIL_TEXT_H
 
-// Text encodings: UTF-8 and base64 (RFC 4648, section 4).
+// Text encodings (UTF-8 and base64, RFC 4648, section 4) and the string
+// primitives that the formats and the tools share. The primitives work on
+// bytes: they do not depend on the locale, and bytes of 0x80 and above are
+// never changed or counted as white space.
 
 #include <string>
 
 namespace util {
+
+// True if text begins with prefix. An empty prefix matches every text.
+bool startsWith(const std::string &text, const std::string &prefix);
+
+// True if text ends with suffix. An empty suffix matches every text.
+bool endsWith(const std::string &text, const std::string &suffix);
+
+// The text without leading and trailing space, tab, CR and LF (not VT or
+// FF). Empty if the text is empty or has nothing else.
+std::string trimSpace(const std::string &text);
+
+// The text without leading and trailing space and tab only. A line feed
+// stays. Empty if the text is empty or has nothing else.
+std::string trimBlanks(const std::string &text);
+
+// The text with the letters A to Z changed to a to z. Other bytes, also
+// those of 0x80 and above, are unchanged.
+std::string asciiLower(const std::string &text);
 
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);

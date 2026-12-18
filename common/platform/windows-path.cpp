@@ -16,6 +16,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "common/util/text.h"
+
 namespace platform {
 namespace windows {
 
@@ -25,10 +27,6 @@ bool isSeparator(char c) { return c == '/' || c == '\\'; }
 
 bool isLetter(char c) {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-}
-
-bool hasPrefix(const std::string &text, const char *prefix) {
-  return text.compare(0, std::string(prefix).size(), prefix) == 0;
 }
 
 } // unnamed namespace
@@ -43,10 +41,10 @@ std::string normalizePath(const std::string &path) {
 
   // "\\?\C:\x" and "\\?\UNC\srv\share" are the long forms of "C:\x" and
   // "\\srv\share".
-  if (hasPrefix(result, "//?/UNC/"))
+  if (util::startsWith(result, "//?/UNC/"))
     return "//" + result.substr(8);
 
-  if (hasPrefix(result, "//?/") && result.size() >= 6 &&
+  if (util::startsWith(result, "//?/") && result.size() >= 6 &&
       isLetter(result[4]) && result[5] == ':')
     return result.substr(4);
 
@@ -90,7 +88,7 @@ std::string toNativeSeparators(const std::string &path) {
 }
 
 std::string addLongPathPrefix(const std::string &path) {
-  if (hasPrefix(path, "\\\\?\\") || hasPrefix(path, "\\\\.\\"))
+  if (util::startsWith(path, "\\\\?\\") || util::startsWith(path, "\\\\.\\"))
     return path;
 
   if (path.size() >= 3 && isLetter(path[0]) && path[1] == ':' &&

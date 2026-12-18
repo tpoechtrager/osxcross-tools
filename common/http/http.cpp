@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "common/platform/platform.h"
+#include "common/util/text.h"
 
 namespace http {
 
@@ -28,15 +29,6 @@ namespace {
 constexpr size_t MaxResponseSize = 1 << 20;
 
 typedef std::chrono::steady_clock Clock;
-
-std::string toLower(std::string text) {
-  for (char &c : text) {
-    if (c >= 'A' && c <= 'Z')
-      c = static_cast<char>(c - 'A' + 'a');
-  }
-
-  return text;
-}
 
 bool isDigits(const std::string &text) {
   if (text.empty())
@@ -112,10 +104,8 @@ bool parseHead(const std::string &head, int &status,
     if (colon == std::string::npos)
       return false;
 
-    std::string value = line.substr(colon + 1);
-    value.erase(0, value.find_first_not_of(" \t"));
-    value.erase(value.find_last_not_of(" \t") + 1);
-    headers.emplace_back(toLower(line.substr(0, colon)), value);
+    headers.emplace_back(util::asciiLower(line.substr(0, colon)),
+                         util::trimBlanks(line.substr(colon + 1)));
   }
 
   return true;
@@ -163,7 +153,7 @@ bool decodeChunked(const std::string &data, util::Bytes &body,
 } // unnamed namespace
 
 bool parseURL(const std::string &text, URL &url) {
-  if (toLower(text.substr(0, 7)) != "http://")
+  if (util::asciiLower(text.substr(0, 7)) != "http://")
     return false;
 
   const size_t start = 7;
@@ -277,7 +267,7 @@ PostResult post(const URL &url, const std::string &contentType,
 
       for (const auto &header : headers) {
         if (header.first == "transfer-encoding" &&
-            toLower(header.second) == "chunked") {
+            util::asciiLower(header.second) == "chunked") {
           chunked = true;
         } else if (header.first == "content-length") {
           if (!isDigits(header.second) || header.second.size() > 9) {

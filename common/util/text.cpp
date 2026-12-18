@@ -15,6 +15,45 @@
 
 namespace util {
 
+bool startsWith(const std::string &text, const std::string &prefix) {
+  return text.compare(0, prefix.size(), prefix) == 0;
+}
+
+bool endsWith(const std::string &text, const std::string &suffix) {
+  return text.size() >= suffix.size() &&
+         text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
+}
+
+namespace {
+
+std::string trimSet(const std::string &text, const char *set) {
+  const size_t first = text.find_first_not_of(set);
+
+  if (first == std::string::npos)
+    return std::string();
+
+  return text.substr(first, text.find_last_not_of(set) + 1 - first);
+}
+
+} // unnamed namespace
+
+std::string trimSpace(const std::string &text) {
+  return trimSet(text, " \t\r\n");
+}
+
+std::string trimBlanks(const std::string &text) { return trimSet(text, " \t"); }
+
+std::string asciiLower(const std::string &text) {
+  std::string out = text;
+
+  for (char &c : out) {
+    if (c >= 'A' && c <= 'Z')
+      c = static_cast<char>(c - 'A' + 'a');
+  }
+
+  return out;
+}
+
 void appendUTF8(std::string &out, unsigned code) {
   if (code < 0x80) {
     out += static_cast<char>(code);

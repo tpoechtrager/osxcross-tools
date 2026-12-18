@@ -131,16 +131,6 @@ bool formatDate(double seconds, std::string &text) {
 //
 
 // text without leading and trailing whitespace.
-std::string trim(const std::string &text) {
-  const char *space = " \t\n\r";
-  const size_t first = text.find_first_not_of(space);
-
-  if (first == std::string::npos)
-    return std::string();
-
-  return text.substr(first, text.find_last_not_of(space) - first + 1);
-}
-
 // True if text is UTF-8: no truncated or stray bytes, no overlong forms,
 // surrogates or values above U+10FFFF. Python's plistlib and Apple's plutil
 // reject such documents; the other characters and the line ends are taken
@@ -489,15 +479,15 @@ struct XMLParser {
       value.string = content;
     } else if (name == "integer") {
       value.type = Value::INTEGER;
-      value.string = trim(content);
+      value.string = util::trimSpace(content);
       return isInteger(value.string);
     } else if (name == "real") {
       value.type = Value::REAL;
-      value.string = trim(content);
+      value.string = util::trimSpace(content);
       return !value.string.empty();
     } else if (name == "date") {
       value.type = Value::DATE;
-      value.string = trim(content);
+      value.string = util::trimSpace(content);
       return !value.string.empty();
     } else if (name == "data") {
       value.type = Value::DATA;

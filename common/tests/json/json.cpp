@@ -20,8 +20,9 @@
 #include <string>
 #include <vector>
 
-#include "common/util/file.h"
 #include "common/json/json.h"
+#include "common/util/file.h"
+#include "common/util/text.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -81,11 +82,6 @@ bool parses(const std::string &text, json::Value &value) {
 
 namespace {
 
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         !text.compare(text.size() - suffix.size(), suffix.size(), suffix);
-}
-
 void checkCases(const std::string &prefix) {
   const std::string dir = ut::dataDir() + "/json/cases";
   std::vector<std::string> names;
@@ -93,7 +89,7 @@ void checkCases(const std::string &prefix) {
   int count = 0;
 
   for (const std::string &name : names) {
-    if (!endsWith(name, ".json") || name.compare(0, prefix.size(), prefix))
+    if (!util::endsWith(name, ".json") || !util::startsWith(name, prefix))
       continue;
 
     const std::string base = name.substr(0, name.size() - 5);

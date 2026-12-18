@@ -15,6 +15,8 @@
 
 #include <cstring>
 
+#include "common/util/text.h"
+
 namespace archive {
 
 namespace {
@@ -465,18 +467,7 @@ bool XmlNode::attribute(const std::string &attributeName,
   return false;
 }
 
-std::string XmlNode::trimmedText() const {
-  size_t start = 0;
-  size_t end = text.size();
-
-  while (start < end && isSpace(static_cast<uint8_t>(text[start])))
-    start++;
-
-  while (end > start && isSpace(static_cast<uint8_t>(text[end - 1])))
-    end--;
-
-  return text.substr(start, end - start);
-}
+std::string XmlNode::trimmedText() const { return util::trimSpace(text); }
 
 bool parseXml(const uint8_t *data, size_t size, XmlNode &root,
               std::string &error, size_t maxElements) {

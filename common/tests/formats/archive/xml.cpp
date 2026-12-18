@@ -14,6 +14,7 @@
 #include "common/formats/archive/xml.h"
 
 #include "common/tests/harness/fixtures.h"
+#include "common/util/text.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -33,15 +34,6 @@ std::string escape(std::string text) {
   return out;
 }
 
-std::string trim(const std::string &text) {
-  size_t start = text.find_first_not_of(" \t\n\r");
-
-  if (start == std::string::npos)
-    return std::string();
-
-  return text.substr(start, text.find_last_not_of(" \t\n\r") + 1 - start);
-}
-
 // The format of fixtures/xml.py: name, attributes, the text of the element
 // (its own character data) trimmed, one line for each element.
 void dump(const archive::XmlNode &node, unsigned depth, std::string &out) {
@@ -50,7 +42,7 @@ void dump(const archive::XmlNode &node, unsigned depth, std::string &out) {
   for (const auto &attribute : node.attributes)
     out += " " + attribute.first + "=\"" + escape(attribute.second) + "\"";
 
-  std::string text = escape(trim(node.text));
+  std::string text = escape(util::trimSpace(node.text));
 
   if (!text.empty())
     out += ": " + text;
