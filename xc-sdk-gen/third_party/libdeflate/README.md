@@ -1,0 +1,56 @@
+# libdeflate
+
+xc-sdk-gen writes gzip output with libdeflate (MIT license), a deflate compressor that is much faster
+than zlib. Only `src/compress/gzip.cpp` includes `libdeflate.h`.
+
+| File | Contents |
+|---|---|
+| `libdeflate.version` | The version, the SHA-256 and the URL of the release tarball. |
+| `fetch.sh` | Downloads the tarball, checks its SHA-256 and unpacks it. |
+| `libdeflate.mk` | Compiles the files of libdeflate that the tool needs. |
+
+## How it is built
+
+`make` runs `fetch.sh` and compiles the C files into `obj/libdeflate/`: the deflate compressor, the
+gzip wrapper, CRC-32, the CPU feature detection and the helpers they use. The decompressor, the
+zlib wrapper and Adler-32 are not built. The build system of libdeflate (CMake) is not used. The code
+of libdeflate is compiled with `-w`; the warnings of our own code stay on.
+
+- `fetch.sh` uses the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists,
+  and `sha256sum`, `shasum -a 256` or `sha256` for the checksum. The build stops if the checksum
+  differs.
+- The tarball is kept in `third_party/libdeflate/download/`, which `make clean` does not delete.
+  The unpacked source is in `obj/libdeflate-src/`.
+- `LIBDEFLATE_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the
+  SHA-256 of `libdeflate.version` as well. A directory is used as it is (the libdeflate source tree,
+  with `libdeflate.h`); it can be another version.
+- `CC` is the C compiler. By default it follows `CXX` as for liblzma (`clang++` gives `clang`,
+  `g++` gives `gcc`, `x86_64-w64-mingw32-g++` gives `x86_64-w64-mingw32-gcc`).
+- The x86 and ARM CPU feature files compile to nothing on other processors. libdeflate chooses
+  its code at run time; the compressed bytes do not depend on the CPU (tested by the unit tests
+  only on this machine).
+
+## Version and signature
+
+Pinned: libdeflate 1.27 (released 2026-12-01), the release tarball `libdeflate-1.27.tar.gz` from
+<https://github.com/ebiggers/libdeflate/releases>. libdeflate publishes no signature for the tarball.
+The release tag `v1.27` is signed, so the check was:
+
+```sh
+curl -LO https://github.com/ebiggers/libdeflate/releases/download/v1.27/libdeflate-1.27.tar.gz
+sha256sum libdeflate-1.27.tar.gz
+git clone --branch v1.27 https://github.com/ebiggers/libdeflate.git
+curl -L https://github.com/ebiggers.gpg | gpg --import
+git -C libdeflate verify-tag v1.27
+git -C libdeflate archive --prefix=libdeflate-1.27/ HEAD | tar x -C /tmp/a
+tar xzf libdeflate-1.27.tar.gz -C /tmp/b && diff -r /tmp/a/libdeflate-1.27 /tmp/b/libdeflate-1.27
+```
+
+`git verify-tag` reported a good signature of Eric Biggers (primary key
+`EB39 7C1F F130 EC7D 01ED  6445 02C7 A73D 84B0 447C`, signing subkey
+`9A72 FB14 35CE D45F 89ED  9843 F35C 2978 BE92 8E2B`). The key comes from his GitHub account, gpg
+does not certify it, and it is marked expired (as is usual for old signing keys), so the check shows
+that the tag was signed by that key, not who the key belongs to. The tarball has exactly the files
+of the tag (`diff -r` found no difference). The SHA-256 of the tarball is in `libdeflate.version`.
+
+To update, change `libdeflate.version`, repeat the check above, and run the tests.

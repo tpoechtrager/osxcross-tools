@@ -13,6 +13,7 @@
 #                            of each target of the compiler (x86_64-w64-mingw32,
 #                            x86_64-unknown-linux-gnu) are in obj/<target>/
 #   CC                       the C compiler for liblzma (default: from CXX)
+#   LIBDEFLATE_SOURCE=<file or dir>  the same for libdeflate
 #   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
 #                            liblzma from, instead of downloading it
 #   PREFIX=<dir>             default: /usr/local
@@ -45,18 +46,20 @@ Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 include $(ROOT)/third_party/xz/xz.mk
+include $(ROOT)/third_party/libdeflate/libdeflate.mk
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(XZ_CPPFLAGS) $(THREAD_FLAGS) $(CXXFLAGS)
+            $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(THREAD_FLAGS) $(CXXFLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
-       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
+       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
+       $(LIBDEFLATE_OBJS)
 
 .PHONY: all install check check-cross fuzz clean FORCE
 all: $(ROOT)/xc-sdk-gen$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export XG_CONFIG = $(CXX)|$(CC)|$(ALL_FLAGS)|$(XZ_CFLAGS)
+$(OBJ)/.config: export XG_CONFIG = $(CXX)|$(CC)|$(ALL_FLAGS)|$(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$XG_CONFIG" | cmp -s - $@ || \

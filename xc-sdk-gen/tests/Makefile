@@ -56,6 +56,7 @@ Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 include $(ROOT)/third_party/xz/xz.mk
+include $(ROOT)/third_party/libdeflate/libdeflate.mk
 
 COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP
 ifneq ($(strip $(SANITIZE)),)
@@ -79,7 +80,8 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
 TEST_BIN = $(OBJ_ROOT)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
            $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) \
-           $(patsubst $(OBJ)/xz/%,$(OBJ)/xz/%,$(XZ_OBJS))
+           $(patsubst $(OBJ)/xz/%,$(OBJ)/xz/%,$(XZ_OBJS)) \
+           $(LIBDEFLATE_OBJS)
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
@@ -98,7 +100,7 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(CC)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
-         $(XZ_CFLAGS)
+         $(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -109,9 +111,9 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(abspath $(ROOT)/..) \
-            $(XZ_CPPFLAGS) $(THREAD_FLAGS) $(RECOVER)
+            $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(THREAD_FLAGS) $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
-             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) $(THREAD_FLAGS) \
+             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(THREAD_FLAGS) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config

@@ -47,12 +47,14 @@ Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 include $(ROOT)/third_party/xz/xz.mk
+include $(ROOT)/third_party/libdeflate/libdeflate.mk
 
 FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(XZ_CPPFLAGS) $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
+        $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
+           $(LIBDEFLATE_OBJS)
 
 MAKEFLAGS += -r
 .SECONDARY:

@@ -8,3 +8,4 @@ __pycache__/
 /imgtool/obj/
 /*.tar.xz
 /*.pkg
+/third_party/libdeflate/download/

@@ -11,6 +11,7 @@ LIB_SRCS = \
   archive/xml.cpp \
   compress/adc.cpp \
   compress/bzip2.cpp \
+  compress/gzip.cpp \
   compress/inflate.cpp \
   compress/xz.cpp \
   extract/block-pool.cpp \
