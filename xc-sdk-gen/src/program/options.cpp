@@ -150,7 +150,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   int level = -1;
   int verbose = 0;
   bool quiet = false;
-  options.run.extract.outputDir = ".";
+  // The messages show where the tarballs go, so the path is absolute.
+  options.run.extract.outputDir = platform::getAbsolutePath(".");
   options.run.extract.format = extract::FORMAT_GZ;
 
   for (size_t i = 0; i < args.size(); i++) {
@@ -219,7 +220,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
         return false;
       }
 
-      options.run.extract.outputDir = platform::normalizePath(value);
+      options.run.extract.outputDir =
+          platform::getAbsolutePath(platform::normalizePath(value));
     } else if (arg == "-p" || arg == "--platform") {
       std::vector<std::string> names = splitList(value);
 

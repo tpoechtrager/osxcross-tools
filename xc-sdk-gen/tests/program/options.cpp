@@ -31,7 +31,8 @@ TEST("the defaults") {
   REQUIRE(parse({"a.xip"}, options, error));
   CHECK_EQ(options.inputs.size(), 1u);
   CHECK_EQ(options.inputs[0], "a.xip");
-  CHECK_EQ(options.run.extract.outputDir, ".");
+  CHECK_EQ(options.run.extract.outputDir, platform::getAbsolutePath("."));
+  CHECK(platform::isAbsolutePath(options.run.extract.outputDir));
   // All platforms; with -p macos it is one.
   CHECK(options.run.platforms.size() > 1);
   program::Options macos;
@@ -60,7 +61,7 @@ TEST("options in short and long form, with values in all the ways") {
                  "-l", "-f", "-v", "--reproducible", "--full-scan", "a.xip",
                  "b.xip"},
                 options, error));
-  CHECK_EQ(options.run.extract.outputDir, "out");
+  CHECK_EQ(options.run.extract.outputDir, platform::getAbsolutePath("out"));
   REQUIRE(options.run.platforms.size() == 2);
   CHECK_EQ(options.run.platforms[0], "iPhoneOS");
   CHECK_EQ(options.run.platforms[1], "AppleTVOS");
@@ -76,13 +77,13 @@ TEST("options in short and long form, with values in all the ways") {
   REQUIRE(parse({"--output-dir=out2", "--platform=all", "--jobs=8",
                  "--level=1", "--list", "--force", "--verbose", "a.xip"},
                 options, error));
-  CHECK_EQ(options.run.extract.outputDir, "out2");
+  CHECK_EQ(options.run.extract.outputDir, platform::getAbsolutePath("out2"));
   CHECK_EQ(options.run.platforms.size(), 9u);
   CHECK_EQ(options.run.extract.jobs, 8u);
   CHECK_EQ(options.run.extract.level, 1);
 
   REQUIRE(parse({"-oout3", "-pmacos", "-j2", "a.xip"}, options, error));
-  CHECK_EQ(options.run.extract.outputDir, "out3");
+  CHECK_EQ(options.run.extract.outputDir, platform::getAbsolutePath("out3"));
   CHECK_EQ(options.run.platforms[0], "MacOSX");
   CHECK_EQ(options.run.extract.jobs, 2u);
 

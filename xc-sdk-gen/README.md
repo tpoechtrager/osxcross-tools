@@ -87,13 +87,13 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   ```
   Reading Xcode_27.3.xip (2.07 GB)
   Threads: 8, xz blocks of 24 MiB, memory: up to 2.27 GB
-  Found 9 SDKs in Xcode.app, writing all to .:
+  Found 9 SDKs in Xcode.app, writing all to /home/me/sdks:
     MacOSX27.3.sdk             write
     iPhoneOS27.3.sdk           write
     iPhoneSimulator27.3.sdk    write
     ...
-  Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries, 305 MB/s)
-  Wrote ./iPhoneOS27.3.sdk.tar.xz (20.3 MB, 10465 entries, 11.5 MB/s)
+  Wrote /home/me/sdks/MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries, 305 MB/s)
+  Wrote /home/me/sdks/iPhoneOS27.3.sdk.tar.xz (20.3 MB, 10465 entries, 11.5 MB/s)
   ...
   Checksum of the input (SHA-1): ok
   Done: 9 tarballs, 252 MB, in 28.7 s (8 threads)
