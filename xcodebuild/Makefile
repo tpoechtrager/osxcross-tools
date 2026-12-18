@@ -33,6 +33,10 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
+# xcodebuild uses only the builtin MD5 of the crypto module, so it does not
+# use OpenSSL (ENABLE_OPENSSL=1 would).
+ENABLE_OPENSSL ?= 0
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 

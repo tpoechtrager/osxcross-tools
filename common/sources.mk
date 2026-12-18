@@ -27,14 +27,27 @@ MODULE_SRCS_formats = \
   formats/image/partitions.cpp \
   formats/image/udif.cpp
 
+# Module "macho": libosxcross-tools-macho.a. Mach-O files; a library of its
+# own, so that the tools that only need it do not need the libraries of
+# formats/.
+MODULE_SRCS_macho = \
+  formats/macho/edit.cpp \
+  formats/macho/file.cpp \
+  formats/macho/image.cpp \
+  formats/macho/macho.cpp
+
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
 # crypto/crypto.mk.
 
 # Module "common": libosxcross-tools-common.a.
 MODULE_SRCS_common = \
+  http/http.cpp \
+  json/json.cpp \
+  plist/openstep.cpp \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
+  util/regex.cpp \
   util/text.cpp
 
 # The system interface (platform/platform.h): platform/<system>/ has one

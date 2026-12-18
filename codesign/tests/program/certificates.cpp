@@ -15,7 +15,7 @@
 
 #include "common/util/bytes.h"
 #include "harness/bundles.h"
-#include "harness/certificates.h"
+#include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"

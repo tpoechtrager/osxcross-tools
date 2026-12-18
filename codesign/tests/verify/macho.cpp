@@ -13,8 +13,8 @@
 
 #include "verify/macho.h"
 
-#include "harness/fixtures.h"
-#include "macho/image.h"
+#include "common/tests/harness/macho-fixtures.h"
+#include "common/formats/macho/image.h"
 #include "sign/macho.h"
 #include "signature/blob.h"
 #include "test-framework/test.h"

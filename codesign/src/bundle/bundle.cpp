@@ -18,7 +18,7 @@
 #include "common/platform/platform.h"
 #include "common/util/bytes.h"
 #include "common/util/file.h"
-#include "macho/macho.h"
+#include "common/formats/macho/macho.h"
 
 namespace bundle {
 

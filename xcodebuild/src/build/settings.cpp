@@ -22,7 +22,7 @@
 #include "common/util/bytes.h"
 #include "common/util/file.h"
 #include "settings/xcconfig.h"
-#include "util/md5.h"
+#include "common/crypto/md5.h"
 
 namespace build {
 namespace {

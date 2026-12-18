@@ -23,8 +23,8 @@
 
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
-#include "macho/file.h"
-#include "macho/image.h"
+#include "common/formats/macho/file.h"
+#include "common/formats/macho/image.h"
 #include "signature/embedded.h"
 
 namespace display {

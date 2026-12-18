@@ -22,7 +22,7 @@ out. [`check_coding_style.sh`](check_coding_style.sh) checks these rules.
 - **Abbreviations:** an abbreviation at the start of a camelCase name is written in lower case as  
   a whole (`cdHash`, `derEntitlements`), elsewhere in upper case (`getCDHash()`, `teamID`,  
   `parseDER()`).
-- **Namespaces follow the directories:** the code in `src/macho/` is in `macho`, the code in  
+- **Namespaces follow the directories:** the code in `common/formats/macho/` is in `macho`, the code in  
   `common/crypto/openssl/` in `crypto::openssl`. `src/main.cpp` has no namespace.
 - **Members have no marker** (no `m_` prefix, no `_` suffix).
 - **Unknown enumerators** carry the name of their enum, so that the unscoped enums of one  

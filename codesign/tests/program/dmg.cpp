@@ -17,7 +17,7 @@
 
 #include "common/util/bytes.h"
 #include "common/crypto/crypto.h"
-#include "harness/certificates.h"
+#include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/program.h"
 #include "test-framework/files.h"

@@ -4,8 +4,6 @@
 # The sources of xcodebuild without main.cpp, relative to src/.
 LIB_SRCS = \
   util/process.cpp \
-  util/md5.cpp \
-  plist/openstep.cpp \
   xml/xml.cpp \
   project/project.cpp \
   project/sync-folders.cpp \
@@ -16,7 +14,6 @@ LIB_SRCS = \
   settings/xcconfig.cpp \
   settings/table.cpp \
   hmap/hmap.cpp \
-  json/json.cpp \
   sdk/sdk.cpp \
   build/defaults.cpp \
   build/settings.cpp \

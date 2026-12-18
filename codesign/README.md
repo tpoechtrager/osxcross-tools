@@ -378,19 +378,13 @@ Run `make check` to build and run the [test suite](tests/README.md).
 
 | Directory | Contents |
 |---|---|
-| `../common/` | Shared with the other tools: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), hashes and signatures behind one interface (`crypto/`, with the OpenSSL and builtin backends), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
-| `src/util/` | Regular expressions of POSIX with the behavior of macOS, for the rules of CodeResources. |
-| `src/http/` | HTTP POST requests to time-stamp authorities. |
-| `src/der/` | Reading and writing DER (ASN.1). |
-| `src/macho/` | Reading Mach-O files and making room for a signature. |
+| `../common/` | Shared with the other tools: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), hashes and signatures behind one interface, with DER, certificates, PKCS#12 and CMS (`crypto/`, with the OpenSSL and builtin backends), reading Mach-O files and making room for a signature (`formats/macho/`), regular expressions of POSIX with the behavior of macOS for the rules of CodeResources (`util/regex`), HTTP POST requests to time-stamp authorities (`http/`), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
 | `src/dmg/` | The trailer of disk images (UDIF) and where their signature goes. |
 | `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements and constraints. |
 | `src/sign/` | Signing Mach-O files and disk images. |
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/requirements/` | Code requirements: compiling, decompiling, evaluating. |
-| `src/x509/` | Certificates, private keys, PEM and PKCS#12 identities. |
-| `src/cms/` | The CMS signature of signatures with a certificate. |
 | `src/identity/` | Finding identities, signing with them, checking CMS signatures. |
 | `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
 | `src/program/` | The command line. |

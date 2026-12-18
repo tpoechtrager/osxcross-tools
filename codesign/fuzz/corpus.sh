@@ -32,7 +32,7 @@ if [ ! -x "$codesign" ]; then
 fi
 
 havePKI=
-if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
+if "$root/../common/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
   havePKI=1
 fi
 

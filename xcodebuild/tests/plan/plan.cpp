@@ -27,7 +27,7 @@
 #include "plan/plan.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "util/md5.h"
+#include "common/crypto/md5.h"
 
 namespace {
 

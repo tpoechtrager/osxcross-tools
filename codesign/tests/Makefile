@@ -92,7 +92,7 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
-COMMON_MODULES = crypto
+COMMON_MODULES = crypto macho
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
@@ -126,7 +126,7 @@ LIB_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(abspath $(ROOT)/..) \
             $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) $(CODESIGN_FLAGS) -I$(HERE) \
              -I$(abspath $(ROOT)/..) \
-             -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
+             -DUT_COMMON_DIR='"$(COMMON)"' -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)

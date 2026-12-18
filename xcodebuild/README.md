@@ -170,8 +170,8 @@ See the [test guide](tests/README.md) for instructions on running the tests.
 | `src/settings/`, `src/build/`, `src/sdk/` | Build settings, `.xcconfig` files, SDKs and platforms |
 | `src/graph/`, `src/hmap/` | Target dependencies, build phases and header maps |
 | `src/plan/`, `src/exec/` | Build planning, parallel execution and incremental builds |
-| `src/util/`, `src/json/` | Process execution, MD5 and JSON input and output |
-| [`../common/`](../common/README.md) | File handling, text encodings, byte order and property lists shared with `codesign` |
+| `src/util/` | Process execution |
+| [`../common/`](../common/README.md) | File handling, text encodings, byte order, property lists (also the OpenStep format of `project.pbxproj`), JSON input and output and MD5, shared with the other tools |
 
 ## License
 

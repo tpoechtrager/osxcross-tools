@@ -120,7 +120,7 @@ LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(abspath $(ROOT)/..) \
             $(THREAD_FLAGS) $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
              -I$(abspath $(ROOT)/..) $(THREAD_FLAGS) \
-             -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
+             -DUT_COMMON_DIR='"$(COMMON)"' -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)

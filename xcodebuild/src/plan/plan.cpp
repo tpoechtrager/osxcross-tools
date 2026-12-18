@@ -25,7 +25,7 @@
 #include "graph/graph.h"
 #include "plan/flags.h"
 #include "settings/assignment.h"
-#include "util/md5.h"
+#include "common/crypto/md5.h"
 
 namespace plan {
 namespace {

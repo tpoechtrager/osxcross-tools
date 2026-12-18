@@ -17,9 +17,9 @@
 #include <utility>
 
 #include "common/crypto/crypto.h"
-#include "macho/edit.h"
-#include "macho/file.h"
-#include "macho/macho.h"
+#include "common/formats/macho/edit.h"
+#include "common/formats/macho/file.h"
+#include "common/formats/macho/macho.h"
 #include "sign/common.h"
 #include "sign/identifier.h"
 #include "signature/blob.h"
@@ -353,7 +353,7 @@ std::vector<uint8_t> getDefaultHashTypes(const util::Bytes &data) {
 
 uint32_t getDefaultPageSize(const macho::Image &image) {
   if (image.cpuType != macho::CPUTypeARM64 &&
-      image.cpuType != macho::CPUTypeARM64_32)
+      image.cpuType != macho::CPUTypeARM6432)
     return 0x1000;
 
   const uint32_t minOS =

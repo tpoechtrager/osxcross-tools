@@ -21,11 +21,11 @@
 #include <string>
 #include <vector>
 
-#include "http/http.h"
+#include "common/http/http.h"
 #include "requirements/requirements.h"
 #include "sign/options.h"
 #include "signature/embedded.h"
-#include "x509/x509.h"
+#include "common/crypto/x509/x509.h"
 
 namespace identity {
 

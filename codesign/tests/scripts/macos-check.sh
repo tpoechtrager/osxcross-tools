@@ -351,7 +351,7 @@ profile() {
 # each kind of profile, and macOS apps with and without a profile.
 makeStoreInputs() {
   local in=$dir/input pki=$dir/pki kind copy
-  "$root/tests/scripts/mkpki.sh" "$pki" > /dev/null 2>&1 || exit 1
+  "$root/../common/tests/scripts/mkpki.sh" "$pki" > /dev/null 2>&1 || exit 1
 
   for kind in development:DEV distribution:DIST iphone-distribution:IPHONE \
               development-ec:EC developer-id:DEVID; do

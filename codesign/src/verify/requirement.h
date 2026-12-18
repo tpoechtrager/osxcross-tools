@@ -21,7 +21,7 @@
 
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
-#include "macho/image.h"
+#include "common/formats/macho/image.h"
 #include "requirements/requirements.h"
 #include "signature/embedded.h"
 

@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "common/plist/plist.h"
-#include "plist/openstep.h"
+#include "common/plist/openstep.h"
 #include "program/options.h"
 #include "project/project.h"
 #include "project/scheme.h"

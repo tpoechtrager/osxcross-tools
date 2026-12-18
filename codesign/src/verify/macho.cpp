@@ -13,9 +13,9 @@
 
 #include "verify/macho.h"
 
-#include "macho/file.h"
-#include "macho/image.h"
-#include "macho/macho.h"
+#include "common/formats/macho/file.h"
+#include "common/formats/macho/image.h"
+#include "common/formats/macho/macho.h"
 
 namespace verify {
 

@@ -14,7 +14,7 @@
 #include "verify/dmg.h"
 
 #include "dmg/dmg.h"
-#include "harness/fixtures.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "sign/dmg.h"
 #include "signature/code-directory.h"
 #include "test-framework/files.h"

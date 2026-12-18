@@ -1,0 +1,90 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_JSON_JSON_H
+#define OSXCROSS_COMMON_JSON_JSON_H
+
+// A JSON reader (RFC 8259) for files such as SDKSettings.json, which comes
+// from the OSXCross compiler wrapper (wrapper/src/tools/json.h), and JSON
+// output in the layout of Apple's xcodebuild (-list -json,
+// -showBuildSettings -json):
+//
+//   {
+//     "project" : {
+//       "configurations" : [
+//         "Debug",
+//         "Release"
+//       ],
+//       "name" : "tool"
+//     }
+//   }
+//
+// Two spaces per level, " : " between a key and its value, keys sorted by
+// compareKeys(), "/" not escaped, and a line break at the end.
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+#include "common/plist/plist.h"
+
+namespace json {
+
+// A JSON value. Objects and arrays own their children.
+struct Value {
+  enum Type { NONE, STRING, NUMBER, BOOLEAN, OBJECT, ARRAY };
+
+  Value() : type(NONE), boolean(false) {}
+
+  Type type;                     // NONE: null, or a value that does not exist
+  std::string string;            // STRING (UTF-8); NUMBER as written ("1e3")
+  bool boolean;                  // BOOLEAN
+  std::vector<std::string> keys; // OBJECT: the keys, in file order
+  std::vector<Value> values;     // OBJECT: the value of each key;
+                                 // ARRAY: the elements
+
+  bool isString() const { return type == STRING; }
+  bool isObject() const { return type == OBJECT; }
+  bool isArray() const { return type == ARRAY; }
+
+  // The number of members (OBJECT) or elements (ARRAY).
+  size_t size() const { return values.size(); }
+
+  // The member with this key (the last one if the key repeats), or the
+  // element at this index. A NONE value if there is none, so lookups can be
+  // chained: root["SupportedTargets"]["macosx"]["Archs"][0].string
+  // (The index is an int, so that [0] is not ambiguous with a null key.)
+  const Value &operator[](const char *key) const;
+  const Value &operator[](int index) const;
+};
+
+// Parses exactly one JSON value with at most 64 nested objects or arrays.
+// Expects UTF-8 without a byte order mark. Unescaped string bytes are copied
+// as supplied. Unicode escapes are decoded and unpaired surrogates rejected.
+// Returns false and resets value to NONE on a parse error.
+bool parse(const std::string &text, Value &value);
+
+// The order of the keys in Apple's output: character by character, '_'
+// before the other punctuation, that before digits, and digits before
+// letters, which compare without regard to case. Keys that are equal in
+// this order are sorted by their bytes.
+bool compareKeys(const std::string &a, const std::string &b);
+
+// Writes dictionaries, arrays, strings, booleans and numbers (INTEGER and
+// REAL as their text). Other values are written as null. Strings must be
+// UTF-8; control characters are written as escapes.
+std::string write(const plist::Value &value);
+
+} // namespace json
+
+#endif // OSXCROSS_COMMON_JSON_JSON_H

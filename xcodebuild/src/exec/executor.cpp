@@ -24,7 +24,7 @@
 #include "common/util/file.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
-#include "util/md5.h"
+#include "common/crypto/md5.h"
 #include "util/process.h"
 
 namespace exec {

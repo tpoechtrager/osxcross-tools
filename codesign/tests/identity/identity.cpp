@@ -14,10 +14,10 @@
 #include "identity/identity.h"
 #include "identity/keychain.h"
 
-#include "harness/certificates.h"
-#include "harness/fixtures.h"
+#include "common/tests/harness/certificates.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/openssl.h"
-#include "macho/image.h"
+#include "common/formats/macho/image.h"
 #include "requirements/requirements.h"
 #include "sign/macho.h"
 #include "signature/embedded.h"

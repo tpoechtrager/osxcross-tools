@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-#include "x509/x509.h"
+#include "common/crypto/x509/x509.h"
 
 namespace identity {
 

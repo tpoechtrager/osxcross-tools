@@ -85,7 +85,7 @@ FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
 TEST_OBJS = $(patsubst $(TESTS)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
             $(FRAMEWORK_OBJS)
 
-COMMON_MODULES = formats
+COMMON_MODULES = formats macho
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS)
 include $(ROOT)/library.mk
 
@@ -113,7 +113,7 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(REPO)
-TEST_FLAGS = $(LIB_FLAGS) $(CRYPTO_FLAGS) -DUT_SOURCE_DIR='"$(ROOT)"' \
+TEST_FLAGS = $(LIB_FLAGS) $(CRYPTO_FLAGS) -DUT_COMMON_DIR='"$(ROOT)"' -DUT_SOURCE_DIR='"$(ROOT)"' \
              -DUT_DATA_DIR='"$(DATA)"'
 
 $(OBJ)/test/%.o: $(TESTS)%.cpp $(OBJ)/.config

@@ -15,7 +15,7 @@
 
 #include <cstdlib>
 
-#include "harness/fixtures.h"
+#include "common/tests/harness/macho-fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

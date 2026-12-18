@@ -15,7 +15,7 @@
 
 #include <cstdio>
 
-#include "macho/macho.h"
+#include "common/formats/macho/macho.h"
 #include "signature/code-directory.h"
 
 namespace display {

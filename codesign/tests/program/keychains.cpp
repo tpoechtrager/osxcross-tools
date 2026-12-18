@@ -17,7 +17,7 @@
 
 #include <string>
 
-#include "harness/certificates.h"
+#include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
 #include "common/tests/harness/python.h"

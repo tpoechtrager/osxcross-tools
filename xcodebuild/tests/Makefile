@@ -11,9 +11,6 @@
 #   COVERAGE=1        build with Clang's source-based coverage; needs a Clang
 #                     as CXX
 #   V=1               print the whole commands instead of "CXX <file>"
-#   PYTHON=...        the Python 3 that writes the test data (default:
-#                     python3)
-#   DATA=...          where the test data goes (default: obj/data)
 #
 # Everything is built into tests/obj/, with the sanitizers, and not into the
 # obj/ of xcodebuild.
@@ -26,7 +23,8 @@ FRAMEWORK := $(abspath $(ROOT)/../test-framework)
 # The code shared with the other tools of the repository.
 COMMON := $(abspath $(ROOT)/../common)
 OBJ := $(HERE)obj
-DATA ?= $(OBJ)/data
+# The framework wants a data directory; these tests have no generated data.
+DATA = $(OBJ)/data
 HOST_OS := $(shell uname -s)
 
 # GNU make predefines CXX as g++, so ?= would never assign.
@@ -39,7 +37,6 @@ else
 SANITIZE ?= address,undefined
 endif
 OPTIMIZE ?= 1
-PYTHON ?= python3
 COVERAGE ?=
 
 include $(ROOT)/config.mk
@@ -81,6 +78,10 @@ TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
+# xcodebuild uses only the builtin MD5 of the crypto module, so it does not
+# use OpenSSL (ENABLE_OPENSSL=1 would).
+ENABLE_OPENSSL ?= 0
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
@@ -88,18 +89,10 @@ include $(COMMON)/library.mk
 XCODEBUILD_BIN = $(OBJ)/xcodebuild
 
 .PHONY: all check clean FORCE
-all: $(TEST_BIN) $(XCODEBUILD_BIN) $(DATA)/.generated
-
-# The test data is written by a script and its modules. It is written again
-# if one of them changes, and it is not part of the repository.
-$(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
-                    $(wildcard $(HERE)scripts/fixtures/*.py) $(OBJ)/.config
-	$(call show,GEN test fixtures in $(DATA))
-	$(Q)rm -rf $(DATA) && $(PYTHON) -I $< --out $(DATA) >/dev/null || { echo "make: cannot run $(PYTHON) (3.4 or later) for the test data" >&2; exit 1; }
-	@touch $@
+all: $(TEST_BIN) $(XCODEBUILD_BIN)
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
+CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(COVERAGE)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)

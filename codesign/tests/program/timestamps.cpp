@@ -20,15 +20,15 @@
 
 #include "common/util/bytes.h"
 #include "harness/bundles.h"
-#include "harness/certificates.h"
+#include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
-#include "harness/timestamps.h"
+#include "common/tests/harness/timestamps.h"
 #include "identity/identity.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "x509/x509.h"
+#include "common/crypto/x509/x509.h"
 
 namespace {
 

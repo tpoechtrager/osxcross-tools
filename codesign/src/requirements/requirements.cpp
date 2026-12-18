@@ -19,7 +19,7 @@
 #include <cstring>
 
 #include "common/crypto/crypto.h"
-#include "der/der.h"
+#include "common/crypto/der/der.h"
 
 namespace requirements {
 

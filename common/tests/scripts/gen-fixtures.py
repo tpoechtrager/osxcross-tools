@@ -5,6 +5,11 @@
 #                         plistlib reads from them (fixtures/plist_*.py, from
 #                         the tests of the OSXCross compiler wrapper by way
 #                         of osxcross-codesign)
+#   json/cases/           JSON documents and the values that a correct
+#                         reader gives (fixtures/json_cases.py, from the
+#                         tests of the OSXCross compiler wrapper)
+#   macho/     synthetic Mach-O files with the values that the generator used
+#              (macho/manifest.txt; fixtures/macho_cases.py)
 #   inflate/   deflate and zlib streams that Python's zlib or a small
 #              encoder in fixtures/inflate.py wrote (manifest.txt); the
 #              tests use the zlib ones
@@ -42,6 +47,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (aar, adc, aea, common, cpio, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xarodd, xml, xz)
+from fixtures.json_cases import generate_json  # noqa: E402
+from fixtures.macho_cases import generate_macho  # noqa: E402
 from fixtures.plist_cases import generate_plist  # noqa: E402
 
 
@@ -51,6 +58,8 @@ def main():
     out = parser.parse_args().out
     common.DATA_DIR = os.path.abspath(out)
     generate_plist()
+    generate_macho(out)
+    generate_json()
 
     for module in (aar, adc, aea, cpio, hfsplus, inflate, partitions, pbzx,
                    udif, xar, xarodd, xml, xz):

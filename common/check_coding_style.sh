@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (crypto/, formats/, plist/, platform/, tools/, util/) and the tests
-# (tests/) against the CODING_STYLE.md of the tools:
+# Checks the sources (crypto/, formats/, http/, json/, plist/, platform/,
+# tools/, util/) and the tests (tests/) against the CODING_STYLE.md of the
+# tools:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in .clang-tidy)
@@ -30,12 +31,12 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find crypto formats plist platform tools util -name '*.cpp' |
+done < <(find crypto formats http json plist platform tools util -name '*.cpp' |
          LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find crypto formats plist platform tools util \( -name '*.cpp' -o \
+done < <(find crypto formats http json plist platform tools util \( -name '*.cpp' -o \
          -name '*.h' \) | LC_ALL=C sort)
 
 while IFS= read -r f; do
@@ -85,7 +86,7 @@ fi
 FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR"
        -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 -DOSXCROSS_TOOLS_CRYPTO_BUILTIN=1
        -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"')
-TEST_FLAGS=("${FLAGS[@]}" -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
+TEST_FLAGS=("${FLAGS[@]}" -DUT_COMMON_DIR='"x"' -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
 # that include them.
@@ -182,14 +183,15 @@ check_layer() {
   done < <(find "$dir" \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
 }
 
-BASE='common/(plist|util|platform)'
+BASE='common/(plist|util|platform|http|json)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
-for dir in plist util platform; do
+check_layer formats/macho "$BASE|common/formats/macho"
+for dir in plist util platform http json; do
   check_layer "$dir" "$BASE"
 done
 check_layer tools "$BASE|$CRYPTO"
@@ -200,6 +202,7 @@ check_layer tests/formats/compress \
   "$BASE|$CRYPTO|common/formats/compress|$TESTS"
 check_layer tests/formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
+check_layer tests/formats/macho "$BASE|common/formats/macho|$TESTS"
 check_layer tests/formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
 report "includes that break the layers (see README.md)" \

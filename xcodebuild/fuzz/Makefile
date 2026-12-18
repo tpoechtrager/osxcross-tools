@@ -40,6 +40,10 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
+# xcodebuild uses only the builtin MD5 of the crypto module, so it does not
+# use OpenSSL (ENABLE_OPENSSL=1 would).
+ENABLE_OPENSSL ?= 0
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk

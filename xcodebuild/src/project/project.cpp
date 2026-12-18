@@ -22,7 +22,7 @@
 #include <vector>
 
 #include "common/util/file.h"
-#include "plist/openstep.h"
+#include "common/plist/openstep.h"
 #include "project/sync-folders.h"
 
 namespace project {

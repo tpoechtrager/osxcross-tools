@@ -14,10 +14,10 @@
 #include "sign/macho.h"
 
 #include "harness/csverify.h"
-#include "harness/fixtures.h"
-#include "macho/file.h"
-#include "macho/image.h"
-#include "macho/macho.h"
+#include "common/tests/harness/macho-fixtures.h"
+#include "common/formats/macho/file.h"
+#include "common/formats/macho/image.h"
+#include "common/formats/macho/macho.h"
 #include "signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -77,7 +77,7 @@ TEST("ad-hoc signatures of every fixture") {
     const bool noVersion = name.find("noversion") != std::string::npos;
     const uint64_t cpuType = harness::machoNumber(name, "cputype");
     const bool arm64 = (cpuType == macho::CPUTypeARM64 ||
-                        cpuType == macho::CPUTypeARM64_32) &&
+                        cpuType == macho::CPUTypeARM6432) &&
                        name != "arm64-tvos" && name != "arm64-ios";
     const bool old = name == "x86_64-versionmin" ||
                      name == "armv7-versionmin" || name == "arm64_32-exe" ||
@@ -380,8 +380,8 @@ TEST("default hash types and page sizes") {
   };
 
   const Case cases[] = {
-      {macho::CPUTypeX86_64, macho::PlatformMacOS, 0x000a0b03, 0x1000, true},
-      {macho::CPUTypeX86_64, macho::PlatformMacOS, 0x000a0b04, 0x1000, false},
+      {macho::CPUTypeX8664, macho::PlatformMacOS, 0x000a0b03, 0x1000, true},
+      {macho::CPUTypeX8664, macho::PlatformMacOS, 0x000a0b04, 0x1000, false},
       {macho::CPUTypeARM64, macho::PlatformMacOS, 0x000b0000, 0x4000, false},
       {macho::CPUTypeARM64, macho::PlatformIOS, 0x000a0300, 0x1000, true},
       {macho::CPUTypeARM64, macho::PlatformIOS, 0x000b0000, 0x1000, false},
@@ -390,9 +390,9 @@ TEST("default hash types and page sizes") {
       {macho::CPUTypeARM, macho::PlatformIOS, 0x00100000, 0x1000, false},
       {macho::CPUTypeARM64, macho::PlatformTVOS, 0x000a0000, 0x1000, true},
       {macho::CPUTypeARM64, macho::PlatformTVOS, 0x00110000, 0x1000, false},
-      {macho::CPUTypeARM64_32, macho::PlatformWatchOS, 0x00080000, 0x1000,
+      {macho::CPUTypeARM6432, macho::PlatformWatchOS, 0x00080000, 0x1000,
        true},
-      {macho::CPUTypeARM64_32, macho::PlatformWatchOS, 0x00090000, 0x4000,
+      {macho::CPUTypeARM6432, macho::PlatformWatchOS, 0x00090000, 0x4000,
        true},
       {macho::CPUTypeARM64, macho::PlatformWatchOS, 0x000b0000, 0x4000, true},
       {macho::CPUTypeARM64, macho::PlatformWatchOS, 0x001a0000, 0x4000,
@@ -420,7 +420,7 @@ TEST("SHA-1 for all architectures if one of them needs it") {
   macho::Container container;
   container.fat = true;
   container.slices.resize(2);
-  container.slices[0].cpuType = macho::CPUTypeX86_64;
+  container.slices[0].cpuType = macho::CPUTypeX8664;
   container.slices[0].cpuSubtype = macho::CPUSubtypeX86All;
   container.slices[1].cpuType = macho::CPUTypeARM64;
   util::Bytes data = macho::assemble(

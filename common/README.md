@@ -4,27 +4,31 @@ Code that the tools share:
 
 | Path | Contents |
 |---|---|
-| `plist/` | Property lists: reading XML and binary, writing XML and binary. |
+| `plist/` | Property lists: reading XML and binary, writing XML and binary; the OpenStep format (`openstep.*`). |
+| `json/` | JSON reader and writer. |
+| `http/` | HTTP POST requests (time-stamp authorities). |
 | `util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
 | `util/text.*` | Base64, UTF-8. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
+| `util/regex.*` | Regular expressions of POSIX with the behavior of macOS. |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
-| `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384). |
+| `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384). `md5.*` is MD5; `der/`, `x509/` (certificates, private keys, PEM, PKCS#12) and `cms/` (CMS signatures, time stamps) are built on the interface. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source`. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX. |
+| `formats/macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
 | `fuzz/` | libFuzzer targets of the formats (`make -C fuzz`, needs Clang). |
 
-The namespaces are `plist`, `platform`, `util`, `compress`, `archive` and `image`. The tools include
+The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho` and others (see the headers). The tools include
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
 
 The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:
-`plist/`, `util/` and `platform/` include only each other. In `formats/`, `compress/` includes only
-those, `archive/` may also include `compress/`, and `image/` all three. `formats/` knows nothing of
+`plist/`, `util/`, `platform/`, `http/` and `json/` include only each other. In `formats/`, `compress/` includes only
+those, `archive/` may also include `compress/`, and `image/` all three. `formats/macho/` includes only the base. `formats/` knows nothing of
 the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
 `libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
 
@@ -34,7 +38,8 @@ The sources are built into static libraries, one for each module:
 
 | Library | Directories | Depends on |
 |---|---|---|
-| `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
+| `libosxcross-tools-formats.a` | `formats/` without `macho/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
+| `libosxcross-tools-macho.a` | `formats/macho/` | `common` |
 | `libosxcross-tools-crypto.a` | `crypto/` | `common` |
 | `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/` | |
 
@@ -78,7 +83,8 @@ for the effect):
 | `BUILTIN=0` | Omit the builtin backend (its SHA code stays). |
 | `CRYPTO=openssl\|builtin` | The default backend. |
 
-If both backends are compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
+xcodebuild uses only the builtin MD5 and sets `ENABLE_OPENSSL=0` unless you set it. If both backends are
+compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
 selects one when a program runs.
 
 ### Variables of the formats library

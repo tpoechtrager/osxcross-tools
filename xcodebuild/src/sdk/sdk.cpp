@@ -20,7 +20,7 @@
 
 #include "common/plist/plist.h"
 #include "common/util/file.h"
-#include "json/json.h"
+#include "common/json/json.h"
 #include "util/process.h"
 
 namespace sdk {

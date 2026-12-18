@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-#include "der/der.h"
+#include "common/crypto/der/der.h"
 #include "signature/code-directory.h"
 
 namespace signature {

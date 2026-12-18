@@ -9,13 +9,13 @@ with `ld64.lld` are optional: tests that need them are skipped without them.
 
 ```sh
 tests/run.sh
-tests/run.sh macho              # all tests with "macho" in the name
-tests/run.sh macho/image:       # all tests in tests/macho/image.cpp
-tests/run.sh --verbose -j1 cms  # one at a time, and list each test that passes
+tests/run.sh sign                # all tests with "sign" in the name
+tests/run.sh sign/macho:        # all tests in tests/sign/macho.cpp
+tests/run.sh --verbose -j1 bundle  # one at a time, and list each test that passes
 ```
 
 `run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
-`tests/macho/image.cpp` tests `src/macho/image.cpp`. Tests that run the `codesign` program are in  
+`tests/sign/macho.cpp` tests `src/sign/macho.cpp`. Tests that run the `codesign` program are in  
 `tests/program/`. The tests of the code in `../../common/` run with  
 `make -C ../../common check`.
 

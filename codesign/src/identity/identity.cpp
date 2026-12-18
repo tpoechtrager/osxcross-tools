@@ -16,7 +16,7 @@
 #include <cstdlib>
 #include <ctime>
 
-#include "cms/cms.h"
+#include "common/crypto/cms/cms.h"
 #include "common/platform/platform.h"
 #include "common/crypto/crypto.h"
 #include "signature/code-directory.h"
