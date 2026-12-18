@@ -6,20 +6,19 @@ license). Only `src/image/udif.cpp` includes `bzlib.h`.
 | File | Contents |
 |---|---|
 | `bzip2.version` | The version, the SHA-256 and the URL of the release tarball. |
-| `fetch.sh` | Downloads the tarball, checks its SHA-256 and unpacks it. |
 | `bzip2.mk` | Compiles the files of libbz2. |
 
 ## How it is built
 
-`make` runs `fetch.sh` and compiles the C files into `obj/bzip2/`: the seven files of the library
+`make` runs `../fetch.sh` and compiles the C files into `obj/bzip2/`: the seven files of the library
 (`blocksort.c`, `bzlib.c`, `compress.c`, `crctable.c`, `decompress.c`, `huffman.c`, `randtable.c`).
 The compressor is only there because `bzlib.c` refers to it; xc-sdk-gen decompresses. The Makefile of
 bzip2 and the bzip2 program are not used. The code of bzip2 is compiled with `-w`; the warnings of our
 own code stay on.
 
-- `fetch.sh` uses the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists,
-  and `sha256sum`, `shasum -a 256` or `sha256` for the checksum. The build stops if the checksum
-  differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
+  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
+  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
 - The tarball is kept in `third_party/bzip2/download/`, which `make clean` does not delete. The unpacked
   source is in `obj/bzip2-src/`.
 - `BZIP2_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the SHA-256

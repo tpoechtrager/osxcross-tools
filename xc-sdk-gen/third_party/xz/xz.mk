@@ -47,7 +47,9 @@ XZ_SRC := $(or $(OBJ_ROOT),$(OBJ))/xz-src
 # Downloads and unpacks the source when it is not there yet. It runs every
 # time make reads the Makefile, except for "make clean".
 ifneq ($(MAKECMDGOALS),clean)
-XZ_FETCH := $(shell XZ_SOURCE='$(XZ_SOURCE)' sh '$(XZ_DIR)/fetch.sh' \
+XZ_FETCH := $(shell XZ_SOURCE='$(XZ_SOURCE)' HOST_CXX='$(HOST_CXX)' \
+              OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' sh \
+              '$(XZ_DIR)/../fetch.sh' xz \
               '$(XZ_DOWNLOAD)' '$(XZ_SRC)' 1>&2 || echo failed)
 ifneq ($(XZ_FETCH),)
 $(error cannot make the source of xz-utils available (see above))

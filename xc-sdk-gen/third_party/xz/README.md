@@ -6,20 +6,19 @@ code that the tool does not write itself. Only `src/compress/xz.cpp` includes `l
 | File | Contents |
 |---|---|
 | `xz.version` | The version, the SHA-256 and the URL of the release tarball. |
-| `fetch.sh` | Downloads the tarball, checks its SHA-256 and unpacks it. |
 | `xz.mk` | Compiles the files of liblzma that the tool needs. |
 
 ## How it is built
 
-`make` runs `fetch.sh` and compiles the C files of liblzma into `obj/<target>/xz/`. It does not run the
+`make` runs `../fetch.sh` and compiles the C files of liblzma into `obj/<target>/xz/`. It does not run the
 build system of xz (no configure, no CMake). The file list and the defines in `xz.mk` follow
 `CMakeLists.txt` of xz-utils: the xz container, LZMA1 and LZMA2 (encoder and decoder, with the
 multithreaded stream encoder and decoder), CRC32, CRC64 and SHA-256, and no other filters. The
 code of xz is compiled with `-w`; the warnings of our own code stay on.
 
-- `fetch.sh` uses the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that
-  exists, and `sha256sum`, `shasum -a 256` or `sha256` for the checksum. The build stops if the
-  checksum differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
+  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
+  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
 - The tarball is kept in `third_party/xz/download/`, which `make clean` does not delete.
   The unpacked source is in `obj/xz-src/`.
 - `XZ_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the

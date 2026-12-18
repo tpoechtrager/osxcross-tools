@@ -41,7 +41,9 @@ ifeq ($(LIBDEFLATE_SRC),)
 LIBDEFLATE_SRC := $(OBJ)/libdeflate-src
 ifneq ($(MAKECMDGOALS),clean)
 LIBDEFLATE_FETCH := $(shell LIBDEFLATE_SOURCE='$(LIBDEFLATE_SOURCE)' \
-              sh '$(LIBDEFLATE_DIR)/fetch.sh' '$(LIBDEFLATE_DOWNLOAD)' \
+              HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
+              MAKE='$(MAKE)' sh '$(LIBDEFLATE_DIR)/../fetch.sh' \
+              libdeflate '$(LIBDEFLATE_DOWNLOAD)' \
               '$(LIBDEFLATE_SRC)' 1>&2 || echo failed)
 ifneq ($(LIBDEFLATE_FETCH),)
 $(error cannot make the source of libdeflate available (see above))

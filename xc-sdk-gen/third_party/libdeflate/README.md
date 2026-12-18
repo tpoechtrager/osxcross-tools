@@ -8,21 +8,20 @@ compression) include `libdeflate.h`.
 | File | Contents |
 |---|---|
 | `libdeflate.version` | The version, the SHA-256 and the URL of the release tarball. |
-| `fetch.sh` | Downloads the tarball, checks its SHA-256 and unpacks it. |
 | `libdeflate.mk` | Compiles the files of libdeflate that the tool needs. |
 
 ## How it is built
 
-`make` runs `fetch.sh` and compiles the C files into `obj/libdeflate/`: the deflate compressor and
+`make` runs `../fetch.sh` and compiles the C files into `obj/libdeflate/`: the deflate compressor and
 decompressor, the gzip wrapper, CRC-32, Adler-32, the CPU feature detection and the helpers they use.
 The zlib and gzip decompression wrappers are not built: `zlib.cpp` reads the 2 byte header and the
 Adler-32 itself, to say which of them is wrong, because libdeflate reports only "bad data" for
 all of them. The build system of libdeflate (CMake) is not used. The code
 of libdeflate is compiled with `-w`; the warnings of our own code stay on.
 
-- `fetch.sh` uses the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists,
-  and `sha256sum`, `shasum -a 256` or `sha256` for the checksum. The build stops if the checksum
-  differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
+  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
+  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
 - The tarball is kept in `third_party/libdeflate/download/`, which `make clean` does not delete.
   The unpacked source is in `obj/libdeflate-src/`.
 - `LIBDEFLATE_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the

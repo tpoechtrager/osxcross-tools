@@ -39,7 +39,9 @@ ifeq ($(BZIP2_SRC),)
 BZIP2_SRC := $(OBJ)/bzip2-src
 ifneq ($(MAKECMDGOALS),clean)
 BZIP2_FETCH := $(shell BZIP2_SOURCE='$(BZIP2_SOURCE)' \
-              sh '$(BZIP2_DIR)/fetch.sh' '$(BZIP2_DOWNLOAD)' \
+              HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
+              MAKE='$(MAKE)' sh '$(BZIP2_DIR)/../fetch.sh' \
+              bzip2 '$(BZIP2_DOWNLOAD)' \
               '$(BZIP2_SRC)' 1>&2 || echo failed)
 ifneq ($(BZIP2_FETCH),)
 $(error cannot make the source of bzip2 available (see above))

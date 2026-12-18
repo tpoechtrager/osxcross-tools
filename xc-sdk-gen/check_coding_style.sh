@@ -59,20 +59,21 @@ report() {
 # The header of liblzma, which src/compress/xz.cpp includes.
 XZ_API=obj/xz-src/src/liblzma/api
 if [ ! -f "$XZ_API/lzma.h" ]; then
-  sh third_party/xz/fetch.sh third_party/xz/download obj/xz-src 1>&2 || status=1
+  sh third_party/fetch.sh xz third_party/xz/download obj/xz-src 1>&2 ||
+    status=1
 fi
 
 # The header of libdeflate, which src/compress/gzip.cpp and zlib.cpp include.
 LD_DIR=obj/libdeflate-src
 if [ ! -f "$LD_DIR/libdeflate.h" ]; then
-  sh third_party/libdeflate/fetch.sh third_party/libdeflate/download \
+  sh third_party/fetch.sh libdeflate third_party/libdeflate/download \
     "$LD_DIR" 1>&2 || status=1
 fi
 
 # The header of libbz2, which src/image/udif.cpp includes.
 BZ_DIR=obj/bzip2-src
 if [ ! -f "$BZ_DIR/bzlib.h" ]; then
-  sh third_party/bzip2/fetch.sh third_party/bzip2/download \
+  sh third_party/fetch.sh bzip2 third_party/bzip2/download \
     "$BZ_DIR" 1>&2 || status=1
 fi
 
