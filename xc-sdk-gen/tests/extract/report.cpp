@@ -14,6 +14,7 @@
 #include "extract/report.h"
 
 #include <sstream>
+#include <vector>
 
 #include "test-framework/test.h"
 
@@ -82,4 +83,66 @@ TEST("sizes and times are written in plain units") {
   CHECK_EQ(extract::baseName("a/b/Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::baseName("C:\\dir\\Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::baseName("Xcode.xip"), "Xcode.xip");
+}
+
+TEST("a table is printed once without escape sequences") {
+  std::ostringstream out;
+  extract::Reporter report(out, extract::NORMAL, true, false);
+  const std::vector<std::string> labels = {"A.sdk", "LongName.sdk"};
+  const std::vector<std::string> states = {"write", "skip"};
+  report.beginTable("Found 2 SDKs:", labels, states);
+  CHECK(!report.liveTable());
+  report.setRow(0, "writing");
+  report.progress("x");
+  CHECK_EQ(out.str(),
+           "Found 2 SDKs:\n"
+           "  A.sdk          write\n"
+           "  LongName.sdk   skip\n"
+           "\rx");
+}
+
+TEST("a table with escape sequences is rewritten in place") {
+  std::ostringstream out;
+  extract::Reporter report(out, extract::NORMAL, true, true);
+  const std::vector<std::string> labels = {"A.sdk", "B.sdk"};
+  const std::vector<std::string> states = {"write", "skip"};
+  report.beginTable("Found:", labels, states);
+  CHECK(report.liveTable());
+  CHECK_EQ(report.rowOf("B.sdk"), 1);
+  CHECK_EQ(report.rowOf("C.sdk"), -1);
+  const std::string first = out.str();
+  CHECK_EQ(first, "Found:\n  A.sdk   write\n  B.sdk   skip\n");
+
+  report.setRow(0, "writing");
+  report.progress("50%");
+  CHECK_EQ(out.str().substr(first.size()),
+           "\r\x1b[2A"
+           "\x1b[2K  A.sdk   writing\n"
+           "\x1b[2K  B.sdk   skip\n"
+           "\x1b[2K50%");
+
+  // The next line ends the table: the last state stays, the line of the
+  // progress is cleared and gets the text.
+  const size_t before = out.str().size();
+  report.line(extract::NORMAL, "Done");
+  CHECK_EQ(out.str().substr(before),
+           "\r\x1b[2A"
+           "\x1b[2K  A.sdk   writing\n"
+           "\x1b[2K  B.sdk   skip\n"
+           "\x1b[2K"
+           "Done\n");
+  CHECK(!report.liveTable());
+
+  // After that there is no table: a progress line is a plain line again.
+  const size_t again = out.str().size();
+  report.progress("1%");
+  CHECK_EQ(out.str().substr(again), "\r1%");
+}
+
+TEST("-q has no table and no lines") {
+  std::ostringstream out;
+  extract::Reporter report(out, extract::QUIET, true, true);
+  report.beginTable("Found:", {"A.sdk"}, {"write"});
+  report.progress("x");
+  CHECK_EQ(out.str(), "");
 }

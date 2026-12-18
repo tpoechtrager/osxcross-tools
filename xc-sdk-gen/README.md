@@ -68,14 +68,29 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
     iPhoneOS27.3.sdk           skip
     iPhoneSimulator27.3.sdk    skip
     ...
-  Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries)
+  Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries, 305 MB/s)
   Checksum of the Content (SHA-1): ok
   Done: 1 tarball, 74.6 MB, in 21.3 s (8 threads)
   ```
 
-  On a terminal, a progress line (percent of the chunks, MB/s of decoded data) is rewritten in
-  place while the tarballs are written; on a file or a pipe there is none, and no carriage
-  return. `-v` adds the numbers behind the lines: the size and the order of the entries, the
+  On a terminal that understands ANSI escape sequences (on Windows, 10 and later), the list of
+  the SDKs is a table that is rewritten in place while the tarballs are written, with the state of
+  each SDK (waiting, writing, done), the tar data and the compressed size so far and the speed in
+  tar data per second, and under it a progress line with the percent and the speed of the whole
+  run:
+
+  ```
+  MacOSX10.6.sdk           writing    249 MB ->  36.1 MB  22.3 MB/s
+  iPhoneSimulator5.1.sdk   writing   1.28 GB ->   493 MB  30.9 MB/s
+  Extracting: 99% (1.95 GB of 1.96 GB), 45.1 MB/s
+  ```
+
+  The table is redrawn four times a second at most. A terminal without escape sequences gets the
+  progress line only. On a file or a pipe there is neither, and no carriage return or escape
+  sequence: the line of each tarball ("Wrote ... (74.6 MB, 52980 entries, 305 MB/s)") has the
+  average speed of the tar data from the first to the last block.
+
+  `-v` adds the numbers behind the lines: the size and the order of the entries, the
   passes over the chunks (decoded, skipped, bytes read), the threads and the memory that the
   tool needs at most, what goes into each SDK (directory, libc++ headers, manual pages) and the
   size of each tarball before and after compression. `-vv` also prints the runs of chunks that

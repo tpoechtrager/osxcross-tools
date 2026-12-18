@@ -78,9 +78,8 @@ bool OutputFile::BlockSink::flush() {
 
 OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize)
     : pool(pool), level(level), blockSize(blockSize), sink(*this),
-      opened(false), flushed(false), outputBytes(0), submitted(0),
-      written(0), running(0),
-      writing(false), failed(false) {}
+      opened(false), flushed(false), outputBytes(0), timing(false),
+      submitted(0), written(0), running(0), writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
@@ -123,6 +122,12 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
 
     sequence = submitted++;
     running++;
+
+    if (!timing) {
+      timing = true;
+      firstBlock = std::chrono::steady_clock::now();
+      lastBlock = firstBlock;
+    }
   }
 
   std::unique_ptr<BlockJob> job(new Job(*this, sequence, std::move(data),
@@ -187,6 +192,8 @@ void OutputFile::complete(size_t sequence, Result &result) {
     else if (!skip)
       outputBytes += blockBytes;
 
+    lastBlock = std::chrono::steady_clock::now();
+
     written++;
     changed.notifyAll();
   }
@@ -194,6 +201,24 @@ void OutputFile::complete(size_t sequence, Result &result) {
   writing = false;
   running--;
   changed.notifyAll();
+}
+
+uint64_t OutputFile::fileBytes() const {
+  platform::MutexLock lock(mutex);
+  return outputBytes;
+}
+
+double OutputFile::activeSeconds() const {
+  platform::MutexLock lock(mutex);
+
+  if (!timing)
+    return 0;
+
+  // While blocks are written, up to now.
+  const bool busy = written != submitted || writing;
+  const std::chrono::steady_clock::time_point end =
+      busy ? std::chrono::steady_clock::now() : lastBlock;
+  return std::chrono::duration<double>(end - firstBlock).count();
 }
 
 bool OutputFile::flush(std::string &error) {

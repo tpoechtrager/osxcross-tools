@@ -19,8 +19,10 @@
 
 namespace extract {
 
-Reporter::Reporter(std::ostream &stream, Verbosity level, bool progressLine)
-    : stream(stream), verbosity(level), progressLine(progressLine), shown(0) {}
+Reporter::Reporter(std::ostream &stream, Verbosity level, bool progressLine,
+                   bool ansi)
+    : stream(stream), verbosity(level), progressLine(progressLine),
+      ansi(ansi && progressLine), shown(0), rows(0), labelWidth(0) {}
 
 void Reporter::line(Verbosity wanted, const std::string &text) {
   if (!shows(wanted))
@@ -30,9 +32,72 @@ void Reporter::line(Verbosity wanted, const std::string &text) {
   stream << text << "\n" << std::flush;
 }
 
+std::string Reporter::rowText(size_t row) const {
+  return "  " + labelList[row] +
+         std::string(labelWidth + 3 - labelList[row].size(), ' ') +
+         stateList[row];
+}
+
+void Reporter::beginTable(const std::string &header,
+                          const std::vector<std::string> &labels,
+                          const std::vector<std::string> &states) {
+  if (!shows(NORMAL))
+    return;
+
+  endProgress();
+  labelList = labels;
+  stateList = states;
+  labelWidth = 0;
+
+  for (const std::string &label : labels)
+    labelWidth = std::max(labelWidth, label.size());
+
+  stream << header << "\n";
+
+  for (size_t i = 0; i < labels.size(); i++)
+    stream << rowText(i) << "\n";
+
+  stream << std::flush;
+
+  // The cursor is below the rows, on the line of the progress.
+  rows = ansi && !labels.empty() ? labels.size() : 0;
+}
+
+int Reporter::rowOf(const std::string &label) const {
+  for (size_t i = 0; i < labelList.size(); i++) {
+    if (labelList[i] == label)
+      return static_cast<int>(i);
+  }
+
+  return -1;
+}
+
+void Reporter::setRow(size_t row, const std::string &state) {
+  if (rows != 0 && row < stateList.size())
+    stateList[row] = state;
+}
+
+// Rewrites the rows and the progress line: up to the first row, then each
+// line is erased and written again.
+void Reporter::redraw() {
+  stream << "\r\x1b[" << rows << "A";
+
+  for (size_t i = 0; i < rows; i++)
+    stream << "\x1b[2K" << rowText(i) << "\n";
+
+  stream << "\x1b[2K" << progressText << std::flush;
+  shown = progressText.size();
+}
+
 void Reporter::progress(const std::string &text) {
   if (!progressLine || verbosity == QUIET)
     return;
+
+  if (rows != 0) {
+    progressText = text;
+    redraw();
+    return;
+  }
 
   stream << "\r" << text;
 
@@ -45,6 +110,16 @@ void Reporter::progress(const std::string &text) {
 }
 
 void Reporter::endProgress() {
+  if (rows != 0) {
+    // The last state of the table stays on the screen, and the line of the
+    // progress is free for the next text.
+    progressText.clear();
+    redraw();
+    rows = 0;
+    shown = 0;
+    return;
+  }
+
   if (shown == 0)
     return;
 

@@ -31,9 +31,10 @@ struct Result {
 };
 
 // Runs the program in this process with the arguments and collects what it
-// prints. 'progressLine' says whether the standard error is a terminal.
+// prints. 'progressLine' says whether the standard error is a terminal, 'ansi'
+// whether it understands escape sequences.
 Result runTool(const std::vector<std::string> &args,
-               bool progressLine = false);
+               bool progressLine = false, bool ansi = false);
 
 // The names of the files in a directory, sorted; empty if there is none.
 std::vector<std::string> filesIn(const std::string &dir);

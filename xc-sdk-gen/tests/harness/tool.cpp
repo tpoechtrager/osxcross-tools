@@ -24,13 +24,14 @@
 
 namespace harness {
 
-Result runTool(const std::vector<std::string> &args, bool progressLine) {
+Result runTool(const std::vector<std::string> &args, bool progressLine,
+               bool ansi) {
   Result result;
   std::ostringstream out;
   std::ostringstream err;
   std::streambuf *oldOut = std::cout.rdbuf(out.rdbuf());
   std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
-  result.status = program::run(args, progressLine);
+  result.status = program::run(args, progressLine, ansi);
   std::cout.rdbuf(oldOut);
   std::cerr.rdbuf(oldErr);
   result.out = out.str();

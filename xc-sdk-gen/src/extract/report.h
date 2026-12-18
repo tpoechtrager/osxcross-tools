@@ -16,13 +16,16 @@
 
 // What the tool says about its work, on one stream (the standard error):
 // lines for each stage, more of them with -v and -vv, none with -q, and a
-// progress line that is rewritten in place when the stream is a terminal. On a
-// file or a pipe there is no progress line and no carriage return, so logs
-// stay readable.
+// progress line that is rewritten in place when the stream is a terminal. If
+// the terminal also understands ANSI escape sequences, the list of the SDKs
+// becomes a table whose rows are rewritten in place as well, with the
+// progress line below it. On a file or a pipe there is no progress line, no
+// carriage return and no escape sequence, so logs stay readable.
 
 #include <cstdint>
 #include <iosfwd>
 #include <string>
+#include <vector>
 
 namespace extract {
 
@@ -36,8 +39,10 @@ enum Verbosity {
 class Reporter {
 public:
   // 'progressLine': the stream is a terminal, so that a line may be rewritten
-  // with a carriage return.
-  Reporter(std::ostream &stream, Verbosity level, bool progressLine);
+  // with a carriage return. 'ansi': it also understands escape sequences, so
+  // that lines above may be rewritten (see beginTable()).
+  Reporter(std::ostream &stream, Verbosity level, bool progressLine,
+           bool ansi = false);
 
   Verbosity level() const { return verbosity; }
   bool shows(Verbosity wanted) const { return verbosity >= wanted; }
@@ -50,16 +55,45 @@ public:
   // if the level is QUIET.
   void progress(const std::string &text);
 
-  // Removes the progress line.
+  // Removes the progress line (and ends a table that is redrawn).
   void endProgress();
 
   bool hasProgressLine() const { return progressLine; }
 
+  // A header and a row for each label with its state after it, aligned. On a
+  // terminal with escape sequences the rows are rewritten in place by
+  // setRow() and the progress line stays below them; the next line() or
+  // endProgress() ends the table. Elsewhere the lines are printed once, as
+  // line(NORMAL, ...) does, and setRow() does nothing.
+  void beginTable(const std::string &header,
+                  const std::vector<std::string> &labels,
+                  const std::vector<std::string> &states);
+
+  // True while a table is redrawn in place.
+  bool liveTable() const { return rows != 0; }
+
+  // The row of a label, or -1.
+  int rowOf(const std::string &label) const;
+
+  // Sets the state text of a row; shown by the next progress().
+  void setRow(size_t row, const std::string &state);
+
 private:
+  void redraw();
+  std::string rowText(size_t row) const;
+
   std::ostream &stream;
   Verbosity verbosity;
   bool progressLine;
+  bool ansi;
   size_t shown; // the width of the progress line that is on the screen
+  // The table that is redrawn: the rows are on the lines above the progress
+  // line.
+  size_t rows;
+  size_t labelWidth;
+  std::vector<std::string> labelList;
+  std::vector<std::string> stateList;
+  std::string progressText;
 };
 
 // "2.07 GB", "74.6 MB", "812 kB", "12 bytes": units of 1000, three digits.

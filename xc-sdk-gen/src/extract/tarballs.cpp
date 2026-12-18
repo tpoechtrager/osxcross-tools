@@ -25,7 +25,8 @@ TarballSet::TarballSet(const Index &index, const Plan &plan,
     : options(options), pool(pool),
       targets(makeTargets(index, plan)),
       entries(new Router(targets, index, plan.app, options)),
-      blockSize(static_cast<size_t>(compress::xzBlockSize(options.level))) {}
+      blockSize(static_cast<size_t>(compress::xzBlockSize(options.level))),
+      shownOnce(false) {}
 
 uint64_t TarballSet::directoryMask() const {
   uint64_t mask = 0;
@@ -48,7 +49,102 @@ bool TarballSet::open(std::vector<std::string> &created, std::string &error) {
     created.push_back(path);
   }
 
+  rates.assign(targets.size(), Rate());
+  Reporter *reporter = options.reporter;
+
+  // With a table, a tarball waits until it has data.
+  if (reporter != nullptr && reporter->liveTable()) {
+    for (const std::unique_ptr<Target> &target : targets) {
+      const int row = reporter->rowOf(target->plan->name);
+
+      if (row >= 0)
+        reporter->setRow(static_cast<size_t>(row), "waiting");
+    }
+  }
+
   return true;
+}
+
+namespace {
+
+// "writing  1.20 GB -> 74.1 MB  108 MB/s"
+std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
+                     double perSecond) {
+  std::string tarText = formatBytes(tar);
+  std::string packedText = formatBytes(packed);
+
+  return state + std::string(state.size() < 8 ? 8 - state.size() : 0, ' ') +
+         std::string(tarText.size() < 8 ? 8 - tarText.size() : 0, ' ') +
+         tarText + " -> " +
+         std::string(packedText.size() < 8 ? 8 - packedText.size() : 0, ' ') +
+         packedText + "  " +
+         (perSecond >= 1 ? formatBytes(static_cast<uint64_t>(perSecond)) + "/s"
+                         : std::string("-"));
+}
+
+} // unnamed namespace
+
+bool TarballSet::due() {
+  Reporter *reporter = options.reporter;
+
+  if (reporter == nullptr || !reporter->hasProgressLine())
+    return false;
+
+  const std::chrono::steady_clock::time_point now =
+      std::chrono::steady_clock::now();
+  const std::chrono::milliseconds wait(reporter->liveTable() ? 250 : 100);
+
+  if (shownOnce && now - lastShown < wait)
+    return false;
+
+  lastShown = now;
+  shownOnce = true;
+  return true;
+}
+
+void TarballSet::show(const std::string &total) {
+  Reporter *reporter = options.reporter;
+
+  if (reporter == nullptr)
+    return;
+
+  if (reporter->liveTable()) {
+    const std::chrono::steady_clock::time_point now =
+        std::chrono::steady_clock::now();
+
+    for (size_t i = 0; i < targets.size(); i++) {
+      const int row = reporter->rowOf(targets[i]->plan->name);
+      const OutputFile &file = *targets[i]->file;
+      const uint64_t tar = file.tar().bytesWritten();
+
+      if (row < 0)
+        continue;
+
+      if (tar == 0) {
+        reporter->setRow(static_cast<size_t>(row), "waiting");
+        continue;
+      }
+
+      // The speed of the tar data over about a second.
+      Rate &rate = rates[i];
+      const double elapsed =
+          std::chrono::duration<double>(now - rate.time).count();
+
+      if (rate.bytes == 0 || elapsed >= 1.0) {
+        if (rate.bytes != 0)
+          rate.perSecond = (tar - rate.bytes) / elapsed;
+
+        rate.time = now;
+        rate.bytes = tar;
+      }
+
+      reporter->setRow(static_cast<size_t>(row),
+                       rowState("writing", tar, file.fileBytes(),
+                                rate.perSecond));
+    }
+  }
+
+  reporter->progress(total);
 }
 
 void TarballSet::describe(const ThreadBudget &budget) const {
@@ -91,21 +187,45 @@ bool TarballSet::finish(const std::vector<std::string> &created,
       return false;
   }
 
+  for (std::unique_ptr<Target> &target : targets) {
+    if (!target->file->finish(error))
+      return false;
+  }
+
   Reporter *reporter = options.reporter;
 
+  if (reporter == nullptr)
+    return true;
+
+  // The average speed of the tar data of each tarball while it was written.
+  std::vector<double> speed;
+
   for (size_t i = 0; i < targets.size(); i++) {
-    if (!targets[i]->file->finish(error))
-      return false;
+    const OutputFile &file = *targets[i]->file;
+    const double seconds = file.activeSeconds();
+    speed.push_back(seconds > 0 ? file.tar().bytesWritten() / seconds : 0);
 
-    if (reporter == nullptr)
-      continue;
+    if (reporter->liveTable()) {
+      const int row = reporter->rowOf(targets[i]->plan->name);
 
+      if (row >= 0)
+        reporter->setRow(static_cast<size_t>(row),
+                         rowState("done", file.tar().bytesWritten(),
+                                  file.fileBytes(), speed[i]));
+    }
+  }
+
+  for (size_t i = 0; i < targets.size(); i++) {
     const OutputFile &file = *targets[i]->file;
     const uint64_t before = file.tar().bytesWritten();
-    reporter->line(NORMAL, "Wrote " + created[first + i] + " (" +
-                               formatBytes(file.fileBytes()) + ", " +
-                               std::to_string(file.tar().entryCount()) +
-                               " entries)");
+    reporter->line(NORMAL,
+                   "Wrote " + created[first + i] + " (" +
+                       formatBytes(file.fileBytes()) + ", " +
+                       std::to_string(file.tar().entryCount()) + " entries" +
+                       (speed[i] > 0 ? ", " + formatBytes(static_cast<uint64_t>(
+                                                  speed[i])) + "/s"
+                                     : std::string()) +
+                       ")");
     char ratio[32];
     snprintf(ratio, sizeof(ratio), "%.1f%%",
              before == 0 ? 0.0 : 100.0 * file.fileBytes() / before);

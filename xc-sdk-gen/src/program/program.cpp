@@ -21,10 +21,11 @@
 namespace program {
 
 int run(const std::vector<std::string> &args) {
-  return run(args, platform::isTerminal(2));
+  const bool terminal = platform::isTerminal(2);
+  return run(args, terminal, terminal && platform::enableAnsiSequences(2));
 }
 
-int run(const std::vector<std::string> &args, bool progressLine) {
+int run(const std::vector<std::string> &args, bool progressLine, bool ansi) {
   Options options;
   std::string error;
 
@@ -44,7 +45,8 @@ int run(const std::vector<std::string> &args, bool progressLine) {
     return 0;
   }
 
-  extract::Reporter report(std::cerr, options.run.verbosity, progressLine);
+  extract::Reporter report(std::cerr, options.run.verbosity, progressLine,
+                           ansi);
 
   for (const std::string &input : options.inputs) {
     if (!extract::processInput(platform::normalizePath(input), options.run,

@@ -39,9 +39,9 @@ class ExtractConsumer : public ChunkConsumer {
 public:
   ExtractConsumer(const Index &index, Router &router,
                   const std::vector<ChunkRun> &runs, bool fullScan,
-                  Reporter *reporter, size_t totalChunks)
+                  TarballSet *tarballs, size_t totalChunks)
       : index(index), router(router), runs(runs), fullScan(fullScan),
-        reporter(reporter), totalChunks(totalChunks), doneChunks(0),
+        tarballs(tarballs), totalChunks(totalChunks), doneChunks(0),
         decodedBytes(0), started(std::chrono::steady_clock::now()),
         reader(router), skip(0) {}
 
@@ -99,21 +99,13 @@ private:
     return false;
   }
 
-  // The progress line, at most ten times a second.
+  // The progress: the tarballs say when it is time to show it again.
   void showProgress() {
-    if (reporter == nullptr || !reporter->hasProgressLine())
+    if (tarballs == nullptr || !tarballs->due())
       return;
 
-    const std::chrono::steady_clock::time_point now =
-        std::chrono::steady_clock::now();
-
-    // The first chunk shows the line at once.
-    if (doneChunks > 1 && now - lastShown < std::chrono::milliseconds(100))
-      return;
-
-    lastShown = now;
-    const double elapsed =
-        std::chrono::duration<double>(now - started).count();
+    const double elapsed = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - started).count();
     char text[128];
     snprintf(text, sizeof(text), "  Extracting: %u%% (%llu of %llu chunks), "
                                  "%s/s",
@@ -125,19 +117,18 @@ private:
              formatBytes(elapsed > 0
                              ? static_cast<uint64_t>(decodedBytes / elapsed)
                              : 0).c_str());
-    reporter->progress(text);
+    tarballs->show(text);
   }
 
   const Index &index;
   Router &router;
   const std::vector<ChunkRun> &runs;
   bool fullScan;
-  Reporter *reporter;
+  TarballSet *tarballs;
   uint64_t totalChunks;
   uint64_t doneChunks;
   uint64_t decodedBytes;
   std::chrono::steady_clock::time_point started;
-  std::chrono::steady_clock::time_point lastShown;
   archive::CpioReader reader;
   size_t skip;
 };
@@ -199,7 +190,8 @@ bool extractAll(const archive::Source &content, const Index &index,
                               std::to_string(index.chunks.size()));
 
   ExtractConsumer consumer(index, tarballs.router(), runs, options.fullScan,
-                           reporter, totalChunks);
+                           reporter != nullptr ? &tarballs : nullptr,
+                           totalChunks);
 
   // Decoding takes a small part of the work, so half as many decoder threads
   // as slots are enough; each holds a decoded chunk of 16 MiB.

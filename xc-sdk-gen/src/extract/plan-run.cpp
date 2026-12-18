@@ -139,18 +139,22 @@ bool runPlan(const std::string &path, const Index &index,
     written += chosen ? 1 : 0;
   }
 
-  report.line(NORMAL,
-              "Found " + (everything.outputs.empty()
-                              ? std::string("no SDKs")
-                              : plural(everything.outputs.size(), "SDK",
-                                       "SDKs")) +
-                  " in " + appLabel(plan) + ", writing " +
-                  (written == everything.outputs.size() && written != 0
-                       ? std::string("all")
-                       : std::to_string(written)) +
-                  " to " + options.extract.outputDir +
-                  (everything.outputs.empty() ? "" : ":") +
-                  columns(everything, action));
+  std::vector<std::string> labels;
+
+  for (const OutputPlan &output : everything.outputs)
+    labels.push_back(displayName(output));
+
+  report.beginTable(
+      "Found " + (everything.outputs.empty()
+                      ? std::string("no SDKs")
+                      : plural(everything.outputs.size(), "SDK", "SDKs")) +
+          " in " + appLabel(plan) + ", writing " +
+          (written == everything.outputs.size() && written != 0
+               ? std::string("all")
+               : std::to_string(written)) +
+          " to " + options.extract.outputDir +
+          (everything.outputs.empty() ? "" : ":"),
+      labels, action);
 
   // With -p all, the block above says which SDKs there are.
   if (options.platforms.size() < sdk::platformNames().size()) {

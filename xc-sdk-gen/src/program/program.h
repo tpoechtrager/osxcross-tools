@@ -27,8 +27,11 @@ const char *const Version = "0.1.0";
 int run(const std::vector<std::string> &args);
 
 // The same, with the decision whether the standard error is a terminal that
-// shows a progress line (run() asks the system), for the tests.
-int run(const std::vector<std::string> &args, bool progressLine);
+// shows a progress line, and whether it also understands escape sequences, so
+// that the list of the SDKs is a table that is rewritten (run() asks the
+// system), for the tests.
+int run(const std::vector<std::string> &args, bool progressLine,
+        bool ansi = false);
 
 } // namespace program
 

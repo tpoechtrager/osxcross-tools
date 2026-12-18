@@ -619,3 +619,52 @@ TEST("a terminal gets a progress line that is rewritten and removed") {
                     xip("tree")}, true);
   CHECK_EQ(result.err, "");
 }
+
+TEST("a terminal with escape sequences gets a table that is rewritten") {
+  const std::string plain = freshDir("table-plain");
+  const std::string live = freshDir("table-live");
+  Result a = runTool({"-p", "all", "-o", plain, xip("tree")});
+  Result b = runTool({"-p", "all", "-o", live, xip("tree")}, true, true);
+  CHECK_EQ(a.status, 0);
+  CHECK_EQ(b.status, 0);
+
+  // A pipe gets no escape sequence and no carriage return.
+  CHECK(a.err.find('\x1b') == std::string::npos);
+  CHECK(a.err.find('\r') == std::string::npos);
+  CHECK_CONTAINS(a.err, "  MacOSX27.3.sdk            write\n");
+
+  // The block is printed first, then the rows are rewritten: up to the first
+  // row (4 rows), each line erased and written again.
+  CHECK_CONTAINS(b.err, "  MacOSX27.3.sdk            write\n");
+  CHECK_CONTAINS(b.err, "\r\x1b[4A\x1b[2K  MacOSX27.3.sdk            ");
+  CHECK_CONTAINS(b.err, "waiting");
+  CHECK_CONTAINS(b.err, "done");
+  CHECK_CONTAINS(b.err, " -> ");
+  CHECK_CONTAINS(b.err, "Extracting: ");
+
+  // The end state of the table is the last thing before the next text, which
+  // starts on the line of the progress.
+  const size_t wrote = b.err.find("\x1b[2KWrote ");
+  CHECK(wrote != std::string::npos);
+
+  // The same tarballs.
+  CHECK(files(plain) == files(live));
+
+  for (const std::string &name : files(plain)) {
+    ut::Context context(name);
+    CHECK(bytesOf(plain + "/" + name) == bytesOf(live + "/" + name));
+  }
+
+  // The speed is in the lines of the tarballs, also without a terminal.
+  CHECK_CONTAINS(a.err, " entries, ");
+  CHECK_CONTAINS(a.err, "/s)");
+
+  // A terminal without escape sequences has the single line only; -q neither.
+  Result c = runTool({"-p", "all", "-o", freshDir("table-line"), xip("tree")},
+                     true, false);
+  CHECK_CONTAINS(c.err, "\r  Extracting: ");
+  CHECK(c.err.find('\x1b') == std::string::npos);
+  Result d = runTool({"-q", "-p", "all", "-o", freshDir("table-q"),
+                      xip("tree")}, true, true);
+  CHECK_EQ(d.err, "");
+}

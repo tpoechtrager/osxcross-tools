@@ -488,7 +488,6 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
     return false;
 
   tarballs.describe(budget);
-  Reporter *reporter = options.reporter;
   uint64_t totalBytes = 0;
 
   for (const OutputPlan &output : plan.outputs)
@@ -517,7 +516,6 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
   Router &router = tarballs.router();
   const std::chrono::steady_clock::time_point started =
       std::chrono::steady_clock::now();
-  std::chrono::steady_clock::time_point lastShown;
   bool ok = true;
 
   for (;;) {
@@ -590,27 +588,20 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
       break;
     }
 
-    if (reporter != nullptr && reporter->hasProgressLine()) {
-      const std::chrono::steady_clock::time_point now =
-          std::chrono::steady_clock::now();
-
-      if (now - lastShown >= std::chrono::milliseconds(100)) {
-        lastShown = now;
-        const double elapsed =
-            std::chrono::duration<double>(now - started).count();
-        char text[128];
-        snprintf(text, sizeof(text), "  Extracting: %u%% (%s of %s), %s/s",
-                 static_cast<unsigned>(totalBytes == 0
-                                           ? 100
-                                           : std::min<uint64_t>(
-                                                 100, bytes * 100 /
-                                                          totalBytes)),
-                 formatBytes(bytes).c_str(), formatBytes(totalBytes).c_str(),
-                 formatBytes(elapsed > 0
-                                 ? static_cast<uint64_t>(bytes / elapsed)
-                                 : 0).c_str());
-        reporter->progress(text);
-      }
+    if (tarballs.due()) {
+      const double elapsed = std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - started).count();
+      char text[128];
+      snprintf(text, sizeof(text), "  Extracting: %u%% (%s of %s), %s/s",
+               static_cast<unsigned>(totalBytes == 0
+                                         ? 100
+                                         : std::min<uint64_t>(
+                                               100, bytes * 100 / totalBytes)),
+               formatBytes(bytes).c_str(), formatBytes(totalBytes).c_str(),
+               formatBytes(elapsed > 0
+                               ? static_cast<uint64_t>(bytes / elapsed)
+                               : 0).c_str());
+      tarballs.show(text);
     }
   }
 

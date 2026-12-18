@@ -23,6 +23,7 @@
 // the blocks that are queued or running in the pool (counted by the pool),
 // plus the compressed blocks that wait for an earlier one.
 
+#include <chrono>
 #include <map>
 #include <memory>
 #include <string>
@@ -66,8 +67,14 @@ public:
 
   bool isOpen() const { return opened; }
 
-  // After finish(): the size of the tarball file in bytes.
-  uint64_t fileBytes() const { return outputBytes; }
+  // The bytes of the file so far (the whole file after finish()). May be
+  // called while blocks are written.
+  uint64_t fileBytes() const;
+
+  // The seconds from the first block that went to the pool until the last one
+  // was written (until now, while blocks are still written); 0 before the
+  // first block.
+  double activeSeconds() const;
 
 private:
   struct Result {
@@ -109,8 +116,11 @@ private:
   bool opened;
   bool flushed;
   uint64_t outputBytes;
+  bool timing;
+  std::chrono::steady_clock::time_point firstBlock;
+  std::chrono::steady_clock::time_point lastBlock;
 
-  platform::Mutex mutex;
+  mutable platform::Mutex mutex;
   platform::Condition changed;
   // Compressed blocks that wait for the ones before them.
   std::map<size_t, Result> ready;

@@ -19,6 +19,7 @@
 // entries (the chunks of an .xip, the files of a disk image) is not its
 // business: it feeds the router() with the events of a cpio reader.
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,6 +53,15 @@ public:
   // Says with -v how many threads and how much memory there are.
   void describe(const ThreadBudget &budget) const;
 
+  // True if the progress should be shown again now: the first time, then at
+  // most four times a second with a table, ten times a second with a line.
+  bool due();
+
+  // Shows the progress: 'total' is the progress line, and the rows of the
+  // table (the state, the tar data and the compressed bytes so far and the
+  // speed of each tarball) are updated if there is a table.
+  void show(const std::string &total);
+
   // Adds what the toolchain gives, ends the archives, waits for the blocks
   // and closes the files; says what was written (the paths are those that
   // open() added to 'created' at 'first').
@@ -64,6 +74,19 @@ private:
   std::vector<std::unique_ptr<Target> > targets;
   std::unique_ptr<Router> entries;
   size_t blockSize;
+
+  // The speed of a tarball over the last second or so.
+  struct Rate {
+    Rate() : bytes(0), perSecond(0) {}
+
+    std::chrono::steady_clock::time_point time;
+    uint64_t bytes;
+    double perSecond;
+  };
+
+  std::vector<Rate> rates;
+  std::chrono::steady_clock::time_point lastShown;
+  bool shownOnce;
 };
 
 } // namespace extract
