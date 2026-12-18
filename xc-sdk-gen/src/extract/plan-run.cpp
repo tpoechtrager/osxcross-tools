@@ -18,6 +18,8 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "compress/gzip.h"
+#include "compress/xz.h"
 #include "extract/threads.h"
 #include "sdk/platforms.h"
 
@@ -81,6 +83,53 @@ std::string columns(const Plan &everything,
   return text;
 }
 
+// A table of the SDKs of a plan, for -v: name, platform, size, where the
+// libc++ headers come from, and whether the manual pages of the toolchain
+// are added. The size is right-aligned. The lines end with "\n".
+std::string detailTable(const Plan &plan) {
+  std::vector<std::vector<std::string> > rows;
+  rows.push_back({"SDK", "platform", "size", "libc++", "man pages"});
+
+  for (const OutputPlan &output : plan.outputs) {
+    if (output.package) {
+      rows.push_back({output.fileName, "-", formatBytes(output.bytes),
+                      "-", "-"});
+      continue;
+    }
+
+    rows.push_back({output.name, output.platform, formatBytes(output.bytes),
+                    output.libcxx ? "toolchain" : "SDK",
+                    output.man ? "yes" : "no"});
+  }
+
+  std::vector<size_t> width(5, 0);
+
+  for (const std::vector<std::string> &row : rows) {
+    for (size_t i = 0; i < row.size(); i++)
+      width[i] = std::max(width[i], row[i].size());
+  }
+
+  std::string text;
+
+  for (const std::vector<std::string> &row : rows) {
+    std::string line = "  ";
+
+    for (size_t i = 0; i < row.size(); i++) {
+      const std::string pad(width[i] - row[i].size(), ' ');
+      // Only the size is right-aligned.
+      line += i == 2 ? pad + row[i] : row[i] + pad;
+      line += i + 1 < row.size() ? "  " : "";
+    }
+
+    while (!line.empty() && line[line.size() - 1] == ' ')
+      line.erase(line.size() - 1);
+
+    text += line + "\n";
+  }
+
+  return text;
+}
+
 } // unnamed namespace
 
 std::string plural(uint64_t count, const char *one, const char *many) {
@@ -124,6 +173,11 @@ bool runPlan(const std::string &path, const Index &index,
     out << capital(appLabel(plan)) << " has "
         << plural(plan.outputs.size(), "SDK", "SDKs") << ":"
         << columns(plan, option) << "\n";
+
+    // With -v the details of each SDK follow, as a table.
+    if (report.shows(VERBOSE))
+      out << "\n" << detailTable(plan);
+
     return true;
   }
 
@@ -132,6 +186,57 @@ bool runPlan(const std::string &path, const Index &index,
 
   if (!planEverything(index, extension, everything))
     everything = plan;
+
+  ExtractOptions extractOptions = options.extract;
+  extractOptions.reporter = &report;
+  size_t tarballs = 0;
+
+  for (const OutputPlan &output : plan.outputs)
+    tarballs += output.package ? 0 : 1;
+
+  // Without -j the number of processors, if the memory is enough.
+  if (options.jobsAuto) {
+    const uint64_t available = platform::getAvailableMemory();
+    const ThreadChoice choice =
+        chooseThreads(options.extract.jobs, available, tarballs,
+                      options.extract.level, options.extract.format);
+    extractOptions.jobs = choice.threads;
+
+    if (available == 0) {
+      report.line(VERBOSE, "  The available memory is not known: using " +
+                               plural(choice.threads, "thread", "threads"));
+    } else {
+      report.line(VERBOSE,
+                  "  Memory: " + formatBytes(available) + " available, " +
+                      formatBytes(choice.limit) + " may be used; " +
+                      plural(choice.threads, "thread", "threads") +
+                      " need about " + formatBytes(choice.estimate));
+    }
+
+    if (choice.reduced)
+      report.line(NORMAL,
+                  "Using " + std::to_string(choice.threads) +
+                      " threads instead of " +
+                      std::to_string(options.extract.jobs) + ": about " +
+                      formatBytes(available) + " of memory is available");
+  }
+
+  // The threads and the memory are said before the table: a line after it
+  // would end the table that is rewritten in place.
+  if (tarballs != 0) {
+    const uint64_t blockSize =
+        extractOptions.format == FORMAT_GZ
+            ? compress::GzipBlockSize
+            : compress::xzBlockSize(extractOptions.level);
+    report.line(NORMAL,
+                "Threads: " + std::to_string(extractOptions.jobs) + ", " +
+                    (extractOptions.format == FORMAT_GZ ? "gzip" : "xz") +
+                    " blocks of " + formatBinary(blockSize) +
+                    ", memory: up to " +
+                    formatBytes(estimateMemory(extractOptions.jobs, tarballs,
+                                               extractOptions.level,
+                                               extractOptions.format)));
+  }
 
   std::vector<std::string> action;
   size_t written = 0;
@@ -182,57 +287,15 @@ bool runPlan(const std::string &path, const Index &index,
     }
   }
 
-  for (const OutputPlan &output : plan.outputs) {
-    if (output.package) {
-      report.line(VERBOSE, "  " + output.fileName + ": an installer package, " +
-                               formatBytes(output.bytes) +
-                               ", copied as it is");
-      continue;
+  if (report.shows(VERBOSE)) {
+    const std::string table = detailTable(plan);
+    size_t start = 0;
+
+    while (start < table.size()) {
+      const size_t end = table.find('\n', start);
+      report.line(VERBOSE, table.substr(start, end - start));
+      start = end + 1;
     }
-
-    const SdkDirectory &directory = index.directories[output.directory];
-    report.line(VERBOSE,
-                "  " + output.name + ": the directory " + directory.name +
-                    " of " + output.platform + ".platform, " +
-                    formatBytes(output.bytes) + " of files, libc++ headers " +
-                    (output.libcxx ? "from the toolchain" : "of the SDK") +
-                    (output.man ? ", with the manual pages of the toolchain"
-                                : ", no manual pages"));
-  }
-
-  ExtractOptions extractOptions = options.extract;
-  extractOptions.reporter = &report;
-
-  // Without -j the number of processors, if the memory is enough.
-  if (options.jobsAuto) {
-    size_t tarballs = 0;
-
-    for (const OutputPlan &output : plan.outputs)
-      tarballs += output.package ? 0 : 1;
-
-    const uint64_t available = platform::getAvailableMemory();
-    const ThreadChoice choice =
-        chooseThreads(options.extract.jobs, available, tarballs,
-                      options.extract.level, options.extract.format);
-    extractOptions.jobs = choice.threads;
-
-    if (available == 0) {
-      report.line(VERBOSE, "  The available memory is not known: using " +
-                               plural(choice.threads, "thread", "threads"));
-    } else {
-      report.line(VERBOSE,
-                  "  Memory: " + formatBytes(available) + " available, " +
-                      formatBytes(choice.limit) + " may be used; " +
-                      plural(choice.threads, "thread", "threads") +
-                      " need about " + formatBytes(choice.estimate));
-    }
-
-    if (choice.reduced)
-      report.line(NORMAL,
-                  "Using " + std::to_string(choice.threads) +
-                      " threads instead of " +
-                      std::to_string(options.extract.jobs) + ": about " +
-                      formatBytes(available) + " of memory is available");
   }
 
   std::vector<std::string> created;

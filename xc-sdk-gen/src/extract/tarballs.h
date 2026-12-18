@@ -92,6 +92,7 @@ private:
   std::vector<Rate> rates;
   std::chrono::steady_clock::time_point lastShown;
   bool shownOnce;
+  bool extractionDone; // the rows say "compressing" and not "extracting"
   // The pause between two shows; -1 for the default (250 ms with a table,
   // 100 ms with a line). XC_SDK_GEN_PROGRESS_MS sets it, for the tests: the
   // fixtures are done before the first pause is over.

@@ -35,7 +35,7 @@ TarballSet::TarballSet(const Index &index, const Plan &plan,
                     ? compress::GzipBlockSize
                     : static_cast<size_t>(
                           compress::xzBlockSize(options.level))),
-      shownOnce(false), progressMillis(-1) {
+      shownOnce(false), extractionDone(false), progressMillis(-1) {
   std::string text;
 
   if (platform::getEnvironment("XC_SDK_GEN_PROGRESS_MS", text))
@@ -87,27 +87,31 @@ double secondsBetween(std::chrono::steady_clock::time_point from,
   return std::chrono::duration<double>(to - from).count();
 }
 
-// "writing  1.20 GB -> 74.1 MB  108 MB/s  compressed 41%"
-// 'encoded' is the part of 'tar' that the encoders have finished; the packed
-// bytes only grow when the blocks before are written, which takes long at
-// high levels.
+// "extracting     1.20 GB ->  74.1 MB  108 MB/s". The state is one of
+// waiting, extracting, "compressing 41%" and done; the rate (of the tar data)
+// is left out where it means nothing.
 std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
-                     double perSecond, uint64_t encoded) {
+                     double perSecond) {
   std::string tarText = formatBytes(tar);
   std::string packedText = formatBytes(packed);
+  std::string text =
+      state + std::string(state.size() < 16 ? 16 - state.size() : 0, ' ') +
+      std::string(tarText.size() < 8 ? 8 - tarText.size() : 0, ' ') +
+      tarText + " -> " +
+      std::string(packedText.size() < 8 ? 8 - packedText.size() : 0, ' ') +
+      packedText;
 
-  return state + std::string(state.size() < 8 ? 8 - state.size() : 0, ' ') +
-         std::string(tarText.size() < 8 ? 8 - tarText.size() : 0, ' ') +
-         tarText + " -> " +
-         std::string(packedText.size() < 8 ? 8 - packedText.size() : 0, ' ') +
-         packedText + "  " +
-         (perSecond >= 1 ? formatBytes(static_cast<uint64_t>(perSecond)) + "/s"
-                         : std::string("-")) +
-         (state == "done" || tar == 0
-              ? std::string()
-              : "  compressed " +
-                    std::to_string(std::min<uint64_t>(
-                        100, encoded * 100 / tar)) + "%");
+  if (perSecond >= 1)
+    text += "  " + formatBytes(static_cast<uint64_t>(perSecond)) + "/s";
+
+  return text;
+}
+
+// How much of the tar data of 'file' is compressed, in percent.
+std::string percentCompressed(const OutputFile &file) {
+  const uint64_t tar = file.tar().bytesWritten();
+  return std::to_string(std::min<uint64_t>(
+             100, tar == 0 ? 100 : file.inputEncoded() * 100 / tar)) + "%";
 }
 
 } // unnamed namespace
@@ -168,8 +172,11 @@ void TarballSet::show(const std::string &total) {
       }
 
       reporter->setRow(static_cast<size_t>(row),
-                       rowState("writing", tar, file.fileBytes(),
-                                rate.perSecond, file.inputEncoded()));
+                       extractionDone
+                           ? rowState("compressing " + percentCompressed(file),
+                                      tar, file.fileBytes(), 0)
+                           : rowState("extracting", tar, file.fileBytes(),
+                                      rate.perSecond));
     }
   }
 
@@ -204,17 +211,9 @@ void TarballSet::describe(const ThreadBudget &budget) const {
   if (reporter == nullptr)
     return;
 
-  const uint64_t blockSize64 = blockSize;
-  const uint64_t estimate = estimateMemory(budget.slots(), targets.size(),
-                                           options.level, options.format);
   reporter->line(VERBOSE,
-                 "Threads: " + std::to_string(options.jobs) +
-                     " (decoding and compressing the blocks share " +
-                     std::to_string(budget.slots()) + "), " +
-                     (options.format == FORMAT_GZ ? "gzip" : "xz") +
-                     " blocks of " + formatBinary(blockSize64) +
-                     ", memory: about " + formatBytes(estimate) +
-                     " at most");
+                 "  Decoding and compressing the blocks share " +
+                     std::to_string(budget.slots()) + " of the threads");
 }
 
 bool TarballSet::finish(const std::vector<std::string> &created,
@@ -227,6 +226,8 @@ bool TarballSet::finish(const std::vector<std::string> &created,
   }
 
   // All last blocks go to the pool before the first wait.
+  extractionDone = true;
+
   for (std::unique_ptr<Target> &target : targets) {
     if (!target->file->flush(error))
       return false;
@@ -239,6 +240,10 @@ bool TarballSet::finish(const std::vector<std::string> &created,
     const std::chrono::steady_clock::time_point begin =
         std::chrono::steady_clock::now();
     std::chrono::steady_clock::time_point told = begin;
+
+    // The rows say "compressing" from now on, also if it is quick.
+    if (reporter->hasProgressLine())
+      show("  Finishing the tarballs");
 
     waitWithNotice(
         *reporter, "Finishing the tarballs",
@@ -291,8 +296,7 @@ bool TarballSet::finish(const std::vector<std::string> &created,
       if (row >= 0)
         reporter->setRow(static_cast<size_t>(row),
                          rowState("done", file.tar().bytesWritten(),
-                                  file.fileBytes(), speed[i],
-                                  file.inputEncoded()));
+                                  file.fileBytes(), speed[i]));
     }
   }
 

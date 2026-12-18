@@ -279,6 +279,15 @@ TEST("a wrong SOURCE_DATE_EPOCH is a usage error") {
   CHECK_CONTAINS(result.err, "SOURCE_DATE_EPOCH");
 }
 
+TEST("--list -v adds a table with the details of each SDK") {
+  Result plain = runTool({"-l", xip("sorted")});
+  Result verbose = runTool({"-l", "-v", xip("sorted")});
+  CHECK_EQ(verbose.status, 0);
+  CHECK(verbose.out.compare(0, plain.out.size(), plain.out) == 0);
+  CHECK_CONTAINS(verbose.out, "size  libc++     man pages\n");
+  CHECK_CONTAINS(verbose.out, "MacOSX27.3.sdk           MacOSX  ");
+}
+
 TEST("--list shows the SDKs and writes nothing") {
   const std::string dir = freshDir("list");
   Result result = runTool({"--list", "-o", dir, xip("sorted")});
@@ -558,8 +567,9 @@ TEST("the table and the line say how much is compressed") {
   CHECK_EQ(line.status, 0);
   CHECK_EQ(verbose.status, 0);
 
-  CHECK_CONTAINS(table.err, "writing");
-  CHECK_CONTAINS(table.err, "compressed ");
+  CHECK_CONTAINS(table.err, "extracting");
+  CHECK_CONTAINS(table.err, "compressing ");
+  CHECK(table.err.find("writing  ") == std::string::npos);
   CHECK_CONTAINS(table.err, " compressed, ");
   CHECK_CONTAINS(table.err, " running");
   CHECK_CONTAINS(line.err, " compressed, ");
@@ -652,16 +662,24 @@ TEST("the output says what happens, and does not change the tarballs") {
 
   CHECK_EQ(wrote, 4u);
 
+  // The threads and the memory are said without -v too.
+  CHECK_CONTAINS(n.err, "Threads: ");
+  CHECK_CONTAINS(n.err, "memory: up to ");
+
   // -v adds the numbers: threads and memory, the passes, what goes into each
   // SDK, the compression of each tarball.
   CHECK_CONTAINS(v.err, "Threads: ");
-  CHECK_CONTAINS(v.err, "memory: about ");
+  CHECK_CONTAINS(v.err, "memory: up to ");
   CHECK_CONTAINS(v.err, "Index pass: ");
   CHECK_CONTAINS(v.err, "Extract pass: ");
   CHECK_CONTAINS(v.err, "chunks decoded (");
   CHECK_CONTAINS(v.err, " skipped)");
-  CHECK_CONTAINS(v.err, "libc++ headers ");
-  CHECK_CONTAINS(v.err, "manual pages ");
+  CHECK_CONTAINS(v.err, "  SDK ");
+  CHECK_CONTAINS(v.err, "  platform  ");
+  CHECK_CONTAINS(v.err, "size  libc++     man pages\n");
+  CHECK_CONTAINS(v.err, "MacOSX27.3.sdk           MacOSX  ");
+  CHECK_CONTAINS(v.err, "  SDK        yes\n");
+  CHECK_CONTAINS(v.err, "  toolchain  no\n");
   CHECK_CONTAINS(v.err, "Hard links of the SDKs: ");
   CHECK_CONTAINS(v.err, "of tar data, compressed to ");
   CHECK_CONTAINS(v.err, "Entries are in the order of a tree");

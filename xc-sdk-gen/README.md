@@ -75,6 +75,7 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 
   ```
   Reading Xcode_27.3.xip (2.07 GB)
+  Threads: 8, xz blocks of 24 MiB, memory: up to 2.27 GB
   Found 9 SDKs in Xcode.app, writing all to .:
     MacOSX27.3.sdk             write
     iPhoneOS27.3.sdk           write
@@ -89,14 +90,14 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 
   On a terminal that understands ANSI escape sequences (on Windows, 10 and later), the list of
   the SDKs is a table that is rewritten in place while the tarballs are written, with the state of
-  each SDK (waiting, writing, done), the tar data and the compressed size so far and the speed in
-  tar data per second, and under it a progress line with the percent and the speed of the whole
-  run:
+  each SDK (waiting, extracting, compressing with the percent, done), the tar data and the
+  compressed size so far and the speed in tar data per second, and under it a progress line with
+  the percent and the speed of the whole run and how much of the data is compressed:
 
   ```
-  MacOSX10.6.sdk           writing    249 MB ->  36.1 MB  22.3 MB/s
-  iPhoneSimulator5.1.sdk   writing   1.28 GB ->   493 MB  30.9 MB/s
-  Extracting: 99% (1.95 GB of 1.96 GB), 45.1 MB/s
+  MacOSX10.6.sdk           extracting          249 MB ->  36.1 MB  22.3 MB/s
+  iPhoneSimulator5.1.sdk   compressing 41%    1.28 GB ->   493 MB
+  Extracting: 99% (1.95 GB of 1.96 GB), 45.1 MB/s, 1.1 GB of 1.9 GB compressed, 12 blocks running
   ```
 
   The table is redrawn four times a second at most. A terminal without escape sequences gets the
@@ -106,7 +107,8 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 
   `-v` adds the numbers behind the lines: the size and the order of the entries, the
   passes over the chunks (decoded, skipped, bytes read), the threads and the memory that the
-  tool needs at most, what goes into each SDK (directory, libc++ headers, manual pages) and the
+  tool needs at most, what goes into each SDK (a table with the platform, the size, the origin of the libc++ headers and
+  the manual pages; `--list -v` prints it too) and the
   size of each tarball before and after compression. `-vv` also prints the runs of chunks that
   are decoded. `-q` prints nothing but errors (and a warning is not an error). The tarballs are
   the same whatever is said.
