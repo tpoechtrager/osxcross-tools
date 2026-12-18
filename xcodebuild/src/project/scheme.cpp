@@ -19,16 +19,11 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 #include "xml/xml.h"
 
 namespace project {
 namespace {
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         text.compare(text.size() - suffix.size(), suffix.size(), suffix) ==
-             0;
-}
 
 // Schemes write YES and NO.
 bool getBool(const xml::Element &element, const char *name, bool fallback) {
@@ -92,7 +87,7 @@ void listSchemes(const std::string &dir, std::vector<std::string> &names) {
     return;
 
   for (const std::string &entry : entries) {
-    if (endsWith(entry, ".xcscheme"))
+    if (util::endsWith(entry, ".xcscheme"))
       names.push_back(entry);
   }
 }
@@ -127,7 +122,7 @@ bool parseScheme(const std::string &text, const std::string &path,
   scheme.path = path;
   scheme.name = util::getBaseName(path);
 
-  if (endsWith(scheme.name, ".xcscheme"))
+  if (util::endsWith(scheme.name, ".xcscheme"))
     scheme.name.erase(scheme.name.size() - 9);
 
   scheme.shared = path.find("/xcshareddata/") != std::string::npos;

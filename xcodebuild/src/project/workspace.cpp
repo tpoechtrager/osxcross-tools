@@ -18,16 +18,11 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 #include "xml/xml.h"
 
 namespace project {
 namespace {
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         text.compare(text.size() - suffix.size(), suffix.size(), suffix) ==
-             0;
-}
 
 std::string stripSlashes(std::string path) {
   while (path.size() > 1 && path[path.size() - 1] == '/')
@@ -77,7 +72,7 @@ void collectProjects(const std::vector<WorkspaceItem> &items,
   for (const WorkspaceItem &item : items) {
     if (item.isGroup)
       collectProjects(item.children, paths);
-    else if (endsWith(item.path, ".xcodeproj"))
+    else if (util::endsWith(item.path, ".xcodeproj"))
       paths.push_back(item.path);
   }
 }
@@ -134,13 +129,13 @@ bool parseWorkspace(const std::string &text,
   workspace.path = stripSlashes(xcworkspacePath);
   workspace.name = util::getBaseName(workspace.path);
 
-  if (endsWith(workspace.name, ".xcworkspace"))
+  if (util::endsWith(workspace.name, ".xcworkspace"))
     workspace.name.erase(workspace.name.size() - 12);
 
   workspace.containerDir = util::getDirName(workspace.path);
   std::string selfPath;
 
-  if (endsWith(workspace.containerDir, ".xcodeproj")) {
+  if (util::endsWith(workspace.containerDir, ".xcodeproj")) {
     selfPath = workspace.containerDir;
     workspace.containerDir = util::getDirName(workspace.containerDir);
   }

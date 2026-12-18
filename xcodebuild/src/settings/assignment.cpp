@@ -14,21 +14,14 @@
 
 #include "settings/assignment.h"
 
+#include "common/util/text.h"
+
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace settings {
 namespace {
-
-std::string trim(const std::string &text) {
-  const size_t start = text.find_first_not_of(" \t");
-
-  if (start == std::string::npos)
-    return std::string();
-
-  return text.substr(start, text.find_last_not_of(" \t") - start + 1);
-}
 
 // "sdk=macosx*" -> one condition. A comma is part of the pattern: Apple's
 // xcodebuild never applies [sdk=macosx*,arch=x86_64], so it is not a list
@@ -41,8 +34,8 @@ bool parseCondition(const std::string &text,
     return false;
 
   Condition condition;
-  condition.parameter = trim(text.substr(0, equals));
-  condition.pattern = trim(text.substr(equals + 1));
+  condition.parameter = util::trimBlanks(text.substr(0, equals));
+  condition.pattern = util::trimBlanks(text.substr(equals + 1));
 
   if (condition.parameter.empty())
     return false;
@@ -88,10 +81,10 @@ bool isSettingName(const std::string &name) {
 }
 
 bool parseKey(const std::string &key, Assignment &assignment) {
-  const std::string text = trim(key);
+  const std::string text = util::trimBlanks(key);
   const size_t bracket = text.find('[');
 
-  assignment.name = trim(text.substr(0, bracket));
+  assignment.name = util::trimBlanks(text.substr(0, bracket));
   assignment.conditions.clear();
 
   if (!isSettingName(assignment.name))

@@ -18,22 +18,14 @@
 #include <string>
 #include <vector>
 
+#include "common/json/json.h"
 #include "common/plist/plist.h"
 #include "common/util/file.h"
-#include "common/json/json.h"
+#include "common/util/text.h"
 #include "util/process.h"
 
 namespace sdk {
 namespace {
-
-std::string trim(const std::string &text) {
-  const size_t start = text.find_first_not_of(" \t\r\n");
-
-  if (start == std::string::npos)
-    return std::string();
-
-  return text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
-}
 
 bool readSettingsJSON(const std::string &file, SDK &sdk) {
   util::Bytes data;
@@ -163,15 +155,14 @@ bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error) {
   std::string output;
   int exitCode;
 
-  if (!util::captureOutput(
-          {"xcrun", "--sdk", nameOrPath, "--show-sdk-path"}, output,
-          exitCode) ||
-      exitCode != 0 || trim(output).empty()) {
+  if (!util::captureOutput({"xcrun", "--sdk", nameOrPath, "--show-sdk-path"},
+                           output, exitCode) ||
+      exitCode != 0 || util::trimSpace(output).empty()) {
     error = "SDK \"" + nameOrPath + "\" cannot be located.";
     return false;
   }
 
-  return readSDK(trim(output), sdk, error);
+  return readSDK(util::trimSpace(output), sdk, error);
 }
 
 std::string formatVersionNumber(const std::string &version,

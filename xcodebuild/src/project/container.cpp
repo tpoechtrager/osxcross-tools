@@ -19,15 +19,10 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 
 namespace project {
 namespace {
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         text.compare(text.size() - suffix.size(), suffix.size(), suffix) ==
-             0;
-}
 
 std::string stripSlashes(std::string path) {
   while (path.size() > 1 && path[path.size() - 1] == '/')
@@ -38,14 +33,8 @@ std::string stripSlashes(std::string path) {
 
 // Lower case letters first among the same letters: "a" before "A".
 bool schemeNameLess(const std::string &a, const std::string &b) {
-  std::string lowerA = a;
-  std::string lowerB = b;
-
-  for (char &c : lowerA)
-    c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-
-  for (char &c : lowerB)
-    c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+  const std::string lowerA = util::asciiLower(a);
+  const std::string lowerB = util::asciiLower(b);
 
   return lowerA != lowerB ? lowerA < lowerB : a > b;
 }
@@ -209,7 +198,7 @@ bool openContainer(const std::string &path, const std::string &user,
                    Container &container, std::string &error) {
   container = Container();
   container.path = stripSlashes(path);
-  container.isWorkspace = endsWith(container.path, ".xcworkspace");
+  container.isWorkspace = util::endsWith(container.path, ".xcworkspace");
 
   if (!container.isWorkspace) {
     Project project;
@@ -275,9 +264,9 @@ bool findContainer(const std::string &dir, std::string &path,
   }
 
   for (const std::string &name : names) {
-    if (endsWith(name, ".xcodeproj"))
+    if (util::endsWith(name, ".xcodeproj"))
       projects.push_back(name);
-    else if (endsWith(name, ".xcworkspace") && !projectsOnly)
+    else if (util::endsWith(name, ".xcworkspace") && !projectsOnly)
       workspaces.push_back(name);
   }
 

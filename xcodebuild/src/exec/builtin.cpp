@@ -18,14 +18,11 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 #include "exec/info-plist.h"
 
 namespace exec {
 namespace {
-
-bool startsWith(const std::string &text, const std::string &prefix) {
-  return text.compare(0, prefix.size(), prefix) == 0;
-}
 
 // Writes a file only if its content changes, so that the steps that read
 // it stay up to date. A script gets the mode of a program.
@@ -38,7 +35,7 @@ bool writeContent(const std::string &path, const std::string &content,
 
   if (!util::makeDirectories(util::getDirName(path)) ||
       !util::writeFile(path, util::toBytes(content)) ||
-      (startsWith(content, "#!") && !util::setMode(path, 0755))) {
+      (util::startsWith(content, "#!") && !util::setMode(path, 0755))) {
     error = "unable to write file '" + path + "'";
     return false;
   }
@@ -67,7 +64,7 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
       ++i;
     } else if (arg == "-resolve-src-symlinks") {
       resolve = true;
-    } else if (!startsWith(arg, "-")) {
+    } else if (!util::startsWith(arg, "-")) {
       paths.push_back(arg);
     }
   }
@@ -161,7 +158,8 @@ bool runProductPackaging(const plan::Step &step, std::string &error) {
       output = args[++i];
     } else if (args[i] == "-format" && i + 1 < args.size()) {
       ++i;
-    } else if (!startsWith(args[i], "-") && !util::isRegularFile(args[i])) {
+    } else if (!util::startsWith(args[i], "-") &&
+               !util::isRegularFile(args[i])) {
       error = "The file \"" + args[i] +
               "\" could not be opened. Verify the value of the "
               "CODE_SIGN_ENTITLEMENTS build setting.";
@@ -222,9 +220,9 @@ bool decodeUTF8(const std::string &text, std::vector<unsigned> &units) {
 } // unnamed namespace
 
 bool isBuiltin(const plan::Step &step) {
-  return step.command.empty() || startsWith(step.command[0], "builtin-") ||
-         step.kind == "MkDir" || step.kind == "SymLink" ||
-         step.kind == "Touch";
+  return step.command.empty() ||
+         util::startsWith(step.command[0], "builtin-") ||
+         step.kind == "MkDir" || step.kind == "SymLink" || step.kind == "Touch";
 }
 
 bool runBuiltin(const plan::Step &step, const settings::Table &table,
@@ -286,9 +284,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
 bool convertStrings(const std::string &input, std::string &output,
                     std::string &error) {
   std::vector<unsigned> units;
-  const bool littleEndian = startsWith(input, "\xff\xfe");
+  const bool littleEndian = util::startsWith(input, "\xff\xfe");
 
-  if (littleEndian || startsWith(input, "\xfe\xff")) {
+  if (littleEndian || util::startsWith(input, "\xfe\xff")) {
     if (input.size() % 2) {
       error = "the UTF-16 text has an odd number of bytes";
       return false;
@@ -302,7 +300,7 @@ bool convertStrings(const std::string &input, std::string &output,
     }
   } else {
     const std::string text =
-        startsWith(input, "\xef\xbb\xbf") ? input.substr(3) : input;
+        util::startsWith(input, "\xef\xbb\xbf") ? input.substr(3) : input;
 
     if (!decodeUTF8(text, units)) {
       error = "the text is neither UTF-8 nor UTF-16 with a byte order mark";

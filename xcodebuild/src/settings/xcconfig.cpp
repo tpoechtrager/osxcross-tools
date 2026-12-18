@@ -18,21 +18,13 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 
 namespace settings {
 namespace {
 
 // Includes nested deeper than this are taken for a loop.
 constexpr int MaxIncludeDepth = 32;
-
-std::string trim(const std::string &text) {
-  const size_t start = text.find_first_not_of(" \t");
-
-  if (start == std::string::npos)
-    return std::string();
-
-  return text.substr(start, text.find_last_not_of(" \t") - start + 1);
-}
 
 bool parseText(const std::string &text, const std::string &path, int depth,
                XCConfig &config, std::string &error);
@@ -60,7 +52,7 @@ bool parseInclude(const std::string &line, const std::string &origin,
   if (optional)
     ++pos;
 
-  const std::string rest = trim(line.substr(pos));
+  const std::string rest = util::trimBlanks(line.substr(pos));
 
   if (rest.size() < 2 || rest[0] != '"' || rest[rest.size() - 1] != '"') {
     error = origin + ": expected a quoted file name after #include";
@@ -119,7 +111,7 @@ bool parseText(const std::string &text, const std::string &path, int depth,
     if (!line.empty() && line[line.size() - 1] == '\r')
       line.erase(line.size() - 1);
 
-    line = trim(line);
+    line = util::trimBlanks(line);
 
     if (line.empty())
       continue;
@@ -154,13 +146,13 @@ bool parseText(const std::string &text, const std::string &path, int depth,
       continue;
     }
 
-    assignment.value = trim(line.substr(split + 1));
+    assignment.value = util::trimBlanks(line.substr(split + 1));
 
     // A semicolon at the end, as in project.pbxproj, is not part of the
     // value.
     if (!assignment.value.empty() &&
         assignment.value[assignment.value.size() - 1] == ';')
-      assignment.value = trim(
+      assignment.value = util::trimBlanks(
           assignment.value.substr(0, assignment.value.size() - 1));
 
     assignment.origin = origin;

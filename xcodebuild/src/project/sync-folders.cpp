@@ -24,6 +24,7 @@
 #include <vector>
 
 #include "common/util/file.h"
+#include "common/util/text.h"
 
 namespace project {
 namespace {
@@ -119,17 +120,6 @@ const TypeEntry Types[] = {
     {"xcodeproj", "wrapper.pb-project"},
     {"xcworkspace", "wrapper.workspace"},
 };
-
-std::string toLower(const std::string &text) {
-  std::string lower = text;
-
-  for (char &c : lower) {
-    if (c >= 'A' && c <= 'Z')
-      c = static_cast<char>(c - 'A' + 'a');
-  }
-
-  return lower;
-}
 
 // The extension after the last dot, or "" if the name has none. A dot at
 // the start does not start an extension (".gitignore").
@@ -502,7 +492,7 @@ std::string getFileTypeByName(const std::string &name) {
   if (extension == "H")
     return "sourcecode.cpp.h";
 
-  const std::string lower = toLower(extension);
+  const std::string lower = util::asciiLower(extension);
 
   for (const TypeEntry &entry : Types) {
     if (lower == entry.extension)
@@ -557,8 +547,8 @@ int compareSyncNames(const std::string &a, const std::string &b) {
       return compareValues(elementsA[i].zeros, elementsB[i].zeros);
   }
 
-  const std::string extensionA = toLower(getExtension(a));
-  const std::string extensionB = toLower(getExtension(b));
+  const std::string extensionA = util::asciiLower(getExtension(a));
+  const std::string extensionB = util::asciiLower(getExtension(b));
   const bool headerA = isHeaderType(getFileTypeByName(a));
   const bool headerB = isHeaderType(getFileTypeByName(b));
 
@@ -648,7 +638,7 @@ struct Resolver {
       if (isSkipped(name, folder))
         continue;
 
-      if (folder && !isPackageExtension(toLower(getExtension(name))))
+      if (folder && !isPackageExtension(util::asciiLower(getExtension(name))))
         continue;
 
       files.push_back(name);
@@ -712,7 +702,7 @@ struct Resolver {
     std::set<std::string> consumed;
 
     for (const std::string &name : names) {
-      const std::string extension = toLower(getExtension(name));
+      const std::string extension = util::asciiLower(getExtension(name));
 
       if (extension != "storyboard" && extension != "xib")
         continue;
@@ -779,7 +769,7 @@ struct Resolver {
     util::listDirectory(util::joinPath(dir, name), names);
 
     for (const std::string &version : names) {
-      if (toLower(getExtension(version)) == "xcdatamodel" &&
+      if (util::asciiLower(getExtension(version)) == "xcdatamodel" &&
           util::isDirectory(util::joinPath(util::joinPath(dir, name), version)))
         versions.push_back(version);
     }
@@ -833,7 +823,7 @@ struct Resolver {
         continue;
       }
 
-      const std::string extension = toLower(getExtension(name));
+      const std::string extension = util::asciiLower(getExtension(name));
 
       if (extension == "lproj") {
         lprojs.push_back(name);
