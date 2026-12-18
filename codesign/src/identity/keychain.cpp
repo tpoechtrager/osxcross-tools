@@ -19,6 +19,8 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "common/util/text.h"
+#include "keychain/reader.h"
 
 namespace identity {
 
@@ -27,7 +29,9 @@ namespace {
 const char *const KeyFileExtensions[] = {".p12", ".pfx", ".pem", ".cer",
                                          ".crt", ".der", ".key"};
 
-std::string toLower(std::string text) {
+// Names and fingerprints match ignoring case, with tolower() as Apple's
+// codesign does for the names it compares.
+std::string lowercaseForIdentityMatch(std::string text) {
   for (char &c : text)
     c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
 
@@ -35,14 +39,12 @@ std::string toLower(std::string text) {
 }
 
 bool hasKeyFileExtension(const std::string &name) {
-  const std::string lower = toLower(name);
+  const std::string lower = util::asciiLower(name);
 
   for (const char *extension : KeyFileExtensions) {
     const std::string suffix = extension;
 
-    if (lower.size() > suffix.size() &&
-        lower.compare(lower.size() - suffix.size(), suffix.size(), suffix) ==
-            0)
+    if (lower.size() > suffix.size() && util::endsWith(lower, suffix))
       return true;
   }
 
@@ -61,41 +63,19 @@ bool isSHA1(const std::string &name) {
   return true;
 }
 
-// A file of a keychain that needs a password.
-struct LockedFile {
-  std::string path;
-  size_t keychain;
-  util::Bytes data;
-};
+std::string describe(const keychain::Status &status) {
+  return status.path + ": " + status.message;
+}
 
-// An identity and the keychain that has its private key.
-struct Entry {
-  x509::Identity identity;
-  std::string keychain;
-};
-
-class Search {
-public:
-  explicit Search(const std::vector<std::string> &keychains)
-      : keychains(keychains), contents(keychains.size()) {}
-
-  bool readKeychains(bool requireKeychains, std::string &error);
-  // The identities of all keychains, each certificate once.
-  std::vector<Entry> getEntries() const;
-  bool unlock(std::string &error);
-
-private:
-  bool readFile(const std::string &path, size_t keychain,
-                std::string &error);
-
-  std::vector<std::string> keychains;
-  std::vector<x509::KeyFile> contents;
-  std::vector<LockedFile> locked;
-};
-
-bool Search::readKeychains(bool requireKeychains, std::string &error) {
+// Reads the files of the keychains. A directory contributes its files with
+// one of the extensions of KeyFileExtensions; with 'requireKeychains' a
+// keychain that is neither a directory nor a file is an error.
+bool readKeychains(keychain::Reader &reader,
+                   const std::vector<std::string> &keychains,
+                   bool requireKeychains, std::string &error) {
   for (size_t i = 0; i < keychains.size(); ++i) {
     const std::string &path = keychains[i];
+    std::vector<std::string> files;
 
     if (util::isDirectory(path)) {
       std::vector<std::string> names;
@@ -108,99 +88,39 @@ bool Search::readKeychains(bool requireKeychains, std::string &error) {
       for (const std::string &name : names) {
         const std::string file = util::joinPath(path, name);
 
-        if (hasKeyFileExtension(name) && util::isRegularFile(file) &&
-            !readFile(file, i, error))
-          return false;
+        if (hasKeyFileExtension(name) && util::isRegularFile(file))
+          files.push_back(file);
       }
     } else if (util::isRegularFile(path)) {
-      if (!readFile(path, i, error))
-        return false;
+      files.push_back(path);
     } else if (requireKeychains) {
       error = path + ": cannot read the keychain";
       return false;
     }
-  }
 
-  return true;
-}
+    for (const std::string &file : files) {
+      const keychain::Status status = reader.addFile(i, file);
 
-bool Search::readFile(const std::string &path, size_t keychain,
-                      std::string &error) {
-  util::Bytes data;
-
-  if (!util::readFile(path, data)) {
-    error = path + ": cannot read the file";
-    return false;
-  }
-
-  const x509::PKCS12Status status =
-      x509::readKeyFile(data, "", contents[keychain], error);
-
-  if (status == x509::PKCS12_WRONG_PASSWORD) {
-    locked.push_back(LockedFile{path, keychain, data});
-    return true;
-  }
-
-  if (status != x509::PKCS12_OK) {
-    error = path + ": " + error;
-    return false;
-  }
-
-  return true;
-}
-
-std::vector<Entry> Search::getEntries() const {
-  // The chains may go through certificates of every keychain.
-  x509::KeyFile all;
-
-  for (const x509::KeyFile &keyFile : contents)
-    all.certificates.insert(all.certificates.end(),
-                            keyFile.certificates.begin(),
-                            keyFile.certificates.end());
-
-  std::vector<Entry> entries;
-
-  for (size_t i = 0; i < contents.size(); ++i) {
-    all.keys = contents[i].keys;
-
-    for (const x509::Identity &identity : x509::buildIdentities(all)) {
-      bool duplicate = false;
-
-      for (const Entry &entry : entries)
-        duplicate = duplicate || entry.identity.chain.front().der ==
-                                     identity.chain.front().der;
-
-      if (!duplicate)
-        entries.push_back(Entry{identity, keychains[i]});
+      if (!status.ok()) {
+        error = describe(status);
+        return false;
+      }
     }
   }
 
-  return entries;
+  return true;
 }
 
-// The identities that -s 'name' selects among 'entries'.
-std::vector<Entry> select(const std::vector<Entry> &entries,
-                          const std::string &name) {
-  const int64_t now = static_cast<int64_t>(time(nullptr));
-  const std::string lowerName = toLower(name);
-  std::vector<Entry> found;
+// Opens the files with a password: the password of
+// OSXCROSS_CODESIGN_PASSWORD_FILE or OSXCROSS_CODESIGN_PASSWORD (one try per
+// file), or else asked at the terminal for each file (three tries).
+bool unlock(keychain::Reader &reader, std::string &error) {
+  bool anyLocked = false;
 
-  for (const Entry &entry : entries) {
-    const x509::Certificate &leaf = entry.identity.chain.front();
-    const bool matches =
-        isSHA1(name)
-            ? toLower(x509::getFingerprint(leaf)) == lowerName
-            : toLower(leaf.commonName).find(lowerName) != std::string::npos;
+  for (const keychain::File &file : reader.files())
+    anyLocked = anyLocked || file.locked;
 
-    if (matches && leaf.notBefore <= now && now <= leaf.notAfter)
-      found.push_back(entry);
-  }
-
-  return found;
-}
-
-bool Search::unlock(std::string &error) {
-  if (locked.empty())
+  if (!anyLocked)
     return true;
 
   std::string password, path;
@@ -236,36 +156,63 @@ bool Search::unlock(std::string &error) {
   const bool prompt = !fromFile && !fromEnv;
   const int attempts = prompt ? 3 : 1;
 
-  for (const LockedFile &file : locked) {
+  for (size_t index = 0; index < reader.files().size(); ++index) {
+    const std::string file = reader.files()[index].path;
+
+    if (!reader.files()[index].locked)
+      continue;
+
     if (prompt && (!platform::isTerminal(0) || !platform::isTerminal(2))) {
-      error = file.path +
+      error = file +
               ": the PKCS#12 file has a password; set "
               "OSXCROSS_CODESIGN_PASSWORD_FILE or use a terminal";
       return false;
     }
 
-    x509::PKCS12Status status = x509::PKCS12_WRONG_PASSWORD;
+    keychain::Status status(keychain::Status::WRONG_PASSWORD, file, "");
 
-    for (int i = 0; i < attempts && status == x509::PKCS12_WRONG_PASSWORD;
+    for (int i = 0;
+         i < attempts && status.code == keychain::Status::WRONG_PASSWORD;
          ++i) {
-      if (prompt && !platform::readPassword("Password for " + file.path +
-                                            ": ", password)) {
-        error = file.path + ": no password";
+      if (prompt && !platform::readPassword("Password for " + file + ": ",
+                                            password)) {
+        error = file + ": no password";
         return false;
       }
 
-      status = x509::readKeyFile(file.data, password, contents[file.keychain],
-                                 error);
+      status = reader.unlock(index, password);
     }
 
-    if (status != x509::PKCS12_OK) {
-      error = file.path + ": " + error;
+    if (!status.ok()) {
+      error = describe(status);
       return false;
     }
   }
 
-  locked.clear();
   return true;
+}
+
+// The identities that -s 'name' selects among 'entries'.
+std::vector<keychain::Entry> select(
+    const std::vector<keychain::Entry> &entries, const std::string &name) {
+  const int64_t now = static_cast<int64_t>(time(nullptr));
+  const std::string lowerName = lowercaseForIdentityMatch(name);
+  std::vector<keychain::Entry> found;
+
+  for (const keychain::Entry &entry : entries) {
+    const x509::Certificate &leaf = entry.identity.chain.front();
+    const bool matches =
+        isSHA1(name)
+            ? lowercaseForIdentityMatch(x509::getFingerprint(leaf)) ==
+                  lowerName
+            : lowercaseForIdentityMatch(leaf.commonName).find(lowerName) !=
+                  std::string::npos;
+
+    if (matches && leaf.notBefore <= now && now <= leaf.notAfter)
+      found.push_back(entry);
+  }
+
+  return found;
 }
 
 } // unnamed namespace
@@ -281,13 +228,14 @@ bool findIdentity(const std::string &name,
   const std::string file = platform::normalizePath(name);
 
   if (util::isRegularFile(file)) {
-    Search search(std::vector<std::string>(1, file));
+    keychain::Reader reader(std::vector<std::string>(1, file));
 
-    if (!search.readKeychains(/*requireKeychains=*/true, error) ||
-        !search.unlock(error))
+    if (!readKeychains(reader, std::vector<std::string>(1, file),
+                       /*requireKeychains=*/true, error) ||
+        !unlock(reader, error))
       return false;
 
-    const std::vector<Entry> all = search.getEntries();
+    const std::vector<keychain::Entry> all = reader.getIdentities();
 
     if (all.size() != 1) {
       error = file + ": the file has " + std::to_string(all.size()) +
@@ -304,19 +252,20 @@ bool findIdentity(const std::string &name,
   if (list.empty() && !getDefaultKeychain().empty())
     list.push_back(getDefaultKeychain());
 
-  Search search(list);
+  keychain::Reader reader(list);
 
-  if (!search.readKeychains(/*requireKeychains=*/!keychains.empty(), error))
+  if (!readKeychains(reader, list, /*requireKeychains=*/!keychains.empty(),
+                     error))
     return false;
 
-  std::vector<Entry> found = select(search.getEntries(), name);
+  std::vector<keychain::Entry> found = select(reader.getIdentities(), name);
 
   // Files with a password are opened only if the others have no match.
   if (found.empty()) {
-    if (!search.unlock(error))
+    if (!unlock(reader, error))
       return false;
 
-    found = select(search.getEntries(), name);
+    found = select(reader.getIdentities(), name);
   }
 
   if (found.empty()) {

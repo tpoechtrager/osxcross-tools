@@ -385,7 +385,8 @@ Run `make check` to build and run the [test suite](tests/README.md).
 | `src/verify/` | Checking signatures. |
 | `src/display/` | The output of `codesign -d`. |
 | `src/requirements/` | Code requirements: compiling, decompiling, evaluating. |
-| `src/identity/` | Finding identities, signing with them, checking CMS signatures. |
+| `src/keychain/` | The files of keychains and the identities in them (private keys, certificates, PKCS#12 files with a password). Which files and which identity are the decisions of `identity/`. |
+| `src/identity/` | Finding identities in keychains, signing with them, checking CMS signatures. |
 | `src/bundle/` | Bundles: their layout, `_CodeSignature/CodeResources` and nested code. |
 | `src/program/` | The command line. |
 

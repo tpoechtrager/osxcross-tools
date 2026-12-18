@@ -21,6 +21,7 @@
 // Application certificates (1.2.840.113635.100.6.1.13).
 
 #include <string>
+#include <vector>
 
 namespace harness {
 
@@ -36,6 +37,23 @@ struct TestPKI {
 // leaf key: "rsa:2048" or "ec:P-256".
 TestPKI makeTestPKI(const std::string &keyType = "rsa:2048",
                     const std::string &name = "pki");
+
+// A second leaf of the PKI: a P-256 key <pki.dir>/<name>.key and the
+// certificate <pki.dir>/<name>.pem with the serial 9, issued by the
+// intermediate, for "/CN=<commonName>/OU=TEAM123456/O=Test/C=US". 'options'
+// go to openssl x509 -req (for example "-days", "30"). Returns
+// <pki.dir>/<name>; a second leaf with the same subject and serial as
+// another one is a different certificate with another key.
+std::string makeLeaf(const TestPKI &pki, const std::string &name,
+                     const std::vector<std::string> &options,
+                     const std::string &commonName =
+                         "Developer ID Application: Test (TEAM123456)");
+
+// A PKCS#12 file of the key and the certificate with the chain of the PKI
+// (<pki.dir>/chain.pem) and the password ("" for none).
+void writePKCS12(const TestPKI &pki, const std::string &key,
+                 const std::string &certificate, const std::string &path,
+                 const std::string &password);
 
 // Runs tests/scripts/mkpki.sh, the PKI with Apple's kinds of developer
 // certificates (see there), in ut::tmpDir()/<name> and returns the

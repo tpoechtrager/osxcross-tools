@@ -80,6 +80,30 @@ TestPKI makeTestPKI(const std::string &keyType, const std::string &name) {
   return pki;
 }
 
+std::string makeLeaf(const TestPKI &pki, const std::string &name,
+                     const std::vector<std::string> &options,
+                     const std::string &commonName) {
+  const std::string d = pki.dir + "/";
+  generateKey("ec:P-256", d.substr(ut::tmpDir().size() + 1) + name + ".key");
+  runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
+              d + name + ".csr", "-subj",
+              "/CN=" + commonName + "/OU=TEAM123456/O=Test/C=US"});
+  std::vector<std::string> command = {
+      "x509", "-req", "-in", d + name + ".csr", "-CA", pki.intermediatePEM,
+      "-CAkey", d + "int.key", "-set_serial", "9", "-out", d + name + ".pem"};
+  command.insert(command.end(), options.begin(), options.end());
+  runOpenSSL(command);
+  return d + name;
+}
+
+void writePKCS12(const TestPKI &pki, const std::string &key,
+                 const std::string &certificate, const std::string &path,
+                 const std::string &password) {
+  runOpenSSL({"pkcs12", "-export", "-inkey", key, "-in", certificate,
+              "-certfile", pki.dir + "/chain.pem", "-out", path, "-passout",
+              "pass:" + password});
+}
+
 std::string makeApplePKI(const std::string &name) {
   const std::string openssl = requireOpenSSL();
   const std::string dir = ut::tmpDir() + "/" + name;

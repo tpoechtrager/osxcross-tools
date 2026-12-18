@@ -43,46 +43,6 @@ std::string sha1Of(const std::string &pem) {
   return hex;
 }
 
-// A PKCS#12 file of the leaf of 'pki' and its chain without a password.
-std::string writeOpenP12(const harness::TestPKI &pki,
-                         const std::string &path) {
-  harness::runOpenSSL({"pkcs12", "-export", "-inkey", pki.leafKey, "-in",
-                       pki.leafPEM, "-certfile", pki.dir + "/chain.pem",
-                       "-out", path, "-passout", "pass:"});
-  return path;
-}
-
-// A second leaf with the same subject as the one of 'pki', from the same
-// intermediate; 'options' go to openssl x509 -req.
-std::string writeOtherLeaf(const harness::TestPKI &pki,
-                           const std::string &name,
-                           const std::vector<std::string> &options,
-                           const std::string &commonName =
-                               "Developer ID Application: Test (TEAM123456)") {
-  const std::string d = pki.dir + "/";
-  harness::generateKey("ec:P-256", d.substr(ut::tmpDir().size() + 1) + name +
-                                       ".key");
-  harness::runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
-                       d + name + ".csr", "-subj",
-                       "/CN=" + commonName + "/OU=TEAM123456/O=Test/C=US"});
-  std::vector<std::string> command = {
-      "x509", "-req", "-in", d + name + ".csr", "-CA", pki.intermediatePEM,
-      "-CAkey", d + "int.key", "-set_serial", "9", "-out", d + name + ".pem"};
-  command.insert(command.end(), options.begin(), options.end());
-  harness::runOpenSSL(command);
-  return d + name;
-}
-
-// A PKCS#12 file of 'key' and 'certificate' with the chain of 'pki' and
-// the given password.
-void writeP12(const harness::TestPKI &pki, const std::string &key,
-              const std::string &certificate, const std::string &path,
-              const std::string &password) {
-  harness::runOpenSSL({"pkcs12", "-export", "-inkey", key, "-in", certificate,
-                       "-certfile", pki.dir + "/chain.pem", "-out", path,
-                       "-passout", "pass:" + password});
-}
-
 std::string contentOf(const std::string &path) {
   std::string content;
   REQUIRE(ut::readFile(path, content));
@@ -132,7 +92,8 @@ print(os.WEXITSTATUS(status) if os.WIFEXITED(status) else -1)
 TEST("a keychain file and a keychain directory") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string p12 = writeOpenP12(pki, ut::tmpDir() + "/open.p12");
+  const std::string p12 = ut::tmpDir() + "/open.p12";
+  harness::writePKCS12(pki, pki.leafKey, pki.leafPEM, p12, "");
 
   ut::RunResult result = harness::runCodesign(
       {"-s", "Developer ID Application", "--keychain", p12, path});
@@ -176,7 +137,8 @@ TEST("the default keychain") {
   // Without XDG_CONFIG_HOME: ~/.config/osxcross/keychains (HOME is the
   // directory of the test).
   REQUIRE(ut::makeDirs(ut::tmpDir() + "/.config/osxcross/keychains"));
-  writeOpenP12(pki, ut::tmpDir() + "/.config/osxcross/keychains/a.p12");
+  harness::writePKCS12(pki, pki.leafKey, pki.leafPEM,
+                       ut::tmpDir() + "/.config/osxcross/keychains/a.p12", "");
   ut::RunResult result = harness::runCodesign({"-s", "Developer ID", path});
   CHECK_EQ(result.exitCode, 0);
   CHECK_EQ(result.err, "");
@@ -188,7 +150,8 @@ TEST("the default keychain") {
   CHECK_EQ(result.exitCode, 1);
   CHECK_EQ(result.err, "Developer ID: no identity found\n");
 
-  writeOpenP12(pki, ut::tmpDir() + "/xdg/osxcross/keychains/b.p12");
+  harness::writePKCS12(pki, pki.leafKey, pki.leafPEM,
+                       ut::tmpDir() + "/xdg/osxcross/keychains/b.p12", "");
   result = harness::runCodesign(
       {"-f", "-s", "Developer ID", path},
       {"XDG_CONFIG_HOME=" + ut::tmpDir() + "/xdg"});
@@ -239,7 +202,7 @@ TEST("names and SHA-1 hashes") {
 TEST("ambiguous names") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string other = writeOtherLeaf(pki, "other", {"-days", "30"});
+  const std::string other = harness::makeLeaf(pki, "other", {"-days", "30"});
   const std::string dir = ut::tmpDir() + "/keychain";
   REQUIRE(ut::makeDirs(dir));
   std::string a, b;
@@ -278,7 +241,7 @@ TEST("certificates that have expired or are not valid yet are left out") {
   for (const char *period : {"expired", "future"}) {
     ut::Context context(period);
     const bool expired = std::string(period) == "expired";
-    const std::string leaf = writeOtherLeaf(
+    const std::string leaf = harness::makeLeaf(
         pki, period,
         {"-not_before", expired ? "20200101000000Z" : "20990101000000Z",
          "-not_after", expired ? "20210101000000Z" : "21000101000000Z"});
@@ -357,7 +320,8 @@ TEST("a PKCS#12 file without a password source or terminal") {
   std::string p12;
   REQUIRE(ut::readFile(pki.identityP12, p12));
   REQUIRE(ut::writeFile(dir + "/locked.p12", p12));
-  writeOpenP12(pki, dir + "/open.p12");
+  harness::writePKCS12(pki, pki.leafKey, pki.leafPEM, dir + "/open.p12",
+                       "");
   result = harness::runCodesign(
       {"-s", "Developer ID", "--keychain", dir, path});
   CHECK_EQ(result.exitCode, 0);
@@ -389,7 +353,7 @@ TEST("the password of a PKCS#12 file at a terminal") {
 TEST("a file given to -s must hold exactly one identity") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string other = writeOtherLeaf(pki, "second", {"-days", "30"});
+  const std::string other = harness::makeLeaf(pki, "second", {"-days", "30"});
   const std::string two = ut::tmpDir() + "/two.pem";
   REQUIRE(ut::writeFile(two, contentOf(pki.identityPEM) +
                                  contentOf(other + ".key") +
@@ -437,7 +401,7 @@ TEST("a keychain with a file that cannot be read or is not valid") {
 TEST("the first of equal identities wins") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string other = writeOtherLeaf(pki, "second", {"-days", "30"});
+  const std::string other = harness::makeLeaf(pki, "second", {"-days", "30"});
   const std::string first = ut::tmpDir() + "/first";
   const std::string second = ut::tmpDir() + "/second";
   REQUIRE(ut::makeDirs(first));
@@ -469,12 +433,13 @@ TEST("PKCS#12 files of a keychain are opened one by one") {
   harness::requirePython();
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string other = writeOtherLeaf(
+  const std::string other = harness::makeLeaf(
       pki, "second", {"-days", "30"}, "Developer ID Application: Other");
   const std::string dir = ut::tmpDir() + "/keychain";
   REQUIRE(ut::makeDirs(dir));
   REQUIRE(ut::writeFile(dir + "/a.p12", contentOf(pki.identityP12)));
-  writeP12(pki, other + ".key", other + ".pem", dir + "/b.p12", "other");
+  harness::writePKCS12(pki, other + ".key", other + ".pem", dir + "/b.p12",
+                       "other");
 
   // The files are asked in the order of their names, each with its own
   // prompt and three tries.
@@ -524,13 +489,14 @@ TEST("identities that appear after unlocking come after the open files") {
   harness::requirePython();
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string path = harness::copyMachO("arm64-exe", "tool");
-  const std::string early = writeOtherLeaf(pki, "early", {"-days", "30"},
+  const std::string early = harness::makeLeaf(pki, "early", {"-days", "30"},
                                             "Developer ID Application: Early");
-  const std::string late = writeOtherLeaf(pki, "late", {"-days", "30"},
+  const std::string late = harness::makeLeaf(pki, "late", {"-days", "30"},
                                           "Developer ID Application: Late");
   const std::string dir = ut::tmpDir() + "/keychain";
   REQUIRE(ut::makeDirs(dir));
-  writeP12(pki, early + ".key", early + ".pem", dir + "/a.p12", "secret");
+  harness::writePKCS12(pki, early + ".key", early + ".pem", dir + "/a.p12",
+                       "secret");
   REQUIRE(ut::writeFile(dir + "/b.pem", contentOf(late + ".key")));
   harness::runOpenSSL({"pkcs12", "-export", "-nokeys", "-in", late + ".pem",
                        "-certfile", pki.dir + "/chain.pem", "-out",
