@@ -15,6 +15,8 @@
 
 #include <algorithm>
 
+#include <cstdio>
+
 #include "test-framework/test.h"
 
 namespace {
@@ -127,4 +129,27 @@ TEST("sdkPrefixes") {
   CHECK_EQ(sdk::sdkPrefixes("MacOSX")[1], "MacOSX");
   CHECK_EQ(sdk::sdkPrefixes("XROS").size(), 1u);
   CHECK_EQ(sdk::sdkPrefixes("XROS")[0], "XROS");
+}
+
+TEST("a chain of 16 links leads to a directory, one of 17 does not") {
+  for (int length : {1, 2, 3, 16, 17}) {
+    ut::Context context(std::to_string(length) + " links");
+    Names directories = {"MacOSX.sdk"};
+    Links links;
+
+    for (int i = 1; i <= length; i++) {
+      char name[32], target[32];
+      snprintf(name, sizeof(name), "MacOSX10.%02d.sdk", i);
+      snprintf(target, sizeof(target), "MacOSX10.%02d.sdk", i + 1);
+      links.push_back(std::make_pair(std::string(name),
+                                     i == length ? std::string("MacOSX.sdk")
+                                                 : std::string(target)));
+    }
+
+    // The first link that leads to the directory gives the name: the others
+    // have as many version components, and the first of them wins.
+    const char *want = length <= 16 ? "MacOSX10.01.sdk=MacOSX.sdk "
+                                    : "MacOSX10.02.sdk=MacOSX.sdk ";
+    CHECK_EQ(show(sdk::chooseSdks("MacOSX", directories, links)), want);
+  }
 }

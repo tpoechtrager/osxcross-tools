@@ -223,6 +223,10 @@ def write(directory):
           build(disk, one, extra=tweak(200, 1 << 30, ">I")), None)
     m.add("bad-mish", "udif",
           build(disk, one, extra=tweak(0, 0x58585858, ">I")), None)
+    m.add("mish-version-2", "udif",
+          build(disk, one, extra=tweak(4, 2, ">I")), None)
+    m.add("mish-version-0", "udif",
+          build(disk, one, extra=tweak(4, 0, ">I")), None)
     xml = plistlib.dumps({"resource-fork": {"blkx": []}})
     m.add("no-tables", "udif", build(disk, one, xml_override=xml), None)
     m.add("not-a-plist", "udif", build(disk, one, xml_override=b"<xml"), None)

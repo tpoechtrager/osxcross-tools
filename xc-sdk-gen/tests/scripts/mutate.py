@@ -185,8 +185,12 @@ def build(tree, env, jobs):
 
 def tests(tree, env):
     binary = os.path.join(tree, "xc-sdk-gen", "tests", "obj", "unit-tests")
-    result = run([binary, "--no-color"], os.path.join(tree, "xc-sdk-gen"),
-                 env)
+    try:
+        result = run([binary, "--no-color"], os.path.join(tree, "xc-sdk-gen"),
+                      env, timeout=600)
+    except subprocess.TimeoutExpired:
+        # A variant that hangs is found, too.
+        return 1, ["(the tests did not end in 10 minutes)"]
     failed = re.findall(r"^\[\s*FAILED\s*\]\s*\[[^\]]*\]\s*(.*)$",
                         result.stdout, re.M)
     return result.returncode, failed
