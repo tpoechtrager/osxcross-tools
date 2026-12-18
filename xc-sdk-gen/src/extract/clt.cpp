@@ -339,7 +339,7 @@ private:
 
 class CltWriter : public SdkWriter {
 public:
-  CltWriter(const FileSource &file, const archive::Source &pkg,
+  CltWriter(const archive::FileSource &file, const archive::Source &pkg,
             const Index &index, const EntryMapper &mapper)
       : file(file), pkg(pkg), index(index), mapper(mapper), stats(),
         readBefore(0) {}
@@ -365,7 +365,7 @@ public:
   }
 
 private:
-  const FileSource &file;
+  const archive::FileSource &file;
   const archive::Source &pkg;
   const Index &index;
   const EntryMapper &mapper;
@@ -391,7 +391,8 @@ bool isCommandLineToolsImage(const archive::Source &file) {
   return !find.hasXcode && !find.packages.empty();
 }
 
-bool processCommandLineTools(const FileSource &file, const std::string &path,
+bool processCommandLineTools(const archive::FileSource &file,
+                             const std::string &path,
                              const std::string &fileName,
                              const RunOptions &options, std::ostream &out,
                              Reporter &report,
@@ -401,9 +402,9 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
                           util::formatBytes(file.size()) + ")");
   Disk disk(static_cast<uint64_t>(std::max(1u, options.extract.jobs) + 4) *
             (4u << 20));
-  std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
-      report, "Reading the disk image",
-      bytesReadFromNow(file), file.size()));
+  std::unique_ptr<PhaseNotice> notice(
+      new PhaseNotice(report, "Reading the disk image",
+                      archive::bytesReadFromNow(file), file.size()));
 
   if (!disk.open(file, error)) {
     error = path + ": " + error;
@@ -567,8 +568,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   }
 
   notice.reset(new PhaseNotice(report, "Reading the index",
-                               bytesReadFromNow(file),
-                               file.size()));
+                               archive::bytesReadFromNow(file), file.size()));
   CltMapper mapper;
   IndexBuilder builder(index, error);
   std::unique_ptr<EntryReader> reader =

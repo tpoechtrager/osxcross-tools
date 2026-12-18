@@ -23,8 +23,8 @@
 #include <iosfwd>
 #include <string>
 
+#include "common/formats/archive/file-source.h"
 #include "common/formats/archive/source.h"
-#include "extract/file-source.h"
 #include "extract/report.h"
 #include "extract/run.h"
 
@@ -33,7 +33,7 @@ namespace extract {
 // True if the file starts with the magic of an AEA file.
 bool isAeaFile(const archive::Source &file);
 
-bool processAea(const FileSource &file, const std::string &path,
+bool processAea(const archive::FileSource &file, const std::string &path,
                 const std::string &fileName, const RunOptions &options,
                 std::ostream &out, Reporter &report,
                 std::chrono::steady_clock::time_point started,

@@ -18,6 +18,7 @@
 #include <iostream>
 #include <set>
 
+#include "common/formats/archive/file-source.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/platform/platform.h"
@@ -26,7 +27,6 @@
 #include "extract/aea.h"
 #include "extract/clt.h"
 #include "extract/dmg.h"
-#include "extract/file-source.h"
 #include "extract/index.h"
 #include "extract/plan-run.h"
 #include "extract/plan.h"
@@ -43,7 +43,7 @@ namespace {
 // -j, and what is left of it is waited for after the tarballs are written.
 class XipWriter : public SdkWriter {
 public:
-  XipWriter(const FileSource &file, const archive::Source &content,
+  XipWriter(const archive::FileSource &file, const archive::Source &content,
             const Index &index, size_t chunkCount, Sha1Verifier &verifier,
             bool verifying)
       : file(file), content(content), index(index), chunkCount(chunkCount),
@@ -98,7 +98,7 @@ public:
   }
 
 private:
-  const FileSource &file;
+  const archive::FileSource &file;
   const archive::Source &content;
   const Index &index;
   size_t chunkCount;
@@ -109,7 +109,7 @@ private:
   uint64_t readBefore = 0;
 };
 
-bool processXip(FileSource &file, const std::string &path,
+bool processXip(archive::FileSource &file, const std::string &path,
                 const std::string &fileName, const RunOptions &options,
                 std::ostream &out, Reporter &report,
                 std::chrono::steady_clock::time_point started,
@@ -164,7 +164,7 @@ bool processXip(FileSource &file, const std::string &path,
   const bool hashing = options.verify &&
                        contentFile->archivedChecksumStyle == "sha1" &&
                        contentFile->archivedChecksum.size() == 40;
-  FileSource hashFile;
+  archive::FileSource hashFile;
 
   if (hashing) {
     if (!hashFile.open(path, error))
@@ -223,10 +223,8 @@ bool processXip(FileSource &file, const std::string &path,
   bool indexed;
 
   {
-    PhaseNotice notice(
-        report, "Reading the index",
-        bytesReadFromNow(file),
-        length);
+    PhaseNotice notice(report, "Reading the index",
+                       archive::bytesReadFromNow(file), length);
     indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
                          error);
   }
@@ -285,7 +283,7 @@ bool processInput(const std::string &path, const RunOptions &options,
   const std::chrono::steady_clock::time_point started =
       std::chrono::steady_clock::now();
   const std::string fileName = displayBaseName(path);
-  FileSource file;
+  archive::FileSource file;
 
   if (!file.open(path, error))
     return false;

@@ -648,7 +648,7 @@ bool isDiskImage(const archive::Source &file) {
          memcmp(trailer, "koly", 4) == 0;
 }
 
-bool processDiskImage(const FileSource &file, const std::string &path,
+bool processDiskImage(const archive::FileSource &file, const std::string &path,
                       const std::string &fileName, const RunOptions &options,
                       std::ostream &out, Reporter &report,
                       std::chrono::steady_clock::time_point started,
@@ -658,9 +658,9 @@ bool processDiskImage(const FileSource &file, const std::string &path,
   // The blocks that are cached: a few more than the threads need.
   DiskImage image(static_cast<uint64_t>(std::max(1u, options.extract.jobs) +
                                         4) * (4u << 20));
-  std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
-      report, "Reading the disk image",
-      bytesReadFromNow(file), file.size()));
+  std::unique_ptr<PhaseNotice> notice(
+      new PhaseNotice(report, "Reading the disk image",
+                      archive::bytesReadFromNow(file), file.size()));
 
   if (!image.open(file, error)) {
     error = path + ": " + error;
@@ -683,8 +683,7 @@ bool processDiskImage(const FileSource &file, const std::string &path,
       std::chrono::steady_clock::now();
   std::string walkError;
   notice.reset(new PhaseNotice(report, "Reading the index",
-                               bytesReadFromNow(file),
-                               file.size()));
+                               archive::bytesReadFromNow(file), file.size()));
   const bool walked = image.volume.walk(indexer, walkError);
   notice->end();
 

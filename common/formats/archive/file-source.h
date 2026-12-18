@@ -11,10 +11,11 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#ifndef XC_SDK_GEN_EXTRACT_FILE_SOURCE_H
-#define XC_SDK_GEN_EXTRACT_FILE_SOURCE_H
+#ifndef OSXCROSS_COMMON_FORMATS_ARCHIVE_FILE_SOURCE_H
+#define OSXCROSS_COMMON_FORMATS_ARCHIVE_FILE_SOURCE_H
 
 // An archive::Source on a file, read at offsets with platform::FileReader.
+// It counts the bytes it read, for the statistics of the tools.
 
 #include <atomic>
 #include <functional>
@@ -23,7 +24,7 @@
 #include "common/formats/archive/source.h"
 #include "common/platform/platform.h"
 
-namespace extract {
+namespace archive {
 
 class FileSource : public archive::Source {
 public:
@@ -47,6 +48,6 @@ private:
 // read before does not count. The file must outlive the function.
 std::function<uint64_t()> bytesReadFromNow(const FileSource &file);
 
-} // namespace extract
+} // namespace archive
 
-#endif // XC_SDK_GEN_EXTRACT_FILE_SOURCE_H
+#endif // OSXCROSS_COMMON_FORMATS_ARCHIVE_FILE_SOURCE_H

@@ -11,12 +11,12 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include "extract/file-source.h"
+#include "common/formats/archive/file-source.h"
 
 #include <cerrno>
 #include <cstring>
 
-namespace extract {
+namespace archive {
 
 bool FileSource::open(const std::string &path, std::string &error) {
   if (!reader.open(path)) {
@@ -55,4 +55,4 @@ std::function<uint64_t()> bytesReadFromNow(const FileSource &file) {
   return [&file, before]() { return file.getBytesRead() - before; };
 }
 
-} // namespace extract
+} // namespace archive

@@ -34,12 +34,12 @@
 #include <memory>
 #include <string>
 
-#include "extract/file-source.h"
-#include "common/platform/platform.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/file-source.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/platform/platform.h"
 
 namespace {
 
@@ -335,7 +335,7 @@ int main(int argc, char **argv) {
     return fail("usage: image-tool info|dump <image.dmg> [...]");
 
   const std::string command = argv[1];
-  extract::FileSource file;
+  archive::FileSource file;
   std::string error;
 
   if (!file.open(argv[2], error))

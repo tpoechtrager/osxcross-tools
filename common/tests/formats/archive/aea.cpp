@@ -13,10 +13,10 @@
 
 #include "common/formats/archive/aea.h"
 #include "common/formats/archive/aar.h"
+#include "common/formats/archive/file-source.h"
 
 #include <algorithm>
 #include <cstdlib>
-#include <fstream>
 #include <sstream>
 
 #include "common/tests/harness/fixtures.h"
@@ -359,37 +359,12 @@ TEST("the AEA reader reads a real Xcode file") {
 
   const bool all = getenv("OSXCROSS_TOOLS_TEST_AEA_ALL") != nullptr;
 
-  // The file is read through a source that reads the file at an offset.
-  struct FileSource : public archive::Source {
-    explicit FileSource(const std::string &path)
-        : stream(path.c_str(), std::ios::binary) {
-      stream.seekg(0, std::ios::end);
-      length = static_cast<uint64_t>(stream.tellg());
-    }
-
-    uint64_t size() const override { return length; }
-
-    bool read(uint64_t offset, uint8_t *buffer, size_t size,
-              std::string &error) const override {
-      if (offset > length || size > length - offset) {
-        error = "outside of the file";
-        return false;
-      }
-
-      stream.clear();
-      stream.seekg(static_cast<std::streamoff>(offset));
-      stream.read(reinterpret_cast<char *>(buffer),
-                  static_cast<std::streamsize>(size));
-      return static_cast<bool>(stream);
-    }
-
-    mutable std::ifstream stream;
-    uint64_t length;
-  } source(path);
+  archive::FileSource source;
+  std::string error;
+  REQUIRE(source.open(path, error));
 
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
-  std::string error;
   REQUIRE(archive::listAeaSegments(source, info, segments, error));
   checkConsistent(info, segments, source.size());
   CHECK_EQ(info.segmentSize, 16777216u);

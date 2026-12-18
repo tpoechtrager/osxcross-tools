@@ -27,8 +27,8 @@
 #include <iosfwd>
 #include <string>
 
+#include "common/formats/archive/file-source.h"
 #include "common/formats/archive/source.h"
-#include "extract/file-source.h"
 #include "extract/report.h"
 #include "extract/run.h"
 
@@ -37,7 +37,7 @@ namespace extract {
 // True if the file ends with the trailer of a UDIF image.
 bool isDiskImage(const archive::Source &file);
 
-bool processDiskImage(const FileSource &file, const std::string &path,
+bool processDiskImage(const archive::FileSource &file, const std::string &path,
                       const std::string &fileName, const RunOptions &options,
                       std::ostream &out, Reporter &report,
                       std::chrono::steady_clock::time_point started,

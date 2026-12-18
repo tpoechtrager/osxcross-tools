@@ -30,8 +30,8 @@
 #include <iosfwd>
 #include <string>
 
+#include "common/formats/archive/file-source.h"
 #include "common/formats/archive/source.h"
-#include "extract/file-source.h"
 #include "extract/report.h"
 #include "extract/run.h"
 
@@ -43,7 +43,8 @@ namespace extract {
 // of the directories in it.
 bool isCommandLineToolsImage(const archive::Source &file);
 
-bool processCommandLineTools(const FileSource &file, const std::string &path,
+bool processCommandLineTools(const archive::FileSource &file,
+                             const std::string &path,
                              const std::string &fileName,
                              const RunOptions &options, std::ostream &out,
                              Reporter &report,

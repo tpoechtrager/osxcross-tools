@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include "extract/file-source.h"
+#include "common/formats/archive/file-source.h"
 
 #include "common/util/file.h"
 #include "test-framework/files.h"
@@ -26,7 +26,7 @@ TEST("a file source reads ranges and counts the bytes") {
   const std::string path = ut::tmpDir() + "/data.bin";
   REQUIRE(util::writeFile(path, bytes));
 
-  extract::FileSource source;
+  archive::FileSource source;
   std::string error;
   REQUIRE(source.open(path, error));
   CHECK_EQ(source.size(), 10000u);
@@ -51,7 +51,7 @@ TEST("a file source reads ranges and counts the bytes") {
 }
 
 TEST("a file source fails for a file that is not there") {
-  extract::FileSource source;
+  archive::FileSource source;
   std::string error;
   CHECK(!source.open(ut::tmpDir() + "/missing", error));
   CHECK_CONTAINS(error, "missing");
@@ -61,7 +61,7 @@ TEST("a file source fails for a file that is not there") {
 TEST("a file source sees that the file became shorter") {
   const std::string path = ut::tmpDir() + "/shrinks.bin";
   REQUIRE(util::writeFile(path, std::vector<uint8_t>(5000, 1)));
-  extract::FileSource source;
+  archive::FileSource source;
   std::string error;
   REQUIRE(source.open(path, error));
   REQUIRE(util::writeFile(path, std::vector<uint8_t>(1000, 1)));
