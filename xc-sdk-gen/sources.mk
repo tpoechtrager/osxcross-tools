@@ -21,6 +21,7 @@ LIB_SRCS = \
   extract/run.cpp \
   extract/thread-budget.cpp \
   extract/verify.cpp \
+  image/hfsplus.cpp \
   image/partitions.cpp \
   image/udif.cpp \
   program/options.cpp \

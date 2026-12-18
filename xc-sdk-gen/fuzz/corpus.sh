@@ -65,6 +65,12 @@ for target in ("xar", "pbzx", "udif"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+if "hfsplus" in targets:
+    # The small volumes (the HFSX one and the one without permissions).
+    for name, fmt, raw in cases("hfsplus", 300000):
+        with open(os.path.join(out, "hfsplus", name), "wb") as f:
+            f.write(raw)
+
 if "cpio" in targets:
     # The first byte is the size of the pieces (odd: start at 0).
     for name, fmt, raw in cases("cpio", 20000):

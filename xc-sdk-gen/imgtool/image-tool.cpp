@@ -16,13 +16,22 @@
 //
 //   image-tool info <image.dmg>             tables, block types, partitions
 //   image-tool dump <image.dmg> <n>         partition n (from 0) to stdout
+//   image-tool ls <image.dmg> [-s]          the files of the HFS+ volume:
+//       path, type, mode, uid, gid, mtime, size, link inode, storage and,
+//       with -s, the SHA-1 of the content (or the target of a link)
+//   image-tool rsrc <image.dmg> <path>      the raw resource fork of a file
+//       that is compressed with decmpfs type 4, to stdout
 
+#include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
 
 #include "extract/file-source.h"
+#include "common/util/sha.h"
+#include "image/hfsplus.h"
 #include "image/partitions.h"
 #include "image/udif.h"
 
@@ -113,6 +122,154 @@ int dump(const image::UdifImage &udif, size_t index) {
   return 0;
 }
 
+class Lister : public image::HfsVisitor {
+public:
+  Lister(const image::HfsVolume &volume, bool hash)
+      : volume(volume), hash(hash), failed(false) {}
+
+  Action entry(const image::HfsEntry &e) override {
+    static const char *const Types[] = {"file", "dir", "symlink", "other"};
+    static const char *const Storage[] = {"plain", "decmpfs-attr",
+                                          "decmpfs-rsrc", "unsupported"};
+    std::string extra;
+    std::string error;
+
+    if (e.type == image::HfsEntry::SYMLINK) {
+      if (!volume.readLink(e, extra, error)) {
+        extra = "ERROR " + error;
+        failed = true;
+      }
+    } else if (hash && e.type == image::HfsEntry::FILE) {
+      util::Sha1 sha;
+      std::vector<uint8_t> buffer(1u << 20);
+
+      for (uint64_t pos = 0; pos < e.size;) {
+        const size_t part = static_cast<size_t>(
+            std::min<uint64_t>(buffer.size(), e.size - pos));
+
+        if (!volume.readFile(e, pos, buffer.data(), part, error)) {
+          extra = "ERROR " + error;
+          failed = true;
+          break;
+        }
+
+        sha.update(buffer.data(), part);
+        pos += part;
+      }
+
+      if (extra.empty()) {
+        uint8_t digest[util::Sha1::DigestSize];
+        sha.finish(digest);
+        static const char Digits[] = "0123456789abcdef";
+
+        for (size_t i = 0; i < sizeof(digest); i++) {
+          extra += Digits[digest[i] >> 4];
+          extra += Digits[digest[i] & 15];
+        }
+      }
+    }
+
+    printf("%s\t%s\t%o\t%u\t%u\t%lld\t%llu\t%u\t%s\t%s\n",
+           e.path.c_str(), Types[e.type], e.mode, e.uid, e.gid,
+           static_cast<long long>(e.mtime),
+           static_cast<unsigned long long>(e.size), e.linkInode,
+           Storage[e.storage], extra.c_str());
+    return CONTINUE;
+  }
+
+  const image::HfsVolume &volume;
+  bool hash;
+  bool failed;
+};
+
+class Finder : public image::HfsVisitor {
+public:
+  Finder(const std::string &path, const archive::Source &volume,
+         uint32_t blockSize)
+      : path(path), volume(volume), blockSize(blockSize), found(false) {}
+
+  Action entry(const image::HfsEntry &e) override {
+    if (e.path != path)
+      return CONTINUE;
+
+    found = true;
+    uint64_t left = e.rsrcSize;
+    std::string error;
+
+    for (const image::HfsExtent &extent : e.rsrcExtents) {
+      std::vector<uint8_t> buffer(static_cast<size_t>(std::min<uint64_t>(
+          left, static_cast<uint64_t>(extent.count) * blockSize)));
+
+      if (!volume.read(static_cast<uint64_t>(extent.start) * blockSize,
+                       buffer.data(), buffer.size(), error) ||
+          fwrite(buffer.data(), 1, buffer.size(), stdout) != buffer.size())
+        break;
+
+      left -= buffer.size();
+    }
+
+    return STOP;
+  }
+
+  std::string path;
+  const archive::Source &volume;
+  uint32_t blockSize;
+  bool found;
+};
+
+int rsrc(const image::UdifImage &udif, const std::string &path) {
+  std::vector<image::Partition> partitions;
+  std::string error;
+
+  if (!image::readPartitions(udif, partitions, error))
+    return fail(error);
+
+  for (const image::Partition &p : partitions) {
+    archive::SliceSource slice(udif, p.offset, p.size);
+    image::HfsVolume volume;
+
+    if (!volume.open(slice, error))
+      continue;
+
+    Finder finder(path, slice, volume.blockSize());
+
+    if (!volume.walk(finder, error))
+      return fail(error);
+
+    return finder.found ? 0 : fail("no such file");
+  }
+
+  return fail("no HFS+ volume");
+}
+
+int list(const image::UdifImage &udif, bool hash) {
+  std::vector<image::Partition> partitions;
+  std::string error;
+
+  if (!image::readPartitions(udif, partitions, error))
+    return fail(error);
+
+  for (const image::Partition &p : partitions) {
+    archive::SliceSource slice(udif, p.offset, p.size);
+    image::HfsVolume volume;
+
+    if (!volume.open(slice, error))
+      continue;
+
+    fprintf(stderr, "volume '%s'%s, blocks of %u bytes\n",
+            volume.volumeName().c_str(),
+            volume.isCaseSensitive() ? " (HFSX)" : "", volume.blockSize());
+    Lister lister(volume, hash);
+
+    if (!volume.walk(lister, error))
+      return fail(error);
+
+    return lister.failed ? 2 : 0;
+  }
+
+  return fail("no HFS+ volume");
+}
+
 } // unnamed namespace
 
 int main(int argc, char **argv) {
@@ -133,6 +290,12 @@ int main(int argc, char **argv) {
 
   if (command == "info")
     return info(udif);
+
+  if (command == "rsrc" && argc == 4)
+    return rsrc(udif, argv[3]);
+
+  if (command == "ls")
+    return list(udif, argc > 3 && strcmp(argv[3], "-s") == 0);
 
   if (command == "dump" && argc == 4)
     return dump(udif, static_cast<size_t>(atoi(argv[3])));

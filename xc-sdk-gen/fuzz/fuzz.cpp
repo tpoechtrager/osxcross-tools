@@ -29,6 +29,7 @@
 #include "compress/bzip2.h"
 #include "compress/inflate.h"
 #include "compress/xz.h"
+#include "image/hfsplus.h"
 #include "image/partitions.h"
 #include "image/udif.h"
 
@@ -127,6 +128,43 @@ FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
 
   std::vector<image::Partition> partitions;
   image::readPartitions(udif, partitions, error);
+}
+
+FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::HfsVolume volume;
+  std::string error;
+
+  if (!volume.open(source, error))
+    return;
+
+  // Lists the entries and reads the start of each file.
+  struct Reader : public image::HfsVisitor {
+    explicit Reader(const image::HfsVolume &volume) : volume(volume) {}
+
+    Action entry(const image::HfsEntry &e) override {
+      uint8_t buffer[4096];
+      std::string error;
+      std::string target;
+
+      if (++count > 20000)
+        return STOP;
+
+      if (e.type == image::HfsEntry::FILE && e.size > 0)
+        volume.readFile(e, 0, buffer,
+                        static_cast<size_t>(std::min<uint64_t>(
+                            sizeof(buffer), e.size)), error);
+      else if (e.type == image::HfsEntry::SYMLINK)
+        volume.readLink(e, target, error);
+
+      return CONTINUE;
+    }
+
+    const image::HfsVolume &volume;
+    int count = 0;
+  } reader(volume);
+
+  volume.walk(reader, error);
 }
 
 FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
@@ -250,6 +288,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzXz(data, size);
 #elif defined(FUZZ_TARGET_BZIP2)
   fuzzBzip2(data, size);
+#elif defined(FUZZ_TARGET_HFSPLUS)
+  fuzzHfsplus(data, size);
 #elif defined(FUZZ_TARGET_UDIF)
   fuzzUdif(data, size);
 #elif defined(FUZZ_TARGET_ADC)

@@ -14,6 +14,8 @@
 #   pbzx/      pbzx streams that a small writer makes (manifest.txt)
 #   xip/       made-up Xcode .xip files and what their SDK tarballs must
 #              contain (fixtures/xip.py)
+#   hfsplus/   HFS+ and HFSX volumes that a small writer makes, with the
+#              listing of their files (fixtures/hfsplus.py)
 #   partitions/ disks with GPT and MBR tables (sfdisk) and Apple partition
 #              maps (a small writer), with the expected listing
 #   udif/      UDIF disk images that a small writer makes (manifest.txt)
@@ -31,8 +33,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import (adc, bzip2, cpio, inflate, partitions, pbzx,  # noqa: E402
-                      udif, xar, xip, xml, xz)
+from fixtures import (adc, bzip2, cpio, hfsplus, inflate,  # noqa: E402
+                      partitions, pbzx, udif, xar, xip, xml, xz)
 
 
 def main():
@@ -41,6 +43,7 @@ def main():
     args = parser.parse_args()
     adc.write(os.path.join(args.out, "adc"))
     bzip2.write(os.path.join(args.out, "bzip2"))
+    hfsplus.write(os.path.join(args.out, "hfsplus"))
     inflate.write(os.path.join(args.out, "inflate"))
     cpio.write(os.path.join(args.out, "cpio"))
     pbzx.write(os.path.join(args.out, "pbzx"))
