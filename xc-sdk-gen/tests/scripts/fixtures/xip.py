@@ -173,10 +173,11 @@ def pbzx(data, chunk):
     return out
 
 
-def xar(content, checksum="good", toc_checksum="good"):
+def xar(content, checksum="good", toc_checksum="good", encoding="octet"):
     """The XAR archive of an .xip: Content stored, Metadata bzip2. The
     digest of the compressed table is the first 20 bytes of the heap (wrong
-    with toc_checksum="bad")."""
+    with toc_checksum="bad"). With encoding="gzip" the table says that the
+    Content is gzip data (it is not: the tool must refuse it unread)."""
     meta = bz2.compress(b'<?xml version="1.0"?><plist version="1.0">'
                         b"<dict/></plist>")
     heap = bytes(20 + 256)
@@ -200,10 +201,12 @@ def xar(content, checksum="good", toc_checksum="good"):
            '<size>%d</size><encoding style="application/x-bzip2"></encoding>'
            '</data><type>file</type><name>Metadata</name></file>'
            '<file id="1"><data><length>%d</length><encoding '
-           'style="application/octet-stream"></encoding><offset>%d</offset>'
+           'style="%s"></encoding><offset>%d</offset>'
            '<size>%d</size>%s</data><type>file</type><name>Content</name>'
            '</file></toc></xar>' %
-           (len(meta), meta_offset, len(meta), len(content), content_offset,
+           (len(meta), meta_offset, len(meta), len(content),
+            "application/x-gzip" if encoding == "gzip"
+            else "application/octet-stream", content_offset,
             len(content), sums)).encode("utf-8")
     packed = zlib.compress(toc)
     # The digest of the compressed table, at the start of the heap.
@@ -481,6 +484,13 @@ def cases():
     t.file(base + "/MacOSX10.15.sdk/usr/include/stdio.h", b"10.15")
     make("names", t, "tree")
 
+    # A file that does not compress, larger than a block at level 0: the
+    # blocks go to the encoders while the Xcode is read.
+    t = xcode()
+    t.file("Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/"
+           "SDKs/MacOSX.sdk/usr/lib/big.bin", blob(7, 3 << 20))
+    make("big", t, "sorted")
+
     # No SDK of macOS at all.
     t = xcode()
     for p in [p for p in t.entries if "/MacOSX.platform/" in p]:
@@ -501,5 +511,22 @@ def write(directory):
     # The checksum of the table of contents is wrong.
     m.add("toc-checksum-wrong", "xip",
           xar(pbzx(cpio(xcode(), "sorted", 1), 4096), "good", "bad"), b"")
+
+    # Damaged inputs that the pipeline must refuse (tests/extract/xip.cpp).
+    raw = cpio(xcode(), "sorted", 1)
+    m.add("content-encoded", "xip", xar(pbzx(raw, 4096), encoding="gzip"),
+          b"")
+    m.add("no-chunks", "xip", xar(pbzx(b"", 4096)), b"")
+    # The trailer and the padding are cut off.
+    m.add("cpio-no-end", "xip",
+          xar(pbzx(raw[:raw.index(b"TRAILER!!!") - 76], 4096)), b"")
+    # The archive ends in the data of an entry.
+    m.add("cpio-cut", "xip", xar(pbzx(raw[:len(raw) // 2], 4096)), b"")
+    # More SDK directories than the tool handles (64).
+    t = xcode()
+    for i in range(70):
+        t.dir("Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/"
+              "Developer/SDKs/iPhoneOS%d.0.sdk" % i)
+    m.add("sdk-flood", "xip", xar(pbzx(cpio(t, "sorted", 1), 4096)), b"")
 
     m.close()

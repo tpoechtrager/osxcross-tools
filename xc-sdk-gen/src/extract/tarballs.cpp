@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 
+#include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "compress/gzip.h"
 #include "compress/xz.h"
@@ -33,7 +35,12 @@ TarballSet::TarballSet(const Index &index, const Plan &plan,
                     ? compress::GzipBlockSize
                     : static_cast<size_t>(
                           compress::xzBlockSize(options.level))),
-      shownOnce(false) {}
+      shownOnce(false), progressMillis(-1) {
+  std::string text;
+
+  if (platform::getEnvironment("XC_SDK_GEN_PROGRESS_MS", text))
+    progressMillis = atol(text.c_str());
+}
 
 uint64_t TarballSet::directoryMask() const {
   uint64_t mask = 0;
@@ -113,7 +120,8 @@ bool TarballSet::due() {
 
   const std::chrono::steady_clock::time_point now =
       std::chrono::steady_clock::now();
-  const std::chrono::milliseconds wait(reporter->liveTable() ? 250 : 100);
+  const std::chrono::milliseconds wait(
+      progressMillis >= 0 ? progressMillis : reporter->liveTable() ? 250 : 100);
 
   if (shownOnce && now - lastShown < wait)
     return false;
