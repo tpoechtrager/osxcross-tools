@@ -298,6 +298,13 @@ std::string getErrorMessage(int error);
 // stream: 0 for the standard input, 1 for the output, 2 for the error output.
 bool isTerminal(int stream);
 
+// Makes the terminal of a stream understand ANSI escape sequences (cursor
+// movement, "\x1b[2K"). True if it does now: always on a terminal that is
+// not "dumb" on POSIX; on Windows it turns on the virtual terminal processing
+// of the console, which only Windows 10 and later have. False if the stream
+// is not a terminal or the terminal cannot do it.
+bool enableAnsiSequences(int stream);
+
 // Writes 'prompt' to the standard error and reads a line from the standard
 // input with the echo of the terminal turned off. False if the standard
 // input or error is not a terminal, or if the input ends before a line.

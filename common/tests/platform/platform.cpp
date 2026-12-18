@@ -86,3 +86,12 @@ TEST("readFile reads files around the size of its chunks") {
   std::vector<uint8_t> data;
   CHECK(!platform::readFile(ut::tmpDir() + "/missing", data));
 }
+
+TEST("ANSI sequences are only for a terminal") {
+  // The test program may or may not run in a terminal: a stream that is not
+  // one never gets the sequences, and one that is, may.
+  for (int stream = 0; stream < 3; ++stream) {
+    if (!platform::isTerminal(stream))
+      CHECK(!platform::enableAnsiSequences(stream));
+  }
+}

@@ -15,6 +15,8 @@
 
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include <termios.h>
 #include <unistd.h>
@@ -35,6 +37,14 @@ extern "C" void restoreTerminalAndRaise(int signalNumber) {
 } // unnamed namespace
 
 bool isTerminal(int stream) { return isatty(stream); }
+
+bool enableAnsiSequences(int stream) {
+  if (!isTerminal(stream))
+    return false;
+
+  const char *term = getenv("TERM");
+  return term != nullptr && *term != '\0' && strcmp(term, "dumb") != 0;
+}
 
 bool readPassword(const std::string &prompt, std::string &password) {
   if (!isTerminal(STDIN_FILENO) || !isTerminal(STDERR_FILENO) ||

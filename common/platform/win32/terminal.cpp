@@ -46,6 +46,21 @@ bool isTerminal(int stream) {
          GetConsoleMode(handle, &mode);
 }
 
+bool enableAnsiSequences(int stream) {
+  if (!isTerminal(stream))
+    return false;
+
+  const HANDLE handle = getStream(stream);
+  DWORD mode = 0;
+
+  if (!GetConsoleMode(handle, &mode))
+    return false;
+
+  // Without this flag the console prints the escape characters.
+  const DWORD flag = 0x0004; // ENABLE_VIRTUAL_TERMINAL_PROCESSING
+  return (mode & flag) != 0 || SetConsoleMode(handle, mode | flag) != 0;
+}
+
 bool readPassword(const std::string &prompt, std::string &password) {
   if (!isTerminal(0) || !isTerminal(2))
     return false;

@@ -6,3 +6,5 @@
 /third_party/xz/download/
 __pycache__/
 /imgtool/obj/
+/*.tar.xz
+/*.pkg
