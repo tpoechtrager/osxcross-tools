@@ -36,6 +36,7 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
               const std::string &extension) {
   plan = Plan();
   plan.app = chooseApp(index.apps);
+  plan.label = index.label;
 
   // An old disk image has no application, only installer packages.
   if (plan.app.empty() && index.packages.empty()) {

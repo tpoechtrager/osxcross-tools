@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "extract/chunks.h"
+#include "extract/entry-reader.h"
 #include "extract/index.h"
 #include "extract/plan.h"
 #include "extract/report.h"
@@ -37,7 +38,8 @@ struct ExtractOptions {
   ExtractOptions()
       : jobs(1), level(5), reproducible(false), fullScan(false),
         hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false),
-        reporter(nullptr), decoder(nullptr), appleArchive(false),
+        reporter(nullptr), decoder(nullptr), mapper(nullptr),
+        appleArchive(false),
         entryTime(0), verifySegments(true), fullIndex(false),
         format(FORMAT_XZ) {}
 
@@ -56,6 +58,9 @@ struct ExtractOptions {
   // 'decoder') and not a cpio archive in pbzx chunks. It has no times: the
   // entries get 'entryTime'.
   const ChunkDecoder *decoder;
+  // Changes the entries of the cpio archive before they are routed (the
+  // Command Line Tools); null for none.
+  const EntryMapper *mapper;
   bool appleArchive;
   int64_t entryTime;
   // For an .aea file: the SHA-256 of every segment that is decoded is

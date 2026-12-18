@@ -9,6 +9,8 @@
 #              (manifest.txt)
 #   aeaxcode/  .aea files with made-up Xcodes and what their SDK tarballs
 #              must contain (fixtures/aeaxcode.py)
+#   clt/       disk images of Command Line Tools with made-up packages
+#              (fixtures/clt.py)
 #   adc/       ADC streams from a small encoder in fixtures/adc.py
 #              (manifest.txt)
 #   bzip2/     bzip2 streams from Python's bz2 and the bzip2 tool
@@ -43,7 +45,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (adc, bzip2, cpio, dmg, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xip, xml, xz)
-from fixtures import aar, aea, aeaxcode  # noqa: E402
+from fixtures import aar, aea, aeaxcode, clt  # noqa: E402
 
 
 def main():
@@ -58,6 +60,7 @@ def main():
     dmg.write(os.path.join(args.out, "dmg"))
     hfsplus.write(os.path.join(args.out, "hfsplus"))
     inflate.write(os.path.join(args.out, "inflate"))
+    clt.write(os.path.join(args.out, "clt"))
     cpio.write(os.path.join(args.out, "cpio"))
     pbzx.write(os.path.join(args.out, "pbzx"))
     partitions.write(os.path.join(args.out, "partitions"))

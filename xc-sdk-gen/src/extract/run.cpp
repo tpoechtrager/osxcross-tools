@@ -23,6 +23,7 @@
 #include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "extract/aea.h"
+#include "extract/clt.h"
 #include "extract/dmg.h"
 #include "extract/file-source.h"
 #include "extract/index.h"
@@ -268,6 +269,10 @@ bool processInput(const std::string &path, const RunOptions &options,
 
   // The kind of the input is in its bytes, not in the name of the file: an
   // .xip is a XAR archive, a .dmg has a trailer of the UDIF format.
+  if (isDiskImage(file) && isCommandLineToolsImage(file))
+    return processCommandLineTools(file, path, fileName, options, out, report,
+                                   started, error);
+
   if (isDiskImage(file))
     return processDiskImage(file, path, fileName, options, out, report,
                             started, error);

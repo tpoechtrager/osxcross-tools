@@ -45,6 +45,9 @@ bool planEverything(const Index &index, const std::string &extension,
 // Where the SDKs are, for the messages: the application, or the image if it
 // has none.
 std::string appLabel(const Plan &plan) {
+  if (!plan.label.empty())
+    return plan.label;
+
   return plan.app.empty() ? std::string("the disk image") : plan.app;
 }
 

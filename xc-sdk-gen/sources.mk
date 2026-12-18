@@ -18,6 +18,7 @@ LIB_SRCS = \
   extract/aea.cpp \
   extract/block-pool.cpp \
   extract/chunks.cpp \
+  extract/clt.cpp \
   extract/dmg.cpp \
   extract/entry-reader.cpp \
   extract/extractor.cpp \

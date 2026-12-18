@@ -102,6 +102,13 @@ struct Index {
   Index() : toolchainBytes(0), sortedByName(true) {}
 
   std::vector<archive::PbzxChunk> chunks;
+  // The chunks where an independent stream begins, if the chunks are not one
+  // stream (the payloads of the packages of the Command Line Tools). Empty:
+  // one stream. Runs of chunks do not cross the beginning of a stream.
+  std::vector<size_t> streams;
+  // What the SDKs are in, for the messages, if not an application ("the
+  // Command Line Tools").
+  std::string label;
   std::vector<uint64_t> firstHeader; // for each chunk, or NoHeader
   std::vector<uint64_t> masks;       // for each chunk, a bit for each directory
   std::vector<SdkDirectory> directories;

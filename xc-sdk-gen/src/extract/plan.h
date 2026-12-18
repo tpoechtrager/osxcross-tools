@@ -40,6 +40,7 @@ struct OutputPlan {
 
 struct Plan {
   std::string app;
+  std::string label; // from the index; empty: the application
   std::vector<OutputPlan> outputs;
   // What the user should know: a platform that this Xcode does not have.
   std::vector<std::string> warnings;

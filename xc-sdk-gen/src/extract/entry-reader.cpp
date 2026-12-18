@@ -19,9 +19,41 @@ namespace extract {
 
 namespace {
 
+// Passes the entries on after the mapper changed them, or leaves them out.
+class MappingHandler : public archive::CpioHandler {
+public:
+  MappingHandler(archive::CpioHandler &handler, const EntryMapper &mapper)
+      : handler(handler), mapper(mapper), passing(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    current = e;
+    passing = mapper.map(current);
+    return passing ? handler.entry(current) : SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    return !passing || handler.data(current, bytes, size);
+  }
+
+  bool entryEnd(const archive::CpioEntry &) override {
+    return !passing || handler.entryEnd(current);
+  }
+
+private:
+  archive::CpioHandler &handler;
+  const EntryMapper &mapper;
+  archive::CpioEntry current;
+  bool passing;
+};
+
 class CpioEntryReader : public EntryReader {
 public:
-  explicit CpioEntryReader(archive::CpioHandler &handler) : reader(handler) {}
+  CpioEntryReader(archive::CpioHandler &handler, const EntryMapper *mapper)
+      : mapping(mapper != nullptr ? new MappingHandler(handler, *mapper)
+                                  : nullptr),
+        reader(mapping ? static_cast<archive::CpioHandler &>(*mapping)
+                       : handler) {}
 
   void start(uint64_t offset) override { reader.start(offset); }
 
@@ -38,6 +70,7 @@ public:
   }
 
 private:
+  std::unique_ptr<MappingHandler> mapping;
   archive::CpioReader reader;
 };
 
@@ -122,8 +155,8 @@ private:
 } // unnamed namespace
 
 std::unique_ptr<EntryReader> makeCpioEntryReader(
-    archive::CpioHandler &handler) {
-  return std::unique_ptr<EntryReader>(new CpioEntryReader(handler));
+    archive::CpioHandler &handler, const EntryMapper *mapper) {
+  return std::unique_ptr<EntryReader>(new CpioEntryReader(handler, mapper));
 }
 
 std::unique_ptr<EntryReader> makeAarEntryReader(archive::CpioHandler &handler,

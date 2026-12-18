@@ -49,7 +49,21 @@ public:
   virtual bool complete(std::string &error) = 0;
 };
 
-std::unique_ptr<EntryReader> makeCpioEntryReader(archive::CpioHandler &handler);
+// Changes the entries of a stream before the handler sees them: the Command
+// Line Tools have their SDKs in Library/Developer/CommandLineTools/SDKs, and
+// the mapper gives them the names that the rest of the tool knows.
+class EntryMapper {
+public:
+  virtual ~EntryMapper() {}
+
+  // Changes 'entry' (the name, for example) and returns true, or returns
+  // false to leave the entry out. It can be called by several threads at
+  // once.
+  virtual bool map(archive::CpioEntry &entry) const = 0;
+};
+
+std::unique_ptr<EntryReader> makeCpioEntryReader(
+    archive::CpioHandler &handler, const EntryMapper *mapper = nullptr);
 std::unique_ptr<EntryReader> makeAarEntryReader(archive::CpioHandler &handler,
                                                 int64_t time);
 

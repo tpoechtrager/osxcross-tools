@@ -1,7 +1,7 @@
 # xc-sdk-gen
 
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.xz` and so on) straight
-from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 3 to 27 and later). It reads the file once or
+from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 3 to 27 and later) or a Command Line Tools `.dmg`. It reads the file once or
 twice and writes the tarballs, without extracting the Xcode to disk (which takes 40 GB and more for
 a recent Xcode).
 It is a replacement for `tools/gen_sdk_package_pbzx.sh` and `gen_sdk_package_p7zip.sh` of
@@ -220,6 +220,28 @@ does. Older images (Xcode 3.2 and earlier) have the SDK of macOS in an installer
 writes the `.pkg` (not a tarball) into the output directory. The images of Xcode 2 have bundles
 instead of files there, and give an error, as the script does.
 
+## Command Line Tools
+
+A Command Line Tools `.dmg` has an installer package, a XAR archive of flat packages, whose
+`Payload` files are cpio archives in pbzx chunks (the tools of Xcode 8.3 and later). The SDK of
+macOS is in two packages from the tools of Xcode 11 (the newer and the older SDK), in one before,
+and the libc++ headers, for an SDK that has none of its own, are in the package of the executables.
+The tool reads the table of the package from the volume, finds the payloads that hold SDKs by their
+first entries (the executables and the other packages are not read, except for the libc++
+headers), checks the SHA-1 of each package that it reads against the table (not with
+`--no-verify`) and writes the SDKs like the script `gen_sdk_package_tools_dmg.sh` with
+`gen_sdk_package_tools.sh`: the SDK directory with the name that has the most version components,
+the libc++ headers of `usr/include/c++/v1` of the tools in an SDK without them, no manual pages.
+The kind of the image is told by its content (a package `Command Line Tools*.pkg` and no Xcode).
+Every hard link in these archives has its data, so there is nothing to look up.
+
+- The tools have the SDK of macOS only: `-p` with another platform is an error.
+- Older images (February 2012, August 2012, October 2013, and those for Xcode 6.3.1 and 7.3.1)
+  install their headers into `/usr` and `/System/Library/Frameworks`, and have no SDK; the
+  tool says so and stops. Use the tools of Xcode 8.3 (macOS 10.12) or later, or a full Xcode.
+- Xcode 11.3.1 and later have two SDKs, and both are written (`MacOSX10.15.sdk.tar.xz` and
+  `MacOSX10.14.sdk.tar.xz`), as `gen_sdk_package.sh` does.
+
 ## Limits
 
 - With `--format gz` the memory is much smaller: a block is 4 MiB and the state of an encoder
@@ -235,7 +257,7 @@ instead of files there, and give an error, as the script does.
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
-- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, `.dmg` of Xcode 3 and later (UDIF images with zlib,
+- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.3 and later, `.dmg` of Xcode 3 and later (UDIF images with zlib,
   bzip2 or ADC blocks and an HFS+ volume; no `.dmg` of the Command Line Tools yet). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
@@ -249,7 +271,7 @@ instead of files there, and give an error, as the script does.
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `aea` (segment list and decoding of an .aea), `aar` (streaming reader of Apple Archive records), `cpio` (streaming reader), `tar` (writer) |
 | `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the shared block encoder pool, the thread budget and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `third_party/xz/`, `third_party/libdeflate/` | fetch script and make fragment for liblzma and libdeflate |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
@@ -282,6 +304,7 @@ To compare with a real Xcode:
 ```sh
 tests/scripts/reference.sh Xcode_27.3.xip /tmp/ref      # gen_sdk_package.sh on the SDKs of the .xip
 tests/scripts/reference-aea.sh Xcode_27.3.aea /tmp/refa   # the same for an .aea (Python reads it)
+tests/scripts/reference-clt.sh Command_Line_Tools_for_Xcode_27.3.dmg /tmp/refc   # for the Command Line Tools
 tests/scripts/reference-dmg.sh Xcode_7.3.1.dmg /tmp/refd imgtool/obj/image-tool   # for a .dmg (7z)
 xc-sdk-gen -p all -o /tmp/out Xcode_27.3.xip
 for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(basename $f); done

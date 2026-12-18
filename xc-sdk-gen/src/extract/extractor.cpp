@@ -49,7 +49,9 @@ public:
 
   bool beginRun(size_t run, std::string &error) override {
     const size_t first = runs[run].first;
-    uint64_t start = 0;
+    // A full scan starts at the beginning of the stream, which is the start of
+    // its first chunk.
+    uint64_t start = index.chunks[first].start;
 
     if (!fullScan) {
       start = index.firstHeader[first];
@@ -158,14 +160,25 @@ bool extractAll(const archive::Source &content, const Index &index,
   const uint64_t wanted = tarballs.directoryMask();
   std::vector<ChunkRun> runs;
 
-  if (options.fullScan) {
-    runs.push_back(ChunkRun(0, index.chunks.size() - 1));
-  } else {
-    for (size_t c = 0; c < index.chunks.size(); c++) {
+  // The first chunk of each stream, and the end of the last one.
+  std::vector<size_t> streams(index.streams);
+
+  if (streams.empty())
+    streams.push_back(0);
+
+  streams.push_back(index.chunks.size());
+
+  for (size_t s = 0; s + 1 < streams.size(); s++) {
+    if (options.fullScan) {
+      runs.push_back(ChunkRun(streams[s], streams[s + 1] - 1));
+      continue;
+    }
+
+    for (size_t c = streams[s]; c < streams[s + 1]; c++) {
       if ((index.masks[c] & wanted) == 0)
         continue;
 
-      if (!runs.empty() && runs.back().last + 1 == c)
+      if (!runs.empty() && runs.back().last + 1 == c && c != streams[s])
         runs.back().last = c;
       else
         runs.push_back(ChunkRun(c, c));
@@ -189,7 +202,7 @@ bool extractAll(const archive::Source &content, const Index &index,
   std::unique_ptr<EntryReader> reader =
       options.appleArchive
           ? makeAarEntryReader(tarballs.router(), options.entryTime)
-          : makeCpioEntryReader(tarballs.router());
+          : makeCpioEntryReader(tarballs.router(), options.mapper);
   ExtractConsumer consumer(index, tarballs.router(), *reader, runs,
                            options.fullScan,
                            reporter != nullptr ? &tarballs : nullptr,
