@@ -16,7 +16,7 @@ Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
-  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see ../config.mk)
+  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see ../../common/crypto/crypto.mk)
   OPENSSL_LIBS, BUILTIN, CRYPTO
   V=1                               print the whole compiler commands
                                     (also set by --verbose)

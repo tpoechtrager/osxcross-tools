@@ -11,7 +11,7 @@ Rules for AI agents working on osxcross-codesign.
   `macho: Read the load commands of a slice`. A `Testing:` section lists only what was run.
 - Expected values in tests come from independent references, never from codesign's own output
   (see [tests/README.md](tests/README.md)).
-- Only `src/crypto/` uses a crypto library; nothing outside of it has `#ifdef` for a backend.
+- Only `common/crypto/` uses a crypto library; nothing outside of it has `#ifdef` for a backend.
 - Do not read or copy the source code of ldid (AGPL). Apple's `libsecurity_codesigning` (APSL)
   may be read to learn the behavior, not copied.
 - Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.

@@ -6,13 +6,13 @@ Code that the tools share:
 |---|---|
 | `plist/` | Property lists: reading XML and binary, writing XML and binary. |
 | `util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
-| `util/sha.*` | SHA-1, SHA-256 and SHA-384. |
 | `util/text.*` | Base64, UTF-8. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
+| `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384). |
 | `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source`. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX. |
@@ -34,7 +34,8 @@ The sources are built into static libraries, one for each module:
 
 | Library | Directories | Depends on |
 |---|---|---|
-| `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `common` |
+| `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
+| `libosxcross-tools-crypto.a` | `crypto/` | `common` |
 | `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/` | |
 
 `sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
@@ -64,6 +65,21 @@ is the `ar` that matches the compiler (`x86_64-w64-mingw32-ar` for `x86_64-w64-m
 the tools, so that `make -j` does not compile them several times.
 
 A tool that needs a new general function adds it here, so that the tools keep one copy.
+
+### Variables of the crypto library
+
+`crypto/crypto.mk` chooses the backends (see [codesign/README.md](../codesign/README.md#build-options)
+for the effect):
+
+| Variable | Meaning |
+|---|---|
+| `ENABLE_OPENSSL=auto\|1\|0` | Probe OpenSSL 3.0 or later or LibreSSL (default), require it without the probe, or disable it. The probe result is part of the key of the library. Windows builds use `0`. |
+| `OPENSSL_CFLAGS=<flags>`, `OPENSSL_LIBS=<flags>` | Override the flags from `pkg-config libcrypto` or the fallback `-lcrypto`. |
+| `BUILTIN=0` | Omit the builtin backend (its SHA code stays). |
+| `CRYPTO=openssl\|builtin` | The default backend. |
+
+If both backends are compiled in, the environment variable `OSXCROSS_TOOLS_CRYPTO=openssl|builtin`
+selects one when a program runs.
 
 ### Variables of the formats library
 

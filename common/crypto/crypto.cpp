@@ -1,0 +1,188 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#include "common/crypto/crypto.h"
+
+#include <atomic>
+#include <cstdlib>
+#include <iostream>
+
+#if !defined(OSXCROSS_TOOLS_CRYPTO_OPENSSL) && \
+    !defined(OSXCROSS_TOOLS_CRYPTO_BUILTIN)
+#error "no crypto backend is compiled in (see crypto.mk)"
+#endif
+
+#ifndef OSXCROSS_TOOLS_DEFAULT_CRYPTO
+#error "OSXCROSS_TOOLS_DEFAULT_CRYPTO (the default backend) is not defined"
+#endif
+
+namespace crypto {
+
+size_t getDigestSize(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+    return 20;
+  case SHA256:
+    return 32;
+  case SHA384:
+    return 48;
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return 0;
+}
+
+const char *getHashAlgorithmName(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+    return "sha1";
+  case SHA256:
+    return "sha256";
+  case SHA384:
+    return "sha384";
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return "unknown";
+}
+
+size_t getHashBlockSize(HashAlgorithm algorithm) {
+  switch (algorithm) {
+  case SHA1:
+  case SHA256:
+    return 64;
+  case SHA384:
+    return 128;
+  case UNKNOWN_HASH_ALGORITHM:
+    break;
+  }
+
+  return 0;
+}
+
+size_t getCurveFieldSize(Curve curve) { return curve == P256 ? 32 : 0; }
+
+size_t getBlockSize(BlockCipher cipher) {
+  switch (cipher) {
+  case AES:
+    return 16;
+  case TRIPLE_DES:
+  case RC2:
+    return 8;
+  case UNKNOWN_BLOCK_CIPHER:
+    break;
+  }
+
+  return 0;
+}
+
+std::vector<const Backend *> getBackends() {
+  std::vector<const Backend *> backends;
+
+#ifdef OSXCROSS_TOOLS_CRYPTO_OPENSSL
+  backends.push_back(&openssl::getBackend());
+#endif
+#ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
+  backends.push_back(&builtin::getBackend());
+#endif
+
+  for (size_t i = 0; i < backends.size(); ++i) {
+    if (std::string(backends[i]->getName()) == OSXCROSS_TOOLS_DEFAULT_CRYPTO) {
+      const Backend *defaultBackend = backends[i];
+      backends.erase(backends.begin() + static_cast<ptrdiff_t>(i));
+      backends.insert(backends.begin(), defaultBackend);
+      break;
+    }
+  }
+
+  return backends;
+}
+
+const Backend *findBackend(const std::string &name) {
+  for (const Backend *backend : getBackends()) {
+    if (name == backend->getName())
+      return backend;
+  }
+
+  return nullptr;
+}
+
+namespace {
+
+std::atomic<bool> libraryFailed(false);
+
+} // unnamed namespace
+
+void reportLibraryError() { libraryFailed = true; }
+
+std::string getLibraryErrorNote() {
+  if (!libraryFailed || !findBackend("builtin"))
+    return std::string();
+
+  return "note: this error comes from OpenSSL; to sign without OpenSSL, run "
+         "codesign with OSXCROSS_TOOLS_CRYPTO=builtin";
+}
+
+void exitWithLibraryError(const std::string &error) {
+  reportLibraryError();
+  std::cerr << "codesign: " << error << "\n";
+  const std::string note = getLibraryErrorNote();
+
+  if (!note.empty())
+    std::cerr << "codesign: " << note << "\n";
+
+  exit(1);
+}
+
+const Backend &getBackend() {
+  // The choice cannot change while the program runs.
+  static const Backend *const Selected = [] {
+    const char *name = getenv("OSXCROSS_TOOLS_CRYPTO");
+
+    if (!name || !*name)
+      return getBackends().front();
+
+    const Backend *backend = findBackend(name);
+
+    if (!backend) {
+      std::cerr << "codesign: OSXCROSS_TOOLS_CRYPTO: the crypto backend '"
+                << name << "' is not compiled in\n";
+      exit(1);
+    }
+
+    return backend;
+  }();
+
+  return *Selected;
+}
+
+Bytes hash(HashAlgorithm algorithm, const void *data, size_t size) {
+  std::unique_ptr<Hasher> hasher = getBackend().createHasher(algorithm);
+  Bytes digest;
+
+  if (!hasher)
+    return digest;
+
+  digest.resize(getDigestSize(algorithm));
+  hasher->update(data, size);
+  hasher->finish(digest.data());
+  return digest;
+}
+
+Bytes hash(HashAlgorithm algorithm, const Bytes &data) {
+  return hash(algorithm, data.data(), data.size());
+}
+
+} // namespace crypto

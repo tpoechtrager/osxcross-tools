@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (formats/, plist/, platform/, tools/, util/) and the tests
+# Checks the sources (crypto/, formats/, plist/, platform/, tools/, util/) and the tests
 # (tests/) against the CODING_STYLE.md of the tools:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
@@ -30,12 +30,12 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find formats plist platform tools util -name '*.cpp' |
+done < <(find crypto formats plist platform tools util -name '*.cpp' |
          LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find formats plist platform tools util \( -name '*.cpp' -o \
+done < <(find crypto formats plist platform tools util \( -name '*.cpp' -o \
          -name '*.h' \) | LC_ALL=C sort)
 
 while IFS= read -r f; do
@@ -80,7 +80,11 @@ if [ ! -f "$BZ_DIR/bzlib.h" ]; then
 fi
 
 # The flags that the Makefiles pass; their values do not matter here.
-FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR")
+# The defines that the Makefiles pass for the crypto backends; their values do
+# not matter here.
+FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR"
+       -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 -DOSXCROSS_TOOLS_CRYPTO_BUILTIN=1
+       -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"')
 TEST_FLAGS=("${FLAGS[@]}" -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
@@ -160,11 +164,13 @@ report "files without a license header" "${missing%$'\n'}"
 
 # Layers: each directory includes only itself and the ones below it (the
 # paths are those of the includes, as in "common/formats/archive/xar.h").
-# The code of common/ without formats/ is the base layer. In formats/, compress
-# uses nothing of the other directories, archive may use compress, and image
-# both. The tests may also include the harness and the test framework. Only
-# compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp include
-# libdeflate.h, and only image/udif.cpp includes bzlib.h.
+# The code of common/ without crypto/ and formats/ is the base layer. crypto/
+# includes only itself and the base. formats/ may include crypto/, and in it
+# compress uses nothing of the other directories, archive may use compress, and
+# image both. The tests may also include the harness and the test framework.
+# Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp
+# include libdeflate.h, only image/udif.cpp includes bzlib.h, and only
+# crypto/openssl/ includes the headers of OpenSSL.
 layerViolations=""
 check_layer() {
   local dir=$1 allowed=$2 file out
@@ -177,20 +183,25 @@ check_layer() {
 }
 
 BASE='common/(plist|util|platform)'
-check_layer formats/compress "$BASE|common/formats/compress"
-check_layer formats/archive "$BASE|common/formats/(compress|archive)"
-check_layer formats/image "$BASE|common/formats/(compress|archive|image)"
-for dir in plist util platform tools; do
+CRYPTO='common/crypto'
+check_layer crypto "$BASE|$CRYPTO"
+check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
+check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
+check_layer formats/image \
+  "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
+for dir in plist util platform; do
   check_layer "$dir" "$BASE"
 done
+check_layer tools "$BASE|$CRYPTO"
 
 TESTS='common/tests/harness|test-framework'
+check_layer tests/crypto "$BASE|$CRYPTO|$TESTS|common/tests/crypto"
 check_layer tests/formats/compress \
-  "$BASE|common/formats/compress|$TESTS"
+  "$BASE|$CRYPTO|common/formats/compress|$TESTS"
 check_layer tests/formats/archive \
-  "$BASE|common/formats/(compress|archive)|$TESTS"
+  "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
 check_layer tests/formats/image \
-  "$BASE|common/formats/(compress|archive|image)|$TESTS"
+  "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
 report "includes that break the layers (see README.md)" \
   "${layerViolations%$'\n'}"
 
@@ -208,5 +219,6 @@ check_wrapper() {
 check_wrapper lzma.h 'formats/compress/xz\.cpp'
 check_wrapper libdeflate.h 'formats/compress/(gzip|zlib)\.cpp'
 check_wrapper bzlib.h 'formats/image/udif\.cpp'
+check_wrapper 'openssl/[a-z0-9_]+\.h' 'crypto/openssl/[a-z]+\.(cpp|h)|tests/(harness|crypto)/[a-z-]+\.(cpp|h)'
 
 exit $status

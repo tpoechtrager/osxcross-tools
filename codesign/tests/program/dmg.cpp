@@ -16,7 +16,7 @@
 // the same images.
 
 #include "common/util/bytes.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
 #include "harness/program.h"

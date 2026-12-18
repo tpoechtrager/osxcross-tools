@@ -15,7 +15,7 @@
 #define OSXCROSS_CODESIGN_X509_PKCS12_H
 
 // Reading PKCS#12 files (RFC 7292) with the block ciphers and key
-// derivations of src/crypto/, so that every backend reads them.
+// derivations of common/crypto/, so that every backend reads them.
 //
 // Supported are the schemes that OpenSSL 3 and macOS write: PBES2 (RFC
 // 8018) with PBKDF2 and AES or triple DES, the PKCS#12 schemes with

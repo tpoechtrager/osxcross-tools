@@ -13,7 +13,8 @@
 #   COMMON_LIB_CXXFLAGS   the optimization, debug, sanitizer and coverage flags
 #                         of the objects; -std, the warnings and the include
 #                         path are added here
-#   CXX, V
+#   CXX, CXXFLAGS and LDFLAGS (only for the test of an external library),
+#   V
 #
 # Output variables:
 #
@@ -34,9 +35,14 @@
 #
 # The modules and what they depend on:
 #
-#   formats  formats/ (libosxcross-tools-formats.a), needs common. The
-#            libraries it uses are in formats/external.mk (SYSTEM_LZMA,
+#   formats  formats/ (libosxcross-tools-formats.a), needs crypto and common.
+#            The libraries it uses are in formats/external.mk (SYSTEM_LZMA,
 #            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
+#   crypto   crypto/ (libosxcross-tools-crypto.a), needs common. The
+#            backends are chosen in crypto/crypto.mk (ENABLE_OPENSSL,
+#            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
+#            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
+#            defines for code that has an #ifdef for a backend.
 #   common   plist/, util/ and platform/ (libosxcross-tools-common.a)
 
 # The rules below must not become the default goal of the including Makefile.
@@ -48,8 +54,9 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats common
-COMMON_LIB_DEPS_formats = common
+COMMON_LIB_ORDER = formats crypto common
+COMMON_LIB_DEPS_formats = crypto common
+COMMON_LIB_DEPS_crypto = common
 COMMON_LIB_DEPS_common =
 
 COMMON_MODULES ?= common
@@ -63,20 +70,41 @@ COMMON_LIB_MODULES := $(filter $(call common_lib_closure,$(COMMON_MODULES)),$(CO
 COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(COMMON_LIB_REPO) \
                    $(THREAD_FLAGS) $(COMMON_LIB_CXXFLAGS)
 
+common_lib_sq = '
 COMMON_LIB_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
 COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
+
+# Where the results of the tests of the external libraries are kept: one
+# directory for each compiler and set of flags, so that tools with other flags
+# do not run the tests again and again.
+COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
 
 # Flags and libraries of the modules that use external libraries.
 COMMON_LIB_FLAGS_common = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_common =
 COMMON_LIB_LIBS :=
+CRYPTO_FLAGS =
+ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
+# The test of OpenSSL runs here, and again in the make of the library, which
+# finds its result.
+CRYPTO_ROOT = $(COMMON_LIB_REPO)
+CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
+include $(COMMON_LIB_HERE)crypto/crypto.mk
+COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
+COMMON_LIB_CONFIG_crypto = $(CRYPTO_CONFIG)
+COMMON_LIB_LIBS_crypto := $(CRYPTO_LIBS)
+else
+COMMON_LIB_FLAGS_crypto =
+COMMON_LIB_CONFIG_crypto =
+COMMON_LIB_LIBS_crypto :=
+endif
 ifneq ($(filter formats,$(COMMON_LIB_MODULES)),)
 # The third-party makefiles decide here, and again in the make of the library,
 # between the system library and the pinned version; the test of a system
 # library runs once (its result is kept in obj/<target>/).
 THIRD_PARTY_OBJ = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
 THIRD_PARTY_SRC_ROOT = $(COMMON_LIB_OBJ)
-THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
+THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)formats/external.mk
 COMMON_LIB_FLAGS_formats = $(COMMON_LIB_FLAGS) $(FORMATS_CPPFLAGS)
 COMMON_LIB_CONFIG_formats = $(FORMATS_CONFIG)
@@ -85,11 +113,11 @@ else
 COMMON_LIB_FLAGS_formats =
 COMMON_LIB_CONFIG_formats =
 endif
+COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
 
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
 # Single quotes in the text are quoted for the shell.
-common_lib_sq = '
 common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
 
 $(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
@@ -100,10 +128,13 @@ COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcro
 define common_lib_rule
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_CXX := $$(CXX)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_FLAGS := $$(COMMON_LIB_FLAGS_$(1))
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_CXXFLAGS := $$(CXXFLAGS)
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_LDFLAGS := $$(LDFLAGS)
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_DIR := $$(COMMON_LIB_PROBE_DIR)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: FORCE
 	@$$(MAKE) --no-print-directory -f $(COMMON_LIB_HERE)library-build.mk \
 	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) PLATFORM=$$(PLATFORM) \
-	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 V=$$(or $$(V),1)
+	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 CRYPTO_QUIET=1 V=$$(or $$(V),1)
 endef
 $(foreach m,$(COMMON_LIB_MODULES),$(eval $(call common_lib_rule,$(m))))
 

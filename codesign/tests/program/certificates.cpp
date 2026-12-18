@@ -17,7 +17,7 @@
 #include "harness/bundles.h"
 #include "harness/certificates.h"
 #include "harness/csverify.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "harness/program.h"
 #include "identity/identity.h"
 #include "test-framework/files.h"

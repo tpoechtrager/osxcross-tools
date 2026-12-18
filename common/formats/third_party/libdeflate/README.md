@@ -41,7 +41,7 @@ on the output instead. It decodes a zlib stream that Python wrote, checks that a
 found, encodes a fixed buffer with `encodeGzipBlock()` at levels 1 to 12 and compares the SHA-256 of each
 gzip member with the table `MemberDigests` (libdeflate 1.27), and decodes a zlib stream that it
 builds from the deflate data of its own output. When the pinned version changes, build `probe.cpp`
-against the new source (with `common/formats/compress/gzip.cpp`, `zlib.cpp`, `common/util/sha.cpp` and the objects
+against the new source (with `common/formats/compress/gzip.cpp`, `zlib.cpp`, `common/crypto/builtin/sha.cpp` and the objects
 of libdeflate), run `probe --print` and paste the digests.
 
 ## Version and signature

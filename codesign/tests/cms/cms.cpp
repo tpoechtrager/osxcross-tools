@@ -17,10 +17,10 @@
 #include <cctype>
 #include <ctime>
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "der/der.h"
 #include "harness/certificates.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "harness/timestamps.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

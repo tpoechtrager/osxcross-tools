@@ -16,7 +16,7 @@
 #include <cstring>
 
 #include "common/util/bytes.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/formats/compress/xz.h"
 
 namespace archive {

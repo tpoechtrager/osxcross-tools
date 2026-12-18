@@ -20,7 +20,7 @@
 #include "bundle/changes.h"
 #include "bundle/detached.h"
 #include "bundle/resources.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "macho/file.h"
 #include "macho/image.h"
 #include "sign/detached.h"

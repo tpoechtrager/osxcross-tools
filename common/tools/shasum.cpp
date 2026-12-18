@@ -18,9 +18,9 @@
 // the build of xc-sdk-gen, which checks the SHA-256 of the libraries it
 // downloads and builds this tool when the system has no sha256sum, shasum
 // or sha256. It is built for the machine that runs the build, so it uses
-// only the standard library and common/util/sha.cpp.
+// only the standard library and common/crypto/builtin/sha.cpp.
 
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 
 #include <cstdint>
 #include <cstdio>

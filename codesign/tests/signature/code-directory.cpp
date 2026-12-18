@@ -13,7 +13,7 @@
 
 #include "signature/code-directory.h"
 
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "signature/blob.h"
 #include "test-framework/test.h"
 

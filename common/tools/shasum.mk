@@ -10,17 +10,20 @@
 #   HOST_CXX=...   the C++ compiler of the build machine (default: c++)
 #   OUT=<file>     the program to write
 #
-# The program links libosxcross-tools-common.a, which library.mk builds with
-# HOST_CXX into common/obj/.
+# The program links the crypto and common libraries, which library.mk builds
+# with HOST_CXX into common/obj/. It uses the builtin SHA code only: the
+# crypto module is built without OpenSSL.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 HOST_CXX ?= c++
 HOST_CXXFLAGS ?= -O1
 
 CXX := $(HOST_CXX)
+ENABLE_OPENSSL = 0
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(HOST_CXXFLAGS)
 include $(HERE)../library.mk
 
 $(OUT): $(HERE)shasum.cpp $(COMMON_LIBS)
 	$(HOST_CXX) -std=c++11 $(HOST_CXXFLAGS) -I$(HERE)../.. -o $@ \
-	  $(HERE)shasum.cpp $(COMMON_LIBS) $(PLATFORM_LIBS)
+	  $(HERE)shasum.cpp $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)

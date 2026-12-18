@@ -18,7 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "der/der.h"
 
 namespace requirements {

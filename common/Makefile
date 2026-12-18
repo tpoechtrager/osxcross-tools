@@ -15,6 +15,8 @@
 #   PYTHON=...        the Python 3 that writes the test data (default:
 #                     python3)
 #   DATA=...          where the test data goes (default: obj/data)
+#
+# The crypto backends are chosen as for the tools (see crypto/crypto.mk).
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE))
@@ -68,6 +70,12 @@ endif
 # The harness and the tests, in tests/ and up to two levels below it.
 TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
                $(wildcard $(TESTS)*.cpp $(TESTS)*/*.cpp $(TESTS)*/*/*.cpp))
+# The tests of the builtin crypto backend need it (builtin/sha.cpp is always
+# built).
+ifeq ($(BUILTIN),0)
+TEST_SRCS := $(filter-out $(TESTS)crypto/builtin/%,$(TEST_SRCS))
+endif
+
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
@@ -93,7 +101,8 @@ $(DATA)/.generated: $(TESTS)scripts/gen-fixtures.py \
 	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
+CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
+         $(CRYPTO_FLAGS)|$(COMMON_LIB_LIBS)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -104,7 +113,7 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(REPO)
-TEST_FLAGS = $(LIB_FLAGS) -DUT_SOURCE_DIR='"$(ROOT)"' \
+TEST_FLAGS = $(LIB_FLAGS) $(CRYPTO_FLAGS) -DUT_SOURCE_DIR='"$(ROOT)"' \
              -DUT_DATA_DIR='"$(DATA)"'
 
 $(OBJ)/test/%.o: $(TESTS)%.cpp $(OBJ)/.config

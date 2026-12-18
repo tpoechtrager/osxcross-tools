@@ -19,9 +19,9 @@
 #include <string>
 #include <vector>
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "der/der.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"
@@ -29,7 +29,7 @@
 
 namespace {
 
-// readPKCS12() uses the backend of OSXCROSS_CODESIGN_CRYPTO. Returns true
+// readPKCS12() uses the backend of OSXCROSS_TOOLS_CRYPTO. Returns true
 // in a process started for one backend; otherwise starts one for each
 // backend and returns false.
 bool runForEachBackend() {
@@ -39,7 +39,7 @@ bool runForEachBackend() {
   for (const crypto::Backend *backend : crypto::getBackends()) {
     ut::Context context(backend->getName());
     const ut::RunResult result = ut::runThisTestInNewProcess(
-        {std::string("OSXCROSS_CODESIGN_CRYPTO=") + backend->getName()});
+        {std::string("OSXCROSS_TOOLS_CRYPTO=") + backend->getName()});
     CHECK_EQ(result.exitCode, 0);
 
     if (result.exitCode != 0)

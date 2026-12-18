@@ -25,7 +25,7 @@
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "x509/pkcs12.h"
 
 namespace x509 {

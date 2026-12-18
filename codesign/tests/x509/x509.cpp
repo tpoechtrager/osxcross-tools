@@ -14,7 +14,7 @@
 #include "x509/x509.h"
 
 #include "harness/certificates.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

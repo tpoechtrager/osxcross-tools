@@ -42,12 +42,12 @@ common=$root/..
 case $XG_LIB in
   xz)
     header=lzma.h
-    sources="$root/compress/xz.cpp $common/util/sha.cpp"
+    sources="$root/compress/xz.cpp $common/crypto/builtin/sha.cpp"
     ;;
   libdeflate)
     header=libdeflate.h
     sources="$root/compress/gzip.cpp $root/compress/zlib.cpp
-$common/util/sha.cpp"
+$common/crypto/builtin/sha.cpp"
     ;;
   bzip2)
     header=bzlib.h
@@ -69,7 +69,7 @@ headerKey=$(printf '#include <%s>\n' "$header" |
   $XG_CXX $flags -E -x c++ - 2>/dev/null | cksum)
 key="$XG_CXX|$XG_CXXFLAGS|$XG_LDFLAGS|$XG_CFLAGS|$XG_LIBS|$headerKey"
 watched="$probe $sources $third/probe-data.h $third/system-probe.sh
-$common/util/sha.h $root/compress/xz.h $root/compress/gzip.h
+$common/crypto/builtin/sha.h $root/compress/xz.h $root/compress/gzip.h
 $root/compress/zlib.h"
 
 if [ -f "$result" ] && [ "$(sed -n 1p "$result")" = "$key" ]; then

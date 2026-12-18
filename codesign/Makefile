@@ -10,8 +10,8 @@
 #   PREFIX=<dir>             default: /usr/local
 #   V=0                      print "CXX <file>" instead of the whole commands
 #
-# The crypto backends are chosen in config.mk (ENABLE_OPENSSL=auto|1|0,
-# BUILTIN=0, CRYPTO=...). make prints the choice.
+# The crypto backends are chosen in ../common/crypto/crypto.mk
+# (ENABLE_OPENSSL=auto|1|0, BUILTIN=0, CRYPTO=...). make prints the choice.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(abspath $(ROOT)/../common)
@@ -32,10 +32,11 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(CRYPTO_FLAGS) $(CXXFLAGS)
-OBJS = $(addprefix $(OBJ)/,$(ALL_LIB_SRCS:.cpp=.o) main.o)
+            $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 
@@ -43,7 +44,7 @@ include $(COMMON)/library.mk
 all: $(ROOT)/codesign$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(ALL_FLAGS)|$(CRYPTO_LIBS)
+$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(ALL_FLAGS)|$(COMMON_LIB_LIBS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$CS_CONFIG" | cmp -s - $@ || \
@@ -57,7 +58,7 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
 $(ROOT)/codesign$(EXE): $(OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
-	  $(CRYPTO_LIBS) $(PLATFORM_LIBS)
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

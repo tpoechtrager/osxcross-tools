@@ -35,7 +35,7 @@
 
 #include "extract/file-source.h"
 #include "common/platform/platform.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"

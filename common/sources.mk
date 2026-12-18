@@ -27,12 +27,14 @@ MODULE_SRCS_formats = \
   formats/image/partitions.cpp \
   formats/image/udif.cpp
 
+# Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
+# crypto/crypto.mk.
+
 # Module "common": libosxcross-tools-common.a.
 MODULE_SRCS_common = \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
-  util/sha.cpp \
   util/text.cpp
 
 # The system interface (platform/platform.h): platform/<system>/ has one

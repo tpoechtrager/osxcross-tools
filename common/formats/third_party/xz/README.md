@@ -58,7 +58,7 @@ To update, change `xz.version`, repeat the check above, and run the tests.
 buffer with `encodeXzBlock()` at levels 0 to 9 (in one call and in pieces), and compares the SHA-256
 of each block with the table `BlockDigests`. The table holds what liblzma 5.8.5 gives. When the
 pinned version changes, build `probe.cpp` against the new source (with `common/formats/compress/xz.cpp`,
-`common/util/sha.cpp` and the objects of liblzma), run `probe --print` and paste the digests.
+`common/crypto/builtin/sha.cpp` and the objects of liblzma), run `probe --print` and paste the digests.
 
 ## License
 

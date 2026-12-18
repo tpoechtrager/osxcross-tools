@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "macho/edit.h"
 #include "macho/file.h"
 #include "macho/macho.h"

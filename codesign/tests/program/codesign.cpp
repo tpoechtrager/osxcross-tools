@@ -23,7 +23,7 @@
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
-#ifdef CODESIGN_CRYPTO_OPENSSL
+#ifdef OSXCROSS_TOOLS_CRYPTO_OPENSSL
 #include <openssl/opensslv.h>
 #endif
 
@@ -337,7 +337,7 @@ TEST("every architecture is displayed with --all-architectures") {
 // With an OPENSSL_CONF that loads only the null provider, OpenSSL cannot
 // hash. codesign aborted with std::bad_alloc there.
 TEST("a failure of OpenSSL names the builtin backend") {
-#if !defined(CODESIGN_CRYPTO_OPENSSL) || defined(LIBRESSL_VERSION_NUMBER)
+#if !defined(OSXCROSS_TOOLS_CRYPTO_OPENSSL) || defined(LIBRESSL_VERSION_NUMBER)
   SKIP("needs the OpenSSL backend with OpenSSL 3");
 #else
   const std::string config = ut::tmpDir() + "/null.cnf";
@@ -351,17 +351,17 @@ TEST("a failure of OpenSSL names the builtin backend") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   ut::RunResult result = harness::runCodesign(
       {"-s", "-", path},
-      {"OPENSSL_CONF=" + config, "OSXCROSS_CODESIGN_CRYPTO=openssl"});
+      {"OPENSSL_CONF=" + config, "OSXCROSS_TOOLS_CRYPTO=openssl"});
   CHECK_EQ(result.exitCode, 1);
   CHECK_CONTAINS(result.err, "codesign: OpenSSL cannot compute the hash: ");
-#ifdef CODESIGN_CRYPTO_BUILTIN
+#ifdef OSXCROSS_TOOLS_CRYPTO_BUILTIN
   CHECK_CONTAINS(result.err,
                  "codesign: note: this error comes from OpenSSL; to sign "
                  "without OpenSSL, run codesign with "
-                 "OSXCROSS_CODESIGN_CRYPTO=builtin\n");
+                 "OSXCROSS_TOOLS_CRYPTO=builtin\n");
   result = harness::runCodesign(
       {"-s", "-", path},
-      {"OPENSSL_CONF=" + config, "OSXCROSS_CODESIGN_CRYPTO=builtin"});
+      {"OPENSSL_CONF=" + config, "OSXCROSS_TOOLS_CRYPTO=builtin"});
   CHECK_EQ(result.exitCode, 0);
 #else
   CHECK_NOT_CONTAINS(result.err, "note:");

@@ -13,7 +13,7 @@
 
 #include "harness/csverify.h"
 
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

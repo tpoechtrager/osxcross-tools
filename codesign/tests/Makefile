@@ -15,7 +15,8 @@
 #                     python3)
 #   DATA=...          where the test data goes (default: obj/data)
 #
-# The crypto backends are chosen as for codesign itself (see ../config.mk).
+# The crypto backends are chosen as for codesign itself (see
+# ../../common/crypto/crypto.mk).
 # Everything is built into tests/obj/, with the sanitizers, and not into the
 # obj/ of codesign.
 
@@ -74,23 +75,24 @@ CODESIGN_FLAGS = -std=c++11 -I$(SRC) -DCODESIGN_VERSION='"$(TEST_VERSION)"' \
 TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
 
-# The tests of the builtin crypto backend need it.
-ifeq ($(BUILTIN_CRYPTO_SRCS),)
-TEST_SRCS := $(filter-out $(HERE)crypto/builtin/%,$(TEST_SRCS))
-endif
-
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
+# The helpers of the tests of common/ (OpenSSL tool, Python, fixtures).
+HARNESS := $(COMMON)/tests/harness
+HARNESS_SRCS := $(wildcard $(HARNESS)/*.cpp)
 
 TEST_BIN = $(OBJ)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
+HARNESS_OBJS = $(patsubst $(HARNESS)/%.cpp,$(OBJ)/common-harness/%.o, \
+                 $(HARNESS_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
-            $(FRAMEWORK_OBJS) $(LIB_OBJS)
+            $(FRAMEWORK_OBJS) $(HARNESS_OBJS) $(LIB_OBJS)
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
@@ -110,7 +112,7 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(TEST_VERSION)|$(DATA)|\
-         $(CRYPTO_FLAGS)|$(CRYPTO_LIBS)|$(COVERAGE)|$(PYTHON)
+         $(CRYPTO_FLAGS)|$(COMMON_LIB_LIBS)|$(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -141,6 +143,11 @@ $(OBJ)/framework/%.o: $(FRAMEWORK)/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
 
+$(OBJ)/common-harness/%.o: $(HARNESS)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
 # The test program stops at the first report of a sanitizer, so that a test
 # cannot go on after undefined behavior.
 ifneq ($(strip $(SANITIZE)),)
@@ -165,13 +172,13 @@ $(OBJ)/.objects: FORCE
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
-	  $(CRYPTO_LIBS)
+	  $(COMMON_LIB_LIBS)
 
 # The program that the tests in tests/program/ run.
 $(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
-	  $(COVERAGE_LINK) $(CRYPTO_LIBS)
+	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS)
 
 check: all
 	$(TEST_BIN)

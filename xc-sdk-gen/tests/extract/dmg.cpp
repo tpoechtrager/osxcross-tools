@@ -16,7 +16,7 @@
 #include <sstream>
 
 #include "common/util/file.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/tests/harness/fixtures.h"
 #include "harness/tarcheck.h"
 #include "harness/tool.h"

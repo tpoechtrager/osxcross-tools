@@ -16,7 +16,7 @@
 
 #include "harness/certificates.h"
 #include "harness/fixtures.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "macho/image.h"
 #include "requirements/requirements.h"
 #include "sign/macho.h"

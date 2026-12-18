@@ -31,7 +31,7 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "macho/file.h"
 
 namespace bundle {

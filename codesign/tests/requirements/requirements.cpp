@@ -13,7 +13,7 @@
 
 #include "requirements/requirements.h"
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "test-framework/test.h"
 
 namespace {

@@ -20,7 +20,7 @@
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/util/bytes.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
 #include "common/formats/image/hfsplus.h"

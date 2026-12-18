@@ -13,7 +13,7 @@
 
 #include "sign/dmg.h"
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "dmg/dmg.h"
 #include "sign/common.h"
 #include "sign/identifier.h"

@@ -13,7 +13,7 @@
 
 #include "sign/detached.h"
 
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "sign/common.h"
 #include "signature/blob.h"
 #include "signature/code-directory.h"

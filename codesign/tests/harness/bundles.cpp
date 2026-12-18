@@ -14,7 +14,7 @@
 #include "harness/bundles.h"
 
 #include "harness/fixtures.h"
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

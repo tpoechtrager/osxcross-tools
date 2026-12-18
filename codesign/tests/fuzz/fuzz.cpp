@@ -24,7 +24,7 @@
 #include "dmg/dmg.h"
 #include "harness/certificates.h"
 #include "harness/fixtures.h"
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "identity/identity.h"
 #include "identity/keychain.h"
 #include "macho/file.h"

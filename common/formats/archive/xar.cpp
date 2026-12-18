@@ -17,7 +17,7 @@
 
 #include "common/formats/archive/xml.h"
 #include "common/util/bytes.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/util/text.h"
 #include "common/formats/compress/zlib.h"
 

@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 
 namespace signature {
 

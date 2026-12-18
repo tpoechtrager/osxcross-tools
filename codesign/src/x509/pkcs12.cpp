@@ -13,8 +13,8 @@
 
 #include "x509/pkcs12.h"
 
-#include "crypto/crypto.h"
-#include "crypto/kdf.h"
+#include "common/crypto/crypto.h"
+#include "common/crypto/kdf.h"
 #include "der/der.h"
 
 namespace x509 {

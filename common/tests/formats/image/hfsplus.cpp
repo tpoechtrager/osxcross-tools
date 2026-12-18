@@ -19,7 +19,7 @@
 #include <cstring>
 
 #include "common/platform/platform.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 

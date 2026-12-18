@@ -9,6 +9,10 @@ HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 CXX := $(COMMON_LIB_CXX)
 include $(HERE)sources.mk
 
+# The flags of the tests of the external libraries are those of the tool.
+CXXFLAGS := $(COMMON_LIB_PROBE_CXXFLAGS)
+LDFLAGS := $(COMMON_LIB_PROBE_LDFLAGS)
+
 # The archiver that matches the compiler, unless AR is set (find-ar.sh).
 ifeq ($(origin AR),default)
 AR := $(shell $(HERE)find-ar.sh '$(firstword $(COMMON_LIB_CXX))')
@@ -21,10 +25,16 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 LIB = $(LIB_DIR)/libosxcross-tools-$(MODULE).a
 OBJS = $(addprefix $(LIB_DIR)/o/,$(MODULE_SRCS_$(MODULE):.cpp=.o))
 
+ifeq ($(MODULE),crypto)
+CRYPTO_ROOT = $(abspath $(HERE)..)
+CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
+include $(HERE)crypto/crypto.mk
+endif
+
 # The external libraries of a module are built into the archive.
 ifeq ($(MODULE),formats)
 THIRD_PARTY_OBJ = $(LIB_DIR)/o
-THIRD_PARTY_PROBE_DIR = $(patsubst %/,%,$(dir $(LIB_DIR)))
+THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(HERE)formats/external.mk
 OBJS += $(FORMATS_OBJS)
 endif

@@ -342,7 +342,9 @@ not tell you whether macOS trusts the signer or will allow the app to run.
 
 The build checks for a working copy of OpenSSL (3.0 or later) or LibreSSL and prints the  
 selected crypto backend. If the test fails, the build uses the built-in implementation.  
-The test log and cached result are in `obj/openssl-probe/`.
+The test log and cached result are in `common/obj/<target>/probe-<id>/openssl-probe/`.
+The crypto code is in [../common/crypto/](../common/crypto/), which the other tools build too; the
+variables below work for every tool that uses it.
 
 | Make variable | Effect |
 |---|---|
@@ -351,7 +353,7 @@ The test log and cached result are in `obj/openssl-probe/`.
 | `BUILTIN=0` | Omit the built-in backend. |
 | `CRYPTO=openssl\|builtin` | Choose the default backend. |
 
-If both backends are available, set `OSXCROSS_CODESIGN_CRYPTO=openssl|builtin` (extension)  
+If both backends are available, set `OSXCROSS_TOOLS_CRYPTO=openssl|builtin` (extension)  
 to select one at run time. ECDSA signatures can vary between runs with LibreSSL or OpenSSL  
 before 3.2 because these libraries use random nonces.
 
@@ -376,10 +378,9 @@ Run `make check` to build and run the [test suite](tests/README.md).
 
 | Directory | Contents |
 |---|---|
-| `../common/` | Shared with xcodebuild: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
+| `../common/` | Shared with the other tools: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), hashes and signatures behind one interface (`crypto/`, with the OpenSSL and builtin backends), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
 | `src/util/` | Regular expressions of POSIX with the behavior of macOS, for the rules of CodeResources. |
 | `src/http/` | HTTP POST requests to time-stamp authorities. |
-| `src/crypto/` | Hashes and signatures behind one interface; backends in `openssl/` and `builtin/`. |
 | `src/der/` | Reading and writing DER (ASN.1). |
 | `src/macho/` | Reading Mach-O files and making room for a signature. |
 | `src/dmg/` | The trailer of disk images (UDIF) and where their signature goes. |

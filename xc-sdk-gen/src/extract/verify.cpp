@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 
 namespace extract {
 

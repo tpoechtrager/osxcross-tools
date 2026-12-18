@@ -9,7 +9,8 @@
 #   SANITIZE=...         default: address,undefined
 #   V=0                  print "CXX <file>" instead of the whole commands
 #
-# The crypto backends are chosen as for codesign itself (see ../config.mk).
+# The crypto backends are chosen as for codesign itself (see
+# ../../common/crypto/crypto.mk).
 #
 # Running a target:
 #
@@ -42,12 +43,13 @@ Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(CRYPTO_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
+        -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/ with the flags of the
 # targets.
+COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk
@@ -69,7 +71,7 @@ $(OBJ)/target/%.o: $(HERE)fuzz.cpp
 
 $(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(CRYPTO_LIBS)
+	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(COMMON_LIB_LIBS)
 
 corpus:
 	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ)' '$(ROOT)' $(TARGETS)

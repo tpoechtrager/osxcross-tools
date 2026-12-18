@@ -18,7 +18,7 @@
 
 #include "cms/cms.h"
 #include "common/platform/platform.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "signature/code-directory.h"
 
 namespace identity {

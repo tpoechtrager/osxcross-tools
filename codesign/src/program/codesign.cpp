@@ -25,7 +25,7 @@
 #include "cms/cms.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "crypto/crypto.h"
+#include "common/crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
 #include "http/http.h"

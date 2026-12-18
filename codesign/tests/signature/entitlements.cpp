@@ -13,7 +13,7 @@
 
 #include "signature/entitlements.h"
 
-#include "harness/openssl.h"
+#include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

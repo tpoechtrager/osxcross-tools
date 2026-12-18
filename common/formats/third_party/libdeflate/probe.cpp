@@ -29,7 +29,7 @@
 // "probe --print" prints the table of the digests, for the update of this
 // file when the pinned version changes.
 
-#include "common/util/sha.h"
+#include "common/crypto/builtin/sha.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/third_party/probe-data.h"
