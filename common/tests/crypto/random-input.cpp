@@ -27,12 +27,12 @@ unsigned long readNumber(const char *name, unsigned long defaultValue) {
 } // unnamed namespace
 
 unsigned long rounds() {
-  return readNumber("CODESIGN_TEST_CRYPTO_ROUNDS", 1);
+  return readNumber("OSXCROSS_TOOLS_TEST_CRYPTO_ROUNDS", 1);
 }
 
 std::mt19937 makeRandom(unsigned salt) {
   std::seed_seq seed{
-      static_cast<unsigned>(readNumber("CODESIGN_TEST_CRYPTO_SEED", 1)),
+      static_cast<unsigned>(readNumber("OSXCROSS_TOOLS_TEST_CRYPTO_SEED", 1)),
       salt};
   return std::mt19937(seed);
 }

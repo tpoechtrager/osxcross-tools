@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_TESTS_CRYPTO_VECTOR_FILE_H
-#define OSXCROSS_CODESIGN_TESTS_CRYPTO_VECTOR_FILE_H
+#ifndef OSXCROSS_COMMON_TESTS_CRYPTO_VECTOR_FILE_H
+#define OSXCROSS_COMMON_TESTS_CRYPTO_VECTOR_FILE_H
 
 // Reads the test vector files in tests/crypto/vectors/. They have the
 // format of the NIST .rsp files: "[section]" lines, "Name = value" lines,
@@ -62,4 +62,4 @@ util::Bytes digest(const crypto::Backend &backend,
 
 } // namespace vectorfile
 
-#endif // OSXCROSS_CODESIGN_TESTS_CRYPTO_VECTOR_FILE_H
+#endif // OSXCROSS_COMMON_TESTS_CRYPTO_VECTOR_FILE_H

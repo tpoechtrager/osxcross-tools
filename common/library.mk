@@ -44,7 +44,8 @@
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
 #            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
 #            defines for code that has an #ifdef for a backend.
-#   common   plist/, util/ and platform/ (libosxcross-tools-common.a)
+#   common   plist/, util/, platform/, http/ and json/
+#            (libosxcross-tools-common.a)
 
 # The rules below must not become the default goal of the including Makefile.
 COMMON_LIB_GOAL := $(.DEFAULT_GOAL)

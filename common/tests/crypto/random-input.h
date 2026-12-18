@@ -11,24 +11,24 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_TESTS_CRYPTO_RANDOM_INPUT_H
-#define OSXCROSS_CODESIGN_TESTS_CRYPTO_RANDOM_INPUT_H
+#ifndef OSXCROSS_COMMON_TESTS_CRYPTO_RANDOM_INPUT_H
+#define OSXCROSS_COMMON_TESTS_CRYPTO_RANDOM_INPUT_H
 
 // Random input for the crypto tests. Two variables change it, for longer
 // runs outside of tests/run.sh:
 //
-//   CODESIGN_TEST_CRYPTO_SEED=<n>     the seed (default 1)
-//   CODESIGN_TEST_CRYPTO_ROUNDS=<n>   multiplies the number of keys and
-//                                     messages (default 1)
+//   OSXCROSS_TOOLS_TEST_CRYPTO_SEED=<n>    the seed (default 1)
+//   OSXCROSS_TOOLS_TEST_CRYPTO_ROUNDS=<n>  multiplies the number of keys and
+//                                          messages (default 1)
 //
 // For example, 100 runs with different seeds:
 //
 //   for seed in $(seq 100); do
-//     CODESIGN_TEST_CRYPTO_SEED=$seed tests/obj/unit-tests crypto/ || break
+//     OSXCROSS_TOOLS_TEST_CRYPTO_SEED=$seed obj/unit-tests crypto/ || break
 //   done
 //
-// A test may run for 300 seconds; with a large CODESIGN_TEST_CRYPTO_ROUNDS,
-// raise UT_TIMEOUT_FACTOR, too.
+// A test may run for 300 seconds; with a large
+// OSXCROSS_TOOLS_TEST_CRYPTO_ROUNDS, raise UT_TIMEOUT_FACTOR, too.
 
 #include <random>
 
@@ -46,4 +46,4 @@ util::Bytes randomBytes(std::mt19937 &random, size_t size);
 
 } // namespace randominput
 
-#endif // OSXCROSS_CODESIGN_TESTS_CRYPTO_RANDOM_INPUT_H
+#endif // OSXCROSS_COMMON_TESTS_CRYPTO_RANDOM_INPUT_H

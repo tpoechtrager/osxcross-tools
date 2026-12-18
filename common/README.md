@@ -41,7 +41,7 @@ The sources are built into static libraries, one for each module:
 | `libosxcross-tools-formats.a` | `formats/` without `macho/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
 | `libosxcross-tools-macho.a` | `formats/macho/` | `common` |
 | `libosxcross-tools-crypto.a` | `crypto/` | `common` |
-| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/` | |
+| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/` | |
 
 `sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
 

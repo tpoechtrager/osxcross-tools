@@ -1,6 +1,6 @@
 # Builds one library of common/. Run by library.mk, which sets MODULE
-# (common), LIB_DIR (the variant directory) and V, and passes the compiler and
-# the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS.
+# (formats, macho, crypto or common), LIB_DIR (the variant directory) and V,
+# and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
