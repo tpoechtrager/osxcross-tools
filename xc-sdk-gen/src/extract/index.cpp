@@ -32,9 +32,17 @@ bool isBelow(const std::string &path, const std::string &root) {
          path.compare(0, root.size(), root) == 0 && path[root.size()] == '/';
 }
 
-std::string key(const std::string &app, const std::string &platform,
-                const std::string &name) {
-  return app + '\0' + platform + '\0' + name;
+// Builds the key of an SDK directory in 'out', which keeps its memory from
+// one call to the next (the key is needed for each entry of an SDK).
+const std::string &makeKey(std::string &out, const std::string &app,
+                           const std::string &platform,
+                           const std::string &name) {
+  out.assign(app);
+  out.push_back('\0');
+  out.append(platform);
+  out.push_back('\0');
+  out.append(name);
+  return out;
 }
 
 // The first entry of a group of hard links.
@@ -108,6 +116,7 @@ private:
   LinkGroup *pendingGroup;
   bool seenNonDirectory = false;
   std::string previousBase;
+  std::string keyBuffer;
 };
 
 archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
@@ -148,25 +157,25 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
     }
   }
 
-  const std::string path = sdk::stripDotSlash(e.name);
-
   // The order of the archive, for the messages.
   if (e.isDirectory()) {
     if (seenNonDirectory)
       index.sortedByName = false;
-  } else {
-    const std::string base = path.substr(path.rfind('/') + 1);
 
-    if (seenNonDirectory && base < previousBase)
+    const std::string path = sdk::stripDotSlash(e.name);
+
+    if (path.find('/') == std::string::npos && sdk::isAppName(path))
+      index.apps.push_back(path);
+  } else {
+    const size_t base = e.name.rfind('/') + 1;
+
+    if (seenNonDirectory && e.name.compare(base, std::string::npos,
+                                           previousBase) < 0)
       index.sortedByName = false;
 
-    previousBase = base;
+    previousBase.assign(e.name, base, std::string::npos);
     seenNonDirectory = true;
   }
-
-  if (e.isDirectory() && path.find('/') == std::string::npos &&
-      sdk::isAppName(path))
-    index.apps.push_back(path);
 
   const sdk::Location location = sdk::classify(e.name);
 
@@ -182,7 +191,8 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
         directory.app = location.app;
         directory.platform = location.platform;
         directory.name = location.sdk;
-        directoryIndex[key(location.app, location.platform, location.sdk)] =
+        directoryIndex[makeKey(keyBuffer, location.app, location.platform,
+                               location.sdk)] =
             index.directories.size();
         index.directories.push_back(directory);
         // The directory entry itself belongs to the SDK.
@@ -200,7 +210,7 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
     }
 
     auto it = directoryIndex.find(
-        key(location.app, location.platform, location.sdk));
+        makeKey(keyBuffer, location.app, location.platform, location.sdk));
 
     if (it == directoryIndex.end())
       return SKIP_DATA;

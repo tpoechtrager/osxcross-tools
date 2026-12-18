@@ -13,34 +13,73 @@
 
 #include "sdk/path.h"
 
-#include <vector>
+#include <cstring>
 
 namespace sdk {
 
 namespace {
+
+// A part of a path, without a copy. It points into the string that was
+// split and is valid as long as that string is.
+struct Piece {
+  Piece() : data(nullptr), size(0) {}
+  Piece(const char *data, size_t size) : data(data), size(size) {}
+
+  bool is(const char *text) const {
+    size_t length = strlen(text);
+    return size == length && memcmp(data, text, length) == 0;
+  }
+
+  bool endsWith(const char *suffix) const {
+    size_t length = strlen(suffix);
+    return size >= length && memcmp(data + size - length, suffix, length) == 0;
+  }
+
+  std::string str() const { return std::string(data, size); }
+
+  const char *data;
+  size_t size;
+};
 
 bool endsWith(const std::string &text, const std::string &suffix) {
   return text.size() >= suffix.size() &&
          text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
 }
 
-// Splits at '/' into at most 'limit' parts; the last part keeps the rest.
-std::vector<std::string> split(const std::string &path, size_t limit) {
-  std::vector<std::string> parts;
-  size_t start = 0;
+// The path without a leading "./"; "." gives an empty piece.
+Piece withoutDotSlash(const std::string &path) {
+  if (path == ".")
+    return Piece(path.data(), 0);
 
-  while (parts.size() + 1 < limit) {
-    size_t slash = path.find('/', start);
+  if (path.compare(0, 2, "./") == 0)
+    return Piece(path.data() + 2, path.size() - 2);
 
-    if (slash == std::string::npos)
+  return Piece(path.data(), path.size());
+}
+
+// Splits at '/' into at most 'limit' (at most 5) parts; the last part keeps
+// the rest. Returns the number of parts.
+size_t split(Piece path, size_t limit, Piece *parts) {
+  size_t count = 0;
+
+  while (count + 1 < limit) {
+    const void *slash = path.size ? memchr(path.data, '/', path.size) : nullptr;
+
+    if (!slash)
       break;
 
-    parts.push_back(path.substr(start, slash - start));
-    start = slash + 1;
+    size_t length = static_cast<const char *>(slash) - path.data;
+    parts[count++] = Piece(path.data, length);
+    path = Piece(path.data + length + 1, path.size - length - 1);
   }
 
-  parts.push_back(path.substr(start));
-  return parts;
+  parts[count++] = path;
+  return count;
+}
+
+bool isAppName(const Piece &name) {
+  return name.size >= 9 && memcmp(name.data, "Xcode", 5) == 0 &&
+         name.endsWith(".app") && !memchr(name.data, '/', name.size);
 }
 
 } // unnamed namespace
@@ -62,135 +101,141 @@ std::string stripDotSlash(const std::string &path) {
 
 Location classify(const std::string &fullPath) {
   Location location;
-  const std::string path = stripDotSlash(fullPath);
   // app, Contents, Developer, Platforms|Toolchains, X, ...
-  std::vector<std::string> p = split(path, 5);
+  Piece p[5];
+  size_t count = split(withoutDotSlash(fullPath), 5, p);
 
-  if (p.size() < 5 || !isAppName(p[0]) || p[1] != "Contents" ||
-      p[2] != "Developer")
+  if (count < 5 || !isAppName(p[0]) || !p[1].is("Contents") ||
+      !p[2].is("Developer"))
     return location;
 
-  if (p[3] == "Toolchains") {
+  if (p[3].is("Toolchains")) {
     // p[4] is "XcodeDefault.xctoolchain" or "XcodeDefault.xctoolchain/...".
-    const std::string xctoolchain = "XcodeDefault.xctoolchain";
+    static const char Xctoolchain[] = "XcodeDefault.xctoolchain";
+    const size_t length = sizeof(Xctoolchain) - 1;
 
-    if (p[4] == xctoolchain) {
+    if (p[4].is(Xctoolchain)) {
       location.kind = Location::TOOLCHAIN;
-    } else if (p[4].compare(0, xctoolchain.size() + 1, xctoolchain + "/") ==
-               0) {
+    } else if (p[4].size > length &&
+               memcmp(p[4].data, Xctoolchain, length) == 0 &&
+               p[4].data[length] == '/') {
       location.kind = Location::TOOLCHAIN;
-      location.rest = p[4].substr(xctoolchain.size() + 1);
+      location.rest.assign(p[4].data + length + 1, p[4].size - length - 1);
     }
 
-    location.app = p[0];
+    location.app = p[0].str();
     return location;
   }
 
-  if (p[3] != "Platforms")
+  if (!p[3].is("Platforms"))
     return location;
 
   // Platforms/<name>.platform/Developer/SDKs/<sdk>/<rest>
-  std::vector<std::string> q = split(p[4], 4);
+  Piece q[4];
+  size_t qCount = split(p[4], 4, q);
 
-  if (q.size() < 4 || !endsWith(q[0], ".platform") ||
-      q[0].size() <= 9 || q[1] != "Developer" || q[2] != "SDKs")
+  if (qCount < 4 || !q[0].endsWith(".platform") || q[0].size <= 9 ||
+      !q[1].is("Developer") || !q[2].is("SDKs"))
     return location;
 
   location.kind = Location::SDK_ENTRY;
-  location.app = p[0];
-  location.platform = q[0].substr(0, q[0].size() - 9);
+  location.app = p[0].str();
+  location.platform.assign(q[0].data, q[0].size - 9);
 
   // q[3] is "<sdk>" or "<sdk>/<rest>".
-  std::vector<std::string> r = split(q[3], 2);
-  location.sdk = r[0];
+  Piece r[2];
+  size_t rCount = split(q[3], 2, r);
+  location.sdk = r[0].str();
 
-  if (r.size() > 1)
-    location.rest = r[1];
+  if (rCount > 1)
+    location.rest = r[1].str();
 
   return location;
 }
 
 bool mayContainSdk(const std::string &fullPath) {
-  const std::string path = stripDotSlash(fullPath);
+  const Piece path = withoutDotSlash(fullPath);
 
-  if (path.empty())
+  if (path.size == 0)
     return true;
 
-  const std::vector<std::string> p = split(path, 5);
+  Piece p[5];
+  size_t count = split(path, 5, p);
 
   // The installer packages of old images: the files of the directory.
-  if (p.size() == 1 && p[0] == "Packages")
+  if (count == 1 && p[0].is("Packages"))
     return true;
 
   if (!isAppName(p[0]))
     return false;
 
-  if (p.size() == 1)
+  if (count == 1)
     return true;
 
-  if (p[1] != "Contents")
+  if (!p[1].is("Contents"))
     return false;
 
-  if (p.size() == 2)
+  if (count == 2)
     return true;
 
-  if (p[2] != "Developer")
+  if (!p[2].is("Developer"))
     return false;
 
-  if (p.size() == 3)
+  if (count == 3)
     return true;
 
-  if (p[3] != "Platforms" && p[3] != "Toolchains")
+  if (!p[3].is("Platforms") && !p[3].is("Toolchains"))
     return false;
 
-  if (p.size() == 4)
+  if (count == 4)
     return true;
 
   // Platforms/<name>.platform[/Developer[/SDKs[/...]]]
-  if (p[3] == "Platforms") {
-    const std::vector<std::string> q = split(p[4], 4);
+  if (p[3].is("Platforms")) {
+    Piece q[4];
+    size_t qCount = split(p[4], 4, q);
 
-    if (!endsWith(q[0], ".platform") || q[0].size() <= 9)
+    if (!q[0].endsWith(".platform") || q[0].size <= 9)
       return false;
 
-    if (q.size() == 1)
+    if (qCount == 1)
       return true;
 
-    if (q[1] != "Developer")
+    if (!q[1].is("Developer"))
       return false;
 
-    if (q.size() == 2)
+    if (qCount == 2)
       return true;
 
-    return q[2] == "SDKs";
+    return q[2].is("SDKs");
   }
 
   // Toolchains/XcodeDefault.xctoolchain[/usr[/include[/c++...]]]
-  const std::string xctoolchain = "XcodeDefault.xctoolchain";
-  const std::vector<std::string> q = split(p[4], 2);
+  Piece q[2];
+  size_t qCount = split(p[4], 2, q);
 
-  if (q[0] != xctoolchain)
+  if (!q[0].is("XcodeDefault.xctoolchain"))
     return false;
 
-  if (q.size() == 1)
+  if (qCount == 1)
     return true;
 
   // What is kept is below usr/include/c++/v1, usr/lib/c++/v1 and
   // usr/share/man (see index.cpp): the directories on the way, and all that
   // is below them.
-  const std::string &rest = q[1];
+  const Piece rest = q[1];
   static const char *const Roots[] = {"usr/include/c++/v1", "usr/lib/c++/v1",
                                       "usr/share/man"};
 
   for (size_t i = 0; i < 3; i++) {
-    const std::string root = Roots[i];
+    const size_t length = strlen(Roots[i]);
 
     // A directory on the way to the root or inside it.
-    if (rest.size() <= root.size() ? root.compare(0, rest.size(), rest) == 0 &&
-                                         (rest.size() == root.size() ||
-                                          root[rest.size()] == '/')
-                                   : rest.compare(0, root.size() + 1,
-                                                  root + "/") == 0)
+    if (rest.size <= length
+            ? memcmp(Roots[i], rest.data, rest.size) == 0 &&
+                  (rest.size == length || Roots[i][rest.size] == '/')
+            : memcmp(rest.data, Roots[i], length) == 0 &&
+                  rest.data[length] == '/')
       return true;
   }
 

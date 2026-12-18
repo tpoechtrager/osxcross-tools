@@ -14,6 +14,7 @@
 #include "extract/chunks.h"
 
 #include <memory>
+#include <vector>
 
 #include "common/platform/platform.h"
 #include "common/util/ordered-pool.h"
@@ -22,26 +23,68 @@ namespace extract {
 
 namespace {
 
+// Keeps the buffers of finished chunks for the next ones. A chunk is up to
+// MaxChunkSize bytes; a new vector would be allocated and cleared for each of
+// the thousands of chunks. The stock holds at most 'limit' buffers, so the
+// memory stays bounded by the number of jobs in flight.
+class BufferStock {
+public:
+  explicit BufferStock(size_t limit) : limit(limit) {}
+
+  // A vector of exactly 'size' bytes with undefined content.
+  std::vector<uint8_t> get(size_t size) {
+    std::vector<uint8_t> buffer;
+
+    {
+      platform::MutexLock lock(mutex);
+
+      if (!stock.empty()) {
+        buffer.swap(stock.back());
+        stock.pop_back();
+      }
+    }
+
+    buffer.resize(size);
+    return buffer;
+  }
+
+  void put(std::vector<uint8_t> &buffer) {
+    platform::MutexLock lock(mutex);
+
+    if (stock.size() < limit) {
+      stock.push_back(std::vector<uint8_t>());
+      stock.back().swap(buffer);
+    }
+  }
+
+private:
+  platform::Mutex mutex;
+  std::vector<std::vector<uint8_t>> stock;
+  size_t limit;
+};
+
 class ChunkJob : public util::OrderedJob {
 public:
   ChunkJob(const archive::Source &content, const archive::PbzxChunk &chunk,
            size_t runIndex, size_t index, ThreadBudget *budget,
-           const ChunkDecoder *decoder)
+           const ChunkDecoder *decoder, BufferStock *stock)
       : content(content), chunk(chunk), runIndex(runIndex), index(index),
-        budget(budget), decoder(decoder), ok(false) {}
+        budget(budget), decoder(decoder), stock(stock), ok(false) {}
 
   void run() override {
     BudgetSlot slot(budget);
-    std::vector<uint8_t> stored(static_cast<size_t>(chunk.storedSize));
+    std::vector<uint8_t> stored =
+        stock->get(static_cast<size_t>(chunk.storedSize));
 
-    if (!content.read(chunk.offset, stored.data(), stored.size(), error))
-      return;
+    if (content.read(chunk.offset, stored.data(), stored.size(), error)) {
+      data = stock->get(static_cast<size_t>(chunk.size));
+      ok = decoder != nullptr
+               ? decoder->decode(chunk, stored.data(), data.data(), error)
+               : archive::decodePbzxChunk(chunk, stored.data(), data.data(),
+                                          error);
+    }
 
-    data.resize(static_cast<size_t>(chunk.size));
-    ok = decoder != nullptr
-             ? decoder->decode(chunk, stored.data(), data.data(), error)
-             : archive::decodePbzxChunk(chunk, stored.data(), data.data(),
-                                        error);
+    stock->put(stored);
   }
 
   const archive::Source &content;
@@ -50,6 +93,7 @@ public:
   size_t index;
   ThreadBudget *budget;
   const ChunkDecoder *decoder;
+  BufferStock *stock;
   bool ok;
   std::string error;
   std::vector<uint8_t> data;
@@ -59,12 +103,13 @@ public:
 void produce(const archive::Source &content,
              const std::vector<archive::PbzxChunk> &chunks,
              const std::vector<ChunkRun> &runs, util::OrderedPool &pool,
-             ThreadBudget *budget, const ChunkDecoder *decoder) {
+             ThreadBudget *budget, const ChunkDecoder *decoder,
+             BufferStock *stock) {
   for (size_t r = 0; r < runs.size(); r++) {
     for (size_t c = runs[r].first; c <= runs[r].last; c++) {
       std::unique_ptr<util::OrderedJob> job(
           new ChunkJob(content, chunks[c], r, c - runs[r].first, budget,
-                       decoder));
+                       decoder, stock));
 
       if (!pool.submit(std::move(job)))
         return;
@@ -106,6 +151,9 @@ bool decodeChunks(const archive::Source &content,
   if (threads < 1)
     threads = 1;
 
+  // Declared before the pool: the jobs of the pool use it until the pool is
+  // gone.
+  BufferStock stock(threads + 2);
   util::OrderedPool pool(threads, threads + 2);
 
   if (pool.getThreadCount() == 0) {
@@ -116,7 +164,9 @@ bool decodeChunks(const archive::Source &content,
   platform::Thread producer;
 
   if (!producer.start(
-          [&]() { produce(content, chunks, runs, pool, budget, decoder); })) {
+          [&]() {
+            produce(content, chunks, runs, pool, budget, decoder, &stock);
+          })) {
     error = "cannot start a thread";
     return false;
   }
@@ -164,6 +214,8 @@ bool decodeChunks(const archive::Source &content,
       ok = false;
       break;
     }
+
+    stock.put(job.data);
   }
 
   if (!ok)

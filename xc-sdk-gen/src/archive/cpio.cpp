@@ -65,7 +65,7 @@ void CpioReader::start(uint64_t offset) {
   paddingLeft = 0;
   readData = false;
   name.clear();
-  current = CpioEntry();
+  current.reset();
 }
 
 bool CpioReader::fail(const std::string &text, std::string &error) {
@@ -201,7 +201,7 @@ bool CpioReader::feed(const uint8_t *data, size_t size, std::string &error) {
         return true;
 
       if (headerFill == 0) {
-        current = CpioEntry();
+        current.reset();
         current.headerOffset = position;
 
         // The whole header is in the input: parse it there, without a copy.

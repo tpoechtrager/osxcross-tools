@@ -43,12 +43,24 @@ const char *describe(lzma_ret code) {
   }
 }
 
+// The decoder of a thread. Initializing it again for the next stream keeps
+// the dictionary buffer (liblzma reuses it when the size is the same), which
+// saves an allocation of up to 64 MiB for each of the many small streams of
+// a pbzx file.
+struct ThreadDecoder {
+  ThreadDecoder() : stream(LZMA_STREAM_INIT) {}
+  ~ThreadDecoder() { lzma_end(&stream); }
+
+  lzma_stream stream;
+};
+
 // One attempt to decode into a buffer of a fixed size. 'tooLarge' is set if
 // the output did not fit.
 bool decodeInto(const uint8_t *in, size_t inSize, uint8_t *out,
                 size_t outCapacity, size_t &outSize, std::string &error,
                 uint64_t memoryLimit, bool &tooLarge) {
-  lzma_stream stream = LZMA_STREAM_INIT;
+  static thread_local ThreadDecoder decoder;
+  lzma_stream &stream = decoder.stream;
   tooLarge = false;
   lzma_ret code = lzma_stream_decoder(&stream, memoryLimit, LZMA_CONCATENATED);
 
@@ -68,7 +80,6 @@ bool decodeInto(const uint8_t *in, size_t inSize, uint8_t *out,
 
   size_t outLeft = stream.avail_out;
   outSize = outCapacity - outLeft;
-  lzma_end(&stream);
 
   if (code == LZMA_STREAM_END)
     return true;

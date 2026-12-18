@@ -159,6 +159,32 @@ TEST("xz decoder into a buffer") {
   CHECK(checked > 20);
 }
 
+TEST("xz decoder is correct after a failure and with other dictionary sizes") {
+  // The decoder of a thread is used again for the next stream.
+  const Bytes data = sampleData(200000, 5);
+  const Bytes low = assemble(data, 0, 100000);
+  const Bytes high = assemble(data, 9, 100000);
+  Bytes damaged = high;
+  damaged[damaged.size() / 2] ^= 0x55;
+
+  const Bytes *inputs[] = {&low, &high, &damaged, &low, &damaged, &high};
+
+  for (const Bytes *input : inputs) {
+    Bytes output(data.size());
+    size_t size = 0;
+    std::string error;
+    bool ok = compress::decodeXz(input->data(), input->size(), output.data(),
+                                 output.size(), size, error);
+
+    if (input == &damaged) {
+      CHECK(!ok);
+    } else {
+      REQUIRE(ok);
+      CHECK(output == data);
+    }
+  }
+}
+
 TEST("xz decoder obeys the memory limit") {
   std::vector<harness::Case> cases = harness::loadCases("xz");
   bool found = false;

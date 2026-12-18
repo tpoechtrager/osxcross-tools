@@ -40,6 +40,13 @@ struct CpioEntry {
       : dev(0), ino(0), mode(0), uid(0), gid(0), nlink(0), rdev(0), mtime(0),
         size(0), headerOffset(0), dataOffset(0) {}
 
+  // Clears all fields, but keeps the memory of the name for the next entry.
+  void reset() {
+    name.clear();
+    dev = ino = rdev = mtime = size = headerOffset = dataOffset = 0;
+    mode = uid = gid = nlink = 0;
+  }
+
   std::string name;
   uint64_t dev;
   uint64_t ino;
