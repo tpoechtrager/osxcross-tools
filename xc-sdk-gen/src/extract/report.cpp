@@ -313,7 +313,7 @@ std::string formatSeconds(double seconds) {
   return text;
 }
 
-std::string baseName(const std::string &path) {
+std::string displayBaseName(const std::string &path) {
   const size_t at = path.find_last_of("/\\");
   return at == std::string::npos ? path : path.substr(at + 1);
 }

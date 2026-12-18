@@ -282,7 +282,7 @@ bool processInput(const std::string &path, const RunOptions &options,
                   std::ostream &out, Reporter &report, std::string &error) {
   const std::chrono::steady_clock::time_point started =
       std::chrono::steady_clock::now();
-  const std::string fileName = baseName(path);
+  const std::string fileName = displayBaseName(path);
   FileSource file;
 
   if (!file.open(path, error))

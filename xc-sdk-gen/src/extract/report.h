@@ -152,8 +152,10 @@ std::string formatBinary(uint64_t bytes);
 // "0.4 s", "21.3 s", "3 min 5 s".
 std::string formatSeconds(double seconds);
 
-// The last part of a path, for the messages.
-std::string baseName(const std::string &path);
+// The last part of a path for the messages. '/' and '\\' both separate
+// parts on every system, so that a path given on another system reads the
+// same.
+std::string displayBaseName(const std::string &path);
 
 } // namespace extract
 

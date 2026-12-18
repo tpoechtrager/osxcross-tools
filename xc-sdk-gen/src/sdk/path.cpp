@@ -15,8 +15,6 @@
 
 #include <cstring>
 
-#include "common/util/text.h"
-
 namespace sdk {
 
 namespace {
@@ -74,6 +72,7 @@ size_t split(Piece path, size_t limit, Piece *parts) {
   return count;
 }
 
+// "Xcode*.app" without a slash.
 bool isAppName(const Piece &name) {
   return name.size >= 9 && memcmp(name.data, "Xcode", 5) == 0 &&
          name.endsWith(".app") && !memchr(name.data, '/', name.size);
@@ -82,8 +81,7 @@ bool isAppName(const Piece &name) {
 } // unnamed namespace
 
 bool isAppName(const std::string &name) {
-  return name.size() >= 9 && name.compare(0, 5, "Xcode") == 0 &&
-         util::endsWith(name, ".app") && name.find('/') == std::string::npos;
+  return isAppName(Piece(name.data(), name.size()));
 }
 
 std::string stripDotSlash(const std::string &path) {

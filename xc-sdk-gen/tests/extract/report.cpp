@@ -91,9 +91,9 @@ TEST("sizes and times are written in plain units") {
   CHECK_EQ(extract::formatBinary(1000), "1000 bytes");
   CHECK_EQ(extract::formatBinary(0), "0 bytes");
 
-  CHECK_EQ(extract::baseName("a/b/Xcode.xip"), "Xcode.xip");
-  CHECK_EQ(extract::baseName("C:\\dir\\Xcode.xip"), "Xcode.xip");
-  CHECK_EQ(extract::baseName("Xcode.xip"), "Xcode.xip");
+  CHECK_EQ(extract::displayBaseName("a/b/Xcode.xip"), "Xcode.xip");
+  CHECK_EQ(extract::displayBaseName("C:\\dir\\Xcode.xip"), "Xcode.xip");
+  CHECK_EQ(extract::displayBaseName("Xcode.xip"), "Xcode.xip");
 }
 
 TEST("a table is printed once without escape sequences") {
