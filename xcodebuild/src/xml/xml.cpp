@@ -29,10 +29,13 @@ bool isSpace(char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
+bool isNameStart(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' ||
+         c == ':' || static_cast<unsigned char>(c) >= 0x80;
+}
+
 bool isNameCharacter(char c) {
-  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-         (c >= '0' && c <= '9') || c == '_' || c == ':' || c == '-' ||
-         c == '.' || static_cast<unsigned char>(c) >= 0x80;
+  return isNameStart(c) || (c >= '0' && c <= '9') || c == '-' || c == '.';
 }
 
 struct Parser {
@@ -111,11 +114,11 @@ struct Parser {
   bool parseName(std::string &name) {
     const size_t start = pos;
 
+    if (atEnd() || !isNameStart(text[pos]))
+      return fail("expected a name");
+
     while (!atEnd() && isNameCharacter(text[pos]))
       ++pos;
-
-    if (pos == start)
-      return fail("expected a name");
 
     name = text.substr(start, pos - start);
     return true;

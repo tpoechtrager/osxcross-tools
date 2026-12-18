@@ -62,7 +62,7 @@ std::string nested(size_t depth) {
 
 } // unnamed namespace
 
-TEST("names: any name character starts a name") {
+TEST("names start with a letter, '_', ':' or a byte from 0x80") {
   checkRows({
     {"<_a/>", "_a"},
     {"<:a/>", ":a"},
@@ -72,15 +72,14 @@ TEST("names: any name character starts a name") {
     {"<a \xc3\xa9=\"1\"/>", "a[\\xc3\\xa9=1]"},
     {"<a b:c=\"1\"/>", "a[b:c=1]"},
     {"<a:b></a:b>", "a:b"},
-    // XML does not allow a digit, '-' or '.' at the start of a name; this
-    // reader does, for elements and attributes.
-    {"<1a/>", "1a"},
-    {"<-a/>", "-a"},
-    {"<.a/>", ".a"},
-    {"<a 1x=\"v\"/>", "a[1x=v]"},
-    {"<a -x=\"v\"/>", "a[-x=v]"},
-    {"<a><1b/></a>", "a{1b}"},
-    {"<a></1a></a>", "error: line 1: </1a> closes <a>"},
+    // A digit, '-' or '.' does not start a name in XML 1.0.
+    {"<1a/>", "error: line 1: expected a name"},
+    {"<-a/>", "error: line 1: expected a name"},
+    {"<.a/>", "error: line 1: expected a name"},
+    {"<a 1x=\"v\"/>", "error: line 1: expected a name"},
+    {"<a -x=\"v\"/>", "error: line 1: expected a name"},
+    {"<a><1b/></a>", "error: line 1: expected a name"},
+    {"<a></1a></a>", "error: line 1: expected a name"},
     {"<a>< b/></a>", "error: line 1: expected a name"},
     {"</a>", "error: line 1: expected a name"},
     {"<a></A>", "error: line 1: </A> closes <a>"},
