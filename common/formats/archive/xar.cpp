@@ -15,11 +15,11 @@
 
 #include <cstring>
 
-#include "common/formats/archive/xml.h"
 #include "common/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/util/text.h"
 #include "common/formats/compress/zlib.h"
+#include "common/xml/element.h"
 
 namespace archive {
 
@@ -27,6 +27,9 @@ namespace {
 
 const size_t HeaderSize = 28;
 const uint64_t MaxTocSize = 64u << 20;
+// The most elements in the table of contents, and the deepest nesting.
+const size_t MaxTocElements = 4u * 1000 * 1000;
+const size_t MaxTocDepth = 64;
 
 // An unsigned decimal number without anything else around it (white space is
 // fine); at most 2^63 - 1, so that the sums of offsets cannot overflow.
@@ -50,6 +53,88 @@ bool parseNumber(const std::string &text, uint64_t &value) {
   return true;
 }
 
+// The message for an error of the XML reader, with the byte offset.
+std::string describeXmlError(const xml::Error &error) {
+  const char *text;
+
+  switch (error.code) {
+  case xml::Error::NAME_EXPECTED:
+    text = "name expected";
+    break;
+  case xml::Error::UNTERMINATED_START_TAG:
+    text = "unterminated start tag";
+    break;
+  case xml::Error::SLASH_NOT_GT:
+    text = "'>' expected after '/'";
+    break;
+  case xml::Error::SPACE_EXPECTED:
+    text = "white space expected between attributes";
+    break;
+  case xml::Error::EQUALS_EXPECTED:
+    text = "'=' expected after an attribute name";
+    break;
+  case xml::Error::QUOTE_EXPECTED:
+    text = "quoted attribute value expected";
+    break;
+  case xml::Error::UNTERMINATED_ATTRIBUTE:
+    text = "unterminated attribute value";
+    break;
+  case xml::Error::LT_IN_ATTRIBUTE:
+    text = "'<' in an attribute value";
+    break;
+  case xml::Error::DUPLICATE_ATTRIBUTE:
+    text = "attribute given twice";
+    break;
+  case xml::Error::END_TAG_NOT_CLOSED:
+    text = "'>' expected in the end tag";
+    break;
+  case xml::Error::UNTERMINATED_COMMENT:
+    text = "unterminated comment";
+    break;
+  case xml::Error::UNTERMINATED_PI:
+    text = "unterminated processing instruction";
+    break;
+  case xml::Error::UNTERMINATED_CDATA:
+    text = "unterminated CDATA section";
+    break;
+  case xml::Error::UNTERMINATED_DOCTYPE:
+    text = "unterminated DOCTYPE";
+    break;
+  case xml::Error::UNTERMINATED_REFERENCE:
+    text = "unterminated entity";
+    break;
+  case xml::Error::UNKNOWN_ENTITY:
+    text = "unknown entity";
+    break;
+  case xml::Error::INVALID_CHAR_REFERENCE:
+    text = "invalid character reference";
+    break;
+  case xml::Error::TOO_DEEP:
+    text = "elements nested too deep";
+    break;
+  case xml::Error::TOO_MANY_ELEMENTS:
+    text = "too many elements";
+    break;
+  case xml::Error::MISMATCHED_END_TAG:
+    text = "mismatched end tag";
+    break;
+  case xml::Error::UNTERMINATED_ELEMENT:
+    text = "unterminated element";
+    break;
+  case xml::Error::NO_ROOT_ELEMENT:
+  case xml::Error::EXPECTED_ELEMENT:
+    text = "no root element";
+    break;
+  case xml::Error::DATA_AFTER_ROOT:
+    text = "data after the root element";
+    break;
+  default:
+    return "invalid XML";
+  }
+
+  return std::string(text) + " at offset " + std::to_string(error.offset);
+}
+
 XarFile::Encoding encodingOf(const std::string &style) {
   if (style.empty() || style == "application/octet-stream")
     return XarFile::STORED;
@@ -69,7 +154,7 @@ XarFile::Encoding encodingOf(const std::string &style) {
   return XarFile::UNKNOWN_ENCODING;
 }
 
-void readChecksum(const XmlNode *node, std::string &style,
+void readChecksum(const xml::Element *node, std::string &style,
                   std::string &digest) {
   if (node == nullptr)
     return;
@@ -78,9 +163,9 @@ void readChecksum(const XmlNode *node, std::string &style,
   digest = node->trimmedText();
 }
 
-bool readNumber(const XmlNode &parent, const char *name, uint64_t &value,
+bool readNumber(const xml::Element &parent, const char *name, uint64_t &value,
                 const std::string &path, std::string &error) {
-  const XmlNode *node = parent.child(name);
+  const xml::Element *node = parent.findChild(name);
 
   if (node == nullptr) {
     error = "'" + path + "' has no <" + name + ">";
@@ -97,7 +182,7 @@ bool readNumber(const XmlNode &parent, const char *name, uint64_t &value,
 
 // Adds the <file> elements of 'parent' to 'out', each followed by what is in
 // it.
-bool readFiles(const XmlNode &parent, const std::string &prefix,
+bool readFiles(const xml::Element &parent, const std::string &prefix,
                unsigned depth, std::vector<XarFile> &out,
                std::string &error) {
   if (depth > 60) {
@@ -105,12 +190,12 @@ bool readFiles(const XmlNode &parent, const std::string &prefix,
     return false;
   }
 
-  for (const XmlNode &node : parent.children) {
+  for (const xml::Element &node : parent.children) {
     if (node.name != "file")
       continue;
 
     XarFile file;
-    const XmlNode *name = node.child("name");
+    const xml::Element *name = node.findChild("name");
     std::string text;
 
     if (name != nullptr) {
@@ -138,10 +223,10 @@ bool readFiles(const XmlNode &parent, const std::string &prefix,
     file.path = prefix.empty() ? text : prefix + "/" + text;
     node.attribute("id", file.id);
 
-    if (const XmlNode *type = node.child("type"))
+    if (const xml::Element *type = node.findChild("type"))
       file.type = type->trimmedText();
 
-    if (const XmlNode *data = node.child("data")) {
+    if (const xml::Element *data = node.findChild("data")) {
       file.hasData = true;
 
       if (!readNumber(*data, "offset", file.offset, file.path, error) ||
@@ -149,14 +234,14 @@ bool readFiles(const XmlNode &parent, const std::string &prefix,
           !readNumber(*data, "size", file.size, file.path, error))
         return false;
 
-      if (const XmlNode *encoding = data->child("encoding")) {
+      if (const xml::Element *encoding = data->findChild("encoding")) {
         encoding->attribute("style", file.encodingStyle);
         file.encoding = encodingOf(file.encodingStyle);
       }
 
-      readChecksum(data->child("archived-checksum"),
+      readChecksum(data->findChild("archived-checksum"),
                    file.archivedChecksumStyle, file.archivedChecksum);
-      readChecksum(data->child("extracted-checksum"),
+      readChecksum(data->findChild("extracted-checksum"),
                    file.extractedChecksumStyle, file.extractedChecksum);
     }
 
@@ -238,29 +323,35 @@ bool XarReader::open(const Source &input, std::string &error) {
     return false;
   }
 
-  XmlNode root;
+  xml::Settings settings;
+  settings.maxDepth = MaxTocDepth;
+  settings.maxElements = MaxTocElements;
+  xml::Element root;
+  xml::Error xmlError;
 
-  if (!parseXml(toc.data(), toc.size(), root, reason)) {
-    error = "invalid XAR table of contents: " + reason;
+  if (!xml::parse(reinterpret_cast<const char *>(toc.data()), toc.size(),
+                  settings, root, xmlError)) {
+    error = "invalid XAR table of contents: " + describeXmlError(xmlError);
     return false;
   }
 
-  const XmlNode *table = root.name == "xar" ? root.child("toc") : nullptr;
+  const xml::Element *table =
+      root.name == "xar" ? root.findChild("toc") : nullptr;
 
   if (table == nullptr) {
     error = "the XAR table of contents has no <toc>";
     return false;
   }
 
-  if (const XmlNode *checksum = table->child("checksum")) {
+  if (const xml::Element *checksum = table->findChild("checksum")) {
     checksum->attribute("style", checksumStyle);
 
     // The digest of the compressed table is in the heap (at 'offset', and
     // the table's size is the 'size' of the digest). It is small, so it is
     // always checked. Other kinds than SHA-1 and SHA-256 are not.
     uint64_t at = 0, size = 0;
-    const XmlNode *offsetNode = checksum->child("offset");
-    const XmlNode *sizeNode = checksum->child("size");
+    const xml::Element *offsetNode = checksum->findChild("offset");
+    const xml::Element *sizeNode = checksum->findChild("size");
 
     if (offsetNode != nullptr && sizeNode != nullptr &&
         parseNumber(offsetNode->trimmedText(), at) &&

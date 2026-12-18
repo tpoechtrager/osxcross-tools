@@ -11,18 +11,17 @@
  *  exception for OpenSSL; see xcodebuild/COPYING.                     *
  ***********************************************************************/
 
-// What the XML reader of xcodebuild (src/xml/xml.h) accepts and refuses, and
-// what it reports. Each row is a document and the tree it gives, or "error:
-// <message>". The tests pin the behavior as it is, including the places where
-// it differs from the XML specification or from the other XML readers of the
-// repository; the comments name those places.
+// The XML reader of xcodebuild (src/project/xml.h): the settings it gives the
+// shared reader of common (what it accepts and refuses) and its messages. Each
+// row is a document and the tree it gives, or "error: <message>". The rules of
+// the reader itself are tested in common/tests/xml/.
 
 #include <string>
 #include <vector>
 
 #include "common/tests/harness/xml-dump.h"
+#include "project/xml.h"
 #include "test-framework/test.h"
-#include "xml/xml.h"
 
 namespace {
 
@@ -35,7 +34,7 @@ std::string show(const std::string &input) {
   xml::Element root;
   std::string error;
 
-  if (!xml::parse(input, root, error))
+  if (!project::readXml(input, root, error))
     return "error: " + error;
 
   return harness::dumpXml(root);
@@ -61,6 +60,18 @@ std::string nested(size_t depth) {
 }
 
 } // unnamed namespace
+
+TEST("a workspace as Xcode writes it") {
+  CHECK_EQ(show("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                "<Workspace\n"
+                "   version = \"1.0\">\n"
+                "   <FileRef\n"
+                "      location = \"group:App/App.xcodeproj\">\n"
+                "   </FileRef>\n"
+                "</Workspace>\n"),
+           "Workspace[version=1.0]{FileRef[location=group:App/App.xcodeproj]"
+           "\"\\n   \"}\"\\n   \\n\"");
+}
 
 TEST("names start with a letter, '_', ':' or a byte from 0x80") {
   checkRows({
@@ -103,7 +114,7 @@ TEST("elements nested up to 256 levels are read, no limit of the count") {
 
   xml::Element root;
   std::string error;
-  REQUIRE(xml::parse(many + "</a>", root, error));
+  REQUIRE(project::readXml(many + "</a>", root, error));
   CHECK_EQ(root.children.size(), 200000u);
 }
 
@@ -247,21 +258,6 @@ TEST("attributes: values, quotes, white space, duplicates") {
   });
 }
 
-TEST("attributes: a missing attribute differs from an empty one") {
-  xml::Element root;
-  std::string error;
-  REQUIRE(xml::parse("<a x=\"\" y=\"1\"/>", root, error));
-  CHECK(root.hasAttribute("x"));
-  CHECK_EQ(root.getAttribute("x"), "");
-  CHECK(root.hasAttribute("y"));
-  CHECK_EQ(root.getAttribute("y"), "1");
-  CHECK(!root.hasAttribute("z"));
-  CHECK_EQ(root.getAttribute("z"), "");
-  CHECK_EQ(root.attributes.size(), 2u);
-  CHECK_EQ(root.attributes[0].first, "x");
-  CHECK_EQ(root.attributes[1].first, "y");
-}
-
 TEST("predefined entities") {
   checkRows({
     {"<a>&amp;&lt;&gt;&quot;&apos;</a>", "a\"&<>\"'\""},
@@ -278,8 +274,8 @@ TEST("predefined entities") {
     // A reference of up to 12 characters between '&' and ';' is looked at.
     {"<a>&abcdefghijkl;</a>", "error: line 1: unknown entity &abcdefghijkl;"},
     {"<a>&abcdefghijklm;</a>", "error: line 1: invalid reference"},
-    // The line is that of the end of the reference.
-    {"<a>&a\nb;</a>", "error: line 2: unknown entity &a\nb;"},
+    // The line is that of the '&'.
+    {"<a>&a\nb;</a>", "error: line 1: unknown entity &a\nb;"},
   });
 }
 
@@ -319,7 +315,7 @@ TEST("character references") {
     {"<a>&#x41g;</a>", "error: line 1: invalid character reference &#x41g;"},
     // XML 1.0 allows nothing but digits: no leading white space, no "0x".
     {"<a>&#\t65;</a>", "error: line 1: invalid character reference &#\t65;"},
-    {"<a>&#\n65;</a>", "error: line 2: invalid character reference &#\n65;"},
+    {"<a>&#\n65;</a>", "error: line 1: invalid character reference &#\n65;"},
     {"<a>&#x0x41;</a>", "error: line 1: invalid character reference &#x0x41;"},
     {"<a>&#x0X41;</a>", "error: line 1: invalid character reference &#x0X41;"},
     // Leading zeros are digits: up to 12 characters after '&' in all.
@@ -415,7 +411,7 @@ TEST("errors: the line of the failure") {
 TEST("a failed parse leaves an empty root, a good one clears the message") {
   xml::Element root;
   std::string error;
-  CHECK(!xml::parse("<a x='1'><b/>", root, error));
+  CHECK(!project::readXml("<a x='1'><b/>", root, error));
   CHECK_EQ(root.name, "");
   CHECK_EQ(root.text, "");
   CHECK(root.attributes.empty());
@@ -423,10 +419,10 @@ TEST("a failed parse leaves an empty root, a good one clears the message") {
   CHECK(!error.empty());
 
   // The message of an earlier call is cleared at the start of the next.
-  REQUIRE(xml::parse("<a><b/></a>", root, error));
+  REQUIRE(project::readXml("<a><b/></a>", root, error));
   CHECK_EQ(root.children.size(), 1u);
   CHECK(error.empty());
 
-  CHECK(!xml::parse("<a>", root, error));
+  CHECK(!project::readXml("<a>", root, error));
   CHECK(root.children.empty());
 }

@@ -6,6 +6,7 @@ Code that the tools share:
 |---|---|
 | `plist/` | Property lists: reading XML and binary, writing XML and binary; the OpenStep format (`openstep.*`). |
 | `json/` | JSON reader and writer. |
+| `xml/` | XML: a scanner (`scanner.h`: tokens, entities and character references) and a tree reader (`element.h`: elements, attributes and text, with limits and a few rules set by `Settings`). The property list reader is built on the scanner. |
 | `http/` | HTTP POST requests (time-stamp authorities). |
 | `util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
 | `util/text.*` | Base64, UTF-8, and string primitives: prefix and suffix tests, trimming, ASCII lower case. |
@@ -20,19 +21,19 @@ Code that the tools share:
 | `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384; SHA-1 and SHA-256 use the SHA extensions of x86 CPUs when there are any, and `OSXCROSS_TOOLS_SHA=generic` selects the C code). `md5.*` is MD5; `der/`, `x509/` (certificates, private keys, PEM, PKCS#12), `keychain/` (the files of keychains and the identities in them) and `cms/` (CMS signatures, time stamps) are built on the interface. |
 | `codesign/` | Apple's code signature format: `blob/` (the indexed blob that signatures and requirement sets are, with its magic numbers, reader and writer), `signature/` (embedded and detached signatures, CodeDirectory, entitlements, launch constraints) and `requirements/` (compiling, decompiling and evaluating code requirements). It holds the format and its parsing only: which of several valid results codesign prefers, the option spellings and the signing flow are in the tool. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
-| `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source` and `FileSource`, a `Source` on a file. |
+| `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive and cpio, and a tar writer; the input interface `Source` and `FileSource`, a `Source` on a file. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX volumes, and `HfsDisk`, which opens the first HFS volume of a disk. |
 | `hmap/` | Header maps (`.hmap`): writing and reading, as Clang reads them. |
 | `udif/` | The 512-byte trailer of a UDIF disk image (.dmg): the magic and the fields (`trailer.h`). The readers of the images are in `formats/image/`. |
 | `macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
-| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files and property lists (`make -C fuzz`, needs Clang). |
+| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, property lists and XML (`make -C fuzz`, needs Clang). |
 
-The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
+The namespaces are `plist`, `xml`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
 
 The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:
-`plist/`, `util/`, `platform/`, `http/` and `json/` include only each other, and `macho/`, `hmap/` and `udif/` include
+`plist/`, `util/`, `platform/`, `http/`, `json/` and `xml/` include only each other (`xml/` only `util/`), and `macho/`, `hmap/` and `udif/` include
 only those and themselves. `codesign/` includes `crypto/` and the base; inside it `blob/` includes none of its
 siblings, `requirements/` only `blob/`, and `signature/` both. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
 and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
@@ -47,7 +48,7 @@ The sources are built into static libraries, one for each module:
 | `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
 | `libosxcross-tools-codesign.a` | `codesign/` | `crypto`, `common` |
 | `libosxcross-tools-crypto.a` | `crypto/` | `common` |
-| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/`, `macho/`, `hmap/`, `udif/` | |
+| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/`, `xml/`, `macho/`, `hmap/`, `udif/` | |
 
 `sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
 

@@ -14,7 +14,6 @@
 
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/tar.h"
-#include "common/formats/archive/xml.h"
 #include "common/formats/compress/sink.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
@@ -114,53 +113,5 @@ TEST("cpio: the reasons for a name that is not allowed") {
     } else if (entry.name == "invalid-bad-magic") {
       CHECK_CONTAINS(failureOf(entry), "not a cpio header");
     }
-  }
-}
-
-TEST("xml: the character references at the edges of the allowed ranges") {
-  struct Row {
-    const char *reference;
-    bool ok;
-  };
-  const Row rows[] = {{"&#x10FFFF;", true}, {"&#x110000;", false},
-                      {"&#xD7FF;", true},   {"&#xD800;", false},
-                      {"&#xDFFF;", false},  {"&#xE000;", true},
-                      {"&#xFFFD;", true},   {"&#xFFFE;", false},
-                      {"&#xFFFF;", false},  {"&#x0;", false},
-                      {"&#1;", true},       {"&#x;", false},
-                      {"&#xG;", false},     {"&#12a;", false},
-                      {"&#x7f;", true},     {"&#x80;", true},
-                      {"&#x7ff;", true},    {"&#x800;", true},
-                      {"&#xffff;", false},  {"&#x10000;", true}};
-
-  for (const Row &row : rows) {
-    ut::Context context(row.reference);
-    const std::string text = std::string("<a>") + row.reference + "</a>";
-    archive::XmlNode root;
-    std::string error;
-    CHECK_EQ(archive::parseXml(reinterpret_cast<const uint8_t *>(text.data()),
-                               text.size(), root, error),
-             row.ok);
-
-    if (!row.ok)
-      CHECK_CONTAINS(error, "character reference");
-  }
-
-  // The length of the UTF-8 of each.
-  const struct {
-    const char *reference;
-    size_t length;
-  } lengths[] = {{"&#x7f;", 1},  {"&#x80;", 2},   {"&#x7ff;", 2},
-                 {"&#x800;", 3}, {"&#xffd;", 3},  {"&#xd7ff;", 3},
-                 {"&#xe000;", 3}, {"&#x10000;", 4}, {"&#x10ffff;", 4}};
-
-  for (const auto &row : lengths) {
-    ut::Context context(row.reference);
-    const std::string text = std::string("<a>") + row.reference + "</a>";
-    archive::XmlNode root;
-    std::string error;
-    REQUIRE(archive::parseXml(reinterpret_cast<const uint8_t *>(text.data()),
-                              text.size(), root, error));
-    CHECK_EQ(root.text.size(), row.length);
   }
 }

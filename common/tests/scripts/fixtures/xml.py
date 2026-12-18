@@ -1,4 +1,4 @@
-# Test data for archive/xml: documents, and the tree that Python's
+# Test data for xml/element: documents, and the tree that Python's
 # xml.etree.ElementTree reads from them as a text dump (name, attributes in
 # document order and the text of the element without its children, trimmed;
 # one line for each element, indented by depth). A document that
@@ -56,6 +56,29 @@ VALID = {
             b"</offset></data><FinderCreateTime><time>1900-01-00T00:57:36"
             b"</time></FinderCreateTime><name>Metadata</name></file>"
             b"</toc></xar>"),
+    # The XML files of Xcode, as it writes them.
+    "xcode-workspace": b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                       b"<Workspace\n   version = \"1.0\">\n   <FileRef\n"
+                       b"      location = \"group:App/App.xcodeproj\">\n"
+                       b"   </FileRef>\n   <Group\n"
+                       b"      location = \"container:Libs\"\n"
+                       b"      name = \"Libs\">\n   </Group>\n</Workspace>\n",
+    "xcode-scheme": b'<?xml version="1.0" encoding="UTF-8"?>\n'
+                    b"<Scheme\n   LastUpgradeVersion = \"1500\"\n"
+                    b"   version = \"1.7\">\n   <BuildAction\n"
+                    b"      parallelizeBuildables = \"YES\"\n"
+                    b"      buildImplicitDependencies = \"YES\">\n"
+                    b"      <PreActions>\n         <ExecutionAction\n"
+                    b"            ActionType = \"Xcode.IDEStandardExecutionActions"
+                    b".ExecutionActionType.ShellScriptAction\">\n"
+                    b"            <ActionContent\n"
+                    b"               title = \"Run Script\"\n"
+                    b"               scriptText = \"echo &quot;a &amp; b&quot;&#10;"
+                    b"exit 0\">\n            </ActionContent>\n"
+                    b"         </ExecutionAction>\n      </PreActions>\n"
+                    b"   </BuildAction>\n   <LaunchAction\n"
+                    b"      buildConfiguration = \"Debug\">\n"
+                    b"   </LaunchAction>\n</Scheme>\n",
 }
 
 INVALID = {
@@ -86,6 +109,11 @@ INVALID = {
     "bad-end-tag": b"<a>x</a",
     "slash": b"<a/ >",
     "bad-name": b"<1a/>",
+    "bad-reference-grammar": b"<a>&#x0x41;</a>",
+    "reference-non-character": b"<a>&#xFFFE;</a>",
+    "doctype-after-root": b"<a/><!DOCTYPE a>",
+    "doctype-in-element": b"<a><!DOCTYPE a></a>",
+    "short-comment": b"<!--><a/>",
     "too-deep": b"<a>" * 100 + b"</a>" * 100,
     "unterminated-pi": b"<a/><?pi",
 }

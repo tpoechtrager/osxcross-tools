@@ -19,7 +19,6 @@ MODULE_SRCS_formats = \
   formats/archive/source.cpp \
   formats/archive/tar.cpp \
   formats/archive/xar.cpp \
-  formats/archive/xml.cpp \
   formats/compress/adc.cpp \
   formats/compress/gzip.cpp \
   formats/compress/xz.cpp \
@@ -60,7 +59,9 @@ MODULE_SRCS_common = \
   util/file.cpp \
   util/format.cpp \
   util/regex.cpp \
-  util/text.cpp
+  util/text.cpp \
+  xml/element.cpp \
+  xml/scanner.cpp
 
 # The system interface (platform/platform.h): platform/<system>/ has one
 # implementation of it. PLATFORM is posix, or win32 if the compiler targets

@@ -5,7 +5,9 @@
 # (tests/scripts/gen-fixtures.py) and the test PKI (tests/scripts/mkpki.sh,
 # needs the openssl tool; without it the crypto targets get only the small
 # files below). The DER, CMS and requirement blobs of signed Mach-O files are
-# written by "make corpus" in codesign/fuzz, into obj/corpus/for-common/.
+# written by "make corpus" in codesign/fuzz, into obj/corpus/for-common/; the
+# project files, property lists, schemes and workspaces of xcodebuild by "make
+# corpus" in xcodebuild/fuzz.
 # Called by "make corpus".
 
 set -eu

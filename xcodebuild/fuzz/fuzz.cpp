@@ -28,7 +28,6 @@
 #include "settings/assignment.h"
 #include "settings/table.h"
 #include "settings/xcconfig.h"
-#include "xml/xml.h"
 
 namespace {
 
@@ -43,9 +42,6 @@ void fuzz(const std::string &text) {
   project::Project project;
   project::parseProject(text, std::string(FUZZ_DIR) + "/a.xcodeproj", project,
                         error);
-#elif defined(FUZZ_TARGET_XML)
-  xml::Element root;
-  xml::parse(text, root, error);
 #elif defined(FUZZ_TARGET_SCHEME)
   project::Scheme scheme;
   project::parseScheme(text, std::string(FUZZ_DIR) + "/a.xcscheme", scheme,

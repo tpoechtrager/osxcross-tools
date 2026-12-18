@@ -115,4 +115,12 @@ def write(directory):
                       '<size>20</size></checksum>' % offset))
     add("not-a-toc", "<foo/>")
     add("no-toc-element", "<xar></xar>")
+    # Table of contents that the XML reader refuses.
+    add("xml-text", "not xml")
+    add("xml-mismatch", "<xar><toc></xar>")
+    add("xml-unterminated", "<xar><toc>")
+    add("xml-entity", "<xar><toc>&bogus;</toc></xar>")
+    add("xml-reference", "<xar><toc>&#xD800;</toc></xar>")
+    add("xml-attribute", "<xar><toc a='1' a='2'/></xar>")
+    add("xml-too-deep", "<a>" * 65 + "</a>" * 65)
     m.close()

@@ -19,7 +19,7 @@
 
 #include "common/util/file.h"
 #include "common/util/text.h"
-#include "xml/xml.h"
+#include "project/xml.h"
 
 namespace project {
 namespace {
@@ -43,8 +43,8 @@ void readItems(const xml::Element &element, const std::string &groupDir,
 
     WorkspaceItem item;
     item.isGroup = child.name == "Group";
-    item.location = child.getAttribute("location");
-    item.name = child.getAttribute("name");
+    child.attribute("location", item.location);
+    child.attribute("name", item.name);
     item.path = resolveLocation(item.location, groupDir,
                                 workspace.containerDir, selfPath);
 
@@ -118,7 +118,7 @@ bool parseWorkspace(const std::string &text,
   workspace = Workspace();
   xml::Element root;
 
-  if (!xml::parse(text, root, error))
+  if (!readXml(text, root, error))
     return false;
 
   if (root.name != "Workspace") {

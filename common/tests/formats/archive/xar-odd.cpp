@@ -21,14 +21,16 @@ namespace {
 
 std::vector<harness::Case> loaded() { return harness::loadCases("xarodd"); }
 
+// The name is a C string: GCC 16 warns (-Wdangling-reference) when a
+// std::string temporary is passed to a function that returns a reference.
 const harness::Case &find(const std::vector<harness::Case> &cases,
-                          const std::string &name) {
+                          const char *name) {
   for (const harness::Case &entry : cases) {
     if (entry.name == name)
       return entry;
   }
 
-  FAIL("no case " + name);
+  FAIL(std::string("no case ") + name);
   return cases[0];
 }
 
@@ -72,6 +74,40 @@ TEST("the XAR reader names what is wrong in the table of contents") {
     CHECK(!error.empty());
     CHECK_CONTAINS(error, row.error);
     CHECK(reader.files().empty());
+  }
+}
+
+// The words and the byte offsets of the errors of the XML reader in the
+// message.
+TEST("the XAR reader words the errors of the table of contents as XML") {
+  const struct {
+    const char *name;
+    const char *error;
+  } rows[] = {
+      {"xml-text",
+       "invalid XAR table of contents: no root element at offset 0"},
+      {"xml-mismatch",
+       "invalid XAR table of contents: mismatched end tag at offset 15"},
+      {"xml-unterminated",
+       "invalid XAR table of contents: unterminated element at offset 10"},
+      {"xml-entity",
+       "invalid XAR table of contents: unknown entity at offset 10"},
+      {"xml-reference", "invalid XAR table of contents: invalid character "
+                       "reference at offset 10"},
+      {"xml-attribute",
+       "invalid XAR table of contents: attribute given twice at offset 21"},
+      {"xml-too-deep", "invalid XAR table of contents: elements nested too "
+                       "deep at offset 192"}};
+  std::vector<harness::Case> cases = loaded();
+
+  for (const auto &row : rows) {
+    ut::Context context(row.name);
+    const harness::Case &entry = find(cases, row.name);
+    archive::MemorySource source(entry.input);
+    archive::XarReader reader;
+    std::string error;
+    CHECK(!reader.open(source, error));
+    CHECK_EQ(error, row.error);
   }
 }
 

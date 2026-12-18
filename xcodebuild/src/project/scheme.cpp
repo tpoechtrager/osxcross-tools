@@ -20,17 +20,19 @@
 
 #include "common/util/file.h"
 #include "common/util/text.h"
-#include "xml/xml.h"
+#include "project/xml.h"
 
 namespace project {
 namespace {
 
 // Schemes write YES and NO.
 bool getBool(const xml::Element &element, const char *name, bool fallback) {
-  if (!element.hasAttribute(name))
+  std::string value;
+
+  if (!element.attribute(name, value))
     return fallback;
 
-  return element.getAttribute(name) == "YES";
+  return value == "YES";
 }
 
 BuildableReference readBuildable(const xml::Element *element) {
@@ -39,11 +41,11 @@ BuildableReference readBuildable(const xml::Element *element) {
   if (!element)
     return buildable;
 
-  buildable.buildableIdentifier = element->getAttribute("BuildableIdentifier");
-  buildable.blueprintIdentifier = element->getAttribute("BlueprintIdentifier");
-  buildable.buildableName = element->getAttribute("BuildableName");
-  buildable.blueprintName = element->getAttribute("BlueprintName");
-  buildable.referencedContainer = element->getAttribute("ReferencedContainer");
+  element->attribute("BuildableIdentifier", buildable.buildableIdentifier);
+  element->attribute("BlueprintIdentifier", buildable.blueprintIdentifier);
+  element->attribute("BuildableName", buildable.buildableName);
+  element->attribute("BlueprintName", buildable.blueprintName);
+  element->attribute("ReferencedContainer", buildable.referencedContainer);
   return buildable;
 }
 
@@ -54,30 +56,34 @@ void readExecutionActions(const xml::Element *list,
   if (!list)
     return;
 
-  for (const xml::Element *element : list->getChildren("ExecutionAction")) {
-    const xml::Element *content = element->getChild("ActionContent");
+  for (const xml::Element *element : list->findChildren("ExecutionAction")) {
+    const xml::Element *content = element->findChild("ActionContent");
 
     if (!content)
       continue;
 
     ExecutionAction action;
-    action.title = content->getAttribute("title");
-    action.scriptText = content->getAttribute("scriptText");
-    action.shellToInvoke = content->getAttribute("shellToInvoke");
+    content->attribute("title", action.title);
+    content->attribute("scriptText", action.scriptText);
+    content->attribute("shellToInvoke", action.shellToInvoke);
 
     if (const xml::Element *environment =
-            content->getChild("EnvironmentBuildable"))
+            content->findChild("EnvironmentBuildable"))
       action.environmentBuildable =
-          readBuildable(environment->getChild("BuildableReference"));
+          readBuildable(environment->findChild("BuildableReference"));
 
     actions.push_back(action);
   }
 }
 
 std::string getConfiguration(const xml::Element &root, const char *action) {
-  const xml::Element *element = root.getChild(action);
-  return element ? element->getAttribute("buildConfiguration")
-                 : std::string();
+  const xml::Element *element = root.findChild(action);
+  std::string configuration;
+
+  if (element)
+    element->attribute("buildConfiguration", configuration);
+
+  return configuration;
 }
 
 void listSchemes(const std::string &dir, std::vector<std::string> &names) {
@@ -111,7 +117,7 @@ bool parseScheme(const std::string &text, const std::string &path,
   scheme = Scheme();
   xml::Element root;
 
-  if (!xml::parse(text, root, error))
+  if (!readXml(text, root, error))
     return false;
 
   if (root.name != "Scheme") {
@@ -126,22 +132,22 @@ bool parseScheme(const std::string &text, const std::string &path,
     scheme.name.erase(scheme.name.size() - 9);
 
   scheme.shared = path.find("/xcshareddata/") != std::string::npos;
-  scheme.lastUpgradeVersion = root.getAttribute("LastUpgradeVersion");
-  scheme.version = root.getAttribute("version");
+  root.attribute("LastUpgradeVersion", scheme.lastUpgradeVersion);
+  root.attribute("version", scheme.version);
   scheme.parallelizeBuildables = false;
   scheme.buildImplicitDependencies = false;
 
-  if (const xml::Element *build = root.getChild("BuildAction")) {
+  if (const xml::Element *build = root.findChild("BuildAction")) {
     scheme.parallelizeBuildables = getBool(*build, "parallelizeBuildables",
                                            false);
     scheme.buildImplicitDependencies =
         getBool(*build, "buildImplicitDependencies", false);
-    readExecutionActions(build->getChild("PreActions"), scheme.preActions);
-    readExecutionActions(build->getChild("PostActions"), scheme.postActions);
+    readExecutionActions(build->findChild("PreActions"), scheme.preActions);
+    readExecutionActions(build->findChild("PostActions"), scheme.postActions);
 
-    if (const xml::Element *entries = build->getChild("BuildActionEntries")) {
+    if (const xml::Element *entries = build->findChild("BuildActionEntries")) {
       for (const xml::Element *element :
-           entries->getChildren("BuildActionEntry")) {
+           entries->findChildren("BuildActionEntry")) {
         static const char *const Attributes[] = {
             "buildForTesting", "buildForRunning", "buildForProfiling",
             "buildForArchiving", "buildForAnalyzing"};
@@ -151,7 +157,7 @@ bool parseScheme(const std::string &text, const std::string &path,
           entry.buildFor[i] = getBool(*element, Attributes[i], false);
 
         entry.buildable =
-            readBuildable(element->getChild("BuildableReference"));
+            readBuildable(element->findChild("BuildableReference"));
         scheme.buildActionEntries.push_back(entry);
       }
     }
@@ -163,20 +169,20 @@ bool parseScheme(const std::string &text, const std::string &path,
   scheme.analyzeConfiguration = getConfiguration(root, "AnalyzeAction");
   scheme.archiveConfiguration = getConfiguration(root, "ArchiveAction");
 
-  if (const xml::Element *test = root.getChild("TestAction")) {
-    if (const xml::Element *testables = test->getChild("Testables")) {
+  if (const xml::Element *test = root.findChild("TestAction")) {
+    if (const xml::Element *testables = test->findChild("Testables")) {
       for (const xml::Element *element :
-           testables->getChildren("TestableReference"))
+           testables->findChildren("TestableReference"))
         scheme.testables.push_back(
-            readBuildable(element->getChild("BuildableReference")));
+            readBuildable(element->findChild("BuildableReference")));
     }
   }
 
-  if (const xml::Element *launch = root.getChild("LaunchAction")) {
+  if (const xml::Element *launch = root.findChild("LaunchAction")) {
     if (const xml::Element *runnable =
-            launch->getChild("BuildableProductRunnable"))
+            launch->findChild("BuildableProductRunnable"))
       scheme.runnable =
-          readBuildable(runnable->getChild("BuildableReference"));
+          readBuildable(runnable->findChild("BuildableReference"));
   }
 
   return true;

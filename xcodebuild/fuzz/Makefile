@@ -31,7 +31,7 @@ SANITIZE ?= address,undefined
 include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
 
-TARGETS = project xml scheme workspace xcconfig expand options
+TARGETS = project scheme workspace xcconfig expand options
 
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
@@ -73,7 +73,8 @@ $(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS)
 # Each file is copied to the targets that read its format.
 PROJECTS = $(ROOT)/tests/projects
 corpus:
-	@for t in $(TARGETS) for-common/openstep for-common/plist; do \
+	@for t in $(TARGETS) for-common/openstep for-common/plist \
+	  for-common/xml; do \
 	  mkdir -p $(OBJ)/corpus/$$t; done
 	@n=0; for f in $$(find $(PROJECTS) -name project.pbxproj); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/project/$$n; \
@@ -83,13 +84,13 @@ corpus:
 	  cp $$f $(OBJ)/corpus/expand/$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name '*.plist' -o -name '*.entitlements'); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/for-common/plist/$$n; \
-	  cp $$f $(OBJ)/corpus/xml/p$$n; done
+	  cp $$f $(OBJ)/corpus/for-common/xml/p$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name '*.xcscheme'); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/scheme/$$n; \
-	  cp $$f $(OBJ)/corpus/xml/s$$n; done
+	  cp $$f $(OBJ)/corpus/for-common/xml/s$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name contents.xcworkspacedata); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/workspace/$$n; \
-	  cp $$f $(OBJ)/corpus/xml/w$$n; done
+	  cp $$f $(OBJ)/corpus/for-common/xml/w$$n; done
 	@printf '%s\n' -project a.xcodeproj -target t -configuration Debug \
 	  -sdk macosx ARCHS=arm64 build > $(OBJ)/corpus/options/1
 	@printf '%s\n' -workspace a.xcworkspace -scheme s -showBuildSettings \

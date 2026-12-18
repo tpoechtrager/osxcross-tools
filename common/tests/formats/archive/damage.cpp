@@ -15,7 +15,6 @@
 #include "common/formats/archive/aea.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
-#include "common/formats/archive/xml.h"
 #include "common/tests/harness/failing.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
@@ -47,40 +46,6 @@ std::vector<harness::Case> smallCases(const std::string &directory,
 }
 
 } // unnamed namespace
-
-TEST("xml: every prefix and every changed byte of small documents") {
-  size_t tried = 0;
-
-  for (const harness::Case &entry : smallCases("xml", 1200, 4)) {
-    ut::Context context(entry.name);
-
-    for (size_t length = 0; length <= entry.input.size(); length++) {
-      archive::XmlNode root;
-      std::string error;
-
-      if (!archive::parseXml(entry.input.data(), length, root, error))
-        CHECK(!error.empty());
-
-      tried++;
-    }
-
-    for (size_t i = 0; i < entry.input.size(); i++) {
-      for (uint8_t change : Changes) {
-        Bytes input = entry.input;
-        input[i] ^= change;
-        archive::XmlNode root;
-        std::string error;
-
-        if (!archive::parseXml(input.data(), input.size(), root, error))
-          CHECK(!error.empty());
-
-        tried++;
-      }
-    }
-  }
-
-  CHECK(tried > 3000);
-}
 
 TEST("xar: every changed byte of the header and the start of the table") {
   size_t tried = 0;

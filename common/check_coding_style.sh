@@ -29,7 +29,7 @@ CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 # The directories with the project's sources, one rule each. tests/ and fuzz/
 # are the other two rules.
 SOURCE_DIRS=(codesign crypto formats hmap http json macho plist platform tools
-             udif util)
+             udif util xml)
 RULE_DIRS=("${SOURCE_DIRS[@]}" tests fuzz)
 
 status=0
@@ -261,8 +261,8 @@ check_layer() {
   done < <(find "$dir" \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
 }
 
-BASE_LOW='common/(plist|util|platform|http|json)'
-BASE='common/(plist|util|platform|http|json|macho|hmap|udif)'
+BASE_LOW='common/(plist|util|platform|http|json|xml)'
+BASE='common/(plist|util|platform|http|json|xml|macho|hmap|udif)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
 check_layer codesign/blob "$BASE|common/codesign/blob"
@@ -280,10 +280,11 @@ check_layer udif "$BASE_LOW|common/udif"
 for dir in plist util platform http json; do
   check_layer "$dir" "$BASE_LOW"
 done
+check_layer xml 'common/(util|xml)'
 check_layer tools "$BASE|$CRYPTO"
 
 TESTS='common/tests/harness|test-framework'
-for dir in plist util platform http json; do
+for dir in plist util platform http json xml; do
   check_layer "tests/$dir" "$BASE_LOW|$TESTS"
 done
 check_layer tests/crypto "$BASE|$CRYPTO|$TESTS|common/tests/crypto"
