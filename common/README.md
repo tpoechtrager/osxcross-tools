@@ -140,6 +140,10 @@ xc-sdk-gen use as well). `V=1` prints the whole compiler commands, and
 `./check_coding_style.sh` checks the sources and the tests against the  
 [coding style of the tools](../codesign/CODING_STYLE.md).
 
+```sh
+common/tests/scripts/coverage.sh    # lines and branches per file (Clang, llvm-cov), in common/obj-coverage/
+```
+
 The tests use the [test framework](../test-framework/). The plist tests use Python 3 for the  
 test data and as a reference (`plistlib`); `make` fails without it (`PYTHON=<path>`).
 

@@ -312,6 +312,7 @@ Coverage and bugs that the tests miss:
 
 ```sh
 tests/scripts/coverage.sh                # lines and branches per file (Clang, llvm-cov), in obj-coverage/
+../common/tests/scripts/coverage.sh      # the same for the formats and the rest of common/
 tests/scripts/mutate.py                  # injects one bug at a time and checks that a test fails
 fuzz/run-all.sh -t 3700                  # every fuzz target for an hour in the background, corpus kept
 fuzz/summary.sh                          # coverage at the start and the end, runs, findings
