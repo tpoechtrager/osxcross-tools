@@ -27,15 +27,11 @@
 #include "dmg/dmg.h"
 #include "identity/identity.h"
 #include "policy/names.h"
-#include "common/macho/edit.h"
 #include "common/macho/file.h"
 #include "common/macho/image.h"
-#include "common/codesign/requirements/requirements.h"
 #include "sign/dmg.h"
 #include "sign/exec-segment.h"
 #include "sign/macho.h"
-#include "common/codesign/blob/blob.h"
-#include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/embedded.h"
 #include "common/codesign/signature/entitlements.h"
@@ -48,7 +44,8 @@ namespace {
 // Each target uses only some of the helpers.
 #define FUZZ_UNUSED __attribute__((unused))
 
-// Everything that reads an embedded signature.
+// What codesign does with an embedded signature: display, certificates and
+// verification. Reading the signature itself is a target of common/fuzz.
 FUZZ_UNUSED void readSignature(const util::Bytes &data) {
   signature::EmbeddedSignature embedded;
   std::string error;
@@ -61,12 +58,6 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
   display::describe(description, macho::Image(), embedded, 4);
   identity::getCertificates(embedded);
 
-  if (const blob::Entry *set =
-          blob::find(embedded.blobs, signature::SlotRequirements)) {
-    std::string text;
-    requirements::decompile(set->payload, text, error);
-  }
-
   verify::Options options;
   options.verifyCMS = identity::verifyCMS;
   verify::Components components;
@@ -76,16 +67,16 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
                          options, result);
 }
 
-// Everything that reads a thin or universal Mach-O file, and the edits that
-// make room for a signature.
-FUZZ_UNUSED void readMachO(const util::Bytes &data) {
+// What codesign does with a thin or universal Mach-O file: verification,
+// display and signing. Reading and editing the file itself is a target of
+// common/fuzz.
+FUZZ_UNUSED void readAndSignMachO(const util::Bytes &data) {
   macho::Container container;
   std::string error;
 
   if (!macho::parseContainer(data, container, error))
     return;
 
-  macho::getSliceOrder(container, true);
   verify::Options options;
   options.verifyCMS = identity::verifyCMS;
   verify::verifyMachO(data, options);
@@ -104,12 +95,6 @@ FUZZ_UNUSED void readMachO(const util::Bytes &data) {
       display::Description description;
       display::describe(description, image, embedded, 4);
     }
-
-    uint32_t offset = 0;
-    util::Bytes copy = slice;
-    macho::reserveSignature(copy, 4096, offset, error);
-    copy = slice;
-    macho::removeSignature(copy, error);
   }
 
   util::Bytes copy = data;
@@ -146,11 +131,9 @@ void fuzz(const util::Bytes &data) {
   const std::string text(data.begin(), data.end());
 
 #if defined(FUZZ_TARGET_ENTITLEMENTS)
-  util::Bytes encoded;
+  // The output of the entitlements and the executable segment flags that a
+  // text gives. The coding of the DER is a target of common/fuzz.
   plist::Value value;
-
-  if (signature::encodeEntitlements(text, encoded, error))
-    signature::decodeEntitlements(encoded, value, error);
 
   if (signature::decodeEntitlements(data, value, error)) {
     display::formatEntitlements(value);
@@ -160,34 +143,17 @@ void fuzz(const util::Bytes &data) {
   sign::getExecSegFlags(text);
 #elif defined(FUZZ_TARGET_SUPERBLOB)
   readSignature(data);
-  std::vector<blob::Entry> entries;
-
-  for (const blob::Profile *profile :
-       {&blob::SuperBlobProfile, &blob::RequirementSetProfile}) {
-    for (uint32_t magic : {blob::MagicEmbeddedSignature,
-                           blob::MagicDetachedSignature,
-                           blob::MagicRequirements}) {
-      if (blob::parseSuperBlob(data.data(), data.size(), magic, *profile,
-                               entries, error)) {
-        for (const blob::Entry &entry : entries)
-          blob::getMagic(entry.payload);
-      }
-    }
-  }
 #elif defined(FUZZ_TARGET_CODEDIRECTORY)
+  // The flag names of codesign: the spelling of an option and the display.
+  // Reading the CodeDirectory is a target of common/fuzz.
   signature::CodeDirectory directory;
   uint32_t flags;
   policy::parseFlags(text, flags, error);
 
-  if (signature::parseCodeDirectory(data, directory, error)) {
-    directory.encode();
-    directory.getSpecialSlot(1);
-    directory.getPageSize();
-    signature::getCDHash(data, directory.hashType);
+  if (signature::parseCodeDirectory(data, directory, error))
     policy::getFlagNames(directory.flags);
-  }
-#elif defined(FUZZ_TARGET_MACHO)
-  readMachO(data);
+#elif defined(FUZZ_TARGET_MACHOSIGNING)
+  readAndSignMachO(data);
 #elif defined(FUZZ_TARGET_DMG)
   readDiskImage(data);
 #elif defined(FUZZ_TARGET_RESOURCES)

@@ -4,10 +4,11 @@
 # the fuzz targets to <obj>/corpus/<target>/. The files come from the test
 # fixtures (tests/scripts/gen-fixtures.py), the test PKI (common/tests/
 # scripts/mkpki.sh, needs the openssl tool) and the signatures that the test
-# build of codesign writes for them. The pieces of the signatures that only
-# the targets of common/fuzz read (DER, CMS, requirements) go to
-# <obj>/corpus/for-common/<target>/; copy them into the corpus of the same
-# target of common/fuzz. Called by "make corpus".
+# build of codesign writes for them. The signed files and the pieces of the
+# signatures that the targets of common/fuzz read (DER, CMS, requirements,
+# blob, signature, macho) go to <obj>/corpus/for-common/<target>/; copy them
+# into the corpus of the same target of common/fuzz. Called by "make
+# corpus".
 
 set -eu
 
@@ -27,7 +28,7 @@ for target in "${targets[@]}"; do
   mkdir -p "$out/$target"
 done
 
-for target in der cms requirements; do
+for target in der cms requirements blob signature macho; do
   mkdir -p "$out/for-common/$target"
 done
 
@@ -53,7 +54,7 @@ for f in "$work"/data/macho/* "$work"/data/dmg/*; do
   [ -f "$f" ] && [ "$(basename "$f")" != manifest.txt ] || continue
   case $f in
     *.dmg) add dmg "$f" ;;
-    *) add macho "$f" ;;
+    *) add machosigning "$f" ;;
   esac
 done
 
@@ -115,11 +116,11 @@ for i in range(count):
         targets = ['for-common/cms', 'for-common/der']
     elif slot == 7:
         blob = blob[8:]
-        targets = ['entitlements', 'for-common/der']
+        targets = ['entitlements', 'for-common/der', 'for-common/signature']
     elif slot == 2:
         targets = ['for-common/requirements']
     elif slot == 0:
-        targets = ['codedirectory']
+        targets = ['codedirectory', 'for-common/signature']
     else:
         continue
     for t in targets:
@@ -139,8 +140,11 @@ for f in arm64-exe x86_64-exe universal3 arm64-infoplist; do
   "$codesign" -s - -f --entitlements "$work/ent.plist" \
     -r="designated => anchor apple generic" "$work/s$n" > /dev/null 2>&1 || true
   signature "$work/s$n" "$work/s$n.sig" 2> /dev/null || continue
-  cp "$work/s$n" "$out/macho/signed$n"
+  cp "$work/s$n" "$out/machosigning/signed$n"
+  cp "$work/s$n" "$out/for-common/macho/signed$n"
   cp "$work/s$n.sig" "$out/superblob/adhoc$n"
+  cp "$work/s$n.sig" "$out/for-common/blob/adhoc$n"
+  cp "$work/s$n.sig" "$out/for-common/signature/adhoc$n"
   split "$work/s$n.sig" "adhoc$n"
 done
 
@@ -159,9 +163,12 @@ if [ -n "$havePKI" ]; then
     "$codesign" -s "$work/pki/$kind-identity.pem" -f \
       --entitlements "$work/ent.plist" "$work/c-$kind" > /dev/null 2>&1 ||
       continue
-    cp "$work/c-$kind" "$out/macho/signed-$kind"
+    cp "$work/c-$kind" "$out/machosigning/signed-$kind"
+    cp "$work/c-$kind" "$out/for-common/macho/signed-$kind"
     signature "$work/c-$kind" "$work/c-$kind.sig" 2> /dev/null || continue
     cp "$work/c-$kind.sig" "$out/superblob/$kind"
+    cp "$work/c-$kind.sig" "$out/for-common/blob/$kind"
+    cp "$work/c-$kind.sig" "$out/for-common/signature/$kind"
     split "$work/c-$kind.sig" "$kind"
   done
 fi

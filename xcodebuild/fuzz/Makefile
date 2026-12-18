@@ -2,7 +2,10 @@
 #
 #   make                 builds obj/fuzz-<target> for every target
 #   make corpus          copies the matching files of tests/projects/ into
-#                        obj/corpus/<target>/ as the start corpus
+#                        obj/corpus/<target>/ as the start corpus (the
+#                        project files and property lists also into
+#                        obj/corpus/for-common/ as seeds for the targets
+#                        openstep and plist of common/fuzz)
 #   make clean
 #
 #   CXX=...              a clang++ with libFuzzer (default: clang++)
@@ -28,7 +31,7 @@ SANITIZE ?= address,undefined
 include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
 
-TARGETS = openstep plist project xml scheme workspace xcconfig expand options
+TARGETS = project xml scheme workspace xcconfig expand options
 
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
@@ -70,15 +73,16 @@ $(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS)
 # Each file is copied to the targets that read its format.
 PROJECTS = $(ROOT)/tests/projects
 corpus:
-	@for t in $(TARGETS); do mkdir -p $(OBJ)/corpus/$$t; done
+	@for t in $(TARGETS) for-common/openstep for-common/plist; do \
+	  mkdir -p $(OBJ)/corpus/$$t; done
 	@n=0; for f in $$(find $(PROJECTS) -name project.pbxproj); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/project/$$n; \
-	  cp $$f $(OBJ)/corpus/openstep/$$n; done
+	  cp $$f $(OBJ)/corpus/for-common/openstep/$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name '*.xcconfig'); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/xcconfig/$$n; \
 	  cp $$f $(OBJ)/corpus/expand/$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name '*.plist' -o -name '*.entitlements'); do \
-	  n=$$((n+1)); cp $$f $(OBJ)/corpus/plist/$$n; \
+	  n=$$((n+1)); cp $$f $(OBJ)/corpus/for-common/plist/$$n; \
 	  cp $$f $(OBJ)/corpus/xml/p$$n; done
 	@n=0; for f in $$(find $(PROJECTS) -name '*.xcscheme'); do \
 	  n=$$((n+1)); cp $$f $(OBJ)/corpus/scheme/$$n; \

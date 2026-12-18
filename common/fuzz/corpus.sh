@@ -81,6 +81,27 @@ for target in ("aea", "xml"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+if "plist" in targets:
+    # The property lists of the tests that the sizes allow.
+    cases_dir = os.path.join(data, "plist", "cases")
+    for name in sorted(os.listdir(cases_dir)):
+        if not name.endswith(".plist"):
+            continue
+        raw = open(os.path.join(cases_dir, name), "rb").read()
+        if len(raw) <= 20000:
+            with open(os.path.join(out, "plist", name), "wb") as f:
+                f.write(raw)
+
+if "macho" in targets:
+    # The synthetic Mach-O files of the tests (no signatures: see the
+    # note at the start of the file).
+    macho_dir = os.path.join(data, "macho")
+    for name in sorted(os.listdir(macho_dir)):
+        path = os.path.join(macho_dir, name)
+        if name != "manifest.txt" and os.path.isfile(path):
+            with open(os.path.join(out, "macho", name), "wb") as f:
+                f.write(open(path, "rb").read())
+
 if "aar" in targets:
     # The first byte is the size of the pieces (odd: start at 0).
     for name, fmt, raw in cases("aar", 20000):
@@ -156,6 +177,11 @@ printf '%s' 'identifier "com.example" and info[CFBundleVersion] >= "2" or entitl
   > "$out/requirements/expression.txt"
 printf '%s\n' 'host => anchor apple' 'library => cdhash H"0000000000000000000000000000000000000000"' \
   > "$out/requirements/set.txt"
+printf '%s\n' '// !$*UTF8*$!' '{ a = b; c = (d, "e f"); g = { h = 1; }; }' \
+  > "$out/openstep/project"
+printf '%s\n' '{ "a b" = <00ff>; c = ( 1, 2, ); /* x */ d = "\\U00e9\\n"; }' \
+  > "$out/openstep/escapes"
+printf '%s\n' '(a, b = c)' > "$out/openstep/invalid"
 printf '%s\n' '^(Frameworks|PlugIns)/.+\.(png|jpg)$' 'PlugIns/a/b.png' \
   > "$out/regex/default"
 printf '%s\n' '^[0-9a-f]{40}$' '0123456789abcdef0123456789abcdef01234567' \

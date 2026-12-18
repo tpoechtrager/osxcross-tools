@@ -14,8 +14,8 @@
 #
 # Running a target:
 #
-#   obj/fuzz-macho -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
-#     obj/corpus/macho
+#   obj/fuzz-machosigning -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
+#     obj/corpus/machosigning
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
@@ -35,7 +35,7 @@ LDFLAGS =
 include $(ROOT)/config.mk
 include $(COMMON)/sources.mk
 
-TARGETS = entitlements superblob codedirectory macho dmg resources
+TARGETS = entitlements superblob codedirectory machosigning dmg resources
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

@@ -41,7 +41,8 @@ LDFLAGS =
 # The targets that fuzz.cpp builds, and those with a source file of their own:
 # fuzz-<name>.cpp.
 TARGETS = xz adc udif hfsplus xar pbzx cpio \
-          der x509 pkcs12 cms requirements regex http
+          der x509 pkcs12 cms requirements regex http \
+          blob signature macho openstep plist
 OWN_TARGETS = aea aar xml partitions
 
 V ?= 1

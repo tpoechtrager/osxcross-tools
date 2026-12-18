@@ -77,10 +77,13 @@ tools of the repository.
 
 ## Fuzzing
 
-`../fuzz/` has libFuzzer targets for the parsers: `project.pbxproj` (`project`, `openstep`), XML  
-and binary property lists (`plist`), XML (`xml`), schemes (`scheme`), workspaces (`workspace`),  
-xcconfig files (`xcconfig`), the expansion of build settings (`expand`) and the command line  
-(`options`). They need a Clang with libFuzzer and are not part of the normal build:
+`../fuzz/` has libFuzzer targets for the parsers: `project.pbxproj` (`project`), XML (`xml`), schemes  
+(`scheme`), workspaces (`workspace`), xcconfig files (`xcconfig`), the expansion of build settings  
+(`expand`) and the command line (`options`). The reader of the OpenStep text format (`openstep`)  
+and the one of XML and binary property lists (`plist`) are targets of `../../common/fuzz/`;  
+`make -C fuzz corpus` also writes the project files and property lists of `tests/projects/` into  
+`fuzz/obj/corpus/for-common/` as seeds for them. The targets need a Clang with libFuzzer and are not  
+part of the normal build:
 
 ```sh
 make fuzz              # fuzz/obj/fuzz-<target>, with ASan and UBSan

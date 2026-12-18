@@ -21,8 +21,6 @@
 #include <string>
 #include <vector>
 
-#include "common/plist/plist.h"
-#include "common/plist/openstep.h"
 #include "program/options.h"
 #include "project/project.h"
 #include "project/scheme.h"
@@ -41,18 +39,7 @@ namespace {
 void fuzz(const std::string &text) {
   std::string error;
 
-#if defined(FUZZ_TARGET_OPENSTEP)
-  plist::Value value;
-  plist::parseOpenStep(text, value, error);
-#elif defined(FUZZ_TARGET_PLIST)
-  plist::Value value;
-
-  if (plist::parse(text, value)) {
-    plist::Value copy;
-    plist::parse(plist::writeXML(value), copy);
-    plist::parse(plist::writeBinary(value), copy);
-  }
-#elif defined(FUZZ_TARGET_PROJECT)
+#if defined(FUZZ_TARGET_PROJECT)
   project::Project project;
   project::parseProject(text, std::string(FUZZ_DIR) + "/a.xcodeproj", project,
                         error);

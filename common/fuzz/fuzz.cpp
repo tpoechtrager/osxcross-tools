@@ -23,6 +23,12 @@
 
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/requirements/requirements.h"
+#include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/constraints.h"
+#include "common/codesign/signature/detached.h"
+#include "common/codesign/signature/embedded.h"
+#include "common/codesign/signature/entitlements.h"
+#include "common/codesign/signature/slots.h"
 #include "common/crypto/cms/cms.h"
 #include "common/crypto/der/der.h"
 #include "common/crypto/x509/pkcs12.h"
@@ -37,6 +43,10 @@
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
 #include "common/http/http.h"
+#include "common/macho/edit.h"
+#include "common/macho/file.h"
+#include "common/macho/image.h"
+#include "common/plist/openstep.h"
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
 #include "common/util/regex.h"
@@ -377,6 +387,121 @@ FUZZ_UNUSED void fuzzHttp(const util::Bytes &data) {
   http::parseURL(std::string(data.begin(), data.end()), url);
 }
 
+FUZZ_UNUSED void fuzzBlob(const util::Bytes &data) {
+  std::string error;
+  std::vector<blob::Entry> entries;
+
+  for (const blob::Profile *profile :
+       {&blob::SuperBlobProfile, &blob::RequirementSetProfile}) {
+    for (uint32_t magic : {blob::MagicEmbeddedSignature,
+                           blob::MagicDetachedSignature,
+                           blob::MagicRequirements}) {
+      if (blob::parseSuperBlob(data.data(), data.size(), magic, *profile,
+                               entries, error)) {
+        for (const blob::Entry &entry : entries)
+          blob::getMagic(entry.payload);
+      }
+    }
+  }
+}
+
+// The input is read as each of the formats of the signature: an embedded or
+// detached signature, a CodeDirectory, DER entitlements, the text of
+// entitlements and a constraint as a property list.
+FUZZ_UNUSED void fuzzSignature(const util::Bytes &data) {
+  const std::string text(data.begin(), data.end());
+  std::string error;
+  signature::EmbeddedSignature embedded;
+
+  if (signature::parseEmbeddedSignature(data.data(), data.size(), embedded,
+                                        error)) {
+    if (const blob::Entry *set =
+            blob::find(embedded.blobs, signature::SlotRequirements)) {
+      std::string decompiled;
+      requirements::decompile(set->payload, decompiled, error);
+    }
+
+    embedded.getCMS();
+    embedded.isLinkerSigned();
+  }
+
+  signature::DetachedSignature detached;
+
+  if (signature::parseDetachedSignature(data, detached, error)) {
+    for (const auto &entry : detached.signatures)
+      detached.read(entry.first, embedded, error);
+  }
+
+  signature::CodeDirectory directory;
+
+  if (signature::parseCodeDirectory(data, directory, error)) {
+    directory.encode();
+    directory.getSpecialSlot(1);
+    directory.getPageSize();
+    signature::getCDHash(data, directory.hashType);
+  }
+
+  util::Bytes encoded;
+  plist::Value value;
+
+  if (signature::encodeEntitlements(text, encoded, error))
+    signature::decodeEntitlements(encoded, value, error);
+
+  signature::decodeEntitlements(data, value, error);
+
+  if (plist::parse(text, value)) {
+    signature::validateConstraint(value, false, error);
+    signature::validateConstraint(value, true, error);
+    signature::encodeConstraint(value, encoded, error);
+  }
+}
+
+// A thin or universal Mach-O file, and the edits that make room for a
+// signature.
+FUZZ_UNUSED void fuzzMachO(const util::Bytes &data) {
+  macho::Container container;
+  std::string error;
+
+  if (!macho::parseContainer(data, container, error))
+    return;
+
+  macho::getSliceOrder(container, true);
+
+  for (const macho::Slice &entry : container.slices) {
+    const util::Bytes slice(
+        data.begin() + static_cast<ptrdiff_t>(entry.offset),
+        data.begin() + static_cast<ptrdiff_t>(entry.offset + entry.size));
+    macho::Image image;
+    signature::EmbeddedSignature embedded;
+
+    if (!macho::parseImage(slice, image, error))
+      continue;
+
+    signature::readEmbeddedSignature(slice, image, embedded, error);
+    uint32_t offset = 0;
+    util::Bytes copy = slice;
+    macho::reserveSignature(copy, 4096, offset, error);
+    copy = slice;
+    macho::removeSignature(copy, error);
+  }
+}
+
+FUZZ_UNUSED void fuzzOpenStep(const util::Bytes &data) {
+  std::string error;
+  plist::Value value;
+  plist::parseOpenStep(std::string(data.begin(), data.end()), value, error);
+}
+
+FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
+  plist::Value value;
+
+  if (plist::parse(std::string(data.begin(), data.end()), value)) {
+    plist::Value copy;
+    plist::parse(plist::writeXML(value), copy);
+    plist::parse(plist::writeBinary(value), copy);
+  }
+}
+
 } // unnamed namespace
 
 // NOLINTNEXTLINE(readability-identifier-naming)
@@ -409,6 +534,16 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzRegex(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_HTTP)
   fuzzHttp(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_BLOB)
+  fuzzBlob(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_SIGNATURE)
+  fuzzSignature(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_MACHO)
+  fuzzMachO(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_OPENSTEP)
+  fuzzOpenStep(util::Bytes(data, data + size));
+#elif defined(FUZZ_TARGET_PLIST)
+  fuzzPlist(util::Bytes(data, data + size));
 #else
 #error "no fuzz target selected"
 #endif
