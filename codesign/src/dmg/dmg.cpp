@@ -13,11 +13,12 @@
 
 #include "dmg/dmg.h"
 
+#include "common/udif/trailer.h"
+
 namespace dmg {
 
 namespace {
 
-constexpr uint32_t Magic = 0x6b6f6c79; // "koly"
 constexpr uint32_t Version = 4;
 constexpr size_t MinimumDataSize = 8;
 // The magic of an embedded signature (signature/blob.h), which is a layer
@@ -27,12 +28,11 @@ constexpr uint32_t MagicEmbeddedSignature = 0xfade0cc0;
 } // unnamed namespace
 
 bool isDiskImage(const util::Bytes &data) {
-  if (data.size() < TrailerSize + MinimumDataSize)
+  if (data.size() < udif::TrailerSize + MinimumDataSize)
     return false;
 
-  const uint8_t *trailer = data.data() + data.size() - TrailerSize;
-  return util::readBE32(trailer) == Magic &&
-         util::readBE32(trailer + 4) == Version;
+  const uint8_t *trailer = data.data() + data.size() - udif::TrailerSize;
+  return udif::hasMagic(trailer) && udif::getVersion(trailer) == Version;
 }
 
 bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
@@ -41,10 +41,10 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
     return false;
   }
 
-  const uint64_t trailerOffset = data.size() - TrailerSize;
+  const uint64_t trailerOffset = data.size() - udif::TrailerSize;
   const uint8_t *trailer = data.data() + trailerOffset;
-  const uint64_t offset = util::readBE64(trailer + SignatureOffsetField);
-  const uint64_t length = util::readBE64(trailer + SignatureLengthField);
+  const uint64_t offset = udif::getSignatureOffset(trailer);
+  const uint64_t length = udif::getSignatureLength(trailer);
   Image result;
 
   // Apple's codesign also takes the offset of an image without a
@@ -68,9 +68,8 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
 
   result.trailer.assign(data.begin() + static_cast<ptrdiff_t>(trailerOffset),
                         data.end());
-  util::writeBE64(result.trailer.data() + SignatureOffsetField,
-                  result.dataEnd);
-  util::writeBE64(result.trailer.data() + SignatureLengthField, 0);
+  udif::setSignatureOffset(result.trailer.data(), result.dataEnd);
+  udif::setSignatureLength(result.trailer.data(), 0);
   image = result;
   return true;
 }
@@ -82,8 +81,7 @@ util::Bytes assemble(const util::Bytes &data, const Image &image,
   out.insert(out.end(), signature.begin(), signature.end());
   const size_t trailer = out.size();
   out.insert(out.end(), image.trailer.begin(), image.trailer.end());
-  util::writeBE64(out.data() + trailer + SignatureLengthField,
-                  signature.size());
+  udif::setSignatureLength(out.data() + trailer, signature.size());
   return out;
 }
 

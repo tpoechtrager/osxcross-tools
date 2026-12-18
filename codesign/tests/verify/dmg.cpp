@@ -13,8 +13,9 @@
 
 #include "verify/dmg.h"
 
-#include "dmg/dmg.h"
 #include "common/tests/harness/macho-fixtures.h"
+#include "common/udif/trailer.h"
+#include "dmg/dmg.h"
 #include "sign/dmg.h"
 #include "signature/code-directory.h"
 #include "test-framework/files.h"
@@ -56,7 +57,7 @@ TEST("changes to a signed disk image are found") {
   dmg::Image image;
   std::string error;
   REQUIRE(dmg::parseImage(good, image, error));
-  const size_t trailer = good.size() - dmg::TrailerSize;
+  const size_t trailer = good.size() - udif::TrailerSize;
 
   // The data, the requirements blob and a field of the trailer that
   // codesign does not read otherwise (its checksum).

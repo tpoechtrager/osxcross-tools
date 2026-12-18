@@ -22,13 +22,13 @@
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/zlib.h"
 #include "common/plist/plist.h"
+#include "common/udif/trailer.h"
 #include "common/util/bytes.h"
 
 namespace image {
 
 namespace {
 
-const size_t TrailerSize = 512;
 // The largest XML property list that is read (the one of a 5 GB image has
 // 0.5 MB).
 const uint64_t MaxPlistSize = 64u << 20;
@@ -111,25 +111,26 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
   diskSize = 0;
   const uint64_t fileSize = source.size();
 
-  if (fileSize < TrailerSize) {
+  if (fileSize < udif::TrailerSize) {
     error = "not a UDIF disk image";
     return false;
   }
 
-  uint8_t koly[TrailerSize];
+  uint8_t koly[udif::TrailerSize];
 
-  if (!source.read(fileSize - TrailerSize, koly, TrailerSize, error))
+  if (!source.read(fileSize - udif::TrailerSize, koly, udif::TrailerSize,
+                   error))
     return false;
 
-  if (memcmp(koly, "koly", 4) != 0) {
+  if (!udif::hasMagic(koly)) {
     error = "not a UDIF disk image (no koly trailer)";
     return false;
   }
 
-  const uint64_t dataOffset = util::readBE64(koly + 24);
-  const uint64_t dataLength = util::readBE64(koly + 32);
-  const uint64_t xmlOffset = util::readBE64(koly + 216);
-  const uint64_t xmlLength = util::readBE64(koly + 224);
+  const uint64_t dataOffset = udif::getDataForkOffset(koly);
+  const uint64_t dataLength = udif::getDataForkLength(koly);
+  const uint64_t xmlOffset = udif::getXmlOffset(koly);
+  const uint64_t xmlLength = udif::getXmlLength(koly);
 
   if (xmlLength == 0) {
     error = "UDIF image without an XML property list is not supported";
@@ -137,9 +138,9 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
   }
 
   if (xmlLength > MaxPlistSize || addOverflows(xmlOffset, xmlLength) ||
-      xmlOffset + xmlLength > fileSize - TrailerSize ||
+      xmlOffset + xmlLength > fileSize - udif::TrailerSize ||
       addOverflows(dataOffset, dataLength) ||
-      dataOffset + dataLength > fileSize - TrailerSize) {
+      dataOffset + dataLength > fileSize - udif::TrailerSize) {
     error = "invalid UDIF trailer";
     return false;
   }

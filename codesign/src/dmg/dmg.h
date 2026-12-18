@@ -20,7 +20,7 @@
 // big-endian fields in the reserved space of the trailer record its
 // offset and length (UDIFFileHeader in Apple's diskimagerep.cpp).
 // codesign does not read the rest of the image, so the compression of the
-// image does not matter.
+// image does not matter. The layout of the trailer is in common/udif/.
 
 #include <cstddef>
 #include <cstdint>
@@ -29,10 +29,6 @@
 #include "common/util/bytes.h"
 
 namespace dmg {
-
-constexpr size_t TrailerSize = 512;
-constexpr size_t SignatureOffsetField = 296;
-constexpr size_t SignatureLengthField = 304;
 
 // True for data that Apple's codesign takes as a disk image
 // (DiskImageRep::candidate()): a trailer with the magic "koly" and version

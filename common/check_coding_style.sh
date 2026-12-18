@@ -165,8 +165,8 @@ report "files without a license header" "${missing%$'\n'}"
 
 # Layers: each directory includes only itself and the ones below it (the
 # paths are those of the includes, as in "common/formats/archive/xar.h").
-# The code of common/ without crypto/ and formats/ is the base layer. macho/
-# and hmap/ include only themselves and the rest of the base; the other
+# The code of common/ without crypto/ and formats/ is the base layer. macho/,
+# hmap/ and udif/ include only themselves and the rest of the base; the other
 # directories of the base do not include them. crypto/ includes only itself
 # and the base.
 # formats/ may include crypto/, and in it compress uses nothing of the other
@@ -186,7 +186,7 @@ check_layer() {
 }
 
 BASE_LOW='common/(plist|util|platform|http|json)'
-BASE='common/(plist|util|platform|http|json|macho|hmap)'
+BASE='common/(plist|util|platform|http|json|macho|hmap|udif)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
@@ -195,6 +195,7 @@ check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
 check_layer macho "$BASE_LOW|common/macho"
 check_layer hmap "$BASE_LOW|common/hmap"
+check_layer udif "$BASE_LOW|common/udif"
 for dir in plist util platform http json; do
   check_layer "$dir" "$BASE_LOW"
 done
@@ -208,6 +209,7 @@ check_layer tests/formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
 check_layer tests/macho "$BASE|$TESTS"
 check_layer tests/hmap "$BASE|$TESTS"
+check_layer tests/udif "$BASE|$TESTS"
 check_layer tests/formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
 report "includes that break the layers (see README.md)" \

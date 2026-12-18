@@ -42,6 +42,7 @@ MODULE_SRCS_common = \
   macho/macho.cpp \
   plist/openstep.cpp \
   plist/plist.cpp \
+  udif/trailer.cpp \
   util/bytes.cpp \
   util/file.cpp \
   util/format.cpp \

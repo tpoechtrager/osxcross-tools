@@ -13,9 +13,10 @@
 
 #include "sign/dmg.h"
 
+#include "common/tests/harness/macho-fixtures.h"
+#include "common/udif/trailer.h"
 #include "dmg/dmg.h"
 #include "harness/csverify.h"
-#include "common/tests/harness/macho-fixtures.h"
 #include "signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -72,7 +73,7 @@ TEST("ad-hoc signatures of disk images") {
 
     // The signature replaces nothing: it goes between the data and the
     // trailer.
-    const uint64_t dataEnd = original.size() - dmg::TrailerSize;
+    const uint64_t dataEnd = original.size() - udif::TrailerSize;
     CHECK_EQ(check.get("0.dataoff"), std::to_string(dataEnd));
     CHECK(util::Bytes(data.begin(),
                       data.begin() + static_cast<ptrdiff_t>(dataEnd)) ==
@@ -160,7 +161,7 @@ TEST("sign a signed disk image again") {
   harness::SignatureCheck check =
       harness::checkSignature(ut::tmpDir() + "/again.dmg");
   CHECK(check.isValid());
-  CHECK_EQ(check.get("0.dataoff"), std::to_string(size - dmg::TrailerSize));
+  CHECK_EQ(check.get("0.dataoff"), std::to_string(size - udif::TrailerSize));
   CHECK_EQ(check.get("0.cd0.flags"), "2");
   CHECK_EQ(check.get("0.cd0.identifier"),
            "small-" + check.get("0.identification"));

@@ -25,6 +25,7 @@
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
 #include "common/platform/platform.h"
+#include "common/udif/trailer.h"
 #include "common/util/file.h"
 #include "common/util/format.h"
 #include "common/util/ordered-pool.h"
@@ -639,13 +640,15 @@ bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
 } // unnamed namespace
 
 bool isDiskImage(const archive::Source &file) {
-  if (file.size() < 512)
+  if (file.size() < udif::TrailerSize)
     return false;
 
+  // The magic is in the first four bytes of the trailer.
   uint8_t trailer[4];
   std::string ignored;
-  return file.read(file.size() - 512, trailer, sizeof(trailer), ignored) &&
-         memcmp(trailer, "koly", 4) == 0;
+  return file.read(file.size() - udif::TrailerSize, trailer, sizeof(trailer),
+                   ignored) &&
+         udif::hasMagic(trailer);
 }
 
 bool processDiskImage(const archive::FileSource &file, const std::string &path,
