@@ -13,10 +13,12 @@
 
 #include "extract/report.h"
 
+#include <atomic>
 #include <chrono>
 #include <sstream>
 #include <vector>
 
+#include "common/platform/platform.h"
 #include "test-framework/test.h"
 
 TEST("the reporter shows the lines of the level that was chosen") {
@@ -154,6 +156,60 @@ TEST("-q has no table and no lines") {
   report.beginTable("Found:", {"A.sdk"}, {"write"});
   report.progress("x");
   CHECK_EQ(out.str(), "");
+}
+
+TEST("a phase without output of its own is shown after a second") {
+  CHECK_EQ(extract::PhaseNotice::text("Reading the index", 1200000000,
+                                      2170000000, 12.34),
+           "Reading the index: 1.20 GB of 2.17 GB read, 12.3 s");
+  CHECK_EQ(extract::PhaseNotice::text("Reading", 5, 0, 1.0),
+           "Reading: 5 bytes read, 1.0 s");
+
+  std::atomic<uint64_t> read(0);
+  const auto bytes = [&read]() { return read.load(); };
+
+  // Short: nothing is said.
+  std::ostringstream quick;
+  extract::Reporter fast(quick, extract::NORMAL, true);
+  {
+    extract::PhaseNotice notice(fast, "Reading the index", bytes, 100);
+    platform::sleepMilliseconds(300);
+  }
+  CHECK_EQ(quick.str(), "");
+
+  // Long, with a terminal: the progress line with the bytes, and the line is
+  // removed at the end.
+  std::ostringstream terminal;
+  extract::Reporter live(terminal, extract::NORMAL, true);
+  {
+    extract::PhaseNotice notice(live, "Reading the index", bytes, 100);
+    read = 42;
+    platform::sleepMilliseconds(1500);
+    notice.end();
+  }
+  CHECK_CONTAINS(terminal.str(),
+                 "\r  Reading the index: 42 bytes of 100 bytes read, 1.");
+  CHECK(terminal.str().find('\n') == std::string::npos);
+
+  // Long, without a terminal: one line, no carriage return.
+  std::ostringstream piped;
+  extract::Reporter plain(piped, extract::NORMAL, false);
+  {
+    extract::PhaseNotice notice(plain, "Reading the index", bytes, 100);
+    platform::sleepMilliseconds(1500);
+  }
+  CHECK_CONTAINS(piped.str(),
+                 "  Reading the index: 42 bytes of 100 bytes read");
+  CHECK(piped.str().find('\r') == std::string::npos);
+
+  // Not with -q.
+  std::ostringstream silent;
+  extract::Reporter none(silent, extract::QUIET, true);
+  {
+    extract::PhaseNotice notice(none, "Reading the index", bytes, 100);
+    platform::sleepMilliseconds(1300);
+  }
+  CHECK_EQ(silent.str(), "");
 }
 
 TEST("a wait that takes long says what it waits for") {

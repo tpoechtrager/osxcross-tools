@@ -407,6 +407,9 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
                           formatBytes(file.size()) + ")");
   Disk disk(static_cast<uint64_t>(std::max(1u, options.extract.jobs) + 4) *
             (4u << 20));
+  std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
+      report, "Reading the disk image",
+      [&file]() { return file.getBytesRead(); }, file.size()));
 
   if (!disk.open(file, error)) {
     error = path + ": " + error;
@@ -464,6 +467,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
     payloads.push_back(payload);
   }
 
+  notice->end();
   report.line(VERBOSE, "  " + flat->path + ": " +
                            plural(payloads.size(), "payload", "payloads"));
 
@@ -568,6 +572,9 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
     }
   }
 
+  notice.reset(new PhaseNotice(report, "Reading the index",
+                               [&file]() { return file.getBytesRead(); },
+                               file.size()));
   CltMapper mapper;
   IndexBuilder builder(index, error);
   std::unique_ptr<EntryReader> reader =
@@ -610,6 +617,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   }
 
   index.apps.push_back("Xcode.app");
+  notice->end();
   report.line(VERBOSE,
               "  Index pass: " + plural(stats.chunks, "chunk", "chunks") +
                   " decoded of " +

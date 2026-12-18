@@ -659,11 +659,16 @@ bool processDiskImage(const FileSource &file, const std::string &path,
   // The blocks that are cached: a few more than the threads need.
   DiskImage image(static_cast<uint64_t>(std::max(1u, options.extract.jobs) +
                                         4) * (4u << 20));
+  std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
+      report, "Reading the disk image",
+      [&file]() { return file.getBytesRead(); }, file.size()));
 
   if (!image.open(file, error)) {
     error = path + ": " + error;
     return false;
   }
+
+  notice->end();
 
   report.line(VERBOSE, "  UDIF disk image of " +
                            formatBytes(image.udif.size()) + " in " +
@@ -678,8 +683,13 @@ bool processDiskImage(const FileSource &file, const std::string &path,
   const std::chrono::steady_clock::time_point begin =
       std::chrono::steady_clock::now();
   std::string walkError;
+  notice.reset(new PhaseNotice(report, "Reading the index",
+                               [&file]() { return file.getBytesRead(); },
+                               file.size()));
+  const bool walked = image.volume.walk(indexer, walkError);
+  notice->end();
 
-  if (!image.volume.walk(indexer, walkError) || indexer.failed) {
+  if (!walked || indexer.failed) {
     error = path + ": " + (indexer.failed ? indexer.error : walkError);
     return false;
   }

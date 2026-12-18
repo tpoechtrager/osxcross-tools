@@ -202,8 +202,14 @@ bool processXip(FileSource &file, const std::string &path,
   const uint64_t readBefore = file.getBytesRead();
   const unsigned indexThreads =
       verifier.running() && jobs > 1 ? jobs - 1 : jobs;
-  bool indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
-                            error);
+  bool indexed;
+
+  {
+    PhaseNotice notice(report, "Reading the index",
+                       [&file]() { return file.getBytesRead(); }, file.size());
+    indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
+                         error);
+  }
 
   if (!indexed) {
     verifier.cancel();

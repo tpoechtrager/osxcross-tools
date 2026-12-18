@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <functional>
 #include <iosfwd>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -111,6 +112,35 @@ void waitWithNotice(Reporter &report, const std::string &what,
 
 // "2.07 GB", "74.6 MB", "812 kB", "12 bytes": units of 1000, three digits.
 std::string formatBytes(uint64_t bytes);
+
+// Says what the program does while a phase has no output of its own (reading
+// the tables and the index of an input), from a thread of its own: after a
+// second, a terminal gets the progress line "<what>: 1.2 GB of 2.17 GB read,
+// 12.3 s" about ten times a second, and a log gets a line every 30 seconds.
+// Nothing is said with -q or if the phase is short. The phase must not use the
+// Reporter itself while this exists; end() (or the destructor) stops it and
+// removes the line.
+class PhaseNotice {
+public:
+  // 'bytesRead' gives what the phase has read of its input so far, 'total'
+  // is the size of the input (0: not shown).
+  PhaseNotice(Reporter &report, const std::string &what,
+              const std::function<uint64_t()> &bytesRead, uint64_t total);
+  ~PhaseNotice();
+
+  PhaseNotice(const PhaseNotice &) = delete;
+  PhaseNotice &operator=(const PhaseNotice &) = delete;
+
+  void end();
+
+  // The text of the line for the given figures (a pure function, for tests).
+  static std::string text(const std::string &what, uint64_t bytesRead,
+                          uint64_t total, double seconds);
+
+private:
+  struct State;
+  std::unique_ptr<State> state;
+};
 
 // "24 MiB", "1.5 MiB", "768 KiB", "100 bytes": units of 1024, for the sizes of
 // buffers and blocks.

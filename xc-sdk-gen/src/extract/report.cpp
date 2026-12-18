@@ -14,6 +14,7 @@
 #include "extract/report.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <ostream>
@@ -162,6 +163,89 @@ void waitWithNotice(Reporter &report, const std::string &what,
 
     platform::sleepMilliseconds(100);
   }
+}
+
+struct PhaseNotice::State {
+  State(Reporter &report, const std::string &what,
+        const std::function<uint64_t()> &bytesRead, uint64_t total)
+      : report(report), what(what), bytesRead(bytesRead), total(total),
+        stop(false), shown(false) {}
+
+  void run() {
+    const std::chrono::steady_clock::time_point begin =
+        std::chrono::steady_clock::now();
+    std::chrono::steady_clock::time_point last = begin;
+    bool first = true;
+
+    for (;;) {
+      platform::sleepMilliseconds(100);
+
+      if (stop.load())
+        return;
+
+      const std::chrono::steady_clock::time_point now =
+          std::chrono::steady_clock::now();
+      const double seconds =
+          std::chrono::duration<double>(now - begin).count();
+
+      if (seconds < 1.0)
+        continue;
+
+      const std::string line = PhaseNotice::text(what, bytesRead(), total,
+                                                 seconds);
+
+      if (report.hasProgressLine()) {
+        report.progress("  " + line);
+        shown = true;
+      } else if (first || std::chrono::duration<double>(now - last).count() >=
+                              30.0) {
+        report.line(NORMAL, "  " + line);
+        last = now;
+        first = false;
+      }
+    }
+  }
+
+  Reporter &report;
+  std::string what;
+  std::function<uint64_t()> bytesRead;
+  uint64_t total;
+  std::atomic<bool> stop;
+  bool shown;
+  platform::Thread thread;
+};
+
+PhaseNotice::PhaseNotice(Reporter &report, const std::string &what,
+                         const std::function<uint64_t()> &bytesRead,
+                         uint64_t total)
+    : state(new State(report, what, bytesRead, total)) {
+  if (report.level() == QUIET)
+    return;
+
+  State *s = state.get();
+  s->thread.start([s]() { s->run(); });
+}
+
+PhaseNotice::~PhaseNotice() { end(); }
+
+void PhaseNotice::end() {
+  if (!state)
+    return;
+
+  state->stop.store(true);
+  state->thread.join();
+
+  if (state->shown)
+    state->report.endProgress();
+
+  state.reset();
+}
+
+std::string PhaseNotice::text(const std::string &what, uint64_t bytesRead,
+                              uint64_t total, double seconds) {
+  return what + ": " + formatBytes(bytesRead) +
+         (total != 0 ? " of " + formatBytes(total) : std::string()) +
+         " read, " + formatSeconds(seconds);
 }
 
 std::string formatBytes(uint64_t bytes) {

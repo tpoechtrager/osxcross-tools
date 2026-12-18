@@ -112,8 +112,17 @@ bool processAea(const FileSource &file, const std::string &path,
                 std::string &error) {
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
+  report.line(NORMAL, "Reading " + fileName + " (" +
+                          formatBytes(file.size()) + ")");
+  bool listed;
 
-  if (!archive::listAeaSegments(file, info, segments, error)) {
+  {
+    PhaseNotice notice(report, "Reading the segment tables",
+                       [&file]() { return file.getBytesRead(); }, file.size());
+    listed = archive::listAeaSegments(file, info, segments, error);
+  }
+
+  if (!listed) {
     error = path + ": " + error;
     return false;
   }
@@ -135,8 +144,6 @@ bool processAea(const FileSource &file, const std::string &path,
 
   const bool verify = options.extract.verifySegments;
   AeaDecoder decoder(segments, info.segmentSize, verify);
-  report.line(NORMAL, "Reading " + fileName + " (" +
-                          formatBytes(file.size()) + ")");
   report.line(VERBOSE, "  The payload is " + formatBytes(info.payloadSize) +
                            " in " +
                            plural(segments.size(), "segment", "segments") +
@@ -152,6 +159,9 @@ bool processAea(const FileSource &file, const std::string &path,
   const uint64_t readBefore = file.getBytesRead();
   bool indexed = false;
   bool sorted = false;
+  std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
+      report, "Reading the index", [&file]() { return file.getBytesRead(); },
+      file.size()));
 
   if (!options.extract.fullIndex) {
     std::string reason;
@@ -165,6 +175,7 @@ bool processAea(const FileSource &file, const std::string &path,
 
     sorted = result == AEA_INDEX_OK;
     indexed = sorted;
+    notice->end();
 
     if (!sorted)
       report.line(VERBOSE, "  The records cannot be searched by their paths "
@@ -174,6 +185,9 @@ bool processAea(const FileSource &file, const std::string &path,
   if (!indexed) {
     indexStats = AeaIndexStats();
     begin = std::chrono::steady_clock::now();
+    notice.reset(new PhaseNotice(
+        report, "Reading all segments",
+        [&file]() { return file.getBytesRead(); }, file.size()));
 
     if (!buildAeaIndexFull(file, chunks, decoder, jobs, time, index,
                            indexStats, error)) {
@@ -182,6 +196,7 @@ bool processAea(const FileSource &file, const std::string &path,
     }
   }
 
+  notice->end();
   report.line(VERBOSE,
               std::string("  Index pass (") +
                   (sorted ? "records sorted by path, searched" : "all "
