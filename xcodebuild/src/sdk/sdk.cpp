@@ -19,10 +19,10 @@
 #include <vector>
 
 #include "common/json/json.h"
+#include "common/platform/process.h"
 #include "common/plist/plist.h"
 #include "common/util/file.h"
 #include "common/util/text.h"
-#include "util/process.h"
 
 namespace sdk {
 namespace {
@@ -155,8 +155,9 @@ bool findSDK(const std::string &nameOrPath, SDK &sdk, std::string &error) {
   std::string output;
   int exitCode;
 
-  if (!util::captureOutput({"xcrun", "--sdk", nameOrPath, "--show-sdk-path"},
-                           output, exitCode) ||
+  if (!platform::captureOutput(
+          {"xcrun", "--sdk", nameOrPath, "--show-sdk-path"}, output,
+          exitCode) ||
       exitCode != 0 || util::trimSpace(output).empty()) {
     error = "SDK \"" + nameOrPath + "\" cannot be located.";
     return false;

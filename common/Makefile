@@ -76,6 +76,11 @@ ifeq ($(BUILTIN),0)
 TEST_SRCS := $(filter-out $(TESTS)crypto/builtin/%,$(TEST_SRCS))
 endif
 
+# The tests of the POSIX-only code (platform/process.h).
+ifneq ($(PLATFORM),posix)
+TEST_SRCS := $(filter-out $(TESTS)platform/process.cpp,$(TEST_SRCS))
+endif
+
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 

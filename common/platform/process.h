@@ -8,19 +8,25 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_UTIL_PROCESS_H
-#define OSXCROSS_XCODEBUILD_UTIL_PROCESS_H
+#ifndef OSXCROSS_COMMON_PLATFORM_PROCESS_H
+#define OSXCROSS_COMMON_PLATFORM_PROCESS_H
 
-// Running other programs.
+// Running other programs. POSIX only: there is no win32 implementation.
+//
+// Both ways start a child with fork() and exec. The child inherits no
+// descriptor of this process except the three standard ones that these
+// functions set up, but fork() is not safe while other threads of this
+// process fork or change descriptors at the same time: do not call these
+// functions then.
 
 #include <string>
 #include <vector>
 
-namespace util {
+namespace platform {
 
 // Runs args[0], found in PATH if it has no '/', with the environment of
 // this process, and returns its standard output in output. Standard error
@@ -32,6 +38,13 @@ bool captureOutput(const std::vector<std::string> &args, std::string &output,
 
 // A program that runs while this process does other work. Its standard
 // output and standard error go into one pipe, which waitForAny() reads.
+//
+// Ownership: after a successful startProcess(), outputFD is a descriptor
+// that the caller owns, and pid is a child that the caller has to reap.
+// waitForAny() does both when the output of a process ends: it closes
+// outputFD (and sets it to -1), reaps the child and sets exitCode. A process
+// that is not passed to waitForAny() until its output ends keeps its
+// descriptor and stays a zombie until this process ends.
 struct Process {
   Process() : pid(-1), outputFD(-1), exitCode(-1) {}
 
@@ -50,11 +63,12 @@ bool startProcess(const std::vector<std::string> &args, const std::string &dir,
                   const std::vector<std::string> &env, Process &process,
                   std::string &error);
 
-// Reads the output of the running processes until one of them ends, and
-// returns its index. The processes must have been started and must not
-// have ended yet.
+// Reads the output of the running processes until the output of one of them
+// ends, and returns its index in 'running'; that process is reaped and its
+// exitCode is set (-1 if a signal ended it). The processes must have been
+// started and not have ended yet, and 'running' must not be empty.
 size_t waitForAny(const std::vector<Process *> &running);
 
-} // namespace util
+} // namespace platform
 
-#endif // OSXCROSS_XCODEBUILD_UTIL_PROCESS_H
+#endif // OSXCROSS_COMMON_PLATFORM_PROCESS_H

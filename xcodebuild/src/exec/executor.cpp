@@ -21,11 +21,11 @@
 #include <string>
 #include <vector>
 
+#include "common/crypto/md5.h"
+#include "common/platform/process.h"
 #include "common/util/file.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
-#include "common/crypto/md5.h"
-#include "util/process.h"
 
 namespace exec {
 namespace {
@@ -125,7 +125,7 @@ public:
 
     struct Running {
       size_t node;
-      util::Process process;
+      platform::Process process;
     };
 
     std::vector<Running> running;
@@ -188,12 +188,12 @@ public:
       if (running.empty())
         break;
 
-      std::vector<util::Process *> processes;
+      std::vector<platform::Process *> processes;
 
       for (Running &entry : running)
         processes.push_back(&entry.process);
 
-      const size_t done = util::waitForAny(processes);
+      const size_t done = platform::waitForAny(processes);
       const Running entry = running[done];
       running.erase(running.begin() + static_cast<long>(done));
       std::string output = entry.process.output;
@@ -449,9 +449,9 @@ private:
     if (!checkedDsymutil) {
       std::string output;
       int exitCode = -1;
-      haveDsymutil =
-          util::captureOutput({"xcrun", "-f", "dsymutil"}, output, exitCode) &&
-          exitCode == 0;
+      haveDsymutil = platform::captureOutput({"xcrun", "-f", "dsymutil"},
+                                             output, exitCode) &&
+                     exitCode == 0;
       checkedDsymutil = true;
     }
 
@@ -467,7 +467,7 @@ private:
   }
 
   bool start(const plan::Step &step, const Target &target,
-             util::Process &process, std::string &error) {
+             platform::Process &process, std::string &error) {
     std::vector<std::string> command = step.command;
     std::vector<std::string> environment;
 
@@ -486,7 +486,7 @@ private:
                          step.environment.end());
     }
 
-    if (util::startProcess(command, step.dir, environment, process, error))
+    if (platform::startProcess(command, step.dir, environment, process, error))
       return true;
 
     if (step.command[0] == "codesign")

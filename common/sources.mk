@@ -80,7 +80,7 @@ MODULE_SRCS_common += \
   $(addprefix platform/$(PLATFORM)/, \
     env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp path.cpp \
     terminal.cpp \
-    $(if $(filter win32,$(PLATFORM)),native.cpp))
+    $(if $(filter win32,$(PLATFORM)),native.cpp,process.cpp))
 
 # Threads (Thread, Mutex and Condition of platform/platform.h, and what is
 # built on them). The tools that use them add THREAD_FLAGS to their linker

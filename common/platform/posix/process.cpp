@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 
-#include "util/process.h"
+#include "common/platform/process.h"
 
 #include <cerrno>
 #include <cstdlib>
@@ -25,7 +25,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-namespace util {
+namespace platform {
 
 bool captureOutput(const std::vector<std::string> &args, std::string &output,
                    int &exitCode) {
@@ -281,4 +281,4 @@ size_t waitForAny(const std::vector<Process *> &running) {
   }
 }
 
-} // namespace util
+} // namespace platform

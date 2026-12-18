@@ -3,7 +3,6 @@
 
 # The sources of xcodebuild without main.cpp, relative to src/.
 LIB_SRCS = \
-  util/process.cpp \
   xml/xml.cpp \
   project/project.cpp \
   project/sync-folders.cpp \
