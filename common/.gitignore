@@ -1,2 +1,5 @@
 /obj/
 __pycache__/
+/formats/third_party/download/
+/formats/third_party/*/download/
+/fuzz/obj/

@@ -18,8 +18,8 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "compress/gzip.h"
-#include "compress/xz.h"
+#include "common/formats/compress/gzip.h"
+#include "common/formats/compress/xz.h"
 #include "extract/threads.h"
 #include "sdk/platforms.h"
 

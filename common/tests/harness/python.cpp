@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 
 #include <cstdlib>
 

@@ -30,7 +30,7 @@
 #include <memory>
 #include <string>
 
-#include "archive/cpio.h"
+#include "common/formats/archive/cpio.h"
 
 namespace extract {
 

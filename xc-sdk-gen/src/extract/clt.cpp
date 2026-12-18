@@ -16,16 +16,16 @@
 #include <cstring>
 #include <memory>
 
-#include "archive/cpio.h"
-#include "archive/pbzx.h"
-#include "archive/xar.h"
+#include "common/formats/archive/cpio.h"
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar.h"
 #include "common/util/bytes.h"
 #include "common/util/sha.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
-#include "image/hfsplus.h"
-#include "image/partitions.h"
-#include "image/udif.h"
+#include "common/formats/image/hfsplus.h"
+#include "common/formats/image/partitions.h"
+#include "common/formats/image/udif.h"
 #include "sdk/path.h"
 #include "sdk/platforms.h"
 

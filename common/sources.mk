@@ -8,6 +8,25 @@
 ifndef COMMON_SOURCES_MK
 COMMON_SOURCES_MK = 1
 
+# Module "formats": libosxcross-tools-formats.a. The file formats and
+# compression of the tools; formats/external.mk has the libraries they use.
+MODULE_SRCS_formats = \
+  formats/archive/aar.cpp \
+  formats/archive/aea.cpp \
+  formats/archive/cpio.cpp \
+  formats/archive/pbzx.cpp \
+  formats/archive/source.cpp \
+  formats/archive/tar.cpp \
+  formats/archive/xar.cpp \
+  formats/archive/xml.cpp \
+  formats/compress/adc.cpp \
+  formats/compress/gzip.cpp \
+  formats/compress/xz.cpp \
+  formats/compress/zlib.cpp \
+  formats/image/hfsplus.cpp \
+  formats/image/partitions.cpp \
+  formats/image/udif.cpp
+
 # Module "common": libosxcross-tools-common.a.
 MODULE_SRCS_common = \
   plist/plist.cpp \

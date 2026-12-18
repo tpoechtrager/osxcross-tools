@@ -17,7 +17,7 @@
 #include <cstring>
 #include <memory>
 
-#include "archive/aar.h"
+#include "common/formats/archive/aar.h"
 #include "extract/entry-reader.h"
 #include "sdk/path.h"
 #include "sdk/platforms.h"

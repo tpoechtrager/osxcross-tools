@@ -18,18 +18,14 @@ make check            # the tests (needs Python 3)
 
 The build needs a C++11 compiler, GNU make and a C compiler. It uses liblzma, libdeflate and libbz2,
 either the ones of the system or the pinned versions, which it downloads once and builds
-(see [third_party/README.md](third_party/README.md)). Windows binaries are built on Linux with
+(see [../common/formats/third_party/README.md](../common/formats/third_party/README.md)). Windows binaries are built on Linux with
 `make CXX=x86_64-w64-mingw32-g++` and always build the pinned versions. There are no other
 dependencies: the readers of XAR, pbzx and cpio and the writer of tar are part of the tool.
 
-| Variable | Meaning |
-|---|---|
-| `SYSTEM_LZMA=auto\|1\|0`, `SYSTEM_LIBDEFLATE=auto\|1\|0`, `SYSTEM_BZIP2=auto\|1\|0` | `auto` (default) uses the library of the system if a test program passes, else builds the pinned version. `1` uses the system library and stops if the test fails. `0` always builds the pinned version (use it for a release build). |
-| `SYSTEM_LZMA_CFLAGS`, `SYSTEM_LZMA_LIBS` (and `..._LIBDEFLATE_...`, `..._BZIP2_...`) | Flags for the system library (default: `pkg-config`, else `-llzma`, `-ldeflate`, `-lbz2`). |
-| `XZ_SOURCE=<file or dir>`, `LIBDEFLATE_SOURCE=<file or dir>`, `BZIP2_SOURCE=<file or dir>` | The tarball or source tree of the pinned version, for an offline build. |
-| `HOST_CXX=<compiler>`, `OWN_SHASUM=1` | The compiler of the build machine for the checksum tool (default: `c++`), and use that tool even if the system has one (tests). |
-
-The build prints one line for each library that says which one it uses and why.
+The variables that choose the libraries (`SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE`, `SYSTEM_BZIP2`,
+`XZ_SOURCE`, `LIBDEFLATE_SOURCE`, `BZIP2_SOURCE`, `HOST_CXX`, `OWN_SHASUM`) are described in
+[../common/README.md](../common/README.md#variables-of-the-formats-library). The build prints
+one line for each library that says which one it uses and why.
 
 ## Usage
 
@@ -281,26 +277,23 @@ Every hard link in these archives has its data, so there is nothing to look up.
 
 | Path | Contents |
 |---|---|
-| `src/compress/` | `zlib` (decoder on libdeflate), `adc` (decoder for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `gzip` (block encoder on libdeflate), `sink` (the output interface) |
-| `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `aea` (segment list and decoding of an .aea), `aar` (streaming reader of Apple Archive records), `cpio` (streaming reader), `tar` (writer) |
-| `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
 | `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
-| `third_party/` | `fetch.sh` (download and check), `system-lib.mk` and `system-probe.sh` (system library or pinned version); `xz/`, `libdeflate/` and `bzip2/` have the version, the make fragment and the probe program of liblzma, libdeflate (compressor and decompressor) and libbz2 (decompressor, for the bzip2 blocks of disk images in `src/image/udif.cpp`) |
-| `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py`, `mutate.py` and `check-third-party.sh` (fetch script, checksum tool and the test of the system libraries) |
-| `imgtool/` | `image-tool`, a program to look at disk images with `src/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
-| `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
+| `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py` and `mutate.py` (also for the variants of `../common/formats/`) |
+| `imgtool/` | `image-tool`, a program to look at disk images with `common/formats/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
+| `fuzz/` | libFuzzer targets of the SDK paths and of the whole tool (`make fuzz`, needs Clang) |
 
-Code that is not tied to the tool goes to [`../common/`](../common/) (platform, utilities). The
-format code (`compress`, `archive`, later `image`) only depends on `common/` and on itself, so
-that it can move there. [`AGENTS.md`](AGENTS.md) has the rules, and the style is that of
+The file formats and compression (`compress`, `archive`, `image`) and the libraries they use
+(liblzma, libdeflate, libbz2) are in [`../common/formats/`](../common/formats/), with their tests
+and fuzz targets. Code that is not tied to the tool goes to [`../common/`](../common/).
+[`AGENTS.md`](AGENTS.md) has the rules, and the style is that of
 [`../codesign/CODING_STYLE.md`](../codesign/CODING_STYLE.md).
 
 ## Tests
 
 ```sh
-tests/run.sh                   # builds in tests/obj/ and runs everything
+tests/run.sh                   # builds in tests/obj/ and runs everything (the tests of the formats: make -C ../common check)
 make check-cross               # builds for Linux, then MinGW, then Linux again (objects per target)
 tests/run.sh cpio              # tests with "cpio" in the name
 make fuzz                      # fuzz/obj/fuzz-<target>
@@ -337,4 +330,5 @@ for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(b
 
 GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see
 [COPYING](COPYING). It uses the code in [../common/](../common/) (same license). liblzma,
-libdeflate and libbz2 are linked in; see [third_party/README.md](third_party/README.md).
+libdeflate and libbz2 are linked in; see
+[../common/formats/third_party/README.md](../common/formats/third_party/README.md).

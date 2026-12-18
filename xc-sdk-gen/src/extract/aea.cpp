@@ -17,7 +17,7 @@
 #include <ctime>
 #include <cstring>
 
-#include "archive/aea.h"
+#include "common/formats/archive/aea.h"
 #include "extract/aea-index.h"
 #include "extract/plan-run.h"
 

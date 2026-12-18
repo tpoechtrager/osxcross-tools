@@ -1,0 +1,129 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_FORMATS_IMAGE_UDIF_H
+#define OSXCROSS_COMMON_FORMATS_IMAGE_UDIF_H
+
+// A reader for UDIF disk images (.dmg): a data fork of compressed blocks, an
+// XML property list with the block tables ("blkx", one per partition) and a
+// 512 byte trailer ("koly") that points to both. The image is presented as
+// the disk that it contains: a Source of bytes at any offset. A read
+// decompresses only the blocks that it needs and keeps the last ones in a
+// cache of a fixed size, so that the memory does not depend on the size of
+// the image.
+//
+// Block types: stored (raw), zero, ignore (zero as well), zlib, bzip2 and ADC.
+// LZFSE and LZMA blocks (UDIF types 0x80000007 and 0x80000008) are refused
+// when the image is opened.
+
+#include <cstdint>
+#include <list>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "common/formats/archive/source.h"
+#include "common/platform/platform.h"
+
+namespace image {
+
+const uint32_t SectorSize = 512;
+
+// The block types of the block tables.
+enum UdifBlockType {
+  UDIF_ZERO = 0,
+  UDIF_RAW = 1,
+  UDIF_IGNORE = 2,
+  UDIF_ADC = 0x80000004u,
+  UDIF_ZLIB = 0x80000005u,
+  UDIF_BZIP2 = 0x80000006u,
+  UDIF_LZFSE = 0x80000007u,
+  UDIF_LZMA = 0x80000008u,
+  UDIF_COMMENT = 0x7ffffffeu,
+  UDIF_END = 0xffffffffu
+};
+
+// One block: 'sectors' sectors of the disk starting at 'sector', stored in
+// 'length' bytes at 'offset' in the file.
+struct UdifBlock {
+  uint32_t type;
+  uint64_t sector;
+  uint64_t sectors;
+  uint64_t offset;
+  uint64_t length;
+};
+
+// One block table, which belongs to one partition of the disk (or to the
+// driver descriptor and the maps in front of them).
+struct UdifTable {
+  std::string name;
+  int32_t id;
+  uint64_t sector;
+  uint64_t sectors;
+};
+
+class UdifImage : public archive::Source {
+public:
+  // 'cacheBytes' is the most memory that decompressed blocks may use (at
+  // least one block is kept).
+  explicit UdifImage(uint64_t cacheBytes = 32u << 20);
+  ~UdifImage();
+
+  UdifImage(const UdifImage &) = delete;
+  UdifImage &operator=(const UdifImage &) = delete;
+
+  // Reads the trailer and the block tables. 'file' must stay valid as long as
+  // the image is used. Fails with a message if the file is not a UDIF image
+  // or if its tables are inconsistent (blocks outside the file, overlapping
+  // blocks, unsupported block types).
+  bool open(const archive::Source &file, std::string &error);
+
+  const std::vector<UdifTable> &tables() const { return tableList; }
+  const std::vector<UdifBlock> &blocks() const { return blockList; }
+
+  // The size of the disk in bytes: the end of the last block.
+  uint64_t size() const override { return diskSize; }
+
+  // Reads bytes of the disk. Sectors that no block covers read as zeros. May
+  // be called by several threads at once.
+  bool read(uint64_t offset, uint8_t *buffer, size_t size,
+            std::string &error) const override;
+
+private:
+  typedef std::shared_ptr<std::vector<uint8_t> > Decoded;
+
+  bool decode(size_t index, Decoded &out, std::string &error) const;
+  bool readBlock(size_t index, uint64_t offsetInBlock, uint8_t *buffer,
+                 size_t size, std::string &error) const;
+
+  const archive::Source *file;
+  std::vector<UdifTable> tableList;
+  std::vector<UdifBlock> blockList; // sorted by sector
+  uint64_t diskSize;
+  uint64_t cacheLimit;
+
+  // The decoded blocks that were used last, the newest at the front.
+  mutable platform::Mutex mutex;
+  mutable std::list<size_t> order;
+  struct Entry {
+    Decoded data;
+    std::list<size_t>::iterator position;
+  };
+  mutable std::map<size_t, Entry> cache;
+  mutable uint64_t cached;
+};
+
+} // namespace image
+
+#endif // OSXCROSS_COMMON_FORMATS_IMAGE_UDIF_H

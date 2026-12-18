@@ -6,13 +6,17 @@
 # added the first time), what is found goes to <dir>/run/<target>/ (crash-*,
 # oom-*, timeout-* and the logs fuzz-*.log).
 #
-# Usage: run-all.sh [-d <dir>] [-t <seconds>] [-w <workers>] [<target>...]
+# Usage: run-all.sh [-f <fuzz dir>] [-d <dir>] [-t <seconds>] [-w <workers>]
+#                   [<target>...]
 #
+#   -f <fuzz dir> the directory with the Makefile of the targets (default: the
+#                 directory of this script; ../../common/fuzz has the targets
+#                 of the file formats)
 #   -d <dir>      default: ~/tmp/xc-sdk-gen-fuzz
 #   -t <seconds>  how long each worker runs (default: 3700)
 #   -w <workers>  workers for each target (default: 2)
 #
-# Needs "make" in this directory (builds obj/fuzz-<target> with Clang and
+# Needs "make" in the fuzz directory (builds obj/fuzz-<target> with Clang and
 # libFuzzer, and the start corpus). The targets run with "nice -n 10".
 # Prints the targets and where the logs are, then returns: the fuzzers run in
 # the background. summary.sh shows the result.
@@ -24,12 +28,13 @@ dir=$HOME/tmp/xc-sdk-gen-fuzz
 seconds=3700
 workers=2
 
-while getopts "d:t:w:" opt; do
+while getopts "f:d:t:w:" opt; do
   case $opt in
+    f) here=$(cd "$OPTARG" && pwd) || exit 1 ;;
     d) dir=$OPTARG ;;
     t) seconds=$OPTARG ;;
     w) workers=$OPTARG ;;
-    *) echo "usage: run-all.sh [-d dir] [-t seconds] [-w workers] [target...]" >&2
+    *) echo "usage: run-all.sh [-f fuzz dir] [-d dir] [-t seconds] [-w workers] [target...]" >&2
        exit 2 ;;
   esac
 done

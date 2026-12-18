@@ -5,6 +5,32 @@
 #                         plistlib reads from them (fixtures/plist_*.py, from
 #                         the tests of the OSXCross compiler wrapper by way
 #                         of osxcross-codesign)
+#   inflate/   deflate and zlib streams that Python's zlib or a small
+#              encoder in fixtures/inflate.py wrote (manifest.txt); the
+#              tests use the zlib ones
+#   aar/       Apple Archive streams that a small writer makes
+#              (manifest.txt)
+#   aea/       AEA files of profile 0 that a small writer makes
+#              (manifest.txt)
+#   adc/       ADC streams from a small encoder in fixtures/adc.py
+#              (manifest.txt)
+#   xz/        xz streams written by Python's lzma and the xz tool
+#              (manifest.txt)
+#   cpio/      cpio archives from GNU cpio, bsdtar and a small writer
+#              (manifest.txt)
+#   pbzx/      pbzx streams that a small writer makes (manifest.txt)
+#   hfsplus/   HFS+ and HFSX volumes that a small writer makes, with the
+#              listing of their files (fixtures/hfsplus.py)
+#   partitions/ disks with GPT and MBR tables (sfdisk) and Apple partition
+#              maps (a small writer), with the expected listing
+#   udif/      UDIF disk images that a small writer makes (manifest.txt)
+#   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
+#   xarodd/    XAR archives with unusual tables of contents
+#   xml/       documents and the trees that ElementTree reads (manifest.txt)
+#
+# Each manifest has one line per case: "<name> <format> <expect>", separated
+# by tabs. 'expect' is "ok" (then <name>.out holds the data that the
+# reference decoder produced) or "error".
 #
 # Run by tests/Makefile. Python 3.4 or later, standard library only.
 
@@ -14,7 +40,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import common  # noqa: E402
+from fixtures import (aar, adc, aea, common, cpio, hfsplus,  # noqa: E402
+                      inflate, partitions, pbzx, udif, xar, xarodd, xml, xz)
 from fixtures.plist_cases import generate_plist  # noqa: E402
 
 
@@ -24,6 +51,10 @@ def main():
     out = parser.parse_args().out
     common.DATA_DIR = os.path.abspath(out)
     generate_plist()
+
+    for module in (aar, adc, aea, cpio, hfsplus, inflate, partitions, pbzx,
+                   udif, xar, xarodd, xml, xz):
+        module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
 
 if __name__ == "__main__":

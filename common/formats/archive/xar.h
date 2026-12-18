@@ -1,0 +1,107 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_H
+#define OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_H
+
+// A reader for XAR archives, the container of an Xcode .xip (which has the
+// files Content and Metadata). It reads the header and the table of
+// contents; the data of the files stays where it is and is read through the
+// Source, a range at a time.
+//
+// The layout: a header of 28 bytes (all numbers big-endian), the table of
+// contents (XML, compressed with zlib), and the heap, which holds the data of
+// the files at offsets given in the table. Bytes after the heap are ignored
+// (Xcode 8 has some).
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "common/formats/archive/source.h"
+
+namespace archive {
+
+struct XarFile {
+  enum Encoding {
+    STORED,  // application/octet-stream, or no encoding given
+    ZLIB,    // application/x-gzip (a zlib stream, as in all XAR writers)
+    BZIP2,   // application/x-bzip2
+    XZ,      // application/x-xz
+    LZMA,    // application/x-lzma
+    UNKNOWN_ENCODING
+  };
+
+  XarFile() : hasData(false), encoding(STORED), offset(0), length(0), size(0) {}
+
+  std::string id;
+  // The names of the directories and of the file, joined with '/'.
+  std::string path;
+  std::string type; // "file", "directory", "symlink", ...
+  bool hasData;
+  Encoding encoding;
+  std::string encodingStyle; // the text of the style attribute
+  uint64_t offset;           // in the heap
+  uint64_t length;           // the bytes in the archive
+  uint64_t size;             // the bytes after decoding
+  // The checksums of the TOC; "sha1" and the hexadecimal digest, or empty.
+  std::string archivedChecksumStyle;
+  std::string archivedChecksum;
+  std::string extractedChecksumStyle;
+  std::string extractedChecksum;
+};
+
+class XarReader {
+public:
+  XarReader() : source(nullptr), heap(0), checksumAlgorithm(0) {}
+
+  // Reads the header and the table of contents. The source must stay valid
+  // as long as the reader is used. Fails if the header is wrong, if the
+  // checksum of the table (SHA-1 or SHA-256 of the compressed table, stored
+  // in the heap) does not match, if the table is larger than 64 MiB when
+  // decoded, if it cannot be decoded or is not a
+  // XAR table, or if a number in it is not a number.
+  bool open(const Source &source, std::string &error);
+
+  // All entries of the table in document order, directories before what is
+  // in them.
+  const std::vector<XarFile> &files() const { return entries; }
+
+  // The entry with this path ("Content", "dir/file"), or null.
+  const XarFile *find(const std::string &path) const;
+
+  // Where the data of a file is in the source: the offset of the first byte
+  // and the number of bytes (the archived length). Fails if the file has no
+  // data or if the range is not inside the source, which a table that is cut
+  // off or wrong gives.
+  bool dataRange(const XarFile &file, uint64_t &offset, uint64_t &length,
+                 std::string &error) const;
+
+  uint64_t heapOffset() const { return heap; }
+
+  // The "style" of the table's own checksum ("sha1") and the number in the
+  // header (0 none, 1 SHA-1, 2 MD5, 3 another one named in the header).
+  const std::string &tocChecksumStyle() const { return checksumStyle; }
+  uint32_t headerChecksumAlgorithm() const { return checksumAlgorithm; }
+
+private:
+  const Source *source;
+  uint64_t heap;
+  uint32_t checksumAlgorithm;
+  std::string checksumStyle;
+  std::vector<XarFile> entries;
+};
+
+} // namespace archive
+
+#endif // OSXCROSS_COMMON_FORMATS_ARCHIVE_XAR_H

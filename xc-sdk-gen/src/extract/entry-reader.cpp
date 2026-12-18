@@ -13,7 +13,7 @@
 
 #include "extract/entry-reader.h"
 
-#include "archive/aar.h"
+#include "common/formats/archive/aar.h"
 
 namespace extract {
 

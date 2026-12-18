@@ -11,28 +11,46 @@ Code that the tools share:
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `util/glob.*` | Shell patterns for file names. |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
-| `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `xc-sdk-gen/third_party/fetch.sh` when the machine has no checksum tool. |
+| `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). |
+| `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
+| `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source`. |
+| `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX. |
+| `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
+| `fuzz/` | libFuzzer targets of the formats (`make -C fuzz`, needs Clang). |
 
-The namespaces are `plist`, `platform` and `util`. The tools include the headers as `"common/plist/plist.h"`  
-with the root of the repository in the include path.
+The namespaces are `plist`, `platform`, `util`, `compress`, `archive` and `image`. The tools include
+the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
+
+The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:
+`plist/`, `util/` and `platform/` include only each other. In `formats/`, `compress/` includes only
+those, `archive/` may also include `compress/`, and `image/` all three. `formats/` knows nothing of
+the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
+`libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
 
 ## Libraries
 
-The sources are built into static libraries, one for each module. There is one module so far:
-`common` (`plist/`, `util/`, `platform/`), in `libosxcross-tools-common.a`. `sources.mk` lists the
-sources (`MODULE_SRCS_<module>`) and chooses the platform.
+The sources are built into static libraries, one for each module:
+
+| Library | Directories | Depends on |
+|---|---|---|
+| `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `common` |
+| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/` | |
+
+`sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
 
 Every tool builds the libraries itself, with its own compiler and flags: a tool Makefile includes
 `library.mk`, sets `COMMON_MODULES` (default: `common`; the modules they depend on are added) and
 `COMMON_LIB_CXXFLAGS` (optimization, debug, sanitizer and coverage flags), and links `$(COMMON_LIBS)`
-after its own objects and before the other libraries:
+(in the order of the dependencies) after its own objects and before the other libraries.
+`$(COMMON_LIB_LIBS)` holds the system libraries that the modules need:
 
 ```make
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 program: $(OBJS) $(COMMON_LIBS)
-	$(CXX) -o $@ $(OBJS) $(COMMON_LIBS) $(PLATFORM_LIBS)
+	$(CXX) -o $@ $(OBJS) $(COMMON_LIBS) $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 ```
 
 `library.mk` runs `library-build.mk` for each library. It builds into
@@ -40,10 +58,26 @@ program: $(OBJS) $(COMMON_LIBS)
 and the source list. Builds with the same compiler and flags (the tools, and `make` in the root) share the
 objects; the tests, the fuzz targets, coverage builds and other compilers each get a directory. The
 library is rebuilt from the `.d` files of its objects; a tool links again when the library file changed.
-`make -C common clean` removes all of them. The root `Makefile` builds the libraries once before it starts
+`make -C common clean` removes all of them; `COMMON_LIB_OBJ=<dir>` puts them elsewhere. The archiver
+is the `ar` that matches the compiler (`x86_64-w64-mingw32-ar` for `x86_64-w64-mingw32-g++`, the
+`llvm-ar` of a Clang), unless `AR` is set. The root `Makefile` builds the libraries once before it starts
 the tools, so that `make -j` does not compile them several times.
 
 A tool that needs a new general function adds it here, so that the tools keep one copy.
+
+### Variables of the formats library
+
+The make fragments in `formats/third_party/` choose, for each of liblzma, libdeflate and libbz2,
+the library of the system or the pinned version (see its [README](formats/third_party/README.md)).
+They are build variables of every tool that uses `formats`:
+
+| Variable | Meaning |
+|---|---|
+| `SYSTEM_LZMA=auto\|1\|0`, `SYSTEM_LIBDEFLATE=auto\|1\|0`, `SYSTEM_BZIP2=auto\|1\|0` | `auto` (default) uses the library of the system if a test program passes, else builds the pinned version. `1` uses the system library and stops if the test fails. `0` always builds the pinned version (use it for a release build; MinGW builds do it by default). |
+| `SYSTEM_LZMA_CFLAGS`, `SYSTEM_LZMA_LIBS` (and `..._LIBDEFLATE_...`, `..._BZIP2_...`) | Flags for the system library (default: `pkg-config`, else `-llzma`, `-ldeflate`, `-lbz2`). |
+| `XZ_SOURCE=<file or dir>`, `LIBDEFLATE_SOURCE=<file or dir>`, `BZIP2_SOURCE=<file or dir>` | The tarball or source tree of the pinned version, for an offline build. |
+| `CC=<compiler>` | The C compiler for the pinned libraries (default: derived from `CXX`). |
+| `HOST_CXX=<compiler>`, `OWN_SHASUM=1` | The compiler of the build machine for the checksum tool (default: `c++`), and use that tool even if the system has one (tests). |
 
 ## Platform
 
@@ -77,7 +111,9 @@ must be different threads.
 make -C common check
 ```
 
-builds the tests in `common/obj/` and runs them. `V=1` prints the whole compiler commands, and  
+builds the tests in `common/obj/` and runs them (the tests of `formats/` are in `tests/formats/`; they
+use the helpers in `tests/harness/` and the fixtures of `tests/scripts/fixtures/`, which the tests of
+xc-sdk-gen use as well). `V=1` prints the whole compiler commands, and  
 `CXX`, `SANITIZE`, `OPTIMIZE` and `COVERAGE=1` work as in `codesign/tests/Makefile`.  
 `./check_coding_style.sh` checks the sources and the tests against the  
 [coding style of the tools](../codesign/CODING_STYLE.md).

@@ -36,9 +36,9 @@
 #include <unordered_set>
 #include <vector>
 
-#include "archive/cpio.h"
-#include "archive/pbzx.h"
-#include "archive/source.h"
+#include "common/formats/archive/cpio.h"
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/source.h"
 #include "extract/chunks.h"
 #include "sdk/additions.h"
 

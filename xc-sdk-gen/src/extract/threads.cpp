@@ -15,8 +15,8 @@
 
 #include <algorithm>
 
-#include "compress/gzip.h"
-#include "compress/xz.h"
+#include "common/formats/compress/gzip.h"
+#include "common/formats/compress/xz.h"
 
 namespace extract {
 

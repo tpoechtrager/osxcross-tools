@@ -1,0 +1,351 @@
+#!/bin/sh
+#
+# Checks the scripts that make liblzma, libdeflate and libbz2 available:
+#
+#   - fetch.sh: a tarball with the right SHA-256 is unpacked and
+#     one with a wrong SHA-256 is refused, with a system checksum tool and
+#     with common/tools/shasum.cpp (OWN_SHASUM=1, and a PATH without sha256sum,
+#     shasum and sha256); *_SOURCE=<tarball> works offline; a PATH without
+#     curl, wget, fetch and ftp gives a clear message
+#   - common/tools/shasum.cpp gives the digests of Python's hashlib
+#   - system-probe.sh: each failure mode of the system libraries
+#     (a missing header, a missing library, a header that does not match the
+#     library, a library that gives other bytes or wrong data) is found, so
+#     that SYSTEM_*=auto falls back to the pinned version and SYSTEM_*=1
+#     stops the build. The libraries that this machine has are probed as
+#     they are, and the result must be a pass.
+#
+# Usage: check-third-party.sh
+#   CXX=...   the compiler (default: clang++, else g++)
+#
+# It downloads the three tarballs into */download/ if they are
+# not there yet, and needs Python 3 and GNU make (gmake). It is not part of
+# tests/run.sh. The exit status is 1 if a check fails.
+
+set -u
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/.." && pwd)
+repo=$(cd "$here/../../.." && pwd)
+third=$here
+work=$(mktemp -d "${TMPDIR:-/tmp}/osxcross-tools-third-party.XXXXXX") || exit 1
+failed=0
+checks=0
+
+trap 'rm -rf "$work"' EXIT HUP INT TERM
+
+: "${CXX:=$(command -v clang++ || command -v g++)}"
+make=$(command -v gmake || command -v make)
+
+pass() {
+  checks=$((checks + 1))
+}
+
+bad() {
+  checks=$((checks + 1))
+  failed=$((failed + 1))
+  echo "FAIL: $*"
+}
+
+# expect_ok <what> <command...>
+expect_ok() {
+  what=$1
+  shift
+
+  if "$@" > "$work/out" 2>&1; then
+    pass
+  else
+    bad "$what"
+    sed 's/^/    /' "$work/out"
+  fi
+}
+
+# expect_fail <what> <text in the message> <command...>
+expect_fail() {
+  what=$1
+  text=$2
+  shift 2
+
+  if "$@" > "$work/out" 2>&1; then
+    bad "$what: the command passed"
+  elif grep -q -F -- "$text" "$work/out"; then
+    pass
+  else
+    bad "$what: the message does not say \"$text\""
+    sed 's/^/    /' "$work/out"
+  fi
+}
+
+# --- the tarballs
+for lib in xz libdeflate bzip2; do
+  sh "$third/fetch.sh" "$lib" "$third/$lib/download" "$work/warm-$lib" ||
+    { echo "cannot make the $lib tarball available"; exit 1; }
+done
+
+tarball() {
+  case $1 in
+    xz) echo "$third/xz/download/xz-5.8.5.tar.gz" ;;
+    libdeflate) echo "$third/libdeflate/download/libdeflate-1.27.tar.gz" ;;
+    bzip2) echo "$third/bzip2/download/bzip2-1.0.8.tar.gz" ;;
+  esac
+}
+
+# A PATH of symbolic links to all the programs in /usr/bin and /bin except
+# the ones that are named in the arguments, so that a tool is missing.
+pathWithout() {
+  dir=$work/path-$1
+  shift
+  mkdir -p "$dir"
+
+  for program in /usr/bin/* /bin/*; do
+    name=${program##*/}
+    skip=
+    for missing in "$@"; do
+      [ "$name" = "$missing" ] && skip=1
+    done
+
+    [ -z "$skip" ] && [ ! -L "$dir/$name" ] && ln -s "$program" "$dir/$name"
+  done
+
+  echo "$dir"
+}
+
+# A copy of a tarball with one byte more, which has another SHA-256.
+cp "$(tarball xz)" "$work/bad.tar.gz"
+printf 'x' >> "$work/bad.tar.gz"
+
+# --- fetch.sh, with a system checksum tool and with ours
+for own in 0 1; do
+  for lib in xz libdeflate bzip2; do
+    upper=$(echo "$lib" | tr 'a-z' 'A-Z')
+    dest=$work/dest-$lib-$own
+    rm -rf "$dest"
+    expect_ok "$lib: right hash (OWN_SHASUM=$own)" \
+      env OWN_SHASUM=$own HOST_CXX="$CXX" "${upper}_SOURCE=$(tarball "$lib")" \
+      sh "$third/fetch.sh" "$lib" "$work/dl" "$dest"
+    [ -f "$dest/.fetched" ] && pass || bad "$lib: nothing unpacked"
+    rm -rf "$dest"
+    expect_fail "$lib: wrong hash (OWN_SHASUM=$own)" "expected" \
+      env OWN_SHASUM=$own HOST_CXX="$CXX" "${upper}_SOURCE=$work/bad.tar.gz" \
+      sh "$third/fetch.sh" "$lib" "$work/dl" "$dest"
+    [ -d "$dest" ] && bad "$lib: unpacked a tarball with a wrong hash"
+  done
+done
+
+# --- no checksum tool at all: ours is built
+noSha=$(pathWithout nosha sha256sum shasum sha256 sha1sum sha384sum)
+rm -rf "$third/download"
+dest=$work/dest-nosha
+expect_ok "no system checksum tool: right hash" \
+  env PATH="$noSha" HOST_CXX="$CXX" XZ_SOURCE="$(tarball xz)" \
+  sh "$third/fetch.sh" xz "$work/dl" "$dest"
+[ -x "$third/download/shasum" ] && pass ||
+  bad "no system checksum tool: shasum was not built"
+rm -rf "$dest"
+expect_fail "no system checksum tool: wrong hash" "expected" \
+  env PATH="$noSha" HOST_CXX="$CXX" XZ_SOURCE="$work/bad.tar.gz" \
+  sh "$third/fetch.sh" xz "$work/dl" "$dest"
+rm -rf "$dest"
+expect_fail "no system checksum tool, no compiler" "cannot build the checksum tool" \
+  env PATH="$noSha" HOST_CXX=no-such-compiler XZ_SOURCE="$(tarball xz)" \
+  OWN_SHASUM=1 sh "$third/fetch.sh" xz "$work/dl" "$dest"
+rm -rf "$third/download"
+
+# --- no download tool
+noGet=$(pathWithout noget curl wget fetch ftp)
+expect_fail "no download tool" "none of curl, wget, fetch and ftp found" \
+  env PATH="$noGet" sh "$third/fetch.sh" xz "$work/empty-dl" "$work/dest-noget"
+
+# --- the checksum tool against Python
+mkdir -p "$work/sha"
+OWN_SHASUM=1 HOST_CXX=$CXX sh "$third/fetch.sh" xz "$work/dl" \
+  "$work/dest-sha-2" > /dev/null 2>&1
+tool=$third/download/shasum
+head -c 100000 /dev/urandom > "$work/sha/random"
+: > "$work/sha/empty"
+printf abc > "$work/sha/abc"
+(cd "$work/sha" && python3 -I - "$tool" <<'PY'
+import hashlib, subprocess, sys
+tool = sys.argv[1]
+bad = 0
+for name in ("random", "empty", "abc"):
+    data = open(name, "rb").read()
+    for option, algo in (("1", "sha1"), ("256", "sha256"), ("384", "sha384")):
+        for form in (["-a", option], ["-a" + option]):
+            out = subprocess.check_output([tool] + form + [name]).decode()
+            want = "%s  %s\n" % (hashlib.new(algo, data).hexdigest(), name)
+            if out != want:
+                print("shasum %s %s: %r, expected %r" % (form, name, out, want))
+                bad = 1
+out = subprocess.check_output([tool, "random"]).decode()
+if out != "%s  random\n" % hashlib.sha256(open("random", "rb").read()).hexdigest():
+    print("shasum without -a: %r" % out)
+    bad = 1
+out = subprocess.run([tool, "-"], stdin=open("abc", "rb"),
+                     stdout=subprocess.PIPE).stdout.decode()
+if out != "%s  -\n" % hashlib.sha256(b"abc").hexdigest():
+    print("shasum -: %r" % out)
+    bad = 1
+if subprocess.call([tool, "no-such-file"], stderr=subprocess.DEVNULL) != 1:
+    print("shasum of a missing file does not fail")
+    bad = 1
+if subprocess.call([tool, "-a", "512", "abc"], stderr=subprocess.DEVNULL) != 2:
+    print("shasum -a 512 is not refused")
+    bad = 1
+if subprocess.call([tool], stderr=subprocess.DEVNULL) != 2:
+    print("shasum without a file is not refused")
+    bad = 1
+sys.exit(bad)
+PY
+) > "$work/out" 2>&1 && pass || { bad "shasum against hashlib"; cat "$work/out"; }
+rm -rf "$third/download"
+
+# --- the probe
+probeDir=$work/probe
+mkdir -p "$probeDir/fake"
+
+# probe <library> <fake header dir> [libs]: prints "1 ..." or "0 ..."
+probe() {
+  lib=$1
+  fake=$2
+  libs=${3-}
+
+  case $lib in
+    xz) pc=liblzma; defaultLibs=-llzma ;;
+    libdeflate) pc=libdeflate; defaultLibs=-ldeflate ;;
+    bzip2) pc=bzip2; defaultLibs=-lbz2 ;;
+  esac
+
+  cflags=$(pkg-config --cflags $pc 2>/dev/null)
+  [ -n "$libs" ] || libs=$(pkg-config --libs $pc 2>/dev/null)
+  [ -n "$libs" ] || libs=$defaultLibs
+  [ -z "$fake" ] || cflags="-I$fake $cflags"
+  # A new object directory for each call: the result is kept otherwise.
+  n=$((${n:-0} + 1))
+
+  XG_LIB=$lib XG_ROOT=$root XG_OBJ="$probeDir/obj$n" XG_CXX="$CXX" \
+    XG_CXXFLAGS="-O2 -pthread" XG_LDFLAGS= XG_CFLAGS="$cflags" \
+    XG_LIBS="$libs" sh "$third/system-probe.sh" 2>/dev/null
+}
+
+# expect_probe <what> <expected first word and text> <library> <fake> [libs]
+expect_probe() {
+  what=$1
+  want=$2
+  shift 2
+  got=$(probe "$@")
+
+  case $got in
+    "$want"*) pass ;;
+    *) bad "probe, $what: expected \"$want...\", got \"$got\"" ;;
+  esac
+}
+
+# The libraries of this machine, as they are.
+have() {
+  printf '#include <%s>\n' "$1" | "$CXX" -E -x c++ - >/dev/null 2>&1
+}
+
+have lzma.h && expect_probe "system liblzma" "1 liblzma" xz ""
+have libdeflate.h && expect_probe "system libdeflate" "1 libdeflate" libdeflate ""
+have bzlib.h && expect_probe "system libbz2" "1 libbz2" bzip2 ""
+
+# A header that is not there.
+for entry in xz:lzma.h libdeflate:libdeflate.h bzip2:bzlib.h; do
+  lib=${entry%%:*}
+  header=${entry#*:}
+  mkdir -p "$probeDir/fake-$lib"
+  printf '#error no such header\n' > "$probeDir/fake-$lib/$header"
+  expect_probe "$lib: header does not compile" "0 cannot compile" "$lib" \
+    "$probeDir/fake-$lib"
+  expect_probe "$lib: library does not link" "0 cannot link" "$lib" "" \
+    -losxcross-tools-no-such-library
+done
+
+# A header that reports another version than the library.
+if have lzma.h; then
+  mkdir -p "$probeDir/fake-version"
+  cat > "$probeDir/fake-version/lzma.h" <<'EOF'
+#include_next <lzma.h>
+#undef LZMA_VERSION
+#define LZMA_VERSION 50000000U
+EOF
+  expect_probe "xz: header and library differ" "0 the test fails: the header is" \
+    xz "$probeDir/fake-version"
+
+  # A preset that gives other bytes.
+  mkdir -p "$probeDir/fake-bytes-xz"
+  cat > "$probeDir/fake-bytes-xz/lzma.h" <<'EOF'
+#include_next <lzma.h>
+#define lzma_lzma_preset(options, preset) \
+  (lzma_lzma_preset)((options), (preset) == 6 ? 3 : (preset))
+EOF
+  expect_probe "xz: other bytes" "0 the test fails: the blocks at level 6" \
+    xz "$probeDir/fake-bytes-xz"
+
+  # A decoder that fails.
+  mkdir -p "$probeDir/fake-decode-xz"
+  cat > "$probeDir/fake-decode-xz/lzma.h" <<'EOF'
+#include_next <lzma.h>
+#define lzma_code(stream, action) LZMA_DATA_ERROR
+EOF
+  expect_probe "xz: wrong data" "0 the test fails" xz "$probeDir/fake-decode-xz"
+fi
+
+if have libdeflate.h; then
+  mkdir -p "$probeDir/fake-bytes-ld"
+  cat > "$probeDir/fake-bytes-ld/libdeflate.h" <<'EOF'
+#include_next <libdeflate.h>
+#define libdeflate_alloc_compressor(level) \
+  (libdeflate_alloc_compressor)((level) == 6 ? 5 : (level))
+EOF
+  expect_probe "libdeflate: other bytes" \
+    "0 the test fails: the members at level 6" libdeflate \
+    "$probeDir/fake-bytes-ld"
+
+  mkdir -p "$probeDir/fake-decode-ld"
+  cat > "$probeDir/fake-decode-ld/libdeflate.h" <<'EOF'
+#include_next <libdeflate.h>
+#define libdeflate_deflate_decompress_ex(a, b, c, d, e, f, g) \
+  LIBDEFLATE_BAD_DATA
+EOF
+  expect_probe "libdeflate: wrong data" "0 the test fails" libdeflate \
+    "$probeDir/fake-decode-ld"
+fi
+
+if have bzlib.h; then
+  mkdir -p "$probeDir/fake-decode-bz"
+  cat > "$probeDir/fake-decode-bz/bzlib.h" <<'EOF'
+#include_next <bzlib.h>
+#define BZ2_bzDecompress(stream) BZ_DATA_ERROR
+EOF
+  expect_probe "bzip2: wrong data" "0 the test fails" bzip2 \
+    "$probeDir/fake-decode-bz"
+fi
+
+# --- the probe in make: auto falls back, 1 stops
+mk() {
+  "$make" -C "$repo/xc-sdk-gen" -n --no-print-directory \
+    COMMON_LIB_OBJ="$probeDir/mk-obj" CXX="$CXX" "$@"
+}
+
+if have lzma.h; then
+  expect_ok "make: SYSTEM_LZMA=auto falls back" \
+    mk SYSTEM_LZMA=auto SYSTEM_LZMA_LIBS=-losxcross-tools-no-such-library \
+       SYSTEM_LIBDEFLATE=0 SYSTEM_BZIP2=0
+  grep -q "xz: building 5.8.5 from source, the system library cannot be used" \
+    "$work/out" && pass || bad "make: auto does not say that it falls back"
+  expect_fail "make: SYSTEM_LZMA=1 stops" "the system library cannot be used" \
+    mk SYSTEM_LZMA=1 SYSTEM_LZMA_LIBS=-losxcross-tools-no-such-library \
+       SYSTEM_LIBDEFLATE=0 SYSTEM_BZIP2=0
+  expect_ok "make: SYSTEM_LZMA=auto uses the system library" \
+    mk SYSTEM_LZMA=auto SYSTEM_LIBDEFLATE=0 SYSTEM_BZIP2=0
+  grep -q "xz: using the system library, liblzma" "$work/out" && pass ||
+    bad "make: auto does not say that it uses the system library"
+fi
+
+expect_fail "make: SYSTEM_BZIP2=maybe" "must be auto, 1 or 0" \
+  mk SYSTEM_BZIP2=maybe
+
+echo "$checks checks, $failed failed"
+[ "$failed" -eq 0 ]

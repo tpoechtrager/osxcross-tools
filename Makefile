@@ -23,6 +23,7 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 V ?= 1
 CXXFLAGS ?= -O2
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 

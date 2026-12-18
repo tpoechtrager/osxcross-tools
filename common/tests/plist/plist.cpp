@@ -22,7 +22,7 @@
 #include <dirent.h>
 
 #include "common/plist/plist.h"
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/process.h"
 #include "test-framework/test.h"

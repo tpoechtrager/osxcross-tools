@@ -24,8 +24,8 @@
 #include <string>
 #include <vector>
 
-#include "archive/pbzx.h"
-#include "archive/source.h"
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/source.h"
 #include "extract/thread-budget.h"
 
 namespace extract {

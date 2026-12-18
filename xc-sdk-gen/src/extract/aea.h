@@ -23,7 +23,7 @@
 #include <iosfwd>
 #include <string>
 
-#include "archive/source.h"
+#include "common/formats/archive/source.h"
 #include "extract/file-source.h"
 #include "extract/report.h"
 #include "extract/run.h"

@@ -13,7 +13,7 @@
 
 #include "extract/chunks.h"
 
-#include "harness/fixtures.h"
+#include "common/tests/harness/fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

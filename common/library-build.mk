@@ -4,6 +4,9 @@
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
+# Not CXX itself: it may be make's default g++ here, and sources.mk asks it for
+# the target.
+CXX := $(COMMON_LIB_CXX)
 include $(HERE)sources.mk
 
 # The archiver that matches the compiler, unless AR is set (find-ar.sh).
@@ -17,6 +20,14 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 LIB = $(LIB_DIR)/libosxcross-tools-$(MODULE).a
 OBJS = $(addprefix $(LIB_DIR)/o/,$(MODULE_SRCS_$(MODULE):.cpp=.o))
+
+# The external libraries of a module are built into the archive.
+ifeq ($(MODULE),formats)
+THIRD_PARTY_OBJ = $(LIB_DIR)/o
+THIRD_PARTY_PROBE_DIR = $(patsubst %/,%,$(dir $(LIB_DIR)))
+include $(HERE)formats/external.mk
+OBJS += $(FORMATS_OBJS)
+endif
 
 MAKEFLAGS += -r
 .PHONY: all

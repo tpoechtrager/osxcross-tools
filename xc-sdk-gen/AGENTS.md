@@ -12,14 +12,12 @@ Rules for AI agents working on xc-sdk-gen.
 - Expected values in tests come from independent references (Python's `zlib`, `lzma` and
   `tarfile`, `bsdtar`, `cpio`, `xz`, hand-made vectors), never from the output of the code under
   test.
-- No dependencies except liblzma (`third_party/xz/`), libdeflate (`third_party/libdeflate/`) and
-  libbz2 (`third_party/bzip2/`). Only `src/compress/xz.cpp` includes `lzma.h`, only
-  `src/compress/gzip.cpp` and `src/compress/zlib.cpp` include `libdeflate.h`, and only
-  `src/image/udif.cpp` includes `bzlib.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
-- Layers: `src/compress/`, `src/archive/` and `src/image/` include only `common/`, the standard
-  library and the layers below them (`archive` may use `compress`, `image` both). They know
-  nothing of `src/sdk/`, `src/extract/` or `src/program/`, and their tests do not either. This
-  keeps `git mv` into `../common/` possible.
+- No dependencies except liblzma, libdeflate and libbz2 (`../common/formats/third_party/`). Only
+  `../common/formats/` includes them: no file of this tool includes `lzma.h`, `libdeflate.h` or
+  `bzlib.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
+- The file formats and compression are in `../common/formats/` (`compress`, `archive`, `image`),
+  with their tests and fuzz targets. They know nothing of this tool; the rules of their layers are
+  in `../common/README.md`.
 - Format code reads its input through `archive::Source` (offset and size, no file handle) and
   writes through `compress::Sink`, so that the tests use memory and the tool uses files.
 - Byte order: read and write every format byte by byte (`common/util/bytes.h`), never by casting
@@ -32,5 +30,5 @@ Rules for AI agents working on xc-sdk-gen.
   sorted by path, which the first pass uses and checks (`src/extract/aea-index.cpp`). A segment
   is checked by its SHA-256 whenever it is decoded.
 - Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.
-- `../common/` is shared with codesign and xcodebuild. Do not change it from this tool's
-  branch.
+- `../common/` is shared with the other tools. Changes to it go into commits of their own
+  (`[common] ...`).

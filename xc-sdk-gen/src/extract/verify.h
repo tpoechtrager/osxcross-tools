@@ -22,7 +22,7 @@
 #include <cstdint>
 #include <string>
 
-#include "archive/source.h"
+#include "common/formats/archive/source.h"
 #include "common/platform/platform.h"
 
 namespace extract {

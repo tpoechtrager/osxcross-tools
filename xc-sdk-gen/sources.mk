@@ -1,18 +1,6 @@
 # Shared by Makefile, tests/Makefile and fuzz/Makefile: the sources of
 # xc-sdk-gen without main.cpp, relative to src/.
 LIB_SRCS = \
-  archive/aar.cpp \
-  archive/aea.cpp \
-  archive/cpio.cpp \
-  archive/pbzx.cpp \
-  archive/source.cpp \
-  archive/tar.cpp \
-  archive/xar.cpp \
-  archive/xml.cpp \
-  compress/adc.cpp \
-  compress/gzip.cpp \
-  compress/xz.cpp \
-  compress/zlib.cpp \
   extract/aea-index.cpp \
   extract/aea.cpp \
   extract/block-pool.cpp \
@@ -33,9 +21,6 @@ LIB_SRCS = \
   extract/threads.cpp \
   extract/thread-budget.cpp \
   extract/verify.cpp \
-  image/hfsplus.cpp \
-  image/partitions.cpp \
-  image/udif.cpp \
   program/options.cpp \
   program/program.cpp \
   sdk/additions.cpp \

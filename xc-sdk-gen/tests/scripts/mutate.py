@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-# Checks that the tests find bugs: builds the tool's tests with one bug at a
-# time and runs them, which must fail for every variant.
+# Checks that the tests find bugs: builds the tests with one bug at a time and
+# runs them, which must fail for every variant. A variant in common/ runs the
+# tests of common/, one in xc-sdk-gen/ those of xc-sdk-gen.
 #
 # Each variant is a copy of the sources with one literal replacement in a
-# file of src/, such as a bound that is off by one or a checksum that is not
+# file, such as a bound that is off by one or a checksum that is not
 # compared. The script prints the variant, how many tests fail and the first
 # one. A variant that no test finds is a gap in the tests, and so is a
 # replacement that does not apply (the text is not in the file exactly once,
@@ -43,103 +44,103 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, "..", ".."))
 REPO = os.path.dirname(TOOL)
 
-# (name, file in src/, old text, new text). The old text must be in the file
-# exactly once.
+# (name, file in the repository, old text, new text). The old text must be in
+# the file exactly once.
 VARIANTS = [
     # archive/pbzx
-    ("pbzx-raw-never", "archive/pbzx.cpp",
+    ("pbzx-raw-never", "common/formats/archive/pbzx.cpp",
      "chunk.raw = chunk.size == chunk.storedSize;", "chunk.raw = false;"),
-    ("pbzx-stored-beyond", "archive/pbzx.cpp",
+    ("pbzx-stored-beyond", "common/formats/archive/pbzx.cpp",
      "if (chunk.storedSize > total - chunk.offset) {",
      "if (chunk.storedSize > total - chunk.offset + 1) {"),
-    ("pbzx-start-not-summed", "archive/pbzx.cpp",
+    ("pbzx-start-not-summed", "common/formats/archive/pbzx.cpp",
      "start += chunk.size;", "start += 0;"),
     # archive/xar
-    ("xar-header-size", "archive/xar.cpp",
+    ("xar-header-size", "common/formats/archive/xar.cpp",
      "if (headerSize < HeaderSize) {", "if (headerSize < HeaderSize - 1) {"),
-    ("xar-version", "archive/xar.cpp", "if (version != 1) {",
+    ("xar-version", "common/formats/archive/xar.cpp", "if (version != 1) {",
      "if (version > 1) {"),
-    ("xar-toc-cut-off", "archive/xar.cpp",
+    ("xar-toc-cut-off", "common/formats/archive/xar.cpp",
      "if (headerSize > input.size() || tocLength > input.size() - headerSize) {",
      "if (headerSize > input.size()) {"),
-    ("xar-checksum-range", "archive/xar.cpp",
+    ("xar-checksum-range", "common/formats/archive/xar.cpp",
      "heapStart > input.size() - at - size) {",
      "heapStart > input.size() - at - size + 1) {"),
     # archive/aea
-    ("aea-slot-size-not-checked", "archive/aea.cpp",
+    ("aea-slot-size-not-checked", "common/formats/archive/aea.cpp",
      "if (size != wanted || storedSize == 0) {",
      "if (storedSize == 0) {"),
-    ("aea-segment-beyond-file", "archive/aea.cpp",
+    ("aea-segment-beyond-file", "common/formats/archive/aea.cpp",
      "if (storedSize > info.containerSize - dataAt) {",
      "if (storedSize > info.containerSize - dataAt + 1) {"),
-    ("aea-raw-never", "archive/aea.cpp",
+    ("aea-raw-never", "common/formats/archive/aea.cpp",
      "segment.raw = storedSize == size;", "segment.raw = false;"),
-    ("aea-unused-slot", "archive/aea.cpp",
+    ("aea-unused-slot", "common/formats/archive/aea.cpp",
      "if (size != 0 || storedSize != 0) {", "if (size != 0) {"),
-    ("aea-checksum-skipped", "archive/aea.cpp",
+    ("aea-checksum-skipped", "common/formats/archive/aea.cpp",
      "if (verify && !checkAeaSegment(segment, out)) {",
      "if (false && !checkAeaSegment(segment, out)) {"),
     # archive/aar
-    ("aar-record-length-min", "archive/aar.cpp",
+    ("aar-record-length-min", "common/formats/archive/aar.cpp",
      "if (recordSize < PrefixSize)", "if (recordSize < PrefixSize - 1)"),
-    ("aar-duplicate-field", "archive/aar.cpp",
+    ("aar-duplicate-field", "common/formats/archive/aar.cpp",
      "if ((seen & bit) != 0)", "if (false && (seen & bit) != 0)"),
-    ("aar-data-offset", "archive/aar.cpp",
+    ("aar-data-offset", "common/formats/archive/aar.cpp",
      "current.dataOffset = current.headerOffset + size;",
      "current.dataOffset = current.headerOffset + size - 1;"),
     # archive/cpio
-    ("cpio-newc-alignment", "archive/cpio.cpp",
+    ("cpio-newc-alignment", "common/formats/archive/cpio.cpp",
      "if (current.headerOffset % 4 != 0)",
      "if (current.headerOffset % 4 > 5)"),
-    ("cpio-name-size", "archive/cpio.cpp",
+    ("cpio-name-size", "common/formats/archive/cpio.cpp",
      "if (nameSize == 0 || nameSize > MaxNameSize)",
      "if (nameSize > MaxNameSize)"),
     # archive/tar
-    ("tar-long-name-limit", "archive/tar.cpp",
+    ("tar-long-name-limit", "common/formats/archive/tar.cpp",
      "if (path.size() <= 100) {", "if (path.size() <= 101) {"),
-    ("tar-long-link-limit", "archive/tar.cpp",
+    ("tar-long-link-limit", "common/formats/archive/tar.cpp",
      "if (entry.link.size() > 100)", "if (entry.link.size() > 101)"),
-    ("tar-size-limit", "archive/tar.cpp",
+    ("tar-size-limit", "common/formats/archive/tar.cpp",
      "if (size > MaxOctal11)", "if (size >= MaxOctal11)"),
-    ("xml-entity-gt", "archive/xml.cpp",
+    ("xml-entity-gt", "common/formats/archive/xml.cpp",
      "} else if (name == \"gt\") {\n    out += '>';",
      "} else if (name == \"gt\") {\n    out += '<';"),
-    ("xml-char-limit", "archive/xml.cpp",
+    ("xml-char-limit", "common/formats/archive/xml.cpp",
      "if (code > 0x10ffff) {", "if (code > 0x110000) {"),
-    ("xml-surrogate", "archive/xml.cpp",
+    ("xml-surrogate", "common/formats/archive/xml.cpp",
      "(code >= 0xd800 && code <= 0xdfff) ||",
      "(code >= 0xd800 && code < 0xdfff) ||"),
     # compress
-    ("adc-distance", "compress/adc.cpp",
+    ("adc-distance", "common/formats/compress/adc.cpp",
      "if (distance > written) {", "if (distance > written + 1) {"),
-    ("adc-literal-bound", "compress/adc.cpp",
+    ("adc-literal-bound", "common/formats/compress/adc.cpp",
      "if (length > inSize - pos) {", "if (length > inSize - pos + 1) {"),
-    ("adc-output-bound", "compress/adc.cpp",
+    ("adc-output-bound", "common/formats/compress/adc.cpp",
      "if (length > outCapacity - written) {",
      "if (length > outCapacity - written + 1) {"),
     # image
-    ("partitions-apm-count", "image/partitions.cpp",
+    ("partitions-apm-count", "common/formats/image/partitions.cpp",
      "if (i != 0 && i >= count)", "if (i != 0 && i > count)"),
-    ("partitions-apm-signature", "image/partitions.cpp",
+    ("partitions-apm-signature", "common/formats/image/partitions.cpp",
      "if (entry[0] != 'P' || entry[1] != 'M')",
      "if (entry[0] != 'P')"),
-    ("udif-read-bound", "image/udif.cpp",
+    ("udif-read-bound", "common/formats/image/udif.cpp",
      "if (offset > diskSize || size > diskSize - offset) {",
      "if (offset > diskSize || size > diskSize - offset + 1) {"),
-    ("udif-block-search", "image/udif.cpp",
+    ("udif-block-search", "common/formats/image/udif.cpp",
      "if (blockList[mid].sector <= sector)",
      "if (blockList[mid].sector < sector)"),
-    ("udif-table-signature", "image/udif.cpp",
+    ("udif-table-signature", "common/formats/image/udif.cpp",
      "if (memcmp(table, \"mish\", 4) != 0 || be32(table + 4) != 1) {",
      "if (memcmp(table, \"mish\", 4) != 0) {"),
     # sdk
-    ("sdk-choose-depth", "sdk/choose.cpp",
+    ("sdk-choose-depth", "xc-sdk-gen/src/sdk/choose.cpp",
      "} else if (depth > depths[i]) {", "} else if (depth >= depths[i]) {"),
-    ("sdk-choose-patch", "sdk/choose.cpp",
+    ("sdk-choose-patch", "xc-sdk-gen/src/sdk/choose.cpp",
      "|| name.find(\"Patch\") != std::string::npos)", "|| false)"),
-    ("sdk-choose-hops", "sdk/choose.cpp",
+    ("sdk-choose-hops", "xc-sdk-gen/src/sdk/choose.cpp",
      "hops < 16 &&", "hops < 1 &&"),
-    ("sdk-stripdotslash", "sdk/path.cpp",
+    ("sdk-stripdotslash", "xc-sdk-gen/src/sdk/path.cpp",
      "if (path.compare(0, 2, \"./\") == 0)\n    return path.substr(2);",
      "if (path.compare(0, 2, \"./\") == 0)\n    return path.substr(1);"),
 ]
@@ -264,17 +265,27 @@ def copy_sources(dest):
                             symlinks=True)
 
 
-def build(tree, env, jobs):
+def suite_of(path):
+    return "common" if path.startswith("common/") else "xc-sdk-gen"
+
+
+def build(tree, env, jobs, suite):
+    make_dir = os.path.join(tree, suite)
+    if suite == "xc-sdk-gen":
+        make_dir = os.path.join(make_dir, "tests")
     result = run(["make", "--no-print-directory", "-j%d" % jobs, "-C",
-                  os.path.join(tree, "xc-sdk-gen", "tests"), "all"],
-                 tree, env)
+                  make_dir, "all"], tree, env)
     return result.returncode == 0, result.stdout
 
 
-def tests(tree, env):
-    binary = os.path.join(tree, "xc-sdk-gen", "tests", "obj", "unit-tests")
+def tests(tree, env, suite):
+    if suite == "xc-sdk-gen":
+        binary = os.path.join(tree, "xc-sdk-gen", "tests", "obj",
+                              "unit-tests")
+    else:
+        binary = os.path.join(tree, "common", "obj", "unit-tests")
     try:
-        result = run([binary, "--no-color"], os.path.join(tree, "xc-sdk-gen"),
+        result = run([binary, "--no-color"], os.path.join(tree, suite),
                       env, timeout=600)
     except subprocess.TimeoutExpired:
         # A variant that hangs is found, too.
@@ -288,18 +299,19 @@ def one(base, work, variant, env, keep):
     name, path, old, new = variant
     tree = os.path.join(work, "v-" + name)
     shutil.copytree(base, tree, symlinks=True)
-    target = os.path.join(tree, "xc-sdk-gen", "src", path)
+    target = os.path.join(tree, path)
+    suite = suite_of(path)
     text = open(target, encoding="utf-8").read()
     if text.count(old) != 1:
         raise Gap("%s: the text occurs %d times in %s" %
                   (name, text.count(old), path))
     open(target, "w", encoding="utf-8").write(text.replace(old, new))
-    ok, output = build(tree, env, 4)
+    ok, output = build(tree, env, 4, suite)
     if not ok:
         shutil.rmtree(tree, ignore_errors=True)
         raise Gap("%s: the changed source does not build:\n%s" %
                   (name, output[-1500:]))
-    status, failed = tests(tree, env)
+    status, failed = tests(tree, env, suite)
     if not keep:
         shutil.rmtree(tree, ignore_errors=True)
     return name, status, failed
@@ -333,14 +345,17 @@ def main():
     os.makedirs(base)
     copy_sources(base)
     print("building the unchanged sources in %s ..." % work, flush=True)
-    ok, output = build(base, env, os.cpu_count() or 4)
-    if not ok:
-        sys.exit("mutate.py: the unchanged sources do not build:\n" +
-                 output[-2000:])
-    status, failed = tests(base, env)
-    if status != 0:
-        sys.exit("mutate.py: the unchanged sources fail %d tests: %s" %
-                 (len(failed), ", ".join(failed[:3])))
+    for suite in ("common", "xc-sdk-gen"):
+        if not any(suite_of(v[1]) == suite for v in chosen):
+            continue
+        ok, output = build(base, env, os.cpu_count() or 4, suite)
+        if not ok:
+            sys.exit("mutate.py: the unchanged sources do not build:\n" +
+                     output[-2000:])
+        status, failed = tests(base, env, suite)
+        if status != 0:
+            sys.exit("mutate.py: the unchanged sources fail %d tests: %s" %
+                     (len(failed), ", ".join(failed[:3])))
 
     gaps = 0
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:

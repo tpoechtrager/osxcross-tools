@@ -1,0 +1,86 @@
+# Builds the libFuzzer targets of common/formats. Not part of the normal build.
+#
+#   make                 builds obj/fuzz-<target> for every target
+#   make corpus          writes the start corpus of every target into
+#                        obj/corpus/<target>/ (see corpus.sh)
+#   make clean
+#
+#   CXX=...              a clang++ with libFuzzer (default: clang++)
+#   SANITIZE=...         default: address,undefined
+#   V=0                  print "CXX <file>" instead of the whole commands
+#
+# The libraries are built into common/obj/ with the flags of the targets;
+# liblzma, libdeflate and libbz2 are built as for the tools, without the
+# sanitizers.
+#
+# Running a target:
+#
+#   obj/fuzz-udif -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
+#     obj/corpus/udif
+
+HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(HERE)..)
+OBJ_ROOT := $(HERE)obj
+PYTHON ?= python3
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := clang++
+endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
+SANITIZE ?= address,undefined
+CXXFLAGS =
+LDFLAGS =
+
+# The targets that fuzz.cpp builds, and those with a source file of their own:
+# fuzz-<name>.cpp.
+TARGETS = xz adc udif hfsplus xar pbzx cpio
+OWN_TARGETS = aea aar xml partitions
+
+V ?= 1
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+# The libraries of common/, built into common/obj/ with the flags of the
+# targets.
+COMMON_MODULES = formats
+COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
+  -fno-omit-frame-pointer -fno-sanitize-recover=all
+include $(COMMON)/library.mk
+
+FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(COMMON)/.. \
+        $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
+        -fno-omit-frame-pointer -fno-sanitize-recover=all
+
+MAKEFLAGS += -r
+.SECONDARY:
+.PHONY: all corpus clean
+all: $(addprefix $(OBJ_ROOT)/fuzz-,$(TARGETS) $(OWN_TARGETS))
+
+$(addprefix $(OBJ)/target/,$(OWN_TARGETS:=.o)): $(OBJ)/target/%.o: $(HERE)fuzz-%.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX fuzz-$*.cpp)
+	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
+
+$(OBJ)/target/%.o: $(HERE)fuzz.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX fuzz.cpp ($*))
+	$(Q)$(CXX) $(FLAGS) -DFUZZ_TARGET_$(shell echo $* | tr a-z A-Z) -c -o $@ $<
+
+$(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(COMMON_LIBS)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(COMMON_LIB_LIBS) \
+	  $(PLATFORM_LIBS)
+
+corpus:
+	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(COMMON)' $(TARGETS) $(OWN_TARGETS)
+
+clean:
+	rm -rf $(OBJ_ROOT)
+
+-include $(addprefix $(OBJ)/target/,$(TARGETS:=.d) $(OWN_TARGETS:=.d))

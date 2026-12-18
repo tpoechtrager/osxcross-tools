@@ -1,72 +1,57 @@
 #!/usr/bin/env bash
 #
-# corpus.sh <obj> <xc-sdk-gen-root> <target>...: writes the start corpus of
-# the fuzz targets to <obj>/corpus/<target>/. The files come from the test
+# corpus.sh <obj> <xc-sdk-gen-root>: writes the start corpus of the targets
+# sdk and tool to <obj>/corpus/<target>/. The files come from the test
 # fixtures (tests/scripts/gen-fixtures.py). Called by "make corpus".
 
 set -eu
 
 obj=$1
 root=$2
-shift 2
-targets=("$@")
 python=${PYTHON:-python3}
 work=$obj/corpus-src
 out=$obj/corpus
 
-rm -rf "$work" "$out"
-mkdir -p "$work" "$out"
-
-for target in "${targets[@]}"; do
-  mkdir -p "$out/$target"
-done
+rm -rf "$work"
+mkdir -p "$work" "$out/sdk" "$out/tool"
 
 "$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
   > /dev/null
 
-"$python" -I - "$work/data" "$out" "${targets[@]}" <<'PYTHON'
+"$python" -I - "$work/data" "$out" <<'PYTHON'
 import os
 import sys
 
 data, out = sys.argv[1], sys.argv[2]
-targets = sys.argv[3:]
 
+seeds = [
+    "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/"
+    "MacOSX27.3.sdk/usr/include/stdio.h\nMacOSX27.3.sdk\nMacOSX.sdk\n"
+    "MacOSX27.sdk\nMacOSX.sdk\n./Xcode-beta.app/Contents/Developer/"
+    "Toolchains/XcodeDefault.xctoolchain/usr/include/c++/v1/vector\n"
+    "usr/include/c++/v1\nmacos,ios,all\n",
+    "iPhoneOS18.5.sdk\niPhoneOS.sdk\niPhoneOS18.sdk\niPhoneOS.sdk\n"
+    "MacOS10.9.sdk\nMacOSX10.14.Patch.sdk\n",
+]
+for i, text in enumerate(seeds):
+    with open(os.path.join(out, "sdk", "seed%d" % i), "w") as f:
+        f.write(text)
 
-def cases(directory, limit):
-    """(name, format, input) of the cases, the small ones first."""
+# Whole files of every kind: a .xip, a .dmg, an .aea and the Command Line
+# Tools. Only the small ones.
+for directory in ("xip", "dmg", "aeaxcode", "clt"):
     base = os.path.join(data, directory)
-    result = []
     for line in open(os.path.join(base, "manifest.txt")):
-        name, fmt, _ = line.rstrip("\n").split("\t")
+        name = line.split("\t")[0]
         raw = open(os.path.join(base, name + ".in"), "rb").read()
-        if len(raw) <= limit:
-            result.append((name, fmt, raw))
-    return result
-
-
-for target in ("xz", "adc"):
-    if target in targets:
-        for name, fmt, raw in cases(target, 20000):
-            with open(os.path.join(out, target, name), "wb") as f:
+        if len(raw) <= 700000:
+            with open(os.path.join(out, "tool", name), "wb") as f:
                 f.write(raw)
-
-for target in ("xar", "pbzx", "udif"):
-    if target in targets:
-        for name, fmt, raw in cases(target, 400000):
-            with open(os.path.join(out, target, name), "wb") as f:
-                f.write(raw)
-
-if "hfsplus" in targets:
-    # The small volumes (the HFSX one and the one without permissions).
-    for name, fmt, raw in cases("hfsplus", 300000):
-        with open(os.path.join(out, "hfsplus", name), "wb") as f:
-            f.write(raw)
-
-if "cpio" in targets:
-    # The first byte is the size of the pieces (odd: start at 0).
-    for name, fmt, raw in cases("cpio", 20000):
-        for first in (1, 0x81, 0x10):
-            with open(os.path.join(out, "cpio", "%s-%d" % (name, first)),
-                      "wb") as f:
-                f.write(bytes([first]) + raw)
+            # Even sizes list the SDKs, odd ones also write the tarballs: a
+            # byte that no format looks at (the end of an .aea, a .dmg
+            # without the trailer's padding, ...) is added to get the other.
+            if len(raw) % 2 == 0:
+                with open(os.path.join(out, "tool", name + "-odd"),
+                          "wb") as f:
+                    f.write(raw + b"\0")
 PYTHON

@@ -17,7 +17,7 @@
 #include <sstream>
 
 #include "common/util/bytes.h"
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "test-framework/test.h"
 
 namespace {

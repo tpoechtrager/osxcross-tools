@@ -18,11 +18,11 @@
 #include <memory>
 
 #include "common/util/file.h"
-#include "compress/xz.h"
+#include "common/formats/compress/xz.h"
 #include "extract/block-pool.h"
 #include "extract/thread-budget.h"
-#include "harness/python.h"
-#include "harness/sinks.h"
+#include "common/tests/harness/python.h"
+#include "common/tests/harness/sinks.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

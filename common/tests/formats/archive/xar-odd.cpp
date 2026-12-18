@@ -1,0 +1,180 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+#include "common/formats/archive/xar.h"
+
+#include <cstring>
+
+#include "common/tests/harness/fixtures.h"
+#include "test-framework/test.h"
+
+namespace {
+
+std::vector<harness::Case> loaded() { return harness::loadCases("xarodd"); }
+
+const harness::Case &find(const std::vector<harness::Case> &cases,
+                          const std::string &name) {
+  for (const harness::Case &entry : cases) {
+    if (entry.name == name)
+      return entry;
+  }
+
+  FAIL("no case " + name);
+  return cases[0];
+}
+
+} // unnamed namespace
+
+// The archives are written by tests/scripts/fixtures/xarodd.py.
+TEST("the XAR reader names what is wrong in the table of contents") {
+  struct Row {
+    const char *name;
+    const char *error;
+  };
+  const Row rows[] = {
+      {"no-offset", "has no <offset>"},
+      {"bad-number", "invalid <offset>"},
+      {"number-too-long", "invalid <offset>"},
+      {"number-too-large", "invalid <offset>"},
+      {"no-name", "has no name"},
+      {"empty-name", "has no name"},
+      {"base64-invalid", "invalid name"},
+      {"nested-too-deep", "nested too deep"},
+      {"checksum-beyond-archive", "checksum of the XAR table of contents is "
+                                  "cut off"},
+      {"checksum-overflow", "checksum of the XAR table of contents is cut "
+                            "off"},
+      {"header-size-27", "invalid XAR header size"},
+      {"version-0", "unsupported XAR version 0"},
+      {"version-2", "unsupported XAR version 2"},
+      {"checksum-one-too-far", "checksum of the XAR table of contents is "
+                               "cut off"},
+      {"not-a-toc", ""},
+      {"no-toc-element", ""}};
+  std::vector<harness::Case> cases = loaded();
+
+  for (const Row &row : rows) {
+    ut::Context context(row.name);
+    const harness::Case &entry = find(cases, row.name);
+    archive::MemorySource source(entry.input);
+    archive::XarReader reader;
+    std::string error;
+    CHECK(!reader.open(source, error));
+    CHECK(!error.empty());
+    CHECK_CONTAINS(error, row.error);
+    CHECK(reader.files().empty());
+  }
+}
+
+TEST("a checksum that ends at the end of the archive is not cut off") {
+  std::vector<harness::Case> cases = loaded();
+  const harness::Case &entry = find(cases, "checksum-ends-at-the-end");
+  archive::MemorySource source(entry.input);
+  archive::XarReader reader;
+  std::string error;
+  // The bytes at the end are not the digest, so it does not match, but the
+  // range is inside the archive: this is not the failure of the range.
+  CHECK(!reader.open(source, error));
+  CHECK_NOT_CONTAINS(error, "cut off");
+  CHECK(!error.empty());
+}
+
+TEST("the XAR reader reads base64 names, directories and odd encodings") {
+  std::vector<harness::Case> cases = loaded();
+  archive::XarReader reader;
+  std::string error;
+
+  {
+    const harness::Case &entry = find(cases, "base64-name");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    REQUIRE(reader.files().size() == 1);
+    CHECK_EQ(reader.files()[0].path, "caf\xc3\xa9");
+  }
+
+  {
+    const harness::Case &entry = find(cases, "directory-with-children");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    REQUIRE(reader.files().size() == 3);
+    CHECK_EQ(reader.files()[0].path, "dir");
+    CHECK_EQ(reader.files()[1].path, "dir/sub");
+    CHECK_EQ(reader.files()[2].path, "dir/sub/file");
+    CHECK(reader.find("dir/sub/file") != nullptr);
+    CHECK(reader.find("sub/file") == nullptr);
+  }
+
+  {
+    const harness::Case &entry = find(cases, "unknown-encoding");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    CHECK_EQ(reader.files()[0].encoding, archive::XarFile::UNKNOWN_ENCODING);
+  }
+
+  {
+    const harness::Case &entry = find(cases, "encodings");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    REQUIRE(reader.files().size() == 5);
+    CHECK_EQ(reader.files()[0].encoding, archive::XarFile::ZLIB);
+    CHECK_EQ(reader.files()[1].encoding, archive::XarFile::BZIP2);
+    CHECK_EQ(reader.files()[2].encoding, archive::XarFile::XZ);
+    CHECK_EQ(reader.files()[3].encoding, archive::XarFile::LZMA);
+    CHECK_EQ(reader.files()[4].encoding, archive::XarFile::STORED);
+  }
+
+  {
+    // 58 levels of directories are below the limit of 60.
+    const harness::Case &entry = find(cases, "nested-deep-enough");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    CHECK_EQ(reader.files().size(), 59u);
+  }
+}
+
+TEST("the XAR reader says where the data of a file is, and when it is not") {
+  std::vector<harness::Case> cases = loaded();
+  std::string error;
+  archive::XarReader reader;
+
+  {
+    const harness::Case &entry = find(cases, "good");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    const archive::XarFile *file = reader.find("file");
+    REQUIRE(file != nullptr);
+    uint64_t offset = 0, length = 0;
+    REQUIRE(reader.dataRange(*file, offset, length, error));
+    CHECK_EQ(length, 4u);
+    uint8_t bytes[4];
+    REQUIRE(source.read(offset, bytes, 4, error));
+    CHECK(memcmp(bytes, "abcd", 4) == 0);
+  }
+
+  {
+    const harness::Case &entry = find(cases, "no-data");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    uint64_t offset, length;
+    CHECK(!reader.dataRange(reader.files()[0], offset, length, error));
+    CHECK_CONTAINS(error, "has no data");
+  }
+
+  {
+    const harness::Case &entry = find(cases, "data-beyond-archive");
+    archive::MemorySource source(entry.input);
+    REQUIRE(reader.open(source, error));
+    uint64_t offset, length;
+    CHECK(!reader.dataRange(reader.files()[0], offset, length, error));
+    CHECK(!error.empty());
+  }
+}

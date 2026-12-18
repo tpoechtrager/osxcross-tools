@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (plist/, platform/, tools/, util/) and the tests (tests/)
-# against the CODING_STYLE.md of the tools:
+# Checks the sources (formats/, plist/, platform/, tools/, util/) and the tests
+# (tests/) against the CODING_STYLE.md of the tools:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in .clang-tidy)
@@ -9,6 +9,9 @@
 #   - tabs and trailing whitespace
 #   - "*" without a space in front of it (Image*, char**)
 #   - license header
+#   - the layers: the code of one directory includes only the layers below it
+#     (see README.md), and the external libraries only through the files that
+#     wrap them
 #
 # Prints the violations and exits with 1 if there are any; prints nothing
 # and exits with 0 otherwise.
@@ -27,12 +30,13 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find plist platform tools util -name '*.cpp' | LC_ALL=C sort)
+done < <(find formats plist platform tools util -name '*.cpp' |
+         LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find plist platform tools util -name '*.cpp' -o -name '*.h' |
-         LC_ALL=C sort)
+done < <(find formats plist platform tools util \( -name '*.cpp' -o \
+         -name '*.h' \) | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")
@@ -55,8 +59,29 @@ report() {
   fi
 }
 
-FLAGS=(-std=c++11 -I..)
-TEST_FLAGS=("${FLAGS[@]}" -Itests -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
+# The headers of liblzma, libdeflate and libbz2, which compress/xz.cpp,
+# gzip.cpp, zlib.cpp and image/udif.cpp include.
+XZ_API=obj/xz-src/src/liblzma/api
+if [ ! -f "$XZ_API/lzma.h" ]; then
+  sh formats/third_party/fetch.sh xz formats/third_party/xz/download \
+    obj/xz-src 1>&2 || status=1
+fi
+
+LD_DIR=obj/libdeflate-src
+if [ ! -f "$LD_DIR/libdeflate.h" ]; then
+  sh formats/third_party/fetch.sh libdeflate \
+    formats/third_party/libdeflate/download "$LD_DIR" 1>&2 || status=1
+fi
+
+BZ_DIR=obj/bzip2-src
+if [ ! -f "$BZ_DIR/bzlib.h" ]; then
+  sh formats/third_party/fetch.sh bzip2 formats/third_party/bzip2/download \
+    "$BZ_DIR" 1>&2 || status=1
+fi
+
+# The flags that the Makefiles pass; their values do not matter here.
+FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR")
+TEST_FLAGS=("${FLAGS[@]}" -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
 # that include them.
@@ -132,5 +157,56 @@ for f in "${FILES[@]}"; do
   fi
 done
 report "files without a license header" "${missing%$'\n'}"
+
+# Layers: each directory includes only itself and the ones below it (the
+# paths are those of the includes, as in "common/formats/archive/xar.h").
+# The code of common/ without formats/ is the base layer. In formats/, compress
+# uses nothing of the other directories, archive may use compress, and image
+# both. The tests may also include the harness and the test framework. Only
+# compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp include
+# libdeflate.h, and only image/udif.cpp includes bzlib.h.
+layerViolations=""
+check_layer() {
+  local dir=$1 allowed=$2 file out
+  [ -d "$dir" ] || return 0
+  while IFS= read -r file; do
+    out=$(grep -n -E '^[[:space:]]*#[[:space:]]*include[[:space:]]*"' "$file" |
+          grep -v -E "\"($allowed)/") || true
+    [ -n "$out" ] && layerViolations+=$(echo "$out" | sed "s|^|$file:|")$'\n'
+  done < <(find "$dir" \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
+}
+
+BASE='common/(plist|util|platform)'
+check_layer formats/compress "$BASE|common/formats/compress"
+check_layer formats/archive "$BASE|common/formats/(compress|archive)"
+check_layer formats/image "$BASE|common/formats/(compress|archive|image)"
+for dir in plist util platform tools; do
+  check_layer "$dir" "$BASE"
+done
+
+TESTS='common/tests/harness|test-framework'
+check_layer tests/formats/compress \
+  "$BASE|common/formats/compress|$TESTS"
+check_layer tests/formats/archive \
+  "$BASE|common/formats/(compress|archive)|$TESTS"
+check_layer tests/formats/image \
+  "$BASE|common/formats/(compress|archive|image)|$TESTS"
+report "includes that break the layers (see README.md)" \
+  "${layerViolations%$'\n'}"
+
+# <header> <the only files that may include it>
+check_wrapper() {
+  local header=$1 only=$2 users
+  users=$(grep -l -E "#[[:space:]]*include[[:space:]]*[<\"]$header[>\"]" \
+            $(find . \( -path ./obj -o -path ./fuzz/obj -o \
+                    -path ./formats/third_party \) -prune -o \
+              \( -name '*.cpp' -o -name '*.h' \) -print |
+              LC_ALL=C sort) | grep -v -E "^\./($only)\$") || true
+  report "files other than $only that include $header" "$users"
+}
+
+check_wrapper lzma.h 'formats/compress/xz\.cpp'
+check_wrapper libdeflate.h 'formats/compress/(gzip|zlib)\.cpp'
+check_wrapper bzlib.h 'formats/image/udif\.cpp'
 
 exit $status

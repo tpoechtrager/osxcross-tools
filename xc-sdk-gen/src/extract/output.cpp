@@ -18,7 +18,7 @@
 #include <cstring>
 #include <utility>
 
-#include "compress/gzip.h"
+#include "common/formats/compress/gzip.h"
 
 namespace extract {
 

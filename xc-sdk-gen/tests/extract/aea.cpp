@@ -17,8 +17,8 @@
 
 #include "common/util/file.h"
 #include "extract/run.h"
-#include "harness/fixtures.h"
-#include "harness/python.h"
+#include "common/tests/harness/fixtures.h"
+#include "common/tests/harness/python.h"
 #include "harness/tarcheck.h"
 #include "harness/tool.h"
 #include "test-framework/files.h"

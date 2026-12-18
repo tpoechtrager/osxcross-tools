@@ -19,17 +19,24 @@
 #
 #   COMMON_LIBS           the library files in link order: a module before the
 #                         modules it depends on
+#   COMMON_LIB_LIBS       the system libraries that the modules need (liblzma,
+#                         libdeflate and libbz2 if they are not built); link
+#                         them after COMMON_LIBS
 #
 # Each library is built by a make of its own (library-build.mk) into
-# common/obj/<target of CXX>/<key>/, where the key is a checksum of the
-# compiler, the flags and the source list. Tools with the same compiler and
-# flags share the objects; another compiler or other flags get a directory of
-# their own, so that nothing is linked twice or rebuilt by every switch. The
-# make of the library decides what to compile from its own .d files, so the
-# library files depend on FORCE: a tool links again only if the file changed.
+# common/obj/<target of CXX>/<key>/ (COMMON_LIB_OBJ=<dir> replaces common/obj).
+# The key is a checksum of the compiler, the flags and the source list. Tools
+# with the same compiler and flags share the objects; another compiler or other
+# flags get a directory of their own, so that nothing is linked twice or
+# rebuilt by every switch. The make of the library decides what to compile from
+# its own .d files, so the library files depend on FORCE: a tool links again
+# only if the file changed.
 #
-# The modules:
+# The modules and what they depend on:
 #
+#   formats  formats/ (libosxcross-tools-formats.a), needs common. The
+#            libraries it uses are in formats/external.mk (SYSTEM_LZMA,
+#            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
 #   common   plist/, util/ and platform/ (libosxcross-tools-common.a)
 
 # The rules below must not become the default goal of the including Makefile.
@@ -41,7 +48,8 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = common
+COMMON_LIB_ORDER = formats common
+COMMON_LIB_DEPS_formats = common
 COMMON_LIB_DEPS_common =
 
 COMMON_MODULES ?= common
@@ -56,23 +64,46 @@ COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(COMMON_LIB_REPO) \
                    $(THREAD_FLAGS) $(COMMON_LIB_CXXFLAGS)
 
 COMMON_LIB_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 
-# The key of a module: a POSIX cksum of everything that changes its objects.
+# Flags and libraries of the modules that use external libraries.
+COMMON_LIB_FLAGS_common = $(COMMON_LIB_FLAGS)
+COMMON_LIB_CONFIG_common =
+COMMON_LIB_LIBS :=
+ifneq ($(filter formats,$(COMMON_LIB_MODULES)),)
+# The third-party makefiles decide here, and again in the make of the library,
+# between the system library and the pinned version; the test of a system
+# library runs once (its result is kept in obj/<target>/).
+THIRD_PARTY_OBJ = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
+THIRD_PARTY_SRC_ROOT = $(COMMON_LIB_OBJ)
+THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
+include $(COMMON_LIB_HERE)formats/external.mk
+COMMON_LIB_FLAGS_formats = $(COMMON_LIB_FLAGS) $(FORMATS_CPPFLAGS)
+COMMON_LIB_CONFIG_formats = $(FORMATS_CONFIG)
+COMMON_LIB_LIBS := $(FORMATS_LIBS)
+else
+COMMON_LIB_FLAGS_formats =
+COMMON_LIB_CONFIG_formats =
+endif
+
+# The key of a module: a POSIX cksum of everything that changes its objects
+# (not the place of the repository, so that a copy of the tree reuses them).
 # Single quotes in the text are quoted for the shell.
 common_lib_sq = '
-common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(PLATFORM)|$(COMMON_LIB_FLAGS)|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
+common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
 
-$(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_HERE)obj/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
+$(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
 COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a)
 
 # The compiler and the flags go through the environment, so that quotes in them
 # do not matter.
 define common_lib_rule
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_CXX := $$(CXX)
-$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_FLAGS := $$(COMMON_LIB_FLAGS)
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_FLAGS := $$(COMMON_LIB_FLAGS_$(1))
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: FORCE
 	@$$(MAKE) --no-print-directory -f $(COMMON_LIB_HERE)library-build.mk \
-	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) V=$$(or $$(V),1)
+	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) PLATFORM=$$(PLATFORM) \
+	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 V=$$(or $$(V),1)
 endef
 $(foreach m,$(COMMON_LIB_MODULES),$(eval $(call common_lib_rule,$(m))))
 

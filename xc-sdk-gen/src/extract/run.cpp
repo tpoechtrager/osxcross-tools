@@ -18,8 +18,8 @@
 #include <iostream>
 #include <set>
 
-#include "archive/pbzx.h"
-#include "archive/xar.h"
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "extract/aea.h"

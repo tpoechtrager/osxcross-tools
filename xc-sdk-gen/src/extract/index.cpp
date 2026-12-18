@@ -17,7 +17,7 @@
 #include <map>
 #include <set>
 
-#include "archive/cpio.h"
+#include "common/formats/archive/cpio.h"
 #include "sdk/path.h"
 
 namespace extract {

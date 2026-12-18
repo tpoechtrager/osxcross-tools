@@ -25,8 +25,8 @@
 #include <string>
 #include <vector>
 
-#include "archive/cpio.h"
-#include "archive/tar.h"
+#include "common/formats/archive/cpio.h"
+#include "common/formats/archive/tar.h"
 #include "extract/extractor.h"
 #include "extract/index.h"
 #include "extract/output.h"

@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-// A program to look at disk images with src/image, for the comparisons with
+// A program to look at disk images with common/formats/image, for the comparisons with
 // real images and other tools (tests/scripts/compare-image.py):
 //
 //   image-tool info <image.dmg>             tables, block types, partitions
@@ -36,9 +36,9 @@
 #include "extract/file-source.h"
 #include "common/platform/platform.h"
 #include "common/util/sha.h"
-#include "image/hfsplus.h"
-#include "image/partitions.h"
-#include "image/udif.h"
+#include "common/formats/image/hfsplus.h"
+#include "common/formats/image/partitions.h"
+#include "common/formats/image/udif.h"
 
 namespace {
 

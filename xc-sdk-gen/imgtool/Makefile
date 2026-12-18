@@ -1,4 +1,4 @@
-# Builds obj/image-tool, a program that reads disk images with src/image for
+# Builds obj/image-tool, a program that reads disk images with common/formats/image for
 # the comparisons with real images (tests/scripts/compare-image.py). It is
 # not installed and not part of the normal build.
 #
@@ -33,16 +33,12 @@ V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-include $(ROOT)/third_party/xz/xz.mk
-include $(ROOT)/third_party/libdeflate/libdeflate.mk
-include $(ROOT)/third_party/bzip2/bzip2.mk
-
 FLAGS = -std=c++11 -O2 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS)
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+        $(THREAD_FLAGS)
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 
 # The libraries of common/, built into common/obj/.
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = -O2
 include $(COMMON)/library.mk
 
@@ -63,8 +59,8 @@ $(OBJ)/main.o: $(HERE)image-tool.cpp
 
 $(OBJ_ROOT)/image-tool: $(OBJ)/main.o $(LIB_OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(XZ_LIBS) $(LIBDEFLATE_LIBS) \
-	  $(BZIP2_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(COMMON_LIB_LIBS) \
+	  $(PLATFORM_LIBS)
 
 clean:
 	rm -rf $(OBJ_ROOT)

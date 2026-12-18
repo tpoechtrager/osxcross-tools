@@ -3,13 +3,9 @@
 /xc-sdk-gen.exe
 /tests/obj/
 /fuzz/obj/
-/third_party/xz/download/
 __pycache__/
 /imgtool/obj/
 /*.tar.xz
 /*.tar.gz
 /*.pkg
-/third_party/libdeflate/download/
 /obj-coverage/
-/third_party/bzip2/download/
-/third_party/download/

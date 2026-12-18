@@ -20,7 +20,7 @@
 #   SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2 = auto|1|0
 #                            use the library of the system if a test program
 #                            passes (auto, default), always (1) or build the
-#                            pinned version (0); see third_party/README.md
+#                            pinned version (0); see ../common/formats/third_party/README.md
 #   HOST_CXX                 the compiler of the build machine for the
 #                            checksum tool, which is only built if there is
 #                            no sha256sum, shasum or sha256 (default: c++)
@@ -28,8 +28,8 @@
 #   V=0                      print "CXX <file>" instead of the whole commands
 #
 # The libraries are built from the release tarballs named in
-# third_party/*/*.version, unless the system has usable ones; see
-# third_party/README.md.
+# ../common/formats/third_party/*/*.version, unless the system has usable ones;
+# see ../common/formats/third_party/README.md.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(abspath $(ROOT)/../common)
@@ -54,17 +54,13 @@ V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-include $(ROOT)/third_party/xz/xz.mk
-include $(ROOT)/third_party/libdeflate/libdeflate.mk
-include $(ROOT)/third_party/bzip2/bzip2.mk
-
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS) $(CXXFLAGS)
-OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
-       $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+            $(THREAD_FLAGS) $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 
@@ -72,7 +68,7 @@ include $(COMMON)/library.mk
 all: $(ROOT)/xc-sdk-gen$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export XG_CONFIG = $(CXX)|$(CC)|$(ALL_FLAGS)|$(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)
+$(OBJ)/.config: export XG_CONFIG = $(CXX)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$XG_CONFIG" | cmp -s - $@ || \
@@ -85,8 +81,8 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
 
 $(ROOT)/xc-sdk-gen$(EXE): $(OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) $(XZ_LIBS) \
-	  $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

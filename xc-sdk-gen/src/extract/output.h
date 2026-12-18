@@ -31,10 +31,10 @@
 #include <memory>
 #include <string>
 
-#include "archive/tar.h"
+#include "common/formats/archive/tar.h"
 #include "common/platform/platform.h"
-#include "compress/sink.h"
-#include "compress/xz.h"
+#include "common/formats/compress/sink.h"
+#include "common/formats/compress/xz.h"
 #include "extract/block-pool.h"
 #include "extract/extractor.h"
 

@@ -16,7 +16,8 @@
 #   DATA=...          where the test data goes (default: obj/data)
 #
 # Everything is built into tests/obj/, with the sanitizers, and not into the
-# obj/ of xc-sdk-gen. liblzma is built without sanitizers (third_party/xz).
+# obj/ of xc-sdk-gen. The libraries of ../common/ are built into common/obj/
+# with the sanitizers; liblzma is built without them.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
@@ -55,10 +56,6 @@ include $(ROOT)/sources.mk
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-include $(ROOT)/third_party/xz/xz.mk
-include $(ROOT)/third_party/libdeflate/libdeflate.mk
-include $(ROOT)/third_party/bzip2/bzip2.mk
-
 COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP
 ifneq ($(strip $(SANITIZE)),)
 COMMON_FLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer
@@ -77,17 +74,22 @@ TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
                $(wildcard $(HERE)*.cpp $(HERE)*/*.cpp $(HERE)*/*/*.cpp))
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
+# The helpers of the tests of common/ (fixtures, Python, sinks).
+HARNESS := $(COMMON)/tests/harness
+HARNESS_SRCS := $(wildcard $(HARNESS)/*.cpp)
 
 TEST_BIN = $(OBJ_ROOT)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
+HARNESS_OBJS = $(patsubst $(HARNESS)/%.cpp,$(OBJ)/common-harness/%.o, \
+                 $(HARNESS_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
-            $(FRAMEWORK_OBJS) $(LIB_OBJS)
+            $(FRAMEWORK_OBJS) $(HARNESS_OBJS) $(LIB_OBJS)
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
+COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
   $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
 include $(COMMON)/library.mk
@@ -104,9 +106,7 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(CC)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
-         $(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)|\
-         $(XZ_CPPFLAGS)|$(LIBDEFLATE_CPPFLAGS)|$(BZIP2_CPPFLAGS)
+CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -117,9 +117,9 @@ $(OBJ)/.config: FORCE
 
 # A recipe is one line, so that V=1 prints each command as one line.
 LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(abspath $(ROOT)/..) \
-            $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS) $(RECOVER)
+            $(THREAD_FLAGS) $(RECOVER)
 TEST_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(SRC) -I$(HERE) \
-             -I$(abspath $(ROOT)/..) $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS) \
+             -I$(abspath $(ROOT)/..) $(THREAD_FLAGS) \
              -DUT_SOURCE_DIR='"$(ROOT)"' -DUT_DATA_DIR='"$(DATA)"' $(RECOVER)
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
@@ -133,6 +133,11 @@ $(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
 
 $(OBJ)/framework/%.o: $(FRAMEWORK)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
+$(OBJ)/common-harness/%.o: $(HARNESS)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
@@ -161,7 +166,7 @@ $(OBJ)/.objects: FORCE
 $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
-	  $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) \
+	  $(COMMON_LIB_LIBS) \
 	  $(PLATFORM_LIBS)
 
 check: all

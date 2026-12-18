@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_COMMON_TESTS_HARNESS_PYTHON_H
 #define OSXCROSS_COMMON_TESTS_HARNESS_PYTHON_H
 
-// Python 3 as an independent reference (plistlib, json). The tests that
-// need it are skipped without it.
+// Python 3 as an independent reference (plistlib, json, lzma, zlib, tarfile).
+// The tests that need it are skipped without it.
 
 #include <string>
 #include <vector>
