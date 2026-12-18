@@ -116,8 +116,9 @@ struct TimestampToken {
 // Checks a TimeStampToken (RFC 3161, 2.4.2) for 'signature', the
 // signature value of a signer, in the order of Apple's codesign: the
 // authority's signature, its chain, the nonce, the time, the message
-// imprint. 'nonce' is the one of the request, unsigned without leading
-// zeros; empty to leave it unchecked.
+// imprint. 'nonce' is the one of the request as it was sent, with or without
+// leading zeros (a DER integer, and so the token, has none); empty to leave it
+// unchecked.
 TimestampStatus verifyTimestampToken(const util::Bytes &token,
                                      const util::Bytes &signature,
                                      const util::Bytes &nonce,

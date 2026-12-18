@@ -281,6 +281,14 @@ TEST("time-stamp tokens of openssl ts") {
                                        error),
              cms::TIMESTAMP_VALID);
 
+    // The nonce of a request may start with zero bytes, which the token does
+    // not have (1 in 256 random nonces).
+    util::Bytes padded(3, 0);
+    padded.insert(padded.end(), nonce.begin(), nonce.end());
+    CHECK_EQ(cms::verifyTimestampToken(token, signature, padded, result,
+                                       error),
+             cms::TIMESTAMP_VALID);
+
     util::Bytes otherNonce = nonce;
     otherNonce.back() ^= 1;
     CHECK_EQ(cms::verifyTimestampToken(token, signature, otherNonce, result,

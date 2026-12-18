@@ -799,7 +799,13 @@ TimestampStatus verifyTimestampToken(const util::Bytes &token,
     return TIMESTAMP_UNTRUSTED;
   }
 
-  if (!nonce.empty() && info.nonce != nonce) {
+  // The nonce of the token has no leading zeros (DER integers do not).
+  util::Bytes expected = nonce;
+
+  while (!expected.empty() && expected.front() == 0)
+    expected.erase(expected.begin());
+
+  if (!nonce.empty() && info.nonce != expected) {
     error = "the nonce of the time-stamp token does not match";
     return TIMESTAMP_WRONG_NONCE;
   }
