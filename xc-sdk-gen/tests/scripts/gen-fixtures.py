@@ -3,6 +3,8 @@
 #
 #   inflate/   deflate and zlib streams that Python's zlib or a small
 #              encoder in fixtures/inflate.py wrote (manifest.txt)
+#   aea/       AEA files of profile 0 that a small writer makes
+#              (manifest.txt)
 #   adc/       ADC streams from a small encoder in fixtures/adc.py
 #              (manifest.txt)
 #   bzip2/     bzip2 streams from Python's bz2 and the bzip2 tool
@@ -37,6 +39,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (adc, bzip2, cpio, dmg, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xip, xml, xz)
+from fixtures import aea  # noqa: E402
 
 
 def main():
@@ -44,6 +47,7 @@ def main():
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
     adc.write(os.path.join(args.out, "adc"))
+    aea.write(os.path.join(args.out, "aea"))
     bzip2.write(os.path.join(args.out, "bzip2"))
     dmg.write(os.path.join(args.out, "dmg"))
     hfsplus.write(os.path.join(args.out, "hfsplus"))

@@ -59,6 +59,15 @@ MAKEFLAGS += -r
 .PHONY: all corpus clean
 all: $(addprefix $(OBJ_ROOT)/fuzz-,$(TARGETS))
 
+# The targets with a source file of their own: fuzz-<name>.cpp.
+OWN_TARGETS = aea
+all: $(addprefix $(OBJ)/fuzz-,$(OWN_TARGETS))
+
+$(addprefix $(OBJ)/target/,$(OWN_TARGETS:=.o)): $(OBJ)/target/%.o: $(HERE)fuzz-%.cpp
+	@mkdir -p $(@D)
+	$(call show,CXX fuzz-$*.cpp)
+	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
+
 $(OBJ)/lib/%.o: $(SRC)/%.cpp
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
@@ -80,8 +89,9 @@ $(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS)
 
 corpus:
 	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(ROOT)' $(TARGETS)
+	@PYTHON='$(PYTHON)' '$(HERE)corpus-aea.sh' '$(OBJ_ROOT)' '$(ROOT)'
 
 clean:
 	rm -rf $(OBJ_ROOT)
 
--include $(LIB_OBJS:.o=.d) $(addprefix $(OBJ)/target/,$(TARGETS:=.d))
+-include $(LIB_OBJS:.o=.d) $(addprefix $(OBJ)/target/,$(TARGETS:=.d) $(OWN_TARGETS:=.d))
