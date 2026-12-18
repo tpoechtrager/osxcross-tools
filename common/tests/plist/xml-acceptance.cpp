@@ -229,7 +229,7 @@ TEST("comments and processing instructions") {
   });
 }
 
-TEST("DOCTYPE between the elements, its end is the first '>'") {
+TEST("DOCTYPE between the elements, quoted strings and subset skipped") {
   checkRows({
     {"<!DOCTYPE plist><plist><string>x</string></plist>", "S\"x\""},
     {"<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
@@ -247,13 +247,15 @@ TEST("DOCTYPE between the elements, its end is the first '>'") {
      "{\"a\":S\"x\"}"},
     {"<!doctype plist><plist><string>x</string></plist>", "reject"},
     {"<!DOCTYPE plist", "reject"},
-    // A quoted '>' ends it early; what follows is text.
+    // A quoted string may hold '>' and brackets.
     {"<!DOCTYPE plist SYSTEM \"a>b\"><plist><string>x</string></plist>",
-     "reject"},
-    {"<!DOCTYPE plist \"><plist><string>x</string></plist>", "S\"x\""},
-    // With a '[' before the first '>' it is skipped to the first ']' and
-    // then to the next '>': the subset does not nest and its quotes are not
-    // read. Declarations in it are not read either.
+     "S\"x\""},
+    {"<!DOCTYPE plist SYSTEM 'a>b'><plist><string>x</string></plist>",
+     "S\"x\""},
+    {"<!DOCTYPE plist \"><plist><string>x</string></plist>", "reject"},
+    // An internal subset is skipped up to its closing bracket; the brackets
+    // nest and a '>' or a bracket in a quoted string does not count.
+    // Declarations in it are not read: an entity stays unknown.
     {"<!DOCTYPE plist [<!ENTITY x \"y\">]><plist><string>x</string></plist>",
      "S\"x\""},
     {"<!DOCTYPE plist [<!ENTITY x \"y\">]><plist><string>&x;</string></plist>",
@@ -261,9 +263,10 @@ TEST("DOCTYPE between the elements, its end is the first '>'") {
     {"<!DOCTYPE plist [ \"]\" ]><plist><string>x</string></plist>", "S\"x\""},
     {"<!DOCTYPE plist [ <!ENTITY e \"x]y\"> ]><plist><string>x</string>"
      "</plist>",
-     "reject"},
+     "S\"x\""},
     {"<!DOCTYPE plist [ <![INCLUDE[ x ]]> ]><plist><string>x</string></plist>",
-     "reject"},
+     "S\"x\""},
+    {"<!DOCTYPE plist [ [ ] ]><plist><string>x</string></plist>", "S\"x\""},
     {"<!DOCTYPE plist [ ><plist><string>x</string></plist>", "reject"},
     {"<!DOCTYPE plist [ ]", "reject"},
   });

@@ -264,6 +264,36 @@ struct XMLParser {
     return true;
   }
 
+  // <!DOCTYPE name ...>, with quoted strings and a bracketed internal subset
+  // inside, which are skipped: a '>' in a quoted string or in the subset does
+  // not end it, and the brackets nest. Declarations in the subset are not
+  // read.
+  bool skipDoctype() {
+    pos += 9;
+    unsigned brackets = 0;
+
+    while (!atEnd()) {
+      const char c = text[pos++];
+
+      if (c == '"' || c == '\'') {
+        const size_t end = text.find(c, pos);
+
+        if (end == std::string::npos)
+          return false;
+
+        pos = end + 1;
+      } else if (c == '[') {
+        ++brackets;
+      } else if (c == ']' && brackets > 0) {
+        --brackets;
+      } else if (c == '>' && brackets == 0) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   // Skip whitespace, comments, the XML declaration and the DOCTYPE.
   bool skipMisc() {
     for (;;) {
@@ -276,17 +306,7 @@ struct XMLParser {
         if (!skipPast("?>"))
           return false;
       } else if (startsWith("<!DOCTYPE")) {
-        // An internal subset in [...] may contain '>'.
-        const size_t close = text.find('>', pos);
-        const size_t bracket = text.find('[', pos);
-
-        if (bracket != std::string::npos && bracket < close) {
-          pos = bracket;
-          if (!skipPast("]"))
-            return false;
-        }
-
-        if (!skipPast(">"))
+        if (!skipDoctype())
           return false;
       } else {
         return true;
