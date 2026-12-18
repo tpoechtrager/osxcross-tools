@@ -626,4 +626,27 @@ std::string getRealPath(const std::string &path) {
   return windows::normalizePath(win32::fromWide(buffer.data(), length));
 }
 
+std::string getAbsolutePath(const std::string &path) {
+  // GetFullPathNameW removes "." and ".." from the text, without looking at
+  // the file system, and knows the current directory of each drive ("C:x").
+  const std::wstring native =
+      win32::toWide(windows::toNativeSeparators(path));
+  std::vector<wchar_t> buffer(1024);
+  DWORD length = GetFullPathNameW(native.c_str(),
+                                  static_cast<DWORD>(buffer.size()),
+                                  buffer.data(), nullptr);
+
+  if (length >= buffer.size()) {
+    buffer.resize(length + 1);
+    length = GetFullPathNameW(native.c_str(),
+                              static_cast<DWORD>(buffer.size()),
+                              buffer.data(), nullptr);
+  }
+
+  if (length == 0 || length >= buffer.size())
+    return path;
+
+  return windows::normalizePath(win32::fromWide(buffer.data(), length));
+}
+
 } // namespace platform

@@ -30,6 +30,15 @@ TEST("POSIX paths are not changed") {
   CHECK_EQ(platform::getRootLength("x"), 0u);
 }
 
+TEST("an absolute path from the current directory, without . and ..") {
+  // getcwd() and realpath() both give the directory without links.
+  const std::string current = platform::getRealPath(".");
+  CHECK_EQ(platform::getAbsolutePath("."), current);
+  CHECK_EQ(platform::getAbsolutePath("a/./b/../c/"), current + "/a/c");
+  CHECK_EQ(platform::getAbsolutePath("/x/../../y//z/."), "/y/z");
+  CHECK_EQ(platform::getAbsolutePath("/.."), "/");
+}
+
 TEST("the base name and directory name with a root") {
   CHECK_EQ(util::getBaseName("/"), "");
   CHECK_EQ(util::getDirName("/"), "/");

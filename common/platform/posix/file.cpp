@@ -18,6 +18,8 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <string>
+#include <vector>
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -318,6 +320,51 @@ std::string getRealPath(const std::string &path) {
   const std::string result = resolved;
   free(resolved);
   return result;
+}
+
+std::string getAbsolutePath(const std::string &path) {
+  std::string full = path;
+
+  if (!isAbsolutePath(path)) {
+    std::vector<char> buffer(PATH_MAX);
+
+    while (getcwd(buffer.data(), buffer.size()) == nullptr) {
+      if (errno != ERANGE)
+        return path;
+
+      buffer.resize(buffer.size() * 2);
+    }
+
+    full = std::string(buffer.data()) + "/" + path;
+  }
+
+  std::vector<std::string> parts;
+  size_t pos = 1;
+
+  while (pos <= full.size()) {
+    size_t end = full.find('/', pos);
+
+    if (end == std::string::npos)
+      end = full.size();
+
+    const std::string name = full.substr(pos, end - pos);
+
+    if (name == "..") {
+      if (!parts.empty())
+        parts.pop_back();
+    } else if (!name.empty() && name != ".") {
+      parts.push_back(name);
+    }
+
+    pos = end + 1;
+  }
+
+  std::string result;
+
+  for (const std::string &name : parts)
+    result += "/" + name;
+
+  return result.empty() ? "/" : result;
 }
 
 } // namespace platform

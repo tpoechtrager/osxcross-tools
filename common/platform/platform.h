@@ -187,6 +187,12 @@ bool touchFile(const std::string &path);
 // fails.
 std::string getRealPath(const std::string &path);
 
+// The absolute path without "." and "..", from the current directory if the
+// path is relative; links are not resolved, so "link/.." is the directory
+// that has the link. The path need not exist. The path itself if the current
+// directory is not known.
+std::string getAbsolutePath(const std::string &path);
+
 //
 // Threads
 //
