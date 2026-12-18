@@ -146,7 +146,8 @@ struct Parser {
   bool parseReference(std::string &out) {
     const size_t end = text.find(';', pos);
 
-    if (end == std::string::npos || end - pos > 12)
+    // At most 12 characters between the '&' and the ';'.
+    if (end == std::string::npos || end - pos > 13)
       return fail("invalid reference");
 
     const std::string name = text.substr(pos + 1, end - pos - 1);

@@ -275,9 +275,8 @@ TEST("predefined entities") {
     {"<a>&amp x;</a>", "error: line 1: unknown entity &amp x;"},
     {"<a>&amp</a>", "error: line 1: invalid reference"},
     {"<a>x &amp</a>", "error: line 1: invalid reference"},
-    // A reference of up to 11 characters between '&' and ';' is looked at.
-    {"<a>&abcdefghijk;</a>", "error: line 1: unknown entity &abcdefghijk;"},
-    {"<a>&abcdefghijkl;</a>", "error: line 1: invalid reference"},
+    // A reference of up to 12 characters between '&' and ';' is looked at.
+    {"<a>&abcdefghijkl;</a>", "error: line 1: unknown entity &abcdefghijkl;"},
     {"<a>&abcdefghijklm;</a>", "error: line 1: invalid reference"},
     // The line is that of the end of the reference.
     {"<a>&a\nb;</a>", "error: line 2: unknown entity &a\nb;"},
@@ -324,10 +323,10 @@ TEST("character references: strtoul decides what a number is") {
     {"<a>&#\n65;</a>", "a\"A\""},
     {"<a>&#x0x41;</a>", "a\"A\""},
     {"<a>&#x0X41;</a>", "a\"A\""},
-    // Leading zeros are digits: up to 11 characters after '&' in all.
+    // Leading zeros are digits: up to 12 characters after '&' in all.
     {"<a>&#0000000065;</a>", "a\"A\""},
     {"<a>&#x000000041;</a>", "a\"A\""},
-    {"<a>&#x0000000041;</a>", "error: line 1: invalid reference"},
+    {"<a>&#x0000000041;</a>", "a\"A\""},
     {"<a>&#x00000000041;</a>", "error: line 1: invalid reference"},
   });
 }
