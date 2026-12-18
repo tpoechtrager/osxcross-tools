@@ -106,6 +106,9 @@ TEST("elements nested up to 256 levels are read, no limit of the count") {
   CHECK_EQ(show("<r>" + nested(255) + "</r>").substr(0, 8), "r{a{a{a{");
   CHECK_EQ(show("<r>" + nested(256) + "</r>"),
            "error: line 1: elements are nested too deeply");
+  // The depth is checked before the attributes of the tag are read.
+  CHECK_EQ(show(nested(256).substr(0, 3 * 256) + "<b x=1/>"),
+           "error: line 1: elements are nested too deeply");
 
   std::string many = "<a>";
 
@@ -139,6 +142,11 @@ TEST("the document: BOM, misc items, one root element, DOCTYPE") {
     {"<a/>text", "error: line 1: text after the root element"},
     {"<a/>x", "error: line 1: text after the root element"},
     {"<a/><![CDATA[x]]>", "error: line 1: text after the root element"},
+    // A tag after the root is refused at its '<', whatever follows.
+    {"<a/><", "error: line 1: text after the root element"},
+    {"<a/></", "error: line 1: text after the root element"},
+    {"<a/><!x", "error: line 1: text after the root element"},
+    {"<a/>\n<1", "error: line 2: text after the root element"},
     {"<![CDATA[x]]><a/>", "error: line 1: expected a name"},
     // The byte order mark is skipped once, and only at the start.
     {"\xef\xbb\xbf\xef\xbb\xbf<a/>", "error: line 1: expected an element"},
