@@ -15,7 +15,7 @@
 
 #include <sstream>
 
-#include "compress/inflate.h"
+#include "compress/zlib.h"
 #include "compress/xz.h"
 #include "harness/fixtures.h"
 #include "test-framework/files.h"
@@ -63,9 +63,17 @@ bool decodeData(const archive::XarFile &file, const Bytes &archived,
   case archive::XarFile::STORED:
     out = archived;
     return true;
-  case archive::XarFile::ZLIB:
-    return compress::inflateAll(compress::Inflater::ZLIB, archived.data(),
-                                archived.size(), out, 1 << 26, error);
+  case archive::XarFile::ZLIB: {
+    size_t size = 0;
+    out.resize(1 << 26);
+
+    if (compress::decodeZlib(archived.data(), archived.size(), out.data(),
+                             out.size(), size, error) != compress::ZLIB_OK)
+      return false;
+
+    out.resize(size);
+    return true;
+  }
   case archive::XarFile::XZ:
     return compress::decodeXz(archived.data(), archived.size(), out, 1 << 26,
                               error);

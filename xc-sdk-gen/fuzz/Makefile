@@ -9,12 +9,13 @@
 #   SANITIZE=...         default: address,undefined
 #   V=0                  print "CXX <file>" instead of the whole commands
 #
-# liblzma is built as for xc-sdk-gen itself, without the sanitizers.
+# liblzma, libdeflate and libbz2 are built as for xc-sdk-gen itself, without the
+# sanitizers.
 #
 # Running a target:
 #
-#   obj/fuzz-inflate -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
-#     obj/corpus/inflate
+#   obj/fuzz-udif -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
+#     obj/corpus/udif
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
@@ -40,7 +41,7 @@ LDFLAGS =
 include $(COMMON)/sources.mk
 include $(ROOT)/sources.mk
 
-TARGETS = inflate xz bzip2 adc udif hfsplus xar pbzx cpio
+TARGETS = xz adc udif hfsplus xar pbzx cpio
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
@@ -48,13 +49,14 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 include $(ROOT)/third_party/xz/xz.mk
 include $(ROOT)/third_party/libdeflate/libdeflate.mk
+include $(ROOT)/third_party/bzip2/bzip2.mk
 
 FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
+        $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
            $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
-           $(LIBDEFLATE_OBJS)
+           $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
 
 MAKEFLAGS += -r
 .SECONDARY:

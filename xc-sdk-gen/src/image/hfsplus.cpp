@@ -17,7 +17,7 @@
 #include <cstring>
 #include <set>
 
-#include "compress/inflate.h"
+#include "compress/zlib.h"
 
 namespace image {
 
@@ -1067,23 +1067,17 @@ bool inflateBlock(const uint8_t *in, size_t inSize, uint8_t *out,
     return true;
   }
 
-  // One byte more than the block, so that the end of the stream is seen
-  // when the block is full, and data that is too long is an error.
-  std::vector<uint8_t> scratch(outSize + 1);
-  compress::Inflater inflater(compress::Inflater::ZLIB);
-  size_t used = inSize;
-  size_t produced = scratch.size();
+  size_t produced = 0;
+  const compress::ZlibResult result =
+      compress::decodeZlib(in, inSize, out, outSize, produced, error);
 
-  if (inflater.inflate(in, used, scratch.data(), produced) !=
-          compress::Inflater::DONE ||
-      produced != outSize) {
-    error = inflater.error().empty() ? "compressed block of the wrong size"
-                                     : inflater.error();
+  if (result == compress::ZLIB_TOO_LARGE || (result == compress::ZLIB_OK &&
+                                             produced != outSize)) {
+    error = "compressed block of the wrong size";
     return false;
   }
 
-  memcpy(out, scratch.data(), outSize);
-  return true;
+  return result == compress::ZLIB_OK;
 }
 
 } // unnamed namespace

@@ -8,13 +8,14 @@ Rules for AI agents working on xc-sdk-gen.
   `./check_coding_style.sh` before a commit. It also checks the layers below.
 - Every commit builds and passes `tests/run.sh`, and brings the tests of what it adds. Keep
   commits small and on one topic. Subject: `[xc-sdk-gen] <area>: <Imperative summary>`, such as
-  `[xc-sdk-gen] compress: Add an inflate decoder`. A `Testing:` section lists only what was run.
+  `[xc-sdk-gen] compress: Add a zlib decoder`. A `Testing:` section lists only what was run.
 - Expected values in tests come from independent references (Python's `zlib`, `lzma` and
   `tarfile`, `bsdtar`, `cpio`, `xz`, hand-made vectors), never from the output of the code under
   test.
-- No dependencies except liblzma (`third_party/xz/`) and libdeflate (`third_party/libdeflate/`),
-  and only `src/compress/xz.cpp` includes `lzma.h` and only `src/compress/gzip.cpp` includes
-  `libdeflate.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
+- No dependencies except liblzma (`third_party/xz/`), libdeflate (`third_party/libdeflate/`) and
+  libbz2 (`third_party/bzip2/`). Only `src/compress/xz.cpp` includes `lzma.h`, only
+  `src/compress/gzip.cpp` and `src/compress/zlib.cpp` include `libdeflate.h`, and only
+  `src/image/udif.cpp` includes `bzlib.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
 - Layers: `src/compress/`, `src/archive/` and `src/image/` include only `common/`, the standard
   library and the layers below them (`archive` may use `compress`, `image` both). They know
   nothing of `src/sdk/`, `src/extract/` or `src/program/`, and their tests do not either. This

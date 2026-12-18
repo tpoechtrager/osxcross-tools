@@ -10,10 +10,9 @@ LIB_SRCS = \
   archive/xar.cpp \
   archive/xml.cpp \
   compress/adc.cpp \
-  compress/bzip2.cpp \
   compress/gzip.cpp \
-  compress/inflate.cpp \
   compress/xz.cpp \
+  compress/zlib.cpp \
   extract/aea-index.cpp \
   extract/aea.cpp \
   extract/block-pool.cpp \

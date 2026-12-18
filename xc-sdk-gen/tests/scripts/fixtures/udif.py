@@ -15,7 +15,10 @@ import zlib
 from . import adc, common
 
 TYPE = {"zero": 0, "raw": 1, "ignore": 2, "adc": 0x80000004,
-        "zlib": 0x80000005, "bzip2": 0x80000006, "lzfse": 0x80000007,
+        "zlib": 0x80000005, "bzip2": 0x80000006,
+        # Two bzip2 streams one after the other, and one with junk after it
+        "bzip2x2": 0x80000006, "bzip2tail": 0x80000006,
+        "lzfse": 0x80000007,
         "lzma": 0x80000008, "comment": 0x7ffffffe, "end": 0xffffffff}
 
 
@@ -45,6 +48,11 @@ def pack(kind, data):
         return zlib.compress(data, 6)
     if kind == "bzip2":
         return bz2.compress(data)
+    if kind == "bzip2x2":
+        half = len(data) // 2
+        return bz2.compress(data[:half]) + bz2.compress(data[half:])
+    if kind == "bzip2tail":
+        return bz2.compress(data) + b"junk after the stream"
     if kind == "adc":
         return adc_pack(data)
     if kind == "raw":
@@ -227,6 +235,31 @@ def write(directory):
           build(disk, one, extra=tweak(4, 2, ">I")), None)
     m.add("mish-version-0", "udif",
           build(disk, one, extra=tweak(4, 0, ">I")), None)
+    # bzip2 blocks (libbz2 reads them): several streams, bytes after the last
+    # stream, and the ways in which a block can be wrong.
+    bz = [("X (Apple_HFS : 0)", 0, 0, [("bzip2x2", 100), ("bzip2tail", 100),
+                                       ("bzip2", 200)])]
+    m.add("bzip2-streams", "udif", build(disk, bz), disk)
+    bz = [("X (Apple_HFS : 0)", 0, 0, [("bzip2", 100), ("raw", 100)])]
+    size = len(bz2.compress(disk[:100 * 512]))
+    for name, at in (("bzip2-corrupt-data", size // 2),
+                     ("bzip2-corrupt-header", 5),
+                     ("bzip2-corrupt-crc", size - 3)):
+        bad = bytearray(build(disk, bz))
+        bad[at] ^= 0x10
+        m.add(name, "udif", bytes(bad), None)
+    m.add("bzip2-truncated", "udif",
+          build(disk, bz, extra=tweak(204 + 32, size - 10, ">Q")), None)
+    m.add("bzip2-long-data", "udif",
+          build(disk, bz, extra=tweak(204 + 16, 99, ">Q")), None)
+    m.add("bzip2-short-data", "udif",
+          build(disk, [bz[0][:3] + ([("bzip2", 100)],)],
+                extra=tweak(204 + 16, 120, ">Q")), None)
+    m.add("bzip2-block-too-large", "udif",
+          build(disk, bz, extra=tweak(204 + 16, 1 << 30, ">Q")), None)
+    m.add("bzip2-empty-block", "udif",
+          build(disk, bz, extra=tweak(204 + 32, 0, ">Q")), None)
+
     xml = plistlib.dumps({"resource-fork": {"blkx": []}})
     m.add("no-tables", "udif", build(disk, one, xml_override=xml), None)
     m.add("not-a-plist", "udif", build(disk, one, xml_override=b"<xml"), None)

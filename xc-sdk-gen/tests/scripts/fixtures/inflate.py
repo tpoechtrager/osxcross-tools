@@ -1,8 +1,8 @@
-# Test data for compress/inflate: streams from Python's zlib, from a small
-# deflate encoder with exact control of the symbols (to reach every length
-# and distance), and damaged copies. The expected output always comes from
-# Python's zlib, or from the token list that the encoder was given (and is
-# then checked with zlib).
+# Test data for compress/zlib (it uses the zlib cases, not the raw deflate
+# ones): streams from Python's zlib, from a small deflate encoder with exact
+# control of the symbols (to reach every length and distance), and damaged
+# copies. The expected output always comes from Python's zlib, or from the
+# token list that the encoder was given (and is then checked with zlib).
 
 import os
 import random

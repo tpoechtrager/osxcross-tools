@@ -2,7 +2,8 @@
 # Writes the test data of xc-sdk-gen into the directory given by --out:
 #
 #   inflate/   deflate and zlib streams that Python's zlib or a small
-#              encoder in fixtures/inflate.py wrote (manifest.txt)
+#              encoder in fixtures/inflate.py wrote (manifest.txt); the
+#              tests use the zlib ones
 #   aar/       Apple Archive streams that a small writer makes
 #              (manifest.txt)
 #   aea/       AEA files of profile 0 that a small writer makes
@@ -12,8 +13,6 @@
 #   clt/       disk images of Command Line Tools with made-up packages
 #              (fixtures/clt.py)
 #   adc/       ADC streams from a small encoder in fixtures/adc.py
-#              (manifest.txt)
-#   bzip2/     bzip2 streams from Python's bz2 and the bzip2 tool
 #              (manifest.txt)
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
@@ -43,7 +42,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import (adc, bzip2, cpio, dmg, hfsplus,  # noqa: E402
+from fixtures import (adc, cpio, dmg, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xip, xml, xz)
 from fixtures import aar, aea, aeaxcode, clt, xarodd  # noqa: E402
 
@@ -56,7 +55,6 @@ def main():
     adc.write(os.path.join(args.out, "adc"))
     aea.write(os.path.join(args.out, "aea"))
     aeaxcode.write(os.path.join(args.out, "aeaxcode"))
-    bzip2.write(os.path.join(args.out, "bzip2"))
     dmg.write(os.path.join(args.out, "dmg"))
     hfsplus.write(os.path.join(args.out, "hfsplus"))
     inflate.write(os.path.join(args.out, "inflate"))

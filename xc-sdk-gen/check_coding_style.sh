@@ -62,15 +62,22 @@ if [ ! -f "$XZ_API/lzma.h" ]; then
   sh third_party/xz/fetch.sh third_party/xz/download obj/xz-src 1>&2 || status=1
 fi
 
-# The header of libdeflate, which src/compress/gzip.cpp includes.
+# The header of libdeflate, which src/compress/gzip.cpp and zlib.cpp include.
 LD_DIR=obj/libdeflate-src
 if [ ! -f "$LD_DIR/libdeflate.h" ]; then
   sh third_party/libdeflate/fetch.sh third_party/libdeflate/download \
     "$LD_DIR" 1>&2 || status=1
 fi
 
+# The header of libbz2, which src/image/udif.cpp includes.
+BZ_DIR=obj/bzip2-src
+if [ ! -f "$BZ_DIR/bzlib.h" ]; then
+  sh third_party/bzip2/fetch.sh third_party/bzip2/download \
+    "$BZ_DIR" 1>&2 || status=1
+fi
+
 # The flags that the Makefiles pass; their values do not matter here.
-FLAGS=(-std=c++11 -Isrc -I.. -I"$XZ_API" -I"$LD_DIR")
+FLAGS=(-std=c++11 -Isrc -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR")
 TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources
@@ -122,8 +129,9 @@ report "files without a license header" "${missing%$'\n'}"
 # Layers: the code in src/compress, src/archive and src/image (and their tests)
 # includes only common/, the standard library and the layers below it:
 # compress uses nothing of the tool, archive may use compress, image may use
-# both. Only src/compress/xz.cpp includes lzma.h, and only
-# src/compress/gzip.cpp includes libdeflate.h.
+# both. Only src/compress/xz.cpp includes lzma.h, only src/compress/gzip.cpp
+# and zlib.cpp include libdeflate.h, and only src/image/udif.cpp includes
+# bzlib.h.
 layerViolations=""
 check_layer() {
   local dir=$1 allowed=$2 file
@@ -156,8 +164,16 @@ deflateUsers=$(grep -l -E \
                  '#[[:space:]]*include[[:space:]]*[<"]libdeflate\.h[>"]' \
                  $(find src tests fuzz 2>/dev/null -path '*/obj' -prune -o \
                    \( -name '*.cpp' -o -name '*.h' \) -print \
-                   | LC_ALL=C sort) | grep -v '^src/compress/gzip\.cpp$') || true
-report "files other than src/compress/gzip.cpp that include libdeflate.h" \
+                   | LC_ALL=C sort) |
+               grep -v -E '^src/compress/(gzip|zlib)\.cpp$') || true
+report "files other than src/compress/gzip.cpp and zlib.cpp that include libdeflate.h" \
   "$deflateUsers"
+
+bzipUsers=$(grep -l -E '#[[:space:]]*include[[:space:]]*[<"]bzlib\.h[>"]' \
+              $(find src tests fuzz 2>/dev/null -path '*/obj' -prune -o \
+                \( -name '*.cpp' -o -name '*.h' \) -print \
+                | LC_ALL=C sort) | grep -v '^src/image/udif\.cpp$') || true
+report "files other than src/image/udif.cpp that include bzlib.h" \
+  "$bzipUsers"
 
 exit $status

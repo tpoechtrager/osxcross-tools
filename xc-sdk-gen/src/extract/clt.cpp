@@ -21,7 +21,6 @@
 #include "archive/xar.h"
 #include "common/util/bytes.h"
 #include "common/util/sha.h"
-#include "compress/inflate.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
 #include "image/hfsplus.h"
@@ -47,7 +46,7 @@ enum PayloadKind {
   PAYLOAD_EXECUTABLES // Library/Developer/CommandLineTools/ without SDKs
 };
 
-enum PayloadFormat { FORMAT_OTHER, FORMAT_PBZX, FORMAT_GZIP };
+enum PayloadFormat { FORMAT_OTHER, FORMAT_PBZX };
 
 const std::string Root = "Library/Developer/CommandLineTools/";
 
@@ -223,48 +222,6 @@ PayloadKind kindOf(const std::vector<std::string> &names) {
   return PAYLOAD_OTHER;
 }
 
-// What a gzip file holds first: the header is skipped, and up to 'limit'
-// bytes of the deflate data are decoded.
-bool gunzipStart(const std::vector<uint8_t> &in, std::vector<uint8_t> &out,
-                 size_t limit) {
-  if (in.size() < 10 || in[0] != 0x1f || in[1] != 0x8b || in[2] != 8)
-    return false;
-
-  const uint8_t flags = in[3];
-  size_t pos = 10;
-
-  if (flags & 4) {
-    if (pos + 2 > in.size())
-      return false;
-
-    pos += 2 + util::readLE16(in.data() + pos);
-  }
-
-  for (uint8_t bit : {uint8_t(8), uint8_t(16)}) {
-    if (flags & bit) {
-      while (pos < in.size() && in[pos] != 0)
-        pos++;
-
-      pos++;
-    }
-  }
-
-  if (flags & 2)
-    pos += 2;
-
-  if (pos >= in.size())
-    return false;
-
-  compress::Inflater inflater(compress::Inflater::RAW);
-  out.resize(limit);
-  size_t inSize = in.size() - pos;
-  size_t outSize = limit;
-  compress::Inflater::Status status =
-      inflater.inflate(in.data() + pos, inSize, out.data(), outSize);
-  out.resize(outSize);
-  return status != compress::Inflater::FAILED;
-}
-
 // Reads the start of a payload and says what it is.
 void probePayload(const archive::Source &pkg, Payload &payload) {
   std::string error;
@@ -303,15 +260,9 @@ void probePayload(const archive::Source &pkg, Payload &payload) {
     if (!pkg.read(chunk.offset, in.data(), in.size(), error) ||
         !archive::decodePbzxChunk(chunk, in.data(), data.data(), error))
       return;
-  } else if (head[0] == 0x1f && head[1] == 0x8b) {
-    payload.format = FORMAT_GZIP;
-    std::vector<uint8_t> in(
-        static_cast<size_t>(std::min<uint64_t>(payload.length, 64 << 10)));
-
-    if (!pkg.read(payload.offset, in.data(), in.size(), error) ||
-        !gunzipStart(in, data, 64 << 10))
-      return;
   } else {
+    // Only pbzx payloads can hold an SDK (see FINDINGS-CLT.md). The gzip
+    // and bzip2 payloads of the oldest images are not decoded.
     return;
   }
 
@@ -518,7 +469,6 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
 
   Payload *executables = nullptr;
   size_t sdkPayloads = 0;
-  bool unsupported = false;
 
   for (Payload &payload : payloads) {
     report.line(DEBUG, "    " + payload.package + ": " +
@@ -531,7 +481,6 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
 
     if (payload.kind == PAYLOAD_SDK) {
       sdkPayloads++;
-      unsupported = unsupported || payload.format != FORMAT_PBZX;
     } else if (payload.kind == PAYLOAD_EXECUTABLES &&
                payload.package.find("Executables") != std::string::npos &&
                payload.format == FORMAT_PBZX && executables == nullptr) {
@@ -541,11 +490,6 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
 
   if (sdkPayloads == 0) {
     error = path + ": " + NoSdkText;
-    return false;
-  }
-
-  if (unsupported) {
-    error = path + ": an SDK package of this image is not in the pbzx format";
     return false;
   }
 

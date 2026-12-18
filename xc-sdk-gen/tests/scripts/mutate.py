@@ -103,13 +103,6 @@ VARIANTS = [
      "(code >= 0xd800 && code <= 0xdfff) ||",
      "(code >= 0xd800 && code < 0xdfff) ||"),
     # compress
-    ("bzip2-stream-crc", "compress/bzip2.cpp",
-     "if (stored != combined) {", "if (false && stored != combined) {"),
-    ("bzip2-block-crc", "compress/bzip2.cpp",
-     "if (~crc != expectedCrc) {", "if (false && ~crc != expectedCrc) {"),
-    ("bzip2-crc-rotate", "compress/bzip2.cpp",
-     "combined = ((combined << 1) | (combined >> 31)) ^ blockCrc;",
-     "combined = ((combined << 1) | (combined >> 30)) ^ blockCrc;"),
     ("adc-distance", "compress/adc.cpp",
      "if (distance > written) {", "if (distance > written + 1) {"),
     ("adc-literal-bound", "compress/adc.cpp",

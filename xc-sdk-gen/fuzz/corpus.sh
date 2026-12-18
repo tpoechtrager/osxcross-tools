@@ -44,16 +44,7 @@ def cases(directory, limit):
     return result
 
 
-if "inflate" in targets:
-    # The first byte is the format (bit 0: zlib) and the sizes of the
-    # pieces, the second the size of the output buffers.
-    for name, fmt, raw in cases("inflate", 20000):
-        head = bytes([1 if fmt == "zlib" else 0, 0])
-        for variant, first in (("a", head[0]), ("b", head[0] | 0x1e)):
-            with open(os.path.join(out, "inflate", name + variant), "wb") as f:
-                f.write(bytes([first, 0x35]) + raw)
-
-for target in ("xz", "bzip2", "adc"):
+for target in ("xz", "adc"):
     if target in targets:
         for name, fmt, raw in cases(target, 20000):
             with open(os.path.join(out, target, name), "wb") as f:

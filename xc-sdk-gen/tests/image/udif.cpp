@@ -60,6 +60,44 @@ TEST("udif reads the fixtures and refuses the broken ones") {
   }
 }
 
+// The bzip2 blocks are decoded by libbz2. There is no image with such blocks
+// on the share, so the fixtures are the only test.
+TEST("udif gives a reason for each wrong bzip2 block") {
+  struct Row {
+    const char *name;
+    const char *message;
+  };
+  const Row rows[] = {
+      {"bzip2-corrupt-data", "corrupt bzip2 data"},
+      {"bzip2-corrupt-header", "corrupt bzip2 data"},
+      {"bzip2-corrupt-crc", "corrupt bzip2 data"},
+      {"bzip2-truncated", "truncated bzip2 data"},
+      {"bzip2-empty-block", "truncated bzip2 data"},
+      {"bzip2-long-data", "too large"},
+      {"bzip2-short-data", "wrong size"},
+      {"bzip2-block-too-large", "too large"},
+  };
+  std::vector<harness::Case> cases = harness::loadCases("udif");
+
+  for (const Row &row : rows) {
+    ut::Context context(row.name);
+    size_t found = 0;
+
+    for (const harness::Case &entry : cases) {
+      if (entry.name != row.name)
+        continue;
+
+      Bytes disk;
+      std::string error;
+      CHECK(!readDisk(entry.input, disk, 32u << 20, error));
+      CHECK_CONTAINS(error, row.message);
+      found++;
+    }
+
+    CHECK_EQ(found, static_cast<size_t>(1));
+  }
+}
+
 TEST("udif reads ranges of any size and offset with a cache of one block") {
   std::vector<harness::Case> cases = harness::loadCases("udif");
   size_t checked = 0;

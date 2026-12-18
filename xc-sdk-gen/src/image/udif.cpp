@@ -17,10 +17,11 @@
 #include <cstdlib>
 #include <cstring>
 
+#include <bzlib.h>
+
 #include "common/plist/plist.h"
 #include "compress/adc.h"
-#include "compress/bzip2.h"
-#include "compress/inflate.h"
+#include "compress/zlib.h"
 
 namespace image {
 
@@ -51,6 +52,58 @@ bool addOverflows(uint64_t a, uint64_t b) { return a > UINT64_MAX - b; }
 
 bool compressedType(uint32_t type) {
   return type == UDIF_ADC || type == UDIF_ZLIB || type == UDIF_BZIP2;
+}
+
+// Decodes the bzip2 streams of a block (one, or several one after the other)
+// with libbz2. Bytes after the last stream that do not start another one are
+// ignored, as the bzip2 tool does.
+bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
+                 size_t outCapacity, size_t &outSize, std::string &error) {
+  size_t inPos = 0;
+  size_t outPos = 0;
+  outSize = 0;
+
+  for (;;) {
+    bz_stream stream;
+    memset(&stream, 0, sizeof(stream));
+
+    if (BZ2_bzDecompressInit(&stream, 0, 0) != BZ_OK) {
+      error = "out of memory";
+      return false;
+    }
+
+    stream.next_in =
+        reinterpret_cast<char *>(const_cast<uint8_t *>(in)) + inPos;
+    stream.avail_in = static_cast<unsigned>(inSize - inPos);
+    stream.next_out = reinterpret_cast<char *>(out) + outPos;
+    stream.avail_out = static_cast<unsigned>(outCapacity - outPos);
+    int result;
+
+    do {
+      result = BZ2_bzDecompress(&stream);
+    } while (result == BZ_OK && stream.avail_in != 0 && stream.avail_out != 0);
+
+    inPos = inSize - stream.avail_in;
+    outPos = outCapacity - stream.avail_out;
+    BZ2_bzDecompressEnd(&stream);
+    outSize = outPos;
+
+    if (result == BZ_OK) {
+      error = inPos == inSize ? "truncated bzip2 data" : "output too large";
+      return false;
+    }
+
+    if (result != BZ_STREAM_END) {
+      error = result == BZ_DATA_ERROR_MAGIC ? "not a bzip2 stream"
+              : result == BZ_MEM_ERROR      ? "out of memory"
+                                            : "corrupt bzip2 data";
+      return false;
+    }
+
+    if (inSize - inPos < 4 || memcmp(in + inPos, "BZh", 3) != 0 ||
+        in[inPos + 3] < '1' || in[inPos + 3] > '9')
+      return true;
+  }
 }
 
 } // unnamed namespace
@@ -255,18 +308,11 @@ bool UdifImage::decode(size_t index, Decoded &out, std::string &error) const {
   bool ok;
 
   if (block.type == UDIF_ZLIB) {
-    compress::Inflater inflater(compress::Inflater::ZLIB);
-    size_t inSize = stored.size();
-    produced = size + 1;
-    ok = inflater.inflate(stored.data(), inSize, out->data(), produced) ==
-         compress::Inflater::DONE;
-
-    if (!ok)
-      error = inflater.error().empty() ? "truncated zlib data"
-                                       : inflater.error();
+    ok = compress::decodeZlib(stored.data(), stored.size(), out->data(),
+                              size + 1, produced, error) == compress::ZLIB_OK;
   } else if (block.type == UDIF_BZIP2) {
-    ok = compress::decodeBzip2(stored.data(), stored.size(), out->data(),
-                               size + 1, produced, error);
+    ok = decodeBzip2(stored.data(), stored.size(), out->data(), size + 1,
+                     produced, error);
   } else {
     ok = compress::decodeAdc(stored.data(), stored.size(), out->data(),
                              size + 1, produced, error);

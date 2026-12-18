@@ -19,7 +19,7 @@
 #include "common/util/bytes.h"
 #include "common/util/sha.h"
 #include "common/util/text.h"
-#include "compress/inflate.h"
+#include "compress/zlib.h"
 
 namespace archive {
 
@@ -223,17 +223,17 @@ bool XarReader::open(const Source &input, std::string &error) {
   if (!input.read(headerSize, compressed.data(), compressed.size(), error))
     return false;
 
-  std::vector<uint8_t> toc;
+  std::vector<uint8_t> toc(static_cast<size_t>(tocSize));
   std::string reason;
+  size_t tocUsed = 0;
 
-  if (!compress::inflateAll(compress::Inflater::ZLIB, compressed.data(),
-                            compressed.size(), toc,
-                            static_cast<size_t>(tocSize), reason)) {
+  if (compress::decodeZlib(compressed.data(), compressed.size(), toc.data(),
+                           toc.size(), tocUsed, reason) != compress::ZLIB_OK) {
     error = "cannot decode the XAR table of contents: " + reason;
     return false;
   }
 
-  if (toc.size() != tocSize) {
+  if (tocUsed != tocSize) {
     error = "the XAR table of contents has the wrong size";
     return false;
   }

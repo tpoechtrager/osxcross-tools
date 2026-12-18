@@ -1,7 +1,9 @@
 # libdeflate
 
-xc-sdk-gen writes gzip output with libdeflate (MIT license), a deflate compressor that is much faster
-than zlib. Only `src/compress/gzip.cpp` includes `libdeflate.h`.
+xc-sdk-gen writes gzip output and reads zlib data with libdeflate (MIT license), a deflate library that
+is much faster than zlib. Only `src/compress/gzip.cpp` (compressor) and `src/compress/zlib.cpp`
+(decompressor, for the table of contents of a XAR, the blocks of UDIF images and the chunks of HFS+
+compression) include `libdeflate.h`.
 
 | File | Contents |
 |---|---|
@@ -11,9 +13,11 @@ than zlib. Only `src/compress/gzip.cpp` includes `libdeflate.h`.
 
 ## How it is built
 
-`make` runs `fetch.sh` and compiles the C files into `obj/libdeflate/`: the deflate compressor, the
-gzip wrapper, CRC-32, the CPU feature detection and the helpers they use. The decompressor, the
-zlib wrapper and Adler-32 are not built. The build system of libdeflate (CMake) is not used. The code
+`make` runs `fetch.sh` and compiles the C files into `obj/libdeflate/`: the deflate compressor and
+decompressor, the gzip wrapper, CRC-32, Adler-32, the CPU feature detection and the helpers they use.
+The zlib and gzip decompression wrappers are not built: `zlib.cpp` reads the 2 byte header and the
+Adler-32 itself, to say which of them is wrong, because libdeflate reports only "bad data" for
+all of them. The build system of libdeflate (CMake) is not used. The code
 of libdeflate is compiled with `-w`; the warnings of our own code stay on.
 
 - `fetch.sh` uses the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists,

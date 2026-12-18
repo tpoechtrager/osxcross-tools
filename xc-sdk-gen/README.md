@@ -241,7 +241,8 @@ Every hard link in these archives has its data, so there is nothing to look up.
 - The tools have the SDK of macOS only: `-p` with another platform is an error.
 - Older images (February 2012, August 2012, October 2013, and those for Xcode 6.3.1 and 7.3.1)
   install their headers into `/usr` and `/System/Library/Frameworks`, and have no SDK; the
-  tool says so and stops. Use the tools of Xcode 8.3 (macOS 10.12) or later, or a full Xcode.
+  tool says so and stops. It tells them by their payloads: they are gzip or bzip2 files, not pbzx,
+  and the tool does not decode them. Use the tools of Xcode 8.3 (macOS 10.12) or later, or a full Xcode.
 - Xcode 11.3.1 and later have two SDKs, and both are written (`MacOSX10.15.sdk.tar.xz` and
   `MacOSX10.14.sdk.tar.xz`), as `gen_sdk_package.sh` does.
 
@@ -270,13 +271,13 @@ Every hard link in these archives has its data, so there is nothing to look up.
 
 | Path | Contents |
 |---|---|
-| `src/compress/` | `inflate` (deflate and zlib decoder), `bzip2`, `adc` (decoders for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `gzip` (block encoder on libdeflate), `sink` (the output interface) |
+| `src/compress/` | `zlib` (decoder on libdeflate), `adc` (decoder for disk images), `xz` (decoder, block encoder and stream assembly on liblzma), `gzip` (block encoder on libdeflate), `sink` (the output interface) |
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `aea` (segment list and decoding of an .aea), `aar` (streaming reader of Apple Archive records), `cpio` (streaming reader), `tar` (writer) |
 | `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
 | `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
-| `third_party/xz/`, `third_party/libdeflate/` | fetch script and make fragment for liblzma and libdeflate |
+| `third_party/xz/`, `third_party/libdeflate/`, `third_party/bzip2/` | fetch script and make fragment for liblzma, libdeflate (compressor and decompressor) and libbz2 (decompressor, for the bzip2 blocks of disk images in `src/image/udif.cpp`) |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
 | `imgtool/` | `image-tool`, a program to look at disk images with `src/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
 | `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
