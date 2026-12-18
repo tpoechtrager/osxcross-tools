@@ -5,3 +5,4 @@
 /fuzz/obj/
 /third_party/xz/download/
 __pycache__/
+/imgtool/obj/

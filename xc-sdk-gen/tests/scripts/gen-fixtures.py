@@ -14,6 +14,9 @@
 #   pbzx/      pbzx streams that a small writer makes (manifest.txt)
 #   xip/       made-up Xcode .xip files and what their SDK tarballs must
 #              contain (fixtures/xip.py)
+#   partitions/ disks with GPT and MBR tables (sfdisk) and Apple partition
+#              maps (a small writer), with the expected listing
+#   udif/      UDIF disk images that a small writer makes (manifest.txt)
 #   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
 #   xml/       documents and the trees that ElementTree reads (manifest.txt)
 #
@@ -28,7 +31,8 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import adc, bzip2, cpio, inflate, pbzx, xar, xip, xml, xz  # noqa: E402
+from fixtures import (adc, bzip2, cpio, inflate, partitions, pbzx,  # noqa: E402
+                      udif, xar, xip, xml, xz)
 
 
 def main():
@@ -40,6 +44,8 @@ def main():
     inflate.write(os.path.join(args.out, "inflate"))
     cpio.write(os.path.join(args.out, "cpio"))
     pbzx.write(os.path.join(args.out, "pbzx"))
+    partitions.write(os.path.join(args.out, "partitions"))
+    udif.write(os.path.join(args.out, "udif"))
     xar.write(os.path.join(args.out, "xar"))
     xip.write(os.path.join(args.out, "xip"))
     xml.write(os.path.join(args.out, "xml"))

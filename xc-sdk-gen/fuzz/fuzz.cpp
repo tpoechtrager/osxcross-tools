@@ -29,6 +29,8 @@
 #include "compress/bzip2.h"
 #include "compress/inflate.h"
 #include "compress/xz.h"
+#include "image/partitions.h"
+#include "image/udif.h"
 
 namespace {
 
@@ -100,6 +102,31 @@ FUZZ_UNUSED void fuzzAdc(const uint8_t *data, size_t size) {
 
   if (outSize > out.size())
     __builtin_trap();
+}
+
+FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::UdifImage udif(1u << 20);
+  std::string error;
+
+  if (!udif.open(source, error))
+    return;
+
+  // Reads at the start, the end and in the middle of the disk, and the
+  // partition table.
+  const uint64_t disk = udif.size();
+  std::vector<uint8_t> buffer(70000);
+
+  for (uint64_t offset : {uint64_t(0), disk / 3, disk > buffer.size()
+                                                    ? disk - buffer.size()
+                                                    : uint64_t(0)}) {
+    size_t count = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), disk - offset));
+    udif.read(offset, buffer.data(), count, error);
+  }
+
+  std::vector<image::Partition> partitions;
+  image::readPartitions(udif, partitions, error);
 }
 
 FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
@@ -223,6 +250,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzXz(data, size);
 #elif defined(FUZZ_TARGET_BZIP2)
   fuzzBzip2(data, size);
+#elif defined(FUZZ_TARGET_UDIF)
+  fuzzUdif(data, size);
 #elif defined(FUZZ_TARGET_ADC)
   fuzzAdc(data, size);
 #elif defined(FUZZ_TARGET_XAR)

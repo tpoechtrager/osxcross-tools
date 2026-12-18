@@ -59,7 +59,7 @@ for target in ("xz", "bzip2", "adc"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
-for target in ("xar", "pbzx"):
+for target in ("xar", "pbzx", "udif"):
     if target in targets:
         for name, fmt, raw in cases(target, 400000):
             with open(os.path.join(out, target, name), "wb") as f:
