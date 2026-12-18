@@ -10,3 +10,4 @@ __pycache__/
 /*.tar.gz
 /*.pkg
 /third_party/libdeflate/download/
+/obj-coverage/
