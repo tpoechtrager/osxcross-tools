@@ -15,6 +15,8 @@
 
 #include <cstring>
 
+#include "common/util/text.h"
+
 namespace sdk {
 
 namespace {
@@ -40,11 +42,6 @@ struct Piece {
   const char *data;
   size_t size;
 };
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
 
 // The path without a leading "./"; "." gives an empty piece.
 Piece withoutDotSlash(const std::string &path) {
@@ -86,7 +83,7 @@ bool isAppName(const Piece &name) {
 
 bool isAppName(const std::string &name) {
   return name.size() >= 9 && name.compare(0, 5, "Xcode") == 0 &&
-         endsWith(name, ".app") && name.find('/') == std::string::npos;
+         util::endsWith(name, ".app") && name.find('/') == std::string::npos;
 }
 
 std::string stripDotSlash(const std::string &path) {

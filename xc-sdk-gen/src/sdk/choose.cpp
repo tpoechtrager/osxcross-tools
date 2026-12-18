@@ -17,17 +17,15 @@
 #include <map>
 #include <set>
 
+#include "common/util/text.h"
+
 namespace sdk {
 
 namespace {
 
-bool startsWith(const std::string &text, const std::string &prefix) {
-  return text.compare(0, prefix.size(), prefix) == 0;
-}
-
 // <prefix>[0-9]*.sdk
 bool matches(const std::string &name, const std::string &prefix) {
-  return name.size() >= prefix.size() + 5 && startsWith(name, prefix) &&
+  return name.size() >= prefix.size() + 5 && util::startsWith(name, prefix) &&
          name[prefix.size()] >= '0' && name[prefix.size()] <= '9' &&
          name.compare(name.size() - 4, 4, ".sdk") == 0;
 }
@@ -69,7 +67,7 @@ size_t dots(const std::string &name, const std::string &platform) {
   // As the script strips them, in this order.
   for (const std::string &prefix :
        {std::string("MacOSX"), std::string("MacOS"), platform}) {
-    if (startsWith(version, prefix))
+    if (util::startsWith(version, prefix))
       version = version.substr(prefix.size());
   }
 

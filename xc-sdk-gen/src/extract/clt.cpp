@@ -16,16 +16,17 @@
 #include <cstring>
 #include <memory>
 
+#include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
-#include "common/util/bytes.h"
-#include "common/crypto/crypto.h"
-#include "extract/entry-reader.h"
-#include "extract/plan-run.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/util/bytes.h"
+#include "common/util/text.h"
+#include "extract/entry-reader.h"
+#include "extract/plan-run.h"
 #include "sdk/path.h"
 #include "sdk/platforms.h"
 
@@ -49,15 +50,6 @@ enum PayloadKind {
 enum PayloadFormat { FORMAT_OTHER, FORMAT_PBZX };
 
 const std::string Root = "Library/Developer/CommandLineTools/";
-
-bool startsWith(const std::string &text, const std::string &prefix) {
-  return text.compare(0, prefix.size(), prefix) == 0;
-}
-
-bool endsWith(const std::string &text, const std::string &suffix) {
-  return text.size() >= suffix.size() &&
-         text.compare(text.size() - suffix.size(), suffix.size(), suffix) == 0;
-}
 
 // The disk image, its partition and the volume in it (as in dmg.cpp).
 struct Disk {
@@ -116,8 +108,8 @@ public:
     if (e.type != image::HfsEntry::FILE || depth > 3)
       return CONTINUE;
 
-    if (startsWith(name, "Command Line Tools") && depth <= 2 &&
-        (endsWith(name, ".pkg") || endsWith(name, ".mpkg")))
+    if (util::startsWith(name, "Command Line Tools") && depth <= 2 &&
+        (util::endsWith(name, ".pkg") || util::endsWith(name, ".mpkg")))
       packages.push_back(e);
 
     return CONTINUE;
@@ -161,16 +153,16 @@ public:
   bool map(archive::CpioEntry &e) const override {
     const std::string path = sdk::stripDotSlash(e.name);
 
-    if (!startsWith(path, Root))
+    if (!util::startsWith(path, Root))
       return false;
 
     const std::string rest = path.substr(Root.size());
     static const std::string Dev = "Xcode.app/Contents/Developer/";
 
-    if (startsWith(rest, "SDKs/")) {
+    if (util::startsWith(rest, "SDKs/")) {
       e.name = Dev + "Platforms/MacOSX.platform/Developer/" + rest;
     } else if (rest == "usr/include/c++/v1" ||
-               startsWith(rest, "usr/include/c++/v1/")) {
+               util::startsWith(rest, "usr/include/c++/v1/")) {
       e.name = Dev + "Toolchains/XcodeDefault.xctoolchain/" + rest;
     } else {
       return false;
@@ -209,13 +201,13 @@ public:
 
 PayloadKind kindOf(const std::vector<std::string> &names) {
   for (const std::string &name : names) {
-    if (startsWith(name, Root + "SDKs"))
+    if (util::startsWith(name, Root + "SDKs"))
       return PAYLOAD_SDK;
   }
 
   // The chain of directories ends with a few entries of the tools themselves.
   for (const std::string &name : names) {
-    if (startsWith(name, Root))
+    if (util::startsWith(name, Root))
       return PAYLOAD_EXECUTABLES;
   }
 
@@ -429,7 +421,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   const image::HfsEntry *flat = nullptr;
 
   for (const image::HfsEntry &package : find.packages) {
-    if (endsWith(package.path, ".pkg") && !flat)
+    if (util::endsWith(package.path, ".pkg") && !flat)
       flat = &package;
   }
 
@@ -449,7 +441,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   std::vector<Payload> payloads;
 
   for (const archive::XarFile &member : xar.files()) {
-    if (!member.hasData || !endsWith(member.path, "/Payload") ||
+    if (!member.hasData || !util::endsWith(member.path, "/Payload") ||
         member.encoding != archive::XarFile::STORED)
       continue;
 

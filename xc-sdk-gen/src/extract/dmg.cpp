@@ -21,12 +21,13 @@
 #include <memory>
 #include <set>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
-#include "common/util/ordered-pool.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/platform/platform.h"
+#include "common/util/file.h"
+#include "common/util/ordered-pool.h"
+#include "common/util/text.h"
 #include "extract/block-pool.h"
 #include "extract/index.h"
 #include "extract/plan-run.h"
@@ -43,10 +44,6 @@ namespace {
 const uint64_t PrefetchLimit = 4u << 20;
 // The bytes that the jobs of the files hold at most.
 const size_t JobsPerSlot = 4;
-
-bool startsWith(const std::string &text, const std::string &prefix) {
-  return text.compare(0, prefix.size(), prefix) == 0;
-}
 
 // The disk image, its partition and the volume in it.
 struct DiskImage {
@@ -118,7 +115,7 @@ std::string directoryKey(const sdk::Location &location) {
 
 // MacOSX<digit>...pkg, a file of the Packages directory that is not a patch.
 bool isSdkPackage(const std::string &name) {
-  return name.size() > 10 && startsWith(name, "MacOSX") &&
+  return name.size() > 10 && util::startsWith(name, "MacOSX") &&
          name[6] >= '0' && name[6] <= '9' &&
          name.compare(name.size() - 4, 4, ".pkg") == 0 &&
          name.find("Patch") == std::string::npos;
@@ -169,7 +166,7 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
     return CONTINUE;
 
   // The installer packages of an old image: Packages/MacOSX10.6.pkg.
-  if (startsWith(path, "Packages/") &&
+  if (util::startsWith(path, "Packages/") &&
       path.find('/', 9) == std::string::npos) {
     if (e.type == image::HfsEntry::FILE && isSdkPackage(path.substr(9))) {
       PackageFile package;
