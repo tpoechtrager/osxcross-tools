@@ -36,7 +36,7 @@ program: 0 if all tests pass.
                 that the other filters select; may be given more than once
   filter        a part of a test name. Several filters select the tests that
                 match any of them. A filter that ends with ':' selects a
-                suite, as in 'macho/image:' or 'image:'.
+                suite, as in 'exec/builtin:' or 'builtin:'.
 
 The build and the tests run in a clean environment.
 
