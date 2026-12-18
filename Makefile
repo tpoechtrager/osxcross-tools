@@ -11,11 +11,28 @@
 
 TOOLS = codesign xcodebuild xc-sdk-gen
 
-.PHONY: all install check clean $(TOOLS)
+# The libraries of common/ are built once, with the flags of the tools, before
+# the tools start, so that make -j does not build them in several places. The
+# tools find them again in common/obj/ (common/library.mk).
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(ROOT)/common
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+V ?= 1
+CXXFLAGS ?= -O2
+COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+include $(COMMON)/library.mk
+
+.PHONY: all install check clean common-lib $(TOOLS)
 
 all: $(TOOLS)
 
-$(TOOLS):
+common-lib: $(COMMON_LIBS)
+
+$(TOOLS): common-lib
 	$(MAKE) -C $@
 
 install:

@@ -9,11 +9,18 @@
 #
 #   HOST_CXX=...   the C++ compiler of the build machine (default: c++)
 #   OUT=<file>     the program to write
+#
+# The program links libosxcross-tools-common.a, which library.mk builds with
+# HOST_CXX into common/obj/.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 HOST_CXX ?= c++
 HOST_CXXFLAGS ?= -O1
 
-$(OUT): $(HERE)shasum.cpp $(HERE)../util/sha.cpp $(HERE)../util/sha.h
+CXX := $(HOST_CXX)
+COMMON_LIB_CXXFLAGS = $(HOST_CXXFLAGS)
+include $(HERE)../library.mk
+
+$(OUT): $(HERE)shasum.cpp $(COMMON_LIBS)
 	$(HOST_CXX) -std=c++11 $(HOST_CXXFLAGS) -I$(HERE)../.. -o $@ \
-	  $(HERE)shasum.cpp $(HERE)../util/sha.cpp
+	  $(HERE)shasum.cpp $(COMMON_LIBS) $(PLATFORM_LIBS)

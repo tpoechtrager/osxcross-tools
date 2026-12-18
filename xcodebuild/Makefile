@@ -30,8 +30,11 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
             $(CXXFLAGS)
-OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
-       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+
+# The libraries of common/, built into common/obj/.
+COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+include $(COMMON)/library.mk
 
 .PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xcodebuild
@@ -48,14 +51,9 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
-
-$(ROOT)/xcodebuild: $(OBJS)
+$(ROOT)/xcodebuild: $(OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS)
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

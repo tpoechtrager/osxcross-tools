@@ -62,8 +62,11 @@ CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
             $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS) $(CXXFLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
-       $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
-       $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+       $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+
+# The libraries of common/, built into common/obj/.
+COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+include $(COMMON)/library.mk
 
 .PHONY: all install check check-cross fuzz clean FORCE
 all: $(ROOT)/xc-sdk-gen$(EXE)
@@ -80,14 +83,9 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
-
-$(ROOT)/xc-sdk-gen$(EXE): $(OBJS)
+$(ROOT)/xc-sdk-gen$(EXE): $(OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(XZ_LIBS) \
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) $(XZ_LIBS) \
 	  $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(PLATFORM_LIBS)
 
 install: all

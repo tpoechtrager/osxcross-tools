@@ -83,12 +83,17 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(ALL_LIB_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
             $(FRAMEWORK_OBJS) $(LIB_OBJS)
+
+# The libraries of common/, built into common/obj/ with the flags of the tests.
+# The test program stops at the first report of a sanitizer.
+COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
+  $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
+include $(COMMON)/library.mk
 
 CODESIGN_BIN = $(OBJ)/codesign
 
@@ -126,11 +131,6 @@ $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
-
 $(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
@@ -162,14 +162,16 @@ $(OBJ)/.objects: FORCE
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
 	  printf '%s\n' "$$UT_OBJECTS" > $@
 
-$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
+$(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(CRYPTO_LIBS)
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
+	  $(CRYPTO_LIBS)
 
 # The program that the tests in tests/program/ run.
-$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COVERAGE_OBJ)
+$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COVERAGE_LINK) $(CRYPTO_LIBS)
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
+	  $(COVERAGE_LINK) $(CRYPTO_LIBS)
 
 check: all
 	$(TEST_BIN)

@@ -80,13 +80,17 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
 
 TEST_BIN = $(OBJ_ROOT)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) \
-           $(patsubst $(OBJ)/xz/%,$(OBJ)/xz/%,$(XZ_OBJS)) \
-           $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+           $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
             $(FRAMEWORK_OBJS) $(LIB_OBJS)
+
+# The libraries of common/, built into common/obj/ with the flags of the tests.
+# The test program stops at the first report of a sanitizer.
+COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS) \
+  $(if $(strip $(SANITIZE)),-fno-sanitize-recover=all)
+include $(COMMON)/library.mk
 
 .PHONY: all check clean FORCE
 all: $(TEST_BIN) $(DATA)/.generated
@@ -123,11 +127,6 @@ $(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
-
 $(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
@@ -159,9 +158,9 @@ $(OBJ)/.objects: FORCE
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
 	  printf '%s\n' "$$UT_OBJECTS" > $@
 
-$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
+$(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) \
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) \
 	  $(PLATFORM_LIBS)
 

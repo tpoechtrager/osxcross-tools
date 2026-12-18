@@ -1,9 +1,15 @@
-# The sources of common/, shared by the Makefiles of the tools and of the
-# tests in common/. The paths are relative to common/; the tools include
-# the headers as "common/<path>" with the root of the repository in the
-# include path.
+# The sources of common/ and the platform settings, shared by the Makefiles of
+# the tools and of the tests. The sources are built into libraries by
+# library.mk; the paths are relative to common/. The tools include the headers
+# as "common/<path>" with the root of the repository in the include path.
+#
+# Included more than once (library.mk and the Makefile of a tool); the guard
+# keeps the += lists from growing.
+ifndef COMMON_SOURCES_MK
+COMMON_SOURCES_MK = 1
 
-COMMON_SRCS = \
+# Module "common": libosxcross-tools-common.a.
+MODULE_SRCS_common = \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
@@ -36,7 +42,7 @@ THREAD_FLAGS = -pthread
 EXE =
 endif
 
-COMMON_SRCS += \
+MODULE_SRCS_common += \
   platform/windows-error.cpp \
   platform/windows-path.cpp \
   util/glob.cpp \
@@ -46,9 +52,12 @@ COMMON_SRCS += \
     $(if $(filter win32,$(PLATFORM)),native.cpp))
 
 # Threads (Thread, Mutex and Condition of platform/platform.h, and what is
-# built on them). Only the tools that use them compile these sources, and
-# only they add THREAD_FLAGS to the compiler and linker flags: the POSIX
-# systems need -pthread, MinGW has it in PLATFORM_LIBS already.
-THREAD_SRCS = \
+# built on them). The tools that use them add THREAD_FLAGS to their linker
+# flags: the POSIX systems need -pthread, MinGW has it in PLATFORM_LIBS
+# already. The library is always compiled with THREAD_FLAGS; a tool links
+# these objects only if it calls them.
+MODULE_SRCS_common += \
   platform/$(PLATFORM)/thread.cpp \
   util/ordered-pool.cpp
+
+endif

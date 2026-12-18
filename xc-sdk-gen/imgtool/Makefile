@@ -40,8 +40,11 @@ include $(ROOT)/third_party/bzip2/bzip2.mk
 FLAGS = -std=c++11 -O2 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
         $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS)
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
-           $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+           $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
+
+# The libraries of common/, built into common/obj/.
+COMMON_LIB_CXXFLAGS = -O2
+include $(COMMON)/library.mk
 
 MAKEFLAGS += -r
 .SECONDARY:
@@ -53,17 +56,12 @@ $(OBJ)/lib/%.o: $(SRC)/%.cpp
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
-
 $(OBJ)/main.o: $(HERE)image-tool.cpp
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ_ROOT)/image-tool: $(OBJ)/main.o $(LIB_OBJS)
+$(OBJ_ROOT)/image-tool: $(OBJ)/main.o $(LIB_OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(XZ_LIBS) $(LIBDEFLATE_LIBS) \
 	  $(BZIP2_LIBS) $(PLATFORM_LIBS)

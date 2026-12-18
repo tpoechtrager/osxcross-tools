@@ -36,8 +36,13 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
         -fsanitize=fuzzer-no-link,$(SANITIZE) -fno-omit-frame-pointer \
         -fno-sanitize-recover=all
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o))
+LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
+
+# The libraries of common/, built into common/obj/ with the flags of the
+# targets.
+COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
+  -fno-omit-frame-pointer -fno-sanitize-recover=all
+include $(COMMON)/library.mk
 
 MAKEFLAGS += -r
 .SECONDARY:
@@ -49,17 +54,12 @@ $(OBJ)/lib/%.o: $(SRC)/%.cpp
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ)/common/%.o: $(COMMON)/%.cpp
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
-
 $(OBJ)/target/%.o: $(HERE)fuzz.cpp
 	@mkdir -p $(@D)
 	$(call show,CXX fuzz.cpp ($*))
 	$(Q)$(CXX) $(FLAGS) -DFUZZ_TARGET_$(shell echo $* | tr a-z A-Z) -c -o $@ $<
 
-$(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS)
+$(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^
 

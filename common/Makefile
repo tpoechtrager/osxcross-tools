@@ -1,5 +1,6 @@
-# Builds and runs the tests of common/, the code that codesign and xcodebuild
-# share. The code itself is built by the tools, into their own obj/.
+# Builds and runs the tests of common/, the code that the tools share. The
+# libraries are built as for the tools (library.mk), with the flags of the
+# tests.
 #
 #   make              builds obj/unit-tests and the test data
 #   make check        builds and runs the tests
@@ -71,12 +72,13 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
 TEST_BIN = $(OBJ_ROOT)/unit-tests
-LIB_OBJS = $(addprefix $(OBJ)/lib/,$(COMMON_SRCS:.cpp=.o) \
-             $(THREAD_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
 TEST_OBJS = $(patsubst $(TESTS)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
-            $(FRAMEWORK_OBJS) $(LIB_OBJS)
+            $(FRAMEWORK_OBJS)
+
+COMMON_LIB_CXXFLAGS = $(COMMON_FLAGS)
+include $(ROOT)/library.mk
 
 .PHONY: all check clean FORCE
 all: $(TEST_BIN) $(DATA)/.generated
@@ -104,11 +106,6 @@ LIB_FLAGS = $(COMMON_FLAGS) -std=c++11 -I$(REPO)
 TEST_FLAGS = $(LIB_FLAGS) -I$(TESTS) -DUT_SOURCE_DIR='"$(ROOT)"' \
              -DUT_DATA_DIR='"$(DATA)"'
 
-$(OBJ)/lib/%.o: $(ROOT)/%.cpp $(OBJ)/.config
-	@mkdir -p $(@D)
-	$(call show,CXX $(notdir $<))
-	$(Q)$(CXX) $(LIB_FLAGS) -c -o $@ $<
-
 $(OBJ)/test/%.o: $(TESTS)%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
@@ -134,9 +131,9 @@ $(OBJ)/.objects: FORCE
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
 	  printf '%s\n' "$$UT_OBJECTS" > $@
 
-$(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
+$(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK)
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK)
 
 check: all
 	$(TEST_BIN)
