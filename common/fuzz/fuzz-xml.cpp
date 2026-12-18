@@ -33,6 +33,7 @@ size_t countNodes(const archive::XmlNode &node) {
 
 } // unnamed namespace
 
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   archive::XmlNode root;
   std::string error;

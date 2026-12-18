@@ -22,6 +22,7 @@
 #include "common/formats/archive/aea.h"
 #include "common/formats/archive/source.h"
 
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   archive::MemorySource source(data, size);
   archive::AeaInfo info;

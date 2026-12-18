@@ -23,6 +23,7 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/image/partitions.h"
 
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   // The disk is as large as the input says in its first bytes, up to a few
   // GB, so that tables that name places beyond the data are read as a disk

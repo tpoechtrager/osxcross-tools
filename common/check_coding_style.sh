@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (codesign/, crypto/, formats/, hmap/, http/, json/,
-# macho/, plist/, platform/, tools/, udif/, util/) and the tests (tests/)
-# against the CODING_STYLE.md of the tools:
+# Checks the sources (the directories in SOURCE_DIRS), the tests (tests/) and
+# the fuzz targets (fuzz/) against the CODING_STYLE.md of the tools. The files
+# are found independently of these lists: a .cpp or .h file below this
+# directory (except in obj*/) that none of them covers is an error, and so is
+# a listed directory that does not exist.
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in .clang-tidy)
@@ -24,32 +26,66 @@
 cd "$(dirname "$0")" || exit 1
 
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
+# The directories with the project's sources, one rule each. tests/ and fuzz/
+# are the other two rules.
+SOURCE_DIRS=(codesign crypto formats hmap http json macho plist platform tools
+             udif util)
+RULE_DIRS=("${SOURCE_DIRS[@]}" tests fuzz)
+
+status=0
+
+# All files of the project: the .cpp and .h files below this directory, except
+# the build directories obj*/ (they have the downloaded sources and the
+# generated files).
+ALL=()
+
+while IFS= read -r f; do
+  ALL+=("$f")
+done < <(find . -type d -name 'obj*' -prune -o \
+         \( -name '*.cpp' -o -name '*.h' \) -print | sed 's|^\./||' |
+         LC_ALL=C sort)
+
 SOURCES=()
 FILES=()
 TEST_SOURCES=()
 TEST_FILES=()
+FUZZ_FILES=()
+uncovered=""
 
-while IFS= read -r f; do
-  SOURCES+=("$f")
-done < <(find codesign crypto formats hmap http json macho plist platform tools \
-         udif util -name '*.cpp' | LC_ALL=C sort)
+for dir in "${RULE_DIRS[@]}"; do
+  if [ ! -d "$dir" ]; then
+    echo "the rule for the directory $dir has no directory" 1>&2
+    status=1
+  fi
+done
 
-while IFS= read -r f; do
-  FILES+=("$f")
-done < <(find codesign crypto formats hmap http json macho plist platform tools \
-         udif util \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
+for f in "${ALL[@]}"; do
+  covered=0
 
-while IFS= read -r f; do
-  TEST_SOURCES+=("$f")
-done < <(find tests -path tests/obj -prune -o -name '*.cpp' -print |
-         LC_ALL=C sort)
+  for dir in "${SOURCE_DIRS[@]}"; do
+    case "$f" in
+    "$dir"/*)
+      FILES+=("$f")
+      [ "${f%.cpp}" != "$f" ] && SOURCES+=("$f")
+      covered=1
+      ;;
+    esac
+  done
 
-while IFS= read -r f; do
-  TEST_FILES+=("$f")
-done < <(find tests -path tests/obj -prune -o \( -name '*.cpp' -o \
-         -name '*.h' \) -print | LC_ALL=C sort)
+  case "$f" in
+  tests/*)
+    TEST_FILES+=("$f")
+    [ "${f%.cpp}" != "$f" ] && TEST_SOURCES+=("$f")
+    covered=1
+    ;;
+  fuzz/*)
+    FUZZ_FILES+=("$f")
+    covered=1
+    ;;
+  esac
 
-status=0
+  [ $covered = 1 ] || uncovered+="$f"$'\n'
+done
 
 # report <message> <grep/awk output>: print the lines and fail if there are any
 report() {
@@ -59,6 +95,9 @@ report() {
     status=1
   fi
 }
+
+report "files that no rule covers (add the directory to RULE_DIRS)" \
+  "${uncovered%$'\n'}"
 
 # The headers of liblzma, libdeflate and libbz2, which compress/xz.cpp,
 # gzip.cpp, zlib.cpp and image/udif.cpp include.
@@ -131,12 +170,27 @@ if command -v "$CLANG_TIDY" &>/dev/null; then
       --config-file=.clang-tidy "$PWD/$f" -- "${TEST_FLAGS[@]}" \
       2>/dev/null || status=1
   done
+
+  # fuzz.cpp is one source that the Makefile compiles once for each target
+  # of TARGETS, each with its own macro; the OWN_TARGETS have a file of their
+  # own.
+  for t in $(sed -n 's/^TARGETS = //p' fuzz/Makefile); do
+    "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
+      --config-file=.clang-tidy "$PWD/fuzz/fuzz.cpp" -- "${FLAGS[@]}" \
+      "-DFUZZ_TARGET_$(printf %s "$t" | tr a-z A-Z)" 2>/dev/null || status=1
+  done
+
+  for t in $(sed -n 's/^OWN_TARGETS = //p' fuzz/Makefile); do
+    "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
+      --config-file=.clang-tidy "$PWD/fuzz/fuzz-$t.cpp" -- "${FLAGS[@]}" \
+      2>/dev/null || status=1
+  done
 else
   echo "$CLANG_TIDY not found; set CLANG_TIDY to its path" 1>&2
   status=1
 fi
 
-FILES+=("${TEST_FILES[@]}")
+FILES+=("${TEST_FILES[@]}" "${FUZZ_FILES[@]}")
 
 # Formatting
 report "lines longer than 80 columns" \
@@ -172,14 +226,23 @@ report "files without a license header" "${missing%$'\n'}"
 # includes only itself and the base, requirements/ also blob/, and signature/
 # both.
 # formats/ may include crypto/, and in it compress uses nothing of the other
-# directories, archive may use compress, and image both. The tests may also include the harness and the test framework.
+# directories, archive may use compress, and image both. The tests of a
+# directory follow the rule of the directory and may also include the harness
+# and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp
 # include libdeflate.h, only image/udif.cpp includes bzlib.h, and only
 # crypto/openssl/ includes the headers of OpenSSL.
 layerViolations=""
+LAYER_DIRS=()
 check_layer() {
   local dir=$1 allowed=$2 file out
-  [ -d "$dir" ] || return 0
+  LAYER_DIRS+=("$dir")
+
+  if [ ! -d "$dir" ]; then
+    layerViolations+="$dir: the rule has no directory"$'\n'
+    return 0
+  fi
+
   while IFS= read -r file; do
     out=$(grep -n -E '^[[:space:]]*#[[:space:]]*include[[:space:]]*"' "$file" |
           grep -v -E "\"($allowed)/") || true
@@ -209,6 +272,9 @@ done
 check_layer tools "$BASE|$CRYPTO"
 
 TESTS='common/tests/harness|test-framework'
+for dir in plist util platform http json; do
+  check_layer "tests/$dir" "$BASE_LOW|$TESTS"
+done
 check_layer tests/crypto "$BASE|$CRYPTO|$TESTS|common/tests/crypto"
 check_layer tests/formats/compress \
   "$BASE|$CRYPTO|common/formats/compress|$TESTS"
@@ -224,6 +290,26 @@ check_layer tests/hmap "$BASE|$TESTS"
 check_layer tests/udif "$BASE|$TESTS"
 check_layer tests/formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
+
+# Every file is under a directory with a layer rule, except the harness of the
+# tests (it uses what the tests need), the fuzz targets (they use every
+# layer) and the probes of the third-party libraries.
+unlayered=""
+for f in "${ALL[@]}"; do
+  case "$f" in
+  tests/harness/* | fuzz/* | formats/third_party/*) continue ;;
+  esac
+
+  covered=0
+
+  for dir in "${LAYER_DIRS[@]}"; do
+    case "$f" in "$dir"/*) covered=1 ;; esac
+  done
+
+  [ $covered = 1 ] || unlayered+="$f"$'\n'
+done
+layerViolations+=${unlayered:+"$(echo "${unlayered%$'\n'}" |
+  sed 's|$|: no layer rule covers the file|')"$'\n'}
 report "includes that break the layers (see README.md)" \
   "${layerViolations%$'\n'}"
 

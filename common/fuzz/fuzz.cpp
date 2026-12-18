@@ -11,9 +11,9 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-// libFuzzer targets for the parsers of common/formats. Each target is built into
-// a program of its own (see Makefile), with -DFUZZ_TARGET_<NAME>. Errors in
-// the input are fine; crashes, hangs and sanitizer reports are not.
+// libFuzzer targets for the parsers of common/formats. Each target is built
+// into a program of its own (see Makefile), with -DFUZZ_TARGET_<NAME>. Errors
+// in the input are fine; crashes, hangs and sanitizer reports are not.
 
 #include <algorithm>
 #include <cstddef>
@@ -228,6 +228,7 @@ FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
 
 } // unnamed namespace
 
+// NOLINTNEXTLINE(readability-identifier-naming)
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
 #if defined(FUZZ_TARGET_XZ)
   fuzzXz(data, size);
