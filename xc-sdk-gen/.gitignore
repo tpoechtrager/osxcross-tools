@@ -11,3 +11,4 @@ __pycache__/
 /*.pkg
 /third_party/libdeflate/download/
 /obj-coverage/
+/third_party/bzip2/download/

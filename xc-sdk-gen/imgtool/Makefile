@@ -34,11 +34,14 @@ Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 include $(ROOT)/third_party/xz/xz.mk
+include $(ROOT)/third_party/libdeflate/libdeflate.mk
+include $(ROOT)/third_party/bzip2/bzip2.mk
 
 FLAGS = -std=c++11 -O2 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
-        $(XZ_CPPFLAGS) $(THREAD_FLAGS)
+        $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) $(THREAD_FLAGS)
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
-           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
+           $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS) \
+           $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
 
 MAKEFLAGS += -r
 .SECONDARY:

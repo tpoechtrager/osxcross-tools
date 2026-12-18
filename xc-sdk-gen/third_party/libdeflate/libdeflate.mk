@@ -1,5 +1,5 @@
 # Builds the part of libdeflate that xc-sdk-gen uses: the deflate compressor
-# and the gzip wrapper (with CRC-32). libdeflate's own build system is not
+# and decompressor, the gzip wrapper (with CRC-32) and Adler-32. libdeflate's own build system is not
 # used. See README.md.
 #
 # The including Makefile sets OBJ (its object directory) and CXX before it
@@ -7,7 +7,8 @@
 # then uses:
 #
 #   LIBDEFLATE_OBJS      the objects of libdeflate, in $(OBJ)/libdeflate/
-#   LIBDEFLATE_CPPFLAGS  the include path for compress/gzip.cpp
+#   LIBDEFLATE_CPPFLAGS  the include path for compress/gzip.cpp and
+#                       compress/zlib.cpp
 #
 # Variables:
 #
@@ -53,8 +54,8 @@ LIBDEFLATE_CPPFLAGS := -I$(LIBDEFLATE_SRC)
 # The paths are relative to lib/. The x86 and ARM files are empty on other
 # processors.
 LIBDEFLATE_SRCS = \
-  arm/cpu_features.c crc32.c deflate_compress.c gzip_compress.c utils.c \
-  x86/cpu_features.c
+  adler32.c arm/cpu_features.c crc32.c deflate_compress.c \
+  deflate_decompress.c gzip_compress.c utils.c x86/cpu_features.c
 
 LIBDEFLATE_OBJS = $(addprefix $(OBJ)/libdeflate/,$(LIBDEFLATE_SRCS:.c=.o))
 
