@@ -35,6 +35,12 @@ if [ -z "$(find "$work/x" -maxdepth 4 -name '*.platform' -print -quit)" ]; then
     >> "$work/7z.log" 2>&1) || [ $? -eq 2 ]
 fi
 
+if [ -z "$(ls "$work/x")" ]; then
+  echo "reference-dmg.sh: 7z extracted nothing (no Xcode application and no" \
+       "SDK package in the image)" >&2
+  exit 1
+fi
+
 # What 7z leaves wrong.
 "$tool" ls "$image" 2>/dev/null |
   python3 -I "$here/fix-extracted.py" "$work/x" "$work/7z.log"

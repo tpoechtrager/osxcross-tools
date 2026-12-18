@@ -25,6 +25,9 @@ bool Sha1Verifier::start(const archive::Source &source,
                          const std::string &digest, std::string &error) {
   expected = digest;
   ok = false;
+  finished = false;
+  done = 0;
+  total = source.size();
   message.clear();
 
   if (!thread.start([this, &source]() { work(source); })) {
@@ -53,6 +56,11 @@ bool Sha1Verifier::finish(std::string &error) {
 }
 
 void Sha1Verifier::work(const archive::Source &source) {
+  compute(source);
+  finished = true;
+}
+
+void Sha1Verifier::compute(const archive::Source &source) {
   util::Sha1 hash;
   std::vector<uint8_t> buffer(4u << 20);
   uint64_t total = source.size();
@@ -71,6 +79,7 @@ void Sha1Verifier::work(const archive::Source &source) {
 
     hash.update(buffer.data(), step);
     pos += step;
+    done = pos;
   }
 
   uint8_t digest[util::Sha1::DigestSize];

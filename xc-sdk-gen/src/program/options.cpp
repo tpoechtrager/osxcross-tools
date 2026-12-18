@@ -123,6 +123,9 @@ std::string usage() {
          "      --full-scan         decode all of the Content, not only the\n"
          "                          parts with the SDKs (the result is the\n"
          "                          same)\n"
+         "      --no-verify         do not check the checksum of the input;\n"
+         "                          faster, but a damaged download is not\n"
+         "                          noticed\n"
          "  -f, --force             overwrite existing tarballs\n"
          "  -v, --verbose           say more about what is done; -vv says\n"
          "                          even more\n"
@@ -240,6 +243,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.run.extract.reproducible = true;
     } else if (arg == "--full-scan") {
       options.run.extract.fullScan = true;
+    } else if (arg == "--no-verify") {
+      options.run.verify = false;
     } else if (arg == "-f" || arg == "--force") {
       options.run.force = true;
     } else if (arg == "-v" || arg == "--verbose") {

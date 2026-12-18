@@ -165,8 +165,9 @@ TEST("the XAR reader reads an Xcode style archive by name") {
   std::vector<harness::Case> cases = harness::loadCases("xar");
 
   for (const harness::Case &entry : cases) {
-    if (entry.name.find("xip-") != 0 ||
-        entry.name == "xip-empty-content")
+    // The ones with another digest of the table have a test of their own.
+    if (entry.name.find("xip-") != 0 || entry.name == "xip-empty-content" ||
+        entry.name == "xip-toc-sha256" || entry.name == "xip-toc-md5")
       continue;
 
     ut::Context context(entry.name);
@@ -221,4 +222,37 @@ TEST("the XAR reader opens an archive again and refuses a second source") {
   CHECK(reader.files().empty());
   REQUIRE(reader.open(source, error));
   CHECK_EQ(reader.files().size(), count);
+}
+
+TEST("the XAR reader checks the digest of the table of contents") {
+  std::vector<harness::Case> cases = harness::loadCases("xar");
+  size_t seen = 0;
+
+  for (const harness::Case &entry : cases) {
+    const bool wrong = entry.name.find("toc-checksum-") != std::string::npos;
+
+    if (entry.name != "xip-toc-sha256" && entry.name != "xip-toc-md5" &&
+        !wrong)
+      continue;
+
+    ut::Context context(entry.name);
+    archive::MemorySource source(entry.input);
+    archive::XarReader reader;
+    std::string error;
+
+    if (wrong) {
+      // SHA-1 and SHA-256 digests that do not match.
+      CHECK(!reader.open(source, error));
+      CHECK_CONTAINS(error, "checksum of the XAR table of contents");
+    } else {
+      // SHA-256 is checked and matches; MD5 is not checked.
+      REQUIRE(reader.open(source, error));
+      CHECK_EQ(reader.tocChecksumStyle(),
+               entry.name == "xip-toc-md5" ? "md5" : "sha256");
+    }
+
+    seen++;
+  }
+
+  CHECK_EQ(seen, 4u);
 }

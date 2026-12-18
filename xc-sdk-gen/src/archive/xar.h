@@ -66,8 +66,10 @@ public:
   XarReader() : source(nullptr), heap(0), checksumAlgorithm(0) {}
 
   // Reads the header and the table of contents. The source must stay valid
-  // as long as the reader is used. Fails if the header is wrong, if the table
-  // is larger than 64 MiB when decoded, if it cannot be decoded or is not a
+  // as long as the reader is used. Fails if the header is wrong, if the
+  // checksum of the table (SHA-1 or SHA-256 of the compressed table, stored
+  // in the heap) does not match, if the table is larger than 64 MiB when
+  // decoded, if it cannot be decoded or is not a
   // XAR table, or if a number in it is not a number.
   bool open(const Source &source, std::string &error);
 

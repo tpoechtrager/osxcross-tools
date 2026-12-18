@@ -27,12 +27,14 @@
 namespace extract {
 
 struct RunOptions {
-  RunOptions() : list(false), force(false), verbosity(NORMAL) {}
+  RunOptions() : list(false), force(false), verify(true), verbosity(NORMAL) {}
 
   ExtractOptions extract;
   std::vector<std::string> platforms; // directory names ("MacOSX")
   bool list;
   bool force;
+  // Check the SHA-1 of the input (--no-verify turns it off).
+  bool verify;
   Verbosity verbosity;
 };
 

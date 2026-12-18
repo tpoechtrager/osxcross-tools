@@ -51,6 +51,8 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
       --level <0-9>       xz compression level (default: 5)
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
+      --no-verify         do not check the checksum of the input; faster, but a damaged
+                          download is not noticed
   -f, --force             overwrite existing tarballs
   -v, --verbose           say more about what is done; -vv says even more
   -q, --quiet             print errors only
@@ -69,7 +71,7 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
     iPhoneSimulator27.3.sdk    skip
     ...
   Wrote ./MacOSX27.3.sdk.tar.xz (74.6 MB, 52980 entries, 305 MB/s)
-  Checksum of the Content (SHA-1): ok
+  Checksum of the input (SHA-1): ok
   Done: 1 tarball, 74.6 MB, in 21.3 s (8 threads)
   ```
 
@@ -117,10 +119,17 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
 - `-j` is the number of threads that decode and encode together. The decoders of the chunks and
   the encoders of the xz blocks of all tarballs share this many slots, so no thread idles while
   one tarball (macOS) is still running, and every chunk is decoded once in the second pass. The
-  SHA-1 check runs beside them in the first pass (one of the `-j` threads), and before them with
-  `-j1`. The main thread, which reads the cpio entries and writes the tar headers, is not counted.
+  SHA-1 check of the input is started first and runs beside the index pass and what is left of it
+  beside the second pass (one of the `-j` threads); with `-j1` it runs first, by itself. The main thread, which reads the cpio entries and writes the tar headers, is not counted.
   The default is the number of processors, at most 8, to keep the memory near 1.4 GB. The bytes
   of the tarballs do not depend on `-j`.
+- The checksum of the input: the XAR table of contents of an `.xip` is always checked against its
+  SHA-1 (it is tiny), and the SHA-1 of the Content, which is the only protection against a damaged
+  download because the xz chunks have no check of their own, unless `--no-verify` is given: then
+  the file is not read a second time, and the output says "Checksum of the input: not checked
+  (--no-verify)". The tarballs are the same with and without it. If the check takes longer than the
+  writing, the tool says "Verifying the checksum of the input" (with the percent on a terminal) and
+  "Finishing the tarballs" rather than seem to hang.
 - An existing tarball is not overwritten without `-f`. If a run fails, the tarballs that it
   started are deleted.
 - Exit status: 0, 1 for an error while working (the message says which file), 2 for a mistake on the

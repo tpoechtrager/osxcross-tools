@@ -13,6 +13,7 @@
 
 #include "extract/report.h"
 
+#include <chrono>
 #include <sstream>
 #include <vector>
 
@@ -80,6 +81,14 @@ TEST("sizes and times are written in plain units") {
   CHECK_EQ(extract::formatSeconds(59.9), "59.9 s");
   CHECK_EQ(extract::formatSeconds(185.2), "3 min 5 s");
 
+  CHECK_EQ(extract::formatBinary(24u << 20), "24 MiB");
+  CHECK_EQ(extract::formatBinary(1u << 20), "1 MiB");
+  CHECK_EQ(extract::formatBinary(1572864), "1.5 MiB");
+  CHECK_EQ(extract::formatBinary(786432), "768 KiB");
+  CHECK_EQ(extract::formatBinary(1024), "1 KiB");
+  CHECK_EQ(extract::formatBinary(1000), "1000 bytes");
+  CHECK_EQ(extract::formatBinary(0), "0 bytes");
+
   CHECK_EQ(extract::baseName("a/b/Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::baseName("C:\\dir\\Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::baseName("Xcode.xip"), "Xcode.xip");
@@ -145,4 +154,40 @@ TEST("-q has no table and no lines") {
   report.beginTable("Found:", {"A.sdk"}, {"write"});
   report.progress("x");
   CHECK_EQ(out.str(), "");
+}
+
+TEST("a wait that takes long says what it waits for") {
+  // Short: nothing is said.
+  std::ostringstream quick;
+  extract::Reporter fast(quick, extract::NORMAL, false);
+  extract::waitWithNotice(fast, "Waiting", []() { return true; },
+                          []() { return 1.0; });
+  CHECK_EQ(quick.str(), "");
+
+  // Long, without a terminal: one line.
+  std::chrono::steady_clock::time_point begin =
+      std::chrono::steady_clock::now();
+  const auto late = [&begin]() {
+    return std::chrono::steady_clock::now() - begin >
+           std::chrono::milliseconds(1500);
+  };
+  const auto half = []() { return 0.5; };
+  std::ostringstream piped;
+  extract::Reporter plain(piped, extract::NORMAL, false);
+  extract::waitWithNotice(plain, "Waiting", late, half);
+  CHECK_EQ(piped.str(), "Waiting ...\n");
+
+  // With a terminal: the progress line with the percent.
+  begin = std::chrono::steady_clock::now();
+  std::ostringstream terminal;
+  extract::Reporter live(terminal, extract::NORMAL, true);
+  extract::waitWithNotice(live, "Waiting", late, half);
+  CHECK_CONTAINS(terminal.str(), "\r  Waiting: 50%");
+
+  // And not with -q.
+  begin = std::chrono::steady_clock::now();
+  std::ostringstream silent;
+  extract::Reporter none(silent, extract::QUIET, true);
+  extract::waitWithNotice(none, "Waiting", late, half);
+  CHECK_EQ(silent.str(), "");
 }

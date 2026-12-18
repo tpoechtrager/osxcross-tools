@@ -180,3 +180,14 @@ TEST("the help text has lines of at most 80 columns, also the platform list") {
   CHECK_CONTAINS(text, "or all (default: macos)");
   CHECK_CONTAINS(text, "xros-simulator,");
 }
+
+TEST("--no-verify turns the checksum of the input off") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"a.xip"}, options, error));
+  CHECK(options.run.verify);
+  REQUIRE(parse({"--no-verify", "a.xip"}, options, error));
+  CHECK(!options.run.verify);
+  CHECK_CONTAINS(program::usage(), "--no-verify");
+  CHECK_CONTAINS(program::usage(), "a damaged download is not");
+}

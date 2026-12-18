@@ -71,6 +71,9 @@ public:
   // called while blocks are written.
   uint64_t fileBytes() const;
 
+  // The blocks that were sent to the pool and are not written yet.
+  size_t blocksLeft() const;
+
   // The seconds from the first block that went to the pool until the last one
   // was written (until now, while blocks are still written); 0 before the
   // first block.

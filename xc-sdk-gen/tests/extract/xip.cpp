@@ -330,7 +330,7 @@ TEST("the SHA-1 is checked with any number of threads, beside any pass") {
     result = runTool({"-v", "-j", jobs, "-o",
                       freshDir(std::string("ok-j") + jobs), xip("sorted")});
     CHECK_EQ(result.status, 0);
-    CHECK_CONTAINS(result.err, "Checksum of the Content (SHA-1): ok");
+    CHECK_CONTAINS(result.err, "Checksum of the input (SHA-1): ok");
   }
 }
 
@@ -377,7 +377,7 @@ TEST("progress with -v, and the chunks that are not decoded") {
   Result part = runTool({"-v", "-o", freshDir("v2"), xip("sorted")});
   CHECK_EQ(all.status, 0);
   CHECK_EQ(part.status, 0);
-  CHECK_CONTAINS(part.err, "Checksum of the Content (SHA-1): ok");
+  CHECK_CONTAINS(part.err, "Checksum of the input (SHA-1): ok");
   CHECK_CONTAINS(part.err, "Index pass:");
   CHECK_CONTAINS(part.err, "Wrote ");
 
@@ -529,7 +529,7 @@ TEST("the output says what happens, and does not change the tarballs") {
   CHECK_NOT_CONTAINS(n.err, "skip");
   // With -p all there are no warnings about the platforms that are missing.
   CHECK_NOT_CONTAINS(n.err, "Warning");
-  CHECK_CONTAINS(n.err, "Checksum of the Content (SHA-1): ok");
+  CHECK_CONTAINS(n.err, "Checksum of the input (SHA-1): ok");
   CHECK_CONTAINS(n.err, "Done: 4 tarballs, ");
   CHECK_CONTAINS(n.err, " threads)");
   CHECK(n.err.find("Extract pass") == std::string::npos);
@@ -667,4 +667,66 @@ TEST("a terminal with escape sequences gets a table that is rewritten") {
   Result d = runTool({"-q", "-p", "all", "-o", freshDir("table-q"),
                       xip("tree")}, true, true);
   CHECK_EQ(d.err, "");
+}
+
+TEST("--no-verify skips the checksum of the input, and only that") {
+  const std::string checked = freshDir("verify-on");
+  const std::string unchecked = freshDir("verify-off");
+  Result a = runTool({"-p", "all", "-o", checked, xip("tree")});
+  Result b = runTool({"--no-verify", "-p", "all", "-o", unchecked,
+                      xip("tree")});
+  CHECK_EQ(a.status, 0);
+  CHECK_EQ(b.status, 0);
+  CHECK_CONTAINS(a.err, "Checksum of the input (SHA-1): ok");
+  CHECK_NOT_CONTAINS(a.err, "not checked");
+  CHECK_CONTAINS(b.err, "Checksum of the input: not checked (--no-verify)");
+  CHECK_NOT_CONTAINS(b.err, "(SHA-1): ok");
+
+  // The same tarballs.
+  CHECK(files(checked) == files(unchecked));
+
+  for (const std::string &name : files(checked)) {
+    ut::Context context(name);
+    CHECK(bytesOf(checked + "/" + name) == bytesOf(unchecked + "/" + name));
+  }
+
+  // A wrong checksum of the Content is only found when it is checked.
+  Result wrong = runTool({"-o", freshDir("verify-wrong"),
+                          xip("checksum-wrong")});
+  CHECK_EQ(wrong.status, 1);
+  CHECK_CONTAINS(wrong.err, "damaged");
+  const std::string skipped = freshDir("verify-wrong-off");
+  wrong = runTool({"--no-verify", "-o", skipped, xip("checksum-wrong")});
+  CHECK_EQ(wrong.status, 0);
+  CHECK_EQ(files(skipped).size(), 1u);
+
+  // The checksum is checked in every mode: with one thread (first, by itself),
+  // with listing, and beside the passes.
+  for (const char *jobs : {"1", "2", "5"}) {
+    ut::Context context(std::string("-j") + jobs);
+    Result r = runTool({"-j", jobs, "-o", freshDir("verify-j"),
+                        xip("checksum-wrong")});
+    CHECK_EQ(r.status, 1);
+  }
+
+  // The table of contents is always checked, also with --no-verify.
+  for (const char *flag : {"--no-verify", "-q"}) {
+    Result r = runTool({flag, "-o", freshDir("toc-wrong"),
+                        xip("toc-checksum-wrong")});
+    CHECK_EQ(r.status, 1);
+    CHECK_CONTAINS(r.err, "checksum of the XAR table of contents");
+  }
+
+  Result list = runTool({"-l", "--no-verify", xip("toc-checksum-wrong")});
+  CHECK_EQ(list.status, 1);
+}
+
+TEST("the size of the xz blocks is shown in the unit that fits") {
+  Result level5 = runTool({"-v", "-o", freshDir("blocks-5"), xip("tree")});
+  CHECK_CONTAINS(level5.err, "xz blocks of 24 MiB");
+  // Level 0 has a dictionary of 256 KiB: blocks of 768 KiB, not 0 MiB.
+  Result level0 = runTool({"-v", "--level", "0", "-o", freshDir("blocks-0"),
+                           xip("tree")});
+  CHECK_CONTAINS(level0.err, "xz blocks of 768 KiB");
+  CHECK_NOT_CONTAINS(level0.err, "0 MiB");
 }

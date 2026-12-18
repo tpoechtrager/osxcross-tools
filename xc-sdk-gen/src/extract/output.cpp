@@ -208,6 +208,11 @@ uint64_t OutputFile::fileBytes() const {
   return outputBytes;
 }
 
+size_t OutputFile::blocksLeft() const {
+  platform::MutexLock lock(mutex);
+  return submitted - written;
+}
+
 double OutputFile::activeSeconds() const {
   platform::MutexLock lock(mutex);
 

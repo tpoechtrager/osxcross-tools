@@ -34,46 +34,56 @@ namespace extract {
 
 namespace {
 
-// Writes the SDKs from the chunks of an .xip, and checks its SHA-1 beside the
-// second pass (or before it, if there are fewer than three threads).
+// Writes the SDKs from the chunks of an .xip. The SHA-1 of the Content is
+// checked on a thread of its own that was started before the index pass; if it
+// is still running when the second pass starts, it is one of the threads of
+// -j, and what is left of it is waited for after the tarballs are written.
 class XipWriter : public SdkWriter {
 public:
   XipWriter(const FileSource &file, const archive::Source &content,
             const Index &index, size_t chunkCount, Sha1Verifier &verifier,
-            bool hashing, bool early)
+            bool verifying)
       : file(file), content(content), index(index), chunkCount(chunkCount),
-        verifier(verifier), hashing(hashing), early(early), checksum(false),
-        stats() {}
-
-  void setChecksum(const std::string &value) { archived = value; }
+        verifier(verifier), verifying(verifying), stats() {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
              std::vector<std::string> &created, std::string &error) override {
     ExtractOptions extractOptions = options;
     began = std::chrono::steady_clock::now();
     readBefore = file.getBytesRead();
-
-    if (hashing && !early) {
-      if (!verifier.start(content, archived, error))
-        return false;
-
-      extractOptions.hashing = true;
-    }
-
-    checksum = extractOptions.hashing;
-    bool extracted =
+    extractOptions.hashing = verifier.running();
+    const bool extracted =
         extractSdks(content, index, plan, extractOptions, stats, created,
                     error);
 
-    if (!extracted)
+    if (!extracted) {
       verifier.cancel();
+      return false;
+    }
 
-    return extracted && (!checksum || verifier.finish(error));
+    if (!verifying)
+      return true;
+
+    // What is left of the checksum.
+    if (options.reporter != nullptr) {
+      waitWithNotice(*options.reporter,
+                     "Verifying the checksum of the input",
+                     [this]() { return !verifier.running(); },
+                     [this]() {
+                       return verifier.bytesTotal() == 0
+                                  ? 1.0
+                                  : static_cast<double>(verifier.bytesDone()) /
+                                        static_cast<double>(
+                                            verifier.bytesTotal());
+                     });
+    }
+
+    return verifier.finish(error);
   }
 
   void report(Reporter &reporter) override {
-    if (checksum)
-      reporter.line(NORMAL, "Checksum of the Content (SHA-1): ok");
+    if (verifying)
+      reporter.line(NORMAL, "Checksum of the input (SHA-1): ok");
 
     reporter.line(VERBOSE,
                   "  Extract pass: " + std::to_string(stats.chunks) + " of " +
@@ -90,10 +100,7 @@ private:
   const Index &index;
   size_t chunkCount;
   Sha1Verifier &verifier;
-  bool hashing;
-  bool early;
-  bool checksum;
-  std::string archived;
+  bool verifying;
   ChunkStats stats;
   std::chrono::steady_clock::time_point began;
   uint64_t readBefore = 0;
@@ -145,37 +152,54 @@ bool processXip(FileSource &file, const std::string &path,
                            plural(chunks.size(), "chunk", "chunks") +
                            " (pbzx)");
 
-  // The SHA-1 of the Content: checked on a thread of its own, beside the
-  // decoders of the index pass if only the SDKs are listed, and else beside
-  // the second pass, in which the encoders are the slow part. With fewer than
-  // three threads it is checked first, by itself.
+  // The SHA-1 of the Content is checked on a thread of its own, from the
+  // start: it reads the file while the index pass does, and what is left of it
+  // runs beside the second pass. It is one of the -j threads. With one thread
+  // it is checked first, by itself. --no-verify leaves it out.
   Sha1Verifier verifier;
-  const bool hashing = contentFile->archivedChecksumStyle == "sha1" &&
+  const bool hashing = options.verify &&
+                       contentFile->archivedChecksumStyle == "sha1" &&
                        contentFile->archivedChecksum.size() == 40;
   const unsigned jobs = std::max(1u, options.extract.jobs);
-  const bool early = hashing && (options.list || jobs < 3);
   bool verifying = false;
 
-  if (early) {
+  if (!options.verify) {
+    report.line(NORMAL, "Checksum of the input: not checked (--no-verify)");
+  } else if (!hashing) {
+    report.line(VERBOSE,
+                "  The archive has no SHA-1 of the Content to check");
+  }
+
+  if (hashing) {
     if (!verifier.start(content, contentFile->archivedChecksum, error))
       return false;
 
     verifying = true;
 
-    if (jobs <= 1 && !verifier.finish(error)) {
-      error = path + ": " + error;
-      return false;
+    if (jobs <= 1) {
+      waitWithNotice(report, "Verifying the checksum of the input",
+                     [&verifier]() { return !verifier.running(); },
+                     [&verifier]() {
+                       return static_cast<double>(verifier.bytesDone()) /
+                              static_cast<double>(verifier.bytesTotal());
+                     });
+
+      if (!verifier.finish(error)) {
+        error = path + ": " + error;
+        return false;
+      }
+
+      verifying = false;
+      report.line(NORMAL, "Checksum of the input (SHA-1): ok");
     }
-  } else if (!hashing) {
-    report.line(VERBOSE,
-                "  The archive has no SHA-1 of the Content to check");
   }
 
   Index index;
   ChunkStats indexStats;
   auto begin = std::chrono::steady_clock::now();
   const uint64_t readBefore = file.getBytesRead();
-  const unsigned indexThreads = verifying && jobs > 1 ? jobs - 1 : jobs;
+  const unsigned indexThreads =
+      verifier.running() && jobs > 1 ? jobs - 1 : jobs;
   bool indexed = buildIndex(content, chunks, indexThreads, index, indexStats,
                             error);
 
@@ -185,9 +209,22 @@ bool processXip(FileSource &file, const std::string &path,
     return false;
   }
 
-  if (verifying && jobs > 1 && !verifier.finish(error)) {
-    error = path + ": " + error;
-    return false;
+  // Listing needs no second pass: the checksum is finished here.
+  if (verifying && options.list) {
+    waitWithNotice(report, "Verifying the checksum of the input",
+                   [&verifier]() { return !verifier.running(); },
+                   [&verifier]() {
+                     return static_cast<double>(verifier.bytesDone()) /
+                            static_cast<double>(verifier.bytesTotal());
+                   });
+
+    if (!verifier.finish(error)) {
+      error = path + ": " + error;
+      return false;
+    }
+
+    verifying = false;
+    report.line(NORMAL, "Checksum of the input (SHA-1): ok");
   }
 
   report.line(VERBOSE,
@@ -202,18 +239,13 @@ bool processXip(FileSource &file, const std::string &path,
                            formatBytes(file.getBytesRead() - readBefore) +
                            " read, " + formatSeconds(secondsSince(begin)));
 
-  if (verifying)
-    report.line(NORMAL, "Checksum of the Content (SHA-1): ok");
-
   report.line(VERBOSE, "  Hard links of the SDKs: " +
                            plural(index.linkMembers.size(), "link", "links") +
                            " to " +
                            plural(index.linkTargets.size(), "file", "files") +
                            " that have the data; the tarballs get copies");
 
-  XipWriter writer(file, content, index, chunks.size(), verifier, hashing,
-                   early);
-  writer.setChecksum(contentFile->archivedChecksum);
+  XipWriter writer(file, content, index, chunks.size(), verifier, verifying);
   return runPlan(path, index, options, out, report, started, writer, error);
 }
 

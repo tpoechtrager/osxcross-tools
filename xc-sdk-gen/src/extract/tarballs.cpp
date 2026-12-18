@@ -167,8 +167,8 @@ void TarballSet::describe(const ThreadBudget &budget) const {
                  "Threads: " + std::to_string(options.jobs) +
                      " (decoding and compressing the blocks share " +
                      std::to_string(budget.slots()) + "), xz blocks of " +
-                     std::to_string(blockSize64 >> 20) +
-                     " MiB, memory: about " + formatBytes(estimate) +
+                     formatBinary(blockSize64) +
+                     ", memory: about " + formatBytes(estimate) +
                      " at most");
 }
 
@@ -187,12 +187,41 @@ bool TarballSet::finish(const std::vector<std::string> &created,
       return false;
   }
 
+  Reporter *reporter = options.reporter;
+
+  if (reporter != nullptr) {
+    // The last blocks of every tarball are in the pool now.
+    size_t first = 0;
+
+    for (const std::unique_ptr<Target> &target : targets)
+      first += target->file->blocksLeft();
+
+    waitWithNotice(
+        *reporter, "Finishing the tarballs",
+        [this]() {
+          for (const std::unique_ptr<Target> &target : targets) {
+            if (target->file->blocksLeft() != 0)
+              return false;
+          }
+
+          return true;
+        },
+        [this, first]() {
+          size_t left = 0;
+
+          for (const std::unique_ptr<Target> &target : targets)
+            left += target->file->blocksLeft();
+
+          return first == 0 ? 1.0
+                            : 1.0 - static_cast<double>(left) /
+                                        static_cast<double>(first);
+        });
+  }
+
   for (std::unique_ptr<Target> &target : targets) {
     if (!target->file->finish(error))
       return false;
   }
-
-  Reporter *reporter = options.reporter;
 
   if (reporter == nullptr)
     return true;

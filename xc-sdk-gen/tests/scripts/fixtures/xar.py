@@ -139,13 +139,16 @@ def add(m, case, archive):
 
 
 def build(entries, pretty=False, signature=False, trailer=b"",
-          metadata="bzip2"):
+          metadata="bzip2", toc_digest="sha1"):
     """A XAR archive in the shape of an .xip: 'entries' is a list of
     (name, data) which are stored without encoding, except 'Metadata' which
     is compressed as Xcode does."""
     heap = bytearray()
-    checksum = bytes(20)
-    heap += checksum
+    # The digest of the compressed table is put here at the end.
+    bad = toc_digest.endswith("-bad")
+    toc_digest = toc_digest.replace("-bad", "")
+    digest_size = {"sha1": 20, "sha256": 32, "md5": 16}.get(toc_digest, 20)
+    heap += bytes(digest_size)
     sig = b""
     if signature:
         sig = bytes(256)
@@ -163,8 +166,9 @@ def build(entries, pretty=False, signature=False, trailer=b"",
         heap += packed
     toc = ['<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
            "<xar><toc><creation-time>2026-11-30T07:17:25</creation-time>",
-           '<checksum style="sha1"><offset>0</offset><size>20</size>'
-           "</checksum>"]
+           '<checksum style="%s"><offset>0</offset><size>%d</size>'
+           "</checksum>" % (toc_digest if toc_digest != "none" else "sha1",
+                            digest_size)]
     if signature:
         cert = "A" * 76 + "\n"
         toc.append('<signature style="RSA"><offset>20</offset><size>256'
@@ -191,6 +195,11 @@ def build(entries, pretty=False, signature=False, trailer=b"",
     packed_toc = zlib.compress(text.encode("utf-8"))
     header = struct.pack(">4sHHQQI", b"xar!", 28, 1, len(packed_toc),
                          len(text.encode("utf-8")), 1)
+    if toc_digest in ("sha1", "sha256"):
+        heap[:digest_size] = hashlib.new(toc_digest, packed_toc).digest()
+
+    if bad:
+        heap[:digest_size] = bytes(range(digest_size))
     return header + packed_toc + bytes(heap) + trailer
 
 
@@ -207,6 +216,9 @@ def synthetic_cases(m):
               trailer=common.random_bytes("trailer", 2905)))
     add(m, "xip-no-signature", build(entries))
     add(m, "xip-empty-content", build([("Content", b""), ("Metadata", meta)]))
+    # The digest of the table: SHA-256 is checked as well, MD5 is not.
+    add(m, "xip-toc-sha256", build(entries, toc_digest="sha256"))
+    add(m, "xip-toc-md5", build(entries, toc_digest="md5"))
     rnd = random.Random("xar-bad")
     good = build(entries, signature=True)
     magic, size, version, length, ulength, alg = struct.unpack(
@@ -241,6 +253,8 @@ def synthetic_cases(m):
         "toc-uncompressed-too-large": hdr(ulength=1 << 40) + good[28:],
         "toc-uncompressed-wrong": hdr(ulength=ulength + 1) + good[28:],
         "toc-cut": good[:28 + length // 2],
+        "toc-checksum-sha1-wrong": build(entries, toc_digest="sha1-bad"),
+        "toc-checksum-sha256-wrong": build(entries, toc_digest="sha256-bad"),
         "toc-not-zlib": good[:28] + bytes(rnd.getrandbits(8)
                                           for _ in range(length)) + heap,
         "toc-not-xml": with_toc(b"this is not xml"),

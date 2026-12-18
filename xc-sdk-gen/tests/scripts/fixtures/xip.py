@@ -173,8 +173,10 @@ def pbzx(data, chunk):
     return out
 
 
-def xar(content, checksum="good"):
-    """The XAR archive of an .xip: Content stored, Metadata bzip2."""
+def xar(content, checksum="good", toc_checksum="good"):
+    """The XAR archive of an .xip: Content stored, Metadata bzip2. The
+    digest of the compressed table is the first 20 bytes of the heap (wrong
+    with toc_checksum="bad")."""
     meta = bz2.compress(b'<?xml version="1.0"?><plist version="1.0">'
                         b"<dict/></plist>")
     heap = bytes(20 + 256)
@@ -204,6 +206,11 @@ def xar(content, checksum="good"):
            (len(meta), meta_offset, len(meta), len(content), content_offset,
             len(content), sums)).encode("utf-8")
     packed = zlib.compress(toc)
+    # The digest of the compressed table, at the start of the heap.
+    digest_toc = hashlib.sha1(packed).digest()
+    if toc_checksum == "bad":
+        digest_toc = bytes(20)
+    heap = digest_toc + heap[20:]
     return struct.pack(">4sHHQQI", b"xar!", 28, 1, len(packed), len(toc),
                        1) + packed + heap
 
@@ -490,5 +497,9 @@ def write(directory):
         m.add(case, "xip", xar(pbzx(data, chunk), checksum), b"")
         if expect:
             write_expectation(m, case, tree)
+
+    # The checksum of the table of contents is wrong.
+    m.add("toc-checksum-wrong", "xip",
+          xar(pbzx(cpio(xcode(), "sorted", 1), 4096), "good", "bad"), b"")
 
     m.close()

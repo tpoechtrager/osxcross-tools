@@ -17,6 +17,7 @@
 
 #include "archive/xml.h"
 #include "common/util/bytes.h"
+#include "common/util/sha.h"
 #include "common/util/text.h"
 #include "compress/inflate.h"
 
@@ -251,8 +252,52 @@ bool XarReader::open(const Source &input, std::string &error) {
     return false;
   }
 
-  if (const XmlNode *checksum = table->child("checksum"))
+  if (const XmlNode *checksum = table->child("checksum")) {
     checksum->attribute("style", checksumStyle);
+
+    // The digest of the compressed table is in the heap (at 'offset', and
+    // the table's size is the 'size' of the digest). It is small, so it is
+    // always checked. Other kinds than SHA-1 and SHA-256 are not.
+    uint64_t at = 0, size = 0;
+    const XmlNode *offsetNode = checksum->child("offset");
+    const XmlNode *sizeNode = checksum->child("size");
+
+    if (offsetNode != nullptr && sizeNode != nullptr &&
+        parseNumber(offsetNode->trimmedText(), at) &&
+        parseNumber(sizeNode->trimmedText(), size) &&
+        ((checksumStyle == "sha1" && size == util::Sha1::DigestSize) ||
+         (checksumStyle == "sha256" && size == util::Sha256::DigestSize))) {
+      const uint64_t heapStart = static_cast<uint64_t>(headerSize) + tocLength;
+      uint8_t stored[util::Sha256::DigestSize];
+      uint8_t computed[util::Sha256::DigestSize];
+
+      if (at > input.size() || size > input.size() - at ||
+          heapStart > input.size() - at - size) {
+        error = "the checksum of the XAR table of contents is cut off";
+        return false;
+      }
+
+      if (!input.read(heapStart + at, stored, static_cast<size_t>(size),
+                      error))
+        return false;
+
+      if (size == util::Sha1::DigestSize) {
+        util::Sha1 hash;
+        hash.update(compressed.data(), compressed.size());
+        hash.finish(computed);
+      } else {
+        util::Sha256 hash;
+        hash.update(compressed.data(), compressed.size());
+        hash.finish(computed);
+      }
+
+      if (memcmp(stored, computed, static_cast<size_t>(size)) != 0) {
+        error = "the checksum of the XAR table of contents does not match: "
+                "the file is damaged";
+        return false;
+      }
+    }
+  }
 
   std::vector<XarFile> files;
 

@@ -23,6 +23,7 @@
 // carriage return and no escape sequence, so logs stay readable.
 
 #include <cstdint>
+#include <functional>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -96,8 +97,20 @@ private:
   std::string progressText;
 };
 
+// Waits until done() is true, polling. If it takes longer than a second, the
+// reader is told what the program waits for: with a terminal the progress
+// line shows "<what>: 83%" (from fraction(), 0 to 1), else one line
+// "<what> ..." is printed. Nothing is said with -q or if there is no wait.
+void waitWithNotice(Reporter &report, const std::string &what,
+                    const std::function<bool()> &done,
+                    const std::function<double()> &fraction);
+
 // "2.07 GB", "74.6 MB", "812 kB", "12 bytes": units of 1000, three digits.
 std::string formatBytes(uint64_t bytes);
+
+// "24 MiB", "1.5 MiB", "768 KiB", "100 bytes": units of 1024, for the sizes of
+// buffers and blocks.
+std::string formatBinary(uint64_t bytes);
 
 // "0.4 s", "21.3 s", "3 min 5 s".
 std::string formatSeconds(double seconds);

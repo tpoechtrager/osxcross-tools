@@ -14,8 +14,11 @@
 #include "extract/report.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <ostream>
+
+#include "common/platform/platform.h"
 
 namespace extract {
 
@@ -127,6 +130,34 @@ void Reporter::endProgress() {
   shown = 0;
 }
 
+void waitWithNotice(Reporter &report, const std::string &what,
+                    const std::function<bool()> &done,
+                    const std::function<double()> &fraction) {
+  const std::chrono::steady_clock::time_point begin =
+      std::chrono::steady_clock::now();
+  bool told = false;
+
+  while (!done()) {
+    const double waited = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - begin).count();
+
+    if (waited > 1.0) {
+      if (report.hasProgressLine()) {
+        char percent[32];
+        snprintf(percent, sizeof(percent), ": %u%%",
+                 static_cast<unsigned>(std::min(1.0, fraction()) * 100));
+        report.progress("  " + what + percent);
+      } else if (!told) {
+        report.line(NORMAL, what + " ...");
+      }
+
+      told = true;
+    }
+
+    platform::sleepMilliseconds(100);
+  }
+}
+
 std::string formatBytes(uint64_t bytes) {
   static const char *const Units[] = {"bytes", "kB", "MB", "GB", "TB"};
   char text[64];
@@ -149,6 +180,26 @@ std::string formatBytes(uint64_t bytes) {
   snprintf(text, sizeof(text), value >= 99.95 ? "%.0f %s"
                                : value >= 9.995 ? "%.1f %s" : "%.2f %s",
            value, Units[unit]);
+  return text;
+}
+
+std::string formatBinary(uint64_t bytes) {
+  char text[64];
+
+  if (bytes >= (1u << 20)) {
+    if (bytes % (1u << 20) == 0)
+      snprintf(text, sizeof(text), "%llu MiB",
+               static_cast<unsigned long long>(bytes >> 20));
+    else
+      snprintf(text, sizeof(text), "%.1f MiB", bytes / 1048576.0);
+  } else if (bytes >= 1024) {
+    snprintf(text, sizeof(text), "%llu KiB",
+             static_cast<unsigned long long>((bytes + 512) >> 10));
+  } else {
+    snprintf(text, sizeof(text), "%llu bytes",
+             static_cast<unsigned long long>(bytes));
+  }
+
   return text;
 }
 

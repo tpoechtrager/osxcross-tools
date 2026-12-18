@@ -19,6 +19,7 @@
 // own, so this is what finds a download that is damaged.
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 
 #include "archive/source.h"
@@ -28,7 +29,9 @@ namespace extract {
 
 class Sha1Verifier {
 public:
-  Sha1Verifier() : cancelled(false), ok(false), started(false) {}
+  Sha1Verifier()
+      : cancelled(false), finished(false), done(0), total(0), ok(false),
+        started(false) {}
   ~Sha1Verifier() { cancel(); }
 
   Sha1Verifier(const Sha1Verifier &) = delete;
@@ -46,13 +49,25 @@ public:
   // reading failed.
   bool finish(std::string &error);
 
+  // True while the thread has not ended its work (it is started and not yet
+  // done), so that the caller can tell how much is left.
+  bool running() const { return started && !finished; }
+
+  // The bytes that were read so far, and all of them.
+  uint64_t bytesDone() const { return done; }
+  uint64_t bytesTotal() const { return total; }
+
 private:
   void work(const archive::Source &source);
+  void compute(const archive::Source &source);
 
   platform::Thread thread;
   std::string expected;
   std::string message;
   std::atomic<bool> cancelled;
+  std::atomic<bool> finished;
+  std::atomic<uint64_t> done;
+  std::atomic<uint64_t> total;
   bool ok;
   bool started;
 };
