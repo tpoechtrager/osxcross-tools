@@ -20,7 +20,7 @@
 
 // Apple's property lists: a reader for XML and the binary format (bplist00),
 // and a writer for XML. The reader comes from the OSXCross compiler wrapper
-// (wrapper/src/tools/plist.h).
+// (wrapper/src/tools/plist.h); its XML level is the scanner of xml/scanner.h.
 namespace plist {
 
 // A property list value. Dictionaries and arrays own their children.

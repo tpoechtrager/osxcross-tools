@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "common/util/text.h"
+#include "common/xml/scanner.h"
 
 namespace plist {
 namespace {
@@ -233,247 +234,125 @@ struct Tag {
   bool hasAttributes; // <name a="b">; only <plist> may have them
 };
 
-// Recursive descent over the XML text; pos is the next character to read.
+// The rules of the XML scanner for property lists: the attributes of a tag are
+// not read, and a reference has at most 8 digits.
+xml::Settings xmlSettings() {
+  xml::Settings settings;
+  settings.opaqueAttributes = true;
+  settings.maxReferenceDigits = 8;
+  return settings;
+}
+
+// Recursive descent over the tokens of the XML scanner. The current token is
+// read when it is needed and stays until it is used.
 struct XMLParser {
-  explicit XMLParser(const std::string &input) : text(input), pos(0) {}
+  explicit XMLParser(const std::string &input)
+      : scanner(input.data(), input.size(), xmlSettings()), have(false) {}
 
-  const std::string &text;
-  size_t pos;
+  xml::Scanner scanner;
+  xml::Token token;
+  bool have; // token has not been used yet
 
-  bool atEnd() const { return pos >= text.size(); }
-  char peek() const { return atEnd() ? '\0' : text[pos]; }
+  // Reads the current token if there is none. False if the XML is not
+  // well-formed.
+  bool look() {
+    if (!have)
+      have = scanner.next(token);
 
-  bool startsWith(const char *prefix) const {
-    return !text.compare(pos, strlen(prefix), prefix);
+    return have;
   }
 
-  void skipSpace() {
-    while (!atEnd() && (text[pos] == ' ' || text[pos] == '\t' ||
-                        text[pos] == '\n' || text[pos] == '\r'))
-      ++pos;
-  }
+  bool isBlank() const {
+    for (size_t i = 0; i < token.size; ++i) {
+      const char c = token.data[i];
 
-  // Skips an item that starts with opener to the end of terminator, which is
-  // searched after the opener; false if it does not come.
-  bool skipPast(const char *opener, const char *terminator) {
-    const size_t end = text.find(terminator, pos + strlen(opener));
+      if (c != ' ' && c != '\t' && c != '\n' && c != '\r')
+        return false;
+    }
 
-    if (end == std::string::npos)
-      return false;
-
-    pos = end + strlen(terminator);
     return true;
   }
 
-  // <!DOCTYPE name ...>, with quoted strings and a bracketed internal subset
-  // inside, which are skipped: a '>' in a quoted string or in the subset does
-  // not end it, and the brackets nest. Declarations in the subset are not
-  // read.
-  bool skipDoctype() {
-    pos += 9;
-    unsigned brackets = 0;
-
-    while (!atEnd()) {
-      const char c = text[pos++];
-
-      if (c == '"' || c == '\'') {
-        const size_t end = text.find(c, pos);
-
-        if (end == std::string::npos)
-          return false;
-
-        pos = end + 1;
-      } else if (c == '[') {
-        ++brackets;
-      } else if (c == ']' && brackets > 0) {
-        --brackets;
-      } else if (c == '>' && brackets == 0) {
-        return true;
-      }
-    }
-
-    return false;
-  }
-
-  // Skip whitespace, comments, the XML declaration and the DOCTYPE.
+  // Skip whitespace, comments, the XML declaration and the DOCTYPE. Stops in
+  // front of a tag or at the end; false if anything else is there.
   bool skipMisc() {
     for (;;) {
-      skipSpace();
+      if (!look())
+        return false;
 
-      if (startsWith("<!--")) {
-        if (!skipPast("<!--", "-->"))
+      switch (token.kind) {
+      case xml::Token::TEXT:
+        if (!isBlank())
           return false;
-      } else if (startsWith("<?")) {
-        if (!skipPast("<?", "?>"))
-          return false;
-      } else if (startsWith("<!DOCTYPE")) {
-        if (!skipDoctype())
-          return false;
-      } else {
-        return true;
-      }
-    }
-  }
 
-  bool readTag(Tag &tag) {
-    if (peek() != '<')
-      return false;
-
-    ++pos;
-    tag = Tag();
-    tag.closing = peek() == '/';
-
-    if (tag.closing)
-      ++pos;
-
-    // XML 1.0 names: a letter, '_', ':' or a byte from 0x80 first, then
-    // also digits, '-' and '.'.
-    while (!atEnd()) {
-      const unsigned char c = static_cast<unsigned char>(text[pos]);
-      const bool nameStart = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                             c == '_' || c == ':' || c >= 0x80;
-      const bool nameChar =
-          nameStart || (c >= '0' && c <= '9') || c == '-' || c == '.';
-
-      if (tag.name.empty() ? !nameStart : !nameChar)
         break;
-
-      tag.name += static_cast<char>(c);
-      ++pos;
-    }
-
-    if (tag.name.empty())
-      return false;
-
-    // An end tag has nothing but whitespace after its name.
-    if (tag.closing) {
-      skipSpace();
-
-      if (peek() != '>')
+      case xml::Token::COMMENT:
+      case xml::Token::PI:
+      case xml::Token::DOCTYPE:
+        break;
+      case xml::Token::START_TAG:
+      case xml::Token::END_TAG:
+      case xml::Token::END:
+        return true;
+      default:
         return false;
-
-      ++pos;
-      return true;
-    }
-
-    // Attributes, such as version="1.0", are skipped here; the caller
-    // decides whether the element may have them.
-    char last = '\0';
-    size_t numChars = 0; // characters other than whitespace
-
-    while (!atEnd() && text[pos] != '>') {
-      const char c = text[pos++];
-
-      if (c == '"' || c == '\'') {
-        const size_t end = text.find(c, pos);
-        if (end == std::string::npos)
-          return false;
-        pos = end + 1;
-        last = c;
-        ++numChars;
-      } else if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
-        last = c;
-        ++numChars;
       }
+
+      have = false;
     }
-
-    if (atEnd())
-      return false;
-
-    ++pos; // '>'
-    tag.empty = last == '/';
-    tag.hasAttributes = numChars > (tag.empty ? 1u : 0u);
-    return true;
   }
 
-  // An entity after '&': &lt; &gt; &amp; &quot; &apos; &#NN; or &#xHH;.
-  bool readEntity(std::string &out) {
-    const size_t semicolon = text.find(';', pos);
-
-    if (semicolon == std::string::npos || semicolon - pos > 12)
+  // The next tag after whitespace and comments.
+  bool readTag(Tag &tag) {
+    if (!skipMisc() || (token.kind != xml::Token::START_TAG &&
+                        token.kind != xml::Token::END_TAG))
       return false;
 
-    const std::string name = text.substr(pos + 1, semicolon - pos - 1);
-
-    if (name == "lt") {
-      out += '<';
-    } else if (name == "gt") {
-      out += '>';
-    } else if (name == "amp") {
-      out += '&';
-    } else if (name == "quot") {
-      out += '"';
-    } else if (name == "apos") {
-      out += '\'';
-    } else if (name.size() > 1 && name[0] == '#') {
-      // XML allows only a lowercase 'x', as in "&#x41;".
-      const bool hex = name[1] == 'x';
-      const std::string digits = name.substr(hex ? 2 : 1);
-      char *end;
-
-      // Unlike strtoul(), XML allows no sign or whitespace.
-      if (digits.empty() || digits.size() > 8 ||
-          digits.find_first_not_of(hex ? "0123456789abcdefABCDEF"
-                                       : "0123456789") != std::string::npos)
-        return false;
-
-      const unsigned long code = strtoul(digits.c_str(), &end, hex ? 16 : 10);
-
-      if (*end || !code || code > 0x10FFFF ||
-          (code >= 0xD800 && code <= 0xDFFF) || code == 0xFFFE ||
-          code == 0xFFFF)
-        return false;
-
-      util::appendUTF8(out, static_cast<unsigned>(code));
-    } else {
-      return false;
-    }
-
-    pos = semicolon + 1;
+    tag = Tag();
+    tag.name.assign(token.data, token.size);
+    tag.closing = token.kind == xml::Token::END_TAG;
+    tag.empty = token.empty;
+    tag.hasAttributes = token.hasAttributes;
+    have = false;
     return true;
   }
 
   // The text of an element up to its end tag </name>, with entities and
-  // CDATA sections resolved.
+  // CDATA sections resolved. Only comments may stand in it besides text.
   bool readText(const std::string &name, std::string &out) {
-    while (!atEnd()) {
-      if (startsWith("<![CDATA[")) {
-        const size_t start = pos + strlen("<![CDATA[");
-        const size_t end = text.find("]]>", start);
+    for (;;) {
+      if (!look())
+        return false;
 
-        if (end == std::string::npos)
-          return false;
+      have = false;
 
-        out.append(text, start, end - start);
-        pos = end + strlen("]]>");
-      } else if (startsWith("<!--")) {
-        if (!skipPast("<!--", "-->"))
-          return false;
-      } else if (text[pos] == '<') {
-        Tag tag;
-        return readTag(tag) && tag.closing && tag.name == name;
-      } else if (text[pos] == '&') {
-        if (!readEntity(out))
-          return false;
-      } else {
-        out += text[pos++];
+      switch (token.kind) {
+      case xml::Token::TEXT:
+      case xml::Token::CDATA:
+        out.append(token.data, token.size);
+        break;
+      case xml::Token::REFERENCE:
+        out += token.decoded;
+        break;
+      case xml::Token::COMMENT:
+        break;
+      case xml::Token::END_TAG:
+        return std::string(token.data, token.size) == name;
+      default:
+        return false;
       }
     }
-
-    return false;
   }
 
   // The end tag </name>, after whitespace and comments.
   bool readEndTag(const std::string &name) {
     Tag tag;
-    return skipMisc() && readTag(tag) && tag.closing && tag.name == name;
+    return readTag(tag) && tag.closing && tag.name == name;
   }
 
   // True if the next tag is an end tag; whitespace and comments before it
   // are skipped.
-  bool atEndTag() {
-    return skipMisc() && startsWith("</");
-  }
+  bool atEndTag() { return skipMisc() && token.kind == xml::Token::END_TAG; }
 
   // The value that starts with tag; depth is the number of dictionaries
   // and arrays it is nested in.
@@ -541,8 +420,8 @@ struct XMLParser {
       Tag keyTag;
       std::string key;
 
-      if (atEnd() || !readTag(keyTag) || keyTag.closing ||
-          keyTag.hasAttributes || keyTag.name != "key")
+      if (!readTag(keyTag) || keyTag.closing || keyTag.hasAttributes ||
+          keyTag.name != "key")
         return false;
 
       if (!keyTag.empty && !readText("key", key))
@@ -565,9 +444,6 @@ struct XMLParser {
       return true;
 
     while (!atEndTag()) {
-      if (atEnd())
-        return false;
-
       value.values.push_back(Value());
 
       if (!parseValue(value.values.back(), depth + 1))
@@ -579,10 +455,8 @@ struct XMLParser {
 
   // The whole document: one value, usually inside <plist version="1.0">.
   bool parseDocument(Value &value) {
-    // A UTF-8 byte order mark is allowed; other encodings are not supported.
-    if (startsWith("\xEF\xBB\xBF"))
-      pos += 3;
-
+    // A UTF-8 byte order mark is allowed (the scanner skips it); other
+    // encodings are not supported.
     Tag tag;
 
     if (!skipMisc() || !readTag(tag))
@@ -595,7 +469,7 @@ struct XMLParser {
       return false;
     }
 
-    return skipMisc() && atEnd();
+    return skipMisc() && token.kind == xml::Token::END;
   }
 };
 

@@ -15,8 +15,9 @@
 // What the XML reader of the property lists (common/plist/plist.h) accepts and
 // refuses at the level of XML: tags, attributes, comments, DOCTYPE, entities,
 // character references, CDATA and the encoding. The reader has no tree: it
-// reads the elements of a property list one after the other, takes the text of
-// an element up to its end tag and reports nothing but success. Each row is
+// reads the tokens of the XML scanner (common/xml/scanner.h), the elements of
+// a property list one after the other, takes the text of an element up to its
+// end tag and reports nothing but success. Each row is
 // a document and the value it gives, or "reject". The tests pin the behavior
 // as it is, including the places where it differs from the XML specification
 // or from the other XML readers of the repository; the comments name those
@@ -331,7 +332,7 @@ TEST("entities and character references") {
     {stringDocument("&# 65;"), "reject"},
     {stringDocument("&#\t65;"), "reject"},
     {stringDocument("&#x0x41;"), "reject"},
-    // At most 8 digits, leading zeros included, and 11 characters after '&'.
+    // At most 8 digits, leading zeros included.
     {stringDocument("&#00000065;"), "S\"A\""},
     {stringDocument("&#000000065;"), "reject"},
     {stringDocument("&#x00000041;"), "S\"A\""},
