@@ -253,9 +253,10 @@ struct XMLParser {
       ++pos;
   }
 
-  // Skip to the end of terminator; false if it does not come.
-  bool skipPast(const char *terminator) {
-    const size_t end = text.find(terminator, pos);
+  // Skips an item that starts with opener to the end of terminator, which is
+  // searched after the opener; false if it does not come.
+  bool skipPast(const char *opener, const char *terminator) {
+    const size_t end = text.find(terminator, pos + strlen(opener));
 
     if (end == std::string::npos)
       return false;
@@ -300,10 +301,10 @@ struct XMLParser {
       skipSpace();
 
       if (startsWith("<!--")) {
-        if (!skipPast("-->"))
+        if (!skipPast("<!--", "-->"))
           return false;
       } else if (startsWith("<?")) {
-        if (!skipPast("?>"))
+        if (!skipPast("<?", "?>"))
           return false;
       } else if (startsWith("<!DOCTYPE")) {
         if (!skipDoctype())
@@ -445,7 +446,7 @@ struct XMLParser {
         out.append(text, start, end - start);
         pos = end + strlen("]]>");
       } else if (startsWith("<!--")) {
-        if (!skipPast("-->"))
+        if (!skipPast("<!--", "-->"))
           return false;
       } else if (text[pos] == '<') {
         Tag tag;

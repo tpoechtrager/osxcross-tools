@@ -216,14 +216,13 @@ TEST("comments and processing instructions") {
      "{\"ab\":S\"x\"}"},
     {"<plist><string>a<?pi?>b</string></plist>", "reject"},
     {"<plist><string>a<!DOCTYPE x>b</string></plist>", "reject"},
-    // The end is searched from the start of the item, so that "<!-->",
-    // "<!--->" and "<?>" are complete comments and instructions. XML does not
-    // allow them.
-    {"<!--><plist><string>x</string></plist>", "S\"x\""},
-    {"<!---><plist><string>x</string></plist>", "S\"x\""},
-    {"<?><plist><string>x</string></plist>", "S\"x\""},
-    {"<plist><string>a<!--></string></plist>", "S\"a\""},
-    {"<plist><string>a<!---></string></plist>", "S\"a\""},
+    // The end of a comment or an instruction is searched after its start,
+    // so "<!-->" and "<?>" are not complete.
+    {"<!--><plist><string>x</string></plist>", "reject"},
+    {"<!---><plist><string>x</string></plist>", "reject"},
+    {"<?><plist><string>x</string></plist>", "reject"},
+    {"<plist><string>a<!--></string></plist>", "reject"},
+    {"<plist><string>a<!---></string></plist>", "reject"},
     {"<!-- c <plist><string>x</string></plist>", "reject"},
     {"<plist><string>a<!-- c</string></plist>", "reject"},
   });
