@@ -2,10 +2,11 @@
 #
 #   make                 builds obj/fuzz-<target> for every target
 #   make corpus          copies the matching files of tests/projects/ into
-#                        obj/corpus/<target>/ as the start corpus (the
-#                        project files and property lists also into
-#                        obj/corpus/for-common/ as seeds for the targets
-#                        openstep and plist of common/fuzz)
+#                        obj/corpus/<target>/ as the start corpus. It also
+#                        writes obj/corpus/for-common/ as seeds for targets
+#                        of common/fuzz: project files for openstep,
+#                        property lists for plist, and property lists,
+#                        schemes and workspaces for xml
 #   make clean
 #
 #   CXX=...              a clang++ with libFuzzer (default: clang++)
