@@ -12,10 +12,12 @@
  ***********************************************************************/
 
 // Damaged input must give errors, never crashes: random changes to signed
-// files and disk images, signatures, requirements, certificates and CMS
-// signatures. The sanitizers of the test build turn memory errors into
-// failures. The random numbers have fixed seeds, so a failure can be
-// repeated.
+// files and disk images, and to the signatures, certificates and CMS
+// signatures in them. The sanitizers of the test build turn memory errors
+// into failures. The random numbers have fixed seeds, so a failure can be
+// repeated. The random requirements and PKCS#12 files are in
+// common/tests/codesign/requirements/random.cpp and
+// common/tests/crypto/x509/damaged-pkcs12.cpp.
 
 #include <random>
 
@@ -24,7 +26,7 @@
 #include "dmg/dmg.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/tests/harness/openssl.h"
+#include "common/tests/harness/mutate.h"
 #include "identity/identity.h"
 #include "identity/keychain.h"
 #include "common/macho/file.h"
@@ -40,33 +42,6 @@
 #include "common/crypto/x509/x509.h"
 
 namespace {
-
-// Changes 1 to 8 bytes, or cuts the data, or inserts bytes.
-util::Bytes mutate(const util::Bytes &input, std::mt19937 &random) {
-  util::Bytes data = input;
-
-  if (data.empty())
-    return data;
-
-  std::uniform_int_distribution<size_t> position(0, data.size() - 1);
-
-  switch (random() % 4) {
-  case 0:
-    data.resize(position(random));
-    break;
-  case 1:
-    data.insert(data.begin() + static_cast<ptrdiff_t>(position(random)),
-                static_cast<uint8_t>(random()));
-    break;
-  default:
-    for (unsigned n = 1 + random() % 8; n; --n)
-      data[position(random)] = static_cast<uint8_t>(random());
-
-    break;
-  }
-
-  return data;
-}
 
 // Runs everything that reads signed Mach-O files.
 void readEverything(const util::Bytes &data) {
@@ -160,7 +135,7 @@ TEST("damaged signed Mach-O files") {
     REQUIRE(sign::signMachO(data, name, options, error));
 
     for (int i = 0; i < 300; ++i)
-      readEverything(mutate(data, random));
+      readEverything(harness::mutateBytes(data, random));
   }
 }
 
@@ -185,7 +160,7 @@ TEST("damaged signed disk images") {
 
   for (int i = 0; i < 1000; ++i) {
     util::Bytes changed = head;
-    const util::Bytes mutated = mutate(tail, random);
+    const util::Bytes mutated = harness::mutateBytes(tail, random);
     changed.insert(changed.end(), mutated.begin(), mutated.end());
     readDiskImage(changed);
   }
@@ -218,65 +193,10 @@ TEST("damaged signatures with a certificate") {
   for (int i = 0; i < 300; ++i) {
     x509::Certificate certificate;
     cms::SignedData signedData;
-    util::Bytes der = mutate(found.chain.front().der, random);
+    util::Bytes der = harness::mutateBytes(found.chain.front().der, random);
     x509::parseCertificate(der, certificate, error);
     x509::PrivateKey key;
     x509::parsePrivateKey(der, key, error);
-    cms::parse(mutate(der, random), signedData, error);
-  }
-}
-
-TEST("random requirement blobs and text") {
-  std::mt19937 random(3);
-  util::Bytes blob;
-  std::string error, text;
-  REQUIRE(requirements::compile(
-      "designated => identifier \"a\" and (anchor apple generic or "
-      "certificate leaf[subject.OU] = X) and ! info[k] ~ v host => "
-      "certificate 1[field.1.2.3] exists and cdhash H\"00\"",
-      blob, error));
-  requirements::Context context;
-
-  for (int i = 0; i < 2000; ++i) {
-    const util::Bytes changed = mutate(blob, random);
-    requirements::decompile(changed, text, error);
-    std::vector<blob::Entry> set;
-    bool satisfied = false;
-
-    if (requirements::parseSet(changed, set, error)) {
-      for (const auto &entry : set)
-        requirements::evaluate(entry.payload, context, satisfied, error);
-    }
-  }
-
-  const std::string source = "identifier \"a\" and (info[x] = \"*y\" or "
-                             "certificate 2[policy.1.2] absent)";
-
-  for (int i = 0; i < 2000; ++i) {
-    const util::Bytes changed = mutate(util::toBytes(source), random);
-    requirements::compile(util::toString(changed), blob, error);
-  }
-}
-
-TEST("damaged PKCS#12 files") {
-  // Without MAC, every change reaches the decryption and the bags.
-  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
-  const std::string path = ut::tmpDir() + "/nomac.p12";
-  harness::runOpenSSL({"pkcs12", "-export", "-inkey", pki.leafKey, "-in",
-                       pki.leafPEM, "-certfile", pki.intermediatePEM,
-                       "-nomac", "-legacy", "-out", path, "-passout",
-                       "pass:secret"});
-  std::string withoutMAC, withMAC;
-  REQUIRE(ut::readFile(path, withoutMAC));
-  REQUIRE(ut::readFile(pki.identityP12, withMAC));
-  std::mt19937 random(4);
-
-  for (int i = 0; i < 300; ++i) {
-    for (const std::string &original : {withoutMAC, withMAC}) {
-      x509::KeyFile contents;
-      std::string error;
-      x509::readKeyFile(mutate(util::toBytes(original), random), "secret",
-                        contents, error);
-    }
+    cms::parse(harness::mutateBytes(der, random), signedData, error);
   }
 }
