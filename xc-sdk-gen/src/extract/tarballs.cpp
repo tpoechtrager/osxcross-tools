@@ -17,6 +17,7 @@
 
 #include "common/util/file.h"
 #include "compress/xz.h"
+#include "extract/threads.h"
 
 namespace extract {
 
@@ -154,15 +155,8 @@ void TarballSet::describe(const ThreadBudget &budget) const {
     return;
 
   const uint64_t blockSize64 = blockSize;
-  // The blocks that are being filled (one for each tarball), the two blocks
-  // beyond the slots that wait for an encoder, and the index, and for each
-  // slot: the state of an encoder, its block, and the decoded data that
-  // belongs to a slot (two chunks of 16 MiB). Within 10% of what was
-  // measured with Xcode 27.3.
   const uint64_t estimate =
-      (targets.size() + 2) * blockSize64 + (60u << 20) +
-      budget.slots() * (compress::xzEncoderMemory(options.level) +
-                        blockSize64 + (32u << 20));
+      estimateMemory(budget.slots(), targets.size(), options.level);
   reporter->line(VERBOSE,
                  "Threads: " + std::to_string(options.jobs) +
                      " (decoding and compressing the blocks share " +

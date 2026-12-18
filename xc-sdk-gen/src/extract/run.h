@@ -27,7 +27,9 @@
 namespace extract {
 
 struct RunOptions {
-  RunOptions() : list(false), force(false), verify(true), verbosity(NORMAL) {}
+  RunOptions()
+      : list(false), force(false), verify(true), jobsAuto(false),
+        verbosity(NORMAL) {}
 
   ExtractOptions extract;
   std::vector<std::string> platforms; // directory names ("MacOSX")
@@ -35,6 +37,9 @@ struct RunOptions {
   bool force;
   // Check the SHA-1 of the input (--no-verify turns it off).
   bool verify;
+  // -j was not given: extract.jobs is the number of processors, and is lowered
+  // if the memory would not be enough (extract/threads.h).
+  bool jobsAuto;
   Verbosity verbosity;
 };
 

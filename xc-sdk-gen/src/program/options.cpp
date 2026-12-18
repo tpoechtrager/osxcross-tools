@@ -111,10 +111,9 @@ std::string usage() {
          "\n"
          "  -l, --list              list the SDKs in the input and write\n"
          "                          nothing\n"
-         "  -j, --jobs <n>          number of threads (default: the number\n"
-         "                          of processors, at most " +
-         std::to_string(DefaultJobsCap) +
-         ")\n"
+         "  -j, --jobs <n>          number of threads, as given (default: the\n"
+         "                          number of processors, fewer if the\n"
+         "                          memory that is available is not enough)\n"
          "      --level <0-9>       xz compression level (default: 5)\n"
          "      --reproducible      the same output for the same input on\n"
          "                          every machine: owner 0:0, modes 0755 and\n"
@@ -287,8 +286,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   }
 
   if (!jobsGiven) {
-    options.run.extract.jobs =
-        std::min(platform::getCpuCount(), DefaultJobsCap);
+    options.run.extract.jobs = platform::getCpuCount();
+    options.run.jobsAuto = true;
   }
 
   if (options.inputs.empty()) {

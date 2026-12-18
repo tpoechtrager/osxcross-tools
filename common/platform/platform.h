@@ -292,6 +292,22 @@ bool getRandomBytes(uint8_t *data, size_t size);
 std::string getErrorMessage(int error);
 
 //
+// Memory
+//
+
+// The memory that programs can use without making the system swap, in bytes,
+// including what the system gives back when it is asked (the page cache). 0
+// if the system does not tell. What is counted:
+//   Linux    MemAvailable of /proc/meminfo; on a kernel before 3.14, which has
+//            none: MemFree + Cached + Buffers + SReclaimable
+//   Windows  ullAvailPhys of GlobalMemoryStatusEx (it includes the standby
+//            list, the cached pages)
+//   macOS    the pages that are free, inactive, speculative or purgeable
+//   FreeBSD  the pages that are free, inactive or in the laundry
+//   OpenBSD  the pages that are free or inactive
+uint64_t getAvailableMemory();
+
+//
 // Terminal
 //
 

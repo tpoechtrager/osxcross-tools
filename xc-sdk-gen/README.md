@@ -46,8 +46,8 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
                           watchos, watchos-simulator, xros, xros-simulator, or all
                           (default: macos)
   -l, --list              list the SDKs in the input and write nothing
-  -j, --jobs <n>          number of threads that decode and encode (default: the number of
-                          processors, at most 8)
+  -j, --jobs <n>          number of threads, as given (default: the number of processors,
+                          fewer if the available memory is not enough)
       --level <0-9>       xz compression level (default: 5)
       --reproducible      the same output for the same input on every machine
       --full-scan         decode all of the Content, not only the parts with the SDKs
@@ -116,13 +116,21 @@ xc-sdk-gen [options] <input.xip|input.dmg>...
   at level 5, as `xz -T` does; at most 64 MiB), which makes the bytes depend on the level only.
   `xz -t`, `xz --list` and Python's `lzma` read the files. Blocks cost a little compression
   (about 4% at level 5) against one stream, and let all threads work on one tarball.
-- `-j` is the number of threads that decode and encode together. The decoders of the chunks and
-  the encoders of the xz blocks of all tarballs share this many slots, so no thread idles while
-  one tarball (macOS) is still running, and every chunk is decoded once in the second pass. The
-  SHA-1 check of the input is started first and runs beside the index pass and what is left of it
-  beside the second pass (one of the `-j` threads); with `-j1` it runs first, by itself. The main thread, which reads the cpio entries and writes the tar headers, is not counted.
-  The default is the number of processors, at most 8, to keep the memory near 1.4 GB. The bytes
-  of the tarballs do not depend on `-j`.
+- `-j` is the number of threads that decode and encode together, and an explicit `-j N` is used
+  as given. The decoders of the chunks and the encoders of the xz blocks of all tarballs share
+  this many slots, so no thread idles while one tarball (macOS) is still running, and every chunk
+  is decoded once in the second pass. The SHA-1 check of the input is started first and runs
+  beside the index pass and what is left of it beside the second pass; it is one of the `-j`
+  threads, and with `-j1` it runs first, by itself. The main thread, which reads the cpio entries
+  and writes the tar headers, is not counted. The bytes of the tarballs do not depend on `-j`.
+- Without `-j` the tool uses all processors, and fewer if the memory would not be enough: it
+  estimates the peak memory for that many threads (see "Limits": about 300 MB plus 150 MB for each
+  thread at level 5), asks the system how much memory is available (what can be used without
+  swapping, including the page cache: `MemAvailable` on Linux, free and inactive pages on macOS and
+  the BSDs, `ullAvailPhys` on Windows) and takes the largest number of threads whose estimate fits
+  into 80% of it, at least one. When it lowers the number it says so ("Using 11 threads instead of
+  32: about 2.9 GB of memory is available"); `-v` shows the estimate and the available memory, and
+  also says if the system does not tell.
 - The checksum of the input: the XAR table of contents of an `.xip` is always checked against its
   SHA-1 (it is tiny), and the SHA-1 of the Content, which is the only protection against a damaged
   download because the xz chunks have no check of their own, unless `--no-verify` is given: then

@@ -41,7 +41,8 @@ COMMON_SRCS += \
   platform/windows-path.cpp \
   util/glob.cpp \
   $(addprefix platform/$(PLATFORM)/, \
-    env.cpp file.cpp handle.cpp init.cpp net.cpp path.cpp terminal.cpp \
+    env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp path.cpp \
+    terminal.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp))
 
 # Threads (Thread, Mutex and Condition of platform/platform.h, and what is

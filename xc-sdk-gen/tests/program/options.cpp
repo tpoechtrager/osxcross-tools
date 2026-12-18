@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
+#include "common/platform/platform.h"
 #include "program/options.h"
 
 #include "test-framework/test.h"
@@ -35,7 +36,9 @@ TEST("the defaults") {
   CHECK_EQ(options.run.platforms[0], "MacOSX");
   CHECK_EQ(options.run.extract.level, 5);
   CHECK(options.run.extract.jobs >= 1);
-  CHECK(options.run.extract.jobs <= program::DefaultJobsCap);
+  // Without -j: all processors (the memory decides later).
+  CHECK_EQ(options.run.extract.jobs, platform::getCpuCount());
+  CHECK(options.run.jobsAuto);
   CHECK(!options.run.list);
   CHECK(!options.run.force);
   CHECK_EQ(options.run.verbosity, extract::NORMAL);
@@ -181,9 +184,17 @@ TEST("the help text has lines of at most 80 columns, also the platform list") {
   CHECK_CONTAINS(text, "xros-simulator,");
 }
 
-TEST("--no-verify turns the checksum of the input off") {
+TEST("-j is taken as given, and --no-verify turns the checksum off") {
   program::Options options;
   std::string error;
+  REQUIRE(parse({"-j", "5", "a.xip"}, options, error));
+  CHECK_EQ(options.run.extract.jobs, 5u);
+  CHECK(!options.run.jobsAuto);
+  // More threads than processors are taken, too.
+  REQUIRE(parse({"-j", "1024", "a.xip"}, options, error));
+  CHECK_EQ(options.run.extract.jobs, 1024u);
+  CHECK(!options.run.jobsAuto);
+
   REQUIRE(parse({"a.xip"}, options, error));
   CHECK(options.run.verify);
   REQUIRE(parse({"--no-verify", "a.xip"}, options, error));

@@ -18,6 +18,7 @@
 
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "extract/threads.h"
 #include "sdk/platforms.h"
 
 namespace extract {
@@ -194,6 +195,38 @@ bool runPlan(const std::string &path, const Index &index,
 
   ExtractOptions extractOptions = options.extract;
   extractOptions.reporter = &report;
+
+  // Without -j the number of processors, if the memory is enough.
+  if (options.jobsAuto) {
+    size_t tarballs = 0;
+
+    for (const OutputPlan &output : plan.outputs)
+      tarballs += output.package ? 0 : 1;
+
+    const uint64_t available = platform::getAvailableMemory();
+    const ThreadChoice choice = chooseThreads(
+        options.extract.jobs, available, tarballs, options.extract.level);
+    extractOptions.jobs = choice.threads;
+
+    if (available == 0) {
+      report.line(VERBOSE, "  The available memory is not known: using " +
+                               plural(choice.threads, "thread", "threads"));
+    } else {
+      report.line(VERBOSE,
+                  "  Memory: " + formatBytes(available) + " available, " +
+                      formatBytes(choice.limit) + " may be used; " +
+                      plural(choice.threads, "thread", "threads") +
+                      " need about " + formatBytes(choice.estimate));
+    }
+
+    if (choice.reduced)
+      report.line(NORMAL,
+                  "Using " + std::to_string(choice.threads) +
+                      " threads instead of " +
+                      std::to_string(options.extract.jobs) + ": about " +
+                      formatBytes(available) + " of memory is available");
+  }
+
   std::vector<std::string> created;
 
   if (!writer.write(plan, extractOptions, created, error)) {
@@ -222,7 +255,7 @@ bool runPlan(const std::string &path, const Index &index,
                                             "tarballs")) + ", " +
                   formatBytes(totalSize) + ", in " +
                   formatSeconds(secondsSince(started)) + " (" +
-                  plural(options.extract.jobs, "thread", "threads") + ")");
+                  plural(extractOptions.jobs, "thread", "threads") + ")");
   return true;
 }
 

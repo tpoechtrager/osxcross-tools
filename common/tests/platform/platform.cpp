@@ -95,3 +95,16 @@ TEST("ANSI sequences are only for a terminal") {
       CHECK(!platform::enableAnsiSequences(stream));
   }
 }
+
+TEST("the available memory is reported, and is less than the address space") {
+  const uint64_t bytes = platform::getAvailableMemory();
+
+#if defined(__linux__) || defined(_WIN32)
+  // These systems always tell.
+  CHECK(bytes > (16u << 20));
+#endif
+
+  // Not more than a terabyte per core is believable; a number that is not
+  // even a byte count would be larger.
+  CHECK(bytes < (static_cast<uint64_t>(1) << 50));
+}
