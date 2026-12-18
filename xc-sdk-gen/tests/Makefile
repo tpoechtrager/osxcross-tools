@@ -101,7 +101,8 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 
 # Objects are rebuilt if the compiler or its flags change.
 CONFIG = $(CXX)|$(CC)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)|\
-         $(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)
+         $(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)|\
+         $(XZ_CPPFLAGS)|$(LIBDEFLATE_CPPFLAGS)|$(BZIP2_CPPFLAGS)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
@@ -160,7 +161,8 @@ $(OBJ)/.objects: FORCE
 
 $(TEST_BIN): $(TEST_OBJS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) $(XZ_LIBS) \
+	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COVERAGE_LINK) \
+	  $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) \
 	  $(PLATFORM_LIBS)
 
 check: all

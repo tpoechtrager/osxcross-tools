@@ -8,6 +8,7 @@ compression) include `libdeflate.h`.
 | File | Contents |
 |---|---|
 | `libdeflate.version` | The version, the SHA-256 and the URL of the release tarball. |
+| `probe.cpp` | The test program for the system library (see [../README.md](../README.md)). |
 | `libdeflate.mk` | Compiles the files of libdeflate that the tool needs. |
 
 ## How it is built
@@ -19,9 +20,8 @@ Adler-32 itself, to say which of them is wrong, because libdeflate reports only 
 all of them. The build system of libdeflate (CMake) is not used. The code
 of libdeflate is compiled with `-w`; the warnings of our own code stay on.
 
-- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
-  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
-  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256 (see [../README.md](../README.md)). The build
+  stops if the checksum differs.
 - The tarball is kept in `third_party/libdeflate/download/`, which `make clean` does not delete.
   The unpacked source is in `obj/libdeflate-src/`.
 - `LIBDEFLATE_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the
@@ -32,6 +32,17 @@ of libdeflate is compiled with `-w`; the warnings of our own code stay on.
 - The x86 and ARM CPU feature files compile to nothing on other processors. libdeflate chooses
   its code at run time; the compressed bytes do not depend on the CPU (tested by the unit tests
   only on this machine).
+
+## System library
+
+`probe.cpp` is the test of the system libdeflate (see [../README.md](../README.md)). libdeflate has no
+function that reports its version, so the header and the library cannot be compared; the test relies
+on the output instead. It decodes a zlib stream that Python wrote, checks that a wrong Adler-32 is
+found, encodes a fixed buffer with `encodeGzipBlock()` at levels 1 to 12 and compares the SHA-256 of each
+gzip member with the table `MemberDigests` (libdeflate 1.27), and decodes a zlib stream that it
+builds from the deflate data of its own output. When the pinned version changes, build `probe.cpp`
+against the new source (with `src/compress/gzip.cpp`, `zlib.cpp`, `common/util/sha.cpp` and the objects
+of libdeflate), run `probe --print` and paste the digests.
 
 ## Version and signature
 

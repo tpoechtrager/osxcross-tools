@@ -6,6 +6,7 @@ license). Only `src/image/udif.cpp` includes `bzlib.h`.
 | File | Contents |
 |---|---|
 | `bzip2.version` | The version, the SHA-256 and the URL of the release tarball. |
+| `probe.cpp` | The test program for the system library (see [../README.md](../README.md)). |
 | `bzip2.mk` | Compiles the files of libbz2. |
 
 ## How it is built
@@ -16,9 +17,8 @@ The compressor is only there because `bzlib.c` refers to it; xc-sdk-gen decompre
 bzip2 and the bzip2 program are not used. The code of bzip2 is compiled with `-w`; the warnings of our
 own code stay on.
 
-- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
-  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
-  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256 (see [../README.md](../README.md)). The build
+  stops if the checksum differs.
 - The tarball is kept in `third_party/bzip2/download/`, which `make clean` does not delete. The unpacked
   source is in `obj/bzip2-src/`.
 - `BZIP2_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the SHA-256
@@ -26,6 +26,13 @@ own code stay on.
   can be another version.
 - `CC` is the C compiler. By default it follows `CXX` as for liblzma (`clang++` gives `clang`,
   `g++` gives `gcc`, `x86_64-w64-mingw32-g++` gives `x86_64-w64-mingw32-gcc`).
+
+## System library
+
+`probe.cpp` is the test of the system libbz2 (see [../README.md](../README.md)). `bzlib.h` of bzip2 1.0.8
+has no version macro, so the version that `BZ2_bzlibVersion()` reports is only printed. The test decodes two
+streams that Python wrote, checks that a corrupt stream is found, and compresses and decodes a
+fixed buffer. Only the decoder matters to the tool, so the bytes of the compressor are not compared.
 
 ## Version and signature
 

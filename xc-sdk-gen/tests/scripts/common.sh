@@ -15,7 +15,8 @@ usageVariables() {
 Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
-  CC, XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE
+  CC, XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE, SYSTEM_LZMA,
+  SYSTEM_LIBDEFLATE, SYSTEM_BZIP2
                                     for liblzma, libdeflate and libbz2
                                     (see ../Makefile)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
@@ -67,7 +68,8 @@ setupEnvironment() {
     PYTHON=$detectedPython
   fi
 
-  for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE SANITIZE OPTIMIZE PYTHON V; do
+  for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE SYSTEM_LZMA \
+             SYSTEM_LIBDEFLATE SYSTEM_BZIP2 SANITIZE OPTIMIZE PYTHON V; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

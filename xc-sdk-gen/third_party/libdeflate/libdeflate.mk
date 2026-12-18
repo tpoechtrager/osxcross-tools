@@ -9,9 +9,15 @@
 #   LIBDEFLATE_OBJS      the objects of libdeflate, in $(OBJ)/libdeflate/
 #   LIBDEFLATE_CPPFLAGS  the include path for compress/gzip.cpp and
 #                       compress/zlib.cpp
+#   LIBDEFLATE_LIBS      the system library to link, if it is used
 #
 # Variables:
 #
+#   SYSTEM_LIBDEFLATE=auto|1|0, SYSTEM_LIBDEFLATE_CFLAGS,
+#   SYSTEM_LIBDEFLATE_LIBS
+#                  use the libdeflate of the system instead of building ours
+#                  (see system-lib.mk; the pinned source is not downloaded
+#                  then)
 #   LIBDEFLATE_SOURCE=<tarball or directory>
 #                  use this instead of downloading the release (tarball:
 #                  its SHA-256 is checked; directory: used as it is, for
@@ -31,6 +37,23 @@ CC := $(patsubst %c++,%cc,$(patsubst %g++,%gcc,$(patsubst %clang++,%clang,$(CXX)
 endif
 LIBDEFLATE_CFLAGS ?= -O2
 
+# The system library or ours (SYSTEM_LIBDEFLATE, see system-lib.mk).
+SYSTEM_LIBDEFLATE ?= $(if $(filter win32,$(PLATFORM)),0,auto)
+SYSLIB_NAME := libdeflate
+SYSLIB_VAR := LIBDEFLATE
+SYSLIB_PC := libdeflate
+SYSLIB_DEFAULT_LIBS := -ldeflate
+SYSLIB_PINNED := $(LIBDEFLATE_VERSION)
+include $(LIBDEFLATE_DIR)/../system-lib.mk
+
+LIBDEFLATE_LIBS :=
+
+ifneq ($(SYSLIB_USE),)
+LIBDEFLATE_OBJS :=
+LIBDEFLATE_CPPFLAGS := $(SYSTEM_LIBDEFLATE_CFLAGS)
+LIBDEFLATE_LIBS := $(SYSTEM_LIBDEFLATE_LIBS)
+else
+
 ifneq ($(LIBDEFLATE_SOURCE),)
 ifneq ($(wildcard $(LIBDEFLATE_SOURCE)/libdeflate.h),)
 LIBDEFLATE_SRC := $(abspath $(LIBDEFLATE_SOURCE))
@@ -42,8 +65,8 @@ LIBDEFLATE_SRC := $(OBJ)/libdeflate-src
 ifneq ($(MAKECMDGOALS),clean)
 LIBDEFLATE_FETCH := $(shell LIBDEFLATE_SOURCE='$(LIBDEFLATE_SOURCE)' \
               HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
-              MAKE='$(MAKE)' sh '$(LIBDEFLATE_DIR)/../fetch.sh' \
-              libdeflate '$(LIBDEFLATE_DOWNLOAD)' \
+              MAKE='$(MAKE)' \
+              sh '$(LIBDEFLATE_DIR)/../fetch.sh' libdeflate '$(LIBDEFLATE_DOWNLOAD)' \
               '$(LIBDEFLATE_SRC)' 1>&2 || echo failed)
 ifneq ($(LIBDEFLATE_FETCH),)
 $(error cannot make the source of libdeflate available (see above))
@@ -67,3 +90,4 @@ $(OBJ)/libdeflate/%.o: $(LIBDEFLATE_SRC)/lib/%.c
 	$(call show,CC  libdeflate/$*.c)
 	$(Q)$(CC) $(LIBDEFLATE_CFLAGS) -w -MMD -MP -I$(LIBDEFLATE_SRC) \
 	  -I$(LIBDEFLATE_SRC)/lib -c -o $@ $<
+endif

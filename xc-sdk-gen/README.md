@@ -16,12 +16,20 @@ make check            # the tests (needs Python 3)
 ./check_coding_style.sh
 ```
 
-The build needs a C++11 compiler, GNU make and a C compiler. It downloads the source of
-liblzma and of libdeflate once (see [third_party/xz/README.md](third_party/xz/README.md) and
-[third_party/libdeflate/README.md](third_party/libdeflate/README.md); `XZ_SOURCE=<file>` and
-`LIBDEFLATE_SOURCE=<file>` for an offline build). Windows binaries are built on Linux with `make CXX=x86_64-w64-mingw32-g++`.
-There are no other dependencies: the readers of XAR, pbzx, cpio and zlib and the writer of tar are
-part of the tool.
+The build needs a C++11 compiler, GNU make and a C compiler. It uses liblzma, libdeflate and libbz2,
+either the ones of the system or the pinned versions, which it downloads once and builds
+(see [third_party/README.md](third_party/README.md)). Windows binaries are built on Linux with
+`make CXX=x86_64-w64-mingw32-g++` and always build the pinned versions. There are no other
+dependencies: the readers of XAR, pbzx and cpio and the writer of tar are part of the tool.
+
+| Variable | Meaning |
+|---|---|
+| `SYSTEM_LZMA=auto\|1\|0`, `SYSTEM_LIBDEFLATE=auto\|1\|0`, `SYSTEM_BZIP2=auto\|1\|0` | `auto` (default) uses the library of the system if a test program passes, else builds the pinned version. `1` uses the system library and stops if the test fails. `0` always builds the pinned version (use it for a release build). |
+| `SYSTEM_LZMA_CFLAGS`, `SYSTEM_LZMA_LIBS` (and `..._LIBDEFLATE_...`, `..._BZIP2_...`) | Flags for the system library (default: `pkg-config`, else `-llzma`, `-ldeflate`, `-lbz2`). |
+| `XZ_SOURCE=<file or dir>`, `LIBDEFLATE_SOURCE=<file or dir>`, `BZIP2_SOURCE=<file or dir>` | The tarball or source tree of the pinned version, for an offline build. |
+| `HOST_CXX=<compiler>`, `OWN_SHASUM=1` | The compiler of the build machine for the checksum tool (default: `c++`), and use that tool even if the system has one (tests). |
+
+The build prints one line for each library that says which one it uses and why.
 
 ## Usage
 
@@ -279,8 +287,8 @@ Every hard link in these archives has its data, so there is nothing to look up.
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
 | `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
-| `third_party/xz/`, `third_party/libdeflate/`, `third_party/bzip2/` | fetch script and make fragment for liblzma, libdeflate (compressor and decompressor) and libbz2 (decompressor, for the bzip2 blocks of disk images in `src/image/udif.cpp`) |
-| `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
+| `third_party/` | `fetch.sh` (download and check), `system-lib.mk` and `system-probe.sh` (system library or pinned version); `xz/`, `libdeflate/` and `bzip2/` have the version, the make fragment and the probe program of liblzma, libdeflate (compressor and decompressor) and libbz2 (decompressor, for the bzip2 blocks of disk images in `src/image/udif.cpp`) |
+| `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py`, `mutate.py` and `check-third-party.sh` (fetch script, checksum tool and the test of the system libraries) |
 | `imgtool/` | `image-tool`, a program to look at disk images with `src/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
 | `fuzz/` | libFuzzer targets (`make fuzz`, needs Clang) |
 

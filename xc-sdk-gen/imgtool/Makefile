@@ -65,7 +65,8 @@ $(OBJ)/main.o: $(HERE)image-tool.cpp
 
 $(OBJ_ROOT)/image-tool: $(OBJ)/main.o $(LIB_OBJS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(XZ_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(XZ_LIBS) $(LIBDEFLATE_LIBS) \
+	  $(BZIP2_LIBS) $(PLATFORM_LIBS)
 
 clean:
 	rm -rf $(OBJ_ROOT)

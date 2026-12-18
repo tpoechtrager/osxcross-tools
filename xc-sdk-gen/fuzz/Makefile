@@ -89,7 +89,8 @@ $(OBJ)/target/%.o: $(HERE)fuzz.cpp
 
 $(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS)
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(XZ_LIBS) $(PLATFORM_LIBS)
+	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(XZ_LIBS) \
+	  $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(PLATFORM_LIBS)
 
 corpus:
 	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(ROOT)' $(TARGETS)

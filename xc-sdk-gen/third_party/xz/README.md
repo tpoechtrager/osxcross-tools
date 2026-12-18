@@ -6,6 +6,7 @@ code that the tool does not write itself. Only `src/compress/xz.cpp` includes `l
 | File | Contents |
 |---|---|
 | `xz.version` | The version, the SHA-256 and the URL of the release tarball. |
+| `probe.cpp` | The test program for the system library (see [../README.md](../README.md)). |
 | `xz.mk` | Compiles the files of liblzma that the tool needs. |
 
 ## How it is built
@@ -16,9 +17,8 @@ build system of xz (no configure, no CMake). The file list and the defines in `x
 multithreaded stream encoder and decoder), CRC32, CRC64 and SHA-256, and no other filters. The
 code of xz is compiled with `-w`; the warnings of our own code stay on.
 
-- `../fetch.sh` downloads the tarball and checks its SHA-256: with `sha256sum`, `shasum -a 256` or
-  `sha256`, or with `common/tools/shasum.cpp`, which it builds with `HOST_CXX` (default `c++`) if the
-  system has none of them (`OWN_SHASUM=1` forces it). The build stops if the checksum differs.
+- `../fetch.sh` downloads the tarball and checks its SHA-256 (see [../README.md](../README.md)). The build
+  stops if the checksum differs.
 - The tarball is kept in `third_party/xz/download/`, which `make clean` does not delete.
   The unpacked source is in `obj/xz-src/`.
 - `XZ_SOURCE=<tarball or directory>` skips the download. A tarball is checked against the
@@ -50,6 +50,15 @@ it ("not certified with a trusted signature"), so the check shows that the tarba
 that this key signed, not who the key belongs to.
 
 To update, change `xz.version`, repeat the check above, and run the tests.
+
+## System library
+
+`probe.cpp` is the test of the system liblzma (see [../README.md](../README.md)). It compares
+`LZMA_VERSION` with `lzma_version_number()`, decodes a stream that Python wrote, and encodes a fixed
+buffer with `encodeXzBlock()` at levels 0 to 9 (in one call and in pieces), and compares the SHA-256
+of each block with the table `BlockDigests`. The table holds what liblzma 5.8.5 gives. When the
+pinned version changes, build `probe.cpp` against the new source (with `src/compress/xz.cpp`,
+`common/util/sha.cpp` and the objects of liblzma), run `probe --print` and paste the digests.
 
 ## License
 

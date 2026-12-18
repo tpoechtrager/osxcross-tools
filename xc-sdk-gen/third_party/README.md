@@ -1,0 +1,62 @@
+# Third-party libraries
+
+xc-sdk-gen uses three libraries. Each has a directory with its version, a make fragment and a probe
+program, and a README with the details:
+
+| Library | Used for | Directory |
+|---|---|---|
+| liblzma (xz-utils) | xz output, xz payloads (pbzx) | [xz/](xz/README.md) |
+| libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
+| libbz2 (bzip2) | bzip2 blocks of disk images | [bzip2/](bzip2/README.md) |
+
+## System library or pinned version
+
+`SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE` and `SYSTEM_BZIP2` choose for each library:
+
+- `auto` (default): use the library of the system if `system-probe.sh` passes, else download and
+  build the pinned version.
+- `1`: use the system library. The build stops with the reason if the test fails.
+- `0`: always build the pinned version. Release builds use this (and a MinGW build does it
+  without being asked: the default there is `0`).
+
+The flags for a system library come from `pkg-config` (`SYSTEM_<NAME>_CFLAGS` and
+`SYSTEM_<NAME>_LIBS` replace them; without `pkg-config`: `-llzma`, `-ldeflate`, `-lbz2`). The build
+prints which library it uses and why, for example
+`xz: using the system library, liblzma 5.8.5 (SYSTEM_LZMA=auto)` or
+`libdeflate: building 1.27 from source, the system library cannot be used: <reason>`.
+
+The test (`system-probe.sh`) uses the compiler and the flags of the build. It compiles the sources of
+the tool that call the library (`src/compress/xz.cpp`, `gzip.cpp`, `zlib.cpp`) together with the
+`probe.cpp` of the library, links them and runs the program. It fails if
+
+- the header is missing, or the library does not link or run (a library for another target, for
+  example);
+- the header and the library report different versions (liblzma: `LZMA_VERSION` and
+  `lzma_version_number()`; libbz2 and libdeflate have no such pair, see the READMEs);
+- a fixed xz, zlib or bzip2 stream written by Python does not decode to the known text;
+- a fixed buffer (224 KiB of text, random bytes, repeats and zeros, made by `probe-data.h`)
+  compresses to other bytes than the pinned version gives: liblzma at levels 0 to 9, libdeflate at
+  levels 1 to 12. The SHA-256 of each result is in the probe. The tarballs of the tool must be the
+  same on every machine, and a library of another version may encode differently.
+
+The result is kept in `obj/<target>/system-probe/<library>/` and used again until the compiler, its
+flags, the library flags, the header of the library or the sources of the probe change. The log of
+the last run is in the same directory.
+
+## Download and checksum
+
+`fetch.sh <library> <download dir> <destination dir>` reads `<library>/<library>.version`
+(`XZ_VERSION`, `XZ_SHA256`, `XZ_URL` and the same for the others), downloads the release tarball
+with the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exists, checks its
+SHA-256 and unpacks it. It stops with a message if no download tool exists (the message says to
+download the file and set `<LIBRARY>_SOURCE=<file>`), or if the checksum differs.
+
+The checksum comes from `sha256sum`, `shasum -a 256` or `sha256`, whichever exists first. If none
+exists, `fetch.sh` builds [`../../common/tools/shasum.cpp`](../../common/tools/shasum.cpp) with
+`HOST_CXX` (default `c++`; in a cross build it must be the compiler of the machine that runs the
+build, not the target) into `third_party/download/`, checks it against the SHA-256 of `abc`, and uses
+it. `OWN_SHASUM=1` uses that tool even if the system has one.
+
+`tests/scripts/check-third-party.sh` tests the download script (right and wrong hash, with a system
+tool and with ours, offline with `*_SOURCE=`, no download tool), the checksum tool, and each failure
+mode of the probe.

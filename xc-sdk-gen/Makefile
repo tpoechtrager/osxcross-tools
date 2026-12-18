@@ -17,11 +17,19 @@
 #   BZIP2_SOURCE=<file or dir>       the same for libbz2 (bzip2 1.0.8)
 #   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
 #                            liblzma from, instead of downloading it
+#   SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2 = auto|1|0
+#                            use the library of the system if a test program
+#                            passes (auto, default), always (1) or build the
+#                            pinned version (0); see third_party/README.md
+#   HOST_CXX                 the compiler of the build machine for the
+#                            checksum tool, which is only built if there is
+#                            no sha256sum, shasum or sha256 (default: c++)
 #   PREFIX=<dir>             default: /usr/local
 #   V=0                      print "CXX <file>" instead of the whole commands
 #
-# liblzma is built from the release tarball named in third_party/xz/
-# xz.version; see third_party/xz/README.md.
+# The libraries are built from the release tarballs named in
+# third_party/*/*.version, unless the system has usable ones; see
+# third_party/README.md.
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(abspath $(ROOT)/../common)
@@ -80,7 +88,7 @@ $(OBJ)/common/%.o: $(COMMON)/%.cpp $(OBJ)/.config
 $(ROOT)/xc-sdk-gen$(EXE): $(OBJS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(XZ_LIBS) \
-	  $(PLATFORM_LIBS)
+	  $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(PLATFORM_LIBS)
 
 install: all
 	mkdir -p $(DESTDIR)$(PREFIX)/bin

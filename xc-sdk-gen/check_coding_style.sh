@@ -29,11 +29,11 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find src -name '*.cpp' | LC_ALL=C sort)
+done < <(find src third_party -name '*.cpp' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find src -name '*.cpp' -o -name '*.h' | LC_ALL=C sort)
+done < <(find src third_party -name '*.cpp' -o -name '*.h' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")
@@ -78,7 +78,7 @@ if [ ! -f "$BZ_DIR/bzlib.h" ]; then
 fi
 
 # The flags that the Makefiles pass; their values do not matter here.
-FLAGS=(-std=c++11 -Isrc -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR")
+FLAGS=(-std=c++11 -Isrc -I. -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR")
 TEST_FLAGS=("${FLAGS[@]}" -Itests -I.. -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
 
 # Names and parameter comments. The headers are checked through the sources

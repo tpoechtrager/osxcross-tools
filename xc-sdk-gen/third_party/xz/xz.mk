@@ -11,10 +11,14 @@
 #
 #   XZ_OBJS        the objects of liblzma, in $(OBJ)/xz/
 #   XZ_CPPFLAGS    the include path and defines for compress/xz.cpp
-#   XZ_LIBS        the libraries to link (-pthread)
+#   XZ_LIBS        the libraries to link (-pthread, or the system library)
 #
 # Variables:
 #
+#   SYSTEM_LZMA=auto|1|0, SYSTEM_LZMA_CFLAGS, SYSTEM_LZMA_LIBS
+#                  use the liblzma of the system instead of building ours
+#                  (see system-lib.mk; the pinned source is not downloaded
+#                  then)
 #   XZ_SOURCE=<tarball or directory>
 #                  use this instead of downloading the release (tarball:
 #                  its SHA-256 is checked; directory: used as it is, for
@@ -36,6 +40,21 @@ CC := $(patsubst %c++,%cc,$(patsubst %g++,%gcc,$(patsubst %clang++,%clang,$(CXX)
 endif
 XZ_CFLAGS ?= -O2
 
+# The system library or ours (SYSTEM_LZMA, see system-lib.mk).
+SYSTEM_LZMA ?= $(if $(filter win32,$(PLATFORM)),0,auto)
+SYSLIB_NAME := xz
+SYSLIB_VAR := LZMA
+SYSLIB_PC := liblzma
+SYSLIB_DEFAULT_LIBS := -llzma
+SYSLIB_PINNED := $(XZ_VERSION)
+include $(XZ_DIR)/../system-lib.mk
+
+ifneq ($(SYSLIB_USE),)
+XZ_OBJS :=
+XZ_CPPFLAGS := $(SYSTEM_LZMA_CFLAGS)
+XZ_LIBS := $(SYSTEM_LZMA_LIBS) $(THREAD_FLAGS)
+else
+
 ifneq ($(XZ_SOURCE),)
 ifneq ($(wildcard $(XZ_SOURCE)/src/liblzma/api/lzma.h),)
 XZ_SRC := $(abspath $(XZ_SOURCE))
@@ -48,8 +67,7 @@ XZ_SRC := $(or $(OBJ_ROOT),$(OBJ))/xz-src
 # time make reads the Makefile, except for "make clean".
 ifneq ($(MAKECMDGOALS),clean)
 XZ_FETCH := $(shell XZ_SOURCE='$(XZ_SOURCE)' HOST_CXX='$(HOST_CXX)' \
-              OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' sh \
-              '$(XZ_DIR)/../fetch.sh' xz \
+              OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' sh '$(XZ_DIR)/../fetch.sh' xz \
               '$(XZ_DOWNLOAD)' '$(XZ_SRC)' 1>&2 || echo failed)
 ifneq ($(XZ_FETCH),)
 $(error cannot make the source of xz-utils available (see above))
@@ -117,3 +135,4 @@ $(OBJ)/xz/%.o: $(XZ_LIBDIR)/%.c
 	@mkdir -p $(@D)
 	$(call show,CC  xz/$*.c)
 	$(Q)$(CC) $(XZ_CFLAGS) -w -MMD -MP $(XZ_DEFINES) $(XZ_INCLUDES) -c -o $@ $<
+endif
