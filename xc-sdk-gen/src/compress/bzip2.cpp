@@ -245,7 +245,12 @@ private:
 
       uint32_t blockCrc;
 
-      if (!reader.read(32, blockCrc) || !block(blockLimit, blockCrc, error))
+      if (!reader.read(32, blockCrc)) {
+        error = "truncated bzip2 data";
+        return false;
+      }
+
+      if (!block(blockLimit, blockCrc, error))
         return false;
 
       combined = ((combined << 1) | (combined >> 31)) ^ blockCrc;
