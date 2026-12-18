@@ -131,7 +131,7 @@ VARIANTS = [
      "if (blockList[mid].sector <= sector)",
      "if (blockList[mid].sector < sector)"),
     ("udif-table-signature", "common/formats/image/udif.cpp",
-     "if (memcmp(table, \"mish\", 4) != 0 || be32(table + 4) != 1) {",
+     "if (memcmp(table, \"mish\", 4) != 0 || util::readBE32(table + 4) != 1) {",
      "if (memcmp(table, \"mish\", 4) != 0) {"),
     # sdk
     ("sdk-choose-depth", "xc-sdk-gen/src/sdk/choose.cpp",
