@@ -11,6 +11,7 @@
 # status is 1 if there is a gap.
 #
 # Usage: mutate.py [-j <jobs>] [-k] [name...]
+#        mutate.py --self-check
 #
 #   -j <jobs>  variants that run at the same time (default: a quarter of the
 #              processors)
@@ -20,17 +21,23 @@
 # The tests are built without sanitizers, which makes a variant much faster.
 # The script first builds and runs the unchanged sources, which must pass; each
 # variant starts from a copy of that build, so only the changed file is
-# compiled again (a replacement is only allowed in a .cpp file for this). It
+# compiled again (a replacement is only allowed in a .cpp file for this). Every
+# command runs in its own process group. The group is killed when the command
+# times out and when the script ends for any reason (Ctrl-C, SIGTERM, an error),
+# so a hanging variant leaves no process behind. --self-check tests this. It
 # is not part of tests/run.sh. Python 3.4 or later.
 
 import argparse
+import atexit
 import concurrent.futures
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOL = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -142,10 +149,98 @@ class Gap(Exception):
     pass
 
 
+_groups = set()
+_groups_lock = threading.Lock()
+
+
+def kill_group(pgid):
+    try:
+        os.killpg(pgid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError):
+        pass
+
+
+def kill_all_groups():
+    with _groups_lock:
+        groups = list(_groups)
+    for pgid in groups:
+        kill_group(pgid)
+
+
 def run(args, cwd, env=None, timeout=1800):
-    return subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, universal_newlines=True,
-                          timeout=timeout)
+    """Like subprocess.run, but in a new session: on a timeout, the whole
+    process group is killed, not only the direct child."""
+    proc = subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,
+                            universal_newlines=True, start_new_session=True)
+    with _groups_lock:
+        _groups.add(proc.pid)
+    try:
+        try:
+            out, _ = proc.communicate(timeout=timeout)
+        except BaseException:
+            # Timeout, Ctrl-C or any other error.
+            kill_group(proc.pid)
+            proc.communicate()
+            raise
+        # Also stray background processes of a command that ended.
+        kill_group(proc.pid)
+    finally:
+        with _groups_lock:
+            _groups.discard(proc.pid)
+    return subprocess.CompletedProcess(args, proc.returncode, out)
+
+
+def on_signal(signum, frame):
+    kill_all_groups()
+    sys.exit(128 + signum)
+
+
+def install_cleanup():
+    atexit.register(kill_all_groups)
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), on_signal)
+
+
+def self_check():
+    """A command that starts background children and hangs must leave no
+    process after the timeout."""
+    work = tempfile.mkdtemp(prefix="xc-sdk-gen-mutate-check-")
+    pidfile = os.path.join(work, "pids")
+    script = ("sleep 600 & echo $! >> '%s'; sleep 600 & echo $! >> '%s'; "
+              "sleep 600" % (pidfile, pidfile))
+    try:
+        run(["sh", "-c", script], work, None, timeout=2)
+        print("self-check: the timeout did not happen")
+        return 1
+    except subprocess.TimeoutExpired:
+        pass
+    pids = [int(x) for x in open(pidfile).read().split()]
+    alive = []
+    for pid in pids:
+        try:
+            os.kill(pid, 0)
+            # A zombie that init has not collected yet counts as gone.
+            with open("/proc/%d/stat" % pid) as f:
+                if f.read().rsplit(")", 1)[1].split()[0] != "Z":
+                    alive.append(pid)
+        except (ProcessLookupError, FileNotFoundError):
+            pass
+        except OSError:
+            alive.append(pid)
+    shutil.rmtree(work, ignore_errors=True)
+    if len(pids) != 2 or alive:
+        print("self-check: FAILED, %d of %d background processes still run" %
+              (len(alive), len(pids)))
+        for pid in alive:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        return 1
+    print("self-check: ok, no process is left after a timeout")
+    return 0
 
 
 def copy_sources(dest):
@@ -215,8 +310,12 @@ def main():
     parser.add_argument("-j", type=int,
                         default=max(1, (os.cpu_count() or 4) // 4))
     parser.add_argument("-k", action="store_true")
+    parser.add_argument("--self-check", action="store_true")
     parser.add_argument("names", nargs="*")
     args = parser.parse_args()
+    install_cleanup()
+    if args.self_check:
+        sys.exit(self_check())
 
     chosen = [v for v in VARIANTS
               if not args.names or any(v[0].startswith(n) for n in args.names)]
@@ -270,4 +369,5 @@ def main():
     sys.exit(1 if gaps else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()
