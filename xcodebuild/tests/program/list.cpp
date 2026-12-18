@@ -86,6 +86,17 @@ TEST("arguments with spaces are quoted in the invocation line") {
                  " -list \"OTHER_CFLAGS=-DCLI=1 $(inherited)\"\n\n");
 }
 
+TEST("the invocation line quotes empty arguments, quotes and backslashes") {
+  // Plain: '$' and '=' do not need quotes. Quoted: spaces, tabs, quotes
+  // and backslashes, which get a backslash themselves.
+  const ut::RunResult result = harness::runXcodebuild(
+      {"-list", "A=$B", "C=", "D=a\tb", "E=q\"x", "F=b\\s", "G=it's", ""},
+      harness::projectDir("tool"));
+  CHECK_CONTAINS(result.out,
+                 " -list A=$B C= \"D=a\tb\" \"E=q\\\"x\" \"F=b\\\\s\" "
+                 "\"G=it's\" \"\"\n\n");
+}
+
 TEST("shared schemes and a workspace") {
   const std::string dir = ut::tmpDir();
   const std::string scheme =

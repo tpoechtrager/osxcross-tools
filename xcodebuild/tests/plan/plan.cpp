@@ -651,10 +651,16 @@ TEST("architectures") {
 }
 
 TEST("arguments are quoted as in Apple's build log") {
-  CHECK_EQ(plan::quoteArgument("-fmessage-length=0"), "-fmessage-length\\=0");
-  CHECK_EQ(plan::quoteArgument("Run Script"), "Run\\ Script");
-  CHECK_EQ(plan::quoteArgument("/a/b_c-d.e@f:g+h,i%j"), "/a/b_c-d.e@f:g+h,i%j");
-  CHECK_EQ(plan::quoteArgument("a\"b'c$d"), "a\\\"b\\'c\\$d");
+  CHECK_EQ(plan::quotePlanArgument("-fmessage-length=0"),
+           "-fmessage-length\\=0");
+  CHECK_EQ(plan::quotePlanArgument("Run Script"), "Run\\ Script");
+  CHECK_EQ(plan::quotePlanArgument("/a/b_c-d.e@f:g+h,i%j"),
+           "/a/b_c-d.e@f:g+h,i%j");
+  CHECK_EQ(plan::quotePlanArgument("a\"b'c$d"), "a\\\"b\\'c\\$d");
+  CHECK_EQ(plan::quotePlanArgument(""), "");
+  CHECK_EQ(plan::quotePlanArgument("a\tb"), "a\\\tb");
+  CHECK_EQ(plan::quotePlanArgument("a\\b"), "a\\\\b");
+  CHECK_EQ(plan::quotePlanArgument("\xc3\xa4"), "\xc3\xa4");
 }
 
 TEST("the text of a step") {

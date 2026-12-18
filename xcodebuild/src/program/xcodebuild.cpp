@@ -105,9 +105,10 @@ std::string getProgramPath(const std::string &argv0) {
   return argv0;
 }
 
-// An argument as the invocation line shows it: in double quotes if it has
-// spaces or quotes.
-std::string quoteArgument(const std::string &arg) {
+// An argument as the invocation line shows it: in double quotes, with a
+// backslash before '"' and '\', if it is empty or has a space, tab, quote or
+// backslash. Not the quoting of the build log (plan::quotePlanArgument).
+std::string quoteInvocationArgument(const std::string &arg) {
   if (!arg.empty() && arg.find_first_of(" \t\"'\\") == std::string::npos)
     return arg;
 
@@ -124,10 +125,10 @@ std::string quoteArgument(const std::string &arg) {
 
 std::string formatInvocation(int argc, char **argv) {
   std::string out = "Command line invocation:\n    " +
-                    quoteArgument(getProgramPath(argv[0]));
+                    quoteInvocationArgument(getProgramPath(argv[0]));
 
   for (int i = 1; i < argc; ++i)
-    out += " " + quoteArgument(argv[i]);
+    out += " " + quoteInvocationArgument(argv[i]);
 
   return out + "\n\n";
 }

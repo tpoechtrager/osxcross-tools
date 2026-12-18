@@ -24,13 +24,6 @@
 namespace project {
 namespace {
 
-std::string stripSlashes(std::string path) {
-  while (path.size() > 1 && path[path.size() - 1] == '/')
-    path.erase(path.size() - 1);
-
-  return path;
-}
-
 // Lower case letters first among the same letters: "a" before "A".
 bool schemeNameLess(const std::string &a, const std::string &b) {
   const std::string lowerA = util::asciiLower(a);

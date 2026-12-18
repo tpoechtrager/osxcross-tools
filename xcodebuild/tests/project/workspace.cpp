@@ -34,6 +34,15 @@ std::string join(const std::vector<std::string> &strings) {
 
 } // unnamed namespace
 
+TEST("trailing slashes are removed from a container path") {
+  CHECK_EQ(project::stripSlashes("a/b.xcodeproj"), "a/b.xcodeproj");
+  CHECK_EQ(project::stripSlashes("a/b.xcodeproj/"), "a/b.xcodeproj");
+  CHECK_EQ(project::stripSlashes("a/b.xcodeproj///"), "a/b.xcodeproj");
+  CHECK_EQ(project::stripSlashes("/"), "/");
+  CHECK_EQ(project::stripSlashes("//"), "/");
+  CHECK_EQ(project::stripSlashes(""), "");
+}
+
 TEST("locations") {
   CHECK_EQ(project::resolveLocation("group:App/App.xcodeproj", "/w/g", "/w"),
            "/w/g/App/App.xcodeproj");

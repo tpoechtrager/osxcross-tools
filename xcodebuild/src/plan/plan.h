@@ -116,8 +116,10 @@ std::string formatStep(const Step &step, const std::string &targetName,
                        const std::string &projectName);
 
 // An argument as the build log shows it: a backslash before characters
-// that a shell would interpret, such as spaces and '='.
-std::string quoteArgument(const std::string &arg);
+// that a shell would interpret, such as spaces and '='. Not the quoting of
+// the invocation line (quoteInvocationArgument in program/xcodebuild.cpp),
+// which uses double quotes.
+std::string quotePlanArgument(const std::string &arg);
 
 } // namespace plan
 

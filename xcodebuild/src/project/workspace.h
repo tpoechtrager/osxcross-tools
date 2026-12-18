@@ -59,6 +59,10 @@ struct Workspace {
   std::vector<std::string> getProjectPaths() const;
 };
 
+// The path without trailing slashes; "/" stays. xcodebuild shows the path
+// of a project or workspace without them.
+std::string stripSlashes(std::string path);
+
 // Resolves a location of a workspace or a scheme ("container:Foo.xcodeproj")
 // against the directory of the enclosing group and the container directory.
 // selfPath is what "self:" stands for. Empty if the type is unknown or

@@ -24,13 +24,6 @@
 namespace project {
 namespace {
 
-std::string stripSlashes(std::string path) {
-  while (path.size() > 1 && path[path.size() - 1] == '/')
-    path.erase(path.size() - 1);
-
-  return path;
-}
-
 std::string joinRelative(const std::string &dir, const std::string &path) {
   if (path.empty())
     return dir;
@@ -83,6 +76,13 @@ std::vector<std::string> Workspace::getProjectPaths() const {
   std::vector<std::string> paths;
   collectProjects(items, paths);
   return paths;
+}
+
+std::string stripSlashes(std::string path) {
+  while (path.size() > 1 && path[path.size() - 1] == '/')
+    path.erase(path.size() - 1);
+
+  return path;
 }
 
 std::string resolveLocation(const std::string &location,

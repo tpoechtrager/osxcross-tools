@@ -1475,12 +1475,11 @@ struct Planner {
     file.content = "#!" + shell + "\n" + phase.shellScript + "\n";
     file.outputs = {script};
 
-    Step &step =
-        addStep("PhaseScriptExecution",
-                quoteArgument(name) + " " + getTitlePath(script));
+    Step &step = addStep("PhaseScriptExecution",
+                         quotePlanArgument(name) + " " + getTitlePath(script));
     // sh reads the argument as a command line, so a path with spaces or
     // parentheses ("Tool (Mac).build") is quoted in it.
-    step.command = {"/bin/sh", "-c", quoteArgument(script)};
+    step.command = {"/bin/sh", "-c", quotePlanArgument(script)};
     step.inputs = {script};
 
     for (const std::string &path : phase.inputPaths)
@@ -1794,15 +1793,15 @@ std::string formatStep(const Step &step, const std::string &targetName,
            "')";
 
   out += "\n";
-  out += "    cd " + quoteArgument(step.dir) + "\n";
+  out += "    cd " + quotePlanArgument(step.dir) + "\n";
 
   if (step.command.empty()) {
-    out += "    write-file " + quoteArgument(step.outputs[0]) + "\n";
+    out += "    write-file " + quotePlanArgument(step.outputs[0]) + "\n";
   } else {
     out += "    ";
 
     for (size_t i = 0; i < step.command.size(); ++i)
-      out += (i ? " " : "") + quoteArgument(step.command[i]);
+      out += (i ? " " : "") + quotePlanArgument(step.command[i]);
 
     out += "\n";
   }
@@ -1810,7 +1809,7 @@ std::string formatStep(const Step &step, const std::string &targetName,
   return out + "\n";
 }
 
-std::string quoteArgument(const std::string &arg) {
+std::string quotePlanArgument(const std::string &arg) {
   std::string out;
 
   for (char c : arg) {
