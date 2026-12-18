@@ -29,7 +29,7 @@ Code that the tools share:
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
 | `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, property lists and XML (`make -C fuzz`, needs Clang). |
 
-The namespaces are `plist`, `xml`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
+The namespaces are `plist`, `xml`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `hmap`, `udif`, `keychain`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
 
 The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:

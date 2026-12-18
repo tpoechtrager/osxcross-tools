@@ -305,7 +305,7 @@ make check-cross               # builds for Linux, then MinGW, then Linux again 
 tests/run.sh cpio              # tests with "cpio" in the name
 make fuzz                      # fuzz/obj/fuzz-<target>
 make -C fuzz corpus
-fuzz/obj/fuzz-cpio -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/cpio
+fuzz/obj/fuzz-sdk -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/sdk
 ```
 
 Coverage and bugs that the tests miss:

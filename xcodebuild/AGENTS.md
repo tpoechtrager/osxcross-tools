@@ -17,6 +17,6 @@ Rules for AI agents working on osxcross-xcodebuild.
   output of Apple's `xcodebuild` stays outside of the repository; `tests/scripts/` compares
   with it.
 - Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.
-- `../common/` holds the code that codesign and xcodebuild share (plist, json, util/bytes, text,
-  file, and `crypto/` with md5).
-  Change it there, never in a copy, and run `make -C ../common check` and the tests of both tools.
+- `../common/` holds the code that xcodebuild shares with the other tools (plist, json, xml, hmap,
+  platform (`process.h`), util (bytes, text, file) and `crypto/` with md5).
+  Change it there, never in a copy, and run `make -C ../common check` and the tests of the tools.
