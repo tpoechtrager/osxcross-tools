@@ -16,6 +16,7 @@
 #include <cstdio>
 
 #include "common/util/file.h"
+#include "compress/gzip.h"
 #include "compress/xz.h"
 #include "extract/threads.h"
 
@@ -26,7 +27,10 @@ TarballSet::TarballSet(const Index &index, const Plan &plan,
     : options(options), pool(pool),
       targets(makeTargets(index, plan)),
       entries(new Router(targets, index, plan.app, options)),
-      blockSize(static_cast<size_t>(compress::xzBlockSize(options.level))),
+      blockSize(options.format == FORMAT_GZ
+                    ? compress::GzipBlockSize
+                    : static_cast<size_t>(
+                          compress::xzBlockSize(options.level))),
       shownOnce(false) {}
 
 uint64_t TarballSet::directoryMask() const {
@@ -40,7 +44,8 @@ uint64_t TarballSet::directoryMask() const {
 
 bool TarballSet::open(std::vector<std::string> &created, std::string &error) {
   for (std::unique_ptr<Target> &target : targets) {
-    target->file.reset(new OutputFile(pool, options.level, blockSize));
+    target->file.reset(
+        new OutputFile(pool, options.level, blockSize, options.format));
     const std::string path =
         util::joinPath(options.outputDir, target->plan->fileName);
 
@@ -155,13 +160,14 @@ void TarballSet::describe(const ThreadBudget &budget) const {
     return;
 
   const uint64_t blockSize64 = blockSize;
-  const uint64_t estimate =
-      estimateMemory(budget.slots(), targets.size(), options.level);
+  const uint64_t estimate = estimateMemory(budget.slots(), targets.size(),
+                                           options.level, options.format);
   reporter->line(VERBOSE,
                  "Threads: " + std::to_string(options.jobs) +
                      " (decoding and compressing the blocks share " +
-                     std::to_string(budget.slots()) + "), xz blocks of " +
-                     formatBinary(blockSize64) +
+                     std::to_string(budget.slots()) + "), " +
+                     (options.format == FORMAT_GZ ? "gzip" : "xz") +
+                     " blocks of " + formatBinary(blockSize64) +
                      ", memory: about " + formatBytes(estimate) +
                      " at most");
 }

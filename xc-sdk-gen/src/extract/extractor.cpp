@@ -22,6 +22,7 @@
 
 #include "archive/cpio.h"
 #include "common/util/file.h"
+#include "compress/gzip.h"
 #include "compress/xz.h"
 #include "extract/block-pool.h"
 #include "extract/entry-reader.h"
@@ -220,7 +221,9 @@ bool extractSdks(const archive::Source &content, const Index &index,
     return false;
   }
 
-  if (compress::xzBlockSize(options.level) == 0) {
+  if (options.format == FORMAT_GZ ? options.level < compress::GzipMinLevel ||
+                                        options.level > compress::GzipMaxLevel
+                                  : compress::xzBlockSize(options.level) == 0) {
     error = "invalid compression level";
     return false;
   }

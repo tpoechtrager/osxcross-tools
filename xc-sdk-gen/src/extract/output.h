@@ -21,7 +21,9 @@
 //
 // The memory of a tarball is one block of input that is being filled, plus
 // the blocks that are queued or running in the pool (counted by the pool),
-// plus the compressed blocks that wait for an earlier one.
+// plus the compressed blocks that wait for an earlier one. With the gzip
+// format each block is one gzip member, and the file is the members one after
+// the other (no header and no trailer).
 
 #include <chrono>
 #include <map>
@@ -33,6 +35,7 @@
 #include "compress/sink.h"
 #include "compress/xz.h"
 #include "extract/block-pool.h"
+#include "extract/extractor.h"
 
 namespace extract {
 
@@ -40,7 +43,8 @@ class OutputFile {
 public:
   // 'blockSize' is the size of the blocks of input; the pool must outlive the
   // object.
-  OutputFile(BlockPool &pool, int level, size_t blockSize);
+  OutputFile(BlockPool &pool, int level, size_t blockSize,
+             OutputFormat format = FORMAT_XZ);
 
   // Waits for the blocks that are still in the pool.
   ~OutputFile();
@@ -112,6 +116,7 @@ private:
   BlockPool &pool;
   const int level;
   const size_t blockSize;
+  const OutputFormat format;
   platform::FileWriter file;
   compress::XzStream stream;
   BlockSink sink;

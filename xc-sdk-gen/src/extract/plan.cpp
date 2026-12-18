@@ -32,7 +32,8 @@ std::string chooseApp(const std::vector<std::string> &apps) {
 }
 
 bool makePlan(const Index &index, const std::vector<std::string> &platforms,
-              bool needMacOS, Plan &plan, std::string &error) {
+              bool needMacOS, Plan &plan, std::string &error,
+              const std::string &extension) {
   plan = Plan();
   plan.app = chooseApp(index.apps);
 
@@ -94,7 +95,7 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
       OutputPlan output;
       output.platform = platform;
       output.name = choice.name;
-      output.fileName = choice.name + ".tar.xz";
+      output.fileName = choice.name + extension;
 
       for (size_t i = 0; i < directories.size(); i++) {
         if (directories[i] == choice.physical)

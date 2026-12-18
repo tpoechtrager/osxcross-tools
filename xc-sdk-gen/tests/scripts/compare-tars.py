@@ -11,6 +11,7 @@
 # one (7z writes the links of a disk image that way; the volume has the
 # repeated one).
 
+import gzip
 import hashlib
 import sys
 import tarfile
@@ -19,10 +20,19 @@ import tarfile
 SQUEEZE = False
 
 
+def open_tar(path):
+    """The tar stream of a file. Python's stream mode reads only the first
+    member of a gzip file, and the tarballs of --format gz have one member
+    for each block of the data."""
+    if path.endswith(".gz"):
+        return tarfile.open(fileobj=gzip.open(path, "rb"), mode="r|")
+    return tarfile.open(path, "r|*")
+
+
 def scan(path):
     entries = {}
     names = []
-    with tarfile.open(path, "r|*") as tar:
+    with open_tar(path) as tar:
         for member in tar:
             name = member.name.rstrip("/")
             names.append(name)

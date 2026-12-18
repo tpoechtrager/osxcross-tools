@@ -31,16 +31,19 @@
 
 namespace extract {
 
+enum OutputFormat { FORMAT_XZ, FORMAT_GZ };
+
 struct ExtractOptions {
   ExtractOptions()
       : jobs(1), level(5), reproducible(false), fullScan(false),
         hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false),
         reporter(nullptr), decoder(nullptr), appleArchive(false),
-        entryTime(0), verifySegments(true), fullIndex(false) {}
+        entryTime(0), verifySegments(true), fullIndex(false),
+        format(FORMAT_XZ) {}
 
   std::string outputDir;
   unsigned jobs;
-  int level;
+  int level; // of the format: 0 to 9 for xz, 1 to 12 for gzip
   bool reproducible;
   bool fullScan;
   bool hasSourceDateEpoch;
@@ -60,6 +63,8 @@ struct ExtractOptions {
   // records, which are sorted by path.
   bool verifySegments;
   bool fullIndex;
+  // The compression of the tarballs: xz (levels 0 to 9) or gzip (1 to 12).
+  OutputFormat format;
 };
 
 // The time of all entries of a reproducible tarball if SOURCE_DATE_EPOCH is

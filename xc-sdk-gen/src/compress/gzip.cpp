@@ -17,6 +17,19 @@
 
 namespace compress {
 
+uint64_t gzipEncoderMemory(int level) {
+  if (level < GzipMinLevel || level > GzipMaxLevel)
+    return 0;
+
+  if (level == 1)
+    return 203u << 10;
+
+  if (level <= 4)
+    return 668u << 10;
+
+  return level <= 9 ? 865u << 10 : 9013u << 10;
+}
+
 bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
                      std::vector<uint8_t> &member, std::string &error) {
   member.clear();

@@ -18,6 +18,8 @@
 #include <cstring>
 #include <utility>
 
+#include "compress/gzip.h"
+
 namespace extract {
 
 // Compresses one block. It owns the input until it has been compressed.
@@ -32,6 +34,9 @@ public:
 
     if (cancelled)
       result.error = "cancelled";
+    else if (owner.format == FORMAT_GZ)
+      result.ok = compress::encodeGzipBlock(owner.level, data.get(), size,
+                                            result.block.data, result.error);
     else
       result.ok = compress::encodeXzBlock(owner.level, data.get(), size,
                                           result.block, result.error);
@@ -76,8 +81,10 @@ bool OutputFile::BlockSink::flush() {
   return owner.submit(std::move(buffer), size);
 }
 
-OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize)
-    : pool(pool), level(level), blockSize(blockSize), sink(*this),
+OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize,
+                       OutputFormat format)
+    : pool(pool), level(level), blockSize(blockSize), format(format),
+      sink(*this),
       opened(false), flushed(false), outputBytes(0), timing(false),
       submitted(0), written(0), running(0), writing(false), failed(false) {}
 
@@ -90,12 +97,15 @@ bool OutputFile::open(const std::string &path, std::string &error) {
   }
 
   std::vector<uint8_t> header;
-  stream.header(header);
 
-  if (header.empty() || !file.write(header.data(), header.size())) {
-    error = path + ": cannot write the file";
-    file.close();
-    return false;
+  if (format == FORMAT_XZ) {
+    stream.header(header);
+
+    if (header.empty() || !file.write(header.data(), header.size())) {
+      error = path + ": cannot write the file";
+      file.close();
+      return false;
+    }
   }
 
   outputBytes = header.size();
@@ -176,7 +186,7 @@ void OutputFile::complete(size_t sequence, Result &result) {
       ok = true; // dropped, the failure is known
     else if (!block.ok)
       error = block.error;
-    else if (!stream.add(block.block, error))
+    else if (format == FORMAT_XZ && !stream.add(block.block, error))
       ok = false;
     else if (!file.write(block.block.data.data(), block.block.data.size())) {
       error = "cannot write the file";
@@ -276,7 +286,7 @@ bool OutputFile::finish(std::string &error) {
     }
   }
 
-  if (ok) {
+  if (ok && format == FORMAT_XZ) {
     std::vector<uint8_t> trailer;
 
     if (!stream.trailer(trailer, error))

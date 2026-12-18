@@ -114,7 +114,11 @@ std::string usage() {
          "  -j, --jobs <n>          number of threads, as given (default: the\n"
          "                          number of processors, fewer if the\n"
          "                          memory that is available is not enough)\n"
-         "      --level <0-9>       xz compression level (default: 5)\n"
+         "      --format <xz|gz>    the compression of the tarballs: xz\n"
+         "                          (default, .tar.xz) or gzip (.tar.gz, much\n"
+         "                          faster, larger)\n"
+         "      --level <n>         compression level: 0 to 9 for xz\n"
+         "                          (default: 5), 1 to 12 for gz (default: 6)\n"
          "      --reproducible      the same output for the same input on\n"
          "                          every machine: owner 0:0, modes 0755 and\n"
          "                          0644, times of SOURCE_DATE_EPOCH or\n"
@@ -141,6 +145,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   options = Options();
   std::vector<std::string> platformOptions;
   bool jobsGiven = false;
+  int level = -1;
   int verbose = 0;
   bool quiet = false;
   options.run.extract.outputDir = ".";
@@ -189,7 +194,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     const bool takesValue = arg == "-o" || arg == "--output-dir" ||
                             arg == "-p" || arg == "--platform" ||
                             arg == "-j" || arg == "--jobs" ||
-                            arg == "--level";
+                            arg == "--level" || arg == "--format";
 
     if (takesValue && !hasValue) {
       if (i + 1 >= args.size()) {
@@ -231,14 +236,23 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
       options.run.extract.jobs = static_cast<unsigned>(number);
       jobsGiven = true;
+    } else if (arg == "--format") {
+      if (value == "xz")
+        options.run.extract.format = extract::FORMAT_XZ;
+      else if (value == "gz")
+        options.run.extract.format = extract::FORMAT_GZ;
+      else {
+        error = "the format must be xz or gz, not '" + value + "'";
+        return false;
+      }
     } else if (arg == "--level") {
-      if (!parseNumber(value, 0, 9, number)) {
-        error = "the compression level must be from 0 to 9, not '" + value +
-                "'";
+      // The range depends on the format, which may come later.
+      if (!parseNumber(value, 0, 12, number)) {
+        error = "the compression level must be a number, not '" + value + "'";
         return false;
       }
 
-      options.run.extract.level = static_cast<int>(number);
+      level = static_cast<int>(number);
     } else if (arg == "-l" || arg == "--list") {
       options.run.list = true;
     } else if (arg == "--reproducible") {
@@ -277,6 +291,25 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
                           : verbose >= 2 ? extract::DEBUG
                           : verbose == 1 ? extract::VERBOSE
                                          : extract::NORMAL;
+
+  if (options.run.extract.format == extract::FORMAT_GZ) {
+    if (level >= 0 && (level < 1 || level > 12)) {
+      error = "the compression level of gz must be from 1 to 12, not '" +
+              std::to_string(level) + "'";
+      return false;
+    }
+
+    options.run.extract.level = level >= 0 ? level : 6;
+  } else {
+    if (level > 9) {
+      error = "the compression level of xz must be from 0 to 9, not '" +
+              std::to_string(level) + "'";
+      return false;
+    }
+
+    if (level >= 0)
+      options.run.extract.level = level;
+  }
 
   if (platformOptions.empty())
     platformOptions.push_back("macos");

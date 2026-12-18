@@ -31,14 +31,15 @@ uint64_t sizeOf(const std::string &path) {
 }
 
 // All SDKs of the application: the plan for every platform.
-bool planEverything(const Index &index, Plan &everything) {
+bool planEverything(const Index &index, const std::string &extension,
+                    Plan &everything) {
   std::vector<std::string> platforms;
   std::string ignored;
 
   for (const sdk::PlatformName &name : sdk::platformNames())
     platforms.push_back(name.directory);
 
-  return makePlan(index, platforms, false, everything, ignored);
+  return makePlan(index, platforms, false, everything, ignored, extension);
 }
 
 // Where the SDKs are, for the messages: the application, or the image if it
@@ -102,7 +103,10 @@ bool runPlan(const std::string &path, const Index &index,
       platforms.push_back(name.directory);
   }
 
-  if (!makePlan(index, platforms, !options.list, plan, error)) {
+  const std::string extension =
+      options.extract.format == FORMAT_GZ ? ".tar.gz" : ".tar.xz";
+
+  if (!makePlan(index, platforms, !options.list, plan, error, extension)) {
     error = path + ": " + error;
     return false;
   }
@@ -123,7 +127,7 @@ bool runPlan(const std::string &path, const Index &index,
   // All SDKs of the application, and which of them are written.
   Plan everything;
 
-  if (!planEverything(index, everything))
+  if (!planEverything(index, extension, everything))
     everything = plan;
 
   std::vector<std::string> action;
@@ -204,8 +208,9 @@ bool runPlan(const std::string &path, const Index &index,
       tarballs += output.package ? 0 : 1;
 
     const uint64_t available = platform::getAvailableMemory();
-    const ThreadChoice choice = chooseThreads(
-        options.extract.jobs, available, tarballs, options.extract.level);
+    const ThreadChoice choice =
+        chooseThreads(options.extract.jobs, available, tarballs,
+                      options.extract.level, options.extract.format);
     extractOptions.jobs = choice.threads;
 
     if (available == 0) {

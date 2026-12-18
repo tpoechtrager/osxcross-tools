@@ -55,8 +55,10 @@ std::string chooseApp(const std::vector<std::string> &apps);
 // installer package of an SDK of macOS (an old disk image). With
 // 'needMacOS', it also fails if there is no SDK of macOS, as the script does
 // when it asked for it; a missing SDK of another platform is a warning.
+// 'extension' is what follows the name of an SDK in the name of its tarball.
 bool makePlan(const Index &index, const std::vector<std::string> &platforms,
-              bool needMacOS, Plan &plan, std::string &error);
+              bool needMacOS, Plan &plan, std::string &error,
+              const std::string &extension = ".tar.xz");
 
 } // namespace extract
 

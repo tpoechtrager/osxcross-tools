@@ -12,9 +12,19 @@
 #
 # Usage: check-tar.py <tarball> <expectation> [<attributes>]
 
+import gzip
 import hashlib
 import sys
 import tarfile
+
+
+def open_tar(path):
+    """The tar stream of a file. Python's stream mode reads only the first
+    member of a gzip file, and the tarballs of --format gz have one member
+    for each block of the data."""
+    if path.endswith(".gz"):
+        return tarfile.open(fileobj=gzip.open(path, "rb"), mode="r|")
+    return tarfile.open(path, "r|*")
 
 
 def main():
@@ -32,7 +42,7 @@ def main():
                 attributes[key] = value
     problems = []
     seen = []
-    with tarfile.open(sys.argv[1], "r|*") as tar:
+    with open_tar(sys.argv[1]) as tar:
         for member in tar:
             path = member.name.rstrip("/")
             seen.append(path)

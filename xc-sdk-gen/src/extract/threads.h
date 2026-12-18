@@ -22,6 +22,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "extract/extractor.h"
+
 namespace extract {
 
 // The part of the available memory that a run may use: the rest is left to
@@ -34,9 +36,11 @@ const unsigned UsableMemoryPercent = 80;
 // tarballs that are written. It is the memory of one block of input for each
 // tarball that is filled and two more for the pool, the index, and for each
 // slot the state of an encoder, its block and the data that it is given
-// (two chunks of 16 MiB). It was within 10% of what was measured with Xcode
-// 27.3 (see README.md).
-uint64_t estimateMemory(unsigned slots, size_t tarballs, int level);
+// (two chunks of 16 MiB); for gzip also the output buffers of the blocks. It
+// was within 10% of what was measured with Xcode 27.3 for xz, and above the
+// peak RSS for gz (see README.md).
+uint64_t estimateMemory(unsigned slots, size_t tarballs, int level,
+                        OutputFormat format = FORMAT_XZ);
 
 struct ThreadChoice {
   ThreadChoice() : threads(1), estimate(0), limit(0), reduced(false) {}
@@ -51,7 +55,8 @@ struct ThreadChoice {
 // estimate fits into UsableMemoryPercent of 'availableBytes'. 0 bytes means
 // that the memory is not known: then all 'cpus' threads are used.
 ThreadChoice chooseThreads(unsigned cpus, uint64_t availableBytes,
-                           size_t tarballs, int level);
+                           size_t tarballs, int level,
+                           OutputFormat format = FORMAT_XZ);
 
 } // namespace extract
 
