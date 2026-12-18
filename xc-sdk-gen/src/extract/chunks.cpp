@@ -25,9 +25,10 @@ namespace {
 class ChunkJob : public util::OrderedJob {
 public:
   ChunkJob(const archive::Source &content, const archive::PbzxChunk &chunk,
-           size_t runIndex, size_t index, ThreadBudget *budget)
+           size_t runIndex, size_t index, ThreadBudget *budget,
+           const ChunkDecoder *decoder)
       : content(content), chunk(chunk), runIndex(runIndex), index(index),
-        budget(budget), ok(false) {}
+        budget(budget), decoder(decoder), ok(false) {}
 
   void run() override {
     BudgetSlot slot(budget);
@@ -37,7 +38,10 @@ public:
       return;
 
     data.resize(static_cast<size_t>(chunk.size));
-    ok = archive::decodePbzxChunk(chunk, stored.data(), data.data(), error);
+    ok = decoder != nullptr
+             ? decoder->decode(chunk, stored.data(), data.data(), error)
+             : archive::decodePbzxChunk(chunk, stored.data(), data.data(),
+                                        error);
   }
 
   const archive::Source &content;
@@ -45,6 +49,7 @@ public:
   size_t runIndex;
   size_t index;
   ThreadBudget *budget;
+  const ChunkDecoder *decoder;
   bool ok;
   std::string error;
   std::vector<uint8_t> data;
@@ -54,11 +59,12 @@ public:
 void produce(const archive::Source &content,
              const std::vector<archive::PbzxChunk> &chunks,
              const std::vector<ChunkRun> &runs, util::OrderedPool &pool,
-             ThreadBudget *budget) {
+             ThreadBudget *budget, const ChunkDecoder *decoder) {
   for (size_t r = 0; r < runs.size(); r++) {
     for (size_t c = runs[r].first; c <= runs[r].last; c++) {
       std::unique_ptr<util::OrderedJob> job(
-          new ChunkJob(content, chunks[c], r, c - runs[r].first, budget));
+          new ChunkJob(content, chunks[c], r, c - runs[r].first, budget,
+                       decoder));
 
       if (!pool.submit(std::move(job)))
         return;
@@ -74,7 +80,8 @@ bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error, ThreadBudget *budget) {
+                  std::string &error, ThreadBudget *budget,
+                  const ChunkDecoder *decoder) {
   size_t total = 0;
 
   for (const ChunkRun &run : runs) {
@@ -109,7 +116,7 @@ bool decodeChunks(const archive::Source &content,
   platform::Thread producer;
 
   if (!producer.start(
-          [&]() { produce(content, chunks, runs, pool, budget); })) {
+          [&]() { produce(content, chunks, runs, pool, budget, decoder); })) {
     error = "cannot start a thread";
     return false;
   }

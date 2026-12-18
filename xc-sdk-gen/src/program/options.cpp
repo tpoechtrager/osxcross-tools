@@ -125,6 +125,9 @@ std::string usage() {
          "      --no-verify         do not check the checksum of the input;\n"
          "                          faster, but a damaged download is not\n"
          "                          noticed\n"
+         "      --full-index        for an .aea: read all segments in the\n"
+         "                          first pass, not only those with the SDKs\n"
+         "                          (the result is the same)\n"
          "  -f, --force             overwrite existing tarballs\n"
          "  -v, --verbose           say more about what is done; -vv says\n"
          "                          even more\n"
@@ -244,6 +247,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.run.extract.fullScan = true;
     } else if (arg == "--no-verify") {
       options.run.verify = false;
+    } else if (arg == "--full-index") {
+      options.run.extract.fullIndex = true;
     } else if (arg == "-f" || arg == "--force") {
       options.run.force = true;
     } else if (arg == "-v" || arg == "--verbose") {

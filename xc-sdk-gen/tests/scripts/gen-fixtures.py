@@ -7,6 +7,8 @@
 #              (manifest.txt)
 #   aea/       AEA files of profile 0 that a small writer makes
 #              (manifest.txt)
+#   aeaxcode/  .aea files with made-up Xcodes and what their SDK tarballs
+#              must contain (fixtures/aeaxcode.py)
 #   adc/       ADC streams from a small encoder in fixtures/adc.py
 #              (manifest.txt)
 #   bzip2/     bzip2 streams from Python's bz2 and the bzip2 tool
@@ -41,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (adc, bzip2, cpio, dmg, hfsplus,  # noqa: E402
                       inflate, partitions, pbzx, udif, xar, xip, xml, xz)
-from fixtures import aar, aea  # noqa: E402
+from fixtures import aar, aea, aeaxcode  # noqa: E402
 
 
 def main():
@@ -51,6 +53,7 @@ def main():
     aar.write(os.path.join(args.out, "aar"))
     adc.write(os.path.join(args.out, "adc"))
     aea.write(os.path.join(args.out, "aea"))
+    aeaxcode.write(os.path.join(args.out, "aeaxcode"))
     bzip2.write(os.path.join(args.out, "bzip2"))
     dmg.write(os.path.join(args.out, "dmg"))
     hfsplus.write(os.path.join(args.out, "hfsplus"))

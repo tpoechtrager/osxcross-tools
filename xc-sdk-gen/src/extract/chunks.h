@@ -47,6 +47,18 @@ struct ChunkStats {
   uint64_t decodedBytes;
 };
 
+// How a chunk is decoded, if it is not a pbzx chunk: the segments of an .aea
+// file are put through the same decoders as pbzx chunks and use their
+// PbzxChunk description. It can be called by several threads at once.
+class ChunkDecoder {
+public:
+  virtual ~ChunkDecoder() {}
+
+  // 'stored' holds chunk.storedSize bytes, 'out' has room for chunk.size.
+  virtual bool decode(const archive::PbzxChunk &chunk, const uint8_t *stored,
+                      uint8_t *out, std::string &error) const = 0;
+};
+
 class ChunkConsumer {
 public:
   virtual ~ChunkConsumer() {}
@@ -69,12 +81,14 @@ const uint64_t MaxChunkSize = 256u << 20;
 // Decodes the chunks of the runs with 'threads' workers and passes them to
 // the consumer. 'content' is the source that the chunk offsets refer to. A
 // worker decodes only while it holds a slot of 'budget' (if there is one).
-// Stops at the first error of a chunk or of the consumer.
+// Stops at the first error of a chunk or of the consumer. 'decoder' decodes
+// the chunks if it is not null (else they are pbzx chunks).
 bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error, ThreadBudget *budget = nullptr);
+                  std::string &error, ThreadBudget *budget = nullptr,
+                  const ChunkDecoder *decoder = nullptr);
 
 } // namespace extract
 

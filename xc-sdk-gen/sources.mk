@@ -14,9 +14,12 @@ LIB_SRCS = \
   compress/gzip.cpp \
   compress/inflate.cpp \
   compress/xz.cpp \
+  extract/aea-index.cpp \
+  extract/aea.cpp \
   extract/block-pool.cpp \
   extract/chunks.cpp \
   extract/dmg.cpp \
+  extract/entry-reader.cpp \
   extract/extractor.cpp \
   extract/file-source.cpp \
   extract/index.cpp \

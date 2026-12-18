@@ -24,6 +24,7 @@
 #include "common/util/file.h"
 #include "compress/xz.h"
 #include "extract/block-pool.h"
+#include "extract/entry-reader.h"
 #include "extract/output.h"
 #include "extract/router.h"
 #include "extract/tarballs.h"
@@ -37,13 +38,13 @@ namespace {
 
 class ExtractConsumer : public ChunkConsumer {
 public:
-  ExtractConsumer(const Index &index, Router &router,
+  ExtractConsumer(const Index &index, Router &router, EntryReader &reader,
                   const std::vector<ChunkRun> &runs, bool fullScan,
                   TarballSet *tarballs, size_t totalChunks)
       : index(index), router(router), runs(runs), fullScan(fullScan),
         tarballs(tarballs), totalChunks(totalChunks), doneChunks(0),
         decodedBytes(0), started(std::chrono::steady_clock::now()),
-        reader(router), skip(0) {}
+        reader(reader), skip(0) {}
 
   bool beginRun(size_t run, std::string &error) override {
     const size_t first = runs[run].first;
@@ -85,12 +86,7 @@ public:
       return false;
     }
 
-    if (fullScan && !reader.finished() && !reader.stopped()) {
-      error = "the cpio archive in the Content has no end";
-      return false;
-    }
-
-    return true;
+    return !fullScan || reader.complete(error);
   }
 
 private:
@@ -129,7 +125,7 @@ private:
   uint64_t doneChunks;
   uint64_t decodedBytes;
   std::chrono::steady_clock::time_point started;
-  archive::CpioReader reader;
+  EntryReader &reader;
   size_t skip;
 };
 
@@ -189,7 +185,12 @@ bool extractAll(const archive::Source &content, const Index &index,
                               std::to_string(totalChunks) + " of " +
                               std::to_string(index.chunks.size()));
 
-  ExtractConsumer consumer(index, tarballs.router(), runs, options.fullScan,
+  std::unique_ptr<EntryReader> reader =
+      options.appleArchive
+          ? makeAarEntryReader(tarballs.router(), options.entryTime)
+          : makeCpioEntryReader(tarballs.router());
+  ExtractConsumer consumer(index, tarballs.router(), *reader, runs,
+                           options.fullScan,
                            reporter != nullptr ? &tarballs : nullptr,
                            totalChunks);
 
@@ -198,7 +199,7 @@ bool extractAll(const archive::Source &content, const Index &index,
   const unsigned decoders = std::max(1u, budget.slots() / 2);
 
   if (!decodeChunks(content, index.chunks, runs, decoders, consumer, stats,
-                    error, &budget))
+                    error, &budget, options.decoder))
     return false;
 
   if (!tarballs.finish(created, first, error))

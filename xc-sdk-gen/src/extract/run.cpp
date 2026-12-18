@@ -22,6 +22,7 @@
 #include "archive/xar.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "extract/aea.h"
 #include "extract/dmg.h"
 #include "extract/file-source.h"
 #include "extract/index.h"
@@ -260,6 +261,10 @@ bool processInput(const std::string &path, const RunOptions &options,
 
   if (!file.open(path, error))
     return false;
+
+  if (isAeaFile(file))
+    return processAea(file, path, fileName, options, out, report, started,
+                      error);
 
   // The kind of the input is in its bytes, not in the name of the file: an
   // .xip is a XAR archive, a .dmg has a trailer of the UDIF format.

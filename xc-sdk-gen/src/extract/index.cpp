@@ -473,4 +473,19 @@ bool buildIndex(const archive::Source &content,
   return fetchData(content, handler.fetches, threads, index, stats, error);
 }
 
+struct IndexBuilder::Impl {
+  Impl(Index &index, std::string &error) : handler(index, error) {}
+
+  IndexHandler handler;
+};
+
+IndexBuilder::IndexBuilder(Index &index, std::string &error)
+    : impl(new Impl(index, error)) {}
+
+IndexBuilder::~IndexBuilder() {}
+
+archive::CpioHandler &IndexBuilder::handler() { return impl->handler; }
+
+bool IndexBuilder::hasFailed() const { return impl->handler.hasFailed(); }
+
 } // namespace extract

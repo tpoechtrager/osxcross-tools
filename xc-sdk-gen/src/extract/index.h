@@ -30,11 +30,13 @@
 // name, older ones have them in the order of the tree).
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "archive/cpio.h"
 #include "archive/pbzx.h"
 #include "archive/source.h"
 #include "extract/chunks.h"
@@ -126,6 +128,27 @@ bool buildIndex(const archive::Source &content,
                 const std::vector<archive::PbzxChunk> &chunks,
                 unsigned threads, Index &index, ChunkStats &stats,
                 std::string &error);
+
+// The handler of cpio entries that fills an index, for the streams that are
+// not read by buildIndex() (the Apple Archive of an .aea file, see
+// aea-index.h). 'index' must have its chunks, firstHeader and masks set; it
+// and 'error' must outlive the builder. The entries come in the order of the
+// stream, but runs of them may be left out.
+class IndexBuilder {
+public:
+  IndexBuilder(Index &index, std::string &error);
+  ~IndexBuilder();
+
+  IndexBuilder(const IndexBuilder &) = delete;
+  IndexBuilder &operator=(const IndexBuilder &) = delete;
+
+  archive::CpioHandler &handler();
+  bool hasFailed() const;
+
+private:
+  struct Impl;
+  std::unique_ptr<Impl> impl;
+};
 
 } // namespace extract
 

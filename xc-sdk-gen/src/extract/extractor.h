@@ -35,7 +35,8 @@ struct ExtractOptions {
   ExtractOptions()
       : jobs(1), level(5), reproducible(false), fullScan(false),
         hasSourceDateEpoch(false), sourceDateEpoch(0), hashing(false),
-        reporter(nullptr) {}
+        reporter(nullptr), decoder(nullptr), appleArchive(false),
+        entryTime(0), verifySegments(true), fullIndex(false) {}
 
   std::string outputDir;
   unsigned jobs;
@@ -48,6 +49,17 @@ struct ExtractOptions {
   bool hashing;
   // Where progress and the lines about the tarballs go; may be null.
   Reporter *reporter;
+  // The input is an Apple Archive (the segments of an .aea file, decoded by
+  // 'decoder') and not a cpio archive in pbzx chunks. It has no times: the
+  // entries get 'entryTime'.
+  const ChunkDecoder *decoder;
+  bool appleArchive;
+  int64_t entryTime;
+  // For an .aea file: the SHA-256 of every segment that is decoded is
+  // checked, and the index pass reads all segments instead of searching the
+  // records, which are sorted by path.
+  bool verifySegments;
+  bool fullIndex;
 };
 
 // The time of all entries of a reproducible tarball if SOURCE_DATE_EPOCH is
