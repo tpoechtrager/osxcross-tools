@@ -13,7 +13,6 @@ LIB_SRCS = \
   signature/detached.cpp \
   signature/embedded.cpp \
   requirements/requirements.cpp \
-  keychain/reader.cpp \
   identity/identity.cpp \
   identity/keychain.cpp \
   sign/identifier.cpp \

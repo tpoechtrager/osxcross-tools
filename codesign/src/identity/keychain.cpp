@@ -17,10 +17,10 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "common/crypto/keychain/reader.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
 #include "common/util/text.h"
-#include "keychain/reader.h"
 
 namespace identity {
 

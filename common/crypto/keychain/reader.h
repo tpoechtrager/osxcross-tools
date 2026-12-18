@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_KEYCHAIN_READER_H
-#define OSXCROSS_CODESIGN_KEYCHAIN_READER_H
+#ifndef OSXCROSS_COMMON_CRYPTO_KEYCHAIN_READER_H
+#define OSXCROSS_COMMON_CRYPTO_KEYCHAIN_READER_H
 
 // The files of keychains and the identities in them. A keychain is what the
 // caller names: a file or a directory of files. The reader knows only files.
@@ -42,7 +42,7 @@ namespace keychain {
 
 // The result of reading or opening a file: OK, or what failed, for which
 // file, with the message of the step that failed (a lower case message
-// without a trailing period, as in the rest of codesign).
+// without a trailing period, as elsewhere in common/).
 struct Status {
   enum Code {
     OK,
@@ -120,4 +120,4 @@ private:
 
 } // namespace keychain
 
-#endif // OSXCROSS_CODESIGN_KEYCHAIN_READER_H
+#endif // OSXCROSS_COMMON_CRYPTO_KEYCHAIN_READER_H

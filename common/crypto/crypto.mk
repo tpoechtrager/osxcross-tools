@@ -116,6 +116,7 @@ MODULE_SRCS_crypto = \
   crypto/crypto.cpp \
   crypto/der/der.cpp \
   crypto/kdf.cpp \
+  crypto/keychain/reader.cpp \
   crypto/md5.cpp \
   crypto/x509/pkcs12.cpp \
   crypto/x509/x509.cpp
