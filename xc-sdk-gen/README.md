@@ -189,6 +189,7 @@ that it can move there. [`AGENTS.md`](AGENTS.md) has the rules, and the style is
 
 ```sh
 tests/run.sh                   # builds in tests/obj/ and runs everything
+make check-cross               # builds for Linux, then MinGW, then Linux again (objects per target)
 tests/run.sh cpio              # tests with "cpio" in the name
 make fuzz                      # fuzz/obj/fuzz-<target>
 make -C fuzz corpus

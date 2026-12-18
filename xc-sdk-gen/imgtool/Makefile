@@ -12,11 +12,17 @@ HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
 SRC := $(ROOT)/src
 COMMON := $(abspath $(ROOT)/../common)
-OBJ := $(HERE)obj
+OBJ_ROOT := $(HERE)obj
 
 ifeq ($(origin CXX),default)
 CXX := clang++
 endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
 CXXFLAGS =
 LDFLAGS =
 
@@ -37,7 +43,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
 MAKEFLAGS += -r
 .SECONDARY:
 .PHONY: all clean
-all: $(OBJ)/image-tool
+all: $(OBJ_ROOT)/image-tool
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp
 	@mkdir -p $(@D)
@@ -54,11 +60,11 @@ $(OBJ)/main.o: $(HERE)image-tool.cpp
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ)/image-tool: $(OBJ)/main.o $(LIB_OBJS)
+$(OBJ_ROOT)/image-tool: $(OBJ)/main.o $(LIB_OBJS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(FLAGS) -o $@ $^ $(XZ_LIBS) $(PLATFORM_LIBS)
 
 clean:
-	rm -rf $(OBJ)
+	rm -rf $(OBJ_ROOT)
 
 -include $(shell find $(OBJ) -name '*.d' 2>/dev/null)

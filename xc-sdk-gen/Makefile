@@ -3,10 +3,15 @@
 #   make                  builds ./xc-sdk-gen
 #   make install          installs it into $(DESTDIR)$(PREFIX)/bin
 #   make check            builds and runs the tests (tests/run.sh)
+#   make check-cross      builds with the default compiler, with MinGW and
+#                         again, to check that the objects of the targets do
+#                         not mix (tests/scripts/check-cross-build.sh)
 #   make fuzz             builds the libFuzzer targets of fuzz/ (needs Clang)
 #   make clean
 #
-#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
+#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags; the objects
+#                            of each target of the compiler (x86_64-w64-mingw32,
+#                            x86_64-unknown-linux-gnu) are in obj/<target>/
 #   CC                       the C compiler for liblzma (default: from CXX)
 #   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
 #                            liblzma from, instead of downloading it
@@ -18,13 +23,19 @@
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(abspath $(ROOT)/../common)
-OBJ := $(ROOT)/obj
+OBJ_ROOT := $(ROOT)/obj
 PREFIX ?= /usr/local
 
 # GNU make predefines CXX as g++, so ?= would never assign.
 ifeq ($(origin CXX),default)
 CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
 
 include $(COMMON)/sources.mk
 include $(ROOT)/sources.mk
@@ -41,7 +52,7 @@ ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o) \
        $(addprefix $(OBJ)/common/,$(COMMON_SRCS:.cpp=.o) $(THREAD_SRCS:.cpp=.o)) $(XZ_OBJS)
 
-.PHONY: all install check fuzz clean FORCE
+.PHONY: all install check check-cross fuzz clean FORCE
 all: $(ROOT)/xc-sdk-gen$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
@@ -73,10 +84,13 @@ install: all
 check:
 	$(ROOT)/tests/run.sh
 
+check-cross:
+	$(ROOT)/tests/scripts/check-cross-build.sh
+
 fuzz:
 	$(MAKE) -C $(ROOT)/fuzz
 
 clean:
-	rm -rf $(OBJ) $(ROOT)/xc-sdk-gen $(ROOT)/xc-sdk-gen.exe
+	rm -rf $(OBJ_ROOT) $(ROOT)/xc-sdk-gen $(ROOT)/xc-sdk-gen.exe
 
 -include $(OBJS:.o=.d)

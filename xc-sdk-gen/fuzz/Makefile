@@ -20,13 +20,19 @@ HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 ROOT := $(abspath $(HERE)..)
 SRC := $(ROOT)/src
 COMMON := $(abspath $(ROOT)/../common)
-OBJ := $(HERE)obj
+OBJ_ROOT := $(HERE)obj
 PYTHON ?= python3
 
 # GNU make predefines CXX as g++, so ?= would never assign.
 ifeq ($(origin CXX),default)
 CXX := clang++
 endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
 SANITIZE ?= address,undefined
 CXXFLAGS =
 LDFLAGS =
@@ -51,7 +57,7 @@ LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o)) \
 MAKEFLAGS += -r
 .SECONDARY:
 .PHONY: all corpus clean
-all: $(addprefix $(OBJ)/fuzz-,$(TARGETS))
+all: $(addprefix $(OBJ_ROOT)/fuzz-,$(TARGETS))
 
 $(OBJ)/lib/%.o: $(SRC)/%.cpp
 	@mkdir -p $(@D)
@@ -68,14 +74,14 @@ $(OBJ)/target/%.o: $(HERE)fuzz.cpp
 	$(call show,CXX fuzz.cpp ($*))
 	$(Q)$(CXX) $(FLAGS) -DFUZZ_TARGET_$(shell echo $* | tr a-z A-Z) -c -o $@ $<
 
-$(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS)
+$(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(XZ_LIBS) $(PLATFORM_LIBS)
 
 corpus:
-	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ)' '$(ROOT)' $(TARGETS)
+	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(ROOT)' $(TARGETS)
 
 clean:
-	rm -rf $(OBJ)
+	rm -rf $(OBJ_ROOT)
 
 -include $(LIB_OBJS:.o=.d) $(addprefix $(OBJ)/target/,$(TARGETS:=.d))

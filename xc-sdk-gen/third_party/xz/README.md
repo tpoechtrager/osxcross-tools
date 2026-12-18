@@ -11,7 +11,7 @@ code that the tool does not write itself. Only `src/compress/xz.cpp` includes `l
 
 ## How it is built
 
-`make` runs `fetch.sh` and compiles the C files of liblzma into `obj/xz/`. It does not run the
+`make` runs `fetch.sh` and compiles the C files of liblzma into `obj/<target>/xz/`. It does not run the
 build system of xz (no configure, no CMake). The file list and the defines in `xz.mk` follow
 `CMakeLists.txt` of xz-utils: the xz container, LZMA1 and LZMA2 (encoder and decoder, with the
 multithreaded stream encoder and decoder), CRC32, CRC64 and SHA-256, and no other filters. The

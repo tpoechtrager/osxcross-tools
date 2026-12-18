@@ -21,14 +21,20 @@ REPO := $(abspath $(ROOT)/..)
 TESTS := $(HERE)tests/
 # The test framework, shared with the other tools of the repository.
 FRAMEWORK := $(REPO)/test-framework
-OBJ := $(HERE)obj
-DATA ?= $(OBJ)/data
+OBJ_ROOT := $(HERE)obj
+DATA ?= $(OBJ_ROOT)/data
 HOST_OS := $(shell uname -s)
 
 # GNU make predefines CXX as g++, so ?= would never assign.
 ifeq ($(origin CXX),default)
 CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
 ifeq ($(HOST_OS),OpenBSD)
 SANITIZE ?=
 else
@@ -64,7 +70,7 @@ TEST_SRCS := $(filter-out %/coverage-exec.cpp, \
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 
-TEST_BIN = $(OBJ)/unit-tests
+TEST_BIN = $(OBJ_ROOT)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(COMMON_SRCS:.cpp=.o) \
              $(THREAD_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
@@ -136,6 +142,6 @@ check: all
 	$(TEST_BIN)
 
 clean:
-	rm -rf $(OBJ)
+	rm -rf $(OBJ_ROOT)
 
 -include $(TEST_OBJS:.o=.d) $(COVERAGE_OBJ:.o=.d)

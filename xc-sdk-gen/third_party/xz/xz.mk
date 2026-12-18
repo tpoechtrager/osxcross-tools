@@ -3,7 +3,9 @@
 # CRC64 and SHA-256 checks. xz's own build system is not used; the file
 # list and the defines come from xz's CMakeLists.txt. See README.md.
 #
-# The including Makefile sets OBJ (its object directory) and CXX before it
+# The including Makefile sets OBJ (its object directory, one for each target
+# of the compiler), OBJ_ROOT (the directory above it, for what does not
+# depend on the target: the unpacked source) and CXX before it
 # includes this file, and compiles the C files with the rules below. It
 # then uses:
 #
@@ -41,7 +43,7 @@ endif
 endif
 
 ifeq ($(XZ_SRC),)
-XZ_SRC := $(OBJ)/xz-src
+XZ_SRC := $(or $(OBJ_ROOT),$(OBJ))/xz-src
 # Downloads and unpacks the source when it is not there yet. It runs every
 # time make reads the Makefile, except for "make clean".
 ifneq ($(MAKECMDGOALS),clean)
