@@ -19,8 +19,8 @@
 
 #include <string>
 
+#include "common/tests/harness/python.h"
 #include "harness/program.h"
-#include "harness/python.h"
 #include "harness/sdk.h"
 #include "harness/toolchain.h"
 #include "test-framework/files.h"

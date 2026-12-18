@@ -68,13 +68,18 @@ TEST_SRCS := $(filter-out %/coverage-exec.cpp $(HERE)projects/%, \
 
 FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
+# The Python helper of the tests of common/.
+HARNESS := $(COMMON)/tests/harness
+HARNESS_SRCS := $(HARNESS)/python.cpp
 
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
 FRAMEWORK_OBJS = $(patsubst $(FRAMEWORK)/%.cpp,$(OBJ)/framework/%.o, \
                    $(FRAMEWORK_SRCS))
+HARNESS_OBJS = $(patsubst $(HARNESS)/%.cpp,$(OBJ)/common-harness/%.o, \
+                 $(HARNESS_SRCS))
 TEST_OBJS = $(patsubst $(HERE)%.cpp,$(OBJ)/test/%.o,$(TEST_SRCS)) \
-            $(FRAMEWORK_OBJS) $(LIB_OBJS)
+            $(FRAMEWORK_OBJS) $(HARNESS_OBJS) $(LIB_OBJS)
 
 # The libraries of common/, built into common/obj/ with the flags of the tests.
 # The test program stops at the first report of a sanitizer.
@@ -119,6 +124,11 @@ $(OBJ)/test/%.o: $(HERE)%.cpp $(OBJ)/.config
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
 
 $(OBJ)/framework/%.o: $(FRAMEWORK)/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<
+
+$(OBJ)/common-harness/%.o: $(HARNESS)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(TEST_FLAGS) -c -o $@ $<

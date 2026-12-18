@@ -71,7 +71,7 @@ tools of the repository.
 
 | Path | Contents |
 |---|---|
-| `harness/` | Helpers for xcodebuild, such as running the program. |
+| `harness/` | Helpers for xcodebuild, such as running the program. The Python helper is `common/tests/harness/python.*`. |
 | `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, and `oracle-compare.py`. |
 | `projects/` | Test projects, written by hand. |
 

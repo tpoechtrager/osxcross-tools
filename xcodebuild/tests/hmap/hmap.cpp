@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-#include "harness/python.h"
+#include "common/tests/harness/python.h"
 #include "hmap/hmap.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
