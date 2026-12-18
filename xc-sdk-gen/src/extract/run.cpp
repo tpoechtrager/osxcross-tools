@@ -22,8 +22,10 @@
 #include "archive/xar.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "extract/dmg.h"
 #include "extract/file-source.h"
 #include "extract/index.h"
+#include "extract/plan-run.h"
 #include "extract/plan.h"
 #include "extract/verify.h"
 #include "sdk/platforms.h"
@@ -32,66 +34,76 @@ namespace extract {
 
 namespace {
 
-double seconds(std::chrono::steady_clock::time_point since) {
-  return std::chrono::duration<double>(std::chrono::steady_clock::now() -
-                                       since).count();
-}
+// Writes the SDKs from the chunks of an .xip, and checks its SHA-1 beside the
+// second pass (or before it, if there are fewer than three threads).
+class XipWriter : public SdkWriter {
+public:
+  XipWriter(const FileSource &file, const archive::Source &content,
+            const Index &index, size_t chunkCount, Sha1Verifier &verifier,
+            bool hashing, bool early)
+      : file(file), content(content), index(index), chunkCount(chunkCount),
+        verifier(verifier), hashing(hashing), early(early), checksum(false),
+        stats() {}
 
-uint64_t sizeOf(const std::string &path) {
-  platform::FileReader reader;
-  return reader.open(path) ? reader.getSize() : 0;
-}
+  void setChecksum(const std::string &value) { archived = value; }
 
-// All SDKs of the application: the plan for every platform.
-bool planEverything(const Index &index, Plan &everything) {
-  std::vector<std::string> platforms;
-  std::string ignored;
+  bool write(const Plan &plan, const ExtractOptions &options,
+             std::vector<std::string> &created, std::string &error) override {
+    ExtractOptions extractOptions = options;
+    began = std::chrono::steady_clock::now();
+    readBefore = file.getBytesRead();
 
-  for (const sdk::PlatformName &name : sdk::platformNames())
-    platforms.push_back(name.directory);
+    if (hashing && !early) {
+      if (!verifier.start(content, archived, error))
+        return false;
 
-  return makePlan(index, platforms, false, everything, ignored);
-}
+      extractOptions.hashing = true;
+    }
 
-std::string displayName(const OutputPlan &output) {
-  return output.package ? output.fileName : output.name;
-}
+    checksum = extractOptions.hashing;
+    bool extracted =
+        extractSdks(content, index, plan, extractOptions, stats, created,
+                    error);
 
-// The names of the SDKs, one for each line, with a second column.
-std::string columns(const Plan &everything,
-                    const std::vector<std::string> &second) {
-  size_t width = 0;
+    if (!extracted)
+      verifier.cancel();
 
-  for (const OutputPlan &output : everything.outputs)
-    width = std::max(width, displayName(output).size());
-
-  std::string text;
-
-  for (size_t i = 0; i < everything.outputs.size(); i++) {
-    const std::string name = displayName(everything.outputs[i]);
-    text += "\n  " + name + std::string(width + 3 - name.size(), ' ') +
-            second[i];
+    return extracted && (!checksum || verifier.finish(error));
   }
 
-  return text;
-}
+  void report(Reporter &reporter) override {
+    if (checksum)
+      reporter.line(NORMAL, "Checksum of the Content (SHA-1): ok");
 
-std::string plural(uint64_t count, const char *one, const char *many) {
-  return std::to_string(count) + " " + (count == 1 ? one : many);
-}
+    reporter.line(VERBOSE,
+                  "  Extract pass: " + std::to_string(stats.chunks) + " of " +
+                      plural(chunkCount, "chunk", "chunks") + " decoded (" +
+                      std::to_string(chunkCount - stats.chunks) +
+                      " skipped), " +
+                      formatBytes(file.getBytesRead() - readBefore) +
+                      " read, " + formatSeconds(secondsSince(began)));
+  }
 
-} // unnamed namespace
+private:
+  const FileSource &file;
+  const archive::Source &content;
+  const Index &index;
+  size_t chunkCount;
+  Sha1Verifier &verifier;
+  bool hashing;
+  bool early;
+  bool checksum;
+  std::string archived;
+  ChunkStats stats;
+  std::chrono::steady_clock::time_point began;
+  uint64_t readBefore = 0;
+};
 
-bool processInput(const std::string &path, const RunOptions &options,
-                  std::ostream &out, Reporter &report, std::string &error) {
-  const std::chrono::steady_clock::time_point started =
-      std::chrono::steady_clock::now();
-  const std::string fileName = baseName(path);
-  FileSource file;
-
-  if (!file.open(path, error))
-    return false;
-
+bool processXip(FileSource &file, const std::string &path,
+                const std::string &fileName, const RunOptions &options,
+                std::ostream &out, Reporter &report,
+                std::chrono::steady_clock::time_point started,
+                std::string &error) {
   archive::XarReader xar;
 
   if (!xar.open(file, error)) {
@@ -188,7 +200,7 @@ bool processInput(const std::string &path, const RunOptions &options,
                                                   "chunks") +
                            " decoded, " +
                            formatBytes(file.getBytesRead() - readBefore) +
-                           " read, " + formatSeconds(seconds(begin)));
+                           " read, " + formatSeconds(secondsSince(begin)));
 
   if (verifying)
     report.line(NORMAL, "Checksum of the Content (SHA-1): ok");
@@ -199,148 +211,32 @@ bool processInput(const std::string &path, const RunOptions &options,
                            plural(index.linkTargets.size(), "file", "files") +
                            " that have the data; the tarballs get copies");
 
-  Plan plan;
-  std::vector<std::string> platforms = options.platforms;
+  XipWriter writer(file, content, index, chunks.size(), verifier, hashing,
+                   early);
+  writer.setChecksum(contentFile->archivedChecksum);
+  return runPlan(path, index, options, out, report, started, writer, error);
+}
 
-  if (options.list) {
-    platforms.clear();
+} // unnamed namespace
 
-    for (const sdk::PlatformName &name : sdk::platformNames())
-      platforms.push_back(name.directory);
-  }
+bool processInput(const std::string &path, const RunOptions &options,
+                  std::ostream &out, Reporter &report, std::string &error) {
+  const std::chrono::steady_clock::time_point started =
+      std::chrono::steady_clock::now();
+  const std::string fileName = baseName(path);
+  FileSource file;
 
-  if (!makePlan(index, platforms, !options.list, plan, error)) {
-    error = path + ": " + error;
+  if (!file.open(path, error))
     return false;
-  }
 
-  if (options.list) {
-    // The listing is the output of the program.
-    std::vector<std::string> option;
+  // The kind of the input is in its bytes, not in the name of the file: an
+  // .xip is a XAR archive, a .dmg has a trailer of the UDIF format.
+  if (isDiskImage(file))
+    return processDiskImage(file, path, fileName, options, out, report,
+                            started, error);
 
-    for (const OutputPlan &output : plan.outputs)
-      option.push_back("-p " + sdk::optionOf(output.platform));
-
-    out << plan.app << " has " << plural(plan.outputs.size(), "SDK", "SDKs")
-        << ":" << columns(plan, option) << "\n";
-    return true;
-  }
-
-  // All SDKs of the application, and which of them are written.
-  Plan everything;
-
-  if (!planEverything(index, everything))
-    everything = plan;
-
-  std::vector<std::string> action;
-  size_t written = 0;
-
-  for (const OutputPlan &output : everything.outputs) {
-    bool chosen = false;
-
-    for (const OutputPlan &selected : plan.outputs)
-      chosen = chosen || (selected.name == output.name &&
-                          selected.fileName == output.fileName);
-
-    action.push_back(chosen ? "write" : "skip");
-    written += chosen ? 1 : 0;
-  }
-
-  report.line(NORMAL,
-              "Found " + (everything.outputs.empty()
-                              ? std::string("no SDKs")
-                              : plural(everything.outputs.size(), "SDK",
-                                       "SDKs")) +
-                  " in " + plan.app + ", writing " +
-                  (written == everything.outputs.size() && written != 0
-                       ? std::string("all")
-                       : std::to_string(written)) +
-                  " to " + options.extract.outputDir +
-                  (everything.outputs.empty() ? "" : ":") +
-                  columns(everything, action));
-
-  // With -p all, the block above says which SDKs there are.
-  if (options.platforms.size() < sdk::platformNames().size()) {
-    for (const std::string &warning : plan.warnings)
-      report.line(NORMAL, "Warning: " + warning);
-  }
-
-  if (!options.force) {
-    for (const OutputPlan &output : plan.outputs) {
-      const std::string target =
-          util::joinPath(options.extract.outputDir, output.fileName);
-
-      if (util::pathExists(target)) {
-        error = target + " exists (use -f to overwrite it)";
-        return false;
-      }
-    }
-  }
-
-  for (const OutputPlan &output : plan.outputs) {
-    const SdkDirectory &directory = index.directories[output.directory];
-    report.line(VERBOSE,
-                "  " + output.name + ": the directory " + directory.name +
-                    " of " + output.platform + ".platform, " +
-                    formatBytes(output.bytes) + " of files, libc++ headers " +
-                    (output.libcxx ? "from the toolchain" : "of the SDK") +
-                    (output.man ? ", with the manual pages of the toolchain"
-                                : ", no manual pages"));
-  }
-
-  ChunkStats stats;
-  std::vector<std::string> created;
-  begin = std::chrono::steady_clock::now();
-  const uint64_t readExtract = file.getBytesRead();
-  ExtractOptions extractOptions = options.extract;
-  extractOptions.reporter = &report;
-
-  if (hashing && !early) {
-    if (!verifier.start(content, contentFile->archivedChecksum, error))
-      return false;
-
-    extractOptions.hashing = true;
-  }
-
-  bool extracted = extractSdks(content, index, plan, extractOptions, stats,
-                               created, error);
-
-  if (!extracted)
-    verifier.cancel();
-
-  // A damaged .xip may still give tarballs: they are deleted.
-  if (extracted && extractOptions.hashing && !verifier.finish(error))
-    extracted = false;
-
-  if (!extracted) {
-    for (const std::string &createdPath : created)
-      util::removeTree(createdPath);
-
-    error = path + ": " + error;
-    return false;
-  }
-
-  if (extractOptions.hashing)
-    report.line(NORMAL, "Checksum of the Content (SHA-1): ok");
-
-  report.line(VERBOSE,
-              "  Extract pass: " + std::to_string(stats.chunks) + " of " +
-                  plural(chunks.size(), "chunk", "chunks") + " decoded (" +
-                  std::to_string(chunks.size() - stats.chunks) +
-                  " skipped), " +
-                  formatBytes(file.getBytesRead() - readExtract) + " read, " +
-                  formatSeconds(seconds(begin)));
-  uint64_t totalSize = 0;
-
-  for (const std::string &name : created)
-    totalSize += sizeOf(name);
-
-  report.line(NORMAL,
-              "Done: " + plural(created.size(), "tarball", "tarballs") + ", " +
-                  formatBytes(totalSize) + ", in " +
-                  formatSeconds(seconds(started)) + " (" +
-                  plural(options.extract.jobs, "thread", "threads") + ")");
-  return true;
+  return processXip(file, path, fileName, options, out, report, started,
+                    error);
 }
 
 } // namespace extract

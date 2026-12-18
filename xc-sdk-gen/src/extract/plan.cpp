@@ -36,8 +36,9 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
   plan = Plan();
   plan.app = chooseApp(index.apps);
 
-  if (plan.app.empty()) {
-    error = "there is no Xcode application in the archive";
+  // An old disk image has no application, only installer packages.
+  if (plan.app.empty() && index.packages.empty()) {
+    error = "there is no Xcode application and no SDK package in the input";
     return false;
   }
 
@@ -62,6 +63,22 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
 
     const std::vector<sdk::SdkChoice> choices =
         sdk::chooseSdks(platform, directories, links);
+
+    // An old image has no SDKs directory for macOS but installer packages
+    // (MacOSX10.6.pkg), which gen_sdk_package.sh copies as they are.
+    if (choices.empty() && platform == "MacOSX" && !index.packages.empty()) {
+      for (const PackageFile &package : index.packages) {
+        OutputPlan output;
+        output.platform = platform;
+        output.fileName = package.name;
+        output.name = package.name.substr(0, package.name.size() - 4);
+        output.package = true;
+        output.bytes = package.size;
+        plan.outputs.push_back(output);
+      }
+
+      continue;
+    }
 
     if (choices.empty()) {
       if (platform == "MacOSX" && needMacOS) {

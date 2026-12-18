@@ -1,10 +1,11 @@
 # xc-sdk-gen
 
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.xz` and so on) straight
-from an Xcode `.xip`. It reads the `.xip` once or twice and writes the tarballs, without
-extracting the Xcode to disk (which takes 40 GB and more for a recent Xcode). It is a replacement
-for `tools/gen_sdk_package_pbzx.sh` of OSXCross, and the tarballs have the same content as those
-of `tools/gen_sdk_package.sh`.
+from an Xcode `.xip` or `.dmg` (Xcode 3 to 27). It reads the file once or twice and writes the
+tarballs, without extracting the Xcode to disk (which takes 40 GB and more for a recent Xcode).
+It is a replacement for `tools/gen_sdk_package_pbzx.sh` and `gen_sdk_package_p7zip.sh` of
+OSXCross, and the tarballs have the same content as those of `tools/gen_sdk_package.sh`. The kind
+of the input is told by its bytes, not by the name of the file.
 
 ## Build
 
@@ -38,7 +39,7 @@ Xcode.app has 9 SDKs:
 ```
 
 ```
-xc-sdk-gen [options] <input.xip>...
+xc-sdk-gen [options] <input.xip|input.dmg>...
 
   -o, --output-dir <dir>  where the tarballs go (default: the current directory)
   -p, --platform <list>   comma-separated: macos, ios, ios-simulator, tvos, tvos-simulator,
@@ -134,6 +135,20 @@ Hard links in the archive: only the first link of a file (in the order of the ar
 data, the others have the bytes `NULLcanary` and zeros, which `cpio -i` replaces by a link. The
 tool writes the data to every tarball and path that has a link.
 
+## Disk images
+
+A `.dmg` is a UDIF container (blocks of a disk that are compressed on their own) with an Apple
+partition map or GUID partition table and an HFS+ volume. The tool reads the volume directly:
+it walks the catalog twice, first to find the SDKs, the aliases and the files of the toolchain
+that go into them, then to write them (the files of an SDK are read by several threads and put
+into the tarballs in the order of the catalog). A hard link is read as a copy of its file, a
+symbolic link stays a link, and the files that macOS compresses (HFS compression) are decoded.
+Xcode 4.3 and later have the SDKs in `Xcode.app/Contents/Developer/Platforms/`, as an `.xip`
+does. Older images (Xcode 3.2 and earlier) have the SDK of macOS in an installer package
+`Packages/MacOSX10.6.pkg`, which `gen_sdk_package.sh` copies as it is; the tool does the same and
+writes the `.pkg` (not a tarball) into the output directory. The images of Xcode 2 have bundles
+instead of files there, and give an error, as the script does.
+
 ## Limits
 
 - Memory depends on `-j`, not on the size of the `.xip`: about 150 MB for each slot (an encoder
@@ -144,7 +159,9 @@ tool writes the data to every tarball and path that has a link.
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
-- Xcode 8 and later (`.xip`). Disk images (`.dmg`) of older Xcodes are not supported yet.
+- `.xip` of Xcode 8 and later, `.dmg` of Xcode 3 and later (UDIF images with zlib, bzip2 or ADC
+  blocks and an HFS+ volume; no `.dmg` of the Command Line Tools yet). HFS compression of types
+  other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
   GNU tar pads them.
 
@@ -156,7 +173,7 @@ tool writes the data to every tarball and path that has a link.
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `cpio` (streaming reader), `tar` (writer) |
 | `src/image/` | disk images: `udif` (the .dmg container: koly trailer, block tables, cached reading of any byte range), `partitions` (Apple partition map, GPT, MBR), `hfsplus` (read-only HFS+ and HFSX: catalog walk, data forks, hard links, symbolic links, HFS compression of types 3 and 4) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the shared block encoder pool, the thread budget and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `third_party/xz/` | fetch script and make fragment for liblzma |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |
@@ -187,6 +204,7 @@ To compare with a real Xcode:
 
 ```sh
 tests/scripts/reference.sh Xcode_27.3.xip /tmp/ref      # gen_sdk_package.sh on the SDKs of the .xip
+tests/scripts/reference-dmg.sh Xcode_7.3.1.dmg /tmp/refd imgtool/obj/image-tool   # for a .dmg (7z)
 xc-sdk-gen -p all -o /tmp/out Xcode_27.3.xip
 for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(basename $f); done
 ```

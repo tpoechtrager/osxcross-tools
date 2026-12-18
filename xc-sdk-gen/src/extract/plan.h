@@ -51,7 +51,8 @@ struct Plan {
 std::string chooseApp(const std::vector<std::string> &apps);
 
 // 'platforms' are the names of the platforms in the Xcode directories
-// ("MacOSX", "iPhoneOS"). Fails if there is no Xcode application. With
+// ("MacOSX", "iPhoneOS"). Fails if there is no Xcode application and no
+// installer package of an SDK of macOS (an old disk image). With
 // 'needMacOS', it also fails if there is no SDK of macOS, as the script does
 // when it asked for it; a missing SDK of another platform is a warning.
 bool makePlan(const Index &index, const std::vector<std::string> &platforms,

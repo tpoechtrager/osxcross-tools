@@ -13,10 +13,12 @@ LIB_SRCS = \
   compress/xz.cpp \
   extract/block-pool.cpp \
   extract/chunks.cpp \
+  extract/dmg.cpp \
   extract/extractor.cpp \
   extract/file-source.cpp \
   extract/index.cpp \
   extract/output.cpp \
+  extract/plan-run.cpp \
   extract/plan.cpp \
   extract/report.cpp \
   extract/router.cpp \

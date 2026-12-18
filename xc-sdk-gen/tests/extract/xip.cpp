@@ -22,6 +22,7 @@
 #include "harness/fixtures.h"
 #include "harness/python.h"
 #include "harness/tarcheck.h"
+#include "harness/tool.h"
 #include "program/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -30,30 +31,8 @@ namespace {
 
 typedef std::vector<uint8_t> Bytes;
 
-struct Result {
-  Result() : status(-1) {}
-
-  int status;
-  std::string out;
-  std::string err;
-};
-
-// Runs the program in this process with the arguments, and collects what it
-// prints.
-Result runTool(const std::vector<std::string> &args,
-               bool progressLine = false) {
-  Result result;
-  std::ostringstream out;
-  std::ostringstream err;
-  std::streambuf *oldOut = std::cout.rdbuf(out.rdbuf());
-  std::streambuf *oldErr = std::cerr.rdbuf(err.rdbuf());
-  result.status = program::run(args, progressLine);
-  std::cout.rdbuf(oldOut);
-  std::cerr.rdbuf(oldErr);
-  result.out = out.str();
-  result.err = err.str();
-  return result;
-}
+using harness::Result;
+using harness::runTool;
 
 std::string xip(const std::string &name) {
   return ut::dataDir() + "/xip/" + name + ".in";
@@ -84,20 +63,15 @@ Plan plan(const std::string &name) {
   return lines;
 }
 
+using harness::filesIn;
+using harness::freshDirectory;
+
 std::vector<std::string> files(const std::string &dir) {
-  std::vector<std::string> names;
-
-  if (util::isDirectory(dir))
-    REQUIRE(util::listDirectory(dir, names));
-
-  std::sort(names.begin(), names.end());
-  return names;
+  return filesIn(dir);
 }
 
 std::string freshDir(const std::string &name) {
-  const std::string dir = ut::tmpDir() + "/" + name;
-  ut::removeAll(dir);
-  return dir;
+  return freshDirectory(name);
 }
 
 // Every tarball in 'dir' has what the expectation of its SDK lists.

@@ -97,10 +97,10 @@ std::string wrap(const std::string &text, size_t indent, size_t width) {
 }
 
 std::string usage() {
-  return "usage: xc-sdk-gen [options] <input.xip>...\n"
+  return "usage: xc-sdk-gen [options] <input.xip|input.dmg>...\n"
          "\n"
-         "Writes the SDKs of an Xcode .xip as tarballs for OSXCross, such as\n"
-         "MacOSX27.3.sdk.tar.xz.\n"
+         "Writes the SDKs of an Xcode .xip or .dmg as tarballs for OSXCross,\n"
+         "such as MacOSX27.3.sdk.tar.xz.\n"
          "\n"
          "  -o, --output-dir <dir>  where the tarballs go (default: the\n"
          "                          current directory)\n"

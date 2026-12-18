@@ -82,6 +82,20 @@ struct LinkTarget {
   std::string rest; // the path in it
 };
 
+// An installer package of an old image: a file Packages/MacOSX<version>.pkg,
+// which gen_sdk_package.sh copies as it is.
+struct PackageFile {
+  PackageFile() : size(0) {}
+
+  std::string name; // "MacOSX10.6.pkg"
+  uint64_t size;
+};
+
+// A path of the toolchain that is kept for the SDKs: the libc++ directories
+// and what is in them, and what is in the man directory. 'rest' is the path
+// in the toolchain.
+bool keptToolchainPath(const std::string &rest, bool isDirectory);
+
 struct Index {
   Index() : toolchainBytes(0), sortedByName(true) {}
 
@@ -92,6 +106,9 @@ struct Index {
   std::vector<SdkLink> links;
   std::vector<std::string> apps; // the Xcode*.app directories
   std::vector<ToolchainItem> toolchain;
+  // Of a disk image: the installer packages, which are the SDKs of an Xcode
+  // that has no SDKs directory for macOS.
+  std::vector<PackageFile> packages;
   uint64_t toolchainBytes;
   // True if all directories come first, and then the other entries sorted by
   // the bytes of their base names (Xcode 16 and later); else the entries are

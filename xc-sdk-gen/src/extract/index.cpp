@@ -32,19 +32,6 @@ bool isBelow(const std::string &path, const std::string &root) {
          path.compare(0, root.size(), root) == 0 && path[root.size()] == '/';
 }
 
-// A path of the toolchain that is kept: the libc++ directories and what is
-// in them, and what is in the man directory.
-bool keptToolchainPath(const std::string &rest, const archive::CpioEntry &e) {
-  for (size_t i = 0; i < 3; i++) {
-    const std::string root = ToolchainRoots[i];
-
-    if (isBelow(rest, root) || (rest == root && e.isDirectory()))
-      return true;
-  }
-
-  return false;
-}
-
 std::string key(const std::string &app, const std::string &platform,
                 const std::string &name) {
   return app + '\0' + platform + '\0' + name;
@@ -248,7 +235,7 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
   }
 
   if (location.kind == sdk::Location::TOOLCHAIN &&
-      keptToolchainPath(location.rest, e) &&
+      keptToolchainPath(location.rest, e.isDirectory()) &&
       (e.isDirectory() || e.isRegular() || e.isSymlink())) {
     if (index.toolchainBytes + e.size > MaxToolchainBytes) {
       fail("the toolchain files for the SDKs are larger than expected");
@@ -443,6 +430,17 @@ bool fetchData(const archive::Source &content,
 }
 
 } // unnamed namespace
+
+bool keptToolchainPath(const std::string &rest, bool isDirectory) {
+  for (size_t i = 0; i < 3; i++) {
+    const std::string root = ToolchainRoots[i];
+
+    if (isBelow(rest, root) || (rest == root && isDirectory))
+      return true;
+  }
+
+  return false;
+}
 
 bool buildIndex(const archive::Source &content,
                 const std::vector<archive::PbzxChunk> &chunks,

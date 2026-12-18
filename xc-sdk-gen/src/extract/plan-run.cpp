@@ -1,0 +1,225 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include "extract/plan-run.h"
+
+#include <algorithm>
+#include <iostream>
+
+#include "common/platform/platform.h"
+#include "common/util/file.h"
+#include "sdk/platforms.h"
+
+namespace extract {
+
+namespace {
+
+uint64_t sizeOf(const std::string &path) {
+  platform::FileReader reader;
+  return reader.open(path) ? reader.getSize() : 0;
+}
+
+// All SDKs of the application: the plan for every platform.
+bool planEverything(const Index &index, Plan &everything) {
+  std::vector<std::string> platforms;
+  std::string ignored;
+
+  for (const sdk::PlatformName &name : sdk::platformNames())
+    platforms.push_back(name.directory);
+
+  return makePlan(index, platforms, false, everything, ignored);
+}
+
+// Where the SDKs are, for the messages: the application, or the image if it
+// has none.
+std::string appLabel(const Plan &plan) {
+  return plan.app.empty() ? std::string("the disk image") : plan.app;
+}
+
+std::string capital(std::string text) {
+  if (!text.empty() && text[0] >= 'a' && text[0] <= 'z')
+    text[0] = static_cast<char>(text[0] - 'a' + 'A');
+
+  return text;
+}
+
+std::string displayName(const OutputPlan &output) {
+  return output.package ? output.fileName : output.name;
+}
+
+// The names of the SDKs, one for each line, with a second column.
+std::string columns(const Plan &everything,
+                    const std::vector<std::string> &second) {
+  size_t width = 0;
+
+  for (const OutputPlan &output : everything.outputs)
+    width = std::max(width, displayName(output).size());
+
+  std::string text;
+
+  for (size_t i = 0; i < everything.outputs.size(); i++) {
+    const std::string name = displayName(everything.outputs[i]);
+    text += "\n  " + name + std::string(width + 3 - name.size(), ' ') +
+            second[i];
+  }
+
+  return text;
+}
+
+} // unnamed namespace
+
+std::string plural(uint64_t count, const char *one, const char *many) {
+  return std::to_string(count) + " " + (count == 1 ? one : many);
+}
+
+double secondsSince(std::chrono::steady_clock::time_point since) {
+  return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                       since).count();
+}
+
+bool runPlan(const std::string &path, const Index &index,
+             const RunOptions &options, std::ostream &out, Reporter &report,
+             std::chrono::steady_clock::time_point started,
+             SdkWriter &writer, std::string &error) {
+  Plan plan;
+  std::vector<std::string> platforms = options.platforms;
+
+  if (options.list) {
+    platforms.clear();
+
+    for (const sdk::PlatformName &name : sdk::platformNames())
+      platforms.push_back(name.directory);
+  }
+
+  if (!makePlan(index, platforms, !options.list, plan, error)) {
+    error = path + ": " + error;
+    return false;
+  }
+
+  if (options.list) {
+    // The listing is the output of the program.
+    std::vector<std::string> option;
+
+    for (const OutputPlan &output : plan.outputs)
+      option.push_back("-p " + sdk::optionOf(output.platform));
+
+    out << capital(appLabel(plan)) << " has "
+        << plural(plan.outputs.size(), "SDK", "SDKs") << ":"
+        << columns(plan, option) << "\n";
+    return true;
+  }
+
+  // All SDKs of the application, and which of them are written.
+  Plan everything;
+
+  if (!planEverything(index, everything))
+    everything = plan;
+
+  std::vector<std::string> action;
+  size_t written = 0;
+
+  for (const OutputPlan &output : everything.outputs) {
+    bool chosen = false;
+
+    for (const OutputPlan &selected : plan.outputs)
+      chosen = chosen || (selected.name == output.name &&
+                          selected.fileName == output.fileName);
+
+    action.push_back(chosen ? "write" : "skip");
+    written += chosen ? 1 : 0;
+  }
+
+  report.line(NORMAL,
+              "Found " + (everything.outputs.empty()
+                              ? std::string("no SDKs")
+                              : plural(everything.outputs.size(), "SDK",
+                                       "SDKs")) +
+                  " in " + appLabel(plan) + ", writing " +
+                  (written == everything.outputs.size() && written != 0
+                       ? std::string("all")
+                       : std::to_string(written)) +
+                  " to " + options.extract.outputDir +
+                  (everything.outputs.empty() ? "" : ":") +
+                  columns(everything, action));
+
+  // With -p all, the block above says which SDKs there are.
+  if (options.platforms.size() < sdk::platformNames().size()) {
+    for (const std::string &warning : plan.warnings)
+      report.line(NORMAL, "Warning: " + warning);
+  }
+
+  if (!options.force) {
+    for (const OutputPlan &output : plan.outputs) {
+      const std::string target =
+          util::joinPath(options.extract.outputDir, output.fileName);
+
+      if (util::pathExists(target)) {
+        error = target + " exists (use -f to overwrite it)";
+        return false;
+      }
+    }
+  }
+
+  for (const OutputPlan &output : plan.outputs) {
+    if (output.package) {
+      report.line(VERBOSE, "  " + output.fileName + ": an installer package, " +
+                               formatBytes(output.bytes) +
+                               ", copied as it is");
+      continue;
+    }
+
+    const SdkDirectory &directory = index.directories[output.directory];
+    report.line(VERBOSE,
+                "  " + output.name + ": the directory " + directory.name +
+                    " of " + output.platform + ".platform, " +
+                    formatBytes(output.bytes) + " of files, libc++ headers " +
+                    (output.libcxx ? "from the toolchain" : "of the SDK") +
+                    (output.man ? ", with the manual pages of the toolchain"
+                                : ", no manual pages"));
+  }
+
+  ExtractOptions extractOptions = options.extract;
+  extractOptions.reporter = &report;
+  std::vector<std::string> created;
+
+  if (!writer.write(plan, extractOptions, created, error)) {
+    // A damaged input may still give files: they are deleted.
+    for (const std::string &createdPath : created)
+      util::removeTree(createdPath);
+
+    error = path + ": " + error;
+    return false;
+  }
+
+  writer.report(report);
+  uint64_t totalSize = 0;
+
+  for (const std::string &name : created)
+    totalSize += sizeOf(name);
+
+  bool packages = false;
+
+  for (const OutputPlan &output : plan.outputs)
+    packages = packages || output.package;
+
+  report.line(NORMAL,
+              "Done: " + (packages ? plural(created.size(), "file", "files")
+                                   : plural(created.size(), "tarball",
+                                            "tarballs")) + ", " +
+                  formatBytes(totalSize) + ", in " +
+                  formatSeconds(secondsSince(started)) + " (" +
+                  plural(options.extract.jobs, "thread", "threads") + ")");
+  return true;
+}
+
+} // namespace extract

@@ -334,6 +334,10 @@ std::vector<std::unique_ptr<Target> > makeTargets(const Index &index,
   }
 
   for (const OutputPlan &output : plan.outputs) {
+    // An installer package is copied as it is, not packed.
+    if (output.package)
+      continue;
+
     std::unique_ptr<Target> target(new Target);
     target->plan = &output;
     target->directory = output.directory;

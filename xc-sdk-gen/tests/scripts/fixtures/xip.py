@@ -420,15 +420,14 @@ def xcode(app="Xcode.app", version="27.3", libcxx="include"):
     return t
 
 
-def write(directory):
-    m = common.Manifest(directory)
+def cases():
+    """The made-up Xcodes: [(case, tree, order, chunk, checksum, expect,
+    seed)]. The disk images use the same trees."""
+    out = []
 
     def make(case, tree, order="sorted", chunk=4096, checksum="good",
              expect=True, seed=1):
-        data = cpio(tree, order, seed)
-        m.add(case, "xip", xar(pbzx(data, chunk), checksum), b"")
-        if expect:
-            write_expectation(m, case, tree)
+        out.append((case, tree, order, chunk, checksum, expect, seed))
 
     make("sorted", xcode(), "sorted")
     make("tree", xcode(), "tree")
@@ -479,6 +478,17 @@ def write(directory):
     t = xcode()
     for p in [p for p in t.entries if "/MacOSX.platform/" in p]:
         del t.entries[p]
-    make("no-macos", t, "sorted", expect=False)
-    write_expectation(m, "no-macos", t)
+    make("no-macos", t, "sorted")
+    return out
+
+
+def write(directory):
+    m = common.Manifest(directory)
+
+    for case, tree, order, chunk, checksum, expect, seed in cases():
+        data = cpio(tree, order, seed)
+        m.add(case, "xip", xar(pbzx(data, chunk), checksum), b"")
+        if expect:
+            write_expectation(m, case, tree)
+
     m.close()

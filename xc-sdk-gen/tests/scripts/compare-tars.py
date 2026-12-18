@@ -5,11 +5,18 @@
 # than the executable bit and whether a file is a hard link or a copy do not
 # matter. Prints the differences and exits with 1 if there are any.
 #
-# Usage: compare-tars.py <a.tar.xz> <b.tar.xz>
+# Usage: compare-tars.py [--squeeze-slashes] <a.tar.xz> <b.tar.xz>
+#
+# --squeeze-slashes: a repeated '/' in the target of a symbolic link counts as
+# one (7z writes the links of a disk image that way; the volume has the
+# repeated one).
 
 import hashlib
 import sys
 import tarfile
+
+
+SQUEEZE = False
 
 
 def scan(path):
@@ -22,7 +29,10 @@ def scan(path):
             if member.isdir():
                 entries[name] = ("dir",)
             elif member.issym():
-                entries[name] = ("symlink", member.linkname)
+                target = member.linkname
+                while SQUEEZE and "//" in target:
+                    target = target.replace("//", "/")
+                entries[name] = ("symlink", target)
             elif member.isreg() or member.islnk():
                 digest = "(hard link to %s)" % member.linkname
                 if member.isreg():
@@ -41,6 +51,12 @@ def scan(path):
 
 
 def main():
+    global SQUEEZE
+    args = sys.argv[1:]
+    if args and args[0] == "--squeeze-slashes":
+        SQUEEZE = True
+        args = args[1:]
+    sys.argv = [sys.argv[0]] + args
     a, names_a = scan(sys.argv[1])
     b, names_b = scan(sys.argv[2])
     problems = []
