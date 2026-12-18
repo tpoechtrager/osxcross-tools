@@ -293,9 +293,10 @@ TEST("character references") {
      "\\xf0\\x90\\x80\\x80\\xf4\\x8f\\xbf\\xbf\""},
     {"<a>&#1114111;</a>", "a\"\\xf4\\x8f\\xbf\\xbf\""},
     {"<a>&#xD7FF;&#xE000;</a>", "a\"\\xed\\x9f\\xbf\\xee\\x80\\x80\""},
-    // U+FFFE and U+FFFF are accepted (XML does not allow them).
-    {"<a>&#xFFFE;&#xFFFF;</a>", "a\"\\xef\\xbf\\xbe\\xef\\xbf\\xbf\""},
-    // NUL, the surrogates and what is above U+10FFFF are refused.
+    // NUL, the surrogates, U+FFFE, U+FFFF and what is above U+10FFFF are
+    // refused.
+    {"<a>&#xFFFE;</a>", "error: line 1: invalid character reference &#xFFFE;"},
+    {"<a>&#xFFFF;</a>", "error: line 1: invalid character reference &#xFFFF;"},
     {"<a>&#0;</a>", "error: line 1: invalid character reference &#0;"},
     {"<a>&#x0;</a>", "error: line 1: invalid character reference &#x0;"},
     {"<a>&#xD800;</a>", "error: line 1: invalid character reference &#xD800;"},

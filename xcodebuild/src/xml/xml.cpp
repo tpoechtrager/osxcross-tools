@@ -189,7 +189,10 @@ struct Parser {
         }
       }
 
-      if (!valid || code == 0 || (code >= 0xD800 && code < 0xE000))
+      // NUL, the surrogates and the two non-characters at the end of the
+      // basic plane are not characters of XML.
+      if (!valid || code == 0 || (code >= 0xD800 && code < 0xE000) ||
+          code == 0xFFFE || code == 0xFFFF)
         return fail("invalid character reference &" + name + ";");
 
       util::appendUTF8(out, static_cast<unsigned>(code));
