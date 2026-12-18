@@ -28,6 +28,7 @@
 #include "image/partitions.h"
 #include "image/udif.h"
 #include "sdk/path.h"
+#include "sdk/platforms.h"
 
 namespace extract {
 
@@ -548,7 +549,13 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
     return false;
   }
 
-  if (!options.list) {
+  // "all" means the platforms that the input has; only a platform that is
+  // named is an error here.
+  std::vector<std::string> everything;
+  std::string unknown;
+  sdk::platformDirectories({"all"}, everything, unknown);
+
+  if (!options.list && options.platforms != everything) {
     for (const std::string &platform : options.platforms) {
       if (platform != "MacOSX") {
         error = path + ": the Command Line Tools have only the SDK of macOS";
