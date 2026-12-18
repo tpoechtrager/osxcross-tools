@@ -116,7 +116,7 @@ bool parseDetachedSignature(const util::Bytes &data, DetachedSignature &out,
 
         if (!parseEmbeddedSignature(payload.data(), payload.size(), arch,
                                   detail) ||
-            !validSlots(arch) || arch.findBlob(SlotResources))
+            !validSlots(arch) || blob::find(arch.blobs, SlotResources))
           return false;
       }
     }

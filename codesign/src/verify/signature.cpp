@@ -45,7 +45,7 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
 
   for (uint32_t slot = 1; slot <= directory.specialSlots.size(); ++slot) {
     const util::Bytes &stored = directory.specialSlots[slot - 1];
-    const blob::Entry *blob = embedded.findBlob(slot);
+    const blob::Entry *blob = blob::find(embedded.blobs, slot);
     util::Bytes actual;
 
     if (blob) {

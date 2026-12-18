@@ -81,8 +81,8 @@ bool makeMetadata(const Options &options,
   if (options.hasRequirements)
     requirements = options.requirements;
   else if (old && (options.preserve & PreserveRequirements) &&
-           old->findBlob(signature::SlotRequirements))
-    requirements = old->findBlob(signature::SlotRequirements)->payload;
+           blob::find(old->blobs, signature::SlotRequirements))
+    requirements = blob::find(old->blobs, signature::SlotRequirements)->payload;
   else if (options.signer)
     requirements =
         options.signer->getDesignatedRequirement(metadata.identifier);
@@ -100,7 +100,7 @@ bool makeMetadata(const Options &options,
              (options.preserve & PreserveEntitlements)) {
     for (uint32_t slot :
          {signature::SlotEntitlements, signature::SlotDEREntitlements}) {
-      if (const blob::Entry *entry = old->findBlob(slot))
+      if (const blob::Entry *entry = blob::find(old->blobs, slot))
         metadata.blobs.push_back(*entry);
     }
   }
@@ -123,7 +123,7 @@ bool makeMetadata(const Options &options,
       metadata.blobs.push_back(
           {slot, blob::make(blob::MagicLaunchConstraint, der)});
     } else if (old && keep) {
-      if (const blob::Entry *entry = old->findBlob(slot))
+      if (const blob::Entry *entry = blob::find(old->blobs, slot))
         metadata.blobs.push_back(*entry);
     }
   }

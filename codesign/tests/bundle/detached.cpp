@@ -85,7 +85,7 @@ TEST("the files of a detached signature") {
   REQUIRE(bundle::readDetachedSignature(bundle, embedded, error));
   CHECK_EQ(embedded.directories.size(), 2u);
   CHECK(embedded.getCMS() == cms);
-  CHECK(embedded.findBlob(signature::SlotRequirements)->payload ==
+  CHECK(blob::find(embedded.blobs, signature::SlotRequirements)->payload ==
         requirements);
 
   // A new signature replaces all files of the old one.

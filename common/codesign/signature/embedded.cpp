@@ -17,16 +17,12 @@
 
 namespace signature {
 
-const blob::Entry *EmbeddedSignature::findBlob(uint32_t slot) const {
-  return blob::find(blobs, slot);
-}
-
 bool EmbeddedSignature::isLinkerSigned() const {
   return !directories.empty() && (getPrimary().flags & FlagLinkerSigned);
 }
 
 util::Bytes EmbeddedSignature::getCMS() const {
-  const blob::Entry *entry = findBlob(SlotSignature);
+  const blob::Entry *entry = blob::find(blobs, SlotSignature);
 
   if (!entry || entry->payload.size() <= 8)
     return util::Bytes();
@@ -48,7 +44,7 @@ bool parseEmbeddedSignature(const uint8_t *data, size_t size,
        slot < SlotAlternateCodeDirectories + AlternateCodeDirectoryLimit;
        slot = slot == SlotCodeDirectory ? SlotAlternateCodeDirectories
                                         : slot + 1) {
-    const blob::Entry *entry = result.findBlob(slot);
+    const blob::Entry *entry = blob::find(result.blobs, slot);
 
     if (!entry)
       continue;
@@ -62,7 +58,7 @@ bool parseEmbeddedSignature(const uint8_t *data, size_t size,
     result.directoryBlobs.push_back(entry->payload);
   }
 
-  if (!result.findBlob(SlotCodeDirectory)) {
+  if (!blob::find(result.blobs, SlotCodeDirectory)) {
     error = "the code signature has no CodeDirectory";
     return false;
   }

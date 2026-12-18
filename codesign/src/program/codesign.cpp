@@ -1012,9 +1012,9 @@ int displayEntitlements(const Options &options,
   }
 
   const blob::Entry *xmlBlob =
-      embedded.findBlob(signature::SlotEntitlements);
+      blob::find(embedded.blobs, signature::SlotEntitlements);
   const blob::Entry *derBlob =
-      embedded.findBlob(signature::SlotDEREntitlements);
+      blob::find(embedded.blobs, signature::SlotDEREntitlements);
 
   if (!xmlBlob && !derBlob)
     return 0;
@@ -1058,7 +1058,7 @@ int displayRequirements(
   for (size_t i = 0; i < signatures.size(); ++i) {
     const signature::EmbeddedSignature &embedded = signatures[i];
     const blob::Entry *set =
-        embedded.findBlob(signature::SlotRequirements);
+        blob::find(embedded.blobs, signature::SlotRequirements);
     std::string error;
 
     // Apple's codesign checks the requirements against their hash in the

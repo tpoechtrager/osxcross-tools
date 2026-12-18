@@ -89,7 +89,7 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
   identity::getCertificates(embedded);
 
   if (const blob::Entry *set =
-          embedded.findBlob(signature::SlotRequirements)) {
+          blob::find(embedded.blobs, signature::SlotRequirements)) {
     std::string text;
     requirements::decompile(set->payload, text, error);
   }

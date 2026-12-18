@@ -42,9 +42,6 @@ struct EmbeddedSignature {
 
   const CodeDirectory &getPrimary() const { return directories.front(); }
 
-  // The blob of a slot; nullptr if there is none.
-  const blob::Entry *findBlob(uint32_t slot) const;
-
   // Written by a linker: the flag linker-signed is set.
   bool isLinkerSigned() const;
 

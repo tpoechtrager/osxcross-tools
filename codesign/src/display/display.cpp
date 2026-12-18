@@ -135,11 +135,12 @@ std::string describe(const Description &description,
                   : std::string("none")) +
              "\n";
 
-    const bool self = embedded.findBlob(signature::SlotLaunchConstraintSelf);
+    const bool self =
+        blob::find(embedded.blobs, signature::SlotLaunchConstraintSelf);
     const bool parent =
-        embedded.findBlob(signature::SlotLaunchConstraintParent);
+        blob::find(embedded.blobs, signature::SlotLaunchConstraintParent);
     const bool responsible =
-        embedded.findBlob(signature::SlotLaunchConstraintResponsible);
+        blob::find(embedded.blobs, signature::SlotLaunchConstraintResponsible);
 
     if (self || parent || responsible)
       out += "Launch Constraints:\n";
@@ -149,7 +150,7 @@ std::string describe(const Description &description,
       out += "\tHas Parent Launch Constraints\n";
     if (responsible)
       out += "\tHas Responsible Launch Constraints\n";
-    if (embedded.findBlob(signature::SlotLibraryConstraint))
+    if (blob::find(embedded.blobs, signature::SlotLibraryConstraint))
       out += "Library Load Constraints:\n\tHas Library Load Constraints\n";
 
     out += "CDHash=" + util::toHex(cdHash.data(), 20) + "\n";
@@ -216,7 +217,7 @@ std::string describe(const Description &description,
     out += "Sealed Resources=present\n";
 
   if (const blob::Entry *requirements =
-          embedded.findBlob(signature::SlotRequirements)) {
+          blob::find(embedded.blobs, signature::SlotRequirements)) {
     const uint32_t count =
         requirements->payload.size() >= 12
             ? util::readBE32(requirements->payload.data() + 8)

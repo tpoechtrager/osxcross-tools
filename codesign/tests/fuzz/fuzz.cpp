@@ -71,7 +71,7 @@ void readEverything(const util::Bytes &data) {
     std::string text;
 
     if (const blob::Entry *set =
-            embedded.findBlob(signature::SlotRequirements))
+            blob::find(embedded.blobs, signature::SlotRequirements))
       requirements::decompile(set->payload, text, error);
 
     identity::getCertificates(embedded);

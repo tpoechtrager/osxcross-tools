@@ -25,7 +25,7 @@ bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
                               util::Bytes &requirement, bool &isExplicit,
                               std::string &error) {
   const blob::Entry *set =
-      embedded.findBlob(signature::SlotRequirements);
+      blob::find(embedded.blobs, signature::SlotRequirements);
   std::vector<blob::Entry> entries;
 
   if (set && !requirements::parseSet(set->payload, entries, error))
@@ -73,9 +73,9 @@ requirements::Context makeContext(
 
   std::string error;
   const blob::Entry *der =
-      embedded.findBlob(signature::SlotDEREntitlements);
+      blob::find(embedded.blobs, signature::SlotDEREntitlements);
   const blob::Entry *xml =
-      embedded.findBlob(signature::SlotEntitlements);
+      blob::find(embedded.blobs, signature::SlotEntitlements);
 
   if ((der && signature::decodeEntitlements(
                   util::Bytes(der->payload.begin() + 8, der->payload.end()),
