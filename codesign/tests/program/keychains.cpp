@@ -17,6 +17,9 @@
 
 #include <string>
 
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "harness/program.h"
@@ -53,20 +56,37 @@ std::string writeOpenP12(const harness::TestPKI &pki,
 // intermediate; 'options' go to openssl x509 -req.
 std::string writeOtherLeaf(const harness::TestPKI &pki,
                            const std::string &name,
-                           const std::vector<std::string> &options) {
+                           const std::vector<std::string> &options,
+                           const std::string &commonName =
+                               "Developer ID Application: Test (TEAM123456)") {
   const std::string d = pki.dir + "/";
   harness::generateKey("ec:P-256", d.substr(ut::tmpDir().size() + 1) + name +
                                        ".key");
   harness::runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
                        d + name + ".csr", "-subj",
-                       "/CN=Developer ID Application: Test (TEAM123456)"
-                       "/OU=TEAM123456/O=Test/C=US"});
+                       "/CN=" + commonName + "/OU=TEAM123456/O=Test/C=US"});
   std::vector<std::string> command = {
       "x509", "-req", "-in", d + name + ".csr", "-CA", pki.intermediatePEM,
       "-CAkey", d + "int.key", "-set_serial", "9", "-out", d + name + ".pem"};
   command.insert(command.end(), options.begin(), options.end());
   harness::runOpenSSL(command);
   return d + name;
+}
+
+// A PKCS#12 file of 'key' and 'certificate' with the chain of 'pki' and
+// the given password.
+void writeP12(const harness::TestPKI &pki, const std::string &key,
+              const std::string &certificate, const std::string &path,
+              const std::string &password) {
+  harness::runOpenSSL({"pkcs12", "-export", "-inkey", key, "-in", certificate,
+                       "-certfile", pki.dir + "/chain.pem", "-out", path,
+                       "-passout", "pass:" + password});
+}
+
+std::string contentOf(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
 }
 
 // Runs codesign in a pseudo terminal with python's pty module and types
@@ -364,4 +384,163 @@ TEST("the password of a PKCS#12 file at a terminal") {
            prompt + "\n" + prompt + "\n" + prompt + "\n" + pki.identityP12 +
                ": the MAC of the PKCS#12 file does not match (wrong "
                "password?)\n1\n");
+}
+
+TEST("a file given to -s must hold exactly one identity") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string other = writeOtherLeaf(pki, "second", {"-days", "30"});
+  const std::string two = ut::tmpDir() + "/two.pem";
+  REQUIRE(ut::writeFile(two, contentOf(pki.identityPEM) +
+                                 contentOf(other + ".key") +
+                                 contentOf(other + ".pem")));
+
+  ut::RunResult result = harness::runCodesign({"-s", two, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, two + ": the file has 2 identities instead of one\n");
+
+  result = harness::runCodesign({"-s", pki.rootPEM, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           pki.rootPEM + ": the file has 0 identities instead of one\n");
+
+  // The file is used as it is: neither --keychain nor the name rules
+  // apply.
+  result = harness::runCodesign(
+      {"-s", pki.identityPEM, "--keychain", pki.rootPEM, path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+}
+
+TEST("a keychain with a file that cannot be read or is not valid") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  REQUIRE(ut::writeFile(dir + "/a.pem", contentOf(pki.identityPEM)));
+  REQUIRE(ut::writeFile(dir + "/b.pem",
+                        "-----BEGIN CERTIFICATE-----\nAAAA\n"
+                        "-----END CERTIFICATE-----\n"));
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", dir, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, dir + "/b.pem: invalid certificate\n");
+
+  // A file that is neither PEM nor a certificate is tried as PKCS#12.
+  REQUIRE(ut::writeFile(dir + "/b.pem", ""));
+  result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", dir, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, dir + "/b.pem: not a PKCS#12 file\n");
+}
+
+TEST("the first of equal identities wins") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string other = writeOtherLeaf(pki, "second", {"-days", "30"});
+  const std::string first = ut::tmpDir() + "/first";
+  const std::string second = ut::tmpDir() + "/second";
+  REQUIRE(ut::makeDirs(first));
+  REQUIRE(ut::makeDirs(second));
+  REQUIRE(ut::writeFile(first + "/x.pem", contentOf(pki.identityPEM)));
+  REQUIRE(ut::writeFile(second + "/x.pem", contentOf(pki.identityPEM)));
+  REQUIRE(ut::writeFile(second + "/y.pem", contentOf(other + ".key") +
+                                               contentOf(other + ".pem") +
+                                               contentOf(pki.dir +
+                                                         "/chain.pem")));
+  const std::string message =
+      ": ambiguous (matches \"Developer ID Application: Test (TEAM123456)\" "
+      "and \"Developer ID Application: Test (TEAM123456)\" in ";
+
+  // The identity of x.pem is in both keychains; the keychain that is named
+  // first has it, so the reported keychain is 'first'.
+  ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer", "--keychain", first, "--keychain", second, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "Developer" + message + first + ")\n");
+
+  result = harness::runCodesign(
+      {"-s", "Developer", "--keychain", second, "--keychain", first, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "Developer" + message + second + ")\n");
+}
+
+TEST("PKCS#12 files of a keychain are opened one by one") {
+  harness::requirePython();
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string other = writeOtherLeaf(
+      pki, "second", {"-days", "30"}, "Developer ID Application: Other");
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  REQUIRE(ut::writeFile(dir + "/a.p12", contentOf(pki.identityP12)));
+  writeP12(pki, other + ".key", other + ".pem", dir + "/b.p12", "other");
+
+  // The files are asked in the order of their names, each with its own
+  // prompt and three tries.
+  const std::string promptA = "Password for " + dir + "/a.p12: ";
+  const std::string promptB = "Password for " + dir + "/b.p12: ";
+  CHECK_EQ(runInTerminal({"-s", "Developer ID Application: Other",
+                          "--keychain", dir, path},
+                         {"secret", "bad", "other"}),
+           promptA + "\n" + promptB + "\n" + promptB + "\n0\n");
+  CHECK_EQ(runInTerminal({"-f", "-s", "Developer ID", "--keychain", dir, path},
+                         {"secret", "other"}),
+           promptA + "\n" + promptB + "\nDeveloper ID: ambiguous (matches "
+               "\"Developer ID Application: Test (TEAM123456)\" and "
+               "\"Developer ID Application: Other\" in " + dir + ")\n1\n");
+
+  // One password from the environment: the first file that it does not
+  // open ends the search.
+  const ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", dir, path},
+      {"OSXCROSS_CODESIGN_PASSWORD=secret"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, dir + "/b.p12: the MAC of the PKCS#12 file does not "
+                       "match (wrong password?)\n");
+}
+
+TEST("a keychain file that cannot be read") {
+  if (geteuid() == 0)
+    SKIP("root reads every file");
+
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  const std::string file = dir + "/locked.pem";
+  REQUIRE(ut::writeFile(file, contentOf(pki.identityPEM)));
+  REQUIRE(chmod(file.c_str(), 0) == 0);
+  const ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer ID", "--keychain", dir, path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, file + ": cannot read the file\n");
+}
+
+TEST("identities that appear after unlocking come after the open files") {
+  // The key of "Late" is in an open file, its certificate in a PKCS#12
+  // file with a password, which also holds the key and certificate of
+  // "Early". The identity of "Late" needs the unlocked file.
+  harness::requirePython();
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string path = harness::copyMachO("arm64-exe", "tool");
+  const std::string early = writeOtherLeaf(pki, "early", {"-days", "30"},
+                                            "Developer ID Application: Early");
+  const std::string late = writeOtherLeaf(pki, "late", {"-days", "30"},
+                                          "Developer ID Application: Late");
+  const std::string dir = ut::tmpDir() + "/keychain";
+  REQUIRE(ut::makeDirs(dir));
+  writeP12(pki, early + ".key", early + ".pem", dir + "/a.p12", "secret");
+  REQUIRE(ut::writeFile(dir + "/b.pem", contentOf(late + ".key")));
+  harness::runOpenSSL({"pkcs12", "-export", "-nokeys", "-in", late + ".pem",
+                       "-certfile", pki.dir + "/chain.pem", "-out",
+                       dir + "/c.p12", "-passout", "pass:secret"});
+  const ut::RunResult result = harness::runCodesign(
+      {"-s", "Developer ID Application", "--keychain", dir, path},
+      {"OSXCROSS_CODESIGN_PASSWORD=secret"});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, "Developer ID Application: ambiguous (matches "
+                       "\"Developer ID Application: Late\" and "
+                       "\"Developer ID Application: Early\" in " +
+                           dir + ")\n");
 }
