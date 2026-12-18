@@ -1,0 +1,71 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#ifndef XC_SDK_GEN_EXTRACT_TARBALLS_H
+#define XC_SDK_GEN_EXTRACT_TARBALLS_H
+
+// The tarballs of a plan while they are written: the files, the router that
+// sends the entries to them, and the end of each archive. The source of the
+// entries (the chunks of an .xip, the files of a disk image) is not its
+// business: it feeds the router() with the events of a cpio reader.
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "extract/block-pool.h"
+#include "extract/extractor.h"
+#include "extract/router.h"
+#include "extract/thread-budget.h"
+
+namespace extract {
+
+class TarballSet {
+public:
+  // 'index', 'plan', 'options' and 'pool' must outlive the object.
+  TarballSet(const Index &index, const Plan &plan,
+             const ExtractOptions &options, BlockPool &pool);
+
+  TarballSet(const TarballSet &) = delete;
+  TarballSet &operator=(const TarballSet &) = delete;
+
+  // Creates the files and adds their paths to 'created' (also the ones that
+  // were made before an error, so that the caller can delete them).
+  bool open(std::vector<std::string> &created, std::string &error);
+
+  Router &router() { return *entries; }
+  size_t size() const { return targets.size(); }
+
+  // The bit of each SDK directory of the plan, as in Index::masks.
+  uint64_t directoryMask() const;
+
+  // Says with -v how many threads and how much memory there are.
+  void describe(const ThreadBudget &budget) const;
+
+  // Adds what the toolchain gives, ends the archives, waits for the blocks
+  // and closes the files; says what was written (the paths are those that
+  // open() added to 'created' at 'first').
+  bool finish(const std::vector<std::string> &created, size_t first,
+              std::string &error);
+
+private:
+  const ExtractOptions &options;
+  BlockPool &pool;
+  std::vector<std::unique_ptr<Target> > targets;
+  std::unique_ptr<Router> entries;
+  size_t blockSize;
+};
+
+} // namespace extract
+
+#endif // XC_SDK_GEN_EXTRACT_TARBALLS_H

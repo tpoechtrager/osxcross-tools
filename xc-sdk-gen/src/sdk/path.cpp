@@ -110,4 +110,91 @@ Location classify(const std::string &fullPath) {
   return location;
 }
 
+bool mayContainSdk(const std::string &fullPath) {
+  const std::string path = stripDotSlash(fullPath);
+
+  if (path.empty())
+    return true;
+
+  const std::vector<std::string> p = split(path, 5);
+
+  // The installer packages of old images: the files of the directory.
+  if (p.size() == 1 && p[0] == "Packages")
+    return true;
+
+  if (!isAppName(p[0]))
+    return false;
+
+  if (p.size() == 1)
+    return true;
+
+  if (p[1] != "Contents")
+    return false;
+
+  if (p.size() == 2)
+    return true;
+
+  if (p[2] != "Developer")
+    return false;
+
+  if (p.size() == 3)
+    return true;
+
+  if (p[3] != "Platforms" && p[3] != "Toolchains")
+    return false;
+
+  if (p.size() == 4)
+    return true;
+
+  // Platforms/<name>.platform[/Developer[/SDKs[/...]]]
+  if (p[3] == "Platforms") {
+    const std::vector<std::string> q = split(p[4], 4);
+
+    if (!endsWith(q[0], ".platform") || q[0].size() <= 9)
+      return false;
+
+    if (q.size() == 1)
+      return true;
+
+    if (q[1] != "Developer")
+      return false;
+
+    if (q.size() == 2)
+      return true;
+
+    return q[2] == "SDKs";
+  }
+
+  // Toolchains/XcodeDefault.xctoolchain[/usr[/include[/c++...]]]
+  const std::string xctoolchain = "XcodeDefault.xctoolchain";
+  const std::vector<std::string> q = split(p[4], 2);
+
+  if (q[0] != xctoolchain)
+    return false;
+
+  if (q.size() == 1)
+    return true;
+
+  // What is kept is below usr/include/c++/v1, usr/lib/c++/v1 and
+  // usr/share/man (see index.cpp): the directories on the way, and all that
+  // is below them.
+  const std::string &rest = q[1];
+  static const char *const Roots[] = {"usr/include/c++/v1", "usr/lib/c++/v1",
+                                      "usr/share/man"};
+
+  for (size_t i = 0; i < 3; i++) {
+    const std::string root = Roots[i];
+
+    // A directory on the way to the root or inside it.
+    if (rest.size() <= root.size() ? root.compare(0, rest.size(), rest) == 0 &&
+                                         (rest.size() == root.size() ||
+                                          root[rest.size()] == '/')
+                                   : rest.compare(0, root.size() + 1,
+                                                  root + "/") == 0)
+      return true;
+  }
+
+  return false;
+}
+
 } // namespace sdk

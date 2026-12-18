@@ -107,3 +107,55 @@ TEST("classify refuses everything else") {
     CHECK_EQ(sdk::classify(path).kind, sdk::Location::OTHER);
   }
 }
+
+TEST("the walk of a disk image goes only where SDKs and toolchain files are") {
+  const char *const yes[] = {
+      "", ".", "Xcode.app", "Xcode-beta.app", "Xcode.app/Contents",
+      "Xcode.app/Contents/Developer", "Packages",
+      "Xcode.app/Contents/Developer/Platforms",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/"
+      "MacOSX.sdk/usr/include",
+      "Xcode.app/Contents/Developer/Toolchains",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "include",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "include/c++",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "include/c++/v1/ext",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "lib/c++/v1",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "share/man/man1"};
+  const char *const no[] = {
+      "Resources", "Applications", "Xcode.app/Contents/Resources",
+      "Xcode.app/Contents/Developer/usr",
+      "Xcode.app/Contents/Developer/Applications",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr",
+      "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/"
+      "Library",
+      "Xcode.app/Contents/Developer/Platforms/DeviceSupport",
+      "Xcode.app/Contents/Developer/Toolchains/Other.xctoolchain",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "bin",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "lib/clang",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "lib/c++/v2",
+      "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
+      "include/clang",
+      "NotXcode.app"};
+
+  for (const char *path : yes)
+    CHECK(sdk::mayContainSdk(path));
+
+  for (const char *path : no) {
+    ut::Context context(path);
+    CHECK(!sdk::mayContainSdk(path));
+  }
+
+}

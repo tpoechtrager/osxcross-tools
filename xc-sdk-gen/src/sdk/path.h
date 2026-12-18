@@ -52,6 +52,13 @@ std::string stripDotSlash(const std::string &path);
 // Classifies a path of the archive (with or without the "./").
 Location classify(const std::string &path);
 
+// True if a directory of a disk image (the path from the root of the volume)
+// is, or is above, a place that has what the tool needs: the SDKs of a
+// platform of the Xcode application, the libc++ headers and manual pages of
+// its toolchain, and the installer packages (Packages) of the old images.
+// The walk of a disk image goes only into such directories.
+bool mayContainSdk(const std::string &path);
+
 } // namespace sdk
 
 #endif // XC_SDK_GEN_SDK_PATH_H

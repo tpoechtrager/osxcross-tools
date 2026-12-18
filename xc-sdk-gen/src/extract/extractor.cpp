@@ -26,6 +26,7 @@
 #include "extract/block-pool.h"
 #include "extract/output.h"
 #include "extract/router.h"
+#include "extract/tarballs.h"
 #include "extract/thread-budget.h"
 #include "sdk/additions.h"
 #include "sdk/path.h"
@@ -148,11 +149,7 @@ bool extractAll(const archive::Source &content, const Index &index,
                 const Plan &plan, const ExtractOptions &options,
                 ThreadBudget &budget, BlockPool &pool, ChunkStats &stats,
                 std::vector<std::string> &created, std::string &error) {
-  std::vector<std::unique_ptr<Target> > targets = makeTargets(index, plan);
-  uint64_t wanted = 0;
-
-  for (const OutputPlan &output : plan.outputs)
-    wanted |= 1ull << output.directory;
+  TarballSet tarballs(index, plan, options, pool);
 
   struct AbortOnFailure {
     explicit AbortOnFailure(BlockPool &pool) : pool(pool), ok(false) {}
@@ -165,23 +162,12 @@ bool extractAll(const archive::Source &content, const Index &index,
     bool ok;
   } guard(pool);
 
-  Router router(targets, index, plan.app, options);
-  const size_t createdBefore = created.size();
-  const size_t blockSize =
-      static_cast<size_t>(compress::xzBlockSize(options.level));
+  const size_t first = created.size();
 
-  for (size_t i = 0; i < targets.size(); i++) {
-    Target &target = *targets[i];
-    target.file.reset(new OutputFile(pool, options.level, blockSize));
-    const std::string path =
-        util::joinPath(options.outputDir, target.plan->fileName);
+  if (!tarballs.open(created, error))
+    return false;
 
-    if (!target.file->open(path, error))
-      return false;
-
-    created.push_back(path);
-  }
-
+  const uint64_t wanted = tarballs.directoryMask();
   std::vector<ChunkRun> runs;
 
   if (options.fullScan) {
@@ -204,34 +190,16 @@ bool extractAll(const archive::Source &content, const Index &index,
     totalChunks += run.last - run.first + 1;
 
   Reporter *reporter = options.reporter;
+  tarballs.describe(budget);
 
-  if (reporter != nullptr) {
-    const uint64_t blockSize64 = blockSize;
-    // The blocks that are being filled (one for each tarball), the two blocks
-    // beyond the slots that wait for an encoder, and the index, and for each
-    // slot: the state of an encoder, its block, and the decoded chunks that
-    // belong to a slot (two of 16 MiB). Within 10% of what was measured with
-    // Xcode 27.3.
-    const uint64_t estimate =
-        (targets.size() + 2) * blockSize64 + (60u << 20) +
-        budget.slots() * (compress::xzEncoderMemory(options.level) +
-                          blockSize64 + (32u << 20));
-    reporter->line(VERBOSE,
-                   "Threads: " + std::to_string(options.jobs) +
-                       " (decoding the chunks and compressing the blocks "
-                       "share " + std::to_string(budget.slots()) +
-                       "), xz blocks of " +
-                       std::to_string(blockSize64 >> 20) +
-                       " MiB, memory: about " + formatBytes(estimate) +
-                       " at most");
+  if (reporter != nullptr)
     reporter->line(DEBUG, "Chunk runs: " + std::to_string(runs.size()) +
                               ", chunks to decode: " +
                               std::to_string(totalChunks) + " of " +
                               std::to_string(index.chunks.size()));
-  }
 
-  ExtractConsumer consumer(index, router, runs, options.fullScan, reporter,
-                           totalChunks);
+  ExtractConsumer consumer(index, tarballs.router(), runs, options.fullScan,
+                           reporter, totalChunks);
 
   // Decoding takes a small part of the work, so half as many decoder threads
   // as slots are enough; each holds a decoded chunk of 16 MiB.
@@ -241,39 +209,8 @@ bool extractAll(const archive::Source &content, const Index &index,
                     error, &budget))
     return false;
 
-  for (size_t i = 0; i < targets.size(); i++) {
-    if (!router.finishTarget(*targets[i])) {
-      error = router.message();
-      return false;
-    }
-  }
-
-  // All last blocks go to the pool before the first wait.
-  for (size_t i = 0; i < targets.size(); i++) {
-    if (!targets[i]->file->flush(error))
-      return false;
-  }
-
-  for (size_t i = 0; i < targets.size(); i++) {
-    if (!targets[i]->file->finish(error))
-      return false;
-
-    if (reporter != nullptr) {
-      const OutputFile &file = *targets[i]->file;
-      const uint64_t before = file.tar().bytesWritten();
-      const uint64_t entries = file.tar().entryCount();
-      reporter->line(NORMAL, "Wrote " + created[createdBefore + i] + " (" +
-                                 formatBytes(file.fileBytes()) + ", " +
-                                 std::to_string(entries) + " entries)");
-      char ratio[32];
-      snprintf(ratio, sizeof(ratio), "%.1f%%",
-               before == 0 ? 0.0 : 100.0 * file.fileBytes() / before);
-      reporter->line(VERBOSE,
-                     "  " + targets[i]->plan->fileName + ": " +
-                         formatBytes(before) + " of tar data, compressed to " +
-                         formatBytes(file.fileBytes()) + " (" + ratio + ")");
-    }
-  }
+  if (!tarballs.finish(created, first, error))
+    return false;
 
   guard.ok = true;
   return true;

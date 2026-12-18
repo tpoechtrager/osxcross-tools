@@ -21,6 +21,7 @@ LIB_SRCS = \
   extract/report.cpp \
   extract/router.cpp \
   extract/run.cpp \
+  extract/tarballs.cpp \
   extract/thread-budget.cpp \
   extract/verify.cpp \
   image/hfsplus.cpp \
