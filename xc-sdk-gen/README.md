@@ -297,6 +297,15 @@ make -C fuzz corpus
 fuzz/obj/fuzz-cpio -timeout=10 -rss_limit_mb=2048 -max_total_time=300 fuzz/obj/corpus/cpio
 ```
 
+Coverage and bugs that the tests miss:
+
+```sh
+tests/scripts/coverage.sh                # lines and branches per file (Clang, llvm-cov), in obj-coverage/
+tests/scripts/mutate.py                  # injects one bug at a time and checks that a test fails
+fuzz/run-all.sh -t 3700                  # every fuzz target for an hour in the background, corpus kept
+fuzz/summary.sh                          # coverage at the start and the end, runs, findings
+```
+
 Expected values come from independent tools: Python's `zlib`, `lzma`, `tarfile` and
 `xml.etree`, `bsdtar`, GNU `cpio` and `tar`, the `xz` tool, and for the whole tool the rules of
 `gen_sdk_package.sh` in Python (see [`tests/scripts/gen-fixtures.py`](tests/scripts/gen-fixtures.py)).
