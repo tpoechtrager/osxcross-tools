@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -10,7 +10,6 @@
  *  version 2 as published by the Free Software Foundation, with an    *
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
-
 
 #include "common/platform/process.h"
 

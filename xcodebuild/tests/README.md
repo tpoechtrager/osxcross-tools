@@ -9,12 +9,12 @@ The tests need a C++ compiler, GNU make and Python 3.
 ```sh
 tests/run.sh
 tests/run.sh settings           # all tests with "settings" in the name
-tests/run.sh util/text:         # all tests in tests/util/text.cpp
+tests/run.sh settings/xcconfig: # all tests in tests/settings/xcconfig.cpp
 tests/run.sh --verbose -j1 plist  # one at a time, and list each test that passes
 ```
 
 `run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
-`tests/util/process.cpp` tests `src/util/process.cpp`. Tests that run the `xcodebuild` program are in  
+`tests/settings/xcconfig.cpp` tests `src/settings/xcconfig.cpp`. Tests that run the `xcodebuild` program are in  
 `tests/program/`. The tests of the code in `../../common/` run with  
 `make -C ../../common check`.
 

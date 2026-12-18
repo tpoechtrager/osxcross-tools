@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 
-#ifndef OSXCROSS_XCODEBUILD_HMAP_HMAP_H
-#define OSXCROSS_XCODEBUILD_HMAP_HMAP_H
+#ifndef OSXCROSS_COMMON_HMAP_HMAP_H
+#define OSXCROSS_COMMON_HMAP_HMAP_H
 
 // Header maps (.hmap), which Xcode passes to Clang with -I and -iquote so
 // that #include "foo.h" and #include <Name/foo.h> find the headers of a
@@ -82,4 +82,4 @@ std::string lookup(const std::string &data, const std::string &key);
 
 } // namespace hmap
 
-#endif // OSXCROSS_XCODEBUILD_HMAP_HMAP_H
+#endif // OSXCROSS_COMMON_HMAP_HMAP_H

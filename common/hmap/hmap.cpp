@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 
-#include "hmap/hmap.h"
+#include "common/hmap/hmap.h"
 
 #include <map>
 #include <set>
@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "common/util/bytes.h"
+#include "common/util/text.h"
 
 namespace hmap {
 namespace {
@@ -29,19 +30,6 @@ constexpr uint32_t Magic = 0x686d6170;
 constexpr uint32_t SwappedMagic = 0x70616d68;
 constexpr size_t HeaderSize = 24;
 constexpr size_t BucketSize = 12;
-
-char toLower(char c) {
-  return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
-}
-
-std::string lowerCase(const std::string &text) {
-  std::string out = text;
-
-  for (char &c : out)
-    c = toLower(c);
-
-  return out;
-}
 
 void appendLE16(std::string &out, uint16_t value) {
   out += static_cast<char>(value & 0xff);
@@ -172,9 +160,8 @@ bool openReader(const std::string &data, Reader &reader,
 uint32_t hashKey(const std::string &key) {
   uint32_t hash = 0;
 
-  for (char c : key)
-    hash += static_cast<uint32_t>(static_cast<unsigned char>(toLower(c))) *
-            13;
+  for (char c : util::asciiLower(key))
+    hash += static_cast<uint32_t>(static_cast<unsigned char>(c)) * 13;
 
   return hash;
 }
@@ -203,7 +190,7 @@ std::string write(const std::vector<Entry> &entries) {
   std::set<std::string> keys;
 
   for (const Entry &entry : entries) {
-    if (keys.insert(lowerCase(entry.key)).second)
+    if (keys.insert(util::asciiLower(entry.key)).second)
       unique.push_back(&entry);
   }
 
@@ -302,7 +289,7 @@ std::string lookup(const std::string &data, const std::string &key) {
   if (!openReader(data, reader, error))
     return std::string();
 
-  const std::string wanted = lowerCase(key);
+  const std::string wanted = util::asciiLower(key);
   uint32_t bucket = hashKey(key) & (reader.bucketCount - 1);
 
   for (uint32_t probes = 0; probes < reader.bucketCount; ++probes) {
@@ -315,7 +302,7 @@ std::string lookup(const std::string &data, const std::string &key) {
     if (keyOffset == 0 || !reader.getString(keyOffset, text))
       return std::string();
 
-    if (lowerCase(text) == wanted) {
+    if (util::asciiLower(text) == wanted) {
       if (!reader.getString(reader.read32(offset + 4), prefix) ||
           !reader.getString(reader.read32(offset + 8), suffix))
         return std::string();

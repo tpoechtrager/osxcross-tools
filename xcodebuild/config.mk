@@ -12,7 +12,6 @@ LIB_SRCS = \
   settings/assignment.cpp \
   settings/xcconfig.cpp \
   settings/table.cpp \
-  hmap/hmap.cpp \
   sdk/sdk.cpp \
   build/defaults.cpp \
   build/settings.cpp \

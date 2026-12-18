@@ -21,6 +21,7 @@ Code that the tools share:
 | `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source` and `FileSource`, a `Source` on a file. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX. |
+| `hmap/` | Header maps (`.hmap`): writing and reading, as Clang reads them. |
 | `macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
 | `fuzz/` | libFuzzer targets of the formats (`make -C fuzz`, needs Clang). |
@@ -29,8 +30,8 @@ The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, 
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
 
 The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:
-`plist/`, `util/`, `platform/`, `http/` and `json/` include only each other, and `macho/` includes only
-those and itself. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
+`plist/`, `util/`, `platform/`, `http/` and `json/` include only each other, and `macho/` and `hmap/` include
+only those and themselves. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
 and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
 `libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
 
@@ -42,7 +43,7 @@ The sources are built into static libraries, one for each module:
 |---|---|---|
 | `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
 | `libosxcross-tools-crypto.a` | `crypto/` | `common` |
-| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/`, `macho/` | |
+| `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/`, `macho/`, `hmap/` | |
 
 `sources.mk` lists the sources (`MODULE_SRCS_<module>`) and chooses the platform.
 

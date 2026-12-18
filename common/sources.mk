@@ -34,6 +34,7 @@ MODULE_SRCS_formats = \
 # Module "common": libosxcross-tools-common.a.
 MODULE_SRCS_common = \
   http/http.cpp \
+  hmap/hmap.cpp \
   json/json.cpp \
   macho/edit.cpp \
   macho/file.cpp \

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross xcodebuild                                                *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xcodebuild/COPYING.                     *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 
-// Header maps (src/hmap/hmap.h). A Python script that follows Clang's
+// Header maps (hmap/hmap.h). A Python script that follows Clang's
 // reader (clang/lib/Lex/HeaderMap.cpp) checks the written files
 // independently.
 
@@ -21,8 +21,8 @@
 #include <utility>
 #include <vector>
 
+#include "common/hmap/hmap.h"
 #include "common/tests/harness/python.h"
-#include "hmap/hmap.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
