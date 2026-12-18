@@ -58,16 +58,20 @@ xc-sdk-gen [options] <input.xip>...
 - Hard links become copies, as with `cp -R`.
 - `--reproducible`: owner 0:0 without names, modes 0755 for directories, executables and symbolic
   links and 0644 for the rest, all times set to `SOURCE_DATE_EPOCH` (or at most that time for the
-  times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC, and a fixed block size
-  of the xz stream (32 MiB). Without the option, modes, times and owner ids are those of the
-  archive. The bytes of a tarball do not depend on `-j` in either mode.
-- `-j` is the number of threads that decode and encode together: a quarter decodes (at least one)
-  and the rest encodes, shared between the tarballs by their size. A tarball needs an encoder
-  thread (about 100 MB of memory), so only as many tarballs are written at a time as there are
-  encoder threads, the largest first, and the others follow in more passes over the chunks that
-  they need. With `-j1` there is one decoder and one encoder, and one tarball at a time. The
-  SHA-1 check runs beside the decoders in the first pass (one of the `-j` threads), and before
-  them with `-j1`. The bytes of the tarballs do not depend on `-j`.
+  times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC. Without the option,
+  modes, times and owner ids are those of the archive. The bytes of a tarball do not depend on
+  `-j` in either mode.
+- The xz stream is cut into independent blocks of three times the dictionary of the level (24 MiB
+  at level 5, as `xz -T` does; at most 64 MiB), which makes the bytes depend on the level only.
+  `xz -t`, `xz --list` and Python's `lzma` read the files. Blocks cost a little compression
+  (about 4% at level 5) against one stream, and let all threads work on one tarball.
+- `-j` is the number of threads that decode and encode together. The decoders of the chunks and
+  the encoders of the xz blocks of all tarballs share this many slots, so no thread idles while
+  one tarball (macOS) is still running, and every chunk is decoded once in the second pass. The
+  SHA-1 check runs beside them in the first pass (one of the `-j` threads), and before them with
+  `-j1`. The main thread, which reads the cpio entries and writes the tar headers, is not counted.
+  The default is the number of processors, at most 8, to keep the memory near 1.4 GB. The bytes
+  of the tarballs do not depend on `-j`.
 - An existing tarball is not overwritten without `-f`. If a run fails, the tarballs that it
   started are deleted.
 - Exit status: 0, 1 for an error while working (the message says which file), 2 for a mistake on the
@@ -89,7 +93,9 @@ reads it twice:
    memory), and for each chunk which SDKs have entries in it.
 2. The second pass decodes only the chunks that have entries of the SDKs that are made (about half
    in Xcode 27.3 when all platforms are made, less for fewer; `--full-scan` decodes all of them),
-   routes the entries to the tarballs, and writes each through its own xz encoder.
+   routes the entries to the tarballs, cuts each tar stream into blocks and compresses the blocks
+   on a pool of threads that all tarballs share. The thread that finishes the next block of a
+   file in order writes it.
 
 Hard links in the archive: only the first link of a file (in the order of the archive) has the
 data, the others have the bytes `NULLcanary` and zeros, which `cpio -i` replaces by a link. The
@@ -97,9 +103,11 @@ tool writes the data to every tarball and path that has a link.
 
 ## Limits
 
-- Memory depends on `-j`, not on the size of the `.xip`: about 100 MB for each encoder thread
-  (level 5), up to 16 MiB of queue for each tarball that is written, and a few chunks of 16 MiB
-  for each decoder thread. A file that is a hard link inside one SDK is kept in memory while
+- Memory depends on `-j`, not on the size of the `.xip`: about 150 MB for each slot (an encoder
+  holds a block of 24 MiB at level 5 and about 94 MiB of state; at most two more blocks wait for an
+  encoder) plus about 300 MB for the tarballs (a block that is being filled for each, 24 MiB) and
+  the first pass. Xcode 27.3 with all platforms: 0.5 GB at `-j1`, 0.9 GB at `-j4`, 1.4 GB at
+  `-j8`, 3 GB at `-j16`. A file that is a hard link inside one SDK is kept in memory while
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
@@ -111,10 +119,10 @@ tool writes the data to every tarball and path that has a link.
 
 | Path | Contents |
 |---|---|
-| `src/compress/` | `inflate` (deflate and zlib decoder), `xz` (decoder and multithreaded encoder on liblzma), `sink` (the output interface) |
+| `src/compress/` | `inflate` (deflate and zlib decoder), `xz` (decoder, block encoder and stream assembly on liblzma), `sink` (the output interface) |
 | `src/archive/` | `source` (the input interface), `xml`, `xar` (table of contents of a .xip), `pbzx` (chunk list and decoding), `cpio` (streaming reader), `tar` (writer) |
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the queue before an encoder and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `third_party/xz/` | fetch script and make fragment for liblzma |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`) and `measure.py` |

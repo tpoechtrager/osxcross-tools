@@ -357,21 +357,41 @@ TEST("the SHA-1 is checked with any number of threads, beside any pass") {
   }
 }
 
-TEST("with fewer threads fewer tarballs are written at a time") {
-  // Each pass decodes the chunks of the tarballs that it writes, so a single
-  // thread decodes more chunks in all than many threads, which write all
-  // tarballs in one pass.
-  auto decoded = [](const std::string &jobs) {
-    Result result = runTool({"-v", "-j", jobs, "-p", "all", "-o",
-                             freshDir("batch-j" + jobs), xip("sorted")});
+TEST("any number of threads decodes each chunk once and writes the same "
+     "tarballs") {
+  std::string first;
+  std::vector<std::string> names;
+  size_t chunks = 0;
+
+  for (const char *jobs : {"1", "2", "3", "16"}) {
+    ut::Context context(std::string("-j") + jobs);
+    const std::string dir = freshDir(std::string("same-j") + jobs);
+    Result result = runTool({"-v", "-j", jobs, "-p", "all", "-o", dir,
+                             xip("sorted")});
     REQUIRE(result.status == 0);
     size_t at = result.err.find("extract pass: ");
     REQUIRE(at != std::string::npos);
-    return std::stoul(result.err.substr(at + 14));
-  };
+    const size_t decoded = std::stoul(result.err.substr(at + 14));
+    std::vector<std::string> list = files(dir);
 
-  CHECK(decoded("1") > decoded("16"));
-  CHECK(decoded("2") > decoded("16"));
+    if (first.empty()) {
+      first = dir;
+      names = list;
+      chunks = decoded;
+      CHECK(names.size() > 1);
+      continue;
+    }
+
+    CHECK_EQ(decoded, chunks);
+    CHECK(list == names);
+
+    for (const std::string &name : names) {
+      std::vector<uint8_t> a, b;
+      REQUIRE(util::readFile(first + "/" + name, a));
+      REQUIRE(util::readFile(dir + "/" + name, b));
+      CHECK(a == b);
+    }
+  }
 }
 
 TEST("progress with -v, and the chunks that are not decoded") {

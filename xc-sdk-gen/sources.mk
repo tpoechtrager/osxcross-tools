@@ -9,7 +9,7 @@ LIB_SRCS = \
   archive/xml.cpp \
   compress/inflate.cpp \
   compress/xz.cpp \
-  extract/async-sink.cpp \
+  extract/block-pool.cpp \
   extract/chunks.cpp \
   extract/extractor.cpp \
   extract/file-source.cpp \
@@ -17,6 +17,7 @@ LIB_SRCS = \
   extract/output.cpp \
   extract/plan.cpp \
   extract/run.cpp \
+  extract/thread-budget.cpp \
   extract/verify.cpp \
   program/options.cpp \
   program/program.cpp \

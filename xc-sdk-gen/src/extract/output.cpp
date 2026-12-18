@@ -13,58 +13,246 @@
 
 #include "extract/output.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <utility>
 
 namespace extract {
 
-OutputFile::OutputFile()
-    : fileSink(file), encoderSink(encoder), opened(false) {}
+// Compresses one block. It owns the input until it has been compressed.
+class OutputFile::Job : public BlockJob {
+public:
+  Job(OutputFile &owner, size_t sequence, std::unique_ptr<uint8_t[]> data,
+      size_t size)
+      : owner(owner), sequence(sequence), data(std::move(data)), size(size) {}
+
+  void run(bool cancelled) override {
+    Result result;
+
+    if (cancelled)
+      result.error = "cancelled";
+    else
+      result.ok = compress::encodeXzBlock(owner.level, data.get(), size,
+                                          result.block, result.error);
+
+    data.reset();
+    owner.complete(sequence, result);
+  }
+
+private:
+  OutputFile &owner;
+  size_t sequence;
+  std::unique_ptr<uint8_t[]> data;
+  size_t size;
+};
+
+bool OutputFile::BlockSink::write(const uint8_t *bytes, size_t size) {
+  while (size != 0) {
+    if (!buffer)
+      buffer.reset(new uint8_t[owner.blockSize]);
+
+    const size_t part = std::min(size, owner.blockSize - used);
+    memcpy(buffer.get() + used, bytes, part);
+    used += part;
+    bytes += part;
+    size -= part;
+
+    // A full block is sent at once, so that a stream that ends at a block
+    // boundary has no empty block.
+    if (used == owner.blockSize && !flush())
+      return false;
+  }
+
+  return true;
+}
+
+bool OutputFile::BlockSink::flush() {
+  if (used == 0)
+    return true;
+
+  const size_t size = used;
+  used = 0;
+  return owner.submit(std::move(buffer), size);
+}
+
+OutputFile::OutputFile(BlockPool &pool, int level, size_t blockSize)
+    : pool(pool), level(level), blockSize(blockSize), sink(*this),
+      opened(false), flushed(false), submitted(0), written(0), running(0),
+      writing(false), failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
-bool OutputFile::open(const std::string &path, int level, unsigned threads,
-                      uint64_t blockSize, std::string &error) {
+bool OutputFile::open(const std::string &path, std::string &error) {
   if (!file.open(path)) {
     error = path + ": " + strerror(errno);
     return false;
   }
 
-  compress::XzEncoderOptions options;
-  options.level = level;
-  options.threads = threads;
-  options.blockSize = blockSize;
+  std::vector<uint8_t> header;
+  stream.header(header);
 
-  if (!encoder.begin(options, fileSink, error)) {
+  if (header.empty() || !file.write(header.data(), header.size())) {
+    error = path + ": cannot write the file";
     file.close();
     return false;
   }
 
-  queue.reset(new AsyncSink(encoderSink, QueueBytes));
-
-  if (!queue->start()) {
-    error = "cannot start a thread";
-    std::string ignored;
-    encoder.finish(ignored);
-    file.close();
-    return false;
-  }
-
-  writer.reset(new archive::TarWriter(*queue));
+  writer.reset(new archive::TarWriter(sink));
   opened = true;
   return true;
 }
 
-bool OutputFile::finish(std::string &error) {
+void OutputFile::fail(const std::string &text) {
+  if (!failed)
+    failure = text;
+
+  failed = true;
+}
+
+bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
+  size_t sequence;
+
+  {
+    platform::MutexLock lock(mutex);
+
+    if (failed)
+      return false;
+
+    sequence = submitted++;
+    running++;
+  }
+
+  std::unique_ptr<BlockJob> job(new Job(*this, sequence, std::move(data),
+                                        size));
+
+  if (pool.submit(std::move(job)))
+    return true;
+
+  // The pool did not take the job, so it will not run.
+  platform::MutexLock lock(mutex);
+  submitted--;
+  running--;
+  fail("cannot compress the data");
+  changed.notifyAll();
+  return false;
+}
+
+// Called by the job of block 'sequence' when it ends. Writes the blocks that
+// are ready in the order of the file, unless another thread does it.
+void OutputFile::complete(size_t sequence, Result &result) {
+  platform::MutexLock lock(mutex);
+  ready[sequence] = std::move(result);
+
+  if (writing) {
+    running--;
+    changed.notifyAll();
+    return;
+  }
+
+  writing = true;
+
+  for (;;) {
+    std::map<size_t, Result>::iterator it = ready.find(written);
+
+    if (it == ready.end())
+      break;
+
+    Result block = std::move(it->second);
+    ready.erase(it);
+    const bool skip = failed;
+    mutex.unlock();
+    std::string error;
+    bool ok = block.ok;
+
+    if (skip)
+      ok = true; // dropped, the failure is known
+    else if (!block.ok)
+      error = block.error;
+    else if (!stream.add(block.block, error))
+      ok = false;
+    else if (!file.write(block.block.data.data(), block.block.data.size())) {
+      error = "cannot write the file";
+      ok = false;
+    }
+
+    block = Result();
+    mutex.lock();
+
+    if (!ok)
+      fail(error);
+
+    written++;
+    changed.notifyAll();
+  }
+
+  writing = false;
+  running--;
+  changed.notifyAll();
+}
+
+bool OutputFile::flush(std::string &error) {
+  if (!opened || flushed) {
+    platform::MutexLock lock(mutex);
+
+    if (failed)
+      error = failure;
+
+    return !failed;
+  }
+
+  flushed = true;
   bool ok = writer->finish(error);
 
-  // The queue is emptied into the encoder before the encoder ends.
-  if (!queue->close() && ok) {
-    error = "cannot compress or write the data";
+  if (ok && !sink.flush()) {
+    platform::MutexLock lock(mutex);
+    error = failed ? failure : "cannot compress the data";
     ok = false;
   }
 
-  ok = encoder.finish(error) && ok;
+  return ok;
+}
+
+void OutputFile::waitForJobs() {
+  platform::MutexLock lock(mutex);
+
+  while (running != 0 || writing)
+    changed.wait(mutex);
+}
+
+bool OutputFile::finish(std::string &error) {
+  if (!opened) {
+    error = "the output file is not open";
+    return false;
+  }
+
+  bool ok = flush(error);
+
+  {
+    platform::MutexLock lock(mutex);
+
+    // Every submitted block is written or dropped, also after a failure.
+    while (written != submitted || writing)
+      changed.wait(mutex);
+
+    if (failed && ok) {
+      error = failure;
+      ok = false;
+    }
+  }
+
+  if (ok) {
+    std::vector<uint8_t> trailer;
+
+    if (!stream.trailer(trailer, error))
+      ok = false;
+    else if (!file.write(trailer.data(), trailer.size())) {
+      error = "cannot write the file";
+      ok = false;
+    }
+  }
+
+  waitForJobs();
   opened = false;
 
   if (!file.close() && ok) {
@@ -76,15 +264,20 @@ bool OutputFile::finish(std::string &error) {
 }
 
 void OutputFile::abandon() {
-  if (!opened)
+  if (!opened) {
+    waitForJobs();
     return;
+  }
 
-  // The encoder ends its threads when it is destroyed; its output goes to a
-  // file that is closed here and then removed by the caller.
+  // The file is closed here and then removed by the caller. The blocks that
+  // are in the pool are dropped when they come out.
+  {
+    platform::MutexLock lock(mutex);
+    fail("abandoned");
+  }
+
+  waitForJobs();
   opened = false;
-  std::string ignored;
-  queue->abort();
-  encoder.finish(ignored);
   file.close();
 }
 

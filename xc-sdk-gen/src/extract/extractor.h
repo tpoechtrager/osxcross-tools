@@ -16,8 +16,9 @@
 
 // The second pass over the Content of an .xip: the chunks that have entries
 // of the SDKs that are made are decoded (all of them with fullScan), the
-// cpio entries are routed to the tarballs and written through the xz
-// encoders.
+// cpio entries are routed to the tarballs, cut into xz blocks and compressed.
+// One pass writes all tarballs; the decoders and the encoders of all
+// tarballs share the threads of -j.
 
 #include <cstdint>
 #include <string>
@@ -48,16 +49,6 @@ struct ExtractOptions {
 // The time of all entries of a reproducible tarball if SOURCE_DATE_EPOCH is
 // not set: 2000-01-01 00:00:00 UTC.
 const int64_t ReproducibleTime = 946684800;
-
-// The size of the xz blocks of a reproducible tarball, in bytes of input.
-const uint64_t ReproducibleBlockSize = 32u << 20;
-
-// Shares 'threads' between tarballs in proportion to the sizes of their data,
-// at least one each (there must not be more sizes than threads). The sum is
-// 'threads', except for the rounding that the minimum of one thread causes
-// when a tarball is much smaller than the others.
-std::vector<unsigned> splitThreads(const std::vector<uint64_t> &sizes,
-                                   unsigned threads);
 
 // Writes the tarballs of the plan into options.outputDir. 'created' receives
 // the paths of the files that were opened, also after an error, so that the

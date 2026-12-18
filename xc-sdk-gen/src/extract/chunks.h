@@ -26,6 +26,7 @@
 
 #include "archive/pbzx.h"
 #include "archive/source.h"
+#include "extract/thread-budget.h"
 
 namespace extract {
 
@@ -66,13 +67,14 @@ public:
 const uint64_t MaxChunkSize = 256u << 20;
 
 // Decodes the chunks of the runs with 'threads' workers and passes them to
-// the consumer. 'content' is the source that the chunk offsets refer to.
+// the consumer. 'content' is the source that the chunk offsets refer to. A
+// worker decodes only while it holds a slot of 'budget' (if there is one).
 // Stops at the first error of a chunk or of the consumer.
 bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error);
+                  std::string &error, ThreadBudget *budget = nullptr);
 
 } // namespace extract
 

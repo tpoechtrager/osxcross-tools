@@ -25,11 +25,12 @@ namespace {
 class ChunkJob : public util::OrderedJob {
 public:
   ChunkJob(const archive::Source &content, const archive::PbzxChunk &chunk,
-           size_t runIndex, size_t index)
+           size_t runIndex, size_t index, ThreadBudget *budget)
       : content(content), chunk(chunk), runIndex(runIndex), index(index),
-        ok(false) {}
+        budget(budget), ok(false) {}
 
   void run() override {
+    BudgetSlot slot(budget);
     std::vector<uint8_t> stored(static_cast<size_t>(chunk.storedSize));
 
     if (!content.read(chunk.offset, stored.data(), stored.size(), error))
@@ -43,6 +44,7 @@ public:
   archive::PbzxChunk chunk;
   size_t runIndex;
   size_t index;
+  ThreadBudget *budget;
   bool ok;
   std::string error;
   std::vector<uint8_t> data;
@@ -51,11 +53,12 @@ public:
 // Submits the jobs in order; ends the pool's input when it is done.
 void produce(const archive::Source &content,
              const std::vector<archive::PbzxChunk> &chunks,
-             const std::vector<ChunkRun> &runs, util::OrderedPool &pool) {
+             const std::vector<ChunkRun> &runs, util::OrderedPool &pool,
+             ThreadBudget *budget) {
   for (size_t r = 0; r < runs.size(); r++) {
     for (size_t c = runs[r].first; c <= runs[r].last; c++) {
       std::unique_ptr<util::OrderedJob> job(
-          new ChunkJob(content, chunks[c], r, c - runs[r].first));
+          new ChunkJob(content, chunks[c], r, c - runs[r].first, budget));
 
       if (!pool.submit(std::move(job)))
         return;
@@ -71,7 +74,7 @@ bool decodeChunks(const archive::Source &content,
                   const std::vector<archive::PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
-                  std::string &error) {
+                  std::string &error, ThreadBudget *budget) {
   size_t total = 0;
 
   for (const ChunkRun &run : runs) {
@@ -105,7 +108,8 @@ bool decodeChunks(const archive::Source &content,
 
   platform::Thread producer;
 
-  if (!producer.start([&]() { produce(content, chunks, runs, pool); })) {
+  if (!producer.start(
+          [&]() { produce(content, chunks, runs, pool, budget); })) {
     error = "cannot start a thread";
     return false;
   }

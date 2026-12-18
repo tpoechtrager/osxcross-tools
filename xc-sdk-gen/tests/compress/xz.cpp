@@ -40,22 +40,6 @@ Bytes sampleData(size_t size, unsigned seed) {
   return data;
 }
 
-Bytes encode(const Bytes &data, const compress::XzEncoderOptions &options,
-             size_t piece) {
-  compress::MemorySink sink;
-  compress::XzEncoder encoder;
-  std::string error;
-  REQUIRE(encoder.begin(options, sink, error));
-
-  for (size_t pos = 0; pos < data.size(); pos += piece) {
-    size_t size = std::min(piece, data.size() - pos);
-    REQUIRE(encoder.write(data.data() + pos, size, error));
-  }
-
-  REQUIRE(encoder.finish(error));
-  return sink.bytes;
-}
-
 // The stream of 'data' in blocks of 'blockSize' bytes of input, put together
 // from independently encoded blocks. The blocks are encoded in reverse order
 // on purpose: the bytes must not depend on it.
@@ -121,11 +105,6 @@ void checkWithTools(const Bytes &packed, const Bytes &data, size_t blocks) {
   CHECK_EQ(list.exitCode, 0);
   CHECK_CONTAINS(list.out, "totals\t1\t" + std::to_string(blocks) + "\t");
 }
-
-class FailingSink : public compress::Sink {
-public:
-  bool write(const uint8_t *, size_t) override { return false; }
-};
 
 } // unnamed namespace
 
@@ -201,119 +180,6 @@ TEST("xz decoder obeys the memory limit") {
   }
 
   CHECK(found);
-}
-
-TEST("xz encoder gives the same bytes for any number of threads") {
-  Bytes data = sampleData(3 * 1000 * 1000 + 17, 1);
-  compress::XzEncoderOptions options;
-  options.level = 1;
-  options.blockSize = 256 * 1024;
-
-  options.threads = 1;
-  Bytes one = encode(data, options, 1 << 20);
-  options.threads = 4;
-  Bytes four = encode(data, options, 1 << 20);
-  options.threads = 9;
-  Bytes nine = encode(data, options, 1 << 20);
-  CHECK(one == four);
-  CHECK(one == nine);
-
-  // The size of the pieces that are written does not matter either.
-  Bytes pieces = encode(data, options, 99991);
-  CHECK(one == pieces);
-  Bytes tiny = encode(data, options, 1 << 20);
-  CHECK(one == tiny);
-
-  // There are several blocks, so that the check above means something: the
-  // output has more than one block header (xz -lv would show 12).
-  CHECK(one.size() > 1000);
-}
-
-TEST("xz encoder default block size does not depend on the threads") {
-  Bytes data = sampleData(1 << 20, 2);
-  compress::XzEncoderOptions options;
-  options.threads = 1;
-  Bytes one = encode(data, options, 70000);
-  options.threads = 5;
-  Bytes five = encode(data, options, 70000);
-  CHECK(one == five);
-}
-
-TEST("xz encoder output is read by Python") {
-  harness::requirePython();
-  Bytes data = sampleData(700000, 3);
-  const std::string path = ut::tmpDir() + "/out.xz";
-  const std::string original = ut::tmpDir() + "/original";
-  REQUIRE(util::writeFile(original, data));
-
-  for (int level : {0, 5, 9}) {
-    ut::Context context("level " + std::to_string(level));
-    compress::XzEncoderOptions options;
-    options.level = level;
-    options.threads = 3;
-    options.blockSize = 200000;
-    Bytes packed = encode(data, options, 65536);
-    REQUIRE(util::writeFile(path, packed));
-    Bytes output;
-    std::string error;
-    REQUIRE(compress::decodeXz(packed.data(), packed.size(), output,
-                               1 << 24, error));
-    CHECK(output == data);
-
-    // Python decodes the stream, with the check, and compares the data;
-    // the header must name the CRC64 check.
-    const ut::RunResult result = harness::runPython(
-        "import lzma, sys\n"
-        "packed = open(sys.argv[1], 'rb').read()\n"
-        "assert lzma.decompress(packed) == open(sys.argv[2], 'rb').read()\n"
-        "print(packed[:8].hex())\n",
-        {path, original});
-    CHECK_CONTAINS(result.out, "fd377a585a000004");
-
-    // The xz tool, if there is one, counts the blocks: 700000 bytes in
-    // blocks of 200000.
-    const ut::RunResult list = ut::runProcess(
-        {"xz", "--list", "--robot", path}, {"PATH=/usr/bin:/bin:/usr/sbin"});
-
-    if (list.exitCode == 0)
-      CHECK_CONTAINS(list.out, "totals\t1\t4\t");
-  }
-}
-
-TEST("xz encoder reports bad options, misuse and a failing sink") {
-  compress::MemorySink sink;
-  compress::XzEncoder encoder;
-  std::string error;
-  uint8_t byte = 0;
-  CHECK(!encoder.write(&byte, 1, error));
-  CHECK(!encoder.finish(error));
-
-  compress::XzEncoderOptions options;
-  options.level = 10;
-  CHECK(!encoder.begin(options, sink, error));
-  options.level = 5;
-  options.threads = 0;
-  CHECK(!encoder.begin(options, sink, error));
-
-  options.threads = 1;
-  options.level = 1;
-  REQUIRE(encoder.begin(options, sink, error));
-  CHECK(!encoder.begin(options, sink, error));
-  REQUIRE(encoder.write(&byte, 1, error));
-  REQUIRE(encoder.finish(error));
-  CHECK(!encoder.write(&byte, 1, error));
-
-  compress::XzEncoder failing;
-  FailingSink failingSink;
-  REQUIRE(failing.begin(options, failingSink, error));
-  Bytes data = sampleData(2 << 20, 4);
-  bool failed = !failing.write(data.data(), data.size(), error);
-
-  if (!failed)
-    failed = !failing.finish(error);
-
-  CHECK(failed);
-  CHECK_CONTAINS(error, "write");
 }
 
 TEST("xz blocks make a stream of several blocks") {

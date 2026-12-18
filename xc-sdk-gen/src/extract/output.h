@@ -14,9 +14,16 @@
 #ifndef XC_SDK_GEN_EXTRACT_OUTPUT_H
 #define XC_SDK_GEN_EXTRACT_OUTPUT_H
 
-// One tarball that is written: tar entries go through the xz encoder into a
-// file.
+// One tarball that is written. The tar entries are cut into blocks of
+// 'blockSize' bytes, which the threads of a shared BlockPool compress
+// independently. The block that completes next in the order of the file is
+// written by the thread that finishes it, so no thread is needed for the file.
+//
+// The memory of a tarball is one block of input that is being filled, plus
+// the blocks that are queued or running in the pool (counted by the pool),
+// plus the compressed blocks that wait for an earlier one.
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -24,69 +31,90 @@
 #include "common/platform/platform.h"
 #include "compress/sink.h"
 #include "compress/xz.h"
-#include "extract/async-sink.h"
+#include "extract/block-pool.h"
 
 namespace extract {
 
-// The bytes that can wait for the encoder of one tarball.
-const size_t QueueBytes = 16u << 20;
-
 class OutputFile {
 public:
-  OutputFile();
+  // 'blockSize' is the size of the blocks of input; the pool must outlive the
+  // object.
+  OutputFile(BlockPool &pool, int level, size_t blockSize);
+
+  // Waits for the blocks that are still in the pool.
   ~OutputFile();
 
   OutputFile(const OutputFile &) = delete;
   OutputFile &operator=(const OutputFile &) = delete;
 
-  // Creates the file. 'threads' is the number of workers of the xz encoder;
-  // 'blockSize' 0 takes the one of the level.
-  bool open(const std::string &path, int level, unsigned threads,
-            uint64_t blockSize, std::string &error);
+  // Creates the file and writes the header of the stream.
+  bool open(const std::string &path, std::string &error);
 
   archive::TarWriter &tar() { return *writer; }
 
-  // Writes the end of the archive and closes the file. After an error the
-  // file is closed as well.
+  // Writes the end of the tar archive and sends the last block to the pool.
+  // Calling it for all tarballs before finish() keeps the pool busy.
+  bool flush(std::string &error);
+
+  // Waits until all blocks are written, writes the index and the footer
+  // and closes the file. After an error the file is closed as well.
   bool finish(std::string &error);
 
-  // Closes the file without finishing it.
+  // Closes the file without finishing it; waits for the blocks in the pool.
   void abandon();
 
   bool isOpen() const { return opened; }
 
 private:
-  class FileSink : public compress::Sink {
-  public:
-    explicit FileSink(platform::FileWriter &file) : file(file) {}
-    bool write(const uint8_t *data, size_t size) override {
-      return file.write(data, size);
-    }
+  struct Result {
+    Result() : ok(false) {}
 
-  private:
-    platform::FileWriter &file;
+    bool ok;
+    std::string error;
+    compress::XzBlock block;
   };
 
-  class EncoderSink : public compress::Sink {
+  class BlockSink : public compress::Sink {
   public:
-    explicit EncoderSink(compress::XzEncoder &encoder) : encoder(encoder) {}
-    bool write(const uint8_t *data, size_t size) override {
-      std::string error;
-      return encoder.write(data, size, error);
-    }
+    explicit BlockSink(OutputFile &owner) : owner(owner), used(0) {}
+    bool write(const uint8_t *data, size_t size) override;
+
+    // Sends the block that is being filled, if it has data.
+    bool flush();
 
   private:
-    compress::XzEncoder &encoder;
+    OutputFile &owner;
+    std::unique_ptr<uint8_t[]> buffer;
+    size_t used;
   };
 
+  class Job;
+
+  bool submit(std::unique_ptr<uint8_t[]> data, size_t size);
+  void complete(size_t sequence, Result &result);
+  void waitForJobs();
+  void fail(const std::string &text);
+
+  BlockPool &pool;
+  const int level;
+  const size_t blockSize;
   platform::FileWriter file;
-  FileSink fileSink;
-  compress::XzEncoder encoder;
-  EncoderSink encoderSink;
-  // The tar writer's output is queued and passed to the encoder by a thread.
-  std::unique_ptr<AsyncSink> queue;
+  compress::XzStream stream;
+  BlockSink sink;
   std::unique_ptr<archive::TarWriter> writer;
   bool opened;
+  bool flushed;
+
+  platform::Mutex mutex;
+  platform::Condition changed;
+  // Compressed blocks that wait for the ones before them.
+  std::map<size_t, Result> ready;
+  size_t submitted;  // blocks sent to the pool
+  size_t written;    // blocks that the file has, or that were dropped
+  size_t running;    // jobs of this file that have not returned
+  bool writing;      // a thread writes the blocks that are ready
+  bool failed;
+  std::string failure;
 };
 
 } // namespace extract

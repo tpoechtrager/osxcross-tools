@@ -20,7 +20,10 @@
 
 #include "archive/cpio.h"
 #include "common/util/file.h"
+#include "compress/xz.h"
+#include "extract/block-pool.h"
 #include "extract/output.h"
+#include "extract/thread-budget.h"
 #include "sdk/additions.h"
 #include "sdk/path.h"
 
@@ -483,60 +486,13 @@ private:
   size_t skip;
 };
 
-} // unnamed namespace
-
-std::vector<unsigned> splitThreads(const std::vector<uint64_t> &sizes,
-                                   unsigned threads) {
-  std::vector<unsigned> result(sizes.size(), 1);
-  uint64_t total = 0;
-
-  for (uint64_t size : sizes)
-    total += size;
-
-  if (sizes.empty() || threads <= sizes.size())
-    return result;
-
-  const uint64_t extra = threads - sizes.size();
-  unsigned given = 0;
-  std::vector<uint64_t> remainders(sizes.size(), 0);
-
-  // Each tarball gets the whole number of its share of the extra threads;
-  // the threads that are left go to the largest remainders. Without data
-  // they are shared equally.
-  for (size_t i = 0; i < sizes.size(); i++) {
-    uint64_t share = total != 0 ? extra * sizes[i] : extra;
-    uint64_t divisor = total != 0 ? total : sizes.size();
-    result[i] += static_cast<unsigned>(share / divisor);
-    given += static_cast<unsigned>(share / divisor);
-    remainders[i] = share % divisor;
-  }
-
-  while (given < extra) {
-    size_t best = 0;
-
-    for (size_t i = 1; i < sizes.size(); i++) {
-      if (remainders[i] > remainders[best])
-        best = i;
-    }
-
-    result[best]++;
-    remainders[best] = 0;
-    given++;
-  }
-
-  return result;
-}
-
-namespace {
-
-// One pass over the chunks for some of the tarballs. 'decoders' threads
-// decode, and 'budget' threads are shared by the encoders of the tarballs.
-bool extractBatch(const archive::Source &content, const Index &index,
-                  const Plan &plan,
-                  const std::vector<const OutputPlan *> &outputs,
-                  const ExtractOptions &options, unsigned decoders,
-                  unsigned budget, ChunkStats &stats,
-                  std::vector<std::string> &created, std::string &error) {
+// Writes all tarballs in one pass over the chunks. The tarballs are encoded
+// by 'pool'; if this fails, the pool is aborted before the files are closed,
+// so that the queued blocks are not compressed for nothing.
+bool extractAll(const archive::Source &content, const Index &index,
+                const Plan &plan, const ExtractOptions &options,
+                ThreadBudget &budget, BlockPool &pool, ChunkStats &stats,
+                std::vector<std::string> &created, std::string &error) {
   std::vector<std::unique_ptr<Target> > targets;
   std::vector<sdk::ToolchainEntry> toolchain;
 
@@ -546,17 +502,11 @@ bool extractBatch(const archive::Source &content, const Index &index,
   }
 
   uint64_t wanted = 0;
-  std::vector<uint64_t> sizes;
 
-  for (const OutputPlan *output : outputs) {
-    sizes.push_back(output->bytes);
-    wanted |= 1ull << output->directory;
-  }
+  for (const OutputPlan &output : plan.outputs)
+    wanted |= 1ull << output.directory;
 
-  const std::vector<unsigned> threadCounts = splitThreads(sizes, budget);
-
-  for (const OutputPlan *outputPointer : outputs) {
-    const OutputPlan &output = *outputPointer;
+  for (const OutputPlan &output : plan.outputs) {
     std::unique_ptr<Target> target(new Target);
     target->plan = &output;
     target->directory = output.directory;
@@ -586,19 +536,28 @@ bool extractBatch(const archive::Source &content, const Index &index,
     targets.push_back(std::move(target));
   }
 
+  struct AbortOnFailure {
+    explicit AbortOnFailure(BlockPool &pool) : pool(pool), ok(false) {}
+    ~AbortOnFailure() {
+      if (!ok)
+        pool.abort();
+    }
+
+    BlockPool &pool;
+    bool ok;
+  } guard(pool);
+
   Router router(targets, index, plan.app, options);
+  const size_t blockSize =
+      static_cast<size_t>(compress::xzBlockSize(options.level));
 
   for (size_t i = 0; i < targets.size(); i++) {
     Target &target = *targets[i];
-    const unsigned threads = threadCounts[i];
-
-    target.file.reset(new OutputFile);
+    target.file.reset(new OutputFile(pool, options.level, blockSize));
     const std::string path =
         util::joinPath(options.outputDir, target.plan->fileName);
 
-    if (!target.file->open(path, options.level, threads,
-                           options.reproducible ? ReproducibleBlockSize : 0,
-                           error))
+    if (!target.file->open(path, error))
       return false;
 
     created.push_back(path);
@@ -622,8 +581,12 @@ bool extractBatch(const archive::Source &content, const Index &index,
 
   ExtractConsumer consumer(index, router, runs, options.fullScan);
 
+  // Decoding takes a small part of the work, so half as many decoder threads
+  // as slots are enough; each holds a decoded chunk of 16 MiB.
+  const unsigned decoders = std::max(1u, budget.slots() / 2);
+
   if (!decodeChunks(content, index.chunks, runs, decoders, consumer, stats,
-                    error))
+                    error, &budget))
     return false;
 
   for (size_t i = 0; i < targets.size(); i++) {
@@ -633,14 +596,20 @@ bool extractBatch(const archive::Source &content, const Index &index,
     }
   }
 
+  // All last blocks go to the pool before the first wait.
+  for (size_t i = 0; i < targets.size(); i++) {
+    if (!targets[i]->file->flush(error))
+      return false;
+  }
+
   for (size_t i = 0; i < targets.size(); i++) {
     if (!targets[i]->file->finish(error))
       return false;
   }
 
+  guard.ok = true;
   return true;
 }
-
 
 } // unnamed namespace
 
@@ -653,43 +622,28 @@ bool extractSdks(const archive::Source &content, const Index &index,
     return false;
   }
 
-  // -j is the number of threads that decode or encode together (the
-  // encoders of liblzma and the decoders). A quarter of them decode, the rest
-  // encode, at least one each. Each tarball needs an encoder thread, and an
-  // encoder holds about 100 MB, so only as many tarballs are written at
-  // a time as there are encoder threads; the others follow in more passes
-  // over the chunks (the largest tarballs first).
-  const unsigned hashThreads = options.hashing && options.jobs > 1 ? 1 : 0;
-  const unsigned jobs = std::max(1u, options.jobs - hashThreads);
-  const unsigned decoders = std::max(1u, jobs / 4);
-  const unsigned budget = std::max(1u, jobs - decoders);
-  std::vector<const OutputPlan *> order;
-
-  for (const OutputPlan &output : plan.outputs)
-    order.push_back(&output);
-
-  std::stable_sort(order.begin(), order.end(),
-                   [](const OutputPlan *a, const OutputPlan *b) {
-                     return a->bytes > b->bytes;
-                   });
-
-  // A batch has about half as many tarballs as there are encoder threads,
-  // so that the threads that are left over go to the larger ones: one thread
-  // for each tarball would hold the largest one back.
-  const size_t batchSize = std::max<size_t>(1, (budget + 1) / 2);
-
-  for (size_t start = 0; start < order.size(); start += batchSize) {
-    std::vector<const OutputPlan *> batch(
-        order.begin() + static_cast<long>(start),
-        order.begin() + static_cast<long>(std::min<size_t>(
-                            start + batchSize, order.size())));
-
-    if (!extractBatch(content, index, plan, batch, options, decoders, budget,
-                      stats, created, error))
-      return false;
+  if (compress::xzBlockSize(options.level) == 0) {
+    error = "invalid compression level";
+    return false;
   }
 
-  return true;
+  // -j is the number of threads that decode or encode together. They share
+  // the slots of one budget: the decoders of the chunks and the encoders of
+  // the xz blocks of all tarballs, whichever has work. The thread that
+  // checks the SHA-1 is one of the -j. Up to two more blocks than there are
+  // slots wait for an encoder.
+  const unsigned hashThreads = options.hashing && options.jobs > 1 ? 1 : 0;
+  const unsigned slots = std::max(1u, options.jobs - hashThreads);
+  ThreadBudget budget(slots);
+  BlockPool pool(budget, slots, slots + 2);
+
+  if (pool.getThreadCount() == 0) {
+    error = "cannot start threads";
+    return false;
+  }
+
+  return extractAll(content, index, plan, options, budget, pool, stats,
+                    created, error);
 }
 
 } // namespace extract
