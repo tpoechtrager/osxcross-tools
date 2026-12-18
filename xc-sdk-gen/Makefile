@@ -21,6 +21,8 @@
 #                            use the library of the system if a test program
 #                            passes (auto, default), always (1) or build the
 #                            pinned version (0); see ../common/formats/third_party/README.md
+#   ENABLE_OPENSSL=auto|1|0  use OpenSSL for the checksums (see
+#                            ../common/crypto/crypto.mk), default: auto
 #   HOST_CXX                 the compiler of the build machine for the
 #                            checksum tool, which is only built if there is
 #                            no sha256sum, shasum or sha256 (default: c++)

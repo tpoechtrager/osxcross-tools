@@ -19,6 +19,8 @@ Variables:
   SYSTEM_LIBDEFLATE, SYSTEM_BZIP2
                                     for liblzma, libdeflate and libbz2
                                     (see ../Makefile)
+  ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see
+  OPENSSL_LIBS, BUILTIN, CRYPTO     ../../common/crypto/crypto.mk)
   SANITIZE, OPTIMIZE, PYTHON        passed to the build (see Makefile)
   V=1                               print the whole compiler commands
                                     (also set by --verbose)
@@ -69,7 +71,8 @@ setupEnvironment() {
   fi
 
   for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE SYSTEM_LZMA \
-             SYSTEM_LIBDEFLATE SYSTEM_BZIP2 SANITIZE OPTIMIZE PYTHON V; do
+             SYSTEM_LIBDEFLATE SYSTEM_BZIP2 SANITIZE OPTIMIZE PYTHON V \
+             ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
     fi

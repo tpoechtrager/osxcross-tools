@@ -17,7 +17,7 @@
 
 #include "common/formats/archive/xml.h"
 #include "common/util/bytes.h"
-#include "common/crypto/builtin/sha.h"
+#include "common/crypto/crypto.h"
 #include "common/util/text.h"
 #include "common/formats/compress/zlib.h"
 
@@ -265,11 +265,10 @@ bool XarReader::open(const Source &input, std::string &error) {
     if (offsetNode != nullptr && sizeNode != nullptr &&
         parseNumber(offsetNode->trimmedText(), at) &&
         parseNumber(sizeNode->trimmedText(), size) &&
-        ((checksumStyle == "sha1" && size == util::Sha1::DigestSize) ||
-         (checksumStyle == "sha256" && size == util::Sha256::DigestSize))) {
+        ((checksumStyle == "sha1" && size == 20) ||
+         (checksumStyle == "sha256" && size == 32))) {
       const uint64_t heapStart = static_cast<uint64_t>(headerSize) + tocLength;
-      uint8_t stored[util::Sha256::DigestSize];
-      uint8_t computed[util::Sha256::DigestSize];
+      uint8_t stored[32];
 
       if (at > input.size() || size > input.size() - at ||
           heapStart > input.size() - at - size) {
@@ -281,17 +280,12 @@ bool XarReader::open(const Source &input, std::string &error) {
                       error))
         return false;
 
-      if (size == util::Sha1::DigestSize) {
-        util::Sha1 hash;
-        hash.update(compressed.data(), compressed.size());
-        hash.finish(computed);
-      } else {
-        util::Sha256 hash;
-        hash.update(compressed.data(), compressed.size());
-        hash.finish(computed);
-      }
+      const crypto::Bytes computed = crypto::hash(
+          size == 20 ? crypto::SHA1 : crypto::SHA256, compressed.data(),
+          compressed.size());
 
-      if (memcmp(stored, computed, static_cast<size_t>(size)) != 0) {
+      if (computed.size() != size ||
+          memcmp(stored, computed.data(), static_cast<size_t>(size)) != 0) {
         error = "the checksum of the XAR table of contents does not match: "
                 "the file is damaged";
         return false;

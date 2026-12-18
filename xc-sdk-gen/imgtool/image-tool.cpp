@@ -31,11 +31,12 @@
 #include <atomic>
 #include <chrono>
 #include <map>
+#include <memory>
 #include <string>
 
 #include "extract/file-source.h"
 #include "common/platform/platform.h"
-#include "common/crypto/builtin/sha.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
@@ -145,7 +146,8 @@ public:
         failed = true;
       }
     } else if (hash && e.type == image::HfsEntry::FILE) {
-      util::Sha1 sha;
+      std::unique_ptr<crypto::Hasher> sha =
+          crypto::getBackend().createHasher(crypto::SHA1);
       std::vector<uint8_t> buffer(1u << 20);
 
       for (uint64_t pos = 0; pos < e.size;) {
@@ -158,13 +160,13 @@ public:
           break;
         }
 
-        sha.update(buffer.data(), part);
+        sha->update(buffer.data(), part);
         pos += part;
       }
 
       if (extra.empty()) {
-        uint8_t digest[util::Sha1::DigestSize];
-        sha.finish(digest);
+        uint8_t digest[20];
+        sha->finish(digest);
         static const char Digits[] = "0123456789abcdef";
 
         for (size_t i = 0; i < sizeof(digest); i++) {

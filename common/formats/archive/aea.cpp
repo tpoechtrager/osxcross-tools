@@ -16,7 +16,7 @@
 #include <cstring>
 
 #include "common/util/bytes.h"
-#include "common/crypto/builtin/sha.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/compress/xz.h"
 
 namespace archive {
@@ -210,11 +210,10 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
 }
 
 bool checkAeaSegment(const AeaSegment &segment, const uint8_t *decoded) {
-  uint8_t digest[util::Sha256::DigestSize];
-  util::Sha256 sha;
-  sha.update(decoded, static_cast<size_t>(segment.size));
-  sha.finish(digest);
-  return memcmp(digest, segment.checksum, sizeof(digest)) == 0;
+  const crypto::Bytes digest = crypto::hash(
+      crypto::SHA256, decoded, static_cast<size_t>(segment.size));
+  return digest.size() == sizeof(segment.checksum) &&
+         memcmp(digest.data(), segment.checksum, digest.size()) == 0;
 }
 
 bool decodeAeaSegment(const AeaSegment &segment, const uint8_t *stored,

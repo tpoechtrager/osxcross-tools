@@ -27,6 +27,13 @@ The variables that choose the libraries (`SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE`, `SY
 [../common/README.md](../common/README.md#variables-of-the-formats-library). The build prints
 one line for each library that says which one it uses and why.
 
+The checksums (SHA-1 of an archive, SHA-256 of AEA segments) are computed by `common/crypto`: with
+OpenSSL 3.0 or later or LibreSSL if the build finds a working one, else with the builtin code.
+`ENABLE_OPENSSL=auto|1|0` and the other variables of
+[../common/README.md](../common/README.md#variables-of-the-crypto-library) choose; the build prints
+`crypto: openssl (...)` or `crypto: builtin (...)`. `OSXCROSS_TOOLS_CRYPTO=openssl|builtin` selects
+one at run time if both are built in.
+
 ## Usage
 
 ```sh

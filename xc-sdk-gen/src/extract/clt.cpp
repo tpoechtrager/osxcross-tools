@@ -20,7 +20,7 @@
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/util/bytes.h"
-#include "common/crypto/builtin/sha.h"
+#include "common/crypto/crypto.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
 #include "common/formats/image/hfsplus.h"
@@ -280,7 +280,8 @@ bool checkChecksum(const archive::Source &pkg, const Payload &payload,
   if (payload.checksum.size() != 40)
     return true;
 
-  util::Sha1 sha;
+  std::unique_ptr<crypto::Hasher> sha =
+      crypto::getBackend().createHasher(crypto::SHA1);
   std::vector<uint8_t> buffer(4u << 20);
 
   for (uint64_t done = 0; done < payload.length;) {
@@ -290,12 +291,12 @@ bool checkChecksum(const archive::Source &pkg, const Payload &payload,
     if (!pkg.read(payload.offset + done, buffer.data(), size, error))
       return false;
 
-    sha.update(buffer.data(), size);
+    sha->update(buffer.data(), size);
     done += size;
   }
 
-  uint8_t digest[util::Sha1::DigestSize];
-  sha.finish(digest);
+  uint8_t digest[20];
+  sha->finish(digest);
   static const char Digits[] = "0123456789abcdef";
   std::string hex;
 

@@ -14,10 +14,11 @@
 #include "extract/verify.h"
 
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "common/crypto/builtin/sha.h"
+#include "common/crypto/crypto.h"
 
 namespace extract {
 
@@ -61,7 +62,8 @@ void Sha1Verifier::work(const archive::Source &source) {
 }
 
 void Sha1Verifier::compute(const archive::Source &source) {
-  util::Sha1 hash;
+  std::unique_ptr<crypto::Hasher> hash =
+      crypto::getBackend().createHasher(crypto::SHA1);
   std::vector<uint8_t> buffer(4u << 20);
   uint64_t total = source.size();
 
@@ -77,13 +79,13 @@ void Sha1Verifier::compute(const archive::Source &source) {
     if (!source.read(pos, buffer.data(), step, message))
       return;
 
-    hash.update(buffer.data(), step);
+    hash->update(buffer.data(), step);
     pos += step;
     done = pos;
   }
 
-  uint8_t digest[util::Sha1::DigestSize];
-  hash.finish(digest);
+  uint8_t digest[20];
+  hash->finish(digest);
   const std::string have = util::toHex(digest, sizeof(digest));
   std::string want = expected;
 
