@@ -1,8 +1,10 @@
 # Coding style
 
-This applies to the C++ code in `src/` and `tests/`. It is the style of the OSXCross compiler  
-wrapper (`wrapper/CODING_STYLE.md` in OSXCross) with the parts that only concern the wrapper left  
-out. [`check_coding_style.sh`](check_coding_style.sh) checks these rules.
+This applies to the C++ code in `src/`, `tests/` and `fuzz/`, and to the shared code in  
+[`../common/`](../common/), which the other tools use as well. It is the style of the OSXCross  
+compiler wrapper (`wrapper/CODING_STYLE.md` in OSXCross) with the parts that only concern the  
+wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) and  
+[`../common/check_coding_style.sh`](../common/check_coding_style.sh) check these rules.
 
 ## Names
 
@@ -53,7 +55,10 @@ out. [`check_coding_style.sh`](check_coding_style.sh) checks these rules.
 ## Structure
 
 - Each directory of `src/` is one layer with one job (see [README.md](README.md#source-layout)).  
-  A layer uses only the layers below it.
+  A layer uses only the layers below it. The code in `common/` has its own layers and libraries  
+  (see [../common/README.md](../common/README.md)): the base (`util/`, `platform/`, ...),  
+  `crypto/`, `codesign/` (the signature format) and `formats/`. `src/` may use all of them;  
+  `common/` never includes anything of `src/`.
 - `common/crypto/` is the only place that uses a crypto library. Code outside of it calls the  
   interface in `common/crypto/crypto.h` and has no `#ifdef` for a backend.
 - Byte data is `std::vector<uint8_t>` (`crypto::Bytes`) or `std::string`, depending on what the  
