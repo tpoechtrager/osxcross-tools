@@ -24,3 +24,14 @@ TEST("--full-index is an option") {
   REQUIRE(program::parseOptions({"a.aea"}, options, error));
   CHECK(!options.run.extract.fullIndex);
 }
+
+TEST("--no-verify switches off the SHA-256 of the segments") {
+  program::Options options;
+  std::string error;
+  REQUIRE(program::parseOptions({"--no-verify", "a.aea"}, options, error));
+  CHECK(!options.run.verify);
+  CHECK(!options.run.extract.verifySegments);
+  REQUIRE(program::parseOptions({"a.aea"}, options, error));
+  CHECK(options.run.verify);
+  CHECK(options.run.extract.verifySegments);
+}

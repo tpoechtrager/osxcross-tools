@@ -126,9 +126,10 @@ std::string usage() {
          "      --full-scan         decode all of the Content, not only the\n"
          "                          parts with the SDKs (the result is the\n"
          "                          same)\n"
-         "      --no-verify         do not check the checksum of the input;\n"
-         "                          faster, but a damaged download is not\n"
-         "                          noticed\n"
+         "      --no-verify         do not check the checksum of the input\n"
+         "                          (SHA-1 of an .xip, SHA-256 of each\n"
+         "                          segment of an .aea); faster, but\n"
+         "                          a damaged download is not noticed\n"
          "      --full-index        for an .aea: read all segments in the\n"
          "                          first pass, not only those with the SDKs\n"
          "                          (the result is the same)\n"
@@ -261,6 +262,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.run.extract.fullScan = true;
     } else if (arg == "--no-verify") {
       options.run.verify = false;
+      options.run.extract.verifySegments = false;
     } else if (arg == "--full-index") {
       options.run.extract.fullIndex = true;
     } else if (arg == "-f" || arg == "--force") {

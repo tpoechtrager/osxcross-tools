@@ -143,8 +143,7 @@ bool processAea(const FileSource &file, const std::string &path,
                            " (AEA, Apple Archive)");
 
   if (!verify)
-    report.line(NORMAL, "Warning: the SHA-256 of the segments is not "
-                        "checked");
+    report.line(NORMAL, "Checksum of the input: not checked (--no-verify)");
 
   const unsigned jobs = std::max(1u, options.extract.jobs);
   Index index;

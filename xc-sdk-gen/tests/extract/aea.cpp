@@ -298,8 +298,7 @@ TEST("a segment with a wrong SHA-256 is an error, also when it is not read "
   CHECK_CONTAINS(result.err, "SHA-256");
 }
 
-// There is no option for it yet: the program does not check the SHA-256 of
-// the segments if the extract options say so.
+// --no-verify sets the option; the options can also be set directly.
 TEST("the SHA-256 of the segments is not checked if it is switched off") {
   for (bool full : {false, true}) {
     ut::Context context(full ? "full index" : "sorted index");
@@ -315,7 +314,7 @@ TEST("the SHA-256 of the segments is not checked if it is switched off") {
     std::string error;
     CHECK(extract::processInput(input("aea-damaged"), options, out, report,
                                 error));
-    CHECK_CONTAINS(err.str(), "SHA-256 of the segments is not checked");
+    CHECK_CONTAINS(err.str(), "Checksum of the input: not checked");
 
     // The tarball has the changed byte: not what the expectation lists.
     std::string problems;
@@ -335,6 +334,15 @@ TEST("the SHA-256 of the segments is not checked if it is switched off") {
   CHECK(!extract::processInput(input("aea-damaged"), options, out, report,
                                error));
   CHECK_CONTAINS(error, "SHA-256");
+}
+
+TEST("--no-verify lets a damaged segment through on the command line") {
+  const std::string dir = freshDirectory("aea-noverify");
+  harness::Result result = runTool({"--no-verify", "-o", dir,
+                                    input("aea-damaged")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "not checked (--no-verify)");
+  CHECK_EQ(filesIn(dir).size(), 1u);
 }
 
 TEST("a cut .aea file and a changed header are refused") {
