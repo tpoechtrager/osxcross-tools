@@ -39,7 +39,7 @@ std::string digest(const std::vector<std::string> &parts) {
     text += '\0';
   }
 
-  return util::toHex(util::toBytes(util::md5(text)));
+  return util::toHex(util::toBytes(crypto::md5(text)));
 }
 
 // The files after the colon of a .d file that the compiler wrote with

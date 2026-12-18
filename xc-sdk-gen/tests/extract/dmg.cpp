@@ -218,9 +218,9 @@ TEST("installer packages of an old image are copied as they are") {
     names.push_back(line.substr(0, tab));
     Bytes data;
     REQUIRE(util::readFile(dir + "/" + line.substr(0, tab), data));
-    util::Sha256 sha;
+    crypto::builtin::Sha256 sha;
     sha.update(data.data(), data.size());
-    uint8_t digest[util::Sha256::DigestSize];
+    uint8_t digest[crypto::builtin::Sha256::DigestSize];
     sha.finish(digest);
     static const char Digits[] = "0123456789abcdef";
     std::string hex;

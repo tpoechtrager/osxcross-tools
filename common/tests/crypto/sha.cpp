@@ -46,31 +46,31 @@ std::string digest(const util::Bytes &data, size_t piece) {
 // Selects the generic code for as long as the object lives.
 class GenericSha {
 public:
-  GenericSha() { util::useGenericSha(true); }
-  ~GenericSha() { util::useGenericSha(false); }
+  GenericSha() { crypto::builtin::useGenericSha(true); }
+  ~GenericSha() { crypto::builtin::useGenericSha(false); }
 };
 
 void checkVectors() {
   const util::Bytes abc = util::toBytes("abc");
   const util::Bytes empty;
-  CHECK_EQ(digest<util::Sha1>(abc, 3),
+  CHECK_EQ(digest<crypto::builtin::Sha1>(abc, 3),
            "a9993e364706816aba3e25717850c26c9cd0d89d");
-  CHECK_EQ(digest<util::Sha1>(empty, 1),
+  CHECK_EQ(digest<crypto::builtin::Sha1>(empty, 1),
            "da39a3ee5e6b4b0d3255bfef95601890afd80709");
-  CHECK_EQ(digest<util::Sha256>(abc, 3),
+  CHECK_EQ(digest<crypto::builtin::Sha256>(abc, 3),
            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-  CHECK_EQ(digest<util::Sha256>(empty, 1),
+  CHECK_EQ(digest<crypto::builtin::Sha256>(empty, 1),
            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
-  CHECK_EQ(digest<util::Sha384>(abc, 3),
+  CHECK_EQ(digest<crypto::builtin::Sha384>(abc, 3),
            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed"
            "8086072ba1e7cc2358baeca134c825a7");
 
   // NIST: the 448-bit message of FIPS 180-4 (two blocks after padding).
   const util::Bytes long448 = util::toBytes(
       "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq");
-  CHECK_EQ(digest<util::Sha1>(long448, 56),
+  CHECK_EQ(digest<crypto::builtin::Sha1>(long448, 56),
            "84983e441c3bd26ebaae4aa1f95129e5e54670f1");
-  CHECK_EQ(digest<util::Sha256>(long448, 56),
+  CHECK_EQ(digest<crypto::builtin::Sha256>(long448, 56),
            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
 }
 
@@ -91,21 +91,21 @@ void checkAgainstHashlib() {
 
   for (size_t size : sizes) {
     const util::Bytes data = pattern(size);
-    got += digest<util::Sha1>(data, 1000000) + " " +
-           digest<util::Sha256>(data, 1000000) + " " +
-           digest<util::Sha384>(data, 1000000) + "\n";
+    got += digest<crypto::builtin::Sha1>(data, 1000000) + " " +
+           digest<crypto::builtin::Sha256>(data, 1000000) + " " +
+           digest<crypto::builtin::Sha384>(data, 1000000) + "\n";
 
     // Pieces must not change the result.
     for (size_t piece : {size_t(1), size_t(3), size_t(63), size_t(64),
                          size_t(65), size_t(127), size_t(128), size_t(129)}) {
       ut::Context context(std::to_string(size) + " bytes in pieces of " +
                           std::to_string(piece));
-      CHECK_EQ(digest<util::Sha1>(data, piece),
-               digest<util::Sha1>(data, 1000000));
-      CHECK_EQ(digest<util::Sha256>(data, piece),
-               digest<util::Sha256>(data, 1000000));
-      CHECK_EQ(digest<util::Sha384>(data, piece),
-               digest<util::Sha384>(data, 1000000));
+      CHECK_EQ(digest<crypto::builtin::Sha1>(data, piece),
+               digest<crypto::builtin::Sha1>(data, 1000000));
+      CHECK_EQ(digest<crypto::builtin::Sha256>(data, piece),
+               digest<crypto::builtin::Sha256>(data, 1000000));
+      CHECK_EQ(digest<crypto::builtin::Sha384>(data, piece),
+               digest<crypto::builtin::Sha384>(data, 1000000));
     }
   }
 
@@ -136,7 +136,7 @@ TEST("SHA test vectors") {
 
 TEST("SHA test vectors with the generic code") {
   const GenericSha generic;
-  CHECK_EQ(std::string(util::getShaImplementation()), "generic");
+  CHECK_EQ(std::string(crypto::builtin::getShaImplementation()), "generic");
   checkVectors();
 }
 
@@ -152,7 +152,7 @@ TEST("SHA digests agree with hashlib with the generic code") {
 // The CPU decides which code the other tests use; this one compares the two
 // for messages of random lengths.
 TEST("SHA-NI gives the digests of the generic code") {
-  const std::string best = util::getShaImplementation();
+  const std::string best = crypto::builtin::getShaImplementation();
 
   if (best == "generic")
     SKIP("this CPU or build has no SHA extensions: only the generic code runs");
@@ -166,18 +166,18 @@ TEST("SHA-NI gives the digests of the generic code") {
     const size_t piece = 1 + ((seed >> 4) % 200);
     ut::Context context(std::to_string(size) + " bytes in pieces of " +
                         std::to_string(piece));
-    const std::string sha1 = digest<util::Sha1>(data, piece);
-    const std::string sha256 = digest<util::Sha256>(data, piece);
+    const std::string sha1 = digest<crypto::builtin::Sha1>(data, piece);
+    const std::string sha256 = digest<crypto::builtin::Sha256>(data, piece);
     const GenericSha generic;
-    CHECK_EQ(digest<util::Sha1>(data, piece), sha1);
-    CHECK_EQ(digest<util::Sha256>(data, piece), sha256);
+    CHECK_EQ(digest<crypto::builtin::Sha1>(data, piece), sha1);
+    CHECK_EQ(digest<crypto::builtin::Sha256>(data, piece), sha256);
   }
 }
 
 // OSXCROSS_TOOLS_SHA=generic leaves the generic code in use.
 TEST("OSXCROSS_TOOLS_SHA=generic selects the generic code") {
   if (ut::isSubRun()) {
-    CHECK_EQ(std::string(util::getShaImplementation()), "generic");
+    CHECK_EQ(std::string(crypto::builtin::getShaImplementation()), "generic");
     return;
   }
 
@@ -187,8 +187,8 @@ TEST("OSXCROSS_TOOLS_SHA=generic selects the generic code") {
 }
 
 TEST("a hash can be used for the next message after reset") {
-  util::Sha1 hash;
-  uint8_t out[util::Sha1::DigestSize];
+  crypto::builtin::Sha1 hash;
+  uint8_t out[crypto::builtin::Sha1::DigestSize];
   hash.update(reinterpret_cast<const uint8_t *>("junk"), 4);
   hash.reset();
   hash.update(reinterpret_cast<const uint8_t *>("abc"), 3);

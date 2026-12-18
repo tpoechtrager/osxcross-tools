@@ -20,11 +20,11 @@
 
 #include <string>
 
-namespace util {
+namespace crypto {
 
 // The 16 bytes of the digest.
 std::string md5(const std::string &data);
 
-} // namespace util
+} // namespace crypto
 
 #endif // OSXCROSS_COMMON_CRYPTO_MD5_H

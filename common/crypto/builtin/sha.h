@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_UTIL_SHA_H
-#define OSXCROSS_COMMON_UTIL_SHA_H
+#ifndef OSXCROSS_COMMON_CRYPTO_BUILTIN_SHA_H
+#define OSXCROSS_COMMON_CRYPTO_BUILTIN_SHA_H
 
 // SHA-1, SHA-256 and SHA-384 after FIPS 180-4. Each class hashes one
 // message at a time: update() any number of times, then finish(), which
@@ -21,7 +21,8 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace util {
+namespace crypto {
+namespace builtin {
 
 // The code that compresses the blocks of SHA-1 and SHA-256: "sha-ni" if the
 // CPU has the SHA extensions of x86, else "generic". The environment variable
@@ -97,6 +98,7 @@ private:
   uint64_t totalSize;
 };
 
-} // namespace util
+} // namespace builtin
+} // namespace crypto
 
-#endif // OSXCROSS_COMMON_UTIL_SHA_H
+#endif // OSXCROSS_COMMON_CRYPTO_BUILTIN_SHA_H

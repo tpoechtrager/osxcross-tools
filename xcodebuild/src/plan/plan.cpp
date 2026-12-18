@@ -327,7 +327,7 @@ struct Planner {
   // known; the MD5 of the project path takes its place.
   std::string getOverlayPath() const {
     const std::string hash =
-        util::toHex(util::toBytes(util::md5(table.get("PROJECT_FILE_PATH"))));
+        util::toHex(util::toBytes(crypto::md5(table.get("PROJECT_FILE_PATH"))));
     return util::joinPath(table.get("CONFIGURATION_TEMP_DIR"),
                           table.get("PROJECT_NAME") + "-" + hash + "-VFS" +
                               table.get("EFFECTIVE_PLATFORM_NAME") +
@@ -532,9 +532,9 @@ struct Planner {
 
     const std::string stem = getStem(source.path);
     const std::string name =
-        stemCounts[stem] > 1 ? stem + "-" + util::toHex(util::toBytes(util::md5(
-                                     source.path)))
-                  : stem;
+        stemCounts[stem] > 1
+            ? stem + "-" + util::toHex(util::toBytes(crypto::md5(source.path)))
+            : stem;
     return util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
                           name + ".o");
   }

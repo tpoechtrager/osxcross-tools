@@ -16,7 +16,8 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace util {
+namespace crypto {
+namespace builtin {
 
 namespace {
 
@@ -661,4 +662,5 @@ void Sha384::compressBlock(const uint8_t *block) {
   state[7] += h;
 }
 
-} // namespace util
+} // namespace builtin
+} // namespace crypto

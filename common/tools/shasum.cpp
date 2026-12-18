@@ -63,14 +63,14 @@ bool digest(FILE *in, std::string &hex) {
 bool digestOf(Algorithm algorithm, FILE *in, std::string &hex) {
   switch (algorithm) {
   case Algorithm::SHA1:
-    return digest<util::Sha1>(in, hex);
+    return digest<crypto::builtin::Sha1>(in, hex);
   case Algorithm::SHA384:
-    return digest<util::Sha384>(in, hex);
+    return digest<crypto::builtin::Sha384>(in, hex);
   case Algorithm::SHA256:
     break;
   }
 
-  return digest<util::Sha256>(in, hex);
+  return digest<crypto::builtin::Sha256>(in, hex);
 }
 
 } // namespace

@@ -253,7 +253,7 @@ std::string getConfiguration(const project::Project &project,
 }
 
 std::string getDerivedDataName(const std::string &path) {
-  const std::string digest = util::md5(path);
+  const std::string digest = crypto::md5(path);
   const uint8_t *bytes = reinterpret_cast<const uint8_t *>(digest.data());
   std::string hash;
 

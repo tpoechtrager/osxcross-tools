@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 
-// MD5 (src/util/md5.h), with the test suite of RFC 1321 and Python's
+// MD5 (common/crypto/md5.h), with the test suite of RFC 1321 and Python's
 // hashlib as references.
 
 #include <string>
@@ -25,7 +25,7 @@
 namespace {
 
 std::string hexMD5(const std::string &data) {
-  return util::toHex(util::toBytes(util::md5(data)));
+  return util::toHex(util::toBytes(crypto::md5(data)));
 }
 
 } // unnamed namespace

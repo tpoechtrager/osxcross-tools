@@ -43,7 +43,7 @@ std::string hex(const uint8_t *digest, size_t size) {
 // "ERROR" if a read fails.
 std::string contentHash(const image::HfsVolume &volume,
                         const image::HfsEntry &entry, size_t piece) {
-  util::Sha1 sha;
+  crypto::builtin::Sha1 sha;
   Bytes buffer(piece);
 
   for (uint64_t pos = 0; pos < entry.size;) {
@@ -58,7 +58,7 @@ std::string contentHash(const image::HfsVolume &volume,
     pos += part;
   }
 
-  uint8_t digest[util::Sha1::DigestSize];
+  uint8_t digest[crypto::builtin::Sha1::DigestSize];
   sha.finish(digest);
   return hex(digest, sizeof(digest));
 }

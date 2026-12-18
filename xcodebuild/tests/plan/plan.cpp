@@ -524,7 +524,7 @@ TEST("the layout, links and files of a framework") {
                  "-gmodules -fmodule-name=MyFW -fpascal-strings ");
   const std::string overlay =
       dir + "/build/framework.build/Debug/framework-" +
-      util::toHex(util::toBytes(util::md5(dir + "/framework.xcodeproj"))) +
+      util::toHex(util::toBytes(crypto::md5(dir + "/framework.xcodeproj"))) +
       "-VFS/all-product-headers.yaml";
   CHECK_CONTAINS(join(compile->command),
                  " -I" + temp + "/MyFW-all-non-framework-target-headers.hmap "
@@ -882,7 +882,7 @@ TEST("sources with the same name get the MD5 of their path") {
     const std::string source = dir + "/" + name;
     const std::string object =
         objects + "plain-" +
-        util::toHex(util::toBytes(util::md5(source))) + ".o";
+        util::toHex(util::toBytes(crypto::md5(source))) + ".o";
     const plan::Step *compile = findStep(p.steps, "CompileC", source + " ");
     REQUIRE(compile);
     CHECK_EQ(join(compile->outputs), object);
@@ -951,7 +951,7 @@ TEST("the overlay maps the product headers of frameworks to the sources") {
   CHECK_EQ(overlay->title,
            dir + "/build/module-maps.build/Debug/module-maps-" +
                util::toHex(util::toBytes(
-                   util::md5(dir + "/module-maps.xcodeproj"))) +
+                   crypto::md5(dir + "/module-maps.xcodeproj"))) +
                "-VFS/all-product-headers.yaml");
   CHECK_EQ(overlay->dir, dir + "/module-maps.xcodeproj");
   const auto file = [](const std::string &name, const std::string &path) {

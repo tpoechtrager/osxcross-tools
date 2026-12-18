@@ -19,7 +19,7 @@
 
 #include "common/util/bytes.h"
 
-namespace util {
+namespace crypto {
 namespace {
 
 // The shift amounts of the 64 steps, four per round.
@@ -48,7 +48,7 @@ void processBlock(const uint8_t *block, uint32_t state[4]) {
   uint32_t words[16];
 
   for (int i = 0; i < 16; ++i)
-    words[i] = readLE32(block + 4 * i);
+    words[i] = util::readLE32(block + 4 * i);
 
   uint32_t a = state[0];
   uint32_t b = state[1];
@@ -100,7 +100,7 @@ std::string md5(const std::string &data) {
     padded += '\0';
 
   uint8_t length[8];
-  writeLE64(length, static_cast<uint64_t>(data.size()) * 8);
+  util::writeLE64(length, static_cast<uint64_t>(data.size()) * 8);
   padded.append(reinterpret_cast<const char *>(length), 8);
 
   for (size_t i = 0; i < padded.size(); i += 64)
@@ -110,11 +110,11 @@ std::string md5(const std::string &data) {
 
   for (uint32_t word : state) {
     uint8_t bytes[4];
-    writeLE32(bytes, word);
+    util::writeLE32(bytes, word);
     digest.append(reinterpret_cast<const char *>(bytes), 4);
   }
 
   return digest;
 }
 
-} // namespace util
+} // namespace crypto

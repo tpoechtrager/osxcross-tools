@@ -47,11 +47,11 @@ std::unique_ptr<Hasher> BuiltinBackend::createHasher(
     HashAlgorithm algorithm) const {
   switch (algorithm) {
   case SHA1:
-    return std::unique_ptr<Hasher>(new BuiltinHasher<util::Sha1, SHA1>);
+    return std::unique_ptr<Hasher>(new BuiltinHasher<Sha1, SHA1>);
   case SHA256:
-    return std::unique_ptr<Hasher>(new BuiltinHasher<util::Sha256, SHA256>);
+    return std::unique_ptr<Hasher>(new BuiltinHasher<Sha256, SHA256>);
   case SHA384:
-    return std::unique_ptr<Hasher>(new BuiltinHasher<util::Sha384, SHA384>);
+    return std::unique_ptr<Hasher>(new BuiltinHasher<Sha384, SHA384>);
   case UNKNOWN_HASH_ALGORITHM:
     break;
   }

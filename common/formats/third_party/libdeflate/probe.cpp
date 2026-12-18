@@ -69,8 +69,8 @@ const char *const MemberDigests[] = {
 };
 
 std::string sha256(const std::vector<uint8_t> &bytes) {
-  util::Sha256 sha;
-  uint8_t digest[util::Sha256::DigestSize];
+  crypto::builtin::Sha256 sha;
+  uint8_t digest[crypto::builtin::Sha256::DigestSize];
   std::string hex;
 
   sha.update(bytes.data(), bytes.size());
