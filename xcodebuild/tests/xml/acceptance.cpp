@@ -119,7 +119,7 @@ TEST("the document: BOM, misc items, one root element, DOCTYPE") {
     {"", "error: line 1: no root element"},
     {"\n", "error: line 2: no root element"},
     {"<?xml?>", "error: line 1: no root element"},
-    {"<?>", "error: line 1: no root element"},
+    {"<?>", "error: line 1: unterminated processing instruction"},
     {"text<a/>", "error: line 1: expected an element"},
     {"x", "error: line 1: expected an element"},
     {"<", "error: line 1: expected a name"},
@@ -190,15 +190,14 @@ TEST("comments and processing instructions") {
     {"<a><?x ?>t</a>", "a\"t\""},
     {"<a>t<?x?>u</a>", "a\"tu\""},
     {"<a/><!-- x --> <?y?> \n", "a"},
-    // The end is searched from the start of the item, so that "<!-->",
-    // "<!--->" and "<?>" are complete comments and instructions. XML does not
-    // allow them.
-    {"<!--><a/>", "a"},
-    {"<!---><a/>", "a"},
-    {"<a><!--></a>", "a"},
-    {"<a><!---></a>", "a"},
-    {"<?>\n<a/>", "a"},
-    {"<a><?></a>", "a"},
+    // The end of a comment or an instruction is searched after its start,
+    // so "<!-->" and "<?>" are not complete.
+    {"<!--><a/>", "error: line 1: unterminated comment"},
+    {"<!---><a/>", "error: line 1: unterminated comment"},
+    {"<a><!--></a>", "error: line 1: unterminated comment"},
+    {"<a><!---></a>", "error: line 1: unterminated comment"},
+    {"<?>\n<a/>", "error: line 1: unterminated processing instruction"},
+    {"<a><?></a>", "error: line 1: unterminated processing instruction"},
     // An unterminated one reports the line where it starts.
     {"<!-- unterminated <a/>", "error: line 1: unterminated comment"},
     {"<a>\n<!-- x\n</a>", "error: line 2: unterminated comment"},

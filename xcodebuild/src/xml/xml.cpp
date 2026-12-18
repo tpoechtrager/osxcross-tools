@@ -72,9 +72,11 @@ struct Parser {
       ++pos;
   }
 
-  // Skips up to and including the terminator.
-  bool skipPast(const char *terminator, const char *what) {
-    const size_t end = text.find(terminator, pos);
+  // Skips an item that starts with opener up to and including the
+  // terminator, which is searched after the opener.
+  bool skipPast(const char *opener, const char *terminator, const char *what) {
+    const size_t end =
+        text.find(terminator, pos + std::char_traits<char>::length(opener));
 
     if (end == std::string::npos)
       return fail(std::string("unterminated ") + what);
@@ -115,10 +117,10 @@ struct Parser {
     skipped = true;
 
     if (startsWith("<!--"))
-      return skipPast("-->", "comment");
+      return skipPast("<!--", "-->", "comment");
 
     if (startsWith("<?"))
-      return skipPast("?>", "processing instruction");
+      return skipPast("<?", "?>", "processing instruction");
 
     if (startsWith("<!DOCTYPE"))
       return skipDoctype();
