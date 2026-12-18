@@ -258,7 +258,7 @@ Every hard link in these archives has its data, so there is nothing to look up.
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
 - `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.3 and later, `.dmg` of Xcode 3 and later (UDIF images with zlib,
-  bzip2 or ADC blocks and an HFS+ volume; no `.dmg` of the Command Line Tools yet). HFS compression of types
+  bzip2 or ADC blocks and an HFS+ volume). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
   GNU tar pads them.

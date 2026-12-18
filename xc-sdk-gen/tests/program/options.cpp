@@ -109,7 +109,7 @@ TEST("help and version need no input") {
   REQUIRE(parse({"--version"}, options, error));
   CHECK(options.version);
   CHECK_CONTAINS(program::usage(),
-                 "usage: xc-sdk-gen [options] <input.xip|input.dmg>");
+                 "usage: xc-sdk-gen [options] <input.xip|input.aea|input.dmg>");
   CHECK_CONTAINS(program::usage(), "--reproducible");
   CHECK_CONTAINS(program::usage(), "ios-simulator");
 }
