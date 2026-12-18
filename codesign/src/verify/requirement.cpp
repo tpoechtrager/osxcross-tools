@@ -14,7 +14,8 @@
 #include "verify/requirement.h"
 
 #include "policy/directory.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "signature/entitlements.h"
 
@@ -23,16 +24,16 @@ namespace verify {
 bool getDesignatedRequirement(const signature::EmbeddedSignature &embedded,
                               util::Bytes &requirement, bool &isExplicit,
                               std::string &error) {
-  const signature::BlobEntry *set =
+  const blob::Entry *set =
       embedded.findBlob(signature::SlotRequirements);
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
 
-  if (set && !requirements::parseSet(set->blob, entries, error))
+  if (set && !requirements::parseSet(set->payload, entries, error))
     return false;
 
   for (const auto &entry : entries) {
-    if (entry.first == requirements::TypeDesignated) {
-      requirement = entry.second;
+    if (entry.type == requirements::TypeDesignated) {
+      requirement = entry.payload;
       isExplicit = true;
       return true;
     }
@@ -71,16 +72,16 @@ requirements::Context makeContext(
   context.infoPlist = infoPlist;
 
   std::string error;
-  const signature::BlobEntry *der =
+  const blob::Entry *der =
       embedded.findBlob(signature::SlotDEREntitlements);
-  const signature::BlobEntry *xml =
+  const blob::Entry *xml =
       embedded.findBlob(signature::SlotEntitlements);
 
   if ((der && signature::decodeEntitlements(
-                  util::Bytes(der->blob.begin() + 8, der->blob.end()),
+                  util::Bytes(der->payload.begin() + 8, der->payload.end()),
                   entitlementsStorage, error)) ||
-      (xml && plist::parse(std::string(xml->blob.begin() + 8,
-                                       xml->blob.end()),
+      (xml && plist::parse(std::string(xml->payload.begin() + 8,
+                                       xml->payload.end()),
                            entitlementsStorage)))
     context.entitlements = &entitlementsStorage;
 

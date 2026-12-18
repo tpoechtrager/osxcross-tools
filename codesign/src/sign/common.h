@@ -24,7 +24,7 @@
 
 #include "common/util/bytes.h"
 #include "sign/options.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
 #include "signature/embedded.h"
 
 namespace sign {
@@ -35,7 +35,7 @@ struct Metadata {
   std::string identifier;
   uint32_t flags; // with adhoc for ad-hoc signatures
   // Requirements, entitlements and constraints in slot order.
-  std::vector<signature::BlobEntry> blobs;
+  std::vector<blob::Entry> blobs;
 };
 
 // The metadata of a new signature. 'old' is the old signature that
@@ -51,7 +51,7 @@ bool makeMetadata(const Options &options,
 
 // The number of special slots: the highest slot of a blob, at least
 // 'lowest'.
-uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
+uint32_t countSpecialSlots(const std::vector<blob::Entry> &blobs,
                            uint32_t lowest);
 
 // The SuperBlob of an embedded signature: the first CodeDirectory in slot
@@ -61,7 +61,7 @@ uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
 // identification follows the CMS signature in a separate wrapper.
 bool makeSignature(const Options &options,
                    const std::vector<util::Bytes> &directoryBlobs,
-                   const std::vector<signature::BlobEntry> &blobs,
+                   const std::vector<blob::Entry> &blobs,
                    util::Bytes &superBlob, std::string &error,
                    const util::Bytes &identification = util::Bytes());
 

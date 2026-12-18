@@ -17,7 +17,8 @@
 #include "dmg/dmg.h"
 #include "sign/common.h"
 #include "sign/identifier.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "signature/embedded.h"
 
@@ -104,9 +105,9 @@ bool signDiskImage(util::Bytes &data, const std::string &fileName,
     directory.specialSlots[signature::SlotRepSpecific - 1] =
         signature::hashData(type, image.trailer.data(), image.trailer.size());
 
-    for (const signature::BlobEntry &entry : metadata.blobs)
-      directory.specialSlots[entry.slot - 1] =
-          signature::hashData(type, entry.blob.data(), entry.blob.size());
+    for (const blob::Entry &entry : metadata.blobs)
+      directory.specialSlots[entry.type - 1] =
+          signature::hashData(type, entry.payload.data(), entry.payload.size());
 
     directory.codeSlots =
         signature::hashPages(data.data(), image.dataEnd, pageSize, type);

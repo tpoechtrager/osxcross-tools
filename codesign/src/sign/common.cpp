@@ -21,14 +21,14 @@ namespace sign {
 namespace {
 
 bool makeEntitlementBlobs(const std::string &entitlements,
-                          std::vector<signature::BlobEntry> &blobs,
+                          std::vector<blob::Entry> &blobs,
                           std::string &error) {
   // A complete blob, as codesign -d --entitlements :- writes it with
   // older versions, is accepted, too.
   std::string xml = entitlements;
   const util::Bytes bytes = util::toBytes(entitlements);
 
-  if (signature::getBlobMagic(bytes) == signature::MagicEntitlements &&
+  if (blob::getMagic(bytes) == blob::MagicEntitlements &&
       util::readBE32(bytes.data() + 4) == bytes.size())
     xml = entitlements.substr(8);
 
@@ -38,10 +38,10 @@ bool makeEntitlementBlobs(const std::string &entitlements,
     return false;
 
   blobs.push_back({signature::SlotEntitlements,
-                   signature::makeBlob(signature::MagicEntitlements,
-                                       util::toBytes(xml))});
+                   blob::make(blob::MagicEntitlements,
+                              util::toBytes(xml))});
   blobs.push_back({signature::SlotDEREntitlements,
-                   signature::makeBlob(signature::MagicDEREntitlements, der)});
+                   blob::make(blob::MagicDEREntitlements, der)});
   return true;
 }
 
@@ -82,13 +82,13 @@ bool makeMetadata(const Options &options,
     requirements = options.requirements;
   else if (old && (options.preserve & PreserveRequirements) &&
            old->findBlob(signature::SlotRequirements))
-    requirements = old->findBlob(signature::SlotRequirements)->blob;
+    requirements = old->findBlob(signature::SlotRequirements)->payload;
   else if (options.signer)
     requirements =
         options.signer->getDesignatedRequirement(metadata.identifier);
   else
-    requirements = signature::makeBlob(signature::MagicRequirements,
-                                       util::Bytes(4, 0));
+    requirements =
+        blob::make(blob::MagicRequirements, util::Bytes(4, 0));
 
   metadata.blobs.clear();
   metadata.blobs.push_back({signature::SlotRequirements, requirements});
@@ -100,7 +100,7 @@ bool makeMetadata(const Options &options,
              (options.preserve & PreserveEntitlements)) {
     for (uint32_t slot :
          {signature::SlotEntitlements, signature::SlotDEREntitlements}) {
-      if (const signature::BlobEntry *entry = old->findBlob(slot))
+      if (const blob::Entry *entry = old->findBlob(slot))
         metadata.blobs.push_back(*entry);
     }
   }
@@ -121,9 +121,9 @@ bool makeMetadata(const Options &options,
 
     if (!der.empty()) {
       metadata.blobs.push_back(
-          {slot, signature::makeBlob(signature::MagicLaunchConstraint, der)});
+          {slot, blob::make(blob::MagicLaunchConstraint, der)});
     } else if (old && keep) {
-      if (const signature::BlobEntry *entry = old->findBlob(slot))
+      if (const blob::Entry *entry = old->findBlob(slot))
         metadata.blobs.push_back(*entry);
     }
   }
@@ -131,13 +131,13 @@ bool makeMetadata(const Options &options,
   return true;
 }
 
-uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
+uint32_t countSpecialSlots(const std::vector<blob::Entry> &blobs,
                            uint32_t lowest) {
   uint32_t count = lowest;
 
-  for (const signature::BlobEntry &entry : blobs) {
-    if (entry.slot > count)
-      count = entry.slot;
+  for (const blob::Entry &entry : blobs) {
+    if (entry.type > count)
+      count = entry.type;
   }
 
   return count;
@@ -145,7 +145,7 @@ uint32_t countSpecialSlots(const std::vector<signature::BlobEntry> &blobs,
 
 bool makeSignature(const Options &options,
                    const std::vector<util::Bytes> &directoryBlobs,
-                   const std::vector<signature::BlobEntry> &blobs,
+                   const std::vector<blob::Entry> &blobs,
                    util::Bytes &superBlob, std::string &error,
                    const util::Bytes &identification) {
   util::Bytes cms;
@@ -154,7 +154,7 @@ bool makeSignature(const Options &options,
       !options.signer->sign(directoryBlobs, options.hashTypes, cms, error))
     return false;
 
-  std::vector<signature::BlobEntry> entries;
+  std::vector<blob::Entry> entries;
   entries.push_back({signature::SlotCodeDirectory, directoryBlobs[0]});
   entries.insert(entries.end(), blobs.begin(), blobs.end());
 
@@ -165,15 +165,15 @@ bool makeSignature(const Options &options,
          directoryBlobs[i]});
 
   entries.push_back({signature::SlotSignature,
-                     signature::makeBlob(signature::MagicBlobWrapper, cms)});
+                     blob::make(blob::MagicBlobWrapper, cms)});
   if (options.external) {
     entries.push_back(
         {signature::SlotIdentification,
-         signature::makeBlob(signature::MagicBlobWrapper, identification)});
+         blob::make(blob::MagicBlobWrapper, identification)});
   }
 
   superBlob =
-      signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
+      blob::makeSuperBlob(blob::MagicEmbeddedSignature, entries);
   return true;
 }
 

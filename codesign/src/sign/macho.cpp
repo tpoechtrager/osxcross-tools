@@ -23,7 +23,8 @@
 #include "sign/common.h"
 #include "sign/exec-segment.h"
 #include "sign/identifier.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "signature/embedded.h"
 #include "signature/entitlements.h"
@@ -181,10 +182,10 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
                              ? signature::ExecSegMainBinary
                              : 0;
 
-  for (const signature::BlobEntry &entry : metadata.blobs) {
-    if (entry.slot == signature::SlotEntitlements)
+  for (const blob::Entry &entry : metadata.blobs) {
+    if (entry.type == signature::SlotEntitlements)
       execSegFlags |= getExecSegFlags(
-          std::string(entry.blob.begin() + 8, entry.blob.end()));
+          std::string(entry.payload.begin() + 8, entry.payload.end()));
   }
 
   const uint32_t specialCount = countSpecialSlots(
@@ -223,8 +224,8 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
               (teamID.empty() ? 0 : teamID.size() + 1) +
               (specialCount + codeSlots) * signature::getHashSize(type);
 
-    for (const signature::BlobEntry &entry : metadata.blobs)
-      size += entry.blob.size();
+    for (const blob::Entry &entry : metadata.blobs)
+      size += entry.payload.size();
 
     size = util::alignUp(size + ReservedCMSSize, 16);
 
@@ -272,9 +273,9 @@ bool signSlice(util::Bytes &slice, const std::string &derivedIdentifier,
           signature::hashData(type, options.resources.data(),
                               options.resources.size());
 
-    for (const signature::BlobEntry &entry : metadata.blobs)
-      directory.specialSlots[entry.slot - 1] =
-          signature::hashData(type, entry.blob.data(), entry.blob.size());
+    for (const blob::Entry &entry : metadata.blobs)
+      directory.specialSlots[entry.type - 1] =
+          signature::hashData(type, entry.payload.data(), entry.payload.size());
 
     directory.codeSlots =
         signature::hashPages(code.data(), limit, pageSize, type);
@@ -423,20 +424,20 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
   }
 
   // Slot zero holds the components shared by all architectures.
-  std::vector<signature::BlobEntry> shared, entries;
+  std::vector<blob::Entry> shared, entries;
 
   if (options.hasResources)
     shared.push_back({signature::SlotResources,
-                      signature::makeBlob(signature::MagicBlobWrapper,
-                                          options.resources)});
+                      blob::make(blob::MagicBlobWrapper,
+                                 options.resources)});
 
   entries.push_back(
-      {0, signature::makeSuperBlob(signature::MagicEmbeddedSignature, shared)});
+      {0, blob::makeSuperBlob(blob::MagicEmbeddedSignature, shared)});
 
   for (size_t i : macho::getSliceOrder(container, /*nativeFirst=*/false)) {
     const uint32_t cpu = container.slices[i].cpuType;
 
-    if (signature::findBlob(entries, cpu)) {
+    if (blob::find(entries, cpu)) {
       error = "duplicate CPU type in detached signature";
       return false;
     }
@@ -444,7 +445,7 @@ bool signMachO(util::Bytes &data, const std::string &fileName,
     entries.push_back({cpu, std::move(slices[i])});
   }
 
-  data = signature::makeSuperBlob(signature::MagicDetachedSignature, entries);
+  data = blob::makeSuperBlob(blob::MagicDetachedSignature, entries);
   return true;
 }
 

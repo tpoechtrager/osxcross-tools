@@ -12,7 +12,7 @@
  ***********************************************************************/
 
 #include "requirements/requirements.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -36,12 +36,12 @@ const char *const Generic = "invalid requirement set";
 
 } // unnamed namespace
 
-// What parseSet() accepts, as it is today. It is the same container as a
-// SuperBlob with other limits: the length field is the size of the buffer, a
-// requirement needs at least 12 bytes, a requirement may start in the index
-// and the requirements may overlap. Every failure has the same message.
+// What parseSet() accepts, as it is today (blob::RequirementSetProfile): the
+// length field is the size of the buffer, a requirement needs at least 12
+// bytes, a requirement may start in the index and the requirements may
+// overlap. Every failure has the same message.
 TEST("what a requirement set may look like") {
-  const uint32_t magic = signature::MagicRequirements;
+  const uint32_t magic = blob::MagicRequirements;
   // A requirement of 12 bytes: magic, length and the kind.
   const util::Bytes requirement = words({0xfade0c00, 12, 1});
   struct Case {
@@ -96,8 +96,11 @@ TEST("what a requirement set may look like") {
 
   for (const Case &c : cases) {
     ut::Context context(c.name);
-    std::vector<std::pair<uint32_t, util::Bytes>> entries;
-    entries.push_back(std::make_pair(77u, util::Bytes(1, 7)));
+    std::vector<blob::Entry> entries;
+    blob::Entry old;
+    old.type = 77;
+    old.payload = util::Bytes(1, 7);
+    entries.push_back(old);
     std::string error = "old";
     const bool ok = requirements::parseSet(c.data, entries, error);
     CHECK_EQ(ok, c.ok);
@@ -110,7 +113,7 @@ TEST("what a requirement set may look like") {
       // The same message for every failure; the entries stay as they were.
       CHECK_EQ(error, Generic);
       REQUIRE(entries.size() == 1u);
-      CHECK_EQ(entries[0].first, 77u);
+      CHECK_EQ(entries[0].type, 77u);
     }
   }
 }
@@ -119,41 +122,37 @@ TEST("the entries of a requirement set") {
   const util::Bytes first = words({0xfade0c00, 12, 1});
   const util::Bytes second = words({0xfade0c00, 16, 1, 0x99});
   const util::Bytes data = join(
-      words({signature::MagicRequirements, 56, 2, 3, 28, 1, 40}),
+      words({blob::MagicRequirements, 56, 2, 3, 28, 1, 40}),
       join(first, second));
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
   std::string error;
   REQUIRE(requirements::parseSet(data, entries, error));
   REQUIRE(entries.size() == 2u);
-  CHECK_EQ(entries[0].first, 3u);
-  CHECK(entries[0].second == first);
-  CHECK_EQ(entries[1].first, 1u);
-  CHECK(entries[1].second == second);
+  CHECK_EQ(entries[0].type, 3u);
+  CHECK(entries[0].payload == first);
+  CHECK_EQ(entries[1].type, 1u);
+  CHECK(entries[1].payload == second);
 }
 
-// The writer of a set makes the container that makeSuperBlob() makes with
-// the magic of a requirement set.
-TEST("a requirement set is written like a SuperBlob") {
+// A set written with blob::makeSuperBlob() is read by parseSet().
+TEST("a requirement set that the writer of the blobs made") {
   const util::Bytes first = words({0xfade0c00, 12, 1});
   const util::Bytes second = words({0xfade0c00, 16, 1, 0x99});
-  const util::Bytes set = requirements::makeSet({{3, first}, {1, second}});
-  CHECK(set == signature::makeSuperBlob(
-                   signature::MagicRequirements,
-                   {{3, first}, {1, second}}));
-  CHECK_EQ(util::toHex(requirements::makeSet({})), "fade0c010000000c00000000");
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  const util::Bytes set = blob::makeSuperBlob(
+      blob::MagicRequirements, {{3, first}, {1, second}});
+  std::vector<blob::Entry> entries;
   std::string error;
   REQUIRE(requirements::parseSet(set, entries, error));
   REQUIRE(entries.size() == 2u);
-  CHECK(entries[1].second == second);
+  CHECK(entries[1].payload == second);
 }
 
-// MaxBlobSize is a limit of the SuperBlob reader only.
+// blob::MaxBlobSize is a limit of the SuperBlob profile only.
 TEST("a requirement set is not limited to the size of a SuperBlob") {
-  util::Bytes data(static_cast<size_t>(signature::MaxBlobSize) + 16);
-  util::writeBE32(data.data(), signature::MagicRequirements);
+  util::Bytes data(static_cast<size_t>(blob::MaxBlobSize) + 16);
+  util::writeBE32(data.data(), blob::MagicRequirements);
   util::writeBE32(data.data() + 4, static_cast<uint32_t>(data.size()));
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
   std::string error;
   CHECK(requirements::parseSet(data, entries, error));
   CHECK(entries.empty());

@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "blob/blob.h"
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
 
@@ -51,13 +52,12 @@ bool compileExpression(const std::string &text, util::Bytes &requirement,
 // requirement set (0xfade0c01).
 bool compile(const std::string &text, util::Bytes &blob, std::string &error);
 
-// A requirement set of (type, requirement blob) entries.
-util::Bytes makeSet(
-    const std::vector<std::pair<uint32_t, util::Bytes>> &requirements);
-
-// The entries of a requirement set.
-bool parseSet(const util::Bytes &blob,
-              std::vector<std::pair<uint32_t, util::Bytes>> &requirements,
+// The entries of a requirement set (blob::MagicRequirements): the type of
+// each requirement and its blob. It is written with blob::makeSuperBlob().
+// Fails with the message "invalid requirement set" whatever is wrong with
+// the set (see blob::RequirementSetProfile for what is accepted); then
+// 'requirements' stays as it was. On success 'error' is cleared.
+bool parseSet(const util::Bytes &blob, std::vector<blob::Entry> &requirements,
               std::string &error);
 
 // The text of a requirement blob or set, as codesign -d -r- prints it.

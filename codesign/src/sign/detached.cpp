@@ -15,7 +15,8 @@
 
 #include "common/crypto/crypto.h"
 #include "sign/common.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 
 namespace sign {
@@ -72,9 +73,9 @@ bool signDetached(const util::Bytes &code,
           signature::hashData(type, options.resources.data(),
                               options.resources.size());
 
-    for (const signature::BlobEntry &entry : metadata.blobs)
-      directory.specialSlots[entry.slot - 1] =
-          signature::hashData(type, entry.blob.data(), entry.blob.size());
+    for (const blob::Entry &entry : metadata.blobs)
+      directory.specialSlots[entry.type - 1] =
+          signature::hashData(type, entry.payload.data(), entry.payload.size());
 
     directory.codeSlots =
         signature::hashPages(code.data(), code.size(), pageSize, type);
@@ -91,8 +92,8 @@ bool signDetached(const util::Bytes &code,
     if (options.hasResources)
       metadata.blobs.insert(metadata.blobs.begin() + 1,
                             {signature::SlotResources,
-                             signature::makeBlob(signature::MagicBlobWrapper,
-                                                 options.resources)});
+                             blob::make(blob::MagicBlobWrapper,
+                                        options.resources)});
   }
 
   return makeSignature(detachedOptions, directoryBlobs, metadata.blobs,

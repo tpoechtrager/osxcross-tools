@@ -26,7 +26,7 @@
 #include "sign/detached.h"
 #include "sign/identifier.h"
 #include "sign/macho.h"
-#include "signature/blob.h"
+#include "signature/slots.h"
 #include "signature/embedded.h"
 #include "requirements/requirements.h"
 #include "common/util/file.h"

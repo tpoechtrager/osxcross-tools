@@ -95,9 +95,9 @@ void readEverything(const util::Bytes &data) {
     display::describe(description, image, embedded, 4);
     std::string text;
 
-    if (const signature::BlobEntry *set =
+    if (const blob::Entry *set =
             embedded.findBlob(signature::SlotRequirements))
-      requirements::decompile(set->blob, text, error);
+      requirements::decompile(set->payload, text, error);
 
     identity::getCertificates(embedded);
   }
@@ -240,12 +240,12 @@ TEST("random requirement blobs and text") {
   for (int i = 0; i < 2000; ++i) {
     const util::Bytes changed = mutate(blob, random);
     requirements::decompile(changed, text, error);
-    std::vector<std::pair<uint32_t, util::Bytes>> set;
+    std::vector<blob::Entry> set;
     bool satisfied = false;
 
     if (requirements::parseSet(changed, set, error)) {
       for (const auto &entry : set)
-        requirements::evaluate(entry.second, context, satisfied, error);
+        requirements::evaluate(entry.payload, context, satisfied, error);
     }
   }
 

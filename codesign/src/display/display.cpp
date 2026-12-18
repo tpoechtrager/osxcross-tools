@@ -215,13 +215,14 @@ std::string describe(const Description &description,
   else
     out += "Sealed Resources=present\n";
 
-  if (const signature::BlobEntry *requirements =
+  if (const blob::Entry *requirements =
           embedded.findBlob(signature::SlotRequirements)) {
-    const uint32_t count = requirements->blob.size() >= 12
-                               ? util::readBE32(requirements->blob.data() + 8)
-                               : 0;
+    const uint32_t count =
+        requirements->payload.size() >= 12
+            ? util::readBE32(requirements->payload.data() + 8)
+            : 0;
     out += "Internal requirements count=" + std::to_string(count) +
-           " size=" + std::to_string(requirements->blob.size()) + "\n";
+           " size=" + std::to_string(requirements->payload.size()) + "\n";
   } else {
     out += "Internal requirements=none\n";
   }

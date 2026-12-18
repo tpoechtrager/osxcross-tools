@@ -41,7 +41,8 @@
 #include "sign/dmg.h"
 #include "sign/identifier.h"
 #include "sign/macho.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "signature/detached.h"
 #include "signature/embedded.h"
@@ -188,10 +189,10 @@ bool readRequirements(const std::string &argument, bool designated,
       return false;
     }
 
-    const uint32_t magic = signature::getBlobMagic(data);
+    const uint32_t magic = blob::getMagic(data);
 
-    if (magic == signature::MagicRequirements ||
-        magic == signature::MagicRequirement) {
+    if (magic == blob::MagicRequirements ||
+        magic == blob::MagicRequirement) {
       blob = data;
     } else {
       text = util::toString(data);
@@ -203,9 +204,9 @@ bool readRequirements(const std::string &argument, bool designated,
     return false;
   }
 
-  if (designated &&
-      signature::getBlobMagic(blob) == signature::MagicRequirement)
-    blob = requirements::makeSet({{requirements::TypeDesignated, blob}});
+  if (designated && blob::getMagic(blob) == blob::MagicRequirement)
+    blob = blob::makeSuperBlob(blob::MagicRequirements,
+                               {{requirements::TypeDesignated, blob}});
 
   return true;
 }
@@ -319,7 +320,7 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
     std::string error;
     std::string xml = util::toString(data);
 
-    if (signature::getBlobMagic(data) == signature::MagicEntitlements)
+    if (blob::getMagic(data) == blob::MagicEntitlements)
       xml.erase(0, 8);
 
     if (!signature::encodeEntitlements(xml, der, error)) {
@@ -752,13 +753,13 @@ int checkRequirements(const Options &options, const std::string &path,
                           test, error))
       return fail(path, error);
 
-    if (signature::getBlobMagic(test) == signature::MagicRequirements) {
-      std::vector<std::pair<uint32_t, util::Bytes>> set;
+    if (blob::getMagic(test) == blob::MagicRequirements) {
+      std::vector<blob::Entry> set;
 
       if (!requirements::parseSet(test, set, error) || set.empty())
         return fail(path, "invalid requirement: " + error);
 
-      test = set.front().second;
+      test = set.front().payload;
     }
 
     if (!requirements::evaluate(test, context, satisfied, error))
@@ -1010,28 +1011,29 @@ int displayEntitlements(const Options &options,
     xml = true;
   }
 
-  const signature::BlobEntry *xmlBlob =
+  const blob::Entry *xmlBlob =
       embedded.findBlob(signature::SlotEntitlements);
-  const signature::BlobEntry *derBlob =
+  const blob::Entry *derBlob =
       embedded.findBlob(signature::SlotDEREntitlements);
 
   if (!xmlBlob && !derBlob)
     return 0;
 
   if (options.der && derBlob)
-    return writeOutput(target, util::Bytes(derBlob->blob.begin() + 8,
-                                           derBlob->blob.end()));
+    return writeOutput(target, util::Bytes(derBlob->payload.begin() + 8,
+                                           derBlob->payload.end()));
 
   plist::Value value;
   std::string error;
   bool found = derBlob && signature::decodeEntitlements(
-                              util::Bytes(derBlob->blob.begin() + 8,
-                                          derBlob->blob.end()),
+                              util::Bytes(derBlob->payload.begin() + 8,
+                                          derBlob->payload.end()),
                               value, error);
 
   if (!found && xmlBlob)
     found = plist::parse(
-        std::string(xmlBlob->blob.begin() + 8, xmlBlob->blob.end()), value);
+        std::string(xmlBlob->payload.begin() + 8, xmlBlob->payload.end()),
+        value);
 
   if (!found) {
     std::cerr << "codesign: cannot read the entitlements of the signature\n";
@@ -1055,7 +1057,7 @@ int displayRequirements(
 
   for (size_t i = 0; i < signatures.size(); ++i) {
     const signature::EmbeddedSignature &embedded = signatures[i];
-    const signature::BlobEntry *set =
+    const blob::Entry *set =
         embedded.findBlob(signature::SlotRequirements);
     std::string error;
 
@@ -1066,22 +1068,22 @@ int displayRequirements(
         directory.getSpecialSlot(signature::SlotRequirements);
 
     if (i == 0 && !bound.empty() &&
-        (set ? signature::hashData(directory.hashType, set->blob.data(),
-                                   set->blob.size()) != bound
+        (set ? signature::hashData(directory.hashType, set->payload.data(),
+                                   set->payload.size()) != bound
              : bound != util::Bytes(bound.size(), 0)))
       return fail(path, "invalid signature (code or signature have been "
                         "modified)");
 
     if (i == 0 && set) {
-      std::vector<std::pair<uint32_t, util::Bytes>> entries;
+      std::vector<blob::Entry> entries;
 
-      if (!requirements::parseSet(set->blob, entries, error) ||
-          !requirements::decompile(set->blob, text, error))
+      if (!requirements::parseSet(set->payload, entries, error) ||
+          !requirements::decompile(set->payload, text, error))
         return fail(path, error);
 
       for (const auto &requirement : entries)
         hasDesignated = hasDesignated ||
-                        requirement.first == requirements::TypeDesignated;
+                        requirement.type == requirements::TypeDesignated;
     }
 
     implicit += (implicit.empty() ? "# designated => " : " or ") +

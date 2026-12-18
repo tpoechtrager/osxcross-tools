@@ -16,7 +16,6 @@
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/macho/image.h"
 #include "sign/macho.h"
-#include "signature/blob.h"
 #include "test-framework/test.h"
 
 namespace {

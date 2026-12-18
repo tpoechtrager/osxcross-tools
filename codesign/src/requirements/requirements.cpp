@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "blob/blob.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
 
@@ -28,8 +29,6 @@ const char *const AppleRootCASHA1 =
 
 namespace {
 
-constexpr uint32_t MagicRequirement = 0xfade0c00;
-constexpr uint32_t MagicRequirements = 0xfade0c01;
 constexpr uint32_t KindExpression = 1;
 
 // The operations (ExprOp in requirement.h). The high byte holds flags.
@@ -623,7 +622,7 @@ private:
 
 util::Bytes wrapExpression(const util::Bytes &expression) {
   util::Bytes blob;
-  util::appendBE32(blob, MagicRequirement);
+  util::appendBE32(blob, blob::MagicRequirement);
   util::appendBE32(blob, static_cast<uint32_t>(expression.size() + 12));
   util::appendBE32(blob, KindExpression);
   util::append(blob, expression);
@@ -906,7 +905,8 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
 }
 
 bool decompileRequirement(const util::Bytes &blob, std::string &text) {
-  if (blob.size() < 12 || util::readBE32(blob.data()) != MagicRequirement ||
+  if (blob.size() < 12 ||
+      util::readBE32(blob.data()) != blob::MagicRequirement ||
       util::readBE32(blob.data() + 4) != blob.size() ||
       util::readBE32(blob.data() + 8) != KindExpression)
     return false;
@@ -1167,7 +1167,7 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
     return compileExpression(text, blob, error);
 
   Parser parser(tokens);
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
 
   while (!parser.atEnd()) {
     uint32_t type = 0;
@@ -1191,66 +1191,26 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
     if (!parser.parseExpression(expression, error))
       return false;
 
-    entries.push_back(std::make_pair(type, wrapExpression(expression)));
+    blob::Entry entry;
+    entry.type = type;
+    entry.payload = wrapExpression(expression);
+    entries.push_back(entry);
   }
 
-  blob = makeSet(entries);
+  blob = blob::makeSuperBlob(blob::MagicRequirements, entries);
   return true;
 }
 
-util::Bytes makeSet(
-    const std::vector<std::pair<uint32_t, util::Bytes>> &requirements) {
-  util::Bytes blob;
-  const size_t header = 12 + 8 * requirements.size();
-  size_t offset = header;
-  util::appendBE32(blob, MagicRequirements);
-  util::appendBE32(blob, 0);
-  util::appendBE32(blob, static_cast<uint32_t>(requirements.size()));
-
-  for (const auto &entry : requirements) {
-    util::appendBE32(blob, entry.first);
-    util::appendBE32(blob, static_cast<uint32_t>(offset));
-    offset += entry.second.size();
-  }
-
-  for (const auto &entry : requirements)
-    util::append(blob, entry.second);
-
-  util::writeBE32(blob.data() + 4, static_cast<uint32_t>(blob.size()));
-  return blob;
-}
-
 bool parseSet(const util::Bytes &blob,
-              std::vector<std::pair<uint32_t, util::Bytes>> &requirements,
-              std::string &error) {
-  error = "invalid requirement set";
+              std::vector<blob::Entry> &requirements, std::string &error) {
+  std::vector<blob::Entry> result;
+  std::string detail;
 
-  if (blob.size() < 12 || util::readBE32(blob.data()) != MagicRequirements ||
-      util::readBE32(blob.data() + 4) != blob.size())
+  if (!blob::parseSuperBlob(blob.data(), blob.size(),
+                            blob::MagicRequirements,
+                            blob::RequirementSetProfile, result, detail)) {
+    error = "invalid requirement set";
     return false;
-
-  const uint32_t count = util::readBE32(blob.data() + 8);
-
-  if (count > (blob.size() - 12) / 8)
-    return false;
-
-  std::vector<std::pair<uint32_t, util::Bytes>> result;
-
-  for (uint32_t i = 0; i < count; ++i) {
-    const uint32_t type = util::readBE32(blob.data() + 12 + 8 * i);
-    const uint32_t offset = util::readBE32(blob.data() + 16 + 8 * i);
-
-    if (offset > blob.size() - 8)
-      return false;
-
-    const uint32_t length = util::readBE32(blob.data() + offset + 4);
-
-    if (length < 12 || length > blob.size() - offset)
-      return false;
-
-    result.push_back(std::make_pair(
-        type, util::Bytes(blob.begin() + offset,
-                          blob.begin() + offset + length)));
   }
 
   requirements = result;
@@ -1260,7 +1220,8 @@ bool parseSet(const util::Bytes &blob,
 
 bool decompile(const util::Bytes &blob, std::string &text,
                std::string &error) {
-  if (blob.size() >= 4 && util::readBE32(blob.data()) == MagicRequirement) {
+  if (blob.size() >= 4 &&
+      util::readBE32(blob.data()) == blob::MagicRequirement) {
     text.clear();
 
     if (!decompileRequirement(blob, text)) {
@@ -1271,7 +1232,7 @@ bool decompile(const util::Bytes &blob, std::string &text,
     return true;
   }
 
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
 
   if (!parseSet(blob, entries, error))
     return false;
@@ -1281,12 +1242,12 @@ bool decompile(const util::Bytes &blob, std::string &text,
   for (const auto &entry : entries) {
     std::string expression;
 
-    if (!decompileRequirement(entry.second, expression)) {
+    if (!decompileRequirement(entry.payload, expression)) {
       error = "invalid requirement";
       return false;
     }
 
-    result += getNameOfType(entry.first) + " => " + expression + "\n";
+    result += getNameOfType(entry.type) + " => " + expression + "\n";
   }
 
   text = result;
@@ -1296,7 +1257,7 @@ bool decompile(const util::Bytes &blob, std::string &text,
 bool evaluate(const util::Bytes &requirement, const Context &context,
               bool &satisfied, std::string &error) {
   if (requirement.size() < 12 ||
-      util::readBE32(requirement.data()) != MagicRequirement ||
+      util::readBE32(requirement.data()) != blob::MagicRequirement ||
       util::readBE32(requirement.data() + 8) != KindExpression) {
     error = "invalid requirement";
     return false;

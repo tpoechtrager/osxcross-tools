@@ -58,7 +58,7 @@ bool parseImage(const util::Bytes &data, Image &image, std::string &error) {
   if (length &&
       (length < 12 ||
        util::readBE32(data.data() + result.dataEnd) !=
-           signature::MagicEmbeddedSignature ||
+           blob::MagicEmbeddedSignature ||
        util::readBE32(data.data() + result.dataEnd + 4) != length)) {
     error = "the signature is not a SuperBlob of its length";
     return false;

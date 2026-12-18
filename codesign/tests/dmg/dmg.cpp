@@ -14,7 +14,8 @@
 #include "dmg/dmg.h"
 
 #include "common/util/bytes.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "test-framework/test.h"
 
@@ -137,12 +138,12 @@ TEST("reading the embedded signature of a disk image") {
   signature::CodeDirectory directory;
   directory.identifier = "image-id";
   directory.hashType = signature::HashTypeSHA256;
-  signature::BlobEntry entry;
-  entry.slot = signature::SlotCodeDirectory;
-  entry.blob = directory.encode();
-  const util::Bytes superBlob = signature::makeSuperBlob(
-      signature::MagicEmbeddedSignature,
-      std::vector<signature::BlobEntry>(1, entry));
+  blob::Entry entry;
+  entry.type = signature::SlotCodeDirectory;
+  entry.payload = directory.encode();
+  const util::Bytes superBlob = blob::makeSuperBlob(
+      blob::MagicEmbeddedSignature,
+      std::vector<blob::Entry>(1, entry));
   util::Bytes data = makeImage(1000, 1000, superBlob.size());
   data.insert(data.begin() + 1000, superBlob.begin(), superBlob.end());
 
@@ -162,8 +163,8 @@ TEST("reading the embedded signature of a disk image") {
   CHECK_EQ(error, "code object is not signed at all");
 
   // A SuperBlob without a CodeDirectory is not a signature.
-  const util::Bytes empty = signature::makeSuperBlob(
-      signature::MagicEmbeddedSignature, std::vector<signature::BlobEntry>());
+  const util::Bytes empty = blob::makeSuperBlob(
+      blob::MagicEmbeddedSignature, std::vector<blob::Entry>());
   data = makeImage(1000, 1000, empty.size());
   data.insert(data.begin() + 1000, empty.begin(), empty.end());
   REQUIRE(dmg::parseImage(data, image, error));

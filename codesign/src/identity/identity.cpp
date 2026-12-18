@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "blob/blob.h"
 #include "common/crypto/cms/cms.h"
 #include "common/platform/platform.h"
 #include "common/crypto/crypto.h"
@@ -272,7 +273,8 @@ util::Bytes CertificateSigner::getDesignatedRequirement(
           error))
     return util::Bytes();
 
-  return requirements::makeSet({{requirements::TypeDesignated, requirement}});
+  return blob::makeSuperBlob(blob::MagicRequirements,
+                             {{requirements::TypeDesignated, requirement}});
 }
 
 bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,

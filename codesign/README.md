@@ -379,7 +379,8 @@ Run `make check` to build and run the [test suite](tests/README.md).
 | Directory | Contents |
 |---|---|
 | `../common/` | Shared with the other tools: byte order, hexadecimal and base64 text, files, property lists (reading XML and binary, writing XML), hashes and signatures behind one interface, with DER, certificates, PKCS#12, keychain files and CMS (`crypto/`, with the OpenSSL and builtin backends), reading Mach-O files and making room for a signature (`macho/`), regular expressions of POSIX with the behavior of macOS for the rules of CodeResources (`util/regex`), HTTP POST requests to time-stamp authorities (`http/`), the interface to the operating system (`platform/`). See [../common/README.md](../common/README.md). |
-| `src/signature/` | Apple's signature format: SuperBlob, CodeDirectory, entitlements and constraints. It only describes the format: the directories in file order, the primary one, the blobs. |
+| `src/blob/` | The blobs of Apple's signature format: their magic numbers and the indexed blob (SuperBlob) that signatures and requirement sets are, with its reader and writer. |
+| `src/signature/` | Apple's signature format: the slots of the SuperBlob, CodeDirectory, entitlements and constraints. It only describes the format: the directories in file order, the primary one, the blobs. |
 | `src/dmg/` | The trailer of disk images (UDIF), where their signature goes, and reading it. |
 | `src/policy/` | What codesign chooses and how it spells things: the option and display names of flags and hash types, the CodeDirectory that `-d` shows and the order in which it lists them. |
 | `src/sign/` | Signing Mach-O files and disk images, including the executable segment flags that entitlements set. |

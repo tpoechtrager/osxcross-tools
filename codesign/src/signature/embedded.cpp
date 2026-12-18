@@ -13,10 +13,12 @@
 
 #include "signature/embedded.h"
 
+#include "signature/slots.h"
+
 namespace signature {
 
-const BlobEntry *EmbeddedSignature::findBlob(uint32_t slot) const {
-  return signature::findBlob(blobs, slot);
+const blob::Entry *EmbeddedSignature::findBlob(uint32_t slot) const {
+  return blob::find(blobs, slot);
 }
 
 bool EmbeddedSignature::isLinkerSigned() const {
@@ -24,20 +26,20 @@ bool EmbeddedSignature::isLinkerSigned() const {
 }
 
 util::Bytes EmbeddedSignature::getCMS() const {
-  const BlobEntry *entry = findBlob(SlotSignature);
+  const blob::Entry *entry = findBlob(SlotSignature);
 
-  if (!entry || entry->blob.size() <= 8)
+  if (!entry || entry->payload.size() <= 8)
     return util::Bytes();
 
-  return util::Bytes(entry->blob.begin() + 8, entry->blob.end());
+  return util::Bytes(entry->payload.begin() + 8, entry->payload.end());
 }
 
 bool parseEmbeddedSignature(const uint8_t *data, size_t size,
                             EmbeddedSignature &signature, std::string &error) {
   EmbeddedSignature result;
 
-  if (!parseSuperBlob(data, size, MagicEmbeddedSignature, result.blobs,
-                      error))
+  if (!blob::parseSuperBlob(data, size, blob::MagicEmbeddedSignature,
+                            blob::SuperBlobProfile, result.blobs, error))
     return false;
 
   result.superBlobSize = util::readBE32(data + 4);
@@ -46,18 +48,18 @@ bool parseEmbeddedSignature(const uint8_t *data, size_t size,
        slot < SlotAlternateCodeDirectories + AlternateCodeDirectoryLimit;
        slot = slot == SlotCodeDirectory ? SlotAlternateCodeDirectories
                                         : slot + 1) {
-    const BlobEntry *entry = result.findBlob(slot);
+    const blob::Entry *entry = result.findBlob(slot);
 
     if (!entry)
       continue;
 
     CodeDirectory directory;
 
-    if (!parseCodeDirectory(entry->blob, directory, error))
+    if (!parseCodeDirectory(entry->payload, directory, error))
       return false;
 
     result.directories.push_back(directory);
-    result.directoryBlobs.push_back(entry->blob);
+    result.directoryBlobs.push_back(entry->payload);
   }
 
   if (!result.findBlob(SlotCodeDirectory)) {

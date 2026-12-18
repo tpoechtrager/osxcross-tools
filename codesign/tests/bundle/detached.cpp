@@ -13,7 +13,8 @@
 
 #include "bundle/detached.h"
 
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -32,7 +33,7 @@ bundle::Bundle makeBundle() {
 // takes: version 0x20001, no slots, identifier "x".
 util::Bytes makeDirectory(uint8_t hashType) {
   util::Bytes blob(44 + 2, 0);
-  util::writeBE32(blob.data(), signature::MagicCodeDirectory);
+  util::writeBE32(blob.data(), blob::MagicCodeDirectory);
   util::writeBE32(blob.data() + 4, static_cast<uint32_t>(blob.size()));
   util::writeBE32(blob.data() + 8, 0x20001);
   util::writeBE32(blob.data() + 16, 46); // hash offset
@@ -57,15 +58,15 @@ std::string readSlot(const bundle::Bundle &bundle, const std::string &name) {
 TEST("the files of a detached signature") {
   const bundle::Bundle bundle = makeBundle();
   const util::Bytes requirements =
-      signature::makeBlob(signature::MagicRequirements, util::Bytes(4, 0));
+      blob::make(blob::MagicRequirements, util::Bytes(4, 0));
   const util::Bytes cms(10, 0x30);
-  const util::Bytes superBlob = signature::makeSuperBlob(
-      signature::MagicEmbeddedSignature,
+  const util::Bytes superBlob = blob::makeSuperBlob(
+      blob::MagicEmbeddedSignature,
       {{signature::SlotCodeDirectory, makeDirectory(1)},
        {signature::SlotRequirements, requirements},
        {signature::SlotAlternateCodeDirectories, makeDirectory(2)},
        {signature::SlotSignature,
-        signature::makeBlob(signature::MagicBlobWrapper, cms)}});
+        blob::make(blob::MagicBlobWrapper, cms)}});
   std::string error;
   CHECK(!bundle::hasDetachedSignature(bundle));
   REQUIRE(bundle::writeDetachedSignature(bundle, superBlob, error));
@@ -84,17 +85,18 @@ TEST("the files of a detached signature") {
   REQUIRE(bundle::readDetachedSignature(bundle, embedded, error));
   CHECK_EQ(embedded.directories.size(), 2u);
   CHECK(embedded.getCMS() == cms);
-  CHECK(embedded.findBlob(signature::SlotRequirements)->blob == requirements);
+  CHECK(embedded.findBlob(signature::SlotRequirements)->payload ==
+        requirements);
 
   // A new signature replaces all files of the old one.
   REQUIRE(bundle::writeDetachedSignature(
       bundle,
-      signature::makeSuperBlob(
-          signature::MagicEmbeddedSignature,
+      blob::makeSuperBlob(
+          blob::MagicEmbeddedSignature,
           {{signature::SlotCodeDirectory, makeDirectory(2)},
            {signature::SlotSignature,
-            signature::makeBlob(signature::MagicBlobWrapper,
-                                util::Bytes())}}),
+            blob::make(blob::MagicBlobWrapper,
+                       util::Bytes())}}),
       error));
   CHECK_EQ(readSlot(bundle, "CodeRequirements-1"), "missing");
   CHECK_EQ(readSlot(bundle, "CodeRequirements"), "missing");
@@ -109,19 +111,19 @@ TEST("the files of a detached signature") {
 
 TEST("a failed replacement restores old signature slots") {
   const bundle::Bundle bundle = makeBundle();
-  const util::Bytes old = signature::makeSuperBlob(
-      signature::MagicEmbeddedSignature,
+  const util::Bytes old = blob::makeSuperBlob(
+      blob::MagicEmbeddedSignature,
       {{signature::SlotCodeDirectory, makeDirectory(1)},
        {signature::SlotAlternateCodeDirectories, makeDirectory(2)}});
   std::string error;
   REQUIRE(bundle::writeDetachedSignature(bundle, old, error));
   const std::string dir = bundle.contentDir + "/_CodeSignature/";
   REQUIRE(ut::makeDirs(dir + "CodeSignature"));
-  const util::Bytes replacement = signature::makeSuperBlob(
-      signature::MagicEmbeddedSignature,
+  const util::Bytes replacement = blob::makeSuperBlob(
+      blob::MagicEmbeddedSignature,
       {{signature::SlotCodeDirectory, makeDirectory(2)},
        {signature::SlotSignature,
-        signature::makeBlob(signature::MagicBlobWrapper, util::Bytes())}});
+        blob::make(blob::MagicBlobWrapper, util::Bytes())}});
   CHECK(!bundle::writeDetachedSignature(bundle, replacement, error));
   CHECK_CONTAINS(error, "CodeSignature: not a regular file");
   CHECK(readSlot(bundle, "CodeDirectory") == util::toString(makeDirectory(1)));

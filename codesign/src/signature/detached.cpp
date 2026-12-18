@@ -16,6 +16,9 @@
 #include <set>
 #include <utility>
 
+#include "blob/blob.h"
+#include "signature/slots.h"
+
 namespace signature {
 
 namespace {
@@ -25,26 +28,26 @@ namespace {
 bool validSlots(const EmbeddedSignature &signature) {
   std::set<uint32_t> seen;
 
-  for (const BlobEntry &entry : signature.blobs) {
-    if (entry.slot == SlotInfo || entry.slot == SlotRepSpecific ||
-        !seen.insert(entry.slot).second)
+  for (const blob::Entry &entry : signature.blobs) {
+    if (entry.type == SlotInfo || entry.type == SlotRepSpecific ||
+        !seen.insert(entry.type).second)
       return false;
   }
 
   return true;
 }
 
-bool extractResources(std::vector<BlobEntry> &blobs, util::Bytes &resources) {
+bool extractResources(std::vector<blob::Entry> &blobs, util::Bytes &resources) {
   for (auto it = blobs.begin(); it != blobs.end(); ++it) {
-    if (it->slot != SlotResources)
+    if (it->type != SlotResources)
       continue;
 
-    if (getBlobMagic(it->blob) != MagicBlobWrapper)
+    if (blob::getMagic(it->payload) != blob::MagicBlobWrapper)
       return false;
 
-    resources.assign(it->blob.begin() + 8, it->blob.end());
+    resources.assign(it->payload.begin() + 8, it->payload.end());
     blobs.erase(it);
-    return !findBlob(blobs, SlotResources);
+    return !blob::find(blobs, SlotResources);
   }
 
   return true;
@@ -74,7 +77,7 @@ bool parseDetachedSignature(const util::Bytes &data, DetachedSignature &out,
   if (data.size() < 12 || util::readBE32(data.data() + 4) != data.size())
     return false;
 
-  if (getBlobMagic(data) == MagicEmbeddedSignature) {
+  if (blob::getMagic(data) == blob::MagicEmbeddedSignature) {
     EmbeddedSignature &single = result.signatures[0];
 
     if (!parseEmbeddedSignature(data.data(), data.size(), single, detail) ||
@@ -82,34 +85,37 @@ bool parseDetachedSignature(const util::Bytes &data, DetachedSignature &out,
         !extractResources(single.blobs, result.resources))
       return false;
   } else {
-    std::vector<BlobEntry> entries;
+    std::vector<blob::Entry> entries;
 
-    if (!parseSuperBlob(data.data(), data.size(), MagicDetachedSignature,
-                        entries, detail))
+    if (!blob::parseSuperBlob(data.data(), data.size(),
+                              blob::MagicDetachedSignature,
+                              blob::SuperBlobProfile, entries, detail))
       return false;
 
     bool shared = false;
 
-    for (const BlobEntry &entry : entries) {
-      const util::Bytes &blob = entry.blob;
+    for (const blob::Entry &entry : entries) {
+      const util::Bytes &payload = entry.payload;
 
-      if (!entry.slot) {
-        std::vector<BlobEntry> common;
+      if (!entry.type) {
+        std::vector<blob::Entry> common;
 
-        if (shared || !parseSuperBlob(blob.data(), blob.size(),
-                                      MagicEmbeddedSignature, common,
-                                      detail) ||
+        if (shared || !blob::parseSuperBlob(payload.data(), payload.size(),
+                                            blob::MagicEmbeddedSignature,
+                                            blob::SuperBlobProfile, common,
+                                            detail) ||
             !extractResources(common, result.resources) || !common.empty())
           return false;
 
         shared = true;
       } else {
-        if (result.signatures.count(entry.slot))
+        if (result.signatures.count(entry.type))
           return false;
 
-        EmbeddedSignature &arch = result.signatures[entry.slot];
+        EmbeddedSignature &arch = result.signatures[entry.type];
 
-        if (!parseEmbeddedSignature(blob.data(), blob.size(), arch, detail) ||
+        if (!parseEmbeddedSignature(payload.data(), payload.size(), arch,
+                                  detail) ||
             !validSlots(arch) || arch.findBlob(SlotResources))
           return false;
       }

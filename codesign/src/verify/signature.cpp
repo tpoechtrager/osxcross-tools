@@ -13,7 +13,8 @@
 
 #include "verify/signature.h"
 
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 
 namespace verify {
@@ -44,11 +45,12 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
 
   for (uint32_t slot = 1; slot <= directory.specialSlots.size(); ++slot) {
     const util::Bytes &stored = directory.specialSlots[slot - 1];
-    const signature::BlobEntry *blob = embedded.findBlob(slot);
+    const blob::Entry *blob = embedded.findBlob(slot);
     util::Bytes actual;
 
     if (blob) {
-      actual = signature::hashData(type, blob->blob.data(), blob->blob.size());
+      actual = signature::hashData(type, blob->payload.data(),
+                                   blob->payload.size());
     } else if (slot == signature::SlotInfo) {
       if (stored == zero)
         continue;
@@ -116,11 +118,11 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
   }
 
   // A blob in a special slot must be covered by the CodeDirectory.
-  for (const signature::BlobEntry &entry : embedded.blobs) {
-    if (entry.slot > directory.specialSlots.size() &&
-        entry.slot < signature::SlotAlternateCodeDirectories)
+  for (const blob::Entry &entry : embedded.blobs) {
+    if (entry.type > directory.specialSlots.size() &&
+        entry.type < signature::SlotAlternateCodeDirectories)
       return fail(result, "the blob of special slot " +
-                              std::to_string(entry.slot) +
+                              std::to_string(entry.type) +
                               " is not covered");
   }
 

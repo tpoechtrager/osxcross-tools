@@ -6,7 +6,7 @@
 # The sources of codesign without main.cpp, relative to src/.
 LIB_SRCS = \
   dmg/dmg.cpp \
-  signature/blob.cpp \
+  blob/blob.cpp \
   signature/code-directory.cpp \
   signature/constraints.cpp \
   signature/entitlements.cpp \

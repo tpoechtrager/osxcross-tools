@@ -19,7 +19,8 @@
 #include "bundle/changes.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 
 namespace bundle {
 
@@ -96,7 +97,7 @@ bool readDetachedSignature(const Bundle &bundle,
     return false;
   }
 
-  std::vector<signature::BlobEntry> entries;
+  std::vector<blob::Entry> entries;
 
   for (const SlotFile &file : SlotFiles) {
     util::Bytes data;
@@ -106,13 +107,13 @@ bool readDetachedSignature(const Bundle &bundle,
 
     // An ad-hoc signature has an empty CodeSignature.
     if (file.slot == signature::SlotSignature)
-      data = signature::makeBlob(signature::MagicBlobWrapper, data);
+      data = blob::make(blob::MagicBlobWrapper, data);
 
     entries.push_back({file.slot, data});
   }
 
   const util::Bytes superBlob =
-      signature::makeSuperBlob(signature::MagicEmbeddedSignature, entries);
+      blob::makeSuperBlob(blob::MagicEmbeddedSignature, entries);
   return signature::parseEmbeddedSignature(superBlob.data(), superBlob.size(),
                                            embedded, error);
 }
@@ -127,41 +128,41 @@ bool writeDetachedSignature(const Bundle &bundle, const util::Bytes &superBlob,
 bool prepareDetachedSignature(const Bundle &bundle,
                               const util::Bytes &superBlob,
                               Changes &changes, std::string &error) {
-  std::vector<signature::BlobEntry> entries;
+  std::vector<blob::Entry> entries;
 
-  if (!signature::parseSuperBlob(superBlob.data(), superBlob.size(),
-                                 signature::MagicEmbeddedSignature, entries,
-                                 error))
+  if (!blob::parseSuperBlob(superBlob.data(), superBlob.size(),
+                            blob::MagicEmbeddedSignature,
+                            blob::SuperBlobProfile, entries, error))
     return false;
 
-  for (const signature::BlobEntry &entry : entries) {
+  for (const blob::Entry &entry : entries) {
     bool known = false;
 
     for (const SlotFile &file : SlotFiles)
-      known |= file.slot == entry.slot;
+      known |= file.slot == entry.type;
 
     if (!known) {
-      error = "no file for slot " + std::to_string(entry.slot);
+      error = "no file for slot " + std::to_string(entry.type);
       return false;
     }
   }
 
   for (const SlotFile &file : SlotFiles) {
     const std::string path = getSlotPath(bundle, file.name);
-    const signature::BlobEntry *found = nullptr;
+    const blob::Entry *found = nullptr;
 
-    for (const signature::BlobEntry &entry : entries) {
-      if (file.slot == entry.slot)
+    for (const blob::Entry &entry : entries) {
+      if (file.slot == entry.type)
         found = &entry;
     }
 
     if (!found)
       changes.remove(path);
     else if (file.slot == signature::SlotSignature)
-      changes.write(path, util::Bytes(found->blob.begin() + 8,
-                                      found->blob.end()));
+      changes.write(path, util::Bytes(found->payload.begin() + 8,
+                                      found->payload.end()));
     else
-      changes.write(path, found->blob);
+      changes.write(path, found->payload);
   }
 
   return true;

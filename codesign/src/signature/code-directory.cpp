@@ -16,7 +16,7 @@
 #include <cctype>
 #include <cstdlib>
 
-#include "signature/blob.h"
+#include "blob/blob.h"
 
 namespace signature {
 
@@ -115,7 +115,7 @@ util::Bytes CodeDirectory::encode() const {
   const bool largeLimit = codeLimit > 0xffffffffu;
 
   util::Bytes out;
-  util::appendBE32(out, MagicCodeDirectory);
+  util::appendBE32(out, blob::MagicCodeDirectory);
   util::appendBE32(out, static_cast<uint32_t>(length));
   util::appendBE32(out, version);
   util::appendBE32(out, flags);
@@ -201,7 +201,8 @@ bool parseCodeDirectory(const util::Bytes &blob, CodeDirectory &directory,
                         std::string &error) {
   CodeDirectory result;
 
-  if (blob.size() < 44 || util::readBE32(blob.data()) != MagicCodeDirectory ||
+  if (blob.size() < 44 ||
+      util::readBE32(blob.data()) != blob::MagicCodeDirectory ||
       util::readBE32(blob.data() + 4) != blob.size()) {
     error = "invalid CodeDirectory";
     return false;

@@ -37,7 +37,8 @@
 #include "sign/dmg.h"
 #include "sign/exec-segment.h"
 #include "sign/macho.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 #include "signature/embedded.h"
 #include "signature/entitlements.h"
@@ -87,10 +88,10 @@ FUZZ_UNUSED void readSignature(const util::Bytes &data) {
   display::describe(description, macho::Image(), embedded, 4);
   identity::getCertificates(embedded);
 
-  if (const signature::BlobEntry *set =
+  if (const blob::Entry *set =
           embedded.findBlob(signature::SlotRequirements)) {
     std::string text;
-    requirements::decompile(set->blob, text, error);
+    requirements::decompile(set->payload, text, error);
   }
 
   verify::Options options;
@@ -234,7 +235,7 @@ void fuzz(const util::Bytes &data) {
 
   // The input as a compiled requirement, as a set, and as a blob of a
   // signature.
-  std::vector<std::pair<uint32_t, util::Bytes>> entries;
+  std::vector<blob::Entry> entries;
   requirements::parseSet(data, entries, error);
   requirements::decompile(data, decompiled, error);
 
@@ -275,15 +276,18 @@ void fuzz(const util::Bytes &data) {
   sign::getExecSegFlags(text);
 #elif defined(FUZZ_TARGET_SUPERBLOB)
   readSignature(data);
-  std::vector<signature::BlobEntry> entries;
+  std::vector<blob::Entry> entries;
 
-  for (uint32_t magic : {signature::MagicEmbeddedSignature,
-                         signature::MagicDetachedSignature,
-                         signature::MagicRequirements}) {
-    if (signature::parseSuperBlob(data.data(), data.size(), magic, entries,
-                                  error)) {
-      for (const signature::BlobEntry &entry : entries)
-        signature::getBlobMagic(entry.blob);
+  for (const blob::Profile *profile :
+       {&blob::SuperBlobProfile, &blob::RequirementSetProfile}) {
+    for (uint32_t magic : {blob::MagicEmbeddedSignature,
+                           blob::MagicDetachedSignature,
+                           blob::MagicRequirements}) {
+      if (blob::parseSuperBlob(data.data(), data.size(), magic, *profile,
+                               entries, error)) {
+        for (const blob::Entry &entry : entries)
+          blob::getMagic(entry.payload);
+      }
     }
   }
 #elif defined(FUZZ_TARGET_CODEDIRECTORY)

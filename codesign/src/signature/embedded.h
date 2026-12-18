@@ -24,7 +24,8 @@
 
 #include "common/util/bytes.h"
 #include "common/macho/image.h"
-#include "signature/blob.h"
+#include "blob/blob.h"
+#include "signature/slots.h"
 #include "signature/code-directory.h"
 
 namespace signature {
@@ -32,7 +33,7 @@ namespace signature {
 struct EmbeddedSignature {
   EmbeddedSignature() : superBlobSize(0) {}
 
-  std::vector<BlobEntry> blobs; // in the order of the SuperBlob
+  std::vector<blob::Entry> blobs; // in the order of the SuperBlob
   // The CodeDirectory in slot 0 first, then the alternate ones in the order
   // of their slots; directoryBlobs has their bytes.
   std::vector<CodeDirectory> directories;
@@ -42,7 +43,7 @@ struct EmbeddedSignature {
   const CodeDirectory &getPrimary() const { return directories.front(); }
 
   // The blob of a slot; nullptr if there is none.
-  const BlobEntry *findBlob(uint32_t slot) const;
+  const blob::Entry *findBlob(uint32_t slot) const;
 
   // Written by a linker: the flag linker-signed is set.
   bool isLinkerSigned() const;

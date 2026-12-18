@@ -11,11 +11,11 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-#include "signature/blob.h"
+#include "blob/blob.h"
 
-namespace signature {
+namespace blob {
 
-util::Bytes makeBlob(uint32_t magic, const util::Bytes &content) {
+util::Bytes make(uint32_t magic, const util::Bytes &content) {
   util::Bytes blob;
   util::appendBE32(blob, magic);
   util::appendBE32(blob, static_cast<uint32_t>(content.size() + 8));
@@ -23,17 +23,16 @@ util::Bytes makeBlob(uint32_t magic, const util::Bytes &content) {
   return blob;
 }
 
-uint32_t getBlobMagic(const util::Bytes &blob) {
+uint32_t getMagic(const util::Bytes &blob) {
   return blob.size() >= 8 ? util::readBE32(blob.data()) : 0;
 }
 
-util::Bytes makeSuperBlob(uint32_t magic,
-                          const std::vector<BlobEntry> &entries) {
+util::Bytes makeSuperBlob(uint32_t magic, const std::vector<Entry> &entries) {
   const size_t headerSize = 12 + 8 * entries.size();
   size_t length = headerSize;
 
-  for (const BlobEntry &entry : entries)
-    length += entry.blob.size();
+  for (const Entry &entry : entries)
+    length += entry.payload.size();
 
   util::Bytes out;
   util::appendBE32(out, magic);
@@ -41,20 +40,21 @@ util::Bytes makeSuperBlob(uint32_t magic,
   util::appendBE32(out, static_cast<uint32_t>(entries.size()));
   size_t offset = headerSize;
 
-  for (const BlobEntry &entry : entries) {
-    util::appendBE32(out, entry.slot);
+  for (const Entry &entry : entries) {
+    util::appendBE32(out, entry.type);
     util::appendBE32(out, static_cast<uint32_t>(offset));
-    offset += entry.blob.size();
+    offset += entry.payload.size();
   }
 
-  for (const BlobEntry &entry : entries)
-    util::append(out, entry.blob);
+  for (const Entry &entry : entries)
+    util::append(out, entry.payload);
 
   return out;
 }
 
 bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
-                    std::vector<BlobEntry> &entries, std::string &error) {
+                    const Profile &profile, std::vector<Entry> &entries,
+                    std::string &error) {
   if (size < 12 || util::readBE32(data) != magic) {
     error = "the code signature is not a SuperBlob";
     return false;
@@ -63,37 +63,42 @@ bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
   const uint32_t length = util::readBE32(data + 4);
   const uint32_t count = util::readBE32(data + 8);
 
-  if (length < 12 || length > size || length > MaxBlobSize ||
+  if (length < 12 || length > size || (profile.exactLength && length != size) ||
+      (profile.maxLength && length > profile.maxLength) ||
       count > (length - 12) / 8) {
     error = "the SuperBlob of the code signature has an invalid length";
     return false;
   }
 
-  std::vector<BlobEntry> result;
+  std::vector<Entry> result;
+  const size_t payloadStart = 12 + 8 * static_cast<size_t>(count);
+  const size_t lowestOffset = profile.allowOffsetInIndex ? 0 : payloadStart;
   // Bound the bytes copied even if multiple indexes name the same blob.
-  size_t remaining = length - (12 + 8 * count);
+  size_t remaining = length - payloadStart;
 
   for (uint32_t i = 0; i < count; ++i) {
-    const uint32_t slot = util::readBE32(data + 12 + 8 * i);
+    const uint32_t type = util::readBE32(data + 12 + 8 * i);
     const uint32_t offset = util::readBE32(data + 16 + 8 * i);
 
-    if (offset < 12 + 8 * count || offset > length - 8) {
+    if (offset < lowestOffset || offset > length - 8) {
       error = "blob " + std::to_string(i) + " is outside of the SuperBlob";
       return false;
     }
 
     const uint32_t blobLength = util::readBE32(data + offset + 4);
 
-    if (blobLength < 8 || blobLength > length - offset ||
-        blobLength > remaining) {
+    if (blobLength < profile.minBlobLength || blobLength > length - offset ||
+        (profile.boundTotal && blobLength > remaining)) {
       error = "blob " + std::to_string(i) + " has an invalid length";
       return false;
     }
 
-    remaining -= blobLength;
-    BlobEntry entry;
-    entry.slot = slot;
-    entry.blob.assign(data + offset, data + offset + blobLength);
+    if (profile.boundTotal)
+      remaining -= blobLength;
+
+    Entry entry;
+    entry.type = type;
+    entry.payload.assign(data + offset, data + offset + blobLength);
     result.push_back(entry);
   }
 
@@ -101,14 +106,13 @@ bool parseSuperBlob(const uint8_t *data, size_t size, uint32_t magic,
   return true;
 }
 
-const BlobEntry *findBlob(const std::vector<BlobEntry> &entries,
-                          uint32_t slot) {
-  for (const BlobEntry &entry : entries) {
-    if (entry.slot == slot)
+const Entry *find(const std::vector<Entry> &entries, uint32_t type) {
+  for (const Entry &entry : entries) {
+    if (entry.type == type)
       return &entry;
   }
 
   return nullptr;
 }
 
-} // namespace signature
+} // namespace blob
