@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+# Checks that the tests find bugs: builds the tool's tests with one bug at a
+# time and runs them, which must fail for every variant.
+#
+# Each variant is a copy of the sources with one literal replacement in a
+# file of src/, such as a bound that is off by one or a checksum that is not
+# compared. The script prints the variant, how many tests fail and the first
+# one. A variant that no test finds is a gap in the tests, and so is a
+# replacement that does not apply (the text is not in the file exactly once,
+# which says that the source changed and the variant is out of date). The exit
+# status is 1 if there is a gap.
+#
+# Usage: mutate.py [-j <jobs>] [-k] [name...]
+#
+#   -j <jobs>  variants that run at the same time (default: a quarter of the
+#              processors)
+#   -k         keep the work directory (printed) to look at a variant
+#   name       only these variants (also by the start of the name, "bzip2-")
+#
+# The tests are built without sanitizers, which makes a variant much faster.
+# The script first builds and runs the unchanged sources, which must pass; each
+# variant starts from a copy of that build, so only the changed file is
+# compiled again (a replacement is only allowed in a .cpp file for this). It
+# is not part of tests/run.sh. Python 3.4 or later.
+
+import argparse
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOOL = os.path.abspath(os.path.join(HERE, "..", ".."))
+REPO = os.path.dirname(TOOL)
+
+# (name, file in src/, old text, new text). The old text must be in the file
+# exactly once.
+VARIANTS = [
+    # archive/pbzx
+    ("pbzx-header-short", "archive/pbzx.cpp",
+     "if (total - position < 16) {", "if (total - position < 15) {"),
+    ("pbzx-raw-never", "archive/pbzx.cpp",
+     "chunk.raw = chunk.size == chunk.storedSize;", "chunk.raw = false;"),
+    ("pbzx-stored-beyond", "archive/pbzx.cpp",
+     "if (chunk.storedSize > total - chunk.offset) {",
+     "if (chunk.storedSize > total - chunk.offset + 1) {"),
+    ("pbzx-start-not-summed", "archive/pbzx.cpp",
+     "start += chunk.size;", "start += 0;"),
+    # archive/xar
+    ("xar-header-size", "archive/xar.cpp",
+     "if (headerSize < HeaderSize) {", "if (headerSize < HeaderSize - 1) {"),
+    ("xar-version", "archive/xar.cpp", "if (version != 1) {",
+     "if (version > 1) {"),
+    ("xar-toc-cut-off", "archive/xar.cpp",
+     "if (headerSize > input.size() || tocLength > input.size() - headerSize) {",
+     "if (headerSize > input.size()) {"),
+    ("xar-checksum-range", "archive/xar.cpp",
+     "heapStart > input.size() - at - size) {",
+     "heapStart > input.size() - at - size + 1) {"),
+    # archive/aea
+    ("aea-slot-size-not-checked", "archive/aea.cpp",
+     "if (size != wanted || storedSize == 0) {",
+     "if (storedSize == 0) {"),
+    ("aea-segment-beyond-file", "archive/aea.cpp",
+     "if (storedSize > info.containerSize - dataAt) {",
+     "if (storedSize > info.containerSize - dataAt + 1) {"),
+    ("aea-raw-never", "archive/aea.cpp",
+     "segment.raw = storedSize == size;", "segment.raw = false;"),
+    ("aea-unused-slot", "archive/aea.cpp",
+     "if (size != 0 || storedSize != 0) {", "if (size != 0) {"),
+    ("aea-checksum-skipped", "archive/aea.cpp",
+     "if (verify && !checkAeaSegment(segment, out)) {",
+     "if (false && !checkAeaSegment(segment, out)) {"),
+    # archive/aar
+    ("aar-record-length-min", "archive/aar.cpp",
+     "if (recordSize < PrefixSize)", "if (recordSize < PrefixSize - 1)"),
+    ("aar-duplicate-field", "archive/aar.cpp",
+     "if ((seen & bit) != 0)", "if (false && (seen & bit) != 0)"),
+    ("aar-data-offset", "archive/aar.cpp",
+     "current.dataOffset = current.headerOffset + size;",
+     "current.dataOffset = current.headerOffset + size - 1;"),
+    # archive/cpio
+    ("cpio-newc-alignment", "archive/cpio.cpp",
+     "if (current.headerOffset % 4 != 0)",
+     "if (current.headerOffset % 4 > 5)"),
+    ("cpio-name-size", "archive/cpio.cpp",
+     "if (nameSize == 0 || nameSize > MaxNameSize)",
+     "if (nameSize > MaxNameSize)"),
+    # archive/tar
+    ("tar-long-name-limit", "archive/tar.cpp",
+     "if (path.size() <= 100) {", "if (path.size() <= 101) {"),
+    ("tar-long-link-limit", "archive/tar.cpp",
+     "if (entry.link.size() > 100)", "if (entry.link.size() > 101)"),
+    ("tar-size-limit", "archive/tar.cpp",
+     "if (size > MaxOctal11)", "if (size >= MaxOctal11)"),
+    ("tar-negative-mtime", "archive/tar.cpp",
+     "if (entry.mtime < 0 || static_cast<uint64_t>(entry.mtime) > MaxOctal11)",
+     "if (static_cast<uint64_t>(entry.mtime) > MaxOctal11)"),
+    # archive/xml
+    ("xml-entity-gt", "archive/xml.cpp",
+     "} else if (name == \"gt\") {\n    out += '>';",
+     "} else if (name == \"gt\") {\n    out += '<';"),
+    ("xml-char-limit", "archive/xml.cpp",
+     "if (code > 0x10ffff) {", "if (code > 0x110000) {"),
+    ("xml-surrogate", "archive/xml.cpp",
+     "(code >= 0xd800 && code <= 0xdfff) ||",
+     "(code >= 0xd800 && code < 0xdfff) ||"),
+    # compress
+    ("bzip2-stream-crc", "compress/bzip2.cpp",
+     "if (stored != combined) {", "if (false && stored != combined) {"),
+    ("bzip2-block-crc", "compress/bzip2.cpp",
+     "if (~crc != expectedCrc) {", "if (false && ~crc != expectedCrc) {"),
+    ("bzip2-crc-rotate", "compress/bzip2.cpp",
+     "combined = ((combined << 1) | (combined >> 31)) ^ blockCrc;",
+     "combined = ((combined << 1) | (combined >> 30)) ^ blockCrc;"),
+    ("bzip2-no-symbols", "compress/bzip2.cpp",
+     "if (inUse == 0) {", "if (inUse == 0 && false) {"),
+    ("adc-distance", "compress/adc.cpp",
+     "if (distance > written) {", "if (distance > written + 1) {"),
+    ("adc-literal-bound", "compress/adc.cpp",
+     "if (length > inSize - pos) {", "if (length > inSize - pos + 1) {"),
+    ("adc-output-bound", "compress/adc.cpp",
+     "if (length > outCapacity - written) {",
+     "if (length > outCapacity - written + 1) {"),
+    # image
+    ("partitions-apm-count", "image/partitions.cpp",
+     "if (i != 0 && i >= count)", "if (i != 0 && i > count)"),
+    ("partitions-apm-signature", "image/partitions.cpp",
+     "if (entry[0] != 'P' || entry[1] != 'M')",
+     "if (entry[0] != 'P')"),
+    ("partitions-gpt-range", "image/partitions.cpp",
+     "if (lastLba < firstLba || firstLba > disk.size() / 512)",
+     "if (firstLba > disk.size() / 512)"),
+    ("udif-read-bound", "image/udif.cpp",
+     "if (offset > diskSize || size > diskSize - offset) {",
+     "if (offset > diskSize || size > diskSize - offset + 1) {"),
+    ("udif-block-search", "image/udif.cpp",
+     "if (blockList[mid].sector <= sector)",
+     "if (blockList[mid].sector < sector)"),
+    ("udif-table-signature", "image/udif.cpp",
+     "if (memcmp(table, \"mish\", 4) != 0 || be32(table + 4) != 1) {",
+     "if (memcmp(table, \"mish\", 4) != 0) {"),
+    # sdk
+    ("sdk-choose-depth", "sdk/choose.cpp",
+     "} else if (depth > depths[i]) {", "} else if (depth >= depths[i]) {"),
+    ("sdk-choose-patch", "sdk/choose.cpp",
+     "|| name.find(\"Patch\") != std::string::npos)", "|| false)"),
+    ("sdk-choose-hops", "sdk/choose.cpp",
+     "hops < 16 &&", "hops < 1 &&"),
+    ("sdk-stripdotslash", "sdk/path.cpp",
+     "if (path.compare(0, 2, \"./\") == 0)\n    return path.substr(2);",
+     "if (path.compare(0, 2, \"./\") == 0)\n    return path.substr(1);"),
+]
+
+
+class Gap(Exception):
+    pass
+
+
+def run(args, cwd, env=None, timeout=1800):
+    return subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, universal_newlines=True,
+                          timeout=timeout)
+
+
+def copy_sources(dest):
+    """The tool, common/ and the test framework, without build output."""
+    for name in ("xc-sdk-gen", "common", "test-framework"):
+        ignore = shutil.ignore_patterns("obj", "obj-coverage", "*.o",
+                                        "xc-sdk-gen", ".git")
+        if name == "xc-sdk-gen":
+            shutil.copytree(os.path.join(REPO, name),
+                            os.path.join(dest, name),
+                            ignore=shutil.ignore_patterns(
+                                "obj", "obj-coverage", ".git"),
+                            symlinks=True)
+            for stale in ("xc-sdk-gen", "xc-sdk-gen.exe"):
+                path = os.path.join(dest, name, stale)
+                if os.path.isfile(path):
+                    os.remove(path)
+        else:
+            shutil.copytree(os.path.join(REPO, name),
+                            os.path.join(dest, name), ignore=ignore,
+                            symlinks=True)
+
+
+def build(tree, env, jobs):
+    result = run(["make", "--no-print-directory", "-j%d" % jobs, "-C",
+                  os.path.join(tree, "xc-sdk-gen", "tests"), "all"],
+                 tree, env)
+    return result.returncode == 0, result.stdout
+
+
+def tests(tree, env):
+    binary = os.path.join(tree, "xc-sdk-gen", "tests", "obj", "unit-tests")
+    result = run([binary, "--no-color"], os.path.join(tree, "xc-sdk-gen"),
+                 env)
+    failed = re.findall(r"^\[\s*FAILED\s*\]\s*\[[^\]]*\]\s*(.*)$",
+                        result.stdout, re.M)
+    return result.returncode, failed
+
+
+def one(base, work, variant, env, keep):
+    name, path, old, new = variant
+    tree = os.path.join(work, "v-" + name)
+    shutil.copytree(base, tree, symlinks=True)
+    target = os.path.join(tree, "xc-sdk-gen", "src", path)
+    text = open(target, encoding="utf-8").read()
+    if text.count(old) != 1:
+        raise Gap("%s: the text occurs %d times in %s" %
+                  (name, text.count(old), path))
+    open(target, "w", encoding="utf-8").write(text.replace(old, new))
+    ok, output = build(tree, env, 4)
+    if not ok:
+        shutil.rmtree(tree, ignore_errors=True)
+        raise Gap("%s: the changed source does not build:\n%s" %
+                  (name, output[-1500:]))
+    status, failed = tests(tree, env)
+    if not keep:
+        shutil.rmtree(tree, ignore_errors=True)
+    return name, status, failed
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-j", type=int,
+                        default=max(1, (os.cpu_count() or 4) // 4))
+    parser.add_argument("-k", action="store_true")
+    parser.add_argument("names", nargs="*")
+    args = parser.parse_args()
+
+    chosen = [v for v in VARIANTS
+              if not args.names or any(v[0].startswith(n) for n in args.names)]
+    names = [v[0] for v in VARIANTS]
+    if len(set(names)) != len(names):
+        sys.exit("mutate.py: a name is used twice")
+    if not chosen:
+        sys.exit("mutate.py: no such variant")
+
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+           "HOME": os.environ.get("HOME", "/"), "SANITIZE": "",
+           "TMPDIR": os.environ.get("TMPDIR", "/tmp")}
+    work = tempfile.mkdtemp(prefix="xc-sdk-gen-mutate-")
+    base = os.path.join(work, "base")
+    os.makedirs(base)
+    copy_sources(base)
+    print("building the unchanged sources in %s ..." % work, flush=True)
+    ok, output = build(base, env, os.cpu_count() or 4)
+    if not ok:
+        sys.exit("mutate.py: the unchanged sources do not build:\n" +
+                 output[-2000:])
+    status, failed = tests(base, env)
+    if status != 0:
+        sys.exit("mutate.py: the unchanged sources fail %d tests: %s" %
+                 (len(failed), ", ".join(failed[:3])))
+
+    gaps = 0
+    with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
+        futures = [pool.submit(one, base, work, v, env, args.k)
+                   for v in chosen]
+        for future in futures:
+            try:
+                name, status, failed = future.result()
+            except Gap as gap:
+                print("GAP  " + str(gap), flush=True)
+                gaps += 1
+                continue
+            if status == 0:
+                print("GAP  %-34s no test fails" % name, flush=True)
+                gaps += 1
+            else:
+                print("ok   %-34s %3d fail, first: %s" %
+                      (name, len(failed), failed[0] if failed else "?"),
+                      flush=True)
+
+    print("%d variants, %d gaps" % (len(chosen), gaps))
+    if args.k:
+        print("kept: " + work)
+    else:
+        shutil.rmtree(work, ignore_errors=True)
+    sys.exit(1 if gaps else 0)
+
+
+main()
