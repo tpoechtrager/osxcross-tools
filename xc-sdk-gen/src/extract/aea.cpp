@@ -18,6 +18,7 @@
 #include <cstring>
 
 #include "common/formats/archive/aea.h"
+#include "common/util/format.h"
 #include "extract/aea-index.h"
 #include "extract/plan-run.h"
 
@@ -72,15 +73,14 @@ public:
   }
 
   void report(Reporter &reporter) override {
-    reporter.line(VERBOSE,
-                  "  Extract pass: " + std::to_string(stats.chunks) + " of " +
-                      plural(segmentCount, "segment", "segments") +
-                      " decoded (" +
-                      std::to_string(segmentCount - stats.chunks) +
-                      " skipped), " +
-                      formatBytes(file.getBytesRead() - readBefore) +
-                      " read, " + formatSeconds(secondsSince(began)) +
-                      (verify ? ", SHA-256 of each checked" : ""));
+    reporter.line(
+        VERBOSE,
+        "  Extract pass: " + std::to_string(stats.chunks) + " of " +
+            util::plural(segmentCount, "segment", "segments") + " decoded (" +
+            std::to_string(segmentCount - stats.chunks) + " skipped), " +
+            util::formatBytes(file.getBytesRead() - readBefore) + " read, " +
+            util::formatSeconds(secondsSince(began)) +
+            (verify ? ", SHA-256 of each checked" : ""));
   }
 
 private:
@@ -113,7 +113,7 @@ bool processAea(const FileSource &file, const std::string &path,
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
   report.line(NORMAL, "Reading " + fileName + " (" +
-                          formatBytes(file.size()) + ")");
+                          util::formatBytes(file.size()) + ")");
   bool listed;
 
   {
@@ -144,10 +144,11 @@ bool processAea(const FileSource &file, const std::string &path,
 
   const bool verify = options.extract.verifySegments;
   AeaDecoder decoder(segments, info.segmentSize, verify);
-  report.line(VERBOSE, "  The payload is " + formatBytes(info.payloadSize) +
-                           " in " +
-                           plural(segments.size(), "segment", "segments") +
-                           " (AEA, Apple Archive)");
+  report.line(VERBOSE,
+              "  The payload is " + util::formatBytes(info.payloadSize) +
+                  " in " +
+                  util::plural(segments.size(), "segment", "segments") +
+                  " (AEA, Apple Archive)");
 
   if (!verify)
     report.line(NORMAL, "Checksum of the input: not checked (--no-verify)");
@@ -197,16 +198,17 @@ bool processAea(const FileSource &file, const std::string &path,
   }
 
   notice->end();
-  report.line(VERBOSE,
-              std::string("  Index pass (") +
-                  (sorted ? "records sorted by path, searched" : "all "
-                                                                 "segments") +
-                  "): " + plural(indexStats.probed, "segment", "segments") +
-                  " looked at, " +
-                  plural(indexStats.parsed, "segment", "segments") +
-                  " read, " + formatBytes(file.getBytesRead() - readBefore) +
-                  " read from the file, " +
-                  formatSeconds(secondsSince(begin)));
+  report.line(
+      VERBOSE,
+      std::string("  Index pass (") +
+          (sorted ? "records sorted by path, searched"
+                  : "all "
+                    "segments") +
+          "): " + util::plural(indexStats.probed, "segment", "segments") +
+          " looked at, " +
+          util::plural(indexStats.parsed, "segment", "segments") + " read, " +
+          util::formatBytes(file.getBytesRead() - readBefore) +
+          " read from the file, " + util::formatSeconds(secondsSince(begin)));
 
   if (verify)
     report.line(NORMAL, std::string("Checksums of the segments (SHA-256) "

@@ -17,10 +17,11 @@
 #include <cstdio>
 #include <cstdlib>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
+#include "common/platform/platform.h"
+#include "common/util/file.h"
+#include "common/util/format.h"
 #include "extract/plan-run.h"
 #include "extract/threads.h"
 
@@ -92,8 +93,8 @@ double secondsBetween(std::chrono::steady_clock::time_point from,
 // is left out where it means nothing.
 std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
                      double perSecond) {
-  std::string tarText = formatBytes(tar);
-  std::string packedText = formatBytes(packed);
+  std::string tarText = util::formatBytes(tar);
+  std::string packedText = util::formatBytes(packed);
   std::string text =
       state + std::string(state.size() < 16 ? 16 - state.size() : 0, ' ') +
       std::string(tarText.size() < 8 ? 8 - tarText.size() : 0, ' ') +
@@ -102,7 +103,7 @@ std::string rowState(const std::string &state, uint64_t tar, uint64_t packed,
       packedText;
 
   if (perSecond >= 1)
-    text += "  " + formatBytes(static_cast<uint64_t>(perSecond)) + "/s";
+    text += "  " + util::formatBytes(static_cast<uint64_t>(perSecond)) + "/s";
 
   return text;
 }
@@ -201,8 +202,8 @@ std::string TarballSet::compressing() const {
   if (sent == 0)
     return std::string();
 
-  return formatBytes(encoded) + " of " + formatBytes(sent) + " compressed, " +
-         plural(blocks, "block", "blocks") + " running";
+  return util::formatBytes(encoded) + " of " + util::formatBytes(sent) +
+         " compressed, " + util::plural(blocks, "block", "blocks") + " running";
 }
 
 void TarballSet::describe(const ThreadBudget &budget) const {
@@ -259,7 +260,8 @@ bool TarballSet::finish(const std::vector<std::string> &created,
         [&]() {
           const std::chrono::steady_clock::time_point now =
               std::chrono::steady_clock::now();
-          const std::string waited = formatSeconds(secondsBetween(begin, now));
+          const std::string waited =
+              util::formatSeconds(secondsBetween(begin, now));
 
           // A terminal gets the progress line (show() adds what is
           // compressed), a log a line every 30 s.
@@ -308,21 +310,24 @@ bool TarballSet::finish(const std::vector<std::string> &created,
   for (size_t i = 0; i < targets.size(); i++) {
     const OutputFile &file = *targets[i]->file;
     const uint64_t before = file.tar().bytesWritten();
-    reporter->line(wroteLevel,
-                   "Wrote " + created[first + i] + " (" +
-                       formatBytes(file.fileBytes()) + ", " +
-                       std::to_string(file.tar().entryCount()) + " entries" +
-                       (speed[i] > 0 ? ", " + formatBytes(static_cast<uint64_t>(
-                                                  speed[i])) + "/s"
-                                     : std::string()) +
-                       ")");
+    reporter->line(
+        wroteLevel,
+        "Wrote " + created[first + i] + " (" +
+            util::formatBytes(file.fileBytes()) + ", " +
+            std::to_string(file.tar().entryCount()) + " entries" +
+            (speed[i] > 0
+                 ? ", " + util::formatBytes(static_cast<uint64_t>(speed[i])) +
+                       "/s"
+                 : std::string()) +
+            ")");
     char ratio[32];
     snprintf(ratio, sizeof(ratio), "%.1f%%",
              before == 0 ? 0.0 : 100.0 * file.fileBytes() / before);
-    reporter->line(VERBOSE,
-                   "  " + targets[i]->plan->fileName + ": " +
-                       formatBytes(before) + " of tar data, compressed to " +
-                       formatBytes(file.fileBytes()) + " (" + ratio + ")");
+    reporter->line(VERBOSE, "  " + targets[i]->plan->fileName + ": " +
+                                util::formatBytes(before) +
+                                " of tar data, compressed to " +
+                                util::formatBytes(file.fileBytes()) + " (" +
+                                ratio + ")");
   }
 
   if (live)

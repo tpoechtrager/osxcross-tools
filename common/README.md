@@ -8,8 +8,9 @@ Code that the tools share:
 | `json/` | JSON reader and writer. |
 | `http/` | HTTP POST requests (time-stamp authorities). |
 | `util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
-| `util/text.*` | Base64, UTF-8. |
+| `util/text.*` | Base64, UTF-8, and string primitives: prefix and suffix tests, trimming, ASCII lower case. |
 | `util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
+| `util/format.*` | Sizes, durations and plurals as short text for messages. |
 | `util/glob.*` | Shell patterns for file names. |
 | `util/regex.*` | Regular expressions of POSIX with the behavior of macOS. |
 | `util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |

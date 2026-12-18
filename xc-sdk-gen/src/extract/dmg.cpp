@@ -26,6 +26,7 @@
 #include "common/formats/image/udif.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "common/util/format.h"
 #include "common/util/ordered-pool.h"
 #include "common/util/text.h"
 #include "extract/block-pool.h"
@@ -364,9 +365,9 @@ public:
 
   void report(Reporter &reporter) override {
     reporter.line(VERBOSE,
-                  "  Disk image: " + plural(files, "file", "files") + ", " +
-                      formatBytes(bytes) + " of content, " +
-                      formatSeconds(secondsSince(began)));
+                  "  Disk image: " + util::plural(files, "file", "files") +
+                      ", " + util::formatBytes(bytes) + " of content, " +
+                      util::formatSeconds(secondsSince(began)));
   }
 
 private:
@@ -439,7 +440,7 @@ bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
 
     if (options.reporter != nullptr)
       options.reporter->line(NORMAL, "Wrote " + path + " (" +
-                                         formatBytes(entry->size) +
+                                         util::formatBytes(entry->size) +
                                          ", copied as it is)");
   }
 
@@ -590,14 +591,15 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
           std::chrono::steady_clock::now() - started).count();
       char text[128];
       snprintf(text, sizeof(text), "  Extracting: %u%% (%s of %s), %s/s",
-               static_cast<unsigned>(totalBytes == 0
-                                         ? 100
-                                         : std::min<uint64_t>(
-                                               100, bytes * 100 / totalBytes)),
-               formatBytes(bytes).c_str(), formatBytes(totalBytes).c_str(),
-               formatBytes(elapsed > 0
-                               ? static_cast<uint64_t>(bytes / elapsed)
-                               : 0).c_str());
+               static_cast<unsigned>(
+                   totalBytes == 0
+                       ? 100
+                       : std::min<uint64_t>(100, bytes * 100 / totalBytes)),
+               util::formatBytes(bytes).c_str(),
+               util::formatBytes(totalBytes).c_str(),
+               util::formatBytes(
+                   elapsed > 0 ? static_cast<uint64_t>(bytes / elapsed) : 0)
+                   .c_str());
       tarballs.show(text);
     }
   }
@@ -652,7 +654,7 @@ bool processDiskImage(const FileSource &file, const std::string &path,
                       std::chrono::steady_clock::time_point started,
                       std::string &error) {
   report.line(NORMAL, "Reading " + fileName + " (" +
-                          formatBytes(file.size()) + ")");
+                          util::formatBytes(file.size()) + ")");
   // The blocks that are cached: a few more than the threads need.
   DiskImage image(static_cast<uint64_t>(std::max(1u, options.extract.jobs) +
                                         4) * (4u << 20));
@@ -667,12 +669,12 @@ bool processDiskImage(const FileSource &file, const std::string &path,
 
   notice->end();
 
-  report.line(VERBOSE, "  UDIF disk image of " +
-                           formatBytes(image.udif.size()) + " in " +
-                           plural(image.udif.blocks().size(), "block",
-                                  "blocks") +
-                           ", partitions: " + image.scheme + ", HFS+ volume '" +
-                           image.volume.volumeName() + "'");
+  report.line(VERBOSE,
+              "  UDIF disk image of " + util::formatBytes(image.udif.size()) +
+                  " in " +
+                  util::plural(image.udif.blocks().size(), "block", "blocks") +
+                  ", partitions: " + image.scheme + ", HFS+ volume '" +
+                  image.volume.volumeName() + "'");
 
   Index index;
   std::vector<image::HfsEntry> packages;
@@ -691,9 +693,10 @@ bool processDiskImage(const FileSource &file, const std::string &path,
     return false;
   }
 
-  report.line(VERBOSE, "  Catalog walk: " +
-                           plural(indexer.entries, "entry", "entries") +
-                           " seen, " + formatSeconds(secondsSince(begin)));
+  report.line(
+      VERBOSE,
+      "  Catalog walk: " + util::plural(indexer.entries, "entry", "entries") +
+          " seen, " + util::formatSeconds(secondsSince(begin)));
   DiskWriter writer(image, index, packages);
   return runPlan(path, index, options, out, report, started, writer, error);
 }

@@ -20,6 +20,7 @@
 #include <ostream>
 
 #include "common/platform/platform.h"
+#include "common/util/format.h"
 
 namespace extract {
 
@@ -250,67 +251,9 @@ void PhaseNotice::end() {
 
 std::string PhaseNotice::text(const std::string &what, uint64_t bytesRead,
                               uint64_t total, double seconds) {
-  return what + ": " + formatBytes(bytesRead) +
-         (total != 0 ? " of " + formatBytes(total) : std::string()) +
-         " read, " + formatSeconds(seconds);
-}
-
-std::string formatBytes(uint64_t bytes) {
-  static const char *const Units[] = {"bytes", "kB", "MB", "GB", "TB"};
-  char text[64];
-
-  if (bytes < 1000) {
-    snprintf(text, sizeof(text), "%llu bytes",
-             static_cast<unsigned long long>(bytes));
-    return text;
-  }
-
-  double value = static_cast<double>(bytes);
-  int unit = 0;
-
-  while (value >= 999.5 && unit < 4) {
-    value /= 1000;
-    unit++;
-  }
-
-  // Three digits: 2.07, 74.6, 812.
-  snprintf(text, sizeof(text), value >= 99.95 ? "%.0f %s"
-                               : value >= 9.995 ? "%.1f %s" : "%.2f %s",
-           value, Units[unit]);
-  return text;
-}
-
-std::string formatBinary(uint64_t bytes) {
-  char text[64];
-
-  if (bytes >= (1u << 20)) {
-    if (bytes % (1u << 20) == 0)
-      snprintf(text, sizeof(text), "%llu MiB",
-               static_cast<unsigned long long>(bytes >> 20));
-    else
-      snprintf(text, sizeof(text), "%.1f MiB", bytes / 1048576.0);
-  } else if (bytes >= 1024) {
-    snprintf(text, sizeof(text), "%llu KiB",
-             static_cast<unsigned long long>((bytes + 512) >> 10));
-  } else {
-    snprintf(text, sizeof(text), "%llu bytes",
-             static_cast<unsigned long long>(bytes));
-  }
-
-  return text;
-}
-
-std::string formatSeconds(double seconds) {
-  char text[64];
-
-  if (seconds < 60) {
-    snprintf(text, sizeof(text), "%.1f s", seconds);
-    return text;
-  }
-
-  const unsigned long total = static_cast<unsigned long>(seconds + 0.5);
-  snprintf(text, sizeof(text), "%lu min %lu s", total / 60, total % 60);
-  return text;
+  return what + ": " + util::formatBytes(bytesRead) +
+         (total != 0 ? " of " + util::formatBytes(total) : std::string()) +
+         " read, " + util::formatSeconds(seconds);
 }
 
 std::string displayBaseName(const std::string &path) {

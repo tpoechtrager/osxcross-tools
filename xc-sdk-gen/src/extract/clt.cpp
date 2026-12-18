@@ -24,6 +24,7 @@
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
 #include "common/util/bytes.h"
+#include "common/util/format.h"
 #include "common/util/text.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
@@ -356,11 +357,11 @@ public:
   void report(Reporter &reporter) override {
     reporter.line(VERBOSE,
                   "  Extract pass: " + std::to_string(stats.chunks) + " of " +
-                      plural(index.chunks.size(), "chunk", "chunks") +
+                      util::plural(index.chunks.size(), "chunk", "chunks") +
                       " decoded, " +
-                      formatBytes(file.getBytesRead() - readBefore) +
+                      util::formatBytes(file.getBytesRead() - readBefore) +
                       " read from the image, " +
-                      formatSeconds(secondsSince(began)));
+                      util::formatSeconds(secondsSince(began)));
   }
 
 private:
@@ -397,7 +398,7 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
                              std::chrono::steady_clock::time_point started,
                              std::string &error) {
   report.line(NORMAL, "Reading " + fileName + " (" +
-                          formatBytes(file.size()) + ")");
+                          util::formatBytes(file.size()) + ")");
   Disk disk(static_cast<uint64_t>(std::max(1u, options.extract.jobs) + 4) *
             (4u << 20));
   std::unique_ptr<PhaseNotice> notice(new PhaseNotice(
@@ -461,20 +462,20 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
   }
 
   notice->end();
-  report.line(VERBOSE, "  " + flat->path + ": " +
-                           plural(payloads.size(), "payload", "payloads"));
+  report.line(VERBOSE,
+              "  " + flat->path + ": " +
+                  util::plural(payloads.size(), "payload", "payloads"));
 
   Payload *executables = nullptr;
   size_t sdkPayloads = 0;
 
   for (Payload &payload : payloads) {
-    report.line(DEBUG, "    " + payload.package + ": " +
-                           (payload.kind == PAYLOAD_SDK
-                                ? "SDKs"
-                                : payload.kind == PAYLOAD_EXECUTABLES
-                                      ? "executables"
-                                      : "not needed") +
-                           ", " + formatBytes(payload.length));
+    report.line(DEBUG,
+                "    " + payload.package + ": " +
+                    (payload.kind == PAYLOAD_SDK           ? "SDKs"
+                     : payload.kind == PAYLOAD_EXECUTABLES ? "executables"
+                                                           : "not needed") +
+                    ", " + util::formatBytes(payload.length));
 
     if (payload.kind == PAYLOAD_SDK) {
       sdkPayloads++;
@@ -611,18 +612,17 @@ bool processCommandLineTools(const FileSource &file, const std::string &path,
 
   index.apps.push_back("Xcode.app");
   notice->end();
-  report.line(VERBOSE,
-              "  Index pass: " + plural(stats.chunks, "chunk", "chunks") +
-                  " decoded of " +
-                  plural(index.chunks.size(), "chunk", "chunks") + ", " +
-                  formatBytes(file.getBytesRead() - readBefore) +
-                  " read from the image, " +
-                  formatSeconds(secondsSince(begin)) +
-                  (needLibcxx ? (haveExecutables
-                                     ? ", libc++ headers from " +
-                                           executables->package
-                                     : ", an SDK has no libc++ headers")
-                              : ""));
+  report.line(
+      VERBOSE,
+      "  Index pass: " + util::plural(stats.chunks, "chunk", "chunks") +
+          " decoded of " +
+          util::plural(index.chunks.size(), "chunk", "chunks") + ", " +
+          util::formatBytes(file.getBytesRead() - readBefore) +
+          " read from the image, " + util::formatSeconds(secondsSince(begin)) +
+          (needLibcxx ? (haveExecutables
+                             ? ", libc++ headers from " + executables->package
+                             : ", an SDK has no libc++ headers")
+                      : ""));
 
   if (options.verify)
     report.line(NORMAL, "Checksums of the packages (SHA-1): ok");

@@ -16,10 +16,11 @@
 #include <algorithm>
 #include <iostream>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
+#include "common/platform/platform.h"
+#include "common/util/file.h"
+#include "common/util/format.h"
 #include "extract/threads.h"
 #include "sdk/platforms.h"
 
@@ -100,14 +101,14 @@ std::string detailTable(const Plan &plan) {
 
   for (const OutputPlan &output : plan.outputs) {
     if (output.package) {
-      rows.push_back({output.fileName, "-", formatBytes(output.bytes),
-                      "-", "-"});
+      rows.push_back(
+          {output.fileName, "-", util::formatBytes(output.bytes), "-", "-"});
       continue;
     }
 
-    rows.push_back({output.name, output.platform, formatBytes(output.bytes),
-                    output.libcxx ? "toolchain" : "SDK",
-                    output.man ? "yes" : "no"});
+    rows.push_back(
+        {output.name, output.platform, util::formatBytes(output.bytes),
+         output.libcxx ? "toolchain" : "SDK", output.man ? "yes" : "no"});
   }
 
   std::vector<size_t> width(5, 0);
@@ -139,10 +140,6 @@ std::string detailTable(const Plan &plan) {
 }
 
 } // unnamed namespace
-
-std::string plural(uint64_t count, const char *one, const char *many) {
-  return std::to_string(count) + " " + (count == 1 ? one : many);
-}
 
 double secondsSince(std::chrono::steady_clock::time_point since) {
   return std::chrono::duration<double>(std::chrono::steady_clock::now() -
@@ -179,7 +176,7 @@ bool runPlan(const std::string &path, const Index &index,
       option.push_back("-p " + sdk::optionOf(output.platform));
 
     out << capital(appLabel(plan)) << " has "
-        << plural(plan.outputs.size(), "SDK", "SDKs") << ":"
+        << util::plural(plan.outputs.size(), "SDK", "SDKs") << ":"
         << columns(plan, option) << "\n";
 
     // With -v the details of each SDK follow, as a table.
@@ -211,22 +208,23 @@ bool runPlan(const std::string &path, const Index &index,
     extractOptions.jobs = choice.threads;
 
     if (available == 0) {
-      report.line(VERBOSE, "  The available memory is not known: using " +
-                               plural(choice.threads, "thread", "threads"));
+      report.line(VERBOSE,
+                  "  The available memory is not known: using " +
+                      util::plural(choice.threads, "thread", "threads"));
     } else {
       report.line(VERBOSE,
-                  "  Memory: " + formatBytes(available) + " available, " +
-                      formatBytes(choice.limit) + " may be used; " +
-                      plural(choice.threads, "thread", "threads") +
-                      " need about " + formatBytes(choice.estimate));
+                  "  Memory: " + util::formatBytes(available) + " available, " +
+                      util::formatBytes(choice.limit) + " may be used; " +
+                      util::plural(choice.threads, "thread", "threads") +
+                      " need about " + util::formatBytes(choice.estimate));
     }
 
     if (choice.reduced)
-      report.line(NORMAL,
-                  "Using " + std::to_string(choice.threads) +
-                      " threads instead of " +
-                      std::to_string(options.extract.jobs) + ": about " +
-                      formatBytes(available) + " of memory is available");
+      report.line(NORMAL, "Using " + std::to_string(choice.threads) +
+                              " threads instead of " +
+                              std::to_string(options.extract.jobs) +
+                              ": about " + util::formatBytes(available) +
+                              " of memory is available");
   }
 
   // The threads and the memory are said before the table: a line after it
@@ -239,11 +237,11 @@ bool runPlan(const std::string &path, const Index &index,
     report.line(NORMAL,
                 "Threads: " + std::to_string(extractOptions.jobs) + ", " +
                     (extractOptions.format == FORMAT_GZ ? "gzip" : "xz") +
-                    " blocks of " + formatBinary(blockSize) +
+                    " blocks of " + util::formatBinaryBytes(blockSize) +
                     ", memory: up to " +
-                    formatBytes(estimateMemory(extractOptions.jobs, tarballs,
-                                               extractOptions.level,
-                                               extractOptions.format)));
+                    util::formatBytes(estimateMemory(
+                        extractOptions.jobs, tarballs, extractOptions.level,
+                        extractOptions.format)));
   }
 
   std::vector<std::string> action;
@@ -266,9 +264,10 @@ bool runPlan(const std::string &path, const Index &index,
     labels.push_back(displayName(output));
 
   report.beginTable(
-      "Found " + (everything.outputs.empty()
-                      ? std::string("no SDKs")
-                      : plural(everything.outputs.size(), "SDK", "SDKs")) +
+      "Found " +
+          (everything.outputs.empty()
+               ? std::string("no SDKs")
+               : util::plural(everything.outputs.size(), "SDK", "SDKs")) +
           " in " + appLabel(plan) + ", writing " +
           (written == everything.outputs.size() && written != 0
                ? std::string("all")
@@ -329,12 +328,13 @@ bool runPlan(const std::string &path, const Index &index,
     packages = packages || output.package;
 
   report.line(NORMAL,
-              "Done: " + (packages ? plural(created.size(), "file", "files")
-                                   : plural(created.size(), "tarball",
-                                            "tarballs")) + ", " +
-                  formatBytes(totalSize) + ", in " +
-                  formatSeconds(secondsSince(started)) + " (" +
-                  plural(extractOptions.jobs, "thread", "threads") + ")");
+              "Done: " +
+                  (packages
+                       ? util::plural(created.size(), "file", "files")
+                       : util::plural(created.size(), "tarball", "tarballs")) +
+                  ", " + util::formatBytes(totalSize) + ", in " +
+                  util::formatSeconds(secondsSince(started)) + " (" +
+                  util::plural(extractOptions.jobs, "thread", "threads") + ")");
   return true;
 }
 

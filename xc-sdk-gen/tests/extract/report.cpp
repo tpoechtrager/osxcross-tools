@@ -68,29 +68,7 @@ TEST("the progress line needs a terminal, and is cleared by the next line") {
   CHECK_EQ(again.str(), "");
 }
 
-TEST("sizes and times are written in plain units") {
-  CHECK_EQ(extract::formatBytes(0), "0 bytes");
-  CHECK_EQ(extract::formatBytes(999), "999 bytes");
-  CHECK_EQ(extract::formatBytes(1000), "1.00 kB");
-  CHECK_EQ(extract::formatBytes(812000), "812 kB");
-  CHECK_EQ(extract::formatBytes(74600000), "74.6 MB");
-  CHECK_EQ(extract::formatBytes(2072504600ull), "2.07 GB");
-  CHECK_EQ(extract::formatBytes(999999), "1.00 MB");
-  CHECK_EQ(extract::formatBytes(12345678901234ull), "12.3 TB");
-
-  CHECK_EQ(extract::formatSeconds(0.04), "0.0 s");
-  CHECK_EQ(extract::formatSeconds(21.34), "21.3 s");
-  CHECK_EQ(extract::formatSeconds(59.9), "59.9 s");
-  CHECK_EQ(extract::formatSeconds(185.2), "3 min 5 s");
-
-  CHECK_EQ(extract::formatBinary(24u << 20), "24 MiB");
-  CHECK_EQ(extract::formatBinary(1u << 20), "1 MiB");
-  CHECK_EQ(extract::formatBinary(1572864), "1.5 MiB");
-  CHECK_EQ(extract::formatBinary(786432), "768 KiB");
-  CHECK_EQ(extract::formatBinary(1024), "1 KiB");
-  CHECK_EQ(extract::formatBinary(1000), "1000 bytes");
-  CHECK_EQ(extract::formatBinary(0), "0 bytes");
-
+TEST("a path is shortened to its last part for messages") {
   CHECK_EQ(extract::displayBaseName("a/b/Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::displayBaseName("C:\\dir\\Xcode.xip"), "Xcode.xip");
   CHECK_EQ(extract::displayBaseName("Xcode.xip"), "Xcode.xip");

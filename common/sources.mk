@@ -42,6 +42,7 @@ MODULE_SRCS_common = \
   plist/plist.cpp \
   util/bytes.cpp \
   util/file.cpp \
+  util/format.cpp \
   util/regex.cpp \
   util/text.cpp
 

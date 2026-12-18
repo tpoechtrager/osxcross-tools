@@ -113,9 +113,6 @@ void waitWithNotice(Reporter &report, const std::string &what,
                     const std::function<double()> &fraction,
                     const std::function<void()> &tick = nullptr);
 
-// "2.07 GB", "74.6 MB", "812 kB", "12 bytes": units of 1000, three digits.
-std::string formatBytes(uint64_t bytes);
-
 // Says what the program does while a phase has no output of its own (reading
 // the tables and the index of an input), from a thread of its own: after a
 // second, a terminal gets the progress line "<what>: 1.2 GB of 2.17 GB read,
@@ -144,13 +141,6 @@ private:
   struct State;
   std::unique_ptr<State> state;
 };
-
-// "24 MiB", "1.5 MiB", "768 KiB", "100 bytes": units of 1024, for the sizes of
-// buffers and blocks.
-std::string formatBinary(uint64_t bytes);
-
-// "0.4 s", "21.3 s", "3 min 5 s".
-std::string formatSeconds(double seconds);
 
 // The last part of a path for the messages. '/' and '\\' both separate
 // parts on every system, so that a path given on another system reads the

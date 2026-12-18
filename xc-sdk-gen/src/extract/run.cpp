@@ -22,6 +22,7 @@
 #include "common/formats/archive/xar.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
+#include "common/util/format.h"
 #include "extract/aea.h"
 #include "extract/clt.h"
 #include "extract/dmg.h"
@@ -89,11 +90,11 @@ public:
 
     reporter.line(VERBOSE,
                   "  Extract pass: " + std::to_string(stats.chunks) + " of " +
-                      plural(chunkCount, "chunk", "chunks") + " decoded (" +
-                      std::to_string(chunkCount - stats.chunks) +
+                      util::plural(chunkCount, "chunk", "chunks") +
+                      " decoded (" + std::to_string(chunkCount - stats.chunks) +
                       " skipped), " +
-                      formatBytes(file.getBytesRead() - readBefore) +
-                      " read, " + formatSeconds(secondsSince(began)));
+                      util::formatBytes(file.getBytesRead() - readBefore) +
+                      " read, " + util::formatSeconds(secondsSince(began)));
   }
 
 private:
@@ -148,10 +149,10 @@ bool processXip(FileSource &file, const std::string &path,
   }
 
   report.line(NORMAL, "Reading " + fileName + " (" +
-                          formatBytes(file.size()) + ")");
+                          util::formatBytes(file.size()) + ")");
   report.line(VERBOSE, "  The Content of the archive is " +
-                           formatBytes(length) + " in " +
-                           plural(chunks.size(), "chunk", "chunks") +
+                           util::formatBytes(length) + " in " +
+                           util::plural(chunks.size(), "chunk", "chunks") +
                            " (pbzx)");
 
   // The SHA-1 of the Content is checked on a thread of its own, from the
@@ -260,17 +261,18 @@ bool processXip(FileSource &file, const std::string &path,
                                         "name (Xcode 13 and later)"
                                       : "in the order of a tree (Xcode 12 "
                                         "and earlier)"));
-  report.line(VERBOSE, "  Index pass: " + plural(indexStats.chunks, "chunk",
-                                                  "chunks") +
-                           " decoded, " +
-                           formatBytes(file.getBytesRead() - readBefore) +
-                           " read, " + formatSeconds(secondsSince(begin)));
+  report.line(
+      VERBOSE,
+      "  Index pass: " + util::plural(indexStats.chunks, "chunk", "chunks") +
+          " decoded, " + util::formatBytes(file.getBytesRead() - readBefore) +
+          " read, " + util::formatSeconds(secondsSince(begin)));
 
-  report.line(VERBOSE, "  Hard links of the SDKs: " +
-                           plural(index.linkMembers.size(), "link", "links") +
-                           " to " +
-                           plural(index.linkTargets.size(), "file", "files") +
-                           " that have the data; the tarballs get copies");
+  report.line(VERBOSE,
+              "  Hard links of the SDKs: " +
+                  util::plural(index.linkMembers.size(), "link", "links") +
+                  " to " +
+                  util::plural(index.linkTargets.size(), "file", "files") +
+                  " that have the data; the tarballs get copies");
 
   XipWriter writer(file, content, index, chunks.size(), verifier, verifying);
   return runPlan(path, index, options, out, report, started, writer, error);

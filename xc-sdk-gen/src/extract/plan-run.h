@@ -54,9 +54,6 @@ bool runPlan(const std::string &path, const Index &index,
              std::chrono::steady_clock::time_point started,
              SdkWriter &writer, std::string &error);
 
-// "3 chunks", "1 chunk".
-std::string plural(uint64_t count, const char *one, const char *many);
-
 // The seconds since 'since'.
 double secondsSince(std::chrono::steady_clock::time_point since);
 

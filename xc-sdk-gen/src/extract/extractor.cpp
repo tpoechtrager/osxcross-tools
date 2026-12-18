@@ -21,9 +21,10 @@
 #include <set>
 
 #include "common/formats/archive/cpio.h"
-#include "common/util/file.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
+#include "common/util/file.h"
+#include "common/util/format.h"
 #include "extract/block-pool.h"
 #include "extract/entry-reader.h"
 #include "extract/output.h"
@@ -106,16 +107,17 @@ private:
     const double elapsed = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - started).count();
     char text[128];
-    snprintf(text, sizeof(text), "  Extracting: %u%% (%llu of %llu chunks), "
-                                 "%s/s",
-             static_cast<unsigned>(totalChunks == 0
-                                       ? 100
-                                       : doneChunks * 100 / totalChunks),
-             static_cast<unsigned long long>(doneChunks),
-             static_cast<unsigned long long>(totalChunks),
-             formatBytes(elapsed > 0
-                             ? static_cast<uint64_t>(decodedBytes / elapsed)
-                             : 0).c_str());
+    snprintf(
+        text, sizeof(text),
+        "  Extracting: %u%% (%llu of %llu chunks), "
+        "%s/s",
+        static_cast<unsigned>(
+            totalChunks == 0 ? 100 : doneChunks * 100 / totalChunks),
+        static_cast<unsigned long long>(doneChunks),
+        static_cast<unsigned long long>(totalChunks),
+        util::formatBytes(
+            elapsed > 0 ? static_cast<uint64_t>(decodedBytes / elapsed) : 0)
+            .c_str());
     tarballs->show(text);
   }
 
