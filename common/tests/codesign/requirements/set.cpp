@@ -147,9 +147,10 @@ TEST("a requirement set that the writer of the blobs made") {
   CHECK(entries[1].payload == second);
 }
 
-// blob::MaxBlobSize is a limit of the SuperBlob profile only.
+// The 256 MiB (0x10000000) of blob::MaxBlobSize are a limit of the SuperBlob
+// profile only.
 TEST("a requirement set is not limited to the size of a SuperBlob") {
-  util::Bytes data(static_cast<size_t>(blob::MaxBlobSize) + 16);
+  util::Bytes data(static_cast<size_t>(0x10000000) + 16);
   util::writeBE32(data.data(), blob::MagicRequirements);
   util::writeBE32(data.data() + 4, static_cast<uint32_t>(data.size()));
   std::vector<blob::Entry> entries;

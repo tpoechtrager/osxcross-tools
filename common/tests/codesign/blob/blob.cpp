@@ -236,10 +236,12 @@ TEST("a failed SuperBlob read leaves the entries as they were") {
   CHECK_EQ(error, "unchanged");
 }
 
-// The largest length that the reader accepts is MaxBlobSize. A buffer of
-// that size is allocated, but its pages stay untouched.
+// The largest length that the reader accepts is 256 MiB (blob::MaxBlobSize).
+// The number is spelled out here, so that a changed constant fails the test.
+// A buffer of that size is allocated, but its pages stay untouched.
 TEST("the largest declared size of a SuperBlob") {
-  const size_t size = static_cast<size_t>(blob::MaxBlobSize) + 16;
+  const uint32_t limit = 0x10000000;
+  const size_t size = static_cast<size_t>(limit) + 16;
   uint8_t *data = static_cast<uint8_t *>(calloc(size, 1));
 
   if (!data)
@@ -247,12 +249,12 @@ TEST("the largest declared size of a SuperBlob") {
 
   const uint32_t magic = blob::MagicEmbeddedSignature;
   util::writeBE32(data, magic);
-  util::writeBE32(data + 4, blob::MaxBlobSize);
+  util::writeBE32(data + 4, limit);
   std::vector<blob::Entry> entries;
   std::string error;
   const bool atLimit = blob::parseSuperBlob(
       data, size, magic, blob::SuperBlobProfile, entries, error);
-  util::writeBE32(data + 4, blob::MaxBlobSize + 1);
+  util::writeBE32(data + 4, limit + 1);
   const bool beyond = blob::parseSuperBlob(
       data, size, magic, blob::SuperBlobProfile, entries, error);
   free(data);
