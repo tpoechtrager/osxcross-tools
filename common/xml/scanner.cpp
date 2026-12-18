@@ -36,10 +36,15 @@ bool isNameChar(unsigned char c) {
   return isNameStart(c) || (c >= '0' && c <= '9') || c == '-' || c == '.';
 }
 
+// The number of attributes of a tag up to which a new name is compared with
+// each of them.
+const size_t MaxLinearAttributes = 16;
+
 } // unnamed namespace
 
 Scanner::Scanner(const char *data, size_t size, const Settings &settings)
-    : data(data), size(size), pos(0), depth(0), settings(settings) {
+    : data(data), size(size), pos(0), depth(0), elements(0), rootClosed(false),
+      settings(settings) {
   if (at("\xef\xbb\xbf"))
     pos = 3;
 }
@@ -284,11 +289,30 @@ bool Scanner::readAttribute(Token &token) {
     }
   }
 
-  for (const auto &attribute : token.attributes) {
-    if (attribute.first == name) {
-      failure.detail = name;
-      return fail(Error::DUPLICATE_ATTRIBUTE, pos);
+  // A few attributes are compared one by one. From MaxLinearAttributes on, the
+  // names are kept in a set, so that a tag with many attributes costs
+  // O(n log n), not O(n^2).
+  bool duplicate = false;
+
+  if (token.attributes.size() < MaxLinearAttributes) {
+    for (const auto &attribute : token.attributes) {
+      if (attribute.first == name) {
+        duplicate = true;
+        break;
+      }
     }
+  } else {
+    if (attributeNames.empty()) {
+      for (const auto &attribute : token.attributes)
+        attributeNames.insert(attribute.first);
+    }
+
+    duplicate = !attributeNames.insert(name).second;
+  }
+
+  if (duplicate) {
+    failure.detail = name;
+    return fail(Error::DUPLICATE_ATTRIBUTE, pos);
   }
 
   token.attributes.push_back(std::make_pair(name, value));
@@ -329,8 +353,18 @@ bool Scanner::readOpaqueTag(Token &token) {
   return true;
 }
 
-// 'pos' is at the '<' of the start tag.
+// 'pos' is at the '<' of the start tag. The rules about where it may stand
+// and how many there may be come before its name and attributes are read.
 bool Scanner::readStartTag(Token &token) {
+  if (rootClosed)
+    return fail(Error::DATA_AFTER_ROOT, pos);
+
+  if (settings.maxDepth != 0 && depth + 1 > settings.maxDepth)
+    return fail(Error::TOO_DEEP, pos);
+
+  if (settings.maxElements != 0 && ++elements > settings.maxElements)
+    return fail(Error::TOO_MANY_ELEMENTS, pos);
+
   pos++;
 
   if (!readName(token.data, token.size))
@@ -340,6 +374,7 @@ bool Scanner::readStartTag(Token &token) {
   token.empty = false;
   token.hasAttributes = false;
   token.attributes.clear();
+  attributeNames.clear();
 
   if (settings.opaqueAttributes)
     return readOpaqueTag(token);
@@ -405,11 +440,14 @@ bool Scanner::readMarkup(Token &token) {
     return readDoctype(token);
 
   if (at("</")) {
+    if (rootClosed)
+      return fail(Error::DATA_AFTER_ROOT, pos);
+
     if (!readEndTag(token))
       return false;
 
-    if (depth > 0)
-      depth--;
+    if (depth > 0 && --depth == 0)
+      rootClosed = true;
 
     return true;
   }
@@ -419,6 +457,8 @@ bool Scanner::readMarkup(Token &token) {
 
   if (!token.empty)
     depth++;
+  else if (depth == 0)
+    rootClosed = true;
 
   return true;
 }

@@ -28,8 +28,8 @@ bool isSpace(char c) {
 class Builder {
 public:
   Builder(const Settings &settings, Element &root, Error &error)
-      : settings(settings), root(root), error(error), elements(0),
-        haveRoot(false), haveDoctype(false) {}
+      : settings(settings), root(root), error(error), haveRoot(false),
+        haveDoctype(false) {}
 
   bool read(Scanner &scanner);
 
@@ -46,7 +46,6 @@ private:
   // The open elements, the innermost last. A pointer stays valid while the
   // element is open: its parent gets no new child before that.
   std::vector<Element *> open;
-  size_t elements;
   bool haveRoot;
   bool haveDoctype;
 };
@@ -84,15 +83,6 @@ bool Builder::outside(const Token &token) {
 }
 
 bool Builder::readStart(Token &token) {
-  if (open.empty() && haveRoot)
-    return fail(Error::DATA_AFTER_ROOT, token.offset);
-
-  if (open.size() + 1 > settings.maxDepth)
-    return fail(Error::TOO_DEEP, token.offset);
-
-  if (++elements > settings.maxElements && settings.maxElements != 0)
-    return fail(Error::TOO_MANY_ELEMENTS, token.offset);
-
   Element *element = &root;
 
   if (!open.empty()) {

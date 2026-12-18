@@ -24,10 +24,13 @@
 // The scanner reads UTF-8 text as bytes: it does not check the encoding, takes
 // every byte from 0x80 on as a name character and passes control characters
 // and NUL through. A UTF-8 byte order mark at the start is skipped. It does
-// not check that the tags match or that there is one root element: that is up
-// to the reader of the tokens (see parse() in xml/element.h).
+// not check that the tags match: that is up to the reader of the tokens (see
+// parse() in xml/element.h). After the root element it refuses any further
+// tag (Error::DATA_AFTER_ROOT) and it enforces Settings::maxDepth and
+// maxElements.
 
 #include <cstddef>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -63,11 +66,12 @@ struct Settings {
   // The most digits of a numeric character reference, leading zeros
   // included; 0 for no limit besides the range of the characters.
   size_t maxReferenceDigits;
-  // The settings of parse() (xml/element.h): the deepest nesting of
-  // elements, the most elements in a document (0 for no limit) and where a
-  // DOCTYPE may stand.
+  // The deepest nesting of elements and the most elements in a document, each
+  // checked at the '<' of a start tag before its name is read; 0 for no
+  // limit.
   size_t maxDepth;
   size_t maxElements;
+  // Where parse() (xml/element.h) accepts a DOCTYPE.
   Doctype doctype;
 };
 
@@ -179,6 +183,9 @@ private:
   size_t size;
   size_t pos;
   size_t depth;
+  size_t elements;
+  bool rootClosed;
+  std::set<std::string> attributeNames; // of a tag with many attributes
   Settings settings;
   Error failure;
 };

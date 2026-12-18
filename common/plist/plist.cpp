@@ -235,10 +235,12 @@ struct Tag {
 };
 
 // The rules of the XML scanner for property lists: the attributes of a tag are
-// not read, and a reference has at most 8 digits.
+// not read, a reference has at most 8 digits, and the nesting is limited by
+// the container depth of the parser, not by the scanner.
 xml::Settings xmlSettings() {
   xml::Settings settings;
   settings.opaqueAttributes = true;
+  settings.maxDepth = 0;
   settings.maxReferenceDigits = 8;
   return settings;
 }

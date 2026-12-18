@@ -60,7 +60,8 @@ struct Element {
 // is an error, such as tags that do not match, unknown entities or text
 // outside of the root element. Elements nested deeper than settings.maxDepth
 // and documents with more than settings.maxElements elements (if not 0) are
-// refused.
+// refused, a tag after the root element too (the scanner checks these at the
+// '<' of the tag).
 //
 // On success, root is the tree. Otherwise root is empty and 'error' says what
 // went wrong; it is cleared at the start of every call.

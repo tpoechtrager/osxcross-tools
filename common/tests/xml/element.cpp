@@ -251,6 +251,14 @@ TEST("the document: BOM, misc items, one root element") {
     {"<a/>\xef\xbb\xbf", "error: DATA_AFTER_ROOT 4"},
     {"<a>\xef\xbb\xbf</a>", "a\"\\xef\\xbb\\xbf\""},
     {"<a/><![CDATA[x]]>", "error: DATA_AFTER_ROOT 4"},
+    // A tag after the root is refused at its '<', whatever follows.
+    {"<a/><", "error: DATA_AFTER_ROOT 4"},
+    {"<a/></", "error: DATA_AFTER_ROOT 4"},
+    {"<a/></b>", "error: DATA_AFTER_ROOT 4"},
+    {"<a/><!x", "error: DATA_AFTER_ROOT 4"},
+    {"<a/><1", "error: DATA_AFTER_ROOT 4"},
+    {"<a></a><", "error: DATA_AFTER_ROOT 7"},
+    {"<a/> <b x=1/>", "error: DATA_AFTER_ROOT 5"},
     {"<![CDATA[x]]><a/>", "error: NAME_EXPECTED 1"},
   });
 }
@@ -509,6 +517,64 @@ TEST("maxDepth sets the nesting that is read") {
   settings.maxDepth = 1;
   CHECK_EQ(show("<a/>", settings), "a");
   CHECK_EQ(show("<a><b/></a>", settings), "error: TOO_DEEP 3");
+  // The depth is checked at the '<', before the name and the attributes.
+  CHECK_EQ(show("<a><b x=1/></a>", settings), "error: TOO_DEEP 3");
+  CHECK_EQ(show("<a><", settings), "error: TOO_DEEP 3");
+  CHECK_EQ(show("<a><1", settings), "error: TOO_DEEP 3");
+}
+
+TEST("maxElements is checked before the name and the attributes") {
+  xml::Settings settings;
+  settings.maxElements = 1;
+  CHECK_EQ(show("<a><b x=1/></a>", settings), "error: TOO_MANY_ELEMENTS 3");
+  CHECK_EQ(show("<a><", settings), "error: TOO_MANY_ELEMENTS 3");
+  CHECK_EQ(show("<a><1", settings), "error: TOO_MANY_ELEMENTS 3");
+}
+
+TEST("a tag with many attributes: duplicates are found, the cost is not "
+     "quadratic") {
+  const size_t count = 100000;
+  std::string many;
+
+  for (size_t i = 0; i < count; ++i)
+    many += " n" + std::to_string(i) + "=\"\"";
+
+  xml::Element root;
+  xml::Error error;
+  const std::string text = "<a" + many + "/>";
+  REQUIRE(xml::parse(text.data(), text.size(), xml::Settings(), root, error));
+  CHECK_EQ(root.attributes.size(), count);
+  CHECK_EQ(root.attributes[count - 1].first, "n99999");
+
+  // The duplicate of an attribute early, in the middle and last in the list
+  // is reported where its value ends, as for a few attributes.
+  for (size_t index : {size_t(0), size_t(15), size_t(16), count / 2,
+                       count - 1}) {
+    ut::Context context(std::to_string(index));
+    const std::string dup = " n" + std::to_string(index) + "=\"\"";
+    const std::string both = "<a" + many + dup + "/>";
+    CHECK_EQ(show(both),
+             "error: DUPLICATE_ATTRIBUTE " +
+                 std::to_string(2 + many.size() + dup.size()));
+  }
+
+  // Around the number up to which names are compared one by one.
+  for (size_t n : {size_t(15), size_t(16), size_t(17)}) {
+    std::string few;
+
+    for (size_t i = 0; i < n; ++i)
+      few += " k" + std::to_string(i) + "=\"\"";
+
+    ut::Context context(std::to_string(n));
+    CHECK(show("<a" + few + "/>").find("error") == std::string::npos);
+
+    for (size_t i = 0; i < n; ++i) {
+      const std::string dup = " k" + std::to_string(i) + "=\"\"";
+      CHECK_EQ(show("<a" + few + dup + "/>"),
+               "error: DUPLICATE_ATTRIBUTE " +
+                   std::to_string(2 + few.size() + dup.size()));
+    }
+  }
 }
 
 TEST("settings: the DOCTYPE may stand anywhere") {
