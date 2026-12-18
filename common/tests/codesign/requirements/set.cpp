@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "requirements/requirements.h"
-#include "blob/blob.h"
+#include "common/codesign/requirements/requirements.h"
+#include "common/codesign/blob/blob.h"
 #include "test-framework/test.h"
 
 namespace {

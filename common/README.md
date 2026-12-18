@@ -18,6 +18,7 @@ Code that the tools share:
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). `process.h` (running other programs, with the output captured or collected from several at once) has only a POSIX implementation. |
 | `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384; SHA-1 and SHA-256 use the SHA extensions of x86 CPUs when there are any, and `OSXCROSS_TOOLS_SHA=generic` selects the C code). `md5.*` is MD5; `der/`, `x509/` (certificates, private keys, PEM, PKCS#12), `keychain/` (the files of keychains and the identities in them) and `cms/` (CMS signatures, time stamps) are built on the interface. |
+| `codesign/` | Apple's code signature format: `blob/` (the indexed blob that signatures and requirement sets are, with its magic numbers, reader and writer), `signature/` (embedded and detached signatures, CodeDirectory, entitlements, launch constraints) and `requirements/` (compiling, decompiling and evaluating code requirements). It holds the format and its parsing only: which of several valid results codesign prefers, the option spellings and the signing flow are in the tool. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip, xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | Readers of XAR, pbzx, AEA, Apple Archive, cpio and XML, and a tar writer; the input interface `Source` and `FileSource`, a `Source` on a file. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX volumes, and `HfsDisk`, which opens the first HFS volume of a disk. |
@@ -27,12 +28,13 @@ Code that the tools share:
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh` ([README](formats/third_party/README.md)). |
 | `fuzz/` | libFuzzer targets of the formats (`make -C fuzz`, needs Clang). |
 
-The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho` and others (see the headers). The tools include
+The namespaces are `plist`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
 the headers as `"common/plist/plist.h"` with the root of the repository in the include path.
 
 The code is in layers, which `check_coding_style.sh` checks by the paths of the includes:
 `plist/`, `util/`, `platform/`, `http/` and `json/` include only each other, and `macho/`, `hmap/` and `udif/` include
-only those and themselves. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
+only those and themselves. `codesign/` includes `crypto/` and the base; inside it `blob/` includes none of its
+siblings, `requirements/` only `blob/`, and `signature/` both. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
 and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
 `libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
 
@@ -43,6 +45,7 @@ The sources are built into static libraries, one for each module:
 | Library | Directories | Depends on |
 |---|---|---|
 | `libosxcross-tools-formats.a` | `formats/` (with the objects of liblzma, libdeflate and libbz2 if they are built) | `crypto`, `common` |
+| `libosxcross-tools-codesign.a` | `codesign/` | `crypto`, `common` |
 | `libosxcross-tools-crypto.a` | `crypto/` | `common` |
 | `libosxcross-tools-common.a` | `plist/`, `util/`, `platform/`, `http/`, `json/`, `macho/`, `hmap/`, `udif/` | |
 

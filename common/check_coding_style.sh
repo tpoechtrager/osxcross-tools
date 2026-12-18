@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (crypto/, formats/, http/, json/, plist/, platform/,
-# tools/, util/) and the tests (tests/) against the CODING_STYLE.md of the
-# tools:
+# Checks the sources (codesign/, crypto/, formats/, hmap/, http/, json/,
+# macho/, plist/, platform/, tools/, udif/, util/) and the tests (tests/)
+# against the CODING_STYLE.md of the tools:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in .clang-tidy)
@@ -31,13 +31,13 @@ TEST_FILES=()
 
 while IFS= read -r f; do
   SOURCES+=("$f")
-done < <(find crypto formats http json plist platform tools util -name '*.cpp' |
-         LC_ALL=C sort)
+done < <(find codesign crypto formats hmap http json macho plist platform tools \
+         udif util -name '*.cpp' | LC_ALL=C sort)
 
 while IFS= read -r f; do
   FILES+=("$f")
-done < <(find crypto formats http json plist platform tools util \( -name '*.cpp' -o \
-         -name '*.h' \) | LC_ALL=C sort)
+done < <(find codesign crypto formats hmap http json macho plist platform tools \
+         udif util \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
 
 while IFS= read -r f; do
   TEST_SOURCES+=("$f")
@@ -168,7 +168,9 @@ report "files without a license header" "${missing%$'\n'}"
 # The code of common/ without crypto/ and formats/ is the base layer. macho/,
 # hmap/ and udif/ include only themselves and the rest of the base; the other
 # directories of the base do not include them. crypto/ includes only itself
-# and the base.
+# and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
+# includes only itself and the base, requirements/ also blob/, and signature/
+# both.
 # formats/ may include crypto/, and in it compress uses nothing of the other
 # directories, archive may use compress, and image both. The tests may also include the harness and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp and zlib.cpp
@@ -189,6 +191,11 @@ BASE_LOW='common/(plist|util|platform|http|json)'
 BASE='common/(plist|util|platform|http|json|macho|hmap|udif)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
+check_layer codesign/blob "$BASE|common/codesign/blob"
+check_layer codesign/requirements \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements)"
+check_layer codesign/signature \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
 check_layer formats/image \
@@ -207,6 +214,11 @@ check_layer tests/formats/compress \
   "$BASE|$CRYPTO|common/formats/compress|$TESTS"
 check_layer tests/formats/archive \
   "$BASE|$CRYPTO|common/formats/(compress|archive)|$TESTS"
+check_layer tests/codesign/blob "$BASE|$CRYPTO|common/codesign/blob|$TESTS"
+check_layer tests/codesign/requirements \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements)|$TESTS"
+check_layer tests/codesign/signature \
+  "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)|$TESTS"
 check_layer tests/macho "$BASE|$TESTS"
 check_layer tests/hmap "$BASE|$TESTS"
 check_layer tests/udif "$BASE|$TESTS"

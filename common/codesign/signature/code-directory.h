@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_SIGNATURE_CODE_DIRECTORY_H
-#define OSXCROSS_CODESIGN_SIGNATURE_CODE_DIRECTORY_H
+#ifndef OSXCROSS_COMMON_CODESIGN_SIGNATURE_CODE_DIRECTORY_H
+#define OSXCROSS_COMMON_CODESIGN_SIGNATURE_CODE_DIRECTORY_H
 
 // The CodeDirectory: the hashes of the pages of the code and of the special
 // slots, the identifier, the team ID and the flags. Its hash (the CDHash)
@@ -124,4 +124,4 @@ util::Bytes getCDHash(const util::Bytes &blob, uint8_t hashType);
 
 } // namespace signature
 
-#endif // OSXCROSS_CODESIGN_SIGNATURE_CODE_DIRECTORY_H
+#endif // OSXCROSS_COMMON_CODESIGN_SIGNATURE_CODE_DIRECTORY_H

@@ -14,7 +14,7 @@
 #include "sign/exec-segment.h"
 
 #include "common/plist/plist.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace sign {
 

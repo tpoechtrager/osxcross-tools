@@ -27,7 +27,7 @@
 
 #include "bundle/bundle.h"
 #include "common/util/bytes.h"
-#include "signature/embedded.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace bundle {
 

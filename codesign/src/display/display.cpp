@@ -18,7 +18,7 @@
 #include "common/macho/macho.h"
 #include "policy/directory.h"
 #include "policy/names.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace display {
 

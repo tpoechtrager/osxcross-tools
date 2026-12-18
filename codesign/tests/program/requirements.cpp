@@ -16,7 +16,7 @@
 
 #include "harness/csverify.h"
 #include "harness/program.h"
-#include "requirements/requirements.h"
+#include "common/codesign/requirements/requirements.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

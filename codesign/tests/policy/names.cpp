@@ -13,7 +13,7 @@
 
 #include "policy/names.h"
 
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 #include "test-framework/test.h"
 
 TEST("flag names") {

@@ -14,7 +14,7 @@
 #include "verify/dmg.h"
 
 #include "dmg/dmg.h"
-#include "signature/embedded.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace verify {
 

@@ -13,9 +13,9 @@
 
 #include "verify/signature.h"
 
-#include "blob/blob.h"
-#include "signature/slots.h"
-#include "signature/code-directory.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/slots.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace verify {
 

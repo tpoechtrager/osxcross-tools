@@ -19,7 +19,7 @@
 
 #include "common/platform/platform.h"
 #include "policy/names.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace program {
 

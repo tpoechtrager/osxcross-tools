@@ -25,7 +25,7 @@
 #include "common/util/bytes.h"
 #include "common/macho/file.h"
 #include "common/macho/image.h"
-#include "signature/embedded.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace display {
 

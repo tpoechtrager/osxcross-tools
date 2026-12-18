@@ -13,8 +13,8 @@
 
 #include "sign/common.h"
 
-#include "signature/code-directory.h"
-#include "signature/entitlements.h"
+#include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/entitlements.h"
 
 namespace sign {
 

@@ -17,7 +17,8 @@ tests/run.sh --verbose -j1 bundle  # one at a time, and list each test that pass
 `run.sh --help` lists all options and variables. Test files follow the layout of `src/`:  
 `tests/sign/macho.cpp` tests `src/sign/macho.cpp`. Tests that run the `codesign` program are in  
 `tests/program/`. The tests of the code in `../../common/` run with  
-`make -C ../../common check`.
+`make -C ../../common check`; they include those of the signature format  
+(`blob`, `signature` and `requirements` in `common/tests/codesign/`).
 
 On failure, the runner writes the failures to `tests/obj/unit-tests-failures.log` and keeps the  
 temporary directory of the test.

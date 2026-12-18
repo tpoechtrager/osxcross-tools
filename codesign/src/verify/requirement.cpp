@@ -14,10 +14,10 @@
 #include "verify/requirement.h"
 
 #include "policy/directory.h"
-#include "blob/blob.h"
-#include "signature/slots.h"
-#include "signature/code-directory.h"
-#include "signature/entitlements.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/slots.h"
+#include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/entitlements.h"
 
 namespace verify {
 

@@ -15,5 +15,7 @@ Rules for AI agents working on osxcross-codesign.
 - Do not read or copy the source code of ldid (AGPL). Apple's `libsecurity_codesigning` (APSL)
   may be read to learn the behavior, not copied.
 - Never push and do not add a remote. No `Co-Authored-By` or other AI attribution in commits.
-- `../common/` holds the code that codesign and xcodebuild share (plist, platform, util/bytes, text, file).
-  Change it there, never in a copy, and run `make -C ../common check` and the tests of both tools.
+- `../common/` holds the code that codesign and the other tools share (plist, platform, util, crypto,
+  the signature format in `common/codesign/`: blob, signature, requirements). Change it there, never in
+  a copy, and run `make -C ../common check` and the tests of the tools. What codesign chooses (option
+  spellings, which CodeDirectory is shown, the signing flow) stays in `src/`.

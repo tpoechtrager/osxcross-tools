@@ -35,6 +35,8 @@
 #
 # The modules and what they depend on:
 #
+#   codesign codesign/ (libosxcross-tools-codesign.a), needs crypto and
+#            common.
 #   formats  formats/ (libosxcross-tools-formats.a), needs crypto and common.
 #            The libraries it uses are in formats/external.mk (SYSTEM_LZMA,
 #            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
@@ -43,7 +45,7 @@
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
 #            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
 #            defines for code that has an #ifdef for a backend.
-#   common   plist/, util/, platform/, http/, json/ and macho/
+#   common   plist/, util/, platform/, http/, json/, macho/, hmap/ and udif/
 #            (libosxcross-tools-common.a)
 
 # The rules below must not become the default goal of the including Makefile.
@@ -55,8 +57,9 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats crypto common
+COMMON_LIB_ORDER = formats codesign crypto common
 COMMON_LIB_DEPS_formats = crypto common
+COMMON_LIB_DEPS_codesign = crypto common
 COMMON_LIB_DEPS_crypto = common
 COMMON_LIB_DEPS_common =
 
@@ -116,6 +119,8 @@ else
 COMMON_LIB_FLAGS_formats =
 COMMON_LIB_CONFIG_formats =
 endif
+COMMON_LIB_FLAGS_codesign = $(COMMON_LIB_FLAGS)
+COMMON_LIB_CONFIG_codesign =
 COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
 
 # The key of a module: a POSIX cksum of everything that changes its objects

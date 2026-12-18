@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_SIGNATURE_EMBEDDED_H
-#define OSXCROSS_CODESIGN_SIGNATURE_EMBEDDED_H
+#ifndef OSXCROSS_COMMON_CODESIGN_SIGNATURE_EMBEDDED_H
+#define OSXCROSS_COMMON_CODESIGN_SIGNATURE_EMBEDDED_H
 
 // The signature that LC_CODE_SIGNATURE or the trailer of a disk image
 // points to: a SuperBlob with one or more CodeDirectories, the
@@ -24,9 +24,9 @@
 
 #include "common/util/bytes.h"
 #include "common/macho/image.h"
-#include "blob/blob.h"
-#include "signature/slots.h"
-#include "signature/code-directory.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/slots.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace signature {
 
@@ -64,4 +64,4 @@ bool readEmbeddedSignature(const util::Bytes &slice, const macho::Image &image,
 
 } // namespace signature
 
-#endif // OSXCROSS_CODESIGN_SIGNATURE_EMBEDDED_H
+#endif // OSXCROSS_COMMON_CODESIGN_SIGNATURE_EMBEDDED_H

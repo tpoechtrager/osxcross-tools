@@ -19,8 +19,8 @@
 #include "bundle/changes.h"
 #include "common/platform/platform.h"
 #include "common/util/file.h"
-#include "blob/blob.h"
-#include "signature/slots.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/slots.h"
 
 namespace bundle {
 

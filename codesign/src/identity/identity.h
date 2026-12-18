@@ -22,9 +22,9 @@
 #include <vector>
 
 #include "common/http/http.h"
-#include "requirements/requirements.h"
+#include "common/codesign/requirements/requirements.h"
 #include "sign/options.h"
-#include "signature/embedded.h"
+#include "common/codesign/signature/embedded.h"
 #include "common/crypto/x509/x509.h"
 
 namespace identity {

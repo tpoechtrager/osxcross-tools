@@ -16,7 +16,7 @@
 #include <cctype>
 #include <cstdlib>
 
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace policy {
 

@@ -22,8 +22,8 @@
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
 #include "common/macho/image.h"
-#include "requirements/requirements.h"
-#include "signature/embedded.h"
+#include "common/codesign/requirements/requirements.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace verify {
 

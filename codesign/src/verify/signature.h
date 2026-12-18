@@ -23,7 +23,7 @@
 #include <string>
 
 #include "common/util/bytes.h"
-#include "signature/detached.h"
+#include "common/codesign/signature/detached.h"
 
 namespace verify {
 

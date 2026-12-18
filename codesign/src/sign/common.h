@@ -24,8 +24,8 @@
 
 #include "common/util/bytes.h"
 #include "sign/options.h"
-#include "blob/blob.h"
-#include "signature/embedded.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace sign {
 

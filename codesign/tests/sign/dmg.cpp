@@ -17,7 +17,7 @@
 #include "common/udif/trailer.h"
 #include "dmg/dmg.h"
 #include "harness/csverify.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

@@ -16,11 +16,11 @@
 #include <cstdlib>
 #include <ctime>
 
-#include "blob/blob.h"
+#include "common/codesign/blob/blob.h"
 #include "common/crypto/cms/cms.h"
 #include "common/platform/platform.h"
 #include "common/crypto/crypto.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 
 namespace identity {
 

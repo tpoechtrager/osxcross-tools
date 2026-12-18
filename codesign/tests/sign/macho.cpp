@@ -18,7 +18,7 @@
 #include "common/macho/file.h"
 #include "common/macho/image.h"
 #include "common/macho/macho.h"
-#include "signature/code-directory.h"
+#include "common/codesign/signature/code-directory.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

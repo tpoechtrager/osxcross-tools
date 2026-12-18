@@ -23,11 +23,11 @@
 #include "sign/common.h"
 #include "sign/exec-segment.h"
 #include "sign/identifier.h"
-#include "blob/blob.h"
-#include "signature/slots.h"
-#include "signature/code-directory.h"
-#include "signature/embedded.h"
-#include "signature/entitlements.h"
+#include "common/codesign/blob/blob.h"
+#include "common/codesign/signature/slots.h"
+#include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/embedded.h"
+#include "common/codesign/signature/entitlements.h"
 
 namespace sign {
 

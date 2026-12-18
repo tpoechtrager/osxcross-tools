@@ -29,6 +29,18 @@ MODULE_SRCS_formats = \
   formats/image/partitions.cpp \
   formats/image/udif.cpp
 
+# Module "codesign": libosxcross-tools-codesign.a. Apple's code signature
+# format: the indexed blobs, the signature (CodeDirectory, entitlements,
+# constraints, embedded and detached signatures) and code requirements.
+MODULE_SRCS_codesign = \
+  codesign/blob/blob.cpp \
+  codesign/requirements/requirements.cpp \
+  codesign/signature/code-directory.cpp \
+  codesign/signature/constraints.cpp \
+  codesign/signature/detached.cpp \
+  codesign/signature/embedded.cpp \
+  codesign/signature/entitlements.cpp
+
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
 # crypto/crypto.mk.
 

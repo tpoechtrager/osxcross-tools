@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,17 +8,22 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "blob/blob.h"
+#include "common/codesign/blob/blob.h"
 
 #include <cstdlib>
 
-#include "signature/slots.h"
 #include "test-framework/test.h"
 
 namespace {
+
+// The types of the entries are the slots of a signature there; the
+// container does not know them.
+const uint32_t TypeSecond = 2;
+const uint32_t TypeLast = 0x10000;
+const uint32_t TypeMissing = 5;
 
 util::Bytes hex(const std::string &text) {
   util::Bytes bytes;
@@ -51,8 +56,8 @@ TEST("a SuperBlob and its index") {
 
   const util::Bytes super = blob::makeSuperBlob(
       blob::MagicEmbeddedSignature,
-      {{signature::SlotRequirements, requirements},
-       {signature::SlotSignature, wrapper}});
+      {{TypeSecond, requirements},
+       {TypeLast, wrapper}});
 
   // magic, length, count, then (slot, offset) for each blob.
   CHECK_EQ(util::toHex(super), "fade0cc0" "00000030" "00000002"
@@ -70,11 +75,11 @@ TEST("a SuperBlob and its index") {
                                blob::MagicEmbeddedSignature,
                                blob::SuperBlobProfile, entries, error));
   REQUIRE(entries.size() == 2);
-  CHECK_EQ(entries[0].type, signature::SlotRequirements);
+  CHECK_EQ(entries[0].type, TypeSecond);
   CHECK(entries[0].payload == requirements);
-  CHECK(blob::find(entries, signature::SlotSignature)->payload ==
+  CHECK(blob::find(entries, TypeLast)->payload ==
         wrapper);
-  CHECK(blob::find(entries, signature::SlotEntitlements) == nullptr);
+  CHECK(blob::find(entries, TypeMissing) == nullptr);
   CHECK_EQ(blob::getMagic(wrapper), blob::MagicBlobWrapper);
 }
 

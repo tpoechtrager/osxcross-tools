@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_SIGNATURE_ENTITLEMENTS_H
-#define OSXCROSS_CODESIGN_SIGNATURE_ENTITLEMENTS_H
+#ifndef OSXCROSS_COMMON_CODESIGN_SIGNATURE_ENTITLEMENTS_H
+#define OSXCROSS_COMMON_CODESIGN_SIGNATURE_ENTITLEMENTS_H
 
 // Entitlements: a property list with a dictionary at the top. The signature
 // has it twice, as XML (slot 5) and in Apple's DER form (slot 7), which iOS
@@ -47,4 +47,4 @@ bool decodeEntitlements(const util::Bytes &der, plist::Value &value,
 
 } // namespace signature
 
-#endif // OSXCROSS_CODESIGN_SIGNATURE_ENTITLEMENTS_H
+#endif // OSXCROSS_COMMON_CODESIGN_SIGNATURE_ENTITLEMENTS_H

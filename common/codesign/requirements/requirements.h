@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
-#define OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
+#ifndef OSXCROSS_COMMON_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
+#define OSXCROSS_COMMON_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
 
 // Code requirements ("Code Signing Requirement Language" in Apple's
 // documentation; requirement.h and reqmaker.h in libsecurity_codesigning):
@@ -29,7 +29,7 @@
 #include <utility>
 #include <vector>
 
-#include "blob/blob.h"
+#include "common/codesign/blob/blob.h"
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
 
@@ -92,4 +92,4 @@ bool evaluate(const util::Bytes &requirement, const Context &context,
 
 } // namespace requirements
 
-#endif // OSXCROSS_CODESIGN_REQUIREMENTS_REQUIREMENTS_H
+#endif // OSXCROSS_COMMON_CODESIGN_REQUIREMENTS_REQUIREMENTS_H

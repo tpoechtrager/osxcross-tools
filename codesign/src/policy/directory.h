@@ -24,8 +24,8 @@
 #include <vector>
 
 #include "common/util/bytes.h"
-#include "signature/code-directory.h"
-#include "signature/embedded.h"
+#include "common/codesign/signature/code-directory.h"
+#include "common/codesign/signature/embedded.h"
 
 namespace policy {
 

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_CODESIGN_SIGNATURE_CONSTRAINTS_H
-#define OSXCROSS_CODESIGN_SIGNATURE_CONSTRAINTS_H
+#ifndef OSXCROSS_COMMON_CODESIGN_SIGNATURE_CONSTRAINTS_H
+#define OSXCROSS_COMMON_CODESIGN_SIGNATURE_CONSTRAINTS_H
 
 #include "common/plist/plist.h"
 #include "common/util/bytes.h"
@@ -28,4 +28,4 @@ bool encodeConstraint(const plist::Value &value, util::Bytes &der,
 
 } // namespace signature
 
-#endif // OSXCROSS_CODESIGN_SIGNATURE_CONSTRAINTS_H
+#endif // OSXCROSS_COMMON_CODESIGN_SIGNATURE_CONSTRAINTS_H
