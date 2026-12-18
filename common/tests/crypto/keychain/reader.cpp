@@ -87,6 +87,29 @@ TEST("a file that fails gives a status and no record") {
   CHECK(reader.getIdentities().empty());
 }
 
+TEST("an index out of range is an error and changes nothing") {
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const std::string dir = ut::tmpDir() + "/keys";
+  const std::string a = write(dir + "/a.pem", contentOf(pki.identityPEM));
+  keychain::Reader reader({dir});
+
+  // The file exists, so that only the index is wrong.
+  keychain::Status status = reader.addFile(1, a);
+  CHECK(status.code == keychain::Status::BAD_INDEX);
+  CHECK_EQ(status.path, a);
+  CHECK_EQ(status.message, "no such keychain");
+  CHECK(reader.files().empty());
+
+  status = reader.unlock(0, "x");
+  CHECK(status.code == keychain::Status::BAD_INDEX);
+  CHECK_EQ(status.message, "no such file");
+
+  REQUIRE(reader.addFile(0, a).ok());
+  CHECK(reader.unlock(1, "x").code == keychain::Status::BAD_INDEX);
+  CHECK(reader.unlock(0, "x").ok());
+  CHECK_EQ(reader.getIdentities().size(), 1u);
+}
+
 TEST("a file with a password gives no identity until it is unlocked") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   keychain::Reader reader({pki.identityP12});

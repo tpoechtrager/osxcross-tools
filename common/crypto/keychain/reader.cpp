@@ -22,6 +22,9 @@
 namespace keychain {
 
 Status Reader::addFile(size_t keychain, const std::string &path) {
+  if (keychain >= keychains.size())
+    return Status(Status::BAD_INDEX, path, "no such keychain");
+
   File file;
   file.keychain = keychain;
   file.path = path;
@@ -46,6 +49,9 @@ Status Reader::addFile(size_t keychain, const std::string &path) {
 }
 
 Status Reader::unlock(size_t index, const std::string &password) {
+  if (index >= fileList.size())
+    return Status(Status::BAD_INDEX, std::string(), "no such file");
+
   File &file = fileList[index];
 
   if (!file.locked)

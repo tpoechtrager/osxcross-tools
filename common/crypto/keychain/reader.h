@@ -48,7 +48,8 @@ struct Status {
     OK,
     UNREADABLE,    // the file cannot be read
     INVALID,       // not PEM, DER or PKCS#12, or damaged
-    WRONG_PASSWORD // unlock(): the file stays locked
+    WRONG_PASSWORD, // unlock(): the file stays locked
+    BAD_INDEX       // a keychain or file index out of range (a caller error)
   };
 
   Status() : code(OK) {}
@@ -94,7 +95,8 @@ public:
   // Reads the file 'path' of the keychain with the index 'keychain' in the
   // list of the constructor. A PKCS#12 file that needs a password is added as
   // a locked record and is not an error. For any other failure the status
-  // says what failed and no record is added.
+  // says what failed and no record is added. BAD_INDEX: 'keychain' is not an
+  // index of the list.
   Status addFile(size_t keychain, const std::string &path);
 
   // The records, in the order of addFile().
@@ -103,6 +105,7 @@ public:
   // Opens the locked file with the index 'file' (in files()) with the
   // password. WRONG_PASSWORD leaves the file locked, so that the caller can
   // try again. INVALID is a PKCS#12 file with content that cannot be used.
+  // BAD_INDEX: 'file' is not an index of files().
   Status unlock(size_t file, const std::string &password);
 
   // The identities of all keychains, in the order of the keychains and, in
