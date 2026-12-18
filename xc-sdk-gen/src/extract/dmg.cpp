@@ -552,10 +552,17 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
         for (uint64_t pos = 0; good && pos < e.size;) {
           const size_t part = static_cast<size_t>(
               std::min<uint64_t>(piece.size(), e.size - pos));
-          util::BudgetSlot slot(&budget);
-          good = image.hfs.volume().readFile(e, pos, piece.data(), part,
-                                             error) &&
-                 router.data(entry, piece.data(), part);
+
+          // The slot is not held across router.data(): that call can block in
+          // WorkerPool::submit(), and a pool worker needs a slot to take the
+          // job that would unblock it.
+          {
+            util::BudgetSlot slot(&budget);
+            good = image.hfs.volume().readFile(e, pos, piece.data(), part,
+                                               error);
+          }
+
+          good = good && router.data(entry, piece.data(), part);
           pos += part;
         }
       }
