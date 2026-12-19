@@ -14,8 +14,9 @@
 #ifndef XC_UNPACK_EXTRACT_EXTRACTOR_H
 #define XC_UNPACK_EXTRACT_EXTRACTOR_H
 
-// Writes the entries of an archive into a new directory. The formats feed it
-// the entries in the order of the archive; it knows nothing of the formats.
+// Writes the entries of an archive into a directory, which may have content.
+// The formats feed it the entries in the order of the archive; it knows
+// nothing of the formats.
 //
 // What it guarantees, for an archive that cannot be trusted:
 //
@@ -27,6 +28,18 @@
 //  - A name is created once. A second entry with the same path, a file where
 //    a directory was, and a name that the file system treats as one that was
 //    already created (case, Unicode normalization) are errors.
+//  - What was in the directory before is kept apart from what this run
+//    writes. Directories that existed are entered, never changed (no mode,
+//    no time) and never replaced. A file or symbolic link that existed is an
+//    error unless replacement was asked for (setReplace()); then the new
+//    entry is written under a temporary name in the same directory and
+//    renamed over the old one, so that the old entry stays until the rename.
+//    A symbolic link that existed is never followed, also not with
+//    replacement, and a file with the identity of the input (setInput()) is
+//    never replaced. Special files and a directory against a file or the
+//    other way round are errors. A name that the file system finds but that
+//    the directory did not list (another case or normalization) is an
+//    error. Nothing is rolled back after a failure.
 //  - Only the permission bits rwxrwxrwx are set, never setuid, setgid or
 //    sticky, and never an owner. The umask applies. A time that the archive
 //    does not have is left as the creation gave it.
@@ -38,13 +51,15 @@
 // It does not protect against other processes that change the directory
 // while it is written.
 //
-// Directories above an entry that has no entry of its own are created with
-// the mode 0700. The mode and the time of a directory that has an entry are
-// set when everything else is written, deepest first. After a failure these
-// directories keep the mode 0700 and the creation time.
+// Directories that this run creates above an entry that has no entry of its
+// own get the mode 0700. The mode and the time of a directory that this run
+// created and that has an entry are set when everything else is written,
+// deepest first. After a failure these directories keep the mode 0700 and
+// the creation time.
 
 #include <cstdint>
 #include <map>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -52,6 +67,9 @@
 #include "common/base/platform/platform.h"
 
 namespace extract {
+
+// The device and the file number of a file or directory.
+typedef std::pair<uint64_t, uint64_t> FileKey;
 
 struct Limits {
   Limits();
@@ -64,7 +82,8 @@ struct Limits {
   // The components of one path.
   size_t maxDepth;
   // What is kept in memory until the end: the paths of the directories and of
-  // the symbolic links and their targets.
+  // the symbolic links and their targets, and the names that the directories
+  // of the target had before.
   uint64_t maxRetainedBytes;
   // The longest target of a symbolic link.
   size_t maxLinkTarget;
@@ -101,14 +120,32 @@ public:
 
 class Extractor {
 public:
-  // 'root' is the open target directory, which is empty. 'selection' is the
-  // paths to extract (each as splitName() accepts it); none means everything.
-  // The directory must stay open as long as the extractor lives.
+  // 'root' is the target directory. It may be closed while the first pass of
+  // a format runs on a target that does not exist yet; then checkDestination()
+  // has nothing to look at. rootReady() is called when it is open.
+  // 'selection' is the paths to extract (each as splitName() accepts it);
+  // none means everything. The directory must stay open as long as the
+  // extractor lives.
   Extractor(platform::Directory &root, const Limits &limits,
             const std::vector<std::string> &selection);
 
   // Removes the file that is being written, if there is one.
   ~Extractor();
+
+  // An existing file or symbolic link that an entry writes is replaced
+  // instead of being an error (-f).
+  void setReplace(bool value) { replace = value; }
+
+  // The identities of the input: a file that has one of them is never
+  // replaced. The program gives that of the file it has open and, if the
+  // input was named through a symbolic link, that of the link.
+  void setInput(const std::vector<FileKey> &identities) {
+    input = identities;
+  }
+
+  // Reads the names that the open root has. Call it once, when the root is
+  // open and before the first entry is written.
+  bool rootReady(std::string &error);
 
   Extractor(const Extractor &) = delete;
   Extractor &operator=(const Extractor &) = delete;
@@ -118,6 +155,15 @@ public:
   // Fails with a reason, for example for a bad name, a selected entry of an
   // unknown type or too many entries.
   bool scan(const Entry &entry, bool &selected, std::string &error);
+
+  // For a selected entry that scan() accepted, in a first pass that comes
+  // before anything is written: fails if what exists at its destination
+  // would make the writing fail (an existing name without replacement, a
+  // directory against a file, a symbolic link in the path, a special file,
+  // the input, another spelling of an existing name). It looks only at the
+  // directories that exist and creates nothing. Does nothing while the root
+  // is not open.
+  bool checkDestination(const Entry &entry, std::string &error);
 
   // After the first of two passes over an archive: scan() does not count and
   // does not mark any more, and checkSelection() was the check of the first.
@@ -142,8 +188,13 @@ public:
   bool endFile(std::string &error);
 
   // Creates the symbolic links and sets the modes and times of the
-  // directories. Fails if checkSelection() does, after doing all of it.
+  // directories that this run created. Fails if checkSelection() does, after
+  // doing all of it.
   bool finish(std::string &error);
+
+  // Removes the file that is being written, if there is one, and adds to
+  // 'error' what could not be removed. For a caller that stops early.
+  void abandon(std::string &error);
 
   // Is told of every file and every piece of data written; may be null.
   void setProgress(Progress *receiver) { progress = receiver; }
@@ -156,6 +207,32 @@ public:
   std::string strippedNote() const;
 
 private:
+  // The names that a directory had before this run wrote into it, sorted,
+  // with a mark for each that an entry of this run took.
+  struct Names {
+    Names() : listed(false), explicitSeen(false) {}
+
+    bool find(const std::string &name, size_t &index) const;
+
+    bool listed;
+    std::vector<std::string> names;
+    std::vector<char> claimed;
+    // The directory itself had an entry in the archive.
+    bool explicitSeen;
+  };
+
+  // The directory that holds the last component of a path. 'dir' is null if
+  // the directory does not exist. 'names' is null for a directory that this
+  // run created.
+  struct Parent {
+    Parent() : dir(nullptr), names(nullptr) {}
+
+    platform::Directory *dir;
+    Names *names;
+  };
+
+  enum CheckMode { CHECK, CLAIM, REUSE };
+
   struct DirectoryInfo {
     DirectoryInfo()
         : explicitEntry(false), hasMode(false), mode(0), hasMtime(false),
@@ -181,15 +258,26 @@ private:
              std::string &error) const;
   bool retain(uint64_t bytes, std::string &error);
   bool openParent(const std::vector<std::string> &components, bool create,
-                  std::string &error);
-  platform::Directory &parent() { return cachePath.empty() ? root : cache; }
+                  Parent &result, std::string &error);
+  bool namesOf(platform::Directory &dir, const std::string &path,
+               Names *&names, std::string &error);
+  bool checkExisting(const Parent &parent, const std::string &name,
+                     const std::string &path, Entry::Type type,
+                     CheckMode mode, bool &replacing, std::string &error);
+  bool isInput(const platform::FileInfo &info) const;
+  platform::Directory &parentDir() {
+    return cachePath.empty() ? root : cache;
+  }
   bool collision(const std::string &path, int errorNumber,
                  std::string &error) const;
   bool createFile(const Entry &entry, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
   bool copyTo(const platform::FileReader &source, const Entry &entry,
               std::string &error);
-  void removeCurrent();
+  bool writeSymlink(platform::Directory &dir, const Link &link,
+                    const std::string &name, bool replacing,
+                    std::string &error);
+  void removeCurrent(std::string *error = nullptr);
 
   platform::Directory &root;
   Limits limits;
@@ -203,18 +291,34 @@ private:
   uint64_t written;
   Progress *progress;
 
+  bool replace;
+  std::vector<FileKey> input;
+
+  // The directories that this run created, by path.
   std::map<std::string, DirectoryInfo> created;
   std::vector<Link> deferred;
 
-  // The open parent of the last file or directory, so that the entries of
-  // one directory do not walk the path again. Empty path: the root.
+  // The names of the directories that existed before, by the identity of the
+  // directory, so that two paths to one directory share them.
+  std::map<FileKey, Names> existing;
+  Names *rootNames;
+
+  // The parent of the last file or directory, so that the entries of one
+  // directory do not walk the path again. Empty path: the root. A parent
+  // that does not exist (found without creating) is cached as well.
   platform::Directory cache;
   std::string cachePath;
+  bool cacheValid;
+  bool cacheExists;
+  Names *cacheNames;
 
-  // The file that is being written.
+  // The file that is being written: under a temporary name if it replaces
+  // an entry, until it is renamed to 'finalName'.
   platform::FileWriter writer;
   bool fileOpen;
   std::string fileName;
+  std::string finalName;
+  bool replacing;
   uint64_t fileSize;
   Entry primary;
   std::vector<Entry> copies;

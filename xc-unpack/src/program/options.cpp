@@ -63,8 +63,9 @@ std::string usage() {
          "commands:\n"
          "  info <file>              the format and its structure\n"
          "  ls <file> [-s]           the entries (-s: SHA-1 of the content)\n"
-         "  x <file> -C <dir> [--] [<path>...]\n"
-         "                           extract into a new or empty directory\n"
+         "  x <file> [-C <dir>] [-f] [--] [<path>...]\n"
+         "                           extract into a directory (default: the "
+         "current one)\n"
          "  cat <file> [<path>]      one entry, or the decoded stream, to "
          "the standard output\n"
          "  dump <image> <n>         partition n (from 0) of a disk image\n"
@@ -80,7 +81,13 @@ std::string usage() {
          "  --no-verify       skip the optional checks of the data (AEA "
          "segments, XAR members)\n"
          "  --raw             ls: write paths and link targets as they are\n"
-         "  -C <dir>          x: the target, a new or empty directory\n"
+         "  -C <dir>          x: the target directory (default: .); it is "
+         "created if it\n"
+         "                    does not exist, and may have content\n"
+         "  -f                x: replace existing files and symbolic links "
+         "(directories\n"
+         "                    are never replaced; without -f an existing "
+         "name is an error)\n"
          "  --max-size <n>    x: stop after n bytes of file data (default "
          "68719476736)\n"
          "  -j, --jobs <n>    x, ls, cat: the threads that decode AEA segments "
@@ -95,6 +102,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
   std::vector<std::string> positional;
   bool hash = false;
   bool hasDirectory = false, hasMaxSize = false, hasJobs = false;
+  bool hasReplace = false;
 
   for (size_t i = 0; i < args.size(); i++) {
     const std::string &arg = args[i];
@@ -117,8 +125,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.request.raw = true;
     } else if (arg == "--no-verify") {
       options.request.verify = false;
+    } else if (arg == "-f") {
+      options.request.replace = true;
+      hasReplace = true;
     } else if (arg == "-C") {
-      if (i + 1 >= args.size()) {
+      if (i + 1 >= args.size() || args[i + 1].empty()) {
         error = "-C needs a directory";
         return false;
       }
@@ -222,15 +233,15 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     return false;
   }
 
-  if (command != "x" && (hasDirectory || hasMaxSize)) {
-    error = std::string(hasDirectory ? "-C" : "--max-size") + " is only for x";
+  if (command != "x" && (hasDirectory || hasMaxSize || hasReplace)) {
+    error = std::string(hasDirectory ? "-C"
+                                     : hasReplace ? "-f" : "--max-size") +
+            " is only for x";
     return false;
   }
 
-  if (command == "x" && (!hasDirectory || options.request.directory.empty())) {
-    error = "x needs the target directory (-C <dir>)";
-    return false;
-  }
+  if (command == "x" && !hasDirectory)
+    options.request.directory = ".";
 
   if (positional.size() < least + 1 || positional.size() > most + 1) {
     error = "'" + command + "' takes " +

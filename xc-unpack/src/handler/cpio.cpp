@@ -462,6 +462,10 @@ public:
     if (!extractor.scan(convert(e), selected, error))
       return STOP;
 
+    // What exists in the target must not stop the extraction half way.
+    if (selected && !extractor.checkDestination(convert(e), error))
+      return STOP;
+
     if (selected && e.isSymlink() && e.size > MaxTargetSize) {
       error = "'" + listing::escape(e.name) +
               "': the symbolic link target is too long";
@@ -804,7 +808,12 @@ Status CpioFormatHandler::extract(Context &context) {
   ExtractScanner scanner(session.extractor(), links);
 
   // The first pass checks every name and finds the hard links before
-  // anything is written.
+  // anything is written. It also checks the selected entries against what
+  // the target has, so that an existing name stops it before the target is
+  // created or changed.
+  if (!session.openExisting())
+    return FAILED;
+
   if (!runCpio(context, gzip, scanner) || scanner.failed) {
     if (scanner.failed)
       context.error = scanner.error;
@@ -813,7 +822,7 @@ Status CpioFormatHandler::extract(Context &context) {
   }
 
   if (!links.finish(context.error) ||
-      !session.extractor().checkSelection(context.error) || !session.open())
+      !session.extractor().checkSelection(context.error) || !session.create())
     return FAILED;
 
   session.extractor().startSecondPass();

@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "common/formats/archive/source.h"
@@ -50,7 +51,8 @@ const uint64_t DefaultMaxSize = 64ull << 30;
 struct Request {
   Request()
       : hasPath(false), hash(false), raw(false), verify(true), partition(0),
-        threads(1), jobs(0), maxSize(DefaultMaxSize) {}
+        threads(1), jobs(0), replace(false), inputKnown(false),
+        maxSize(DefaultMaxSize) {}
 
   bool hasPath;
   std::string path;
@@ -66,6 +68,13 @@ struct Request {
   // accepts them; none means all) and the limit for the data (--max-size).
   std::string directory;
   std::vector<std::string> selection;
+  // -f: replace existing files and symbolic links of the target.
+  bool replace;
+  // The device and file number of the input file, and those of the symbolic
+  // link that it was named through, if it was; "x" never replaces them.
+  // 'inputKnown' is false if the input could not be identified.
+  bool inputKnown;
+  std::vector<std::pair<uint64_t, uint64_t> > input;
   uint64_t maxSize;
 };
 
@@ -100,8 +109,8 @@ public:
   virtual Status dump(Context &context);
   virtual Status bench(Context &context);
   virtual Status rsrc(Context &context);
-  // Writes the entries (those of request.selection) into the new or empty
-  // directory request.directory.
+  // Writes the entries (those of request.selection) into the directory
+  // request.directory, which is created if it does not exist.
   virtual Status extract(Context &context);
 
 protected:

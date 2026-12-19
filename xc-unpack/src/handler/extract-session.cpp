@@ -31,49 +31,75 @@ ExtractSession::ExtractSession(Context &context)
     : context(context),
       extracted(root, limitsOf(context.request), context.request.selection) {
   extracted.setProgress(context.progress);
+  extracted.setReplace(context.request.replace);
+  std::vector<extract::FileKey> input;
+
+  for (const std::pair<uint64_t, uint64_t> &id : context.request.input)
+    input.push_back(extract::FileKey(id.first, id.second));
+
+  extracted.setInput(input);
 }
 
-bool ExtractSession::open() {
+ExtractSession::~ExtractSession() { extracted.abandon(context.error); }
+
+bool ExtractSession::openExisting() {
   const std::string &path = context.request.directory;
   platform::FileInfo info;
 
-  if (platform::getFileInfo(path, false, info)) {
-    if (info.type != platform::FILE_DIRECTORY) {
-      context.error = "'" + path + "' is " +
-                      (info.type == platform::FILE_SYMLINK
-                           ? "a symbolic link"
-                           : "not a directory") +
-                      "; the target must be a new or empty directory";
-      return false;
-    }
-  } else if (errno == ENOENT) {
-    if (!platform::makeDirectory(path, 0777)) {
-      context.error = "cannot create '" + path + "': " +
-                      platform::getErrorMessage(errno);
-      return false;
-    }
-  } else {
+  if (!platform::getFileInfo(path, false, info)) {
+    if (errno == ENOENT)
+      return true;
+
     context.error = "cannot examine '" + path + "': " +
                     platform::getErrorMessage(errno);
     return false;
   }
 
-  bool empty = false;
+  if (info.type != platform::FILE_DIRECTORY) {
+    context.error = "'" + path + "' is " +
+                    (info.type == platform::FILE_SYMLINK
+                         ? "a symbolic link"
+                         : "not a directory") +
+                    "; the target must be a directory or not exist";
+    return false;
+  }
 
-  if (!root.openRoot(path) || !root.isEmpty(empty)) {
+  // Without the identity of the input a file of the target could be the
+  // input.
+  if (!context.request.inputKnown) {
+    context.error = "cannot identify the input file, so it cannot be "
+                    "protected from replacement; use a new target";
+    return false;
+  }
+
+  if (!root.openRoot(path)) {
     context.error = "cannot open '" + path + "': " +
                     platform::getErrorMessage(errno);
     return false;
   }
 
-  if (!empty) {
-    context.error = "'" + path +
-                    "' is not empty; the target must be a new or empty "
-                    "directory";
+  return extracted.rootReady(context.error);
+}
+
+bool ExtractSession::create() {
+  const std::string &path = context.request.directory;
+
+  if (root.isOpen())
+    return true;
+
+  if (!platform::makeDirectory(path, 0777)) {
+    context.error = "cannot create '" + path + "': " +
+                    platform::getErrorMessage(errno);
     return false;
   }
 
-  return true;
+  if (!root.openRoot(path)) {
+    context.error = "cannot open '" + path + "': " +
+                    platform::getErrorMessage(errno);
+    return false;
+  }
+
+  return extracted.rootReady(context.error);
 }
 
 Status ExtractSession::finish() {

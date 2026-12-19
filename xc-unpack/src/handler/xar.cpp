@@ -407,6 +407,9 @@ Status XarHandler::extract(Context &context) {
   std::vector<char> selected(files.size(), 0);
   std::vector<const archive::XarFile *> data(files.size(), nullptr);
 
+  if (!session.openExisting())
+    return FAILED;
+
   // Every entry is checked before anything is written: names, types, what
   // the hard links refer to, and the encoding of the data.
   for (size_t i = 0; i < files.size(); i++) {
@@ -439,6 +442,9 @@ Status XarHandler::extract(Context &context) {
 
     selected[i] = isSelected;
 
+    if (isSelected && !extractor.checkDestination(x, context.error))
+      return FAILED;
+
     if (!isSelected || !isFile)
       continue;
 
@@ -464,7 +470,7 @@ Status XarHandler::extract(Context &context) {
     }
   }
 
-  if (!extractor.checkSelection(context.error) || !session.open())
+  if (!extractor.checkSelection(context.error) || !session.create())
     return FAILED;
 
   for (size_t i = 0; i < files.size(); i++) {

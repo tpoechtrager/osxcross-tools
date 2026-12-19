@@ -17,6 +17,8 @@
 // with lstat, readlink and reads, never through a link.
 
 #include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <map>
@@ -44,6 +46,8 @@ TEST("x is not supported on Windows") {
 #else
 
 #include <fcntl.h>
+#include <signal.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -443,23 +447,20 @@ TEST("x never overwrites a name that the file system treats as the same") {
   }
 }
 
-TEST("x takes only a new or an empty directory as the target") {
+TEST("x takes a new directory or an existing one, not a link or a file") {
   const std::string archive = harness::dataFile("x-cpio-newc.in");
   const std::string work = ut::tmpDir() + "/targets";
   ut::removeAll(work);
   REQUIRE(ut::makeDirs(work));
 
-  // Not empty.
+  // One that has content is entered and what is in it stays.
   REQUIRE(ut::writeFile(work + "/full/keep", "keep", 0644));
   Result result = runX(archive, work + "/full", {}, {});
-  CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "is not empty");
+  CHECK_EQ(result.status, 0);
   std::string content;
   REQUIRE(ut::readFile(work + "/full/keep", content));
   CHECK_EQ(content, "keep");
-  std::vector<platform::DirectoryEntry> entries;
-  REQUIRE(platform::listDirectory(work + "/full", entries));
-  CHECK_EQ(entries.size(), 1u);
+  CHECK(ut::pathExists(work + "/full/d/a.txt"));
 
   // A file, a link to a directory and a dangling link.
   REQUIRE(ut::writeFile(work + "/file", "file", 0644));
@@ -475,7 +476,7 @@ TEST("x takes only a new or an empty directory as the target") {
   result = runX(archive, work + "/dangling", {}, {});
   CHECK_EQ(result.status, 1);
   CHECK(!ut::pathExists(work + "/absent"));
-  entries.clear();
+  std::vector<platform::DirectoryEntry> entries;
   REQUIRE(platform::listDirectory(work + "/real", entries));
   CHECK(entries.empty());
 
@@ -485,7 +486,7 @@ TEST("x takes only a new or an empty directory as the target") {
   CHECK_CONTAINS(result.err, "cannot create");
   CHECK(!ut::pathExists(work + "/no"));
 
-  // An empty directory keeps its mode: the root of the archive is not
+  // An existing directory keeps its mode: the root of the archive is not
   // applied to it.
   REQUIRE(ut::makeDirs(work + "/empty"));
   REQUIRE(chmod((work + "/empty").c_str(), 0711) == 0);
@@ -501,9 +502,17 @@ TEST("x takes only a new or an empty directory as the target") {
   CHECK_EQ(result.status, 0);
   CHECK(ut::pathExists(work + "/new/d/a.txt"));
 
-  // Relative to the current directory, and the same target twice.
+  // The same target twice: the names exist now.
   result = runX(archive, work + "/new", {}, {});
   CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "exists; use -f to replace it");
+  result = runX(archive, work + "/new", {"-f"}, {});
+  CHECK_EQ(result.status, 0);
+
+  // A target that is not created when the archive is refused.
+  result = runX(archive, work + "/refused", {}, {"nope"});
+  CHECK_EQ(result.status, 1);
+  CHECK(!ut::pathExists(work + "/refused"));
 }
 
 TEST("x does not change the archive and leaves no descriptor open") {
@@ -533,11 +542,14 @@ TEST("x does not change the archive and leaves no descriptor open") {
 TEST("x checks its options") {
   const std::string archive = harness::dataFile("x-cpio-newc.in");
   const std::string target = ut::tmpDir() + "/t";
-  Result result = harness::runTool({"x", archive});
+  Result result = harness::runTool({"x", archive, "-C"});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "-C");
-  result = harness::runTool({"x", archive, "-C"});
+  result = harness::runTool({"x", archive, "-C", ""});
   CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "-C needs a directory");
+  result = harness::runTool({"ls", archive, "-f"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "-f is only for x");
   result = harness::runTool({"ls", archive, "-C", target});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "only for x");
@@ -789,6 +801,985 @@ TEST("names and selections are split as the extraction takes them") {
   CHECK(!extract::isSelectedBy("a", "ab"));
   CHECK(!extract::isSelectedBy("a/b", "a"));
   CHECK(extract::isSelectedBy("", "anything"));
+}
+
+
+// Writing into a directory that exists.
+
+namespace {
+
+struct ArchiveItem {
+  ArchiveItem(const std::string &name, unsigned mode,
+              const std::string &data = std::string(), unsigned ino = 0)
+      : name(name), mode(mode), data(data), ino(ino) {}
+
+  std::string name;
+  unsigned mode;
+  std::string data;
+  unsigned ino;
+};
+
+const unsigned FileMode = 0100644;
+const unsigned DirMode = 040755;
+const unsigned LinkMode = 0120777;
+
+std::string hex8(unsigned value) {
+  char text[16];
+  snprintf(text, sizeof(text), "%08x", value);
+  return text;
+}
+
+void pad4(std::string &text) {
+  while (text.size() % 4 != 0)
+    text += '\0';
+}
+
+// A cpio archive in the new format, written by hand.
+std::string newcArchive(const std::vector<ArchiveItem> &items) {
+  std::string out;
+  unsigned ino = 1;
+
+  for (const ArchiveItem &item : items) {
+    const std::string name = item.name + std::string(1, '\0');
+    out += "070701" + hex8(item.ino != 0 ? item.ino : ino++) +
+           hex8(item.mode) + hex8(0) + hex8(0) + hex8(1) + hex8(1700000000) +
+           hex8(static_cast<unsigned>(item.data.size())) + hex8(0) + hex8(0) +
+           hex8(0) + hex8(0) + hex8(static_cast<unsigned>(name.size())) +
+           hex8(0) + name;
+    pad4(out);
+    out += item.data;
+    pad4(out);
+  }
+
+  const ArchiveItem trailer("TRAILER!!!", 0);
+  const std::string name = trailer.name + std::string(1, '\0');
+  out += "070701" + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(1) +
+         hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(0) + hex8(0) +
+         hex8(static_cast<unsigned>(name.size())) + hex8(0) + name;
+  pad4(out);
+  return out;
+}
+
+// The content of a file, or what it is instead.
+std::string slurp(const std::string &path) {
+  struct stat st;
+
+  if (lstat(path.c_str(), &st) != 0)
+    return "<missing>";
+
+  if (S_ISLNK(st.st_mode)) {
+    std::string target;
+    platform::readLink(path, target);
+    return "<link to " + target + ">";
+  }
+
+  if (S_ISDIR(st.st_mode))
+    return "<directory>";
+
+  if (!S_ISREG(st.st_mode))
+    return "<special>";
+
+  std::string content;
+  ut::readFile(path, content);
+  return content;
+}
+
+unsigned long long inodeOf(const std::string &path) {
+  struct stat st;
+  return lstat(path.c_str(), &st) == 0
+             ? static_cast<unsigned long long>(st.st_ino)
+             : 0;
+}
+
+unsigned modeOf(const std::string &path) {
+  struct stat st;
+  return lstat(path.c_str(), &st) == 0 ? st.st_mode & 07777 : 0xffff;
+}
+
+// The names of temporary files that are left below 'dir'.
+std::string leftovers(const std::string &dir) {
+  std::string found;
+  std::vector<platform::DirectoryEntry> entries;
+
+  if (!platform::listDirectory(dir, entries))
+    return found;
+
+  for (const platform::DirectoryEntry &entry : entries) {
+    if (entry.name.compare(0, 11, ".xc-unpack-") == 0)
+      found += dir + "/" + entry.name + " ";
+
+    if (entry.type == platform::FILE_DIRECTORY)
+      found += leftovers(dir + "/" + entry.name);
+  }
+
+  return found;
+}
+
+// What is below 'dir', with the identity of every entry, to see that
+// nothing changed.
+std::string describe(const std::string &dir, const std::string &prefix = "") {
+  std::string text;
+  std::vector<platform::DirectoryEntry> entries;
+
+  if (!platform::listDirectory(dir, entries))
+    return "<cannot list " + dir + ">";
+
+  for (const platform::DirectoryEntry &entry : entries) {
+    const std::string path = dir + "/" + entry.name;
+    struct stat st;
+    lstat(path.c_str(), &st);
+    text += prefix + entry.name + " " + std::to_string(st.st_ino) + " " +
+            std::to_string(st.st_mode) + " " + std::to_string(st.st_size) +
+            " " + std::to_string(st.st_mtime) + " " + slurp(path) + "\n";
+
+    if (S_ISDIR(st.st_mode) && (st.st_mode & 0500) == 0500)
+      text += describe(path, prefix + entry.name + "/");
+  }
+
+  return text;
+}
+
+bool isPreflighted(const std::string &name) {
+  return name.compare(0, 6, "x-cpio") == 0 || name == "x-gzip-cpio" ||
+         name == "x-xar";
+}
+
+// The archives that have d/, d/a.txt, d/lnk and big.bin of the model.
+const char *const ModelFormats[] = {"x-cpio-newc", "x-cpio-odc", "x-cpio-crc",
+                                    "x-gzip-cpio", "x-aar",      "x-aea",
+                                    "x-xar"};
+
+// Changes the current directory for the life of the object.
+class WorkingDirectory {
+public:
+  explicit WorkingDirectory(const std::string &path) {
+    char *old = getcwd(nullptr, 0);
+    REQUIRE(old != nullptr);
+    previous = old;
+    free(old);
+    REQUIRE(chdir(path.c_str()) == 0);
+  }
+
+  ~WorkingDirectory() {
+    if (chdir(previous.c_str()) != 0)
+      abort();
+  }
+
+private:
+  std::string previous;
+};
+
+bool runsAsRoot() { return geteuid() == 0; }
+
+// A failed check says which case it was.
+void expectSame(const std::string &what, const std::string &got,
+                const std::string &want) {
+  CHECK_EQ(what + ": " + got, what + ": " + want);
+}
+
+void expectSame(const std::string &what, unsigned long long got,
+                unsigned long long want) {
+  CHECK_EQ(what + ": " + std::to_string(got),
+           what + ": " + std::to_string(want));
+}
+
+} // unnamed namespace
+
+
+TEST("x enters directories that exist and keeps what is in them") {
+  for (const char *format : ModelFormats) {
+    const std::string name = format;
+    Sentinels s;
+    s.make("exist-" + name);
+    REQUIRE(ut::makeDirs(s.target + "/d"));
+    REQUIRE(ut::writeFile(s.target + "/d/other", "other", 0644));
+    REQUIRE(ut::writeFile(s.target + "/keep", "keep", 0644));
+    REQUIRE(ut::makeDirs(s.target + "/e/deep"));
+    REQUIRE(chmod((s.target + "/d").c_str(), 0700) == 0);
+    REQUIRE(chmod(s.target.c_str(), 0711) == 0);
+    const unsigned long long keepInode = inodeOf(s.target + "/keep");
+    const unsigned long long otherInode = inodeOf(s.target + "/d/other");
+    const Result fresh =
+        runX(harness::dataFile(name + ".in"), s.work + "/fresh", {}, {});
+    REQUIRE(fresh.status == 0);
+    s.before = s.snapshot();
+    const Result result =
+        runX(harness::dataFile(name + ".in"), s.target, {}, {});
+    expectSame(name + " status", result.status, 0);
+    expectSame(name + " keep", slurp(s.target + "/keep"), "keep");
+    expectSame(name + " keep inode", inodeOf(s.target + "/keep"), keepInode);
+    expectSame(name + " other", slurp(s.target + "/d/other"), "other");
+    expectSame(name + " other inode", inodeOf(s.target + "/d/other"),
+               otherInode);
+    // The modes of the archive are not applied to what existed.
+    expectSame(name + " mode of d", modeOf(s.target + "/d"), 0700);
+    expectSame(name + " mode of the root", modeOf(s.target), 0711);
+    expectSame(name + " a.txt", slurp(s.target + "/d/a.txt"),
+               slurp(s.work + "/fresh/d/a.txt"));
+    expectSame(name + " big.bin", slurp(s.target + "/big.bin"),
+               slurp(s.work + "/fresh/big.bin"));
+    expectSame(name + " size", slurp(s.target + "/big.bin").size(), 70000);
+    expectSame(name + " link", slurp(s.target + "/d/lnk"),
+               "<link to a.txt>");
+    expectSame(name + " outside", s.snapshot(), s.before);
+    expectSame(name + " leftovers", leftovers(s.target), "");
+  }
+}
+
+TEST("x without -f refuses an existing name, for cpio and XAR before the "
+     "first write") {
+  for (const char *format : ModelFormats) {
+    const std::string name = format;
+    Sentinels s;
+    s.make("exists-" + name);
+    // The last entry exists. The target has no d.
+    REQUIRE(ut::writeFile(s.target + "/big.bin", "old", 0644));
+    const Result result =
+        runX(harness::dataFile(name + ".in"), s.target, {}, {});
+    expectSame(name + " status", result.status, 1);
+    CHECK_CONTAINS(result.err, "'big.bin' exists; use -f to replace it");
+    expectSame(name + " old", slurp(s.target + "/big.bin"), "old");
+
+    if (isPreflighted(name)) {
+      expectSame(name + " d", slurp(s.target + "/d"), "<missing>");
+      std::vector<platform::DirectoryEntry> entries;
+      REQUIRE(platform::listDirectory(s.target, entries));
+      expectSame(name + " entries", entries.size(), 1);
+    }
+
+    expectSame(name + " leftovers", leftovers(s.target), "");
+    expectSame(name + " outside", s.snapshot(), s.before);
+  }
+}
+
+TEST("x -f replaces files and links and keeps the data of other names") {
+  for (const char *format : ModelFormats) {
+    const std::string name = format;
+    Sentinels s;
+    s.make("replace-" + name);
+    REQUIRE(ut::makeDirs(s.target + "/d"));
+    // A file with another name, a link to a file outside, a file that
+    // becomes a link, a file that is longer than the new one.
+    REQUIRE(ut::writeFile(s.target + "/big.bin", "old data", 0600));
+    REQUIRE(link((s.target + "/big.bin").c_str(),
+                 (s.target + "/big.link").c_str()) == 0);
+    REQUIRE(ut::makeSymlink("../outside/victim", s.target + "/d/a.txt"));
+    REQUIRE(ut::writeFile(s.target + "/d/lnk", "was a file", 0644));
+    REQUIRE(ut::writeFile(s.target + "/d/empty", std::string(5000, 'x'),
+                          0644));
+    s.before = s.snapshot();
+    const Result result =
+        runX(harness::dataFile(name + ".in"), s.target, {"-f"}, {});
+    expectSame(name + " status " + result.err, result.status, 0);
+    expectSame(name + " leftovers", leftovers(s.target), "");
+    expectSame(name + " outside", s.snapshot(), s.before);
+    expectSame(name + " other name", slurp(s.target + "/big.link"),
+               "old data");
+    CHECK(inodeOf(s.target + "/big.bin") != inodeOf(s.target + "/big.link"));
+    expectSame(name + " link", slurp(s.target + "/d/lnk"),
+               "<link to a.txt>");
+    expectSame(name + " shorter", slurp(s.target + "/d/empty"), "");
+
+    // What is there is what a new directory gets, apart from the extra name.
+    const Result fresh =
+        runX(harness::dataFile(name + ".in"), s.work + "/fresh", {}, {});
+    REQUIRE(fresh.status == 0);
+    Tree now, expected;
+    std::string problems;
+    readTree(s.target, "", now, problems);
+    readTree(s.work + "/fresh", "", expected, problems);
+    now.erase("big.link");
+    expectSame(name + " names", static_cast<unsigned long long>(now.size()),
+               expected.size());
+
+    for (const std::pair<const std::string, Row> &item : expected) {
+      const Tree::const_iterator it = now.find(item.first);
+      REQUIRE(it != now.end());
+
+      if (item.second.kind == "dir")
+        continue;
+
+      expectSame(item.first + " data", it->second.data, item.second.data);
+      expectSame(item.first + " mode", it->second.permission,
+                 item.second.permission);
+      // An AEA archive has no times: the files get the time of the writing.
+      if (name != "x-aea")
+        expectSame(item.first + " time", it->second.mtime,
+                   item.second.mtime);
+    }
+
+    expectSame(name + " problems", problems, "");
+  }
+}
+
+TEST("x -f replaces the copies of hard links, each by its own file") {
+  const char *const names[] = {"x-cpio-odc-links", "x-cpio-newc-links",
+                               "x-xar-hardlinks"};
+
+  for (const char *format : names) {
+    const std::string name = format;
+    Sentinels s;
+    s.make("replace-links-" + name);
+    REQUIRE(ut::makeDirs(s.target));
+    REQUIRE(ut::writeFile(s.target + "/one", "old one", 0644));
+    REQUIRE(ut::makeSymlink("../outside/victim", s.target + "/two"));
+    s.before = s.snapshot();
+    Result result = runX(harness::dataFile(name + ".in"), s.target, {}, {});
+    expectSame(name + " without -f", result.status, 1);
+    expectSame(name + " old one", slurp(s.target + "/one"), "old one");
+    result = runX(harness::dataFile(name + ".in"), s.target, {"-f"}, {});
+    expectSame(name + " status " + result.err, result.status, 0);
+    const Expectation expectation = readExpectation(name);
+    Tree tree;
+    std::string problems;
+    readTree(s.target, "", tree, problems);
+    expectSame(name + " tree", problems + compareTree(tree,
+                                                      expectation.rows), "");
+    CHECK(inodeOf(s.target + "/one") != inodeOf(s.target + "/two"));
+    expectSame(name + " outside", s.snapshot(), s.before);
+    expectSame(name + " leftovers", leftovers(s.target), "");
+  }
+}
+
+TEST("x refuses a directory against a file and the other way, also with -f") {
+  for (const char *format : ModelFormats) {
+    const std::string name = format;
+
+    for (const bool force : {false, true}) {
+      const std::string label =
+          name + (force ? " with -f" : " without -f");
+      const std::vector<std::string> options =
+          force ? std::vector<std::string>({"-f"})
+                : std::vector<std::string>();
+      Sentinels s;
+      // The archive writes big.bin (a file) after d (a directory).
+      s.make("conflict-" + name + (force ? "-f" : ""));
+      REQUIRE(ut::makeDirs(s.target + "/big.bin"));
+      REQUIRE(ut::writeFile(s.target + "/big.bin/child", "child", 0644));
+      std::string before = describe(s.target);
+      Result result = runX(harness::dataFile(name + ".in"), s.target,
+                           options, {});
+      expectSame(label + " dir over file", result.status, 1);
+      CHECK_CONTAINS(result.err, "'big.bin' is a directory in the target");
+
+      if (isPreflighted(name))
+        expectSame(label + " dir over file unchanged", describe(s.target),
+                   before);
+
+      expectSame(label + " child", slurp(s.target + "/big.bin/child"),
+                 "child");
+
+      // A file or a link where the archive has a directory.
+      for (const bool symlink : {false, true}) {
+        ut::removeAll(s.target);
+        REQUIRE(ut::makeDirs(s.target));
+
+        if (symlink)
+          REQUIRE(ut::makeSymlink("../outside", s.target + "/d"));
+        else
+          REQUIRE(ut::writeFile(s.target + "/d", "a file", 0644));
+
+        before = describe(s.target);
+        result = runX(harness::dataFile(name + ".in"), s.target, options,
+                      {});
+        expectSame(label + " file over dir", result.status, 1);
+        CHECK_CONTAINS(result.err, "'d' is ");
+        CHECK_CONTAINS(result.err, "not a directory");
+        expectSame(label + " file over dir unchanged", describe(s.target),
+                   before);
+        expectSame(label + " outside", s.snapshot(), s.before);
+      }
+
+      // A directory where the archive has a link.
+      ut::removeAll(s.target);
+      REQUIRE(ut::makeDirs(s.target + "/d/lnk"));
+      before = describe(s.target);
+      result = runX(harness::dataFile(name + ".in"), s.target, options, {});
+      expectSame(label + " dir over link", result.status, 1);
+      CHECK_CONTAINS(result.err, "'d/lnk' is a directory in the target");
+
+      if (isPreflighted(name))
+        expectSame(label + " dir over link unchanged", describe(s.target),
+                   before);
+      else
+        CHECK(ut::pathExists(s.target + "/d/lnk"));
+    }
+  }
+}
+
+TEST("x never writes through a symbolic link that the target has") {
+  const std::string archive =
+      newcArchive({ArchiveItem("a/victim", FileMode, "overwritten"),
+                   ArchiveItem("b", FileMode, "b")});
+  const std::string path = ut::tmpDir() + "/through.cpio";
+  REQUIRE(ut::writeFile(path, archive, 0644));
+
+  for (const bool force : {false, true}) {
+    for (const bool deep : {false, true}) {
+      Sentinels s;
+      s.make(std::string("through-") + (force ? "f" : "n") +
+             (deep ? "-deep" : ""));
+      REQUIRE(ut::makeDirs(s.target + "/sub"));
+      const std::string where = deep ? "/sub/a" : "/a";
+      REQUIRE(ut::makeSymlink(deep ? "../../outside" : "../outside",
+                              s.target + where));
+      std::string text = path;
+
+      if (deep) {
+        // The archive has the link in its path: sub/a/victim.
+        text = ut::tmpDir() + "/through-deep.cpio";
+        REQUIRE(ut::writeFile(
+            text, newcArchive({ArchiveItem("sub/a/victim", FileMode, "x")}),
+            0644));
+      }
+
+      const std::string before = describe(s.target);
+      const Result result = runX(text, s.target,
+                                 force ? std::vector<std::string>({"-f"})
+                                       : std::vector<std::string>(),
+                                 {});
+      expectSame("through a link", result.status, 1);
+      CHECK_CONTAINS(result.err, "is a symbolic link; it is not followed");
+      expectSame("through a link: target", describe(s.target), before);
+      expectSame("through a link: outside", s.snapshot(), s.before);
+      expectSame("through a link: victim", slurp(s.work + "/outside/victim"),
+                 "victim");
+    }
+  }
+
+  // The same for a format that writes while it reads.
+  Sentinels s;
+  s.make("through-aar");
+  REQUIRE(ut::makeSymlink("../outside", s.target + "/d"));
+  const Result result =
+      runX(harness::dataFile("x-aar.in"), s.target, {"-f"}, {});
+  expectSame("through a link (Apple Archive)", result.status, 1);
+  expectSame("through a link (Apple Archive): outside", s.snapshot(),
+             s.before);
+}
+
+TEST("x does not enter a directory that it cannot open") {
+  if (runsAsRoot())
+    SKIP("root can open every directory");
+
+  Sentinels s;
+  s.make("closed");
+  REQUIRE(ut::makeDirs(s.target + "/d"));
+  REQUIRE(chmod((s.target + "/d").c_str(), 0000) == 0);
+
+  for (const char *format : {"x-cpio-newc", "x-aar"}) {
+    const Result result = runX(harness::dataFile(std::string(format) + ".in"),
+                               s.target, {"-f"}, {});
+    expectSame(std::string(format) + " status", result.status, 1);
+    expectSame(std::string(format) + " mode", modeOf(s.target + "/d"), 0);
+  }
+
+  chmod((s.target + "/d").c_str(), 0700);
+  CHECK(!ut::pathExists(s.target + "/big.bin"));
+  CHECK_EQ(s.snapshot(), s.before);
+}
+
+TEST("x does not replace the input, also through another name") {
+  const std::string work = ut::tmpDir() + "/input";
+  ut::removeAll(work);
+  REQUIRE(ut::makeDirs(work));
+  const std::string input = work + "/input.cpio";
+  const std::vector<ArchiveItem> items = {
+      ArchiveItem("first", FileMode, "first"),
+      ArchiveItem("input.cpio", FileMode, "overwritten"),
+      ArchiveItem("copy.cpio", FileMode, "overwritten"),
+      ArchiveItem("link.cpio", FileMode, "overwritten"),
+      ArchiveItem("symlink.cpio", LinkMode, "elsewhere")};
+  const std::string archive = newcArchive(items);
+  REQUIRE(ut::writeFile(input, archive, 0644));
+  REQUIRE(link(input.c_str(), (work + "/copy.cpio").c_str()) == 0);
+  REQUIRE(ut::makeSymlink("input.cpio", work + "/link.cpio"));
+  REQUIRE(ut::makeSymlink("input.cpio", work + "/symlink.cpio"));
+  const std::string before = describe(work);
+
+  // By the name of the input, a hard link to it, and a link that it was
+  // named through; and a link that the archive has, over the input.
+  const struct {
+    const char *name;
+    const char *via;
+    const char *message;
+  } cases[] = {{"by name", "input.cpio", "'input.cpio' is the input file"},
+               {"by a hard link", "copy.cpio", "'input.cpio' is the input"},
+               {"through a link", "link.cpio", "'link.cpio' is the input"},
+               {"as a link", "symlink.cpio", "is the input file"}};
+
+  for (const auto &item : cases) {
+    for (const bool force : {false, true}) {
+      WorkingDirectory here(work);
+      std::vector<std::string> args = {"x", item.via};
+
+      if (force)
+        args.push_back("-f");
+
+      const Result result = harness::runTool(args);
+      const std::string label = std::string(item.name) +
+                                (force ? " with -f" : " without -f");
+      expectSame(label + " status", result.status, 1);
+      CHECK_CONTAINS(result.err, "is the input file");
+      expectSame(label + " tree", describe(work), before);
+      std::string content;
+      REQUIRE(ut::readFile(input, content));
+      CHECK(content == archive);
+    }
+  }
+}
+
+TEST("x enters a target that has content for disk images, and -f again") {
+  for (const char *format : {"x-udif", "x-macbinary"}) {
+    const std::string name = format;
+    const Expectation expectation = readExpectation(name);
+    Sentinels s;
+    s.make("image-" + name);
+    REQUIRE(ut::writeFile(s.target + "/keep", "keep", 0644));
+    const std::string archive = harness::dataFile(name + ".in");
+    Result result = runX(archive, s.target, {}, expectation.args);
+    expectSame(name + " status " + result.err, result.status, 0);
+    Tree tree;
+    std::string problems;
+    readTree(s.target, "", tree, problems);
+    expectSame(name + " keep", slurp(s.target + "/keep"), "keep");
+    tree.erase("keep");
+    expectSame(name + " tree", problems + compareTree(tree,
+                                                      expectation.rows), "");
+    // The names exist now.
+    result = runX(archive, s.target, {}, expectation.args);
+    expectSame(name + " again", result.status, 1);
+    CHECK_CONTAINS(result.err, "exists; use -f to replace it");
+    result = runX(archive, s.target, {"-f"}, expectation.args);
+    expectSame(name + " with -f " + result.err, result.status, 0);
+    // The directories existed: they have the times of the writing in them.
+    tree.clear();
+    readTree(s.target, "", tree, problems);
+    tree.erase("keep");
+    std::vector<std::vector<std::string> > rows;
+
+    for (const std::vector<std::string> &row : expectation.rows) {
+      if (row[2] != "dir")
+        rows.push_back(row);
+    }
+
+    for (Tree::iterator it = tree.begin(); it != tree.end();) {
+      if (it->second.kind == "dir")
+        tree.erase(it++);
+      else
+        ++it;
+    }
+
+    expectSame(name + " tree again", problems + compareTree(tree, rows), "");
+    expectSame(name + " leftovers", leftovers(s.target), "");
+    expectSame(name + " outside", s.snapshot(), s.before);
+  }
+}
+
+TEST("x does not replace a name that the archive has twice or in two kinds") {
+  struct Case {
+    const char *name;
+    std::vector<ArchiveItem> items;
+    const char *error;
+    const char *kept; // the content of foo afterwards
+  };
+
+  const Case cases[] = {
+      {"two files",
+       {ArchiveItem("foo", FileMode, "one"), ArchiveItem("foo", FileMode,
+                                                         "two")},
+       "collides", "one"},
+      {"a file and a link",
+       {ArchiveItem("foo", FileMode, "one"), ArchiveItem("foo", LinkMode,
+                                                         "x")},
+       "collides", "one"},
+      // The link is made at the end, which is not reached.
+      {"a link and a file",
+       {ArchiveItem("foo", LinkMode, "x"), ArchiveItem("foo", FileMode,
+                                                       "one")},
+       "collides", "old"},
+      // The first pass sees that foo is not a directory.
+      {"a file and a directory below it",
+       {ArchiveItem("foo", FileMode, "one"),
+        ArchiveItem("foo/bar", FileMode, "two")},
+       "'foo' is not a directory", "old"}};
+
+  for (const Case &item : cases) {
+    Sentinels s;
+    s.make(std::string("twice-") + item.name);
+    REQUIRE(ut::makeDirs(s.target));
+    REQUIRE(ut::writeFile(s.target + "/foo", "old", 0644));
+    const std::string path = ut::tmpDir() + "/twice.cpio";
+    REQUIRE(ut::writeFile(path, newcArchive(item.items), 0644));
+    const Result result = runX(path, s.target, {"-f"}, {});
+    expectSame(std::string(item.name) + " status", result.status, 1);
+    CHECK_CONTAINS(result.err, item.error);
+    expectSame(std::string(item.name) + " old entry",
+               slurp(s.target + "/foo"), item.kept);
+    expectSame(std::string(item.name) + " leftovers", leftovers(s.target),
+               "");
+    expectSame(std::string(item.name) + " outside", s.snapshot(), s.before);
+  }
+
+  // A directory that exists: one entry for it is fine, a second is not, and
+  // a file that comes after it with its name is refused.
+  Sentinels s;
+  s.make("twice-dir");
+  REQUIRE(ut::makeDirs(s.target + "/d"));
+  REQUIRE(chmod((s.target + "/d").c_str(), 0700) == 0);
+  const std::string path = ut::tmpDir() + "/twice-dir.cpio";
+  REQUIRE(ut::writeFile(path, newcArchive({ArchiveItem("d/f", FileMode, "f"),
+                                           ArchiveItem("d", DirMode)}),
+                        0644));
+  Result result = runX(path, s.target, {}, {});
+  expectSame("directory entry after its content", result.status, 0);
+  expectSame("directory mode", modeOf(s.target + "/d"), 0700);
+  REQUIRE(ut::writeFile(path, newcArchive({ArchiveItem("d", DirMode),
+                                           ArchiveItem("d", DirMode)}),
+                        0644));
+  result = runX(path, s.target, {}, {});
+  expectSame("directory twice", result.status, 1);
+  CHECK_CONTAINS(result.err, "in the archive twice");
+}
+
+TEST("x does not replace a FIFO") {
+  Sentinels s;
+  s.make("fifo");
+  REQUIRE(ut::makeDirs(s.target));
+  REQUIRE(mkfifo((s.target + "/big.bin").c_str(), 0600) == 0);
+
+  for (const bool force : {false, true}) {
+    const Result result =
+        runX(harness::dataFile("x-cpio-newc.in"), s.target,
+             force ? std::vector<std::string>({"-f"})
+                   : std::vector<std::string>(),
+             {});
+    expectSame("fifo status", result.status, 1);
+    struct stat st;
+    REQUIRE(lstat((s.target + "/big.bin").c_str(), &st) == 0);
+    CHECK(S_ISFIFO(st.st_mode));
+  }
+
+  CHECK(!ut::pathExists(s.target + "/d"));
+}
+
+TEST("x -f after a failure keeps what was replaced and what was not reached") {
+  Sentinels s;
+  s.make("failure");
+  REQUIRE(ut::makeDirs(s.target + "/d"));
+  REQUIRE(ut::writeFile(s.target + "/d/a.txt", "old a", 0644));
+  // The segment that holds the end of big.bin is bad (h-aea-bad-segment).
+  REQUIRE(ut::writeFile(s.target + "/big.bin", "old big", 0644));
+  const Result result =
+      runX(harness::dataFile("h-aea-bad-segment.in"), s.target, {"-f"}, {});
+  expectSame("status", result.status, 1);
+  expectSame("replaced before", slurp(s.target + "/d/a.txt").size(), 3000);
+  expectSame("kept", slurp(s.target + "/big.bin"), "old big");
+  expectSame("leftovers", leftovers(s.target), "");
+  expectSame("outside", s.snapshot(), s.before);
+}
+
+TEST("x takes the current directory without -C, and -C with links") {
+  const std::string archive = harness::dataFile("x-cpio-newc.in");
+  const std::string work = ut::tmpDir() + "/cwd";
+  ut::removeAll(work);
+  REQUIRE(ut::makeDirs(work + "/here"));
+  REQUIRE(ut::makeDirs(work + "/real/sub"));
+  REQUIRE(ut::makeSymlink("real", work + "/link"));
+
+  {
+    WorkingDirectory here(work + "/here");
+    Result result = harness::runTool({"x", archive});
+    expectSame("no -C status", result.status, 0);
+    CHECK(ut::pathExists(work + "/here/d/a.txt"));
+    result = harness::runTool({"x", archive});
+    expectSame("no -C twice", result.status, 1);
+    CHECK_CONTAINS(result.err, "exists; use -f to replace it");
+    result = harness::runTool({"x", archive, "-f", "-C", "."});
+    expectSame("-C . with -f", result.status, 0);
+    result = harness::runTool({"x", archive, "-C", ""});
+    expectSame("-C empty", result.status, 1);
+    // The input is in the current directory and the archive names it.
+    REQUIRE(ut::writeFile(work + "/here/in.cpio",
+                          newcArchive({ArchiveItem("in.cpio", FileMode,
+                                                   "x")}),
+                          0644));
+    result = harness::runTool({"x", "in.cpio", "-f"});
+    expectSame("input in the current directory", result.status, 1);
+    CHECK_CONTAINS(result.err, "is the input file");
+  }
+
+  // A link is followed in the path of -C, but not as the target itself.
+  Result result = runX(archive, work + "/link/", {}, {});
+  expectSame("-C link/", result.status, 0);
+  CHECK(ut::pathExists(work + "/real/d/a.txt"));
+  result = runX(archive, work + "/link/./sub", {}, {});
+  expectSame("-C link/./sub", result.status, 0);
+  CHECK(ut::pathExists(work + "/real/sub/d/a.txt"));
+  result = runX(archive, work + "/link/.", {"-f"}, {});
+  expectSame("-C link/.", result.status, 0);
+  result = runX(archive, work + "/link", {"-f"}, {});
+  expectSame("-C link", result.status, 1);
+  CHECK_CONTAINS(result.err, "is a symbolic link");
+}
+
+TEST("x finds a name that the file system takes for another one") {
+  Sentinels s;
+  s.make("alias");
+  REQUIRE(ut::makeDirs(s.target));
+  REQUIRE(ut::writeFile(s.target + "/Foo", "old", 0644));
+  REQUIRE(ut::makeDirs(s.target + "/Dir"));
+  REQUIRE(ut::writeFile(s.target + "/Dir/keep", "keep", 0644));
+
+  if (ut::pathExists(s.target + "/foo"))
+    ; // Case-insensitive: the cases below.
+  else
+    SKIP("the file system distinguishes case");
+
+  const std::string path = ut::tmpDir() + "/alias.cpio";
+  const std::vector<std::vector<ArchiveItem> > archives = {
+      {ArchiveItem("foo", FileMode, "new")},
+      {ArchiveItem("foo", LinkMode, "x")},
+      {ArchiveItem("dir/x", FileMode, "x")}};
+
+  for (const std::vector<ArchiveItem> &items : archives) {
+    for (const bool force : {false, true}) {
+      REQUIRE(ut::writeFile(path, newcArchive(items), 0644));
+      const std::string before = describe(s.target);
+      const Result result = runX(path, s.target,
+                                 force ? std::vector<std::string>({"-f"})
+                                       : std::vector<std::string>(),
+                                 {});
+      expectSame(items[0].name + " status", result.status, 1);
+      CHECK_CONTAINS(result.err, "collides");
+      expectSame(items[0].name + " unchanged", describe(s.target), before);
+      expectSame(items[0].name + " leftovers", leftovers(s.target), "");
+    }
+  }
+}
+
+namespace {
+
+// An extractor on a directory that exists and has content.
+struct ExistingRig {
+  ExistingRig(const std::string &name, const extract::Limits &limits,
+              bool replace)
+      : path(ut::tmpDir() + "/" + name) {
+    ut::removeAll(path);
+    REQUIRE(ut::makeDirs(path));
+    this->limits = limits;
+    this->replace = replace;
+  }
+
+  // Call after the directory has its content.
+  void open(const std::vector<extract::FileKey> &input =
+                std::vector<extract::FileKey>()) {
+    REQUIRE(root.openRoot(path));
+    extractor.reset(new extract::Extractor(root, limits,
+                                           std::vector<std::string>()));
+    extractor->setReplace(replace);
+    extractor->setInput(input);
+    std::string error;
+    REQUIRE(extractor->rootReady(error));
+  }
+
+  std::string path;
+  extract::Limits limits;
+  bool replace;
+  platform::Directory root;
+  std::unique_ptr<extract::Extractor> extractor;
+};
+
+// Writes a file of 'size' bytes of 'fill'.
+bool writeEntry(extract::Extractor &x, const std::string &path, size_t size,
+                char fill, std::string &error) {
+  const std::vector<uint8_t> data(size, static_cast<uint8_t>(fill));
+
+  return x.beginFile(file(path, size), true, std::vector<extract::Entry>(),
+                     error) &&
+         x.write(data.data(), data.size(), error) && x.endFile(error);
+}
+
+// Replaces the name of the file that is being written by a directory once
+// the data is written, so that the rename fails.
+class Saboteur : public extract::Progress {
+public:
+  Saboteur(const std::string &path, uint64_t trigger)
+      : path(path), trigger(trigger), done(false) {}
+
+  void update(uint64_t, uint64_t bytes) override {
+    if (done || bytes < trigger)
+      return;
+
+    done = true;
+    REQUIRE(unlink(path.c_str()) == 0);
+    REQUIRE(mkdir(path.c_str(), 0755) == 0);
+  }
+
+private:
+  std::string path;
+  uint64_t trigger;
+  bool done;
+};
+
+} // unnamed namespace
+
+TEST("the extractor keeps the old entry and removes its temporary file when "
+     "the rename fails") {
+  std::string error;
+  ExistingRig rig("rename-fails", extract::Limits(), true);
+  REQUIRE(ut::writeFile(rig.path + "/f", "old"));
+  rig.open();
+  Saboteur saboteur(rig.path + "/f", 10);
+  rig.extractor->setProgress(&saboteur);
+  CHECK(!writeEntry(*rig.extractor, "f", 10, 'n', error));
+  CHECK_CONTAINS(error, "cannot replace 'f'");
+  // The directory that took the name stays, the temporary file is gone.
+  expectSame("f", slurp(rig.path + "/f"), "<directory>");
+  expectSame("leftovers", leftovers(rig.path), "");
+}
+
+TEST("the extractor keeps the old file when writing fails") {
+  std::string error;
+  ExistingRig rig("write-fails", extract::Limits(), true);
+  REQUIRE(ut::writeFile(rig.path + "/f", "old"));
+  rig.open();
+  struct rlimit old;
+  REQUIRE(getrlimit(RLIMIT_FSIZE, &old) == 0);
+  void (*const previous)(int) = signal(SIGXFSZ, SIG_IGN);
+  struct rlimit small = old;
+  small.rlim_cur = 100;
+  REQUIRE(setrlimit(RLIMIT_FSIZE, &small) == 0);
+  const bool written = writeEntry(*rig.extractor, "f", 5000, 'n', error);
+  REQUIRE(setrlimit(RLIMIT_FSIZE, &old) == 0);
+  signal(SIGXFSZ, previous);
+  CHECK(!written);
+  CHECK_CONTAINS(error, "cannot write 'f'");
+  expectSame("old", slurp(rig.path + "/f"), "old");
+  expectSame("leftovers", leftovers(rig.path), "");
+}
+
+TEST("the extractor replaces a file once and counts what the target has") {
+  std::string error;
+  extract::Limits limits;
+  ExistingRig rig("replace-once", limits, true);
+  REQUIRE(ut::writeFile(rig.path + "/f", "old"));
+  REQUIRE(ut::writeFile(rig.path + "/g", "old"));
+  rig.open();
+  extract::Extractor &x = *rig.extractor;
+  REQUIRE(writeEntry(x, "f", 4, 'a', error));
+  expectSame("f", slurp(rig.path + "/f"), "aaaa");
+  CHECK(!writeEntry(x, "f", 4, 'b', error));
+  CHECK_CONTAINS(error, "collides");
+  expectSame("f again", slurp(rig.path + "/f"), "aaaa");
+  // A name that is new is created exclusively, a second time it collides.
+  REQUIRE(writeEntry(x, "h", 1, 'c', error));
+  CHECK(!writeEntry(x, "h", 1, 'd', error));
+  CHECK_CONTAINS(error, "collides");
+  expectSame("g untouched", slurp(rig.path + "/g"), "old");
+  expectSame("leftovers", leftovers(rig.path), "");
+}
+
+TEST("the extractor counts the names of the target against the memory limit") {
+  std::string error;
+  extract::Limits limits;
+  limits.maxRetainedBytes = 64 * 20;
+  ExistingRig rig("names-limit", limits, true);
+
+  for (int i = 0; i < 40; i++)
+    REQUIRE(ut::writeFile(rig.path + "/file-" + std::to_string(i), "x"));
+
+  REQUIRE(rig.root.openRoot(rig.path));
+  extract::Extractor x(rig.root, limits, std::vector<std::string>());
+  CHECK(!x.rootReady(error));
+  CHECK_CONTAINS(error, "too many entries");
+
+  // Below the limit it works, and the names count with the directories.
+  ExistingRig small("names-limit-ok", limits, true);
+
+  for (int i = 0; i < 5; i++)
+    REQUIRE(ut::writeFile(small.path + "/f" + std::to_string(i), "x"));
+
+  small.open();
+  REQUIRE(writeEntry(*small.extractor, "f1", 3, 'z', error));
+  CHECK(!writeEntry(*small.extractor, "f1", 3, 'y', error));
+}
+
+TEST("the extractor does not replace the input, a link to it or a copy") {
+  std::string error;
+  ExistingRig rig("input-identity", extract::Limits(), true);
+  REQUIRE(ut::writeFile(rig.path + "/in", "input"));
+  REQUIRE(link((rig.path + "/in").c_str(), (rig.path + "/hard").c_str()) ==
+          0);
+  REQUIRE(ut::makeSymlink("in", rig.path + "/soft"));
+  REQUIRE(ut::writeFile(rig.path + "/other", "other"));
+  platform::FileInfo info, linkInfo;
+  REQUIRE(platform::getFileInfo(rig.path + "/in", false, info));
+  REQUIRE(platform::getFileInfo(rig.path + "/soft", false, linkInfo));
+  std::vector<extract::FileKey> input;
+  input.push_back(extract::FileKey(info.device, info.file));
+  input.push_back(extract::FileKey(linkInfo.device, linkInfo.file));
+  rig.open(input);
+  extract::Extractor &x = *rig.extractor;
+
+  for (const char *name : {"in", "hard", "soft"}) {
+    CHECK(!writeEntry(x, name, 3, 'n', error));
+    CHECK_CONTAINS(error, "is the input file");
+    extract::Entry entry = file(name);
+    entry.type = extract::Entry::SYMLINK;
+    entry.link = "elsewhere";
+    CHECK(!x.makeSymlink(entry, error));
+    CHECK_CONTAINS(error, "is the input file");
+    CHECK(!x.checkDestination(entry, error));
+  }
+
+  expectSame("input", slurp(rig.path + "/in"), "input");
+  expectSame("hard link", slurp(rig.path + "/hard"), "input");
+  expectSame("link", slurp(rig.path + "/soft"), "<link to in>");
+  REQUIRE(writeEntry(x, "other", 3, 'n', error));
+  expectSame("other", slurp(rig.path + "/other"), "nnn");
+}
+
+TEST("x works with few descriptors and leaves none open") {
+  const std::string work = ut::tmpDir() + "/descriptors";
+  ut::removeAll(work);
+  // A tree of directories that exist, 40 levels deep.
+  std::string deep = "d0";
+
+  for (int i = 1; i < 40; i++)
+    deep += "/d" + std::to_string(i);
+
+  REQUIRE(ut::makeDirs(work + "/" + deep));
+  std::vector<ArchiveItem> items;
+  std::string path;
+
+  for (int i = 0; i < 40; i++) {
+    path += (i == 0 ? "" : "/") + std::string("d") + std::to_string(i);
+    items.push_back(ArchiveItem(path + "/f", FileMode, "x"));
+  }
+
+  const std::string archive = ut::tmpDir() + "/descriptors.cpio";
+  REQUIRE(ut::writeFile(archive, newcArchive(items), 0644));
+  int before = 0;
+
+  for (int i = 0; i < 256; i++)
+    before += fcntl(i, F_GETFD) != -1;
+
+  struct rlimit old;
+  REQUIRE(getrlimit(RLIMIT_NOFILE, &old) == 0);
+  struct rlimit low = old;
+  low.rlim_cur = static_cast<rlim_t>(before + 12);
+  REQUIRE(setrlimit(RLIMIT_NOFILE, &low) == 0);
+  const Result result = runX(archive, work, {"-f"}, {});
+  REQUIRE(setrlimit(RLIMIT_NOFILE, &old) == 0);
+  expectSame("status " + result.err, result.status, 0);
+  CHECK(ut::pathExists(work + "/" + deep + "/f"));
+  int after = 0;
+
+  for (int i = 0; i < 256; i++)
+    after += fcntl(i, F_GETFD) != -1;
+
+  expectSame("descriptors", after, before);
 }
 
 #endif

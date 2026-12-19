@@ -157,6 +157,23 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     return handler::UNKNOWN;
   }
 
+  // "x" never replaces the input: the identity of the open file, and of the
+  // symbolic link that it was named through.
+  if (options.command == "x") {
+    handler::Request &request = options.request;
+    uint64_t device = 0, number = 0;
+    platform::FileInfo info;
+    request.inputKnown = file.getIdentity(device, number);
+
+    if (request.inputKnown) {
+      request.input.push_back(std::make_pair(device, number));
+
+      if (platform::getFileInfo(options.file, false, info) &&
+          info.type == platform::FILE_SYMLINK)
+        request.input.push_back(std::make_pair(info.device, info.file));
+    }
+  }
+
   std::unique_ptr<handler::Handler> handler = handler::createHandler(format);
   handler::Context context(file, options.request, output);
   handler::Status status = handler::FAILED;

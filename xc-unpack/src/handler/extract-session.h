@@ -28,11 +28,23 @@ class ExtractSession {
 public:
   explicit ExtractSession(Context &context);
 
-  // Creates the target directory, or checks that it is empty, and opens it.
-  // False with the reason in the context if it is anything else. The
-  // extractor can check the entries (scan()) before this is called; it needs
-  // the directory for everything else.
-  bool open();
+  // Removes the file that is being written if the extraction stops early,
+  // and adds to the error of the context what could not be removed.
+  ~ExtractSession();
+
+  // Opens the target directory if it exists, and reads its names. A target
+  // that exists must be a directory and not a symbolic link. A format that
+  // reads all entries first (cpio, XAR) calls this before, to check them
+  // against what exists, and create() after. Nothing is created.
+  bool openExisting();
+
+  // Creates the target directory if openExisting() did not find it, and
+  // opens it. The parent must exist.
+  bool create();
+
+  // Both, for a format that writes while it reads. False with the reason in
+  // the context if the target cannot be used.
+  bool open() { return openExisting() && create(); }
 
   extract::Extractor &extractor() { return extracted; }
 

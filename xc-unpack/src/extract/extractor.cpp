@@ -46,6 +46,23 @@ bool hasSpecialBits(const Entry &entry) {
   return entry.hasMode && (entry.mode & 07000) != 0;
 }
 
+// Why a directory of the target that existed cannot be entered.
+std::string notEntered(platform::Directory &from, const std::string &name,
+                       const std::string &path, int errorNumber) {
+  platform::FileInfo info;
+
+  if (from.getInfo(name, info)) {
+    if (info.type == platform::FILE_SYMLINK)
+      return quote(path) + " is a symbolic link; it is not followed";
+
+    if (info.type != platform::FILE_DIRECTORY)
+      return quote(path) + " is not a directory";
+  }
+
+  return "cannot open " + quote(path) + ": " +
+         platform::getErrorMessage(errorNumber);
+}
+
 } // unnamed namespace
 
 Limits::Limits()
@@ -57,9 +74,73 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
     : root(root), limits(limits), selection(selection),
       matched(selection.size(), false), secondPass(false), entries(0),
       retained(0), bytes(0), files(0), directories(0), links(0), stripped(0),
-      written(0), progress(nullptr), fileOpen(false), fileSize(0) {}
+      written(0), progress(nullptr), replace(false), rootNames(nullptr),
+      cacheValid(false), cacheExists(false), cacheNames(nullptr),
+      fileOpen(false), replacing(false), fileSize(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
+
+void Extractor::abandon(std::string &error) { removeCurrent(&error); }
+
+bool Extractor::Names::find(const std::string &name, size_t &index) const {
+  const std::vector<std::string>::const_iterator it =
+      std::lower_bound(names.begin(), names.end(), name);
+
+  index = static_cast<size_t>(it - names.begin());
+  return it != names.end() && *it == name;
+}
+
+bool Extractor::isInput(const platform::FileInfo &info) const {
+  return std::find(input.begin(), input.end(),
+                   FileKey(info.device, info.file)) != input.end();
+}
+
+// Reads the names of a directory that existed before, once for each
+// directory (by identity).
+bool Extractor::namesOf(platform::Directory &dir, const std::string &path,
+                        Names *&names, std::string &error) {
+  uint64_t device = 0, file = 0;
+
+  if (!dir.getIdentity(device, file)) {
+    error = "cannot examine " + quote(path) + ": " + systemError();
+    return false;
+  }
+
+  Names &known = existing[FileKey(device, file)];
+
+  if (!known.listed) {
+    const uint64_t budget =
+        retained < limits.maxRetainedBytes ? limits.maxRetainedBytes - retained
+                                           : 0;
+    std::vector<std::string> list;
+
+    if (!dir.listNames(list, budget)) {
+      if (errno == EFBIG)
+        error = "the target has too many entries to keep their names "
+                "(limit " + std::to_string(limits.maxRetainedBytes) +
+                " bytes with the names of the archive)";
+      else
+        error = "cannot list " + quote(path.empty() ? "." : path) + ": " +
+                systemError();
+
+      return false;
+    }
+
+    for (const std::string &name : list)
+      retained += name.size() + EntryOverhead;
+
+    known.names.swap(list);
+    known.claimed.assign(known.names.size(), 0);
+    known.listed = true;
+  }
+
+  names = &known;
+  return true;
+}
+
+bool Extractor::rootReady(std::string &error) {
+  return namesOf(root, "", rootNames, error);
+}
 
 bool Extractor::check(const Entry &entry,
                       std::vector<std::string> &components,
@@ -127,7 +208,14 @@ bool Extractor::scan(const Entry &entry, bool &selected, std::string &error) {
   return true;
 }
 
-void Extractor::startSecondPass() { secondPass = true; }
+void Extractor::startSecondPass() {
+  secondPass = true;
+  // What a first pass found while it only looked is not true after the
+  // directories are created.
+  cache.close();
+  cachePath.clear();
+  cacheValid = false;
+}
 
 bool Extractor::checkSelection(std::string &error) const {
   for (size_t i = 0; i < selection.size(); i++) {
@@ -158,9 +246,10 @@ bool Extractor::collision(const std::string &path, int errorNumber,
                           std::string &error) const {
   if (errorNumber == EEXIST || errorNumber == ENOTDIR) {
     error = quote(path) +
-            " collides with an entry that was written before: the same path "
-            "twice, a file and a directory with one name, or names that the "
-            "file system treats as the same (case, Unicode form)";
+            " collides with another entry: the same path twice, a file and "
+            "a directory with one name, or names that the file system "
+            "treats as the same (case, Unicode form), also with a name that "
+            "was in the target before";
   } else {
     error = "cannot create " + quote(path) + ": " +
             platform::getErrorMessage(errorNumber);
@@ -169,65 +258,219 @@ bool Extractor::collision(const std::string &path, int errorNumber,
   return false;
 }
 
-// Opens the directory that holds the last component of 'components', and
-// creates the missing directories above it as private ones.
+// Decides what to do with a destination in a directory whose names are
+// known. 'replacing' tells that the name existed and its entry is replaced
+// through a temporary name. CLAIM marks the name as taken by this run and
+// rejects one that was taken; REUSE does not reject it (the deferred
+// symbolic links, which were marked); CHECK only looks.
+bool Extractor::checkExisting(const Parent &parent, const std::string &name,
+                              const std::string &path, Entry::Type type,
+                              CheckMode mode, bool &replacing,
+                              std::string &error) {
+  size_t index = 0;
+  replacing = false;
+
+  if (parent.names == nullptr)
+    return true;
+
+  if (!parent.names->find(name, index)) {
+    // A new name, or another spelling of one that exists. Nothing was written
+    // when a first pass looks, so what it finds is not from this run; later
+    // the exclusive creation finds it.
+    platform::FileInfo other;
+
+    if (mode == CHECK && parent.dir->getInfo(name, other))
+      return collision(path, EEXIST, error);
+
+    return true;
+  }
+
+  if (mode != REUSE && parent.names->claimed[index]) {
+    error = quote(path) + " collides with another entry that has the same "
+            "path";
+    return false;
+  }
+
+  platform::FileInfo info;
+
+  if (!parent.dir->getInfo(name, info)) {
+    // Gone since it was listed. It is a new name now.
+    if (errno == ENOENT)
+      return true;
+
+    error = "cannot examine " + quote(path) + ": " + systemError();
+    return false;
+  }
+
+  if (type == Entry::DIRECTORY) {
+    if (info.type != platform::FILE_DIRECTORY) {
+      error = quote(path) + " is " +
+              (info.type == platform::FILE_SYMLINK ? "a symbolic link"
+               : info.type == platform::FILE_REGULAR ? "a file"
+                                                     : "a special file") +
+              " in the target, not a directory; it is not replaced";
+      return false;
+    }
+
+    return true;
+  }
+
+  if (info.type == platform::FILE_DIRECTORY) {
+    error = quote(path) + " is a directory in the target; it is not "
+            "replaced by " +
+            (type == Entry::SYMLINK ? "a symbolic link" : "a file");
+    return false;
+  }
+
+  if (info.type != platform::FILE_REGULAR &&
+      info.type != platform::FILE_SYMLINK) {
+    error = quote(path) + " is a special file in the target; it is not "
+            "replaced";
+    return false;
+  }
+
+  if (isInput(info)) {
+    error = quote(path) + " is the input file; it is not replaced";
+    return false;
+  }
+
+  if (!replace) {
+    error = quote(path) + " exists; use -f to replace it";
+    return false;
+  }
+
+  if (mode == CLAIM)
+    parent.names->claimed[index] = 1;
+
+  replacing = true;
+  return true;
+}
+
+// Opens the directory that holds the last component of 'components'. With
+// 'create' the missing directories above it are created as private ones;
+// without it the walk stops at the first one that is missing and 'result'
+// has no directory. A directory that existed before is entered, not
+// changed; one that did not is created, and a name that the file system
+// finds although the list of the directory above does not have it is an
+// alias of an existing name.
 bool Extractor::openParent(const std::vector<std::string> &components,
-                           bool create, std::string &error) {
+                           bool create, Parent &result, std::string &error) {
   const size_t count = components.size() - 1;
   const std::string path = joinName(components, count);
 
-  if (path == cachePath && (count == 0 || cache.isOpen()))
+  if (cacheValid && path == cachePath && (cacheExists || !create)) {
+    result.dir = cacheExists ? &parentDir() : nullptr;
+    result.names = cacheNames;
     return true;
+  }
 
   cache.close();
   cachePath.clear();
+  cacheValid = false;
+  cacheExists = false;
+  cacheNames = nullptr;
 
-  if (count == 0)
+  if (count == 0) {
+    cacheValid = cacheExists = true;
+    cacheNames = rootNames;
+    result.dir = &root;
+    result.names = rootNames;
     return true;
+  }
 
   platform::Directory current, next;
   platform::Directory *from = &root;
+  Names *fromNames = rootNames;
   std::string prefix;
+  bool missing = false;
 
   for (size_t i = 0; i < count; i++) {
     if (i != 0)
       prefix += '/';
 
     prefix += components[i];
-    const bool known = created.find(prefix) != created.end();
+    const std::string &name = components[i];
+    Names *nextNames = nullptr;
+    size_t index = 0;
 
-    if (known) {
-      if (!from->openChild(components[i], next)) {
+    if (created.find(prefix) != created.end()) {
+      if (!from->openChild(name, next)) {
         error = "cannot open " + quote(prefix) + ": " + systemError();
         return false;
       }
-    } else {
-      if (!create) {
-        error = quote(prefix) + " was not created";
+    } else if (fromNames != nullptr && fromNames->find(name, index)) {
+      // It existed before: enter it. A file or link at the name is an error
+      // for the entry, also with replacement.
+      if (fromNames->claimed[index]) {
+        error = quote(prefix) + " collides with another entry: a file and "
+                "a directory with one name";
         return false;
       }
 
+      if (!from->openChild(name, next)) {
+        error = notEntered(*from, name, prefix, errno);
+        return false;
+      }
+
+      if (!namesOf(next, prefix, nextNames, error))
+        return false;
+    } else if (create) {
       if (!retain(prefix.size(), error))
         return false;
 
-      if (!from->makeChild(components[i], next))
+      if (!from->makeChild(name, next))
         return collision(prefix, errno, error);
 
       created[prefix] = DirectoryInfo();
       directories++;
+    } else {
+      // Not created yet. An entry that is there under another spelling is
+      // found now, so that nothing is written before the error.
+      platform::FileInfo info;
+
+      if (fromNames != nullptr) {
+        if (from->getInfo(name, info))
+          return collision(prefix, EEXIST, error);
+
+        if (errno != ENOENT) {
+          error = "cannot examine " + quote(prefix) + ": " + systemError();
+          return false;
+        }
+      }
+
+      missing = true;
+      break;
     }
 
     current.swap(next);
     from = &current;
+    fromNames = nextNames;
+  }
+
+  cachePath = path;
+  cacheValid = true;
+
+  if (missing) {
+    result.dir = nullptr;
+    result.names = nullptr;
+    return true;
   }
 
   cache.swap(current);
-  cachePath = path;
+  cacheExists = true;
+  cacheNames = fromNames;
+  result.dir = &cache;
+  result.names = fromNames;
   return true;
 }
 
-bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
+bool Extractor::checkDestination(const Entry &entry, std::string &error) {
   std::vector<std::string> components;
+  Parent parent;
+  bool replacing = false;
+
+  if (!root.isOpen())
+    return true;
 
   if (!check(entry, components, error))
     return false;
@@ -235,19 +478,69 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
   if (components.empty())
     return true;
 
-  if (!openParent(components, true, error))
+  if (!openParent(components, false, parent, error))
+    return false;
+
+  if (parent.dir == nullptr)
+    return true;
+
+  return checkExisting(parent, components.back(),
+                       joinName(components, components.size()), entry.type,
+                       CHECK, replacing, error);
+}
+
+bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
+  std::vector<std::string> components;
+  Parent parent;
+
+  if (!check(entry, components, error))
+    return false;
+
+  if (components.empty())
+    return true;
+
+  if (!openParent(components, true, parent, error))
     return false;
 
   const std::string path = joinName(components, components.size());
   std::map<std::string, DirectoryInfo>::iterator it = created.find(path);
 
   if (it == created.end()) {
+    bool replacing = false;
+    size_t index = 0;
+
+    if (parent.names != nullptr && parent.names->find(components.back(),
+                                                      index)) {
+      // A directory that existed before: it keeps its mode and time.
+      platform::FileInfo info;
+
+      if (!checkExisting(parent, components.back(), path, Entry::DIRECTORY,
+                         CLAIM, replacing, error))
+        return false;
+
+      if (!parent.dir->getInfo(components.back(), info)) {
+        error = "cannot examine " + quote(path) + ": " + systemError();
+        return false;
+      }
+
+      Names &own = existing[FileKey(info.device, info.file)];
+
+      if (own.explicitSeen) {
+        error = quote(entry.path) + " is a directory that is in the archive "
+                "twice";
+        return false;
+      }
+
+      own.explicitSeen = true;
+      return true;
+    }
+
     platform::Directory child;
 
     if (!retain(path.size(), error))
       return false;
 
-    if (!parent().makeChild(components.back(), child))
+    if (!parent.dir->makeChild(components.back(), child))
       return collision(path, errno, error);
 
     it = created.insert(std::make_pair(path, DirectoryInfo())).first;
@@ -300,6 +593,19 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
   if (!retain(link.path.size() + link.target.size(), error))
     return false;
 
+  // The link is created at the end, but its name is taken now, so that a
+  // file or another link with this name is an error when it comes.
+  Parent parent;
+  bool replacing = false;
+
+  if (!openParent(components, false, parent, error))
+    return false;
+
+  if (parent.dir != nullptr &&
+      !checkExisting(parent, components.back(), link.path, Entry::SYMLINK,
+                     CLAIM, replacing, error))
+    return false;
+
   deferred.push_back(link);
   links++;
   return true;
@@ -316,14 +622,35 @@ bool Extractor::createFile(const Entry &entry, std::string &error) {
     return false;
   }
 
-  if (!openParent(components, true, error))
+  Parent parent;
+  const std::string path = joinName(components, components.size());
+
+  if (!openParent(components, true, parent, error))
     return false;
 
-  if (!parent().createFile(components.back(), writer))
-    return collision(joinName(components, components.size()), errno, error);
+  bool replaceHere = false;
+
+  if (!checkExisting(parent, components.back(), path, entry.type, CLAIM,
+                     replaceHere, error))
+    return false;
+
+  if (replaceHere) {
+    // The old entry stays until the new file is complete.
+    if (!parent.dir->makeTempFile(writer, fileName)) {
+      error = "cannot create a temporary file for " + quote(path) + ": " +
+              systemError();
+      return false;
+    }
+  } else {
+    if (!parent.dir->createFile(components.back(), writer))
+      return collision(path, errno, error);
+
+    fileName = components.back();
+  }
 
   fileOpen = true;
-  fileName = components.back();
+  finalName = components.back();
+  replacing = replaceHere;
   fileSize = entry.size;
   files++;
 
@@ -383,13 +710,13 @@ bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
 
   if (writer.getWritten() + size > fileSize) {
     error = quote(primary.path) + " has more data than its size";
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
   if (!writer.write(data, size)) {
     error = "cannot write " + quote(primary.path) + ": " + systemError();
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
@@ -424,6 +751,14 @@ bool Extractor::finishFile(const Entry &entry, std::string &error) {
     return false;
   }
 
+  if (replacing && !parentDir().renameEntry(fileName, finalName)) {
+    error = "cannot replace " + quote(entry.path) + ": " + systemError();
+    return false;
+  }
+
+  // The name is the file's now, whether or not it replaced one.
+  fileName = finalName;
+  replacing = false;
   return true;
 }
 
@@ -442,13 +777,13 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
 
     if (!source.read(offset, buffer.data(), want, count) || count != want) {
       error = "cannot read " + quote(primary.path) + " again to copy it";
-      removeCurrent();
+      removeCurrent(&error);
       return false;
     }
 
     if (!writer.write(buffer.data(), want)) {
       error = "cannot write " + quote(entry.path) + ": " + systemError();
-      removeCurrent();
+      removeCurrent(&error);
       return false;
     }
 
@@ -460,7 +795,7 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
   }
 
   if (!finishFile(entry, error)) {
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
@@ -476,23 +811,23 @@ bool Extractor::endFile(std::string &error) {
 
   if (writer.getWritten() != fileSize) {
     error = quote(primary.path) + " has less data than its size";
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
   // The copies read the file again. It is still private (0600), and the
-  // descriptor stays valid when the mode is set.
+  // descriptor stays valid when the mode is set and the file is renamed.
   platform::FileReader reader;
 
-  if (!copies.empty() && !parent().openFile(fileName, reader)) {
+  if (!copies.empty() && !parentDir().openFile(fileName, reader)) {
     error = "cannot read " + quote(primary.path) + " again to copy it: " +
             systemError();
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
   if (!finishFile(primary, error)) {
-    removeCurrent();
+    removeCurrent(&error);
     return false;
   }
 
@@ -508,13 +843,52 @@ bool Extractor::endFile(std::string &error) {
   return true;
 }
 
-void Extractor::removeCurrent() {
+// Removes the file that is open, under the temporary name if it did not
+// replace its entry yet. 'error', if given, gets what could not be removed.
+void Extractor::removeCurrent(std::string *error) {
   if (!fileOpen)
     return;
 
   writer.close();
   fileOpen = false;
-  parent().removeFile(fileName);
+
+  if (!parentDir().removeFile(fileName) && errno != ENOENT && error != nullptr)
+    *error += "; cannot remove " + quote(fileName) + ": " + systemError();
+
+  replacing = false;
+}
+
+// Creates a deferred link, under a temporary name first if it replaces an
+// entry, and removes it again if something fails.
+bool Extractor::writeSymlink(platform::Directory &dir, const Link &link,
+                             const std::string &name, bool replacing,
+                             std::string &error) {
+  std::string made = name;
+
+  if (replacing) {
+    if (!dir.makeTempSymlink(link.target, made)) {
+      error = "cannot create a temporary link for " + quote(link.path) +
+              ": " + systemError();
+      return false;
+    }
+  } else if (!dir.makeSymlink(link.target, name)) {
+    return collision(link.path, errno, error);
+  }
+
+  // Not every system and file system can set the time of a link.
+  if (link.hasMtime && !dir.setSymlinkModificationTime(made, link.mtime) &&
+      errno != ENOSYS && errno != EOPNOTSUPP && errno != ENOTSUP)
+    error = "cannot set the time of " + quote(link.path) + ": " +
+            systemError();
+  else if (replacing && !dir.renameEntry(made, name))
+    error = "cannot replace " + quote(link.path) + ": " + systemError();
+  else
+    return true;
+
+  if (!dir.removeFile(made) && errno != ENOENT)
+    error += "; cannot remove " + quote(made) + ": " + systemError();
+
+  return false;
 }
 
 bool Extractor::finish(std::string &error) {
@@ -526,27 +900,26 @@ bool Extractor::finish(std::string &error) {
   for (const Link &link : deferred) {
     std::vector<std::string> components;
     std::string reason;
+    Parent parent;
+    bool replacingHere = false;
     splitName(link.path, components, reason);
 
-    if (!openParent(components, true, error))
+    if (!openParent(components, true, parent, error))
       return false;
 
-    if (!parent().makeSymlink(link.target, components.back()))
-      return collision(link.path, errno, error);
-
-    // Not every system and file system can set the time of a link.
-    if (link.hasMtime &&
-        !parent().setSymlinkModificationTime(components.back(), link.mtime) &&
-        errno != ENOSYS && errno != EOPNOTSUPP && errno != ENOTSUP) {
-      error = "cannot set the time of " + quote(link.path) + ": " +
-              systemError();
+    if (!checkExisting(parent, components.back(), link.path, Entry::SYMLINK,
+                       REUSE, replacingHere, error))
       return false;
-    }
+
+    if (!writeSymlink(*parent.dir, link, components.back(), replacingHere,
+                      error))
+      return false;
   }
 
   deferred.clear();
   cache.close();
   cachePath.clear();
+  cacheValid = false;
 
   // Directories with an entry of their own, the deepest first, so that a
   // mode without access does not stop the ones below it.

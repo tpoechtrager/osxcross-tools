@@ -90,9 +90,20 @@ TEST("x takes the target, the limit and the paths") {
   CHECK_CONTAINS(error, "'..'");
   CHECK(!parse({"x", "a", "-C", "out", "a//b"}, o, error));
   CHECK(!parse({"x", "a", "-C", "out", "/p"}, o, error));
-  CHECK(!parse({"x", "a"}, o, error));
-  CHECK_CONTAINS(error, "target directory");
+  // Without -C the target is the current directory.
+  REQUIRE(parse({"x", "a"}, o, error));
+  CHECK_EQ(o.request.directory, std::string("."));
+  CHECK(!o.request.replace);
+  REQUIRE(parse({"x", "a", "-f"}, o, error));
+  CHECK(o.request.replace);
+  REQUIRE(parse({"-f", "x", "a", "-C", "out", "-f", "p"}, o, error));
+  CHECK(o.request.replace);
+  CHECK_EQ(o.request.directory, std::string("out"));
   CHECK(!parse({"x", "a", "-C", ""}, o, error));
+  CHECK_CONTAINS(error, "-C needs a directory");
+  CHECK(!parse({"x", "a", "-C"}, o, error));
+  CHECK(!parse({"cat", "a", "-f"}, o, error));
+  CHECK_CONTAINS(error, "-f is only for x");
   CHECK(!parse({"x", "-C", "out"}, o, error));
   CHECK(!parse({"ls", "a", "-C", "out"}, o, error));
   CHECK_CONTAINS(error, "only for x");
