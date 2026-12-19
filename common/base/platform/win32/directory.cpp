@@ -58,6 +58,21 @@ bool Directory::createFile(const std::string &, FileWriter &) {
 bool Directory::openFile(const std::string &, FileReader &) {
   return unsupported();
 }
+bool Directory::makeTempFile(FileWriter &, std::string &) {
+  return unsupported();
+}
+bool Directory::makeTempSymlink(const std::string &, std::string &) {
+  return unsupported();
+}
+bool Directory::renameEntry(const std::string &, const std::string &) {
+  return unsupported();
+}
+bool Directory::listNames(std::vector<std::string> &, uint64_t) const {
+  return unsupported();
+}
+bool Directory::getIdentity(uint64_t &, uint64_t &) const {
+  return unsupported();
+}
 bool Directory::makeSymlink(const std::string &, const std::string &) {
   return unsupported();
 }

@@ -77,6 +77,23 @@ void FileReader::close() {
   size = 0;
 }
 
+bool FileReader::getIdentity(uint64_t &device, uint64_t &file) const {
+  BY_HANDLE_FILE_INFORMATION data;
+
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (!GetFileInformationByHandle(toHandle(handle), &data))
+    return win32::fail(GetLastError());
+
+  device = data.dwVolumeSerialNumber;
+  file = (static_cast<uint64_t>(data.nFileIndexHigh) << 32) |
+         data.nFileIndexLow;
+  return true;
+}
+
 bool FileReader::read(uint64_t offset, void *buffer, size_t length,
                       size_t &count) const {
   count = 0;

@@ -27,6 +27,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/base/platform/platform.h"
 
@@ -72,9 +73,37 @@ public:
   // Opens an existing regular file for reading; a symbolic link is refused.
   bool openFile(const std::string &name, FileReader &reader);
 
+  // Creates a new regular file like createFile() under a name that no entry
+  // has yet: ".xc-unpack-" and 16 random hex digits, in 'name'. Gives up
+  // after 100 names that are taken (errno EEXIST). For a file that replaces
+  // another one with renameEntry() once it is written.
+  bool makeTempFile(FileWriter &writer, std::string &name);
+
   // Creates a symbolic link with this target, as stored. The name must not
   // exist.
   bool makeSymlink(const std::string &target, const std::string &name);
+
+  // Like makeSymlink() under a temporary name, as makeTempFile().
+  bool makeTempSymlink(const std::string &target, std::string &name);
+
+  // Renames an entry of this directory to another name of it. An entry that
+  // has the new name is replaced in one step, unless it is a directory and
+  // the old entry is not (errno EISDIR) or the other way round (ENOTDIR). A
+  // link is never followed, neither the old nor the new one. A failure
+  // leaves both names as they were, except on a network file system that
+  // reports an error after the rename was done.
+  bool renameEntry(const std::string &from, const std::string &to);
+
+  // The names of the entries without "." and "..", sorted by their bytes. A
+  // name counts for its size plus 64 bytes. Fails with errno EFBIG when the
+  // names would need more than 'maxBytes', and with the error of readdir()
+  // if reading stops early. The directory stream is closed before the call
+  // returns.
+  bool listNames(std::vector<std::string> &names, uint64_t maxBytes) const;
+
+  // The device and the file number of this directory (as FileInfo::device
+  // and FileInfo::file).
+  bool getIdentity(uint64_t &device, uint64_t &file) const;
 
   // Describes the entry itself, also a symbolic link; fails with ENOENT if
   // there is none.

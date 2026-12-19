@@ -13,9 +13,11 @@
 
 // Directory of base/platform/directory.h.
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "common/base/platform/directory.h"
 #include "test-framework/files.h"
@@ -136,6 +138,10 @@ TEST("Directory validates the name in every call") {
     CHECK_EQ(errno, EINVAL);
     CHECK(!directory.setSymlinkModificationTime(name, 1));
     CHECK_EQ(errno, EINVAL);
+    CHECK(!directory.renameEntry(name, "ok"));
+    CHECK_EQ(errno, EINVAL);
+    CHECK(!directory.renameEntry("victim", name));
+    CHECK_EQ(errno, EINVAL);
   }
 
   CHECK(platform::isValidDirectoryEntryName("a b"));
@@ -155,6 +161,17 @@ TEST("Directory validates the name in every call") {
   CHECK(!closed.isEmpty(empty));
   CHECK(!closed.setMode(0700));
   CHECK(!closed.setModificationTime(1));
+  std::vector<std::string> list;
+  std::string temp;
+  uint64_t device = 0, file = 0;
+  CHECK(!closed.listNames(list, 1000));
+  CHECK_EQ(errno, EBADF);
+  CHECK(!closed.makeTempFile(writer, temp));
+  CHECK_EQ(errno, EBADF);
+  CHECK(!closed.makeTempSymlink("x", temp));
+  CHECK(!closed.renameEntry("a", "b"));
+  CHECK_EQ(errno, EBADF);
+  CHECK(!closed.getIdentity(device, file));
 }
 
 TEST("Directory creates directories and refuses what is there") {
@@ -379,6 +396,161 @@ TEST("Directory describes entries without following links, deletes them") {
   bool empty = false;
   REQUIRE(directory.isEmpty(empty));
   CHECK(empty);
+}
+
+TEST("Directory and FileReader tell the identity of what is open") {
+  const std::string root = makeRoot("dir-identity");
+  REQUIRE(ut::writeFile(root + "/f", "x"));
+  REQUIRE(ut::makeSymlink("f", root + "/link"));
+  REQUIRE(ut::makeDirs(root + "/sub"));
+  platform::Directory directory, sub;
+  platform::FileReader viaLink, plain;
+  platform::FileInfo info;
+  uint64_t device = 0, file = 0;
+  REQUIRE(directory.openRoot(root));
+  REQUIRE(directory.openChild("sub", sub));
+  REQUIRE(sub.getIdentity(device, file));
+  REQUIRE(directory.getInfo("sub", info));
+  CHECK_EQ(device, info.device);
+  CHECK_EQ(file, info.file);
+  // A file that was opened through a link has the identity of the file,
+  // not that of the link.
+  REQUIRE(viaLink.open(root + "/link"));
+  REQUIRE(plain.open(root + "/f"));
+  REQUIRE(viaLink.getIdentity(device, file));
+  REQUIRE(directory.getInfo("f", info));
+  CHECK_EQ(device, info.device);
+  CHECK_EQ(file, info.file);
+  REQUIRE(directory.getInfo("link", info));
+  CHECK(file != info.file || device != info.device);
+  uint64_t otherDevice = 0, otherFile = 0;
+  REQUIRE(plain.getIdentity(otherDevice, otherFile));
+  CHECK_EQ(otherDevice, device);
+  CHECK_EQ(otherFile, file);
+  platform::FileReader closed;
+  CHECK(!closed.getIdentity(device, file));
+}
+
+TEST("Directory creates temporary files and links under new names") {
+  const std::string root = makeRoot("dir-temp");
+  platform::Directory directory;
+  platform::FileWriter writer;
+  REQUIRE(directory.openRoot(root));
+  std::vector<std::string> seen;
+
+  for (int i = 0; i < 20; i++) {
+    std::string name;
+    REQUIRE(directory.makeTempFile(writer, name));
+    CHECK(writer.isOpen());
+    CHECK(writer.write("x", 1));
+    CHECK(writer.close());
+    CHECK_EQ(name.size(), 27u);
+    CHECK_EQ(name.compare(0, 11, ".xc-unpack-"), 0);
+    CHECK_EQ(name.find_first_not_of("0123456789abcdef", 11),
+             std::string::npos);
+    CHECK_EQ(statOf(root + "/" + name).st_mode & 07777, 0600u);
+    seen.push_back(name);
+    REQUIRE(directory.makeTempSymlink("../outside", name));
+    CHECK_EQ(name.compare(0, 11, ".xc-unpack-"), 0);
+    std::string target;
+    REQUIRE(platform::readLink(root + "/" + name, target));
+    CHECK_EQ(target, "../outside");
+    seen.push_back(name);
+  }
+
+  // All 40 names are different.
+  std::vector<std::string> sorted(seen);
+  std::sort(sorted.begin(), sorted.end());
+  CHECK(std::unique(sorted.begin(), sorted.end()) == sorted.end());
+  std::vector<std::string> names;
+  REQUIRE(directory.listNames(names, 1000000));
+  CHECK_EQ(names.size(), 40u);
+}
+
+TEST("Directory renames over files and links and never follows them") {
+  const std::string root = makeRoot("dir-rename");
+  const std::string outside = makeRoot("dir-rename-outside");
+  REQUIRE(ut::writeFile(outside + "/victim", "keep", 0644));
+  REQUIRE(ut::writeFile(root + "/old", "old"));
+  REQUIRE(ut::writeFile(root + "/new", "new"));
+  REQUIRE(link((root + "/old").c_str(), (root + "/old-link").c_str()) == 0);
+  REQUIRE(ut::makeSymlink(outside + "/victim", root + "/sym"));
+  REQUIRE(ut::makeDirs(root + "/dir"));
+  REQUIRE(ut::writeFile(root + "/f2", "f2"));
+  platform::Directory directory;
+  REQUIRE(directory.openRoot(root));
+
+  // A file over a file: the other name of the old inode keeps the data.
+  REQUIRE(directory.renameEntry("new", "old"));
+  std::string data;
+  REQUIRE(ut::readFile(root + "/old", data));
+  CHECK_EQ(data, "new");
+  REQUIRE(ut::readFile(root + "/old-link", data));
+  CHECK_EQ(data, "old");
+  CHECK(missing(root + "/new"));
+
+  // A file over a link replaces the link; its target is not touched.
+  REQUIRE(directory.renameEntry("f2", "sym"));
+  CHECK(!S_ISLNK(statOf(root + "/sym").st_mode));
+  REQUIRE(ut::readFile(outside + "/victim", data));
+  CHECK_EQ(data, "keep");
+
+  // A link is renamed itself.
+  REQUIRE(ut::makeSymlink(outside + "/victim", root + "/l1"));
+  REQUIRE(directory.renameEntry("l1", "l2"));
+  CHECK(S_ISLNK(statOf(root + "/l2").st_mode));
+  CHECK(missing(root + "/l1"));
+
+  // Directories are not replaced by files, and the other way round.
+  CHECK(!directory.renameEntry("old", "dir"));
+  CHECK_EQ(errno, EISDIR);
+  CHECK(!directory.renameEntry("dir", "old"));
+  CHECK_EQ(errno, ENOTDIR);
+  CHECK(S_ISDIR(statOf(root + "/dir").st_mode));
+  REQUIRE(ut::readFile(root + "/old", data));
+  CHECK_EQ(data, "new");
+  CHECK(!directory.renameEntry("absent", "x"));
+  CHECK_EQ(errno, ENOENT);
+}
+
+TEST("Directory lists names sorted, within a budget, without a leak") {
+  const std::string root = makeRoot("dir-list");
+  platform::Directory directory;
+  REQUIRE(directory.openRoot(root));
+  std::vector<std::string> names;
+  REQUIRE(directory.listNames(names, 0));
+  CHECK(names.empty());
+  REQUIRE(ut::writeFile(root + "/b", "x"));
+  REQUIRE(ut::writeFile(root + "/0", "x"));
+  REQUIRE(ut::writeFile(root + "/.hidden", "x"));
+  REQUIRE(ut::makeDirs(root + "/a"));
+  REQUIRE(ut::makeSymlink("b", root + "/c"));
+  REQUIRE(ut::writeFile(root + "/\xc3\xa9", "x"));
+  REQUIRE(directory.listNames(names, 1000000));
+  REQUIRE(names.size() == 6u);
+  CHECK_EQ(names[0], ".hidden");
+  CHECK_EQ(names[1], "0");
+  CHECK_EQ(names[2], "a");
+  CHECK_EQ(names[3], "b");
+  CHECK_EQ(names[4], "c");
+  CHECK_EQ(names[5], "\xc3\xa9");
+
+  // Each name counts for its size and 64 bytes: ".hidden" is 71, "0" 65.
+  std::vector<std::string> small;
+  CHECK(!directory.listNames(small, 71 + 65 + 65 + 65 + 65 + 66 - 1));
+  CHECK_EQ(errno, EFBIG);
+  CHECK(small.empty());
+  REQUIRE(directory.listNames(small, 71 + 65 + 65 + 65 + 65 + 66));
+  CHECK_EQ(small.size(), 6u);
+
+  // Listing does not move the position that another use of the descriptor
+  // has, and does not leave a stream open.
+  const int baseline = openDescriptors();
+
+  for (int i = 0; i < 100; i++)
+    REQUIRE(directory.listNames(names, 1000000));
+
+  CHECK_EQ(openDescriptors(), baseline);
 }
 
 TEST("Directory does not leak descriptors") {

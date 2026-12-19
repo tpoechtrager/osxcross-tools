@@ -15,7 +15,9 @@
 
 #include "common/base/platform/directory.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 
 #include <dirent.h>
@@ -87,6 +89,27 @@ bool openDescriptor(int parent, const char *name, int flags, mode_t mode,
   result = descriptor;
   return true;
 }
+
+// A temporary name: ".xc-unpack-" and 16 random hex digits. False with the
+// error of the random number generator.
+bool randomTempName(std::string &name) {
+  uint8_t bytes[8];
+  char text[32];
+
+  if (!getRandomBytes(bytes, sizeof(bytes))) {
+    errno = EIO;
+    return false;
+  }
+
+  snprintf(text, sizeof(text), ".xc-unpack-%02x%02x%02x%02x%02x%02x%02x%02x",
+           bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5],
+           bytes[6], bytes[7]);
+  name = text;
+  return true;
+}
+
+// How many temporary names are tried before the call gives up.
+const int TempNameTries = 100;
 
 } // unnamed namespace
 
@@ -192,6 +215,31 @@ bool Directory::createFile(const std::string &name, FileWriter &writer) {
   return true;
 }
 
+bool Directory::makeTempFile(FileWriter &writer, std::string &name) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  for (int i = 0; i < TempNameTries; i++) {
+    std::string candidate;
+
+    if (!randomTempName(candidate))
+      return false;
+
+    if (createFile(candidate, writer)) {
+      name = candidate;
+      return true;
+    }
+
+    if (errno != EEXIST)
+      return false;
+  }
+
+  errno = EEXIST;
+  return false;
+}
+
 bool Directory::openFile(const std::string &name, FileReader &reader) {
   if (!isOpen() || !isValidDirectoryEntryName(name)) {
     errno = isOpen() ? EINVAL : EBADF;
@@ -230,6 +278,116 @@ bool Directory::makeSymlink(const std::string &target,
   }
 
   return symlinkat(target.c_str(), fd(*this), name.c_str()) == 0;
+}
+
+bool Directory::makeTempSymlink(const std::string &target,
+                                std::string &name) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  for (int i = 0; i < TempNameTries; i++) {
+    std::string candidate;
+
+    if (!randomTempName(candidate))
+      return false;
+
+    if (makeSymlink(target, candidate)) {
+      name = candidate;
+      return true;
+    }
+
+    if (errno != EEXIST)
+      return false;
+  }
+
+  errno = EEXIST;
+  return false;
+}
+
+bool Directory::renameEntry(const std::string &from, const std::string &to) {
+  if (!isOpen() || !isValidDirectoryEntryName(from) ||
+      !isValidDirectoryEntryName(to)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  return renameat(fd(*this), from.c_str(), fd(*this), to.c_str()) == 0;
+}
+
+bool Directory::listNames(std::vector<std::string> &names,
+                          uint64_t maxBytes) const {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  const int copy = dup(fd(*this));
+
+  if (copy < 0)
+    return false;
+
+  DIR *dir = fdopendir(copy);
+
+  if (dir == nullptr) {
+    const int error = errno;
+    ::close(copy);
+    errno = error;
+    return false;
+  }
+
+  // The offset is shared with the descriptor that was duplicated.
+  rewinddir(dir);
+  std::vector<std::string> result;
+  uint64_t used = 0;
+  int error = 0;
+  errno = 0;
+
+  while (const struct dirent *entry = readdir(dir)) {
+    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+      continue;
+
+    const size_t length = strlen(entry->d_name);
+    used += length + 64;
+
+    if (used > maxBytes) {
+      error = EFBIG;
+      break;
+    }
+
+    result.push_back(std::string(entry->d_name, length));
+  }
+
+  if (error == 0)
+    error = errno;
+
+  closedir(dir);
+
+  if (error != 0) {
+    errno = error;
+    return false;
+  }
+
+  std::sort(result.begin(), result.end());
+  names.swap(result);
+  return true;
+}
+
+bool Directory::getIdentity(uint64_t &device, uint64_t &file) const {
+  struct stat st;
+
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (fstat(fd(*this), &st) != 0)
+    return false;
+
+  device = static_cast<uint64_t>(st.st_dev);
+  file = static_cast<uint64_t>(st.st_ino);
+  return true;
 }
 
 bool Directory::getInfo(const std::string &name, FileInfo &info) const {

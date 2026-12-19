@@ -117,6 +117,11 @@ public:
   // behind the end.
   bool read(uint64_t offset, void *buffer, size_t size, size_t &count) const;
 
+  // The device and the file number (as FileInfo::device and FileInfo::file)
+  // of the open file. They tell whether another path is the same file, also
+  // when the path that opened this one is a symbolic link.
+  bool getIdentity(uint64_t &device, uint64_t &file) const;
+
   intptr_t handle; // the descriptor or HANDLE; -1 if not open
   uint64_t size;
 };

@@ -65,6 +65,22 @@ void FileReader::close() {
   size = 0;
 }
 
+bool FileReader::getIdentity(uint64_t &device, uint64_t &file) const {
+  struct stat st;
+
+  if (handle == -1) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (fstat(static_cast<int>(handle), &st) != 0)
+    return false;
+
+  device = static_cast<uint64_t>(st.st_dev);
+  file = static_cast<uint64_t>(st.st_ino);
+  return true;
+}
+
 bool FileReader::read(uint64_t offset, void *buffer, size_t length,
                       size_t &count) const {
   count = 0;
