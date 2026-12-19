@@ -80,6 +80,11 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
 
 Extractor::~Extractor() { removeCurrent(); }
 
+void Extractor::announce(const std::string &line) {
+  if (progress != nullptr)
+    progress->entry(line);
+}
+
 void Extractor::abandon(std::string &error) { removeCurrent(&error); }
 
 bool Extractor::Names::find(const std::string &name, size_t &index) const {
@@ -532,6 +537,10 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
       }
 
       own.explicitSeen = true;
+      announce(listing::escape(entry.path) + (entry.path.empty() ||
+                                              entry.path.back() != '/'
+                                                  ? "/"
+                                                  : ""));
       return true;
     }
 
@@ -551,6 +560,10 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
     return false;
   }
 
+  announce(listing::escape(entry.path) + (entry.path.empty() ||
+                                          entry.path.back() != '/'
+                                              ? "/"
+                                              : ""));
   it->second.explicitEntry = true;
   it->second.hasMode = entry.hasMode;
   it->second.mode = entry.mode & 0777;
@@ -586,6 +599,7 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
 
   Link link;
   link.path = joinName(components, components.size());
+  link.original = entry.path;
   link.target = entry.link;
   link.hasMtime = entry.hasMtime;
   link.mtime = entry.mtime;
@@ -758,6 +772,8 @@ bool Extractor::finishFile(const Entry &entry, std::string &error) {
 
   // The name is the file's now, whether or not it replaced one.
   fileName = finalName;
+  announce(listing::escape(entry.path) +
+           (replacing ? " (replaced)" : ""));
   replacing = false;
   return true;
 }
@@ -882,8 +898,11 @@ bool Extractor::writeSymlink(platform::Directory &dir, const Link &link,
             systemError();
   else if (replacing && !dir.renameEntry(made, name))
     error = "cannot replace " + quote(link.path) + ": " + systemError();
-  else
+  else {
+    announce(listing::escape(link.original) + " -> " +
+             listing::escape(link.target) + (replacing ? " (replaced)" : ""));
     return true;
+  }
 
   if (!dir.removeFile(made) && errno != ENOENT)
     error += "; cannot remove " + quote(made) + ": " + systemError();

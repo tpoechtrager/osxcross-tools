@@ -93,7 +93,8 @@ std::string usage() {
          "  -j, --jobs <n>    x, ls, cat: the threads that decode AEA segments "
          "and pbzx\n"
          "                    chunks (default: the processors, at most 8)\n"
-         "  -v, --verbose     tell what was checked and what was not\n"
+         "  -v, --verbose     tell what was checked and what was not; x: list "
+         "the entries\n"
          "  -h, --help        this text\n";
 }
 

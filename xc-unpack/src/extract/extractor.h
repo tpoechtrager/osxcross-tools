@@ -116,6 +116,12 @@ public:
   // far, copies of hard links included. Called often; the implementation
   // decides when to show something.
   virtual void update(uint64_t files, uint64_t bytes) = 0;
+
+  // An entry is complete: 'line' is its path as 'ls' writes it, with a
+  // trailing '/' for a directory, " -> target" for a symbolic link and
+  // " (replaced)" if it replaced an existing entry. The default does
+  // nothing.
+  virtual void entry(const std::string &line) { (void)line; }
 };
 
 class Extractor {
@@ -249,6 +255,7 @@ private:
     Link() : hasMtime(false), mtime(0) {}
 
     std::string path;
+    std::string original; // as in the archive
     std::string target;
     bool hasMtime;
     int64_t mtime;
@@ -278,6 +285,7 @@ private:
                     const std::string &name, bool replacing,
                     std::string &error);
   void removeCurrent(std::string *error = nullptr);
+  void announce(const std::string &line);
 
   platform::Directory &root;
   Limits limits;

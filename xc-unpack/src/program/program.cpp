@@ -54,15 +54,17 @@ void printChecks(io::Output &output, bool toOutput) {
 // times a second and removed before the next message.
 class ExtractProgress : public extract::Progress {
 public:
-  ExtractProgress(const archive::FileSource &file, io::Output &output)
-      : file(file), output(output), shown(false), base(0),
+  ExtractProgress(const archive::FileSource &file, io::Output &output,
+                  bool terminal, bool list)
+      : file(file), output(output), terminal(terminal), list(list),
+        shown(false), drawn(false), base(0),
         began(std::chrono::steady_clock::now()) {}
 
   void update(uint64_t files, uint64_t bytes) override {
     const std::chrono::steady_clock::time_point now =
         std::chrono::steady_clock::now();
 
-    if (shown && now - last < std::chrono::milliseconds(250))
+    if (!terminal || (drawn && now - last < std::chrono::milliseconds(250)))
       return;
 
     const uint64_t size = file.size();
@@ -90,8 +92,18 @@ public:
         util::formatBytes(seconds > 0 ? static_cast<uint64_t>(bytes / seconds)
                                       : 0)
             .c_str());
-    shown = true;
+    shown = drawn = true;
     last = now;
+  }
+
+  // The line of an entry goes above the progress line, which is drawn again
+  // by a later update() (at most four times a second).
+  void entry(const std::string &line) override {
+    if (!list)
+      return;
+
+    clear();
+    output.printError("%s\n", line.c_str());
   }
 
   void clear() {
@@ -110,7 +122,10 @@ public:
 private:
   const archive::FileSource &file;
   io::Output &output;
+  bool terminal;
+  bool list;
   bool shown;
+  bool drawn;
   uint64_t base;
   std::chrono::steady_clock::time_point began;
   std::chrono::steady_clock::time_point last;
@@ -178,9 +193,10 @@ int run(const std::vector<std::string> &args, io::Output &output) {
   handler::Context context(file, options.request, output);
   handler::Status status = handler::FAILED;
   const std::string &command = options.command;
-  ExtractProgress progress(file, output);
+  ExtractProgress progress(file, output, output.errIsTerminal,
+                           options.verbose);
 
-  if (command == "x" && output.errIsTerminal)
+  if (command == "x" && (output.errIsTerminal || options.verbose))
     context.progress = &progress;
 
   if (command == "info")

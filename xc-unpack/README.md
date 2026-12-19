@@ -44,7 +44,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
 | `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
 | `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). The output is the same with any number; writing stays on one thread. |
-| `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. |
+| `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. `x`: one line for each entry when it is complete (see [`x`](#x)). |
 
 The options can stand anywhere. `--` ends them.
 
@@ -216,6 +216,12 @@ the archive does not name is changed.
 `x` assumes that nothing else changes the target directory while it runs. Another process that  
 moves or replaces directories in it can make it write elsewhere. A directory that is reachable  
 under two paths (a bind mount) is one directory for `x`.
+
+With `-v`, `x` writes one line to the standard error for each entry when it is complete: the path  
+as in the archive (with the escapes of `ls`), `/` after a directory, `path -> target` for a  
+symbolic link, and ` (replaced)` after an entry that replaced one. The order is that of the  
+writing, so symbolic links come last. On a terminal the progress line stays below the entry lines  
+and is redrawn at most four times a second.
 
 `x` ends with a line on the standard error such as  
 `Extracted 126208 files, 30087 directories, 11257 symbolic links (10.4 GB) in 1 min 4 s`, and a  

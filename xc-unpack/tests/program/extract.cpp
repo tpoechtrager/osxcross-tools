@@ -1329,6 +1329,54 @@ TEST("x does not replace the input, also through another name") {
   }
 }
 
+TEST("x -v lists the entries as they are written, with and without a "
+     "terminal") {
+  const std::string archive = harness::dataFile("x-cpio-newc.in");
+  const std::string work = ut::tmpDir() + "/verbose";
+  ut::removeAll(work);
+  REQUIRE(ut::makeDirs(work));
+  Result result = harness::runTool({"x", archive, "-C", work + "/a", "-v"});
+  expectSame("status", result.status, 0);
+  CHECK(result.err.find('\r') == std::string::npos);
+  CHECK(result.err.find('\x1b') == std::string::npos);
+  const size_t dir = result.err.find("\n./d/\n");
+  const size_t file = result.err.find("\n./d/a.txt\n");
+  const size_t tab = result.err.find("\n./d/tab\\x09name\n");
+  const size_t big = result.err.find("\n./big.bin\n");
+  const size_t link = result.err.find("\n./d/lnk -> a.txt\n");
+  const size_t summary = result.err.find("Extracted ");
+  CHECK(result.err.compare(0, 5, "./d/\n") == 0);
+  CHECK(file != std::string::npos && tab != std::string::npos);
+  CHECK(big != std::string::npos && link != std::string::npos);
+  CHECK(dir == std::string::npos || dir > 0);
+  CHECK(file > 0 && file < big);
+  // Symbolic links are made at the end.
+  CHECK(big < link);
+  CHECK(link < summary);
+  CHECK(result.err.find("(replaced)") == std::string::npos);
+
+  // Without -v there are no entry lines.
+  result = harness::runTool({"x", archive, "-C", work + "/b"});
+  CHECK(result.err.find("d/a.txt") == std::string::npos);
+
+  // A replaced entry is marked.
+  result = harness::runTool({"x", archive, "-C", work + "/a", "-v", "-f"});
+  expectSame("status with -f", result.status, 0);
+  CHECK_CONTAINS(result.err, "./d/a.txt (replaced)\n");
+  CHECK_CONTAINS(result.err, "./d/lnk -> a.txt (replaced)\n");
+  CHECK_CONTAINS(result.err, "./d/\n./d/a.txt (replaced)");
+
+  // On a terminal an entry line follows the clearing of the progress line
+  // and is never overwritten.
+  result = harness::runTool({"x", archive, "-C", work + "/c", "-v"}, true);
+  expectSame("status on a terminal", result.status, 0);
+  CHECK_CONTAINS(result.err, "\r\x1b[2KExtracting: ");
+  CHECK_CONTAINS(result.err, "\r\x1b[2K./d/a.txt\n");
+  CHECK_CONTAINS(result.err, "./d/lnk -> a.txt\n");
+  result = harness::runTool({"x", archive, "-C", work + "/d"}, true);
+  CHECK(result.err.find("d/a.txt") == std::string::npos);
+}
+
 TEST("x enters a target that has content for disk images, and -f again") {
   for (const char *format : {"x-udif", "x-macbinary"}) {
     const std::string name = format;
