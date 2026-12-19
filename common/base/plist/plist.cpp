@@ -14,11 +14,11 @@
 #include "common/base/plist/plist.h"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -37,10 +37,10 @@ const Value NoValue;
 // The shortest text that reads back as the same double, such as "10.5".
 // Infinity and NaN are written as in XML property lists.
 std::string formatReal(double real) {
-  if (isnan(real))
+  if (std::isnan(real))
     return "nan";
 
-  if (isinf(real))
+  if (std::isinf(real))
     return real < 0 ? "-infinity" : "+infinity";
 
   char text[32];
@@ -93,13 +93,13 @@ CivilDate civilFromDays(int64_t days) {
 // "2026-11-19T12:00:00Z". Fractions of a second are dropped. False if the
 // date is outside the years -9999 to 9999 (about +-3e11 seconds).
 bool formatDate(double seconds, std::string &text) {
-  if (isnan(seconds) || fabs(seconds) > 3.2e11)
+  if (std::isnan(seconds) || std::fabs(seconds) > 3.2e11)
     return false;
 
   // Whole seconds since the Unix epoch, split into days and the time of
   // day; the time of day is never negative.
   const int64_t unixSeconds =
-      static_cast<int64_t>(floor(seconds)) + AppleEpochOffset;
+      static_cast<int64_t>(std::floor(seconds)) + AppleEpochOffset;
   int64_t days = unixSeconds / SecondsPerDay;
   int64_t secondOfDay = unixSeconds % SecondsPerDay;
 
