@@ -28,6 +28,11 @@ const size_t InputSize = 64u << 10;
 const size_t WindowSize = 32u << 10;
 const size_t OutputSize = 2 * WindowSize;
 const int MaxBits = 15;
+// The longest codes of the fixed tables and of the code of the lengths (a
+// length of it has 3 bits).
+const int FixedLiteralBits = 9;
+const int FixedDistanceBits = 5;
+const int CodeLengthBits = 7;
 
 const uint16_t LengthBase[29] = {3,  4,  5,  6,  7,  8,  9,  10,  11,  13,
                                  15, 17, 19, 23, 27, 31, 35, 43,  51,  59,
@@ -49,7 +54,9 @@ const uint8_t LengthCodeOrder[19] = {16, 17, 18, 0, 8,  7, 9,  6, 10, 5,
 // input, the first bit being the lowest. An entry is the symbol times 16
 // plus the length of its code; 0 is no code.
 struct HuffmanTable {
-  HuffmanTable() : bits(1), entries(size_t(1) << MaxBits, 0) {}
+  // 'maxBits' is the longest code that the table can take.
+  explicit HuffmanTable(int maxBits)
+      : bits(1), entries(size_t(1) << maxBits, 0) {}
 
   // Builds the table from the code lengths of the symbols (0: not used).
   // Fails if the code is oversubscribed or incomplete. As in zlib, an
@@ -80,6 +87,9 @@ struct HuffmanTable {
     }
 
     if (left > 0 && used != 0 && !(allowSingle && used == 1 && longest == 1))
+      return false;
+
+    if (size_t(1) << longest > entries.size())
       return false;
 
     bits = longest;
@@ -123,7 +133,10 @@ public:
       : input(input), output(output), inputBuffer(InputSize),
         outputBuffer(OutputSize), inputPos(0), inputEnd(0), inputDone(false),
         inputFailed(false), headerCrc(0), bitBuffer(0), bitCount(0),
-        outputPos(0), written(0), crc(0), total(0) {}
+        outputPos(0), written(0), crc(0), total(0), literals(MaxBits),
+        distances(MaxBits), fixedLiterals(FixedLiteralBits),
+        fixedDistances(FixedDistanceBits), fixedBuilt(false),
+        literalCode(&literals), distanceCode(&distances) {}
 
   bool run(std::string &error);
 
@@ -168,8 +181,16 @@ private:
   size_t written;   // the bytes before it were written to the sink
   uint32_t crc;     // of the bytes that were written
   uint64_t total;   // their number, in this member
+  // The codes of a dynamic block, rebuilt for each block; and the fixed
+  // codes, built when the first block that uses them comes.
   HuffmanTable literals;
   HuffmanTable distances;
+  HuffmanTable fixedLiterals;
+  HuffmanTable fixedDistances;
+  bool fixedBuilt;
+  // The codes of the block that is decoded.
+  const HuffmanTable *literalCode;
+  const HuffmanTable *distanceCode;
 };
 
 // Reads the next part of the input. False at the end or if reading fails.
@@ -424,16 +445,25 @@ bool Inflater::storedBlock() {
 }
 
 bool Inflater::fixedTables() {
-  uint8_t lengths[288 + 32];
+  if (!fixedBuilt) {
+    uint8_t lengths[288 + 32];
 
-  for (int i = 0; i < 288; i++)
-    lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+    for (int i = 0; i < 288; i++)
+      lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
 
-  for (int i = 0; i < 32; i++)
-    lengths[288 + i] = 5;
+    for (int i = 0; i < 32; i++)
+      lengths[288 + i] = 5;
 
-  return literals.build(lengths, 288, false) &&
-         distances.build(lengths + 288, 32, false);
+    if (!fixedLiterals.build(lengths, 288, false) ||
+        !fixedDistances.build(lengths + 288, 32, false))
+      return false;
+
+    fixedBuilt = true;
+  }
+
+  literalCode = &fixedLiterals;
+  distanceCode = &fixedDistances;
+  return true;
 }
 
 bool Inflater::dynamicTables() {
@@ -461,7 +491,7 @@ bool Inflater::dynamicTables() {
     codeLengths[LengthCodeOrder[i]] = static_cast<uint8_t>(length);
   }
 
-  HuffmanTable lengthCode;
+  HuffmanTable lengthCode(CodeLengthBits);
 
   if (!lengthCode.build(codeLengths, 19, false))
     return fail("invalid code lengths in gzip data");
@@ -519,6 +549,8 @@ bool Inflater::dynamicTables() {
       !distances.build(lengths + literalCount, distanceCount, true))
     return fail("invalid Huffman code in gzip data");
 
+  literalCode = &literals;
+  distanceCode = &distances;
   return true;
 }
 
@@ -553,7 +585,7 @@ bool Inflater::codedBlock() {
   for (;;) {
     unsigned symbol;
 
-    if (!decodeSymbol(literals, symbol))
+    if (!decodeSymbol(*literalCode, symbol))
       return false;
 
     if (symbol < 256) {
@@ -581,7 +613,7 @@ bool Inflater::codedBlock() {
       length += extra;
     }
 
-    if (!decodeSymbol(distances, symbol))
+    if (!decodeSymbol(*distanceCode, symbol))
       return false;
 
     if (symbol >= 30)

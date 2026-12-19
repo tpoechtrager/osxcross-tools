@@ -40,6 +40,11 @@ class BitWriter:
         reverse = int(format(value, "0%db" % length)[::-1], 2)
         self.bits(reverse, length)
 
+    def align(self):
+        """Pads to a byte with zero bits."""
+        if self.count:
+            self.bits(0, 8 - self.count)
+
     def finish(self):
         if self.count:
             self.out.append(self.acc & 255)
@@ -68,10 +73,11 @@ def fixed_literal(w, symbol):
         w.code(0xc0 + symbol - 280, 8)
 
 
-def fixed_block(tokens, last=True):
+def fixed_block(tokens, last=True, writer=None):
     """A block with the fixed code. A token is a byte (literal) or a
-    (length, distance) tuple. Returns (deflate bytes, expected output)."""
-    w = BitWriter()
+    (length, distance) tuple. Returns (deflate bytes, expected output); with
+    a 'writer' the block is added to it, and the bytes are None."""
+    w = writer or BitWriter()
     out = bytearray()
     w.bits(1 if last else 0, 1)
     w.bits(1, 2)
@@ -94,7 +100,7 @@ def fixed_block(tokens, last=True):
             fixed_literal(w, t)
             out.append(t)
     fixed_literal(w, 256)
-    return w.finish(), bytes(out)
+    return (w.finish() if writer is None else None), bytes(out)
 
 
 def checked(raw, expected):
@@ -191,12 +197,13 @@ def run_length_encode(sequence):
 
 
 def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None,
-                  rle=False, coded=None):
+                  rle=False, coded=None, last=True, writer=None):
     """A last block with a dynamic code with exactly these lengths (257 to
     286 literal and length symbols, 1 to 32 distance symbols), whose
     code length code is complete unless 'cl' (symbol: length) says
     otherwise. 'symbols' are the literal and length symbols to write (no
-    extra bits). With 'rle' the lengths are written with the repeat codes
+    extra bits). With a 'writer' the block is added to it, not the last
+    one unless 'last', and the result is None. With 'rle' the lengths are written with the repeat codes
     16 to 18, which then also run across the end of the literal lengths.
     'coded' is the list of code length symbols, as run_length_encode()
     gives it, if they are not the lengths one by one. Returns the deflate
@@ -209,8 +216,8 @@ def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None,
     cl_lengths = [cl.get(i, 0) for i in range(19)]
     count = max(i for i, sym in enumerate(CODE_LENGTH_ORDER)
                 if cl_lengths[sym]) + 1
-    w = BitWriter()
-    w.bits(1, 1)
+    w = writer or BitWriter()
+    w.bits(1 if last else 0, 1)
     w.bits(2, 2)
     w.bits(len(literal_lengths) - 257, 5)
     w.bits(len(distance_lengths) - 1, 5)
@@ -225,7 +232,7 @@ def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None,
     codes = canonical(literal_lengths)
     for symbol in symbols:
         w.code(codes[symbol], literal_lengths[symbol])
-    return w.finish()
+    return w.finish() if writer is None else None
 
 
 def huffman_cases(m):
@@ -292,6 +299,40 @@ def huffman_cases(m):
     # this decoder do not.
     assert case("huffman-31-distances",
                 dynamic_block(eob, [1] + [0] * 30, [256])) is None
+
+
+def stored_block(w, data, last=False):
+    w.bits(1 if last else 0, 1)
+    w.bits(0, 2)
+    w.align()
+    w.bits(len(data), 16)
+    w.bits(len(data) ^ 0xffff, 16)
+    for byte in data:
+        w.bits(byte, 8)
+
+
+def block_mix_cases(m):
+    """Blocks of the three kinds one after the other, with many empty fixed
+    blocks between them: the fixed codes are built once, the codes of a
+    dynamic block replace them and are replaced again."""
+    w = BitWriter()
+    out = bytearray()
+    lit = [0] * 97 + [2, 2] + [0] * 157 + [2, 2]   # a, b, end, length 3
+    eob = [0] * 256 + [1]
+    for i in range(20):
+        _, o = fixed_block([97 + i % 5, 98, (3, 2)], last=False, writer=w)
+        out += o
+        for _ in range(300):
+            fixed_block([], last=False, writer=w)
+        dynamic_block(lit, [1, 0], [97, 98, 256], last=False, writer=w)
+        out += b"ab"
+        dynamic_block(eob, [0], [256], last=False, writer=w)
+        stored_block(w, b"stored%d" % i)
+        out += b"stored%d" % i
+    _, o = fixed_block([99, (5, 1)], last=True, writer=w)
+    out += o
+    raw = checked(w.finish(), bytes(out))
+    m.add("block-mix-raw", "raw", raw, bytes(out))
 
 
 def zlib_cases(m):
@@ -474,6 +515,7 @@ def write(directory):
     distance_cases(m)
     zlib_cases(m)
     huffman_cases(m)
+    block_mix_cases(m)
     sources = []
     for name, data in (("text", common.text_bytes(1, 6000)),
                        ("random", common.random_bytes(2, 2000)),
