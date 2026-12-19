@@ -93,6 +93,71 @@ TEST("a header with a wrong CRC, version or layout is not MacBinary") {
   CHECK(!find(noName, offset, length));
 }
 
+// The CRC-16 0xe820 is binascii.crc_hqx(header[:124], 0) of the bytes below.
+TEST("readMacBinaryHeader gives the fields of the header") {
+  Bytes file(128 + 1000, 0);
+  file[1] = 8;
+  memcpy(&file[2], "Disk.dmg", 8);
+  memcpy(&file[65], "dmg ", 4);
+  memcpy(&file[69], "ddsk", 4);
+  file[73] = 0x01;
+  file[101] = 0x20;
+  file[85] = 0x03; // data fork: 1000
+  file[86] = 0xe8;
+  file[90] = 33;   // resource fork
+  const uint8_t created[] = {0xb2, 0xd0, 0x5e, 0x00}; // 3000000000
+  const uint8_t modified[] = {0xb2, 0xd0, 0x5e, 0x64}; // 3000000100
+  memcpy(&file[91], created, 4);
+  memcpy(&file[95], modified, 4);
+  memcpy(&file[102], "mBIN", 4);
+  file[122] = 130;
+  file[123] = 129;
+  file[124] = 0xe8;
+  file[125] = 0x20;
+  archive::MemorySource source(file);
+  archive::MacBinaryHeader header;
+  REQUIRE(archive::readMacBinaryHeader(source, header));
+  CHECK_EQ(header.name, std::string("Disk.dmg"));
+  CHECK_EQ(header.type, std::string("dmg "));
+  CHECK_EQ(header.creator, std::string("ddsk"));
+  CHECK_EQ(header.finderFlags, 0x0120);
+  CHECK_EQ(header.dataLength, 1000u);
+  CHECK_EQ(header.resourceLength, 33u);
+  CHECK_EQ(header.created, 3000000000u);
+  CHECK_EQ(header.modified, 3000000100u);
+  CHECK_EQ(header.version, 130);
+  CHECK(header.hasSignature);
+  // 1904-01-01 plus 3000000000 s is 1999-01-24 05:20:00 (Python's datetime),
+  // which is 917155200 in Unix time.
+  CHECK_EQ(static_cast<int64_t>(header.created) -
+               archive::MacBinaryEpochOffset,
+           917155200);
+
+  // The fields are read from a header whose forks do not fit the file.
+  file.resize(200);
+  archive::MemorySource cut(file);
+  CHECK(archive::readMacBinaryHeader(cut, header));
+  uint64_t offset = 0, length = 0;
+  CHECK(!archive::findMacBinaryDataFork(cut, offset, length));
+
+  // MacBinary II has version 129 and no "mBIN"; the CRC is again from
+  // Python's crc_hqx.
+  file.resize(128 + 1000);
+  memset(&file[102], 0, 4);
+  file[122] = 129;
+  file[124] = 0xb6;
+  file[125] = 0x28;
+  archive::MemorySource second(file);
+  REQUIRE(archive::readMacBinaryHeader(second, header));
+  CHECK_EQ(header.version, 129);
+  CHECK(!header.hasSignature);
+
+  // A byte that changed after the CRC was made.
+  file[2] = 'X';
+  archive::MemorySource damaged(file);
+  CHECK(!archive::readMacBinaryHeader(damaged, header));
+}
+
 TEST("a data fork that is longer than the file is refused") {
   Bytes file = header(1000, 0, 130, 0xb378);
   file.resize(128 + 999);

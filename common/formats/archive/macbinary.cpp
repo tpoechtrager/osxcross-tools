@@ -21,9 +21,18 @@ namespace {
 
 // Offsets in the header.
 const size_t OffsetNameLength = 1;
+const size_t OffsetName = 2;
+const size_t OffsetType = 65;
+const size_t OffsetCreator = 69;
+const size_t OffsetFlagsHigh = 73;
 const size_t OffsetZero74 = 74;
 const size_t OffsetZero82 = 82;
 const size_t OffsetDataLength = 83;
+const size_t OffsetResourceLength = 87;
+const size_t OffsetCreated = 91;
+const size_t OffsetModified = 95;
+const size_t OffsetFlagsLow = 101;
+const size_t OffsetSignature = 102;
 const size_t OffsetVersion = 122;
 const size_t OffsetMinVersion = 123;
 const size_t OffsetCrc = 124;
@@ -44,8 +53,7 @@ uint16_t crc16(const uint8_t *data, size_t size) {
 
 } // unnamed namespace
 
-bool findMacBinaryDataFork(const Source &file, uint64_t &offset,
-                           uint64_t &length) {
+bool readMacBinaryHeader(const Source &file, MacBinaryHeader &result) {
   uint8_t header[MacBinaryHeaderSize];
   std::string ignored;
 
@@ -62,16 +70,43 @@ bool findMacBinaryDataFork(const Source &file, uint64_t &offset,
       util::readBE16(header + OffsetCrc) != crc16(header, OffsetCrc))
     return false;
 
-  const uint64_t dataLength = util::readBE32(header + OffsetDataLength);
+  MacBinaryHeader fields;
+  fields.name.assign(reinterpret_cast<const char *>(header + OffsetName),
+                     header[OffsetNameLength]);
+  fields.type.assign(reinterpret_cast<const char *>(header + OffsetType), 4);
+  fields.creator.assign(reinterpret_cast<const char *>(header + OffsetCreator),
+                        4);
+  fields.finderFlags = static_cast<uint16_t>(
+      (header[OffsetFlagsHigh] << 8) | header[OffsetFlagsLow]);
+  fields.dataLength = util::readBE32(header + OffsetDataLength);
+  fields.resourceLength = util::readBE32(header + OffsetResourceLength);
+  fields.created = util::readBE32(header + OffsetCreated);
+  fields.modified = util::readBE32(header + OffsetModified);
+  fields.version = header[OffsetVersion];
+  fields.hasSignature = header[OffsetSignature] == 'm' &&
+                        header[OffsetSignature + 1] == 'B' &&
+                        header[OffsetSignature + 2] == 'I' &&
+                        header[OffsetSignature + 3] == 'N';
+  result = fields;
+  return true;
+}
+
+bool findMacBinaryDataFork(const Source &file, uint64_t &offset,
+                           uint64_t &length) {
+  MacBinaryHeader header;
+
+  if (!readMacBinaryHeader(file, header))
+    return false;
+
   const uint64_t available = file.size() - MacBinaryHeaderSize;
 
   // The resource fork is not used, so it may be cut off; the data fork may
   // not.
-  if (dataLength > available)
+  if (header.dataLength > available)
     return false;
 
   offset = MacBinaryHeaderSize;
-  length = dataLength;
+  length = header.dataLength;
   return true;
 }
 
