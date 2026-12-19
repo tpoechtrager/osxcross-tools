@@ -86,8 +86,14 @@ bool isAppName(const std::string &name) {
   return isAppName(Piece(name.data(), name.size()));
 }
 
+bool isSafeFileName(const std::string &name) {
+  return !name.empty() && name != "." && name != ".." &&
+         name.find_first_of(std::string("/\\:\0", 4)) == std::string::npos;
+}
+
 bool isSdkPackageName(const std::string &name) {
-  return name.size() > 10 && util::startsWith(name, "MacOSX") &&
+  return isSafeFileName(name) && name.size() > 10 &&
+         util::startsWith(name, "MacOSX") &&
          name[6] >= '0' && name[6] <= '9' &&
          name.compare(name.size() - 4, 4, ".pkg") == 0 &&
          name.find("Patch") == std::string::npos;

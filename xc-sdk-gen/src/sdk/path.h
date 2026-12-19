@@ -49,6 +49,13 @@ bool isAppName(const std::string &name);
 // The path without a leading "./"; "." gives the empty string.
 std::string stripDotSlash(const std::string &path);
 
+// True if 'name' can be the name of a file that the tool creates in the
+// output directory on every system, whatever the input says: not empty, not
+// "." or "..", and without '/', '\\' (a separator on Windows), ':' (a drive
+// or a stream on Windows) and NUL. Names of SDKs and packages come from the
+// input and are checked with it before any path is built.
+bool isSafeFileName(const std::string &name);
+
 // True for the name of the installer package of an SDK of macOS in an old
 // Xcode: MacOSX<digit>...pkg that is not a patch (MacOSX10.6.pkg,
 // MacOSX10.4.Universal.pkg). What gen_sdk_package.sh copies.

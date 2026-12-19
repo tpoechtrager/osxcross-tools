@@ -88,6 +88,28 @@ TEST("the plan names the tarballs and says what is added") {
   CHECK_CONTAINS(plan.warnings[0], "AppleTVOS");
 }
 
+TEST("the plan refuses names that are not file names") {
+  for (const char *bad : {"MacOSX10.1\\..\\x.sdk", "MacOSX10.1:x.sdk"}) {
+    extract::Index index;
+    index.apps.push_back("Xcode.app");
+    addDirectory(index, "Xcode.app", "MacOSX", bad, false, 1);
+    extract::Plan plan;
+    std::string error;
+    CHECK(!extract::makePlan(index, {"MacOSX"}, true, plan, error));
+    CHECK_CONTAINS(error, "is not a file name");
+  }
+
+  // A package of an old image.
+  extract::Index index;
+  extract::PackageFile package;
+  package.name = "MacOSX10.6\\..\\x.pkg";
+  index.packages.push_back(package);
+  extract::Plan plan;
+  std::string error;
+  CHECK(!extract::makePlan(index, {"MacOSX"}, true, plan, error));
+  CHECK_CONTAINS(error, "is not a file name");
+}
+
 TEST("an SDK without a version in a link is not packaged") {
   extract::Index index = sample();
   extract::Plan plan;

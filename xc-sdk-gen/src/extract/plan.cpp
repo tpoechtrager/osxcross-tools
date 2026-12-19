@@ -16,6 +16,7 @@
 #include <algorithm>
 
 #include "sdk/choose.h"
+#include "sdk/path.h"
 
 namespace extract {
 
@@ -79,6 +80,11 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
     // (MacOSX10.6.pkg), which gen_sdk_package.sh copies as they are.
     if (choices.empty() && platform == "MacOSX" && !index.packages.empty()) {
       for (const PackageFile &package : index.packages) {
+        if (!sdk::isSafeFileName(package.name)) {
+          error = "the name of the package is not a file name: " + package.name;
+          return false;
+        }
+
         OutputPlan output;
         output.platform = platform;
         output.fileName = package.name;
@@ -102,6 +108,11 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
     }
 
     for (const sdk::SdkChoice &choice : choices) {
+      if (!sdk::isSafeFileName(choice.name)) {
+        error = "the name of the SDK is not a file name: " + choice.name;
+        return false;
+      }
+
       OutputPlan output;
       output.platform = platform;
       output.name = choice.name;

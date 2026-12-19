@@ -28,6 +28,22 @@ TEST("isAppName takes what gen_sdk_package.sh takes") {
   CHECK(!sdk::isAppName(""));
 }
 
+TEST("isSafeFileName refuses what could leave the output directory") {
+  CHECK(sdk::isSafeFileName("MacOSX10.4u.sdk"));
+  CHECK(sdk::isSafeFileName("MacOSX10.6.pkg"));
+  CHECK(sdk::isSafeFileName("..sdk"));
+  CHECK(sdk::isSafeFileName("a..b"));
+  CHECK(!sdk::isSafeFileName(""));
+  CHECK(!sdk::isSafeFileName("."));
+  CHECK(!sdk::isSafeFileName(".."));
+  CHECK(!sdk::isSafeFileName("a/b"));
+  CHECK(!sdk::isSafeFileName("/a"));
+  CHECK(!sdk::isSafeFileName("MacOSX1\\..\\..\\outside.pkg"));
+  CHECK(!sdk::isSafeFileName("C:evil"));
+  CHECK(!sdk::isSafeFileName("a:stream"));
+  CHECK(!sdk::isSafeFileName(std::string("a\0b", 3)));
+}
+
 TEST("isSdkPackageName takes the packages of SDKs of macOS, not patches") {
   CHECK(sdk::isSdkPackageName("MacOSX10.6.pkg"));
   CHECK(sdk::isSdkPackageName("MacOSX10.4.Universal.pkg"));
@@ -36,6 +52,11 @@ TEST("isSdkPackageName takes the packages of SDKs of macOS, not patches") {
   CHECK(!sdk::isSdkPackageName("MacOSXSupportPlugin.pkg"));
   CHECK(!sdk::isSdkPackageName("iPhoneSDK4_3.pkg"));
   CHECK(!sdk::isSdkPackageName("MacOSX10.6.dmg"));
+  // A name that is a path on some system is not a package.
+  CHECK(!sdk::isSdkPackageName("MacOSX10.6\\..\\x.pkg"));
+  CHECK(!sdk::isSdkPackageName("MacOSX10.6:x.pkg"));
+  CHECK(!sdk::isSdkPackageName("MacOSX10.6/x.pkg"));
+  CHECK(!sdk::isSdkPackageName(std::string("MacOSX10.6\0.pkg", 15)));
   CHECK(!sdk::isSdkPackageName("MacOSX.pkg"));
   CHECK(!sdk::isSdkPackageName(""));
 }
