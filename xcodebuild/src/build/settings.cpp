@@ -19,8 +19,8 @@
 #include <vector>
 
 #include "build/defaults.h"
-#include "common/util/bytes.h"
-#include "common/util/file.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/file.h"
 #include "settings/xcconfig.h"
 #include "common/crypto/md5.h"
 

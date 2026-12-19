@@ -15,7 +15,7 @@ from fixtures.common import quote_bytes
 #   ('arr', [tree, ...])  ('dict', [(key, tree), ...])
 #
 # The .expected files hold its canonical text, which the C++ test builds from
-# the parsed value in the same way (see tests/plist/plist.cpp):
+# the parsed value in the same way (see tests/base/plist/plist.cpp):
 #
 #   none  T  F  I<text>  R<text>  U<text>  D<text>
 #   X"<bytes>"  S"<bytes>"      bytes as in the JSON files
@@ -225,7 +225,7 @@ PLIST_CASES = []
 
 def pcase(name, data, expected, check=True, xml=None):
     """check: plistlib must agree; False for results that follow the
-    documentation of src/plist/plist.h and not plistlib (say why in a comment)."""
+    documentation of base/plist/plist.h and not plistlib (say why in a comment)."""
     if isinstance(data, str):
         data = data.encode('utf-8')
 

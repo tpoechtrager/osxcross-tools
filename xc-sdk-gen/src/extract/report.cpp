@@ -19,8 +19,8 @@
 #include <cstdio>
 #include <ostream>
 
-#include "common/platform/platform.h"
-#include "common/util/format.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/format.h"
 
 namespace extract {
 

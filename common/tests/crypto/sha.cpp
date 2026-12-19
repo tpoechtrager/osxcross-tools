@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <sstream>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/test.h"
 

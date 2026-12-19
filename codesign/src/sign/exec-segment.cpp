@@ -13,7 +13,7 @@
 
 #include "sign/exec-segment.h"
 
-#include "common/plist/plist.h"
+#include "common/base/plist/plist.h"
 #include "common/codesign/signature/code-directory.h"
 
 namespace sign {

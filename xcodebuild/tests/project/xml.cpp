@@ -14,7 +14,7 @@
 // The XML reader of xcodebuild (src/project/xml.h): the settings it gives the
 // shared reader of common (what it accepts and refuses) and its messages. Each
 // row is a document and the tree it gives, or "error: <message>". The rules of
-// the reader itself are tested in common/tests/xml/.
+// the reader itself are tested in common/tests/base/xml/.
 
 #include <string>
 #include <vector>

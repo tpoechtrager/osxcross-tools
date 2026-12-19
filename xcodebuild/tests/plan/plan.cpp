@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "build/settings.h"
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "harness/program.h"
 #include "harness/sdk.h"
 #include "plan/plan.h"

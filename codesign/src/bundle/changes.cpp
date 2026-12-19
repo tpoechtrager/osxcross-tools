@@ -16,8 +16,8 @@
 #include <cerrno>
 #include <utility>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
 
 namespace bundle {
 

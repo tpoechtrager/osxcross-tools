@@ -43,7 +43,7 @@
 #include <utility>
 #include <vector>
 
-#include "common/hmap/hmap.h"
+#include "common/base/hmap/hmap.h"
 #include "project/project.h"
 
 namespace graph {

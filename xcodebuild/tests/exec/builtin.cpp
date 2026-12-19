@@ -21,7 +21,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "exec/builtin.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

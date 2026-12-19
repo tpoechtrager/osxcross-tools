@@ -18,7 +18,7 @@
 #include <sstream>
 #include <vector>
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "test-framework/test.h"
 
 TEST("the reporter shows the lines of the level that was chosen") {

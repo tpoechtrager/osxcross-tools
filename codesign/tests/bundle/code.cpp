@@ -24,7 +24,7 @@
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 
 namespace {
 

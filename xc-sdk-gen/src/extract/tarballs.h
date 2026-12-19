@@ -24,8 +24,8 @@
 #include <string>
 #include <vector>
 
-#include "common/util/thread-budget.h"
-#include "common/util/worker-pool.h"
+#include "common/base/util/thread-budget.h"
+#include "common/base/util/worker-pool.h"
 #include "extract/extractor.h"
 #include "extract/router.h"
 

@@ -20,14 +20,14 @@
 // big-endian fields in the reserved space of the trailer record its
 // offset and length (UDIFFileHeader in Apple's diskimagerep.cpp).
 // codesign does not read the rest of the image, so the compression of the
-// image does not matter. The layout of the trailer is in common/udif/. The
+// image does not matter. The layout of the trailer is in common/base/udif/. The
 // signature in it is the embedded signature of signature/.
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/codesign/signature/embedded.h"
 
 namespace dmg {

@@ -9,7 +9,7 @@ from fixtures.plist_binary import define_binary_cases
 from fixtures.plist_xml import define_xml_cases
 
 
-# Cases where the reader follows src/plist/plist.h and plistlib is more lenient:
+# Cases where the reader follows base/plist/plist.h and plistlib is more lenient:
 # plistlib ignores what it does not know, has no depth limit and does not
 # check the sizes in binary files. The reader is strict on purpose.
 PLISTLIB_IS_LENIENT = {

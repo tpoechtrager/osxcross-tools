@@ -20,7 +20,7 @@
 #include <sstream>
 #include <string>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/tests/crypto/random-input.h"
 #include "common/tests/harness/openssl.h"
 #include "common/tests/harness/python.h"

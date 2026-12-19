@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
-#include "common/plist/plist.h"
-#include "common/json/json.h"
+#include "common/base/plist/plist.h"
+#include "common/base/json/json.h"
 
 namespace program {
 namespace {

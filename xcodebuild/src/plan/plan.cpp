@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-#include "common/plist/plist.h"
-#include "common/util/file.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
 #include "settings/assignment.h"

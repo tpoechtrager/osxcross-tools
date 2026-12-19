@@ -17,8 +17,8 @@
 
 #include <unistd.h>
 
-#include "common/util/bytes.h"
-#include "common/util/file.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/file.h"
 #include "common/crypto/crypto.h"
 #include "harness/bundles.h"
 #include "common/tests/harness/certificates.h"

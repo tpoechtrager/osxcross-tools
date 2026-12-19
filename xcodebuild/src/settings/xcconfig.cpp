@@ -17,8 +17,8 @@
 #include <string>
 #include <vector>
 
-#include "common/util/file.h"
-#include "common/util/text.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 
 namespace settings {
 namespace {

@@ -16,7 +16,7 @@
 
 #include <sys/stat.h>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "harness/program.h"

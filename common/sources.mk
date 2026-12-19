@@ -43,30 +43,31 @@ MODULE_SRCS_codesign = \
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by
 # crypto/crypto.mk.
 
-# Module "common": libosxcross-tools-common.a.
-MODULE_SRCS_common = \
-  http/http.cpp \
-  hmap/hmap.cpp \
-  json/json.cpp \
-  macho/edit.cpp \
-  macho/file.cpp \
-  macho/image.cpp \
-  macho/macho.cpp \
-  plist/openstep.cpp \
-  plist/plist.cpp \
-  udif/trailer.cpp \
-  util/bytes.cpp \
-  util/file.cpp \
-  util/format.cpp \
-  util/regex.cpp \
-  util/text.cpp \
-  xml/element.cpp \
-  xml/scanner.cpp
+# Module "base": libosxcross-tools-base.a. The system interface, utilities,
+# and the readers of the base formats (base/ has one directory for each).
+MODULE_SRCS_base = \
+  base/http/http.cpp \
+  base/hmap/hmap.cpp \
+  base/json/json.cpp \
+  base/macho/edit.cpp \
+  base/macho/file.cpp \
+  base/macho/image.cpp \
+  base/macho/macho.cpp \
+  base/plist/openstep.cpp \
+  base/plist/plist.cpp \
+  base/udif/trailer.cpp \
+  base/util/bytes.cpp \
+  base/util/file.cpp \
+  base/util/format.cpp \
+  base/util/regex.cpp \
+  base/util/text.cpp \
+  base/xml/element.cpp \
+  base/xml/scanner.cpp
 
-# The system interface (platform/platform.h): platform/<system>/ has one
-# implementation of it. PLATFORM is posix, or win32 if the compiler targets
-# MinGW (GCC reports x86_64-w64-mingw32, Clang x86_64-w64-windows-gnu); set
-# it to choose another one. platform/windows-path.cpp holds the string rules
+# The system interface (base/platform/platform.h): base/platform/<system>/ has
+# one implementation of it. PLATFORM is posix, or win32 if the compiler targets
+# MinGW (GCC reports x86_64-w64-mingw32, Clang x86_64-w64-windows-gnu); set it
+# to choose another one. base/platform/windows-path.cpp holds the string rules
 # of Windows paths, which every system builds for the tests.
 ifeq ($(origin PLATFORM),undefined)
 TARGET_MACHINE := $(shell $(CXX) -dumpmachine 2>/dev/null)
@@ -89,24 +90,24 @@ THREAD_FLAGS = -pthread
 EXE =
 endif
 
-MODULE_SRCS_common += \
-  platform/windows-error.cpp \
-  platform/windows-path.cpp \
-  util/glob.cpp \
-  $(addprefix platform/$(PLATFORM)/, \
+MODULE_SRCS_base += \
+  base/platform/windows-error.cpp \
+  base/platform/windows-path.cpp \
+  base/util/glob.cpp \
+  $(addprefix base/platform/$(PLATFORM)/, \
     env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp path.cpp \
     terminal.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp,process.cpp))
 
-# Threads (Thread, Mutex and Condition of platform/platform.h, and what is
-# built on them). The tools that use them add THREAD_FLAGS to their linker
+# Threads (Thread, Mutex and Condition of base/platform/platform.h, and what
+# is built on them). The tools that use them add THREAD_FLAGS to their linker
 # flags: the POSIX systems need -pthread, MinGW has it in PLATFORM_LIBS
 # already. The library is always compiled with THREAD_FLAGS; a tool links
 # these objects only if it calls them.
-MODULE_SRCS_common += \
-  platform/$(PLATFORM)/thread.cpp \
-  util/ordered-pool.cpp \
-  util/thread-budget.cpp \
-  util/worker-pool.cpp
+MODULE_SRCS_base += \
+  base/platform/$(PLATFORM)/thread.cpp \
+  base/util/ordered-pool.cpp \
+  base/util/thread-budget.cpp \
+  base/util/worker-pool.cpp
 
 endif

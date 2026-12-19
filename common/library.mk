@@ -9,7 +9,7 @@
 # Input variables:
 #
 #   COMMON_MODULES        the modules the tool uses; the modules they depend
-#                         on are added (default: common)
+#                         on are added (default: base)
 #   COMMON_LIB_CXXFLAGS   the optimization, debug, sanitizer and coverage flags
 #                         of the objects; -std, the warnings and the include
 #                         path are added here
@@ -36,17 +36,17 @@
 # The modules and what they depend on:
 #
 #   codesign codesign/ (libosxcross-tools-codesign.a), needs crypto and
-#            common.
-#   formats  formats/ (libosxcross-tools-formats.a), needs crypto and common.
+#            base.
+#   formats  formats/ (libosxcross-tools-formats.a), needs crypto and base.
 #            The libraries it uses are in formats/external.mk (SYSTEM_LZMA,
 #            SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, XZ_SOURCE, ...)
-#   crypto   crypto/ (libosxcross-tools-crypto.a), needs common. The
+#   crypto   crypto/ (libosxcross-tools-crypto.a), needs base. The
 #            backends are chosen in crypto/crypto.mk (ENABLE_OPENSSL,
 #            OPENSSL_CFLAGS, OPENSSL_LIBS, BUILTIN, CRYPTO); the result of
 #            the test of OpenSSL is part of the key. CRYPTO_FLAGS has the
 #            defines for code that has an #ifdef for a backend.
-#   common   plist/, util/, platform/, http/, json/, xml/, macho/, hmap/ and
-#            udif/ (libosxcross-tools-common.a)
+#   base     base/ with plist/, util/, platform/, http/, json/, xml/,
+#            macho/, hmap/ and udif/ (libosxcross-tools-base.a)
 
 # The rules below must not become the default goal of the including Makefile.
 COMMON_LIB_GOAL := $(.DEFAULT_GOAL)
@@ -57,13 +57,13 @@ COMMON_LIB_REPO := $(abspath $(COMMON_LIB_HERE)..)
 include $(COMMON_LIB_HERE)sources.mk
 
 # All modules in link order, and the modules that each one needs.
-COMMON_LIB_ORDER = formats codesign crypto common
-COMMON_LIB_DEPS_formats = crypto common
-COMMON_LIB_DEPS_codesign = crypto common
-COMMON_LIB_DEPS_crypto = common
-COMMON_LIB_DEPS_common =
+COMMON_LIB_ORDER = formats codesign crypto base
+COMMON_LIB_DEPS_formats = crypto base
+COMMON_LIB_DEPS_codesign = crypto base
+COMMON_LIB_DEPS_crypto = base
+COMMON_LIB_DEPS_base =
 
-COMMON_MODULES ?= common
+COMMON_MODULES ?= base
 common_lib_closure = $(foreach m,$(1),$(m) $(call common_lib_closure,$(COMMON_LIB_DEPS_$(m))))
 COMMON_LIB_UNKNOWN := $(filter-out $(COMMON_LIB_ORDER),$(COMMON_MODULES))
 ifneq ($(COMMON_LIB_UNKNOWN),)
@@ -84,8 +84,8 @@ COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
 
 # Flags and libraries of the modules that use external libraries.
-COMMON_LIB_FLAGS_common = $(COMMON_LIB_FLAGS)
-COMMON_LIB_CONFIG_common =
+COMMON_LIB_FLAGS_base = $(COMMON_LIB_FLAGS)
+COMMON_LIB_CONFIG_base =
 COMMON_LIB_LIBS :=
 CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)

@@ -13,7 +13,7 @@
 
 #include "common/crypto/cms/cms.h"
 
-#include "common/plist/plist.h"
+#include "common/base/plist/plist.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
 

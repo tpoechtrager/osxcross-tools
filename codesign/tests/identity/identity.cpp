@@ -17,7 +17,7 @@
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/openssl.h"
-#include "common/macho/image.h"
+#include "common/base/macho/image.h"
 #include "common/codesign/requirements/requirements.h"
 #include "sign/macho.h"
 #include "common/codesign/signature/embedded.h"

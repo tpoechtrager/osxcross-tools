@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "program/options.h"
 
 #include "test-framework/test.h"

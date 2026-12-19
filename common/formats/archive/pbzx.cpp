@@ -15,7 +15,7 @@
 
 #include <cstring>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/formats/compress/xz.h"
 
 namespace archive {

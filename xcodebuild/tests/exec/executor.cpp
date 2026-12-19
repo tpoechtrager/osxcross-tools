@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "exec/executor.h"
 #include "exec/state.h"
 #include "test-framework/files.h"

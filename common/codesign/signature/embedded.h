@@ -22,8 +22,8 @@
 #include <string>
 #include <vector>
 
-#include "common/util/bytes.h"
-#include "common/macho/image.h"
+#include "common/base/util/bytes.h"
+#include "common/base/macho/image.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"

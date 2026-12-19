@@ -18,12 +18,12 @@
 #include <iostream>
 #include <set>
 
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+#include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
-#include "common/platform/platform.h"
-#include "common/util/file.h"
-#include "common/util/format.h"
 #include "extract/aea.h"
 #include "extract/clt.h"
 #include "extract/dmg.h"

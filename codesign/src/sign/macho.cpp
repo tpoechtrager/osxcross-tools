@@ -17,9 +17,9 @@
 #include <utility>
 
 #include "common/crypto/crypto.h"
-#include "common/macho/edit.h"
-#include "common/macho/file.h"
-#include "common/macho/macho.h"
+#include "common/base/macho/edit.h"
+#include "common/base/macho/file.h"
+#include "common/base/macho/macho.h"
 #include "sign/common.h"
 #include "sign/exec-segment.h"
 #include "sign/identifier.h"

@@ -14,7 +14,7 @@
 
 #include "settings/assignment.h"
 
-#include "common/util/text.h"
+#include "common/base/util/text.h"
 
 #include <string>
 #include <utility>

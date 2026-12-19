@@ -26,7 +26,7 @@
 #include <vector>
 
 #include "bundle/bundle.h"
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/codesign/signature/embedded.h"
 
 namespace bundle {

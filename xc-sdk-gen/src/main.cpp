@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "program/program.h"
 
 int main(int argc, char **argv) {

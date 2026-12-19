@@ -19,11 +19,11 @@
 
 #include <bzlib.h>
 
+#include "common/base/plist/plist.h"
+#include "common/base/udif/trailer.h"
+#include "common/base/util/bytes.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/zlib.h"
-#include "common/plist/plist.h"
-#include "common/udif/trailer.h"
-#include "common/util/bytes.h"
 
 namespace image {
 

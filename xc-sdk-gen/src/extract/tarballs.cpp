@@ -17,11 +17,11 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+#include "common/base/util/format.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
-#include "common/platform/platform.h"
-#include "common/util/file.h"
-#include "common/util/format.h"
 #include "extract/plan-run.h"
 #include "extract/threads.h"
 

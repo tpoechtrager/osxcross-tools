@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_COMMON_CODESIGN_SIGNATURE_CONSTRAINTS_H
 #define OSXCROSS_COMMON_CODESIGN_SIGNATURE_CONSTRAINTS_H
 
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
 
 namespace signature {
 

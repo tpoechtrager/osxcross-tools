@@ -29,10 +29,10 @@
 #include <utility>
 #include <vector>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
 #include "common/crypto/crypto.h"
-#include "common/macho/file.h"
+#include "common/base/macho/file.h"
 
 namespace bundle {
 

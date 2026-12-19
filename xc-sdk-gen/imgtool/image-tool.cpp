@@ -34,13 +34,13 @@
 #include <memory>
 #include <string>
 
+#include "common/base/platform/platform.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/file-source.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
-#include "common/platform/platform.h"
 
 namespace {
 

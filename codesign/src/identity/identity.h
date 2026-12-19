@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "common/http/http.h"
+#include "common/base/http/http.h"
 #include "common/codesign/requirements/requirements.h"
 #include "sign/options.h"
 #include "common/codesign/signature/embedded.h"

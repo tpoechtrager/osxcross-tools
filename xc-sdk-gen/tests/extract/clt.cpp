@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <sstream>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "harness/tarcheck.h"
 #include "harness/tool.h"
 #include "test-framework/files.h"

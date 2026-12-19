@@ -20,8 +20,8 @@
 
 #include <string>
 
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
 
 namespace signature {
 

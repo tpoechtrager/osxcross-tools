@@ -21,7 +21,7 @@
 
 #include <string>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "harness/bundles.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"

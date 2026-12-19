@@ -17,8 +17,8 @@
 #include <cstring>
 
 #include "bundle/changes.h"
-#include "common/platform/platform.h"
-#include "common/util/file.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 

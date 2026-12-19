@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/crypto/x509/x509.h"
 
 namespace cms {

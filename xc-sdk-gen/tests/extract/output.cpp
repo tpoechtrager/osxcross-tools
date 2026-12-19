@@ -16,12 +16,12 @@
 #include <algorithm>
 #include <memory>
 
+#include "common/base/util/file.h"
+#include "common/base/util/thread-budget.h"
+#include "common/base/util/worker-pool.h"
 #include "common/formats/compress/xz.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"
-#include "common/util/file.h"
-#include "common/util/thread-budget.h"
-#include "common/util/worker-pool.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

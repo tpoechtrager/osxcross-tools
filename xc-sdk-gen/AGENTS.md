@@ -14,13 +14,13 @@ Rules for AI agents working on xc-sdk-gen.
   test.
 - No dependencies except liblzma, libdeflate and libbz2 (`../common/formats/third_party/`). Only
   `../common/formats/` includes them: no file of this tool includes `lzma.h`, `libdeflate.h` or
-  `bzlib.h`. No `#ifdef` for an operating system outside of `../common/platform/`.
+  `bzlib.h`. No `#ifdef` for an operating system outside of `../common/base/platform/`.
 - The file formats and compression are in `../common/formats/` (`compress`, `archive`, `image`),
   with their tests and fuzz targets. They know nothing of this tool; the rules of their layers are
   in `../common/README.md`.
 - Format code reads its input through `archive::Source` (offset and size, no file handle) and
   writes through `compress::Sink`, so that the tests use memory and the tool uses files.
-- Byte order: read and write every format byte by byte (`common/util/bytes.h`), never by casting
+- Byte order: read and write every format byte by byte (`common/base/util/bytes.h`), never by casting
   a pointer.
 - Memory depends on `-j`, never on the size of an input or an SDK. The index is the exception
   that is meant: a few words for each chunk, and for each hard-linked SDK file a few words.

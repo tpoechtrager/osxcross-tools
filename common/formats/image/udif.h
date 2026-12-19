@@ -33,8 +33,8 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/platform.h"
 #include "common/formats/archive/source.h"
-#include "common/platform/platform.h"
 
 namespace image {
 

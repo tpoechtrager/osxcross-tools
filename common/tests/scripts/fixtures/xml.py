@@ -1,4 +1,4 @@
-# Test data for xml/element: documents, and the tree that Python's
+# Test data for base/xml/element: documents, and the tree that Python's
 # xml.etree.ElementTree reads from them as a text dump (name, attributes in
 # document order and the text of the element without its children, trimmed;
 # one line for each element, indented by depth). A document that

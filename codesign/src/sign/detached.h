@@ -23,7 +23,7 @@
 
 #include <string>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "sign/options.h"
 #include "common/codesign/signature/embedded.h"
 

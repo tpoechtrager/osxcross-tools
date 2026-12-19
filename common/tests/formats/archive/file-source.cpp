@@ -13,7 +13,7 @@
 
 #include "common/formats/archive/file-source.h"
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

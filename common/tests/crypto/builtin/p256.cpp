@@ -19,7 +19,7 @@
 
 #include <string>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "test-framework/test.h"
 
 using crypto::builtin::BigNum;

@@ -18,7 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "harness/bundles.h"
 #include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"

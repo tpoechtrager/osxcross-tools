@@ -18,11 +18,11 @@
 #include <string>
 #include <vector>
 
-#include "common/json/json.h"
-#include "common/platform/process.h"
-#include "common/plist/plist.h"
-#include "common/util/file.h"
-#include "common/util/text.h"
+#include "common/base/json/json.h"
+#include "common/base/platform/process.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 
 namespace sdk {
 namespace {

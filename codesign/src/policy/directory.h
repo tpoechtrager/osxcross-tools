@@ -23,7 +23,7 @@
 #include <cstddef>
 #include <vector>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/codesign/signature/code-directory.h"
 #include "common/codesign/signature/embedded.h"
 

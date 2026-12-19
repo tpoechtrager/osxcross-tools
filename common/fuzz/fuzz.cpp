@@ -21,6 +21,14 @@
 #include <string>
 #include <vector>
 
+#include "common/base/http/http.h"
+#include "common/base/macho/edit.h"
+#include "common/base/macho/file.h"
+#include "common/base/macho/image.h"
+#include "common/base/plist/openstep.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/regex.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/code-directory.h"
@@ -42,14 +50,6 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
-#include "common/http/http.h"
-#include "common/macho/edit.h"
-#include "common/macho/file.h"
-#include "common/macho/image.h"
-#include "common/plist/openstep.h"
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
-#include "common/util/regex.h"
 
 namespace {
 

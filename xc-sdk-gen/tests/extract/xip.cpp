@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
 #include "harness/tarcheck.h"

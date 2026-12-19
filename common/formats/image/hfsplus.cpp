@@ -17,8 +17,8 @@
 #include <cstring>
 #include <set>
 
+#include "common/base/util/bytes.h"
 #include "common/formats/compress/zlib.h"
-#include "common/util/bytes.h"
 
 namespace image {
 

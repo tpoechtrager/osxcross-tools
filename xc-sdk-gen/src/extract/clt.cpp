@@ -16,6 +16,9 @@
 #include <cstring>
 #include <memory>
 
+#include "common/base/util/bytes.h"
+#include "common/base/util/format.h"
+#include "common/base/util/text.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
@@ -23,9 +26,6 @@
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/udif.h"
-#include "common/util/bytes.h"
-#include "common/util/format.h"
-#include "common/util/text.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
 #include "sdk/path.h"

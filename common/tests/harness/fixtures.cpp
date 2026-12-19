@@ -15,7 +15,7 @@
 
 #include <sstream>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

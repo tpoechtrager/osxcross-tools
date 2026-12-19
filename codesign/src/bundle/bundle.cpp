@@ -15,10 +15,10 @@
 
 #include <cerrno>
 
-#include "common/platform/platform.h"
-#include "common/util/bytes.h"
-#include "common/util/file.h"
-#include "common/macho/macho.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/file.h"
+#include "common/base/macho/macho.h"
 
 namespace bundle {
 

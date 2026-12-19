@@ -19,9 +19,9 @@
 
 #include <string>
 
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
-#include "common/macho/image.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
+#include "common/base/macho/image.h"
 #include "common/codesign/requirements/requirements.h"
 #include "common/codesign/signature/embedded.h"
 

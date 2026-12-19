@@ -27,9 +27,9 @@
 #include <vector>
 
 #include "bundle/bundle.h"
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
-#include "common/util/regex.h"
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/regex.h"
 
 namespace bundle {
 

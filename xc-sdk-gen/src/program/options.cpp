@@ -16,7 +16,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "sdk/platforms.h"
 
 namespace program {

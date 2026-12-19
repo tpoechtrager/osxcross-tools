@@ -24,7 +24,7 @@ wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) and
 - **Abbreviations:** an abbreviation at the start of a camelCase name is written in lower case as  
   a whole (`cdHash`, `derEntitlements`), elsewhere in upper case (`getCDHash()`, `teamID`,  
   `parseDER()`).
-- **Namespaces follow the directories:** the code in `common/macho/` is in `macho`, the code in  
+- **Namespaces follow the directories:** the code in `common/base/macho/` is in `macho`, the code in  
   `common/crypto/openssl/` in `crypto::openssl`. `src/main.cpp` has no namespace.
 - **Members have no marker** (no `m_` prefix, no `_` suffix).
 - **Unknown enumerators** carry the name of their enum, so that the unscoped enums of one  
@@ -63,7 +63,7 @@ wrapper left out. [`check_coding_style.sh`](check_coding_style.sh) and
   interface in `common/crypto/crypto.h` and has no `#ifdef` for a backend.
 - Byte data is `std::vector<uint8_t>` (`crypto::Bytes`) or `std::string`, depending on what the  
   surrounding code uses; integers in Apple's formats are big-endian, those of Mach-O  
-  little-endian. Read and write them with the helpers in `common/util/`, never by casting pointers.
+  little-endian. Read and write them with the helpers in `common/base/util/`, never by casting pointers.
 - Errors are returned (`bool` and an error message), not thrown. A message starts with a lower  
   case letter and has no trailing period, so that callers can prefix the file name.
 

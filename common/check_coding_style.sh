@@ -28,8 +28,7 @@ cd "$(dirname "$0")" || exit 1
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 # The directories with the project's sources, one rule each. tests/ and fuzz/
 # are the other two rules.
-SOURCE_DIRS=(codesign crypto formats hmap http json macho plist platform tools
-             udif util xml)
+SOURCE_DIRS=(base codesign crypto formats tools)
 RULE_DIRS=("${SOURCE_DIRS[@]}" tests fuzz)
 
 status=0
@@ -130,7 +129,7 @@ TEST_FLAGS=("${FLAGS[@]}" -DUT_COMMON_DIR='"x"' -DUT_SOURCE_DIR='"x"' -DUT_DATA_
 # Names and parameter comments. The headers are checked through the sources
 # that include them.
 if command -v "$CLANG_TIDY" &>/dev/null; then
-  # The files of platform/win32/ need the headers of MinGW-w64, which the
+  # The files of base/platform/win32/ need the headers of MinGW-w64, which the
   # compiler x86_64-w64-mingw32-g++ knows (without its own headers of
   # intrinsics, which clang cannot read).
   WIN32_FLAGS=("${FLAGS[@]}" --target=x86_64-w64-mingw32)
@@ -147,7 +146,7 @@ if command -v "$CLANG_TIDY" &>/dev/null; then
 
   for f in "${SOURCES[@]}"; do
     case "$f" in
-    platform/win32/*)
+    base/platform/win32/*)
       if ! command -v "$MINGW" &>/dev/null; then
         echo "$MINGW not found; $f is not checked" 1>&2
         continue
@@ -230,9 +229,9 @@ report "files without a license header" "${missing%$'\n'}"
 
 # Layers: each directory includes only itself and the ones below it (the
 # paths are those of the includes, as in "common/formats/archive/xar.h").
-# The code of common/ without crypto/ and formats/ is the base layer. macho/,
-# hmap/ and udif/ include only themselves and the rest of the base; the other
-# directories of the base do not include them. crypto/ includes only itself
+# The code of base/ is the base layer. macho/, hmap/ and udif/ include only
+# themselves and the rest of the base; the other directories of the base do
+# not include them. crypto/ includes only itself
 # and the base. codesign/ includes itself, crypto/ and the base. In it, blob/
 # includes only itself and the base, requirements/ also blob/, and signature/
 # both.
@@ -261,8 +260,8 @@ check_layer() {
   done < <(find "$dir" \( -name '*.cpp' -o -name '*.h' \) | LC_ALL=C sort)
 }
 
-BASE_LOW='common/(plist|util|platform|http|json|xml)'
-BASE='common/(plist|util|platform|http|json|xml|macho|hmap|udif)'
+BASE_LOW='common/base/(plist|util|platform|http|json|xml)'
+BASE='common/base/(plist|util|platform|http|json|xml|macho|hmap|udif)'
 CRYPTO='common/crypto'
 check_layer crypto "$BASE|$CRYPTO"
 check_layer codesign/blob "$BASE|common/codesign/blob"
@@ -274,18 +273,18 @@ check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
 check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
-check_layer macho "$BASE_LOW|common/macho"
-check_layer hmap "$BASE_LOW|common/hmap"
-check_layer udif "$BASE_LOW|common/udif"
+check_layer base/macho "$BASE_LOW|common/base/macho"
+check_layer base/hmap "$BASE_LOW|common/base/hmap"
+check_layer base/udif "$BASE_LOW|common/base/udif"
 for dir in plist util platform http json; do
-  check_layer "$dir" "$BASE_LOW"
+  check_layer "base/$dir" "$BASE_LOW"
 done
-check_layer xml 'common/(util|xml)'
+check_layer base/xml 'common/base/(util|xml)'
 check_layer tools "$BASE|$CRYPTO"
 
 TESTS='common/tests/harness|test-framework'
 for dir in plist util platform http json xml; do
-  check_layer "tests/$dir" "$BASE_LOW|$TESTS"
+  check_layer "tests/base/$dir" "$BASE_LOW|$TESTS"
 done
 check_layer tests/crypto "$BASE|$CRYPTO|$TESTS|common/tests/crypto"
 check_layer tests/formats/compress \
@@ -297,9 +296,9 @@ check_layer tests/codesign/requirements \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements)|$TESTS"
 check_layer tests/codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)|$TESTS"
-check_layer tests/macho "$BASE|$TESTS"
-check_layer tests/hmap "$BASE|$TESTS"
-check_layer tests/udif "$BASE|$TESTS"
+check_layer tests/base/macho "$BASE|$TESTS"
+check_layer tests/base/hmap "$BASE|$TESTS"
+check_layer tests/base/udif "$BASE|$TESTS"
 check_layer tests/formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)|$TESTS"
 

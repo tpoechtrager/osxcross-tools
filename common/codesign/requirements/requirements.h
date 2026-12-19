@@ -29,9 +29,9 @@
 #include <utility>
 #include <vector>
 
+#include "common/base/plist/plist.h"
+#include "common/base/util/bytes.h"
 #include "common/codesign/blob/blob.h"
-#include "common/plist/plist.h"
-#include "common/util/bytes.h"
 
 namespace requirements {
 

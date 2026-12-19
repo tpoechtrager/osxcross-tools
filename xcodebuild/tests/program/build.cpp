@@ -23,7 +23,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "harness/program.h"
 #include "harness/toolchain.h"
 #include "test-framework/files.h"

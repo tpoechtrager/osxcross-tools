@@ -1,0 +1,114 @@
+/***********************************************************************
+ *  OSXCross Compiler Wrapper                                          *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_BASE_PLIST_PLIST_H
+#define OSXCROSS_COMMON_BASE_PLIST_PLIST_H
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+// Apple's property lists: a reader for XML and the binary format (bplist00),
+// and a writer for XML. The reader comes from the OSXCross compiler wrapper
+// (wrapper/src/tools/plist.h); its XML level is the scanner of xml/scanner.h.
+namespace plist {
+
+// A property list value. Dictionaries and arrays own their children.
+struct Value {
+  enum Type {
+    NONE, STRING, INTEGER, REAL, BOOLEAN, DATE, DATA, ARRAY, DICT, UID
+  };
+
+  Value() : type(NONE), boolean(false) {}
+
+  Type type;                     // NONE: a value that does not exist
+  std::string string;            // STRING (UTF-8); INTEGER, REAL and UID as
+                                 // text ("42", "10.5"); DATE in ISO 8601
+                                 // ("2026-11-19T12:00:00Z"); DATA as the
+                                 // raw bytes
+  bool boolean;                  // BOOLEAN
+  std::vector<std::string> keys; // DICT: the keys, in file order
+  std::vector<Value> values;     // DICT: the value of each key;
+                                 // ARRAY: the elements
+
+  bool isString() const { return type == STRING; }
+  bool isDict() const { return type == DICT; }
+  bool isArray() const { return type == ARRAY; }
+
+  // The number of members (DICT) or elements (ARRAY).
+  size_t size() const { return values.size(); }
+
+  // The member with this key (the last one if the key repeats), or the
+  // element at this index. A NONE value if there is none, so lookups can be
+  // chained: root["SupportedTargets"]["macosx"]["Archs"][0].string
+  const Value &operator[](const char *key) const;
+  const Value &operator[](int index) const;
+
+  // Replaces the member with this key, or adds it at the end.
+  void set(const std::string &key, const Value &value);
+  // Removes the members with this key.
+  void remove(const std::string &key);
+  // Adds an element at the end of an array.
+  void append(const Value &value);
+};
+
+Value makeString(const std::string &text);
+Value makeInteger(long long number);
+Value makeBoolean(bool boolean);
+Value makeData(const std::string &bytes);
+Value makeArray();
+Value makeDict();
+
+// Reads XML property lists and binary property lists in bplist00 format.
+// The format is detected from the first bytes. On a parse error, returns
+// false and resets value to NONE. Values nested more than 64 levels deep
+// are rejected. Binary input is also subject to an expansion budget.
+//
+// XML input must be UTF-8, with an optional byte order mark; other bytes are
+// an error. The characters are otherwise taken as they are, as CoreFoundation
+// does: control characters and the UTF-8 forms of U+FFFE and U+FFFF are
+// accepted, and CR LF and CR stay in the text. A numeric character reference
+// to U+FFFE or U+FFFF is an error, as in XML 1.0.
+// The optional <plist> wrapper may have attributes. Value and key elements
+// must be attribute-free. Whitespace, comments, processing instructions
+// and DOCTYPE declarations are skipped between elements and after the
+// root. Text supports CDATA, predefined XML entities and numeric character
+// references.
+//
+// XML integers accept decimal and 0x hexadecimal notation. In both formats
+// the supported range is -2^63 through 2^64 - 1. XML data is decoded from
+// base64, with whitespace and optional final padding. XML real and date
+// values are kept as trimmed text and must be nonempty.
+//
+// Binary input supports null, booleans, integers, reals, dates, data,
+// ASCII and UTF-16BE strings, UIDs, arrays, dictionaries and sets.
+// Null becomes NONE. Sets and ordered sets become arrays. Newer binary
+// versions and OpenStep text property lists are unsupported.
+bool parse(const std::string &data, Value &value);
+
+// Writes the value as an XML property list in the layout of Apple's
+// CoreFoundation: a tab per level, dictionary keys sorted by their bytes,
+// data as base64 in lines of at most 76 characters, and "<dict/>",
+// "<array/>" for empty containers. A NONE value is written as an empty
+// string. Strings must be UTF-8.
+std::string writeXML(const Value &value);
+
+// Writes the value as a binary property list (bplist00). Equal values are
+// not shared, and dictionary members are in file order; parse() reads it
+// back to the same value. Integers, reals, dates and UIDs are converted
+// from their text.
+std::string writeBinary(const Value &value);
+
+} // namespace plist
+
+#endif // OSXCROSS_COMMON_BASE_PLIST_PLIST_H

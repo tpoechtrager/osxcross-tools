@@ -15,7 +15,7 @@
 
 #include <cstdio>
 
-#include "common/macho/macho.h"
+#include "common/base/macho/macho.h"
 #include "policy/directory.h"
 #include "policy/names.h"
 #include "common/codesign/signature/code-directory.h"

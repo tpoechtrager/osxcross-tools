@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/x509/pkcs12.h"
 

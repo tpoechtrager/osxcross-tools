@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "harness/program.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

@@ -21,8 +21,8 @@
 #include <utility>
 #include <vector>
 
-#include "common/util/file.h"
-#include "common/plist/openstep.h"
+#include "common/base/util/file.h"
+#include "common/base/plist/openstep.h"
 #include "project/sync-folders.h"
 
 namespace project {

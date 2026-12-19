@@ -15,7 +15,7 @@
 // compared with what Apple's codesign on macOS 26 wrote and printed for
 // the same images.
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/tests/harness/certificates.h"
 #include "harness/csverify.h"

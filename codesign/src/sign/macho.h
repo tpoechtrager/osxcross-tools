@@ -20,8 +20,8 @@
 #include <string>
 #include <vector>
 
-#include "common/util/bytes.h"
-#include "common/macho/image.h"
+#include "common/base/util/bytes.h"
+#include "common/base/macho/image.h"
 #include "sign/options.h"
 
 namespace sign {

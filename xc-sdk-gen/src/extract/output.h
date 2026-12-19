@@ -31,11 +31,11 @@
 #include <memory>
 #include <string>
 
+#include "common/base/platform/platform.h"
+#include "common/base/util/worker-pool.h"
 #include "common/formats/archive/tar.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
-#include "common/platform/platform.h"
-#include "common/util/worker-pool.h"
 #include "extract/extractor.h"
 
 namespace extract {

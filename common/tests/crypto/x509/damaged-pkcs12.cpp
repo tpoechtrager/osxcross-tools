@@ -19,10 +19,10 @@
 #include <random>
 #include <string>
 
+#include "common/base/util/bytes.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/mutate.h"
 #include "common/tests/harness/openssl.h"
-#include "common/util/bytes.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

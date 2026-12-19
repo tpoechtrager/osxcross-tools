@@ -18,7 +18,7 @@
 
 #include "common/codesign/blob/blob.h"
 #include "common/crypto/cms/cms.h"
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "common/crypto/crypto.h"
 #include "common/codesign/signature/code-directory.h"
 

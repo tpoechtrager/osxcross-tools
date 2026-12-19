@@ -21,9 +21,9 @@
 #include <string>
 #include <vector>
 
+#include "common/base/platform/process.h"
+#include "common/base/util/file.h"
 #include "common/crypto/md5.h"
-#include "common/platform/process.h"
-#include "common/util/file.h"
 #include "exec/builtin.h"
 #include "exec/state.h"
 

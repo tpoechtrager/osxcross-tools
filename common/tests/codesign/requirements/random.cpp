@@ -21,8 +21,8 @@
 #include <string>
 #include <vector>
 
+#include "common/base/util/bytes.h"
 #include "common/tests/harness/mutate.h"
-#include "common/util/bytes.h"
 #include "test-framework/test.h"
 
 TEST("random requirement blobs and text") {

@@ -15,12 +15,12 @@
 // files with PowerPC and x86 slices in both orders, apps and detached
 // signatures. The files are synthetic (tests/scripts/gen-fixtures.py).
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "harness/bundles.h"
 #include "harness/csverify.h"
 #include "common/tests/harness/macho-fixtures.h"
 #include "harness/program.h"
-#include "common/macho/macho.h"
+#include "common/base/macho/macho.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

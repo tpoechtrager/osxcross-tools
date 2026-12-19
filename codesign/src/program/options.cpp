@@ -17,7 +17,7 @@
 #include <cstring>
 #include <iostream>
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "policy/names.h"
 #include "common/codesign/signature/code-directory.h"
 

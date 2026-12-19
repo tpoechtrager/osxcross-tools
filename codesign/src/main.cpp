@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see codesign/COPYING.                       *
  ***********************************************************************/
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "program/codesign.h"
 
 int main(int argc, char **argv) {

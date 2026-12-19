@@ -15,11 +15,11 @@
 
 #include <cstring>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
-#include "common/util/text.h"
+#include "common/base/util/text.h"
 #include "common/formats/compress/zlib.h"
-#include "common/xml/element.h"
+#include "common/base/xml/element.h"
 
 namespace archive {
 

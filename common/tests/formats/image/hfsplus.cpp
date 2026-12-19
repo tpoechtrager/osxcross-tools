@@ -18,7 +18,7 @@
 #include <atomic>
 #include <cstring>
 
-#include "common/platform/platform.h"
+#include "common/base/platform/platform.h"
 #include "common/crypto/builtin/sha.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"

@@ -13,7 +13,7 @@
 
 #include "dmg/dmg.h"
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/codesign/blob/blob.h"
 #include "common/codesign/signature/slots.h"
 #include "common/codesign/signature/code-directory.h"

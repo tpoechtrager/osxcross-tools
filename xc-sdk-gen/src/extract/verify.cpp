@@ -17,7 +17,7 @@
 #include <memory>
 #include <vector>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 
 namespace extract {

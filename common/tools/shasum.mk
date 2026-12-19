@@ -10,7 +10,7 @@
 #   HOST_CXX=...   the C++ compiler of the build machine (default: c++)
 #   OUT=<file>     the program to write
 #
-# The program links the crypto and common libraries, which library.mk builds
+# The program links the crypto and base libraries, which library.mk builds
 # with HOST_CXX into common/obj/. It uses the builtin SHA code only: the
 # crypto module is built without OpenSSL.
 

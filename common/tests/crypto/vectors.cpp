@@ -18,7 +18,7 @@
 
 #include <string>
 
-#include "common/util/bytes.h"
+#include "common/base/util/bytes.h"
 #include "common/tests/crypto/vector-file.h"
 #include "test-framework/test.h"
 

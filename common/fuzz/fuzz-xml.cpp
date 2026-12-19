@@ -12,18 +12,18 @@
  ***********************************************************************/
 
 // libFuzzer target for xml/element (see fuzz.cpp for the others). Every input
-// goes through the settings of the two tree readers: the limits of the table
-// of contents of XAR archives (64 levels, a low number of elements, a DOCTYPE
-// only before the root element, its subset skipped) and those of the Xcode
-// files (256 levels, no limit, a DOCTYPE anywhere, no subset). The reader of
-// property lists (plist/plist.h) has a target of its own. Errors in the input
-// are fine; crashes, hangs and sanitizer reports are not.
+// goes through the settings of the two tree readers: the limits of the table of
+// contents of XAR archives (64 levels, a low number of elements, a DOCTYPE only
+// before the root element, its subset skipped) and those of the Xcode files
+// (256 levels, no limit, a DOCTYPE anywhere, no subset). The reader of property
+// lists (base/plist/plist.h) has a target of its own. Errors in the input are
+// fine; crashes, hangs and sanitizer reports are not.
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-#include "common/xml/element.h"
+#include "common/base/xml/element.h"
 
 namespace {
 

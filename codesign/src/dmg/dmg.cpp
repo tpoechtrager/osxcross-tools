@@ -13,7 +13,7 @@
 
 #include "dmg/dmg.h"
 
-#include "common/udif/trailer.h"
+#include "common/base/udif/trailer.h"
 
 namespace dmg {
 

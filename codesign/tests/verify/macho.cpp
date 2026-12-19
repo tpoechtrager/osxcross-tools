@@ -14,7 +14,7 @@
 #include "verify/macho.h"
 
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/macho/image.h"
+#include "common/base/macho/image.h"
 #include "sign/macho.h"
 #include "test-framework/test.h"
 

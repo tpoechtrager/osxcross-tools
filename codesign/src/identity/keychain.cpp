@@ -17,10 +17,10 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/crypto/keychain/reader.h"
-#include "common/platform/platform.h"
-#include "common/util/file.h"
-#include "common/util/text.h"
 
 namespace identity {
 

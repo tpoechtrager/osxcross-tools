@@ -15,7 +15,7 @@
 
 #include <cctype>
 
-#include "common/util/text.h"
+#include "common/base/util/text.h"
 #include "common/crypto/der/der.h"
 
 namespace x509 {

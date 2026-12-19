@@ -15,8 +15,8 @@
 
 #include <algorithm>
 
-#include "common/platform/platform.h"
-#include "common/util/file.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/file.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"

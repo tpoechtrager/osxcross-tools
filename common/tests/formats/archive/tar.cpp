@@ -16,7 +16,7 @@
 #include <cstring>
 #include <sstream>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"
 #include "test-framework/files.h"

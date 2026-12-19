@@ -15,11 +15,11 @@
 #define OSXCROSS_XCODEBUILD_PROJECT_XML_H
 
 // Reads the plain XML files of Xcode (contents.xcworkspacedata, .xcscheme)
-// with the XML reader of common (common/xml/element.h).
+// with the XML reader of common (common/base/xml/element.h).
 
 #include <string>
 
-#include "common/xml/element.h"
+#include "common/base/xml/element.h"
 
 namespace project {
 

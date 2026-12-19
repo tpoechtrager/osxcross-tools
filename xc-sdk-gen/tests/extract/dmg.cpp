@@ -15,7 +15,7 @@
 #include <cstdlib>
 #include <sstream>
 
-#include "common/util/file.h"
+#include "common/base/util/file.h"
 #include "common/crypto/builtin/sha.h"
 #include "common/tests/harness/fixtures.h"
 #include "harness/tarcheck.h"

@@ -16,8 +16,8 @@
 #include <algorithm>
 #include <memory>
 
+#include "common/base/util/file.h"
 #include "common/tests/harness/fixtures.h"
-#include "common/util/file.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 

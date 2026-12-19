@@ -16,8 +16,8 @@
 #include <memory>
 #include <vector>
 
-#include "common/platform/platform.h"
-#include "common/util/ordered-pool.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/ordered-pool.h"
 
 namespace extract {
 

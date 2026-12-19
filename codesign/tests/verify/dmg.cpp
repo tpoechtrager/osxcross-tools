@@ -14,7 +14,7 @@
 #include "verify/dmg.h"
 
 #include "common/tests/harness/macho-fixtures.h"
-#include "common/udif/trailer.h"
+#include "common/base/udif/trailer.h"
 #include "dmg/dmg.h"
 #include "sign/dmg.h"
 #include "common/codesign/signature/code-directory.h"
