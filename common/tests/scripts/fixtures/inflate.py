@@ -4,8 +4,10 @@
 # copies. The expected output always comes from Python's zlib, or from the
 # token list that the encoder was given (and is then checked with zlib).
 
+import gzip
 import os
 import random
+import struct
 import zlib
 
 from . import common
@@ -211,6 +213,70 @@ def damaged_cases(m, sources):
             n += 1
 
 
+def gzip_member(raw, data, flags=0, extra=b""):
+    """A gzip member of a raw deflate stream, with the header fields that
+    the flags ask for (the fields are in 'extra' in the order of the
+    standard) and the CRC-32 and the size of 'data'."""
+    header = b"\x1f\x8b\x08" + bytes([flags]) + bytes(4) + b"\x00\x03"
+    return (header + extra + raw +
+            struct.pack("<II", zlib.crc32(data) & 0xffffffff,
+                        len(data) & 0xffffffff))
+
+
+def gzip_cases(m, directory):
+    """Every good raw case as a gzip member (the expectation is checked with
+    Python's gzip), and gzip files with header fields and several members."""
+    raws = []
+    for line in m.lines:
+        name, fmt, expect = line.split("\t")
+        if fmt == "raw" and expect == "ok" and not name.startswith("damaged"):
+            raws.append((name[:-4] if name.endswith("-raw") else name,
+                         open(os.path.join(directory, name + ".in"),
+                              "rb").read(),
+                         open(os.path.join(directory, name + ".out"),
+                              "rb").read()))
+    for name, raw, data in raws:
+        member = gzip_member(raw, data)
+        assert gzip.decompress(member) == data
+        m.add(name + "-gzip", "gzip", member, data)
+
+    text = common.text_bytes(7, 5000)
+    raw = compress(text, 6, -15)
+    fields = [("fname", 8, b"name.txt\0"), ("fcomment", 16, b"a comment\0"),
+              ("fextra", 4, struct.pack("<H", 6) + b"AB\x02\x00xy"),
+              ("fhcrc", 2, b"\x12\x34")]
+    for name, flag, extra in fields:
+        member = gzip_member(raw, text, flag, extra)
+        assert gzip.decompress(member) == text
+        m.add("header-" + name + "-gzip", "gzip", member, text)
+    # All of them, in the order of the standard (extra, name, comment, crc).
+    extra = b"".join(e for n, f, e in (fields[2], fields[0], fields[1],
+                                       fields[3]))
+    member = gzip_member(raw, text, 4 | 8 | 16 | 2, extra)
+    assert gzip.decompress(member) == text
+    m.add("header-all-gzip", "gzip", member, text)
+
+    # Members one after the other, also an empty one.
+    other = common.random_bytes(8, 3000)
+    empty = gzip_member(b"\x03\x00", b"")
+    both = (gzip_member(raw, text) + empty +
+            gzip_member(compress(other, 1, -15), other))
+    assert gzip.decompress(both) == text + other
+    m.add("members-gzip", "gzip", both, text + other)
+
+    # A changed CRC or size (the last byte of the size) is an error.
+    good = gzip_member(raw, text)
+    for label, pos in (("crc", len(good) - 8), ("size", len(good) - 1)):
+        bad = bytearray(good)
+        bad[pos] ^= 1
+        try:
+            gzip.decompress(bytes(bad))
+            assert False
+        except (OSError, EOFError):
+            pass
+        m.add("damaged-%s-gzip" % label, "gzip", bytes(bad), None)
+
+
 def write(directory):
     m = common.Manifest(directory)
     distance_cases(m)
@@ -228,4 +294,5 @@ def write(directory):
     for name in ("strategy-fixed", "strategy-huffman"):
         pass
     damaged_cases(m, sources)
+    gzip_cases(m, directory)
     m.close()

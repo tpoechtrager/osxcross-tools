@@ -14,17 +14,24 @@
 #ifndef OSXCROSS_COMMON_FORMATS_COMPRESS_GZIP_H
 #define OSXCROSS_COMMON_FORMATS_COMPRESS_GZIP_H
 
-// gzip output on top of libdeflate, which only gzip.cpp uses (see
-// third_party/libdeflate/README.md). A stream is cut into blocks that are
-// compressed on their own into complete gzip members, so that many threads
-// can encode the blocks of one or several streams at the same time. The
-// members one after the other are a valid gzip file (RFC 1952, section 2.2),
-// which gzip, Python and tar read as one stream.
+// gzip on top of libdeflate, which only gzip.cpp uses (see
+// third_party/libdeflate/README.md).
+//
+// Output: a stream is cut into blocks that are compressed on their own into
+// complete gzip members, so that many threads can encode the blocks of one or
+// several streams at the same time. The members one after the other are a
+// valid gzip file (RFC 1952, section 2.2), which gzip, Python and tar read as
+// one stream.
+//
+// Input: libdeflate decodes only whole buffers, so decodeGzipStream() has its
+// own inflate for streams of any size (a 3 GB payload of an installer).
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
+
+#include "common/formats/compress/sink.h"
 
 namespace compress {
 
@@ -51,6 +58,30 @@ uint64_t gzipEncoderMemory(int level);
 // independent, so any number of threads can call this at the same time.
 bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
                      std::vector<uint8_t> &member, std::string &error);
+
+// Where decodeGzipStream() gets the compressed bytes from.
+class GzipInput {
+public:
+  virtual ~GzipInput() {}
+
+  // Stores the next bytes of the stream in 'buffer' (at most 'capacity') and
+  // their number in 'count', which is 0 only at the end of the input. Fails
+  // with a reason if the input cannot be read.
+  virtual bool read(uint8_t *buffer, size_t capacity, size_t &count,
+                    std::string &error) = 0;
+};
+
+// Decodes a gzip stream of any size in pieces, with a window of 32 KiB and
+// buffers of 64 KiB, so that its memory does not depend on the size of the
+// data (libdeflate decodes only whole buffers). The stream is one or more
+// members one after the other (RFC 1952, section 2.2); the CRC-32 and the
+// size of each member are checked. The output goes to 'output' in pieces of at
+// most 64 KiB, which is also where an error shows up: data that was written
+// before the error is not taken back. Bytes after the last member that do
+// not start another one are ignored, as gzip does (with a warning). Fails
+// with a lower case reason without a period for a header or data that is
+// wrong or cut off, a wrong checksum, and for an input or output that fails.
+bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error);
 
 } // namespace compress
 

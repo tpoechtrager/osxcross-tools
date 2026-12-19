@@ -62,6 +62,13 @@ for target in ("xar", "pbzx", "udif"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+if "gzip" in targets:
+    # The first byte is the size of the pieces.
+    for name, fmt, raw in cases("inflate", 3000):
+        if fmt == "gzip":
+            with open(os.path.join(out, "gzip", name), "wb") as f:
+                f.write(b"\x20" + raw)
+
 if "hfsplus" in targets:
     # The small volumes (the HFSX one and the one without permissions).
     for name, fmt, raw in cases("hfsplus", 300000):

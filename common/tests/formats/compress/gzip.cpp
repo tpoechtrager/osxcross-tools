@@ -14,9 +14,11 @@
 #include "common/formats/compress/gzip.h"
 
 #include <algorithm>
+#include <cstring>
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -58,6 +60,58 @@ Bytes members(const Bytes &data, int level, size_t blockSize) {
     out.insert(out.end(), part.begin(), part.end());
 
   return out;
+}
+
+// The input of decodeGzipStream() from memory, in pieces of a given size.
+class PieceInput : public compress::GzipInput {
+public:
+  PieceInput(const Bytes &data, size_t piece)
+      : data(data), piece(piece), pos(0) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &) override {
+    count = std::min(std::min(piece, capacity), data.size() - pos);
+    std::copy(data.begin() + pos, data.begin() + pos + count, buffer);
+    pos += count;
+    return true;
+  }
+
+  const Bytes &data;
+  size_t piece;
+  size_t pos;
+};
+
+// Fails after some bytes.
+class FailingInput : public compress::GzipInput {
+public:
+  bool read(uint8_t *buffer, size_t, size_t &count,
+            std::string &error) override {
+    if (calls++ == 0) {
+      count = 5;
+      std::fill(buffer, buffer + 5, 0x1f);
+      buffer[1] = 0x8b;
+      return true;
+    }
+
+    error = "disk on fire";
+    return false;
+  }
+
+  int calls = 0;
+};
+
+class FailingSink : public compress::Sink {
+public:
+  bool write(const uint8_t *, size_t) override { return false; }
+};
+
+bool decode(const Bytes &input, size_t piece, Bytes &output,
+            std::string &error) {
+  PieceInput source(input, piece);
+  compress::MemorySink sink;
+  const bool ok = compress::decodeGzipStream(source, sink, error);
+  output = sink.bytes;
+  return ok;
 }
 
 const std::vector<std::string> ToolEnv = {"PATH=/usr/bin:/bin:/usr/sbin"};
@@ -245,4 +299,124 @@ TEST("gzip blocks can be encoded by several threads at once") {
 
   for (const Bytes &out : outputs)
     CHECK(out == expected);
+}
+
+// The cases are written by scripts/gen-fixtures.py: the raw deflate cases of
+// the zlib tests as gzip members (levels, strategies, all lengths and
+// distances, stored, fixed and dynamic blocks), members with each header
+// field, and several members. The expected output is that of Python's zlib
+// and gzip modules.
+TEST("gzip streams agree with Python on the fixtures, in any pieces") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("inflate")) {
+    if (entry.format != "gzip")
+      continue;
+
+    for (size_t piece : {size_t(65536), size_t(1), size_t(7)}) {
+      if (piece < 65536 && entry.input.size() > 20000)
+        continue;
+
+      ut::Context context(entry.name + ", pieces of " +
+                          std::to_string(piece));
+      Bytes output;
+      std::string error;
+      CHECK_EQ(decode(entry.input, piece, output, error), entry.ok);
+
+      if (entry.ok)
+        CHECK(output == entry.expected);
+      else
+        CHECK(!error.empty());
+    }
+
+    checked++;
+  }
+
+  CHECK(checked > 40);
+}
+
+TEST("a gzip stream that is cut off fails with a reason at every length") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("inflate")) {
+    if (entry.format != "gzip" || !entry.ok || entry.input.size() > 400)
+      continue;
+
+    ut::Context context(entry.name);
+
+    for (size_t length = 0; length < entry.input.size(); length++) {
+      Bytes cut(entry.input.begin(), entry.input.begin() + length);
+      Bytes output;
+      std::string error;
+      CHECK(!decode(cut, 3, output, error));
+      CHECK(!error.empty());
+      checked++;
+    }
+  }
+
+  CHECK(checked > 500);
+}
+
+TEST("bytes after the last member of a gzip stream are ignored") {
+  Bytes member;
+  std::string error;
+  const Bytes data = sampleData(5000, 6);
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), data.size(), member,
+                                    error));
+
+  for (const char *tail : {"TAIL", "\x1f", "\x1f\x00junk", "\0\0\0\0"}) {
+    ut::Context context(std::string("tail ") + tail);
+    Bytes input = member;
+    input.insert(input.end(), tail, tail + strlen(tail) + 1);
+    Bytes output;
+    CHECK(decode(input, 4096, output, error));
+    CHECK(output == data);
+  }
+}
+
+TEST("a large gzip stream is decoded in pieces and matches the encoder") {
+  // 3 MiB over blocks of 1 MiB: matches reach across the 64 KiB buffer and
+  // the data is larger than the window many times.
+  const Bytes data = sampleData(3u << 20, 9);
+
+  for (int level : {1, 6, 12}) {
+    ut::Context context("level " + std::to_string(level));
+    const Bytes packed = members(data, level, 1u << 20);
+    Bytes output;
+    std::string error;
+    REQUIRE(decode(packed, 65536, output, error));
+    CHECK(output == data);
+  }
+
+  // Stored blocks (a member of random bytes does not compress).
+  Bytes noise(300000);
+  uint32_t state = 12345;
+
+  for (uint8_t &byte : noise) {
+    state = state * 1664525u + 1013904223u;
+    byte = static_cast<uint8_t>(state >> 24);
+  }
+
+  Bytes output;
+  std::string error;
+  REQUIRE(decode(members(noise, 6, noise.size()), 1000, output, error));
+  CHECK(output == noise);
+}
+
+TEST("decoding gzip reports a failing input and a failing output") {
+  FailingInput input;
+  compress::MemorySink sink;
+  std::string error;
+  CHECK(!compress::decodeGzipStream(input, sink, error));
+  CHECK_EQ(error, "disk on fire");
+
+  Bytes member;
+  const Bytes data = sampleData(100, 1);
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), data.size(), member,
+                                    error));
+  PieceInput source(member, 100);
+  FailingSink failing;
+  error.clear();
+  CHECK(!compress::decodeGzipStream(source, failing, error));
+  CHECK_CONTAINS(error, "cannot write");
 }

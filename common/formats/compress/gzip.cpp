@@ -15,7 +15,623 @@
 
 #include <libdeflate.h>
 
+#include <algorithm>
+#include <cstring>
+
 namespace compress {
+
+namespace {
+
+const size_t InputSize = 64u << 10;
+// The output buffer has the window of 32 KiB and the bytes that were decoded
+// after the last write.
+const size_t WindowSize = 32u << 10;
+const size_t OutputSize = 2 * WindowSize;
+const int MaxBits = 15;
+
+const uint16_t LengthBase[29] = {3,  4,  5,  6,  7,  8,  9,  10,  11,  13,
+                                 15, 17, 19, 23, 27, 31, 35, 43,  51,  59,
+                                 67, 83, 99, 115, 131, 163, 195, 227, 258};
+const uint8_t LengthExtra[29] = {0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2,
+                                 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0};
+const uint16_t DistanceBase[30] = {
+    1,    2,    3,    4,    5,    7,     9,     13,    17,    25,
+    33,   49,   65,   97,   129,  193,   257,   385,   513,   769,
+    1025, 1537, 2049, 3073, 4097, 6145,  8193,  12289, 16385, 24577};
+const uint8_t DistanceExtra[30] = {0, 0, 0, 0, 1, 1, 2,  2,  3,  3,
+                                   4, 4, 5, 5, 6, 6, 7,  7,  8,  8,
+                                   9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
+// The order of the lengths in the header of a dynamic block.
+const uint8_t LengthCodeOrder[19] = {16, 17, 18, 0, 8,  7, 9,  6, 10, 5,
+                                     11, 4,  12, 3, 13, 2, 14, 1, 15};
+
+// A Huffman code as a table that is indexed by the next 'bits' bits of the
+// input, the first bit being the lowest. An entry is the symbol times 16
+// plus the length of its code; 0 is no code.
+struct HuffmanTable {
+  HuffmanTable() : bits(1), entries(size_t(1) << MaxBits, 0) {}
+
+  // Builds the table from the code lengths of the symbols (0: not used).
+  // Fails if the code is oversubscribed, or incomplete with more than one
+  // symbol (a distance code may have a single one).
+  bool build(const uint8_t *lengths, size_t count) {
+    unsigned counts[MaxBits + 1] = {0};
+    size_t used = 0;
+    int longest = 1;
+
+    for (size_t i = 0; i < count; i++) {
+      if (lengths[i] != 0) {
+        counts[lengths[i]]++;
+        used++;
+        longest = std::max<int>(longest, lengths[i]);
+      }
+    }
+
+    int left = 1;
+
+    for (int length = 1; length <= MaxBits; length++) {
+      left = (left << 1) - static_cast<int>(counts[length]);
+
+      if (left < 0)
+        return false;
+    }
+
+    if (left > 0 && used > 1)
+      return false;
+
+    bits = longest;
+    std::fill(entries.begin(), entries.begin() + (size_t(1) << bits), 0);
+    unsigned next[MaxBits + 1] = {0};
+    unsigned code = 0;
+
+    for (int length = 1; length <= MaxBits; length++) {
+      code = (code + counts[length - 1]) << 1;
+      next[length] = code;
+    }
+
+    for (size_t symbol = 0; symbol < count; symbol++) {
+      const int length = lengths[symbol];
+
+      if (length == 0)
+        continue;
+
+      // The codes go into the stream from their most significant bit.
+      const unsigned value = next[length]++;
+      unsigned reversed = 0;
+
+      for (int i = 0; i < length; i++)
+        reversed |= ((value >> i) & 1) << (length - 1 - i);
+
+      for (size_t index = reversed; index < (size_t(1) << bits);
+           index += size_t(1) << length)
+        entries[index] = static_cast<uint16_t>(symbol << 4 | length);
+    }
+
+    return true;
+  }
+
+  int bits;
+  std::vector<uint16_t> entries;
+};
+
+class Inflater {
+public:
+  Inflater(GzipInput &input, Sink &output)
+      : input(input), output(output), inputBuffer(InputSize),
+        outputBuffer(OutputSize), inputPos(0), inputEnd(0), inputDone(false),
+        bitBuffer(0), bitCount(0), outputPos(0), written(0), crc(0),
+        total(0) {}
+
+  bool run(std::string &error);
+
+private:
+  bool fail(const char *text) {
+    if (reason.empty())
+      reason = text;
+
+    return false;
+  }
+
+  bool pull();
+  void refill();
+  bool getBits(int count, unsigned &value);
+  bool decodeSymbol(const HuffmanTable &table, unsigned &symbol);
+  void alignToByte();
+  bool flush();
+  bool makeRoom();
+  bool header();
+  bool trailer();
+  bool blocks();
+  bool storedBlock();
+  bool fixedTables();
+  bool dynamicTables();
+  bool codedBlock();
+  bool copyMatch(unsigned length, unsigned distance);
+
+  GzipInput &input;
+  Sink &output;
+  std::string reason;
+  std::vector<uint8_t> inputBuffer;
+  std::vector<uint8_t> outputBuffer;
+  size_t inputPos;
+  size_t inputEnd;
+  bool inputDone;
+  uint64_t bitBuffer;
+  int bitCount;
+  size_t outputPos; // where the next byte goes
+  size_t written;   // the bytes before it were written to the sink
+  uint32_t crc;     // of the bytes that were written
+  uint64_t total;   // their number, in this member
+  HuffmanTable literals;
+  HuffmanTable distances;
+};
+
+// Reads the next part of the input. False at the end or if reading fails.
+bool Inflater::pull() {
+  if (inputDone)
+    return false;
+
+  size_t count = 0;
+
+  if (!input.read(inputBuffer.data(), inputBuffer.size(), count, reason)) {
+    inputDone = true;
+
+    if (reason.empty())
+      reason = "cannot read the gzip data";
+
+    return false;
+  }
+
+  inputPos = 0;
+  inputEnd = count;
+
+  if (count == 0)
+    inputDone = true;
+
+  return count != 0;
+}
+
+// Fills the bit buffer with whole bytes up to 57 bits or the end of the
+// input.
+void Inflater::refill() {
+  while (bitCount <= 56) {
+    if (inputPos == inputEnd && !pull())
+      return;
+
+    bitBuffer |= static_cast<uint64_t>(inputBuffer[inputPos++]) << bitCount;
+    bitCount += 8;
+  }
+}
+
+bool Inflater::getBits(int count, unsigned &value) {
+  if (bitCount < count) {
+    refill();
+
+    if (bitCount < count)
+      return fail("the gzip data ends too early");
+  }
+
+  value = static_cast<unsigned>(bitBuffer & ((uint64_t(1) << count) - 1));
+  bitBuffer >>= count;
+  bitCount -= count;
+  return true;
+}
+
+bool Inflater::decodeSymbol(const HuffmanTable &table, unsigned &symbol) {
+  if (bitCount < MaxBits)
+    refill();
+
+  const uint16_t entry =
+      table.entries[bitBuffer & ((uint64_t(1) << table.bits) - 1)];
+  const int length = entry & 15;
+
+  if (length == 0)
+    return fail(bitCount < table.bits ? "the gzip data ends too early"
+                                      : "invalid Huffman code in gzip data");
+
+  if (length > bitCount)
+    return fail("the gzip data ends too early");
+
+  bitBuffer >>= length;
+  bitCount -= length;
+  symbol = entry >> 4;
+  return true;
+}
+
+void Inflater::alignToByte() {
+  const int extra = bitCount & 7;
+  bitBuffer >>= extra;
+  bitCount -= extra;
+}
+
+// Writes the bytes that were not written yet.
+bool Inflater::flush() {
+  if (outputPos > written) {
+    const uint8_t *data = outputBuffer.data() + written;
+    const size_t size = outputPos - written;
+    crc = libdeflate_crc32(crc, data, size);
+    total += size;
+    written = outputPos;
+
+    if (!output.write(data, size))
+      return fail("cannot write the decoded data");
+  }
+
+  return true;
+}
+
+// Makes room if the buffer is full: writes it out and moves the window to
+// its start.
+bool Inflater::makeRoom() {
+  if (outputPos < OutputSize)
+    return true;
+
+  if (!flush())
+    return false;
+
+  memmove(outputBuffer.data(), outputBuffer.data() + WindowSize, WindowSize);
+  outputPos = WindowSize;
+  written = WindowSize;
+  return true;
+}
+
+bool Inflater::header() {
+  unsigned id1, id2, method, flags, ignored;
+
+  if (!getBits(8, id1) || !getBits(8, id2) || !getBits(8, method) ||
+      !getBits(8, flags))
+    return false;
+
+  if (id1 != 0x1f || id2 != 0x8b)
+    return fail("not a gzip stream");
+
+  if (method != 8)
+    return fail("unknown compression method in gzip data");
+
+  if ((flags & 0xe0) != 0)
+    return fail("unknown flags in the gzip header");
+
+  // The time, the extra flags and the operating system.
+  for (int i = 0; i < 6; i++) {
+    if (!getBits(8, ignored))
+      return false;
+  }
+
+  if (flags & 4) {
+    unsigned low, high;
+
+    if (!getBits(8, low) || !getBits(8, high))
+      return false;
+
+    for (unsigned i = 0; i < (low | high << 8); i++) {
+      if (!getBits(8, ignored))
+        return false;
+    }
+  }
+
+  // The name and the comment end with a zero byte.
+  for (unsigned mask : {8u, 16u}) {
+    if (flags & mask) {
+      do {
+        if (!getBits(8, ignored))
+          return false;
+      } while (ignored != 0);
+    }
+  }
+
+  if (flags & 2) {
+    unsigned crc16;
+
+    if (!getBits(16, crc16))
+      return false;
+  }
+
+  return true;
+}
+
+bool Inflater::trailer() {
+  alignToByte();
+
+  if (!flush())
+    return false;
+
+  // The CRC-32 and the size modulo 2^32, both little-endian.
+  unsigned fields[2];
+
+  for (unsigned &field : fields) {
+    unsigned low, high;
+
+    if (!getBits(16, low) || !getBits(16, high))
+      return false;
+
+    field = low | high << 16;
+  }
+
+  const unsigned expectedCrc = fields[0];
+  const unsigned expectedSize = fields[1];
+
+  if (expectedCrc != crc)
+    return fail("the checksum of the gzip data is wrong");
+
+  if (expectedSize != static_cast<uint32_t>(total))
+    return fail("the size of the gzip data is wrong");
+
+  return true;
+}
+
+bool Inflater::storedBlock() {
+  alignToByte();
+  unsigned length, complement;
+
+  if (!getBits(16, length) || !getBits(16, complement))
+    return false;
+
+  if ((length ^ 0xffff) != complement)
+    return fail("corrupt stored block in gzip data");
+
+  // The bytes that are in the bit buffer come first.
+  while (length != 0 && bitCount >= 8) {
+    unsigned byte;
+
+    if (!getBits(8, byte) || !makeRoom())
+      return false;
+
+    outputBuffer[outputPos++] = static_cast<uint8_t>(byte);
+    length--;
+  }
+
+  while (length != 0) {
+    if (inputPos == inputEnd && !pull())
+      return fail("the gzip data ends too early");
+
+    if (!makeRoom())
+      return false;
+
+    const size_t count =
+        std::min<size_t>(std::min<size_t>(length, inputEnd - inputPos),
+                         OutputSize - outputPos);
+    memcpy(outputBuffer.data() + outputPos, inputBuffer.data() + inputPos,
+           count);
+    inputPos += count;
+    outputPos += count;
+    length -= static_cast<unsigned>(count);
+  }
+
+  return true;
+}
+
+bool Inflater::fixedTables() {
+  uint8_t lengths[288 + 32];
+
+  for (int i = 0; i < 288; i++)
+    lengths[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+
+  for (int i = 0; i < 32; i++)
+    lengths[288 + i] = 5;
+
+  return literals.build(lengths, 288) && distances.build(lengths + 288, 32);
+}
+
+bool Inflater::dynamicTables() {
+  unsigned literalCount, distanceCount, codeCount;
+
+  if (!getBits(5, literalCount) || !getBits(5, distanceCount) ||
+      !getBits(4, codeCount))
+    return false;
+
+  literalCount += 257;
+  distanceCount += 1;
+  codeCount += 4;
+
+  if (literalCount > 286 || distanceCount > 30)
+    return fail("too many codes in a block of gzip data");
+
+  uint8_t codeLengths[19] = {0};
+
+  for (unsigned i = 0; i < codeCount; i++) {
+    unsigned length;
+
+    if (!getBits(3, length))
+      return false;
+
+    codeLengths[LengthCodeOrder[i]] = static_cast<uint8_t>(length);
+  }
+
+  HuffmanTable lengthCode;
+
+  if (!lengthCode.build(codeLengths, 19))
+    return fail("invalid code lengths in gzip data");
+
+  uint8_t lengths[286 + 30];
+  const unsigned count = literalCount + distanceCount;
+
+  for (unsigned i = 0; i < count;) {
+    unsigned symbol;
+
+    if (!decodeSymbol(lengthCode, symbol))
+      return false;
+
+    if (symbol < 16) {
+      lengths[i++] = static_cast<uint8_t>(symbol);
+      continue;
+    }
+
+    unsigned repeat, value = 0;
+
+    if (symbol == 16) {
+      if (i == 0)
+        return fail("invalid code lengths in gzip data");
+
+      value = lengths[i - 1];
+
+      if (!getBits(2, repeat))
+        return false;
+
+      repeat += 3;
+    } else if (symbol == 17) {
+      if (!getBits(3, repeat))
+        return false;
+
+      repeat += 3;
+    } else {
+      if (!getBits(7, repeat))
+        return false;
+
+      repeat += 11;
+    }
+
+    if (i + repeat > count)
+      return fail("invalid code lengths in gzip data");
+
+    while (repeat-- != 0)
+      lengths[i++] = static_cast<uint8_t>(value);
+  }
+
+  // A block without the end-of-block code never ends.
+  if (lengths[256] == 0)
+    return fail("invalid Huffman code in gzip data");
+
+  if (!literals.build(lengths, literalCount) ||
+      !distances.build(lengths + literalCount, distanceCount))
+    return fail("invalid Huffman code in gzip data");
+
+  return true;
+}
+
+bool Inflater::copyMatch(unsigned length, unsigned distance) {
+  // Only the bytes of this member are history.
+  if (distance > outputPos)
+    return fail("a distance in gzip data reaches before the start");
+
+  while (length != 0) {
+    if (!makeRoom())
+      return false;
+
+    const size_t count = std::min<size_t>(length, OutputSize - outputPos);
+    uint8_t *to = outputBuffer.data() + outputPos;
+    const uint8_t *from = to - distance;
+
+    if (distance >= count) {
+      memcpy(to, from, count);
+    } else {
+      for (size_t i = 0; i < count; i++)
+        to[i] = from[i];
+    }
+
+    outputPos += count;
+    length -= static_cast<unsigned>(count);
+  }
+
+  return true;
+}
+
+bool Inflater::codedBlock() {
+  for (;;) {
+    unsigned symbol;
+
+    if (!decodeSymbol(literals, symbol))
+      return false;
+
+    if (symbol < 256) {
+      if (!makeRoom())
+        return false;
+
+      outputBuffer[outputPos++] = static_cast<uint8_t>(symbol);
+      continue;
+    }
+
+    if (symbol == 256)
+      return true;
+
+    symbol -= 257;
+
+    if (symbol >= 29)
+      return fail("invalid length code in gzip data");
+
+    unsigned extra = 0, length = LengthBase[symbol];
+
+    if (LengthExtra[symbol] != 0) {
+      if (!getBits(LengthExtra[symbol], extra))
+        return false;
+
+      length += extra;
+    }
+
+    if (!decodeSymbol(distances, symbol))
+      return false;
+
+    if (symbol >= 30)
+      return fail("invalid distance code in gzip data");
+
+    unsigned distance = DistanceBase[symbol];
+
+    if (DistanceExtra[symbol] != 0) {
+      if (!getBits(DistanceExtra[symbol], extra))
+        return false;
+
+      distance += extra;
+    }
+
+    if (!copyMatch(length, distance))
+      return false;
+  }
+}
+
+bool Inflater::blocks() {
+  for (;;) {
+    unsigned last, type;
+
+    if (!getBits(1, last) || !getBits(2, type))
+      return false;
+
+    bool good;
+
+    if (type == 0) {
+      good = storedBlock();
+    } else if (type == 1) {
+      good = fixedTables() && codedBlock();
+    } else if (type == 2) {
+      good = dynamicTables() && codedBlock();
+    } else {
+      return fail("corrupt block type in gzip data");
+    }
+
+    if (!good)
+      return false;
+
+    if (last)
+      return true;
+  }
+}
+
+bool Inflater::run(std::string &error) {
+  bool good = true;
+
+  for (bool first = true; good;) {
+    // Another member follows if the next two bytes are the magic number; the
+    // first member must be there.
+    if (!first) {
+      refill();
+
+      if (bitCount < 16 || (bitBuffer & 0xffff) != 0x8b1f)
+        break;
+    }
+
+    first = false;
+    outputPos = 0;
+    written = 0;
+    crc = 0;
+    total = 0;
+    good = header() && blocks() && trailer();
+  }
+
+  if (!good)
+    error = reason.empty() ? "cannot decode the gzip data" : reason;
+
+  return good;
+}
+
+} // unnamed namespace
 
 uint64_t gzipEncoderMemory(int level) {
   if (level < GzipMinLevel || level > GzipMaxLevel)
@@ -60,6 +676,11 @@ bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
 
   member.resize(used);
   return true;
+}
+
+bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error) {
+  Inflater inflater(input, output);
+  return inflater.run(error);
 }
 
 } // namespace compress
