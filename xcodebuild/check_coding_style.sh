@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Checks the sources (src/), the tests (tests/) and the fuzz targets (fuzz/)
-# against CODING_STYLE.md:
+# against ../CODING_STYLE.md:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in src/.clang-tidy)

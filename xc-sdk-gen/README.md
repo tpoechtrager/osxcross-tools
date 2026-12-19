@@ -298,8 +298,8 @@ Every hard link in these archives has its data, so there is nothing to look up.
 The file formats and compression (`compress`, `archive`, `image`) and the libraries they use
 (liblzma, libdeflate, libbz2) are in [`../common/formats/`](../common/formats/), with their tests
 and fuzz targets. Code that is not tied to the tool goes to [`../common/`](../common/).
-[`AGENTS.md`](AGENTS.md) has the rules, and the style is that of
-[`../codesign/CODING_STYLE.md`](../codesign/CODING_STYLE.md).
+[`../AGENTS.md`](../AGENTS.md) has the rules, and the style is that of
+[`../CODING_STYLE.md`](../CODING_STYLE.md).
 
 ## Tests
 

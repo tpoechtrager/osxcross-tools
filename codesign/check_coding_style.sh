@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (src/) and the tests (tests/) against CODING_STYLE.md:
+# Checks the sources (src/) and the tests (tests/) against ../CODING_STYLE.md:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in src/.clang-tidy)

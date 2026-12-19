@@ -1,4 +1,4 @@
-# Naming rules, see ../codesign/CODING_STYLE.md, and comments that name a
+# Naming rules, see ../CODING_STYLE.md, and comments that name a
 # parameter at a call site (/*strict=*/true). The formatting is not checked
 # here.
 Checks: '-*,readability-identifier-naming,bugprone-argument-comment'

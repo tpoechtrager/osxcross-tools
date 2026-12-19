@@ -146,7 +146,7 @@ use the helpers in `tests/harness/` and the fixtures of `tests/scripts/fixtures/
 xc-sdk-gen use as well). `V=1` prints the whole compiler commands, and  
 `CXX`, `SANITIZE`, `OPTIMIZE` and `COVERAGE=1` work as in `codesign/tests/Makefile`.  
 `./check_coding_style.sh` checks the sources, the tests and the fuzz targets against the  
-[coding style of the tools](../codesign/CODING_STYLE.md). It finds the files itself and fails for a  
+[coding style of the tools](../CODING_STYLE.md). It finds the files itself and fails for a  
 file that none of its directory rules covers (and for a rule whose directory does not exist), so a  
 new directory needs a rule there.
 

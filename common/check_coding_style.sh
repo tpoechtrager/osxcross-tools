@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Checks the sources (the directories in SOURCE_DIRS), the tests (tests/) and
-# the fuzz targets (fuzz/) against the CODING_STYLE.md of the tools. The files
+# the fuzz targets (fuzz/) against ../CODING_STYLE.md. The files
 # are found independently of these lists: a .cpp or .h file below this
 # directory (except in obj*/) that none of them covers is an error, and so is
 # a listed directory that does not exist.
