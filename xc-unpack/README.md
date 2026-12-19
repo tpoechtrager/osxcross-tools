@@ -95,8 +95,10 @@ path  type  mode  uid  gid  mtime  size  link  [sha1]
 
 `type` is `file`, `dir`, `symlink`, `hardlink` or `other`. `mode` is octal and has the permission
 bits only (also setuid, setgid and sticky). `mtime` is in seconds since 1970. `size` is only given
-for files, as stored: in a cpio archive of the new format the earlier links of a hard-linked file
-have size 0 because the data is with the last link. `link` is the target of a symbolic link, or
+for files, as stored, with one exception. In a cpio archive of the new format the data of a
+hard-linked file is with one link and the others have size 0 in the archive. `ls` reads such an
+archive twice and shows the size of the data for them, and with `-s` its hash. If it cannot tell
+which link has the data (several links have data), it shows the size of the header. `link` is the target of a symbolic link, or
 for a `hardlink` the path of the file it refers to (in cpio the first path with the same device
 and inode). A field that the format or the archive does not have is `-`. `sha1` is there with `-s`;
 it is `ERROR <reason>` for content that cannot be read, and then the exit status is 2.

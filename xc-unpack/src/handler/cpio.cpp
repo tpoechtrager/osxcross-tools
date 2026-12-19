@@ -88,11 +88,75 @@ bool writeText(Context &context, const std::string &text) {
   return false;
 }
 
+// "ls", first pass, for the new format: in it a hard link without data comes
+// before the link that has it, so that the size (and with -s the hash) of the
+// link is known only when the archive was read once. Notes the links and the
+// hash of every entry that has links.
+class ListScanner : public archive::CpioHandler {
+public:
+  ListScanner(archive::CpioLinks &links, bool hash)
+      : links(links), hash(hash), failed(false), hashing(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    hashing = false;
+    std::string error;
+
+    if (!links.note(e, true, error)) {
+      failed = true;
+      return STOP;
+    }
+
+    if (hash && e.isRegular() && e.nlink > 1 && e.size > 0) {
+      if (hashes.size() >= MaxLinkGroups) {
+        failed = true;
+        return STOP;
+      }
+
+      hasher = crypto::getBackend().createHasher(crypto::SHA1);
+      hashing = true;
+      return READ_DATA;
+    }
+
+    return SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    hasher->update(bytes, size);
+    return true;
+  }
+
+  bool entryEnd(const archive::CpioEntry &e) override {
+    if (hashing) {
+      uint8_t digest[20];
+      hasher->finish(digest);
+      hashes[e.headerOffset] = util::toHex(digest, sizeof(digest));
+      hashing = false;
+    }
+
+    return true;
+  }
+
+  archive::CpioLinks &links;
+  bool hash;
+  bool failed;
+  // The SHA-1 of the data, by the header offset of the entry.
+  std::map<uint64_t, std::string> hashes;
+
+private:
+  bool hashing;
+  std::unique_ptr<crypto::Hasher> hasher;
+};
+
 // "ls".
 class Lister : public archive::CpioHandler {
 public:
-  explicit Lister(Context &context)
-      : context(context), failed(false), partial(false), hashing(false) {}
+  // 'linked' and 'hashes' are from ListScanner, or null: the sizes are then
+  // those that the headers have.
+  Lister(Context &context, const archive::CpioLinks *linked,
+         const std::map<uint64_t, std::string> *hashes)
+      : context(context), failed(false), partial(false), hashing(false),
+        linked(linked), hashes(hashes), carrierHash(nullptr) {}
 
   Action entry(const archive::CpioEntry &e) override {
     current = listing::Entry();
@@ -105,6 +169,7 @@ public:
     current.mtime = static_cast<int64_t>(e.mtime);
     target.clear();
     hashing = false;
+    carrierHash = nullptr;
 
     if (e.isDirectory()) {
       current.type = listing::Entry::DIRECTORY;
@@ -120,6 +185,21 @@ public:
       current.type = listing::Entry::FILE;
       current.hasSize = true;
       current.size = e.size;
+      uint64_t groupSize = 0, carrier = 0;
+
+      // A link without data is as large as the data of its carrier.
+      if (linked != nullptr && linked->getDeferredSize(e, groupSize) &&
+          linked->getDeferredCarrier(e, carrier)) {
+        current.size = groupSize;
+
+        if (hashes != nullptr) {
+          const std::map<uint64_t, std::string>::const_iterator it =
+              hashes->find(carrier);
+
+          if (it != hashes->end())
+            carrierHash = &it->second;
+        }
+      }
 
       if (e.nlink > 1 && links.size() < MaxLinkGroups) {
         const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
@@ -165,7 +245,9 @@ public:
     } else if (hashing) {
       uint8_t digest[20];
       hasher->finish(digest);
-      current.hash = util::toHex(digest, sizeof(digest));
+      current.hash = carrierHash != nullptr
+                         ? *carrierHash
+                         : util::toHex(digest, sizeof(digest));
       hashing = false;
     } else {
       return true;
@@ -194,6 +276,9 @@ private:
   bool hashing;
   std::unique_ptr<crypto::Hasher> hasher;
   std::map<std::pair<uint64_t, uint64_t>, std::string> links;
+  const archive::CpioLinks *linked;
+  const std::map<uint64_t, std::string> *hashes;
+  const std::string *carrierHash;
 };
 
 // "cat <path>". In a "new" format archive the data of a hard-linked file is
@@ -204,14 +289,24 @@ public:
   Catter(Context &context, const std::string &wanted)
       : context(context), wanted(wanted), found(false), done(false),
         failed(false), needCarrier(false), dev(0), ino(0), haveCarrier(false),
-        carrier(0), useCarrier(false) {}
+        carrier(0), useCarrier(false), reading(false) {}
 
   Action entry(const archive::CpioEntry &e) override {
     if (done && !needCarrier)
       return STOP;
 
-    if (useCarrier)
-      return e.headerOffset == carrier ? READ_DATA : SKIP_DATA;
+    if (useCarrier) {
+      // The link that has the data: the one found in the first pass, or the
+      // first with data if the first pass did not see one (it comes before
+      // the link that was asked for).
+      const bool match = !done && (haveCarrier
+                                       ? e.headerOffset == carrier
+                                       : e.isRegular() && e.dev == dev &&
+                                             e.ino == ino && e.size > 0);
+
+      reading = match;
+      return match ? READ_DATA : SKIP_DATA;
+    }
 
     if (needCarrier) {
       if (!haveCarrier && e.isRegular() && e.dev == dev && e.ino == ino &&
@@ -279,7 +374,7 @@ public:
 
   bool entryEnd(const archive::CpioEntry &e) override {
     if (useCarrier) {
-      if (e.headerOffset == carrier)
+      if (reading)
         done = true;
 
       return true;
@@ -296,8 +391,8 @@ public:
   }
 
   // After a pass: true if the data is with another link, which a second pass
-  // reads (carrierFound() tells whether there is one).
-  bool secondPass() const { return needCarrier && haveCarrier; }
+  // reads.
+  bool secondPass() const { return needCarrier; }
 
   void startSecondPass() {
     useCarrier = true;
@@ -317,6 +412,7 @@ private:
   bool haveCarrier;
   uint64_t carrier;
   bool useCarrier;
+  bool reading;
   std::string target;
 };
 
@@ -628,7 +724,33 @@ Status CpioFormatHandler::info(Context &context) {
 }
 
 Status CpioFormatHandler::list(Context &context) {
-  Lister lister(context);
+  // In the new format a link without data shows the size of its data. That
+  // takes a first pass; the old format has the data with every link. If the
+  // first pass does not work (a damaged archive, too many links, links that
+  // cannot be told apart), the sizes are those of the headers.
+  uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
+  size_t count = 0;
+
+  if (gzip)
+    detect::gzipHead(*context.source, magic, sizeof(magic), count);
+  else if (context.source->size() >= sizeof(magic) &&
+           context.source->read(0, magic, sizeof(magic), context.error))
+    count = sizeof(magic);
+
+  const std::string kind(reinterpret_cast<const char *>(magic), count);
+  archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
+  ListScanner scanner(links, context.request.hash);
+  bool resolved = false;
+
+  if (kind == "070701" || kind == "070702") {
+    std::string error = context.error;
+    Context quiet(*context.source, context.request, context.output);
+    resolved = runCpio(quiet, gzip, scanner) && !scanner.failed &&
+               links.finish(error);
+  }
+
+  Lister lister(context, resolved ? &links : nullptr,
+                resolved ? &scanner.hashes : nullptr);
 
   if (!runCpio(context, gzip, lister))
     return FAILED;

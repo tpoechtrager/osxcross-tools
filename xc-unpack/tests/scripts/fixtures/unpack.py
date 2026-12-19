@@ -230,13 +230,48 @@ def cpio_cases(directory):
     add(directory, "cpio-odc-links", cpio_odc(hard), plain, lss, expected_cat)
     first = dict(hard[0], data=b"")
     nc_links = newc([first, hard[1]])
-    # In the new format the first link has no data.
-    plain = row("one", "file", 0o644, 501, 20, 1700000000, 0, "") + \
+    # In the new format the first link has no data, but the listing shows the
+    # size and the hash of the data that it gets from the last link.
+    plain = row("one", "file", 0o644, 501, 20, 1700000000, len(data), "") + \
         row("two", "hardlink", 0o644, 501, 20, 1700000000, len(data), "one")
-    lss = row("one", "file", 0o644, 501, 20, 1700000000, 0, "", sha1(b"")) + \
+    lss = row("one", "file", 0o644, 501, 20, 1700000000, len(data), "",
+              sha1(data)) + \
         row("two", "hardlink", 0o644, 501, 20, 1700000000, len(data), "one",
             sha1(data))
     add(directory, "cpio-newc-links", nc_links, plain, lss, expected_cat)
+    add(directory, "gzip-cpio-links", gzip.compress(nc_links, 6, mtime=0),
+        plain, lss, expected_cat)
+
+    # The data is with the middle link of three.
+    ents = [dict(name=n, mode=0o100644, data=b"", ino=9, dev=1, nlink=3,
+                 uid=501, gid=20, mtime=1700000000)
+            for n in ("one", "mid", "three")]
+    ents[1]["data"] = data
+    rows = [("one", "file", ""), ("mid", "hardlink", "one"),
+            ("three", "hardlink", "one")]
+    plain = "".join(row(n, k, 0o644, 501, 20, 1700000000, len(data), l)
+                    for n, k, l in rows)
+    lss = "".join(row(n, k, 0o644, 501, 20, 1700000000, len(data), l,
+                      sha1(data)) for n, k, l in rows)
+    add(directory, "cpio-newc-links3", newc(ents), plain, lss,
+        cat_lines([E(n, "file", 0o644, data) for n, _, _ in rows]))
+
+    # Several links with data and one without: it is not known which data
+    # the empty one gets, so the sizes are those of the headers.
+    amb = [dict(name="a", mode=0o100644, data=b"xx", ino=4, dev=1, nlink=3,
+                uid=501, gid=20, mtime=1700000000),
+           dict(name="b", mode=0o100644, data=b"yy", ino=4, dev=1, nlink=3,
+                uid=501, gid=20, mtime=1700000000),
+           dict(name="c", mode=0o100644, data=b"", ino=4, dev=1, nlink=3,
+                uid=501, gid=20, mtime=1700000000)]
+    plain = row("a", "file", 0o644, 501, 20, 1700000000, 2, "") + \
+        row("b", "hardlink", 0o644, 501, 20, 1700000000, 2, "a") + \
+        row("c", "hardlink", 0o644, 501, 20, 1700000000, 0, "a")
+    lss = row("a", "file", 0o644, 501, 20, 1700000000, 2, "", sha1(b"xx")) + \
+        row("b", "hardlink", 0o644, 501, 20, 1700000000, 2, "a",
+            sha1(b"yy")) + \
+        row("c", "hardlink", 0o644, 501, 20, 1700000000, 0, "a", sha1(b""))
+    add(directory, "cpio-newc-links-ambiguous", newc(amb), plain, lss)
 
     # Damaged: cut off before the trailer.
     add(directory, "cpio-newc-cut", nc[:len(nc) // 2])

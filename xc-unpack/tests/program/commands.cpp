@@ -30,7 +30,8 @@ std::string in(const std::string &name) {
 // The cases that have a listing, and what "ls -s" gives.
 const char *const Listed[] = {
     "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
-    "cpio-odc-links",  "cpio-newc-links", "aar",          "aea",
+    "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
+    "cpio-newc-links3", "aar",          "aea",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "udif",            "udif-full",     "macbinary"};
 
@@ -89,6 +90,15 @@ void checkListing(const std::string &name, const std::vector<std::string> &args,
 TEST("ls lists the entries of every format") {
   for (const char *name : Listed)
     checkListing(name, {"ls", in(name)}, "ls", 0);
+}
+
+TEST("ls keeps the header sizes where the data of a link is not known") {
+  // Several links of a newc archive have data, so it is not known which data
+  // the link without data gets.
+  checkListing("cpio-newc-links-ambiguous",
+               {"ls", in("cpio-newc-links-ambiguous")}, "ls", 0);
+  checkListing("cpio-newc-links-ambiguous",
+               {"ls", in("cpio-newc-links-ambiguous"), "-s"}, "lss", 0);
 }
 
 TEST("ls -s adds the SHA-1 of the content") {
