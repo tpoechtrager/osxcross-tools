@@ -55,6 +55,43 @@ def odc(entries):
     return bytes(out)
 
 
+def newc(entries):
+    """A newc cpio archive of the entries of odc(). The data of a file with
+    several links is with the last link in the archive, as cpio -o -H newc
+    writes it, and the others have size 0."""
+    last = {}
+    for i, (path, kind, mode, data, link, ino, nlink) in enumerate(entries):
+        if kind == xip.FILE and nlink > 1:
+            last[ino] = i
+    out = bytearray()
+
+    def pad(n):
+        return bytes((-n) % 4)
+
+    def header(name, mode, ino, nlink, data):
+        n = name.encode("utf-8") + b"\0"
+        h = b"070701"
+        for value in (ino, mode, 0, 0, nlink, 1700000000, len(data), 1, 0,
+                      0, 0, len(n), 0):
+            h += ("%08x" % value).encode("ascii")
+        h += n
+        h += pad(len(h))
+        return h + data + pad(len(data))
+
+    for i, (path, kind, mode, data, link, ino, nlink) in enumerate(entries):
+        name = path if path.startswith("/") else "./" + path
+        if kind == xip.DIR:
+            out += header(name, 0o040000 | mode, ino, 2, b"")
+        elif kind == xip.LINK:
+            out += header(name, 0o120000 | mode, ino, 1, link.encode())
+        else:
+            if nlink > 1 and last[ino] != i:
+                data = b""
+            out += header(name, 0o100000 | mode, ino, nlink, data)
+    out += header("TRAILER!!!", 0, 0, 1, b"")
+    return bytes(out)
+
+
 def entries_of(paths, tree, strip, new, first_ino):
     """The payload entries for the paths of 'tree' below 'strip', moved to
     'new', parents first (as cpio -o would list a tree)."""

@@ -46,7 +46,11 @@ struct PaxPackage {
 // application Xcode.app, which the index gets for them): the directories with
 // the sizes of their files, and the symbolic links among them. 'packageOf'
 // receives for each SDK directory of the index the position of its package.
-// Fails if an archive cannot be read or has a hard link without data.
+// The hard links of files in the SDKs whose data is with another link, in the
+// archive or outside the SDKs, are entered in the index (linkTargets and
+// linkMembers, with the position of the package in the high bits of the
+// offset), as for an .xip. Fails if an archive cannot be read, or has a
+// hard link without data that has no single link with the data.
 bool indexPaxPackages(const image::HfsVolume &volume,
                       const std::vector<PaxPackage> &packages, Index &index,
                       std::vector<size_t> &packageOf, std::string &error);

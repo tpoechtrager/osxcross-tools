@@ -120,20 +120,37 @@ TEST("the tarballs of an old Xcode do not depend on the number of threads") {
   }
 }
 
-TEST("a damaged archive or a hard link without data in an old Xcode is an "
-     "error and leaves no files") {
+TEST("a damaged archive in an old Xcode is an error and leaves no files") {
   const std::string dir = freshDirectory("oldxcode-damaged");
   harness::Result result = runTool({"-o", dir, image("oldxcode-damaged")});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "MacOSX10.3.9.pkg/Contents/Archive.pax.gz");
   CHECK_CONTAINS(result.err, "checksum");
   CHECK(filesIn(dir).empty());
+}
 
-  const std::string other = freshDirectory("oldxcode-empty-link");
-  result = runTool({"-o", other, image("oldxcode-empty-link")});
+// The hard links of the SDK 10.3.9: odc with the data where the convention
+// puts it (with the first link, with the last, with a link outside the SDK
+// before or after the links in it, empty files), and newc, which has the
+// data with the last link. Each link is a file of its own in the tarball, as
+// the expectation of the tree says.
+TEST("hard links of an old Xcode are copies, whichever link has the data") {
+  for (const char *name : {"oldxcode-links", "oldxcode-links-newc",
+                           "oldxcode-newc"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(std::string("out-") + name);
+    harness::Result result = runTool({"-o", dir, image(name)});
+    CHECK_EQ(result.status, 0);
+    checkTarballs(name, dir);
+  }
+}
+
+TEST("links without data next to several links with data are an error") {
+  const std::string dir = freshDirectory("oldxcode-ambiguous");
+  harness::Result result = runTool({"-o", dir, image("oldxcode-ambiguous")});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "usr/include/l2.h is a hard link without data");
-  CHECK(filesIn(other).empty());
+  CHECK_CONTAINS(result.err, "usr/include/amb-c.h is a hard link without data");
+  CHECK(filesIn(dir).empty());
 }
 
 TEST("a path in an old Xcode that leaves its SDK is an error, an absolute path "

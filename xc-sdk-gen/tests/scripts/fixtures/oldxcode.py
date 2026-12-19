@@ -43,25 +43,25 @@ def sdk_tree(names, links=()):
     return t
 
 
-def archive_of(tree, sdk_name, root, damage=False, empty_link=False,
-               extra=()):
+def archive_of(tree, sdk_name, root, damage=False, extra=(), fmt="odc",
+               skip=()):
     """Archive.pax.gz of one SDK: the directories above it, the SDK, and the
-    links to it; 'root' is where the SDKs directory is in the archive."""
+    links to it; 'root' is where the SDKs directory is in the archive.
+    'extra' are more entries (path, kind, mode, data, link, inode, links);
+    the paths of the SDK in 'skip' (below its directory) are not written from
+    the tree. The archive is odc, or newc with the data of a file with
+    several links in the last link."""
     d = SDKS + "/" + sdk_name
-    paths = [p for p in tree.entries if p == d or p.startswith(d + "/")]
+    paths = [p for p in tree.entries if (p == d or p.startswith(d + "/")) and
+             p[len(d) + 1:] not in skip]
     links = [p for p, e in tree.entries.items()
              if p.startswith(SDKS + "/") and e.kind == xip.LINK and
              "/" not in p[len(SDKS) + 1:] and xip.resolve(tree, p) == d]
     entries = clt.directory_chain(root)
     entries += clt.entries_of(paths + links, tree, SDKS, root, 10)
-    if empty_link:
-        # The links of one file: the first has the data, the second has none.
-        entries.append((root + "/" + sdk_name + "/usr/include/l1.h",
-                        xip.FILE, 0o644, b"data", "", 900, 2))
-        entries.append((root + "/" + sdk_name + "/usr/include/l2.h",
-                        xip.FILE, 0o644, b"", "", 900, 2))
     entries += list(extra)
-    data = gzip.compress(clt.odc(entries), 6)
+    cpio = clt.newc(entries) if fmt == "newc" else clt.odc(entries)
+    data = gzip.compress(cpio, 6)
     if damage:
         # The CRC-32 of the stream.
         data = data[:-8] + bytes([data[-8] ^ 1]) + data[-7:]
@@ -69,7 +69,7 @@ def archive_of(tree, sdk_name, root, damage=False, empty_link=False,
 
 
 def volume(names, tree, nested=False, root="Developer/SDKs", damage=None,
-           empty_link=None, extras=None):
+           extras=None, fmt="odc", skip=()):
     """The HFS+ volume of a DVD: the SDK package of each SDK in
     'names' = [(package, sdk)], and packages that are not SDKs."""
     b = hfsplus.Builder()
@@ -85,8 +85,8 @@ def volume(names, tree, nested=False, root="Developer/SDKs", damage=None,
         b.add(pkg + "/Contents/Info.plist", "file", content=b"<plist/>")
         b.add(pkg + "/Contents/Archive.pax.gz", "file",
               content=archive_of(tree, sdk, root, damage == package,
-                                 empty_link == package,
-                                 (extras or {}).get(package, ())))
+                                 (extras or {}).get(package, ()), fmt,
+                                 skip))
     # Packages that are not SDKs of macOS: another package, and a patch.
     for other in ("DevSDK.pkg", "MacOSX10.3.Patch.pkg"):
         b.add(base + "/" + other, "dir")
@@ -112,8 +112,74 @@ def write(directory):
     xip.write_expectation(m, "oldxcode-25", t)
     m.add("oldxcode-damaged", "dmg",
           volume(names, t, damage="MacOSX10.3.9.pkg"), b"")
-    m.add("oldxcode-empty-link", "dmg",
-          volume(names, t, empty_link="MacOSX10.3.9.pkg"), b"")
+    # The archive in the newc format, which has the data of a file with several
+    # links in the last link (the hard links of an SDK are the same as above).
+    m.add("oldxcode-newc", "dmg", volume(names, t, fmt="newc"), b"")
+    xip.write_expectation(m, "oldxcode-newc", t)
+
+    # Hard links in every convention, in the SDK 10.3.9: the data with the
+    # first link, with the last, with a link outside the SDK (before and
+    # after the links in it), empty linked files. In odc archives with the
+    # data where the convention says; the newc archive has all links with
+    # data in the list and gets the data with the last.
+    t3 = sdk_tree([s for _, s in names], links=["MacOSX10.2.sdk"])
+    inc = "usr/include/"
+    contents = {k: common.random_bytes("link-" + k, 700 + 50 * i)
+                for i, k in enumerate(["first", "last", "out", "out2"])}
+    members = [("first-a.h", "first"), ("first-b.h", "first"),
+               ("last-a.h", "last"), ("last-b.h", "last"),
+               ("out-a.h", "out"), ("out-b.h", "out"), ("out2-a.h", "out2")]
+    for name, key in members:
+        t3.file(SDKS + "/MacOSX10.3.9.sdk/" + inc + name, contents[key])
+    for name in ("empty-a.h", "empty-b.h"):
+        t3.file(SDKS + "/MacOSX10.3.9.sdk/" + inc + name, b"")
+    skip = set(inc + n for n, _ in members) | {inc + "empty-a.h",
+                                               inc + "empty-b.h"}
+    base = "Developer/SDKs/MacOSX10.3.9.sdk/" + inc
+    other = "Developer/Documentation/"
+
+    def link(path, data, ino, nlink):
+        return (path, xip.FILE, 0o644, data, "", ino, nlink)
+
+    mixed = [
+        link(base + "first-a.h", contents["first"], 910, 2),
+        link(base + "first-b.h", b"", 910, 2),
+        link(base + "last-a.h", b"", 911, 2),
+        link(base + "last-b.h", contents["last"], 911, 2),
+        link(base + "out-a.h", b"", 912, 3),
+        link(base + "out-b.h", b"", 912, 3),
+        link(other + "out-doc.h", contents["out"], 912, 3),
+        link(other + "out2-doc.h", contents["out2"], 913, 2),
+        link(base + "out2-a.h", b"", 913, 2),
+        link(base + "empty-a.h", b"", 914, 2),
+        link(base + "empty-b.h", b"", 914, 2)]
+    every = [
+        link(base + "first-a.h", contents["first"], 910, 2),
+        link(base + "first-b.h", contents["first"], 910, 2),
+        link(base + "last-a.h", contents["last"], 911, 2),
+        link(base + "last-b.h", contents["last"], 911, 2),
+        link(base + "out-a.h", contents["out"], 912, 3),
+        link(base + "out-b.h", contents["out"], 912, 3),
+        link(other + "out-doc.h", contents["out"], 912, 3),
+        link(other + "out2-doc.h", contents["out2"], 913, 2),
+        link(base + "out2-a.h", contents["out2"], 913, 2),
+        link(base + "empty-a.h", b"", 914, 2),
+        link(base + "empty-b.h", b"", 914, 2)]
+    m.add("oldxcode-links", "dmg",
+          volume(names, t3, extras={"MacOSX10.3.9.pkg": mixed}, skip=skip),
+          b"")
+    xip.write_expectation(m, "oldxcode-links", t3)
+    m.add("oldxcode-links-newc", "dmg",
+          volume(names, t3, extras={"MacOSX10.3.9.pkg": every}, skip=skip,
+                 fmt="newc"), b"")
+    xip.write_expectation(m, "oldxcode-links-newc", t3)
+    # Two links with data and one without: not known which data it gets.
+    m.add("oldxcode-ambiguous", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              link(base + "amb-a.h", b"data", 920, 3),
+              link(base + "amb-b.h", b"data", 920, 3),
+              link(base + "amb-c.h", b"", 920, 3)]}), b"")
+
     # More SDK directories and aliases than the tool handles, and a directory
     # that is in the archive twice.
     m.add("oldxcode-dirs-flood", "dmg",

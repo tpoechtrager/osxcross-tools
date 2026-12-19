@@ -25,6 +25,7 @@
 #include "common/base/util/text.h"
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
+#include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/gzip-cpio.h"
 #include "extract/tarballs.h"
 #include "sdk/path.h"
@@ -56,21 +57,45 @@ std::string firstPart(const std::string &rest) {
   return rest.substr(0, rest.find('/'));
 }
 
-// The first pass: the SDK directories, their sizes and the links.
+// The offsets of the headers in the archives of the packages repeat, and the
+// index has one table for the links of all of them: the key of an entry has
+// the position of its package in the high bits.
+const uint64_t LinkKeyShift = 40;
+
+uint64_t linkKey(size_t package, uint64_t offset) {
+  return static_cast<uint64_t>(package) << LinkKeyShift | offset;
+}
+
+// The first pass: the SDK directories, their sizes, the aliases and the
+// hard links.
 class PaxIndexer : public archive::CpioHandler {
 public:
   PaxIndexer(Index &index, size_t package, std::vector<size_t> &packageOf)
       : index(index), package(package), packageOf(packageOf),
-        isLink(false) {}
+        links(MaxLinkGroups, MaxLinkedNames), isLink(false) {}
 
   Action entry(const archive::CpioEntry &e) override {
     isLink = false;
     std::string rest;
+    const bool inSdk = sdkPath(e.name, rest);
+    const std::string name = inSdk ? firstPart(rest) : std::string();
+    const bool inDirectory =
+        inSdk && rest != name && directories.count(name) != 0;
 
-    if (!sdkPath(e.name, rest))
+    // Every regular entry, also outside the SDKs: the data of a link may be
+    // with a file that is not in one.
+    if (e.isRegular()) {
+      if (e.headerOffset >> LinkKeyShift != 0) {
+        error = "the archive is larger than this tool handles";
+        return STOP;
+      }
+
+      if (!links.note(e, inDirectory, error))
+        return STOP;
+    }
+
+    if (!inSdk)
       return SKIP_DATA;
-
-    const std::string name = firstPart(rest);
 
     if (rest == name) {
       // The SDK directory itself, or an alias of one.
@@ -118,19 +143,13 @@ public:
       return SKIP_DATA;
     }
 
-    const auto it = directories.find(name);
-
-    if (it != directories.end() && e.isRegular()) {
-      index.directories[it->second].bytes += e.size;
+    if (inDirectory && e.isRegular()) {
+      SdkDirectory &directory = index.directories[directories[name]];
+      directory.bytes += e.size;
 
       if (rest.compare(name.size(), std::string::npos,
                        "/usr/include/c++/v1/version") == 0)
-        index.directories[it->second].hasLibcxxVersion = true;
-
-      // An odc archive has the data with every link of a file. Links
-      // without data would be empty files in the tarball.
-      if (e.nlink > 1)
-        noteLink(e);
+        directory.hasLibcxxVersion = true;
     }
 
     return SKIP_DATA;
@@ -152,27 +171,47 @@ public:
   // Why the pass was stopped, or empty.
   const std::string &failure() const { return error; }
 
-  // The name of a hard link that has no data while another link of the file
-  // has, or empty.
-  const std::string &emptyLinkName() const { return emptyLink; }
+  // After the last entry: the hard links of the files in the SDKs whose data
+  // is with another link. The links without data are written when the
+  // entry with the data comes, and skipped where they are.
+  bool finishLinks(std::string &message) {
+    if (!links.finish(message))
+      return false;
 
-private:
-  void noteLink(const archive::CpioEntry &e) {
-    const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
-    auto it = seen.find(key);
+    for (const archive::CpioLinkGroup &group : links.groups()) {
+      std::vector<LinkTarget> &targets =
+          index.linkTargets[linkKey(package, group.carrier)];
 
-    if (it == seen.end())
-      seen[key] = e.size != 0;
-    else if (it->second != (e.size != 0) && emptyLink.empty())
-      emptyLink = e.name;
+      for (size_t i = 0; i < group.members.size(); i++) {
+        std::string rest;
+
+        if (!sdkPath(group.names[i], rest))
+          continue;
+
+        const std::string name = firstPart(rest);
+        const std::map<std::string, size_t>::const_iterator it =
+            directories.find(name);
+
+        if (it == directories.end() || rest == name)
+          continue;
+
+        LinkTarget target;
+        target.directory = it->second;
+        target.rest = rest.substr(name.size() + 1);
+        targets.push_back(target);
+        index.linkMembers.insert(linkKey(package, group.members[i]));
+      }
+    }
+
+    return true;
   }
 
+private:
   Index &index;
   size_t package;
   std::vector<size_t> &packageOf;
   std::map<std::string, size_t> directories;
-  std::map<std::pair<uint64_t, uint64_t>, bool> seen;
-  std::string emptyLink;
+  archive::CpioLinks links;
   std::string error;
   bool isLink;
   SdkLink link;
@@ -182,20 +221,32 @@ private:
 // names of an Xcode.
 class PaxFeeder : public archive::CpioHandler {
 public:
-  PaxFeeder(Router &router, const std::set<std::string> &wanted,
-            TarballSet &tarballs, uint64_t total, uint64_t &done)
-      : router(router), wanted(wanted), tarballs(tarballs), total(total),
-        done(done), started(std::chrono::steady_clock::now()) {}
+  PaxFeeder(Router &router, const Index &index, size_t package,
+            const std::set<std::string> &wanted, TarballSet &tarballs,
+            uint64_t total, uint64_t &done)
+      : router(router), index(index), package(package), wanted(wanted),
+        tarballs(tarballs), total(total), done(done),
+        started(std::chrono::steady_clock::now()) {}
 
   Action entry(const archive::CpioEntry &e) override {
     std::string rest;
+    const uint64_t key = linkKey(package, e.headerOffset);
+    const bool inSdk = sdkPath(e.name, rest) && wanted.count(firstPart(rest));
 
-    if (!sdkPath(e.name, rest) || !wanted.count(firstPart(rest)))
+    // An entry that has the data of links in the SDKs is read even if it is
+    // not in one; the router writes the data to the paths of the links, and
+    // skips the links where they are (they are in the index).
+    if (!inSdk && !index.linkTargets.count(key))
       return SKIP_DATA;
 
     current = e;
-    current.name = MacSdks + rest;
-    current.nlink = 1;
+    current.headerOffset = key;
+
+    if (inSdk) {
+      current.name = MacSdks + rest;
+      current.nlink = 1;
+    }
+
     return router.entry(current);
   }
 
@@ -231,6 +282,8 @@ public:
 
 private:
   Router &router;
+  const Index &index;
+  size_t package;
   const std::set<std::string> &wanted;
   TarballSet &tarballs;
   uint64_t total;
@@ -258,9 +311,8 @@ bool indexPaxPackages(const image::HfsVolume &volume,
       return false;
     }
 
-    if (!indexer.emptyLinkName().empty()) {
-      error = packages[i].archive.path + ": " + indexer.emptyLinkName() +
-              " is a hard link without data, which is not supported";
+    if (!indexer.finishLinks(error)) {
+      error = packages[i].archive.path + ": " + error;
       return false;
     }
 
@@ -327,7 +379,8 @@ bool writePaxTarballs(const image::HfsVolume &volume,
       continue;
 
     image::HfsFileSource source(volume, packages[i].archive);
-    PaxFeeder feeder(tarballs.router(), wanted, tarballs, total, done);
+    PaxFeeder feeder(tarballs.router(), index, i, wanted, tarballs, total,
+                     done);
 
     if (!archive::readGzipCpio(source, feeder, error)) {
       if (tarballs.router().hasFailed())

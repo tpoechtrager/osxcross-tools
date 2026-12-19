@@ -261,9 +261,13 @@ The tool reads each archive twice, to find the SDKs and to write them, in one pa
 memory that does not depend on the size, and writes a tarball for each SDK named after its
 directory (`MacOSX10.1.5.sdk.tar.xz`, `MacOSX10.4u.sdk.tar.xz`), like for any other Xcode. These
 Xcodes have no libc++ headers and no manual pages to add, so the tarball has what the package
-has. A hard link in such an
-archive has its data (all the DVDs that were tried have none that is shared); one without data is an
-error. Tried: Xcode 1.0, 1.5 (a MacBinary file), the legacy tools 7K594, 2.2.1, 2.3, 2.4, 2.4.1 and
+has. The links of a file are
+copies in the tarball, as for any Xcode, whichever link of the file has the data: every link (odc,
+as these DVDs have it), the last one (newc), the first one or any other, also a link that is outside
+the SDK. The sizes tell which: if exactly one link has data, the others get a copy of it, written
+when it is read and skipped where they are, without holding the data. A link without data next to
+several links with data is an error, as it is not known which data it should get. At most 524288
+hard-linked files and as many links without data are tracked. Tried: Xcode 1.0, 1.5 (a MacBinary file), the legacy tools 7K594, 2.2.1, 2.3, 2.4, 2.4.1 and
 2.5, whose tarballs equal `gzip -dc Archive.pax.gz | bsdtar` of the same packages.
 
 The App Store installer of Xcode 4.1 and 4.2 for Lion (`installxcode_41_lion.dmg`) has one file,
