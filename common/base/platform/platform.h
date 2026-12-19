@@ -313,6 +313,13 @@ std::string getErrorMessage(int error);
 //   OpenBSD  the pages that are free or inactive
 uint64_t getAvailableMemory();
 
+// The memory that this process itself can allocate, in bytes, whatever the
+// system has free. 0 if there is no known limit. The smallest of:
+//   - 2 GiB with 32-bit pointers: half of the 4 GiB address space, which is
+//     also the default of a 32-bit process on Windows
+//   - POSIX: RLIMIT_AS and RLIMIT_DATA, if they are not RLIM_INFINITY
+uint64_t getProcessMemoryLimit();
+
 //
 // Terminal
 //

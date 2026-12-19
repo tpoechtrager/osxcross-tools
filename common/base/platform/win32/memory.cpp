@@ -28,4 +28,8 @@ uint64_t getAvailableMemory() {
   return status.ullAvailPhys;
 }
 
+uint64_t getProcessMemoryLimit() {
+  return sizeof(void *) == 4 ? static_cast<uint64_t>(2) << 30 : 0;
+}
+
 } // namespace platform

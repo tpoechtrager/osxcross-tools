@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include <sys/resource.h>
 #include <unistd.h>
 
 #if defined(__APPLE__)
@@ -142,6 +143,29 @@ uint64_t getAvailableMemory() {
 #else
   return 0;
 #endif
+}
+
+uint64_t getProcessMemoryLimit() {
+  uint64_t limit = 0;
+
+  if (sizeof(void *) == 4)
+    limit = static_cast<uint64_t>(2) << 30;
+
+  const int resources[] = {RLIMIT_AS, RLIMIT_DATA};
+
+  for (int resource : resources) {
+    struct rlimit value;
+
+    if (getrlimit(resource, &value) != 0 || value.rlim_cur == RLIM_INFINITY)
+      continue;
+
+    const uint64_t bytes = static_cast<uint64_t>(value.rlim_cur);
+
+    if (limit == 0 || bytes < limit)
+      limit = bytes;
+  }
+
+  return limit;
 }
 
 } // namespace platform

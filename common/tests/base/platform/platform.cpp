@@ -14,6 +14,11 @@
 // The POSIX implementation of base/platform/platform.h.
 
 #include <string>
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 #include <vector>
 
 #include "common/base/platform/platform.h"
@@ -117,3 +122,45 @@ TEST("the available memory is reported, and is less than the address space") {
   // even a byte count would be larger.
   CHECK(bytes < (static_cast<uint64_t>(1) << 50));
 }
+
+#if !defined(_WIN32)
+
+TEST("the process memory limit is 0 on 64 bit without a resource limit") {
+  struct rlimit as, data;
+  REQUIRE(getrlimit(RLIMIT_AS, &as) == 0);
+  REQUIRE(getrlimit(RLIMIT_DATA, &data) == 0);
+  const uint64_t limit = platform::getProcessMemoryLimit();
+
+  if (sizeof(void *) == 4) {
+    CHECK(limit != 0 && limit <= (static_cast<uint64_t>(2) << 30));
+  } else if (as.rlim_cur == RLIM_INFINITY && data.rlim_cur == RLIM_INFINITY) {
+    CHECK_EQ(limit, static_cast<uint64_t>(0));
+  }
+}
+
+TEST("the process memory limit follows RLIMIT_AS and RLIMIT_DATA") {
+  const uint64_t size = static_cast<uint64_t>(1) << 30;
+
+  for (int which = 0; which < 2; ++which) {
+    ut::Context context(which == 0 ? "RLIMIT_AS" : "RLIMIT_DATA");
+    const pid_t pid = fork();
+    REQUIRE(pid >= 0);
+
+    if (pid == 0) {
+      struct rlimit value;
+      const int resource = which == 0 ? RLIMIT_AS : RLIMIT_DATA;
+      value.rlim_cur = value.rlim_max = static_cast<rlim_t>(size);
+      // The smaller of the limit and any larger one of the other kind.
+      if (setrlimit(resource, &value) != 0)
+        _exit(2);
+      _exit(platform::getProcessMemoryLimit() == size ? 0 : 1);
+    }
+
+    int status = 0;
+    REQUIRE(waitpid(pid, &status, 0) == pid);
+    CHECK(WIFEXITED(status));
+    CHECK_EQ(WEXITSTATUS(status), 0);
+  }
+}
+
+#endif
