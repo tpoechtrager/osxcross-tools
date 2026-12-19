@@ -50,6 +50,31 @@ TEST("a file source reads ranges and counts the bytes") {
   CHECK_EQ(buffer[0], static_cast<uint8_t>(500 * 7));
 }
 
+TEST("a file source tells which file it reads, also through a link") {
+  const std::string path = ut::tmpDir() + "/identity.bin";
+  const std::string link = ut::tmpDir() + "/identity.link";
+  const std::string other = ut::tmpDir() + "/identity.other";
+  REQUIRE(util::writeFile(path, std::vector<uint8_t>(100, 1)));
+  REQUIRE(util::writeFile(other, std::vector<uint8_t>(100, 1)));
+  ut::removeAll(link);
+  REQUIRE(ut::makeSymlink(path, link));
+  archive::FileSource source;
+  std::string error;
+  uint64_t device = 0, file = 0;
+  CHECK(!source.getIdentity(device, file));
+  REQUIRE(source.open(link, error));
+  REQUIRE(source.setWindow(10, 20, error));
+  REQUIRE(source.getIdentity(device, file));
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(path, false, info));
+  CHECK_EQ(device, info.device);
+  CHECK_EQ(file, info.file);
+  REQUIRE(platform::getFileInfo(other, false, info));
+  CHECK(file != info.file);
+  REQUIRE(platform::getFileInfo(link, false, info));
+  CHECK(file != info.file);
+}
+
 TEST("a file source fails for a file that is not there") {
   archive::FileSource source;
   std::string error;

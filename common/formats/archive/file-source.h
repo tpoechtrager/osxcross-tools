@@ -47,6 +47,13 @@ public:
   bool read(uint64_t offset, uint8_t *buffer, size_t size,
             std::string &error) const override;
 
+  // The device and file number of the open file (platform::FileInfo), so
+  // that a program can tell whether a path is the file that it reads. The
+  // window does not change them.
+  bool getIdentity(uint64_t &device, uint64_t &file) const {
+    return reader.getIdentity(device, file);
+  }
+
   // The number of bytes that were read so far, for the statistics.
   uint64_t getBytesRead() const { return bytesRead.load(); }
 
