@@ -22,6 +22,7 @@
 #include "common/base/util/file.h"
 #include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "extract/aea.h"
@@ -287,6 +288,20 @@ bool processInput(const std::string &path, const RunOptions &options,
 
   if (!file.open(path, error))
     return false;
+
+  // An old download of a disk image is a MacBinary file: the image is its
+  // data fork. From here on the file is that fork.
+  uint64_t forkOffset, forkLength;
+
+  if (archive::findMacBinaryDataFork(file, forkOffset, forkLength)) {
+    if (!file.setWindow(forkOffset, forkLength, error)) {
+      error = path + ": " + error;
+      return false;
+    }
+
+    report.line(VERBOSE, "  MacBinary file: the data fork of " +
+                             util::formatBytes(forkLength) + " is read");
+  }
 
   if (isAeaFile(file))
     return processAea(file, path, fileName, options, out, report, started,

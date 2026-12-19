@@ -95,6 +95,25 @@ TEST("an Xcode in a disk image gives the same tarballs as the .xip") {
   }
 }
 
+TEST("a disk image in a MacBinary file is read from its data fork") {
+  // The same image as dmg-tree, with a MacBinary III header, padding and a
+  // resource fork (tests/scripts/fixtures/dmg.py).
+  const std::string dir = freshDirectory("dmg-macbinary");
+  harness::Result result = runTool({"-v", "-p", "all", "-o", dir,
+                                    image("dmg-macbinary")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "MacBinary file: the data fork of ");
+  CHECK_CONTAINS(result.err, "Found 4 SDKs in Xcode.app, writing all");
+  checkTarballs("dmg-tree", dir);
+
+  // The header has a wrong CRC: the file is not a disk image.
+  const std::string bad = freshDirectory("dmg-macbinary-bad");
+  result = runTool({"-p", "all", "-o", bad, image("dmg-macbinary-damaged")});
+  CHECK_EQ(result.status, 1);
+  CHECK_NOT_CONTAINS(result.err, "MacBinary");
+  CHECK(filesIn(bad).empty());
+}
+
 TEST("a file of more than 4 MiB is read in pieces, with any number of "
      "threads") {
   const std::string base = freshDirectory("dmg-big-1");

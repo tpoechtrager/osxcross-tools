@@ -9,6 +9,7 @@
 #   <name>.pkgs                for an image with installer packages: the
 #                              files that are copied, "name<TAB>sha256"
 
+import binascii
 import hashlib
 import os
 import struct
@@ -64,6 +65,28 @@ def image_of(volume):
     return udif.build(bytes(disk), tables)
 
 
+def macbinary(data, resource=b""):
+    """The data (and a resource fork) as a MacBinary III file: a header of
+    128 bytes (name "Xcode.dmg", the CRC-16 of the first 124 bytes), each
+    fork padded to a multiple of 128 bytes."""
+    h = bytearray(128)
+    h[1] = 9
+    h[2:11] = b"Xcode.dmg"
+    h[65:69] = b"devD"
+    h[69:73] = b"dvdr"
+    h[83:87] = struct.pack(">I", len(data))
+    h[87:91] = struct.pack(">I", len(resource))
+    h[102:106] = b"mBIN"
+    h[122] = 130
+    h[123] = 129
+    h[124:126] = struct.pack(">H", binascii.crc_hqx(bytes(h[:124]), 0))
+
+    def padded(fork):
+        return fork + bytes(-len(fork) % 128)
+
+    return bytes(h) + padded(data) + padded(resource)
+
+
 def write(directory):
     m = common.Manifest(directory)
 
@@ -76,6 +99,15 @@ def write(directory):
             continue
         m.add("dmg-" + case, "dmg", image_of(volume_of(tree)), b"")
         xip.write_expectation(m, "dmg-" + case, tree)
+
+    # The same image as a MacBinary file (the download of an old image) with
+    # a resource fork, and one whose header is damaged.
+    tree = [t for c, t, *_ in xip.cases() if c == "tree"][0]
+    image = image_of(volume_of(tree))
+    m.add("dmg-macbinary", "dmg", macbinary(image, b"resource" * 100), b"")
+    damaged = bytearray(macbinary(image))
+    damaged[10] ^= 1
+    m.add("dmg-macbinary-damaged", "dmg", bytes(damaged), b"")
 
     # Too many SDK directories.
     m.add("dmg-sdk-flood", "dmg", image_of(volume_of(xip.flood())), b"")

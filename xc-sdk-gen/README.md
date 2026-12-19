@@ -240,6 +240,10 @@ does. Older images (Xcode 3.2 and earlier) have the SDK of macOS in an installer
 writes the `.pkg` (not a tarball) into the output directory. The images of Xcode 2 have bundles
 instead of files there, and give an error, as the script does.
 
+An old download may be a MacBinary file (`xcode_tools_1.5_cd.dmg.bin`): a header of 128 bytes in
+front of the disk image. The tool recognizes MacBinary II and III by the CRC of the header and reads
+the data fork as the image; a resource fork is ignored.
+
 ## Command Line Tools
 
 A Command Line Tools `.dmg` has an installer package, a XAR archive of flat packages, whose
