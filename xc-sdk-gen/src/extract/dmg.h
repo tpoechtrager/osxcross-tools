@@ -20,8 +20,10 @@
 // the tarballs (the files are read by several threads at once).
 //
 // Old images (Xcode 3 and earlier) have no Platforms directory; their SDKs are
-// installer packages, which are copied as they are, like gen_sdk_package.sh
-// does.
+// installer packages. Those of Xcode 3 are files, which are copied as they
+// are, like gen_sdk_package.sh does. Those of Xcode 1 and 2 are bundles with
+// an archive, which are read (pax-packages.h). The installer of Xcode 4 for
+// Lion is in lion.h.
 
 #include <chrono>
 #include <iosfwd>

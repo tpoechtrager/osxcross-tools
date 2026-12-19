@@ -1,0 +1,137 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
+ ***********************************************************************/
+
+#include <algorithm>
+#include <sstream>
+
+#include "common/base/util/file.h"
+#include "harness/tarcheck.h"
+#include "harness/tool.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+using harness::filesIn;
+using harness::freshDirectory;
+using harness::runTool;
+
+std::string image(const std::string &name) {
+  return ut::dataDir() + "/oldxcode/" + name + ".in";
+}
+
+std::vector<std::string> sdkNames(const std::string &name) {
+  std::string text;
+  REQUIRE(ut::readFile(ut::dataDir() + "/oldxcode/" + name + ".plan", text));
+  std::vector<std::string> names;
+  std::istringstream stream(text);
+  std::string line;
+
+  while (std::getline(stream, line)) {
+    const size_t tab = line.find('\t');
+
+    if (tab != std::string::npos)
+      names.push_back(line.substr(tab + 1));
+  }
+
+  return names;
+}
+
+void checkTarballs(const std::string &name, const std::string &dir) {
+  std::vector<std::string> want;
+
+  for (const std::string &sdk : sdkNames(name))
+    want.push_back(sdk + ".tar.xz");
+
+  std::sort(want.begin(), want.end());
+  CHECK(filesIn(dir) == want);
+
+  for (const std::string &sdk : sdkNames(name)) {
+    ut::Context context(name + " " + sdk);
+    std::string problems;
+    CHECK(harness::checkTar(dir + "/" + sdk + ".tar.xz",
+                            ut::dataDir() + "/oldxcode/" + name + "." + sdk +
+                                ".expect",
+                            problems));
+    CHECK_CONTAINS(problems, " 0 problems");
+  }
+}
+
+} // unnamed namespace
+
+// The images are written by tests/scripts/fixtures/oldxcode.py: the SDK of
+// each package is in an archive (a gzip stream of an odc cpio archive) of a
+// bundle, as on the DVDs of Xcode 1 and 2. The expectation is that of the
+// made-up Xcode of the same tree.
+TEST("the SDKs of the bundle packages of Xcode 1 and 2 become tarballs") {
+  for (const char *name : {"oldxcode-2", "oldxcode-25"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(std::string("out-") + name);
+    harness::Result result = runTool({"-o", dir, image(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.err, "Found 3 SDKs in the disk image, writing all");
+    CHECK_CONTAINS(result.err, "Done: 3 tarballs, ");
+    checkTarballs(name, dir);
+  }
+}
+
+TEST("the SDKs of an old Xcode are listed with no libc++ and manual pages") {
+  harness::Result result = runTool({"-v", "--list", image("oldxcode-2")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "The disk image has 3 SDKs:");
+  CHECK_CONTAINS(result.out, "  MacOSX10.2.8.sdk   -p macos\n");
+  CHECK_CONTAINS(result.out, "  MacOSX10.4u.sdk    -p macos\n");
+  // The package of a patch and the packages that are not SDKs are left out.
+  CHECK_NOT_CONTAINS(result.out, "10.9");
+  CHECK_NOT_CONTAINS(result.out, "DevSDK");
+  CHECK_CONTAINS(result.out, "size  libc++  man pages\n");
+  CHECK_CONTAINS(result.out, "MacOSX  ");
+  CHECK_CONTAINS(result.out, "  -       no\n");
+}
+
+TEST("the tarballs of an old Xcode do not depend on the number of threads") {
+  const std::string base = freshDirectory("oldxcode-j1");
+  REQUIRE(runTool({"--reproducible", "-j", "1", "-o", base,
+                   image("oldxcode-2")}).status == 0);
+
+  for (const char *jobs : {"2", "8"}) {
+    ut::Context context(std::string("-j") + jobs);
+    const std::string dir = freshDirectory(std::string("oldxcode-j") + jobs);
+    REQUIRE(runTool({"--reproducible", "-j", jobs, "-o", dir,
+                     image("oldxcode-2")}).status == 0);
+    CHECK(filesIn(dir) == filesIn(base));
+
+    for (const std::string &file : filesIn(base)) {
+      std::vector<uint8_t> a, b;
+      REQUIRE(util::readFile(base + "/" + file, a));
+      REQUIRE(util::readFile(dir + "/" + file, b));
+      CHECK(a == b);
+    }
+  }
+}
+
+TEST("a damaged archive or a hard link without data in an old Xcode is an "
+     "error and leaves no files") {
+  const std::string dir = freshDirectory("oldxcode-damaged");
+  harness::Result result = runTool({"-o", dir, image("oldxcode-damaged")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "MacOSX10.3.9.pkg/Contents/Archive.pax.gz");
+  CHECK_CONTAINS(result.err, "checksum");
+  CHECK(filesIn(dir).empty());
+
+  const std::string other = freshDirectory("oldxcode-empty-link");
+  result = runTool({"-o", other, image("oldxcode-empty-link")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "usr/include/l2.h is a hard link without data");
+  CHECK(filesIn(other).empty());
+}

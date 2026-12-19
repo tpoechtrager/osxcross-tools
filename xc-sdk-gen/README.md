@@ -1,7 +1,7 @@
 # xc-sdk-gen
 
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.gz` and so on) straight
-from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 3 to 27 and later) or a Command Line Tools `.dmg`. It reads the file once or
+from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 1.x to 27 and later) or a Command Line Tools `.dmg`. It reads the file once or
 twice and writes the tarballs, without extracting the Xcode to disk (which takes 40 GB and more for
 a recent Xcode).
 It is a replacement for `tools/gen_sdk_package_pbzx.sh` and `gen_sdk_package_p7zip.sh` of
@@ -237,8 +237,21 @@ symbolic link stays a link, and the files that macOS compresses (HFS compression
 Xcode 4.3 and later have the SDKs in `Xcode.app/Contents/Developer/Platforms/`, as an `.xip`
 does. Older images (Xcode 3.2 and earlier) have the SDK of macOS in an installer package
 `Packages/MacOSX10.6.pkg`, which `gen_sdk_package.sh` copies as it is; the tool does the same and
-writes the `.pkg` (not a tarball) into the output directory. The images of Xcode 2 have bundles
-instead of files there, and give an error, as the script does.
+writes the `.pkg` (not a tarball) into the output directory.
+
+The DVDs of Xcode 1 and 2 have bundles there instead of files
+(`Packages/MacOSX10.4.Universal.pkg/Contents/Archive.pax.gz`, in `Packages/Packages` for Xcode 2.5).
+`gen_sdk_package.sh` gives an error for them; the tool goes beyond it. The archive is a gzip stream
+of an odc cpio archive with the SDK in `Developer/SDKs/<name>.sdk` (`SDKs/<name>.sdk` in Xcode 2.5).
+The tool reads each archive twice, to find the SDKs and to write them, in one pass each with a
+memory that does not depend on the size, and writes a tarball for each SDK named after its
+directory (`MacOSX10.1.5.sdk.tar.xz`, `MacOSX10.4u.sdk.tar.xz`), like for any other Xcode. These
+Xcodes have no libc++ headers and no manual pages to add; the tarball gets the empty directory
+`usr/include/c++` that `gen_sdk_package.sh` makes in every SDK of macOS. A hard link in such an
+archive has its data (all the DVDs that were tried have none that is shared); one without data is an
+error. Tried: Xcode 1.0, 1.5 (a MacBinary file), the legacy tools 7K594, 2.2.1, 2.3, 2.4, 2.4.1 and
+2.5, whose tarballs equal `gzip -dc Archive.pax.gz | bsdtar` of the same packages except for that
+directory.
 
 The App Store installer of Xcode 4.1 and 4.2 for Lion (`installxcode_41_lion.dmg`) has one file,
 `InstallXcodeLion.pkg`, a flat package whose payload is a gzip stream of a cpio archive with
@@ -298,7 +311,7 @@ of each package is the one that is checked.
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
-- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.3 and later, `.dmg` of Xcode 3 and later (UDIF images with zlib,
+- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.3 and later, `.dmg` of Xcode 1 and later (UDIF images with zlib,
   bzip2 or ADC blocks and an HFS+ volume). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as

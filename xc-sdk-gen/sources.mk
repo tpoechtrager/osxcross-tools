@@ -11,6 +11,7 @@ LIB_SRCS = \
   extract/index.cpp \
   extract/lion.cpp \
   extract/output.cpp \
+  extract/pax-packages.cpp \
   extract/plan-run.cpp \
   extract/plan.cpp \
   extract/report.cpp \

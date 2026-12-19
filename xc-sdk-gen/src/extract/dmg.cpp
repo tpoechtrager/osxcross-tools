@@ -34,6 +34,7 @@
 #include "common/formats/image/udif.h"
 #include "extract/index.h"
 #include "extract/lion.h"
+#include "extract/pax-packages.h"
 #include "extract/plan-run.h"
 #include "extract/tarballs.h"
 #include "sdk/path.h"
@@ -89,6 +90,8 @@ public:
   // The files "*.pkg" in the root of the volume (the installer of Xcode 4
   // for Lion is one).
   std::vector<image::HfsEntry> installers;
+  // The SDK packages that are bundles (Xcode 1 and 2).
+  std::vector<PaxPackage> bundles;
 
 private:
   Action stop(const std::string &text) {
@@ -154,6 +157,18 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
   if (e.type == image::HfsEntry::FILE &&
       path.find('/') == std::string::npos && util::endsWith(path, ".pkg"))
     installers.push_back(e);
+
+  // The SDK packages of Xcode 1 and 2 are bundles with an archive in them.
+  std::string bundleName;
+
+  if (e.type == image::HfsEntry::FILE &&
+      sdk::isSdkPackageArchive(path, bundleName)) {
+    PaxPackage bundle;
+    bundle.name = bundleName;
+    bundle.archive = e;
+    bundles.push_back(bundle);
+    return CONTINUE;
+  }
 
   // The installer packages of an old image: Packages/MacOSX10.6.pkg.
   if (util::startsWith(path, "Packages/") &&
@@ -346,9 +361,11 @@ private:
 class DiskWriter : public SdkWriter {
 public:
   DiskWriter(DiskImage &image, const Index &index,
-             const std::vector<image::HfsEntry> &packages)
-      : image(image), index(index), packages(packages), files(0),
-        bytes(0) {}
+             const std::vector<image::HfsEntry> &packages,
+             const std::vector<PaxPackage> &bundles,
+             const std::vector<size_t> &bundleOf)
+      : image(image), index(index), packages(packages), bundles(bundles),
+        bundleOf(bundleOf), files(0), bytes(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
              std::vector<std::string> &created, std::string &error) override;
@@ -369,6 +386,11 @@ private:
   DiskImage &image;
   const Index &index;
   const std::vector<image::HfsEntry> &packages;
+  // The SDKs of Xcode 1 and 2, which are in archives of their packages
+  // instead of in the catalog: the packages, and the package of each SDK
+  // directory of the index.
+  const std::vector<PaxPackage> &bundles;
+  const std::vector<size_t> &bundleOf;
   uint64_t files;
   uint64_t bytes;
   std::chrono::steady_clock::time_point began;
@@ -631,8 +653,20 @@ bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
   }
 
   began = std::chrono::steady_clock::now();
-  return copyPackages(plan, options, created, error) &&
-         writeTarballs(plan, options, created, error);
+
+  if (!copyPackages(plan, options, created, error))
+    return false;
+
+  if (bundles.empty())
+    return writeTarballs(plan, options, created, error);
+
+  bool any = false;
+
+  for (const OutputPlan &output : plan.outputs)
+    any = any || !output.package;
+
+  return !any || writePaxTarballs(image.hfs.volume(), bundles, bundleOf, index,
+                                  plan, options, created, error);
 }
 
 } // unnamed namespace
@@ -709,7 +743,31 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
       return done;
   }
 
-  DiskWriter writer(image, index, packages);
+  // Xcode 1 and 2 have their SDKs in archives of bundle packages. A disk image
+  // with an application or with the single package files is read as before.
+  std::vector<PaxPackage> bundles;
+  std::vector<size_t> bundleOf;
+
+  if (index.apps.empty() && index.packages.empty() &&
+      !indexer.bundles.empty()) {
+    bundles = indexer.bundles;
+    notice.reset(new PhaseNotice(report, "Reading the SDK packages",
+                                 archive::bytesReadFromNow(file),
+                                 file.size()));
+
+    if (!indexPaxPackages(image.hfs.volume(), bundles, index, bundleOf,
+                          error)) {
+      error = path + ": " + error;
+      return false;
+    }
+
+    notice->end();
+    report.line(VERBOSE, "  " + util::plural(bundles.size(), "SDK package",
+                                             "SDK packages") +
+                             " with an archive (Xcode 1 and 2)");
+  }
+
+  DiskWriter writer(image, index, packages, bundles, bundleOf);
   return runPlan(path, index, options, out, report, started, writer, error);
 }
 

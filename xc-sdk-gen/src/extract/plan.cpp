@@ -37,6 +37,15 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
   plan = Plan();
   plan.app = chooseApp(index.apps);
   plan.label = index.label;
+  bool toolchainLibcxx = false;
+  bool toolchainMan = false;
+
+  for (const ToolchainItem &item : index.toolchain) {
+    toolchainLibcxx = toolchainLibcxx ||
+                      item.entry.path.compare(0, 18, "usr/include/c++/v1") == 0;
+    toolchainMan =
+        toolchainMan || item.entry.path.compare(0, 13, "usr/share/man") == 0;
+  }
 
   // An old disk image has no application, only installer packages.
   if (plan.app.empty() && index.packages.empty()) {
@@ -106,6 +115,9 @@ bool makePlan(const Index &index, const std::vector<std::string> &platforms,
       const SdkDirectory &directory = index.directories[output.directory];
       output.libcxx = !directory.hasLibcxxVersion;
       output.man = platform == "MacOSX";
+      output.ownLibcxx = directory.hasLibcxxVersion;
+      output.toolchainLibcxx = toolchainLibcxx;
+      output.toolchainMan = toolchainMan;
       output.bytes = directory.bytes;
       plan.outputs.push_back(output);
     }

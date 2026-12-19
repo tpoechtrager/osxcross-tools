@@ -93,6 +93,25 @@ bool isSdkPackageName(const std::string &name) {
          name.find("Patch") == std::string::npos;
 }
 
+bool isSdkPackageArchive(const std::string &path, std::string &name) {
+  const std::string suffix = "/Contents/Archive.pax.gz";
+
+  if (!util::startsWith(path, "Packages/") || !util::endsWith(path, suffix))
+    return false;
+
+  // Packages/<name>.pkg/..., or Packages/Packages/<name>.pkg/... (Xcode 2.5)
+  std::string middle = path.substr(9, path.size() - 9 - suffix.size());
+
+  if (util::startsWith(middle, "Packages/"))
+    middle = middle.substr(9);
+
+  if (middle.find('/') != std::string::npos || !isSdkPackageName(middle))
+    return false;
+
+  name = middle;
+  return true;
+}
+
 std::string stripDotSlash(const std::string &path) {
   if (path == ".")
     return std::string();
@@ -166,9 +185,26 @@ bool mayContainSdk(const std::string &fullPath) {
   Piece p[5];
   size_t count = split(path, 5, p);
 
-  // The installer packages of old images: the files of the directory.
-  if (count == 1 && p[0].is("Packages"))
-    return true;
+  // The installer packages of old images: the files of the directory, and
+  // the bundles of the SDKs (Xcode 1 and 2) with their Contents directory.
+  // Xcode 2.5 has them in Packages/Packages.
+  if (p[0].is("Packages")) {
+    if (count == 1)
+      return true;
+
+    size_t name = 1;
+
+    if (p[1].is("Packages")) {
+      if (count == 2)
+        return true;
+
+      name = 2;
+    }
+
+    return isSdkPackageName(p[name].str()) &&
+           (count == name + 1 || (count == name + 2 &&
+                                  p[name + 1].is("Contents")));
+  }
 
   if (!isAppName(p[0]))
     return false;

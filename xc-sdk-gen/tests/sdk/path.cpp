@@ -40,6 +40,28 @@ TEST("isSdkPackageName takes the packages of SDKs of macOS, not patches") {
   CHECK(!sdk::isSdkPackageName(""));
 }
 
+TEST("isSdkPackageArchive takes the archives of the SDK bundles of Xcode 1-2") {
+  std::string name;
+  CHECK(sdk::isSdkPackageArchive(
+      "Packages/MacOSX10.4.Universal.pkg/Contents/Archive.pax.gz", name));
+  CHECK_EQ(name, "MacOSX10.4.Universal.pkg");
+  CHECK(sdk::isSdkPackageArchive(
+      "Packages/Packages/MacOSX10.2.8.pkg/Contents/Archive.pax.gz", name));
+  CHECK_EQ(name, "MacOSX10.2.8.pkg");
+
+  for (const char *path :
+       {"Packages/MacOSX10.6.pkg", "Packages/DevSDK.pkg/Contents/"
+        "Archive.pax.gz", "Packages/MacOSX10.3.Patch.pkg/Contents/"
+        "Archive.pax.gz", "Packages/MacOSX10.3.pkg/Contents/Archive.bom",
+        "Packages/MacOSX10.3.pkg/Contents/Resources/Archive.pax.gz",
+        "Packages/Packages/Packages/MacOSX10.3.pkg/Contents/Archive.pax.gz",
+        "Other/MacOSX10.3.pkg/Contents/Archive.pax.gz",
+        "Packages/MacOSX10.3.pkg/Archive.pax.gz", ""}) {
+    ut::Context context(path);
+    CHECK(!sdk::isSdkPackageArchive(path, name));
+  }
+}
+
 TEST("stripDotSlash") {
   CHECK_EQ(sdk::stripDotSlash("./Xcode.app"), "Xcode.app");
   CHECK_EQ(sdk::stripDotSlash("."), "");
@@ -124,6 +146,10 @@ TEST("the walk of a disk image goes only where SDKs and toolchain files are") {
   const char *const yes[] = {
       "", ".", "Xcode.app", "Xcode-beta.app", "Xcode.app/Contents",
       "Xcode.app/Contents/Developer", "Packages",
+      "Packages/Packages", "Packages/MacOSX10.4.Universal.pkg",
+      "Packages/MacOSX10.4.Universal.pkg/Contents",
+      "Packages/Packages/MacOSX10.2.8.pkg",
+      "Packages/Packages/MacOSX10.2.8.pkg/Contents",
       "Xcode.app/Contents/Developer/Platforms",
       "Xcode.app/Contents/Developer/Platforms/MacOSX.platform",
       "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer",
@@ -144,6 +170,11 @@ TEST("the walk of a disk image goes only where SDKs and toolchain files are") {
       "Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/"
       "share/man/man1"};
   const char *const no[] = {
+      "Packages/DevSDK.pkg", "Packages/MacOSX10.4.Universal.pkg/Resources",
+      "Packages/MacOSX10.4.Universal.pkg/Contents/Resources",
+      "Packages/Packages/DevSDK.pkg/Contents",
+      "Packages/Packages/Packages/MacOSX10.2.8.pkg",
+      "Packages/MacOSX10.3.Patch.pkg/Contents",
       "Resources", "Applications", "Xcode.app/Contents/Resources",
       "Xcode.app/Contents/Developer/usr",
       "Xcode.app/Contents/Developer/Applications",

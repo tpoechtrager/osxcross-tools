@@ -108,7 +108,10 @@ std::string detailTable(const Plan &plan) {
 
     rows.push_back(
         {output.name, output.platform, util::formatBytes(output.bytes),
-         output.libcxx ? "toolchain" : "SDK", output.man ? "yes" : "no"});
+         output.libcxx && output.toolchainLibcxx
+             ? "toolchain"
+             : output.ownLibcxx ? "SDK" : "-",
+         output.man && output.toolchainMan ? "yes" : "no"});
   }
 
   std::vector<size_t> width(5, 0);

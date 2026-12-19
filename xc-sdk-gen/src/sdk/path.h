@@ -54,13 +54,20 @@ std::string stripDotSlash(const std::string &path);
 // MacOSX10.4.Universal.pkg). What gen_sdk_package.sh copies.
 bool isSdkPackageName(const std::string &name);
 
+// True if a path of a disk image (from the root of the volume) is the archive
+// of an SDK package of Xcode 1 and 2: Packages/<name>.pkg/Contents/
+// Archive.pax.gz, also below Packages/Packages (Xcode 2.5), where <name> is a
+// name that isSdkPackageName() accepts. 'name' receives it.
+bool isSdkPackageArchive(const std::string &path, std::string &name);
+
 // Classifies a path of the archive (with or without the "./").
 Location classify(const std::string &path);
 
 // True if a directory of a disk image (the path from the root of the volume)
 // is, or is above, a place that has what the tool needs: the SDKs of a
 // platform of the Xcode application, the libc++ headers and manual pages of
-// its toolchain, and the installer packages (Packages) of the old images.
+// its toolchain, and the installer packages (Packages) of the old images,
+// with the Contents directory of the bundles of the SDKs.
 // The walk of a disk image goes only into such directories.
 bool mayContainSdk(const std::string &path);
 
