@@ -52,9 +52,12 @@ struct HuffmanTable {
   HuffmanTable() : bits(1), entries(size_t(1) << MaxBits, 0) {}
 
   // Builds the table from the code lengths of the symbols (0: not used).
-  // Fails if the code is oversubscribed, or incomplete with more than one
-  // symbol (a distance code may have a single one).
-  bool build(const uint8_t *lengths, size_t count) {
+  // Fails if the code is oversubscribed or incomplete. As in zlib, an
+  // incomplete code is accepted if no symbol has a code (a block that does
+  // not use the alphabet) and, with 'allowSingle', if one symbol has a code
+  // of one bit (RFC 1951, section 3.2.7). The code of the code lengths must
+  // be complete.
+  bool build(const uint8_t *lengths, size_t count, bool allowSingle) {
     unsigned counts[MaxBits + 1] = {0};
     size_t used = 0;
     int longest = 1;
@@ -76,7 +79,7 @@ struct HuffmanTable {
         return false;
     }
 
-    if (left > 0 && used > 1)
+    if (left > 0 && used != 0 && !(allowSingle && used == 1 && longest == 1))
       return false;
 
     bits = longest;
@@ -119,8 +122,8 @@ public:
   Inflater(GzipInput &input, Sink &output)
       : input(input), output(output), inputBuffer(InputSize),
         outputBuffer(OutputSize), inputPos(0), inputEnd(0), inputDone(false),
-        bitBuffer(0), bitCount(0), outputPos(0), written(0), crc(0),
-        total(0) {}
+        inputFailed(false), headerCrc(0), bitBuffer(0), bitCount(0),
+        outputPos(0), written(0), crc(0), total(0) {}
 
   bool run(std::string &error);
 
@@ -135,6 +138,7 @@ private:
   bool pull();
   void refill();
   bool getBits(int count, unsigned &value);
+  bool headerByte(unsigned &value);
   bool decodeSymbol(const HuffmanTable &table, unsigned &symbol);
   void alignToByte();
   bool flush();
@@ -156,6 +160,8 @@ private:
   size_t inputPos;
   size_t inputEnd;
   bool inputDone;
+  bool inputFailed; // reading the input failed (not: it ended)
+  uint32_t headerCrc; // of the bytes of the header read so far
   uint64_t bitBuffer;
   int bitCount;
   size_t outputPos; // where the next byte goes
@@ -175,6 +181,7 @@ bool Inflater::pull() {
 
   if (!input.read(inputBuffer.data(), inputBuffer.size(), count, reason)) {
     inputDone = true;
+    inputFailed = true;
 
     if (reason.empty())
       reason = "cannot read the gzip data";
@@ -214,6 +221,16 @@ bool Inflater::getBits(int count, unsigned &value) {
   value = static_cast<unsigned>(bitBuffer & ((uint64_t(1) << count) - 1));
   bitBuffer >>= count;
   bitCount -= count;
+  return true;
+}
+
+// A byte of the header, which the CRC of the header covers.
+bool Inflater::headerByte(unsigned &value) {
+  if (!getBits(8, value))
+    return false;
+
+  const uint8_t byte = static_cast<uint8_t>(value);
+  headerCrc = libdeflate_crc32(headerCrc, &byte, 1);
   return true;
 }
 
@@ -277,9 +294,10 @@ bool Inflater::makeRoom() {
 
 bool Inflater::header() {
   unsigned id1, id2, method, flags, ignored;
+  headerCrc = 0;
 
-  if (!getBits(8, id1) || !getBits(8, id2) || !getBits(8, method) ||
-      !getBits(8, flags))
+  if (!headerByte(id1) || !headerByte(id2) || !headerByte(method) ||
+      !headerByte(flags))
     return false;
 
   if (id1 != 0x1f || id2 != 0x8b)
@@ -293,18 +311,18 @@ bool Inflater::header() {
 
   // The time, the extra flags and the operating system.
   for (int i = 0; i < 6; i++) {
-    if (!getBits(8, ignored))
+    if (!headerByte(ignored))
       return false;
   }
 
   if (flags & 4) {
     unsigned low, high;
 
-    if (!getBits(8, low) || !getBits(8, high))
+    if (!headerByte(low) || !headerByte(high))
       return false;
 
     for (unsigned i = 0; i < (low | high << 8); i++) {
-      if (!getBits(8, ignored))
+      if (!headerByte(ignored))
         return false;
     }
   }
@@ -313,17 +331,22 @@ bool Inflater::header() {
   for (unsigned mask : {8u, 16u}) {
     if (flags & mask) {
       do {
-        if (!getBits(8, ignored))
+        if (!headerByte(ignored))
           return false;
       } while (ignored != 0);
     }
   }
 
   if (flags & 2) {
+    // The low 16 bits of the CRC-32 of the header before this field.
+    const uint32_t expected = headerCrc & 0xffff;
     unsigned crc16;
 
     if (!getBits(16, crc16))
       return false;
+
+    if (crc16 != expected)
+      return fail("the checksum of the gzip header is wrong");
   }
 
   return true;
@@ -409,7 +432,8 @@ bool Inflater::fixedTables() {
   for (int i = 0; i < 32; i++)
     lengths[288 + i] = 5;
 
-  return literals.build(lengths, 288) && distances.build(lengths + 288, 32);
+  return literals.build(lengths, 288, false) &&
+         distances.build(lengths + 288, 32, false);
 }
 
 bool Inflater::dynamicTables() {
@@ -439,7 +463,7 @@ bool Inflater::dynamicTables() {
 
   HuffmanTable lengthCode;
 
-  if (!lengthCode.build(codeLengths, 19))
+  if (!lengthCode.build(codeLengths, 19, false))
     return fail("invalid code lengths in gzip data");
 
   uint8_t lengths[286 + 30];
@@ -491,8 +515,8 @@ bool Inflater::dynamicTables() {
   if (lengths[256] == 0)
     return fail("invalid Huffman code in gzip data");
 
-  if (!literals.build(lengths, literalCount) ||
-      !distances.build(lengths + literalCount, distanceCount))
+  if (!literals.build(lengths, literalCount, true) ||
+      !distances.build(lengths + literalCount, distanceCount, true))
     return fail("invalid Huffman code in gzip data");
 
   return true;
@@ -624,6 +648,11 @@ bool Inflater::run(std::string &error) {
     total = 0;
     good = header() && blocks() && trailer();
   }
+
+  // A failed read can hide in the bytes that were looked at to see whether
+  // another member follows: that is an error, not the end of the stream.
+  if (good && inputFailed)
+    good = false;
 
   if (!good)
     error = reason.empty() ? "cannot decode the gzip data" : reason;

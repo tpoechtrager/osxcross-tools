@@ -81,6 +81,27 @@ public:
   size_t pos;
 };
 
+// The bytes of a stream in one piece, then a read that fails.
+class FailAfterInput : public compress::GzipInput {
+public:
+  explicit FailAfterInput(const Bytes &data) : data(data), calls(0) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &error) override {
+    if (calls++ == 0) {
+      count = std::min(capacity, data.size());
+      std::copy(data.begin(), data.begin() + count, buffer);
+      return true;
+    }
+
+    error = "disk on fire";
+    return false;
+  }
+
+  const Bytes &data;
+  int calls;
+};
+
 // Fails after some bytes.
 class FailingInput : public compress::GzipInput {
 public:
@@ -419,4 +440,30 @@ TEST("decoding gzip reports a failing input and a failing output") {
   error.clear();
   CHECK(!compress::decodeGzipStream(source, failing, error));
   CHECK_CONTAINS(error, "cannot write");
+}
+
+TEST("a failing read after the last member is an error, not the end") {
+  Bytes member;
+  std::string error;
+  const Bytes data = sampleData(300, 2);
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), data.size(), member,
+                                    error));
+
+  // The input supplies one complete member and then fails: it is not known
+  // whether another member follows.
+  FailAfterInput input(member);
+  compress::MemorySink sink;
+  CHECK(!compress::decodeGzipStream(input, sink, error));
+  CHECK_EQ(error, "disk on fire");
+  CHECK(sink.bytes == data);
+
+  // The same if the failing read happens while the trailer is still in the
+  // buffered bits (the decoder looks ahead for the next member).
+  Bytes two = member;
+  two.insert(two.end(), member.begin(), member.end());
+  FailAfterInput second(two);
+  compress::MemorySink sink2;
+  error.clear();
+  CHECK(!compress::decodeGzipStream(second, sink2, error));
+  CHECK_EQ(error, "disk on fire");
 }

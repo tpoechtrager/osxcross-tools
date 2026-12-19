@@ -131,6 +131,110 @@ def distance_cases(m):
     m.add("overlap-raw", "raw", checked(raw, out), out)
 
 
+def canonical(lengths):
+    """The canonical Huffman codes of RFC 1951 for the lengths (0: none)."""
+    counts = [0] * 16
+    for length in lengths:
+        counts[length] += 1
+    counts[0] = 0
+    code = 0
+    first = [0] * 16
+    for bits in range(1, 16):
+        code = (code + counts[bits - 1]) << 1
+        first[bits] = code
+    codes = {}
+    for symbol, length in enumerate(lengths):
+        if length:
+            codes[symbol] = first[length]
+            first[length] += 1
+    return codes
+
+
+def balanced_lengths(symbols):
+    """Lengths of a complete code for a set of symbols (two or more)."""
+    k = len(symbols)
+    m = (k - 1).bit_length()
+    short = (1 << m) - k
+    return {sym: m - 1 if i < short else m
+            for i, sym in enumerate(sorted(symbols))}
+
+
+CODE_LENGTH_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2,
+                     14, 1, 15]
+
+
+def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None):
+    """A last block with a dynamic code with exactly these lengths (257 to
+    286 literal and length symbols, 1 to 32 distance symbols), whose
+    code length code is complete unless 'cl' (symbol: length) says
+    otherwise. 'symbols' are the literal and length symbols to write (no
+    extra bits). Returns the deflate bytes."""
+    sequence = literal_lengths + distance_lengths
+    cl = cl or balanced_lengths(set(sequence))
+    cl_lengths = [cl.get(i, 0) for i in range(19)]
+    count = max(i for i, sym in enumerate(CODE_LENGTH_ORDER)
+                if cl_lengths[sym]) + 1
+    w = BitWriter()
+    w.bits(1, 1)
+    w.bits(2, 2)
+    w.bits(len(literal_lengths) - 257, 5)
+    w.bits(len(distance_lengths) - 1, 5)
+    w.bits(max(count, 4) - 4, 4)
+    for i in range(max(count, 4)):
+        w.bits(cl_lengths[CODE_LENGTH_ORDER[i]], 3)
+    cl_codes = canonical(cl_lengths)
+    for length in sequence:
+        w.code(cl_codes[length], cl_lengths[length])
+    codes = canonical(literal_lengths)
+    for symbol in symbols:
+        w.code(codes[symbol], literal_lengths[symbol])
+    return w.finish()
+
+
+def huffman_cases(m):
+    """Codes with a single symbol and incomplete codes. The expectation
+    (and every rejection) is that of Python's zlib."""
+    def case(name, raw):
+        try:
+            out = zlib.decompress(raw, -15)
+        except zlib.error:
+            out = None
+        m.add(name + "-raw", "raw", raw, out)
+        # Reject cases are also gzip members, with the CRC of an empty output.
+        if out is None:
+            m.add(name + "-gzip", "gzip", gzip_member(raw, b""), None)
+        return out
+
+    eob = [0] * 256 + [1]
+    # Only the end-of-block code, of one bit, and one distance code of one
+    # bit: zlib accepts it.
+    assert case("huffman-eob-only", dynamic_block(eob, [1], [256])) == b""
+    # The same with no distance code at all.
+    assert case("huffman-no-distance", dynamic_block(eob, [0], [256])) == b""
+    # A literal and the end of the block with one bit each.
+    lits = [0] * 97 + [1] + [0] * 158 + [1]
+    assert case("huffman-two-literals",
+                dynamic_block(lits, [0], [97, 97, 256])) == b"aa"
+    # A single code that is not one bit long, in the literals or distances.
+    assert case("huffman-eob-two-bits",
+                dynamic_block([0] * 256 + [2], [1], [256])) is None
+    assert case("huffman-distance-two-bits",
+                dynamic_block(eob, [2], [256])) is None
+    assert case("huffman-distance-three-symbols-incomplete",
+                dynamic_block(eob, [2, 2, 0, 0, 0], [256])) is None
+    # An incomplete literal code with two symbols.
+    assert case("huffman-literals-incomplete",
+                dynamic_block([0] * 97 + [1] + [0] * 158 + [2], [0],
+                              [256])) is None
+    # An incomplete code of the code lengths.
+    assert case("huffman-code-length-incomplete",
+                dynamic_block(eob, [1], [256], cl={0: 1, 1: 2})) is None
+    # 31 distance codes, the last two unused: RFC 1951 allows it, zlib and
+    # this decoder do not.
+    assert case("huffman-31-distances",
+                dynamic_block(eob, [1] + [0] * 30, [256])) is None
+
+
 def zlib_cases(m):
     sizes = [0, 1, 2, 3, 100, 1000, 32767, 32768, 32769, 65535, 65536, 300000]
     for kind in ("text", "random", "zeros", "pattern"):
@@ -243,18 +347,38 @@ def gzip_cases(m, directory):
     text = common.text_bytes(7, 5000)
     raw = compress(text, 6, -15)
     fields = [("fname", 8, b"name.txt\0"), ("fcomment", 16, b"a comment\0"),
-              ("fextra", 4, struct.pack("<H", 6) + b"AB\x02\x00xy"),
-              ("fhcrc", 2, b"\x12\x34")]
+              ("fextra", 4, struct.pack("<H", 6) + b"AB\x02\x00xy")]
     for name, flag, extra in fields:
         member = gzip_member(raw, text, flag, extra)
         assert gzip.decompress(member) == text
         m.add("header-" + name + "-gzip", "gzip", member, text)
+    # The CRC of the header: the low 16 bits of the CRC-32 of the header
+    # bytes before it. A valid one, and one that is wrong (zlib: "header crc
+    # mismatch").
+    def with_header_crc(flags, extra, damage=0):
+        head = (b"\x1f\x8b\x08" + bytes([flags | 2]) + bytes(4) +
+                b"\x00\x03" + extra)
+        crc = (zlib.crc32(head) & 0xffff) ^ damage
+        return head + struct.pack("<H", crc) + raw + struct.pack(
+            "<II", zlib.crc32(text) & 0xffffffff, len(text))
+
+    member = with_header_crc(0, b"")
+    assert zlib.decompress(member, 31) == text
+    m.add("header-fhcrc-gzip", "gzip", member, text)
+    bad = with_header_crc(0, b"", damage=1)
+    try:
+        zlib.decompress(bad, 31)
+        assert False
+    except zlib.error:
+        pass
+    m.add("header-fhcrc-wrong-gzip", "gzip", bad, None)
     # All of them, in the order of the standard (extra, name, comment, crc).
-    extra = b"".join(e for n, f, e in (fields[2], fields[0], fields[1],
-                                       fields[3]))
-    member = gzip_member(raw, text, 4 | 8 | 16 | 2, extra)
-    assert gzip.decompress(member) == text
+    extra = b"".join(e for n, f, e in (fields[2], fields[0], fields[1]))
+    member = with_header_crc(4 | 8 | 16, extra)
+    assert zlib.decompress(member, 31) == text
     m.add("header-all-gzip", "gzip", member, text)
+    bad = with_header_crc(4 | 8 | 16, extra, damage=0x8000)
+    m.add("header-all-wrong-crc-gzip", "gzip", bad, None)
 
     # Members one after the other, also an empty one.
     other = common.random_bytes(8, 3000)
@@ -281,6 +405,7 @@ def write(directory):
     m = common.Manifest(directory)
     distance_cases(m)
     zlib_cases(m)
+    huffman_cases(m)
     sources = []
     for name, data in (("text", common.text_bytes(1, 6000)),
                        ("random", common.random_bytes(2, 2000)),

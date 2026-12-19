@@ -80,7 +80,15 @@ public:
 // before the error is not taken back. Bytes after the last member that do
 // not start another one are ignored, as gzip does (with a warning). Fails
 // with a lower case reason without a period for a header or data that is
-// wrong or cut off, a wrong checksum, and for an input or output that fails.
+// wrong or cut off, a wrong checksum (of a member and of a header that has
+// one), and for an input or output that fails, also after the last member.
+//
+// The Huffman codes are checked as zlib does: oversubscribed or incomplete
+// codes are errors, except one code of one bit for the literals and
+// lengths or the distances, and no distance code at all if no match is
+// coded. Like zlib, it refuses a dynamic block that declares 31 or 32
+// distance codes (RFC 1951 allows them if the last two are unused), which no
+// encoder writes.
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error);
 
 } // namespace compress

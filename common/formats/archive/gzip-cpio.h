@@ -27,9 +27,15 @@
 
 namespace archive {
 
-// Reads all of 'gzip' from offset 0, in order and in pieces of 64 KiB (a
-// caller may rely on that, for a checksum of the bytes), and gives the
-// entries of the cpio archive to 'handler' as CpioReader does. Fails if the
+// Reads 'gzip' from offset 0, in order and in pieces of 64 KiB (a caller may
+// rely on that, for a checksum of the bytes), and gives the entries of the
+// cpio archive to 'handler' as CpioReader does. It reads up to the end of the
+// last gzip member and a little more (the decoder looks ahead to see whether
+// another member follows), not necessarily to the end of the source: bytes
+// after the last member that are not gzip stay unread, as does the rest of
+// the source when the handler stops. A caller that needs every byte of the
+// source, for a checksum, reads the rest itself (HashingSource::finish()).
+// Fails if the
 // gzip data is wrong or cut off, if the cpio archive is wrong, or if it ends
 // without its trailer before the handler asked to stop. When the handler
 // asks to stop, the rest of the stream is not decoded and its checksum is
