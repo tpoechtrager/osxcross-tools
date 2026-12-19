@@ -37,13 +37,29 @@ uint64_t estimateMemory(unsigned slots, size_t tarballs, int level,
               block + (32u << 20));
 }
 
+uint64_t usableMemory(uint64_t availableBytes, uint64_t processBytes) {
+  if (availableBytes == 0)
+    return processBytes;
+
+  if (processBytes == 0)
+    return availableBytes;
+
+  return std::min(availableBytes, processBytes);
+}
+
 ThreadChoice chooseThreads(unsigned cpus, uint64_t availableBytes,
-                           size_t tarballs, int level, OutputFormat format) {
+                           size_t tarballs, int level, OutputFormat format,
+                           uint64_t processBytes) {
   ThreadChoice choice;
   choice.threads = std::max(1u, cpus);
 
-  if (availableBytes != 0)
-    choice.limit = availableBytes / 100 * UsableMemoryPercent;
+  const uint64_t usable = usableMemory(availableBytes, processBytes);
+  choice.processLimited =
+      processBytes != 0 &&
+      (availableBytes == 0 || processBytes < availableBytes);
+
+  if (usable != 0)
+    choice.limit = usable / 100 * UsableMemoryPercent;
 
   choice.estimate = estimateMemory(choice.threads, tarballs, level, format);
 

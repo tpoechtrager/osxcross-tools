@@ -160,9 +160,13 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   thread at level 5), asks the system how much memory is available (what can be used without
   swapping, including the page cache: `MemAvailable` on Linux, free and inactive pages on macOS and
   the BSDs, `ullAvailPhys` on Windows) and takes the largest number of threads whose estimate fits
-  into 80% of it, at least one. When it lowers the number it says so ("Using 11 threads instead of
-  32: about 2.9 GB of memory is available"); `-v` shows the estimate and the available memory, and
-  also says if the system does not tell.
+  into 80% of it, at least one. The memory is the smaller of the available memory and what the
+  process can address: 2 GiB with 32-bit pointers (half of the address space), and the
+  `RLIMIT_AS` and `RLIMIT_DATA` limits on POSIX systems. When it lowers the number it says so
+  ("Using 11 threads instead of 32: about 2.9 GB of memory is available"); `-v` shows the estimate,
+  the available memory and the limit of the process if it is the smaller one, and also says if the
+  system does not tell. An explicit `-j` is used as given; if its estimate does not fit, the tool
+  prints a warning and goes on.
 - The checksum of the input: the XAR table of contents of an `.xip` is always checked against its
   SHA-1 (it is tiny), and the SHA-1 of the Content, which is the only protection against a damaged
   download because the xz chunks have no check of their own, unless `--no-verify` is given: then

@@ -102,3 +102,38 @@ TEST("there is at least one thread, and never more than the processors") {
   CHECK(extract::chooseThreads(32, memory, 9, 9).threads <
         extract::chooseThreads(32, memory, 9, 0).threads);
 }
+
+TEST("a smaller process limit bounds the threads, 0 means none") {
+  const uint64_t plenty = static_cast<uint64_t>(256) << 30;
+  const uint64_t two = static_cast<uint64_t>(2) << 30;
+
+  CHECK_EQ(extract::usableMemory(0, 0), static_cast<uint64_t>(0));
+  CHECK_EQ(extract::usableMemory(plenty, 0), plenty);
+  CHECK_EQ(extract::usableMemory(0, two), two);
+  CHECK_EQ(extract::usableMemory(plenty, two), two);
+  CHECK_EQ(extract::usableMemory(two, plenty), two);
+
+  // The 32-bit case: 32 processors, 2 GiB of address space, much memory.
+  extract::ThreadChoice choice =
+      extract::chooseThreads(32, plenty, 9, 5, extract::FORMAT_XZ, two);
+  CHECK(choice.processLimited);
+  CHECK(choice.reduced);
+  CHECK(choice.threads < 32u && choice.threads > 1u);
+  CHECK(choice.estimate <= choice.limit);
+  CHECK(choice.limit <= two / 100 * 80);
+  CHECK(extract::estimateMemory(choice.threads + 1, 9, 5) > choice.limit);
+
+  // The available memory is the smaller one: not limited by the process.
+  choice = extract::chooseThreads(32, two, 9, 5, extract::FORMAT_XZ, plenty);
+  CHECK(!choice.processLimited);
+
+  // Only the process limit is known.
+  choice = extract::chooseThreads(32, 0, 9, 5, extract::FORMAT_XZ, two);
+  CHECK(choice.processLimited);
+  CHECK(choice.threads < 32u);
+
+  // No limit of the process: as before.
+  choice = extract::chooseThreads(32, plenty, 9, 5, extract::FORMAT_XZ, 0);
+  CHECK(!choice.processLimited);
+  CHECK_EQ(choice.threads, 32u);
+}

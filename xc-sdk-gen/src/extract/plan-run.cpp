@@ -199,21 +199,31 @@ bool runPlan(const std::string &path, const Index &index,
   for (const OutputPlan &output : plan.outputs)
     tarballs += output.package ? 0 : 1;
 
+  const uint64_t available = platform::getAvailableMemory();
+  const uint64_t processLimit = platform::getProcessMemoryLimit();
+
   // Without -j the number of processors, if the memory is enough.
   if (options.jobsAuto) {
-    const uint64_t available = platform::getAvailableMemory();
     const ThreadChoice choice =
         chooseThreads(options.extract.jobs, available, tarballs,
-                      options.extract.level, options.extract.format);
+                      options.extract.level, options.extract.format,
+                      processLimit);
     extractOptions.jobs = choice.threads;
 
-    if (available == 0) {
+    if (available == 0 && processLimit == 0) {
       report.line(VERBOSE,
                   "  The available memory is not known: using " +
                       util::plural(choice.threads, "thread", "threads"));
     } else {
       report.line(VERBOSE,
-                  "  Memory: " + util::formatBytes(available) + " available, " +
+                  "  Memory: " +
+                      (available != 0
+                           ? util::formatBytes(available) + " available, "
+                           : std::string()) +
+                      (choice.processLimited
+                           ? util::formatBytes(processLimit) +
+                                 " addressable by this process, "
+                           : std::string()) +
                       util::formatBytes(choice.limit) + " may be used; " +
                       util::plural(choice.threads, "thread", "threads") +
                       " need about " + util::formatBytes(choice.estimate));
@@ -223,8 +233,32 @@ bool runPlan(const std::string &path, const Index &index,
       report.line(NORMAL, "Using " + std::to_string(choice.threads) +
                               " threads instead of " +
                               std::to_string(options.extract.jobs) +
-                              ": about " + util::formatBytes(available) +
-                              " of memory is available");
+                              ": about " +
+                              util::formatBytes(
+                                  usableMemory(available, processLimit)) +
+                              (choice.processLimited
+                                   ? " of memory can be addressed"
+                                   : " of memory is available"));
+  } else {
+    const uint64_t usable = usableMemory(available, processLimit);
+    const uint64_t needed =
+        estimateMemory(options.extract.jobs, tarballs, options.extract.level,
+                       options.extract.format);
+
+    if (tarballs != 0 && usable != 0 &&
+        needed > usable / 100 * UsableMemoryPercent)
+      report.line(NORMAL,
+                  "Warning: " +
+                      util::plural(options.extract.jobs, "thread", "threads") +
+                      " need about " + util::formatBytes(needed) +
+                      " of memory, but only " +
+                      util::formatBytes(usable / 100 * UsableMemoryPercent) +
+                      " may be used (" +
+                      util::formatBytes(usable) +
+                      (processLimit != 0 && processLimit == usable
+                           ? " addressable by this process"
+                           : " available") +
+                      "); the run may fail");
   }
 
   // The threads and the memory are said before the table: a line after it
