@@ -47,7 +47,13 @@ bool decodeXz(const uint8_t *in, size_t inSize, uint8_t *out,
               size_t outCapacity, size_t &outSize, std::string &error,
               uint64_t memoryLimit = DefaultXzMemoryLimit);
 
-// The same into a vector, for data of an unknown size; fails if the result
+// Decode a prefix until the input or output buffer runs out. 'written'
+// receives the number of decoded bytes. The input may itself be a prefix.
+// This does not check the integrity or completeness of the stream.
+bool decodeXzPrefix(const uint8_t *in, size_t inSize, uint8_t *out,
+                    size_t capacity, size_t &written, std::string &error);
+
+// Decode into a vector for data of an unknown size. Fail if the result
 // would be larger than 'maxSize'.
 bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,
               size_t maxSize, std::string &error,

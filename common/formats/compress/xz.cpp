@@ -58,7 +58,7 @@ struct ThreadDecoder {
 // the output did not fit.
 bool decodeInto(const uint8_t *in, size_t inSize, uint8_t *out,
                 size_t outCapacity, size_t &outSize, std::string &error,
-                uint64_t memoryLimit, bool &tooLarge) {
+                uint64_t memoryLimit, bool &tooLarge, bool prefix = false) {
   static thread_local ThreadDecoder decoder;
   lzma_stream &stream = decoder.stream;
   tooLarge = false;
@@ -75,7 +75,13 @@ bool decodeInto(const uint8_t *in, size_t inSize, uint8_t *out,
   stream.avail_out = outCapacity;
 
   do {
-    code = lzma_code(&stream, LZMA_FINISH);
+    code = lzma_code(&stream, prefix ? LZMA_RUN : LZMA_FINISH);
+
+    if (prefix && code == LZMA_OK &&
+        (stream.avail_in == 0 || stream.avail_out == 0)) {
+      outSize = outCapacity - stream.avail_out;
+      return true;
+    }
   } while (code == LZMA_OK);
 
   size_t outLeft = stream.avail_out;
@@ -104,6 +110,13 @@ bool decodeXz(const uint8_t *in, size_t inSize, uint8_t *out,
   bool tooLarge;
   return decodeInto(in, inSize, out, outCapacity, outSize, error,
                     memoryLimit, tooLarge);
+}
+
+bool decodeXzPrefix(const uint8_t *in, size_t inSize, uint8_t *out,
+                    size_t capacity, size_t &written, std::string &error) {
+  bool tooLarge;
+  return decodeInto(in, inSize, out, capacity, written, error,
+                    DefaultXzMemoryLimit, tooLarge, /*prefix=*/true);
 }
 
 bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,

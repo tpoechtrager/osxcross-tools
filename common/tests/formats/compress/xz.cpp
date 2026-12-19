@@ -160,6 +160,30 @@ TEST("xz decoder into a buffer") {
   CHECK(checked > 20);
 }
 
+TEST("xz prefixes stop at either buffer and leave the decoder reusable") {
+  const Bytes data = sampleData(100000, 42);
+  const Bytes packed = assemble(data, 1, 20000);
+  Bytes out(data.size());
+  std::string error;
+  size_t written;
+
+  REQUIRE(compress::decodeXzPrefix(packed.data(), packed.size(), out.data(),
+                                    30000, written, error));
+  CHECK_EQ(written, 30000u);
+  CHECK(std::equal(out.begin(), out.begin() + written, data.begin()));
+
+  std::fill(out.begin(), out.end(), 0);
+  REQUIRE(compress::decodeXzPrefix(packed.data(), packed.size() / 2,
+                                    out.data(), out.size(), written, error));
+  REQUIRE(written > 0 && written < data.size());
+  CHECK(std::equal(out.begin(), out.begin() + written, data.begin()));
+  CHECK(!compress::decodeXz(packed.data(), packed.size() / 2, out.data(),
+                            out.size(), written, error));
+  REQUIRE(compress::decodeXz(packed.data(), packed.size(), out.data(),
+                             out.size(), written, error));
+  CHECK(out == data);
+}
+
 TEST("xz decoder is correct after a failure and with other dictionary sizes") {
   // The decoder of a thread is used again for the next stream.
   const Bytes data = sampleData(200000, 5);
