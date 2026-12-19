@@ -51,6 +51,21 @@ def write(directory):
         m.add(name, "aea", data, b"")
         xip.write_expectation(m, name, tree)
 
+    # Segment 8 has invalid magic-like bytes before two real records.
+    # In segment 9 a decoy crosses the prefix boundary but ends inside
+    # the segment. Trusting it would put Y before the last two records.
+    tree = xip.xcode()
+    size = 2 << 20
+    decoy = aar.regular("Y", bytes(size // 2)) + bytes(128)
+    tree.file("Xcode.app/Contents/Before", bytes(8 * size) + b"AA01\0\0")
+    tree.file("Xcode.app/Contents/Before1", b"one")
+    tree.file("Xcode.app/Contents/Before2", bytes(size) + decoy)
+    tree.file("Xcode.app/Contents/ZZZ", bytes(7 * size))
+    tree.file("Xcode.app/Contents/ZZZa", b"a")
+    tree.file("Xcode.app/Contents/ZZZb", b"b")
+    m.add("aea-prefix", "aea", aea.build(stream(tree), size, 4), b"")
+    xip.write_expectation(m, "aea-prefix", tree)
+
     # The same Xcode in the order of a tree: the records are not sorted, so
     # the search by path cannot be used.
     tree = cases["tree"][1]

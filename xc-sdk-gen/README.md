@@ -263,13 +263,13 @@ The segments are used like the chunks of an `.xip`, with differences that come f
 - Hard links are files that have their data, so there is nothing to look up for them.
 - There are no times. The entries get the time of the run (taken once, the same for all entries,
   as extracting the archive would give); with `--reproducible` the usual rule applies.
-- Because the records are sorted by path, everything below a path is one range. The first pass
-  does not decode all segments: it reads the first record of every 8th segment, narrows down where
-  the SDKs of the platforms and the files of the toolchain that go into them begin and end, and
-  decodes only the segments in between (418 of 624 segments in Xcode 27.3 for all platforms: 227
-  to find the ranges and 191 in them). It checks the order that it relies on (the sampled records and the records that it
-  reads must increase) and reads all segments instead if they do not (also for a file of fewer
-  than 16 segments). `--full-index` always reads all segments.
+- The records are sorted by path, so everything below a path forms one range. The first pass
+  samples every eighth segment and narrows down the boundaries of the SDKs and toolchain files.
+  With checksums it samples wide gaps at thirds before searching the remaining gaps. With
+  `--no-verify` it can read just the beginning of a compressed segment. If the sample has no
+  reliable header, the tool uses the surrounding records to cover a wider range. It decodes the
+  selected ranges in full. If the sampled or parsed paths are out of order, or the file has fewer
+  than 16 segments, it reads all segments. `--full-index` always reads all segments.
 - The `.aea` of Xcode 27.3 is not the same build as its `.xip`: the SDKs differ in 13 empty
   directories, 8 Mach-O files, the modes of some directories and links, and the times.
 

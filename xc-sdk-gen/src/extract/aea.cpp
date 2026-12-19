@@ -167,7 +167,8 @@ bool processAea(const archive::FileSource &file, const std::string &path,
   if (!options.extract.fullIndex) {
     std::string reason;
     AeaIndexResult result = buildAeaIndexSorted(
-        file, chunks, decoder, jobs, time, index, indexStats, reason, error);
+        file, chunks, decoder, jobs, time, index, indexStats, reason, error,
+        verify);
 
     if (result == AEA_INDEX_FAILED) {
       error = path + ": " + error;

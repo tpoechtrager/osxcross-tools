@@ -73,18 +73,22 @@ public:
 
   void run() override {
     util::BudgetSlot slot(budget);
-    std::vector<uint8_t> stored =
-        stock->get(static_cast<size_t>(chunk.storedSize));
 
-    if (content.read(chunk.offset, stored.data(), stored.size(), error)) {
+    // Compressed input stays on this worker. Sharing its buffer with
+    // decoded chunks would clear most of a chunk on each resize.
+    static thread_local std::vector<uint8_t> stored;
+    const size_t size = static_cast<size_t>(chunk.storedSize);
+
+    if (stored.size() < size)
+      stored.resize(size);
+
+    if (content.read(chunk.offset, stored.data(), size, error)) {
       data = stock->get(static_cast<size_t>(chunk.size));
       ok = decoder != nullptr
                ? decoder->decode(chunk, stored.data(), data.data(), error)
                : archive::decodePbzxChunk(chunk, stored.data(), data.data(),
                                           error);
     }
-
-    stock->put(stored);
   }
 
   const archive::Source &content;

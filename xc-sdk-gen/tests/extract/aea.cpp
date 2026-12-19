@@ -141,6 +141,18 @@ TEST("the search by path is used for sorted records and not for others") {
   CHECK_NOT_CONTAINS(result.err, "cannot be searched");
 }
 
+TEST("the search keeps SDKs after an inconclusive segment prefix") {
+  const std::string dir = freshDirectory("aea-prefix");
+  const harness::Result result =
+      runTool({"-v", "--no-verify", "-p", "all", "-o", dir,
+               input("aea-prefix")});
+  REQUIRE(result.status == 0);
+  CHECK_CONTAINS(result.err, "records sorted by path, searched");
+  // The range starts at segment 8, after the invalid record.
+  CHECK_CONTAINS(result.err, "9 segments read,");
+  checkTarballs("aea-prefix", dir);
+}
+
 TEST("the same bytes with any index pass, scan and number of threads") {
   const std::string base = freshDirectory("aea-bytes-base");
   REQUIRE(runTool({"-p", "all", "-j", "1", "-o", base, input("aea-tree")})

@@ -112,6 +112,25 @@ TEST("chunks come out in order with any number of threads") {
   }
 }
 
+TEST("a worker reads only the stored bytes of a shorter last chunk") {
+  const Bytes bytes = {1, 2, 3, 4, 5};
+  archive::MemorySource source(bytes);
+  std::vector<archive::PbzxChunk> chunks(2);
+  chunks[0].raw = chunks[1].raw = true;
+  chunks[0].size = chunks[0].storedSize = 4;
+  chunks[1].offset = chunks[1].start = 4;
+  chunks[1].size = chunks[1].storedSize = 1;
+  Collector collector;
+  extract::ChunkStats stats;
+  std::string error;
+  std::vector<extract::ChunkRun> runs(1, extract::ChunkRun(0, 1));
+  REQUIRE(extract::decodeChunks(source, chunks, runs, 1, collector, stats,
+                                error));
+  REQUIRE(collector.pieces.size() == 2);
+  CHECK(collector.pieces[1] == Bytes(1, 5));
+  CHECK_EQ(stats.storedBytes, bytes.size());
+}
+
 TEST("runs of chunks are delivered one after the other") {
   Stream stream = load("text");
   REQUIRE(stream.chunks.size() == 5);

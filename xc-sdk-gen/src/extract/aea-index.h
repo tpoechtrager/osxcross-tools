@@ -63,7 +63,8 @@ bool buildAeaIndexFull(const archive::Source &file,
 AeaIndexResult buildAeaIndexSorted(
     const archive::Source &file, const std::vector<archive::PbzxChunk> &chunks,
     const ChunkDecoder &decoder, unsigned threads, int64_t time, Index &index,
-    AeaIndexStats &stats, std::string &reason, std::string &error);
+    AeaIndexStats &stats, std::string &reason, std::string &error,
+    bool verify);
 
 } // namespace extract
 

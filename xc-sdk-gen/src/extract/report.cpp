@@ -169,7 +169,9 @@ void waitWithNotice(Reporter &report, const std::string &what,
       told = true;
     }
 
-    platform::sleepMilliseconds(100);
+    // A short final block often takes only a few milliseconds. Once
+    // progress is visible, check at the usual update interval.
+    platform::sleepMilliseconds(told ? 100 : 5);
   }
 }
 
@@ -186,7 +188,9 @@ struct PhaseNotice::State {
     bool first = true;
 
     for (;;) {
-      platform::sleepMilliseconds(100);
+      // Short phases such as reading the segment tables wait for
+      // this thread to join. Keep the initial wait short.
+      platform::sleepMilliseconds(first ? 5 : 100);
 
       if (stop.load())
         return;
@@ -209,8 +213,9 @@ struct PhaseNotice::State {
                               30.0) {
         report.line(NORMAL, "  " + line);
         last = now;
-        first = false;
       }
+
+      first = false;
     }
   }
 

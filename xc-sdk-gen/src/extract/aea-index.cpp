@@ -14,10 +14,13 @@
 #include "extract/aea-index.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <memory>
 
+#include "common/base/platform/platform.h"
 #include "common/formats/archive/aar.h"
+#include "common/formats/compress/xz.h"
 #include "extract/entry-reader.h"
 #include "sdk/path.h"
 #include "sdk/platforms.h"
@@ -135,9 +138,10 @@ private:
 
 // The first record that is read from a segment, and whether it is sure.
 struct Probe {
-  Probe() : done(false), has(false), offset(0) {}
+  Probe() : done(false), partial(false), has(false), offset(0) {}
 
   bool done;
+  bool partial;
   bool has;
   uint64_t offset;
   std::string path;
@@ -175,7 +179,7 @@ public:
 // does not recognize, which is harmless: the segment is then read as part of
 // a range, and not used to find one.
 bool findFirstHeader(const std::vector<uint8_t> &data, uint64_t start,
-                     Probe &probe) {
+                     Probe &probe, uint64_t size) {
   size_t pos = 0;
 
   while (pos + 6 <= data.size()) {
@@ -193,8 +197,10 @@ bool findFirstHeader(const std::vector<uint8_t> &data, uint64_t start,
       std::string error;
       reader.start(start + pos);
 
-      if (reader.feed(data.data() + pos, data.size() - pos, error) &&
-          !capture.entries.empty()) {
+      const bool valid =
+          reader.feed(data.data() + pos, data.size() - pos, error);
+
+      if (valid && !capture.entries.empty()) {
         const archive::AarEntry &first = capture.entries[0];
         const bool typeOk = first.isDirectory() || first.isRegular() ||
                             first.isSymlink();
@@ -204,7 +210,7 @@ bool findFirstHeader(const std::vector<uint8_t> &data, uint64_t start,
           const archive::AarEntry &second = capture.entries[1];
           sure = plausiblePath(second.path) && first.path < second.path;
         } else {
-          sure = first.dataOffset + first.size >= start + data.size();
+          sure = first.dataOffset + first.size >= start + size;
         }
 
         if (typeOk && plausiblePath(first.path) && sure) {
@@ -214,6 +220,11 @@ bool findFirstHeader(const std::vector<uint8_t> &data, uint64_t start,
           return true;
         }
       }
+
+      // A malformed record cannot become valid with more input. An
+      // incomplete one can, so leave that segment for the full scan.
+      if (data.size() < size && valid)
+        return false;
     }
 
     pos++;
@@ -221,31 +232,6 @@ bool findFirstHeader(const std::vector<uint8_t> &data, uint64_t start,
 
   return false;
 }
-
-class ProbeConsumer : public ChunkConsumer {
-public:
-  ProbeConsumer(std::vector<Probe> &probes,
-                const std::vector<archive::PbzxChunk> &chunks,
-                const std::vector<ChunkRun> &runs)
-      : probes(probes), chunks(chunks), runs(runs) {}
-
-  bool beginRun(size_t, std::string &) override { return true; }
-  bool endRun(size_t, std::string &) override { return true; }
-
-  bool chunk(size_t run, size_t, const std::vector<uint8_t> &data,
-             std::string &) override {
-    const size_t segment = runs[run].first;
-    Probe &probe = probes[segment];
-    probe.done = true;
-    findFirstHeader(data, chunks[segment].start, probe);
-    return true;
-  }
-
-private:
-  std::vector<Probe> &probes;
-  const std::vector<archive::PbzxChunk> &chunks;
-  const std::vector<ChunkRun> &runs;
-};
 
 // The first entry in a segment that is not below a key.
 class FirstAtOrAfter : public archive::CpioHandler {
@@ -287,10 +273,10 @@ public:
                 const std::vector<archive::PbzxChunk> &chunks,
                 const ChunkDecoder &decoder, unsigned threads, int64_t time,
                 Index &index, AeaIndexStats &stats, std::string &reason,
-                std::string &error)
+                std::string &error, bool verify)
       : file(file), chunks(chunks), decoder(decoder), threads(threads),
         time(time), index(index), stats(stats), reason(reason), error(error),
-        probes(chunks.size()) {}
+        probes(chunks.size()), verify(verify) {}
 
   AeaIndexResult run();
 
@@ -300,7 +286,10 @@ private:
     return AEA_INDEX_UNSORTED;
   }
 
-  bool probe(const std::vector<size_t> &segments);
+  bool readSegment(size_t segment, bool full, std::vector<uint8_t> &stored,
+                   std::vector<uint8_t> &data, std::string &message);
+  bool probe(const std::vector<size_t> &segments, bool full = false);
+  bool narrow(const std::vector<std::string> &prefixes, bool sample);
   bool consistent() const;
   void bracket(const std::string &key, long &below, size_t &above) const;
   std::vector<size_t> gap(const std::string &key) const;
@@ -317,24 +306,147 @@ private:
   std::string &reason;
   std::string &error;
   std::vector<Probe> probes;
-  bool failedRead = false;
+  bool verify;
+  std::vector<uint8_t> lastSegment;
 };
 
-bool SortedBuilder::probe(const std::vector<size_t> &segments) {
-  std::vector<ChunkRun> runs;
+// If a prefix has no reliable header, the range we parse in full may
+// grow. Read the ends in full for the search for top-level names.
+bool SortedBuilder::readSegment(size_t segment, bool full,
+                                std::vector<uint8_t> &stored,
+                                std::vector<uint8_t> &data,
+                                std::string &message) {
+  const archive::PbzxChunk &chunk = chunks[segment];
+  // A larger sample can avoid decoding several neighboring segments.
+  const size_t prefix = std::min<uint64_t>(8u << 20, chunk.size / 2);
+  const bool partial = !verify && !full && !chunk.raw && segment != 0 &&
+                       segment + 1 < chunks.size() && chunk.size > (1u << 20);
+
+  if (chunk.size > MaxChunkSize) {
+    message = "a chunk of the Content is too large";
+    return false;
+  }
+
+  stored.resize(partial ? std::min<uint64_t>(chunk.storedSize, 1u << 20)
+                        : chunk.storedSize);
+
+  if (!file.read(chunk.offset, stored.data(), stored.size(), message))
+    return false;
+
+  if (partial) {
+    data.resize(prefix);
+    size_t written;
+
+    if (!compress::decodeXzPrefix(stored.data(), stored.size(), data.data(),
+                                  data.size(), written, message))
+      return false;
+
+    data.resize(written);
+  } else {
+    data.resize(static_cast<size_t>(chunk.size));
+
+    if (!decoder.decode(chunk, stored.data(), data.data(), message))
+      return false;
+  }
+
+  return true;
+}
+
+// Probes are independent. Each worker keeps its two buffers and takes
+// the next segment as soon as it has saved the path of the first record.
+bool SortedBuilder::probe(const std::vector<size_t> &segments, bool full) {
+  std::vector<size_t> work;
 
   for (size_t s : segments) {
     if (!probes[s].done)
-      runs.push_back(ChunkRun(s, s));
+      work.push_back(s);
   }
 
-  ProbeConsumer consumer(probes, chunks, runs);
-  ChunkStats chunkStats;
-  const bool ok = decodeChunks(file, chunks, runs, threads, consumer,
-                               chunkStats, error, nullptr, &decoder);
-  stats.probed += chunkStats.chunks;
-  failedRead = !ok;
-  return ok;
+  if (work.empty())
+    return true;
+
+  // The grid can include the last segment twice. Each result must
+  // have exactly one writer.
+  std::sort(work.begin(), work.end());
+  work.erase(std::unique(work.begin(), work.end()), work.end());
+
+  // Start the expensive full decodes early.
+  if (verify || full) {
+    std::sort(work.begin(), work.end(), [&](size_t a, size_t b) {
+      return chunks[a].storedSize > chunks[b].storedSize;
+    });
+  }
+
+  std::atomic<size_t> next(0);
+  std::atomic<bool> failed(false);
+  std::vector<platform::Thread> workers(std::min<size_t>(threads, work.size()));
+
+  auto search = [&]() {
+    std::vector<uint8_t> stored;
+    std::vector<uint8_t> data;
+    std::string message;
+
+    while (!failed) {
+      const size_t i = next++;
+
+      if (i >= work.size())
+        break;
+
+      const size_t segment = work[i];
+
+      if (!readSegment(segment, full, stored, data, message)) {
+        if (!failed.exchange(true))
+          error = message;
+
+        break;
+      }
+
+      const archive::PbzxChunk &chunk = chunks[segment];
+      Probe &result = probes[segment];
+      result.done = true;
+      result.partial = data.size() < chunk.size;
+      findFirstHeader(data, chunk.start, result, chunk.size);
+
+      // The search for the next application normally ends here.
+      if (segment + 1 == chunks.size())
+        lastSegment.swap(data);
+    }
+  };
+
+  for (platform::Thread &worker : workers) {
+    if (!worker.start(search))
+      break;
+  }
+
+  workers.clear(); // joins
+
+  if (next == 0) {
+    error = "cannot start threads";
+    return false;
+  }
+
+  stats.probed += work.size();
+  return !failed;
+}
+
+bool SortedBuilder::narrow(const std::vector<std::string> &prefixes,
+                           bool sample) {
+  std::vector<size_t> wanted;
+
+  for (const std::string &prefix : prefixes) {
+    for (const std::string &key : {prefix, after(prefix)}) {
+      const std::vector<size_t> part = gap(key);
+
+      if (!sample)
+        wanted.insert(wanted.end(), part.begin(), part.end());
+      else if (part.size() >= 4) {
+        wanted.push_back(part[part.size() / 3]);
+        wanted.push_back(part[part.size() * 2 / 3]);
+      }
+    }
+  }
+
+  return probe(wanted);
 }
 
 // The known first records must grow with the segment number.
@@ -393,7 +505,17 @@ std::vector<size_t> SortedBuilder::gap(const std::string &key) const {
 // none.
 bool SortedBuilder::firstAtOrAfter(const std::string &key,
                                    std::string &name) {
-  if (!probe(gap(key)))
+  // Include inconclusive short probes in the search for top-level names.
+  long lo;
+  size_t hi;
+  bracket(key, lo, hi);
+
+  for (size_t i = static_cast<size_t>(lo + 1); i < hi; i++) {
+    if (probes[i].partial && !probes[i].has)
+      probes[i].done = false;
+  }
+
+  if (!probe(gap(key), /*full=*/true))
     return false;
 
   long below;
@@ -406,32 +528,25 @@ bool SortedBuilder::firstAtOrAfter(const std::string &key,
     const size_t segment = static_cast<size_t>(below);
     FirstAtOrAfter handler(key);
     std::unique_ptr<EntryReader> reader = makeAarEntryReader(handler, time);
-    std::vector<ChunkRun> runs(1, ChunkRun(segment, segment));
-    // A consumer that only feeds the reader; the index is not touched.
-    struct Feed : public ChunkConsumer {
-      Feed(EntryReader &reader, uint64_t start, uint64_t skip)
-          : reader(reader), start(start), skip(skip) {}
-      bool beginRun(size_t, std::string &) override {
-        reader.start(start);
-        return true;
-      }
-      bool chunk(size_t, size_t, const std::vector<uint8_t> &data,
-                 std::string &error) override {
-        return reader.feed(data.data() + skip, data.size() - skip, error);
-      }
-      bool endRun(size_t, std::string &) override { return true; }
-      EntryReader &reader;
-      uint64_t start;
-      uint64_t skip;
-    } feed(*reader, probes[segment].offset,
-           probes[segment].offset - chunks[segment].start);
-    ChunkStats chunkStats;
+    std::vector<uint8_t> data;
+    const bool last = segment + 1 == chunks.size();
 
-    if (!decodeChunks(file, chunks, runs, 1, feed, chunkStats, error, nullptr,
-                      &decoder))
+    if (!last) {
+      std::vector<uint8_t> stored;
+
+      if (!readSegment(segment, /*full=*/true, stored, data, error))
+        return false;
+
+      stats.probed++;
+    }
+
+    const std::vector<uint8_t> &bytes = last ? lastSegment : data;
+    const uint64_t start = probes[segment].offset;
+    const size_t skip = static_cast<size_t>(start - chunks[segment].start);
+    reader->start(start);
+
+    if (!reader->feed(bytes.data() + skip, bytes.size() - skip, error))
       return false;
-
-    stats.probed += chunkStats.chunks;
 
     if (!handler.found.empty()) {
       name = handler.found;
@@ -503,6 +618,8 @@ AeaIndexResult SortedBuilder::run() {
       return unsorted("the records are not sorted by path");
   }
 
+  std::vector<uint8_t>().swap(lastSegment);
+
   // The prefixes: the SDKs of the platforms and the files of the toolchain
   // that go into them.
   std::vector<std::string> prefixes;
@@ -522,19 +639,18 @@ AeaIndexResult SortedBuilder::run() {
   }
 
   std::sort(prefixes.begin(), prefixes.end());
-  std::vector<size_t> wanted;
 
-  for (const std::string &prefix : prefixes) {
-    for (const std::string &key : {prefix, after(prefix)}) {
-      const std::vector<size_t> part = gap(key);
-      wanted.insert(wanted.end(), part.begin(), part.end());
-    }
+  // With checksums each probe costs a full decode. Split wide gaps
+  // into thirds in parallel before filling the remaining gaps.
+  if (verify) {
+    if (!narrow(prefixes, /*sample=*/true))
+      return AEA_INDEX_FAILED;
+
+    if (!consistent())
+      return unsorted("the records are not sorted by path");
   }
 
-  std::sort(wanted.begin(), wanted.end());
-  wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
-
-  if (!probe(wanted))
+  if (!narrow(prefixes, /*sample=*/false))
     return AEA_INDEX_FAILED;
 
   if (!consistent())
@@ -641,9 +757,10 @@ bool buildAeaIndexFull(const archive::Source &file,
 AeaIndexResult buildAeaIndexSorted(
     const archive::Source &file, const std::vector<archive::PbzxChunk> &chunks,
     const ChunkDecoder &decoder, unsigned threads, int64_t time, Index &index,
-    AeaIndexStats &stats, std::string &reason, std::string &error) {
+    AeaIndexStats &stats, std::string &reason, std::string &error,
+    bool verify) {
   SortedBuilder builder(file, chunks, decoder, threads, time, index, stats,
-                        reason, error);
+                        reason, error, verify);
   return builder.run();
 }
 
