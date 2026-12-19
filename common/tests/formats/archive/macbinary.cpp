@@ -127,3 +127,26 @@ TEST("a file source with a window reads the data fork") {
   CHECK(!source.read(491, buffer, 10, error));
   CHECK_CONTAINS(error, "beyond");
 }
+
+TEST("opening another file drops the window of the first one") {
+  const std::string first = ut::tmpDir() + "/first.bin";
+  const std::string second = ut::tmpDir() + "/second.bin";
+  REQUIRE(util::writeFile(first, Bytes(1000, 'a')));
+  REQUIRE(util::writeFile(second, Bytes(300, 'b')));
+  archive::FileSource source;
+  std::string error;
+  REQUIRE(source.open(first, error));
+  REQUIRE(source.setWindow(128, 500, error));
+  CHECK_EQ(source.size(), 500u);
+
+  // A failed open closes the first file and drops the window as well.
+  CHECK(!source.open(ut::tmpDir() + "/missing.bin", error));
+  CHECK(source.size() != 500u);
+
+  REQUIRE(source.open(second, error));
+  CHECK_EQ(source.size(), 300u);
+  uint8_t buffer[10];
+  REQUIRE(source.read(0, buffer, 10, error));
+  CHECK_EQ(buffer[0], 'b');
+  REQUIRE(source.read(290, buffer, 10, error));
+}

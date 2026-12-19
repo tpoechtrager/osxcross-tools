@@ -32,6 +32,8 @@ public:
   FileSource()
       : windowStart(0), windowSize(0), windowed(false), bytesRead(0) {}
 
+  // Opens a file, the whole of it. The file that was open is closed and its
+  // window is dropped, also if this call fails.
   bool open(const std::string &path, std::string &error);
 
   // From now on the source is the bytes [offset, offset + length) of the

@@ -19,6 +19,11 @@
 namespace archive {
 
 bool FileSource::open(const std::string &path, std::string &error) {
+  // The window belongs to the file that is closed by opening another one.
+  windowStart = 0;
+  windowSize = 0;
+  windowed = false;
+
   if (!reader.open(path)) {
     error = path + ": " + strerror(errno);
     return false;
