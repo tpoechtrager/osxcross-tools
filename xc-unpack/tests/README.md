@@ -38,5 +38,5 @@ no expectation but the exit status and the kind of message.
 | `listing/listing.cpp` | the escapes and the fields of a line |
 | `program/options.cpp` | the command line |
 | `program/commands.cpp` | every command and format, the exit statuses, partial output, `--no-verify`, `--format` |
-| `program/extract.cpp` | `x`: the tree of every format, the hostile archives with files outside the target that must not change, the target, the limits, the extractor with small limits |
+| `program/extract.cpp` | `x`: the tree of every format, the hostile archives with files outside the target that must not change, the target, a target that has content (`-f`, type conflicts, links in a path, the input, aliases on a case-insensitive file system), the limits, the extractor with small limits and with failures forced in the write and the rename |
 | `harness/run.cpp` | runs the program and reads the data |

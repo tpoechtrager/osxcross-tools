@@ -121,9 +121,11 @@ and size through `archive::Source` without passing file handles. Stream output t
 ## xc-unpack
 
 - Keep it thin: it shows, lists, streams and extracts. It never writes archives or images. `x`
-  writes only into a directory that does not exist or is empty, never into one that has files,
-  and only through `platform::Directory` (one name at a time, no path, no link followed). Format
-  readers stay in `common/formats/`. Only the wrappers gzip to cpio, AEA to Apple Archive,
+  writes into a directory that does not exist or exists, only through `platform::Directory` (one
+  name at a time, no path, no link followed). Existing files and links are replaced only with `-f`,
+  through a temporary name and a rename; existing directories are entered and never changed,
+  links in a path are never followed, and the input is never replaced. Format readers stay in
+  `common/formats/`. Only the wrappers gzip to cpio, AEA to Apple Archive,
   MacBinary to UDIF and UDIF to HFS+ are opened. XAR members stay opaque.
 - Treat the archive as hostile in `x`: every name is checked, nothing outside the target may
   change, and a test with files outside the target comes with every new check. Do not fold case

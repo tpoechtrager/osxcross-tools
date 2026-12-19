@@ -1,7 +1,7 @@
 # xc-unpack
 
 Shows what is inside Apple archive and disk image formats, writes one entry or the decoded
-stream to the standard output, and extracts the entries into a new directory. It reads `.xip` and
+stream to the standard output, and extracts the entries into a directory. It reads `.xip` and
 `.pkg` (XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk
 images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
 readers in [../common/formats/](../common/formats/).
@@ -29,7 +29,7 @@ xc-unpack [options] <command> <file> [arguments]
 |---|---|
 | `info <file>` | The format and its structure, and what was checked and what was not. |
 | `ls <file> [-s]` | The entries, one line each. `-s` adds the SHA-1 of the content. |
-| `x <file> -C <dir> [--] [<path>...]` | Extracts the entries, or those at the paths, into a new or empty directory (see [`x`](#x)). |
+| `x <file> [-C <dir>] [-f] [--] [<path>...]` | Extracts the entries, or those at the paths, into a directory (see [`x`](#x)). |
 | `cat <file> [<path>]` | One entry, or without a path the decoded stream, to the standard output. |
 | `dump <image> <n>` | Partition `n` (from 0) of a disk image. |
 | `bench <image> <threads>` | Reads the whole disk with that many threads and prints the speed. |
@@ -40,7 +40,8 @@ xc-unpack [options] <command> <file> [arguments]
 | `--format <name>` | Do not detect the format. The names are `xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `macbinary`, `udif`, `xz` and `bzip2`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksum of a XAR member in `cat`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
-| `-C <dir>` | `x`: the target directory. |
+| `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
+| `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
 | `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
 | `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). The output is the same with any number; writing stays on one thread. |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. |
@@ -131,20 +132,56 @@ the first link that has data. XAR hard links read the original.
 ```sh
 xc-unpack x Xcode_27.3.aea -C Xcode-27.3
 xc-unpack x Payload -C out -- usr/include   # only the entries at and below usr/include
+xc-unpack x Payload -f                      # into the current directory, replacing files
 ```
 
-The target `<dir>` must not exist (its parent must) or be an empty directory, and it must not be  
-a symbolic link. Anything else is an error before anything is written. `x` never writes to a  
-directory that has files. The paths select entries by whole components: `a` selects `a` and  
-`a/b`, not `ab`. A path that matches no entry is an error. A leading `./` of a name or path is  
-ignored.
+The target `<dir>` is the current directory without `-C`. If it does not exist, it is created  
+(its parent must exist). If it exists, it must be a directory and not a symbolic link; `x` enters  
+it and writes into it. A symbolic link in the path of `<dir>` (`link/` or `link/sub`) is followed  
+as the system does it; the rule below applies inside the target. The paths select entries by  
+whole components: `a` selects `a` and `a/b`, not `ab`. A path that matches no entry is an error.  
+A leading `./` of a name or path is ignored.
+
+### Into a directory that has content
+
+- A directory that exists is entered. Its mode and time are never set, also if the archive has an  
+  entry for it, and neither are those of the target itself. Writing a file changes the time of its  
+  directory, as it always does.
+- An existing file or symbolic link at a path that the archive writes is an error ("exists; use  
+  `-f` to replace it"). With `-f` it is replaced: the new file is written under a temporary name  
+  (`.xc-unpack-` and 16 hex digits) in the same directory with its mode and time, and renamed over  
+  the old one, so that the old entry stays until the new one is complete. A symbolic link is made  
+  the same way. Other names of an existing hard-linked file keep their data; only the name is  
+  replaced.
+- Never replaced, also with `-f`: a directory (not by a file, a file not by a directory), a FIFO,  
+  socket or device, and the input file. The input is compared by device and inode with the file  
+  that was opened, and with the symbolic link that it was named through, so that `x` run in the  
+  directory of the archive does not destroy it. If the input cannot be identified, `x` refuses a  
+  target that exists.
+- A symbolic link that exists in a path (`a` is a link and the archive has `a/b`) is an error,  
+  also with `-f`. `x` never writes through a link, also not one that was there before.
+- A name that the file system finds but that the directory did not have in its list is another  
+  spelling of an existing name (case, Unicode form) and an error, with and without `-f`. HFS+  
+  stores names decomposed, so a composed name of the archive over an existing name that was written  
+  composed can be refused there. This was tested on APFS only.
+- Two entries of the archive for one name are an error with and without `-f`, also over an  
+  existing name; the first has been written by then. The names of every directory that existed  
+  count against the 1 GiB limit for names that are kept in memory.
+- For cpio and XAR every selected destination is checked in a first pass, before anything is  
+  created: an existing name without `-f`, a type that does not fit, a link in a path. Apple Archive,  
+  AEA and HFS+ are read once and stop at the entry. A target that does not exist is created after  
+  the first pass.
+- If `x` fails, files that were completed and names that were replaced stay as they are, and names  
+  that were not reached are unchanged. Nothing is rolled back. The file that was being written  
+  and its temporary file are removed. A rename that fails with an I/O error (on a network file  
+  system, for example) can leave either the old or the new entry.
 
 What is refused or not taken over:
 
 | Archive | Result |
 |---|---|
 | An absolute name, or a name with an empty, `.` or `..` component, a NUL, or a component of more than 255 bytes | Error. All names are checked, also those that are not selected. For cpio and XAR before the first write. |
-| The same path twice, a file where a directory is, names that the file system treats as one (case, Unicode form) | Error ("collides"). Nothing is overwritten. |
+| The same path twice, a file where a directory is, names that the file system treats as one (case, Unicode form) | Error ("collides"). |
 | Device, FIFO, socket or other type | Error, if selected. |
 | setuid, setgid and sticky bits | Not set. The other permission bits are, with the umask removed. |
 | Owner and group | Not set. |
@@ -170,14 +207,15 @@ stored. A link can point outside of the extracted tree (`../x`, `/etc`). `x` nev
 link while it writes, but a program that later opens a path through such a link leaves the tree.
 
 If `x` fails, the file that was being written is removed. Files that were completed stay, the  
-directories keep the mode 0700 and the time of the creation, and the symbolic links are missing.  
-cpio finds the errors of the gzip stream in a first pass before it writes. The streams of Apple  
-Archive and AEA are read once, so that a damaged segment stops them in the middle. A XAR member  
-is checked before its file is created. The target is only for extraction: nothing in it is  
-changed or deleted when it was not empty or `x` failed before the first write.
+directories that `x` created keep the mode 0700 and the time of the creation, and the symbolic  
+links are missing. cpio finds the errors of the gzip stream in a first pass before it writes. The  
+streams of Apple Archive and AEA are read once, so that a damaged segment stops them in the  
+middle. A XAR member is checked before its file is created. Nothing is deleted, and nothing that  
+the archive does not name is changed.
 
 `x` assumes that nothing else changes the target directory while it runs. Another process that  
-moves or replaces directories in it can make it write elsewhere.
+moves or replaces directories in it can make it write elsewhere. A directory that is reachable  
+under two paths (a bind mount) is one directory for `x`.
 
 `x` ends with a line on the standard error such as  
 `Extracted 126208 files, 30087 directories, 11257 symbolic links (10.4 GB) in 1 min 4 s`, and a  
@@ -222,7 +260,7 @@ first file is written; the other streams can leave completed files (see [`x`](#x
 | Path | Contents |
 |---|---|
 | `src/detect/` | the detection of the format and the names of the formats |
-| `src/extract/` | `x`: the checks of names and the extractor, which writes a tree into a new directory and knows nothing of the formats |
+| `src/extract/` | `x`: the checks of names and the extractor, which writes a tree into a directory and knows nothing of the formats |
 | `src/handler/` | the commands of each format (`xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` |
 | `src/listing/` | the lines of `ls` |
 | `src/io/` | where the output goes |
