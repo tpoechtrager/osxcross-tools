@@ -1,9 +1,6 @@
-# Shared by Makefile and tests/Makefile, which set ROOT to the root of the
-# repository and OBJ to their object directory before they include it: the
-# sources of codesign. The crypto backends are in ../common/crypto/ (see
-# crypto.mk there).
-
-# The sources of codesign without main.cpp, relative to src/.
+# Shared by Makefile, tests/Makefile and fuzz/Makefile: the sources of
+# codesign without main.cpp, relative to src/. The crypto backends are in
+# ../common/crypto/ (see crypto.mk there).
 LIB_SRCS = \
   dmg/dmg.cpp \
   identity/identity.cpp \

@@ -32,7 +32,7 @@ SANITIZE ?= address,undefined
 CXXFLAGS =
 LDFLAGS =
 
-include $(ROOT)/config.mk
+include $(ROOT)/sources.mk
 include $(COMMON)/sources.mk
 
 TARGETS = entitlements superblob codedirectory machosigning dmg resources

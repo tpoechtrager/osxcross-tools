@@ -24,7 +24,7 @@ CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 
 include $(COMMON)/sources.mk
-include $(ROOT)/config.mk
+include $(ROOT)/sources.mk
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

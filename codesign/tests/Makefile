@@ -44,7 +44,7 @@ OPTIMIZE ?= 1
 PYTHON ?= python3
 COVERAGE ?=
 
-include $(ROOT)/config.mk
+include $(ROOT)/sources.mk
 include $(COMMON)/sources.mk
 
 # A short line per step, or with V=1 the whole command.
