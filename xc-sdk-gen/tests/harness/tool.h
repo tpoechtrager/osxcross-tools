@@ -20,6 +20,8 @@
 #include <string>
 #include <vector>
 
+#include "extract/find-installed.h"
+
 namespace harness {
 
 struct Result {
@@ -37,6 +39,11 @@ struct Result {
 // 'args' comes later and wins.
 Result runTool(const std::vector<std::string> &args,
                bool progressLine = false, bool ansi = false);
+
+// The same where an input is not needed: without one the installed Xcode is
+// searched in 'search', as on macOS.
+Result runToolSearching(const std::vector<std::string> &args,
+                        const extract::SearchLocations &search);
 
 // The names of the files in a directory, sorted; empty if there is none.
 std::vector<std::string> filesIn(const std::string &dir);

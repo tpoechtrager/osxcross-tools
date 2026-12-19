@@ -33,9 +33,10 @@ struct Options {
 };
 
 // Reads the arguments (without the program name). Returns false with a
-// message for a usage error.
+// message for a usage error. Without an input it is an error, unless
+// 'searchInstalled' says that the program finds an installation itself.
 bool parseOptions(const std::vector<std::string> &args, Options &options,
-                  std::string &error);
+                  std::string &error, bool searchInstalled = false);
 
 // The text of --help.
 std::string usage();

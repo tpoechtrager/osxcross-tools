@@ -24,8 +24,10 @@
 
 namespace harness {
 
-Result runTool(const std::vector<std::string> &args, bool progressLine,
-               bool ansi) {
+namespace {
+
+Result runWith(const std::vector<std::string> &args, bool progressLine,
+               bool ansi, const extract::SearchLocations *search) {
   Result result;
   std::ostringstream out;
   std::ostringstream err;
@@ -35,12 +37,24 @@ Result runTool(const std::vector<std::string> &args, bool progressLine,
   all.push_back("--format");
   all.push_back("xz");
   all.insert(all.end(), args.begin(), args.end());
-  result.status = program::run(all, progressLine, ansi);
+  result.status = program::run(all, progressLine, ansi, search);
   std::cout.rdbuf(oldOut);
   std::cerr.rdbuf(oldErr);
   result.out = out.str();
   result.err = err.str();
   return result;
+}
+
+} // unnamed namespace
+
+Result runTool(const std::vector<std::string> &args, bool progressLine,
+               bool ansi) {
+  return runWith(args, progressLine, ansi, nullptr);
+}
+
+Result runToolSearching(const std::vector<std::string> &args,
+                        const extract::SearchLocations &search) {
+  return runWith(args, false, false, &search);
 }
 
 std::vector<std::string> filesIn(const std::string &dir) {

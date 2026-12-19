@@ -97,11 +97,15 @@ std::string wrap(const std::string &text, size_t indent, size_t width) {
 }
 
 std::string usage() {
-  return "usage: xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...\n"
+  return "usage: xc-sdk-gen [options] [<input>...]\n"
          "\n"
-         "Writes the SDKs of an Xcode .xip, .aea or .dmg, or of a Command\n"
-         "Line Tools .dmg, as tarballs for OSXCross, such as\n"
-         "MacOSX27.3.sdk.tar.gz.\n"
+         "Writes the SDKs of an Xcode as tarballs for OSXCross, such as\n"
+         "MacOSX27.3.sdk.tar.gz. An input is an Xcode .xip, .aea or .dmg, a\n"
+         "Command Line Tools .dmg, or the directory of an installed Xcode\n"
+         "(Xcode.app or its Contents/Developer) or of the Command Line\n"
+         "Tools. On macOS, without an input, the installed Xcode is taken:\n"
+         "DEVELOPER_DIR, the Xcode of xcode-select, the newest one in\n"
+         "/Applications, or else the Command Line Tools.\n"
          "\n"
          "  -o, --output-dir <dir>  where the tarballs go (default: the\n"
          "                          current directory)\n"
@@ -143,7 +147,7 @@ std::string usage() {
 }
 
 bool parseOptions(const std::vector<std::string> &args, Options &options,
-                  std::string &error) {
+                  std::string &error, bool searchInstalled) {
   options = Options();
   std::vector<std::string> platformOptions;
   bool jobsGiven = false;
@@ -333,7 +337,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     options.run.jobsAuto = true;
   }
 
-  if (options.inputs.empty()) {
+  if (options.inputs.empty() && !searchInstalled) {
     error = "no input file";
     return false;
   }

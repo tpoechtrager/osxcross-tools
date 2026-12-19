@@ -115,7 +115,7 @@ TEST("help and version need no input") {
   REQUIRE(parse({"--version"}, options, error));
   CHECK(options.version);
   CHECK_CONTAINS(program::usage(),
-                 "usage: xc-sdk-gen [options] <input.xip|input.aea|input.dmg>");
+                 "usage: xc-sdk-gen [options] [<input>...]");
   CHECK_CONTAINS(program::usage(), "--reproducible");
   CHECK_CONTAINS(program::usage(), "ios-simulator");
 }
@@ -207,4 +207,17 @@ TEST("-j is taken as given, and --no-verify turns the checksum off") {
   CHECK(!options.run.verify);
   CHECK_CONTAINS(program::usage(), "--no-verify");
   CHECK_CONTAINS(program::usage(), "a damaged download is not");
+}
+
+TEST("no input is allowed where the program searches for an installation") {
+  program::Options options;
+  std::string error;
+  CHECK(!program::parseOptions({"-l"}, options, error));
+  CHECK_CONTAINS(error, "no input file");
+  REQUIRE(program::parseOptions({"-l"}, options, error, true));
+  CHECK(options.inputs.empty());
+  CHECK(options.run.list);
+  // The other mistakes are still found.
+  CHECK(!program::parseOptions({"-p", "linux"}, options, error, true));
+  CHECK_CONTAINS(error, "unknown platform 'linux'");
 }

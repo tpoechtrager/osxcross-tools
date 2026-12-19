@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "extract/find-installed.h"
+
 namespace program {
 
 const char *const Version = "0.1.0";
@@ -32,6 +34,12 @@ int run(const std::vector<std::string> &args);
 // system), for the tests.
 int run(const std::vector<std::string> &args, bool progressLine,
         bool ansi = false);
+
+// The same, with the places where an installed Xcode is searched when there
+// is no input (see extract/find-installed.h); 'search' is null if there is
+// no search, which makes no input an error (run() searches on macOS only).
+int run(const std::vector<std::string> &args, bool progressLine, bool ansi,
+        const extract::SearchLocations *search);
 
 } // namespace program
 

@@ -8,6 +8,7 @@ LIB_SRCS = \
   extract/dmg.cpp \
   extract/entry-reader.cpp \
   extract/extractor.cpp \
+  extract/find-installed.cpp \
   extract/index.cpp \
   extract/installed.cpp \
   extract/lion.cpp \
