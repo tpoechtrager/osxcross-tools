@@ -149,14 +149,20 @@ TEST("the available memory is reported, and is less than the address space") {
 #if !defined(_WIN32)
 
 TEST("the process memory limit is 0 on 64 bit without a resource limit") {
-  struct rlimit as, data;
-  REQUIRE(getrlimit(RLIMIT_AS, &as) == 0);
+  struct rlimit data;
   REQUIRE(getrlimit(RLIMIT_DATA, &data) == 0);
+  bool unlimited = data.rlim_cur == RLIM_INFINITY;
+#ifdef RLIMIT_AS
+  // OpenBSD has no RLIMIT_AS.
+  struct rlimit as;
+  REQUIRE(getrlimit(RLIMIT_AS, &as) == 0);
+  unlimited = unlimited && as.rlim_cur == RLIM_INFINITY;
+#endif
   const uint64_t limit = platform::getProcessMemoryLimit();
 
   if (sizeof(void *) == 4) {
     CHECK(limit != 0 && limit <= (static_cast<uint64_t>(2) << 30));
-  } else if (as.rlim_cur == RLIM_INFINITY && data.rlim_cur == RLIM_INFINITY) {
+  } else if (unlimited) {
     CHECK_EQ(limit, static_cast<uint64_t>(0));
   }
 }
@@ -164,14 +170,24 @@ TEST("the process memory limit is 0 on 64 bit without a resource limit") {
 TEST("the process memory limit follows RLIMIT_AS and RLIMIT_DATA") {
   const uint64_t size = static_cast<uint64_t>(1) << 30;
 
-  for (int which = 0; which < 2; ++which) {
-    ut::Context context(which == 0 ? "RLIMIT_AS" : "RLIMIT_DATA");
+  struct Kind {
+    int resource;
+    const char *name;
+  };
+  const Kind kinds[] = {
+#ifdef RLIMIT_AS
+      {RLIMIT_AS, "RLIMIT_AS"},
+#endif
+      {RLIMIT_DATA, "RLIMIT_DATA"}};
+
+  for (const Kind &kind : kinds) {
+    ut::Context context(kind.name);
     const pid_t pid = fork();
     REQUIRE(pid >= 0);
 
     if (pid == 0) {
       struct rlimit value;
-      const int resource = which == 0 ? RLIMIT_AS : RLIMIT_DATA;
+      const int resource = kind.resource;
       value.rlim_cur = value.rlim_max = static_cast<rlim_t>(size);
       // The smaller of the limit and any larger one of the other kind.
       if (setrlimit(resource, &value) != 0)
