@@ -106,21 +106,36 @@ FileWriter::FileWriter() : handle(-1), written(0) {}
 
 FileWriter::~FileWriter() { close(); }
 
-bool FileWriter::open(const std::string &path, unsigned mode) {
-  close();
+namespace {
+
+// Opens 'path' for writing with the given flags in addition.
+bool openForWriting(FileWriter &writer, const std::string &path, int flags,
+                    unsigned mode) {
   int fd;
 
   do
-    fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+    fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | flags,
                 static_cast<mode_t>(mode));
   while (fd < 0 && errno == EINTR);
 
   if (fd < 0)
     return false;
 
-  handle = fd;
-  written = 0;
+  writer.handle = fd;
+  writer.written = 0;
   return true;
+}
+
+} // unnamed namespace
+
+bool FileWriter::open(const std::string &path, unsigned mode) {
+  close();
+  return openForWriting(*this, path, O_TRUNC, mode);
+}
+
+bool FileWriter::create(const std::string &path, unsigned mode) {
+  close();
+  return openForWriting(*this, path, O_EXCL, mode);
 }
 
 bool FileWriter::write(const void *data, size_t length) {

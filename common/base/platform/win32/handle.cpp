@@ -149,20 +149,34 @@ FileWriter::FileWriter() : handle(-1), written(0) {}
 
 FileWriter::~FileWriter() { close(); }
 
-bool FileWriter::open(const std::string &path, unsigned) {
-  close();
+namespace {
+
+bool openForWriting(FileWriter &writer, const std::string &path,
+                    DWORD disposition) {
   const HANDLE file =
       CreateFileW(win32::toNativePath(path).c_str(), GENERIC_WRITE, ShareAll,
-                  nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+                  nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
 
   if (file == INVALID_HANDLE_VALUE) {
     win32::setErrnoFromLastError();
     return false;
   }
 
-  handle = fromHandle(file);
-  written = 0;
+  writer.handle = fromHandle(file);
+  writer.written = 0;
   return true;
+}
+
+} // unnamed namespace
+
+bool FileWriter::open(const std::string &path, unsigned) {
+  close();
+  return openForWriting(*this, path, CREATE_ALWAYS);
+}
+
+bool FileWriter::create(const std::string &path, unsigned) {
+  close();
+  return openForWriting(*this, path, CREATE_NEW);
 }
 
 bool FileWriter::write(const void *data, size_t length) {

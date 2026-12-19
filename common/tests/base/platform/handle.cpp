@@ -235,3 +235,46 @@ TEST("FileWriter reports a write error") {
   CHECK(!writer.write("x", 1));
   CHECK_EQ(errno, ENOSPC);
 }
+
+TEST("FileWriter::create makes a new file and does not touch an existing one") {
+  const std::string path = ut::tmpDir() + "/created";
+  platform::FileWriter writer;
+  REQUIRE(writer.create(path, 0600));
+  REQUIRE(writer.write("first", 5));
+  REQUIRE(writer.close());
+  struct stat st;
+  REQUIRE(stat(path.c_str(), &st) == 0);
+  CHECK_EQ(static_cast<unsigned>(st.st_mode & 0777), 0600u);
+
+  errno = 0;
+  CHECK(!writer.create(path));
+  CHECK_EQ(errno, EEXIST);
+  CHECK(!writer.isOpen());
+  std::string back;
+  REQUIRE(ut::readFile(path, back));
+  CHECK_EQ(back, "first");
+}
+
+TEST("FileWriter::create does not follow a symbolic link") {
+  const std::string target = ut::tmpDir() + "/link-target";
+  const std::string link = ut::tmpDir() + "/link";
+  REQUIRE(ut::writeFile(target, "keep"));
+  REQUIRE(platform::makeSymlink(target, link));
+  platform::FileWriter writer;
+  errno = 0;
+  CHECK(!writer.create(link));
+  CHECK_EQ(errno, EEXIST);
+  std::string back;
+  REQUIRE(ut::readFile(target, back));
+  CHECK_EQ(back, "keep");
+
+  // A dangling link is taken as well, and its target is not created.
+  const std::string missing = ut::tmpDir() + "/missing-target";
+  const std::string dangling = ut::tmpDir() + "/dangling";
+  REQUIRE(platform::makeSymlink(missing, dangling));
+  errno = 0;
+  CHECK(!writer.create(dangling));
+  CHECK_EQ(errno, EEXIST);
+  struct stat st;
+  CHECK(stat(missing.c_str(), &st) != 0);
+}

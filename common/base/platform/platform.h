@@ -133,6 +133,12 @@ public:
   // new file (POSIX; Windows ignores it).
   bool open(const std::string &path, unsigned mode = 0644);
 
+  // Creates a new file, which must not exist: errno is EEXIST if the path
+  // is taken by anything, also by a symbolic link (dangling or not), which
+  // is never followed. For temporary files that must not touch a file that
+  // is already there.
+  bool create(const std::string &path, unsigned mode = 0644);
+
   // Writes all of the data or fails.
   bool write(const void *data, size_t size);
 
