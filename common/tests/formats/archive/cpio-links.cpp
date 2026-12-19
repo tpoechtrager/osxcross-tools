@@ -339,8 +339,15 @@ TEST("a group tells the size of the data and the metadata of its links") {
   CHECK(links.action(regular("x", 1, 9, 1, 400), true).group == nullptr);
 
   uint64_t size = 5;
+  uint64_t offset = 7;
   CHECK(links.getDeferredSize(first, size));
   CHECK_EQ(size, 77u);
+  CHECK(links.getDeferredCarrier(first, offset));
+  CHECK_EQ(offset, 100u);
+  CHECK(links.getDeferredCarrier(last, offset));
+  CHECK_EQ(offset, 100u);
+  CHECK(!links.getDeferredCarrier(carrier, offset));
+  CHECK(!links.getDeferredCarrier(regular("x", 0, 9, 1, 400), offset));
   size = 0;
   CHECK(links.getDeferredSize(last, size));
   CHECK_EQ(size, 77u);

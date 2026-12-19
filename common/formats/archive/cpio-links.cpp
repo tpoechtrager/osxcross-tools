@@ -147,4 +147,16 @@ bool CpioLinks::getDeferredSize(const CpioEntry &entry,
   return true;
 }
 
+bool CpioLinks::getDeferredCarrier(const CpioEntry &entry,
+                                   uint64_t &carrier) const {
+  std::unordered_map<uint64_t, size_t>::const_iterator it =
+      deferred.find(entry.headerOffset);
+
+  if (it == deferred.end())
+    return false;
+
+  carrier = found[it->second].carrier;
+  return true;
+}
+
 } // namespace archive

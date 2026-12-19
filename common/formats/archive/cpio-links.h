@@ -126,6 +126,9 @@ public:
   // link, true and the size of that data. False for every other entry.
   bool getDeferredSize(const CpioEntry &entry, uint64_t &size) const;
 
+  // The same entries: the header offset of the link that has the data.
+  bool getDeferredCarrier(const CpioEntry &entry, uint64_t &carrier) const;
+
 private:
   struct Group {
     Group() : carrier(0), size(0), carriers(0) {}
