@@ -240,6 +240,16 @@ does. Older images (Xcode 3.2 and earlier) have the SDK of macOS in an installer
 writes the `.pkg` (not a tarball) into the output directory. The images of Xcode 2 have bundles
 instead of files there, and give an error, as the script does.
 
+The App Store installer of Xcode 4.1 and 4.2 for Lion (`installxcode_41_lion.dmg`) has one file,
+`InstallXcodeLion.pkg`, a flat package whose payload is a gzip stream of a cpio archive with
+`Applications/Install Xcode.app`. The tool reads the stream once (the memory does not depend on its
+size of 3 GB), checks the SHA-1 of the payload against the table of the package (not with
+`--no-verify`) and copies the installer packages of the SDKs from
+`Contents/Resources/Packages` (`MacOSX10.6.pkg`, `MacOSX10.7.pkg`) as they are, like those of Xcode
+3.2. Each package is written to a file of its own in the output directory, under a name that starts
+with a dot, while the payload is read, and gets its name when the stream has ended and the checksum
+is right. Xcode 4.1 takes about 25 s and 12 MB on the machine of the tests.
+
 An old download may be a MacBinary file (`xcode_tools_1.5_cd.dmg.bin`): a header of 128 bytes in
 front of the disk image. The tool recognizes MacBinary II and III by the CRC of the header and reads
 the data fork as the image; a resource fork is ignored.

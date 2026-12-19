@@ -28,6 +28,18 @@ TEST("isAppName takes what gen_sdk_package.sh takes") {
   CHECK(!sdk::isAppName(""));
 }
 
+TEST("isSdkPackageName takes the packages of SDKs of macOS, not patches") {
+  CHECK(sdk::isSdkPackageName("MacOSX10.6.pkg"));
+  CHECK(sdk::isSdkPackageName("MacOSX10.4.Universal.pkg"));
+  CHECK(sdk::isSdkPackageName("MacOSX10.3.9.pkg"));
+  CHECK(!sdk::isSdkPackageName("MacOSX10.6.Patch.pkg"));
+  CHECK(!sdk::isSdkPackageName("MacOSXSupportPlugin.pkg"));
+  CHECK(!sdk::isSdkPackageName("iPhoneSDK4_3.pkg"));
+  CHECK(!sdk::isSdkPackageName("MacOSX10.6.dmg"));
+  CHECK(!sdk::isSdkPackageName("MacOSX.pkg"));
+  CHECK(!sdk::isSdkPackageName(""));
+}
+
 TEST("stripDotSlash") {
   CHECK_EQ(sdk::stripDotSlash("./Xcode.app"), "Xcode.app");
   CHECK_EQ(sdk::stripDotSlash("."), "");

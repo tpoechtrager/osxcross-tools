@@ -8,6 +8,8 @@
 #   pbzx/      pbzx streams that a small writer makes (manifest.txt)
 #   xip/       made-up Xcode .xip files and what their SDK tarballs must
 #              contain (fixtures/xip.py)
+#   installer/ disk images with the installer of Xcode 4 for Lion
+#              (fixtures/installer.py)
 #   dmg/       made-up Xcodes in disk images, with what their tarballs must
 #              contain (fixtures/dmg.py)
 #   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
@@ -27,7 +29,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import aeaxcode, clt, dmg, pbzx, xar, xip  # noqa: E402
+from fixtures import aeaxcode, clt, dmg, installer, pbzx, xar, xip  # noqa: E402
 
 
 def main():
@@ -37,6 +39,7 @@ def main():
     aeaxcode.write(os.path.join(args.out, "aeaxcode"))
     dmg.write(os.path.join(args.out, "dmg"))
     clt.write(os.path.join(args.out, "clt"))
+    installer.write(os.path.join(args.out, "installer"))
     pbzx.write(os.path.join(args.out, "pbzx"))
     xar.write(os.path.join(args.out, "xar"))
     xip.write(os.path.join(args.out, "xip"))

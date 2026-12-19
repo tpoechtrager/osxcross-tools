@@ -33,6 +33,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/udif.h"
 #include "extract/index.h"
+#include "extract/lion.h"
 #include "extract/plan-run.h"
 #include "extract/tarballs.h"
 #include "sdk/path.h"
@@ -85,6 +86,9 @@ public:
   bool failed;
   std::string error;
   uint64_t entries;
+  // The files "*.pkg" in the root of the volume (the installer of Xcode 4
+  // for Lion is one).
+  std::vector<image::HfsEntry> installers;
 
 private:
   Action stop(const std::string &text) {
@@ -101,14 +105,6 @@ private:
 
 std::string directoryKey(const sdk::Location &location) {
   return location.app + '\0' + location.platform + '\0' + location.sdk;
-}
-
-// MacOSX<digit>...pkg, a file of the Packages directory that is not a patch.
-bool isSdkPackage(const std::string &name) {
-  return name.size() > 10 && util::startsWith(name, "MacOSX") &&
-         name[6] >= '0' && name[6] <= '9' &&
-         name.compare(name.size() - 4, 4, ".pkg") == 0 &&
-         name.find("Patch") == std::string::npos;
 }
 
 image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
@@ -155,10 +151,15 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
   if (e.type != image::HfsEntry::FILE && e.type != image::HfsEntry::SYMLINK)
     return CONTINUE;
 
+  if (e.type == image::HfsEntry::FILE &&
+      path.find('/') == std::string::npos && util::endsWith(path, ".pkg"))
+    installers.push_back(e);
+
   // The installer packages of an old image: Packages/MacOSX10.6.pkg.
   if (util::startsWith(path, "Packages/") &&
       path.find('/', 9) == std::string::npos) {
-    if (e.type == image::HfsEntry::FILE && isSdkPackage(path.substr(9))) {
+    if (e.type == image::HfsEntry::FILE &&
+        sdk::isSdkPackageName(path.substr(9))) {
       PackageFile package;
       package.name = path.substr(9);
       package.size = e.size;
@@ -696,6 +697,18 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
       VERBOSE,
       "  Catalog walk: " + util::plural(indexer.entries, "entry", "entries") +
           " seen, " + util::formatSeconds(secondsSince(begin)));
+  // An image without Xcode and SDK packages may be the installer for Lion.
+  if (index.apps.empty() && index.packages.empty() &&
+      !indexer.installers.empty()) {
+    bool recognized = false;
+    const bool done = processLionInstaller(
+        image.hfs.volume(), indexer.installers, file, path, options, out,
+        report, started, recognized, error);
+
+    if (recognized)
+      return done;
+  }
+
   DiskWriter writer(image, index, packages);
   return runPlan(path, index, options, out, report, started, writer, error);
 }

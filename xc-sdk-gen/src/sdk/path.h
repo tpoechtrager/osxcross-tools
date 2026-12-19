@@ -49,6 +49,11 @@ bool isAppName(const std::string &name);
 // The path without a leading "./"; "." gives the empty string.
 std::string stripDotSlash(const std::string &path);
 
+// True for the name of the installer package of an SDK of macOS in an old
+// Xcode: MacOSX<digit>...pkg that is not a patch (MacOSX10.6.pkg,
+// MacOSX10.4.Universal.pkg). What gen_sdk_package.sh copies.
+bool isSdkPackageName(const std::string &name);
+
 // Classifies a path of the archive (with or without the "./").
 Location classify(const std::string &path);
 

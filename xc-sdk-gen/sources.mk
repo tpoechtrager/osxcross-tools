@@ -9,6 +9,7 @@ LIB_SRCS = \
   extract/entry-reader.cpp \
   extract/extractor.cpp \
   extract/index.cpp \
+  extract/lion.cpp \
   extract/output.cpp \
   extract/plan-run.cpp \
   extract/plan.cpp \
