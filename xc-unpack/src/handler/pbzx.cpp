@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "common/formats/archive/pbzx.h"
+#include "handler/chunks.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
 
@@ -86,21 +87,17 @@ Status PbzxHandler::cat(Context &context) {
   if (!archive::listPbzxChunks(*context.source, chunks, context.error))
     return FAILED;
 
-  for (const archive::PbzxChunk &chunk : chunks) {
-    std::vector<uint8_t> stored(static_cast<size_t>(chunk.storedSize));
-    std::vector<uint8_t> decoded(static_cast<size_t>(chunk.size));
+  if (!decodeInOrder(
+          *context.source, chunks, nullptr,
+          [&](const std::vector<uint8_t> &data, std::string &error) {
+            if (context.output.write(data.data(), data.size()))
+              return true;
 
-    if (!context.source->read(chunk.offset, stored.data(), stored.size(),
-                              context.error) ||
-        !archive::decodePbzxChunk(chunk, stored.data(), decoded.data(),
-                                  context.error))
-      return FAILED;
-
-    if (!context.output.write(decoded.data(), decoded.size())) {
-      context.error = "cannot write the output";
-      return FAILED;
-    }
-  }
+            error = "cannot write the output";
+            return false;
+          },
+          context.error))
+    return FAILED;
 
   context.output.notChecked("the chunks (only the xz integrity check, if any)");
   return OK;

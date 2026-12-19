@@ -7,6 +7,7 @@ LIB_SRCS = \
   handler/aar-session.cpp \
   handler/aar.cpp \
   handler/aea.cpp \
+  handler/chunks.cpp \
   handler/cpio.cpp \
   handler/extract-session.cpp \
   handler/gzip.cpp \

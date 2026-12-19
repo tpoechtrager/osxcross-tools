@@ -1,0 +1,78 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include "handler/chunks.h"
+
+#include <algorithm>
+
+#include "common/base/platform/platform.h"
+
+namespace handler {
+
+namespace {
+
+class Taker : public archive::ChunkConsumer {
+public:
+  explicit Taker(const std::function<bool(const std::vector<uint8_t> &,
+                                          std::string &)> &take)
+      : take(take), stopped(false) {}
+
+  bool beginRun(size_t, std::string &) override { return true; }
+  bool endRun(size_t, std::string &) override { return true; }
+
+  bool chunk(size_t, size_t, const std::vector<uint8_t> &data,
+             std::string &error) override {
+    if (take(data, error))
+      return true;
+
+    stopped = error.empty();
+    return false;
+  }
+
+  const std::function<bool(const std::vector<uint8_t> &, std::string &)> &take;
+  bool stopped;
+};
+
+} // unnamed namespace
+
+unsigned decoderThreads() {
+  return std::max(1u, std::min(platform::getCpuCount(), 8u));
+}
+
+bool decodeInOrder(const archive::Source &source,
+                   const std::vector<archive::PbzxChunk> &chunks,
+                   const archive::ChunkDecoder *decoder,
+                   const std::function<bool(const std::vector<uint8_t> &,
+                                            std::string &)> &take,
+                   std::string &error) {
+  if (chunks.empty())
+    return true;
+
+  Taker taker(take);
+  archive::ChunkStats stats;
+  std::vector<archive::ChunkRun> runs(1,
+                                      archive::ChunkRun(0, chunks.size() - 1));
+  std::string reason;
+
+  if (archive::decodeChunks(source, chunks, runs, decoderThreads(), taker,
+                            stats, reason, nullptr, decoder))
+    return true;
+
+  if (taker.stopped)
+    return true;
+
+  error = reason;
+  return false;
+}
+
+} // namespace handler

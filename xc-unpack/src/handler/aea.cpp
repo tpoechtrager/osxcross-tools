@@ -11,14 +11,48 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
+#include <algorithm>
 #include <vector>
 
 #include "common/formats/archive/aea.h"
 #include "handler/aar-session.h"
+#include "handler/chunks.h"
 
 namespace handler {
 
 namespace {
+
+// Decodes a segment, described as a chunk, and checks its SHA-256 unless
+// 'verify' is false. Called by several threads at once.
+class SegmentDecoder : public archive::ChunkDecoder {
+public:
+  SegmentDecoder(const std::vector<archive::AeaSegment> &segments, bool verify)
+      : segments(segments), verify(verify) {}
+
+  bool decode(const archive::PbzxChunk &chunk, const uint8_t *stored,
+              uint8_t *out, std::string &error) const override {
+    // The chunk's offset in the file names its segment.
+    const size_t index = static_cast<size_t>(
+        std::lower_bound(
+            segments.begin(), segments.end(), chunk.offset,
+            [](const archive::AeaSegment &segment, uint64_t offset) {
+              return segment.offset < offset;
+            }) -
+        segments.begin());
+
+    if (index >= segments.size() || segments[index].offset != chunk.offset) {
+      error = "internal error: no segment at this offset";
+      return false;
+    }
+
+    return archive::decodeAeaSegment(segments[index], stored, out, verify,
+                                     error);
+  }
+
+private:
+  const std::vector<archive::AeaSegment> &segments;
+  bool verify;
+};
 
 class AeaHandler : public Handler {
 public:
@@ -65,27 +99,44 @@ Status AeaHandler::run(Context &context, Mode mode,
                      : mode == CAT ? AarSession::CAT : AarSession::EXTRACT,
         extraction));
 
+  std::vector<archive::PbzxChunk> chunks;
+
   for (const archive::AeaSegment &segment : segments) {
-    if (session && session->done())
-      break;
-
-    std::vector<uint8_t> stored(static_cast<size_t>(segment.storedSize));
-    std::vector<uint8_t> decoded(static_cast<size_t>(segment.size));
-
-    if (!context.source->read(segment.offset, stored.data(), stored.size(),
-                              context.error) ||
-        !archive::decodeAeaSegment(segment, stored.data(), decoded.data(),
-                                   context.request.verify, context.error))
-      return FAILED;
-
-    if (session) {
-      if (!session->feed(decoded.data(), decoded.size()))
-        return FAILED;
-    } else if (!context.output.write(decoded.data(), decoded.size())) {
-      context.error = "cannot write the output";
-      return FAILED;
-    }
+    archive::PbzxChunk chunk;
+    chunk.offset = segment.offset;
+    chunk.storedSize = segment.storedSize;
+    chunk.size = segment.size;
+    chunk.start = segment.start;
+    chunk.raw = segment.raw;
+    chunks.push_back(chunk);
   }
+
+  const SegmentDecoder decoder(segments, context.request.verify);
+  const bool decoded = decodeInOrder(
+      *context.source, chunks, &decoder,
+      [&](const std::vector<uint8_t> &data, std::string &error) {
+        if (session) {
+          if (!session->feed(data.data(), data.size())) {
+            error = context.error.empty() ? "cannot read the archive"
+                                          : context.error;
+            return false;
+          }
+
+          // The reader has what it needs (cat of one entry).
+          return !session->done();
+        }
+
+        if (!context.output.write(data.data(), data.size())) {
+          error = "cannot write the output";
+          return false;
+        }
+
+        return true;
+      },
+      context.error);
+
+  if (!decoded)
+    return FAILED;
 
   if (context.request.verify)
     context.output.checked("SHA-256 of each segment that was decoded (it "
