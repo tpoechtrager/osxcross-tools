@@ -116,6 +116,14 @@ public:
         !sdk::isSdkPackageName(path.substr(prefix)))
       return SKIP_DATA;
 
+    // The names are the packages of the SDKs; there are two in the
+    // installers that exist. Entries are counted as they arrive, as the
+    // payload is large and a package can be empty.
+    if (packages.size() >= MaxInstallerPackages) {
+      error = "more installer packages than this tool handles";
+      return STOP;
+    }
+
     packages.emplace_back();
     FoundPackage &package = packages.back();
     package.name = path.substr(prefix);

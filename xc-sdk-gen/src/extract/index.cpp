@@ -198,6 +198,11 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
         // The directory entry itself belongs to the SDK.
         index.masks[chunk] |= 1ull << (index.directories.size() - 1);
       } else if (e.isSymlink()) {
+        if (index.links.size() >= MaxSdkLinks) {
+          fail("more SDK aliases than this tool handles");
+          return STOP;
+        }
+
         if (e.size > MaxLinkTargetSize) {
           fail("the target of the symbolic link " + e.name + " has " +
                std::to_string(e.size) + " bytes, which is too long");

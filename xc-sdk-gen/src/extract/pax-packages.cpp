@@ -75,6 +75,16 @@ public:
     if (rest == name) {
       // The SDK directory itself, or an alias of one.
       if (e.isDirectory() && util::endsWith(name, ".sdk")) {
+        if (directories.count(name)) {
+          error = "the SDK directory " + name + " is in the archive twice";
+          return STOP;
+        }
+
+        if (index.directories.size() >= MaxSdkDirectories) {
+          error = "more SDK directories than this tool handles";
+          return STOP;
+        }
+
         SdkDirectory directory;
         directory.app = AppName;
         directory.platform = "MacOSX";
@@ -86,6 +96,11 @@ public:
       }
 
       if (e.isSymlink()) {
+        if (index.links.size() >= MaxSdkLinks) {
+          error = "more SDK aliases than this tool handles";
+          return STOP;
+        }
+
         if (e.size > MaxLinkTargetSize) {
           error = "the target of the symbolic link " + e.name + " has " +
                   std::to_string(e.size) + " bytes, which is too long";

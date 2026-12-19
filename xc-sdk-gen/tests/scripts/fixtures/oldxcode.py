@@ -114,6 +114,20 @@ def write(directory):
           volume(names, t, damage="MacOSX10.3.9.pkg"), b"")
     m.add("oldxcode-empty-link", "dmg",
           volume(names, t, empty_link="MacOSX10.3.9.pkg"), b"")
+    # More SDK directories and aliases than the tool handles, and a directory
+    # that is in the archive twice.
+    m.add("oldxcode-dirs-flood", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              ("Developer/SDKs/MacOSX10.9.%d.sdk" % i, xip.DIR, 0o755, b"",
+               "", 2000 + i, 2) for i in range(70)]}), b"")
+    m.add("oldxcode-links-flood", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              ("Developer/SDKs/MacOSX10.3.%d.sdk" % i, xip.LINK, 0o755, b"",
+               "MacOSX10.3.9.sdk", 3000 + i, 1) for i in range(1100)]}), b"")
+    m.add("oldxcode-dir-twice", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              ("Developer/SDKs/MacOSX10.3.9.sdk", xip.DIR, 0o755, b"",
+               "", 4000, 2)]}), b"")
     # A symbolic link with a target of 5000 bytes: an alias, and one inside
     # the SDK.
     m.add("oldxcode-link-long-alias", "dmg",

@@ -65,6 +65,10 @@ def write(directory):
     m.add("lion-md5", "dmg", installer_image(data, style="md5"), b"")
     m.add("lion-short-checksum", "dmg", installer_image(data, short=True),
           b"")
+    # More packages of SDKs than the tool handles, all empty.
+    flood, _ = payload([(PACKAGES + "MacOSX10.%d.pkg" % i, xip.FILE, 0o644,
+                         b"", "", 1000 + i, 1) for i in range(70)])
+    m.add("lion-flood", "dmg", installer_image(flood), b"")
     with open(os.path.join(directory, "lion.pkgs"), "w") as f:
         for name in sorted(packages):
             if name in ("MacOSX10.6.pkg", "MacOSX10.7.pkg"):

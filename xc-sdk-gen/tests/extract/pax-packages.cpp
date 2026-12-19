@@ -169,3 +169,24 @@ TEST("a symbolic link with a target of more than 4096 bytes is an error") {
     CHECK(filesIn(dir).empty());
   }
 }
+
+TEST("an old Xcode with too many SDK directories or aliases, or a directory "
+     "twice, is refused") {
+  const struct {
+    const char *name;
+    const char *message;
+  } bad[] = {
+      {"oldxcode-dirs-flood", "more SDK directories than this tool handles"},
+      {"oldxcode-links-flood", "more SDK aliases than this tool handles"},
+      {"oldxcode-dir-twice", "MacOSX10.3.9.sdk is in the archive twice"},
+  };
+
+  for (const auto &test : bad) {
+    ut::Context context(test.name);
+    const std::string dir = freshDirectory(test.name);
+    harness::Result result = runTool({"-o", dir, image(test.name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, test.message);
+    CHECK(filesIn(dir).empty());
+  }
+}

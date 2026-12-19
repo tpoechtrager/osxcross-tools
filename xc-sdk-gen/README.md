@@ -327,7 +327,9 @@ of each package is the one that is checked.
   `-j8`, 3 GB at `-j16`. A file that is a hard link inside one SDK is kept in memory while
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
-- At most 64 SDK directories in an `.xip`.
+- At most 64 SDK directories and 1024 aliases (symbolic links in the SDKs directories) in an
+  input, and 64 SDK packages in the installer for Lion. The limits are checked while the entries are
+  read, so an input that exceeds them is refused without reading it to its end.
 - `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.2 and later, `.dmg` of Xcode 1 and later (UDIF images with zlib,
   bzip2 or ADC blocks and an HFS+ volume). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.

@@ -48,6 +48,10 @@ const uint64_t NoHeader = UINT64_MAX;
 // The number of SDK directories that an .xip may have (one bit each in the
 // mask of a chunk).
 const size_t MaxSdkDirectories = 64;
+// The number of aliases (symbolic links in the SDKs directories) that an input
+// may have, and of installer packages that a disk image may have.
+const size_t MaxSdkLinks = 1024;
+const size_t MaxInstallerPackages = 64;
 // The longest target of a symbolic link that is read (PATH_MAX of the
 // systems that have 4096). The body of a link is held in memory, so a longer
 // one is an error, not truncated.

@@ -215,6 +215,14 @@ TEST("-f replaces a package by a rename and a failed run keeps what it "
   checkPackages(other);
 }
 
+TEST("an installer with too many packages is refused as they are found") {
+  const std::string dir = freshDirectory("lion-flood");
+  harness::Result result = runTool({"-o", dir, image("lion-flood")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "more installer packages than this tool handles");
+  CHECK(filesIn(dir).empty());
+}
+
 TEST("a wrong SHA-1 of the payload of the installer is an error") {
   const std::string dir = freshDirectory("lion-damaged");
   harness::Result result = runTool({"-o", dir, image("lion-damaged")});
