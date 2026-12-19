@@ -17,7 +17,7 @@ Code that the tools share:
 | `base/util/worker-pool.*`, `base/util/thread-budget.*` | `WorkerPool`: worker threads that run queued jobs with a bound on queued and running jobs, each job while it holds a slot of a `ThreadBudget`, which limits the busy threads of several pools (needs `THREAD_FLAGS` when linking). |
 | `base/util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
-| `base/platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). `process.h` (running other programs, with the output captured or collected from several at once) has only a POSIX implementation. `tree.h` walks a directory tree with the owner ids, times and link targets (Windows: an error). |
+| `base/platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). `process.h` (running other programs, with the output captured or collected from several at once) has only a POSIX implementation. `tree.h` walks a directory tree with the owner ids, times and link targets (Windows: an error). `directory.h` has `Directory`, an open directory whose entries are created and opened by one name at a time without following links, for writing the tree of an untrusted archive (Windows: an error). |
 | `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384; SHA-1 and SHA-256 use the SHA extensions of x86 CPUs when there are any, and `OSXCROSS_TOOLS_SHA=generic` selects the C code). `md5.*` is MD5; `der/`, `x509/` (certificates, private keys, PEM, PKCS#12), `keychain/` (the files of keychains and the identities in them) and `cms/` (CMS signatures, time stamps) are built on the interface. |
 | `codesign/` | Apple's code signature format: `blob/` (the indexed blob that signatures and requirement sets are, with its magic numbers, reader and writer), `signature/` (embedded and detached signatures, CodeDirectory, entitlements, launch constraints) and `requirements/` (compiling, decompiling and evaluating code requirements). It holds the format and its parsing only: which of several valid results codesign prefers, the option spellings and the signing flow are in the tool. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip (the decoder streams, with a window of 32 KiB), xz, ADC; the output interface `Sink`. |
@@ -120,6 +120,13 @@ each system. `sources.mk` chooses it with `PLATFORM=posix|win32`; the default is
 `FileReader` reads a file at an offset (`pread()`, or `ReadFile()` with an offset on Windows) and may be
 used by several threads at once; it works for files above 4 GiB. `FileWriter` writes a file from start
 to end and reports errors that only show when the file is closed.
+
+`Directory` (`base/platform/directory.h`) is for writing the files of an archive that cannot be trusted. It
+opens the target directory once (a symbolic link as the last component is refused) and then creates, opens and
+changes entries by one name at a time with `openat()` and its relatives, without following a link and without
+a path that could lead out of the directory. Files are created exclusively and their mode and time are set
+through the open descriptor. The functions assume that no other process changes the tree meanwhile. Windows
+builds it and every call fails.
 
 `Thread`, `Mutex`, `MutexLock`, `Condition`, `getCpuCount()` and `sleepMilliseconds()` use pthreads or the Win32
 API (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`), not `std::thread`, which older MinGW versions lack with the

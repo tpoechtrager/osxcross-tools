@@ -100,8 +100,8 @@ MODULE_SRCS_base += \
   base/platform/windows-path.cpp \
   base/util/glob.cpp \
   $(addprefix base/platform/$(PLATFORM)/, \
-    env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp path.cpp \
-    terminal.cpp tree.cpp \
+    directory.cpp env.cpp file.cpp handle.cpp init.cpp memory.cpp net.cpp \
+    path.cpp terminal.cpp tree.cpp \
     $(if $(filter win32,$(PLATFORM)),native.cpp,process.cpp))
 
 # Threads (Thread, Mutex and Condition of base/platform/platform.h, and what

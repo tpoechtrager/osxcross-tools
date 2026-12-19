@@ -1,0 +1,389 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+// Directory for POSIX systems.
+
+#include "common/base/platform/directory.h"
+
+#include <cerrno>
+#include <cstring>
+
+#include <dirent.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace platform {
+
+namespace {
+
+// The flags of every descriptor of a directory that is opened here.
+const int DirectoryFlags =
+    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+
+int fd(const Directory &directory) {
+  return static_cast<int>(directory.handle);
+}
+
+// The umask can only be read by setting it. The mask is the process's, so
+// this is not for a program in which another thread creates files at the
+// same time.
+mode_t readUmask() {
+  const mode_t old = umask(0);
+  umask(old);
+  return old;
+}
+
+struct timespec makeTime(int64_t seconds, uint32_t nanoseconds) {
+  struct timespec time;
+  time.tv_sec = static_cast<time_t>(seconds);
+  time.tv_nsec = static_cast<long>(nanoseconds);
+  return time;
+}
+
+// False with EINVAL if 'seconds' does not fit in a time_t (32 bit systems).
+bool timeFits(int64_t seconds, uint32_t nanoseconds) {
+  if (nanoseconds >= 1000000000u ||
+      static_cast<int64_t>(static_cast<time_t>(seconds)) != seconds) {
+    errno = EINVAL;
+    return false;
+  }
+
+  return true;
+}
+
+// Lifts the umask for the lifetime of the object, so that something that is
+// created gets the mode that was asked for.
+class UmaskLift {
+public:
+  UmaskLift() : old(umask(0)) {}
+  ~UmaskLift() { umask(old); }
+
+private:
+  mode_t old;
+};
+
+bool openDescriptor(int parent, const char *name, int flags, mode_t mode,
+                    int &result) {
+  int descriptor;
+
+  do
+    descriptor = openat(parent, name, flags, mode);
+  while (descriptor < 0 && errno == EINTR);
+
+  if (descriptor < 0)
+    return false;
+
+  result = descriptor;
+  return true;
+}
+
+} // unnamed namespace
+
+bool isValidDirectoryEntryName(const std::string &name) {
+  return !name.empty() && name != "." && name != ".." &&
+         name.find('/') == std::string::npos &&
+         name.find('\0') == std::string::npos;
+}
+
+unsigned getUmask() {
+  static const unsigned Mask = static_cast<unsigned>(readUmask());
+  return Mask;
+}
+
+Directory::Directory() : handle(-1) {}
+
+Directory::~Directory() { close(); }
+
+void Directory::close() {
+  if (handle != -1) {
+    // The descriptor is gone after close(), also after EINTR.
+    ::close(fd(*this));
+    handle = -1;
+  }
+}
+
+void Directory::swap(Directory &other) {
+  const intptr_t value = handle;
+  handle = other.handle;
+  other.handle = value;
+}
+
+bool Directory::openRoot(const std::string &path) {
+  close();
+
+  if (path.empty() || path.find('\0') != std::string::npos) {
+    errno = path.empty() ? ENOENT : EINVAL;
+    return false;
+  }
+
+  int descriptor;
+
+  if (!openDescriptor(AT_FDCWD, path.c_str(), DirectoryFlags, 0, descriptor))
+    return false;
+
+  handle = descriptor;
+  getUmask();
+  return true;
+}
+
+bool Directory::openChild(const std::string &name, Directory &child) {
+  if (!isOpen() || &child == this || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  int descriptor;
+
+  if (!openDescriptor(fd(*this), name.c_str(), DirectoryFlags, 0, descriptor))
+    return false;
+
+  child.close();
+  child.handle = descriptor;
+  return true;
+}
+
+bool Directory::makeChild(const std::string &name, Directory &child) {
+  if (!isOpen() || &child == this || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  // With a umask that removes bits of 0700 the new directory could not be
+  // entered, so the mask is lifted for the call.
+  {
+    const UmaskLift lift;
+
+    if (mkdirat(fd(*this), name.c_str(), 0700) != 0)
+      return false;
+  }
+
+  return openChild(name, child);
+}
+
+bool Directory::createFile(const std::string &name, FileWriter &writer) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  writer.close();
+  int descriptor;
+  // The same for the file: it is read again to make copies.
+  const UmaskLift lift;
+
+  if (!openDescriptor(fd(*this), name.c_str(),
+                      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+                      0600, descriptor))
+    return false;
+
+  writer.handle = descriptor;
+  writer.written = 0;
+  return true;
+}
+
+bool Directory::openFile(const std::string &name, FileReader &reader) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  int descriptor;
+
+  if (!openDescriptor(fd(*this), name.c_str(),
+                      O_RDONLY | O_NOFOLLOW | O_CLOEXEC, 0, descriptor))
+    return false;
+
+  struct stat st;
+
+  const bool known = fstat(descriptor, &st) == 0;
+
+  if (!known || !S_ISREG(st.st_mode)) {
+    const int error = known ? EINVAL : errno;
+    ::close(descriptor);
+    errno = error;
+    return false;
+  }
+
+  reader.close();
+  reader.handle = descriptor;
+  reader.size = static_cast<uint64_t>(st.st_size);
+  return true;
+}
+
+bool Directory::makeSymlink(const std::string &target,
+                            const std::string &name) {
+  if (!isOpen() || !isValidDirectoryEntryName(name) ||
+      target.find('\0') != std::string::npos) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  return symlinkat(target.c_str(), fd(*this), name.c_str()) == 0;
+}
+
+bool Directory::getInfo(const std::string &name, FileInfo &info) const {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  struct stat st;
+
+  if (fstatat(fd(*this), name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0)
+    return false;
+
+  info.type = S_ISREG(st.st_mode)    ? FILE_REGULAR
+              : S_ISDIR(st.st_mode)  ? FILE_DIRECTORY
+              : S_ISLNK(st.st_mode)  ? FILE_SYMLINK
+                                     : FILE_OTHER;
+  info.size = static_cast<uint64_t>(st.st_size);
+  info.mode = st.st_mode & 07777;
+  info.device = static_cast<uint64_t>(st.st_dev);
+  info.file = static_cast<uint64_t>(st.st_ino);
+  info.linkCount = static_cast<unsigned>(st.st_nlink);
+  info.modificationTime = 0;
+#if defined(__APPLE__)
+  info.modificationTime = static_cast<int64_t>(st.st_mtimespec.tv_sec) *
+                              1000000000 + st.st_mtimespec.tv_nsec;
+#else
+  info.modificationTime = static_cast<int64_t>(st.st_mtim.tv_sec) *
+                              1000000000 + st.st_mtim.tv_nsec;
+#endif
+  return true;
+}
+
+bool Directory::removeFile(const std::string &name) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  return unlinkat(fd(*this), name.c_str(), 0) == 0;
+}
+
+bool Directory::isEmpty(bool &empty) const {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  const int copy = dup(fd(*this));
+
+  if (copy < 0)
+    return false;
+
+  DIR *dir = fdopendir(copy);
+
+  if (dir == nullptr) {
+    const int error = errno;
+    ::close(copy);
+    errno = error;
+    return false;
+  }
+
+  // The offset is shared with the descriptor that was duplicated.
+  rewinddir(dir);
+  empty = true;
+  errno = 0;
+
+  while (const struct dirent *entry = readdir(dir)) {
+    if (strcmp(entry->d_name, ".") != 0 && strcmp(entry->d_name, "..") != 0) {
+      empty = false;
+      break;
+    }
+  }
+
+  const int error = errno;
+  closedir(dir);
+
+  if (error != 0) {
+    errno = error;
+    return false;
+  }
+
+  return true;
+}
+
+bool Directory::setMode(unsigned mode) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  return fchmod(fd(*this), static_cast<mode_t>(mode & 0777 & ~getUmask())) ==
+         0;
+}
+
+bool Directory::setModificationTime(int64_t seconds, uint32_t nanoseconds) {
+  if (!isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (!timeFits(seconds, nanoseconds))
+    return false;
+
+  struct timespec times[2];
+  times[0].tv_sec = 0;
+  times[0].tv_nsec = UTIME_OMIT;
+  times[1] = makeTime(seconds, nanoseconds);
+  return futimens(fd(*this), times) == 0;
+}
+
+bool Directory::setSymlinkModificationTime(const std::string &name,
+                                           int64_t seconds,
+                                           uint32_t nanoseconds) {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  if (!timeFits(seconds, nanoseconds))
+    return false;
+
+  struct timespec times[2];
+  times[0].tv_sec = 0;
+  times[0].tv_nsec = UTIME_OMIT;
+  times[1] = makeTime(seconds, nanoseconds);
+  return utimensat(fd(*this), name.c_str(), times, AT_SYMLINK_NOFOLLOW) == 0;
+}
+
+bool setFileMode(FileWriter &writer, unsigned mode) {
+  if (!writer.isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  return fchmod(static_cast<int>(writer.handle),
+                static_cast<mode_t>(mode & 0777 & ~getUmask())) == 0;
+}
+
+bool setFileModificationTime(FileWriter &writer, int64_t seconds,
+                             uint32_t nanoseconds) {
+  if (!writer.isOpen()) {
+    errno = EBADF;
+    return false;
+  }
+
+  if (!timeFits(seconds, nanoseconds))
+    return false;
+
+  struct timespec times[2];
+  times[0].tv_sec = 0;
+  times[0].tv_nsec = UTIME_OMIT;
+  times[1] = makeTime(seconds, nanoseconds);
+  return futimens(static_cast<int>(writer.handle), times) == 0;
+}
+
+} // namespace platform
