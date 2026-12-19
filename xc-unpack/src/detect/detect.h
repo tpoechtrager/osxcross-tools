@@ -1,0 +1,80 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#ifndef XC_UNPACK_DETECT_DETECT_H
+#define XC_UNPACK_DETECT_DETECT_H
+
+// Which format a file has.
+//
+// The order of the tests (the first that matches wins):
+//
+//   1. MacBinary: a 128-byte header with a valid layout and CRC-16 at the
+//      start. It comes first because a MacBinary file that has no resource
+//      fork ends with the trailer of the disk image inside it.
+//   2. UDIF: the trailer "koly" in the last 512 bytes. It comes before the
+//      magic numbers because the first bytes of a disk image are
+//      compressed data, which may look like bzip2 or gzip.
+//   3. The magic number at the start: "xar!", "pbzx", "AEA1", "AA01", the
+//      cpio magics (070707, 070701, 070702), gzip (1f 8b), xz and bzip2.
+//   4. A gzip file is a gzip-wrapped cpio archive if its decoded bytes
+//      start with a cpio magic, else a plain gzip stream.
+//
+// A file that none of these matches is UNKNOWN. A file that matches but is
+// damaged inside is detected as its format, and the commands report the
+// damage.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "common/formats/archive/source.h"
+
+namespace detect {
+
+enum Format {
+  UNKNOWN_FORMAT,
+  XAR,
+  PBZX,
+  AEA,
+  AAR,
+  CPIO,
+  GZIP,
+  GZIP_CPIO,
+  MACBINARY,
+  UDIF,
+  XZ,
+  BZIP2
+};
+
+// The name that --format takes and the messages use ("gzip-cpio").
+const char *formatName(Format format);
+
+// A longer description ("XAR archive").
+const char *formatTitle(Format format);
+
+// False if the name is not one of the formats.
+bool parseFormatName(const std::string &name, Format &format);
+
+// The names of all formats, separated by commas, for the usage text.
+std::string formatNames();
+
+// The first bytes of the decoded gzip stream (at most 'size'); 'count' is
+// how many were produced. False if the stream cannot be decoded that far.
+bool gzipHead(const archive::Source &source, uint8_t *head, size_t size,
+              size_t &count);
+
+Format detectFormat(const archive::Source &source);
+
+} // namespace detect
+
+#endif // XC_UNPACK_DETECT_DETECT_H

@@ -73,7 +73,7 @@ Use plain English in comments, documentation, logs, commits, pull requests and c
 
 Change [shared code](common/README.md) in place. Never maintain a copy in a tool. Run  
 `make -C common check` from the root for the shared libraries. After changing them, run the full  
-suite to cover all three tools.
+suite to cover all four tools.
 
 Keep format readers, compression, their tests and fuzz targets in `common/`. Read input by offset  
 and size through `archive::Source` without passing file handles. Stream output through  
@@ -117,3 +117,14 @@ and size through `archive::Source` without passing file handles. Stream output t
   [first pass](xc-sdk-gen/src/extract/aea-index.cpp) checks bytewise path order when using it to  
   skip segments. Fall back to a sequential scan if the order fails. Check each segment's SHA-256  
   every time you decode it unless the user specified `--no-verify`.
+
+## xc-unpack
+
+- Keep it read-only and thin: it shows, lists and streams, and never writes archives, images or
+  a directory tree. Format readers stay in `common/formats/`. Only the wrappers gzip to cpio, AEA
+  to Apple Archive, MacBinary to UDIF and UDIF to HFS+ are opened. XAR members stay opaque.
+- Keep the columns of `ls` for HFS+ volumes (`xc-sdk-gen/tests/scripts/compare-hfs.py` and
+  `fix-extracted.py` parse them). Report what was checked and what was not (see the
+  [checks](xc-unpack/README.md#checks)). Never write "verified" in general.
+- Take the expected values of the tests from the model in `xc-unpack/tests/scripts/fixtures/`,
+  Python or other tools, not from the output of `xc-unpack`.

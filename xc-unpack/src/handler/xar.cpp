@@ -1,0 +1,342 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include <map>
+
+#include "common/formats/archive/xar.h"
+#include "handler/handler.h"
+#include "handler/stream.h"
+#include "listing/listing.h"
+
+namespace handler {
+
+namespace {
+
+const char *encodingText(const archive::XarFile &file) {
+  switch (file.encoding) {
+  case archive::XarFile::STORED:
+    return "stored";
+  case archive::XarFile::ZLIB:
+    return "zlib";
+  case archive::XarFile::BZIP2:
+    return "bzip2";
+  case archive::XarFile::XZ:
+    return "xz";
+  case archive::XarFile::LZMA:
+    return "lzma";
+  default:
+    return "unknown";
+  }
+}
+
+bool isHashStyle(const std::string &style) {
+  return style == "sha1" || style == "sha256";
+}
+
+class XarHandler : public Handler {
+public:
+  detect::Format format() const override { return detect::XAR; }
+
+  Status info(Context &context) override;
+  Status list(Context &context) override;
+  Status cat(Context &context) override;
+
+private:
+  static bool open(Context &context, archive::XarReader &reader);
+  static const archive::XarFile *dataFile(const archive::XarReader &reader,
+                                          const archive::XarFile &file);
+};
+
+bool XarHandler::open(Context &context, archive::XarReader &reader) {
+  return reader.open(*context.source, context.error);
+}
+
+// The entry that holds the data of a hard link: the entry itself if it has
+// the data or is the original, else the entry with the id of its link.
+const archive::XarFile *XarHandler::dataFile(const archive::XarReader &reader,
+                                             const archive::XarFile &file) {
+  if (file.type != "hardlink" || file.typeLink.empty() ||
+      file.typeLink == "original")
+    return &file;
+
+  for (const archive::XarFile &other : reader.files()) {
+    if (other.id == file.typeLink)
+      return &other;
+  }
+
+  return nullptr;
+}
+
+Status XarHandler::info(Context &context) {
+  archive::XarReader reader;
+
+  if (!open(context, reader))
+    return FAILED;
+
+  size_t counts[5] = {0, 0, 0, 0, 0};
+  std::map<std::string, size_t> encodings;
+  uint64_t archived = 0, extracted = 0;
+
+  for (const archive::XarFile &file : reader.files()) {
+    if (file.type == "directory")
+      counts[1]++;
+    else if (file.type == "symlink")
+      counts[2]++;
+    else if (file.type == "hardlink" && file.typeLink != "original")
+      counts[3]++;
+    else if (file.type == "file" || file.type == "hardlink")
+      counts[0]++;
+    else
+      counts[4]++;
+
+    if (file.hasData) {
+      encodings[encodingText(file)]++;
+      archived += file.length;
+      extracted += file.size;
+    }
+  }
+
+  io::Output &out = context.output;
+  out.print("format: XAR archive\n");
+  out.print("entries: %zu (%zu files, %zu directories, %zu symbolic links, "
+            "%zu hard links, %zu other)\n",
+            reader.files().size(), counts[0], counts[1], counts[2], counts[3],
+            counts[4]);
+  out.print("table of contents: %llu bytes stored, %llu bytes decoded\n",
+            static_cast<unsigned long long>(reader.tocStoredSize()),
+            static_cast<unsigned long long>(reader.tocDecodedSize()));
+  out.print("table checksum: %s (header algorithm %u)\n",
+            reader.tocChecksumStyle().empty()
+                ? "none"
+                : reader.tocChecksumStyle().c_str(),
+            reader.headerChecksumAlgorithm());
+  out.print("encodings:");
+
+  for (const std::pair<const std::string, size_t> &item : encodings)
+    out.print(" %s=%zu", item.first.c_str(), item.second);
+
+  out.print("%s\n", encodings.empty() ? " none" : "");
+  out.print("data: %llu bytes stored in the archive, %llu bytes decoded\n",
+            static_cast<unsigned long long>(archived),
+            static_cast<unsigned long long>(extracted));
+
+  if (reader.signatureStyles().empty()) {
+    out.print("signature: none\n");
+  } else {
+    out.print("signature: present, not verified (");
+
+    for (size_t i = 0; i < reader.signatureStyles().size(); i++)
+      out.print("%s%s", i ? ", " : "", reader.signatureStyles()[i].c_str());
+
+    out.print(")\n");
+  }
+
+  if (isHashStyle(reader.tocChecksumStyle()))
+    out.checked("checksum of the table of contents (" +
+                reader.tocChecksumStyle() + ")");
+  else
+    out.notChecked("checksum of the table of contents (style '" +
+                   reader.tocChecksumStyle() + "' is not read)");
+
+  out.notChecked("checksums of the members (checked by cat)");
+  out.notChecked("signature");
+  return OK;
+}
+
+Status XarHandler::list(Context &context) {
+  archive::XarReader reader;
+
+  if (!open(context, reader))
+    return FAILED;
+
+  std::map<std::string, std::string> byId;
+
+  for (const archive::XarFile &file : reader.files())
+    byId[file.id] = file.path;
+
+  bool failed = false;
+
+  for (const archive::XarFile &file : reader.files()) {
+    listing::Entry entry;
+    entry.path = file.path;
+    entry.hasMode = file.hasMode;
+    entry.mode = file.mode;
+    entry.hasUid = file.hasUid;
+    entry.uid = file.uid;
+    entry.hasGid = file.hasGid;
+    entry.gid = file.gid;
+    entry.hasMtime = file.hasMtime;
+    entry.mtime = file.mtime;
+    entry.size = file.size;
+
+    if (file.type == "directory") {
+      entry.type = listing::Entry::DIRECTORY;
+    } else if (file.type == "symlink") {
+      entry.type = listing::Entry::SYMLINK;
+      entry.link = file.linkTarget;
+    } else if (file.type == "hardlink" && !file.typeLink.empty() &&
+               file.typeLink != "original") {
+      entry.type = listing::Entry::HARDLINK;
+      entry.link = byId.count(file.typeLink) ? byId[file.typeLink] : "";
+    } else if (file.type == "file" || file.type == "hardlink") {
+      entry.type = listing::Entry::FILE;
+    } else {
+      entry.type = listing::Entry::OTHER;
+    }
+
+    entry.hasSize = entry.type == listing::Entry::FILE;
+
+    if (context.request.hash && entry.type == listing::Entry::FILE) {
+      if (!file.hasData) {
+        entry.hash = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+      } else if (file.encoding != archive::XarFile::STORED) {
+        entry.hash = "ERROR compressed members are not supported yet";
+        failed = true;
+      } else {
+        uint64_t offset = 0, length = 0;
+        std::string error;
+
+        if (!reader.dataRange(file, offset, length, error) ||
+            !hashRange(*context.source, offset, length, false, entry.hash,
+                       error)) {
+          entry.hash = "ERROR " + error;
+          failed = true;
+        }
+      }
+    }
+
+    if (!listing::writeEntry(context.output, entry, context.request.raw,
+                             context.request.hash)) {
+      context.error = "cannot write the output";
+      return FAILED;
+    }
+  }
+
+  context.output.checked("checksum of the table of contents");
+  context.output.notChecked("checksums of the members");
+  return failed ? PARTIAL : OK;
+}
+
+Status XarHandler::cat(Context &context) {
+  if (!context.request.hasPath) {
+    context.error = "xar archives need a path (see 'ls')";
+    return FAILED;
+  }
+
+  archive::XarReader reader;
+
+  if (!open(context, reader))
+    return FAILED;
+
+  const std::string wanted = normalizePath(context.request.path);
+  const archive::XarFile *file = nullptr;
+
+  for (const archive::XarFile &candidate : reader.files()) {
+    if (normalizePath(candidate.path) == wanted) {
+      file = &candidate;
+      break;
+    }
+  }
+
+  if (file == nullptr) {
+    context.error = "no such entry: " + context.request.path;
+    return FAILED;
+  }
+
+  if (file->type == "directory") {
+    context.error = "'" + file->path + "' is a directory";
+    return FAILED;
+  }
+
+  if (file->type == "symlink") {
+    const std::string text = file->linkTarget + "\n";
+
+    if (!context.output.write(reinterpret_cast<const uint8_t *>(text.data()),
+                              text.size())) {
+      context.error = "cannot write the output";
+      return FAILED;
+    }
+
+    return OK;
+  }
+
+  const archive::XarFile *data = dataFile(reader, *file);
+
+  if (data == nullptr) {
+    context.error = "the hard link '" + file->path +
+                    "' refers to an entry that does not exist";
+    return FAILED;
+  }
+
+  if (file->type != "file" && file->type != "hardlink") {
+    context.error = "'" + file->path + "' is not a regular file";
+    return FAILED;
+  }
+
+  if (!data->hasData)
+    return OK;
+
+  if (data->encoding != archive::XarFile::STORED) {
+    context.error = std::string("'") + data->path + "' is compressed (" +
+                    encodingText(*data) +
+                    "); compressed members are not supported yet";
+    return UNSUPPORTED;
+  }
+
+  uint64_t offset = 0, length = 0;
+
+  if (!reader.dataRange(*data, offset, length, context.error))
+    return FAILED;
+
+  // The checksum is checked before anything is written, so that damaged
+  // data does not reach the output.
+  const std::string &style = data->extractedChecksumStyle.empty()
+                                 ? data->archivedChecksumStyle
+                                 : data->extractedChecksumStyle;
+  const std::string &expected = data->extractedChecksumStyle.empty()
+                                    ? data->archivedChecksum
+                                    : data->extractedChecksum;
+
+  if (context.request.verify && isHashStyle(style)) {
+    std::string digest;
+
+    if (!hashRange(*context.source, offset, length, style == "sha256", digest,
+                   context.error))
+      return FAILED;
+
+    if (digest != expected) {
+      context.error = "the " + style + " of '" + data->path +
+                      "' does not match the table of contents: the file is "
+                      "damaged";
+      return FAILED;
+    }
+
+    context.output.checked("checksum of the member (" + style + ")");
+  } else {
+    context.output.notChecked("checksum of the member");
+  }
+
+  if (!copyRange(*context.source, offset, length, context.output.out,
+                 context.error))
+    return FAILED;
+
+  return OK;
+}
+
+} // unnamed namespace
+
+std::unique_ptr<Handler> createXarHandler() {
+  return std::unique_ptr<Handler>(new XarHandler());
+}
+
+} // namespace handler

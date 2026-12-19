@@ -1,0 +1,95 @@
+# Builds xc-unpack.
+#
+#   make                  builds ./xc-unpack
+#   make install          installs it into $(DESTDIR)$(PREFIX)/bin
+#   make check            builds and runs the tests (tests/run.sh)
+#   make clean
+#
+#   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags; the objects
+#                            of each target of the compiler (x86_64-w64-mingw32,
+#                            x86_64-unknown-linux-gnu) are in obj/<target>/
+#   CC                       the C compiler for liblzma (default: from CXX)
+#   LIBDEFLATE_SOURCE=<file or dir>  the same for libdeflate
+#   BZIP2_SOURCE=<file or dir>       the same for libbz2 (bzip2 1.0.8)
+#   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
+#                            liblzma from, instead of downloading it
+#   SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2 = auto|1|0
+#                            use the library of the system if a test program
+#                            passes (auto, default), always (1) or build the
+#                            pinned version (0); see ../common/formats/third_party/README.md
+#   ENABLE_OPENSSL=auto|1|0  use OpenSSL for the checksums (see
+#                            ../common/crypto/crypto.mk), default: auto
+#   HOST_CXX                 the compiler of the build machine for the
+#                            checksum tool, which is only built if there is
+#                            no sha256sum, shasum or sha256 (default: c++)
+#   PREFIX=<dir>             default: /usr/local
+#   V=0                      print "CXX <file>" instead of the whole commands
+#
+# The libraries are built from the release tarballs named in
+# ../common/formats/third_party/*/*.version, unless the system has usable ones;
+# see ../common/formats/third_party/README.md.
+
+ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+COMMON := $(abspath $(ROOT)/../common)
+OBJ_ROOT := $(ROOT)/obj
+PREFIX ?= /usr/local
+
+# GNU make predefines CXX as g++, so ?= would never assign.
+ifeq ($(origin CXX),default)
+CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
+endif
+
+# One directory of objects for each target of the compiler, so that a build with
+# another compiler (MinGW after a Linux build, in the same tree) does not link
+# the objects of the first. The programs and the data are in OBJ_ROOT.
+OBJ_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
+OBJ := $(OBJ_ROOT)/$(OBJ_TARGET)
+
+include $(COMMON)/sources.mk
+include $(ROOT)/sources.mk
+
+V ?= 1
+Q = $(if $(filter 1,$(V)),,@)
+show = $(if $(filter 1,$(V)),,@echo "  $(1)")
+
+CXXFLAGS ?= -O2
+ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
+            $(THREAD_FLAGS) $(CXXFLAGS)
+OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
+
+# The libraries of common/, built into common/obj/.
+COMMON_MODULES = formats
+COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+include $(COMMON)/library.mk
+
+.PHONY: all install check clean FORCE
+all: $(ROOT)/xc-unpack$(EXE)
+
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export XU_CONFIG = $(CXX)|$(ALL_FLAGS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$XU_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$XU_CONFIG" > $@
+
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+	@mkdir -p $(@D)
+	$(call show,CXX $(notdir $<))
+	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
+
+$(ROOT)/xc-unpack$(EXE): $(OBJS) $(COMMON_LIBS)
+	$(call show,LD  $(notdir $@))
+	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
+	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
+
+install: all
+	mkdir -p $(DESTDIR)$(PREFIX)/bin
+	cp $(ROOT)/xc-unpack$(EXE) $(DESTDIR)$(PREFIX)/bin/xc-unpack$(EXE)
+
+check:
+	$(ROOT)/tests/run.sh
+
+clean:
+	rm -rf $(OBJ_ROOT) $(ROOT)/xc-unpack $(ROOT)/xc-unpack.exe
+
+-include $(OBJS:.o=.d)

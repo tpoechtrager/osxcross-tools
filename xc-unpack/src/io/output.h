@@ -1,0 +1,77 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#ifndef XC_UNPACK_IO_OUTPUT_H
+#define XC_UNPACK_IO_OUTPUT_H
+
+// Where the program writes: the data and listings (out) and the messages
+// (err). The tool uses the standard streams, the tests memory.
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "common/formats/compress/sink.h"
+
+namespace io {
+
+// A sink on a C stream. It reports a failed write (a closed pipe, a full
+// disk) by returning false.
+class StdioSink : public compress::Sink {
+public:
+  explicit StdioSink(FILE *stream) : stream(stream) {}
+
+  bool write(const uint8_t *data, size_t size) override;
+
+private:
+  FILE *stream;
+};
+
+class Output {
+public:
+  Output(compress::Sink &out, compress::Sink &err) : out(out), err(err) {}
+
+  // Formatted text to the output or the error stream. False if the sink
+  // failed.
+  bool print(const char *format, ...)
+#if defined(__GNUC__)
+      __attribute__((format(printf, 2, 3)))
+#endif
+      ;
+  bool printError(const char *format, ...)
+#if defined(__GNUC__)
+      __attribute__((format(printf, 2, 3)))
+#endif
+      ;
+
+  bool write(const uint8_t *data, size_t size) { return out.write(data, size); }
+
+  // What a command verified and what it did not, for "info" and -v.
+  void checked(const std::string &text) { checkedItems.push_back(text); }
+  void notChecked(const std::string &text) { notCheckedItems.push_back(text); }
+  const std::vector<std::string> &checkedList() const { return checkedItems; }
+  const std::vector<std::string> &notCheckedList() const {
+    return notCheckedItems;
+  }
+
+  compress::Sink &out;
+  compress::Sink &err;
+
+private:
+  std::vector<std::string> checkedItems;
+  std::vector<std::string> notCheckedItems;
+};
+
+} // namespace io
+
+#endif // XC_UNPACK_IO_OUTPUT_H

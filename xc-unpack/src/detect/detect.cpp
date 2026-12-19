@@ -1,0 +1,201 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include "detect/detect.h"
+
+#include <algorithm>
+#include <cstring>
+
+#include "common/base/udif/trailer.h"
+#include "common/formats/archive/macbinary.h"
+#include "common/formats/compress/gzip.h"
+
+namespace detect {
+
+namespace {
+
+struct Name {
+  Format format;
+  const char *name;
+  const char *title;
+};
+
+const Name Names[] = {
+    {XAR, "xar", "XAR archive"},
+    {PBZX, "pbzx", "pbzx stream"},
+    {AEA, "aea", "Apple Encrypted Archive"},
+    {AAR, "aar", "Apple Archive stream"},
+    {CPIO, "cpio", "cpio archive"},
+    {GZIP, "gzip", "gzip stream"},
+    {GZIP_CPIO, "gzip-cpio", "gzip-compressed cpio archive"},
+    {MACBINARY, "macbinary", "MacBinary file"},
+    {UDIF, "udif", "UDIF disk image"},
+    {XZ, "xz", "xz stream"},
+    {BZIP2, "bzip2", "bzip2 stream"}};
+
+class SourceInput : public compress::GzipInput {
+public:
+  explicit SourceInput(const archive::Source &source)
+      : source(source), position(0) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &error) override {
+    count = static_cast<size_t>(
+        std::min<uint64_t>(capacity, source.size() - position));
+
+    if (!source.read(position, buffer, count, error))
+      return false;
+
+    position += count;
+    return true;
+  }
+
+private:
+  const archive::Source &source;
+  uint64_t position;
+};
+
+// Keeps the first bytes and refuses the rest, which ends the decoder.
+class HeadSink : public compress::Sink {
+public:
+  HeadSink(uint8_t *head, size_t size) : head(head), size(size), count(0) {}
+
+  bool write(const uint8_t *data, size_t length) override {
+    const size_t take = std::min(length, size - count);
+    memcpy(head + count, data, take);
+    count += take;
+    return count < size;
+  }
+
+  uint8_t *head;
+  size_t size;
+  size_t count;
+};
+
+bool isCpioMagic(const uint8_t *bytes) {
+  return memcmp(bytes, "070707", 6) == 0 || memcmp(bytes, "070701", 6) == 0 ||
+         memcmp(bytes, "070702", 6) == 0;
+}
+
+} // unnamed namespace
+
+const char *formatName(Format format) {
+  for (const Name &entry : Names) {
+    if (entry.format == format)
+      return entry.name;
+  }
+
+  return "unknown";
+}
+
+const char *formatTitle(Format format) {
+  for (const Name &entry : Names) {
+    if (entry.format == format)
+      return entry.title;
+  }
+
+  return "unknown format";
+}
+
+bool parseFormatName(const std::string &name, Format &format) {
+  for (const Name &entry : Names) {
+    if (name == entry.name) {
+      format = entry.format;
+      return true;
+    }
+  }
+
+  return false;
+}
+
+std::string formatNames() {
+  std::string names;
+
+  for (const Name &entry : Names)
+    names += std::string(names.empty() ? "" : ", ") + entry.name;
+
+  return names;
+}
+
+bool gzipHead(const archive::Source &source, uint8_t *head, size_t size,
+              size_t &count) {
+  SourceInput input(source);
+  HeadSink sink(head, size);
+  std::string error;
+  const bool ok = compress::decodeGzipStream(input, sink, error);
+  count = sink.count;
+  // The sink ends the decoder when it has enough, which is an error of the
+  // output for the decoder.
+  return ok || sink.count == size;
+}
+
+Format detectFormat(const archive::Source &source) {
+  archive::MacBinaryHeader macbinary;
+
+  if (archive::readMacBinaryHeader(source, macbinary))
+    return MACBINARY;
+
+  std::string error;
+
+  if (source.size() >= udif::TrailerSize) {
+    uint8_t trailer[4];
+
+    if (source.read(source.size() - udif::TrailerSize, trailer,
+                    sizeof(trailer), error) &&
+        udif::hasMagic(trailer))
+      return UDIF;
+  }
+
+  uint8_t head[6];
+  const size_t size = static_cast<size_t>(
+      std::min<uint64_t>(sizeof(head), source.size()));
+
+  if (size == 0 || !source.read(0, head, size, error))
+    return UNKNOWN_FORMAT;
+
+  if (size >= 4 && memcmp(head, "xar!", 4) == 0)
+    return XAR;
+
+  if (size >= 4 && memcmp(head, "pbzx", 4) == 0)
+    return PBZX;
+
+  if (size >= 4 && memcmp(head, "AEA1", 4) == 0)
+    return AEA;
+
+  if (size >= 4 && memcmp(head, "AA01", 4) == 0)
+    return AAR;
+
+  if (size == 6 && isCpioMagic(head))
+    return CPIO;
+
+  if (size >= 6 && memcmp(head, "\xfd" "7zXZ", 5) == 0)
+    return XZ;
+
+  if (size >= 3 && memcmp(head, "BZh", 3) == 0)
+    return BZIP2;
+
+  if (size >= 2 && head[0] == 0x1f && head[1] == 0x8b) {
+    uint8_t decoded[6];
+    size_t count = 0;
+
+    if (gzipHead(source, decoded, sizeof(decoded), count) &&
+        count == sizeof(decoded) && isCpioMagic(decoded))
+      return GZIP_CPIO;
+
+    return GZIP;
+  }
+
+  return UNKNOWN_FORMAT;
+}
+
+} // namespace detect

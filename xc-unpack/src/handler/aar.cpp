@@ -1,0 +1,123 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include <algorithm>
+#include <vector>
+
+#include "handler/aar-session.h"
+#include "handler/stream.h"
+
+namespace handler {
+
+namespace {
+
+Status run(Context &context, AarSession::Mode mode) {
+  AarSession session(context, mode);
+  std::vector<uint8_t> buffer(PieceSize);
+  const archive::Source &source = *context.source;
+
+  for (uint64_t position = 0; position < source.size() && !session.done();) {
+    const size_t part = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), source.size() - position));
+
+    if (!source.read(position, buffer.data(), part, context.error) ||
+        !session.feed(buffer.data(), part))
+      return FAILED;
+
+    position += part;
+  }
+
+  return session.finish();
+}
+
+class AarFormatHandler : public Handler {
+public:
+  detect::Format format() const override { return detect::AAR; }
+
+  Status info(Context &context) override;
+  Status list(Context &context) override {
+    return run(context, AarSession::LIST);
+  }
+  Status cat(Context &context) override {
+    if (!context.request.hasPath) {
+      context.error = "Apple Archive streams need a path (see 'ls')";
+      return FAILED;
+    }
+
+    return run(context, AarSession::CAT);
+  }
+};
+
+class CountHandler : public archive::AarHandler {
+public:
+  CountHandler() : files(0), directories(0), links(0), other(0), bytes(0) {}
+
+  Action entry(const archive::AarEntry &entry) override {
+    if (entry.isRegular()) {
+      files++;
+      bytes += entry.size;
+    } else if (entry.isDirectory()) {
+      directories++;
+    } else if (entry.isSymlink()) {
+      links++;
+    } else {
+      other++;
+    }
+
+    return SKIP_DATA;
+  }
+
+  size_t files, directories, links, other;
+  uint64_t bytes;
+};
+
+Status AarFormatHandler::info(Context &context) {
+  CountHandler counter;
+  archive::AarReader reader(counter);
+  reader.start(0);
+  std::vector<uint8_t> buffer(PieceSize);
+  const archive::Source &source = *context.source;
+
+  for (uint64_t position = 0; position < source.size();) {
+    const size_t part = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), source.size() - position));
+
+    if (!source.read(position, buffer.data(), part, context.error) ||
+        !reader.feed(buffer.data(), part, context.error))
+      return FAILED;
+
+    position += part;
+  }
+
+  if (!reader.finish(context.error))
+    return FAILED;
+
+  context.output.print("format: Apple Archive stream\n");
+  context.output.print("entries: %zu files, %zu directories, %zu symbolic "
+                       "links, %zu other; %llu bytes of file data\n",
+                       counter.files, counter.directories, counter.links,
+                       counter.other,
+                       static_cast<unsigned long long>(counter.bytes));
+  context.output.checked("the record structure of the whole stream");
+  context.output.notChecked("the contents of the entries (an Apple Archive "
+                            "has no checksums)");
+  return OK;
+}
+
+} // unnamed namespace
+
+std::unique_ptr<Handler> createAarHandler() {
+  return std::unique_ptr<Handler>(new AarFormatHandler());
+}
+
+} // namespace handler

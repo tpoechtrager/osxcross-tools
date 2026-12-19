@@ -1,0 +1,450 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include <algorithm>
+#include <map>
+#include <utility>
+#include <vector>
+
+#include "common/base/util/bytes.h"
+#include "common/crypto/crypto.h"
+#include "common/formats/archive/cpio.h"
+#include "common/formats/archive/gzip-cpio.h"
+#include "handler/handler.h"
+#include "handler/stream.h"
+#include "listing/listing.h"
+
+namespace handler {
+
+namespace {
+
+// The most hard-linked files that "ls" remembers, to name the first link.
+const size_t MaxLinkGroups = 1000000;
+// The longest symbolic link target that is read.
+const size_t MaxTargetSize = 65536;
+
+// Feeds a plain cpio file or a gzip-wrapped one to the handler.
+bool runCpio(Context &context, bool gzip, archive::CpioHandler &handler) {
+  if (gzip) {
+    // The decoder writes a message even when the handler stopped it on
+    // purpose, so the message of the handler must not be overwritten.
+    std::string error;
+
+    if (archive::readGzipCpio(*context.source, handler, error))
+      return true;
+
+    context.error = error;
+    return false;
+  }
+
+  archive::CpioReader reader(handler);
+  reader.start(0);
+  std::vector<uint8_t> buffer(PieceSize);
+  const archive::Source &source = *context.source;
+
+  for (uint64_t position = 0;
+       position < source.size() && !reader.stopped() && !reader.finished();) {
+    const size_t part = static_cast<size_t>(
+        std::min<uint64_t>(buffer.size(), source.size() - position));
+
+    if (!source.read(position, buffer.data(), part, context.error) ||
+        !reader.feed(buffer.data(), part, context.error))
+      return false;
+
+    position += part;
+  }
+
+  if (!reader.stopped() && !reader.finished()) {
+    context.error = "the cpio archive ends without its trailer";
+    return false;
+  }
+
+  return true;
+}
+
+bool writeText(Context &context, const std::string &text) {
+  if (context.output.write(reinterpret_cast<const uint8_t *>(text.data()),
+                           text.size()))
+    return true;
+
+  context.error = "cannot write the output";
+  return false;
+}
+
+// "ls".
+class Lister : public archive::CpioHandler {
+public:
+  explicit Lister(Context &context)
+      : context(context), failed(false), partial(false), hashing(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    current = listing::Entry();
+    current.path = e.name;
+    current.hasMode = current.hasUid = current.hasGid = true;
+    current.hasMtime = true;
+    current.mode = e.mode;
+    current.uid = e.uid;
+    current.gid = e.gid;
+    current.mtime = static_cast<int64_t>(e.mtime);
+    target.clear();
+    hashing = false;
+
+    if (e.isDirectory()) {
+      current.type = listing::Entry::DIRECTORY;
+    } else if (e.isSymlink()) {
+      current.type = listing::Entry::SYMLINK;
+
+      if (e.size > MaxTargetSize) {
+        context.error = "a symbolic link target is too long";
+        failed = true;
+        return STOP;
+      }
+    } else if (e.isRegular()) {
+      current.type = listing::Entry::FILE;
+      current.hasSize = true;
+      current.size = e.size;
+
+      if (e.nlink > 1 && links.size() < MaxLinkGroups) {
+        const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
+        std::map<std::pair<uint64_t, uint64_t>, std::string>::iterator it =
+            links.find(key);
+
+        if (it == links.end()) {
+          links[key] = e.name;
+        } else {
+          current.type = listing::Entry::HARDLINK;
+          current.link = it->second;
+        }
+      }
+    } else {
+      current.type = listing::Entry::OTHER;
+    }
+
+    if (e.isSymlink() && e.size > 0)
+      return READ_DATA;
+
+    if (context.request.hash && e.isRegular()) {
+      hasher = crypto::getBackend().createHasher(crypto::SHA1);
+      hashing = true;
+      return READ_DATA;
+    }
+
+    return write() ? SKIP_DATA : STOP;
+  }
+
+  bool data(const archive::CpioEntry &e, const uint8_t *bytes,
+            size_t size) override {
+    if (e.isSymlink())
+      target.append(reinterpret_cast<const char *>(bytes), size);
+    else
+      hasher->update(bytes, size);
+
+    return true;
+  }
+
+  bool entryEnd(const archive::CpioEntry &e) override {
+    if (e.isSymlink() && e.size > 0) {
+      current.link = target;
+    } else if (hashing) {
+      uint8_t digest[20];
+      hasher->finish(digest);
+      current.hash = util::toHex(digest, sizeof(digest));
+      hashing = false;
+    } else {
+      return true;
+    }
+
+    return write();
+  }
+
+  Context &context;
+  bool failed;
+  bool partial;
+
+private:
+  bool write() {
+    if (listing::writeEntry(context.output, current, context.request.raw,
+                            context.request.hash))
+      return true;
+
+    context.error = "cannot write the output";
+    failed = true;
+    return false;
+  }
+
+  listing::Entry current;
+  std::string target;
+  bool hashing;
+  std::unique_ptr<crypto::Hasher> hasher;
+  std::map<std::pair<uint64_t, uint64_t>, std::string> links;
+};
+
+// "cat <path>". In a "new" format archive the data of a hard-linked file is
+// with the last link, so an empty link is read from the first link that
+// has data, in a second pass.
+class Catter : public archive::CpioHandler {
+public:
+  Catter(Context &context, const std::string &wanted)
+      : context(context), wanted(wanted), found(false), done(false),
+        failed(false), needCarrier(false), dev(0), ino(0), haveCarrier(false),
+        carrier(0), useCarrier(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    if (done && !needCarrier)
+      return STOP;
+
+    if (useCarrier)
+      return e.headerOffset == carrier ? READ_DATA : SKIP_DATA;
+
+    if (needCarrier) {
+      if (!haveCarrier && e.isRegular() && e.dev == dev && e.ino == ino &&
+          e.size > 0) {
+        haveCarrier = true;
+        carrier = e.headerOffset;
+      }
+
+      return SKIP_DATA;
+    }
+
+    if (found || normalizePath(e.name) != wanted)
+      return SKIP_DATA;
+
+    found = true;
+    target.clear();
+
+    if (e.isDirectory()) {
+      context.error = "'" + e.name + "' is a directory";
+      failed = true;
+      return STOP;
+    }
+
+    if (e.isSymlink()) {
+      if (e.size > MaxTargetSize) {
+        context.error = "a symbolic link target is too long";
+        failed = true;
+        return STOP;
+      }
+
+      return READ_DATA;
+    }
+
+    if (!e.isRegular()) {
+      context.error = "'" + e.name + "' is not a regular file";
+      failed = true;
+      return STOP;
+    }
+
+    if (e.size == 0 && e.nlink > 1) {
+      needCarrier = true;
+      dev = e.dev;
+      ino = e.ino;
+      return SKIP_DATA;
+    }
+
+    return READ_DATA;
+  }
+
+  bool data(const archive::CpioEntry &e, const uint8_t *bytes,
+            size_t size) override {
+    if (e.isSymlink()) {
+      target.append(reinterpret_cast<const char *>(bytes), size);
+      return true;
+    }
+
+    if (!context.output.write(bytes, size)) {
+      context.error = "cannot write the output";
+      failed = true;
+      return false;
+    }
+
+    return true;
+  }
+
+  bool entryEnd(const archive::CpioEntry &e) override {
+    if (useCarrier) {
+      if (e.headerOffset == carrier)
+        done = true;
+
+      return true;
+    }
+
+    if (found && !needCarrier && !done) {
+      done = true;
+
+      if (e.isSymlink())
+        return writeText(context, target + "\n");
+    }
+
+    return true;
+  }
+
+  // After a pass: true if the data is with another link, which a second pass
+  // reads (carrierFound() tells whether there is one).
+  bool secondPass() const { return needCarrier && haveCarrier; }
+
+  void startSecondPass() {
+    useCarrier = true;
+    needCarrier = false;
+    done = false;
+  }
+
+  Context &context;
+  std::string wanted;
+  bool found;
+  bool done;
+  bool failed;
+
+private:
+  bool needCarrier;
+  uint64_t dev, ino;
+  bool haveCarrier;
+  uint64_t carrier;
+  bool useCarrier;
+  std::string target;
+};
+
+class Counter : public archive::CpioHandler {
+public:
+  Counter() : files(0), directories(0), links(0), other(0), bytes(0) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    if (e.isRegular()) {
+      files++;
+      bytes += e.size;
+    } else if (e.isDirectory()) {
+      directories++;
+    } else if (e.isSymlink()) {
+      links++;
+    } else {
+      other++;
+    }
+
+    return SKIP_DATA;
+  }
+
+  size_t files, directories, links, other;
+  uint64_t bytes;
+};
+
+class CpioFormatHandler : public Handler {
+public:
+  explicit CpioFormatHandler(bool gzip) : gzip(gzip) {}
+
+  detect::Format format() const override {
+    return gzip ? detect::GZIP_CPIO : detect::CPIO;
+  }
+
+  Status info(Context &context) override;
+  Status list(Context &context) override;
+  Status cat(Context &context) override;
+
+private:
+  bool gzip;
+};
+
+Status CpioFormatHandler::info(Context &context) {
+  uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
+  size_t count = 0;
+
+  if (gzip) {
+    detect::gzipHead(*context.source, magic, sizeof(magic), count);
+  } else if (context.source->size() >= sizeof(magic) &&
+             context.source->read(0, magic, sizeof(magic), context.error)) {
+    count = sizeof(magic);
+  }
+
+  Counter counter;
+
+  if (!runCpio(context, gzip, counter))
+    return FAILED;
+
+  const std::string kind(reinterpret_cast<const char *>(magic), count);
+  const char *name = kind == "070707"   ? "odc"
+                     : kind == "070701" ? "newc"
+                     : kind == "070702" ? "newc with checksums (crc)"
+                                        : "unknown";
+  io::Output &out = context.output;
+  out.print("format: %s%s\n", gzip ? "gzip-compressed " : "",
+            "cpio archive");
+  out.print("variant: %s\n", name);
+  out.print("entries: %zu files, %zu directories, %zu symbolic links, "
+            "%zu other; %llu bytes of file data\n",
+            counter.files, counter.directories, counter.links, counter.other,
+            static_cast<unsigned long long>(counter.bytes));
+  out.checked("the structure of the whole archive, up to the trailer");
+
+  if (gzip)
+    out.checked("CRC-32 and length of each gzip member");
+
+  if (kind == "070702")
+    out.notChecked("the checksums of the entries (crc variant)");
+
+  return OK;
+}
+
+Status CpioFormatHandler::list(Context &context) {
+  Lister lister(context);
+
+  if (!runCpio(context, gzip, lister))
+    return FAILED;
+
+  context.output.notChecked("the contents of the entries");
+  return lister.failed ? FAILED : OK;
+}
+
+Status CpioFormatHandler::cat(Context &context) {
+  if (!context.request.hasPath) {
+    if (!gzip) {
+      context.error = "cpio archives need a path (see 'ls')";
+      return FAILED;
+    }
+
+    // The decoded stream.
+    SourceInput input(*context.source);
+
+    if (!compress::decodeGzipStream(input, context.output.out,
+                                    context.error))
+      return FAILED;
+
+    context.output.checked("CRC-32 and length of each gzip member");
+    return OK;
+  }
+
+  Catter catter(context, normalizePath(context.request.path));
+
+  if (!runCpio(context, gzip, catter) || catter.failed)
+    return FAILED;
+
+  if (!catter.found) {
+    context.error = "no such entry: " + context.request.path;
+    return FAILED;
+  }
+
+  if (catter.secondPass()) {
+    catter.startSecondPass();
+
+    if (!runCpio(context, gzip, catter) || catter.failed)
+      return FAILED;
+  }
+
+  context.output.notChecked("the contents of the entries");
+  return OK;
+}
+
+} // unnamed namespace
+
+std::unique_ptr<Handler> createCpioHandler(bool gzip) {
+  return std::unique_ptr<Handler>(new CpioFormatHandler(gzip));
+}
+
+} // namespace handler

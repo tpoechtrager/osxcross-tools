@@ -1,6 +1,6 @@
-# Builds codesign, xcodebuild and xc-sdk-gen.
+# Builds codesign, xcodebuild, xc-sdk-gen and xc-unpack.
 #
-#   make                  builds all three
+#   make                  builds all four
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
 #   make check            runs the tests of the tools, of common/ and of
 #                         test-framework/
@@ -9,7 +9,7 @@
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
 
-TOOLS = codesign xcodebuild xc-sdk-gen
+TOOLS = codesign xcodebuild xc-sdk-gen xc-unpack
 
 # The libraries of common/ are built once, with the flags of the tools, before
 # the tools start, so that make -j does not build them in several places. The
@@ -40,11 +40,13 @@ install:
 	$(MAKE) -C codesign install
 	$(MAKE) -C xcodebuild install
 	$(MAKE) -C xc-sdk-gen install
+	$(MAKE) -C xc-unpack install
 
 check:
 	$(MAKE) -C codesign check
 	$(MAKE) -C xcodebuild check
 	$(MAKE) -C xc-sdk-gen check
+	$(MAKE) -C xc-unpack check
 	$(MAKE) -C common check
 	$(MAKE) -C test-framework check
 
@@ -52,5 +54,6 @@ clean:
 	$(MAKE) -C codesign clean
 	$(MAKE) -C xcodebuild clean
 	$(MAKE) -C xc-sdk-gen clean
+	$(MAKE) -C xc-unpack clean
 	$(MAKE) -C common clean
 	$(MAKE) -C test-framework clean

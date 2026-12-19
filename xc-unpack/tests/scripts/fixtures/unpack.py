@@ -1,0 +1,517 @@
+# Test data for the whole tool: made-up archives in every format that it
+# reads, from one model of a few files. The expectations are computed from
+# the model, not by reading what the tool wrote. See ../gen-fixtures.py for
+# the files of a case.
+
+import binascii
+import bz2
+import gzip
+import hashlib
+import lzma
+import os
+import struct
+import time
+import zlib
+
+from . import aar, aea, common, hfsdisk, hfsplus, pbzx, udif
+
+
+class E:
+    def __init__(self, path, kind, perm, data=b"", link="", uid=501, gid=20,
+                 mtime=1700000000):
+        self.path = path
+        self.kind = kind
+        self.perm = perm
+        self.data = data
+        self.link = link
+        self.uid = uid
+        self.gid = gid
+        self.mtime = mtime
+
+
+def tree():
+    """The files of the model, a directory before what is in it."""
+    return [
+        E("d", "dir", 0o755),
+        E("d/a.txt", "file", 0o644, common.text_bytes("a", 3000)),
+        E("d/empty", "file", 0o600, b""),
+        E("d/run", "file", 0o4755, b"\xcf\xfa\xed\xfe", uid=0, gid=0),
+        E("d/lnk", "symlink", 0o777, link="a.txt"),
+        E("d/tab\tname", "file", 0o644, b"control character"),
+        E("d/back\\slash", "file", 0o644, b"backslash"),
+        E("big.bin", "file", 0o644, common.random_bytes("big", 70000),
+          mtime=1700000100),
+    ]
+
+
+def escape(text):
+    out = []
+    for ch in text:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ord(ch) < 0x20 or ord(ch) == 0x7f:
+            out.append("\\x%02x" % ord(ch))
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def num(value):
+    return "-" if value is None else str(value)
+
+
+def row(path, kind, perm, uid, gid, mtime, size, link, digest=None):
+    """A line of "ls" (digest is None) or "ls -s"."""
+    fields = [escape(path), kind,
+              "-" if perm is None else "%o" % perm, num(uid), num(gid),
+              num(mtime), num(size), escape(link) if link else "-"]
+    if digest is not None:
+        fields.append(digest or "-")
+    return "\t".join(fields) + "\n"
+
+
+def sha1(data):
+    return hashlib.sha1(data).hexdigest()
+
+
+def generic_listing(entries, prefix="", times=True, hardlinks=None):
+    """The "ls" and "ls -s" expectations of entries as a format with all
+    metadata lists them. 'hardlinks' maps a path to (kind, link, size)."""
+    plain = lss = ""
+    for e in entries:
+        kind, link = e.kind, e.link
+        size = len(e.data) if e.kind == "file" else None
+        if hardlinks and e.path in hardlinks:
+            kind, link, size = hardlinks[e.path]
+        typ = {"dir": "dir", "file": "file", "symlink": "symlink"}.get(
+            kind, kind)
+        args = (prefix + e.path, typ, e.perm, e.uid, e.gid,
+                e.mtime if times else None, size, link)
+        plain += row(*args)
+        digest = sha1(e.data) if e.kind == "file" and typ == "file" else ""
+        lss += row(*(args + (digest,)))
+    return plain, lss
+
+
+def cat_lines(entries, prefix=""):
+    """The paths are escaped as in the listing, so that a tab stays in the
+    field."""
+    lines = []
+    for e in entries:
+        if e.kind == "dir":
+            lines.append("%s\tdir" % escape(prefix + e.path))
+        elif e.kind == "symlink":
+            lines.append("%s\tsymlink\t%s" % (escape(prefix + e.path),
+                                               e.link))
+        else:
+            lines.append("%s\tfile\t%d\t%s" % (
+                escape(prefix + e.path), len(e.data),
+                hashlib.sha256(e.data).hexdigest()))
+    return "\n".join(lines) + "\n"
+
+
+def typebits(e):
+    return {"dir": 0o040000, "file": 0o100000, "symlink": 0o120000}[e.kind]
+
+
+def counts(entries):
+    files = [e for e in entries if e.kind == "file"]
+    return ("%d files, %d directories, %d symbolic links, 0 other; %d bytes "
+            "of file data" % (len(files),
+                              len([e for e in entries if e.kind == "dir"]),
+                              len([e for e in entries
+                                   if e.kind == "symlink"]),
+                              sum(len(e.data) for e in files)))
+
+
+class Case:
+    def __init__(self, directory, name):
+        self.directory = directory
+        self.name = name
+
+    def put(self, suffix, data):
+        if isinstance(data, list):
+            data = "\n".join(data) + "\n"
+
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        with open(os.path.join(self.directory, self.name + suffix),
+                  "wb") as f:
+            f.write(data)
+
+
+def add(directory, name, data, ls=None, lss=None, cat=None, raw=None,
+        info=None):
+    case = Case(directory, name)
+    case.put(".in", data)
+    for suffix, value in ((".ls", ls), (".lss", lss), (".cat", cat),
+                          (".raw", raw), (".info", info)):
+        if value is not None:
+            case.put(suffix, value)
+
+
+# cpio
+
+def newc(entries, trailer=True, crc=False):
+    out = bytearray()
+    items = list(entries)
+    if trailer:
+        items.append(dict(name="TRAILER!!!", mode=0, data=b""))
+    for e in items:
+        name = e["name"].encode("utf-8") + b"\0"
+        data = e["data"]
+        check = sum(data) & 0xffffffff if crc else 0
+        fields = (e.get("ino", 0), e["mode"], e.get("uid", 0),
+                  e.get("gid", 0), e.get("nlink", 1), e.get("mtime", 0),
+                  len(data), 0, e.get("dev", 0), 0, 0, len(name), check)
+        out += (b"070702" if crc else b"070701") + b"".join(b"%08x" % v for v in fields) + name
+        out += bytes(-len(out) % 4) + data + bytes(-len(data) % 4)
+    return bytes(out)
+
+
+def cpio_entries(entries, prefix="./"):
+    items = []
+    for i, e in enumerate(entries):
+        items.append(dict(name=prefix + e.path, mode=typebits(e) | e.perm,
+                          data=e.link.encode() if e.kind == "symlink"
+                          else e.data, uid=e.uid, gid=e.gid, mtime=e.mtime,
+                          ino=i + 1, dev=7))
+    return items
+
+
+def cpio_odc(items):
+    out = bytearray()
+    for e in items + [dict(name="TRAILER!!!", mode=0, data=b"")]:
+        name = e["name"].encode("utf-8") + b"\0"
+        out += b"070707"
+        for value, width in ((e.get("dev", 0), 6), (e.get("ino", 0), 6),
+                             (e["mode"], 6), (e.get("uid", 0), 6),
+                             (e.get("gid", 0), 6), (e.get("nlink", 1), 6),
+                             (0, 6), (e.get("mtime", 0), 11),
+                             (len(name), 6), (len(e["data"]), 11)):
+            out += ("%0*o" % (width, value)).encode("ascii")
+        out += name + e["data"]
+    return bytes(out)
+
+
+def cpio_cases(directory):
+    entries = tree()
+    plain, lss = generic_listing(entries, "./")
+    # symbolic links have no size column in the listing of cpio
+    cat = cat_lines(entries, "")
+    items = cpio_entries(entries)
+    info = counts(entries)
+    odc = cpio_odc(items)
+    nc = newc(items)
+    add(directory, "cpio-odc", odc, plain, lss, cat,
+        info=["variant: odc", "entries: " + info])
+    add(directory, "cpio-newc", nc, plain, lss, cat,
+        info=["variant: newc", "entries: " + info])
+    add(directory, "cpio-crc", newc(items, crc=True), plain, lss, cat,
+        info=["variant: newc with checksums (crc)",
+              "not checked: the checksums of the entries (crc variant)"])
+    gz = gzip.compress(nc, 6, mtime=0)
+    add(directory, "gzip-cpio", gz, plain, lss, cat, raw=nc,
+        info=["variant: newc", "entries: " + info])
+
+    # Hard links: odc has the data with every link, newc with the last one.
+    data = common.text_bytes("link", 500)
+    link_entries = [E("one", "file", 0o644, data), E("two", "file", 0o644,
+                                                     data)]
+    hard = [dict(name="one", mode=0o100644, data=data, ino=9, dev=1,
+                 nlink=2, uid=501, gid=20, mtime=1700000000),
+            dict(name="two", mode=0o100644, data=data, ino=9, dev=1,
+                 nlink=2, uid=501, gid=20, mtime=1700000000)]
+    expected_cat = cat_lines(link_entries)
+    link_row = {"two": ("hardlink", "one", len(data))}
+    plain, lss = generic_listing(link_entries, hardlinks=link_row)
+    # The data is with every link, so -s hashes it for both.
+    lss = lss.replace("\tone\t-\n", "\tone\t%s\n" % sha1(data))
+    add(directory, "cpio-odc-links", cpio_odc(hard), plain, lss, expected_cat)
+    first = dict(hard[0], data=b"")
+    nc_links = newc([first, hard[1]])
+    # In the new format the first link has no data.
+    plain = row("one", "file", 0o644, 501, 20, 1700000000, 0, "") + \
+        row("two", "hardlink", 0o644, 501, 20, 1700000000, len(data), "one")
+    lss = row("one", "file", 0o644, 501, 20, 1700000000, 0, "", sha1(b"")) + \
+        row("two", "hardlink", 0o644, 501, 20, 1700000000, len(data), "one",
+            sha1(data))
+    add(directory, "cpio-newc-links", nc_links, plain, lss, expected_cat)
+
+    # Damaged: cut off before the trailer.
+    add(directory, "cpio-newc-cut", nc[:len(nc) // 2])
+
+
+# Apple Archive
+
+def aar_record(e, with_time=True):
+    fields = [aar.u("TYP1", ord({"dir": "D", "file": "F",
+                                 "symlink": "L"}[e.kind])),
+              aar.p("PATP", e.path)]
+    if e.kind == "symlink":
+        fields.append(aar.p("LNKP", e.link))
+    fields += [aar.u("UID2", e.uid), aar.u("GID2", e.gid),
+               aar.u("MOD2", typebits(e) | e.perm)]
+    if with_time:
+        fields.append(("MTMT", struct.pack("<qI", e.mtime, 0)))
+    if e.kind == "file":
+        fields.append(aar.blob(len(e.data)))
+    return aar.record(fields) + (e.data if e.kind == "file" else b"")
+
+
+def aar_stream(entries, with_time=True):
+    return b"".join(aar_record(e, with_time) for e in entries)
+
+
+def aar_cases(directory):
+    entries = tree()
+    cat = cat_lines(entries)
+    stream = aar_stream(entries)
+    plain, lss = generic_listing(entries)
+    info = ["entries: " + counts(entries)]
+    add(directory, "aar", stream, plain, lss, cat, info=info)
+
+    # An Apple Archive in an AEA file has no times, as the Xcode files.
+    notime = aar_stream(entries, with_time=False)
+    plain, lss = generic_listing(entries, times=False)
+    blob = aea.build(notime, 4096, 4)
+    add(directory, "aea", blob, plain, lss, cat, raw=notime,
+        info=["profile: 0", "payload: %d bytes after decoding" % len(notime)])
+
+    # A byte of a stored segment is wrong, so that its SHA-256 is.
+    raw = aea.build(notime, 4096, 4, raw=True)
+    at = raw.find(entries[-1].data[1000:1032])
+    assert at > 0
+    damaged = bytearray(raw)
+    damaged[at] ^= 0xff
+    add(directory, "aea-bad-segment", bytes(damaged), plain, lss)
+
+
+# pbzx
+
+def pbzx_cases(directory):
+    entries = tree()
+    payload = newc(cpio_entries(entries))
+    add(directory, "pbzx", pbzx.stream(pbzx.chunk_bytes(payload, 16384)),
+        raw=payload, info=["chunks: %d" % ((len(payload) + 16383) // 16384),
+                           "%d bytes decoded" % len(payload)])
+    stream = pbzx.stream(pbzx.chunk_bytes(payload, 16384))
+    add(directory, "pbzx-cut", stream[:len(stream) // 2])
+
+
+# gzip, xz, bzip2
+
+def stream_cases(directory):
+    text = common.text_bytes("gz", 100000)
+    add(directory, "gzip", gzip.compress(text, 6, mtime=0), raw=text,
+        info=["format: gzip stream", "%d bytes decoded" % len(text)])
+    good = gzip.compress(text, 6, mtime=0)
+    damaged = bytearray(good)
+    damaged[-8] ^= 1  # the CRC-32
+    add(directory, "gzip-bad-crc", bytes(damaged))
+    add(directory, "xz", lzma.compress(text))
+    add(directory, "bzip2", bz2.compress(text))
+
+
+# XAR
+
+def iso(seconds):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(seconds))
+
+
+def xar_archive(entries, compress_paths=(), bad_checksum=None,
+                links=None, signature=False):
+    """A XAR archive of the model; the members in 'compress_paths' are
+    zlib-compressed. 'links' maps a path to the path of the entry that it is
+    a hard link to."""
+    heap = bytearray(20)
+    ids = {}
+    for i, e in enumerate(entries):
+        ids[e.path] = i + 1
+    links = links or {}
+
+    def element(e):
+        base = e.path.split("/")[-1]
+        name = base.replace("&", "&amp;").replace("<", "&lt;")
+        kind = {"dir": "directory", "file": "file",
+                "symlink": "symlink"}[e.kind]
+        text = ['<file id="%d"><name>%s</name>' % (ids[e.path], name)]
+        data = e.data if e.kind == "file" else None
+        if e.path in links:
+            text.append('<type link="%d">hardlink</type>' %
+                        ids[links[e.path]])
+            data = None
+        elif e.path in links.values():
+            text.append('<type link="original">hardlink</type>')
+        else:
+            text.append("<type>%s</type>" % kind)
+        if e.kind == "symlink":
+            text.append('<link type="file">%s</link>' % e.link)
+        text.append("<mode>%04o</mode><uid>%d</uid><gid>%d</gid><mtime>%s"
+                    "</mtime>" % (e.perm, e.uid, e.gid, iso(e.mtime)))
+        if data is not None and (data or e.path in compress_paths):
+            packed = zlib.compress(data) if e.path in compress_paths else data
+            style = ("application/x-gzip" if e.path in compress_paths
+                     else "application/octet-stream")
+            digest = hashlib.sha1(data).hexdigest()
+            if e.path == bad_checksum:
+                digest = "0" * 40
+            text.append(
+                "<data><length>%d</length><offset>%d</offset><size>%d"
+                '</size><encoding style="%s"/><extracted-checksum '
+                'style="sha1">%s</extracted-checksum><archived-checksum '
+                'style="sha1">%s</archived-checksum></data>' %
+                (len(packed), len(heap), len(data), style, digest,
+                 hashlib.sha1(packed).hexdigest()))
+            heap.extend(packed)
+        for child in entries:
+            if "/".join(child.path.split("/")[:-1]) == e.path and \
+                    child.path != e.path:
+                text.extend(element(child))
+        text.append("</file>")
+        return text
+
+    toc = ['<?xml version="1.0" encoding="UTF-8"?><xar><toc><checksum '
+           'style="sha1"><offset>0</offset><size>20</size></checksum>']
+    if signature:
+        toc.append('<signature style="RSA"><offset>20</offset><size>0'
+                   "</size></signature>")
+    for e in entries:
+        if "/" not in e.path:
+            toc.extend(element(e))
+    toc.append("</toc></xar>")
+    text = "".join(toc).encode("utf-8")
+    packed = zlib.compress(text)
+    heap[:20] = hashlib.sha1(packed).digest()
+    header = struct.pack(">4sHHQQI", b"xar!", 28, 1, len(packed), len(text), 1)
+    return header + packed + bytes(heap)
+
+
+def xar_document_order(entries):
+    """The entries as the table lists them: each directory is followed by
+    what is in it."""
+    out = []
+
+    def walk(parent):
+        for e in entries:
+            if "/".join(e.path.split("/")[:-1]) == parent and \
+                    (e.path != parent):
+                out.append(e)
+                walk(e.path)
+
+    walk("")
+    return out
+
+
+def xar_cases(directory):
+    entries = xar_document_order(tree())
+    cat = cat_lines(entries)
+    plain, lss = generic_listing(entries)
+    info = ["entries: %d" % len(entries), "signature: none",
+            "table checksum: sha1"]
+    add(directory, "xar", xar_archive(entries), plain, lss, cat, info=info)
+
+    # Compressed members: the listing works, -s and cat do not.
+    compressed = ("d/a.txt", "big.bin")
+    lss_mixed = ""
+    for line in lss.splitlines():
+        path = line.split("\t")[0]
+        if path in compressed:
+            line = "\t".join(line.split("\t")[:-1] + [
+                "ERROR compressed members are not supported yet"])
+        lss_mixed += line + "\n"
+    add(directory, "xar-compressed", xar_archive(entries, compressed), plain,
+        lss_mixed, cat, info=["encodings: stored=3 zlib=2"])
+
+    # A member whose checksum in the table is wrong.
+    add(directory, "xar-bad-member", xar_archive(entries,
+                                                 bad_checksum="d/a.txt"),
+        plain, lss, cat)
+
+    # A signed archive, and hard links.
+    add(directory, "xar-signed", xar_archive(entries, signature=True), plain,
+        lss, cat, info=["signature: present, not verified (RSA)"])
+    pair = [E("one", "file", 0o644, b"shared data"),
+            E("two", "file", 0o644, b"shared data")]
+    plain = row("one", "file", 0o644, 501, 20, 1700000000, 11, "") + \
+        row("two", "hardlink", 0o644, 501, 20, 1700000000, None, "one")
+    lss = row("one", "file", 0o644, 501, 20, 1700000000, 11, "",
+              sha1(b"shared data")) + \
+        row("two", "hardlink", 0o644, 501, 20, 1700000000, None, "one", "")
+    add(directory, "xar-hardlinks", xar_archive(pair, links={"two": "one"}),
+        plain, lss, cat_lines(pair))
+    good = xar_archive(entries)
+    add(directory, "xar-cut", good[:60])
+
+
+# Disk images
+
+def hfs_case(directory, name, model):
+    volume = model.build()
+    assert len(volume) % hfsdisk.BLOCK == 0
+    disk = hfsdisk.apm_disk(volume, True)
+    dmg = udif.build(disk, [("Disk (Apple_HFS : 0)", 0, 0,
+                             [("zlib", len(disk) // hfsdisk.BLOCK)])])
+    lss = model.listing()
+    plain = ""
+    cat = []
+    for line in lss.splitlines(True):
+        fields = line.rstrip("\n").split("\t")
+        if fields[1] == "file":
+            if not fields[9].startswith("ERROR"):
+                cat.append("\t".join([fields[0], "sha1", fields[9]]))
+            fields[9] = ""
+        plain += "\t".join(fields) + "\n"
+    add(directory, name, dmg, plain, lss, "\n".join(cat) + "\n",
+        info=["format: UDIF disk image", "partition 2: apm Apple_HFS "
+              "'Macintosh'"])
+    Case(directory, name).put(".part2", volume)
+    return dmg, disk, plain, lss, cat
+
+
+def hfs_cases(directory):
+    dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
+                                          hfsplus.hfsx_model())
+    hfs_case(directory, "udif-full", hfsplus.model())
+    add(directory, "udif-disk", disk)
+    # The length of the property list in the trailer is beyond the file.
+    bad = bytearray(dmg)
+    bad[-512 + 224:-512 + 232] = (1 << 40).to_bytes(8, "big")
+    add(directory, "udif-bad", bytes(bad))
+
+    # MacBinary: the header, the data fork padded to 128 bytes.
+    name = b"Fixture.dmg"
+    header = bytearray(128)
+    header[1] = len(name)
+    header[2:2 + len(name)] = name
+    header[65:69] = b"dmg "
+    header[69:73] = b"ddsk"
+    header[83:87] = struct.pack(">I", len(dmg))
+    header[91:95] = struct.pack(">I", 3000000000)
+    header[95:99] = struct.pack(">I", 3000000100)
+    header[102:106] = b"mBIN"
+    header[122] = 130
+    header[123] = 129
+    header[124:126] = struct.pack(">H", binascii.crc_hqx(bytes(header[:124]),
+                                                         0))
+    padded = dmg + bytes(-len(dmg) % 128)
+    add(directory, "macbinary", bytes(header) + padded, plain, lss,
+        "\n".join(cat) + "\n", raw=dmg,
+        info=["format: MacBinary file (version 130, with the mBIN signature)",
+              "name: Fixture.dmg", "type: 'dmg ', creator: 'ddsk'",
+              "data fork: %d bytes at 128" % len(dmg),
+              "created: %d, modified: %d (Unix time)" % (
+                  3000000000 - 2082844800, 3000000100 - 2082844800)])
+
+
+def write(directory):
+    os.makedirs(directory, exist_ok=True)
+    cpio_cases(directory)
+    aar_cases(directory)
+    pbzx_cases(directory)
+    stream_cases(directory)
+    xar_cases(directory)
+    hfs_cases(directory)
+    add(directory, "unknown", common.random_bytes("unknown", 3000))
+    add(directory, "empty", b"")
+    add(directory, "short", b"ab")

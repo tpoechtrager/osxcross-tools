@@ -1,6 +1,6 @@
 # Coding style
 
-These rules cover C++ in `common/` and the three tools, including tests and fuzz targets. They  
+These rules cover C++ in `common/` and the four tools, including tests and fuzz targets. They  
 follow the OSXCross compiler wrapper's style.
 
 ## Language and platforms
@@ -8,8 +8,8 @@ follow the OSXCross compiler wrapper's style.
 Use only C++11 language and library features (`-std=c++11`). Every part must build with zero  
 warnings under current GCC and Clang, GCC 9.5, GCC 4.9.4 and Clang 10. GCC 4.9.4 builds and runs  
 the tests only without sanitizers (`SANITIZE=`), since it lacks `-fno-sanitize-recover=all`. Keep  
-the tools working on Linux, macOS, FreeBSD and OpenBSD. Keep the MinGW builds of codesign and  
-xc-sdk-gen working too.
+the tools working on Linux, macOS, FreeBSD and OpenBSD. Keep the MinGW builds of codesign,  
+xc-sdk-gen and xc-unpack working too.
 
 Use `common/base/platform/platform.h` for operating system services. Put implementations in  
 `posix/` and `win32/` under `common/base/platform/`. Guard system-specific code within an  
@@ -83,8 +83,9 @@ the block that uses them. Order definitions in a `.cpp` file like the declaratio
 
 Give each tool's source directories one job each. A layer may use its own code and the layers  
 below it. See the source layouts for [codesign](codesign/README.md#source-layout),  
-[xcodebuild](xcodebuild/README.md#development) and  
-[xc-sdk-gen](xc-sdk-gen/README.md#source-layout).
+[xcodebuild](xcodebuild/README.md#development),  
+[xc-sdk-gen](xc-sdk-gen/README.md#source-layout) and  
+[xc-unpack](xc-unpack/README.md#source-layout).
 
 Include shared headers by their full path from the repository root, as in  
 `#include "common/base/util/bytes.h"`. The build already includes the root. Do not add `-I` paths  
@@ -109,8 +110,8 @@ libraries.
 - Use `common/crypto/crypto.h` for backend operations. Only `common/crypto/openssl/` includes  
   OpenSSL headers in production code.
 - In `common/formats/`, keep `lzma.h` in `compress/xz.cpp`, `libdeflate.h` in `compress/gzip.cpp`,  
-  `compress/gzip-reference.cpp` and `compress/zlib.cpp`, and `bzlib.h` in `image/udif.cpp`. xc-sdk-gen uses the format  
-  interfaces.
+  `compress/gzip-reference.cpp` and `compress/zlib.cpp`, and `bzlib.h` in `image/udif.cpp`. xc-sdk-gen and xc-unpack use the  
+  format interfaces.
 - Keep signature parsing in `common/codesign/`. The codesign tool chooses which CodeDirectory to  
   display and handles options and signing.
 
@@ -153,9 +154,10 @@ headers. A clean run is silent and exits with status 0.
 
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xcodebuild check fuzz targets. xcodebuild skips `tests/projects/`. The codesign  
-and xc-sdk-gen formatting checks cover `src/` and `tests/`. xc-sdk-gen also checks for direct  
-includes of compression libraries in those directories, `fuzz/` and `imgtool/`.
+xc-sdk-gen and xc-unpack formatting checks cover `src/` and `tests/`. xc-sdk-gen also checks for  
+direct includes of compression libraries in those directories and `fuzz/`, and xc-unpack in those  
+directories.
 
-For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`  
-or `[xc-sdk-gen]`, followed by `<area>: <Imperative summary>`, as in  
+For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`,  
+`[xc-sdk-gen]` or `[xc-unpack]`, followed by `<area>: <Imperative summary>`, as in  
 `[common] Refactor: Move the base library into common/base`.

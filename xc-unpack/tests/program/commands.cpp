@@ -1,0 +1,407 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+#include "harness/run.h"
+#include "test-framework/test.h"
+
+namespace {
+
+using harness::Result;
+using harness::runTool;
+
+std::string in(const std::string &name) {
+  return harness::dataFile(name + ".in");
+}
+
+// The cases that have a listing, and what "ls -s" gives.
+const char *const Listed[] = {
+    "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
+    "cpio-odc-links",  "cpio-newc-links", "aar",          "aea",
+    "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
+    "udif",            "udif-full",     "macbinary"};
+
+// The path of a line of a .cat file, which has \xNN and \\ for control
+// characters and backslashes.
+std::string unescape(const std::string &text) {
+  std::string result;
+
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] == '\\' && i + 1 < text.size() && text[i + 1] == '\\') {
+      result += '\\';
+      i++;
+    } else if (text[i] == '\\' && i + 3 < text.size() + 0 &&
+               text[i + 1] == 'x') {
+      result += static_cast<char>(strtol(text.substr(i + 2, 2).c_str(),
+                                         nullptr, 16));
+      i += 3;
+    } else {
+      result += text[i];
+    }
+  }
+
+  return result;
+}
+
+// A line of the expectation of an HFS+ listing ends with "ERROR" where the
+// tool writes the reason.
+bool sameLine(const std::string &want, const std::string &got) {
+  const std::string error = "\tERROR";
+
+  if (want.size() >= error.size() &&
+      want.compare(want.size() - error.size(), error.size(), error) == 0)
+    return got.compare(0, want.size(), want) == 0;
+
+  return want == got;
+}
+
+void checkListing(const std::string &name, const std::vector<std::string> &args,
+                  const std::string &expectation, int status) {
+  ut::Context context(name);
+  Result result = runTool(args);
+  CHECK_EQ(result.status, status);
+  const std::vector<std::string> want =
+      harness::splitLines(harness::readData(name + "." + expectation));
+  const std::vector<std::string> got = harness::splitLines(result.out);
+  REQUIRE(want.size() == got.size());
+
+  for (size_t i = 0; i < want.size(); i++) {
+    if (!sameLine(want[i], got[i]))
+      CHECK_EQ(got[i], want[i]);
+  }
+}
+
+} // unnamed namespace
+
+TEST("ls lists the entries of every format") {
+  for (const char *name : Listed)
+    checkListing(name, {"ls", in(name)}, "ls", 0);
+}
+
+TEST("ls -s adds the SHA-1 of the content") {
+  for (const char *name : Listed) {
+    // A volume with a compression type that is not supported has entries
+    // that cannot be read.
+    const int status = std::string(name) == "udif-full" ? 2 : 0;
+    checkListing(name, {"ls", in(name), "-s"}, "lss", status);
+  }
+}
+
+TEST("ls of a XAR archive with compressed members marks them in the -s "
+     "column and exits with 2") {
+  checkListing("xar-compressed", {"ls", in("xar-compressed")}, "ls", 0);
+  Result result = runTool({"ls", in("xar-compressed"), "-s"});
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.out, "ERROR compressed members are not supported yet");
+  CHECK_CONTAINS(result.err, "marked ERROR");
+}
+
+TEST("ls --raw writes names as they are, and escapes them otherwise") {
+  Result escaped = runTool({"ls", in("cpio-newc")});
+  CHECK_CONTAINS(escaped.out, "d/tab\\x09name\t");
+  CHECK_CONTAINS(escaped.out, "d/back\\\\slash\t");
+  Result raw = runTool({"ls", "--raw", in("cpio-newc")});
+  CHECK_CONTAINS(raw.out, "d/tab\tname\t");
+  CHECK_CONTAINS(raw.out, "d/back\\slash\t");
+}
+
+TEST("cat writes one entry of every format") {
+  for (const char *name : Listed) {
+    const std::vector<std::string> lines =
+        harness::splitLines(harness::readData(std::string(name) + ".cat"));
+    REQUIRE(!lines.empty());
+
+    for (const std::string &line : lines) {
+      std::vector<std::string> f = harness::splitTabs(line);
+      REQUIRE(f.size() >= 2);
+      f[0] = unescape(f[0]);
+      ut::Context context(std::string(name) + " " + f[0]);
+
+      if (std::string(name) == "xar-bad-member" && f[0] == "d/a.txt") {
+        // The checksum of the member is wrong: nothing is written.
+        Result bad = runTool({"cat", in(name), f[0]});
+        CHECK_EQ(bad.status, 1);
+        CHECK(bad.out.empty());
+        CHECK_CONTAINS(bad.err, "does not match");
+        Result skipped = runTool({"cat", "--no-verify", in(name), f[0]});
+        CHECK_EQ(skipped.status, 0);
+        CHECK_EQ(harness::sha256Hex(skipped.out), f[3]);
+        continue;
+      }
+
+      Result result = runTool({"cat", in(name), f[0]});
+
+      if (f[1] == "dir") {
+        CHECK_EQ(result.status, 1);
+        CHECK(result.out.empty());
+        CHECK_CONTAINS(result.err, "is a directory");
+      } else if (f[1] == "symlink") {
+        CHECK_EQ(result.status, 0);
+        CHECK_EQ(result.out, f[2] + "\n");
+      } else if (f[1] == "sha1") {
+        CHECK_EQ(result.status, 0);
+        CHECK_EQ(harness::sha1Hex(result.out), f[2]);
+      } else {
+        CHECK_EQ(result.status, 0);
+        CHECK_EQ(std::to_string(result.out.size()), f[2]);
+        CHECK_EQ(harness::sha256Hex(result.out), f[3]);
+      }
+    }
+  }
+}
+
+TEST("cat finds an entry with or without a leading ./") {
+  Result plain = runTool({"cat", in("cpio-newc"), "d/a.txt"});
+  Result dotted = runTool({"cat", in("cpio-newc"), "./d/a.txt"});
+  Result slashed = runTool({"cat", in("cpio-newc"), "d/a.txt/"});
+  CHECK_EQ(plain.status, 0);
+  CHECK(!plain.out.empty());
+  CHECK_EQ(dotted.out, plain.out);
+  CHECK_EQ(slashed.out, plain.out);
+  Result missing = runTool({"cat", in("cpio-newc"), "d/none"});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "no such entry");
+}
+
+TEST("cat reads a hard link without data from the link that has it") {
+  // In the new format the first link has no data.
+  const std::string data = harness::readData("cpio-newc-links.in");
+  Result first = runTool({"cat", in("cpio-newc-links"), "one"});
+  Result last = runTool({"cat", in("cpio-newc-links"), "two"});
+  CHECK_EQ(first.status, 0);
+  CHECK_EQ(first.out.size(), 500u);
+  CHECK_EQ(first.out, last.out);
+}
+
+TEST("cat without a path writes the decoded stream or the data fork") {
+  const char *const raws[] = {"gzip-cpio", "aea", "pbzx", "gzip", "macbinary"};
+
+  for (const char *name : raws) {
+    ut::Context context(name);
+    Result result = runTool({"cat", in(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK(result.out == harness::readData(std::string(name) + ".raw"));
+  }
+}
+
+TEST("cat without a path is an error where the format has no stream") {
+  const char *const names[] = {"xar", "cpio-odc", "aar", "udif"};
+
+  for (const char *name : names) {
+    ut::Context context(name);
+    Result result = runTool({"cat", in(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK(result.out.empty());
+    CHECK_CONTAINS(result.err, "path");
+  }
+}
+
+TEST("cat of a compressed XAR member says that it is not supported yet") {
+  Result result = runTool({"cat", in("xar-compressed"), "d/a.txt"});
+  CHECK_EQ(result.status, 4);
+  CHECK(result.out.empty());
+  CHECK_CONTAINS(result.err, "compressed members are not supported yet");
+  // A stored member of the same archive works.
+  Result stored = runTool({"cat", in("xar-compressed"), "d/run"});
+  CHECK_EQ(stored.status, 0);
+  CHECK_EQ(stored.out, std::string("\xcf\xfa\xed\xfe"));
+}
+
+TEST("cat of a hard link of a XAR archive reads the original") {
+  Result result = runTool({"cat", in("xar-hardlinks"), "two"});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "shared data");
+}
+
+TEST("commands that a format does not have exit with 4") {
+  struct Row {
+    const char *name;
+    const char *command;
+    const char *argument;
+  };
+  const Row rows[] = {{"pbzx", "ls", nullptr},     {"gzip", "ls", nullptr},
+                      {"xar", "dump", "0"},        {"xar", "bench", "1"},
+                      {"xar", "rsrc", "x"},        {"cpio-odc", "dump", "0"},
+                      {"aea", "rsrc", "x"},        {"xz", "info", nullptr},
+                      {"xz", "cat", nullptr},      {"bzip2", "ls", nullptr}};
+
+  for (const Row &row : rows) {
+    ut::Context context(std::string(row.name) + " " + row.command);
+    std::vector<std::string> args;
+    args.push_back(row.command);
+    args.push_back(in(row.name));
+
+    if (row.argument)
+      args.push_back(row.argument);
+
+    Result result = runTool(args);
+    CHECK_EQ(result.status, 4);
+    CHECK(result.out.empty());
+    CHECK_CONTAINS(result.err, "not supported");
+  }
+
+  Result path = runTool({"cat", in("pbzx"), "x"});
+  CHECK_EQ(path.status, 4);
+  Result gz = runTool({"cat", in("gzip"), "x"});
+  CHECK_EQ(gz.status, 4);
+}
+
+TEST("a disk image without an HFS+ volume has no entries to list") {
+  Result result = runTool({"ls", in("udif-disk")});
+  // The disk has no koly trailer: it is not a UDIF image.
+  CHECK_EQ(result.status, 3);
+}
+
+TEST("dump writes a partition and the bytes are the volume") {
+  const std::string volume = harness::readData("udif.part2");
+  Result result = runTool({"dump", in("udif"), "2"});
+  CHECK_EQ(result.status, 0);
+  CHECK(result.out == volume);
+  Result none = runTool({"dump", in("udif"), "9"});
+  CHECK_EQ(none.status, 1);
+  CHECK_CONTAINS(none.err, "no such partition");
+  // The same through the MacBinary wrapper.
+  Result wrapped = runTool({"dump", in("macbinary"), "2"});
+  CHECK(wrapped.out == volume);
+}
+
+TEST("bench reads the disk with several threads") {
+  Result result = runTool({"bench", in("udif"), "3"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "3 threads:");
+  CHECK_CONTAINS(result.out, "MB/s of disk");
+}
+
+TEST("rsrc writes the resource fork of a compressed file") {
+  const std::vector<std::string> lines =
+      harness::splitLines(harness::readData("udif-full.lss"));
+  size_t checked = 0;
+
+  for (const std::string &line : lines) {
+    const std::vector<std::string> f = harness::splitTabs(line);
+
+    if (f.size() < 10 || f[8] != "decmpfs-rsrc")
+      continue;
+
+    Result result = runTool({"rsrc", in("udif-full"), f[0]});
+    CHECK_EQ(result.status, 0);
+    CHECK(!result.out.empty());
+    checked++;
+  }
+
+  CHECK(checked > 0);
+  Result missing = runTool({"rsrc", in("udif-full"), "none"});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "no such file");
+}
+
+TEST("info shows the structure of every format") {
+  const char *const names[] = {"cpio-odc", "cpio-newc", "cpio-crc", "gzip-cpio",
+                               "aar",
+                               "aea",      "xar",       "xar-compressed",
+                               "xar-signed", "pbzx",    "gzip", "udif",
+                               "macbinary"};
+
+  for (const char *name : names) {
+    ut::Context context(name);
+    Result result = runTool({"info", in(name)});
+    CHECK_EQ(result.status, 0);
+
+    for (const std::string &want :
+         harness::splitLines(harness::readData(std::string(name) + ".info")))
+      CHECK_CONTAINS(result.out, want);
+
+    // Every info says what it checked and what it did not.
+    CHECK_CONTAINS(result.out, "checked: ");
+    CHECK_CONTAINS(result.out, "not checked: ");
+  }
+}
+
+TEST("-v tells what ls and cat checked") {
+  Result result = runTool({"-v", "cat", in("xar"), "d/a.txt"});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "checked: checksum of the member (sha1)");
+  Result skipped = runTool({"-v", "--no-verify", "cat", in("xar"), "d/a.txt"});
+  CHECK_CONTAINS(skipped.err, "not checked: checksum of the member");
+}
+
+TEST("AEA segments are checked unless --no-verify is given") {
+  Result bad = runTool({"ls", in("aea-bad-segment")});
+  CHECK_EQ(bad.status, 1);
+  CHECK_CONTAINS(bad.err, "recognized as Apple Encrypted Archive");
+  Result skipped = runTool({"ls", "--no-verify", in("aea-bad-segment")});
+  CHECK_EQ(skipped.status, 0);
+  CHECK(skipped.out == harness::readData("aea-bad-segment.ls"));
+  Result good = runTool({"-v", "ls", in("aea")});
+  CHECK_CONTAINS(good.err, "checked: SHA-256 of each segment");
+}
+
+TEST("a damaged file is reported as recognized but damaged") {
+  struct Row {
+    const char *name;
+    const char *command;
+  };
+  const Row rows[] = {{"xar-cut", "ls"},       {"cpio-newc-cut", "ls"},
+                      {"pbzx-cut", "cat"},      {"gzip-bad-crc", "cat"},
+                      {"udif-bad", "info"}};
+
+  for (const Row &row : rows) {
+    ut::Context context(row.name);
+    Result result = runTool({row.command, in(row.name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "recognized as");
+    CHECK_CONTAINS(result.err, "cannot be read");
+  }
+}
+
+TEST("a late checksum error leaves the data that was written before it") {
+  Result result = runTool({"cat", in("gzip-bad-crc")});
+  CHECK_EQ(result.status, 1);
+  CHECK(!result.out.empty());
+}
+
+TEST("a file of no known format exits with 3") {
+  const char *const names[] = {"unknown", "empty", "short"};
+
+  for (const char *name : names) {
+    ut::Context context(name);
+    Result result = runTool({"ls", in(name)});
+    CHECK_EQ(result.status, 3);
+    CHECK(result.out.empty());
+    CHECK_CONTAINS(result.err, "unknown format");
+    CHECK_NOT_CONTAINS(result.err, "recognized as");
+  }
+
+  Result forced = runTool({"--format", "xar", "ls", in("unknown")});
+  CHECK_EQ(forced.status, 1);
+  CHECK_CONTAINS(forced.err, "recognized as XAR archive but cannot be read");
+}
+
+TEST("--format overrides the detection") {
+  // The gzip stream holds no cpio archive, but is read as a gzip stream.
+  Result result = runTool({"--format", "gzip", "cat", in("gzip-cpio")});
+  CHECK_EQ(result.status, 0);
+  CHECK(result.out == harness::readData("gzip-cpio.raw"));
+  // A cpio archive is not a gzip stream.
+  Result wrong = runTool({"--format=gzip", "cat", in("cpio-newc")});
+  CHECK_EQ(wrong.status, 1);
+}
+
+TEST("a missing file is an error") {
+  Result result = runTool({"info", harness::dataFile("none.in")});
+  CHECK_EQ(result.status, 1);
+  CHECK(result.out.empty());
+}

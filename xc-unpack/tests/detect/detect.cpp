@@ -1,0 +1,104 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include "detect/detect.h"
+
+#include "common/formats/archive/source.h"
+#include "harness/run.h"
+#include "test-framework/test.h"
+
+namespace {
+
+detect::Format detectCase(const std::string &name) {
+  const std::string bytes = harness::readData(name + ".in");
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+  return detect::detectFormat(source);
+}
+
+} // unnamed namespace
+
+TEST("every format is detected") {
+  struct Row {
+    const char *name;
+    detect::Format format;
+  };
+  const Row rows[] = {{"xar", detect::XAR},
+                      {"xar-signed", detect::XAR},
+                      {"pbzx", detect::PBZX},
+                      {"aea", detect::AEA},
+                      {"aar", detect::AAR},
+                      {"cpio-odc", detect::CPIO},
+                      {"cpio-crc", detect::CPIO},
+                      {"cpio-newc", detect::CPIO},
+                      {"gzip", detect::GZIP},
+                      {"gzip-cpio", detect::GZIP_CPIO},
+                      {"macbinary", detect::MACBINARY},
+                      {"udif", detect::UDIF},
+                      {"udif-full", detect::UDIF},
+                      {"xz", detect::XZ},
+                      {"bzip2", detect::BZIP2}};
+
+  for (const Row &row : rows) {
+    ut::Context context(row.name);
+    CHECK_EQ(detectCase(row.name), row.format);
+  }
+}
+
+TEST("damaged files are still detected as their format") {
+  CHECK_EQ(detectCase("xar-cut"), detect::XAR);
+  CHECK_EQ(detectCase("cpio-newc-cut"), detect::CPIO);
+  CHECK_EQ(detectCase("pbzx-cut"), detect::PBZX);
+  CHECK_EQ(detectCase("gzip-bad-crc"), detect::GZIP);
+  CHECK_EQ(detectCase("aea-bad-segment"), detect::AEA);
+}
+
+TEST("files of no known format are not detected") {
+  CHECK_EQ(detectCase("unknown"), detect::UNKNOWN_FORMAT);
+  CHECK_EQ(detectCase("empty"), detect::UNKNOWN_FORMAT);
+  CHECK_EQ(detectCase("short"), detect::UNKNOWN_FORMAT);
+  // A disk without the trailer of an image has no format of its own.
+  CHECK_EQ(detectCase("udif-disk"), detect::UNKNOWN_FORMAT);
+}
+
+TEST("a disk image whose data starts like a gzip file is a disk image") {
+  // The first bytes of a data fork are compressed data. The detection looks
+  // at the trailer first.
+  std::string bytes = harness::readData("udif.in");
+  bytes[0] = '\x1f';
+  bytes[1] = '\x8b';
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(bytes.data()), bytes.size());
+  CHECK_EQ(detect::detectFormat(source), detect::UDIF);
+}
+
+TEST("a MacBinary file whose data fork ends with the trailer is MacBinary") {
+  // No resource fork and a data fork that is a multiple of 128 bytes: the
+  // file ends with the trailer of the disk image.
+  const std::string bytes = harness::readData("macbinary.in");
+  CHECK_EQ(detectCase("macbinary"), detect::MACBINARY);
+  CHECK_EQ(bytes.size() % 128, 0u);
+}
+
+TEST("the names of the formats round trip") {
+  for (int i = detect::XAR; i <= detect::BZIP2; i++) {
+    detect::Format parsed = detect::UNKNOWN_FORMAT;
+    const detect::Format format = static_cast<detect::Format>(i);
+    REQUIRE(detect::parseFormatName(detect::formatName(format), parsed));
+    CHECK_EQ(parsed, format);
+  }
+
+  detect::Format ignored;
+  CHECK(!detect::parseFormatName("tar", ignored));
+  CHECK(!detect::parseFormatName("unknown", ignored));
+}
