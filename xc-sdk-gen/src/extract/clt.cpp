@@ -417,6 +417,26 @@ bool isCommandLineToolsImage(const archive::Source &file) {
   return !find.hasXcode && (!find.packages.empty() || !find.loose.empty());
 }
 
+bool checkToolsPlatforms(const RunOptions &options, const std::string &path,
+                         std::string &error) {
+  // "all" means the platforms that the input has; only a platform that is
+  // named is an error here.
+  std::vector<std::string> everything;
+  std::string unknown;
+  sdk::platformDirectories({"all"}, everything, unknown);
+
+  if (!options.list && options.platforms != everything) {
+    for (const std::string &platform : options.platforms) {
+      if (platform != "MacOSX") {
+        error = path + ": the Command Line Tools have only the SDK of macOS";
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
+
 bool processCommandLineTools(const archive::FileSource &file,
                              const std::string &path,
                              const std::string &fileName,
@@ -544,20 +564,8 @@ bool processCommandLineTools(const archive::FileSource &file,
     return false;
   }
 
-  // "all" means the platforms that the input has; only a platform that is
-  // named is an error here.
-  std::vector<std::string> everything;
-  std::string unknown;
-  sdk::platformDirectories({"all"}, everything, unknown);
-
-  if (!options.list && options.platforms != everything) {
-    for (const std::string &platform : options.platforms) {
-      if (platform != "MacOSX") {
-        error = path + ": the Command Line Tools have only the SDK of macOS";
-        return false;
-      }
-    }
-  }
+  if (!checkToolsPlatforms(options, path, error))
+    return false;
 
   // The chunks of the payloads that are read, one stream each.
   Index index;

@@ -48,6 +48,12 @@ namespace extract {
 // the names of the root and of the directories in it.
 bool isCommandLineToolsImage(const archive::Source &file);
 
+// The Command Line Tools have the SDK of macOS only: false with a message if
+// a platform other than macOS is asked for (all platforms, which means the ones
+// that the input has, and a listing are fine).
+bool checkToolsPlatforms(const RunOptions &options, const std::string &path,
+                         std::string &error);
+
 bool processCommandLineTools(const archive::FileSource &file,
                              const std::string &path,
                              const std::string &fileName,

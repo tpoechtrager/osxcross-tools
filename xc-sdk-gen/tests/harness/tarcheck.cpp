@@ -35,4 +35,20 @@ bool checkTar(const std::string &tarball, const std::string &expectation,
   return result.exitCode == 0;
 }
 
+bool compareTreeTar(const std::string &tarball, const std::string &name,
+                    const std::string &source,
+                    const std::vector<std::string> &options,
+                    std::string &problems) {
+  std::vector<std::string> command = {
+      requirePython(), "-I",
+      ut::sourceDir() + "/tests/scripts/compare-tree-tar.py", tarball, name,
+      source};
+  command.insert(command.end(), options.begin(), options.end());
+  const ut::RunResult result = ut::runProcess(
+      command, {"PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir()}, std::string(),
+      ut::tmpDir(), 10 * ut::DefaultTimeoutSeconds);
+  problems = result.out + result.err;
+  return result.exitCode == 0;
+}
+
 } // namespace harness

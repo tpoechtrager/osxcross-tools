@@ -18,6 +18,7 @@
 // Python's tarfile.
 
 #include <string>
+#include <vector>
 
 namespace harness {
 
@@ -27,6 +28,15 @@ namespace harness {
 bool checkTar(const std::string &tarball, const std::string &expectation,
               std::string &problems,
               const std::string &attributes = std::string());
+
+// True if the tarball has the entries of the directory 'source' below 'name'
+// (tests/scripts/compare-tree-tar.py, which reads the tarball with Python's
+// tarfile and the directory with os.walk). 'options' are further arguments of
+// the script: "--add <directory>:<path>" and "--reproducible".
+bool compareTreeTar(const std::string &tarball, const std::string &name,
+                    const std::string &source,
+                    const std::vector<std::string> &options,
+                    std::string &problems);
 
 } // namespace harness
 

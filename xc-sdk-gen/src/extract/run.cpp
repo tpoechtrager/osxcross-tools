@@ -29,6 +29,7 @@
 #include "extract/clt.h"
 #include "extract/dmg.h"
 #include "extract/index.h"
+#include "extract/installed.h"
 #include "extract/plan-run.h"
 #include "extract/plan.h"
 #include "extract/verify.h"
@@ -284,6 +285,10 @@ bool processInput(const std::string &path, const RunOptions &options,
   const std::chrono::steady_clock::time_point started =
       std::chrono::steady_clock::now();
   const std::string fileName = displayBaseName(path);
+  // An installed Xcode or the Command Line Tools.
+  if (util::isDirectory(path))
+    return processInstalled(path, options, out, report, started, error);
+
   archive::FileSource file;
 
   if (!file.open(path, error))
