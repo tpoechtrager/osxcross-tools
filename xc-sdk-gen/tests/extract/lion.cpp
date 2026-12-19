@@ -179,6 +179,25 @@ TEST("a wrong SHA-1 of the payload of the installer is an error") {
   checkPackages(dir);
 }
 
+TEST("a checksum of the installer payload that cannot be verified is an error "
+     "unless --no-verify is given") {
+  for (const char *name :
+       {"lion-no-checksum", "lion-md5", "lion-short-checksum"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(std::string("out-") + name);
+    harness::Result result = runTool({"-o", dir, image(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "no SHA-1 checksum that can be verified");
+    CHECK_CONTAINS(result.err, "--no-verify");
+    CHECK(filesIn(dir).empty());
+
+    result = runTool({"--no-verify", "-o", dir, image(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.err, "not checked (--no-verify)");
+    checkPackages(dir);
+  }
+}
+
 TEST("a flat package that is not the installer for Lion is not taken for it") {
   for (const char *name : {"lion-not", "lion-not-gzip"}) {
     ut::Context context(name);

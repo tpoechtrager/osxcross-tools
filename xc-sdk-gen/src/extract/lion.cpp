@@ -312,6 +312,18 @@ bool processLionInstaller(const image::HfsVolume &volume,
     report.line(VERBOSE, "  " + candidate.path + ": the installer of Xcode, " +
                              util::formatBytes(length) + " of payload (gzip)");
 
+    // A check that was asked for must be possible: the checksum of the
+    // gzip stream does not say that the payload is the one that was
+    // archived.
+    const bool checkable = payload->archivedChecksum.size() == 40 &&
+                           lowerCase(payload->archivedChecksumStyle) == "sha1";
+
+    if (options.verify && !checkable) {
+      error = path + ": the installer payload has no SHA-1 checksum that "
+                     "can be verified (use --no-verify to read it anyway)";
+      return false;
+    }
+
     // One pass over the payload: the sizes of the packages, and their data if
     // they are going to be written (each into a file of its own, which gets
     // its name when the plan is known). The SHA-1 of the payload is computed
@@ -349,8 +361,7 @@ bool processLionInstaller(const image::HfsVolume &volume,
 
     std::string checked;
 
-    if (options.verify && payload->archivedChecksum.size() == 40 &&
-        lowerCase(payload->archivedChecksumStyle) == "sha1") {
+    if (options.verify) {
       std::string digest;
 
       if (!hashed.finish(digest, error)) {
@@ -364,7 +375,7 @@ bool processLionInstaller(const image::HfsVolume &volume,
       }
 
       checked = "ok";
-    } else if (!options.verify) {
+    } else {
       report.line(NORMAL, "Checksum of the installer payload: not checked "
                           "(--no-verify)");
     }

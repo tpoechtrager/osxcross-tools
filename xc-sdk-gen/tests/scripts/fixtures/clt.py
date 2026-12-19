@@ -90,7 +90,8 @@ def payload_of(cpio, fmt, chunk=4096):
     raise ValueError(fmt)
 
 
-def xar_package(packages, damaged=None, checksums=True, style="sha1"):
+def xar_package(packages, damaged=None, checksums=True, style="sha1",
+                short=False):
     """A flat package: 'packages' is [(name, {member: bytes})]. The table
     has a directory for each package; with the name None the members are
     in the root of the table, as in a package of its own."""
@@ -107,6 +108,8 @@ def xar_package(packages, damaged=None, checksums=True, style="sha1"):
             digest = hashlib.sha1(data).hexdigest()
             if damaged == (name, member):
                 digest = "0" * 40
+            if short:
+                digest = digest[:-1]
             sums = ""
             if checksums:
                 sums = ('<archived-checksum style="%s">%s'

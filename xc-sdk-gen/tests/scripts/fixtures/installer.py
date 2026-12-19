@@ -42,11 +42,13 @@ def payload(extra=()):
     return gzip.compress(clt.odc(entries), 6), packages
 
 
-def installer_image(payload_data, style="SHA1", damaged=False):
+def installer_image(payload_data, style="SHA1", damaged=False,
+                    checksums=True, short=False):
     members = [("InstallXcodeLion.pkg", {"Payload": payload_data,
                                          "PackageInfo": b"<pkg-info/>"})]
     pkg = clt.xar_package(members, ("InstallXcodeLion.pkg", "Payload")
-                          if damaged else None, style=style)
+                          if damaged else None, checksums=checksums,
+                          style=style, short=short)
     return clt.image({"InstallXcodeLion.pkg": pkg}, "Install Xcode")
 
 
@@ -56,6 +58,13 @@ def write(directory):
     m.add("lion", "dmg", installer_image(data), b"")
     m.add("lion-lowercase", "dmg", installer_image(data, style="sha1"), b"")
     m.add("lion-damaged", "dmg", installer_image(data, damaged=True), b"")
+    # No checksum of the payload, one of another kind, and a SHA-1 of 39
+    # digits: none of them can be verified.
+    m.add("lion-no-checksum", "dmg", installer_image(data, checksums=False),
+          b"")
+    m.add("lion-md5", "dmg", installer_image(data, style="md5"), b"")
+    m.add("lion-short-checksum", "dmg", installer_image(data, short=True),
+          b"")
     with open(os.path.join(directory, "lion.pkgs"), "w") as f:
         for name in sorted(packages):
             if name in ("MacOSX10.6.pkg", "MacOSX10.7.pkg"):
