@@ -87,7 +87,7 @@ bool sameFiles(const std::string &a, const std::string &b) {
 }
 
 const char *const Good[] = {"clt-mojave", "clt-two-sdks", "clt-libcxx-in-sdk",
-                            "clt-no-executables"};
+                            "clt-no-executables", "clt-loose"};
 
 } // unnamed namespace
 
@@ -105,6 +105,34 @@ TEST("the SDKs of a Command Line Tools image come out as the expectation") {
     CHECK_CONTAINS(result.err, "Checksums of the packages (SHA-1): ok");
     checkTarballs(name, dir);
   }
+}
+
+// Written by fixtures/clt.py as the tools for macOS 10.13 have it: no
+// "Command Line Tools.pkg" but a flat package for each part in the root of
+// the volume, each with its own table and the checksums in it.
+TEST("a Command Line Tools image with a flat package for each part is read") {
+  const std::string dir = freshDirectory("clt-loose-v");
+  harness::Result result = runTool({"-v", "-o", dir, input("clt-loose")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "3 packages: 3 payloads");
+  CHECK_CONTAINS(result.err, "libc++ headers from CLTools_Executables.pkg");
+  CHECK_CONTAINS(result.err, "Checksums of the packages (SHA-1): ok");
+  checkTarballs("clt-loose", dir);
+
+  result = runTool({"--list", input("clt-loose")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "The Command Line Tools image has 1 SDK:");
+
+  // The wrong SHA-1 in the table of a package is found, as in a flat package
+  // of packages.
+  const std::string bad = freshDirectory("clt-loose-damaged");
+  result = runTool({"-o", bad, input("clt-loose-damaged")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "checksum of CLTools_SDK_0.pkg is wrong");
+  CHECK(filesIn(bad).empty());
+  result = runTool({"--no-verify", "-o", bad, input("clt-loose-damaged")});
+  CHECK_EQ(result.status, 0);
+  checkTarballs("clt-loose", bad);
 }
 
 TEST("the libc++ headers are read from the tools only for an SDK without") {

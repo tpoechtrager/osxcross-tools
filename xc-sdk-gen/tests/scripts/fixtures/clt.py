@@ -91,14 +91,16 @@ def payload_of(cpio, fmt, chunk=4096):
 
 def xar_package(packages, damaged=None, checksums=True):
     """A flat package: 'packages' is [(name, {member: bytes})]. The table
-    has a directory for each package."""
+    has a directory for each package; with the name None the members are
+    in the root of the table, as in a package of its own."""
     heap = bytes(20)
     files = ""
     ident = 1
     for name, members in packages:
-        files += '<file id="%d"><name>%s</name><type>directory</type>' % (
-            ident, name)
-        ident += 1
+        if name is not None:
+            files += '<file id="%d"><name>%s</name><type>directory</type>' % (
+                ident, name)
+            ident += 1
         for member, data in members.items():
             offset = len(heap)
             digest = hashlib.sha1(data).hexdigest()
@@ -117,7 +119,8 @@ def xar_package(packages, damaged=None, checksums=True):
                       (ident, member, len(data), offset, len(data), sums))
             ident += 1
             heap += data
-        files += "</file>"
+        if name is not None:
+            files += "</file>"
     toc = ('<?xml version="1.0" encoding="UTF-8"?><xar><toc>'
            '<creation-time>2026-11-30T07:17:25</creation-time>'
            '<checksum style="sha1"><offset>0</offset><size>20</size>'
@@ -261,12 +264,25 @@ def markers(fmt):
 
 
 def write_pkg_case(m, case, packages, tree, damaged=None, expect=True,
-                   layout="flat"):
+                   loose=False):
+    """The image of a flat package with a directory for each package, or
+    with 'loose' of one flat package for each of them in the root of the
+    volume, as the tools for macOS 10.13 are."""
     members = [(name, {"Payload": data, "PackageInfo": b"<pkg-info/>",
                        "Bom": b"BOMStore"}) for name, data in packages]
-    pkg = xar_package(members, damaged)
-    files = {"Command Line Developer Tools/Command Line Tools.pkg": pkg,
-             "Command Line Developer Tools/.DS_Store": b"\0\0\0\1Bud1"}
+    if loose:
+        files = {"ChecksumInfo.plist": b"<plist/>",
+                 "AdminInfo.plist": b"<plist/>",
+                 "061-0.English.dist": b"<installer-gui-script/>"}
+        for name, member in members:
+            bad = (None, "Payload") if damaged == (name, "Payload") else None
+            files[name] = xar_package([(None, member)], bad)
+            files[name.replace(".pkg", ".pkm")] = b"pkm"
+    else:
+        pkg = xar_package(members, damaged)
+        files = {"Command Line Developer Tools/Command Line Tools.pkg": pkg,
+                 "Command Line Developer Tools/.DS_Store":
+                 b"\0\0\0\1Bud1"}
     m.add(case, "dmg", image(files), b"")
     if expect:
         xip.write_expectation(m, case, tree)
@@ -318,6 +334,20 @@ def write(directory):
     write_pkg_case(m, "clt-no-sdk",
                    [("DevSDK_OSX1011.pkg",
                      payload_of(odc(dev), "gzip")), exe], t, expect=False)
+
+    # The tools for macOS 10.13: a flat package for each part in the root of
+    # the volume (the DevSDK package installs headers into /usr and is not
+    # read), the payloads as before.
+    t = base_tree(False)
+    sdks = sdk_packages(t, "pbzx", 4096)
+    dev = directory_chain("usr/include") + [
+        ("usr/include/stdio.h", xip.FILE, 0o644, b"// stdio\n", "", 20, 1)]
+    parts = sdks + [executables(t, "pbzx", 4096),
+                    ("DevSDK_macOS1013_Public.pkg",
+                     payload_of(odc(dev), "pbzx", 4096))]
+    write_pkg_case(m, "clt-loose", parts, t, loose=True)
+    write_pkg_case(m, "clt-loose-damaged", parts, t, loose=True,
+                   damaged=(sdks[0][0], "Payload"))
 
     # The wrong SHA-1 of an SDK package.
     t = base_tree(False)

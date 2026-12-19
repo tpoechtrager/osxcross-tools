@@ -259,6 +259,12 @@ the libc++ headers of `usr/include/c++/v1` of the tools in an SDK without them, 
 The kind of the image is told by its content (a package `Command Line Tools*.pkg` and no Xcode).
 Every hard link in these archives has its data, so there is nothing to look up.
 
+The tools of Xcode 9 for macOS 10.13 have no such package. The root of the volume holds a flat
+package for each part (`CLTools_SDK_macOS1013.pkg`, `CLTools_Executables.pkg`, ...), each with its
+own table and the SHA-1 of its payload. The tool takes the packages `CLTools_*.pkg` of the root for
+these tools and reads them the same way. `ChecksumInfo.plist` is not read: the checksum in the table
+of each package is the one that is checked.
+
 - The tools have the SDK of macOS only: `-p` with another platform is an error.
 - Older images (February 2012, August 2012, October 2013, and those for Xcode 6.3.1 and 7.3.1)
   install their headers into `/usr` and `/System/Library/Frameworks`, and have no SDK; the

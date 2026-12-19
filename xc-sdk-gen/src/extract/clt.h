@@ -15,7 +15,8 @@
 #define XC_SDK_GEN_EXTRACT_CLT_H
 
 // The Command Line Tools: a .dmg (UDIF, HFS+) with an installer package, a XAR
-// archive of flat packages. Each package is a directory of the table of
+// archive of flat packages (or, for macOS 10.13, the flat packages as files of
+// the volume). Each package is a directory of the table of
 // contents with a Payload, a cpio archive (odc) in pbzx chunks (Xcode 8.3 and
 // later) or gzip (older). The SDK of macOS is in a few of the packages, under
 // Library/Developer/CommandLineTools/SDKs; the libc++ headers, for an SDK
@@ -39,8 +40,9 @@ namespace extract {
 
 // True if the file is a disk image with a Command Line Tools installer
 // package: a file "Command Line Tools*.pkg" or ".mpkg" in the root of the
-// volume or in a directory in it. It looks only at the names of the root and
-// of the directories in it.
+// volume or in a directory in it, or the files "CLTools_*.pkg" in the root
+// (the tools for macOS 10.13, a flat package for each part). It looks only at
+// the names of the root and of the directories in it.
 bool isCommandLineToolsImage(const archive::Source &file);
 
 bool processCommandLineTools(const archive::FileSource &file,

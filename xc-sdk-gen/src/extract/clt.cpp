@@ -75,7 +75,10 @@ struct Disk {
   image::HfsDisk hfs;
 };
 
-// The installer packages in the root of the volume and the directories in it.
+// The installer packages in the root of the volume and the directories in it:
+// "Command Line Tools*.pkg" (a flat package of packages), and in the root
+// the packages "CLTools_*.pkg" of the tools for macOS 10.13, each a flat
+// package of its own.
 class FindPackages : public image::HfsVisitor {
 public:
   FindPackages() : hasXcode(false) {}
@@ -104,11 +107,16 @@ public:
         (util::endsWith(name, ".pkg") || util::endsWith(name, ".mpkg")))
       packages.push_back(e);
 
+    if (depth == 1 && util::startsWith(name, "CLTools_") &&
+        util::endsWith(name, ".pkg"))
+      loose.push_back(e);
+
     return CONTINUE;
   }
 
   bool hasXcode;
   std::vector<image::HfsEntry> packages;
+  std::vector<image::HfsEntry> loose;
 };
 
 // Library/Developer/CommandLineTools/SDKs/<sdk>/... becomes the path of an
@@ -139,6 +147,57 @@ public:
     e.nlink = 1;
     return true;
   }
+};
+
+// The files of the packages one after the other as one source, so that the
+// payloads of several packages are ranges of one source, as the chunks of
+// the index need. A range may not cross two files.
+class PackageFiles : public archive::Source {
+public:
+  PackageFiles() : total(0) {}
+
+  // Returns the offset of the file in this source.
+  uint64_t add(const archive::Source &file) {
+    const uint64_t start = total;
+    files.push_back(&file);
+    starts.push_back(start);
+    total += file.size();
+    return start;
+  }
+
+  uint64_t size() const override { return total; }
+
+  bool read(uint64_t offset, uint8_t *buffer, size_t size,
+            std::string &error) const override {
+    if (offset > total || size > total - offset) {
+      error = "read beyond the end of the packages";
+      return false;
+    }
+
+    for (size_t i = 0; size != 0; i++) {
+      const uint64_t end = starts[i] + files[i]->size();
+
+      if (offset >= end)
+        continue;
+
+      const size_t part = static_cast<size_t>(
+          std::min<uint64_t>(size, end - offset));
+
+      if (!files[i]->read(offset - starts[i], buffer, part, error))
+        return false;
+
+      buffer += part;
+      offset += part;
+      size -= part;
+    }
+
+    return true;
+  }
+
+private:
+  std::vector<const archive::Source *> files;
+  std::vector<uint64_t> starts;
+  uint64_t total;
 };
 
 struct Payload {
@@ -355,7 +414,7 @@ bool isCommandLineToolsImage(const archive::Source &file) {
   if (!disk.hfs.volume().walk(find, error))
     return false;
 
-  return !find.hasXcode && !find.packages.empty();
+  return !find.hasXcode && (!find.packages.empty() || !find.loose.empty());
 }
 
 bool processCommandLineTools(const archive::FileSource &file,
@@ -386,53 +445,79 @@ bool processCommandLineTools(const archive::FileSource &file,
   }
 
   // The flat package (Xcode 6.3.1 and later) holds the packages as directories
-  // of its table; the older images have a .mpkg without payloads.
-  const image::HfsEntry *flat = nullptr;
+  // of its table; the older images have a .mpkg without payloads. The tools
+  // for macOS 10.13 have no such package but a flat package for each part.
+  std::vector<const image::HfsEntry *> packageFiles;
+  bool loose = false;
 
   for (const image::HfsEntry &package : find.packages) {
-    if (util::endsWith(package.path, ".pkg") && !flat)
-      flat = &package;
+    if (util::endsWith(package.path, ".pkg") && packageFiles.empty())
+      packageFiles.push_back(&package);
   }
 
-  if (flat == nullptr) {
+  if (packageFiles.empty()) {
+    loose = !find.loose.empty();
+
+    for (const image::HfsEntry &package : find.loose)
+      packageFiles.push_back(&package);
+  }
+
+  if (packageFiles.empty()) {
     error = path + ": " + NoSdkText;
     return false;
   }
 
-  image::HfsFileSource pkg(disk.hfs.volume(), *flat);
-  archive::XarReader xar;
-
-  if (!xar.open(pkg, error)) {
-    error = path + ": " + flat->path + ": " + error;
-    return false;
-  }
-
+  std::vector<std::unique_ptr<image::HfsFileSource> > sources;
+  PackageFiles pkg;
   std::vector<Payload> payloads;
 
-  for (const archive::XarFile &member : xar.files()) {
-    if (!member.hasData || !util::endsWith(member.path, "/Payload") ||
-        member.encoding != archive::XarFile::STORED)
-      continue;
+  for (const image::HfsEntry *package : packageFiles) {
+    sources.emplace_back(
+        new image::HfsFileSource(disk.hfs.volume(), *package));
+    const uint64_t base = pkg.add(*sources.back());
+    archive::XarReader xar;
 
-    Payload payload;
-    payload.package = member.path.substr(0, member.path.size() - 8);
-
-    if (!xar.dataRange(member, payload.offset, payload.length, error)) {
-      error = path + ": " + error;
+    if (!xar.open(*sources.back(), error)) {
+      error = path + ": " + package->path + ": " + error;
       return false;
     }
 
-    if (member.archivedChecksumStyle == "sha1")
-      payload.checksum = member.archivedChecksum;
+    for (const archive::XarFile &member : xar.files()) {
+      const bool isPayload =
+          loose ? member.path == "Payload"
+                : util::endsWith(member.path, "/Payload");
 
-    probePayload(pkg, payload);
-    payloads.push_back(payload);
+      if (!member.hasData || !isPayload ||
+          member.encoding != archive::XarFile::STORED)
+        continue;
+
+      Payload payload;
+      payload.package =
+          loose ? package->path
+                : member.path.substr(0, member.path.size() - 8);
+
+      if (!xar.dataRange(member, payload.offset, payload.length, error)) {
+        error = path + ": " + error;
+        return false;
+      }
+
+      payload.offset += base;
+
+      if (member.archivedChecksumStyle == "sha1")
+        payload.checksum = member.archivedChecksum;
+
+      probePayload(pkg, payload);
+      payloads.push_back(payload);
+    }
   }
 
   notice->end();
   report.line(VERBOSE,
-              "  " + flat->path + ": " +
-                  util::plural(payloads.size(), "payload", "payloads"));
+              "  " +
+                  (loose ? util::plural(packageFiles.size(), "package",
+                                        "packages")
+                         : packageFiles[0]->path) +
+                  ": " + util::plural(payloads.size(), "payload", "payloads"));
 
   Payload *executables = nullptr;
   size_t sdkPayloads = 0;
