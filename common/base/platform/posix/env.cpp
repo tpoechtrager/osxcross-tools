@@ -23,6 +23,14 @@
 
 namespace platform {
 
+bool isMacOS() {
+#ifdef __APPLE__
+  return true;
+#else
+  return false;
+#endif
+}
+
 bool getEnvironment(const std::string &name, std::string &value) {
   const char *text = getenv(name.c_str());
 

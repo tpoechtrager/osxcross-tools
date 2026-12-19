@@ -284,6 +284,10 @@ private:
 // Environment, time, random numbers
 //
 
+// True on macOS, where an installed Xcode or Command Line Tools can be
+// searched for.
+bool isMacOS();
+
 // False if the variable is not set.
 bool getEnvironment(const std::string &name, std::string &value);
 

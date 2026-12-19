@@ -24,6 +24,10 @@
 
 namespace platform {
 
+bool isMacOS() {
+  return false;
+}
+
 bool getEnvironment(const std::string &name, std::string &value) {
   const std::wstring wideName = win32::toWide(name);
   std::vector<wchar_t> buffer(256);
