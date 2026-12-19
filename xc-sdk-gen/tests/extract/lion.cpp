@@ -49,6 +49,22 @@ std::string sha256(const Bytes &data) {
   return hex;
 }
 
+// The SHA-256 that the fixture expects for the package 'name'.
+std::string expectedHash(const std::string &name) {
+  std::string text;
+  REQUIRE(ut::readFile(ut::dataDir() + "/installer/lion.pkgs", text));
+  std::istringstream stream(text);
+  std::string line;
+
+  while (std::getline(stream, line)) {
+    if (line.compare(0, name.size() + 1, name + "\t") == 0)
+      return line.substr(name.size() + 1);
+  }
+
+  FAIL("no expectation for " + name);
+  return std::string();
+}
+
 // The files that are written must be the packages of the fixture, byte for
 // byte (the expectation has the SHA-256 that Python made of them).
 void checkPackages(const std::string &dir) {
@@ -164,6 +180,39 @@ TEST("the installer for Lion does not touch files with the names of its "
   REQUIRE(ut::readFile(failing + "/.MacOSX10.6.pkg.part", text));
   CHECK_EQ(text, "kept");
   CHECK_EQ(filesIn(failing).size(), 1u);
+}
+
+TEST("-f replaces a package by a rename and a failed run keeps what it "
+     "replaced") {
+  const std::string dir = freshDirectory("lion-force-failing");
+  REQUIRE(util::makeDirectories(dir + "/MacOSX10.7.pkg"));
+  REQUIRE(ut::writeFile(dir + "/MacOSX10.7.pkg/inside", "a directory"));
+  REQUIRE(ut::writeFile(dir + "/MacOSX10.6.pkg", "old content"));
+
+  // The second package cannot be put in place, as its name is a directory.
+  harness::Result result = runTool({"-f", "-o", dir, image("lion")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "cannot create ");
+  CHECK_CONTAINS(result.err, "MacOSX10.7.pkg");
+
+  // The first one replaced the old file and is not deleted with the output
+  // of the failed run. No temporary file is left.
+  Bytes data;
+  REQUIRE(util::readFile(dir + "/MacOSX10.6.pkg", data));
+  CHECK_EQ(sha256(data), expectedHash("MacOSX10.6.pkg"));
+  CHECK(filesIn(dir) ==
+        (std::vector<std::string>{"MacOSX10.6.pkg", "MacOSX10.7.pkg"}));
+  CHECK(util::isDirectory(dir + "/MacOSX10.7.pkg"));
+  std::string text;
+  REQUIRE(ut::readFile(dir + "/MacOSX10.7.pkg/inside", text));
+  CHECK_EQ(text, "a directory");
+
+  // Without a conflict -f replaces both and a new file is not an error.
+  const std::string other = freshDirectory("lion-force");
+  REQUIRE(util::makeDirectories(other));
+  REQUIRE(ut::writeFile(other + "/MacOSX10.6.pkg", "old content"));
+  CHECK_EQ(runTool({"-f", "-o", other, image("lion")}).status, 0);
+  checkPackages(other);
 }
 
 TEST("a wrong SHA-1 of the payload of the installer is an error") {

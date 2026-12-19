@@ -201,13 +201,14 @@ std::string lowerCase(std::string text) {
 class LionWriter : public SdkWriter {
 public:
   LionWriter(const std::vector<FoundPackage> &packages, PartialFiles &partials,
-             const std::string &checked)
-      : packages(packages), partials(partials), checked(checked), files(0),
-        bytes(0) {}
+             bool force, const std::string &checked)
+      : packages(packages), partials(partials), force(force),
+        checked(checked), files(0), bytes(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
              std::vector<std::string> &created, std::string &error) override {
     began = std::chrono::steady_clock::now();
+    std::vector<std::string> replaced;
 
     for (const OutputPlan &output : plan.outputs) {
       const FoundPackage *package = nullptr;
@@ -225,17 +226,10 @@ public:
       const std::string path =
           util::joinPath(options.outputDir, output.fileName);
 
-      // runPlan() has checked that an existing file may be replaced.
-      if (util::pathExists(path))
-        platform::removeFile(path);
-
-      if (!platform::renameFile(package->partial, path)) {
-        error = "cannot create " + path;
+      if (!publish(package->partial, path, created, replaced, error))
         return false;
-      }
 
       partials.release(package->partial);
-      created.push_back(path);
       bytes += package->size;
       files++;
 
@@ -246,6 +240,8 @@ public:
                                    ", copied as it is)");
     }
 
+    // Files that replaced others are not deleted if the run fails later.
+    created.insert(created.end(), replaced.begin(), replaced.end());
     return true;
   }
 
@@ -261,8 +257,48 @@ public:
   }
 
 private:
+  // Gives 'partial' the name 'path'. Without -f the name is taken first, by
+  // creating an empty file, which fails if anything is there (runPlan()
+  // checked before, but the directory may have changed since); with -f the
+  // file is replaced by a rename, so the old one is never missing. A file
+  // that did not exist before goes into 'created', which a failed run
+  // deletes, a replaced one into 'replaced', which it keeps: its old content
+  // is gone, and the new file is complete and verified.
+  bool publish(const std::string &partial, const std::string &path,
+               std::vector<std::string> &created,
+               std::vector<std::string> &replaced, std::string &error) {
+    bool existed = true;
+
+    if (!force) {
+      platform::FileWriter reserve;
+
+      if (!reserve.create(path) || !reserve.close()) {
+        error = errno == EEXIST ? path + " exists (use -f to overwrite it)"
+                                : "cannot create " + path;
+        return false;
+      }
+
+      existed = false;
+      created.push_back(path);
+    } else if (!util::pathExists(path)) {
+      existed = false;
+      created.push_back(path);
+    }
+
+    if (!platform::renameFileOver(partial, path)) {
+      error = "cannot create " + path;
+      return false;
+    }
+
+    if (existed)
+      replaced.push_back(path);
+
+    return true;
+  }
+
   const std::vector<FoundPackage> &packages;
   PartialFiles &partials;
+  bool force;
   std::string checked;
   uint64_t files;
   uint64_t bytes;
@@ -389,7 +425,7 @@ bool processLionInstaller(const image::HfsVolume &volume,
       index.packages.push_back(entry);
     }
 
-    LionWriter writer(scan.packages, partials, checked);
+    LionWriter writer(scan.packages, partials, options.force, checked);
     return runPlan(path, index, options, out, report, started, writer, error);
   }
 

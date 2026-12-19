@@ -181,7 +181,12 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   writing, the tool says "Verifying the checksum of the input" (with the percent on a terminal) and
   "Finishing the tarballs" rather than seem to hang.
 - An existing tarball is not overwritten without `-f`. If a run fails, the tarballs that it
-  started are deleted.
+  started are deleted. With `-f`, a tarball (and a package copied from a disk image of Xcode 3.2)
+  is written over the old file, whose content is lost when the tool starts to write, and a failed
+  run deletes it. There is no rollback. The packages of the installer for Lion are different: each
+  is written to a temporary file and replaces the old file by a rename, so the old file is never
+  missing. If a later package fails, the packages that replaced files stay (complete and
+  verified) and only the files that did not exist before are deleted.
 - Exit status: 0, 1 for an error while working (the message says which file), 2 for a mistake on the
   command line.
 
