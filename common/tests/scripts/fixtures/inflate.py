@@ -163,14 +163,49 @@ CODE_LENGTH_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2,
                      14, 1, 15]
 
 
-def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None):
+def run_length_encode(sequence):
+    """The code length symbols of the lengths as deflate writes them, the
+    literal and distance lengths as one sequence: [(symbol, extra value,
+    extra bits)]. Runs of zeros use 17 and 18, runs of another value 16."""
+    out = []
+    i = 0
+    while i < len(sequence):
+        value = sequence[i]
+        run = 1
+        while i + run < len(sequence) and sequence[i + run] == value:
+            run += 1
+        if value == 0 and run >= 3:
+            take = min(run, 138)
+            out.append((18, take - 11, 7) if take >= 11
+                       else (17, take - 3, 3))
+        elif value != 0 and run >= 4:
+            out.append((value, 0, 0))
+            take = min(run - 1, 6)
+            out.append((16, take - 3, 2))
+            take += 1
+        else:
+            out.append((value, 0, 0))
+            take = 1
+        i += take
+    return out
+
+
+def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None,
+                  rle=False, coded=None):
     """A last block with a dynamic code with exactly these lengths (257 to
     286 literal and length symbols, 1 to 32 distance symbols), whose
     code length code is complete unless 'cl' (symbol: length) says
     otherwise. 'symbols' are the literal and length symbols to write (no
-    extra bits). Returns the deflate bytes."""
+    extra bits). With 'rle' the lengths are written with the repeat codes
+    16 to 18, which then also run across the end of the literal lengths.
+    'coded' is the list of code length symbols, as run_length_encode()
+    gives it, if they are not the lengths one by one. Returns the deflate
+    bytes."""
     sequence = literal_lengths + distance_lengths
-    cl = cl or balanced_lengths(set(sequence))
+    if coded is None:
+        coded = run_length_encode(sequence) if rle else [(v, 0, 0) for v in
+                                                          sequence]
+    cl = cl or balanced_lengths(set(sym for sym, _, _ in coded))
     cl_lengths = [cl.get(i, 0) for i in range(19)]
     count = max(i for i, sym in enumerate(CODE_LENGTH_ORDER)
                 if cl_lengths[sym]) + 1
@@ -183,8 +218,10 @@ def dynamic_block(literal_lengths, distance_lengths, symbols, cl=None):
     for i in range(max(count, 4)):
         w.bits(cl_lengths[CODE_LENGTH_ORDER[i]], 3)
     cl_codes = canonical(cl_lengths)
-    for length in sequence:
-        w.code(cl_codes[length], cl_lengths[length])
+    for symbol, extra, extra_bits in coded:
+        w.code(cl_codes[symbol], cl_lengths[symbol])
+        if extra_bits:
+            w.bits(extra, extra_bits)
     codes = canonical(literal_lengths)
     for symbol in symbols:
         w.code(codes[symbol], literal_lengths[symbol])
@@ -229,6 +266,28 @@ def huffman_cases(m):
     # An incomplete code of the code lengths.
     assert case("huffman-code-length-incomplete",
                 dynamic_block(eob, [1], [256], cl={0: 1, 1: 2})) is None
+    # Repeat codes that run from the literal lengths into the distance
+    # lengths: the zeros at the end of the literals and at the start of the
+    # distances are one run of 34, and a length that is repeated.
+    lit = [0] * 97 + [1, 2] + [0] * 157 + [2] + [0] * 29
+    assert len(lit) == 286
+    assert case("huffman-zero-run-crosses",
+                dynamic_block(lit, [0] * 5 + [1], [97, 98, 256],
+                              rle=True)) == b"ab"
+    twos = [0] * 97 + [2, 2, 2] + [0] * 156 + [2]
+    assert len(twos) == 257
+    assert case("huffman-repeat-crosses",
+                dynamic_block(twos, [2, 2, 2, 2], [97, 98, 99, 256],
+                              rle=True)) == b"abc"
+    # A repeat that reaches past the last length.
+    tail = run_length_encode(lit + [1])
+    tail = tail[:-1] + [(18, 0, 7)]
+    assert case("huffman-repeat-too-long",
+                dynamic_block(lit, [1], [97, 98, 256], coded=tail)) is None
+    # A length code without a distance code, followed by a match.
+    assert case("huffman-match-without-distance",
+                dynamic_block([0] * 97 + [2, 2] + [0] * 157 + [2, 2], [0],
+                              [97, 257, 256])) is None
     # 31 distance codes, the last two unused: RFC 1951 allows it, zlib and
     # this decoder do not.
     assert case("huffman-31-distances",
@@ -387,6 +446,15 @@ def gzip_cases(m, directory):
             gzip_member(compress(other, 1, -15), other))
     assert gzip.decompress(both) == text + other
     m.add("members-gzip", "gzip", both, text + other)
+
+    # The second member of two has a wrong CRC.
+    second = bytearray(gzip_member(compress(other, 1, -15), other))
+    second[-5] ^= 0x40
+    m.add("damaged-second-member-gzip", "gzip",
+          gzip_member(raw, text) + bytes(second), None)
+    # The second member is cut off in its trailer.
+    m.add("cut-second-member-gzip", "gzip",
+          gzip_member(raw, text) + bytes(second)[:-3], None)
 
     # A changed CRC or size (the last byte of the size) is an error.
     good = gzip_member(raw, text)

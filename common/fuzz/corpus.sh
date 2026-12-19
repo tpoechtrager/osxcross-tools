@@ -68,6 +68,15 @@ if "gzip" in targets:
         if fmt == "gzip":
             with open(os.path.join(out, "gzip", name), "wb") as f:
                 f.write(b"\x20" + raw)
+    # Recipes for valid streams (see fuzz-gzip.cpp): 0, level, blocks,
+    # flags, data. Small blocks give many members, odd flags a tail of
+    # junk.
+    text = b"The quick brown fox jumps over the lazy dog. " * 40
+    for level in (1, 6, 12):
+        for blocks, flags in ((255, 0), (0, 0), (1, 1), (0, 6)):
+            name = "recipe-l%d-b%d-f%d" % (level, blocks, flags)
+            with open(os.path.join(out, "gzip", name), "wb") as f:
+                f.write(b"\x20\x00" + bytes([level, blocks, flags]) + text)
 
 if "hfsplus" in targets:
     # The small volumes (the HFSX one and the one without permissions).

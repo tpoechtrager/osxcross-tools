@@ -467,3 +467,58 @@ TEST("a failing read after the last member is an error, not the end") {
   CHECK(!compress::decodeGzipStream(second, sink2, error));
   CHECK_EQ(error, "disk on fire");
 }
+
+TEST("the reference decoder gives the bytes of the fixtures and has a limit") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("inflate")) {
+    if (entry.format != "gzip" || !entry.ok)
+      continue;
+
+    ut::Context context(entry.name);
+    Bytes output;
+    std::string error;
+    CHECK_EQ(compress::decodeGzipReference(entry.input.data(),
+                                           entry.input.size(), 64u << 20,
+                                           output, error),
+             compress::GZIP_REFERENCE_OK);
+    CHECK(output == entry.expected);
+    checked++;
+  }
+
+  CHECK(checked > 40);
+
+  // The limit is on the total, and exact.
+  const Bytes data = sampleData(100000, 3);
+  const Bytes packed = members(data, 6, 30000);
+  Bytes output;
+  std::string error;
+  CHECK_EQ(compress::decodeGzipReference(packed.data(), packed.size(),
+                                         data.size(), output, error),
+           compress::GZIP_REFERENCE_OK);
+  CHECK(output == data);
+  CHECK_EQ(compress::decodeGzipReference(packed.data(), packed.size(),
+                                         data.size() - 1, output, error),
+           compress::GZIP_REFERENCE_TOO_LARGE);
+  CHECK_EQ(compress::decodeGzipReference(packed.data(), packed.size(), 0,
+                                         output, error),
+           compress::GZIP_REFERENCE_TOO_LARGE);
+
+  // Bytes that are not gzip after the members are ignored; damage and an
+  // empty input are errors. (A cut-off member at the limit can be reported
+  // as too large, see zlib.h.)
+  Bytes tail = packed;
+  tail.push_back('x');
+  CHECK_EQ(compress::decodeGzipReference(tail.data(), tail.size(),
+                                         data.size(), output, error),
+           compress::GZIP_REFERENCE_OK);
+  CHECK(output == data);
+  CHECK_EQ(compress::decodeGzipReference(packed.data(), packed.size() - 3,
+                                         1u << 20, output, error),
+           compress::GZIP_REFERENCE_FAILED);
+  CHECK(!error.empty());
+  CHECK(output.empty());
+  CHECK_EQ(compress::decodeGzipReference(packed.data(), 0, 100, output,
+                                         error),
+           compress::GZIP_REFERENCE_FAILED);
+}

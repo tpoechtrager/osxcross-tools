@@ -40,10 +40,10 @@ LDFLAGS =
 
 # The targets that fuzz.cpp builds, and those with a source file of their own:
 # fuzz-<name>.cpp.
-TARGETS = xz adc udif hfsplus xar pbzx cpio macbinary gzip \
+TARGETS = xz adc udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
           blob signature macho openstep plist
-OWN_TARGETS = aea aar xml partitions
+OWN_TARGETS = aea aar xml partitions gzip
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

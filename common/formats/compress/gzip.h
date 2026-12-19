@@ -91,6 +91,27 @@ public:
 // encoder writes.
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error);
 
+enum GzipReferenceResult {
+  GZIP_REFERENCE_OK,
+  GZIP_REFERENCE_TOO_LARGE, // the output would be more than the limit
+  GZIP_REFERENCE_FAILED     // 'error' says why (libdeflate only says "bad")
+};
+
+// A second decoder for the tests and fuzz targets, which compare it with
+// decodeGzipStream(): libdeflate decodes one whole member into a buffer. Takes
+// the members at the start of in[0, inSize) one after the other, as
+// decodeGzipStream() does (at least one; another only if the next two bytes
+// are the gzip magic number; other bytes after the last are ignored), and
+// puts the output of all of them in 'out'. It accepts more than
+// decodeGzipStream() (it does not check the header CRC, and allows
+// reserved codes that a Huffman tree can assign), so only streams that both
+// decode have to give the same bytes. An output of more than 'limit' bytes in
+// total is GZIP_REFERENCE_TOO_LARGE.
+GzipReferenceResult decodeGzipReference(const uint8_t *in, size_t inSize,
+                                        size_t limit,
+                                        std::vector<uint8_t> &out,
+                                        std::string &error);
+
 } // namespace compress
 
 #endif // OSXCROSS_COMMON_FORMATS_COMPRESS_GZIP_H

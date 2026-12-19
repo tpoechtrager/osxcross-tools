@@ -47,7 +47,6 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
-#include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
@@ -246,53 +245,6 @@ FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
     if (reader.offset() != start + pos)
       __builtin_trap();
   }
-}
-
-// Takes at most 8 MiB, so that a stream that expands a lot ends early.
-class LimitedSink : public compress::Sink {
-public:
-  LimitedSink() : total(0) {}
-
-  bool write(const uint8_t *, size_t size) override {
-    total += size;
-    return total <= (8u << 20);
-  }
-
-  size_t total;
-};
-
-// The first byte is the size of the pieces that the input gives.
-class FuzzGzipInput : public compress::GzipInput {
-public:
-  FuzzGzipInput(const uint8_t *data, size_t size, size_t piece)
-      : data(data), size(size), piece(piece), pos(0) {}
-
-  bool read(uint8_t *buffer, size_t capacity, size_t &count,
-            std::string &) override {
-    count = std::min(std::min(piece, capacity), size - pos);
-    std::copy(data + pos, data + pos + count, buffer);
-    pos += count;
-    return true;
-  }
-
-private:
-  const uint8_t *data;
-  size_t size;
-  size_t piece;
-  size_t pos;
-};
-
-FUZZ_UNUSED void fuzzGzip(const uint8_t *data, size_t size) {
-  if (size < 1)
-    return;
-
-  FuzzGzipInput input(data + 1, size - 1,
-                      1 + (data[0] & 0x7f) * ((data[0] >> 7) ? 509 : 1));
-  LimitedSink sink;
-  std::string error;
-
-  if (!compress::decodeGzipStream(input, sink, error) && error.empty())
-    __builtin_trap();
 }
 
 FUZZ_UNUSED void fuzzMacBinary(const uint8_t *data, size_t size) {
@@ -579,8 +531,6 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzPbzx(data, size);
 #elif defined(FUZZ_TARGET_CPIO)
   fuzzCpio(data, size);
-#elif defined(FUZZ_TARGET_GZIP)
-  fuzzGzip(data, size);
 #elif defined(FUZZ_TARGET_MACBINARY)
   fuzzMacBinary(data, size);
 #elif defined(FUZZ_TARGET_DER)
