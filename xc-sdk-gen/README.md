@@ -327,6 +327,9 @@ of each package is the one that is checked.
   `-j8`, 3 GB at `-j16`. A file that is a hard link inside one SDK is kept in memory while
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
+  Each tarball also has at most `2 * j + 2` blocks that are sent to the encoders and not written yet
+  (finished blocks that wait for an earlier one count); with a slow output, reading stops until a
+  block is written, so the memory does not grow with the size of the input.
 - At most 64 SDK directories and 1024 aliases (symbolic links in the SDKs directories) in an
   input, and 64 SDK packages in the installer for Lion. The limits are checked while the entries are
   read, so an input that exceeds them is refused without reading it to its end.

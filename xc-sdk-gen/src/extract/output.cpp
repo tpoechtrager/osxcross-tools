@@ -84,11 +84,12 @@ bool OutputFile::BlockSink::flush() {
 }
 
 OutputFile::OutputFile(util::WorkerPool &pool, int level, size_t blockSize,
-                       OutputFormat format)
+                       OutputFormat format, size_t maxBlocks)
     : pool(pool), level(level), blockSize(blockSize), format(format),
-      sink(*this), opened(false), flushed(false), outputBytes(0), timing(false),
-      sentBytes(0), encodedBytes(0), runningInput(0), submitted(0), written(0),
-      running(0), writing(false), failed(false) {}
+      maxBlocks(maxBlocks), sink(*this), opened(false), flushed(false),
+      outputBytes(0), timing(false), sentBytes(0), encodedBytes(0),
+      runningInput(0), submitted(0), written(0), running(0), writing(false),
+      failed(false) {}
 
 OutputFile::~OutputFile() { abandon(); }
 
@@ -129,6 +130,11 @@ bool OutputFile::submit(std::unique_ptr<uint8_t[]> data, size_t size) {
 
   {
     platform::MutexLock lock(mutex);
+
+    // Wait for the file: complete() counts a block as written, or dropped
+    // after a failure, and wakes this thread.
+    while (!failed && maxBlocks != 0 && submitted - written >= maxBlocks)
+      changed.wait(mutex);
 
     if (failed)
       return false;

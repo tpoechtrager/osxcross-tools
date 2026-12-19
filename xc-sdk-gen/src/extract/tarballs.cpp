@@ -53,8 +53,11 @@ uint64_t TarballSet::directoryMask() const {
 
 bool TarballSet::open(std::vector<std::string> &created, std::string &error) {
   for (std::unique_ptr<Target> &target : targets) {
-    target->file.reset(
-        new OutputFile(pool, options.level, blockSize, options.format));
+    // Blocks that are sent and not written: those that run (-j), the two
+    // that the pool queues, and the ones that wait for an earlier block.
+    target->file.reset(new OutputFile(pool, options.level, blockSize,
+                                      options.format,
+                                      std::max(1u, options.jobs) * 2 + 2));
     const std::string path =
         util::joinPath(options.outputDir, target->plan->fileName);
 

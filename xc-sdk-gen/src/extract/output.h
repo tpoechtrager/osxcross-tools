@@ -21,7 +21,12 @@
 //
 // The memory of a tarball is one block of input that is being filled, plus
 // the blocks that are queued or running in the pool (counted by the pool),
-// plus the compressed blocks that wait for an earlier one. With the gzip
+// plus the compressed blocks that wait for an earlier one. The blocks that
+// were sent and are not written yet (all of those) are bounded by
+// 'maxBlocks': when that many are outstanding, the thread that fills the
+// next block waits until the file has written one. Without this a slow
+// output would let the finished blocks pile up while the pool, which counts
+// only the jobs that run, keeps taking new ones. With the gzip
 // format each block is one gzip member, and the file is the members one after
 // the other (no header and no trailer).
 
@@ -43,9 +48,10 @@ namespace extract {
 class OutputFile {
 public:
   // 'blockSize' is the size of the blocks of input; the pool must outlive the
-  // object.
+  // object. 'maxBlocks' is the number of blocks that may be sent and not
+  // written (0: no bound).
   OutputFile(util::WorkerPool &pool, int level, size_t blockSize,
-             OutputFormat format = FORMAT_XZ);
+             OutputFormat format = FORMAT_XZ, size_t maxBlocks = 0);
 
   // Waits for the blocks that are still in the pool.
   ~OutputFile();
@@ -129,6 +135,7 @@ private:
   const int level;
   const size_t blockSize;
   const OutputFormat format;
+  const size_t maxBlocks;
   platform::FileWriter file;
   std::string filePath;
   compress::XzStream stream;

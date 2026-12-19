@@ -14,11 +14,20 @@
 #include "extract/output.h"
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 
+#ifndef _WIN32
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
+#include "common/formats/compress/gzip.h"
 #include "common/formats/compress/xz.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"
@@ -246,6 +255,76 @@ TEST("a tarball that cannot be created, and one that is abandoned") {
 }
 
 #ifndef _WIN32
+// The output is a pipe that nobody reads for a while: the writer is stuck in
+// write(), and the blocks that the workers finish pile up in the file. The
+// blocks that are sent and not written must stay below the bound.
+TEST("a slow output does not let finished blocks pile up") {
+  const std::string path = ut::tmpDir() + "/slow.fifo";
+  ut::removeAll(path);
+  REQUIRE(mkfifo(path.c_str(), 0600) == 0);
+
+  std::atomic<bool> reading(false);
+  Bytes received;
+  platform::Thread reader;
+  REQUIRE(reader.start([&]() {
+    const int fd = open(path.c_str(), O_RDONLY);
+
+    // Nothing is read for a while.
+    platform::sleepMilliseconds(400);
+    reading = true;
+    uint8_t buffer[65536];
+    ssize_t count;
+
+    while (fd >= 0 && (count = read(fd, buffer, sizeof(buffer))) > 0)
+      received.insert(received.end(), buffer, buffer + count);
+
+    if (fd >= 0)
+      close(fd);
+  }));
+
+  const size_t limit = 3;
+  util::ThreadBudget budget(2);
+  util::WorkerPool pool(budget, 2, 4);
+  extract::OutputFile file(pool, 1, 20000, extract::FORMAT_GZ, limit);
+  std::string error;
+  REQUIRE(file.open(path, error));
+
+  // The most that was outstanding while the output was stuck.
+  std::atomic<bool> done(false);
+  std::atomic<size_t> peak(0);
+  platform::Thread monitor;
+  REQUIRE(monitor.start([&]() {
+    while (!done) {
+      size_t now = file.blocksLeft();
+      size_t before = peak;
+
+      while (now > before && !peak.compare_exchange_weak(before, now)) {
+      }
+
+      platform::sleepMilliseconds(1);
+    }
+  }));
+
+  const std::vector<Piece> pieces = {{"sdk/a", 1500000, 1}};
+  writeEntries(file.tar(), pieces);
+  REQUIRE(file.finish(error));
+  done = true;
+  monitor.join();
+  reader.join();
+
+  CHECK(reading);
+  CHECK(peak > 0u);
+  CHECK(peak <= limit);
+
+  // All of it arrived, in order.
+  Bytes tar = expectedTar(pieces);
+  Bytes output;
+  REQUIRE(compress::decodeGzipReference(received.data(), received.size(),
+                                        tar.size() + 1, output, error) ==
+          compress::GZIP_REFERENCE_OK);
+  CHECK(output == tar);
+}
+
 // /dev/full accepts the open and refuses every write (disk full).
 TEST("a full disk is an error and not a hang") {
   util::ThreadBudget budget(2);
