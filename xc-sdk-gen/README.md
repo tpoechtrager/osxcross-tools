@@ -334,70 +334,133 @@ Other inputs have separate reference scripts for [AEA](tests/scripts/reference-a
 ## Details and limits
 
 <details>
-<summary>Paths, links, overwriting, memory, output and old inputs</summary>
+<summary>SDK contents, overwriting, resource limits, diagnostics and version-specific behavior</summary>
 
-**Paths and links.** A path inside an SDK with a `..` component or a leading `/` is an error for  
-every input, so that a tarball cannot name a file outside the SDK. Targets of symbolic links are not  
-checked, because SDKs have links such as `../../..`. A link target may have at most 4096 bytes. An  
-entry with an absolute path is not part of an SDK and is ignored.
+### SDK paths and links
 
-**libc++ headers.** Unlike `gen_sdk_package.sh`, the tool creates `usr/include/c++` only where it  
-adds libc++ headers. An SDK without them and without a toolchain to take them from gets no empty  
-directory; an SDK that has the directory keeps it.
+- An archive entry with an absolute path falls outside the SDK and is ignored.
+- Once the tool identifies an SDK entry, its path relative to the SDK root must not start with  
+  `/` or contain a `..` component. The tool rejects such paths in every input format to keep  
+  tarball entries inside the SDK.
+- Symbolic link targets may contain up to 4096 bytes. The tool does not validate their paths  
+  because SDKs use relative targets such as `../../..`.
 
-**Overwriting.** With `-f`, a tarball (and a package copied from a disk image of Xcode 3) is written  
-over the old file, whose content is lost when writing starts; a failed run deletes it. There is no  
-rollback. The installer of Xcode 4.1 and 4.2 for Lion is different: each package is written to a  
-temporary file in the output directory and gets its name only when the stream has ended and its  
-SHA-1 is right. A file or link with that name is never opened or deleted. If a later package fails,  
-packages that already replaced files stay, and only files that did not exist before are deleted. A  
-package table without a SHA-1 of the payload is an error unless `--no-verify` is given.
+Unlike `gen_sdk_package.sh`, the tool creates `usr/include/c++` only when adding libc++ headers.  
+It keeps an existing directory. If neither the SDK nor the toolchain provides the headers,  
+the tool creates no empty directory.
 
-**Memory.** The estimate is about 300 MB plus 150 MB per thread with xz level 5 (an encoder holds a  
-24 MiB block and about 94 MiB of state). gzip blocks are 4 MiB and an encoder needs 0.2 to 8.6 MiB.  
-Each tarball has at most `2 * j + 2` blocks in flight, so memory does not grow with the input. The  
-usable memory is the smaller of the available memory (`MemAvailable` on Linux, free and inactive  
-pages on macOS and the BSDs, `ullAvailPhys` on Windows) and what the process can address: 2 GiB  
-with 32-bit pointers, and `RLIMIT_AS` and `RLIMIT_DATA` on POSIX systems. When the tool lowers the  
-thread count it says so ("Using 11 threads instead of 32: about 2.9 GB of memory is available"). An  
-explicit `-j` whose estimate does not fit gives a warning. A hard-linked file inside one SDK is held  
-in memory while it is written (15 MB at most in Xcode 27.3).
+### Overwriting files with `-f`
 
-**Limits.** At most 64 SDK directories and 1024 aliases per input, 64 SDK packages in the Lion  
-installer, 128 MiB of toolchain files, and 524288 hard-linked files and as many links without data  
-in the archives of Xcode 1 and 2. Inputs that exceed a limit are refused while they are read.
+**Tarballs and packages copied from Xcode 3 disk images** overwrite the destination directly.  
+The old contents are lost as soon as writing starts. If the run fails, the tool deletes the  
+output file. There is no rollback.
 
-**Output.** `-v` adds the order of the entries, the decoded and skipped chunks, the bytes read, the  
-threads and the estimated memory, a table of what goes into each SDK (also with `--list -v`) and  
-the size of each tarball before and after compression. `-vv` also prints the decoded chunk runs.  
-`-q` prints only errors. On a terminal with ANSI escape sequences (on Windows 10 and later) the SDK  
-list is rewritten in place with the state of each SDK; elsewhere each tarball gets one `Wrote ...`  
-line. If the checksum takes longer than the writing, the tool says "Verifying the checksum of the  
-input". The tarballs do not depend on any of this.
+**Xcode 4.1 and 4.2 installers for Lion** use temporary files instead.
 
-**Compression formats.** gzip output is a series of independent 4 MiB members (no name, time 0,  
-OS 255), so the bytes depend only on the level. Level 6 compresses the macOS SDK of Xcode 27.3 to  
-12.6% at about 300 MB/s per thread; xz level 5 to 8.1% at about 11 MB/s per thread. xz blocks are  
-three times the dictionary of the level (24 MiB at level 5, at most 64 MiB), which costs about 4%  
-against one stream.
+1. The tool writes each package to a temporary file in the output directory.
+2. It waits for the payload stream to end and verifies its SHA-1 against the package table.  
+   A missing or incorrect SHA-1 is an error unless you pass `--no-verify`.
+3. It renames each temporary file to its final name. This replaces any existing file or  
+   symbolic link without opening it or deleting it first.
 
-**Command Line Tools.** From the tools of Xcode 11 on, the macOS SDK is in two packages (the newer  
-and the older SDK) and both are written. The tools of Xcode 9 for macOS 10.13 have one flat package  
-per part in the root of the volume (`CLTools_SDK_macOS1013.pkg`, ...); the tool reads those.  
-Images before Xcode 8.2 install headers into `/usr` and `/System/Library/Frameworks` and have no  
-`libSystem` or `.tbd` files, so nothing can link against them; the tool says so and stops.
+If a later package fails, earlier replacements stay in place. The tool removes only outputs  
+that did not exist before the run.
 
-**Installed Xcode and Command Line Tools.** Owner, mode and time are those of the files, so a tree  
-copied by another user has that user as owner (`--reproducible` sets them). Files that APFS stores  
-compressed are read through the file system. Windows does not read directories.
+### Memory and threads
 
-**Xcode 1 and 2.** The links of a file become copies whichever link carries the data. If exactly  
-one link has data, the others get a copy of it. A link without data next to several links with  
-data is an error. Tested: Xcode 1.0, 1.5 (MacBinary), the legacy tools 7K594, 2.2.1, 2.3, 2.4,  
-2.4.1 and 2.5; their tarballs equal `gzip -dc Archive.pax.gz | bsdtar` of the same packages.
+The tool uses the smaller of the system's available memory and the process address space limit.
 
-**Xcode 27.3.** The `.aea` and the `.xip` are not the same build: the SDKs differ in 13 empty  
-directories, 8 Mach-O files, the modes of some directories and links, and the times.
+| Source | Memory used for the calculation |
+|---|---|
+| Linux | `MemAvailable` |
+| macOS and BSD | Free and inactive pages |
+| Windows | `ullAvailPhys` |
+| Process limits | 2 GiB with 32-bit pointers. On POSIX, `RLIMIT_AS` and `RLIMIT_DATA` also apply. |
+
+If the tool reduces the thread count, it reports the change and the available memory, for example  
+`Using 11 threads instead of 32: about 2.9 GB of memory is available`. If you specify `-j`  
+explicitly, the tool keeps that count and warns if the estimate exceeds the memory budget.
+
+- **xz at level 5** needs an estimated 300 MB plus 150 MB per thread. Each encoder holds a  
+  24 MiB block and about 94 MiB of state.
+- **gzip** uses 4 MiB blocks and 0.2 to 8.6 MiB of encoder state per worker, depending on the level.
+- **Buffered blocks** are limited to `2 * j + 2` per tarball, where `j` is the thread count.  
+  This bounds buffering independently of input size.
+- **Hard links within one SDK** require the tool to hold the file in memory while writing it.  
+  The largest such file in Xcode 27.3 was 15 MB.
+
+### Input limits
+
+The tool rejects an input as soon as it encounters a value above one of these limits.
+
+| Resource | Maximum | Applies to |
+|---|---:|---|
+| SDK directories | 64 | Each input |
+| SDK aliases | 1,024 | Each input |
+| Toolchain files, combined size | 128 MiB | Each input |
+| SDK packages | 64 | Xcode 4.1 and 4.2 installers for Lion |
+| Hard-linked files | 524,288 | Xcode 1 and 2 archives |
+| Links without data | 524,288 | Xcode 1 and 2 archives |
+
+### Progress and diagnostics
+
+| Option | What the tool reports |
+|---|---|
+| `-q` | Errors only |
+| `-v` | Entry order, chunks decoded and skipped, bytes read, thread count, estimated memory, SDK contents and each tarball's size before and after compression |
+| `--list -v` | The SDK contents table without writing tarballs |
+| `-vv` | Everything from `-v` plus the ranges of consecutive chunks decoded |
+
+On terminals that support ANSI escape sequences, including Windows 10 and later, the tool  
+updates the status of each SDK in place. Otherwise it prints one `Wrote ...` line per tarball.  
+If writing finishes before the checksum check, it prints `Verifying the checksum of the input`.  
+These display settings do not affect the tarball contents.
+
+### Compression
+
+The following measurements are for the macOS SDK from Xcode 27.3.
+
+| Format | Compressed size as a percentage of tar data | Approximate speed per thread |
+|---|---:|---:|
+| gzip, level 6 | 12.6% | 300 MB/s |
+| xz, level 5 | 8.1% | 11 MB/s |
+
+- **gzip** writes independent 4 MiB members with no file name, a timestamp of 0 and OS code 255.  
+  For identical tar data, only the compression level affects the output bytes.
+- **xz** uses blocks three times the size of the dictionary for the selected level, up to 64 MiB.  
+  At level 5 the blocks are 24 MiB, and the output is about 4% larger than a single stream.
+
+### Command Line Tools images
+
+- **Xcode 11 and later** ship the newer and older macOS SDKs in separate packages.  
+  The tool writes both SDKs.
+- **Xcode 9 for macOS 10.13** stores each component in a separate flat package at the root of  
+  the volume. The tool reads these packages, including `CLTools_SDK_macOS1013.pkg`.
+- **Before Xcode 8.2**, the tools installed headers in `/usr` and `/System/Library/Frameworks`.  
+  These images lack both `libSystem` and `.tbd` files, so programs cannot link against them.  
+  The tool explains the problem and stops.
+
+### Installed Xcode and Command Line Tools
+
+The tool preserves each file's owner, mode and timestamp. If another user copied the tree,  
+the copy may belong to that user. Use `--reproducible` to normalize these values.  
+The file system handles APFS compression when the tool reads files.  
+Directory inputs are unavailable on Windows.
+
+### Xcode 1 and 2
+
+Hard links become independent copies. If exactly one link contains the data, the tool copies  
+it to every other link, regardless of which link appears first. If several links contain  
+data and another has none, the tool reports an error.
+
+Tests covered Xcode 1.0, 1.5 (MacBinary), the legacy tools 7K594, 2.2.1, 2.3, 2.4, 2.4.1 and 2.5.  
+The tarball contents matched the files extracted from the same packages with  
+`gzip -dc Archive.pax.gz | bsdtar`.
+
+### Xcode 27.3
+
+The `.aea` and `.xip` downloads contain different builds. Their SDKs differ in 13 empty  
+directories, 8 Mach-O files, the modes of some directories and links, and timestamps.
 
 </details>
 
