@@ -14,7 +14,17 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+// libstdc++ 16's <regex> warns -Wmaybe-uninitialized in its own NFA code
+// (regex_automaton.h moves a std::function out of a fresh _State): a false
+// positive of GCC. Clang keeps the warning.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
 #include <regex>
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 #include <set>
 #include <sstream>
 
