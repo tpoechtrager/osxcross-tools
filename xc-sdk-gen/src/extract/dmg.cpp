@@ -36,18 +36,13 @@
 #include "extract/lion.h"
 #include "extract/pax-packages.h"
 #include "extract/plan-run.h"
+#include "extract/pump.h"
 #include "extract/tarballs.h"
 #include "sdk/path.h"
 
 namespace extract {
 
 namespace {
-
-// A file that is at most this large is read by the thread that runs the job;
-// a larger one is read when its turn comes.
-const uint64_t PrefetchLimit = 4u << 20;
-// The bytes that the jobs of the files hold at most.
-const size_t JobsPerSlot = 4;
 
 // The disk image and the volume in it.
 struct DiskImage {
@@ -260,48 +255,33 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
   return CONTINUE;
 }
 
-// One entry of an SDK, with its content if that is small. Run by the threads
-// of a pool; the entries are taken in the order of the walk.
-class EntryJob : public util::OrderedJob {
+// One entry of an SDK of the volume.
+class EntryJob : public PumpJob {
 public:
   EntryJob(const image::HfsVolume &volume, util::ThreadBudget &budget,
-           const image::HfsEntry &entry, uint64_t id)
-      : entry(entry), id(id), volume(volume), budget(budget), loaded(false),
-        ok(true) {}
-
-  void run() override {
-    const bool symlink = entry.type == image::HfsEntry::SYMLINK;
-
-    if (!symlink && (entry.type != image::HfsEntry::FILE || entry.size == 0 ||
-                     entry.size > PrefetchLimit))
-      return;
-
-    util::BudgetSlot slot(&budget);
-
-    if (symlink) {
-      std::string target;
-      ok = volume.readLink(entry, target, error);
-      data.assign(target.begin(), target.end());
-    } else {
-      data.resize(static_cast<size_t>(entry.size));
-      ok = volume.readFile(entry, 0, data.data(), data.size(), error);
-    }
-
-    loaded = ok;
+           const image::HfsEntry &e, uint64_t id)
+      : PumpJob(budget, id), hfs(e), volume(volume) {
+    entry.name = e.path;
+    entry.mode = e.mode;
+    entry.uid = e.uid;
+    entry.gid = e.gid;
+    entry.nlink = 1;
+    entry.mtime = e.mtime < 0 ? 0 : static_cast<uint64_t>(e.mtime);
+    entry.size = e.size;
   }
 
-  image::HfsEntry entry;
-  uint64_t id;
-  std::vector<uint8_t> data;
+  bool readLinkTarget(std::string &target, std::string &message) override {
+    return volume.readLink(hfs, target, message);
+  }
+
+  bool readFileAt(uint64_t offset, uint8_t *buffer, size_t size,
+                  std::string &message) override {
+    return volume.readFile(hfs, offset, buffer, size, message);
+  }
 
 private:
+  image::HfsEntry hfs;
   const image::HfsVolume &volume;
-  util::ThreadBudget &budget;
-
-public:
-  bool loaded;
-  bool ok;
-  std::string error;
 };
 
 // The second walk: gives the entries of the SDKs that are written to the
@@ -471,178 +451,15 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
   if (!any)
     return true;
 
-  // -j is the number of threads that read files, decode or compress.
-  const unsigned slots = std::max(1u, options.jobs);
-  util::ThreadBudget budget(slots);
-  util::WorkerPool blocks(budget, slots, slots + 2);
-
-  if (blocks.getThreadCount() == 0) {
-    error = "cannot start threads";
-    return false;
-  }
-
-  TarballSet tarballs(index, plan, options, blocks);
-  const size_t first = created.size();
-
-  struct AbortOnFailure {
-    explicit AbortOnFailure(util::WorkerPool &pool) : pool(pool), ok(false) {}
-    ~AbortOnFailure() {
-      if (!ok)
-        pool.abort();
-    }
-
-    util::WorkerPool &pool;
-    bool ok;
-  } guard(blocks);
-
-  if (!tarballs.open(created, error))
-    return false;
-
-  tarballs.describe(budget);
-  uint64_t totalBytes = 0;
-
-  for (const OutputPlan &output : plan.outputs)
-    totalBytes += output.package ? 0 : output.bytes;
-
-  util::OrderedPool pool(slots, slots * JobsPerSlot + 2);
-
-  if (pool.getThreadCount() == 0) {
-    error = "cannot start threads";
-    return false;
-  }
-
-  Feeder feeder(image.hfs.volume(), budget, pool, index, plan);
-  bool walked = true;
-  std::string walkError;
-  platform::Thread producer;
-
-  if (!producer.start([&]() {
-        walked = image.hfs.volume().walk(feeder, walkError);
-        pool.close();
-      })) {
-    error = "cannot start a thread";
-    return false;
-  }
-
-  Router &router = tarballs.router();
-  const std::chrono::steady_clock::time_point started =
-      std::chrono::steady_clock::now();
-  bool ok = true;
-
-  for (;;) {
-    std::unique_ptr<util::OrderedJob> base = pool.take();
-
-    if (!base)
-      break;
-
-    EntryJob &job = static_cast<EntryJob &>(*base);
-    const image::HfsEntry &e = job.entry;
-
-    if (!job.ok) {
-      error = e.path + ": " + job.error;
-      ok = false;
-      break;
-    }
-
-    archive::CpioEntry entry;
-    entry.name = e.path;
-    entry.mode = e.mode;
-    entry.uid = e.uid;
-    entry.gid = e.gid;
-    entry.nlink = 1;
-    entry.mtime = e.mtime < 0 ? 0 : static_cast<uint64_t>(e.mtime);
-    entry.size = e.type == image::HfsEntry::SYMLINK ? job.data.size() : e.size;
-    entry.headerOffset = job.id;
-    files++;
-    bytes += e.type == image::HfsEntry::FILE ? e.size : 0;
-    const archive::CpioHandler::Action action = router.entry(entry);
-
-    if (router.hasFailed()) {
-      error = router.message();
-      ok = false;
-      break;
-    }
-
-    if (action == archive::CpioHandler::READ_DATA) {
-      bool good = true;
-
-      if (job.loaded) {
-        good = router.data(entry, job.data.data(), job.data.size());
-      } else {
-        // A file that is too large for the job: read here, in pieces.
-        std::vector<uint8_t> piece(1u << 20);
-
-        for (uint64_t pos = 0; good && pos < e.size;) {
-          const size_t part = static_cast<size_t>(
-              std::min<uint64_t>(piece.size(), e.size - pos));
-
-          // The slot is not held across router.data(): that call can block in
-          // WorkerPool::submit(), and a pool worker needs a slot to take the
-          // job that would unblock it.
-          {
-            util::BudgetSlot slot(&budget);
-            good = image.hfs.volume().readFile(e, pos, piece.data(), part,
-                                               error);
-          }
-
-          good = good && router.data(entry, piece.data(), part);
-          pos += part;
-        }
-      }
-
-      if (!good) {
-        if (router.hasFailed())
-          error = router.message();
-        else if (error.empty())
-          error = e.path + ": cannot read the file";
-
-        ok = false;
-        break;
-      }
-    }
-
-    if (!router.entryEnd(entry)) {
-      error = router.message();
-      ok = false;
-      break;
-    }
-
-    if (tarballs.due()) {
-      const double elapsed = std::chrono::duration<double>(
-          std::chrono::steady_clock::now() - started).count();
-      char text[128];
-      snprintf(text, sizeof(text), "  Extracting: %u%% (%s of %s), %s/s",
-               static_cast<unsigned>(
-                   totalBytes == 0
-                       ? 100
-                       : std::min<uint64_t>(100, bytes * 100 / totalBytes)),
-               util::formatBytes(bytes).c_str(),
-               util::formatBytes(totalBytes).c_str(),
-               util::formatBytes(
-                   elapsed > 0 ? static_cast<uint64_t>(bytes / elapsed) : 0)
-                   .c_str());
-      tarballs.show(text);
-    }
-  }
-
-  if (!ok)
-    pool.abort();
-
-  producer.join();
-
-  if (!ok)
-    return false;
-
-  if (!walked) {
-    error = walkError;
-    return false;
-  }
-
-  if (!tarballs.finish(created, first, error))
-    return false;
-
-  guard.ok = true;
-  return true;
+  image::HfsVolume &volume = image.hfs.volume();
+  return writeWalkedTarballs(
+      index, plan, options,
+      [&](util::ThreadBudget &budget, util::OrderedPool &pool,
+          std::string &walkError) {
+        Feeder feeder(volume, budget, pool, index, plan);
+        return volume.walk(feeder, walkError);
+      },
+      created, files, bytes, error);
 }
 
 bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,

@@ -14,6 +14,7 @@ LIB_SRCS = \
   extract/pax-packages.cpp \
   extract/plan-run.cpp \
   extract/plan.cpp \
+  extract/pump.cpp \
   extract/report.cpp \
   extract/router.cpp \
   extract/run.cpp \
