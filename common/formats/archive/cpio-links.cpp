@@ -40,8 +40,10 @@ bool CpioLinks::note(const CpioEntry &entry, bool wanted,
   Group &group = it->second;
 
   if (entry.size != 0) {
-    if (group.carriers++ == 0)
+    if (group.carriers++ == 0) {
       group.carrier = entry.headerOffset;
+      group.size = entry.size;
+    }
 
     return true;
   }
@@ -58,6 +60,8 @@ bool CpioLinks::note(const CpioEntry &entry, bool wanted,
   nameCount++;
   group.members.push_back(entry.headerOffset);
   group.names.push_back(entry.name);
+  group.modes.push_back(entry.mode);
+  group.mtimes.push_back(entry.mtime);
   return true;
 }
 
@@ -84,8 +88,11 @@ bool CpioLinks::finish(std::string &error) {
 
     CpioLinkGroup result;
     result.carrier = group.carrier;
+    result.size = group.size;
     result.members.swap(group.members);
     result.names.swap(group.names);
+    result.modes.swap(group.modes);
+    result.mtimes.swap(group.mtimes);
     found.push_back(std::move(result));
   }
 
@@ -95,7 +102,7 @@ bool CpioLinks::finish(std::string &error) {
     carriers[found[i].carrier] = i;
 
     for (uint64_t member : found[i].members)
-      deferred.insert(member);
+      deferred[member] = i;
   }
 
   return true;
@@ -115,16 +122,29 @@ CpioLinkAction CpioLinks::action(const CpioEntry &entry, bool wanted) const {
   if (carrier != carriers.end()) {
     result.readData = true;
     result.others = &found[carrier->second].names;
+    result.group = &found[carrier->second];
     return result;
   }
 
-  if (deferred.count(entry.headerOffset) != 0) {
+  if (deferred.find(entry.headerOffset) != deferred.end()) {
     result.readData = false;
     result.writeHere = false;
     result.defer = true;
   }
 
   return result;
+}
+
+bool CpioLinks::getDeferredSize(const CpioEntry &entry,
+                                uint64_t &size) const {
+  std::unordered_map<uint64_t, size_t>::const_iterator it =
+      deferred.find(entry.headerOffset);
+
+  if (it == deferred.end())
+    return false;
+
+  size = found[it->second].size;
+  return true;
 }
 
 } // namespace archive

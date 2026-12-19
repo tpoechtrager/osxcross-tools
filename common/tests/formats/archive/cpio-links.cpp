@@ -306,6 +306,65 @@ TEST("a carrier outside what is wanted is read for the links that are") {
            "--- -");
 }
 
+TEST("a group tells the size of the data and the metadata of its links") {
+  archive::CpioLinks links(10, 10);
+  std::string error;
+  archive::CpioEntry first = regular("in/a", 0, 3, 3, 0);
+  first.mode = 0100640;
+  first.mtime = 1111;
+  archive::CpioEntry carrier = regular("in/b", 77, 3, 3, 100);
+  carrier.mtime = 2222;
+  archive::CpioEntry last = regular("in/c", 0, 3, 3, 200);
+  last.mode = 0100755;
+  last.mtime = 3333;
+  REQUIRE(links.note(first, true, error));
+  REQUIRE(links.note(carrier, true, error));
+  REQUIRE(links.note(last, true, error));
+  REQUIRE(links.finish(error));
+  REQUIRE(links.groups().size() == 1u);
+  const archive::CpioLinkGroup &group = links.groups()[0];
+  CHECK_EQ(group.size, 77u);
+  CHECK_EQ(group.carrier, 100u);
+  CHECK_EQ(joined(&group.names), "in/a,in/c");
+  REQUIRE(group.modes.size() == 2u);
+  CHECK_EQ(group.modes[0], 0100640u);
+  CHECK_EQ(group.modes[1], 0100755u);
+  REQUIRE(group.mtimes.size() == 2u);
+  CHECK_EQ(group.mtimes[0], 1111u);
+  CHECK_EQ(group.mtimes[1], 3333u);
+
+  // The carrier gets the group, the others do not.
+  CHECK(links.action(carrier, true).group == &group);
+  CHECK(links.action(first, true).group == nullptr);
+  CHECK(links.action(regular("x", 1, 9, 1, 400), true).group == nullptr);
+
+  uint64_t size = 5;
+  CHECK(links.getDeferredSize(first, size));
+  CHECK_EQ(size, 77u);
+  size = 0;
+  CHECK(links.getDeferredSize(last, size));
+  CHECK_EQ(size, 77u);
+  // Not for the carrier, nor for an entry that is not in a group.
+  CHECK(!links.getDeferredSize(carrier, size));
+  CHECK(!links.getDeferredSize(regular("x", 0, 9, 1, 400), size));
+}
+
+TEST("only the links that are wanted have their metadata kept") {
+  archive::CpioLinks links(10, 10);
+  std::string error;
+  archive::CpioEntry wanted = regular("in/a", 0, 3, 3, 0);
+  wanted.mtime = 5;
+  REQUIRE(links.note(wanted, true, error));
+  REQUIRE(links.note(regular("out/b", 9, 3, 3, 100), false, error));
+  REQUIRE(links.note(regular("out/c", 0, 3, 3, 200), false, error));
+  REQUIRE(links.finish(error));
+  REQUIRE(links.groups().size() == 1u);
+  CHECK_EQ(joined(&links.groups()[0].names), "in/a");
+  CHECK_EQ(links.groups()[0].mtimes.size(), 1u);
+  uint64_t size = 0;
+  CHECK(!links.getDeferredSize(regular("out/c", 0, 3, 3, 200), size));
+}
+
 TEST("groups are told apart by device and inode") {
   archive::CpioLinks links(10, 10);
   std::string error;
@@ -325,6 +384,13 @@ TEST("links without data next to several links with data are an error") {
   REQUIRE(links.note(regular("z", 0, 1, 3, 200), true, error));
   CHECK(!links.finish(error));
   CHECK_CONTAINS(error, "z is a hard link without data");
+
+  // Also when the link without data comes first.
+  archive::CpioLinks first(10, 10);
+  REQUIRE(first.note(regular("z", 0, 1, 3, 0), true, error));
+  REQUIRE(first.note(regular("x", 4, 1, 3, 100), true, error));
+  REQUIRE(first.note(regular("y", 4, 1, 3, 200), false, error));
+  CHECK(!first.finish(error));
 
   // Not wanted: nobody asks for the file of that path.
   archive::CpioLinks other(10, 10);

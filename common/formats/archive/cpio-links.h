@@ -26,8 +26,9 @@
 //  - no link has data (all sizes are 0): they are empty files and are
 //    nothing special;
 //  - several links have data: every link is a file of its own with its data
-//    (the odc case), and a link without data in such a group is an error,
-//    as it is not known which data it should get;
+//    (the odc case), and a wanted link without data in such a group is an
+//    error (finish() fails), as it is not known which data it should get. A
+//    link without data that is not wanted does not matter;
 //  - one link has data: it is the carrier, and the links without data get a
 //    copy of its data, whether they come before or after it in the archive.
 //
@@ -39,16 +40,17 @@
 // and the user writes it to its own path and to the other paths that action()
 // names; the entries without data are skipped when they come ("deferred").
 //
-// The entries are identified by the offset of their header, which is the
-// same in both passes. The memory is bounded by the limits of the
-// constructor.
+// For each group, finish() also knows the size of the data and the mode and
+// modification time of every wanted link without data, as their own headers
+// give them, so that an extractor can set them on the copies. The entries are
+// identified by the offset of their header, which is the same in both passes.
+// The memory is bounded by the limits of the constructor.
 
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -56,10 +58,13 @@
 
 namespace archive {
 
+struct CpioLinkGroup;
+
 // What to do with an entry in the second pass.
 struct CpioLinkAction {
   CpioLinkAction()
-      : readData(false), writeHere(false), defer(false), others(nullptr) {}
+      : readData(false), writeHere(false), defer(false), others(nullptr),
+        group(nullptr) {}
 
   // The data of the entry is needed: ask the reader for it (READ_DATA).
   bool readData;
@@ -71,14 +76,22 @@ struct CpioLinkAction {
   // The names of the other entries that get the same data, or null. They are
   // the names that note() saw, and valid until the CpioLinks is destroyed.
   const std::vector<std::string> *others;
+  // For the entry with the data: the group, with the size and the metadata
+  // of the other links ('others' is its names). Null for other entries.
+  const CpioLinkGroup *group;
 };
 
 // The links without data of one file with a carrier, as finish() found them.
 struct CpioLinkGroup {
+  CpioLinkGroup() : carrier(0), size(0) {}
+
   uint64_t carrier;                // header offset of the entry with the data
+  uint64_t size;                   // the bytes of data of the carrier
   std::vector<uint64_t> members;   // header offsets of the wanted links
                                    // without data
   std::vector<std::string> names;  // their names, in the same order
+  std::vector<uint32_t> modes;     // their modes as stored (with the type)
+  std::vector<uint64_t> mtimes;    // their modification times
 };
 
 class CpioLinks {
@@ -109,14 +122,21 @@ public:
   // The groups with wanted links without data, after finish().
   const std::vector<CpioLinkGroup> &groups() const { return found; }
 
+  // After finish(): for a wanted link without data whose data is with another
+  // link, true and the size of that data. False for every other entry.
+  bool getDeferredSize(const CpioEntry &entry, uint64_t &size) const;
+
 private:
   struct Group {
-    Group() : carrier(0), carriers(0) {}
+    Group() : carrier(0), size(0), carriers(0) {}
 
     uint64_t carrier;
+    uint64_t size;
     size_t carriers;
     std::vector<uint64_t> members;
     std::vector<std::string> names;
+    std::vector<uint32_t> modes;
+    std::vector<uint64_t> mtimes;
   };
 
   size_t maxGroups;
@@ -125,7 +145,7 @@ private:
   std::map<std::pair<uint64_t, uint64_t>, Group> pending;
   std::vector<CpioLinkGroup> found;
   std::unordered_map<uint64_t, size_t> carriers;
-  std::unordered_set<uint64_t> deferred;
+  std::unordered_map<uint64_t, size_t> deferred; // member offset -> group
 };
 
 } // namespace archive
