@@ -51,6 +51,7 @@
 #include <vector>
 
 #include "common/formats/compress/gzip.h"
+#include "common/formats/compress/gzip-reference.h"
 
 namespace {
 

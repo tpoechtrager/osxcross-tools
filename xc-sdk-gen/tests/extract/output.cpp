@@ -28,6 +28,7 @@
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
 #include "common/formats/compress/gzip.h"
+#include "common/formats/compress/gzip-reference.h"
 #include "common/formats/compress/xz.h"
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"

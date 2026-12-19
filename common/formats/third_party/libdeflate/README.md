@@ -1,9 +1,10 @@
 # libdeflate
 
 The tools write gzip output and reads zlib data with libdeflate (MIT license), a deflate library that
-is much faster than zlib. Only `common/formats/compress/gzip.cpp` (compressor) and `common/formats/compress/zlib.cpp`
+is much faster than zlib. Only `common/formats/compress/gzip.cpp` (compressor), `common/formats/compress/zlib.cpp`
 (decompressor, for the table of contents of a XAR, the blocks of UDIF images and the chunks of HFS+
-compression) include `libdeflate.h`.
+compression) and `common/formats/compress/gzip-reference.cpp` (a gzip decoder that the tests and
+fuzz targets compare with the stream decoder of `gzip.cpp`) include `libdeflate.h`.
 
 | File | Contents |
 |---|---|
@@ -14,10 +15,12 @@ compression) include `libdeflate.h`.
 ## How it is built
 
 `make` runs `../fetch.sh` and compiles the C files into `common/obj/<target>/<key>/o/libdeflate/`: the deflate compressor and
-decompressor, the gzip wrapper, CRC-32, Adler-32, the CPU feature detection and the helpers they use.
-The zlib and gzip decompression wrappers are not built: `zlib.cpp` reads the 2 byte header and the
+decompressor, the gzip wrappers, CRC-32, Adler-32, the CPU feature detection and the helpers they use.
+The zlib decompression wrapper is not built: `zlib.cpp` reads the 2 byte header and the
 Adler-32 itself, to say which of them is wrong, because libdeflate reports only "bad data" for
-all of them. The build system of libdeflate (CMake) is not used. The code
+all of them. The gzip decompression wrapper (`gzip_decompress.c`) is only used by
+`gzip-reference.cpp`. The objects are members of the library of the formats, so a program that does
+not refer to `decodeGzipReference()` (the tools) does not contain it. The build system of libdeflate (CMake) is not used. The code
 of libdeflate is compiled with `-w`; the warnings of our own code stay on.
 
 - `../fetch.sh` downloads the tarball and checks its SHA-256 (see [../README.md](../README.md)). The build

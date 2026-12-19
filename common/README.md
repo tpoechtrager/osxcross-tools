@@ -37,8 +37,8 @@ The code is in layers, which `check_coding_style.sh` checks by the paths of the 
 In `base/`, `plist/`, `util/`, `platform/`, `http/`, `json/` and `xml/` include only each other (`xml/` only `util/`), and `macho/`, `hmap/` and `udif/` include
 only those and themselves. `codesign/` includes `crypto/` and the base; inside it `blob/` includes none of its
 siblings, `requirements/` only `blob/`, and `signature/` both. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
-and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp` and `zlib.cpp` include
-`libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
+and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp`, `gzip-reference.cpp` and `zlib.cpp`
+include `libdeflate.h`, and only `image/udif.cpp` includes `bzlib.h`.
 
 ## Libraries
 

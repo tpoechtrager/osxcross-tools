@@ -1,6 +1,11 @@
-# Builds the part of libdeflate that xc-sdk-gen uses: the deflate compressor
-# and decompressor, the gzip wrapper (with CRC-32) and Adler-32. libdeflate's own build system is not
-# used. See README.md.
+# Builds the part of libdeflate that the tools use: the deflate compressor and
+# decompressor, the gzip compressor and decompressor (with CRC-32) and
+# Adler-32. libdeflate's own build system is not used. See README.md.
+#
+# The objects go into the library of the formats as archive members, so a
+# program links only those that its code refers to: the gzip decompressor
+# (gzip_decompress.c) is used by compress/gzip-reference.cpp only, which the
+# tests and fuzz targets use.
 #
 # The including Makefile sets THIRD_PARTY_OBJ (the directory of the objects),
 # THIRD_PARTY_SRC_ROOT (where the source is unpacked) and CXX before it
@@ -8,8 +13,8 @@
 # then uses:
 #
 #   LIBDEFLATE_OBJS      the objects of libdeflate, in $(THIRD_PARTY_OBJ)/libdeflate/
-#   LIBDEFLATE_CPPFLAGS  the include path for compress/gzip.cpp and
-#                       compress/zlib.cpp
+#   LIBDEFLATE_CPPFLAGS  the include path for compress/gzip.cpp,
+#                       compress/gzip-reference.cpp and compress/zlib.cpp
 #   LIBDEFLATE_LIBS      the system library to link, if it is used
 #
 # Variables:
@@ -81,7 +86,8 @@ LIBDEFLATE_CPPFLAGS := -I$(LIBDEFLATE_SRC)
 # processors.
 LIBDEFLATE_SRCS = \
   adler32.c arm/cpu_features.c crc32.c deflate_compress.c \
-  deflate_decompress.c gzip_compress.c utils.c x86/cpu_features.c
+  deflate_decompress.c gzip_compress.c gzip_decompress.c utils.c \
+  x86/cpu_features.c
 
 LIBDEFLATE_OBJS = $(addprefix $(THIRD_PARTY_OBJ)/libdeflate/,$(LIBDEFLATE_SRCS:.c=.o))
 
