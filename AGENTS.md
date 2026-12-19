@@ -120,9 +120,14 @@ and size through `archive::Source` without passing file handles. Stream output t
 
 ## xc-unpack
 
-- Keep it read-only and thin: it shows, lists and streams, and never writes archives, images or
-  a directory tree. Format readers stay in `common/formats/`. Only the wrappers gzip to cpio, AEA
-  to Apple Archive, MacBinary to UDIF and UDIF to HFS+ are opened. XAR members stay opaque.
+- Keep it thin: it shows, lists, streams and extracts. It never writes archives or images. `x`
+  writes only into a directory that does not exist or is empty, never into one that has files,
+  and only through `platform::Directory` (one name at a time, no path, no link followed). Format
+  readers stay in `common/formats/`. Only the wrappers gzip to cpio, AEA to Apple Archive,
+  MacBinary to UDIF and UDIF to HFS+ are opened. XAR members stay opaque.
+- Treat the archive as hostile in `x`: every name is checked, nothing outside the target may
+  change, and a test with files outside the target comes with every new check. Do not fold case
+  or Unicode in the code; a collision is found by the file system refusing to create the name.
 - Keep the columns of `ls` for HFS+ volumes (`xc-sdk-gen/tests/scripts/compare-hfs.py` and
   `fix-extracted.py` parse them). Report what was checked and what was not (see the
   [checks](xc-unpack/README.md#checks)). Never write "verified" in general.

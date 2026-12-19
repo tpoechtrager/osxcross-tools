@@ -24,6 +24,7 @@ the file `<name>.in` and the expectations, which Python computes from the model:
 | `<name>.raw` | what `cat` without a path writes |
 | `<name>.info` | parts of the text of `info` |
 | `udif*.part2` | the bytes of partition 2, for `dump` |
+| `x-*.in`, `h-*.in` and `.x` | for `x`: the archive of the model or a hostile one, and what must be in the target afterwards (see `scripts/fixtures/extract.py`); `x-cases.list` names them |
 
 The expectations never come from the output of the tool. The HFS+ listings are those of the
 volume model of `common`. Damaged and unknown files (`*-cut`, `*-bad-*`, `unknown`, `empty`) have
@@ -37,4 +38,5 @@ no expectation but the exit status and the kind of message.
 | `listing/listing.cpp` | the escapes and the fields of a line |
 | `program/options.cpp` | the command line |
 | `program/commands.cpp` | every command and format, the exit statuses, partial output, `--no-verify`, `--format` |
+| `program/extract.cpp` | `x`: the tree of every format, the hostile archives with files outside the target that must not change, the target, the limits, the extractor with small limits |
 | `harness/run.cpp` | runs the program and reads the data |

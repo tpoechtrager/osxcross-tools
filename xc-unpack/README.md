@@ -1,9 +1,9 @@
 # xc-unpack
 
-Shows what is inside Apple archive and disk image formats, and writes one entry or the decoded
-stream to the standard output. It reads `.xip` and `.pkg` (XAR), `pbzx`, `.aea`, Apple Archive,
-cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk images (`.dmg`) with HFS+ volumes. It never
-writes archives or images and does not extract to a directory. It is a thin driver over the
+Shows what is inside Apple archive and disk image formats, writes one entry or the decoded
+stream to the standard output, and extracts the entries into a new directory. It reads `.xip` and
+`.pkg` (XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk
+images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
 readers in [../common/formats/](../common/formats/).
 
 ## Build
@@ -33,12 +33,15 @@ xc-unpack [options] <command> <file> [arguments]
 | `dump <image> <n>` | Partition `n` (from 0) of a disk image. |
 | `bench <image> <threads>` | Reads the whole disk with that many threads and prints the speed. |
 | `rsrc <image> <path>` | The raw resource fork of a file of the HFS+ volume. |
+| `x <file> -C <dir> [--] [<path>...]` | Extracts the entries, or those at the paths, into a new or empty directory (see [`x`](#x)). |
 
 | Option | Meaning |
 |---|---|
 | `--format <name>` | Do not detect the format. The names are `xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `macbinary`, `udif`, `xz` and `bzip2`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksum of a XAR member in `cat`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
+| `-C <dir>` | `x`: the target directory. |
+| `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. |
 
 The options can stand anywhere. `--` ends them.
@@ -64,18 +67,18 @@ Four wrappers are opened by the commands: gzip to cpio, AEA to Apple Archive, Ma
 UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
 are opaque, and so is the cpio stream inside a pbzx file.
 
-| Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` |
-|---|---|---|---|---|---|---|
-| XAR (`.xip`, `.pkg`) | yes | table of contents | stored members | no | no | no |
-| pbzx | yes | no | no | decoded cpio stream | no | no |
-| AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no |
-| Apple Archive | yes | yes | yes | no | no | no |
-| cpio (odc, newc, crc) | yes | yes | yes | no | no | no |
-| gzip, plain | yes | no | no | decoded stream | no | no |
-| gzip with cpio | yes | cpio inside | yes | decoded cpio stream | no | no |
-| MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes |
-| UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes |
-| xz, bzip2 | no | no | no | no | no | no |
+| Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
+|---|---|---|---|---|---|---|---|
+| XAR (`.xip`, `.pkg`) | yes | table of contents | stored members | no | no | no | stored members |
+| pbzx | yes | no | no | decoded cpio stream | no | no | no |
+| AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
+| Apple Archive | yes | yes | yes | no | no | no | yes |
+| cpio (odc, newc, crc) | yes | yes | yes | no | no | no | yes |
+| gzip, plain | yes | no | no | decoded stream | no | no | no |
+| gzip with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | yes |
+| MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes | yes (HFS+) |
+| UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes | yes (HFS+) |
+| xz, bzip2 | no | no | no | no | no | no | no |
 
 A command that the format does not have exits with status 4 and says so. Standalone xz and bzip2
 streams are recognized and refused, because the decoders in `common/formats` take whole buffers.
@@ -120,6 +123,61 @@ newline. A directory is an error (status 1), and so is an entry that is not a re
 symbolic link or a directory. In a cpio archive a hard link without data (new format) is read from
 the first link that has data. XAR hard links read the original.
 
+### `x`
+
+```sh
+xc-unpack x Xcode_27.3.aea -C Xcode-27.3
+xc-unpack x Payload -C out -- usr/include   # only the entries at and below usr/include
+```
+
+The target `<dir>` must not exist (its parent must) or be an empty directory, and it must not be  
+a symbolic link. Anything else is an error before anything is written. `x` never writes to a  
+directory that has files. The paths select entries by whole components: `a` selects `a` and  
+`a/b`, not `ab`. A path that matches no entry is an error. A leading `./` of a name or path is  
+ignored.
+
+What is refused or not taken over:
+
+| Archive | Result |
+|---|---|
+| An absolute name, or a name with an empty, `.` or `..` component, a NUL, or a component of more than 255 bytes | Error. All names are checked, also those that are not selected. For cpio and XAR before the first write. |
+| The same path twice, a file where a directory is, names that the file system treats as one (case, Unicode form) | Error ("collides"). Nothing is overwritten. |
+| Device, FIFO, socket or other type | Error, if selected. |
+| setuid, setgid and sticky bits | Not set. The other permission bits are, with the umask removed. |
+| Owner and group | Not set. |
+| Extended attributes, resource forks, flags, HFS+ compression attributes | Not written. Compressed HFS+ files are written decompressed. |
+| A time that the archive does not have (AEA) | The time of the extraction. |
+| XAR members that are compressed | Status 4 ("not supported"), before anything is written. |
+| More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names that have to be kept (directories and symbolic links), a link target of more than 64 KiB | Error. |
+
+Hard links are written as copies. In cpio archives of the new format the data is with one link;  
+the other links get a copy of it, also if the link that has it is not selected, and every copy  
+counts for `--max-size`. In the cpio stream of an Xcode `.xip` only the first link has data. The  
+later links have the size of the file but the bytes `NULLcanary` and zeros (`cpio -i` of Apple  
+replaces them by links). `x` gives them the data of the first link. In other archives in which  
+every link has data, each link keeps its own. A link without data in a group in which several links have data is an  
+error, because it is not known which data it should get. A XAR hard link must refer to one entry  
+that holds the data, not to a symbolic link, a directory, an id that does not exist or another  
+link.
+
+Directories that only hold an entry get the mode 0700. A directory that has an entry of its own  
+gets its mode and time after everything else is written, deepest first, so that a mode without  
+access does not stop the entries below it. Symbolic links are created last, with the target as  
+stored. A link can point outside of the extracted tree (`../x`, `/etc`). `x` never follows a  
+link while it writes, but a program that later opens a path through such a link leaves the tree.
+
+If `x` fails, the file that was being written is removed. Files that were completed stay, the  
+directories keep the mode 0700 and the time of the creation, and the symbolic links are missing.  
+cpio finds the errors of the gzip stream in a first pass before it writes. The streams of Apple  
+Archive and AEA are read once, so that a damaged segment stops them in the middle. A XAR member  
+is checked before its file is created. The target is only for extraction: nothing in it is  
+changed or deleted when it was not empty or `x` failed before the first write.
+
+`x` assumes that nothing else changes the target directory while it runs. Another process that  
+moves or replaces directories in it can make it write elsewhere.
+
+Windows: `x` is refused as a whole (status 4). The tool builds.
+
 ## Checks
 
 `info` always ends with `checked:` and `not checked:` lines; `-v` adds them to `ls` and `cat`.
@@ -137,13 +195,15 @@ the first link that has data. XAR hard links read the original.
 
 `cat` writes while it decodes, so an error at the end (a gzip CRC, a late AEA segment) can leave
 data that was written before it. XAR members are the exception: their checksum is checked first.
+`x` checks what `cat` does. A cpio archive that is damaged at its end gives an error before the
+first file is written; the other streams can leave completed files (see [`x`](#x)).
 
 ## Exit status
 
 | Status | Meaning |
 |---|---|
 | 0 | Success. |
-| 1 | An error: a wrong command line, a file that cannot be read, a recognized format that is damaged, a missing entry, a checksum that does not match. Output that was written before the error stays. |
+| 1 | An error: a wrong command line, a file that cannot be read, a recognized format that is damaged, a missing entry, a checksum that does not match, an extraction that failed. Output that was written before the error stays. |
 | 2 | `ls` finished but could not read the content of some entries. |
 | 3 | Unknown format. |
 | 4 | The command or a feature is not supported for the format. |
@@ -153,7 +213,8 @@ data that was written before it. XAR members are the exception: their checksum i
 | Path | Contents |
 |---|---|
 | `src/detect/` | the detection of the format and the names of the formats |
-| `src/handler/` | the commands of each format (`xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `macbinary`, `udif`) and the helpers that they share |
+| `src/extract/` | `x`: the checks of names and the extractor, which writes a tree into a new directory and knows nothing of the formats |
+| `src/handler/` | the commands of each format (`xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` |
 | `src/listing/` | the lines of `ls` |
 | `src/io/` | where the output goes |
 | `src/program/` | the command line |
