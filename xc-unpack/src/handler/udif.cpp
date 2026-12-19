@@ -297,11 +297,11 @@ Status UdifHandler::info(Context &context) {
   for (const image::UdifBlock &block : udif.blocks())
     kinds[blockTypeName(block.type)]++;
 
-  out.print("disk %llu bytes, %zu tables, %zu blocks:", big(udif.size()),
-            udif.tables().size(), udif.blocks().size());
+  out.print("disk %llu bytes, %llu tables, %llu blocks:", big(udif.size()),
+            big(udif.tables().size()), big(udif.blocks().size()));
 
   for (const std::pair<const std::string, size_t> &kind : kinds)
-    out.print(" %s=%zu", kind.first.c_str(), kind.second);
+    out.print(" %s=%llu", kind.first.c_str(), big(kind.second));
 
   out.print("\n");
   std::vector<image::Partition> partitions;
@@ -311,7 +311,7 @@ Status UdifHandler::info(Context &context) {
 
   for (size_t i = 0; i < partitions.size(); i++) {
     const image::Partition &p = partitions[i];
-    out.print("partition %zu: %s %s '%s' offset %llu size %llu\n", i,
+    out.print("partition %llu: %s %s '%s' offset %llu size %llu\n", big(i),
               p.scheme.c_str(), p.type.c_str(), p.name.c_str(), big(p.offset),
               big(p.size));
   }

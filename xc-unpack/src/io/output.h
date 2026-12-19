@@ -37,6 +37,12 @@ private:
   FILE *stream;
 };
 
+// The argument for %llu: the printf of MinGW does not know %zu, so counts
+// are printed as unsigned long long.
+inline unsigned long long number(uint64_t value) {
+  return static_cast<unsigned long long>(value);
+}
+
 class Output {
 public:
   Output(compress::Sink &out, compress::Sink &err) : out(out), err(err) {}

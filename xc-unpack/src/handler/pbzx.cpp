@@ -65,10 +65,10 @@ Status PbzxHandler::info(Context &context) {
   io::Output &out = context.output;
   out.print("format: pbzx stream\n");
   out.print("flags: 0x%llx\n", static_cast<unsigned long long>(flagValue));
-  out.print("chunks: %zu (%zu stored raw), %llu bytes stored, %llu bytes "
+  out.print("chunks: %llu (%llu stored raw), %llu bytes stored, %llu bytes "
             "decoded\n",
-            chunks.size(), raw, static_cast<unsigned long long>(stored),
-            static_cast<unsigned long long>(decoded));
+            io::number(chunks.size()), io::number(raw), io::number(stored),
+            io::number(decoded));
   out.notChecked("the chunks (the xz integrity check of a chunk is checked "
                  "when 'cat' decodes it, if the chunk has one)");
   return OK;

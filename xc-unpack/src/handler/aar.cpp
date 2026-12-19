@@ -103,11 +103,12 @@ Status AarFormatHandler::info(Context &context) {
     return FAILED;
 
   context.output.print("format: Apple Archive stream\n");
-  context.output.print("entries: %zu files, %zu directories, %zu symbolic "
-                       "links, %zu other; %llu bytes of file data\n",
-                       counter.files, counter.directories, counter.links,
-                       counter.other,
-                       static_cast<unsigned long long>(counter.bytes));
+  context.output.print("entries: %llu files, %llu directories, %llu symbolic "
+                       "links, %llu other; %llu bytes of file data\n",
+                       io::number(counter.files),
+                       io::number(counter.directories),
+                       io::number(counter.links), io::number(counter.other),
+                       io::number(counter.bytes));
   context.output.checked("the record structure of the whole stream");
   context.output.notChecked("the contents of the entries (an Apple Archive "
                             "has no checksums)");

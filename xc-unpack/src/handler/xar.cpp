@@ -108,10 +108,11 @@ Status XarHandler::info(Context &context) {
 
   io::Output &out = context.output;
   out.print("format: XAR archive\n");
-  out.print("entries: %zu (%zu files, %zu directories, %zu symbolic links, "
-            "%zu hard links, %zu other)\n",
-            reader.files().size(), counts[0], counts[1], counts[2], counts[3],
-            counts[4]);
+  out.print("entries: %llu (%llu files, %llu directories, %llu symbolic "
+            "links, %llu hard links, %llu other)\n",
+            io::number(reader.files().size()), io::number(counts[0]),
+            io::number(counts[1]), io::number(counts[2]),
+            io::number(counts[3]), io::number(counts[4]));
   out.print("table of contents: %llu bytes stored, %llu bytes decoded\n",
             static_cast<unsigned long long>(reader.tocStoredSize()),
             static_cast<unsigned long long>(reader.tocDecodedSize()));
@@ -123,7 +124,7 @@ Status XarHandler::info(Context &context) {
   out.print("encodings:");
 
   for (const std::pair<const std::string, size_t> &item : encodings)
-    out.print(" %s=%zu", item.first.c_str(), item.second);
+    out.print(" %s=%llu", item.first.c_str(), io::number(item.second));
 
   out.print("%s\n", encodings.empty() ? " none" : "");
   out.print("data: %llu bytes stored in the archive, %llu bytes decoded\n",

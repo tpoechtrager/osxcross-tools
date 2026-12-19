@@ -377,10 +377,11 @@ Status CpioFormatHandler::info(Context &context) {
   out.print("format: %s%s\n", gzip ? "gzip-compressed " : "",
             "cpio archive");
   out.print("variant: %s\n", name);
-  out.print("entries: %zu files, %zu directories, %zu symbolic links, "
-            "%zu other; %llu bytes of file data\n",
-            counter.files, counter.directories, counter.links, counter.other,
-            static_cast<unsigned long long>(counter.bytes));
+  out.print("entries: %llu files, %llu directories, %llu symbolic links, "
+            "%llu other; %llu bytes of file data\n",
+            io::number(counter.files), io::number(counter.directories),
+            io::number(counter.links), io::number(counter.other),
+            io::number(counter.bytes));
   out.checked("the structure of the whole archive, up to the trailer");
 
   if (gzip)

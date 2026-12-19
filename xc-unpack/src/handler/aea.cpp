@@ -103,8 +103,9 @@ Status AeaHandler::info(Context &context) {
   io::Output &out = context.output;
   out.print("format: Apple Encrypted Archive\n");
   out.print("profile: 0 (signed, not encrypted; xz, SHA-256)\n");
-  out.print("segments: %zu (%zu stored raw) of %u bytes, %u per cluster\n",
-            segments.size(), raw, info.segmentSize, info.segmentsPerCluster);
+  out.print("segments: %llu (%llu stored raw) of %u bytes, %u per cluster\n",
+            io::number(segments.size()), io::number(raw), info.segmentSize,
+            info.segmentsPerCluster);
   out.print("payload: %llu bytes after decoding, %llu bytes of segments, "
             "file %llu bytes\n",
             static_cast<unsigned long long>(info.payloadSize),
