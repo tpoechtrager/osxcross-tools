@@ -154,6 +154,98 @@ XarFile::Encoding encodingOf(const std::string &style) {
   return XarFile::UNKNOWN_ENCODING;
 }
 
+// Days since 1970-01-01 of a date of the proleptic Gregorian calendar.
+int64_t daysFromCivil(int64_t year, unsigned month, unsigned day) {
+  year -= month <= 2;
+  const int64_t era = (year >= 0 ? year : year - 399) / 400;
+  const unsigned yearOfEra = static_cast<unsigned>(year - era * 400);
+  const unsigned dayOfYear =
+      (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1;
+  const unsigned dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * 146097 + static_cast<int64_t>(dayOfEra) - 719468;
+}
+
+// Reads "YYYY-MM-DDTHH:MM:SS", optionally followed by "Z" (xar and bsdtar
+// write UTC) into seconds since 1970.
+bool parseTime(const std::string &text, int64_t &seconds) {
+  const size_t length = text.size() == 20 && text[19] == 'Z' ? 19 : text.size();
+
+  if (length != 19 || text[4] != '-' || text[7] != '-' || text[10] != 'T' ||
+      text[13] != ':' || text[16] != ':')
+    return false;
+
+  int64_t number[6];
+  static const size_t Starts[6] = {0, 5, 8, 11, 14, 17};
+  static const size_t Lengths[6] = {4, 2, 2, 2, 2, 2};
+
+  for (size_t i = 0; i < 6; i++) {
+    number[i] = 0;
+
+    for (size_t j = 0; j < Lengths[i]; j++) {
+      const char c = text[Starts[i] + j];
+
+      if (c < '0' || c > '9')
+        return false;
+
+      number[i] = number[i] * 10 + (c - '0');
+    }
+  }
+
+  if (number[1] < 1 || number[1] > 12 || number[2] < 1 || number[2] > 31 ||
+      number[3] > 23 || number[4] > 59 || number[5] > 60)
+    return false;
+
+  seconds = daysFromCivil(number[0], static_cast<unsigned>(number[1]),
+                          static_cast<unsigned>(number[2])) * 86400 +
+            number[3] * 3600 + number[4] * 60 + number[5];
+  return true;
+}
+
+// An unsigned number in the given base (8 for <mode>, 10 for <uid>) that fits
+// into 32 bits.
+bool parseSmall(const std::string &text, unsigned base, uint32_t &value) {
+  if (text.empty() || text.size() > 11)
+    return false;
+
+  uint64_t result = 0;
+
+  for (char c : text) {
+    if (c < '0' || c >= static_cast<char>('0' + base))
+      return false;
+
+    result = result * base + static_cast<uint64_t>(c - '0');
+  }
+
+  if (result > 0xffffffffu)
+    return false;
+
+  value = static_cast<uint32_t>(result);
+  return true;
+}
+
+// The permissions, the owner and the time of an entry. A field that is missing
+// or not valid is left out.
+void readMetadata(const xml::Element &node, XarFile &file) {
+  if (const xml::Element *mode = node.findChild("mode"))
+    file.hasMode = parseSmall(mode->trimmedText(), 8, file.mode);
+
+  if (const xml::Element *uid = node.findChild("uid"))
+    file.hasUid = parseSmall(uid->trimmedText(), 10, file.uid);
+
+  if (const xml::Element *gid = node.findChild("gid"))
+    file.hasGid = parseSmall(gid->trimmedText(), 10, file.gid);
+
+  if (const xml::Element *user = node.findChild("user"))
+    file.user = user->trimmedText();
+
+  if (const xml::Element *group = node.findChild("group"))
+    file.group = group->trimmedText();
+
+  if (const xml::Element *mtime = node.findChild("mtime"))
+    file.hasMtime = parseTime(mtime->trimmedText(), file.mtime);
+}
+
 void readChecksum(const xml::Element *node, std::string &style,
                   std::string &digest) {
   if (node == nullptr)
@@ -223,8 +315,17 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
     file.path = prefix.empty() ? text : prefix + "/" + text;
     node.attribute("id", file.id);
 
-    if (const xml::Element *type = node.findChild("type"))
+    if (const xml::Element *type = node.findChild("type")) {
       file.type = type->trimmedText();
+      type->attribute("link", file.typeLink);
+    }
+
+    if (const xml::Element *link = node.findChild("link")) {
+      file.linkTarget = link->trimmedText();
+      link->attribute("type", file.linkType);
+    }
+
+    readMetadata(node, file);
 
     if (const xml::Element *data = node.findChild("data")) {
       file.hasData = true;
@@ -262,6 +363,8 @@ bool XarReader::open(const Source &input, std::string &error) {
   source = nullptr;
   entries.clear();
   checksumStyle.clear();
+  signatures.clear();
+  tocStored = tocDecoded = 0;
   uint8_t header[HeaderSize];
 
   if (input.size() < HeaderSize) {
@@ -384,12 +487,25 @@ bool XarReader::open(const Source &input, std::string &error) {
     }
   }
 
+  std::vector<std::string> styles;
+
+  for (const xml::Element &node : table->children) {
+    if (node.name == "signature" || node.name == "x-signature") {
+      std::string style;
+      node.attribute("style", style);
+      styles.push_back(style);
+    }
+  }
+
   std::vector<XarFile> files;
 
   if (!readFiles(*table, std::string(), 0, files, error))
     return false;
 
   entries.swap(files);
+  signatures.swap(styles);
+  tocStored = tocLength;
+  tocDecoded = tocSize;
   heap = static_cast<uint64_t>(headerSize) + tocLength;
   source = &input;
   return true;

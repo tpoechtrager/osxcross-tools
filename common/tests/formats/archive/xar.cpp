@@ -13,6 +13,7 @@
 
 #include "common/formats/archive/xar.h"
 
+#include <algorithm>
 #include <sstream>
 
 #include "common/formats/compress/zlib.h"
@@ -263,4 +264,99 @@ TEST("the XAR reader checks the digest of the table of contents") {
   }
 
   CHECK_EQ(seen, 4u);
+}
+
+// The expected values are written by tests/scripts/fixtures/xarmeta.py from
+// the table that it wrote, with Python's calendar module for the times.
+TEST("the XAR reader reads the metadata of the entries") {
+  std::vector<harness::Case> cases = harness::loadCases("xarmeta");
+  size_t checked = 0;
+
+  for (const harness::Case &entry : cases) {
+    ut::Context context(entry.name);
+    REQUIRE(entry.ok);
+    archive::MemorySource source(entry.input);
+    archive::XarReader reader;
+    std::string error;
+    REQUIRE(reader.open(source, error));
+    std::istringstream expected(
+        std::string(entry.expected.begin(), entry.expected.end()));
+    std::string line;
+    size_t index = 0;
+
+    while (std::getline(expected, line)) {
+      std::vector<std::string> fields = splitTabs(line);
+      REQUIRE(fields.size() == 12);
+      REQUIRE(index < reader.files().size());
+      const archive::XarFile &file = reader.files()[index++];
+      ut::Context row(fields[0]);
+      CHECK_EQ(file.path, fields[0]);
+      CHECK_EQ(file.type, fields[1]);
+      CHECK_EQ(file.typeLink.empty() ? std::string("-") : file.typeLink,
+               fields[2]);
+      CHECK_EQ(file.hasMode, fields[3] != "-");
+
+      if (file.hasMode) {
+        std::ostringstream mode;
+        mode << std::oct << file.mode;
+        CHECK_EQ(mode.str(), fields[3]);
+      }
+
+      CHECK_EQ(file.hasUid, fields[4] != "-");
+      CHECK_EQ(file.hasGid, fields[5] != "-");
+
+      if (file.hasUid)
+        CHECK_EQ(std::to_string(file.uid), fields[4]);
+
+      if (file.hasGid)
+        CHECK_EQ(std::to_string(file.gid), fields[5]);
+
+      CHECK_EQ(file.user.empty() ? std::string("-") : file.user, fields[6]);
+      CHECK_EQ(file.group.empty() ? std::string("-") : file.group, fields[7]);
+      CHECK_EQ(file.hasMtime, fields[8] != "-");
+
+      if (file.hasMtime)
+        CHECK_EQ(std::to_string(file.mtime), fields[8]);
+
+      CHECK_EQ(file.linkType.empty() ? std::string("-") : file.linkType,
+               fields[9]);
+      CHECK_EQ(file.linkTarget.empty() ? std::string("-") : file.linkTarget,
+               fields[10]);
+      checked++;
+    }
+
+    CHECK_EQ(index, reader.files().size());
+
+    // The styles of the signatures are in the first line.
+    std::vector<std::string> first =
+        splitTabs(std::string(entry.expected.begin(),
+                              std::find(entry.expected.begin(),
+                                        entry.expected.end(), '\n')));
+    REQUIRE(first.size() == 12);
+    std::string styles;
+
+    for (const std::string &style : reader.signatureStyles())
+      styles += (styles.empty() ? "" : ",") + style;
+
+    CHECK_EQ(styles.empty() ? std::string("-") : styles, first[11]);
+  }
+
+  CHECK_EQ(checked, 9u);
+}
+
+TEST("the XAR reader reports the size of the table of contents") {
+  std::vector<harness::Case> cases = harness::loadCases("xarmeta");
+  REQUIRE(!cases.empty());
+  const harness::Case &entry = cases[0];
+  archive::MemorySource source(entry.input);
+  archive::XarReader reader;
+  std::string error;
+  REQUIRE(reader.open(source, error));
+  // The header has the sizes (big-endian, at offsets 8 and 16).
+  CHECK_EQ(reader.tocStoredSize(),
+           (static_cast<uint64_t>(entry.input[14]) << 8) | entry.input[15]);
+  CHECK_EQ(reader.tocDecodedSize(),
+           (static_cast<uint64_t>(entry.input[22]) << 8) | entry.input[23]);
+  CHECK_EQ(reader.heapOffset(), 28 + reader.tocStoredSize());
+  CHECK(entry.input[8] == 0 && entry.input[9] == 0);
 }

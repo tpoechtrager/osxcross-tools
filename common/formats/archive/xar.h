@@ -42,12 +42,36 @@ struct XarFile {
     UNKNOWN_ENCODING
   };
 
-  XarFile() : hasData(false), encoding(STORED), offset(0), length(0), size(0) {}
+  XarFile()
+      : hasMode(false), mode(0), hasUid(false), uid(0), hasGid(false), gid(0),
+        hasMtime(false), mtime(0), hasData(false), encoding(STORED),
+        offset(0), length(0), size(0) {}
 
   std::string id;
   // The names of the directories and of the file, joined with '/'.
   std::string path;
-  std::string type; // "file", "directory", "symlink", ...
+  std::string type; // "file", "directory", "symlink", "hardlink", ...
+  // The "link" attribute of <type>: "original" for the entry of a hard link
+  // that holds the data, else the id of the entry that does; empty if the
+  // attribute is missing.
+  std::string typeLink;
+  // The text of <link> (the target of a symbolic link) and its "type"
+  // attribute ("file", "directory", "broken", ...).
+  std::string linkTarget;
+  std::string linkType;
+  // The permissions (<mode>, octal), the owner and the group (numbers and
+  // names) and the modification time (<mtime>, in seconds since 1970 UTC).
+  // The flags tell whether the table has the field with a valid value.
+  bool hasMode;
+  uint32_t mode;
+  bool hasUid;
+  uint32_t uid;
+  bool hasGid;
+  uint32_t gid;
+  std::string user;
+  std::string group;
+  bool hasMtime;
+  int64_t mtime;
   bool hasData;
   Encoding encoding;
   std::string encodingStyle; // the text of the style attribute
@@ -63,7 +87,9 @@ struct XarFile {
 
 class XarReader {
 public:
-  XarReader() : source(nullptr), heap(0), checksumAlgorithm(0) {}
+  XarReader()
+      : source(nullptr), heap(0), tocStored(0), tocDecoded(0),
+        checksumAlgorithm(0) {}
 
   // Reads the header and the table of contents. The source must stay valid
   // as long as the reader is used. Fails if the header is wrong, if the
@@ -89,6 +115,17 @@ public:
 
   uint64_t heapOffset() const { return heap; }
 
+  // The size of the table in the archive and after decoding.
+  uint64_t tocStoredSize() const { return tocStored; }
+  uint64_t tocDecodedSize() const { return tocDecoded; }
+
+  // The "style" of every <signature> and <x-signature> element of the table
+  // ("RSA", "CMS"); empty if the archive is not signed. The signatures are
+  // not checked.
+  const std::vector<std::string> &signatureStyles() const {
+    return signatures;
+  }
+
   // The "style" of the table's own checksum ("sha1") and the number in the
   // header (0 none, 1 SHA-1, 2 MD5, 3 another one named in the header).
   const std::string &tocChecksumStyle() const { return checksumStyle; }
@@ -97,8 +134,11 @@ public:
 private:
   const Source *source;
   uint64_t heap;
+  uint64_t tocStored;
+  uint64_t tocDecoded;
   uint32_t checksumAlgorithm;
   std::string checksumStyle;
+  std::vector<std::string> signatures;
   std::vector<XarFile> entries;
 };
 

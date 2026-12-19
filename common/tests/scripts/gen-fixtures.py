@@ -35,6 +35,8 @@
 #   udif/      UDIF disk images that a small writer makes (manifest.txt)
 #   xar/       XAR archives from bsdtar and a small writer (manifest.txt)
 #   xarodd/    XAR archives with unusual tables of contents
+#   xarmeta/   XAR archives with the metadata of entries: modes, owners,
+#              times, links and signatures (fixtures/xarmeta.py)
 #   xml/       documents and the trees that ElementTree reads (manifest.txt)
 #
 # Each manifest has one line per case: "<name> <format> <expect>", separated
@@ -51,7 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (aar, adc, aea, common, cpio, cpiolinks,  # noqa: E402
                       hfsdisk, hfsplus, inflate, partitions, pbzx, udif, xar,
-                      xarodd, xml, xz)
+                      xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
 from fixtures.plist_cases import generate_plist  # noqa: E402
@@ -67,7 +69,8 @@ def main():
     generate_json()
 
     for module in (aar, adc, aea, cpio, cpiolinks, hfsdisk, hfsplus, inflate,
-                   partitions, pbzx, udif, xar, xarodd, xml, xz):
+                   partitions, pbzx, udif, xar, xarmeta, xarodd, xml,
+                   xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
 
