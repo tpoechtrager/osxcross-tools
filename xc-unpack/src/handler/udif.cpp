@@ -55,7 +55,8 @@ unsigned long long big(uint64_t value) {
   return static_cast<unsigned long long>(value);
 }
 
-// "ls": the entries of the HFS+ volume, in the columns of image-tool.
+// "ls": the entries of the HFS+ volume, in the columns that the scripts of
+// xc-sdk-gen parse (tests/scripts/compare-hfs.py).
 class Lister : public image::HfsVisitor {
 public:
   Lister(Context &context, const image::HfsVolume &volume)
