@@ -17,15 +17,18 @@
 // The Command Line Tools: a .dmg (UDIF, HFS+) with an installer package, a XAR
 // archive of flat packages (or, for macOS 10.13, the flat packages as files of
 // the volume). Each package is a directory of the table of
-// contents with a Payload, a cpio archive (odc) in pbzx chunks (Xcode 8.3 and
+// contents with a Payload, a cpio archive (odc) in pbzx chunks (Xcode 8.0 and
 // later) or gzip (older). The SDK of macOS is in a few of the packages, under
 // Library/Developer/CommandLineTools/SDKs; the libc++ headers, for an SDK
 // that has none of its own, are in the package of the executables, under
 // Library/Developer/CommandLineTools/usr/include/c++/v1. Only these are read.
 //
 // This is what gen_sdk_package_tools_dmg.sh and gen_sdk_package_tools.sh do.
-// Older images (before the CLT of Xcode 8.3) install their headers into /usr
-// and have no SDK; the tool says so.
+// The images before the tools of Xcode 8.2 install their headers into /usr and
+// have no SDK; the tool says so. It takes an image for one with an SDK if a
+// pbzx payload of its package has Library/Developer/CommandLineTools/SDKs in
+// its first entries (the gzip and bzip2 payloads are not decoded), so the
+// pbzx payloads of Xcode 8.0 and 8.1 without it are refused too.
 
 #include <chrono>
 #include <iosfwd>

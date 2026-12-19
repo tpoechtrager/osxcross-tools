@@ -212,13 +212,13 @@ TEST("only the SDK of macOS can be asked for") {
 }
 
 TEST("an image without an SDK says so") {
-  for (const char *name : {"clt-no-sdk", "clt-2012"}) {
+  for (const char *name : {"clt-no-sdk", "clt-pbzx-no-sdk", "clt-2012"}) {
     ut::Context context(name);
     const std::string dir = freshDirectory(std::string("clt-nosdk-") + name);
     harness::Result result = runTool({"-o", dir, input(name)});
     CHECK_EQ(result.status, 1);
     CHECK_CONTAINS(result.err, "has no SDK");
-    CHECK_CONTAINS(result.err, "Xcode 8.3");
+    CHECK_CONTAINS(result.err, "Xcode 8.2 or later");
     CHECK(filesIn(dir).empty());
     result = runTool({"-l", input(name)});
     CHECK_EQ(result.status, 1);

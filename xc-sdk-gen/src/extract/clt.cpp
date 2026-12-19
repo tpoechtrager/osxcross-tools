@@ -38,7 +38,7 @@ namespace {
 const char *const NoSdkText =
     "this Command Line Tools image has no SDK: it installs its headers into "
     "/usr and /System/Library/Frameworks. Use the Command Line Tools of Xcode "
-    "8.3 (macOS 10.12) or later, or a full Xcode";
+    "8.2 or later, or a full Xcode";
 
 // What the payload of a package holds, by the first entries of its cpio
 // archive (which start with the directory chain of its content).

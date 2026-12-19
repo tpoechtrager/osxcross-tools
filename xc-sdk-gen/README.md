@@ -270,7 +270,7 @@ the data fork as the image; a resource fork is ignored.
 ## Command Line Tools
 
 A Command Line Tools `.dmg` has an installer package, a XAR archive of flat packages, whose
-`Payload` files are cpio archives in pbzx chunks (the tools of Xcode 8.3 and later). The SDK of
+`Payload` files are cpio archives in pbzx chunks (the tools of Xcode 8.0 and later). The SDK of
 macOS is in two packages from the tools of Xcode 11 (the newer and the older SDK), in one before,
 and the libc++ headers, for an SDK that has none of its own, are in the package of the executables.
 The tool reads the table of the package from the volume, finds the payloads that hold SDKs by their
@@ -289,10 +289,13 @@ these tools and reads them the same way. `ChecksumInfo.plist` is not read: the c
 of each package is the one that is checked.
 
 - The tools have the SDK of macOS only: `-p` with another platform is an error.
-- Older images (February 2012, August 2012, October 2013, and those for Xcode 6.3.1 and 7.3.1)
-  install their headers into `/usr` and `/System/Library/Frameworks`, and have no SDK; the
-  tool says so and stops. It tells them by their payloads: they are gzip or bzip2 files, not pbzx,
-  and the tool does not decode them. Use the tools of Xcode 8.3 (macOS 10.12) or later, or a full Xcode.
+- The tools before Xcode 8.2 have no SDK, and the tool says so and stops. Their images (the ones of
+  2012 to Xcode 7.3.1 with gzip or bzip2 payloads, and Xcode 8.0 and 8.1 with pbzx payloads) install
+  their headers into `/usr` and `/System/Library/Frameworks`. They have no `libSystem` library or
+  `.tbd` file and no framework binaries, so nothing can link against them. The tool takes an
+  image for one with an SDK if a pbzx payload of its package starts with the directory
+  `Library/Developer/CommandLineTools/SDKs`; it does not decode gzip and bzip2 payloads. Use the
+  tools of Xcode 8.2 (macOS 10.11 or 10.12) or later, or a full Xcode.
 - Xcode 11.3.1 and later have two SDKs, and both are written (`MacOSX10.15.sdk.tar.xz` and
   `MacOSX10.14.sdk.tar.xz`), as `gen_sdk_package.sh` does.
 
@@ -311,7 +314,7 @@ of each package is the one that is checked.
   it is written (the largest file of an SDK, 15 MB in Xcode 27.3). The files of the toolchain that
   go into the SDKs are limited to 128 MiB.
 - At most 64 SDK directories in an `.xip`.
-- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.3 and later, `.dmg` of Xcode 1 and later (UDIF images with zlib,
+- `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.2 and later, `.dmg` of Xcode 1 and later (UDIF images with zlib,
   bzip2 or ADC blocks and an HFS+ volume). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as

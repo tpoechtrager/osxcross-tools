@@ -349,6 +349,13 @@ def write(directory):
     write_pkg_case(m, "clt-loose-damaged", parts, t, loose=True,
                    damaged=(sdks[0][0], "Payload"))
 
+    # The same for the tools of Xcode 8.0 and 8.1: the payloads are pbzx, but
+    # have headers in /usr and no SDK.
+    exe = executables(t, "pbzx", 4096)
+    write_pkg_case(m, "clt-pbzx-no-sdk",
+                   [("DevSDK_OSX1012.pkg", payload_of(odc(dev), "pbzx", 4096)),
+                    exe], t, expect=False)
+
     # The wrong SHA-1 of an SDK package.
     t = base_tree(False)
     sdks = sdk_packages(t, "pbzx", 4096)
