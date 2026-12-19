@@ -86,12 +86,11 @@ private:
 };
 
 // Feeds the runs of chunks to a reader, each from the offset of an entry.
-class ParseConsumer : public ChunkConsumer {
+class ParseConsumer : public archive::ChunkConsumer {
 public:
-  ParseConsumer(EntryReader &reader, RangeHandler *range,
-                IndexBuilder &builder,
+  ParseConsumer(EntryReader &reader, RangeHandler *range, IndexBuilder &builder,
                 const std::vector<archive::PbzxChunk> &chunks,
-                const std::vector<ChunkRun> &runs,
+                const std::vector<archive::ChunkRun> &runs,
                 const std::vector<uint64_t> &starts,
                 const std::vector<std::string> &limits, bool whole)
       : reader(reader), range(range), builder(builder), chunks(chunks),
@@ -129,7 +128,7 @@ private:
   RangeHandler *range;
   IndexBuilder &builder;
   const std::vector<archive::PbzxChunk> &chunks;
-  const std::vector<ChunkRun> &runs;
+  const std::vector<archive::ChunkRun> &runs;
   const std::vector<uint64_t> &starts;
   const std::vector<std::string> &limits;
   bool whole;
@@ -271,9 +270,9 @@ class SortedBuilder {
 public:
   SortedBuilder(const archive::Source &file,
                 const std::vector<archive::PbzxChunk> &chunks,
-                const ChunkDecoder &decoder, unsigned threads, int64_t time,
-                Index &index, AeaIndexStats &stats, std::string &reason,
-                std::string &error, bool verify)
+                const archive::ChunkDecoder &decoder, unsigned threads,
+                int64_t time, Index &index, AeaIndexStats &stats,
+                std::string &reason, std::string &error, bool verify)
       : file(file), chunks(chunks), decoder(decoder), threads(threads),
         time(time), index(index), stats(stats), reason(reason), error(error),
         probes(chunks.size()), verify(verify) {}
@@ -298,7 +297,7 @@ private:
 
   const archive::Source &file;
   const std::vector<archive::PbzxChunk> &chunks;
-  const ChunkDecoder &decoder;
+  const archive::ChunkDecoder &decoder;
   unsigned threads;
   int64_t time;
   Index &index;
@@ -322,7 +321,8 @@ bool SortedBuilder::readSegment(size_t segment, bool full,
   const bool partial = !verify && !full && !chunk.raw && segment != 0 &&
                        segment + 1 < chunks.size() && chunk.size > (1u << 20);
 
-  if (chunk.size > MaxChunkSize || chunk.storedSize > MaxChunkSize) {
+  if (chunk.size > archive::MaxChunkSize ||
+      chunk.storedSize > archive::MaxChunkSize) {
     message = "a chunk of the Content is too large";
     return false;
   }
@@ -674,12 +674,12 @@ AeaIndexResult SortedBuilder::run() {
     }
   }
 
-  std::vector<ChunkRun> runs;
+  std::vector<archive::ChunkRun> runs;
   std::vector<uint64_t> starts;
   std::vector<std::string> limits;
 
   for (const Range &range : merged) {
-    runs.push_back(ChunkRun(range.first, range.last));
+    runs.push_back(archive::ChunkRun(range.first, range.last));
     starts.push_back(range.offset);
     limits.push_back(range.limit);
   }
@@ -690,10 +690,11 @@ AeaIndexResult SortedBuilder::run() {
       makeAarEntryReader(range, time);
   ParseConsumer consumer(*reader, &range, builder, chunks, runs, starts,
                          limits, false);
-  ChunkStats chunkStats;
+  archive::ChunkStats chunkStats;
   std::string reasonText;
-  const bool ok = decodeChunks(file, chunks, runs, threads, consumer,
-                               chunkStats, reasonText, nullptr, &decoder);
+  const bool ok =
+      archive::decodeChunks(file, chunks, runs, threads, consumer, chunkStats,
+                            reasonText, nullptr, &decoder);
   stats.parsed += chunkStats.chunks;
 
   if (range.isUnsorted())
@@ -722,7 +723,7 @@ AeaIndexResult SortedBuilder::run() {
 
 bool buildAeaIndexFull(const archive::Source &file,
                        const std::vector<archive::PbzxChunk> &chunks,
-                       const ChunkDecoder &decoder, unsigned threads,
+                       const archive::ChunkDecoder &decoder, unsigned threads,
                        int64_t time, Index &index, AeaIndexStats &stats,
                        std::string &error) {
   prepare(index, chunks);
@@ -735,15 +736,16 @@ bool buildAeaIndexFull(const archive::Source &file,
   IndexBuilder builder(index, error);
   std::unique_ptr<EntryReader> reader =
       makeAarEntryReader(builder.handler(), time);
-  std::vector<ChunkRun> runs(1, ChunkRun(0, chunks.size() - 1));
+  std::vector<archive::ChunkRun> runs(1,
+                                      archive::ChunkRun(0, chunks.size() - 1));
   std::vector<uint64_t> starts(1, 0);
   std::vector<std::string> limits(1);
   ParseConsumer consumer(*reader, nullptr, builder, chunks, runs, starts,
                          limits, true);
-  ChunkStats chunkStats;
+  archive::ChunkStats chunkStats;
   std::string reason;
-  const bool ok = decodeChunks(file, chunks, runs, threads, consumer,
-                               chunkStats, reason, nullptr, &decoder);
+  const bool ok = archive::decodeChunks(file, chunks, runs, threads, consumer,
+                                        chunkStats, reason, nullptr, &decoder);
   stats.parsed += chunkStats.chunks;
   index.sortedByName = false;
 
@@ -754,11 +756,12 @@ bool buildAeaIndexFull(const archive::Source &file,
   return ok;
 }
 
-AeaIndexResult buildAeaIndexSorted(
-    const archive::Source &file, const std::vector<archive::PbzxChunk> &chunks,
-    const ChunkDecoder &decoder, unsigned threads, int64_t time, Index &index,
-    AeaIndexStats &stats, std::string &reason, std::string &error,
-    bool verify) {
+AeaIndexResult
+buildAeaIndexSorted(const archive::Source &file,
+                    const std::vector<archive::PbzxChunk> &chunks,
+                    const archive::ChunkDecoder &decoder, unsigned threads,
+                    int64_t time, Index &index, AeaIndexStats &stats,
+                    std::string &reason, std::string &error, bool verify) {
   SortedBuilder builder(file, chunks, decoder, threads, time, index, stats,
                         reason, error, verify);
   return builder.run();

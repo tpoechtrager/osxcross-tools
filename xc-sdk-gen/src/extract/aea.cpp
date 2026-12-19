@@ -27,7 +27,7 @@ namespace extract {
 namespace {
 
 // Decodes a segment, and checks its SHA-256 unless it is switched off.
-class AeaDecoder : public ChunkDecoder {
+class AeaDecoder : public archive::ChunkDecoder {
 public:
   AeaDecoder(const std::vector<archive::AeaSegment> &segments,
              uint32_t segmentSize, bool verify)
@@ -55,8 +55,8 @@ private:
 class AeaWriter : public SdkWriter {
 public:
   AeaWriter(const archive::FileSource &file, const Index &index,
-            size_t segmentCount, const ChunkDecoder &decoder, int64_t time,
-            bool verify)
+            size_t segmentCount, const archive::ChunkDecoder &decoder,
+            int64_t time, bool verify)
       : file(file), index(index), segmentCount(segmentCount), decoder(decoder),
         time(time), verify(verify), stats(), readBefore(0) {}
 
@@ -87,10 +87,10 @@ private:
   const archive::FileSource &file;
   const Index &index;
   size_t segmentCount;
-  const ChunkDecoder &decoder;
+  const archive::ChunkDecoder &decoder;
   int64_t time;
   bool verify;
-  ChunkStats stats;
+  archive::ChunkStats stats;
   std::chrono::steady_clock::time_point began;
   uint64_t readBefore;
 };

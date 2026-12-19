@@ -397,7 +397,7 @@ as for a disk image.
 | Path | Contents |
 |---|---|
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the walk of a directory (`installed`, and `find-installed` for the search without input), the writing of a walked input (`pump`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, the walk of a disk image (`dmg`), the walk of a directory (`installed`, and `find-installed` for the search without input), the writing of a walked input (`pump`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py` and `mutate.py` (also for the variants of `../common/formats/`) |
 | `fuzz/` | libFuzzer targets of the SDK paths and of the whole tool (`make fuzz`, needs Clang) |

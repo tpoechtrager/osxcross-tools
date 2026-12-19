@@ -13,6 +13,7 @@ COMMON_SOURCES_MK = 1
 MODULE_SRCS_formats = \
   formats/archive/aar.cpp \
   formats/archive/aea.cpp \
+  formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
   formats/archive/cpio-links.cpp \
   formats/archive/file-source.cpp \

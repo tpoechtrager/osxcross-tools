@@ -24,7 +24,7 @@
 #include <string>
 #include <vector>
 
-#include "extract/chunks.h"
+#include "common/formats/archive/chunks.h"
 #include "extract/entry-reader.h"
 #include "extract/index.h"
 #include "extract/plan.h"
@@ -57,7 +57,7 @@ struct ExtractOptions {
   // The input is an Apple Archive (the segments of an .aea file, decoded by
   // 'decoder') and not a cpio archive in pbzx chunks. It has no times: the
   // entries get 'entryTime'.
-  const ChunkDecoder *decoder;
+  const archive::ChunkDecoder *decoder;
   // Changes the entries of the cpio archive before they are routed (the
   // Command Line Tools); null for none.
   const EntryMapper *mapper;
@@ -81,7 +81,7 @@ const int64_t ReproducibleTime = 946684800;
 // caller can delete them.
 bool extractSdks(const archive::Source &content, const Index &index,
                  const Plan &plan, const ExtractOptions &options,
-                 ChunkStats &stats, std::vector<std::string> &created,
+                 archive::ChunkStats &stats, std::vector<std::string> &created,
                  std::string &error);
 
 } // namespace extract

@@ -33,9 +33,9 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/archive/chunks.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
-#include "extract/chunks.h"
 #include "extract/index.h"
 
 namespace extract {
@@ -56,15 +56,16 @@ enum AeaIndexResult {
 // 'time' is the time of the entries of the toolchain that are kept.
 bool buildAeaIndexFull(const archive::Source &file,
                        const std::vector<archive::PbzxChunk> &chunks,
-                       const ChunkDecoder &decoder, unsigned threads,
+                       const archive::ChunkDecoder &decoder, unsigned threads,
                        int64_t time, Index &index, AeaIndexStats &stats,
                        std::string &error);
 
-AeaIndexResult buildAeaIndexSorted(
-    const archive::Source &file, const std::vector<archive::PbzxChunk> &chunks,
-    const ChunkDecoder &decoder, unsigned threads, int64_t time, Index &index,
-    AeaIndexStats &stats, std::string &reason, std::string &error,
-    bool verify);
+AeaIndexResult
+buildAeaIndexSorted(const archive::Source &file,
+                    const std::vector<archive::PbzxChunk> &chunks,
+                    const archive::ChunkDecoder &decoder, unsigned threads,
+                    int64_t time, Index &index, AeaIndexStats &stats,
+                    std::string &reason, std::string &error, bool verify);
 
 } // namespace extract
 

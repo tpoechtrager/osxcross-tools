@@ -3,7 +3,6 @@
 LIB_SRCS = \
   extract/aea-index.cpp \
   extract/aea.cpp \
-  extract/chunks.cpp \
   extract/clt.cpp \
   extract/dmg.cpp \
   extract/entry-reader.cpp \

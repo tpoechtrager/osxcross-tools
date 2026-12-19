@@ -11,8 +11,8 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#ifndef XC_SDK_GEN_EXTRACT_CHUNKS_H
-#define XC_SDK_GEN_EXTRACT_CHUNKS_H
+#ifndef COMMON_FORMATS_ARCHIVE_CHUNKS_H
+#define COMMON_FORMATS_ARCHIVE_CHUNKS_H
 
 // Decodes the chunks of a pbzx stream on several threads and hands them on
 // in order. One thread submits the chunks to a util::OrderedPool, which
@@ -28,7 +28,7 @@
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
 
-namespace extract {
+namespace archive {
 
 // A range of chunks, both ends included. Runs are decoded in the order of
 // the list.
@@ -55,7 +55,7 @@ public:
   virtual ~ChunkDecoder() {}
 
   // 'stored' holds chunk.storedSize bytes, 'out' has room for chunk.size.
-  virtual bool decode(const archive::PbzxChunk &chunk, const uint8_t *stored,
+  virtual bool decode(const PbzxChunk &chunk, const uint8_t *stored,
                       uint8_t *out, std::string &error) const = 0;
 };
 
@@ -67,8 +67,7 @@ public:
   virtual bool beginRun(size_t run, std::string &error) = 0;
 
   // The decoded bytes of a chunk, in the order of the stream within a run.
-  virtual bool chunk(size_t run, size_t index,
-                     const std::vector<uint8_t> &data,
+  virtual bool chunk(size_t run, size_t index, const std::vector<uint8_t> &data,
                      std::string &error) = 0;
 
   // All chunks of the run were delivered.
@@ -84,13 +83,12 @@ const uint64_t MaxChunkSize = 256u << 20;
 // worker decodes only while it holds a slot of 'budget' (if there is one).
 // Stops at the first error of a chunk or of the consumer. 'decoder' decodes
 // the chunks if it is not null (else they are pbzx chunks).
-bool decodeChunks(const archive::Source &content,
-                  const std::vector<archive::PbzxChunk> &chunks,
+bool decodeChunks(const Source &content, const std::vector<PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
                   std::string &error, util::ThreadBudget *budget = nullptr,
                   const ChunkDecoder *decoder = nullptr);
 
-} // namespace extract
+} // namespace archive
 
-#endif // XC_SDK_GEN_EXTRACT_CHUNKS_H
+#endif // COMMON_FORMATS_ARCHIVE_CHUNKS_H

@@ -334,11 +334,11 @@ bool checkChecksum(const archive::Source &pkg, const Payload &payload,
 
 // Feeds the chunks of the runs to a reader, each run from the start of its
 // first chunk (a payload begins with a cpio header).
-class StreamConsumer : public ChunkConsumer {
+class StreamConsumer : public archive::ChunkConsumer {
 public:
   StreamConsumer(EntryReader &reader, IndexBuilder &builder,
                  const std::vector<archive::PbzxChunk> &chunks,
-                 const std::vector<ChunkRun> &runs)
+                 const std::vector<archive::ChunkRun> &runs)
       : reader(reader), builder(builder), chunks(chunks), runs(runs) {}
 
   bool beginRun(size_t run, std::string &) override {
@@ -360,7 +360,7 @@ private:
   EntryReader &reader;
   IndexBuilder &builder;
   const std::vector<archive::PbzxChunk> &chunks;
-  const std::vector<ChunkRun> &runs;
+  const std::vector<archive::ChunkRun> &runs;
 };
 
 class CltWriter : public SdkWriter {
@@ -395,7 +395,7 @@ private:
   const archive::Source &pkg;
   const Index &index;
   const EntryMapper &mapper;
-  ChunkStats stats;
+  archive::ChunkStats stats;
   std::chrono::steady_clock::time_point began;
   uint64_t readBefore;
 };
@@ -570,8 +570,8 @@ bool processCommandLineTools(const archive::FileSource &file,
   // The chunks of the payloads that are read, one stream each.
   Index index;
   index.label = "the Command Line Tools image";
-  std::vector<ChunkRun> sdkRuns;
-  ChunkRun executablesRun(0, 0);
+  std::vector<archive::ChunkRun> sdkRuns;
+  archive::ChunkRun executablesRun(0, 0);
   bool haveExecutables = false;
 
   for (int pass = 0; pass < 2; pass++) {
@@ -607,9 +607,9 @@ bool processCommandLineTools(const archive::FileSource &file,
       payload.last = index.chunks.size() - 1;
 
       if (pass == 0)
-        sdkRuns.push_back(ChunkRun(payload.first, payload.last));
+        sdkRuns.push_back(archive::ChunkRun(payload.first, payload.last));
       else {
-        executablesRun = ChunkRun(payload.first, payload.last);
+        executablesRun = archive::ChunkRun(payload.first, payload.last);
         haveExecutables = true;
       }
     }
@@ -633,7 +633,7 @@ bool processCommandLineTools(const archive::FileSource &file,
   IndexBuilder builder(index, error);
   std::unique_ptr<EntryReader> reader =
       makeCpioEntryReader(builder.handler(), &mapper);
-  ChunkStats stats;
+  archive::ChunkStats stats;
   const auto begin = std::chrono::steady_clock::now();
   const uint64_t readBefore = file.getBytesRead();
   const unsigned threads = std::max(1u, options.extract.jobs);
@@ -641,8 +641,8 @@ bool processCommandLineTools(const archive::FileSource &file,
   {
     StreamConsumer consumer(*reader, builder, index.chunks, sdkRuns);
 
-    if (!decodeChunks(pkg, index.chunks, sdkRuns, threads, consumer, stats,
-                      reason)) {
+    if (!archive::decodeChunks(pkg, index.chunks, sdkRuns, threads, consumer,
+                               stats, reason)) {
       error = path + ": " + (builder.hasFailed() ? error : reason);
       return false;
     }
@@ -660,11 +660,11 @@ bool processCommandLineTools(const archive::FileSource &file,
       return false;
     }
 
-    std::vector<ChunkRun> runs(1, executablesRun);
+    std::vector<archive::ChunkRun> runs(1, executablesRun);
     StreamConsumer consumer(*reader, builder, index.chunks, runs);
 
-    if (!decodeChunks(pkg, index.chunks, runs, threads, consumer, stats,
-                      reason)) {
+    if (!archive::decodeChunks(pkg, index.chunks, runs, threads, consumer,
+                               stats, reason)) {
       error = path + ": " + (builder.hasFailed() ? error : reason);
       return false;
     }

@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include "extract/chunks.h"
+#include "common/formats/archive/chunks.h"
 
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/files.h"
@@ -22,7 +22,7 @@ namespace {
 typedef std::vector<uint8_t> Bytes;
 
 // Collects what the pipeline delivers.
-class Collector : public extract::ChunkConsumer {
+class Collector : public archive::ChunkConsumer {
 public:
   Collector() : failAt(SIZE_MAX), calls(0) {}
 
@@ -91,11 +91,11 @@ TEST("chunks come out in order with any number of threads") {
     ut::Context context(std::to_string(threads) + " threads");
     archive::MemorySource source(stream.input);
     Collector collector;
-    extract::ChunkStats stats;
+    archive::ChunkStats stats;
     std::string error;
-    std::vector<extract::ChunkRun> runs;
-    runs.push_back(extract::ChunkRun(0, stream.chunks.size() - 1));
-    REQUIRE(extract::decodeChunks(source, stream.chunks, runs, threads,
+    std::vector<archive::ChunkRun> runs;
+    runs.push_back(archive::ChunkRun(0, stream.chunks.size() - 1));
+    REQUIRE(archive::decodeChunks(source, stream.chunks, runs, threads,
                                   collector, stats, error));
 
     Bytes all;
@@ -121,11 +121,11 @@ TEST("a worker reads only the stored bytes of a shorter last chunk") {
   chunks[1].offset = chunks[1].start = 4;
   chunks[1].size = chunks[1].storedSize = 1;
   Collector collector;
-  extract::ChunkStats stats;
+  archive::ChunkStats stats;
   std::string error;
-  std::vector<extract::ChunkRun> runs(1, extract::ChunkRun(0, 1));
-  REQUIRE(extract::decodeChunks(source, chunks, runs, 1, collector, stats,
-                                error));
+  std::vector<archive::ChunkRun> runs(1, archive::ChunkRun(0, 1));
+  REQUIRE(
+      archive::decodeChunks(source, chunks, runs, 1, collector, stats, error));
   REQUIRE(collector.pieces.size() == 2);
   CHECK(collector.pieces[1] == Bytes(1, 5));
   CHECK_EQ(stats.storedBytes, bytes.size());
@@ -136,17 +136,17 @@ TEST("runs of chunks are delivered one after the other") {
   REQUIRE(stream.chunks.size() == 5);
   archive::MemorySource source(stream.input);
   Collector collector;
-  extract::ChunkStats stats;
+  archive::ChunkStats stats;
   std::string error;
-  std::vector<extract::ChunkRun> runs;
-  runs.push_back(extract::ChunkRun(1, 2));
-  runs.push_back(extract::ChunkRun(4, 4));
-  runs.push_back(extract::ChunkRun(0, 0));
-  REQUIRE(extract::decodeChunks(source, stream.chunks, runs, 4, collector,
+  std::vector<archive::ChunkRun> runs;
+  runs.push_back(archive::ChunkRun(1, 2));
+  runs.push_back(archive::ChunkRun(4, 4));
+  runs.push_back(archive::ChunkRun(0, 0));
+  REQUIRE(archive::decodeChunks(source, stream.chunks, runs, 4, collector,
                                 stats, error));
 
-  const char *want[] = {"begin 0", "chunk 0/0", "chunk 0/1", "end 0",
-                        "begin 1", "chunk 1/0", "end 1",     "begin 2",
+  const char *want[] = {"begin 0",   "chunk 0/0", "chunk 0/1", "end 0",
+                        "begin 1",   "chunk 1/0", "end 1",     "begin 2",
                         "chunk 2/0", "end 2"};
   REQUIRE(collector.events.size() == 10);
 
@@ -159,10 +159,9 @@ TEST("runs of chunks are delivered one after the other") {
 
   for (size_t index : {1, 2, 4, 0}) {
     const archive::PbzxChunk &chunk = stream.chunks[index];
-    expected.insert(expected.end(),
-                    stream.payload.begin() + static_cast<long>(chunk.start),
-                    stream.payload.begin() +
-                        static_cast<long>(chunk.start + chunk.size));
+    expected.insert(
+        expected.end(), stream.payload.begin() + static_cast<long>(chunk.start),
+        stream.payload.begin() + static_cast<long>(chunk.start + chunk.size));
   }
 
   Bytes got;
@@ -177,22 +176,22 @@ TEST("no runs, and runs that are not inside the list") {
   Stream stream = load("text");
   archive::MemorySource source(stream.input);
   Collector collector;
-  extract::ChunkStats stats;
+  archive::ChunkStats stats;
   std::string error;
-  CHECK(extract::decodeChunks(source, stream.chunks,
-                              std::vector<extract::ChunkRun>(), 2, collector,
+  CHECK(archive::decodeChunks(source, stream.chunks,
+                              std::vector<archive::ChunkRun>(), 2, collector,
                               stats, error));
   CHECK(collector.events.empty());
 
-  std::vector<extract::ChunkRun> runs;
-  runs.push_back(extract::ChunkRun(3, 5));
-  CHECK(!extract::decodeChunks(source, stream.chunks, runs, 2, collector,
-                               stats, error));
+  std::vector<archive::ChunkRun> runs;
+  runs.push_back(archive::ChunkRun(3, 5));
+  CHECK(!archive::decodeChunks(source, stream.chunks, runs, 2, collector, stats,
+                               error));
   CHECK_CONTAINS(error, "range");
   runs.clear();
-  runs.push_back(extract::ChunkRun(2, 1));
-  CHECK(!extract::decodeChunks(source, stream.chunks, runs, 2, collector,
-                               stats, error));
+  runs.push_back(archive::ChunkRun(2, 1));
+  CHECK(!archive::decodeChunks(source, stream.chunks, runs, 2, collector, stats,
+                               error));
 }
 
 TEST("a chunk that cannot be decoded ends the run with its error") {
@@ -201,11 +200,11 @@ TEST("a chunk that cannot be decoded ends the run with its error") {
 
   for (unsigned threads : {1u, 4u}) {
     Collector collector;
-    extract::ChunkStats stats;
+    archive::ChunkStats stats;
     std::string error;
-    std::vector<extract::ChunkRun> runs;
-    runs.push_back(extract::ChunkRun(0, stream.chunks.size() - 1));
-    CHECK(!extract::decodeChunks(source, stream.chunks, runs, threads,
+    std::vector<archive::ChunkRun> runs;
+    runs.push_back(archive::ChunkRun(0, stream.chunks.size() - 1));
+    CHECK(!archive::decodeChunks(source, stream.chunks, runs, threads,
                                  collector, stats, error));
     CHECK(!error.empty());
     // Nothing was delivered: the first chunk is the corrupt one.
@@ -220,11 +219,11 @@ TEST("the consumer can stop the run") {
   for (unsigned threads : {1u, 5u}) {
     Collector collector;
     collector.failAt = 10;
-    extract::ChunkStats stats;
+    archive::ChunkStats stats;
     std::string error;
-    std::vector<extract::ChunkRun> runs;
-    runs.push_back(extract::ChunkRun(0, stream.chunks.size() - 1));
-    CHECK(!extract::decodeChunks(source, stream.chunks, runs, threads,
+    std::vector<archive::ChunkRun> runs;
+    runs.push_back(archive::ChunkRun(0, stream.chunks.size() - 1));
+    CHECK(!archive::decodeChunks(source, stream.chunks, runs, threads,
                                  collector, stats, error));
     CHECK_EQ(error, "the consumer failed");
     CHECK_EQ(collector.pieces.size(), 11u);
@@ -233,30 +232,30 @@ TEST("the consumer can stop the run") {
 
 TEST("a chunk that is too large is refused before any work") {
   Stream stream = load("text");
-  stream.chunks[0].size = extract::MaxChunkSize + 1;
+  stream.chunks[0].size = archive::MaxChunkSize + 1;
   archive::MemorySource source(stream.input);
   Collector collector;
-  extract::ChunkStats stats;
+  archive::ChunkStats stats;
   std::string error;
-  std::vector<extract::ChunkRun> runs;
-  runs.push_back(extract::ChunkRun(0, 0));
-  CHECK(!extract::decodeChunks(source, stream.chunks, runs, 2, collector,
-                               stats, error));
+  std::vector<archive::ChunkRun> runs;
+  runs.push_back(archive::ChunkRun(0, 0));
+  CHECK(!archive::decodeChunks(source, stream.chunks, runs, 2, collector, stats,
+                               error));
   CHECK_CONTAINS(error, "too large");
   CHECK(collector.events.empty());
 }
 
 TEST("a chunk with too many stored bytes is refused before any work") {
   Stream stream = load("text");
-  stream.chunks[0].storedSize = extract::MaxChunkSize + 1;
+  stream.chunks[0].storedSize = archive::MaxChunkSize + 1;
   archive::MemorySource source(stream.input);
   Collector collector;
-  extract::ChunkStats stats;
+  archive::ChunkStats stats;
   std::string error;
-  std::vector<extract::ChunkRun> runs;
-  runs.push_back(extract::ChunkRun(0, 0));
-  CHECK(!extract::decodeChunks(source, stream.chunks, runs, 2, collector,
-                               stats, error));
+  std::vector<archive::ChunkRun> runs;
+  runs.push_back(archive::ChunkRun(0, 0));
+  CHECK(!archive::decodeChunks(source, stream.chunks, runs, 2, collector, stats,
+                               error));
   CHECK_CONTAINS(error, "too large");
   CHECK(collector.events.empty());
 }

@@ -106,7 +106,7 @@ private:
   size_t chunkCount;
   Sha1Verifier &verifier;
   bool verifying;
-  ChunkStats stats;
+  archive::ChunkStats stats;
   std::chrono::steady_clock::time_point began;
   uint64_t readBefore = 0;
 };
@@ -217,7 +217,7 @@ bool processXip(archive::FileSource &file, const std::string &path,
   }
 
   Index index;
-  ChunkStats indexStats;
+  archive::ChunkStats indexStats;
   auto begin = std::chrono::steady_clock::now();
   const uint64_t readBefore = file.getBytesRead();
   const unsigned indexThreads =

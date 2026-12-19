@@ -36,10 +36,10 @@
 #include <unordered_set>
 #include <vector>
 
+#include "common/formats/archive/chunks.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
-#include "extract/chunks.h"
 #include "sdk/additions.h"
 
 namespace extract {
@@ -144,9 +144,8 @@ struct Index {
 
 // Decodes all chunks with 'threads' threads and fills the index.
 bool buildIndex(const archive::Source &content,
-                const std::vector<archive::PbzxChunk> &chunks,
-                unsigned threads, Index &index, ChunkStats &stats,
-                std::string &error);
+                const std::vector<archive::PbzxChunk> &chunks, unsigned threads,
+                Index &index, archive::ChunkStats &stats, std::string &error);
 
 // The handler of cpio entries that fills an index, for the streams that are
 // not read by buildIndex() (the Apple Archive of an .aea file, see

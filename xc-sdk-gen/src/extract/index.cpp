@@ -341,7 +341,7 @@ bool IndexHandler::entryEnd(const archive::CpioEntry &) {
   return true;
 }
 
-class IndexConsumer : public ChunkConsumer {
+class IndexConsumer : public archive::ChunkConsumer {
 public:
   explicit IndexConsumer(IndexHandler &handler)
       : handler(handler), reader(handler) {}
@@ -375,7 +375,7 @@ private:
 };
 
 // Copies bytes of the decoded stream into entries of the toolchain.
-class FetchConsumer : public ChunkConsumer {
+class FetchConsumer : public archive::ChunkConsumer {
 public:
   FetchConsumer(Index &index, const std::vector<IndexHandler::Fetch> &fetches,
                 const std::vector<size_t> &chunkNumbers)
@@ -418,7 +418,7 @@ private:
 // Reads the data of the files in 'fetches' from the chunks that have it.
 bool fetchData(const archive::Source &content,
                const std::vector<IndexHandler::Fetch> &fetches,
-               unsigned threads, Index &index, ChunkStats &stats,
+               unsigned threads, Index &index, archive::ChunkStats &stats,
                std::string &error) {
   if (fetches.empty())
     return true;
@@ -440,10 +440,10 @@ bool fetchData(const archive::Source &content,
   }
 
   std::vector<size_t> chunkNumbers(needed.begin(), needed.end());
-  std::vector<ChunkRun> runs;
+  std::vector<archive::ChunkRun> runs;
 
   for (size_t c : chunkNumbers)
-    runs.push_back(ChunkRun(c, c));
+    runs.push_back(archive::ChunkRun(c, c));
 
   for (const IndexHandler::Fetch &fetch : fetches) {
     // The entry gets room for its data, also if no chunk is read for it.
@@ -452,8 +452,8 @@ bool fetchData(const archive::Source &content,
   }
 
   FetchConsumer consumer(index, fetches, chunkNumbers);
-  return decodeChunks(content, index.chunks, runs, threads, consumer, stats,
-                      error);
+  return archive::decodeChunks(content, index.chunks, runs, threads, consumer,
+                               stats, error);
 }
 
 } // unnamed namespace
@@ -470,9 +470,8 @@ bool keptToolchainPath(const std::string &rest, bool isDirectory) {
 }
 
 bool buildIndex(const archive::Source &content,
-                const std::vector<archive::PbzxChunk> &chunks,
-                unsigned threads, Index &index, ChunkStats &stats,
-                std::string &error) {
+                const std::vector<archive::PbzxChunk> &chunks, unsigned threads,
+                Index &index, archive::ChunkStats &stats, std::string &error) {
   index = Index();
   index.chunks = chunks;
   index.firstHeader.assign(chunks.size(), NoHeader);
@@ -485,11 +484,12 @@ bool buildIndex(const archive::Source &content,
 
   IndexHandler handler(index, error);
   IndexConsumer consumer(handler);
-  std::vector<ChunkRun> runs;
-  runs.push_back(ChunkRun(0, chunks.size() - 1));
+  std::vector<archive::ChunkRun> runs;
+  runs.push_back(archive::ChunkRun(0, chunks.size() - 1));
   std::string reason;
 
-  if (!decodeChunks(content, chunks, runs, threads, consumer, stats, reason)) {
+  if (!archive::decodeChunks(content, chunks, runs, threads, consumer, stats,
+                             reason)) {
     // A failure that the handler found has its own message.
     if (!handler.hasFailed())
       error = reason;

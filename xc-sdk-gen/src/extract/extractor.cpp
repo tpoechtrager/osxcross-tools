@@ -38,10 +38,10 @@ namespace extract {
 
 namespace {
 
-class ExtractConsumer : public ChunkConsumer {
+class ExtractConsumer : public archive::ChunkConsumer {
 public:
   ExtractConsumer(const Index &index, Router &router, EntryReader &reader,
-                  const std::vector<ChunkRun> &runs, bool fullScan,
+                  const std::vector<archive::ChunkRun> &runs, bool fullScan,
                   TarballSet *tarballs, size_t totalChunks)
       : index(index), router(router), runs(runs), fullScan(fullScan),
         tarballs(tarballs), totalChunks(totalChunks), doneChunks(0),
@@ -123,7 +123,7 @@ private:
 
   const Index &index;
   Router &router;
-  const std::vector<ChunkRun> &runs;
+  const std::vector<archive::ChunkRun> &runs;
   bool fullScan;
   TarballSet *tarballs;
   uint64_t totalChunks;
@@ -140,7 +140,7 @@ private:
 bool extractAll(const archive::Source &content, const Index &index,
                 const Plan &plan, const ExtractOptions &options,
                 util::ThreadBudget &budget, util::WorkerPool &pool,
-                ChunkStats &stats, std::vector<std::string> &created,
+                archive::ChunkStats &stats, std::vector<std::string> &created,
                 std::string &error) {
   TarballSet tarballs(index, plan, options, pool);
 
@@ -161,7 +161,7 @@ bool extractAll(const archive::Source &content, const Index &index,
     return false;
 
   const uint64_t wanted = tarballs.directoryMask();
-  std::vector<ChunkRun> runs;
+  std::vector<archive::ChunkRun> runs;
 
   // The first chunk of each stream, and the end of the last one.
   std::vector<size_t> streams(index.streams);
@@ -173,7 +173,7 @@ bool extractAll(const archive::Source &content, const Index &index,
 
   for (size_t s = 0; s + 1 < streams.size(); s++) {
     if (options.fullScan) {
-      runs.push_back(ChunkRun(streams[s], streams[s + 1] - 1));
+      runs.push_back(archive::ChunkRun(streams[s], streams[s + 1] - 1));
       continue;
     }
 
@@ -184,13 +184,13 @@ bool extractAll(const archive::Source &content, const Index &index,
       if (!runs.empty() && runs.back().last + 1 == c && c != streams[s])
         runs.back().last = c;
       else
-        runs.push_back(ChunkRun(c, c));
+        runs.push_back(archive::ChunkRun(c, c));
     }
   }
 
   size_t totalChunks = 0;
 
-  for (const ChunkRun &run : runs)
+  for (const archive::ChunkRun &run : runs)
     totalChunks += run.last - run.first + 1;
 
   Reporter *reporter = options.reporter;
@@ -215,8 +215,8 @@ bool extractAll(const archive::Source &content, const Index &index,
   // as slots are enough; each holds a decoded chunk of 16 MiB.
   const unsigned decoders = std::max(1u, budget.slots() / 2);
 
-  if (!decodeChunks(content, index.chunks, runs, decoders, consumer, stats,
-                    error, &budget, options.decoder))
+  if (!archive::decodeChunks(content, index.chunks, runs, decoders, consumer,
+                             stats, error, &budget, options.decoder))
     return false;
 
   if (!tarballs.finish(created, first, error))
@@ -230,7 +230,7 @@ bool extractAll(const archive::Source &content, const Index &index,
 
 bool extractSdks(const archive::Source &content, const Index &index,
                  const Plan &plan, const ExtractOptions &options,
-                 ChunkStats &stats, std::vector<std::string> &created,
+                 archive::ChunkStats &stats, std::vector<std::string> &created,
                  std::string &error) {
   if (!util::makeDirectories(options.outputDir)) {
     error = "cannot make the directory " + options.outputDir;

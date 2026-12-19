@@ -11,7 +11,7 @@
  *  exception for OpenSSL; see xc-sdk-gen/COPYING.                     *
  ***********************************************************************/
 
-#include "extract/chunks.h"
+#include "common/formats/archive/chunks.h"
 
 #include <memory>
 #include <vector>
@@ -19,7 +19,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/ordered-pool.h"
 
-namespace extract {
+namespace archive {
 
 namespace {
 
@@ -65,8 +65,8 @@ private:
 
 class ChunkJob : public util::OrderedJob {
 public:
-  ChunkJob(const archive::Source &content, const archive::PbzxChunk &chunk,
-           size_t runIndex, size_t index, util::ThreadBudget *budget,
+  ChunkJob(const Source &content, const PbzxChunk &chunk, size_t runIndex,
+           size_t index, util::ThreadBudget *budget,
            const ChunkDecoder *decoder, BufferStock *stock)
       : content(content), chunk(chunk), runIndex(runIndex), index(index),
         budget(budget), decoder(decoder), stock(stock), ok(false) {}
@@ -86,13 +86,12 @@ public:
       data = stock->get(static_cast<size_t>(chunk.size));
       ok = decoder != nullptr
                ? decoder->decode(chunk, stored.data(), data.data(), error)
-               : archive::decodePbzxChunk(chunk, stored.data(), data.data(),
-                                          error);
+               : decodePbzxChunk(chunk, stored.data(), data.data(), error);
     }
   }
 
-  const archive::Source &content;
-  archive::PbzxChunk chunk;
+  const Source &content;
+  PbzxChunk chunk;
   size_t runIndex;
   size_t index;
   util::ThreadBudget *budget;
@@ -104,16 +103,14 @@ public:
 };
 
 // Submits the jobs in order; ends the pool's input when it is done.
-void produce(const archive::Source &content,
-             const std::vector<archive::PbzxChunk> &chunks,
+void produce(const Source &content, const std::vector<PbzxChunk> &chunks,
              const std::vector<ChunkRun> &runs, util::OrderedPool &pool,
              util::ThreadBudget *budget, const ChunkDecoder *decoder,
              BufferStock *stock) {
   for (size_t r = 0; r < runs.size(); r++) {
     for (size_t c = runs[r].first; c <= runs[r].last; c++) {
-      std::unique_ptr<util::OrderedJob> job(
-          new ChunkJob(content, chunks[c], r, c - runs[r].first, budget,
-                       decoder, stock));
+      std::unique_ptr<util::OrderedJob> job(new ChunkJob(
+          content, chunks[c], r, c - runs[r].first, budget, decoder, stock));
 
       if (!pool.submit(std::move(job)))
         return;
@@ -125,8 +122,7 @@ void produce(const archive::Source &content,
 
 } // unnamed namespace
 
-bool decodeChunks(const archive::Source &content,
-                  const std::vector<archive::PbzxChunk> &chunks,
+bool decodeChunks(const Source &content, const std::vector<PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
                   std::string &error, util::ThreadBudget *budget,
@@ -169,10 +165,9 @@ bool decodeChunks(const archive::Source &content,
 
   platform::Thread producer;
 
-  if (!producer.start(
-          [&]() {
-            produce(content, chunks, runs, pool, budget, decoder, &stock);
-          })) {
+  if (!producer.start([&]() {
+        produce(content, chunks, runs, pool, budget, decoder, &stock);
+      })) {
     error = "cannot start a thread";
     return false;
   }
@@ -240,4 +235,4 @@ bool decodeChunks(const archive::Source &content,
   return ok;
 }
 
-} // namespace extract
+} // namespace archive
