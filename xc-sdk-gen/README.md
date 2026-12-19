@@ -131,6 +131,9 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
 - The libc++ headers of the toolchain are added to an SDK that has none of its own, and the manual
   pages of the toolchain to the SDK of macOS, as `gen_sdk_package.sh` does; files of the
   toolchain replace files of the SDK with the same path.
+  Unlike the script, the tool makes the directory `usr/include/c++` only where it adds libc++
+  headers: an SDK without libc++ headers and without a toolchain to take them from gets no empty
+  directory (an SDK that has the directory keeps it).
 - Hard links become copies, as with `cp -R`.
 - A path inside an SDK that has a `..` component or starts with `/` is an error for every kind of
   input, so that a tarball cannot name a file outside the SDK. The targets of symbolic links are
@@ -257,12 +260,11 @@ of an odc cpio archive with the SDK in `Developer/SDKs/<name>.sdk` (`SDKs/<name>
 The tool reads each archive twice, to find the SDKs and to write them, in one pass each with a
 memory that does not depend on the size, and writes a tarball for each SDK named after its
 directory (`MacOSX10.1.5.sdk.tar.xz`, `MacOSX10.4u.sdk.tar.xz`), like for any other Xcode. These
-Xcodes have no libc++ headers and no manual pages to add; the tarball gets the empty directory
-`usr/include/c++` that `gen_sdk_package.sh` makes in every SDK of macOS. A hard link in such an
+Xcodes have no libc++ headers and no manual pages to add, so the tarball has what the package
+has. A hard link in such an
 archive has its data (all the DVDs that were tried have none that is shared); one without data is an
 error. Tried: Xcode 1.0, 1.5 (a MacBinary file), the legacy tools 7K594, 2.2.1, 2.3, 2.4, 2.4.1 and
-2.5, whose tarballs equal `gzip -dc Archive.pax.gz | bsdtar` of the same packages except for that
-directory.
+2.5, whose tarballs equal `gzip -dc Archive.pax.gz | bsdtar` of the same packages.
 
 The App Store installer of Xcode 4.1 and 4.2 for Lion (`installxcode_41_lion.dmg`) has one file,
 `InstallXcodeLion.pkg`, a flat package whose payload is a gzip stream of a cpio archive with

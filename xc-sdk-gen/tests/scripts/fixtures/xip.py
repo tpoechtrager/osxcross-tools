@@ -289,12 +289,17 @@ def sdk_content(tree, app, platform, name, physical):
             if p.startswith(source + "/"):
                 adds[target + p[len(source):]] = e
 
-    adds_dirs = ["usr/include/c++"]
+    # gen_sdk_package.sh makes usr/include/c++ in every SDK. The tool makes
+    # it only where it adds libc++ headers (otherwise it would be an empty
+    # directory that the SDK does not have).
+    adds_dirs = []
     if "usr/include/c++/v1/version" not in files:
         if "usr/lib/c++/v1" in tc and tc["usr/lib/c++/v1"].kind == DIR:
             copy_tree("usr/lib/c++/v1", "usr/include/c++/v1")
+            adds_dirs.append("usr/include/c++")
         elif "usr/include/c++/v1" in tc and tc["usr/include/c++/v1"].kind == DIR:
             copy_tree("usr/include/c++/v1", "usr/include/c++/v1")
+            adds_dirs.append("usr/include/c++")
     if platform == "MacOSX" and "usr/share/man" in tc:
         adds_dirs.append("usr/share/man")
         for p, e in tc.items():

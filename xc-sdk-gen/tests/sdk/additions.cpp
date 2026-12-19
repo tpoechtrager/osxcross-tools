@@ -73,15 +73,14 @@ TEST("usr/lib/c++/v1 of Xcode 5 is taken first") {
 TEST("nothing from libc++ if the SDK has it or the toolchain has none") {
   std::vector<sdk::ToolchainEntry> toolchain = {
       entry("usr/include/c++/v1", Dir), entry("usr/include/c++/v1/vector")};
-  CHECK_EQ(show(sdk::planAdditions(toolchain, false, false)),
-           "| usr/include/c++");
+  // No empty usr/include/c++ either.
+  CHECK_EQ(show(sdk::planAdditions(toolchain, false, false)), "|");
   // A path that only looks like the directory is not it.
   toolchain = {entry("usr/include/c++/v1x/vector")};
-  CHECK_EQ(show(sdk::planAdditions(toolchain, true, false)),
-           "| usr/include/c++");
+  CHECK_EQ(show(sdk::planAdditions(toolchain, true, false)), "|");
   CHECK_EQ(show(sdk::planAdditions(std::vector<sdk::ToolchainEntry>(), true,
                                    true)),
-           "| usr/include/c++");
+           "|");
 }
 
 TEST("manual pages go into usr/share/man of the macOS SDK only") {
@@ -93,14 +92,12 @@ TEST("manual pages go into usr/share/man of the macOS SDK only") {
            "usr/share/man/man1<-usr/share/man/man1 "
            "usr/share/man/man1/ls.1<-usr/share/man/man1/ls.1 "
            "usr/share/man/man5<-usr/share/man/man5 |"
-           " usr/include/c++ usr/share/man");
-  CHECK_EQ(show(sdk::planAdditions(toolchain, false, false)),
-           "| usr/include/c++");
+           " usr/share/man");
+  CHECK_EQ(show(sdk::planAdditions(toolchain, false, false)), "|");
 
   // The directory has to exist in the toolchain ("-d $MANDIR").
   toolchain = {entry("usr/share/man/man1/ls.1")};
-  CHECK_EQ(show(sdk::planAdditions(toolchain, false, true)),
-           "| usr/include/c++");
+  CHECK_EQ(show(sdk::planAdditions(toolchain, false, true)), "|");
 }
 
 TEST("parentDirectories") {

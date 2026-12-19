@@ -19,9 +19,10 @@
 // usr/lib/c++/v1 (Xcode 5) or else usr/include/c++/v1, as
 // usr/include/c++/v1; and for the macOS SDK the content of usr/share/man
 // into usr/share/man. The files of the toolchain win over those that the SDK
-// has under the same path. The script also makes usr/include/c++ (and
-// usr/share/man for the macOS SDK, if the toolchain has the man pages) in
-// every SDK.
+// has under the same path. The script also makes usr/include/c++ in every SDK
+// and usr/share/man in the macOS SDK; here usr/include/c++ is made only when
+// libc++ headers are added (an empty directory is not part of what the SDK
+// has), and usr/share/man if the toolchain has the man pages.
 
 #include <cstdint>
 #include <string>

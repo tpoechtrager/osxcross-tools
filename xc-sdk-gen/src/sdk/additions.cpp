@@ -71,7 +71,6 @@ Additions planAdditions(const std::vector<ToolchainEntry> &toolchain,
     sorted.push_back(&entry);
 
   std::sort(sorted.begin(), sorted.end(), byPath);
-  result.directories.push_back("usr/include/c++");
 
   if (libcxx) {
     std::string root;
@@ -95,6 +94,13 @@ Additions planAdditions(const std::vector<ToolchainEntry> &toolchain,
 
       result.items.push_back(addition);
     }
+
+    // gen_sdk_package.sh makes the directory for every SDK. Here it only
+    // comes with the headers: an SDK without libc++ headers and without
+    // a toolchain to take them from gets no empty directory (an SDK that has
+    // the directory itself keeps it).
+    if (!result.items.empty())
+      result.directories.push_back("usr/include/c++");
   }
 
   if (man && hasDirectory(sorted, ManDirectory)) {
