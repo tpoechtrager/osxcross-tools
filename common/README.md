@@ -125,8 +125,11 @@ to end and reports errors that only show when the file is closed.
 opens the target directory once (a symbolic link as the last component is refused) and then creates, opens and
 changes entries by one name at a time with `openat()` and its relatives, without following a link and without
 a path that could lead out of the directory. Files are created exclusively and their mode and time are set
-through the open descriptor. The functions assume that no other process changes the tree meanwhile. Windows
-builds it and every call fails.
+through the open descriptor. To replace an entry, `makeTempFile()` and `makeTempSymlink()` create one under a
+random name in the same directory and `renameEntry()` renames it over the old one. `listNames()` gives the
+sorted names of the directory within a byte budget, and `getIdentity()` its device and inode (`FileReader` has
+one as well, for the file that is open). The functions assume that no other process changes the tree
+meanwhile. Windows builds it and every call fails.
 
 `Thread`, `Mutex`, `MutexLock`, `Condition`, `getCpuCount()` and `sleepMilliseconds()` use pthreads or the Win32
 API (`CreateThread`, `SRWLOCK`, `CONDITION_VARIABLE`), not `std::thread`, which older MinGW versions lack with the
