@@ -46,7 +46,8 @@ inline unsigned long long number(uint64_t value) {
 
 class Output {
 public:
-  Output(compress::Sink &out, compress::Sink &err) : out(out), err(err) {}
+  Output(compress::Sink &out, compress::Sink &err)
+      : out(out), err(err), errIsTerminal(false) {}
 
   // Formatted text to the output or the error stream. False if the sink
   // failed.
@@ -74,6 +75,9 @@ public:
 
   compress::Sink &out;
   compress::Sink &err;
+  // The error stream is a terminal that understands ANSI escape sequences,
+  // so a progress line can be rewritten in place.
+  bool errIsTerminal;
 
 private:
   static void add(std::vector<std::string> &items, const std::string &text) {

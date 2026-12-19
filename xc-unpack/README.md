@@ -29,11 +29,11 @@ xc-unpack [options] <command> <file> [arguments]
 |---|---|
 | `info <file>` | The format and its structure, and what was checked and what was not. |
 | `ls <file> [-s]` | The entries, one line each. `-s` adds the SHA-1 of the content. |
+| `x <file> -C <dir> [--] [<path>...]` | Extracts the entries, or those at the paths, into a new or empty directory (see [`x`](#x)). |
 | `cat <file> [<path>]` | One entry, or without a path the decoded stream, to the standard output. |
 | `dump <image> <n>` | Partition `n` (from 0) of a disk image. |
 | `bench <image> <threads>` | Reads the whole disk with that many threads and prints the speed. |
 | `rsrc <image> <path>` | The raw resource fork of a file of the HFS+ volume. |
-| `x <file> -C <dir> [--] [<path>...]` | Extracts the entries, or those at the paths, into a new or empty directory (see [`x`](#x)). |
 
 | Option | Meaning |
 |---|---|
@@ -177,6 +177,12 @@ changed or deleted when it was not empty or `x` failed before the first write.
 
 `x` assumes that nothing else changes the target directory while it runs. Another process that  
 moves or replaces directories in it can make it write elsewhere.
+
+`x` ends with a line on the standard error such as  
+`Extracted 126208 files, 30087 directories, 11257 symbolic links (10.4 GB) in 1 min 4 s`, and a  
+note if setuid, setgid or sticky bits were not set. After a failure these lines need `-v`. On a  
+terminal that understands ANSI escape sequences, a progress line is rewritten in place while it  
+writes: the percent of the input that was read, the files and the bytes written, and the speed.
 
 Windows: `x` is refused as a whole (status 4). The tool builds.
 

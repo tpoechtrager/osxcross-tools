@@ -28,6 +28,10 @@
 #include "detect/detect.h"
 #include "io/output.h"
 
+namespace extract {
+class Progress;
+}
+
 namespace handler {
 
 // The exit statuses of the program.
@@ -65,15 +69,20 @@ struct Request {
 struct Context {
   Context(const archive::Source &source, const Request &request,
           io::Output &output)
-      : source(&source), request(request), output(output) {}
+      : source(&source), request(request), output(output),
+        progress(nullptr) {}
 
   const archive::Source *source;
   const Request &request;
   io::Output &output;
   // The reason, if a function does not return OK.
   std::string error;
-  // A line about what was done, for -v.
+  // What "x" wrote ("Extracted ..."), also after a failure, and a note about
+  // bits that were not set (or empty).
   std::string summary;
+  std::string note;
+  // Told how far "x" is; may be null.
+  extract::Progress *progress;
 };
 
 class Handler {

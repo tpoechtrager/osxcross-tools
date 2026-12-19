@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <cstdio>
 
+#include "common/base/util/format.h"
 #include "extract/names.h"
 #include "listing/listing.h"
 
@@ -56,7 +57,7 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
     : root(root), limits(limits), selection(selection),
       matched(selection.size(), false), secondPass(false), entries(0),
       retained(0), bytes(0), files(0), directories(0), links(0), stripped(0),
-      fileOpen(false), fileSize(0) {}
+      written(0), progress(nullptr), fileOpen(false), fileSize(0) {}
 
 Extractor::~Extractor() { removeCurrent(); }
 
@@ -325,6 +326,10 @@ bool Extractor::createFile(const Entry &entry, std::string &error) {
   fileName = components.back();
   fileSize = entry.size;
   files++;
+
+  if (progress != nullptr)
+    progress->update(files, written);
+
   return true;
 }
 
@@ -388,6 +393,11 @@ bool Extractor::write(const uint8_t *data, size_t size, std::string &error) {
     return false;
   }
 
+  written += size;
+
+  if (progress != nullptr)
+    progress->update(files, written);
+
   return true;
 }
 
@@ -443,6 +453,10 @@ bool Extractor::copyTo(const platform::FileReader &source, const Entry &entry,
     }
 
     offset += want;
+    written += want;
+
+    if (progress != nullptr)
+      progress->update(files, written);
   }
 
   if (!finishFile(entry, error)) {
@@ -589,19 +603,20 @@ bool Extractor::finish(std::string &error) {
 std::string Extractor::summary() const {
   char text[160];
   snprintf(text, sizeof(text),
-           "extracted %llu files, %llu directories, %llu symbolic links, "
-           "%llu bytes",
+           "Extracted %llu files, %llu directories, %llu symbolic links (%s)",
            static_cast<unsigned long long>(files),
            static_cast<unsigned long long>(directories),
            static_cast<unsigned long long>(links),
-           static_cast<unsigned long long>(bytes));
-  std::string result = text;
+           util::formatBytes(bytes).c_str());
+  return text;
+}
 
-  if (stripped != 0)
-    result += "; the setuid, setgid or sticky bits of " +
-              std::to_string(stripped) + " entries were not set";
+std::string Extractor::strippedNote() const {
+  if (stripped == 0)
+    return std::string();
 
-  return result;
+  return "The setuid, setgid or sticky bits of " + std::to_string(stripped) +
+         " entries were not set";
 }
 
 } // namespace extract

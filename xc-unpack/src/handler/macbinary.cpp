@@ -51,6 +51,7 @@ Status MacBinaryHandler::inner(Context &context, Command command) {
 
   const archive::SliceSource fork(*context.source, offset, length);
   Context nested(fork, context.request, context.output);
+  nested.progress = context.progress;
   std::unique_ptr<Handler> udif = createHandler(detect::UDIF);
   Status status = OK;
 
@@ -77,6 +78,7 @@ Status MacBinaryHandler::inner(Context &context, Command command) {
 
   context.error = nested.error;
   context.summary = nested.summary;
+  context.note = nested.note;
   return status;
 }
 

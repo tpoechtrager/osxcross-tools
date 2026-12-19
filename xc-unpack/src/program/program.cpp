@@ -13,9 +13,14 @@
 
 #include "program/program.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 
+#include "common/base/platform/platform.h"
+#include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
+#include "extract/extractor.h"
 #include "handler/handler.h"
 #include "program/options.h"
 
@@ -44,6 +49,72 @@ void printChecks(io::Output &output, bool toOutput) {
                       notChecked.empty() ? "nothing" : notChecked.c_str());
   }
 }
+
+// The progress line of "x" on a terminal, rewritten in place at most four
+// times a second and removed before the next message.
+class ExtractProgress : public extract::Progress {
+public:
+  ExtractProgress(const archive::FileSource &file, io::Output &output)
+      : file(file), output(output), shown(false), base(0),
+        began(std::chrono::steady_clock::now()) {}
+
+  void update(uint64_t files, uint64_t bytes) override {
+    const std::chrono::steady_clock::time_point now =
+        std::chrono::steady_clock::now();
+
+    if (shown && now - last < std::chrono::milliseconds(250))
+      return;
+
+    const uint64_t size = file.size();
+    const uint64_t read = file.getBytesRead();
+
+    // Some formats read the whole input once before the first file (the
+    // first pass over a cpio archive). The percent is of the pass that
+    // writes.
+    if (!shown && size != 0)
+      base = read / size * size;
+
+    const uint64_t done = read - std::min(read, base);
+    const unsigned percent =
+        size == 0 ? 100
+                  : static_cast<unsigned>(std::min<uint64_t>(
+                        100, done / (size / 100 == 0 ? 1 : size / 100)));
+    const double seconds =
+        std::chrono::duration<double>(now - began).count();
+    output.printError(
+        "\r\x1b[2KExtracting: %u%% (%s of %s read), %llu files, %s written, "
+        "%s/s",
+        percent, util::formatBytes(std::min(done, size)).c_str(),
+        util::formatBytes(size).c_str(), io::number(files),
+        util::formatBytes(bytes).c_str(),
+        util::formatBytes(seconds > 0 ? static_cast<uint64_t>(bytes / seconds)
+                                      : 0)
+            .c_str());
+    shown = true;
+    last = now;
+  }
+
+  void clear() {
+    if (shown)
+      output.printError("\r\x1b[2K");
+
+    shown = false;
+  }
+
+  double seconds() const {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                         began)
+        .count();
+  }
+
+private:
+  const archive::FileSource &file;
+  io::Output &output;
+  bool shown;
+  uint64_t base;
+  std::chrono::steady_clock::time_point began;
+  std::chrono::steady_clock::time_point last;
+};
 
 } // unnamed namespace
 
@@ -90,6 +161,10 @@ int run(const std::vector<std::string> &args, io::Output &output) {
   handler::Context context(file, options.request, output);
   handler::Status status = handler::FAILED;
   const std::string &command = options.command;
+  ExtractProgress progress(file, output);
+
+  if (command == "x" && output.errIsTerminal)
+    context.progress = &progress;
 
   if (command == "info")
     status = handler->info(context);
@@ -105,6 +180,8 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     status = handler->extract(context);
   else
     status = handler->rsrc(context);
+
+  progress.clear();
 
   if (status == handler::FAILED || status == handler::PARTIAL) {
     // A failed command is a recognized format that cannot be read.
@@ -126,8 +203,15 @@ int run(const std::vector<std::string> &args, io::Output &output) {
                       context.error.c_str());
   }
 
-  if (options.verbose && !context.summary.empty())
+  // "x" always says what it wrote; after a failure only with -v.
+  if (command == "x" && status == handler::OK && !context.summary.empty())
+    output.printError("%s in %s\n", context.summary.c_str(),
+                      util::formatSeconds(progress.seconds()).c_str());
+  else if (options.verbose && !context.summary.empty())
     output.printError("%s\n", context.summary.c_str());
+
+  if (!context.note.empty() && (status == handler::OK || options.verbose))
+    output.printError("%s\n", context.note.c_str());
 
   if (command == "info" && status == handler::OK)
     printChecks(output, true);
@@ -141,6 +225,8 @@ int run(const std::vector<std::string> &args) {
   io::StdioSink out(stdout);
   io::StdioSink err(stderr);
   io::Output output(out, err);
+  output.errIsTerminal =
+      platform::isTerminal(2) && platform::enableAnsiSequences(2);
   const int status = run(args, output);
 
   if (fflush(stdout) != 0 && status == handler::OK) {

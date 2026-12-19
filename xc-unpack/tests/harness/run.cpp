@@ -49,11 +49,12 @@ std::string hexOf(crypto::HashAlgorithm algorithm, const std::string &bytes) {
 
 } // unnamed namespace
 
-Result runTool(const std::vector<std::string> &args) {
+Result runTool(const std::vector<std::string> &args, bool terminal) {
   Result result;
   StringSink out(result.out);
   StringSink err(result.err);
   io::Output output(out, err);
+  output.errIsTerminal = terminal;
   result.status = program::run(args, output);
   return result;
 }

@@ -29,7 +29,9 @@ extract::Limits limitsOf(const Request &request) {
 
 ExtractSession::ExtractSession(Context &context)
     : context(context),
-      extracted(root, limitsOf(context.request), context.request.selection) {}
+      extracted(root, limitsOf(context.request), context.request.selection) {
+  extracted.setProgress(context.progress);
+}
 
 bool ExtractSession::open() {
   const std::string &path = context.request.directory;
@@ -77,6 +79,7 @@ bool ExtractSession::open() {
 Status ExtractSession::finish() {
   const bool done = extracted.finish(context.error);
   context.summary = extracted.summary();
+  context.note = extracted.strippedNote();
   return done ? OK : FAILED;
 }
 

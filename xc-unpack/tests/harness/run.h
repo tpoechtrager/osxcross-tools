@@ -29,7 +29,9 @@ struct Result {
   std::string err;
 };
 
-Result runTool(const std::vector<std::string> &args);
+// Runs the program with its output in memory. 'terminal': the program takes
+// the error stream for a terminal that understands ANSI escape sequences.
+Result runTool(const std::vector<std::string> &args, bool terminal = false);
 
 // The path of a file of the test data (tests/scripts/gen-fixtures.py).
 std::string dataFile(const std::string &name);

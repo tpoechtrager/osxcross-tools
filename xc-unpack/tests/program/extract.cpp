@@ -605,14 +605,28 @@ TEST("x refuses what is not an archive, and xz and bzip2 streams") {
   CHECK(!ut::pathExists(target));
 }
 
-TEST("x -v tells what was written") {
-  const std::string target = ut::tmpDir() + "/verbose";
-  const Result result = runX(harness::dataFile("x-cpio-newc.in"), target,
-                             {"-v"}, {});
+TEST("x tells what was written, with a progress line only on a terminal") {
+  const std::string archive = harness::dataFile("x-cpio-newc.in");
+  const std::string summary =
+      "Extracted 6 files, 1 directories, 1 symbolic links (73.0 kB) in ";
+  Result result = runX(archive, ut::tmpDir() + "/quiet", {}, {});
   CHECK_EQ(result.status, 0);
-  CHECK_CONTAINS(result.err, "extracted 6 files, 1 directories, 1 symbolic "
-                             "links, 73030 bytes");
+  CHECK_CONTAINS(result.err, summary);
   CHECK_CONTAINS(result.err, "were not set");
+  CHECK(result.err.find('\r') == std::string::npos);
+  CHECK(result.err.find("Extracting") == std::string::npos);
+
+  result = harness::runTool(
+      {"x", archive, "-C", ut::tmpDir() + "/terminal"}, true);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err, "\r\x1b[2KExtracting: ");
+  // The progress line is removed before the summary.
+  CHECK_CONTAINS(result.err, "\r\x1b[2K" + summary);
+
+  // After a failure the summary needs -v.
+  result = runX(archive, ut::tmpDir() + "/quiet", {}, {});
+  CHECK(result.status != 0);
+  CHECK(result.err.find("Extracted") == std::string::npos);
 }
 
 namespace {

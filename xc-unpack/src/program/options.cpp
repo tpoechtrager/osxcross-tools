@@ -63,6 +63,8 @@ std::string usage() {
          "commands:\n"
          "  info <file>              the format and its structure\n"
          "  ls <file> [-s]           the entries (-s: SHA-1 of the content)\n"
+         "  x <file> -C <dir> [--] [<path>...]\n"
+         "                           extract into a new or empty directory\n"
          "  cat <file> [<path>]      one entry, or the decoded stream, to "
          "the standard output\n"
          "  dump <image> <n>         partition n (from 0) of a disk image\n"
@@ -70,8 +72,6 @@ std::string usage() {
          "threads\n"
          "  rsrc <image> <path>      the resource fork of a file of the "
          "HFS+ volume\n"
-         "  x <file> -C <dir> [--] [<path>...]\n"
-         "                           extract into a new or empty directory\n"
          "\n"
          "options:\n"
          "  --format <name>   do not detect the format (" +

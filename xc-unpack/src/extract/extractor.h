@@ -88,6 +88,17 @@ struct Entry {
   std::string kind; // OTHER: what it is, for the message
 };
 
+// Told how far the writing is, for a progress line.
+class Progress {
+public:
+  virtual ~Progress() {}
+
+  // 'files' files were created and 'bytes' bytes of file data written so
+  // far, copies of hard links included. Called often; the implementation
+  // decides when to show something.
+  virtual void update(uint64_t files, uint64_t bytes) = 0;
+};
+
 class Extractor {
 public:
   // 'root' is the open target directory, which is empty. 'selection' is the
@@ -134,8 +145,15 @@ public:
   // directories. Fails if checkSelection() does, after doing all of it.
   bool finish(std::string &error);
 
-  // What was written, for -v.
+  // Is told of every file and every piece of data written; may be null.
+  void setProgress(Progress *receiver) { progress = receiver; }
+
+  // What was written: "Extracted 3 files, 1 directories, 0 symbolic links
+  // (1.20 MB)".
   std::string summary() const;
+  // How many entries did not get their setuid, setgid or sticky bits; empty
+  // if none.
+  std::string strippedNote() const;
 
 private:
   struct DirectoryInfo {
@@ -182,6 +200,8 @@ private:
   uint64_t retained;
   uint64_t bytes;
   uint64_t files, directories, links, stripped;
+  uint64_t written;
+  Progress *progress;
 
   std::map<std::string, DirectoryInfo> created;
   std::vector<Link> deferred;
