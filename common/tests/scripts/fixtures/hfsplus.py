@@ -10,7 +10,7 @@
 # valid), but the expected data is the model.
 #
 # The case files are the volume (<name>.in) and the expected listing
-# (<name>.out) in the format of imgtool/image-tool "ls -s": path, type, mode
+# (<name>.out) in the format of xc-unpack "ls -s" for HFS+: path, type, mode
 # (octal), uid, gid, mtime, size, inode of a hard link, storage and the SHA-1
 # of the content (or the target of a symbolic link), separated by tabs.
 # Content that cannot be read (an unsupported compression type) has "ERROR"
