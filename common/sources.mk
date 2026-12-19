@@ -15,6 +15,7 @@ MODULE_SRCS_formats = \
   formats/archive/aea.cpp \
   formats/archive/cpio.cpp \
   formats/archive/file-source.cpp \
+  formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
   formats/archive/source.cpp \
   formats/archive/tar.cpp \

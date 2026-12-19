@@ -1,0 +1,129 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#include "common/formats/archive/macbinary.h"
+
+#include <cstring>
+
+#include "common/formats/archive/file-source.h"
+#include "common/base/util/file.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+typedef std::vector<uint8_t> Bytes;
+
+// A header written by hand (MacBinary III, file name "A", type and creator
+// 0). The CRC-16 values come from Python's binascii.crc_hqx(header[:124], 0).
+Bytes header(uint32_t dataLength, uint32_t resourceLength, uint8_t version,
+             uint16_t crc) {
+  Bytes h(128, 0);
+  h[1] = 1;
+  h[2] = 'A';
+  h[83] = static_cast<uint8_t>(dataLength >> 24);
+  h[84] = static_cast<uint8_t>(dataLength >> 16);
+  h[85] = static_cast<uint8_t>(dataLength >> 8);
+  h[86] = static_cast<uint8_t>(dataLength);
+  h[87] = static_cast<uint8_t>(resourceLength >> 24);
+  h[88] = static_cast<uint8_t>(resourceLength >> 16);
+  h[89] = static_cast<uint8_t>(resourceLength >> 8);
+  h[90] = static_cast<uint8_t>(resourceLength);
+  memcpy(&h[102], "mBIN", 4);
+  h[122] = version;
+  h[123] = 129;
+  h[124] = static_cast<uint8_t>(crc >> 8);
+  h[125] = static_cast<uint8_t>(crc);
+  return h;
+}
+
+bool find(const Bytes &bytes, uint64_t &offset, uint64_t &length) {
+  archive::MemorySource source(bytes);
+  return archive::findMacBinaryDataFork(source, offset, length);
+}
+
+} // unnamed namespace
+
+TEST("a MacBinary III header gives the data fork") {
+  Bytes file = header(1000, 0, 130, 0xb378);
+  file.resize(128 + 1024);
+  uint64_t offset = 0, length = 0;
+  REQUIRE(find(file, offset, length));
+  CHECK_EQ(offset, 128u);
+  CHECK_EQ(length, 1000u);
+}
+
+TEST("a MacBinary II header and an empty or cut-off resource fork work") {
+  Bytes file = header(300, 5000, 129, 0x3b70);
+  file.resize(128 + 300);
+  uint64_t offset = 0, length = 0;
+  REQUIRE(find(file, offset, length));
+  CHECK_EQ(length, 300u);
+
+  file = header(0, 0, 130, 0x5e8b);
+  REQUIRE(find(file, offset, length));
+  CHECK_EQ(length, 0u);
+}
+
+TEST("a header with a wrong CRC, version or layout is not MacBinary") {
+  uint64_t offset = 0, length = 0;
+  Bytes good = header(100, 0, 130, 0x3de3);
+  good.resize(256);
+  REQUIRE(find(good, offset, length));
+
+  Bytes file = good;
+  file[125] ^= 1;
+  CHECK(!find(file, offset, length));
+
+  // Each of these has a CRC that matches its bytes, so only the rule fails.
+  CHECK(!find(header(100, 0, 131, 0x0ed2), offset, length));
+  Bytes noName = header(100, 0, 130, 0x1044);
+  noName.resize(256);
+  noName[1] = 0;
+  CHECK(!find(noName, offset, length));
+}
+
+TEST("a data fork that is longer than the file is refused") {
+  Bytes file = header(1000, 0, 130, 0xb378);
+  file.resize(128 + 999);
+  uint64_t offset = 0, length = 0;
+  CHECK(!find(file, offset, length));
+  CHECK(!find(Bytes(100, 0), offset, length));
+  CHECK(!find(Bytes(), offset, length));
+}
+
+TEST("a file source with a window reads the data fork") {
+  Bytes bytes(1000);
+
+  for (size_t i = 0; i < bytes.size(); i++)
+    bytes[i] = static_cast<uint8_t>(i * 3);
+
+  const std::string path = ut::tmpDir() + "/window.bin";
+  REQUIRE(util::writeFile(path, bytes));
+  archive::FileSource source;
+  std::string error;
+  REQUIRE(source.open(path, error));
+  CHECK(!source.setWindow(900, 101, error));
+  CHECK_CONTAINS(error, "not inside");
+  CHECK(!source.setWindow(1001, 0, error));
+  REQUIRE(source.setWindow(128, 500, error));
+  CHECK_EQ(source.size(), 500u);
+
+  uint8_t buffer[10];
+  REQUIRE(source.read(0, buffer, 10, error));
+  CHECK_EQ(buffer[0], static_cast<uint8_t>(128 * 3));
+  REQUIRE(source.read(490, buffer, 10, error));
+  CHECK_EQ(buffer[9], static_cast<uint8_t>(627 * 3));
+  CHECK(!source.read(491, buffer, 10, error));
+  CHECK_CONTAINS(error, "beyond");
+}

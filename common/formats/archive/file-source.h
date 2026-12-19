@@ -15,7 +15,8 @@
 #define OSXCROSS_COMMON_FORMATS_ARCHIVE_FILE_SOURCE_H
 
 // An archive::Source on a file, read at offsets with platform::FileReader.
-// It counts the bytes it read, for the statistics of the tools.
+// It counts the bytes it read, for the statistics of the tools. A window can
+// limit it to a part of the file (the data fork of a MacBinary file).
 
 #include <atomic>
 #include <functional>
@@ -28,11 +29,19 @@ namespace archive {
 
 class FileSource : public archive::Source {
 public:
-  FileSource() : bytesRead(0) {}
+  FileSource()
+      : windowStart(0), windowSize(0), windowed(false), bytesRead(0) {}
 
   bool open(const std::string &path, std::string &error);
 
-  uint64_t size() const override { return reader.getSize(); }
+  // From now on the source is the bytes [offset, offset + length) of the
+  // file: size() is 'length' and offset 0 is the byte at 'offset'. Fails if
+  // the range is not inside the file. Call it before the source is read.
+  bool setWindow(uint64_t offset, uint64_t length, std::string &error);
+
+  uint64_t size() const override {
+    return windowed ? windowSize : reader.getSize();
+  }
   bool read(uint64_t offset, uint8_t *buffer, size_t size,
             std::string &error) const override;
 
@@ -41,6 +50,9 @@ public:
 
 private:
   platform::FileReader reader;
+  uint64_t windowStart;
+  uint64_t windowSize;
+  bool windowed;
   mutable std::atomic<uint64_t> bytesRead;
 };
 

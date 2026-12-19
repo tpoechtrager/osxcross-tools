@@ -27,16 +27,29 @@ bool FileSource::open(const std::string &path, std::string &error) {
   return true;
 }
 
+bool FileSource::setWindow(uint64_t offset, uint64_t length,
+                           std::string &error) {
+  if (offset > reader.getSize() || length > reader.getSize() - offset) {
+    error = "the part is not inside the file";
+    return false;
+  }
+
+  windowStart = offset;
+  windowSize = length;
+  windowed = true;
+  return true;
+}
+
 bool FileSource::read(uint64_t offset, uint8_t *buffer, size_t size,
                       std::string &error) const {
-  if (offset > reader.getSize() || size > reader.getSize() - offset) {
+  if (offset > this->size() || size > this->size() - offset) {
     error = "read beyond the end of the file";
     return false;
   }
 
   size_t count = 0;
 
-  if (!reader.read(offset, buffer, size, count)) {
+  if (!reader.read(windowStart + offset, buffer, size, count)) {
     error = std::string("cannot read the file: ") + strerror(errno);
     return false;
   }

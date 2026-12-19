@@ -42,6 +42,7 @@
 #include "common/crypto/x509/pkcs12.h"
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/cpio.h"
+#include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
@@ -244,6 +245,16 @@ FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
     if (reader.offset() != start + pos)
       __builtin_trap();
   }
+}
+
+FUZZ_UNUSED void fuzzMacBinary(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  uint64_t offset, length;
+
+  if (archive::findMacBinaryDataFork(source, offset, length) &&
+      (offset != archive::MacBinaryHeaderSize ||
+       length > size - archive::MacBinaryHeaderSize))
+    __builtin_trap();
 }
 
 // Walks the elements, and into the constructed ones, up to a depth that
@@ -520,6 +531,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzPbzx(data, size);
 #elif defined(FUZZ_TARGET_CPIO)
   fuzzCpio(data, size);
+#elif defined(FUZZ_TARGET_MACBINARY)
+  fuzzMacBinary(data, size);
 #elif defined(FUZZ_TARGET_DER)
   fuzzDer(util::Bytes(data, data + size));
 #elif defined(FUZZ_TARGET_X509)
