@@ -22,6 +22,8 @@
 #   xz/        xz streams written by Python's lzma and the xz tool
 #              (manifest.txt)
 #   cpio/      cpio archives from GNU cpio, bsdtar and a small writer
+#   cpiolinks/ cpio archives with hard links, with the files that cpio and
+#              bsdtar extract from them (fixtures/cpiolinks.py)
 #              (manifest.txt)
 #   pbzx/      pbzx streams that a small writer makes (manifest.txt)
 #   hfsdisk/   disks and UDIF images with an Apple partition map and an HFSX
@@ -47,9 +49,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fixtures import (aar, adc, aea, common, cpio, hfsdisk,  # noqa: E402
-                      hfsplus, inflate, partitions, pbzx, udif, xar, xarodd,
-                      xml, xz)
+from fixtures import (aar, adc, aea, common, cpio, cpiolinks,  # noqa: E402
+                      hfsdisk, hfsplus, inflate, partitions, pbzx, udif, xar,
+                      xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
 from fixtures.plist_cases import generate_plist  # noqa: E402
@@ -64,8 +66,8 @@ def main():
     generate_macho(out)
     generate_json()
 
-    for module in (aar, adc, aea, cpio, hfsdisk, hfsplus, inflate, partitions,
-                   pbzx, udif, xar, xarodd, xml, xz):
+    for module in (aar, adc, aea, cpio, cpiolinks, hfsdisk, hfsplus, inflate,
+                   partitions, pbzx, udif, xar, xarodd, xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 
 
