@@ -39,7 +39,7 @@ public:
 
 protected:
   std::string hint(const char *command) const override {
-    return std::string(command) == "ls"
+    return std::string(command) == "ls" || std::string(command) == "x"
                ? "the content is not a cpio archive; 'cat' writes the "
                  "decoded stream"
                : std::string();

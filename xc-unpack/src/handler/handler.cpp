@@ -23,6 +23,9 @@ Status Handler::bench(Context &context) {
   return unsupported(context, "bench");
 }
 Status Handler::rsrc(Context &context) { return unsupported(context, "rsrc"); }
+Status Handler::extract(Context &context) {
+  return unsupported(context, "x");
+}
 
 std::string Handler::hint(const char *) const { return std::string(); }
 

@@ -17,6 +17,7 @@
 // Where the program writes: the data and listings (out) and the messages
 // (err). The tool uses the standard streams, the tests memory.
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -63,8 +64,9 @@ public:
   bool write(const uint8_t *data, size_t size) { return out.write(data, size); }
 
   // What a command verified and what it did not, for "info" and -v.
-  void checked(const std::string &text) { checkedItems.push_back(text); }
-  void notChecked(const std::string &text) { notCheckedItems.push_back(text); }
+  // A text that is already in the list is not added again.
+  void checked(const std::string &text) { add(checkedItems, text); }
+  void notChecked(const std::string &text) { add(notCheckedItems, text); }
   const std::vector<std::string> &checkedList() const { return checkedItems; }
   const std::vector<std::string> &notCheckedList() const {
     return notCheckedItems;
@@ -74,6 +76,11 @@ public:
   compress::Sink &err;
 
 private:
+  static void add(std::vector<std::string> &items, const std::string &text) {
+    if (std::find(items.begin(), items.end(), text) == items.end())
+      items.push_back(text);
+  }
+
   std::vector<std::string> checkedItems;
   std::vector<std::string> notCheckedItems;
 };

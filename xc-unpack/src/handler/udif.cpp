@@ -24,6 +24,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
 #include "listing/listing.h"
@@ -196,6 +197,95 @@ public:
   bool failed;
 };
 
+// "x": writes the entries. A hard link is a copy: every entry has the data.
+class Extracter : public image::HfsVisitor {
+public:
+  Extracter(const image::HfsVolume &volume, extract::Extractor &extractor)
+      : volume(volume), extractor(extractor), failed(false) {}
+
+  Action entry(const image::HfsEntry &e) override {
+    extract::Entry x;
+    x.path = e.path;
+    x.hasMode = x.hasMtime = true;
+    x.mode = e.mode & 07777;
+    x.mtime = e.mtime;
+
+    switch (e.type) {
+    case image::HfsEntry::DIRECTORY:
+      x.type = extract::Entry::DIRECTORY;
+      break;
+    case image::HfsEntry::SYMLINK:
+      x.type = extract::Entry::SYMLINK;
+      break;
+    case image::HfsEntry::FILE:
+      x.type = extract::Entry::FILE;
+      x.size = e.size;
+      break;
+    default:
+      x.type = extract::Entry::OTHER;
+      x.kind = "a special file";
+      break;
+    }
+
+    bool selected = false;
+
+    if (!extractor.scan(x, selected, error))
+      return stop();
+
+    if (!selected)
+      return CONTINUE;
+
+    if (x.type == extract::Entry::DIRECTORY) {
+      if (!extractor.makeDirectory(x, error))
+        return stop();
+    } else if (x.type == extract::Entry::SYMLINK) {
+      if (!volume.readLink(e, x.link, error) ||
+          !extractor.makeSymlink(x, error))
+        return stop();
+    } else if (!writeFile(e, x)) {
+      return stop();
+    }
+
+    return CONTINUE;
+  }
+
+  const image::HfsVolume &volume;
+  extract::Extractor &extractor;
+  bool failed;
+  std::string error;
+
+private:
+  Action stop() {
+    failed = true;
+    return STOP;
+  }
+
+  bool writeFile(const image::HfsEntry &e, const extract::Entry &x) {
+    if (!extractor.beginFile(x, true, std::vector<extract::Entry>(), error))
+      return false;
+
+    std::vector<uint8_t> buffer(PieceSize);
+
+    for (uint64_t pos = 0; pos < e.size;) {
+      const size_t part = static_cast<size_t>(
+          std::min<uint64_t>(buffer.size(), e.size - pos));
+      std::string reason;
+
+      if (!volume.readFile(e, pos, buffer.data(), part, reason)) {
+        error = "cannot read '" + listing::escape(e.path) + "': " + reason;
+        return false;
+      }
+
+      if (!extractor.write(buffer.data(), part, error))
+        return false;
+
+      pos += part;
+    }
+
+    return extractor.endFile(error);
+  }
+};
+
 // "rsrc": the raw resource fork of the file.
 class Finder : public image::HfsVisitor {
 public:
@@ -241,6 +331,7 @@ public:
   Status info(Context &context) override;
   Status list(Context &context) override;
   Status cat(Context &context) override;
+  Status extract(Context &context) override;
   Status dump(Context &context) override;
   Status bench(Context &context) override;
   Status rsrc(Context &context) override;
@@ -378,6 +469,32 @@ Status UdifHandler::cat(Context &context) {
 
   context.output.notChecked("the CRC-32 of the blocks");
   return OK;
+}
+
+Status UdifHandler::extract(Context &context) {
+  image::UdifImage udif;
+  image::HfsDisk disk;
+  Status status = OK;
+
+  if (!openVolume(context, udif, disk, status))
+    return status;
+
+  ExtractSession session(context);
+
+  if (!session.open())
+    return FAILED;
+
+  Extracter extracter(disk.volume(), session.extractor());
+
+  if (!disk.volume().walk(extracter, context.error) || extracter.failed) {
+    if (extracter.failed)
+      context.error = extracter.error;
+
+    return FAILED;
+  }
+
+  context.output.notChecked("the CRC-32 of the blocks");
+  return session.finish();
 }
 
 Status UdifHandler::dump(Context &context) {

@@ -14,6 +14,7 @@
 #include <map>
 
 #include "common/formats/archive/xar.h"
+#include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
 #include "listing/listing.h"
@@ -43,6 +44,39 @@ bool isHashStyle(const std::string &style) {
   return style == "sha1" || style == "sha256";
 }
 
+// Checks the checksum of a stored member, if there is one that is known and
+// the user did not turn it off. A damaged member must not reach the output.
+bool verifyMember(Context &context, const archive::XarFile &data,
+                  uint64_t offset, uint64_t length) {
+  const std::string &style = data.extractedChecksumStyle.empty()
+                                 ? data.archivedChecksumStyle
+                                 : data.extractedChecksumStyle;
+  const std::string &expected = data.extractedChecksumStyle.empty()
+                                    ? data.archivedChecksum
+                                    : data.extractedChecksum;
+
+  if (context.request.verify && isHashStyle(style)) {
+    std::string digest;
+
+    if (!hashRange(*context.source, offset, length, style == "sha256", digest,
+                   context.error))
+      return false;
+
+    if (digest != expected) {
+      context.error = "the " + style + " of '" + data.path +
+                      "' does not match the table of contents: the file is "
+                      "damaged";
+      return false;
+    }
+
+    context.output.checked("checksum of the member (" + style + ")");
+  } else {
+    context.output.notChecked("checksum of the member");
+  }
+
+  return true;
+}
+
 class XarHandler : public Handler {
 public:
   detect::Format format() const override { return detect::XAR; }
@@ -50,9 +84,13 @@ public:
   Status info(Context &context) override;
   Status list(Context &context) override;
   Status cat(Context &context) override;
+  Status extract(Context &context) override;
 
 private:
   static bool open(Context &context, archive::XarReader &reader);
+  static const archive::XarFile *findData(const archive::XarReader &reader,
+                                          const archive::XarFile &file,
+                                          std::string &error);
   static const archive::XarFile *dataFile(const archive::XarReader &reader,
                                           const archive::XarFile &file);
 };
@@ -75,6 +113,51 @@ const archive::XarFile *XarHandler::dataFile(const archive::XarReader &reader,
   }
 
   return nullptr;
+}
+
+// The entry that holds the data of a hard link, for extraction: exactly one
+// entry with the id of the link, and it must hold data itself (a file, or
+// the original of the links), not be a link, a directory or a symbolic link.
+const archive::XarFile *XarHandler::findData(const archive::XarReader &reader,
+                                             const archive::XarFile &file,
+                                             std::string &error) {
+  if (file.type != "hardlink" || file.typeLink.empty() ||
+      file.typeLink == "original")
+    return &file;
+
+  const archive::XarFile *found = nullptr;
+
+  for (const archive::XarFile &other : reader.files()) {
+    if (other.id != file.typeLink)
+      continue;
+
+    if (found != nullptr) {
+      error = "'" + file.path + "' is a hard link to an id that two entries "
+              "have";
+      return nullptr;
+    }
+
+    found = &other;
+  }
+
+  if (found == nullptr) {
+    error = "the hard link '" + file.path +
+            "' refers to an entry that does not exist";
+    return nullptr;
+  }
+
+  const bool holdsData =
+      found->type == "file" ||
+      (found->type == "hardlink" &&
+       (found->typeLink.empty() || found->typeLink == "original"));
+
+  if (found == &file || !holdsData) {
+    error = "the hard link '" + file.path +
+            "' does not refer to the original of a regular file";
+    return nullptr;
+  }
+
+  return found;
 }
 
 Status XarHandler::info(Context &context) {
@@ -301,37 +384,129 @@ Status XarHandler::cat(Context &context) {
 
   // The checksum is checked before anything is written, so that damaged
   // data does not reach the output.
-  const std::string &style = data->extractedChecksumStyle.empty()
-                                 ? data->archivedChecksumStyle
-                                 : data->extractedChecksumStyle;
-  const std::string &expected = data->extractedChecksumStyle.empty()
-                                    ? data->archivedChecksum
-                                    : data->extractedChecksum;
-
-  if (context.request.verify && isHashStyle(style)) {
-    std::string digest;
-
-    if (!hashRange(*context.source, offset, length, style == "sha256", digest,
-                   context.error))
-      return FAILED;
-
-    if (digest != expected) {
-      context.error = "the " + style + " of '" + data->path +
-                      "' does not match the table of contents: the file is "
-                      "damaged";
-      return FAILED;
-    }
-
-    context.output.checked("checksum of the member (" + style + ")");
-  } else {
-    context.output.notChecked("checksum of the member");
-  }
+  if (!verifyMember(context, *data, offset, length))
+    return FAILED;
 
   if (!copyRange(*context.source, offset, length, context.output.out,
                  context.error))
     return FAILED;
 
   return OK;
+}
+
+Status XarHandler::extract(Context &context) {
+  archive::XarReader reader;
+
+  if (!open(context, reader))
+    return FAILED;
+
+  ExtractSession session(context);
+  extract::Extractor &extractor = session.extractor();
+  const std::vector<archive::XarFile> &files = reader.files();
+  std::vector<extract::Entry> entries(files.size());
+  std::vector<char> selected(files.size(), 0);
+  std::vector<const archive::XarFile *> data(files.size(), nullptr);
+
+  // Every entry is checked before anything is written: names, types, what
+  // the hard links refer to, and the encoding of the data.
+  for (size_t i = 0; i < files.size(); i++) {
+    const archive::XarFile &file = files[i];
+    extract::Entry &x = entries[i];
+    x.path = file.path;
+    x.hasMode = file.hasMode;
+    x.mode = file.mode;
+    x.hasMtime = file.hasMtime;
+    x.mtime = file.mtime;
+    bool isFile = false;
+
+    if (file.type == "directory") {
+      x.type = extract::Entry::DIRECTORY;
+    } else if (file.type == "symlink") {
+      x.type = extract::Entry::SYMLINK;
+      x.link = file.linkTarget;
+    } else if (file.type == "file" || file.type == "hardlink") {
+      x.type = extract::Entry::FILE;
+      isFile = true;
+    } else {
+      x.type = extract::Entry::OTHER;
+      x.kind = "an entry of the type '" + file.type + "'";
+    }
+
+    bool isSelected = false;
+
+    if (!extractor.scan(x, isSelected, context.error))
+      return FAILED;
+
+    selected[i] = isSelected;
+
+    if (!isSelected || !isFile)
+      continue;
+
+    const archive::XarFile *holder = findData(reader, file, context.error);
+
+    if (holder == nullptr)
+      return FAILED;
+
+    data[i] = holder;
+    x.size = holder->hasData ? holder->size : 0;
+
+    if (holder->hasData && holder->encoding != archive::XarFile::STORED) {
+      context.error = std::string("'") + holder->path + "' is compressed (" +
+                      encodingText(*holder) +
+                      "); compressed members are not supported yet";
+      return UNSUPPORTED;
+    }
+
+    if (holder->hasData && holder->length != holder->size) {
+      context.error = "the stored length of '" + holder->path +
+                      "' differs from its size";
+      return FAILED;
+    }
+  }
+
+  if (!extractor.checkSelection(context.error) || !session.open())
+    return FAILED;
+
+  for (size_t i = 0; i < files.size(); i++) {
+    if (!selected[i])
+      continue;
+
+    const extract::Entry &x = entries[i];
+
+    if (x.type == extract::Entry::DIRECTORY) {
+      if (!extractor.makeDirectory(x, context.error))
+        return FAILED;
+    } else if (x.type == extract::Entry::SYMLINK) {
+      if (!extractor.makeSymlink(x, context.error))
+        return FAILED;
+    } else {
+      uint64_t offset = 0, length = 0;
+
+      if (data[i]->hasData &&
+          (!reader.dataRange(*data[i], offset, length, context.error) ||
+           !verifyMember(context, *data[i], offset, length)))
+        return FAILED;
+
+      if (!extractor.beginFile(x, true, std::vector<extract::Entry>(),
+                               context.error))
+        return FAILED;
+
+      ExtractSink sink(extractor);
+
+      if (length != 0 &&
+          !copyRange(*context.source, offset, length, sink, context.error)) {
+        if (!sink.error.empty())
+          context.error = sink.error;
+
+        return FAILED;
+      }
+
+      if (!extractor.endFile(context.error))
+        return FAILED;
+    }
+  }
+
+  return session.finish();
 }
 
 } // unnamed namespace

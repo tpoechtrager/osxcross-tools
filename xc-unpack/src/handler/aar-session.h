@@ -14,22 +14,25 @@
 #ifndef XC_UNPACK_HANDLER_AAR_SESSION_H
 #define XC_UNPACK_HANDLER_AAR_SESSION_H
 
-// "ls" and "cat <path>" on an Apple Archive stream that comes in pieces
+// "ls", "cat <path>" and "x" on an Apple Archive stream that comes in pieces
 // (from a file or from the segments of an AEA file).
 
 #include <memory>
 
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/aar.h"
+#include "handler/extract-session.h"
 #include "handler/handler.h"
 
 namespace handler {
 
 class AarSession : public archive::AarHandler {
 public:
-  enum Mode { LIST, CAT };
+  enum Mode { LIST, CAT, EXTRACT };
 
-  AarSession(Context &context, Mode mode);
+  // 'extraction' is for EXTRACT: the target directory is open.
+  AarSession(Context &context, Mode mode,
+             ExtractSession *extraction = nullptr);
 
   // The next bytes of the stream. False, with the reason in the context, if
   // the stream or the output is wrong.
@@ -50,6 +53,7 @@ public:
 private:
   bool writeLine(const archive::AarEntry &entry, const std::string &hash);
   bool writeText(const std::string &text);
+  Action extractEntry(const archive::AarEntry &entry);
 
   Context &context;
   Mode mode;
@@ -61,6 +65,10 @@ private:
   bool hashing;
   bool partial;
   std::unique_ptr<crypto::Hasher> hasher;
+  ExtractSession *extraction;
+  extract::Entry current;
+  bool inFile;
+  std::string extractError;
 };
 
 } // namespace handler

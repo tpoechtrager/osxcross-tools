@@ -48,6 +48,39 @@ TEST("the commands take their arguments") {
   CHECK_EQ(o.request.path, std::string("p"));
 }
 
+TEST("x takes the target, the limit and the paths") {
+  program::Options o;
+  std::string error;
+  REQUIRE(parse({"x", "a", "-C", "out"}, o, error));
+  CHECK_EQ(o.command, std::string("x"));
+  CHECK_EQ(o.request.directory, std::string("out"));
+  CHECK(o.request.selection.empty());
+  CHECK_EQ(o.request.maxSize, handler::DefaultMaxSize);
+  REQUIRE(parse({"x", "a", "-C", "out", "./p/q/", "r", "--max-size", "12"}, o,
+                error));
+  REQUIRE(o.request.selection.size() == 2u);
+  CHECK_EQ(o.request.selection[0], std::string("p/q"));
+  CHECK_EQ(o.request.selection[1], std::string("r"));
+  CHECK_EQ(o.request.maxSize, 12u);
+  REQUIRE(parse({"-C", "out", "x", "a", "--", "-s"}, o, error));
+  CHECK_EQ(o.request.selection[0], std::string("-s"));
+  REQUIRE(parse({"x", "a", "-C", "out", "--max-size",
+                 "9223372036854775807"}, o, error));
+  CHECK(!parse({"x", "a", "-C", "out", "--max-size",
+                "9223372036854775808"}, o, error));
+  CHECK(!parse({"x", "a", "-C", "out", "../p"}, o, error));
+  CHECK_CONTAINS(error, "'..'");
+  CHECK(!parse({"x", "a", "-C", "out", "a//b"}, o, error));
+  CHECK(!parse({"x", "a", "-C", "out", "/p"}, o, error));
+  CHECK(!parse({"x", "a"}, o, error));
+  CHECK_CONTAINS(error, "target directory");
+  CHECK(!parse({"x", "a", "-C", ""}, o, error));
+  CHECK(!parse({"x", "-C", "out"}, o, error));
+  CHECK(!parse({"ls", "a", "-C", "out"}, o, error));
+  CHECK_CONTAINS(error, "only for x");
+  CHECK(!parse({"cat", "a", "--max-size", "1"}, o, error));
+}
+
 TEST("the options can stand anywhere and -- ends them") {
   program::Options o;
   std::string error;
@@ -72,7 +105,7 @@ TEST("wrong command lines are refused with a reason") {
   std::string error;
   CHECK(!parse({}, o, error));
   CHECK_CONTAINS(error, "no command");
-  CHECK(!parse({"x", "a"}, o, error));
+  CHECK(!parse({"y", "a"}, o, error));
   CHECK_CONTAINS(error, "unknown command");
   CHECK(!parse({"info"}, o, error));
   CHECK(!parse({"info", "a", "b"}, o, error));

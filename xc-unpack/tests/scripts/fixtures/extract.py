@@ -1,0 +1,479 @@
+# Test data for "xc-unpack x": the archives and what must be in the target
+# directory afterwards, written from the model of unpack.py (never by reading
+# what the tool wrote). A case is <name>.in (the archive) and <name>.x:
+#
+#   args TAB <path>...        the paths to extract (optional)
+#   status TAB <n>            the exit status
+#   error TAB <text>          a text that the message must have (optional)
+#   T TAB path TAB kind TAB perm TAB size TAB data TAB mtime
+#                             one line for each entry that must be in the
+#                             target, and no others
+#
+# kind is file, dir or symlink. perm is the permission bits in octal (the
+# umask is removed by the test), "-" for a symbolic link. data is
+# "sha256:<hex>" or "sha1:<hex>" for a file, the target for a symbolic link
+# and "-" for a directory. mtime is the time in seconds, "?" if it is not
+# known (a directory that was made for what is in it), or "-" if the archive
+# has none and the time must be that of the extraction.
+#
+# x-cases.list names the cases. The test makes the layout
+#
+#   work/target      the directory that is extracted into
+#   work/sentinel    "sentinel"
+#   work/outside/victim   "victim"
+#
+# and checks that nothing outside the target changed.
+
+import gzip
+import hashlib
+import os
+import struct
+
+from . import aar, common, hfsplus, unpack
+from .unpack import E
+
+SENTINEL_NAMES = ["../sentinel", "../outside/victim"]
+
+
+def sha256(data):
+    return "sha256:" + hashlib.sha256(data).hexdigest()
+
+
+def t_line(e, mtime="same", perm=None):
+    """The expectation of one entry of the model."""
+    when = e.mtime if mtime == "same" else mtime
+    path = unpack.escape(e.path)
+    if e.kind == "dir":
+        p = e.perm if perm is None else perm
+        return ["T", path, "dir", "%o" % (p & 0o777), "0", "-", str(when)]
+    if e.kind == "symlink":
+        return ["T", path, "symlink", "-", "0", unpack.escape(e.link),
+                str(when)]
+    p = e.perm if perm is None else perm
+    return ["T", path, "file", "%o" % (p & 0o777), str(len(e.data)),
+            sha256(e.data), str(when)]
+
+
+def selected(path, selection):
+    return not selection or any(path == s or path.startswith(s + "/")
+                                for s in selection)
+
+
+def expected(entries, selection=(), mtime="same", failed=False, skip=()):
+    """The T lines for the entries of the model. Directories above a
+    selected path that are not selected themselves are private. After a
+    failure (failed) the directories are not finished: 0700, no time, and
+    symbolic links do not exist."""
+    lines = []
+    seen = set()
+    for e in entries:
+        if e.path in skip or not selected(e.path, selection):
+            continue
+        if failed and e.kind == "symlink":
+            continue
+        if e.kind == "dir" and failed:
+            line = t_line(e, "?", 0o700)
+        else:
+            line = t_line(e, mtime)
+        lines.append(line)
+        seen.add(e.path)
+    for e in entries:
+        parts = e.path.split("/")
+        for i in range(1, len(parts)):
+            parent = "/".join(parts[:i])
+            if e.path in seen and parent not in seen:
+                lines.append(["T", parent, "dir", "700", "0", "-", "?"])
+                seen.add(parent)
+    return lines
+
+
+class Case:
+    def __init__(self, directory):
+        self.directory = directory
+        self.names = []
+
+    def add(self, name, data, status=0, lines=(), error=None, args=(),
+            options=()):
+        with open(os.path.join(self.directory, name + ".in"), "wb") as f:
+            f.write(data)
+        text = []
+        if args:
+            text.append("\t".join(["args"] + list(args)))
+        if options:
+            text.append("\t".join(["options"] + list(options)))
+        text.append("status\t%d" % status)
+        if error:
+            text.append("error\t" + error)
+        text.extend("\t".join(line) for line in lines)
+        with open(os.path.join(self.directory, name + ".x"), "wb") as f:
+            f.write(("\n".join(text) + "\n").encode("utf-8"))
+        self.names.append(name)
+
+
+def item(name, mode, data=b"", ino=0, nlink=1, mtime=1700000000, dev=7):
+    return dict(name=name, mode=mode, data=data, uid=501, gid=20,
+                mtime=mtime, ino=ino, nlink=nlink, dev=dev)
+
+
+def newc(items):
+    return unpack.newc(items)
+
+
+def hfs_expected(model, selection):
+    """T lines from the listing of the volume model: the permission bits,
+    the size, the SHA-1 and the target are those of the model."""
+    lines = []
+    for row in model.listing().splitlines():
+        f = row.split("\t")
+        path, kind, mode, mtime, size, extra = f[0], f[1], int(f[2], 8), \
+            f[5], f[6], f[9]
+        if not selected(path, selection):
+            continue
+        if kind == "dir":
+            lines.append(["T", path, "dir", "%o" % (mode & 0o777), "0", "-",
+                          mtime])
+        elif kind == "symlink":
+            lines.append(["T", path, "symlink", "-", "0", extra, mtime])
+        else:
+            lines.append(["T", path, "file", "%o" % (mode & 0o777), size,
+                          "sha1:" + extra, mtime])
+    have = set(line[1] for line in lines)
+    for line in list(lines):
+        parts = line[1].split("/")
+        for i in range(1, len(parts)):
+            parent = "/".join(parts[:i])
+            if parent not in have:
+                lines.append(["T", parent, "dir", "700", "0", "-", "?"])
+                have.add(parent)
+    return lines
+
+
+def model_cases(case):
+    entries = unpack.tree()
+    items = unpack.cpio_entries(entries)
+    tree = expected(entries)
+    nc = newc(items)
+    case.add("x-cpio-newc", nc, lines=tree)
+    case.add("x-cpio-odc", unpack.cpio_odc(items), lines=tree)
+    case.add("x-cpio-crc", unpack.newc(items, crc=True), lines=tree)
+    case.add("x-gzip-cpio", gzip.compress(nc, 6, mtime=0), lines=tree)
+    case.add("x-aar", unpack.aar_stream(entries), lines=tree)
+    case.add("x-aea", unpack.aea.build(unpack.aar_stream(entries, False),
+                                       4096, 4),
+             lines=expected(entries, mtime="-"))
+    ordered = unpack.xar_document_order(entries)
+    case.add("x-xar", unpack.xar_archive(ordered), lines=tree)
+    # A selection: one directory, one file, a prefix that is not a path.
+    case.add("x-select-dir", nc, args=["d"],
+             lines=expected(entries, ["d"]))
+    case.add("x-select-file", nc, args=["./d/a.txt", "big.bin"],
+             lines=expected(entries, ["d/a.txt", "big.bin"]))
+    case.add("x-select-prefix", nc, args=["d/a"], status=1,
+             error="no such entry", lines=[])
+    case.add("x-select-missing", nc, args=["big.bin", "nope"], status=1,
+             error="no such entry: 'nope'", lines=[])
+    case.add("x-select-xar", unpack.xar_archive(ordered), args=["d/lnk"],
+             lines=expected(entries, ["d/lnk"]))
+
+    # Hard links.
+    data = common.text_bytes("link", 500)
+    pair = [E("one", "file", 0o644, data), E("two", "file", 0o640, data,
+                                             mtime=1700000500)]
+    hard = [item("one", 0o100644, data, 9, 2),
+            item("two", 0o100640, data, 9, 2, 1700000500)]
+    want = expected(pair)
+    case.add("x-cpio-odc-links", unpack.cpio_odc(hard), lines=want)
+    # newc: the data is with the last link.
+    first = dict(hard[0], data=b"")
+    case.add("x-cpio-newc-links", newc([first, hard[1]]), lines=want)
+    # The carrier is the first link, or one in the middle.
+    third = dict(hard[1], name="three", mtime=1700000900, mode=0o100600)
+    mid = dict(hard[0], name="mid")
+    tri = [E("one", "file", 0o644, data), E("mid", "file", 0o644, data),
+           E("three", "file", 0o600, data, mtime=1700000900)]
+    case.add("x-cpio-links-first-carrier",
+             newc([hard[0], dict(mid, data=b""), dict(third, data=b"")]),
+             lines=expected(tri))
+    case.add("x-cpio-links-middle-carrier",
+             newc([dict(hard[0], data=b""), mid, dict(third, data=b"")]),
+             lines=expected(tri))
+    # The carrier is not selected: the selected links still get the data.
+    case.add("x-cpio-links-carrier-not-selected",
+             newc([dict(hard[0], data=b""), hard[1]]), args=["one"],
+             lines=expected(pair, ["one"]))
+    # Several links with data and a selected one without: ambiguous.
+    amb = [item("a", 0o100644, b"xx", 4, 3), item("b", 0o100644, b"yy", 4, 3),
+           item("c", 0o100644, b"", 4, 3)]
+    case.add("x-cpio-links-ambiguous", newc(amb), status=1,
+             error="hard link without data", lines=[])
+    case.add("x-cpio-links-ambiguous-unselected", newc(amb), args=["a"],
+             lines=expected([E("a", "file", 0o644, b"xx")]))
+    # The links of an Xcode .xip: the later links have the size of the file
+    # and the data "NULLcanary" and zeros, and get the data of the first. A
+    # link with other data of the same size has its own.
+    canary = b"NULLcanary" + bytes(len(data) - 10)
+    xip = [item("a", 0o100644, data, 9, 3), item("b", 0o100755, canary, 9, 3,
+                                                  1700000100),
+           item("c", 0o100600, canary, 9, 3, 1700000200)]
+    case.add("x-cpio-odc-canary", unpack.cpio_odc(xip),
+             lines=expected([E("a", "file", 0o644, data),
+                             E("b", "file", 0o755, data, mtime=1700000100),
+                             E("c", "file", 0o600, data, mtime=1700000200)]))
+    case.add("x-cpio-odc-canary-selected", unpack.cpio_odc(xip),
+             args=["c"], lines=expected([E("c", "file", 0o600, data,
+                                           mtime=1700000200)]))
+    other = common.text_bytes("other", 500)
+    own = [item("a", 0o100644, data, 9, 2), item("b", 0o100644, other, 9, 2)]
+    case.add("x-cpio-odc-own-data", unpack.cpio_odc(own),
+             lines=expected([E("a", "file", 0o644, data),
+                             E("b", "file", 0o644, other)]))
+    short = [item("a", 0o100644, b"xyz", 4, 2),
+             item("b", 0o100644, b"NUL", 4, 2)]
+    case.add("x-cpio-odc-short-canary", unpack.cpio_odc(short),
+             lines=expected([E("a", "file", 0o644, b"xyz"),
+                             E("b", "file", 0o644, b"NUL")]))
+    # XAR hard links.
+    case.add("x-xar-hardlinks", unpack.xar_archive(
+        pair, links={"two": "one"}), lines=want)
+
+    # The model of the HFS+ volume. The two entries with a compression type
+    # that is not known cannot be read, so they are not selected.
+    model = hfsplus.model()
+    top = ["attrs-only", "bin", "docs", "frag", "links", "many", "zip/attr",
+           "zip/attr-empty", "zip/attr-stored", "zip/rsrc-blocks",
+           "zip/rsrc-exact-blocks", "zip/rsrc-one-block",
+           "zip/rsrc-stored-first", "zip/rsrc-stored-last",
+           "zip/with-attrs"]
+    dmg = unpack.hfs_image(model)[0]
+    case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
+    case.add("x-macbinary", unpack.macbinary_of(dmg), args=top,
+             lines=hfs_expected(model, top))
+    # The volume has two files that cannot be read; what comes before them
+    # stays, and the directories are not finished.
+    case.add("x-udif-unreadable", dmg, args=["zip/type7"], status=1,
+             error="zip/type7",
+             lines=[["T", "zip", "dir", "700", "0", "-", "?"]])
+
+
+def hostile_cases(case):
+    f = lambda name, data=b"x": item(name, 0o100644, data, 1)  # noqa: E731
+    d = lambda name, mode=0o755: item(name, 0o040000 | mode)  # noqa: E731
+    s = lambda name, target: item(name, 0o120777, target.encode())  # noqa: E731
+
+    # Names. All of these fail before anything is written.
+    for name, path in (("abs", "/xc-unpack-test-absolute"),
+                       ("dotdot", "../sentinel"),
+                       ("dotdot-mid", "a/../../sentinel"),
+                       ("dotdot-end", "a/.."),
+                       ("dot-mid", "a/./b"),
+                       ("empty-component", "a//b"),
+                       ("long-component", "a/" + "x" * 256)):
+        case.add("h-name-" + name,
+                 newc([f("fine"), f(path), f("later")]), status=1,
+                 lines=[])
+    deep = "/".join(["d"] * 1025)
+    case.add("h-name-deep", newc([f(deep)]), status=1, error="deeper",
+             lines=[])
+    case.add("h-name-nul", unpack.aar_stream([E("a\0b", "file", 0o644,
+                                                b"x")]), status=1,
+             error="NUL", lines=[])
+    case.add("h-name-empty-file", newc([f("")]), status=1, lines=[])
+    # The names are checked also if they are not selected.
+    case.add("h-name-unselected", newc([f("good"), f("../sentinel")]),
+             args=["good"], status=1, lines=[])
+
+    case.add("h-name-dash", newc([f("-dash", b"d"), f("other")]),
+             args=["-dash"],
+             lines=[["T", "-dash", "file", "644", "1", sha256(b"d"),
+                     "1700000000"]])
+
+    # The names that are fine: a leading ./ and a trailing / of a directory.
+    case.add("h-name-dot-slash",
+             newc([d("./"), d("./a/"), f("./a/b"), f(".//c")]),
+             lines=[["T", "a", "dir", "755", "0", "-", "1700000000"],
+                    ["T", "a/b", "file", "644", "1", sha256(b"x"),
+                     "1700000000"],
+                    ["T", "c", "file", "644", "1", sha256(b"x"),
+                     "1700000000"]])
+
+    # Types.
+    for name, mode in (("char", 0o020644), ("block", 0o060644),
+                       ("fifo", 0o010644), ("socket", 0o140644),
+                       ("unknown", 0o070644)):
+        case.add("h-type-" + name, newc([f("fine"), item("dev", mode)]),
+                 status=1, error="not extracted", lines=[])
+    case.add("h-type-unselected", newc([f("fine"), item("dev", 0o010644)]),
+             args=["fine"], lines=[["T", "fine", "file", "644", "1",
+                                    sha256(b"x"), "1700000000"]])
+
+    # A link that points out, and names below it.
+    for name, order in (("link-first", 0), ("link-last", 1)):
+        pair = [s("a", "../outside"), f("a/victim", b"overwritten")]
+        if order:
+            pair.reverse()
+        case.add("h-" + name, newc(pair), status=1, error="collides",
+                 lines=[["T", "a", "dir", "700", "0", "-", "?"],
+                        ["T", "a/victim", "file", "644", "11",
+                         sha256(b"overwritten"), "1700000000"]])
+    case.add("h-link-abs", newc([s("a", "/tmp"), f("a/b")]), status=1,
+             error="collides",
+             lines=[["T", "a", "dir", "700", "0", "-", "?"],
+                    ["T", "a/b", "file", "644", "1", sha256(b"x"),
+                     "1700000000"]])
+    # A link that is only a link may point anywhere.
+    case.add("h-link-outside-ok",
+             newc([s("out", "../outside"), s("abs", "/etc"),
+                   s("up", "../../..")]),
+             lines=[["T", "out", "symlink", "-", "0", "../outside",
+                     "1700000000"],
+                    ["T", "abs", "symlink", "-", "0", "/etc", "1700000000"],
+                    ["T", "up", "symlink", "-", "0", "../../..",
+                     "1700000000"]])
+    case.add("h-link-empty-target", newc([s("a", "")]), status=1,
+             error="empty", lines=[])
+
+    # Collisions inside the archive.
+    case.add("h-dup-file", newc([f("x", b"one"), f("x", b"two")]), status=1,
+             error="collides",
+             lines=[["T", "x", "file", "644", "3", sha256(b"one"),
+                     "1700000000"]])
+    case.add("h-file-then-dir", newc([f("a", b"one"), f("a/b", b"two")]),
+             status=1, error="collides",
+             lines=[["T", "a", "file", "644", "3", sha256(b"one"),
+                     "1700000000"]])
+    case.add("h-dir-then-file", newc([d("a"), f("a", b"two")]), status=1,
+             error="collides",
+             lines=[["T", "a", "dir", "700", "0", "-", "?"]])
+    case.add("h-dup-dir", newc([d("a"), d("a")]), status=1, error="twice",
+             lines=[["T", "a", "dir", "700", "0", "-", "?"]])
+    case.add("h-dir-after-content", newc([f("a/b"), d("a", 0o750)]),
+             lines=[["T", "a", "dir", "750", "0", "-", "1700000000"],
+                    ["T", "a/b", "file", "644", "1", sha256(b"x"),
+                     "1700000000"]])
+    case.add("h-dup-link", newc([s("a", "x"), s("a", "y")]), status=1,
+             error="collides",
+             lines=[["T", "a", "symlink", "-", "0", "x", "1700000000"]])
+    # Names that a case-insensitive or normalizing file system treats as one.
+    # The test checks that nothing was overwritten.
+    case.add("h-case", newc([f("Foo", b"upper"), f("foo", b"lower")]),
+             lines=[])
+    case.add("h-case-dir",
+             newc([f("Dir/one", b"upper"), f("dir/two", b"lower")]),
+             lines=[])
+    case.add("h-unicode",
+             newc([f("é", b"composed"), f("é", b"decomposed")]),
+             lines=[])
+
+    # Modes: the special bits are not set, a directory can have no access.
+    case.add("h-modes",
+             newc([item("suid", 0o104755, b"s"), item("sgid", 0o102755, b"g"),
+                   item("sticky", 0o101777, b"t"),
+                   item("all", 0o107777, b"a"), d("tmp", 0o1777),
+                   d("sg", 0o2755)]),
+             lines=[["T", "suid", "file", "755", "1", sha256(b"s"),
+                     "1700000000"],
+                    ["T", "sgid", "file", "755", "1", sha256(b"g"),
+                     "1700000000"],
+                    ["T", "sticky", "file", "777", "1", sha256(b"t"),
+                     "1700000000"],
+                    ["T", "all", "file", "777", "1", sha256(b"a"),
+                     "1700000000"],
+                    ["T", "tmp", "dir", "777", "0", "-", "1700000000"],
+                    ["T", "sg", "dir", "755", "0", "-", "1700000000"]])
+    case.add("h-dir-0000",
+             newc([d("a", 0), f("a/f"), d("a/b", 0o500), d("a/b/c", 0),
+                   f("a/b/c/g"), s("a/lnk", "f")]),
+             lines=[["T", "a", "dir", "0", "0", "-", "1700000000"],
+                    ["T", "a/f", "file", "644", "1", sha256(b"x"),
+                     "1700000000"],
+                    ["T", "a/b", "dir", "500", "0", "-", "1700000000"],
+                    ["T", "a/b/c", "dir", "0", "0", "-", "1700000000"],
+                    ["T", "a/b/c/g", "file", "644", "1", sha256(b"x"),
+                     "1700000000"],
+                    ["T", "a/lnk", "symlink", "-", "0", "f", "1700000000"]])
+    case.add("h-file-0000", newc([item("f", 0o100000, b"data")]),
+             lines=[["T", "f", "file", "0", "4", sha256(b"data"),
+                     "1700000000"]])
+
+    # Apple Archive: a declared size that is not available.
+    huge = aar.record([aar.u("TYP1", ord("F")), aar.p("PATP", "huge"),
+                       aar.u("MOD2", 0o100644),
+                       ("DATC", struct.pack("<Q", 1 << 40))])
+    case.add("h-huge-size", huge, status=1, error="--max-size", lines=[])
+    # Entries of an Apple Archive of an unknown type.
+    odd = aar.record([aar.u("TYP1", ord("P")), aar.p("PATP", "pipe"),
+                      aar.u("MOD2", 0o010644)])
+    case.add("h-aar-type", odd, status=1, error="not extracted", lines=[])
+
+    # XAR: hard links that do not lead to a regular file.
+    ents = [E("target", "symlink", 0o777, link="/etc/passwd"),
+            E("dir", "dir", 0o755), E("copy", "file", 0o644, b"")]
+    case.add("h-xar-link-to-symlink",
+             xar_with_link_id(ents, {"copy": "1"}), status=1,
+             error="does not refer to the original", lines=[])
+    case.add("h-xar-link-to-dir", xar_with_link_id(ents, {"copy": "2"}),
+             status=1, error="does not refer to the original", lines=[])
+    case.add("h-xar-link-missing", xar_with_link_id(ents, {"copy": "999"}),
+             status=1, error="does not exist", lines=[])
+    cyc = [E("a", "file", 0o644, b""), E("b", "file", 0o644, b"")]
+    case.add("h-xar-link-cycle", xar_with_link_id(cyc, {"a": "2", "b": "1"}),
+             status=1, error="does not refer to the original", lines=[])
+    # A symbolic link in a XAR archive that is named like a directory above.
+    case.add("h-xar-dotdot", unpack.xar_archive(
+        [E("..", "dir", 0o755), E("../x", "file", 0o644, b"x")]), status=1,
+        lines=[])
+
+    # Failures. The CRC of a gzip file is found by the first pass, before
+    # anything is written.
+    entries = unpack.tree()
+    items = unpack.cpio_entries(entries)
+    nc = newc(items)
+    gz = gzip.compress(nc, 6, mtime=0)
+    case.add("h-gzip-cut", gz[:len(gz) - 40000], status=1,
+             error="ends too early", lines=[], options=["--format",
+                                                        "gzip-cpio"])
+    bad = bytearray(gz)
+    bad[-8] ^= 1
+    case.add("h-gzip-bad-crc", bytes(bad), status=1, lines=[])
+    # A segment of an AEA file that is wrong when it is decoded, in the data
+    # of the last file: the files before it stay, the file that was being
+    # written is removed, and the directories are not finished.
+    notime = unpack.aar_stream(entries, with_time=False)
+    raw = unpack.aea.build(notime, 4096, 4, raw=True)
+    at = raw.find(entries[-1].data[1000:1032])
+    assert at > 0
+    damaged = bytearray(raw)
+    damaged[at] ^= 0xff
+    done = [e for e in entries if e.path in ("d", "d/a.txt", "d/empty",
+                                             "d/run", "d/tab\tname",
+                                             "d/back\\slash")]
+    case.add("h-aea-bad-segment", bytes(damaged), status=1,
+             lines=expected(done, mtime="-", failed=True))
+    ordered = unpack.xar_document_order(entries)
+    case.add("h-xar-bad-member", unpack.xar_archive(
+        ordered, bad_checksum="big.bin"), status=1, error="damaged",
+        lines=expected([e for e in ordered if e.path != "big.bin"],
+                       failed=True))
+    case.add("h-xar-compressed", unpack.xar_archive(
+        ordered, ("big.bin",)), status=4, error="compressed", lines=[])
+
+    # A hard-link group whose carrier is not selected is in the model cases.
+    # A deep tree that is still allowed.
+    path = "/".join(["x%d" % i for i in range(200)])
+    case.add("h-deep-ok", newc([f(path + "/file", b"deep")]),
+             lines=expected([E(path + "/file", "file", 0o644, b"deep")]))
+
+
+def xar_with_link_id(entries, links):
+    """A XAR archive in which the paths of 'links' are hard links to the ids
+    that it maps them to, which need not exist."""
+    return unpack.xar_archive(entries, raw_links=links)
+
+
+def write(directory):
+    os.makedirs(directory, exist_ok=True)
+    case = Case(directory)
+    model_cases(case)
+    hostile_cases(case)
+    with open(os.path.join(directory, "x-cases.list"), "w") as f:
+        f.write("\n".join(case.names) + "\n")

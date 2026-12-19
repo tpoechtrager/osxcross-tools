@@ -29,16 +29,26 @@ public:
   Status cat(Context &context) override {
     return run(context, context.request.hasPath ? CAT : PAYLOAD);
   }
+  Status extract(Context &context) override {
+    ExtractSession extraction(context);
+
+    if (!extraction.open())
+      return FAILED;
+
+    return run(context, EXTRACT, &extraction);
+  }
 
 private:
-  enum Mode { LIST, CAT, PAYLOAD };
+  enum Mode { LIST, CAT, PAYLOAD, EXTRACT };
 
-  static Status run(Context &context, Mode mode);
+  static Status run(Context &context, Mode mode,
+                    ExtractSession *extraction = nullptr);
 };
 
 // Decodes the segments in order and gives them to the Apple Archive reader
 // (or to the output for the payload) until the reader is done.
-Status AeaHandler::run(Context &context, Mode mode) {
+Status AeaHandler::run(Context &context, Mode mode,
+                       ExtractSession *extraction) {
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
 
@@ -49,8 +59,11 @@ Status AeaHandler::run(Context &context, Mode mode) {
   std::unique_ptr<AarSession> session;
 
   if (mode != PAYLOAD)
-    session.reset(new AarSession(context, mode == LIST ? AarSession::LIST
-                                                       : AarSession::CAT));
+    session.reset(new AarSession(
+        context,
+        mode == LIST ? AarSession::LIST
+                     : mode == CAT ? AarSession::CAT : AarSession::EXTRACT,
+        extraction));
 
   for (const archive::AeaSegment &segment : segments) {
     if (session && session->done())

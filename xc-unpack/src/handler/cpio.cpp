@@ -13,13 +13,16 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <utility>
 #include <vector>
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
+#include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/gzip-cpio.h"
+#include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
 #include "listing/listing.h"
@@ -30,6 +33,10 @@ namespace {
 
 // The most hard-linked files that "ls" remembers, to name the first link.
 const size_t MaxLinkGroups = 1000000;
+// The data of a link that only stands for the first link of its file (see
+// ExtractScanner).
+const char PlaceholderText[] = "NULLcanary";
+const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
 // The longest symbolic link target that is read.
 const size_t MaxTargetSize = 65536;
 
@@ -336,6 +343,232 @@ public:
   uint64_t bytes;
 };
 
+// "x", first pass: checks all names and the selection, and notes the hard
+// links. Nothing is written.
+//
+// In the cpio archives of an Xcode .xip only the first link of a file has the
+// data. The other links have the size of the file, but their data is the
+// bytes "NULLcanary" and zeros, which "cpio -i" of Apple replaces by a link.
+// Such a link is noted as a link without data, so that it gets the data of
+// the first one. The data of every other link is its own, as in other odc
+// archives.
+class ExtractScanner : public archive::CpioHandler {
+public:
+  ExtractScanner(extract::Extractor &extractor, archive::CpioLinks &links)
+      : extractor(extractor), links(links), failed(false), probing(false),
+        selected(false), probeOffset(0), probeMatches(true) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    selected = false;
+    probing = false;
+    failed = true;
+
+    if (!extractor.scan(convert(e), selected, error))
+      return STOP;
+
+    if (selected && e.isSymlink() && e.size > MaxTargetSize) {
+      error = "'" + listing::escape(e.name) +
+              "': the symbolic link target is too long";
+      return STOP;
+    }
+
+    // Is it a later link whose data is the placeholder?
+    if (e.isRegular() && e.nlink > 1 && e.size >= PlaceholderSize &&
+        !groups.insert(std::make_pair(e.dev, e.ino)).second) {
+      probing = true;
+      probeOffset = 0;
+      probeMatches = true;
+      failed = false;
+      return READ_DATA;
+    }
+
+    if (!links.note(e, selected, error))
+      return STOP;
+
+    failed = false;
+    return SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    for (size_t i = 0; i < size && probeMatches; i++) {
+      const uint64_t at = probeOffset + i;
+      probeMatches = bytes[i] ==
+                     (at < PlaceholderSize
+                          ? static_cast<uint8_t>(PlaceholderText[at])
+                          : 0);
+    }
+
+    probeOffset += size;
+    return true;
+  }
+
+  bool entryEnd(const archive::CpioEntry &e) override {
+    if (!probing)
+      return true;
+
+    probing = false;
+    archive::CpioEntry noted = e;
+
+    if (probeMatches)
+      noted.size = 0;
+
+    return links.note(noted, selected, error) || (failed = true, false);
+  }
+
+  static extract::Entry convert(const archive::CpioEntry &e) {
+    extract::Entry entry;
+    entry.path = e.name;
+    entry.hasMode = entry.hasMtime = true;
+    entry.mode = e.mode & 07777;
+    entry.mtime = static_cast<int64_t>(e.mtime);
+    entry.size = e.size;
+
+    switch (e.mode & 0170000) {
+    case 0040000:
+      entry.type = extract::Entry::DIRECTORY;
+      break;
+    case 0100000:
+      entry.type = extract::Entry::FILE;
+      break;
+    case 0120000:
+      entry.type = extract::Entry::SYMLINK;
+      break;
+    default:
+      entry.type = extract::Entry::OTHER;
+      entry.kind = (e.mode & 0170000) == 0010000   ? "a FIFO"
+                   : (e.mode & 0170000) == 0020000 ? "a character device"
+                   : (e.mode & 0170000) == 0060000 ? "a block device"
+                   : (e.mode & 0170000) == 0140000 ? "a socket"
+                                                   : "an entry of an "
+                                                     "unknown type";
+      break;
+    }
+
+    return entry;
+  }
+
+  extract::Extractor &extractor;
+  archive::CpioLinks &links;
+  bool failed;
+  std::string error;
+
+private:
+  bool probing;
+  bool selected;
+  uint64_t probeOffset;
+  bool probeMatches;
+  // The (device, inode) of the files that have a link already.
+  std::set<std::pair<uint64_t, uint64_t> > groups;
+};
+
+// "x", second pass: writes the entries. A link without data gets its data
+// when the link that has it is read.
+class ExtractWriter : public archive::CpioHandler {
+public:
+  ExtractWriter(extract::Extractor &extractor, const archive::CpioLinks &links)
+      : extractor(extractor), links(links), failed(false), inFile(false),
+        isLink(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    current = ExtractScanner::convert(e);
+    inFile = isLink = false;
+    target.clear();
+    bool selected = false;
+
+    if (!extractor.scan(current, selected, error))
+      return stop();
+
+    if (e.isRegular()) {
+      const archive::CpioLinkAction action = links.action(e, selected);
+
+      if (action.defer || !action.readData)
+        return SKIP_DATA;
+
+      std::vector<extract::Entry> copies;
+
+      if (action.group != nullptr) {
+        for (size_t i = 0; i < action.group->names.size(); i++) {
+          extract::Entry copy = current;
+          copy.path = action.group->names[i];
+          copy.mode = action.group->modes[i] & 07777;
+          copy.mtime = static_cast<int64_t>(action.group->mtimes[i]);
+          copy.size = action.group->size;
+          copies.push_back(copy);
+        }
+      }
+
+      if (!extractor.beginFile(current, action.writeHere, copies, error))
+        return stop();
+
+      inFile = true;
+      return e.size > 0 ? READ_DATA : SKIP_DATA;
+    }
+
+    if (!selected)
+      return SKIP_DATA;
+
+    if (e.isDirectory()) {
+      if (!extractor.makeDirectory(current, error))
+        return stop();
+
+      return SKIP_DATA;
+    }
+
+    if (e.isSymlink()) {
+      isLink = true;
+      return READ_DATA;
+    }
+
+    return SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    if (isLink) {
+      target.append(reinterpret_cast<const char *>(bytes), size);
+      return true;
+    }
+
+    return extractor.write(bytes, size, error) || (failed = true, false);
+  }
+
+  bool entryEnd(const archive::CpioEntry &) override {
+    if (inFile) {
+      inFile = false;
+
+      if (!extractor.endFile(error))
+        return (failed = true, false);
+    }
+
+    if (isLink) {
+      isLink = false;
+      current.link = target;
+
+      if (!extractor.makeSymlink(current, error))
+        return (failed = true, false);
+    }
+
+    return true;
+  }
+
+  extract::Extractor &extractor;
+  const archive::CpioLinks &links;
+  bool failed;
+  std::string error;
+
+private:
+  Action stop() {
+    failed = true;
+    return STOP;
+  }
+
+  extract::Entry current;
+  bool inFile;
+  bool isLink;
+  std::string target;
+};
+
 class CpioFormatHandler : public Handler {
 public:
   explicit CpioFormatHandler(bool gzip) : gzip(gzip) {}
@@ -347,6 +580,7 @@ public:
   Status info(Context &context) override;
   Status list(Context &context) override;
   Status cat(Context &context) override;
+  Status extract(Context &context) override;
 
 private:
   bool gzip;
@@ -440,6 +674,42 @@ Status CpioFormatHandler::cat(Context &context) {
 
   context.output.notChecked("the contents of the entries");
   return OK;
+}
+
+Status CpioFormatHandler::extract(Context &context) {
+  ExtractSession session(context);
+  archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
+  ExtractScanner scanner(session.extractor(), links);
+
+  // The first pass checks every name and finds the hard links before
+  // anything is written.
+  if (!runCpio(context, gzip, scanner) || scanner.failed) {
+    if (scanner.failed)
+      context.error = scanner.error;
+
+    return FAILED;
+  }
+
+  if (!links.finish(context.error) ||
+      !session.extractor().checkSelection(context.error) || !session.open())
+    return FAILED;
+
+  session.extractor().startSecondPass();
+  ExtractWriter writer(session.extractor(), links);
+
+  if (!runCpio(context, gzip, writer) || writer.failed) {
+    if (writer.failed)
+      context.error = writer.error;
+
+    return FAILED;
+  }
+
+  context.output.notChecked("the contents of the entries");
+
+  if (gzip)
+    context.output.checked("CRC-32 and length of each gzip member");
+
+  return session.finish();
 }
 
 } // unnamed namespace

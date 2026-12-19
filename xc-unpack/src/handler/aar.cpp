@@ -21,8 +21,9 @@ namespace handler {
 
 namespace {
 
-Status run(Context &context, AarSession::Mode mode) {
-  AarSession session(context, mode);
+Status run(Context &context, AarSession::Mode mode,
+           ExtractSession *extraction = nullptr) {
+  AarSession session(context, mode, extraction);
   std::vector<uint8_t> buffer(PieceSize);
   const archive::Source &source = *context.source;
 
@@ -55,6 +56,14 @@ public:
     }
 
     return run(context, AarSession::CAT);
+  }
+  Status extract(Context &context) override {
+    ExtractSession extraction(context);
+
+    if (!extraction.open())
+      return FAILED;
+
+    return run(context, AarSession::EXTRACT, &extraction);
   }
 };
 

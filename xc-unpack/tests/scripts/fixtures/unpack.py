@@ -320,7 +320,7 @@ def iso(seconds):
 
 
 def xar_archive(entries, compress_paths=(), bad_checksum=None,
-                links=None, signature=False):
+                links=None, signature=False, raw_links=None):
     """A XAR archive of the model; the members in 'compress_paths' are
     zlib-compressed. 'links' maps a path to the path of the entry that it is
     a hard link to."""
@@ -329,6 +329,7 @@ def xar_archive(entries, compress_paths=(), bad_checksum=None,
     for i, e in enumerate(entries):
         ids[e.path] = i + 1
     links = links or {}
+    raw_links = raw_links or {}
 
     def element(e):
         base = e.path.split("/")[-1]
@@ -337,7 +338,11 @@ def xar_archive(entries, compress_paths=(), bad_checksum=None,
                 "symlink": "symlink"}[e.kind]
         text = ['<file id="%d"><name>%s</name>' % (ids[e.path], name)]
         data = e.data if e.kind == "file" else None
-        if e.path in links:
+        if e.path in raw_links:
+            text.append('<type link="%s">hardlink</type>' %
+                        raw_links[e.path])
+            data = None
+        elif e.path in links:
             text.append('<type link="%d">hardlink</type>' %
                         ids[links[e.path]])
             data = None
@@ -446,12 +451,18 @@ def xar_cases(directory):
 
 # Disk images
 
-def hfs_case(directory, name, model):
+def hfs_image(model):
+    """The UDIF image of a volume model: (dmg, disk, volume)."""
     volume = model.build()
     assert len(volume) % hfsdisk.BLOCK == 0
     disk = hfsdisk.apm_disk(volume, True)
     dmg = udif.build(disk, [("Disk (Apple_HFS : 0)", 0, 0,
                              [("zlib", len(disk) // hfsdisk.BLOCK)])])
+    return dmg, disk, volume
+
+
+def hfs_case(directory, name, model):
+    dmg, disk, volume = hfs_image(model)
     lss = model.listing()
     plain = ""
     cat = []
@@ -469,17 +480,8 @@ def hfs_case(directory, name, model):
     return dmg, disk, plain, lss, cat
 
 
-def hfs_cases(directory):
-    dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
-                                          hfsplus.hfsx_model())
-    hfs_case(directory, "udif-full", hfsplus.model())
-    add(directory, "udif-disk", disk)
-    # The length of the property list in the trailer is beyond the file.
-    bad = bytearray(dmg)
-    bad[-512 + 224:-512 + 232] = (1 << 40).to_bytes(8, "big")
-    add(directory, "udif-bad", bytes(bad))
-
-    # MacBinary: the header, the data fork padded to 128 bytes.
+def macbinary_of(dmg):
+    """A MacBinary file: the header, the data fork padded to 128 bytes."""
     name = b"Fixture.dmg"
     header = bytearray(128)
     header[1] = len(name)
@@ -495,7 +497,21 @@ def hfs_cases(directory):
     header[124:126] = struct.pack(">H", binascii.crc_hqx(bytes(header[:124]),
                                                          0))
     padded = dmg + bytes(-len(dmg) % 128)
-    add(directory, "macbinary", bytes(header) + padded, plain, lss,
+    return bytes(header) + padded
+
+
+def hfs_cases(directory):
+    dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
+                                          hfsplus.hfsx_model())
+    hfs_case(directory, "udif-full", hfsplus.model())
+    add(directory, "udif-disk", disk)
+    # The length of the property list in the trailer is beyond the file.
+    bad = bytearray(dmg)
+    bad[-512 + 224:-512 + 232] = (1 << 40).to_bytes(8, "big")
+    add(directory, "udif-bad", bytes(bad))
+
+    header_and_fork = macbinary_of(dmg)
+    add(directory, "macbinary", header_and_fork, plain, lss,
         "\n".join(cat) + "\n", raw=dmg,
         info=["format: MacBinary file (version 130, with the mBIN signature)",
               "name: Fixture.dmg", "type: 'dmg ', creator: 'ddsk'",
@@ -505,7 +521,9 @@ def hfs_cases(directory):
 
 
 def write(directory):
+    from . import extract
     os.makedirs(directory, exist_ok=True)
+    extract.write(directory)
     cpio_cases(directory)
     aar_cases(directory)
     pbzx_cases(directory)

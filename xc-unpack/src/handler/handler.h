@@ -19,8 +19,10 @@
 // The wrapper formats (MacBinary, gzip-cpio, AEA) use the handler of what
 // they contain.
 
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "common/formats/archive/source.h"
 #include "detect/detect.h"
@@ -38,10 +40,13 @@ enum Status {
   UNSUPPORTED = 4
 };
 
+// The default of --max-size: 64 GiB.
+const uint64_t DefaultMaxSize = 64ull << 30;
+
 struct Request {
   Request()
       : hasPath(false), hash(false), raw(false), verify(true), partition(0),
-        threads(1) {}
+        threads(1), maxSize(DefaultMaxSize) {}
 
   bool hasPath;
   std::string path;
@@ -50,6 +55,11 @@ struct Request {
   bool verify; // false with --no-verify
   size_t partition;
   unsigned threads;
+  // "x": the target directory (-C), the paths to extract (as splitName()
+  // accepts them; none means all) and the limit for the data (--max-size).
+  std::string directory;
+  std::vector<std::string> selection;
+  uint64_t maxSize;
 };
 
 struct Context {
@@ -62,6 +72,8 @@ struct Context {
   io::Output &output;
   // The reason, if a function does not return OK.
   std::string error;
+  // A line about what was done, for -v.
+  std::string summary;
 };
 
 class Handler {
@@ -76,6 +88,9 @@ public:
   virtual Status dump(Context &context);
   virtual Status bench(Context &context);
   virtual Status rsrc(Context &context);
+  // Writes the entries (those of request.selection) into the new or empty
+  // directory request.directory.
+  virtual Status extract(Context &context);
 
 protected:
   // What to do instead, for the message of an unsupported command.

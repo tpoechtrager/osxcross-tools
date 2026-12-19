@@ -30,7 +30,7 @@ public:
 
 protected:
   std::string hint(const char *command) const override {
-    return std::string(command) == "ls"
+    return std::string(command) == "ls" || std::string(command) == "x"
                ? "its content is a cpio archive; 'cat' writes it to the "
                  "standard output"
                : std::string();

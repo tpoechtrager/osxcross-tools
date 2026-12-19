@@ -61,6 +61,13 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     return handler::OK;
   }
 
+#ifdef _WIN32
+  if (options.command == "x") {
+    output.printError("xc-unpack: x is not supported on Windows\n");
+    return handler::UNSUPPORTED;
+  }
+#endif
+
   archive::FileSource file;
 
   if (!file.open(options.file, error)) {
@@ -94,12 +101,18 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     status = handler->dump(context);
   else if (command == "bench")
     status = handler->bench(context);
+  else if (command == "x")
+    status = handler->extract(context);
   else
     status = handler->rsrc(context);
 
   if (status == handler::FAILED || status == handler::PARTIAL) {
     // A failed command is a recognized format that cannot be read.
-    if (status == handler::FAILED && !context.error.empty())
+    if (status == handler::FAILED && command == "x" &&
+        !context.error.empty())
+      output.printError("xc-unpack: %s: cannot extract: %s\n",
+                        options.file.c_str(), context.error.c_str());
+    else if (status == handler::FAILED && !context.error.empty())
       output.printError("xc-unpack: %s: recognized as %s but cannot be read: "
                         "%s\n",
                         options.file.c_str(), detect::formatTitle(format),
@@ -112,6 +125,9 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     output.printError("xc-unpack: %s: %s\n", options.file.c_str(),
                       context.error.c_str());
   }
+
+  if (options.verbose && !context.summary.empty())
+    output.printError("%s\n", context.summary.c_str());
 
   if (command == "info" && status == handler::OK)
     printChecks(output, true);

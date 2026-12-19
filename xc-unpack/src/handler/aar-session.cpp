@@ -18,15 +18,23 @@
 
 namespace handler {
 
-AarSession::AarSession(Context &context, Mode mode)
+AarSession::AarSession(Context &context, Mode mode,
+                       ExtractSession *extraction)
     : context(context), mode(mode), reader(*this),
       wanted(normalizePath(context.request.path)), found(false),
-      finished(false), failed(false), hashing(false), partial(false) {
+      finished(false), failed(false), hashing(false), partial(false),
+      extraction(extraction), inFile(false) {
   reader.start(0);
 }
 
 bool AarSession::feed(const uint8_t *data, size_t size) {
-  return reader.feed(data, size, context.error) && !failed;
+  const bool ok = reader.feed(data, size, context.error) && !failed;
+
+  // The reader names a failed handler in general terms.
+  if (!extractError.empty())
+    context.error = extractError;
+
+  return ok;
 }
 
 Status AarSession::finish() {
@@ -39,6 +47,12 @@ Status AarSession::finish() {
   if (mode == CAT && !found) {
     context.error = "no such entry: " + context.request.path;
     return FAILED;
+  }
+
+  if (mode == EXTRACT) {
+    context.output.notChecked("the contents of the entries (an Apple "
+                              "Archive has no checksums)");
+    return extraction->finish();
   }
 
   context.output.notChecked("the contents of the entries (an Apple Archive "
@@ -92,7 +106,58 @@ bool AarSession::writeLine(const archive::AarEntry &entry,
   return true;
 }
 
+archive::AarHandler::Action AarSession::extractEntry(
+    const archive::AarEntry &entry) {
+  current = extract::Entry();
+  current.path = entry.path;
+  current.hasMode = true;
+  current.mode = entry.mode & 07777;
+  current.hasMtime = entry.hasMtime;
+  current.mtime = entry.mtimeSeconds;
+  current.size = entry.size;
+  current.link = entry.link;
+  inFile = false;
+
+  if (entry.isDirectory()) {
+    current.type = extract::Entry::DIRECTORY;
+  } else if (entry.isSymlink()) {
+    current.type = extract::Entry::SYMLINK;
+  } else if (entry.isRegular()) {
+    current.type = extract::Entry::FILE;
+  } else {
+    current.type = extract::Entry::OTHER;
+    current.kind = std::string("an entry of the type '") +
+                   static_cast<char>(entry.type) + "'";
+  }
+
+  extract::Extractor &extractor = extraction->extractor();
+  bool selected = false;
+  bool ok = extractor.scan(current, selected, extractError);
+
+  if (ok && selected) {
+    if (entry.isDirectory())
+      ok = extractor.makeDirectory(current, extractError);
+    else if (entry.isSymlink())
+      ok = extractor.makeSymlink(current, extractError);
+    else
+      ok = extractor.beginFile(current, true, std::vector<extract::Entry>(),
+                               extractError);
+
+    inFile = ok && entry.isRegular();
+  }
+
+  if (!ok) {
+    failed = true;
+    return STOP;
+  }
+
+  return inFile && entry.size > 0 ? READ_DATA : SKIP_DATA;
+}
+
 archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
+  if (mode == EXTRACT)
+    return extractEntry(entry);
+
   if (mode == LIST) {
     hashing = context.request.hash && entry.isRegular();
 
@@ -133,6 +198,9 @@ archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
 
 bool AarSession::data(const archive::AarEntry &, const uint8_t *data,
                       size_t size) {
+  if (mode == EXTRACT)
+    return extraction->extractor().write(data, size, extractError);
+
   if (mode == LIST) {
     hasher->update(data, size);
     return true;
@@ -148,6 +216,14 @@ bool AarSession::data(const archive::AarEntry &, const uint8_t *data,
 }
 
 bool AarSession::entryEnd(const archive::AarEntry &entry) {
+  if (mode == EXTRACT) {
+    if (!inFile)
+      return true;
+
+    inFile = false;
+    return extraction->extractor().endFile(extractError);
+  }
+
   if (mode == LIST) {
     // The line of an entry without a hash was written by entry().
     if (!hashing)

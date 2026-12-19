@@ -30,9 +30,12 @@ public:
   Status dump(Context &context) override { return inner(context, DUMP); }
   Status bench(Context &context) override { return inner(context, BENCH); }
   Status rsrc(Context &context) override { return inner(context, RSRC); }
+  Status extract(Context &context) override {
+    return inner(context, EXTRACT);
+  }
 
 private:
-  enum Command { LIST, CAT, DUMP, BENCH, RSRC };
+  enum Command { LIST, CAT, DUMP, BENCH, RSRC, EXTRACT };
 
   // Runs the command of the UDIF image in the data fork.
   static Status inner(Context &context, Command command);
@@ -64,12 +67,16 @@ Status MacBinaryHandler::inner(Context &context, Command command) {
   case BENCH:
     status = udif->bench(nested);
     break;
+  case EXTRACT:
+    status = udif->extract(nested);
+    break;
   default:
     status = udif->rsrc(nested);
     break;
   }
 
   context.error = nested.error;
+  context.summary = nested.summary;
   return status;
 }
 

@@ -15,6 +15,8 @@
 
 #include <cstdlib>
 
+#include "extract/names.h"
+
 namespace program {
 
 namespace {
@@ -29,6 +31,27 @@ bool parseNumber(const std::string &text, unsigned long &value) {
   }
 
   value = strtoul(text.c_str(), nullptr, 10);
+  return true;
+}
+
+// A decimal number of bytes that fits in 63 bits.
+bool parseSize(const std::string &text, uint64_t &value) {
+  if (text.empty() || text.size() > 19)
+    return false;
+
+  uint64_t result = 0;
+
+  for (char c : text) {
+    if (c < '0' || c > '9')
+      return false;
+
+    result = result * 10 + static_cast<uint64_t>(c - '0');
+  }
+
+  if (result > static_cast<uint64_t>(INT64_MAX))
+    return false;
+
+  value = result;
   return true;
 }
 
@@ -47,6 +70,8 @@ std::string usage() {
          "threads\n"
          "  rsrc <image> <path>      the resource fork of a file of the "
          "HFS+ volume\n"
+         "  x <file> -C <dir> [--] [<path>...]\n"
+         "                           extract into a new or empty directory\n"
          "\n"
          "options:\n"
          "  --format <name>   do not detect the format (" +
@@ -55,6 +80,9 @@ std::string usage() {
          "  --no-verify       skip the optional checks of the data (AEA "
          "segments, XAR members)\n"
          "  --raw             ls: write paths and link targets as they are\n"
+         "  -C <dir>          x: the target, a new or empty directory\n"
+         "  --max-size <n>    x: stop after n bytes of file data (default "
+         "68719476736)\n"
          "  -v, --verbose     tell what was checked and what was not\n"
          "  -h, --help        this text\n";
 }
@@ -63,6 +91,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error) {
   std::vector<std::string> positional;
   bool hash = false;
+  bool hasDirectory = false, hasMaxSize = false;
 
   for (size_t i = 0; i < args.size(); i++) {
     const std::string &arg = args[i];
@@ -85,6 +114,23 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.request.raw = true;
     } else if (arg == "--no-verify") {
       options.request.verify = false;
+    } else if (arg == "-C") {
+      if (i + 1 >= args.size()) {
+        error = "-C needs a directory";
+        return false;
+      }
+
+      options.request.directory = args[++i];
+      hasDirectory = true;
+    } else if (arg == "--max-size") {
+      if (i + 1 >= args.size() ||
+          !parseSize(args[i + 1], options.request.maxSize)) {
+        error = "--max-size needs a number of bytes";
+        return false;
+      }
+
+      i++;
+      hasMaxSize = true;
     } else if (arg == "--format" || arg.compare(0, 9, "--format=") == 0) {
       std::string name;
 
@@ -132,6 +178,9 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     most = 2;
   } else if (command == "dump" || command == "bench" || command == "rsrc") {
     least = most = 2;
+  } else if (command == "x") {
+    least = 1;
+    most = positional.size();
   } else {
     error = "unknown command '" + command + "'";
     return false;
@@ -147,10 +196,21 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     return false;
   }
 
+  if (command != "x" && (hasDirectory || hasMaxSize)) {
+    error = std::string(hasDirectory ? "-C" : "--max-size") + " is only for x";
+    return false;
+  }
+
+  if (command == "x" && (!hasDirectory || options.request.directory.empty())) {
+    error = "x needs the target directory (-C <dir>)";
+    return false;
+  }
+
   if (positional.size() < least + 1 || positional.size() > most + 1) {
     error = "'" + command + "' takes " +
             (command == "info" || command == "ls"
                  ? "a file"
+                 : command == "x" ? "a file and optional paths"
                  : command == "cat" ? "a file and an optional path"
                                     : "a file and one more argument");
     return false;
@@ -164,6 +224,19 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     if (positional.size() > 2) {
       options.request.hasPath = true;
       options.request.path = positional[2];
+    }
+  } else if (command == "x") {
+    for (size_t i = 2; i < positional.size(); i++) {
+      std::vector<std::string> components;
+      std::string reason;
+
+      if (!extract::splitName(positional[i], components, reason)) {
+        error = "'" + positional[i] + "': " + reason;
+        return false;
+      }
+
+      options.request.selection.push_back(
+          extract::joinName(components, components.size()));
     }
   } else if (command == "dump") {
     if (!parseNumber(positional[2], number)) {
