@@ -333,7 +333,8 @@ uint64_t getAvailableMemory();
 // system has free. 0 if there is no known limit. The smallest of:
 //   - 2 GiB with 32-bit pointers: half of the 4 GiB address space, which is
 //     also the default of a 32-bit process on Windows
-//   - POSIX: RLIMIT_AS and RLIMIT_DATA, if they are not RLIM_INFINITY
+//   - POSIX: RLIMIT_AS (where the system has it) and RLIMIT_DATA, if they are
+//     not RLIM_INFINITY
 uint64_t getProcessMemoryLimit();
 
 //

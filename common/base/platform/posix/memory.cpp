@@ -151,7 +151,12 @@ uint64_t getProcessMemoryLimit() {
   if (sizeof(void *) == 4)
     limit = static_cast<uint64_t>(2) << 30;
 
-  const int resources[] = {RLIMIT_AS, RLIMIT_DATA};
+  // OpenBSD has no RLIMIT_AS.
+  const int resources[] = {
+#ifdef RLIMIT_AS
+      RLIMIT_AS,
+#endif
+      RLIMIT_DATA};
 
   for (int resource : resources) {
     struct rlimit value;
