@@ -7,7 +7,7 @@
 # repaired from its own output (fix-extracted.py: hard links, symbolic links
 # that it refuses, absolute link targets).
 #
-# Usage: reference-dmg.sh <image.dmg> <work dir> <image-tool> [<gen_sdk_package.sh>]
+# Usage: reference-dmg.sh <image.dmg> <work dir> <xc-unpack> [<gen_sdk_package.sh>]
 #
 # The tarballs (and copied packages) are in <work dir>/out/, the extracted
 # files in <work dir>/x/. The times of the steps go to the standard output.
@@ -42,7 +42,7 @@ if [ -z "$(ls "$work/x")" ]; then
 fi
 
 # What 7z leaves wrong.
-"$tool" ls "$image" 2>/dev/null |
+"$tool" ls --raw "$image" 2>/dev/null |
   python3 -I "$here/fix-extracted.py" "$work/x" "$work/7z.log"
 extracted=$(date +%s.%N)
 

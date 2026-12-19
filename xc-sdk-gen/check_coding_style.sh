@@ -107,7 +107,7 @@ report "files without a license header" "${missing%$'\n'}"
 # The libraries behind common/formats/ are used only through its headers.
 for header in lzma.h libdeflate.h bzlib.h; do
   users=$(grep -l -E "#[[:space:]]*include[[:space:]]*[<\"]$header[>\"]" \
-            $(find src tests fuzz imgtool 2>/dev/null -path '*/obj' -prune -o \
+            $(find src tests fuzz 2>/dev/null -path '*/obj' -prune -o \
               \( -name '*.cpp' -o -name '*.h' \) -print |
               LC_ALL=C sort)) || true
   report "files that include $header (only common/formats/ may)" "$users"

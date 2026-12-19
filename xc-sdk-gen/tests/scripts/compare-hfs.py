@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Compares the files of the HFS+ volume of a .dmg as imgtool/obj/image-tool
+# Compares the files of the HFS+ volume of a .dmg as xc-unpack
 # reads them with what 7z extracts: the set of paths, the type of each entry,
 # the targets of symbolic links, the SHA-1 of the content of files and the
 # permission bits (mode & 0o777, not of symbolic links, which Linux always
@@ -7,7 +7,7 @@
 # the reader does not list it. Prints the differences and exits with 1 if
 # there are any.
 #
-# Usage: compare-hfs.py <image-tool> <image.dmg> <scratch dir>
+# Usage: compare-hfs.py <xc-unpack> <image.dmg> <scratch dir>
 
 import hashlib
 import os
@@ -88,7 +88,7 @@ def main():
             reference.pop(path)
         elif path.startswith("[HFS+ Private Data]/"):
             inodes[path.split("iNode")[1]] = reference.pop(path)
-    p = subprocess.run([tool, "ls", image, "-s"], stdout=subprocess.PIPE,
+    p = subprocess.run([tool, "ls", "--raw", image, "-s"], stdout=subprocess.PIPE,
                        check=False)
     ours = {}
     errors = 0
@@ -100,7 +100,7 @@ def main():
         path, kind, mode, extra = f[0], f[1], int(f[2], 8), f[9]
         if extra.startswith("ERROR"):
             errors += 1
-            print("image-tool: %s: %s" % (path, extra))
+            print("xc-unpack: %s: %s" % (path, extra))
         # 7z writes ':' as '_' and merges the repeated '/' of link targets.
         path = path.replace(":", "_")
         if f[7] != "0" and f[7] in inodes and path in reference:

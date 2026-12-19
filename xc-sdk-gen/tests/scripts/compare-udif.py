@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-# Compares what imgtool/obj/image-tool reads from a .dmg with 7z: every
+# Compares what xc-unpack reads from a .dmg with 7z: every
 # partition that 7z writes as a file (7z x -tdmg) must have the bytes of the
-# partition of the same size and number order that image-tool dumps. Prints
+# partition of the same size and number order that xc-unpack dumps. Prints
 # one line for each partition and exits with 1 on a difference.
 #
-# Usage: compare-udif.py <image-tool> <image.dmg> <scratch dir>
+# Usage: compare-udif.py <xc-unpack> <image.dmg> <scratch dir>
 
 import hashlib
 import os
@@ -39,7 +39,7 @@ def main():
             parts.append((index, size))
     # 7z names the files by the table number (0.ddm, 1.free, ...), and its
     # tables include the driver descriptor and the free space that
-    # image-tool does not list as partitions: match by size and order.
+    # xc-unpack does not list as partitions: match by size and order.
     files = sorted(os.listdir(scratch), key=lambda n: int(n.split(".")[0]))
     by_size = {}
     for name in files:
@@ -63,7 +63,7 @@ def main():
                 break
             h.update(block)
         if p.wait() != 0:
-            print("partition %d: image-tool failed" % index)
+            print("partition %d: xc-unpack failed" % index)
             failed = True
             continue
         same = h.hexdigest() == sha1_of_file(os.path.join(scratch, name))

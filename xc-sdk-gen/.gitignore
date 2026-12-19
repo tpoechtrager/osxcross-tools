@@ -4,7 +4,6 @@
 /tests/obj/
 /fuzz/obj/
 __pycache__/
-/imgtool/obj/
 /*.tar.xz
 /*.tar.gz
 /*.pkg

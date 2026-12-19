@@ -5,7 +5,7 @@
 #
 #  - 7z writes an empty file for a hard link; the content is in the file
 #    "[HFS+ Private Data]/iNode<N>". The numbers come from the listing of
-#    "image-tool ls" on the standard input; the content is 7z's own.
+#    "xc-unpack ls --raw" on the standard input; the content is 7z's own.
 #  - 7z does not write some symbolic links ("Dangerous link ... was ignored :
 #    <path> : <target>" in its log, which has the target) and writes an
 #    empty file instead; the link is made from the log.
@@ -13,11 +13,11 @@
 #    of symbolic links; it is removed.
 #  - 7z writes the ':' of a name as '_' (the volume has '/' there, which the
 #    BSD layer of macOS shows as ':'). The names are made right with the paths
-#    that "image-tool ls" lists; the files are 7z's own.
+#    that "xc-unpack ls --raw" lists; the files are 7z's own.
 #  - 7z writes the extended attributes of a file as files "name:com.apple.*";
 #    those that the volume does not list as files are removed.
 #
-# Usage: image-tool ls image.dmg | fix-extracted.py <dir> <7z log>
+# Usage: xc-unpack ls --raw image.dmg | fix-extracted.py <dir> <7z log>
 
 import os
 import shutil

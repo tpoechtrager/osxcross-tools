@@ -24,7 +24,7 @@ fi
 
 mkdir "$work/xc-sdk-gen"
 (cd "$here" && tar -c --exclude='./obj' --exclude='./tests/obj' \
-  --exclude='./fuzz/obj' --exclude='./imgtool/obj' --exclude='*.tar.xz' \
+  --exclude='./fuzz/obj' --exclude='*.tar.xz' \
   --exclude='./xc-sdk-gen' --exclude='./xc-sdk-gen.exe' .) |
   (cd "$work/xc-sdk-gen" && tar -x)
 cp -r "$here/../common" "$work/common"

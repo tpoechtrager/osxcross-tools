@@ -353,7 +353,6 @@ of each package is the one that is checked.
 | `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py` and `mutate.py` (also for the variants of `../common/formats/`) |
-| `imgtool/` | `image-tool`, a program to look at disk images with `common/formats/image` (`info`, `dump`, `ls`, `rsrc`, `bench`) for the comparisons with 7z (`tests/scripts/compare-udif.py`, `compare-hfs.py`) |
 | `fuzz/` | libFuzzer targets of the SDK paths and of the whole tool (`make fuzz`, needs Clang) |
 
 The file formats and compression (`compress`, `archive`, `image`) and the libraries they use
@@ -388,13 +387,13 @@ Expected values come from independent tools: Python's `zlib`, `lzma`, `tarfile` 
 `gen_sdk_package.sh` in Python (see [`tests/scripts/gen-fixtures.py`](tests/scripts/gen-fixtures.py)).
 Sanitizers are on in the test build.
 
-To compare with a real Xcode:
+To compare with a real Xcode (the scripts for disk images need `../xc-unpack/xc-unpack`; `compare-udif.py` and `compare-hfs.py` compare its reading of a `.dmg` with 7z):
 
 ```sh
 tests/scripts/reference.sh Xcode_27.3.xip /tmp/ref      # gen_sdk_package.sh on the SDKs of the .xip
 tests/scripts/reference-aea.sh Xcode_27.3.aea /tmp/refa   # the same for an .aea (Python reads it)
 tests/scripts/reference-clt.sh Command_Line_Tools_for_Xcode_27.3.dmg /tmp/refc   # for the Command Line Tools
-tests/scripts/reference-dmg.sh Xcode_7.3.1.dmg /tmp/refd imgtool/obj/image-tool   # for a .dmg (7z)
+tests/scripts/reference-dmg.sh Xcode_7.3.1.dmg /tmp/refd ../xc-unpack/xc-unpack   # for a .dmg (7z)
 xc-sdk-gen -p all -o /tmp/out Xcode_27.3.xip
 for f in /tmp/ref/out/*.tar.xz; do tests/scripts/compare-tars.py $f /tmp/out/$(basename $f); done
 ```
