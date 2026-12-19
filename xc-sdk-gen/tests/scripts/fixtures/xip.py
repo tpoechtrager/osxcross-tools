@@ -430,6 +430,15 @@ def xcode(app="Xcode.app", version="27.3", libcxx="include"):
     return t
 
 
+def unsafe():
+    """An Xcode with a path in an SDK that leaves it (a '..' component)."""
+    t = xcode()
+    t.file("Xcode.app/Contents/Developer/Platforms/MacOSX.platform/"
+           "Developer/SDKs/MacOSX.sdk/usr/include/../../../../escape",
+           b"outside")
+    return t
+
+
 def flood():
     """An Xcode with more SDK directories than the tool handles (64)."""
     t = xcode()
@@ -540,6 +549,10 @@ def write(directory):
     m.add("xar-truncated", "xip", whole[:len(whole) // 2], b"")
     # More SDK directories than the tool handles (64).
     m.add("sdk-flood", "xip", xar(pbzx(cpio(flood(), "sorted", 1), 4096)),
+          b"")
+
+    # A path that leaves the SDK.
+    m.add("path-dotdot", "xip", xar(pbzx(cpio(unsafe(), "sorted", 1), 4096)),
           b"")
 
     m.close()

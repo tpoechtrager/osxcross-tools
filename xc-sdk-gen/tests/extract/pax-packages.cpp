@@ -135,3 +135,25 @@ TEST("a damaged archive or a hard link without data in an old Xcode is an "
   CHECK_CONTAINS(result.err, "usr/include/l2.h is a hard link without data");
   CHECK(filesIn(other).empty());
 }
+
+TEST("a path in an old Xcode that leaves its SDK is an error, an absolute path "
+     "is not part of the SDK") {
+  const std::string dir = freshDirectory("oldxcode-dotdot");
+  harness::Result result = runTool({"-o", dir, image("oldxcode-dotdot")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "unsafe path in the input: ");
+  CHECK_CONTAINS(result.err, "MacOSX10.3.9.sdk/../../outside");
+  CHECK(filesIn(dir).empty());
+
+  // The entry is ignored: the tarball is that of the image without it.
+  const std::string other = freshDirectory("oldxcode-absolute");
+  result = runTool({"-o", other, image("oldxcode-absolute")});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(filesIn(other).size(), 3u);
+  std::string problems;
+  CHECK(harness::checkTar(other + "/MacOSX10.3.9.sdk.tar.xz",
+                          ut::dataDir() +
+                              "/oldxcode/oldxcode-2.MacOSX10.3.9.sdk.expect",
+                          problems));
+  CHECK_CONTAINS(problems, " 0 problems");
+}

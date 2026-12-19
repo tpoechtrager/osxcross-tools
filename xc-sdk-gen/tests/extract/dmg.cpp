@@ -142,6 +142,15 @@ TEST("a disk image with too many SDK directories is refused") {
   CHECK(filesIn(dir).empty());
 }
 
+TEST("a disk image with a path that leaves its SDK is refused") {
+  const std::string dir = freshDirectory("dmg-dotdot");
+  harness::Result result = runTool({"-p", "all", "-o", dir,
+                                    image("dmg-path-dotdot")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "unsafe path in the input: ");
+  CHECK(filesIn(dir).empty());
+}
+
 TEST("a disk image shows its progress and the compression") {
   setenv("XC_SDK_GEN_PROGRESS_MS", "0", 1);
   harness::Result table = runTool({"--level", "0", "-p", "all", "-o",

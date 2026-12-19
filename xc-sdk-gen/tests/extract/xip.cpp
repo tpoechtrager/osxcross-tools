@@ -552,6 +552,7 @@ TEST("damaged Xcode files are refused with a message and leave no output") {
       {"cpio-no-end", "the cpio archive in the Content has no end"},
       {"cpio-cut", "the cpio archive in the Content has no end"},
       {"sdk-flood", "more SDK directories than this tool handles"},
+      {"path-dotdot", "unsafe path in the input: "},
       {"content-not-pbzx", "content-not-pbzx.in: "},
       {"xar-truncated", "xar-truncated.in: "},
   };

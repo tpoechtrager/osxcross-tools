@@ -42,13 +42,14 @@ def odc(entries):
         return h + n + data
 
     for path, kind, mode, data, link, ino, nlink in entries:
+        # A path that starts with "/" is written as it is, absolute.
+        name = path if path.startswith("/") else "./" + path
         if kind == xip.DIR:
-            out += header("./" + path, 0o040000 | mode, ino, 2, b"")
+            out += header(name, 0o040000 | mode, ino, 2, b"")
         elif kind == xip.LINK:
-            out += header("./" + path, 0o120000 | mode, ino, 1,
-                          link.encode())
+            out += header(name, 0o120000 | mode, ino, 1, link.encode())
         else:
-            out += header("./" + path, 0o100000 | mode, ino, nlink, data)
+            out += header(name, 0o100000 | mode, ino, nlink, data)
     out += header("TRAILER!!!", 0, 0, 1, b"")
     out += bytes((-len(out)) % 512)
     return bytes(out)

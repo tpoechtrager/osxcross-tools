@@ -132,6 +132,10 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   pages of the toolchain to the SDK of macOS, as `gen_sdk_package.sh` does; files of the
   toolchain replace files of the SDK with the same path.
 - Hard links become copies, as with `cp -R`.
+- A path inside an SDK that has a `..` component or starts with `/` is an error for every kind of
+  input, so that a tarball cannot name a file outside the SDK. The targets of symbolic links are
+  not checked: SDKs have legitimate links such as `../../..`. An entry with an absolute path is not
+  part of an SDK and is ignored.
 - `--reproducible`: owner 0:0 without names, modes 0755 for directories, executables and symbolic
   links and 0644 for the rest, all times set to `SOURCE_DATE_EPOCH` (or at most that time for the
   times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC. Without the option,

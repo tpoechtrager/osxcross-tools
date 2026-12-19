@@ -111,6 +111,7 @@ def write(directory):
 
     # Too many SDK directories.
     m.add("dmg-sdk-flood", "dmg", image_of(volume_of(xip.flood())), b"")
+    m.add("dmg-path-dotdot", "dmg", image_of(volume_of(xip.unsafe())), b"")
 
     # An old image: the SDKs of macOS are installer packages in Packages.
     packages = {

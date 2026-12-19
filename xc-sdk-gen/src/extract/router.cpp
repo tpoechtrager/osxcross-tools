@@ -62,6 +62,33 @@ archive::TarEntry Router::tarEntry(const Target &target,
   return entry;
 }
 
+namespace {
+
+// False for a path inside an SDK that could leave it: an absolute path or a
+// ".." component. The names of the entries come from the input.
+bool isContained(const std::string &rest) {
+  if (!rest.empty() && rest[0] == '/')
+    return false;
+
+  size_t start = 0;
+
+  while (start <= rest.size()) {
+    size_t slash = rest.find('/', start);
+
+    if (slash == std::string::npos)
+      slash = rest.size();
+
+    if (rest.compare(start, slash - start, "..") == 0 && slash - start == 2)
+      return false;
+
+    start = slash + 1;
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
 archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
   open = false;
   symlink = false;
@@ -119,6 +146,11 @@ archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
   for (const Destination &destination : destinations) {
     Target &target = *destination.target;
     const std::string &rest = destination.rest;
+
+    if (!isContained(rest)) {
+      fail("unsafe path in the input: " + e.name);
+      return STOP;
+    }
 
     if (e.isDirectory()) {
       if (target.wanted.count(rest))
