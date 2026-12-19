@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <ctime>
 
 #include "common/crypto/crypto.h"
@@ -239,7 +240,8 @@ int64_t getTokenTime(const std::string &tsa, const util::Bytes &token) {
           .out;
   const size_t at = text.find("Time stamp: ");
   REQUIRE(at != std::string::npos);
-  struct tm parts = {};
+  struct tm parts;
+  memset(&parts, 0, sizeof(parts));
   REQUIRE(strptime(text.c_str() + at + 12, "%b %d %H:%M:%S %Y", &parts));
   return static_cast<int64_t>(timegm(&parts));
 }

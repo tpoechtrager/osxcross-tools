@@ -51,8 +51,13 @@ bool readPassword(const std::string &prompt, std::string &password) {
       tcgetattr(STDIN_FILENO, &savedSettings) != 0)
     return false;
 
-  struct sigaction action = {};
-  struct sigaction oldInterrupt = {}, oldTerminate = {}, oldHangUp = {};
+  // memset instead of "= {}": GCC 4.9 warns -Wmissing-field-initializers for
+  // an empty initializer (GCC bug 61489).
+  struct sigaction action, oldInterrupt, oldTerminate, oldHangUp;
+  memset(&action, 0, sizeof(action));
+  memset(&oldInterrupt, 0, sizeof(oldInterrupt));
+  memset(&oldTerminate, 0, sizeof(oldTerminate));
+  memset(&oldHangUp, 0, sizeof(oldHangUp));
   action.sa_handler = restoreTerminalAndRaise;
   sigemptyset(&action.sa_mask);
   sigaction(SIGINT, &action, &oldInterrupt);

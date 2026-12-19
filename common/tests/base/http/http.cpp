@@ -14,6 +14,7 @@
 #include "common/base/http/http.h"
 
 #include <chrono>
+#include <cstring>
 
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -29,7 +30,8 @@ namespace {
 std::string getClosedPort() {
   const int fd = socket(AF_INET, SOCK_STREAM, 0);
   REQUIRE(fd >= 0);
-  sockaddr_in address = {};
+  sockaddr_in address;
+  memset(&address, 0, sizeof(address));
   address.sin_family = AF_INET;
   address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   socklen_t size = sizeof(address);
