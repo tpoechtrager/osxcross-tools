@@ -136,6 +136,10 @@ TEST("FileReader reads at offsets above 4 GiB") {
   REQUIRE(reader.read(offset - (uint64_t(4) << 30), buffer, 1, count));
   CHECK_EQ(count, 1u);
   CHECK_EQ(buffer[0], '\0');
+  // stat() of a 32-bit off_t fails with EOVERFLOW for this file.
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(path, false, info));
+  CHECK_EQ(info.size, offset + 100);
 }
 
 TEST("FileReader serves reads of several threads from one object") {

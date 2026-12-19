@@ -54,7 +54,7 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(THREAD_FLAGS) $(CXXFLAGS)
+            $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.

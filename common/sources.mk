@@ -95,6 +95,11 @@ THREAD_FLAGS = -pthread
 EXE =
 endif
 
+# A 64-bit off_t where it is 32 bits by default (32-bit Linux), so that files
+# of more than 2 GiB can be read and offsets above 4 GiB reached. Every object
+# is compiled with it.
+LARGEFILE_FLAGS = -D_FILE_OFFSET_BITS=64
+
 MODULE_SRCS_base += \
   base/platform/windows-error.cpp \
   base/platform/windows-path.cpp \

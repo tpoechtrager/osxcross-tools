@@ -20,6 +20,10 @@
 
 #include <sys/stat.h>
 
+// stat() fails with EOVERFLOW for files above 2 GiB if off_t has 32 bits
+// (LARGEFILE_FLAGS in common/sources.mk).
+static_assert(sizeof(off_t) >= 8, "build with -D_FILE_OFFSET_BITS=64");
+
 namespace platform {
 
 namespace {
