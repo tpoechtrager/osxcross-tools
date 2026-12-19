@@ -3,7 +3,8 @@
 Makes the SDK tarballs for OSXCross's `build.sh` (`MacOSX27.3.sdk.tar.gz` and so on) straight
 from an Xcode `.xip`, `.aea` or `.dmg` (Xcode 1.x to 27 and later) or a Command Line Tools `.dmg`. It reads the file once or
 twice and writes the tarballs, without extracting the Xcode to disk (which takes 40 GB and more for
-a recent Xcode).
+a recent Xcode). It also reads an Xcode or the Command Line Tools that are installed, as a
+directory; on a Mac it finds them itself.
 It is a replacement for `tools/gen_sdk_package_pbzx.sh` and `gen_sdk_package_p7zip.sh` of
 OSXCross, and the tarballs have the same content as those of `tools/gen_sdk_package.sh`. The kind
 of the input is told by its bytes, not by the name of the file.
@@ -42,6 +43,9 @@ xc-sdk-gen -p macos Xcode_27.3.xip                 # only MacOSX27.3.sdk.tar.gz
 xc-sdk-gen --format xz -p macos Xcode_27.3.aea     # MacOSX27.3.sdk.tar.xz, smaller, much slower to write
 xc-sdk-gen -o sdks Xcode_27.3.xip                  # all platforms into sdks/
 xc-sdk-gen --list Xcode_27.3.xip                   # which SDKs are in the .xip
+xc-sdk-gen /Applications/Xcode.app                 # an installed Xcode (a directory)
+xc-sdk-gen -p macos /Library/Developer/CommandLineTools   # the installed Command Line Tools
+xc-sdk-gen -p macos                                # macOS only: the installed Xcode is searched
 ```
 
 `--list` prints the SDKs one for each line with the `-p` option that selects each:
@@ -53,8 +57,19 @@ Xcode.app has 9 SDKs:
   ...
 ```
 
+For an installed Command Line Tools directory (the first lines go to the standard error):
+
 ```
-xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
+$ xc-sdk-gen --list
+Using /Library/Developer/CommandLineTools (Command Line Tools, no Xcode is installed)
+Reading /Library/Developer/CommandLineTools (Command Line Tools)
+The Command Line Tools has 2 SDKs:
+  MacOSX15.4.sdk   -p macos
+  MacOSX26.2.sdk   -p macos
+```
+
+```
+xc-sdk-gen [options] [<input.xip|input.aea|input.dmg|directory>...]
 
   -o, --output-dir <dir>  where the tarballs go (default: the current directory)
   -p, --platform <list>   comma-separated: macos, ios, ios-simulator, tvos, tvos-simulator,
@@ -81,6 +96,24 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
       --version           print the version
 ```
 
+- The input may be a directory: an Xcode application (`Xcode.app` or any `Xcode*.app`), its
+  `Contents/Developer` directory, or the Command Line Tools (`/Library/Developer/CommandLineTools`
+  or a copy, or a directory with `Library/Developer/CommandLineTools` in it). It works on Linux and
+  the BSDs for a tree that was copied or mounted. The tarballs have the content that the `.xip` or
+  `.dmg` of the same version gives: the same SDK choice and aliases, the libc++ headers of the
+  toolchain (`usr/include/c++/v1` of the tools) for an SDK without them, the manual pages of the
+  toolchain for the SDK of macOS (not from the Command Line Tools, as with their `.dmg`), and only
+  the SDK of macOS from the Command Line Tools. Hard links are copies and symbolic links stay links.
+  Owner, mode and time are those of the files, so a tree that was copied as another user has that
+  user as owner (`--reproducible` sets them). Files that APFS stores compressed are read through
+  the file system. Windows does not read directories: it says so.
+- On macOS, `xc-sdk-gen` without an input takes the first of these: `DEVELOPER_DIR` (an Xcode or
+  the Command Line Tools), the Xcode that `xcode-select` has chosen (read from
+  `/var/db/xcode_select_link`; the Command Line Tools there are skipped), the newest Xcode in
+  `/Applications` (by `CFBundleShortVersionString` of `Contents/version.plist`; an application with
+  `beta` in its name only if there is no other), or the Command Line Tools. It says which it took
+  and why, and lists the other installations that it found (`Also installed: ...`), so that
+  their path can be given. `/Volumes` is not searched. On other systems no input is a usage error.
 - What the tool says goes to the standard error (the listing of `--list` goes to the standard
   output). By default it is one line for each stage and for each tarball (here with `--format xz`):
 
@@ -319,6 +352,17 @@ of each package is the one that is checked.
 - Xcode 11.3.1 and later have two SDKs, and both are written (`MacOSX10.15.sdk.tar.xz` and
   `MacOSX10.14.sdk.tar.xz`), as `gen_sdk_package.sh` does.
 
+## Installed Xcode and Command Line Tools
+
+A directory is walked twice like the volume of a disk image, with `platform::walkTree()` (the
+platform layer has the POSIX `lstat` and `readlink` calls). The entries get the paths that an `.xip`
+has (`Xcode.app/Contents/Developer/Platforms/...`), so that the index, the plan and the router of
+the other inputs are used; the Command Line Tools are mapped as their `.dmg` is read
+(`SDKs/` and `usr/include/c++/v1`). The first walk reads the toolchain files that go into the SDKs
+and the targets of links, the second one gives the files of the SDKs that are written to a pool of
+threads in the order of the walk. SDKs that are not written are not entered. Memory depends on `-j`
+as for a disk image.
+
 ## Limits
 
 - With `--format gz` the memory is much smaller: a block is 4 MiB and the state of an encoder
@@ -342,6 +386,9 @@ of each package is the one that is checked.
 - `.xip` of Xcode 8 and later, `.aea` of profile 0 with xz segments, Command Line Tools `.dmg` of Xcode 8.2 and later, `.dmg` of Xcode 1 and later (UDIF images with zlib,
   bzip2 or ADC blocks and an HFS+ volume). HFS compression of types
   other than zlib (LZVN, LZFSE) is not read.
+- A directory input is not read on Windows (the MinGW build fails with "reading a directory tree is
+  not supported on Windows"). The paths are read with `lstat`, so a file system that hides the
+  owner or the link count of a file shows what the system reports.
 - The tarballs end with two blocks of zeros and are not padded to a multiple of 10240 bytes, as
   GNU tar pads them.
 
@@ -350,7 +397,7 @@ of each package is the one that is checked.
 | Path | Contents |
 |---|---|
 | `src/sdk/` | what belongs to which SDK: paths of the archive, the names of SDKs, the additions of the toolchain, the platforms |
-| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
+| `src/extract/` | the passes: index, plan, routing and writing, with the chunk pipeline, the walk of a disk image (`dmg`), the walk of a directory (`installed`, and `find-installed` for the search without input), the writing of a walked input (`pump`), the `.aea` input (`aea`, `aea-index`, `entry-reader`), the Command Line Tools (`clt`), the shared block encoder pool, the thread budget and the SHA-1 check |
 | `src/program/` | the command line |
 | `tests/` | unit tests per module and tests with made-up `.xip` files; `tests/scripts/` writes the test data with Python and has the reference (`reference.sh`), the comparison of tarballs (`compare-tars.py`), `measure.py` and `mutate.py` (also for the variants of `../common/formats/`) |
 | `fuzz/` | libFuzzer targets of the SDK paths and of the whole tool (`make fuzz`, needs Clang) |
