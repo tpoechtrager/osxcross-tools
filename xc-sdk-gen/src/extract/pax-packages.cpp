@@ -86,6 +86,12 @@ public:
       }
 
       if (e.isSymlink()) {
+        if (e.size > MaxLinkTargetSize) {
+          error = "the target of the symbolic link " + e.name + " has " +
+                  std::to_string(e.size) + " bytes, which is too long";
+          return STOP;
+        }
+
         isLink = true;
         link = SdkLink();
         link.app = AppName;
@@ -128,6 +134,9 @@ public:
     return true;
   }
 
+  // Why the pass was stopped, or empty.
+  const std::string &failure() const { return error; }
+
   // The name of a hard link that has no data while another link of the file
   // has, or empty.
   const std::string &emptyLinkName() const { return emptyLink; }
@@ -149,6 +158,7 @@ private:
   std::map<std::string, size_t> directories;
   std::map<std::pair<uint64_t, uint64_t>, bool> seen;
   std::string emptyLink;
+  std::string error;
   bool isLink;
   SdkLink link;
 };
@@ -225,6 +235,11 @@ bool indexPaxPackages(const image::HfsVolume &volume,
 
     if (!archive::readGzipCpio(source, indexer, error)) {
       error = packages[i].archive.path + ": " + error;
+      return false;
+    }
+
+    if (!indexer.failure().empty()) {
+      error = packages[i].archive.path + ": " + indexer.failure();
       return false;
     }
 

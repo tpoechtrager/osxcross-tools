@@ -136,6 +136,8 @@ xc-sdk-gen [options] <input.xip|input.aea|input.dmg>...
   input, so that a tarball cannot name a file outside the SDK. The targets of symbolic links are
   not checked: SDKs have legitimate links such as `../../..`. An entry with an absolute path is not
   part of an SDK and is ignored.
+- The target of a symbolic link of the input may have 4096 bytes at most (the bodies are held in
+  memory); a longer one is an error.
 - `--reproducible`: owner 0:0 without names, modes 0755 for directories, executables and symbolic
   links and 0644 for the rest, all times set to `SOURCE_DATE_EPOCH` (or at most that time for the
   times in the archive, if it is set) or else to 2000-01-01 00:00:00 UTC. Without the option,

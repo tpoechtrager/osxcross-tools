@@ -114,6 +114,16 @@ def write(directory):
           volume(names, t, damage="MacOSX10.3.9.pkg"), b"")
     m.add("oldxcode-empty-link", "dmg",
           volume(names, t, empty_link="MacOSX10.3.9.pkg"), b"")
+    # A symbolic link with a target of 5000 bytes: an alias, and one inside
+    # the SDK.
+    m.add("oldxcode-link-long-alias", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              ("Developer/SDKs/MacOSX10.3.sdk", xip.LINK, 0o755, b"",
+               "x" * 5000, 903, 1)]}), b"")
+    m.add("oldxcode-link-long-inner", "dmg",
+          volume(names, t, extras={"MacOSX10.3.9.pkg": [
+              ("Developer/SDKs/MacOSX10.3.9.sdk/usr/lib/long", xip.LINK,
+               0o755, b"", "x" * 5000, 904, 1)]}), b"")
     # Paths that leave the SDK, and an absolute path (not part of any SDK).
     m.add("oldxcode-dotdot", "dmg",
           volume(names, t, extras={"MacOSX10.3.9.pkg": [

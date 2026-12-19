@@ -48,6 +48,10 @@ const uint64_t NoHeader = UINT64_MAX;
 // The number of SDK directories that an .xip may have (one bit each in the
 // mask of a chunk).
 const size_t MaxSdkDirectories = 64;
+// The longest target of a symbolic link that is read (PATH_MAX of the
+// systems that have 4096). The body of a link is held in memory, so a longer
+// one is an error, not truncated.
+const uint64_t MaxLinkTargetSize = 4096;
 // The toolchain files that are kept in memory.
 const uint64_t MaxToolchainBytes = 128u << 20;
 

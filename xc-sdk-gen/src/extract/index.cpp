@@ -198,6 +198,12 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
         // The directory entry itself belongs to the SDK.
         index.masks[chunk] |= 1ull << (index.directories.size() - 1);
       } else if (e.isSymlink()) {
+        if (e.size > MaxLinkTargetSize) {
+          fail("the target of the symbolic link " + e.name + " has " +
+               std::to_string(e.size) + " bytes, which is too long");
+          return STOP;
+        }
+
         pendingLink.app = location.app;
         pendingLink.platform = location.platform;
         pendingLink.name = location.sdk;
@@ -249,6 +255,12 @@ archive::CpioHandler::Action IndexHandler::entry(const archive::CpioEntry &e) {
       (e.isDirectory() || e.isRegular() || e.isSymlink())) {
     if (index.toolchainBytes + e.size > MaxToolchainBytes) {
       fail("the toolchain files for the SDKs are larger than expected");
+      return STOP;
+    }
+
+    if (e.isSymlink() && e.size > MaxLinkTargetSize) {
+      fail("the target of the symbolic link " + e.name + " has " +
+           std::to_string(e.size) + " bytes, which is too long");
       return STOP;
     }
 

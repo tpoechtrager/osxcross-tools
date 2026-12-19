@@ -553,6 +553,9 @@ TEST("damaged Xcode files are refused with a message and leave no output") {
       {"cpio-cut", "the cpio archive in the Content has no end"},
       {"sdk-flood", "more SDK directories than this tool handles"},
       {"path-dotdot", "unsafe path in the input: "},
+      {"link-long-alias", "has 5000 bytes, which is too long"},
+      {"link-long-inner", "has 5000 bytes, which is too long"},
+      {"link-long-toolchain", "has 5000 bytes, which is too long"},
       {"content-not-pbzx", "content-not-pbzx.in: "},
       {"xar-truncated", "xar-truncated.in: "},
   };

@@ -157,3 +157,15 @@ TEST("a path in an old Xcode that leaves its SDK is an error, an absolute path "
                           problems));
   CHECK_CONTAINS(problems, " 0 problems");
 }
+
+TEST("a symbolic link with a target of more than 4096 bytes is an error") {
+  for (const char *name : {"oldxcode-link-long-alias",
+                           "oldxcode-link-long-inner"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(name);
+    harness::Result result = runTool({"-o", dir, image(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "has 5000 bytes, which is too long");
+    CHECK(filesIn(dir).empty());
+  }
+}

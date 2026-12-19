@@ -179,6 +179,12 @@ archive::CpioHandler::Action Router::entry(const archive::CpioEntry &e) {
   held.clear();
 
   if (e.isSymlink()) {
+    if (e.size > MaxLinkTargetSize) {
+      fail("the target of the symbolic link " + e.name + " has " +
+           std::to_string(e.size) + " bytes, which is too long");
+      return STOP;
+    }
+
     // The target of the link is the data of the entry; the tar header needs
     // it first.
     linkText.clear();

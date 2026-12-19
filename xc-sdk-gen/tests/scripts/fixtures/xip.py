@@ -439,6 +439,24 @@ def unsafe():
     return t
 
 
+def long_link(where):
+    """An Xcode with a symbolic link whose target is longer than the tool
+    reads: an alias in the SDKs directory, a link inside an SDK, or a link
+    of the toolchain that goes into the SDKs."""
+    t = xcode()
+    dev = "Xcode.app/Contents/Developer"
+    path = {
+        "alias": dev + "/Platforms/MacOSX.platform/Developer/SDKs/"
+                 "MacOSX99.sdk",
+        "inner": dev + "/Platforms/MacOSX.platform/Developer/SDKs/"
+                 "MacOSX.sdk/usr/lib/long.dylib",
+        "toolchain": dev + "/Toolchains/XcodeDefault.xctoolchain/usr/share/"
+                     "man/man1/long.1",
+    }[where]
+    t.link(path, "x" * 5000)
+    return t
+
+
 def flood():
     """An Xcode with more SDK directories than the tool handles (64)."""
     t = xcode()
@@ -550,6 +568,11 @@ def write(directory):
     # More SDK directories than the tool handles (64).
     m.add("sdk-flood", "xip", xar(pbzx(cpio(flood(), "sorted", 1), 4096)),
           b"")
+
+    # A symbolic link with a target of 5000 bytes.
+    for where in ("alias", "inner", "toolchain"):
+        m.add("link-long-" + where, "xip",
+              xar(pbzx(cpio(long_link(where), "sorted", 1), 4096)), b"")
 
     # A path that leaves the SDK.
     m.add("path-dotdot", "xip", xar(pbzx(cpio(unsafe(), "sorted", 1), 4096)),
