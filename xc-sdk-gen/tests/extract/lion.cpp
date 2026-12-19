@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <sstream>
 
+#include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/crypto/builtin/sha.h"
 #include "harness/tool.h"
@@ -124,6 +125,45 @@ TEST("the installer for Lion leaves no partial files, and none is written "
   const std::string listed = freshDirectory("lion-listed");
   CHECK_EQ(runTool({"--list", "-o", listed, image("lion")}).status, 0);
   CHECK(filesIn(listed).empty());
+}
+
+TEST("the installer for Lion does not touch files with the names of its "
+     "temporary files") {
+  const std::string dir = freshDirectory("lion-partial");
+  REQUIRE(util::makeDirectories(dir));
+  const std::string regular = dir + "/.MacOSX10.6.pkg.part";
+  const std::string outside = ut::tmpDir() + "/lion-partial-target";
+  const std::string link = dir + "/.MacOSX10.7.pkg.part";
+  REQUIRE(ut::writeFile(regular, "somebody else's file"));
+  REQUIRE(ut::writeFile(outside, "outside file"));
+  REQUIRE(platform::makeSymlink(outside, link));
+
+  harness::Result result = runTool({"-o", dir, image("lion")});
+  CHECK_EQ(result.status, 0);
+  std::string text;
+  REQUIRE(ut::readFile(regular, text));
+  CHECK_EQ(text, "somebody else's file");
+  REQUIRE(ut::readFile(outside, text));
+  CHECK_EQ(text, "outside file");
+  platform::FileInfo info;
+  REQUIRE(platform::getFileInfo(link, false, info));
+  CHECK(info.type == platform::FILE_SYMLINK);
+
+  // Only the two files and the packages are left; the packages are right.
+  CHECK_EQ(filesIn(dir).size(), 4u);
+  REQUIRE(platform::removeFile(regular));
+  REQUIRE(platform::removeFile(link));
+  checkPackages(dir);
+
+  // A failed run does not delete them either.
+  const std::string failing = freshDirectory("lion-partial-failing");
+  REQUIRE(util::makeDirectories(failing));
+  REQUIRE(ut::writeFile(failing + "/.MacOSX10.6.pkg.part", "kept"));
+  result = runTool({"-o", failing, image("lion-damaged")});
+  CHECK_EQ(result.status, 1);
+  REQUIRE(ut::readFile(failing + "/.MacOSX10.6.pkg.part", text));
+  CHECK_EQ(text, "kept");
+  CHECK_EQ(filesIn(failing).size(), 1u);
 }
 
 TEST("a wrong SHA-1 of the payload of the installer is an error") {

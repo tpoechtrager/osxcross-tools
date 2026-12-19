@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
 #include <cstring>
 #include <memory>
 
@@ -40,6 +41,8 @@ const char *const PackagesPath =
     "Applications/Install Xcode.app/Contents/Resources/Packages/";
 // How many entries are looked at to tell an installer from other packages.
 const size_t ProbeEntries = 16;
+// How many names are tried for the temporary file of a package.
+const unsigned MaxPartialAttempts = 100;
 
 // A package that was found in the payload.
 struct FoundPackage {
@@ -121,11 +124,8 @@ public:
     if (outputDir.empty())
       return SKIP_DATA;
 
-    package.partial = util::joinPath(outputDir, "." + package.name + ".part");
-    partials.add(package.partial);
-
-    if (!writer.open(package.partial)) {
-      error = "cannot create " + package.partial;
+    if (!createPartial(package.name, package.partial)) {
+      error = "cannot create a file for " + package.name + " in " + outputDir;
       return STOP;
     }
 
@@ -160,6 +160,30 @@ public:
   std::string error;
 
 private:
+  // Creates a file that did not exist before and keeps it open in 'writer'.
+  // Only the files that this call made are registered for deletion, so a
+  // file of the same name (or a symbolic link) in the directory is never
+  // truncated, followed or removed.
+  bool createPartial(const std::string &name, std::string &path) {
+    for (unsigned attempt = 0; attempt < MaxPartialAttempts; attempt++) {
+      const std::string suffix =
+          attempt == 0 ? std::string() : "." + std::to_string(attempt);
+      const std::string candidate =
+          util::joinPath(outputDir, "." + name + suffix + ".part");
+
+      if (writer.create(candidate)) {
+        partials.add(candidate);
+        path = candidate;
+        return true;
+      }
+
+      if (errno != EEXIST)
+        return false;
+    }
+
+    return false;
+  }
+
   std::string outputDir;
   PartialFiles &partials;
   FoundPackage *current;
