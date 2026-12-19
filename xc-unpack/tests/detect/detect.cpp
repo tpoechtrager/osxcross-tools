@@ -34,6 +34,10 @@ TEST("every format is detected") {
     detect::Format format;
   };
   const Row rows[] = {{"xar", detect::XAR},
+                      {"xip", detect::XIP},
+                      {"xip-one-chunk", detect::XIP},
+                      {"xip-bad-chunk", detect::XIP},
+                      {"xip-bad-sha1", detect::XIP},
                       {"xar-signed", detect::XAR},
                       {"pbzx", detect::PBZX},
                       {"aea", detect::AEA},

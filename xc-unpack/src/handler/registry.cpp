@@ -23,6 +23,7 @@ std::unique_ptr<Handler> createCpioHandler(bool gzip);
 std::unique_ptr<Handler> createGzipHandler();
 std::unique_ptr<Handler> createMacBinaryHandler();
 std::unique_ptr<Handler> createUdifHandler();
+std::unique_ptr<Handler> createXipHandler();
 
 namespace {
 
@@ -48,6 +49,8 @@ std::unique_ptr<Handler> createHandler(detect::Format format) {
   switch (format) {
   case detect::XAR:
     return createXarHandler();
+  case detect::XIP:
+    return createXipHandler();
   case detect::PBZX:
     return createPbzxHandler();
   case detect::AEA:

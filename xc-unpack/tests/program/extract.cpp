@@ -1377,6 +1377,70 @@ TEST("x -v lists the entries as they are written, with and without a "
   CHECK(result.err.find("d/a.txt") == std::string::npos);
 }
 
+TEST("x of an Xcode .xip gives the tree with any number of threads") {
+  for (const char *name : {"x-xip", "x-xip-links"}) {
+    const Expectation expectation = readExpectation(name);
+
+    for (const char *jobs : {"1", "4"}) {
+      Sentinels s;
+      s.make(std::string("xip-") + name + jobs);
+      const Result result = runX(harness::dataFile(std::string(name) + ".in"),
+                                 s.target, {"-j", jobs}, {});
+      expectSame(std::string(name) + " -j" + jobs + " status " + result.err,
+                 result.status, 0);
+      CHECK_CONTAINS(result.err, "Extracted ");
+      Tree tree;
+      std::string problems;
+      readTree(s.target, "", tree, problems);
+      expectSame(std::string(name) + " -j" + jobs + " tree",
+                 problems + compareTree(tree, expectation.rows), "");
+      expectSame("outside", s.snapshot(), s.before);
+    }
+  }
+
+  // The same target again: the names exist, with -f they are replaced,
+  // also the copies of hard links.
+  Sentinels s;
+  s.make("xip-again");
+  const std::string archive = harness::dataFile("x-xip-links.in");
+  Result result = runX(archive, s.target, {}, {});
+  expectSame("first", result.status, 0);
+  result = runX(archive, s.target, {}, {});
+  expectSame("again", result.status, 1);
+  CHECK_CONTAINS(result.err, "exists; use -f to replace it");
+  result = runX(archive, s.target, {"-f", "-v"}, {});
+  expectSame("replaced " + result.err, result.status, 0);
+  CHECK_CONTAINS(result.err, "b (replaced)\n");
+  expectSame("leftovers", leftovers(s.target), "");
+}
+
+TEST("x of an Xcode .xip stops at a damaged chunk and keeps what was written") {
+  Sentinels s;
+  s.make("xip-bad-chunk");
+  const Result result =
+      runX(harness::dataFile("xip-bad-chunk.in"), s.target, {}, {});
+  expectSame("status", result.status, 1);
+  CHECK_CONTAINS(result.err, "cannot extract");
+  CHECK(ut::pathExists(s.target + "/d/a.txt"));
+  CHECK(!ut::pathExists(s.target + "/big.bin"));
+  expectSame("leftovers", leftovers(s.target), "");
+  expectSame("outside", s.snapshot(), s.before);
+}
+
+TEST("--format xar reads a .xip as a XAR archive") {
+  Result result = harness::runTool(
+      {"--format", "xar", "ls", harness::dataFile("xip.in")});
+  expectSame("ls", result.status, 0);
+  CHECK_CONTAINS(result.out, "Content\tfile");
+  CHECK_CONTAINS(result.out, "Metadata\tfile");
+  // Metadata is compressed with bzip2, which x does not read in a XAR.
+  result = harness::runTool({"--format", "xar", "x",
+                             harness::dataFile("xip.in"), "-C",
+                             ut::tmpDir() + "/xip-as-xar"});
+  expectSame("x", result.status, 4);
+  CHECK_CONTAINS(result.err, "compressed");
+}
+
 TEST("x enters a target that has content for disk images, and -f again") {
   for (const char *format : {"x-udif", "x-macbinary"}) {
     const std::string name = format;

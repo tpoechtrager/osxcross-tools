@@ -24,6 +24,7 @@ the file `<name>.in` and the expectations, which Python computes from the model:
 | `<name>.raw` | what `cat` without a path writes |
 | `<name>.info` | parts of the text of `info` |
 | `udif*.part2` | the bytes of partition 2, for `dump` |
+| `xip*.in` | an Xcode .xip (XAR with a stored pbzx `Content` of an odc cpio archive and a bzip2 `Metadata`) with the listings, `cat` data and info of `cpio-odc`; `xip-bad-sha1` and `xip-bad-chunk` are damaged |
 | `x-*.in`, `h-*.in` and `.x` | for `x`: the archive of the model or a hostile one, and what must be in the target afterwards (see `scripts/fixtures/extract.py`); `x-cases.list` names them |
 
 The expectations never come from the output of the tool. The HFS+ listings are those of the

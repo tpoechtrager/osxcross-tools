@@ -24,7 +24,8 @@
 //   2. UDIF: the trailer "koly" in the last 512 bytes. It comes before the
 //      magic numbers because the first bytes of a disk image are
 //      compressed data, which may look like bzip2 or gzip.
-//   3. The magic number at the start: "xar!", "pbzx", "AEA1", "AA01", the
+//   3. The magic number at the start: "xar!" (an Xcode .xip if the stored
+//      member Content starts with "pbzx"), "pbzx", "AEA1", "AA01", the
 //      cpio magics (070707, 070701, 070702), gzip (1f 8b), xz and bzip2.
 //   4. A gzip file is a gzip-wrapped cpio archive if its decoded bytes
 //      start with a cpio magic, else a plain gzip stream.
@@ -44,6 +45,7 @@ namespace detect {
 enum Format {
   UNKNOWN_FORMAT,
   XAR,
+  XIP,
   PBZX,
   AEA,
   AAR,

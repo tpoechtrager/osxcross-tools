@@ -18,6 +18,7 @@
 
 #include "common/base/udif/trailer.h"
 #include "common/formats/archive/macbinary.h"
+#include "common/formats/archive/xar.h"
 #include "common/formats/compress/gzip.h"
 
 namespace detect {
@@ -32,6 +33,7 @@ struct Name {
 
 const Name Names[] = {
     {XAR, "xar", "XAR archive"},
+    {XIP, "xip", "Xcode .xip"},
     {PBZX, "pbzx", "pbzx stream"},
     {AEA, "aea", "Apple Encrypted Archive"},
     {AAR, "aar", "Apple Archive stream"},
@@ -81,6 +83,25 @@ public:
   size_t size;
   size_t count;
 };
+
+// A XAR archive with a stored member Content that is a pbzx stream.
+bool isXip(const archive::Source &source) {
+  archive::XarReader reader;
+  std::string error;
+
+  if (!reader.open(source, error))
+    return false;
+
+  const archive::XarFile *content = reader.find("Content");
+  uint64_t offset = 0, length = 0;
+  uint8_t magic[4];
+
+  return content != nullptr && content->hasData &&
+         content->encoding == archive::XarFile::STORED &&
+         reader.dataRange(*content, offset, length, error) && length >= 4 &&
+         source.read(offset, magic, sizeof(magic), error) &&
+         memcmp(magic, "pbzx", 4) == 0;
+}
 
 bool isCpioMagic(const uint8_t *bytes) {
   return memcmp(bytes, "070707", 6) == 0 || memcmp(bytes, "070701", 6) == 0 ||
@@ -164,7 +185,7 @@ Format detectFormat(const archive::Source &source) {
     return UNKNOWN_FORMAT;
 
   if (size >= 4 && memcmp(head, "xar!", 4) == 0)
-    return XAR;
+    return isXip(source) ? XIP : XAR;
 
   if (size >= 4 && memcmp(head, "pbzx", 4) == 0)
     return PBZX;

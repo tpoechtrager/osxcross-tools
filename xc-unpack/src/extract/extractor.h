@@ -193,6 +193,12 @@ public:
   bool write(const uint8_t *data, size_t size, std::string &error);
   bool endFile(std::string &error);
 
+  // Writes 'entry' as a copy of the file that was written for 'sourcePath'
+  // (a path as in the archive, of a file that this run completed). For the
+  // later links of a hard-linked file whose data an archive has only once.
+  bool copyFile(const std::string &sourcePath, const Entry &entry,
+                std::string &error);
+
   // Creates the symbolic links and sets the modes and times of the
   // directories that this run created. Fails if checkSelection() does, after
   // doing all of it.
@@ -277,6 +283,7 @@ private:
   }
   bool collision(const std::string &path, int errorNumber,
                  std::string &error) const;
+  bool reserveBytes(const Entry &entry, uint64_t count, std::string &error);
   bool createFile(const Entry &entry, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
   bool copyTo(const platform::FileReader &source, const Entry &entry,

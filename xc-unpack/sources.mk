@@ -18,6 +18,7 @@ LIB_SRCS = \
   handler/stream.cpp \
   handler/udif.cpp \
   handler/xar.cpp \
+  handler/xip.cpp \
   io/output.cpp \
   listing/listing.cpp \
   program/options.cpp \

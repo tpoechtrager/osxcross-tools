@@ -232,6 +232,36 @@ def model_cases(case):
     case.add("x-cpio-odc-short-canary", unpack.cpio_odc(short),
              lines=expected([E("a", "file", 0o644, b"xyz"),
                              E("b", "file", 0o644, b"NUL")]))
+    # An Xcode .xip: the Content is a pbzx stream of an odc cpio archive.
+    odc_all = unpack.cpio_odc(items)
+    case.add("x-xip", unpack.xip_archive(odc_all), lines=tree)
+    case.add("x-xip-select", unpack.xip_archive(odc_all), args=["d/a.txt"],
+             lines=expected(entries, ["d/a.txt"]))
+    case.add("x-xip-links", unpack.xip_archive(unpack.cpio_odc(xip)),
+             lines=expected([E("a", "file", 0o644, data),
+                             E("b", "file", 0o755, data, mtime=1700000100),
+                             E("c", "file", 0o600, data, mtime=1700000200)]))
+    # A selected link whose first link is not selected has no data to copy.
+    case.add("x-xip-links-carrier-not-selected",
+             unpack.xip_archive(unpack.cpio_odc(xip)), args=["c"], status=1,
+             error="not selected", lines=[])
+    # A placeholder link that is shorter than its first link: copying the
+    # first link would give another size.
+    short_link = [xip[0], item("b", 0o100644, b"NULLcanary" + bytes(10), 9, 3)]
+    case.add("x-xip-link-other-size", unpack.xip_archive(unpack.cpio_odc(
+        short_link)), status=1, error="has another size",
+        lines=expected([E("a", "file", 0o644, data)]))
+    # A link without data before any link with data.
+    case.add("x-xip-link-first", unpack.xip_archive(unpack.cpio_odc(
+        [xip[1], xip[0]])), status=1, error="before the link that has it",
+        lines=[])
+    # The checksum of the Content is wrong: everything is written first.
+    case.add("x-xip-bad-sha1", unpack.xip_archive(odc_all,
+                                                  bad_archived=True),
+             status=1, error="SHA-1", lines=expected(entries))
+    case.add("x-xip-bad-sha1-skipped", unpack.xip_archive(
+        odc_all, bad_archived=True), options=["--no-verify"], lines=tree)
+
     # XAR hard links.
     case.add("x-xar-hardlinks", unpack.xar_archive(
         pair, links={"two": "one"}), lines=want)

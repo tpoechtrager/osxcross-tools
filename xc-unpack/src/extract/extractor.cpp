@@ -674,6 +674,61 @@ bool Extractor::createFile(const Entry &entry, std::string &error) {
   return true;
 }
 
+// Counts 'count' copies of the data of 'entry' against the limit.
+bool Extractor::reserveBytes(const Entry &entry, uint64_t count,
+                             std::string &error) {
+  if (bytes > limits.maxBytes ||
+      (entry.size != 0 && (count > UINT64_MAX / entry.size ||
+                           entry.size * count > limits.maxBytes - bytes))) {
+    error = quote(entry.path) + " would make the output larger than the "
+            "limit of " + std::to_string(limits.maxBytes) +
+            " bytes (--max-size)";
+    return false;
+  }
+
+  bytes += entry.size * count;
+  return true;
+}
+
+bool Extractor::copyFile(const std::string &sourcePath, const Entry &entry,
+                         std::string &error) {
+  std::vector<std::string> components;
+  std::string reason;
+  Parent parent;
+  platform::FileReader reader;
+
+  if (fileOpen) {
+    error = "internal error: a file is still open";
+    return false;
+  }
+
+  if (!splitName(sourcePath, components, reason) || components.empty()) {
+    error = "internal error: no file to copy";
+    return false;
+  }
+
+  if (!reserveBytes(entry, 1, error) ||
+      !openParent(components, true, parent, error))
+    return false;
+
+  if (!parent.dir->openFile(components.back(), reader)) {
+    error = "cannot read " + quote(sourcePath) + " again to copy it: " +
+            systemError();
+    return false;
+  }
+
+  if (reader.getSize() != entry.size) {
+    error = quote(entry.path) + " is a hard link to " + quote(sourcePath) +
+            ", which has another size";
+    return false;
+  }
+
+  primary = Entry();
+  primary.path = sourcePath;
+  primary.size = entry.size;
+  return copyTo(reader, entry, error);
+}
+
 bool Extractor::beginFile(const Entry &entry, bool writeHere,
                           const std::vector<Entry> &more,
                           std::string &error) {
@@ -694,18 +749,9 @@ bool Extractor::beginFile(const Entry &entry, bool writeHere,
     return false;
   }
 
-  const uint64_t count = targets.size();
-
-  if (bytes > limits.maxBytes ||
-      (entry.size != 0 && (count > UINT64_MAX / entry.size ||
-                           entry.size * count > limits.maxBytes - bytes))) {
-    error = quote(entry.path) + " would make the output larger than the "
-            "limit of " + std::to_string(limits.maxBytes) +
-            " bytes (--max-size)";
+  if (!reserveBytes(entry, targets.size(), error))
     return false;
-  }
 
-  bytes += entry.size * count;
   primary = targets[0];
   primary.size = entry.size;
   copies.assign(targets.begin() + 1, targets.end());

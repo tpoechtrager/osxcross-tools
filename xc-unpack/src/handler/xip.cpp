@@ -1,0 +1,452 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ ***********************************************************************/
+
+#include "handler/xip.h"
+
+#include <algorithm>
+#include <cctype>
+#include <map>
+#include <memory>
+#include <utility>
+#include <vector>
+
+#include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar.h"
+#include "handler/chunks.h"
+#include "handler/extract-session.h"
+#include "handler/stream.h"
+#include "listing/listing.h"
+
+namespace handler {
+
+namespace {
+
+// The data of a link that only stands for the first link of its file: the
+// first link has the data, the others this text and zeros.
+const char PlaceholderText[] = "NULLcanary";
+const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
+// The most files with several links that are remembered.
+const size_t MaxLinkGroups = 1000000;
+// The longest symbolic link target that is read.
+const size_t MaxTargetSize = 65536;
+
+std::string quote(const std::string &path) {
+  return "'" + listing::escape(path) + "'";
+}
+
+// The Content of the archive and its chunks.
+struct XipContent {
+  XipContent() : file(nullptr), offset(0), length(0) {}
+
+  bool open(const archive::Source &source, std::string &error) {
+    if (!reader.open(source, error))
+      return false;
+
+    file = reader.find("Content");
+
+    if (file == nullptr || !file->hasData ||
+        file->encoding != archive::XarFile::STORED) {
+      error = "the archive has no stored member Content";
+      return false;
+    }
+
+    if (!reader.dataRange(*file, offset, length, error))
+      return false;
+
+    slice.reset(new archive::SliceSource(source, offset, length));
+    return archive::listPbzxChunks(*slice, chunks, error);
+  }
+
+  archive::XarReader reader;
+  const archive::XarFile *file;
+  uint64_t offset, length;
+  std::unique_ptr<archive::SliceSource> slice;
+  std::vector<archive::PbzxChunk> chunks;
+};
+
+std::string lower(std::string text) {
+  for (char &c : text)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+
+  return text;
+}
+
+// "x": writes the entries as they come. The first link of a file has the
+// data. A later link whose data is the placeholder is copied from the file
+// that was written for the first one.
+class XipWriter : public archive::CpioHandler {
+public:
+  explicit XipWriter(extract::Extractor &extractor)
+      : failed(false), extractor(extractor), mode(NONE), zeros(0),
+        known(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    current = cpioToExtractEntry(e);
+    mode = NONE;
+    target.clear();
+    head.clear();
+    zeros = 0;
+    known = false;
+    carrier = Group();
+    bool selected = false;
+
+    if (!extractor.scan(current, selected, error))
+      return stop();
+
+    const bool linked = e.isRegular() && e.nlink > 1;
+
+    if (linked) {
+      const std::pair<uint64_t, uint64_t> key(e.dev, e.ino);
+      const std::map<std::pair<uint64_t, uint64_t>, Group>::iterator it =
+          groups.find(key);
+
+      if (it != groups.end()) {
+        known = true;
+        carrier = it->second;
+      } else {
+        if (groups.size() >= MaxLinkGroups) {
+          error = "the archive has more than " +
+                  std::to_string(MaxLinkGroups) +
+                  " files with several links";
+          return stop();
+        }
+
+        Group group;
+        group.path = current.path;
+        group.written = selected;
+        groups[key] = group;
+      }
+    }
+
+    if (!selected)
+      return SKIP_DATA;
+
+    if (e.isRegular()) {
+      if (linked && e.size >= PlaceholderSize) {
+        mode = PROBE;
+        return READ_DATA;
+      }
+
+      if (!extractor.beginFile(current, true, std::vector<extract::Entry>(),
+                               error))
+        return stop();
+
+      mode = FILE;
+      return e.size > 0 ? READ_DATA : SKIP_DATA;
+    }
+
+    if (e.isDirectory()) {
+      if (!extractor.makeDirectory(current, error))
+        return stop();
+
+      return SKIP_DATA;
+    }
+
+    if (e.isSymlink()) {
+      if (e.size > MaxTargetSize) {
+        error = quote(e.name) + ": the symbolic link target is too long";
+        return stop();
+      }
+
+      mode = LINK;
+      return e.size > 0 ? READ_DATA : SKIP_DATA;
+    }
+
+    return SKIP_DATA;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    if (mode == LINK) {
+      target.append(reinterpret_cast<const char *>(bytes), size);
+      return true;
+    }
+
+    if (mode == PROBE)
+      return probe(bytes, size);
+
+    return extractor.write(bytes, size, error) || (failed = true, false);
+  }
+
+  bool entryEnd(const archive::CpioEntry &) override {
+    if (mode == FILE) {
+      mode = NONE;
+      return extractor.endFile(error) || (failed = true, false);
+    }
+
+    if (mode == PROBE) {
+      mode = NONE;
+      // Everything was the placeholder.
+      if (!known) {
+        error = quote(current.path) + " is a hard link without data before "
+                "the link that has it";
+        return (failed = true, false);
+      }
+
+      if (!carrier.written) {
+        error = quote(current.path) + " is a hard link to " +
+                quote(carrier.path) + ", which is not selected; select it "
+                "too";
+        return (failed = true, false);
+      }
+
+      return extractor.copyFile(carrier.path, current, error) ||
+             (failed = true, false);
+    }
+
+    if (mode == LINK) {
+      mode = NONE;
+      current.link = target;
+      return extractor.makeSymlink(current, error) || (failed = true, false);
+    }
+
+    return true;
+  }
+
+  bool failed;
+  std::string error;
+
+private:
+  enum Mode { NONE, FILE, PROBE, LINK };
+
+  struct Group {
+    Group() : written(false) {}
+
+    std::string path;
+    bool written; // the file was written, so that it can be copied
+  };
+
+  Action stop() {
+    failed = true;
+    return STOP;
+  }
+
+  // A link that may be the placeholder: nothing is written until it is
+  // clear that it is not. 'head' is the start of the placeholder text that
+  // was seen and 'zeros' the zeros after it.
+  bool probe(const uint8_t *bytes, size_t size) {
+    size_t i = 0;
+
+    while (i < size && head.size() < PlaceholderSize) {
+      if (bytes[i] != static_cast<uint8_t>(PlaceholderText[head.size()]))
+        return startFile(bytes + i, size - i);
+
+      head.push_back(bytes[i++]);
+    }
+
+    size_t z = i;
+
+    while (z < size && bytes[z] == 0)
+      z++;
+
+    zeros += z - i;
+    return z == size ? true : startFile(bytes + z, size - z);
+  }
+
+  // The data is its own: writes what was held back and the rest.
+  bool startFile(const uint8_t *rest, size_t size) {
+    mode = FILE;
+
+    if (!extractor.beginFile(current, true, std::vector<extract::Entry>(),
+                             error))
+      return (failed = true, false);
+
+    if (!head.empty() &&
+        !extractor.write(head.data(), head.size(), error))
+      return (failed = true, false);
+
+    const std::vector<uint8_t> block(65536, 0);
+
+    for (uint64_t left = zeros; left > 0;) {
+      const size_t part =
+          static_cast<size_t>(std::min<uint64_t>(left, block.size()));
+
+      if (!extractor.write(block.data(), part, error))
+        return (failed = true, false);
+
+      left -= part;
+    }
+
+    return extractor.write(rest, size, error) || (failed = true, false);
+  }
+
+  extract::Extractor &extractor;
+  std::map<std::pair<uint64_t, uint64_t>, Group> groups;
+  extract::Entry current;
+  Mode mode;
+  std::string target;
+  std::vector<uint8_t> head;
+  uint64_t zeros;
+  bool known;
+  Group carrier;
+};
+
+} // unnamed namespace
+
+bool runXipCpio(Context &context, archive::CpioHandler &handler,
+                bool &complete) {
+  XipContent content;
+  complete = false;
+
+  if (!content.open(*context.source, context.error))
+    return false;
+
+  archive::CpioReader reader(handler);
+  reader.start(0);
+
+  if (!decodeInOrder(
+          *content.slice, content.chunks, nullptr, context.request.jobs,
+          [&](const std::vector<uint8_t> &data, std::string &error) {
+            if (!reader.feed(data.data(), data.size(), error))
+              return false;
+
+            // An empty error: the end that the caller wanted.
+            return !reader.stopped() && !reader.finished();
+          },
+          context.error))
+    return false;
+
+  complete = reader.finished();
+
+  if (!reader.finished() && !reader.stopped()) {
+    context.error = "the cpio archive in Content ends without its trailer";
+    return false;
+  }
+
+  return true;
+}
+
+bool verifyXipContent(Context &context, bool complete) {
+  XipContent content;
+  std::string error;
+
+  if (!context.request.verify) {
+    context.output.notChecked("the SHA-1 of Content (--no-verify)");
+    return true;
+  }
+
+  if (!complete) {
+    context.output.notChecked("the SHA-1 of Content (the reading stopped "
+                              "before the end)");
+    return true;
+  }
+
+  if (!content.open(*context.source, error) ||
+      lower(content.file->archivedChecksumStyle) != "sha1" ||
+      content.file->archivedChecksum.size() != 40) {
+    context.output.notChecked("the SHA-1 of Content (the table of contents "
+                              "has none)");
+    return true;
+  }
+
+  std::string digest;
+
+  if (!hashRange(*context.source, content.offset, content.length, false,
+                 digest, context.error))
+    return false;
+
+  if (digest != lower(content.file->archivedChecksum)) {
+    context.error = "the SHA-1 of Content does not match the table of "
+                    "contents; the file is damaged (what was written "
+                    "stays)";
+    return false;
+  }
+
+  context.output.checked("the SHA-1 of Content");
+  return true;
+}
+
+Status xipInfo(Context &context) {
+  XipContent content;
+
+  if (!content.open(*context.source, context.error))
+    return FAILED;
+
+  size_t raw = 0;
+  uint64_t stored = 0, decoded = 0;
+
+  for (const archive::PbzxChunk &chunk : content.chunks) {
+    raw += chunk.raw ? 1 : 0;
+    stored += chunk.storedSize;
+    decoded += chunk.size;
+  }
+
+  io::Output &out = context.output;
+  out.print("format: Xcode .xip (XAR archive, Content is a pbzx stream of a "
+            "cpio archive)\n");
+  out.print("members: %llu\n", io::number(content.reader.files().size()));
+  out.print("chunks: %llu (%llu stored raw), %llu bytes stored, %llu bytes "
+            "decoded\n",
+            io::number(content.chunks.size()), io::number(raw),
+            io::number(stored), io::number(decoded));
+  out.print("checksum of Content: %s\n",
+            content.file->archivedChecksum.empty()
+                ? "none"
+                : (content.file->archivedChecksumStyle + " " +
+                   content.file->archivedChecksum)
+                      .c_str());
+  out.checked("the table of contents (its checksum) and the headers of the "
+              "chunks");
+  out.notChecked("the SHA-1 of Content and the cpio entries (ls, cat and x "
+                 "read them)");
+  out.notChecked("the member Metadata (it is not read)");
+  return OK;
+}
+
+Status xipStream(Context &context) {
+  XipContent content;
+
+  if (!content.open(*context.source, context.error))
+    return FAILED;
+
+  if (!decodeInOrder(
+          *content.slice, content.chunks, nullptr, context.request.jobs,
+          [&](const std::vector<uint8_t> &data, std::string &error) {
+            if (context.output.write(data.data(), data.size()))
+              return true;
+
+            error = "cannot write the output";
+            return false;
+          },
+          context.error))
+    return FAILED;
+
+  return verifyXipContent(context, true) ? OK : FAILED;
+}
+
+Status xipExtract(Context &context) {
+  ExtractSession session(context);
+
+  if (!session.open())
+    return FAILED;
+
+  XipWriter writer(session.extractor());
+  bool complete = false;
+
+  if (!runXipCpio(context, writer, complete) || writer.failed) {
+    if (writer.failed)
+      context.error = writer.error;
+
+    return FAILED;
+  }
+
+  const Status status = session.finish();
+
+  if (status != OK)
+    return status;
+
+  context.output.notChecked("the contents of the entries");
+  return verifyXipContent(context, complete) ? OK : FAILED;
+}
+
+} // namespace handler

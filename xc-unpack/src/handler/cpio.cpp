@@ -25,6 +25,7 @@
 #include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
+#include "handler/xip.h"
 #include "listing/listing.h"
 
 namespace handler {
@@ -40,9 +41,18 @@ const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
 // The longest symbolic link target that is read.
 const size_t MaxTargetSize = 65536;
 
-// Feeds a plain cpio file or a gzip-wrapped one to the handler.
-bool runCpio(Context &context, bool gzip, archive::CpioHandler &handler) {
-  if (gzip) {
+enum CpioKind { PLAIN, GZIP, XIP };
+
+// Feeds a plain cpio file, a gzip-wrapped one or the Content of an Xcode
+// .xip to the handler.
+bool runCpio(Context &context, CpioKind kind, archive::CpioHandler &handler) {
+  if (kind == XIP) {
+    bool complete = false;
+    return runXipCpio(context, handler, complete) &&
+           verifyXipContent(context, complete);
+  }
+
+  if (kind == GZIP) {
     // The decoder writes a message even when the handler stopped it on
     // purpose, so the message of the handler must not be overwritten.
     std::string error;
@@ -517,35 +527,7 @@ public:
   }
 
   static extract::Entry convert(const archive::CpioEntry &e) {
-    extract::Entry entry;
-    entry.path = e.name;
-    entry.hasMode = entry.hasMtime = true;
-    entry.mode = e.mode & 07777;
-    entry.mtime = static_cast<int64_t>(e.mtime);
-    entry.size = e.size;
-
-    switch (e.mode & 0170000) {
-    case 0040000:
-      entry.type = extract::Entry::DIRECTORY;
-      break;
-    case 0100000:
-      entry.type = extract::Entry::FILE;
-      break;
-    case 0120000:
-      entry.type = extract::Entry::SYMLINK;
-      break;
-    default:
-      entry.type = extract::Entry::OTHER;
-      entry.kind = (e.mode & 0170000) == 0010000   ? "a FIFO"
-                   : (e.mode & 0170000) == 0020000 ? "a character device"
-                   : (e.mode & 0170000) == 0060000 ? "a block device"
-                   : (e.mode & 0170000) == 0140000 ? "a socket"
-                                                   : "an entry of an "
-                                                     "unknown type";
-      break;
-    }
-
-    return entry;
+    return cpioToExtractEntry(e);
   }
 
   extract::Extractor &extractor;
@@ -671,10 +653,11 @@ private:
 
 class CpioFormatHandler : public Handler {
 public:
-  explicit CpioFormatHandler(bool gzip) : gzip(gzip) {}
+  explicit CpioFormatHandler(CpioKind kind) : kind(kind), gzip(kind == GZIP) {}
 
   detect::Format format() const override {
-    return gzip ? detect::GZIP_CPIO : detect::CPIO;
+    return kind == XIP ? detect::XIP
+                       : gzip ? detect::GZIP_CPIO : detect::CPIO;
   }
 
   Status info(Context &context) override;
@@ -683,10 +666,14 @@ public:
   Status extract(Context &context) override;
 
 private:
+  CpioKind kind;
   bool gzip;
 };
 
 Status CpioFormatHandler::info(Context &context) {
+  if (kind == XIP)
+    return xipInfo(context);
+
   uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
   size_t count = 0;
 
@@ -699,13 +686,13 @@ Status CpioFormatHandler::info(Context &context) {
 
   Counter counter;
 
-  if (!runCpio(context, gzip, counter))
+  if (!runCpio(context, kind, counter))
     return FAILED;
 
-  const std::string kind(reinterpret_cast<const char *>(magic), count);
-  const char *name = kind == "070707"   ? "odc"
-                     : kind == "070701" ? "newc"
-                     : kind == "070702" ? "newc with checksums (crc)"
+  const std::string variant(reinterpret_cast<const char *>(magic), count);
+  const char *name = variant == "070707"   ? "odc"
+                     : variant == "070701" ? "newc"
+                     : variant == "070702" ? "newc with checksums (crc)"
                                         : "unknown";
   io::Output &out = context.output;
   out.print("format: %s%s\n", gzip ? "gzip-compressed " : "",
@@ -721,7 +708,7 @@ Status CpioFormatHandler::info(Context &context) {
   if (gzip)
     out.checked("CRC-32 and length of each gzip member");
 
-  if (kind == "070702")
+  if (variant == "070702")
     out.notChecked("the checksums of the entries (crc variant)");
 
   return OK;
@@ -741,22 +728,22 @@ Status CpioFormatHandler::list(Context &context) {
            context.source->read(0, magic, sizeof(magic), context.error))
     count = sizeof(magic);
 
-  const std::string kind(reinterpret_cast<const char *>(magic), count);
+  const std::string variant(reinterpret_cast<const char *>(magic), count);
   archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
   ListScanner scanner(links, context.request.hash);
   bool resolved = false;
 
-  if (kind == "070701" || kind == "070702") {
+  if (variant == "070701" || variant == "070702") {
     std::string error = context.error;
     Context quiet(*context.source, context.request, context.output);
-    resolved = runCpio(quiet, gzip, scanner) && !scanner.failed &&
+    resolved = runCpio(quiet, kind, scanner) && !scanner.failed &&
                links.finish(error);
   }
 
   Lister lister(context, resolved ? &links : nullptr,
                 resolved ? &scanner.hashes : nullptr);
 
-  if (!runCpio(context, gzip, lister))
+  if (!runCpio(context, kind, lister))
     return FAILED;
 
   context.output.notChecked("the contents of the entries");
@@ -765,6 +752,9 @@ Status CpioFormatHandler::list(Context &context) {
 
 Status CpioFormatHandler::cat(Context &context) {
   if (!context.request.hasPath) {
+    if (kind == XIP)
+      return xipStream(context);
+
     if (!gzip) {
       context.error = "cpio archives need a path (see 'ls')";
       return FAILED;
@@ -783,7 +773,7 @@ Status CpioFormatHandler::cat(Context &context) {
 
   Catter catter(context, normalizePath(context.request.path));
 
-  if (!runCpio(context, gzip, catter) || catter.failed)
+  if (!runCpio(context, kind, catter) || catter.failed)
     return FAILED;
 
   if (!catter.found) {
@@ -794,7 +784,7 @@ Status CpioFormatHandler::cat(Context &context) {
   if (catter.secondPass()) {
     catter.startSecondPass();
 
-    if (!runCpio(context, gzip, catter) || catter.failed)
+    if (!runCpio(context, kind, catter) || catter.failed)
       return FAILED;
   }
 
@@ -803,6 +793,9 @@ Status CpioFormatHandler::cat(Context &context) {
 }
 
 Status CpioFormatHandler::extract(Context &context) {
+  if (kind == XIP)
+    return xipExtract(context);
+
   ExtractSession session(context);
   archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
   ExtractScanner scanner(session.extractor(), links);
@@ -814,7 +807,7 @@ Status CpioFormatHandler::extract(Context &context) {
   if (!session.openExisting())
     return FAILED;
 
-  if (!runCpio(context, gzip, scanner) || scanner.failed) {
+  if (!runCpio(context, kind, scanner) || scanner.failed) {
     if (scanner.failed)
       context.error = scanner.error;
 
@@ -828,7 +821,7 @@ Status CpioFormatHandler::extract(Context &context) {
   session.extractor().startSecondPass();
   ExtractWriter writer(session.extractor(), links);
 
-  if (!runCpio(context, gzip, writer) || writer.failed) {
+  if (!runCpio(context, kind, writer) || writer.failed) {
     if (writer.failed)
       context.error = writer.error;
 
@@ -845,8 +838,45 @@ Status CpioFormatHandler::extract(Context &context) {
 
 } // unnamed namespace
 
+extract::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
+  extract::Entry entry;
+  entry.path = e.name;
+  entry.hasMode = entry.hasMtime = true;
+  entry.mode = e.mode & 07777;
+  entry.mtime = static_cast<int64_t>(e.mtime);
+  entry.size = e.size;
+
+  switch (e.mode & 0170000) {
+  case 0040000:
+    entry.type = extract::Entry::DIRECTORY;
+    break;
+  case 0100000:
+    entry.type = extract::Entry::FILE;
+    break;
+  case 0120000:
+    entry.type = extract::Entry::SYMLINK;
+    break;
+  default:
+    entry.type = extract::Entry::OTHER;
+    entry.kind = (e.mode & 0170000) == 0010000   ? "a FIFO"
+                 : (e.mode & 0170000) == 0020000 ? "a character device"
+                 : (e.mode & 0170000) == 0060000 ? "a block device"
+                 : (e.mode & 0170000) == 0140000 ? "a socket"
+                                                 : "an entry of an "
+                                                   "unknown type";
+    break;
+  }
+
+  return entry;
+}
+
 std::unique_ptr<Handler> createCpioHandler(bool gzip) {
-  return std::unique_ptr<Handler>(new CpioFormatHandler(gzip));
+  return std::unique_ptr<Handler>(
+      new CpioFormatHandler(gzip ? GZIP : PLAIN));
+}
+
+std::unique_ptr<Handler> createXipHandler() {
+  return std::unique_ptr<Handler>(new CpioFormatHandler(XIP));
 }
 
 } // namespace handler

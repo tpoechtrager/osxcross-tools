@@ -355,7 +355,8 @@ def iso(seconds):
 
 
 def xar_archive(entries, compress_paths=(), bad_checksum=None,
-                links=None, signature=False, raw_links=None):
+                links=None, signature=False, raw_links=None, bzip_paths=(),
+                bad_archived=None):
     """A XAR archive of the model; the members in 'compress_paths' are
     zlib-compressed. 'links' maps a path to the path of the entry that it is
     a hard link to."""
@@ -393,16 +394,22 @@ def xar_archive(entries, compress_paths=(), bad_checksum=None,
             packed = zlib.compress(data) if e.path in compress_paths else data
             style = ("application/x-gzip" if e.path in compress_paths
                      else "application/octet-stream")
+            if e.path in bzip_paths:
+                packed = bz2.compress(data)
+                style = "application/x-bzip2"
             digest = hashlib.sha1(data).hexdigest()
+            archived = hashlib.sha1(packed).hexdigest()
             if e.path == bad_checksum:
                 digest = "0" * 40
+            if e.path == bad_archived:
+                archived = "0" * 40
             text.append(
                 "<data><length>%d</length><offset>%d</offset><size>%d"
                 '</size><encoding style="%s"/><extracted-checksum '
                 'style="sha1">%s</extracted-checksum><archived-checksum '
                 'style="sha1">%s</archived-checksum></data>' %
                 (len(packed), len(heap), len(data), style, digest,
-                 hashlib.sha1(packed).hexdigest()))
+                 archived))
             heap.extend(packed)
         for child in entries:
             if "/".join(child.path.split("/")[:-1]) == e.path and \
@@ -482,6 +489,45 @@ def xar_cases(directory):
         plain, lss, cat_lines(pair))
     good = xar_archive(entries)
     add(directory, "xar-cut", good[:60])
+
+
+# Xcode .xip: a XAR with a stored Content (a pbzx stream of an odc cpio
+# archive) and a Metadata member that is compressed with bzip2.
+
+def xip_archive(cpio, chunk_size=16384, bad_archived=False, damage=None):
+    chunks = pbzx.chunk_bytes(cpio, chunk_size,
+                              raw=False if damage is not None else None)
+    stream = bytearray(pbzx.stream(chunks))
+    if damage is not None:
+        # Breaks the xz magic of one chunk.
+        offset = 12
+        for i, (size, stored, _) in enumerate(chunks):
+            offset += 16
+            if i == damage:
+                for k in range(0, 6):
+                    stream[offset + k] ^= 0x5a
+            offset += len(stored)
+    members = [E("Content", "file", 0o644, bytes(stream)),
+               E("Metadata", "file", 0o644, common.text_bytes("meta", 3000))]
+    return xar_archive(members, bzip_paths=("Metadata",),
+                       bad_archived="Content" if bad_archived else None)
+
+
+def xip_cases(directory):
+    entries = tree()
+    plain, lss = generic_listing(entries, "./")
+    cat = cat_lines(entries, "")
+    odc = cpio_odc(cpio_entries(entries))
+    info = counts(entries)
+    add(directory, "xip", xip_archive(odc), plain, lss, cat, raw=odc,
+        info=["format: Xcode .xip", "members: 2",
+              "chunks: %d" % ((len(odc) + 16383) // 16384),
+              "checksum of Content: sha1 "])
+    # One chunk only.
+    add(directory, "xip-one-chunk", xip_archive(odc, 1 << 20), plain, lss,
+        cat, raw=odc)
+    add(directory, "xip-bad-sha1", xip_archive(odc, bad_archived=True))
+    add(directory, "xip-bad-chunk", xip_archive(odc, damage=2))
 
 
 # Disk images
@@ -564,6 +610,7 @@ def write(directory):
     pbzx_cases(directory)
     stream_cases(directory)
     xar_cases(directory)
+    xip_cases(directory)
     hfs_cases(directory)
     add(directory, "unknown", common.random_bytes("unknown", 3000))
     add(directory, "empty", b"")

@@ -57,7 +57,8 @@ order, and the first that matches wins:
    the disk image inside it).
 2. UDIF: the `koly` trailer in the last 512 bytes (the first bytes of a disk image are compressed
    data and can look like another format).
-3. The magic number at the start: `xar!`, `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
+3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with
+   `pbzx`), `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
    `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
 4. A gzip file whose decoded bytes start with a cpio magic is a gzip-wrapped cpio archive, else a
    plain gzip stream.
@@ -65,13 +66,19 @@ order, and the first that matches wins:
 A file that none of these matches is an unknown format. A file that matches but is damaged inside
 is reported as recognized but unreadable. `--format` skips the detection.
 
+An Xcode `.xip` is a XAR archive with a stored member `Content` (a pbzx stream of an odc cpio
+archive, the `Xcode.app` tree) and a `Metadata` member. The commands work on the cpio entries of
+`Content`, and `x` does what Archive Utility does. `Metadata` is not read. `--format xar` treats the
+file as a plain XAR archive and lists the members.
+
 Four wrappers are opened by the commands: gzip to cpio, AEA to Apple Archive, MacBinary to UDIF and
 UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
 are opaque, and so is the cpio stream inside a pbzx file.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
 |---|---|---|---|---|---|---|---|
-| XAR (`.xip`, `.pkg`) | yes | table of contents | stored members | no | no | no | stored members |
+| Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
+| XAR (`.pkg`, any XAR) | yes | table of contents | stored members | no | no | no | stored members |
 | pbzx | yes | no | no | decoded cpio stream | no | no | no |
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
@@ -118,6 +125,19 @@ path  type  mode  uid  gid  mtime  size  linkInode  storage  extra
 0, `storage` is `plain`, `decmpfs-attr`, `decmpfs-rsrc` or `unsupported`, and `extra` is the target
 of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line `volume '<name>'
 ...` goes to the standard error. HFS+ volumes use the first partition that holds one.
+
+### `.xip`
+
+`ls`, `cat <path>` and `x` read the pbzx chunks in order, `-j` of them on several threads, and the cpio  
+entries on one. `cat` without a path writes the decoded cpio stream. In the cpio archive of a `.xip`  
+only the first link of a hard-linked file has the data. The later links have `NULLcanary` and zeros.  
+`x` reads the archive once and copies the data of the first link into each later link, as `cpio -i`  
+of Apple does. A selected later link needs its first link selected too; a link without data before  
+the first link is an error. `ls` and `cat` show the bytes of the later links as they are stored.  
+Because the stream is read once, a damaged chunk stops `x` in the middle, as with AEA, and the  
+entries that were written stay. The SHA-1 of `Content` in the table of contents is checked after the  
+whole stream was read (`--no-verify` skips it). A mismatch is an error at the end, and the extracted  
+files stay.
 
 ### `cat`
 
@@ -237,6 +257,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 
 | Format | Checked | Not checked |
 |---|---|---|
+| Xcode `.xip` | The table of contents, the headers of the chunks and (`ls`, `cat`, `x`, after the whole stream was read, unless `--no-verify`) the SHA-1 of `Content`. | `Metadata`, the signature. |
 | XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` checks the checksum of a member before it writes anything, unless `--no-verify`. | The signature, other checksum kinds, members in `ls`. |
 | pbzx | The xz integrity check of a chunk, if it has one, when the chunk is decoded. | |
 | AEA | The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |

@@ -33,6 +33,7 @@ const char *const Listed[] = {
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "cpio-newc-links3", "aar",          "aea",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
+    "xip",             "xip-one-chunk",
     "udif",            "udif-full",     "macbinary"};
 
 // The path of a line of a .cat file, which has \xNN and \\ for control
@@ -197,7 +198,9 @@ TEST("cat reads a hard link without data from the link that has it") {
 }
 
 TEST("cat without a path writes the decoded stream or the data fork") {
-  const char *const raws[] = {"gzip-cpio", "aea", "pbzx", "gzip", "macbinary"};
+  const char *const raws[] = {"gzip-cpio", "aea",      "pbzx",
+                              "gzip",      "macbinary", "xip",
+                              "xip-one-chunk"};
 
   for (const char *name : raws) {
     ut::Context context(name);
@@ -208,7 +211,7 @@ TEST("cat without a path writes the decoded stream or the data fork") {
 }
 
 TEST("-j gives the same stream and listing with any number of threads") {
-  const char *const names[] = {"aea", "pbzx"};
+  const char *const names[] = {"aea", "pbzx", "xip"};
 
   for (const char *name : names) {
     for (const char *jobs : {"1", "2", "7"}) {
@@ -341,7 +344,7 @@ TEST("info shows the structure of every format") {
                                "aar",
                                "aea",      "xar",       "xar-compressed",
                                "xar-signed", "pbzx",    "gzip", "udif",
-                               "macbinary"};
+                               "macbinary", "xip"};
 
   for (const char *name : names) {
     ut::Context context(name);
