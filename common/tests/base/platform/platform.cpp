@@ -80,6 +80,29 @@ TEST("renameFile moves a file and keeps its contents") {
   CHECK_EQ(data, "old");
 }
 
+TEST("renameFileOver replaces an existing file in one step") {
+  const std::string from = ut::tmpDir() + "/new-file";
+  const std::string to = ut::tmpDir() + "/old-file";
+  REQUIRE(ut::writeFile(from, "new"));
+  REQUIRE(ut::writeFile(to, "old"));
+  REQUIRE(platform::renameFileOver(from, to));
+  CHECK(!ut::pathExists(from));
+  std::string data;
+  REQUIRE(ut::readFile(to, data));
+  CHECK_EQ(data, "new");
+
+  // Without an existing file it is a plain rename.
+  REQUIRE(ut::writeFile(from, "again"));
+  REQUIRE(platform::renameFileOver(from, ut::tmpDir() + "/fresh-file"));
+  REQUIRE(ut::readFile(ut::tmpDir() + "/fresh-file", data));
+  CHECK_EQ(data, "again");
+
+  // A missing source changes nothing.
+  CHECK(!platform::renameFileOver(ut::tmpDir() + "/missing-file", to));
+  REQUIRE(ut::readFile(to, data));
+  CHECK_EQ(data, "new");
+}
+
 TEST("readFile reads files around the size of its chunks") {
   const size_t sizes[] = {0, 1, 65535, 65536, 65537, 200000};
 

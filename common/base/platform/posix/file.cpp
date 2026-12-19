@@ -284,6 +284,10 @@ bool renameFile(const std::string &from, const std::string &to) {
   return !rename(from.c_str(), to.c_str());
 }
 
+bool renameFileOver(const std::string &from, const std::string &to) {
+  return !rename(from.c_str(), to.c_str());
+}
+
 bool removeFile(const std::string &path) { return !unlink(path.c_str()); }
 
 bool removeDirectory(const std::string &path) { return !rmdir(path.c_str()); }

@@ -172,6 +172,12 @@ bool makeDirectory(const std::string &path, unsigned mode);
 // Moves a file on the same filesystem. The destination must be unused.
 bool renameFile(const std::string &from, const std::string &to);
 
+// Moves a file over 'to' on the same filesystem. An existing file or symbolic
+// link at 'to' is replaced in one step (rename() on POSIX, MoveFileEx() with
+// MOVEFILE_REPLACE_EXISTING on Windows): a reader sees the old or the new
+// file and never none. Not for directories.
+bool renameFileOver(const std::string &from, const std::string &to);
+
 // Deletes a file or a symbolic link, not a directory.
 bool removeFile(const std::string &path);
 

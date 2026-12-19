@@ -538,6 +538,14 @@ bool renameFile(const std::string &from, const std::string &to) {
   return true;
 }
 
+bool renameFileOver(const std::string &from, const std::string &to) {
+  if (!MoveFileExW(nativeEntry(from).c_str(), nativeEntry(to).c_str(),
+                   MOVEFILE_REPLACE_EXISTING))
+    return fail(GetLastError());
+
+  return true;
+}
+
 bool removeFile(const std::string &path) {
   const std::wstring native = nativeEntry(path);
   const DWORD attributes = GetFileAttributesW(native.c_str());
