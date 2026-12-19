@@ -245,3 +245,18 @@ TEST("a chunk that is too large is refused before any work") {
   CHECK_CONTAINS(error, "too large");
   CHECK(collector.events.empty());
 }
+
+TEST("a chunk with too many stored bytes is refused before any work") {
+  Stream stream = load("text");
+  stream.chunks[0].storedSize = extract::MaxChunkSize + 1;
+  archive::MemorySource source(stream.input);
+  Collector collector;
+  extract::ChunkStats stats;
+  std::string error;
+  std::vector<extract::ChunkRun> runs;
+  runs.push_back(extract::ChunkRun(0, 0));
+  CHECK(!extract::decodeChunks(source, stream.chunks, runs, 2, collector,
+                               stats, error));
+  CHECK_CONTAINS(error, "too large");
+  CHECK(collector.events.empty());
+}

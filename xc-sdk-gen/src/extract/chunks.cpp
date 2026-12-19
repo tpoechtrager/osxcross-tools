@@ -140,7 +140,9 @@ bool decodeChunks(const archive::Source &content,
     }
 
     for (size_t c = run.first; c <= run.last; c++) {
-      if (chunks[c].size > MaxChunkSize) {
+      // A size_t of a 32-bit build cannot hold every stored size.
+      if (chunks[c].size > MaxChunkSize ||
+          chunks[c].storedSize > MaxChunkSize) {
         error = "a chunk of the Content is too large";
         return false;
       }

@@ -75,7 +75,8 @@ public:
   virtual bool endRun(size_t run, std::string &error) = 0;
 };
 
-// The largest chunk that the tool decodes (the .xip files have 16 MiB).
+// The largest chunk that the tool decodes, stored or decoded (the .xip files
+// have 16 MiB).
 const uint64_t MaxChunkSize = 256u << 20;
 
 // Decodes the chunks of the runs with 'threads' workers and passes them to

@@ -322,7 +322,7 @@ bool SortedBuilder::readSegment(size_t segment, bool full,
   const bool partial = !verify && !full && !chunk.raw && segment != 0 &&
                        segment + 1 < chunks.size() && chunk.size > (1u << 20);
 
-  if (chunk.size > MaxChunkSize) {
+  if (chunk.size > MaxChunkSize || chunk.storedSize > MaxChunkSize) {
     message = "a chunk of the Content is too large";
     return false;
   }
