@@ -45,13 +45,16 @@ public:
 
 } // unnamed namespace
 
-unsigned decoderThreads() {
+unsigned decoderThreads(unsigned jobs) {
+  if (jobs != 0)
+    return jobs;
+
   return std::max(1u, std::min(platform::getCpuCount(), 8u));
 }
 
 bool decodeInOrder(const archive::Source &source,
                    const std::vector<archive::PbzxChunk> &chunks,
-                   const archive::ChunkDecoder *decoder,
+                   const archive::ChunkDecoder *decoder, unsigned jobs,
                    const std::function<bool(const std::vector<uint8_t> &,
                                             std::string &)> &take,
                    std::string &error) {
@@ -64,7 +67,7 @@ bool decodeInOrder(const archive::Source &source,
                                       archive::ChunkRun(0, chunks.size() - 1));
   std::string reason;
 
-  if (archive::decodeChunks(source, chunks, runs, decoderThreads(), taker,
+  if (archive::decodeChunks(source, chunks, runs, decoderThreads(jobs), taker,
                             stats, reason, nullptr, decoder))
     return true;
 

@@ -48,6 +48,24 @@ TEST("the commands take their arguments") {
   CHECK_EQ(o.request.path, std::string("p"));
 }
 
+TEST("-j takes a number of threads for x, ls and cat") {
+  program::Options o;
+  std::string error;
+  CHECK_EQ(o.request.jobs, 0u);
+  REQUIRE(parse({"x", "a", "-C", "out", "-j", "3"}, o, error));
+  CHECK_EQ(o.request.jobs, 3u);
+  REQUIRE(parse({"-j12", "ls", "a"}, o, error));
+  CHECK_EQ(o.request.jobs, 12u);
+  REQUIRE(parse({"cat", "a", "--jobs", "1024"}, o, error));
+  CHECK_EQ(o.request.jobs, 1024u);
+  CHECK(!parse({"ls", "a", "-j", "0"}, o, error));
+  CHECK(!parse({"ls", "a", "-j", "1025"}, o, error));
+  CHECK(!parse({"ls", "a", "-jx"}, o, error));
+  CHECK(!parse({"ls", "a", "-j"}, o, error));
+  CHECK(!parse({"info", "a", "-j", "2"}, o, error));
+  CHECK(error.find("only for x, ls and cat") != std::string::npos);
+}
+
 TEST("x takes the target, the limit and the paths") {
   program::Options o;
   std::string error;

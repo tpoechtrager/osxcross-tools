@@ -113,7 +113,7 @@ Status AeaHandler::run(Context &context, Mode mode,
 
   const SegmentDecoder decoder(segments, context.request.verify);
   const bool decoded = decodeInOrder(
-      *context.source, chunks, &decoder,
+      *context.source, chunks, &decoder, context.request.jobs,
       [&](const std::vector<uint8_t> &data, std::string &error) {
         if (session) {
           if (!session->feed(data.data(), data.size())) {

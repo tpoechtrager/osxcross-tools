@@ -50,7 +50,7 @@ const uint64_t DefaultMaxSize = 64ull << 30;
 struct Request {
   Request()
       : hasPath(false), hash(false), raw(false), verify(true), partition(0),
-        threads(1), maxSize(DefaultMaxSize) {}
+        threads(1), jobs(0), maxSize(DefaultMaxSize) {}
 
   bool hasPath;
   std::string path;
@@ -58,7 +58,10 @@ struct Request {
   bool raw;    // ls --raw
   bool verify; // false with --no-verify
   size_t partition;
-  unsigned threads;
+  unsigned threads; // bench
+  // The threads that decode AEA segments and pbzx chunks (-j); 0: the
+  // processors, at most 8.
+  unsigned jobs;
   // "x": the target directory (-C), the paths to extract (as splitName()
   // accepts them; none means all) and the limit for the data (--max-size).
   std::string directory;

@@ -28,17 +28,19 @@
 
 namespace handler {
 
-// The threads that decode: the processors, at most 8. Each holds about two
-// chunks (stored and decoded, 16 MiB decoded in an Xcode), and one thread
-// writes the output, which more decoders do not make faster.
-unsigned decoderThreads();
+// The threads that decode: 'jobs' (-j) if it is not 0, else the processors,
+// at most 8. Each holds about two chunks (stored and decoded, 16 MiB decoded
+// in an Xcode), and one thread writes the output, which more decoders do not
+// make faster.
+unsigned decoderThreads(unsigned jobs);
 
-// Decodes all 'chunks' of 'source' ('decoder': how, or null for pbzx) and
-// gives each to 'take' in order. 'take' returns false to stop: with an empty
-// error that is the end that the caller wanted, not a failure.
+// Decodes all 'chunks' of 'source' ('decoder': how, or null for pbzx) on
+// decoderThreads(jobs) threads and gives each to 'take' in order. 'take'
+// returns false to stop: with an empty error that is the end that the caller
+// wanted, not a failure.
 bool decodeInOrder(const archive::Source &source,
                    const std::vector<archive::PbzxChunk> &chunks,
-                   const archive::ChunkDecoder *decoder,
+                   const archive::ChunkDecoder *decoder, unsigned jobs,
                    const std::function<bool(const std::vector<uint8_t> &,
                                             std::string &)> &take,
                    std::string &error);

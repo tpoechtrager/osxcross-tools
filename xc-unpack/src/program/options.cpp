@@ -83,6 +83,9 @@ std::string usage() {
          "  -C <dir>          x: the target, a new or empty directory\n"
          "  --max-size <n>    x: stop after n bytes of file data (default "
          "68719476736)\n"
+         "  -j, --jobs <n>    x, ls, cat: the threads that decode AEA segments "
+         "and pbzx\n"
+         "                    chunks (default: the processors, at most 8)\n"
          "  -v, --verbose     tell what was checked and what was not\n"
          "  -h, --help        this text\n";
 }
@@ -91,7 +94,7 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
                   std::string &error) {
   std::vector<std::string> positional;
   bool hash = false;
-  bool hasDirectory = false, hasMaxSize = false;
+  bool hasDirectory = false, hasMaxSize = false, hasJobs = false;
 
   for (size_t i = 0; i < args.size(); i++) {
     const std::string &arg = args[i];
@@ -122,6 +125,24 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
       options.request.directory = args[++i];
       hasDirectory = true;
+    } else if (arg == "-j" || arg == "--jobs" ||
+               (arg.size() > 2 && arg.compare(0, 2, "-j") == 0)) {
+      std::string text;
+
+      if (arg.size() > 2 && arg[1] == 'j')
+        text = arg.substr(2);
+      else if (i + 1 < args.size())
+        text = args[++i];
+
+      unsigned long jobs = 0;
+
+      if (!parseNumber(text, jobs) || jobs == 0 || jobs > 1024) {
+        error = "-j needs a number of threads from 1 to 1024";
+        return false;
+      }
+
+      options.request.jobs = static_cast<unsigned>(jobs);
+      hasJobs = true;
     } else if (arg == "--max-size") {
       if (i + 1 >= args.size() ||
           !parseSize(args[i + 1], options.request.maxSize)) {
@@ -193,6 +214,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
   if (options.request.raw && command != "ls") {
     error = "--raw is only for ls";
+    return false;
+  }
+
+  if (hasJobs && command != "x" && command != "ls" && command != "cat") {
+    error = "-j is only for x, ls and cat";
     return false;
   }
 

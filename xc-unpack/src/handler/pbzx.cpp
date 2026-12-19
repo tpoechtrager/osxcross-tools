@@ -88,7 +88,7 @@ Status PbzxHandler::cat(Context &context) {
     return FAILED;
 
   if (!decodeInOrder(
-          *context.source, chunks, nullptr,
+          *context.source, chunks, nullptr, context.request.jobs,
           [&](const std::vector<uint8_t> &data, std::string &error) {
             if (context.output.write(data.data(), data.size()))
               return true;

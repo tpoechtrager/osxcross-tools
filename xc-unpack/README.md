@@ -42,6 +42,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. |
 | `--max-size <bytes>` | `x`: stop when more than that many bytes of file data would be written (default 68719476736, 64 GiB). |
+| `-j <n>`, `--jobs <n>` | `x`, `ls`, `cat`: the threads that decode AEA segments and pbzx chunks (default: the processors, at most 8). The output is the same with any number; writing stays on one thread. |
 | `-v`, `--verbose` | After `ls` and `cat`, print what was checked and what was not to the standard error. |
 
 The options can stand anywhere. `--` ends them.

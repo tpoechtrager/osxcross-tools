@@ -207,6 +207,24 @@ TEST("cat without a path writes the decoded stream or the data fork") {
   }
 }
 
+TEST("-j gives the same stream and listing with any number of threads") {
+  const char *const names[] = {"aea", "pbzx"};
+
+  for (const char *name : names) {
+    for (const char *jobs : {"1", "2", "7"}) {
+      ut::Context context(std::string(name) + " -j" + jobs);
+      Result result = runTool({"-j", jobs, "cat", in(name)});
+      CHECK_EQ(result.status, 0);
+      CHECK(result.out == harness::readData(std::string(name) + ".raw"));
+    }
+  }
+
+  Result one = runTool({"ls", "-j1", in("aea")});
+  Result many = runTool({"ls", "--jobs", "5", in("aea")});
+  CHECK_EQ(one.status, 0);
+  CHECK_EQ(one.out, many.out);
+}
+
 TEST("cat without a path is an error where the format has no stream") {
   const char *const names[] = {"xar", "cpio-odc", "aar", "udif"};
 
