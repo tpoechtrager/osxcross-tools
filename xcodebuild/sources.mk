@@ -1,7 +1,5 @@
-# Shared by Makefile and tests/Makefile, which set ROOT to the root of the
-# repository before they include it.
-
-# The sources of xcodebuild without main.cpp, relative to src/.
+# Shared by Makefile, tests/Makefile and fuzz/Makefile: the sources of
+# xcodebuild without main.cpp, relative to src/.
 LIB_SRCS = \
   project/project.cpp \
   project/sync-folders.cpp \

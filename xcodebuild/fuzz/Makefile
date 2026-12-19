@@ -29,7 +29,7 @@ CXX := clang++
 endif
 SANITIZE ?= address,undefined
 
-include $(ROOT)/config.mk
+include $(ROOT)/sources.mk
 include $(COMMON)/sources.mk
 
 TARGETS = project scheme workspace xcconfig expand options

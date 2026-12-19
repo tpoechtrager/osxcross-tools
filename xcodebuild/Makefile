@@ -20,7 +20,7 @@ ifeq ($(origin CXX),default)
 CXX := $(shell command -v clang++ 2>/dev/null || echo g++)
 endif
 
-include $(ROOT)/config.mk
+include $(ROOT)/sources.mk
 include $(COMMON)/sources.mk
 
 V ?= 1
