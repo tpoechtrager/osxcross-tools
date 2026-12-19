@@ -1329,8 +1329,8 @@ TEST("x does not replace the input, also through another name") {
   }
 }
 
-TEST("x -v lists the entries as they are written, with and without a "
-     "terminal") {
+TEST("x -v lists the entries as they are written, without a progress "
+     "line") {
   const std::string archive = harness::dataFile("x-cpio-newc.in");
   const std::string work = ut::tmpDir() + "/verbose";
   ut::removeAll(work);
@@ -1366,14 +1366,15 @@ TEST("x -v lists the entries as they are written, with and without a "
   CHECK_CONTAINS(result.err, "./d/lnk -> a.txt (replaced)\n");
   CHECK_CONTAINS(result.err, "./d/\n./d/a.txt (replaced)");
 
-  // On a terminal an entry line follows the clearing of the progress line
-  // and is never overwritten.
+  // On a terminal -v has no progress line either.
   result = harness::runTool({"x", archive, "-C", work + "/c", "-v"}, true);
   expectSame("status on a terminal", result.status, 0);
-  CHECK_CONTAINS(result.err, "\r\x1b[2KExtracting: ");
-  CHECK_CONTAINS(result.err, "\r\x1b[2K./d/a.txt\n");
+  CHECK(result.err.find('\r') == std::string::npos);
+  CHECK(result.err.find("Extracting: ") == std::string::npos);
+  CHECK_CONTAINS(result.err, "\n./d/a.txt\n");
   CHECK_CONTAINS(result.err, "./d/lnk -> a.txt\n");
   result = harness::runTool({"x", archive, "-C", work + "/d"}, true);
+  CHECK_CONTAINS(result.err, "\r\x1b[2KExtracting: ");
   CHECK(result.err.find("d/a.txt") == std::string::npos);
 }
 

@@ -240,8 +240,7 @@ under two paths (a bind mount) is one directory for `x`.
 With `-v`, `x` writes one line to the standard error for each entry when it is complete: the path  
 as in the archive (with the escapes of `ls`), `/` after a directory, `path -> target` for a  
 symbolic link, and ` (replaced)` after an entry that replaced one. The order is that of the  
-writing, so symbolic links come last. On a terminal the progress line stays below the entry lines  
-and is redrawn at most four times a second.
+writing, so symbolic links come last. With `-v` there is no progress line.
 
 `x` ends with a line on the standard error such as  
 `Extracted 126208 files, 30087 directories, 11257 symbolic links (10.4 GB) in 1 min 4 s`, and a  
