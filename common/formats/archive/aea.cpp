@@ -19,6 +19,7 @@
 #include "common/crypto/crypto.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/compress/zlib.h"
 
 namespace archive {
 
@@ -100,7 +101,8 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
     return false;
   }
 
-  if (root[24] != AeaCompressionXz && root[24] != AeaCompressionLzfse) {
+  if (root[24] != AeaCompressionXz && root[24] != AeaCompressionLzfse &&
+      root[24] != AeaCompressionZlib) {
     info.unsupportedCompression = true;
     error = "unsupported compression of the AEA file (" +
             std::to_string(root[24]) + ")";
@@ -250,6 +252,11 @@ bool decodeAeaSegment(const AeaSegment &segment, const uint8_t *stored,
       }
 
       memcpy(out, room.data(), static_cast<size_t>(segment.size));
+    } else if (segment.compression == AeaCompressionZlib) {
+      if (compress::decodeZlib(stored, static_cast<size_t>(segment.storedSize),
+                               out, static_cast<size_t>(segment.size), written,
+                               error) != compress::ZLIB_OK)
+        return false;
     } else if (!compress::decodeXz(stored,
                                    static_cast<size_t>(segment.storedSize),
                                    out, static_cast<size_t>(segment.size),

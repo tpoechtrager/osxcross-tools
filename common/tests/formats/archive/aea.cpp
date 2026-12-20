@@ -192,7 +192,7 @@ TEST("the AEA reader lists and decodes the segments of the fixtures") {
     CHECK_EQ(index, segments.size());
   }
 
-  CHECK_EQ(listed, 24u);
+  CHECK_EQ(listed, 29u);
 }
 
 // The files with LZFSE segments are written by scripts/fixtures/aea.py (the

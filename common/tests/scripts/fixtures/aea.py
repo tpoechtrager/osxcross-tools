@@ -17,6 +17,7 @@ import hashlib
 import lzma
 import os
 import struct
+import zlib
 
 from . import common, lzfse
 
@@ -48,7 +49,7 @@ def parse(data):
         raise ValueError("short")
     payload, container, seg_size, per = struct.unpack_from("<QQII", data, root)
     comp, check = data[root + 24], data[root + 25]
-    if comp != 0x78 or check != 2:
+    if comp not in b"xz" or check != 2:
         raise ValueError("algorithms")
     if not (0 < seg_size <= 1 << 30 and 0 < per <= 1 << 16):
         raise ValueError("sizes")
@@ -76,7 +77,7 @@ def parse(data):
                 else seg_size
             if size != want or not stored or at + stored > container:
                 raise ValueError("segment %d" % index)
-            segments.append({"offset": at, "stored": stored, "size": size,
+            segments.append({"compression": comp, "offset": at, "stored": stored, "size": size,
                              "start": start, "raw": stored == size,
                              "sha": table[i * SLOT + 8:(i + 1) * SLOT]})
             at += stored
@@ -96,6 +97,8 @@ def decode(data, segment, check=True):
     try:
         if segment["raw"]:
             plain = stored
+        elif segment["compression"] == ord("z"):
+            plain = zlib.decompress(stored)
         else:
             # Python's lzma.decompress() ignores bytes after the stream,
             # the reader does not, so it is used here.
@@ -103,7 +106,7 @@ def decode(data, segment, check=True):
             plain = decoder.decompress(stored)
             if not decoder.eof or decoder.unused_data.strip(b"\0"):
                 return None
-    except lzma.LZMAError:
+    except (lzma.LZMAError, zlib.error):
         return None
     if len(plain) != segment["size"]:
         return None
@@ -145,13 +148,14 @@ def build(payload, seg_size, per, raw=None, check=lzma.CHECK_NONE,
           compression="xz"):
     """An AEA file. 'lie' is a function that may change the segments
     (stored bytes, sha256 of the plain bytes) before they are written.
-    'compression' is "xz" or "lzfse" (the segments are then LZFSE buffers
+    'compression' is "xz", "zlib" or "lzfse" (the segments are then LZFSE buffers
     of stored and LZVN blocks, see lzfse.py)."""
     segs = []
     for start in range(0, len(payload), seg_size):
         part = payload[start:start + seg_size]
-        if compression == "lzfse":
-            packed = lzfse.encode(part)
+        if compression in ("lzfse", "zlib"):
+            packed = lzfse.encode(part) if compression == "lzfse" else \
+                zlib.compress(part)
             stored = part if raw or (raw is None and
                                      len(packed) >= len(part)) else packed
         else:
@@ -176,7 +180,7 @@ def build(payload, seg_size, per, raw=None, check=lzma.CHECK_NONE,
         body += table + macs + b"".join(s[0] for s in group)
     container = len(head) + 80 + len(body)
     root = struct.pack("<QQII", len(payload), container, seg_size, per) + \
-        bytes([0x65 if compression == "lzfse" else 0x78, 2]) + bytes(22)
+        bytes([{"xz": 120, "lzfse": 101, "zlib": 122}[compression], 2]) + bytes(22)
     return head + root + common.random_bytes("rootmac", 32) + body + tail
 
 
@@ -244,6 +248,24 @@ def write(directory):
                       ("junk-after-xz", trailing)):
         add(m, name, build(payload, 10000, 256, lie=lie), payload)
 
+    good(m, "zlib-mixed", text[:10000] + noise[:10000], 10000, 4,
+         compression="zlib")
+
+    def adler(s):
+        packed = s[0][0]
+        s[0][0] = packed[:-1] + bytes([packed[-1] ^ 1])
+
+    def cut_zlib(s):
+        s[0][0] = s[0][0][:-4]
+
+    def long_zlib(s):
+        s[0][0] = zlib.compress(payload[:10001])
+
+    for name, lie in (("adler", adler), ("cut", cut_zlib),
+                      ("long", long_zlib), ("sha", wrong_sum)):
+        good(m, "zlib-" + name, payload, 10000, 4, compression="zlib",
+             lie=lie)
+
     auth_len = struct.unpack_from("<I", ok, 8)[0]
     root = 12 + auth_len + SIGNATURE_SIZE + UNUSED_SIZE
 
@@ -267,7 +289,6 @@ def write(directory):
         "headers-cut": ok[:root + 40],
         "compression-lz4": patched(root + 24, b"4", 1),
         "compression-lzbitmap": patched(root + 24, b"b", 1),
-        "compression-zlib": patched(root + 24, b"z", 1),
         "compression-none": patched(root + 24, b"\0", 1),
         "checksum-none": patched(root + 25, b"\0", 1),
         "checksum-1": patched(root + 25, b"\x01", 1),
@@ -308,7 +329,7 @@ def write(directory):
         m.add("invalid-" + name, "aea", data, None)
 
     # LZFSE segments: the listing is the same as for xz (parse() reads the
-    # algorithm byte as xz only, so these files have no listing text; the
+    # algorithm byte as xz or zlib, so these files have no listing text; the
     # test reads them with the payload that is saved next to them).
     lz = common.Manifest(os.path.join(os.path.dirname(directory), "aealzfse"))
     for name, data, size, per, kw in (

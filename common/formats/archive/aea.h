@@ -34,12 +34,10 @@
 //
 // The MACs and the signature need keys that are not in the file, so they are
 // not checked. The SHA-256 of each segment is, which finds damaged data but
-// is not authenticated. The payload of a segment is the xz stream (no check
-// field) that the writer produces, or the bytes as they are if the stored
-// size equals the size, which is what the writer does for data that does not
-// compress. A file whose compression field says LZFSE has LZFSE buffers
-// instead of the xz streams; they need the LZFSE library
-// (compress/lzfse.h), and without it the file is refused when it is listed.
+// is not authenticated.
+// Equal stored and decoded sizes mean raw bytes. Otherwise each segment
+// contains an xz stream, a zlib stream with header and Adler-32 (observed
+// with aea on macOS 26), or an LZFSE buffer requiring the LZFSE library.
 // Segments can be listed without decoding any of them, and each can be
 // decoded alone.
 
@@ -57,10 +55,10 @@ namespace archive {
 const uint32_t AeaMaxSegmentSize = 1u << 30;
 const uint32_t AeaMaxSegmentsPerCluster = 1u << 16;
 
-// The values of the compression and checksum fields that are read. The
-// other compressions of the format are '0' (none), '4' (LZ4), 'b' (LZBITMAP)
-// and 'z' (zlib).
+// The compression and checksum fields accepted by the reader.
+// Other compression IDs include '0' (none), '4' (LZ4) and 'b' (LZBITMAP).
 const uint8_t AeaCompressionXz = 'x';
+const uint8_t AeaCompressionZlib = 'z';
 const uint8_t AeaCompressionLzfse = 'e';
 const uint8_t AeaChecksumSha256 = 2;
 
@@ -98,12 +96,11 @@ struct AeaSegment {
 };
 
 // Reads the headers and the tables of all clusters, and nothing else. Fails
-// if the file is not an AEA of profile 0 with xz (or LZFSE, if the library is
-// there) and SHA-256, if a size is
-// not what the root header says (every segment has 'segmentSize' bytes but
-// the last), if a table or a segment is not inside the file, if the segments
-// do not end where the file ends, or if an unused slot is not zero. Bytes
-// after the end of the file that the root header gives are ignored.
+// unless the file uses profile 0, SHA-256 and xz, zlib or available LZFSE.
+// Rejects inconsistent segment sizes (each has segmentSize bytes except
+// the last), tables or segments outside the file, a wrong end offset or
+// a nonzero unused slot. Bytes beyond the end given by the root header
+// are ignored.
 bool listAeaSegments(const Source &source, AeaInfo &info,
                      std::vector<AeaSegment> &segments, std::string &error);
 
