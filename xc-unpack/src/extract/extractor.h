@@ -83,7 +83,8 @@ struct Limits {
   size_t maxDepth;
   // What is kept in memory until the end: the paths of the directories and of
   // the symbolic links and their targets, and the names that the directories
-  // of the target had before.
+  // of the target had before. Packages also count the path index and
+  // hard link records.
   uint64_t maxRetainedBytes;
   // The longest target of a symbolic link.
   size_t maxLinkTarget;
@@ -170,6 +171,14 @@ public:
   // directories that exist and creates nothing. Does nothing while the root
   // is not open.
   bool checkDestination(const Entry &entry, std::string &error);
+
+  // Package preflight. Check selected paths for exact conflicts, charge
+  // hard link records against the shared memory limit and count selected
+  // file bytes including copies. These calls write nothing.
+  bool planPath(const Entry &entry, std::string &error);
+  bool planLink(const std::string &path, std::string &error);
+  bool planBytes(const Entry &entry, uint64_t count, std::string &error);
+  bool checkTarget(const Entry &entry, std::string &error) const;
 
   // After the first of two passes over an archive: scan() does not count and
   // does not mark any more, and checkSelection() was the check of the first.
@@ -283,6 +292,8 @@ private:
   }
   bool collision(const std::string &path, int errorNumber,
                  std::string &error) const;
+  bool countBytes(uint64_t &total, const Entry &entry, uint64_t count,
+                  std::string &error);
   bool reserveBytes(const Entry &entry, uint64_t count, std::string &error);
   bool createFile(const Entry &entry, std::string &error);
   bool finishFile(const Entry &entry, std::string &error);
@@ -300,6 +311,9 @@ private:
   std::vector<bool> matched;
   bool secondPass;
   uint64_t entries;
+  enum Planned { IMPLICIT, DIRECTORY, OTHER };
+  std::map<std::string, Planned> planned;
+  uint64_t plannedBytes;
   uint64_t retained;
   uint64_t bytes;
   uint64_t files, directories, links, stripped;

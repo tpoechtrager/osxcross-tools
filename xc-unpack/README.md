@@ -173,12 +173,13 @@ Distribution  Resources/...  Foo.pkg/Bom  Foo.pkg/Payload/Applications/...   (pr
   gzip, xz, bzip2 or pbzx stream that cannot be decoded is an error. A member that the XAR
   archive stores compressed stays a file, because the cpio archive cannot be read from it in
   place.
-- The directory of a cpio archive gets its mode, owner and time from its entry `.`. An archive
-  without that entry has a directory with mode 755, owner and group 0 and the time of the XAR
-  member.
-- `x` checks all members and all cpio archives in a first pass before it writes anything (a pbzx
-  archive is decoded twice for it), and `--max-size` counts the whole package. The rules of
-  [`x`](#x) apply to every entry: names, collisions, `-f`, hard links and symbolic links.
+- The directory of a cpio archive gets its mode, owner and time from its entry `.` wherever it  
+  occurs. If there is no such entry, `ls` lists the directory last with mode 755, owner and group  
+  0 and the time of the XAR member.
+- Before writing, `x` checks the cpio archives and selected XAR members, including data ranges,  
+  sizes and checksums. It checks symbolic link targets and exact path conflicts and counts all  
+  selected file data, including hard link copies, against `--max-size`. It decodes compressed  
+  members again when writing. The [extraction rules](#x) apply to every entry.
 - `--format xar` shows the members of the package as they are, `--format pkg` forces this view.
   A `.xip` is not a package.
 
@@ -249,8 +250,10 @@ A leading `./` of a name or path is ignored.
   stores names decomposed, so a composed name of the archive over an existing name that was written  
   composed can be refused there. This was tested on APFS only.
 - Two entries of the archive for one name are an error with and without `-f`, also over an  
-  existing name; the first has been written by then. The names of every directory that existed  
-  count against the 1 GiB limit for names that are kept in memory.
+  existing name. Installer packages catch exact conflicts before writing. Other formats and  
+  collisions that depend on the file system can leave the first entry in place. The 1 GiB limit  
+  for retained names includes existing directory contents, the package path index and an allowance  
+  for hard link records across all package components.
 - For cpio, XAR and installer packages every selected destination is checked in a first pass, before  
   anything is created: an existing name without `-f`, a type that does not fit, a link in a path.  
   Apple Archive, AEA and HFS+ are read once and stop at the entry. A target that does not exist is  
@@ -272,7 +275,7 @@ What is refused or not taken over:
 | Extended attributes, resource forks, flags, HFS+ compression attributes | Not written. Compressed HFS+ files are written decompressed. |
 | A time that the archive does not have (AEA) | The time of the extraction. |
 | A XAR member with an encoding that is not zlib, bzip2, xz, lzma or stored | Status 4 ("not supported"), before anything is written. |
-| More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names that have to be kept (directories and symbolic links), a link target of more than 64 KiB | Error. |
+| More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names and related records that have to be kept, a link target of more than 64 KiB | Error. |
 
 Hard links are written as copies. In cpio archives of the new format the data is with one link; the  
 other links get a copy of it, also if the link that has it is not selected, and every copy counts  
@@ -333,7 +336,8 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | UDIF | The block tables and the position of every block. | The CRC-32 of the data fork and of the blocks, the signature. |
 
 `cat` writes while it decodes, so an error at the end (a gzip CRC, a late AEA segment) can leave
-data that was written before it. XAR members are the exception: their checksum is checked first.
+partial output. For XAR, `cat` checks the stored checksum before writing. It can only check the  
+decoded checksum of a compressed member after writing the last byte.
 `x` checks what `cat` does. A cpio archive that is damaged at its end gives an error before the
 first file is written; the other streams can leave completed files (see [`x`](#x)).
 

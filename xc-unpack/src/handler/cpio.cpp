@@ -23,6 +23,7 @@
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/stream-cpio.h"
+#include "extract/names.h"
 #include "handler/cpio.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
@@ -469,9 +470,11 @@ public:
 // archives.
 class ExtractScanner : public archive::CpioHandler {
 public:
-  ExtractScanner(extract::Extractor &extractor, archive::CpioLinks &links)
+  ExtractScanner(extract::Extractor &extractor, archive::CpioLinks &links,
+                 bool package)
       : extractor(extractor), links(links), failed(false), probing(false),
-        selected(false), probeOffset(0), probeMatches(true) {}
+        package(package), selected(false), probeOffset(0),
+        probeMatches(true) {}
 
   Action entry(const archive::CpioEntry &e) override {
     selected = false;
@@ -491,6 +494,21 @@ public:
       return STOP;
     }
 
+    if (package) {
+      if (selected && !extractor.planPath(convert(e), error))
+        return STOP;
+
+      if (selected && e.isSymlink()) {
+        target.clear();
+        failed = false;
+        return READ_DATA;
+      }
+
+      if (e.isRegular() && e.nlink > 1 &&
+          !extractor.planLink(e.name, error))
+        return STOP;
+    }
+
     // Is it a later link whose data is the placeholder?
     if (e.isRegular() && e.nlink > 1 && e.size >= PlaceholderSize &&
         !groups.insert(std::make_pair(e.dev, e.ino)).second) {
@@ -501,7 +519,7 @@ public:
       return READ_DATA;
     }
 
-    if (!links.note(e, selected, error))
+    if (!note(e))
       return STOP;
 
     failed = false;
@@ -510,6 +528,11 @@ public:
 
   bool data(const archive::CpioEntry &, const uint8_t *bytes,
             size_t size) override {
+    if (!probing) {
+      target.append(reinterpret_cast<const char *>(bytes), size);
+      return true;
+    }
+
     for (size_t i = 0; i < size && probeMatches; i++) {
       const uint64_t at = probeOffset + i;
       probeMatches = bytes[i] ==
@@ -523,6 +546,13 @@ public:
   }
 
   bool entryEnd(const archive::CpioEntry &e) override {
+    if (package && selected && e.isSymlink()) {
+      extract::Entry entry = convert(e);
+      entry.link = target;
+      failed = !extractor.checkTarget(entry, error);
+      return !failed;
+    }
+
     if (!probing)
       return true;
 
@@ -532,7 +562,16 @@ public:
     if (probeMatches)
       noted.size = 0;
 
-    return links.note(noted, selected, error) || (failed = true, false);
+    failed = !note(noted);
+    return !failed;
+  }
+
+  bool note(const archive::CpioEntry &e) {
+    if (package && selected && e.isRegular() &&
+        !extractor.planBytes(convert(e), 1, error))
+      return false;
+
+    return links.note(e, selected, error);
   }
 
   static extract::Entry convert(const archive::CpioEntry &e) {
@@ -546,6 +585,8 @@ public:
 
 private:
   bool probing;
+  bool package;
+  std::string target;
   bool selected;
   uint64_t probeOffset;
   bool probeMatches;
@@ -663,23 +704,30 @@ private:
 // The entries of a cpio archive that is a directory of a larger tree, for
 // the inner handler: the names are prefixed with the path of the directory.
 // The entry "." is the directory itself. If the archive has none, a
-// directory entry is made up (mode 0755 and the time of the part) before the
-// first entry, or after the last if there is none.
+// directory entry is made up (mode 0755 and the time of the part) at the end.
 class PrefixHandler : public archive::CpioHandler {
 public:
   PrefixHandler(archive::CpioHandler &inner, const std::string &prefix,
-                uint64_t mtime)
-      : inner(inner), prefix(prefix), mtime(mtime), started(false),
+                uint64_t mtime, std::string &error)
+      : inner(inner), prefix(prefix), mtime(mtime), error(error),
+        hasRoot(false),
         stopped(false) {}
 
   Action entry(const archive::CpioEntry &e) override {
-    const std::string name = normalizePath(e.name);
-    const bool root = name.empty();
+    std::vector<std::string> components;
 
-    if (!started && !root && makeRoot() == STOP)
+    if (!extract::splitName(e.name, components, error) ||
+        (components.empty() && !e.isDirectory())) {
+      if (error.empty())
+        error = "the name is empty";
+
+      error = "'" + listing::escape(e.name) + "': " + error;
       return STOP;
+    }
 
-    started = true;
+    const std::string name = extract::joinName(components, components.size());
+    const bool root = name.empty();
+    hasRoot = hasRoot || root;
     mapped = e;
     mapped.name = root ? prefix : prefix + "/" + name;
     const Action action = inner.entry(mapped);
@@ -696,9 +744,9 @@ public:
     return inner.entryEnd(mapped);
   }
 
-  // After the last entry: the directory of an archive without entries.
+  // After the last entry: the directory of an archive without a root.
   void finish() {
-    if (!started && !stopped)
+    if (!hasRoot && !stopped)
       makeRoot();
   }
 
@@ -709,7 +757,6 @@ private:
     root.mode = 040755;
     root.nlink = 2;
     root.mtime = mtime;
-    started = true;
     const Action action = inner.entry(root);
 
     if (action == STOP) {
@@ -728,7 +775,8 @@ private:
   archive::CpioHandler &inner;
   std::string prefix;
   uint64_t mtime;
-  bool started;
+  std::string &error;
+  bool hasRoot;
   bool stopped;
   archive::CpioEntry mapped;
 };
@@ -739,10 +787,16 @@ bool runPart(Context &context, const CpioPart &part,
   if (part.prefix.empty())
     return runCpio(context, part.kind, handler);
 
-  PrefixHandler prefixed(handler, part.prefix, part.mtime);
+  std::string error;
+  PrefixHandler prefixed(handler, part.prefix, part.mtime, error);
 
   if (!runCpio(context, part.kind, prefixed))
     return false;
+
+  if (!error.empty()) {
+    context.error = error;
+    return false;
+  }
 
   prefixed.finish();
   return true;
@@ -1052,7 +1106,8 @@ CpioExtraction::CpioExtraction(Context &parent, const archive::Source &source,
 CpioExtraction::~CpioExtraction() {}
 
 bool CpioExtraction::scan(std::string &error) {
-  ExtractScanner scanner(impl->extractor, impl->links);
+  const bool package = !impl->part.prefix.empty();
+  ExtractScanner scanner(impl->extractor, impl->links, package);
 
   if (!runPart(impl->context, impl->part, scanner) || scanner.failed) {
     error = scanner.failed ? scanner.error : impl->context.error;
@@ -1061,6 +1116,17 @@ bool CpioExtraction::scan(std::string &error) {
 
   if (!impl->links.finish(error))
     return false;
+
+  if (package) {
+    for (const archive::CpioLinkGroup &group : impl->links.groups()) {
+      extract::Entry copy;
+      copy.path = group.names.front();
+      copy.size = group.size;
+
+      if (!impl->extractor.planBytes(copy, group.names.size(), error))
+        return false;
+    }
+  }
 
   return true;
 }

@@ -711,12 +711,15 @@ def pkg_view(xar_entries, parts):
             view.append(e)
             continue
         ents, root, root_mtime = parts[e.path]
+        start = len(view)
         view.append(E(e.path, "dir", 0o755, mtime=root_mtime if root
                       else e.mtime, uid=501 if root else 0,
                       gid=20 if root else 0))
         for sub in ents:
             view.append(E(e.path + "/" + sub.path, sub.kind, sub.perm,
                           sub.data, sub.link, sub.uid, sub.gid, sub.mtime))
+        if not root:
+            view.append(view.pop(start))
     return view
 
 

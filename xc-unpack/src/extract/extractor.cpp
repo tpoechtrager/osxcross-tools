@@ -73,7 +73,8 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
                      const std::vector<std::string> &selection)
     : root(root), limits(limits), selection(selection),
       matched(selection.size(), false), secondPass(false), entries(0),
-      retained(0), bytes(0), files(0), directories(0), links(0), stripped(0),
+      plannedBytes(0), retained(0), bytes(0), files(0), directories(0),
+      links(0), stripped(0),
       written(0), progress(nullptr), replace(false), rootNames(nullptr),
       cacheValid(false), cacheExists(false), cacheNames(nullptr),
       fileOpen(false), replacing(false), fileSize(0) {}
@@ -213,6 +214,58 @@ bool Extractor::scan(const Entry &entry, bool &selected, std::string &error) {
   return true;
 }
 
+bool Extractor::checkTarget(const Entry &entry, std::string &error) const {
+  if (entry.link.empty() || entry.link.size() > limits.maxLinkTarget ||
+      entry.link.find('\0') != std::string::npos) {
+    error = quote(entry.path) + ": the symbolic link target is " +
+            (entry.link.empty() ? "empty"
+                                : entry.link.size() > limits.maxLinkTarget
+                                      ? "too long"
+                                      : "not valid");
+    return false;
+  }
+
+  return true;
+}
+
+bool Extractor::planPath(const Entry &entry, std::string &error) {
+  std::vector<std::string> components;
+
+  if (!check(entry, components, error))
+    return false;
+
+  std::string path;
+
+  for (size_t i = 0; i < components.size(); i++) {
+    if (i)
+      path += '/';
+
+    path += components[i];
+    const bool last = i + 1 == components.size();
+    const Planned kind = entry.type == Entry::DIRECTORY ? DIRECTORY : OTHER;
+    auto it = planned.find(path);
+
+    if (it == planned.end()) {
+      if (!retain(path.size(), error))
+        return false;
+
+      planned[path] = last ? kind : IMPLICIT;
+    } else if (last && it->second == IMPLICIT && kind == DIRECTORY) {
+      it->second = DIRECTORY;
+    } else if (last || it->second == OTHER) {
+      return collision(path, EEXIST, error);
+    }
+  }
+
+  return true;
+}
+
+bool Extractor::planLink(const std::string &path, std::string &error) {
+  // Allow for a group, its vectors and both offset indexes even if this
+  // entry later turns out to share a group or to carry its own data.
+  return retain(path.size() + 512, error);
+}
+
 void Extractor::startSecondPass() {
   secondPass = true;
   // What a first pass found while it only looked is not true after the
@@ -238,8 +291,8 @@ bool Extractor::retain(uint64_t size, std::string &error) {
   retained += size + EntryOverhead;
 
   if (retained > limits.maxRetainedBytes) {
-    error = "the archive has too many directories and symbolic links to "
-            "keep their names (limit " +
+    error = "the archive has too many names and link records to keep "
+            "in memory (limit " +
             std::to_string(limits.maxRetainedBytes) + " bytes)";
     return false;
   }
@@ -587,15 +640,8 @@ bool Extractor::makeSymlink(const Entry &entry, std::string &error) {
     return false;
   }
 
-  if (entry.link.empty() || entry.link.size() > limits.maxLinkTarget ||
-      entry.link.find('\0') != std::string::npos) {
-    error = quote(entry.path) + ": the symbolic link target is " +
-            (entry.link.empty() ? "empty"
-                                : entry.link.size() > limits.maxLinkTarget
-                                      ? "too long"
-                                      : "not valid");
+  if (!checkTarget(entry, error))
     return false;
-  }
 
   Link link;
   link.path = joinName(components, components.size());
@@ -677,16 +723,26 @@ bool Extractor::createFile(const Entry &entry, std::string &error) {
 // Counts 'count' copies of the data of 'entry' against the limit.
 bool Extractor::reserveBytes(const Entry &entry, uint64_t count,
                              std::string &error) {
-  if (bytes > limits.maxBytes ||
+  return countBytes(bytes, entry, count, error);
+}
+
+bool Extractor::planBytes(const Entry &entry, uint64_t count,
+                          std::string &error) {
+  return countBytes(plannedBytes, entry, count, error);
+}
+
+bool Extractor::countBytes(uint64_t &total, const Entry &entry, uint64_t count,
+                           std::string &error) {
+  if (total > limits.maxBytes ||
       (entry.size != 0 && (count > UINT64_MAX / entry.size ||
-                           entry.size * count > limits.maxBytes - bytes))) {
+                           entry.size * count > limits.maxBytes - total))) {
     error = quote(entry.path) + " would make the output larger than the "
             "limit of " + std::to_string(limits.maxBytes) +
             " bytes (--max-size)";
     return false;
   }
 
-  bytes += entry.size * count;
+  total += entry.size * count;
   return true;
 }
 

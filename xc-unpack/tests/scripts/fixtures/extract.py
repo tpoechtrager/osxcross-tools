@@ -615,9 +615,41 @@ def hostile_cases(case):
                                   E("a", "file", 0o644, b"2")], "plain")
     case.add("h-pkg-collision", unpack.xar_archive(
         [E("Payload", "file", 0o644, twice)]), status=1, error="collides",
-        lines=[["T", "Payload", "dir", "700", "0", "-", "?"],
-               ["T", "Payload/a", "file", "644", "1", sha256(b"1"),
-                "1700000000"]])
+        lines=[])
+    for part in ("Payload", "Scripts"):
+        members = info + [E("Payload", "file", 0o644, good)]
+        if part == "Scripts":
+            members.append(E(part, "file", 0o644, good))
+        for field in ("bad_archived", "bad_checksum", "size_lie"):
+            data = unpack.xar_archive(members, **{field: part})
+            case.add("h-pkg-" + part + "-" + field, data, status=1)
+            if field == "size_lie":
+                case.add("h-pkg-" + part + "-size-unchecked", data,
+                         status=1, options=["--no-verify"])
+
+    def package(items):
+        return unpack.xar_archive(info + [
+            E("Payload", "file", 0o644, newc(items))])
+
+    for key, name, mode in (("dot", ".", 0o100644), ("root", "/", 0o40755),
+                            ("slashes", "a//", 0o100644)):
+        case.add("h-pkg-" + key, package([item(name, mode)]), status=1)
+    first = item("a", 0o100644, b"1")
+    for key, target in (("empty", b""), ("nul", b"a\0b")):
+        case.add("h-pkg-link-" + key, package([
+            first, item("link", 0o120777, target)]), status=1)
+    case.add("h-pkg-root-last", package([first, item(".", 0o40751)]),
+             lines=expected(info + [E("Payload", "dir", 0o751),
+                                    E("Payload/a", "file", 0o644, b"1")]))
+    members = info + [E("Payload", "file", 0o644, good),
+                      E("Bom", "file", 0o644, b"data")]
+    case.add("h-pkg-range", unpack.xar_archive(members)[:-1], status=1)
+    case.add("h-pkg-decoded", unpack.xar_archive(
+        members, compress_paths=("Bom",), bad_checksum="Bom"), status=1)
+    case.add("h-pkg-limit-links", package([
+        item("a", 0o100644, b"", 3, 2),
+        item("b", 0o100644, b"hello", 3, 2)]),
+        options=["--max-size", "9"], args=["Payload"], status=1)
 
     # A hard-link group whose carrier is not selected is in the model cases.
     # A deep tree that is still allowed.

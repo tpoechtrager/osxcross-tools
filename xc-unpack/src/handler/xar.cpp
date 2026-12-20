@@ -105,16 +105,11 @@ std::string lowerStyle(const std::string &style) {
 // checksum; the one of the content for a stored member), if there is one
 // that is known and the user did not turn it off. A damaged member must not
 // reach the output, so this comes before anything is written.
-bool verifyStored(Context &context, const archive::XarFile &data,
-                  uint64_t offset, uint64_t length) {
+bool verifyRange(Context &context, const archive::XarFile &data,
+                 uint64_t offset, uint64_t length,
+                 const std::string &algorithm, const std::string &expected) {
   const bool stored = data.encoding == archive::XarFile::STORED;
-  const std::string style = lowerStyle(
-      stored && !data.extractedChecksumStyle.empty()
-          ? data.extractedChecksumStyle
-          : data.archivedChecksumStyle);
-  const std::string &expected = stored && !data.extractedChecksumStyle.empty()
-                                    ? data.extractedChecksum
-                                    : data.archivedChecksum;
+  const std::string style = lowerStyle(algorithm);
 
   if (context.request.verify && isHashStyle(style)) {
     std::string digest;
@@ -139,6 +134,31 @@ bool verifyStored(Context &context, const archive::XarFile &data,
   }
 
   return true;
+}
+
+bool verifyStored(Context &context, const archive::XarFile &data,
+                  uint64_t offset, uint64_t length) {
+  if (data.encoding == archive::XarFile::STORED) {
+    if (length != data.size) {
+      context.error = "the stored length of '" + data.path +
+                      "' differs from its size";
+      return false;
+    }
+
+    if (!data.extractedChecksumStyle.empty()) {
+      if (!verifyRange(context, data, offset, length,
+                       data.extractedChecksumStyle, data.extractedChecksum))
+        return false;
+
+      if (data.archivedChecksumStyle.empty() ||
+          (data.archivedChecksumStyle == data.extractedChecksumStyle &&
+           data.archivedChecksum == data.extractedChecksum))
+        return true;
+    }
+  }
+
+  return verifyRange(context, data, offset, length,
+                     data.archivedChecksumStyle, data.archivedChecksum);
 }
 
 // Passes the bytes on to the sink and to a hasher.
@@ -187,9 +207,27 @@ bool decodeMember(Context &context, const archive::XarReader &reader,
     return false;
   }
 
-  context.output.checked("checksum of the decoded member (" + style +
-                         ", after the data was written)");
+  context.output.checked("checksum of the decoded member (" + style + ")");
   return true;
+}
+
+class DiscardSink : public compress::Sink {
+public:
+  bool write(const uint8_t *, size_t) override { return true; }
+};
+
+// A compressed member has to be decoded to check its size and checksum.
+bool checkMember(Context &context, const archive::XarReader &reader,
+                 const archive::XarFile &file) {
+  uint64_t offset = 0, length = 0;
+
+  if (!reader.dataRange(file, offset, length, context.error) ||
+      !verifyStored(context, file, offset, length))
+    return false;
+
+  DiscardSink sink;
+  return file.encoding == archive::XarFile::STORED ||
+         decodeMember(context, reader, file, sink);
 }
 
 // A member Payload or Scripts of an installer package whose content is a
@@ -593,8 +631,12 @@ Status XarHandler::cat(Context &context) {
     if (wanted == prefix ||
         (wanted.size() > prefix.size() &&
          wanted.compare(0, prefix.size(), prefix) == 0 &&
-         wanted[prefix.size()] == '/'))
+         wanted[prefix.size()] == '/')) {
+      if (!checkMember(context, reader, reader.files()[part->index]))
+        return FAILED;
+
       return catCpio(context, *part->slice, part->cpio, wanted);
+    }
   }
 
   for (const archive::XarFile &candidate : reader.files()) {
@@ -690,6 +732,9 @@ Status XarHandler::extract(Context &context) {
   for (size_t i = 0; i < files.size(); i++) {
     if (partOf[i] != SIZE_MAX) {
       const PackagePart &part = *parts[partOf[i]];
+      if (!checkMember(context, reader, files[i]))
+        return FAILED;
+
       extractions.push_back(std::unique_ptr<CpioExtraction>(new CpioExtraction(
           context, *part.slice, part.cpio, extractor)));
 
@@ -731,6 +776,12 @@ Status XarHandler::extract(Context &context) {
     if (isSelected && !extractor.checkDestination(x, context.error))
       return FAILED;
 
+    if (package && isSelected &&
+        (!extractor.planPath(x, context.error) ||
+         (x.type == extract::Entry::SYMLINK &&
+          !extractor.checkTarget(x, context.error))))
+      return FAILED;
+
     if (!isSelected || !isFile)
       continue;
 
@@ -744,6 +795,11 @@ Status XarHandler::extract(Context &context) {
 
     if (unknownEncoding(context, *holder))
       return UNSUPPORTED;
+
+    if (package && (!extractor.planBytes(x, 1, context.error) ||
+                    (holder->hasData &&
+                     !checkMember(context, reader, *holder))))
+      return FAILED;
 
     if (holder->hasData && holder->encoding == archive::XarFile::STORED &&
         holder->length != holder->size) {

@@ -29,6 +29,7 @@
 #include "common/base/platform/platform.h"
 #include "extract/extractor.h"
 #include "extract/names.h"
+#include "handler/cpio.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -354,8 +355,12 @@ std::string runCase(const std::string &name, Sentinels &sentinels) {
   Tree tree;
   struct stat st;
 
-  if (lstat(sentinels.target.c_str(), &st) == 0)
+  if (lstat(sentinels.target.c_str(), &st) == 0) {
+    if (name.find("h-pkg-") == 0 && expectation.status != 0)
+      problems += "the destination was created; ";
+
     readTree(sentinels.target, "", tree, problems);
+  }
 
   problems += compareTree(tree, expectation.rows);
 
@@ -721,7 +726,7 @@ TEST("the extractor limits entries, depth and what it keeps") {
   }
 
   CHECK(failed);
-  CHECK_CONTAINS(error, "too many directories and symbolic links");
+  CHECK_CONTAINS(error, "too many names and link records");
 }
 
 TEST("the extractor limits the bytes and counts the copies") {
@@ -1903,6 +1908,48 @@ TEST("x works with few descriptors and leaves none open") {
   expectSame("descriptors", after, before);
 }
 
+TEST("package components share the hard link budget") {
+  std::string data = newcArchive({ArchiveItem("a", FileMode, "", 42),
+                                  ArchiveItem("b", FileMode, "x", 42)});
+  // Both headers have a link count of two.
+  data.replace(38, 8, hex8(2));
+  data.replace(112 + 38, 8, hex8(2));
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(data.data()), data.size());
+  io::StdioSink sink(stderr);
+  io::Output output(sink, sink);
+  handler::Request request;
+  handler::Context context(source, request, output);
+  extract::Limits limits;
+  limits.maxRetainedBytes = 2000;
+  Rig rig("package-budget", limits);
+  handler::CpioPart part;
+  std::string error;
+  part.prefix = "A.pkg/Payload";
+  handler::CpioExtraction a(context, source, part, *rig.extractor);
+  REQUIRE(a.scan(error));
+  part.prefix = "B.pkg/Payload";
+  handler::CpioExtraction b(context, source, part, *rig.extractor);
+  CHECK(!b.scan(error));
+  CHECK_CONTAINS(error, "2000");
+}
+
+TEST("cat checks the XAR data of expanded members") {
+  for (const std::string part : {"Payload", "Scripts"}) {
+    for (const std::string field : {"bad_archived", "bad_checksum",
+                                    "size_lie"}) {
+      const std::string path =
+          harness::dataFile("h-pkg-" + part + "-" + field + ".in");
+      Result result = harness::runTool({"cat", path, part + "/d/a.txt"});
+      CHECK_EQ(result.status, 1);
+      CHECK(result.out.empty());
+      result = harness::runTool(
+          {"cat", "--no-verify", path, part + "/d/a.txt"});
+      CHECK_EQ(result.status, field == "size_lie" ? 1 : 0);
+    }
+  }
+}
+
 #endif
 
 TEST("x counts the whole package against --max-size") {
@@ -1913,6 +1960,13 @@ TEST("x counts the whole package against --max-size") {
   Result result = runX(archive, work + "1", {"--max-size", "73396"}, {});
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.err, "--max-size");
+  CHECK(!ut::pathExists(work + "1"));
+  REQUIRE(ut::makeDirs(work + "1"));
+  REQUIRE(ut::writeFile(work + "1/Bom", "old", 0644));
+  result = runX(archive, work + "1", {"-f", "--max-size", "73396"}, {});
+  CHECK_EQ(result.status, 1);
+  expectSame("original", slurp(work + "1/Bom"), "old");
+  CHECK(!ut::pathExists(work + "1/Payload"));
   result = runX(archive, work + "2", {"--max-size", "73397"}, {});
   CHECK_EQ(result.status, 0);
 }
