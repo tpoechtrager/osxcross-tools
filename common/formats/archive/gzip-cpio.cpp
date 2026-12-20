@@ -13,82 +13,13 @@
 
 #include "common/formats/archive/gzip-cpio.h"
 
-#include <algorithm>
-
-#include "common/formats/compress/gzip.h"
+#include "common/formats/archive/stream-cpio.h"
 
 namespace archive {
 
-namespace {
-
-// Reads a source from the start to its end.
-class SourceInput : public compress::GzipInput {
-public:
-  explicit SourceInput(const Source &source) : source(source), position(0) {}
-
-  bool read(uint8_t *buffer, size_t capacity, size_t &count,
-            std::string &error) override {
-    count = static_cast<size_t>(
-        std::min<uint64_t>(capacity, source.size() - position));
-
-    if (!source.read(position, buffer, count, error))
-      return false;
-
-    position += count;
-    return true;
-  }
-
-private:
-  const Source &source;
-  uint64_t position;
-};
-
-// Gives the decoded bytes to the cpio reader. Its error is kept, because the
-// decoder reports only that its output failed.
-class CpioSink : public compress::Sink {
-public:
-  CpioSink(CpioReader &reader, std::string &readerError)
-      : reader(reader), readerError(readerError) {}
-
-  bool write(const uint8_t *data, size_t size) override {
-    if (!reader.feed(data, size, readerError))
-      return false;
-
-    // The handler has what it wanted: stop decoding.
-    return !reader.stopped();
-  }
-
-private:
-  CpioReader &reader;
-  std::string &readerError;
-};
-
-} // unnamed namespace
-
 bool readGzipCpio(const Source &gzip, CpioHandler &handler,
                   std::string &error) {
-  CpioReader reader(handler);
-  reader.start(0);
-  std::string readerError;
-  SourceInput input(gzip);
-  CpioSink sink(reader, readerError);
-
-  if (!compress::decodeGzipStream(input, sink, error)) {
-    if (reader.stopped())
-      return true;
-
-    if (!readerError.empty())
-      error = readerError;
-
-    return false;
-  }
-
-  if (!reader.finished() && !reader.stopped()) {
-    error = "the cpio archive ends without its trailer";
-    return false;
-  }
-
-  return true;
+  return readCpioStream(CPIO_GZIP, gzip, handler, error);
 }
 
 } // namespace archive

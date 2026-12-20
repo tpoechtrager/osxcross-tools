@@ -22,6 +22,7 @@ MODULE_SRCS_formats = \
   formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
   formats/archive/source.cpp \
+  formats/archive/stream-cpio.cpp \
   formats/archive/tar.cpp \
   formats/archive/xar.cpp \
   formats/compress/adc.cpp \
