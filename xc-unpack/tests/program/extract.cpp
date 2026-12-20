@@ -1434,12 +1434,13 @@ TEST("--format xar reads a .xip as a XAR archive") {
   expectSame("ls", result.status, 0);
   CHECK_CONTAINS(result.out, "Content\tfile");
   CHECK_CONTAINS(result.out, "Metadata\tfile");
-  // Metadata is compressed with bzip2, which x does not read in a XAR.
+  // Metadata is compressed with bzip2, which x now reads in a XAR.
+  const std::string target = ut::tmpDir() + "/xip-as-xar";
   result = harness::runTool({"--format", "xar", "x",
-                             harness::dataFile("xip.in"), "-C",
-                             ut::tmpDir() + "/xip-as-xar"});
-  expectSame("x", result.status, 4);
-  CHECK_CONTAINS(result.err, "compressed");
+                             harness::dataFile("xip.in"), "-C", target});
+  expectSame("x " + result.err, result.status, 0);
+  CHECK(ut::pathExists(target + "/Content"));
+  CHECK_EQ(slurp(target + "/Metadata").size(), 3000u);
 }
 
 TEST("x enters a target that has content for disk images, and -f again") {

@@ -33,6 +33,7 @@ const char *const Listed[] = {
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "cpio-newc-links3", "aar",          "aea",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
+    "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
     "xip",             "xip-one-chunk",
     "udif",            "udif-full",     "macbinary"};
 
@@ -111,13 +112,18 @@ TEST("ls -s adds the SHA-1 of the content") {
   }
 }
 
-TEST("ls of a XAR archive with compressed members marks them in the -s "
-     "column and exits with 2") {
-  checkListing("xar-compressed", {"ls", in("xar-compressed")}, "ls", 0);
-  Result result = runTool({"ls", in("xar-compressed"), "-s"});
+TEST("ls -s hashes the decoded content of compressed XAR members") {
+  // The hash is that of the content, not of the stored bytes, and a member
+  // that does not decode is marked and gives exit status 2.
+  Result result = runTool({"ls", in("xar-bad-size"), "-s"});
   CHECK_EQ(result.status, 2);
-  CHECK_CONTAINS(result.out, "ERROR compressed members are not supported yet");
+  CHECK_CONTAINS(result.out, "ERROR 'd/a.txt' decodes to");
   CHECK_CONTAINS(result.err, "marked ERROR");
+  // The other members have their hashes.
+  CHECK_CONTAINS(result.out, "big.bin\tfile");
+  Result unknown = runTool({"ls", in("xar-unknown-encoding"), "-s"});
+  CHECK_EQ(unknown.status, 2);
+  CHECK_CONTAINS(unknown.out, "ERROR 'd/a.txt' has the unknown encoding");
 }
 
 TEST("ls --raw writes names as they are, and escapes them otherwise") {
@@ -240,15 +246,37 @@ TEST("cat without a path is an error where the format has no stream") {
   }
 }
 
-TEST("cat of a compressed XAR member says that it is not supported yet") {
-  Result result = runTool({"cat", in("xar-compressed"), "d/a.txt"});
-  CHECK_EQ(result.status, 4);
-  CHECK(result.out.empty());
-  CHECK_CONTAINS(result.err, "compressed members are not supported yet");
-  // A stored member of the same archive works.
+TEST("cat of a compressed XAR member checks both checksums") {
+  // Damaged stored bytes: nothing is written.
+  Result bad = runTool({"cat", in("xar-bad-archived"), "d/a.txt"});
+  CHECK_EQ(bad.status, 1);
+  CHECK(bad.out.empty());
+  CHECK_CONTAINS(bad.err, "does not match");
+  // The checksum of the decoded content can only be checked at the end.
+  Result late = runTool({"cat", in("xar-bad-extracted"), "d/a.txt"});
+  CHECK_EQ(late.status, 1);
+  CHECK(!late.out.empty());
+  CHECK_CONTAINS(late.err, "decoded content");
+  Result skipped =
+      runTool({"cat", "--no-verify", in("xar-bad-extracted"), "d/a.txt"});
+  CHECK_EQ(skipped.status, 0);
+  CHECK_EQ(skipped.out.size(), 3000u);
   Result stored = runTool({"cat", in("xar-compressed"), "d/run"});
   CHECK_EQ(stored.status, 0);
   CHECK_EQ(stored.out, std::string("\xcf\xfa\xed\xfe"));
+  Result verbose = runTool({"-v", "cat", in("xar-compressed"), "d/a.txt"});
+  CHECK_CONTAINS(verbose.err, "checksum of the stored member (sha1)");
+  CHECK_CONTAINS(verbose.err, "checksum of the decoded member (sha1");
+}
+
+TEST("cat of a XAR member whose size is wrong or whose encoding is not known") {
+  Result size = runTool({"cat", in("xar-bad-size"), "d/a.txt"});
+  CHECK_EQ(size.status, 1);
+  CHECK_CONTAINS(size.err, "but its size is");
+  Result unknown = runTool({"cat", in("xar-unknown-encoding"), "d/a.txt"});
+  CHECK_EQ(unknown.status, 4);
+  CHECK(unknown.out.empty());
+  CHECK_CONTAINS(unknown.err, "application/x-unknown");
 }
 
 TEST("cat of a hard link of a XAR archive reads the original") {
@@ -343,6 +371,7 @@ TEST("info shows the structure of every format") {
   const char *const names[] = {"cpio-odc", "cpio-newc", "cpio-crc", "gzip-cpio",
                                "aar",
                                "aea",      "xar",       "xar-compressed",
+                               "xar-encodings",
                                "xar-signed", "pbzx",    "gzip", "udif",
                                "macbinary", "xip"};
 

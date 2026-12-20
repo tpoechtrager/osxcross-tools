@@ -356,10 +356,13 @@ def iso(seconds):
 
 def xar_archive(entries, compress_paths=(), bad_checksum=None,
                 links=None, signature=False, raw_links=None, bzip_paths=(),
-                bad_archived=None):
+                bad_archived=None, xz_paths=(), lzma_paths=(),
+                size_lie=None, unknown_paths=(), no_checksums=False):
     """A XAR archive of the model; the members in 'compress_paths' are
-    zlib-compressed. 'links' maps a path to the path of the entry that it is
-    a hard link to."""
+    zlib-compressed, those in 'bzip_paths', 'xz_paths' and 'lzma_paths' use
+    that encoding. 'size_lie' is a path whose <size> is one too large,
+    'unknown_paths' have an encoding that is not known. 'links' maps a path
+    to the path of the entry that it is a hard link to."""
     heap = bytearray(20)
     ids = {}
     for i, e in enumerate(entries):
@@ -390,26 +393,40 @@ def xar_archive(entries, compress_paths=(), bad_checksum=None,
             text.append('<link type="file">%s</link>' % e.link)
         text.append("<mode>%04o</mode><uid>%d</uid><gid>%d</gid><mtime>%s"
                     "</mtime>" % (e.perm, e.uid, e.gid, iso(e.mtime)))
-        if data is not None and (data or e.path in compress_paths):
-            packed = zlib.compress(data) if e.path in compress_paths else data
-            style = ("application/x-gzip" if e.path in compress_paths
-                     else "application/octet-stream")
-            if e.path in bzip_paths:
+        encoded = (compress_paths, bzip_paths, xz_paths, lzma_paths,
+                   unknown_paths)
+        if data is not None and (data or any(e.path in p for p in encoded)):
+            packed = data
+            style = "application/octet-stream"
+            if e.path in compress_paths:
+                packed = zlib.compress(data)
+                style = "application/x-gzip"
+            elif e.path in bzip_paths:
                 packed = bz2.compress(data)
                 style = "application/x-bzip2"
+            elif e.path in xz_paths:
+                packed = lzma.compress(data)
+                style = "application/x-xz"
+            elif e.path in lzma_paths:
+                packed = lzma.compress(data, format=lzma.FORMAT_ALONE)
+                style = "application/x-lzma"
+            elif e.path in unknown_paths:
+                style = "application/x-unknown"
             digest = hashlib.sha1(data).hexdigest()
             archived = hashlib.sha1(packed).hexdigest()
             if e.path == bad_checksum:
                 digest = "0" * 40
             if e.path == bad_archived:
                 archived = "0" * 40
+            declared = len(data) + (1 if e.path == size_lie else 0)
+            checksums = "" if no_checksums else (
+                '<extracted-checksum style="sha1">%s</extracted-checksum>'
+                '<archived-checksum style="sha1">%s</archived-checksum>' %
+                (digest, archived))
             text.append(
                 "<data><length>%d</length><offset>%d</offset><size>%d"
-                '</size><encoding style="%s"/><extracted-checksum '
-                'style="sha1">%s</extracted-checksum><archived-checksum '
-                'style="sha1">%s</archived-checksum></data>' %
-                (len(packed), len(heap), len(data), style, digest,
-                 archived))
+                '</size><encoding style="%s"/>%s</data>' %
+                (len(packed), len(heap), declared, style, checksums))
             heap.extend(packed)
         for child in entries:
             if "/".join(child.path.split("/")[:-1]) == e.path and \
@@ -458,17 +475,32 @@ def xar_cases(directory):
             "table checksum: sha1"]
     add(directory, "xar", xar_archive(entries), plain, lss, cat, info=info)
 
-    # Compressed members: the listing works, -s and cat do not.
+    # Compressed members: ls, -s and cat decode them.
     compressed = ("d/a.txt", "big.bin")
-    lss_mixed = ""
-    for line in lss.splitlines():
-        path = line.split("\t")[0]
-        if path in compressed:
-            line = "\t".join(line.split("\t")[:-1] + [
-                "ERROR compressed members are not supported yet"])
-        lss_mixed += line + "\n"
     add(directory, "xar-compressed", xar_archive(entries, compressed), plain,
-        lss_mixed, cat, info=["encodings: stored=3 zlib=2"])
+        lss, cat, info=["encodings: stored=3 zlib=2"])
+    # The same members in bzip2, xz and lzma (.lzma).
+    add(directory, "xar-encodings",
+        xar_archive(entries, bzip_paths=("d/a.txt",), xz_paths=("big.bin",),
+                    lzma_paths=("d/tab\tname",)),
+        plain, lss, cat,
+        info=["encodings: bzip2=1 lzma=1 stored=2 xz=1"])
+    # The table has no checksums for them.
+    add(directory, "xar-compressed-nosum",
+        xar_archive(entries, compressed, no_checksums=True), plain, lss, cat)
+    # The checksum of the stored bytes, of the content, and the size are
+    # wrong, and an encoding that nobody knows.
+    add(directory, "xar-bad-archived",
+        xar_archive(entries, compressed, bad_archived="d/a.txt"), plain, lss,
+        cat)
+    add(directory, "xar-bad-extracted",
+        xar_archive(entries, compressed, bad_checksum="d/a.txt"), plain, lss,
+        cat)
+    add(directory, "xar-bad-size",
+        xar_archive(entries, compressed, size_lie="d/a.txt",
+                    no_checksums=True), plain, lss, cat)
+    add(directory, "xar-unknown-encoding",
+        xar_archive(entries, unknown_paths=("d/a.txt",)), plain, lss, cat)
 
     # A member whose checksum in the table is wrong.
     add(directory, "xar-bad-member", xar_archive(entries,

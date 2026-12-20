@@ -262,6 +262,36 @@ def model_cases(case):
     case.add("x-xip-bad-sha1-skipped", unpack.xip_archive(
         odc_all, bad_archived=True), options=["--no-verify"], lines=tree)
 
+    # XAR members in every encoding.
+    case.add("x-xar-encodings", unpack.xar_archive(
+        ordered, bzip_paths=("d/a.txt",), xz_paths=("big.bin",),
+        lzma_paths=("d/tab\tname",), compress_paths=("d/back\\slash",)),
+        lines=tree)
+    case.add("x-xar-compressed-select", unpack.xar_archive(
+        ordered, compress_paths=("d/a.txt", "big.bin")),
+        args=["d/a.txt"], lines=expected(entries, ["d/a.txt"]))
+    # A member whose size, stored checksum or content checksum is wrong: x
+    # stops at it, before anything is written (stored checksum) or without
+    # the file that was being written (the others).
+    case.add("x-xar-bad-archived", unpack.xar_archive(
+        ordered, compress_paths=("d/a.txt",), bad_archived="d/a.txt"),
+        status=1, error="stored", lines=[["T", "d", "dir", "700", "0", "-",
+                                          "?"]])
+    case.add("x-xar-bad-extracted", unpack.xar_archive(
+        ordered, compress_paths=("d/a.txt",), bad_checksum="d/a.txt"),
+        status=1, error="decoded content", lines=[["T", "d", "dir", "700",
+                                                   "0", "-", "?"]])
+    case.add("x-xar-bad-extracted-skipped", unpack.xar_archive(
+        ordered, compress_paths=("d/a.txt",), bad_checksum="d/a.txt"),
+        options=["--no-verify"], lines=tree)
+    case.add("x-xar-bad-size", unpack.xar_archive(
+        ordered, compress_paths=("d/a.txt",), size_lie="d/a.txt",
+        no_checksums=True), status=1, error="but its size is",
+        lines=[["T", "d", "dir", "700", "0", "-", "?"]])
+    case.add("x-xar-unknown-encoding", unpack.xar_archive(
+        ordered, unknown_paths=("d/a.txt",)), status=4,
+        error="not supported", lines=[])
+
     # XAR hard links.
     case.add("x-xar-hardlinks", unpack.xar_archive(
         pair, links={"two": "one"}), lines=want)
@@ -484,8 +514,6 @@ def hostile_cases(case):
         ordered, bad_checksum="big.bin"), status=1, error="damaged",
         lines=expected([e for e in ordered if e.path != "big.bin"],
                        failed=True))
-    case.add("h-xar-compressed", unpack.xar_archive(
-        ordered, ("big.bin",)), status=4, error="compressed", lines=[])
 
     # A hard-link group whose carrier is not selected is in the model cases.
     # A deep tree that is still allowed.

@@ -11,8 +11,12 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
+#include <cctype>
 #include <map>
+#include <memory>
 
+#include "common/base/util/bytes.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/archive/xar.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
@@ -44,16 +48,71 @@ bool isHashStyle(const std::string &style) {
   return style == "sha1" || style == "sha256";
 }
 
-// Checks the checksum of a stored member, if there is one that is known and
-// the user did not turn it off. A damaged member must not reach the output.
-bool verifyMember(Context &context, const archive::XarFile &data,
+class HashSink : public compress::Sink {
+public:
+  explicit HashSink(crypto::Hasher &hasher) : hasher(hasher) {}
+
+  bool write(const uint8_t *data, size_t size) override {
+    hasher.update(data, size);
+    return true;
+  }
+
+private:
+  crypto::Hasher &hasher;
+};
+
+// The SHA-1 of the content of a member, decoded if it is compressed (the
+// checksums of the table are not used).
+bool hashMember(const archive::XarReader &reader, const archive::XarFile &file,
+                std::string &digest, std::string &error) {
+  std::unique_ptr<crypto::Hasher> hasher =
+      crypto::getBackend().createHasher(crypto::SHA1);
+  HashSink sink(*hasher);
+
+  if (!reader.readData(file, sink, error))
+    return false;
+
+  uint8_t result[20];
+  hasher->finish(result);
+  digest = util::toHex(result, sizeof(result));
+  return true;
+}
+
+// The members whose encoding is not known cannot be read (status 4).
+bool unknownEncoding(Context &context, const archive::XarFile &data) {
+  if (data.hasData && data.encoding == archive::XarFile::UNKNOWN_ENCODING) {
+    context.error = "'" + data.path + "' has the encoding '" +
+                    data.encodingStyle + "', which is not supported";
+    return true;
+  }
+
+  return false;
+}
+
+// The text of the checksum style of a table entry in lower case.
+std::string lowerStyle(const std::string &style) {
+  std::string result = style;
+
+  for (char &c : result)
+    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+
+  return result;
+}
+
+// Checks the checksum of the stored bytes of a member (the archived
+// checksum; the one of the content for a stored member), if there is one
+// that is known and the user did not turn it off. A damaged member must not
+// reach the output, so this comes before anything is written.
+bool verifyStored(Context &context, const archive::XarFile &data,
                   uint64_t offset, uint64_t length) {
-  const std::string &style = data.extractedChecksumStyle.empty()
-                                 ? data.archivedChecksumStyle
-                                 : data.extractedChecksumStyle;
-  const std::string &expected = data.extractedChecksumStyle.empty()
-                                    ? data.archivedChecksum
-                                    : data.extractedChecksum;
+  const bool stored = data.encoding == archive::XarFile::STORED;
+  const std::string style = lowerStyle(
+      stored && !data.extractedChecksumStyle.empty()
+          ? data.extractedChecksumStyle
+          : data.archivedChecksumStyle);
+  const std::string &expected = stored && !data.extractedChecksumStyle.empty()
+                                    ? data.extractedChecksum
+                                    : data.archivedChecksum;
 
   if (context.request.verify && isHashStyle(style)) {
     std::string digest;
@@ -62,18 +121,72 @@ bool verifyMember(Context &context, const archive::XarFile &data,
                    context.error))
       return false;
 
-    if (digest != expected) {
-      context.error = "the " + style + " of '" + data.path +
+    if (digest != lowerStyle(expected)) {
+      context.error = "the " + style + " of " +
+                      (stored ? "'" : "the stored data of '") + data.path +
                       "' does not match the table of contents: the file is "
                       "damaged";
       return false;
     }
 
-    context.output.checked("checksum of the member (" + style + ")");
+    context.output.checked(stored ? "checksum of the member (" + style + ")"
+                                  : "checksum of the stored member (" + style +
+                                        ")");
   } else {
     context.output.notChecked("checksum of the member");
   }
 
+  return true;
+}
+
+// Passes the bytes on to the sink and to a hasher.
+class TeeSink : public compress::Sink {
+public:
+  TeeSink(compress::Sink &sink, crypto::Hasher &hasher)
+      : sink(sink), hasher(hasher) {}
+
+  bool write(const uint8_t *data, size_t size) override {
+    hasher.update(data, size);
+    return sink.write(data, size);
+  }
+
+private:
+  compress::Sink &sink;
+  crypto::Hasher &hasher;
+};
+
+// Writes the content of a member to 'sink' and checks the checksum of the
+// content (<extracted-checksum>) of a compressed member after its last byte.
+// Data that was written before a mismatch is not taken back.
+bool decodeMember(Context &context, const archive::XarReader &reader,
+                  const archive::XarFile &data, compress::Sink &sink) {
+  const std::string style = lowerStyle(data.extractedChecksumStyle);
+  const bool check = data.encoding != archive::XarFile::STORED &&
+                     context.request.verify && isHashStyle(style);
+
+  if (!check)
+    return reader.readData(data, sink, context.error);
+
+  std::unique_ptr<crypto::Hasher> hasher = crypto::getBackend().createHasher(
+      style == "sha256" ? crypto::SHA256 : crypto::SHA1);
+  TeeSink tee(sink, *hasher);
+
+  if (!reader.readData(data, tee, context.error))
+    return false;
+
+  uint8_t digest[32];
+  hasher->finish(digest);
+
+  if (util::toHex(digest, style == "sha256" ? 32 : 20) !=
+      lowerStyle(data.extractedChecksum)) {
+    context.error = "the " + style + " of the decoded content of '" +
+                    data.path + "' does not match the table of contents: "
+                    "the file is damaged";
+    return false;
+  }
+
+  context.output.checked("checksum of the decoded member (" + style +
+                         ", after the data was written)");
   return true;
 }
 
@@ -283,16 +396,10 @@ Status XarHandler::list(Context &context) {
     if (context.request.hash && entry.type == listing::Entry::FILE) {
       if (!file.hasData) {
         entry.hash = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
-      } else if (file.encoding != archive::XarFile::STORED) {
-        entry.hash = "ERROR compressed members are not supported yet";
-        failed = true;
       } else {
-        uint64_t offset = 0, length = 0;
         std::string error;
 
-        if (!reader.dataRange(file, offset, length, error) ||
-            !hashRange(*context.source, offset, length, false, entry.hash,
-                       error)) {
+        if (!hashMember(reader, file, entry.hash, error)) {
           entry.hash = "ERROR " + error;
           failed = true;
         }
@@ -370,28 +477,22 @@ Status XarHandler::cat(Context &context) {
   if (!data->hasData)
     return OK;
 
-  if (data->encoding != archive::XarFile::STORED) {
-    context.error = std::string("'") + data->path + "' is compressed (" +
-                    encodingText(*data) +
-                    "); compressed members are not supported yet";
+  if (unknownEncoding(context, *data))
     return UNSUPPORTED;
-  }
 
   uint64_t offset = 0, length = 0;
 
   if (!reader.dataRange(*data, offset, length, context.error))
     return FAILED;
 
-  // The checksum is checked before anything is written, so that damaged
-  // data does not reach the output.
-  if (!verifyMember(context, *data, offset, length))
+  // The checksum of the stored bytes is checked before anything is written,
+  // so that damaged data does not reach the output. The checksum of the
+  // decoded content of a compressed member can only be checked after it.
+  if (!verifyStored(context, *data, offset, length))
     return FAILED;
 
-  if (!copyRange(*context.source, offset, length, context.output.out,
-                 context.error))
-    return FAILED;
-
-  return OK;
+  return decodeMember(context, reader, *data, context.output.out) ? OK
+                                                                    : FAILED;
 }
 
 Status XarHandler::extract(Context &context) {
@@ -456,14 +557,11 @@ Status XarHandler::extract(Context &context) {
     data[i] = holder;
     x.size = holder->hasData ? holder->size : 0;
 
-    if (holder->hasData && holder->encoding != archive::XarFile::STORED) {
-      context.error = std::string("'") + holder->path + "' is compressed (" +
-                      encodingText(*holder) +
-                      "); compressed members are not supported yet";
+    if (unknownEncoding(context, *holder))
       return UNSUPPORTED;
-    }
 
-    if (holder->hasData && holder->length != holder->size) {
+    if (holder->hasData && holder->encoding == archive::XarFile::STORED &&
+        holder->length != holder->size) {
       context.error = "the stored length of '" + holder->path +
                       "' differs from its size";
       return FAILED;
@@ -490,7 +588,7 @@ Status XarHandler::extract(Context &context) {
 
       if (data[i]->hasData &&
           (!reader.dataRange(*data[i], offset, length, context.error) ||
-           !verifyMember(context, *data[i], offset, length)))
+           !verifyStored(context, *data[i], offset, length)))
         return FAILED;
 
       if (!extractor.beginFile(x, true, std::vector<extract::Entry>(),
@@ -499,8 +597,8 @@ Status XarHandler::extract(Context &context) {
 
       ExtractSink sink(extractor);
 
-      if (length != 0 &&
-          !copyRange(*context.source, offset, length, sink, context.error)) {
+      if (data[i]->hasData &&
+          !decodeMember(context, reader, *data[i], sink)) {
         if (!sink.error.empty())
           context.error = sink.error;
 

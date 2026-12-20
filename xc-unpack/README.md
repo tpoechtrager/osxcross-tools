@@ -38,7 +38,7 @@ xc-unpack [options] <command> <file> [arguments]
 | Option | Meaning |
 |---|---|
 | `--format <name>` | Do not detect the format. The names are `xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `macbinary`, `udif`, `xz` and `bzip2`. |
-| `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksum of a XAR member in `cat`. |
+| `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
@@ -78,7 +78,7 @@ are opaque, and so is the cpio stream inside a pbzx file.
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
 |---|---|---|---|---|---|---|---|
 | Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
-| XAR (`.pkg`, any XAR) | yes | table of contents | stored members | no | no | no | stored members |
+| XAR (`.pkg`, any XAR) | yes | table of contents | members | no | no | no | members |
 | pbzx | yes | no | no | decoded cpio stream | no | no | no |
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
@@ -91,8 +91,6 @@ are opaque, and so is the cpio stream inside a pbzx file.
 
 A command that the format does not have exits with status 4 and says so. Standalone xz and bzip2
 streams are recognized and refused, because the decoders in `common/formats` take whole buffers.
-Compressed members of a XAR archive (zlib, bzip2, xz, lzma) cannot be read yet: `cat` exits with
-status 4 for them, and `ls -s` marks them.
 
 ### The listing
 
@@ -207,7 +205,7 @@ What is refused or not taken over:
 | Owner and group | Not set. |
 | Extended attributes, resource forks, flags, HFS+ compression attributes | Not written. Compressed HFS+ files are written decompressed. |
 | A time that the archive does not have (AEA) | The time of the extraction. |
-| XAR members that are compressed | Status 4 ("not supported"), before anything is written. |
+| A XAR member with an encoding that is not zlib, bzip2, xz, lzma or stored | Status 4 ("not supported"), before anything is written. |
 | More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names that have to be kept (directories and symbolic links), a link target of more than 64 KiB | Error. |
 
 Hard links are written as copies. In cpio archives of the new format the data is with one link;  
@@ -230,8 +228,8 @@ If `x` fails, the file that was being written is removed. Files that were comple
 directories that `x` created keep the mode 0700 and the time of the creation, and the symbolic  
 links are missing. cpio finds the errors of the gzip stream in a first pass before it writes. The  
 streams of Apple Archive and AEA are read once, so that a damaged segment stops them in the  
-middle. A XAR member is checked before its file is created. Nothing is deleted, and nothing that  
-the archive does not name is changed.
+middle. The checksum of the stored bytes of a XAR member is checked before its file is created.  
+Nothing is deleted, and nothing that the archive does not name is changed.
 
 `x` assumes that nothing else changes the target directory while it runs. Another process that  
 moves or replaces directories in it can make it write elsewhere. A directory that is reachable  
@@ -257,7 +255,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | Format | Checked | Not checked |
 |---|---|---|
 | Xcode `.xip` | The table of contents, the headers of the chunks and (`ls`, `cat`, `x`, after the whole stream was read, unless `--no-verify`) the SHA-1 of `Content`. | `Metadata`, the signature. |
-| XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` checks the checksum of a member before it writes anything, unless `--no-verify`. | The signature, other checksum kinds, members in `ls`. |
+| XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` and `x` check the checksum of the stored bytes of a member before they write anything, and the checksum of the decoded content of a compressed member after its last byte, unless `--no-verify`. A decoded size that is not the size in the table is an error. | The signature, other checksum kinds, members in `ls`. |
 | pbzx | The xz integrity check of a chunk, if it has one, when the chunk is decoded. | |
 | AEA | The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
