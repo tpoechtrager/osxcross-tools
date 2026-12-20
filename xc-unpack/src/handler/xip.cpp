@@ -500,6 +500,20 @@ bool streamPbzx(Context &context, const archive::Source &pbzx) {
              context.error);
 }
 
+// The SHA-1 of the Content is not computed: cat and x check it after the
+// stream, on one thread, and it is not part of the decoding.
+Status xipBench(Context &context) {
+  XipContent content;
+  std::vector<archive::PbzxChunk> chunks;
+
+  if (!content.open(*context.source, context.error) ||
+      !archive::listPbzxChunks(*content.slice, chunks, context.error) ||
+      !checkPbzx(chunks, context.error, context.unsupportedCompression))
+    return FAILED;
+
+  return benchChunks(context, *content.slice, chunks, nullptr);
+}
+
 Status xipStream(Context &context) {
   XipContent content;
 

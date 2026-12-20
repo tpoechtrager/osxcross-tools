@@ -386,6 +386,29 @@ TEST("bench reads the disk with several threads") {
   CHECK_CONTAINS(result.out, "MB/s of disk");
 }
 
+TEST("bench decodes a .xip and an AEA file with several threads") {
+  const char *const names[] = {"xip", "xip-one-chunk", "aea", "aea-zlib"};
+
+  for (const char *name : names) {
+    ut::Context context(name);
+    Result result = runTool({"bench", in(name), "3"});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.out, "3 threads:");
+    CHECK_CONTAINS(result.out, "MB/s of decoded data");
+  }
+
+  // The SHA-256 of each segment is checked as in cat.
+  Result bad = runTool({"bench", in("aea-bad-segment"), "2"});
+  CHECK_EQ(bad.status, 1);
+  Result skipped =
+      runTool({"bench", "--no-verify", in("aea-bad-segment"), "2"});
+  CHECK_EQ(skipped.status, 0);
+
+  // Other formats with chunks do not have it.
+  Result pbzx = runTool({"bench", in("pbzx"), "2"});
+  CHECK_EQ(pbzx.status, 4);
+}
+
 TEST("rsrc writes the resource fork of a compressed file") {
   const std::vector<std::string> lines =
       harness::splitLines(harness::readData("udif-full.lss"));

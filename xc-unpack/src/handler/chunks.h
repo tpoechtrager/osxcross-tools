@@ -25,6 +25,7 @@
 #include "common/formats/archive/chunks.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
+#include "handler/handler.h"
 
 namespace handler {
 
@@ -44,6 +45,12 @@ bool decodeInOrder(const archive::Source &source,
                    const std::function<bool(const std::vector<uint8_t> &,
                                             std::string &)> &take,
                    std::string &error);
+
+// "bench": decodes all 'chunks' as decodeInOrder() does with the threads of
+// the request, writes nothing, and prints the time and the speed.
+Status benchChunks(Context &context, const archive::Source &source,
+                   const std::vector<archive::PbzxChunk> &chunks,
+                   const archive::ChunkDecoder *decoder);
 
 } // namespace handler
 

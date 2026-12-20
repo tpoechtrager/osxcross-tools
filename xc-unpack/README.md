@@ -35,7 +35,7 @@ xc-unpack [options] <command> <file> [arguments]
 | `x <file> [-C <dir>] [-f] [--] [<path>...]` | Extracts the entries, or those at the paths, into a directory (see [`x`](#x)). |
 | `cat <file> [<path>]` | One entry, or without a path the decoded stream, to the standard output. |
 | `dump <image> <n>` | Partition `n` (from 0) of a disk image. |
-| `bench <image> <threads>` | Reads the whole disk with that many threads and prints the speed. |
+| `bench <file> <threads>` | Decodes the whole disk of an image, or the content of a `.xip` or AEA file, with that many threads and prints the speed. Writes nothing. AEA: checks the SHA-256 of the segments unless `--no-verify`. `.xip`: does not compute the SHA-1 of `Content`. |
 | `rsrc <image> <path>` | The raw resource fork of a file of the HFS+ volume. |
 
 | Option | Meaning |
@@ -81,19 +81,19 @@ Archive, AEA files containing Apple Archive, MacBinary files containing UDIF and
 containing HFS+. Within XAR, they open the cpio archive in Xcode's `Content` and the installer  
 members `Payload` and `Scripts` described below. Other members stay opaque.
 
-| Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
-|---|---|---|---|---|---|---|---|
-| Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
-| Installer package (`.pkg`) | yes | members, and the trees of `Payload` and `Scripts` | yes | no | no | no | members and trees |
-| XAR, any other | yes | table of contents | members | no | no | no | members |
-| pbzx, pbze, pbzz | yes | cpio or Apple Archive inside | yes | decoded stream | no | no | yes |
-| AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
-| Apple Archive | yes | yes | yes | no | no | no | yes |
-| cpio (odc, newc, crc) | yes | yes | yes | no | no | no | yes |
-| gzip, xz, bzip2, plain | yes | no | no | decoded stream | no | no | no |
-| gzip, xz, bzip2 with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | yes |
-| MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes | yes (HFS+) |
-| UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes | yes (HFS+) |
+| Format | `info` | `ls` | `cat <path>` | `cat` | `dump` | `bench` | `rsrc` | `x` |
+|---|---|---|---|---|---|---|---|---|
+| Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | yes | no | yes |
+| Installer package (`.pkg`) | yes | members, and the trees of `Payload` and `Scripts` | yes | no | no | no | no | members and trees |
+| XAR, any other | yes | table of contents | members | no | no | no | no | members |
+| pbzx, pbze, pbzz | yes | cpio or Apple Archive inside | yes | decoded stream | no | no | no | yes |
+| AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | yes | no | yes |
+| Apple Archive | yes | yes | yes | no | no | no | no | yes |
+| cpio (odc, newc, crc) | yes | yes | yes | no | no | no | no | yes |
+| gzip, xz, bzip2, plain | yes | no | no | decoded stream | no | no | no | no |
+| gzip, xz, bzip2 with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | no | yes |
+| MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes | yes | yes (HFS+) |
+| UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes | yes | yes (HFS+) |
 
 A command that the format does not have exits with status 4 and says so. A standalone xz or bzip2
 file is handled as a gzip file is: `cat` writes the decoded stream (several streams one after the

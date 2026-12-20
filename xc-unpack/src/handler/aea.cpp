@@ -54,11 +54,31 @@ private:
   bool verify;
 };
 
+// The segments as chunks for decodeInOrder(); SegmentDecoder finds a
+// segment by its offset.
+std::vector<archive::PbzxChunk>
+segmentChunks(const std::vector<archive::AeaSegment> &segments) {
+  std::vector<archive::PbzxChunk> chunks;
+
+  for (const archive::AeaSegment &segment : segments) {
+    archive::PbzxChunk chunk;
+    chunk.offset = segment.offset;
+    chunk.storedSize = segment.storedSize;
+    chunk.size = segment.size;
+    chunk.start = segment.start;
+    chunk.raw = segment.raw;
+    chunks.push_back(chunk);
+  }
+
+  return chunks;
+}
+
 class AeaHandler : public Handler {
 public:
   detect::Format format() const override { return detect::AEA; }
 
   Status info(Context &context) override;
+  Status bench(Context &context) override;
   Status list(Context &context) override { return run(context, LIST); }
   Status cat(Context &context) override {
     return run(context, context.request.hasPath ? CAT : PAYLOAD);
@@ -99,18 +119,7 @@ Status AeaHandler::run(Context &context, Mode mode,
                      : mode == CAT ? AarSession::CAT : AarSession::EXTRACT,
         extraction));
 
-  std::vector<archive::PbzxChunk> chunks;
-
-  for (const archive::AeaSegment &segment : segments) {
-    archive::PbzxChunk chunk;
-    chunk.offset = segment.offset;
-    chunk.storedSize = segment.storedSize;
-    chunk.size = segment.size;
-    chunk.start = segment.start;
-    chunk.raw = segment.raw;
-    chunks.push_back(chunk);
-  }
-
+  const std::vector<archive::PbzxChunk> chunks = segmentChunks(segments);
   const SegmentDecoder decoder(segments, context.request.verify);
   const bool decoded = decodeInOrder(
       *context.source, chunks, &decoder, context.request.jobs,
@@ -146,6 +155,20 @@ Status AeaHandler::run(Context &context, Mode mode,
 
   context.output.notChecked("the MACs and the signature (they need keys)");
   return session ? session->finish() : OK;
+}
+
+// The SHA-256 of the segments is checked as in cat, unless --no-verify.
+Status AeaHandler::bench(Context &context) {
+  archive::AeaInfo info;
+  std::vector<archive::AeaSegment> segments;
+
+  if (!archive::listAeaSegments(*context.source, info, segments,
+                                context.error))
+    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
+
+  const SegmentDecoder decoder(segments, context.request.verify);
+  return benchChunks(context, *context.source, segmentChunks(segments),
+                     &decoder);
 }
 
 Status AeaHandler::info(Context &context) {

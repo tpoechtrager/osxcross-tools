@@ -852,6 +852,9 @@ public:
   Status list(Context &context) override;
   Status cat(Context &context) override;
   Status extract(Context &context) override;
+  Status bench(Context &context) override {
+    return kind == XIP ? xipBench(context) : Handler::bench(context);
+  }
 
 private:
   // The compression of a gzip, xz or bzip2 stream.

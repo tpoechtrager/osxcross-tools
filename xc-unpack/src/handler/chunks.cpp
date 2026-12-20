@@ -14,6 +14,7 @@
 #include "handler/chunks.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include "common/base/platform/platform.h"
 
@@ -76,6 +77,37 @@ bool decodeInOrder(const archive::Source &source,
 
   error = reason;
   return false;
+}
+
+Status benchChunks(Context &context, const archive::Source &source,
+                   const std::vector<archive::PbzxChunk> &chunks,
+                   const archive::ChunkDecoder *decoder) {
+  const unsigned threads = context.request.threads;
+  uint64_t bytes = 0;
+  uint64_t sum = 0;
+  const std::chrono::steady_clock::time_point begin =
+      std::chrono::steady_clock::now();
+
+  if (!decodeInOrder(
+          source, chunks, decoder, threads,
+          [&](const std::vector<uint8_t> &data, std::string &) {
+            for (size_t i = 0; i < data.size(); i += 64)
+              sum += data[i];
+
+            bytes += data.size();
+            return true;
+          },
+          context.error))
+    return FAILED;
+
+  const double seconds = std::chrono::duration<double>(
+                             std::chrono::steady_clock::now() - begin)
+                             .count();
+  context.output.print(
+      "%u threads: %.1f s, %.0f MB/s of decoded data (checksum %llu)\n",
+      threads, seconds, seconds > 0 ? bytes / 1e6 / seconds : 0.0,
+      io::number(sum));
+  return OK;
 }
 
 } // namespace handler

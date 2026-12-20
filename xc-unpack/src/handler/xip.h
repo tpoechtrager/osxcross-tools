@@ -57,6 +57,7 @@ bool verifyXipContent(Context &context, bool complete);
 // The commands of the .xip that are not those of a cpio archive.
 Status xipInfo(Context &context);
 Status xipStream(Context &context);
+Status xipBench(Context &context);
 Status xipExtract(Context &context);
 
 // "x" of a pbzx file that holds odc, in one pass as for a .xip.
