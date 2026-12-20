@@ -11,9 +11,13 @@
 #   CC                       the C compiler for liblzma (default: from CXX)
 #   LIBDEFLATE_SOURCE=<file or dir>  the same for libdeflate
 #   BZIP2_SOURCE=<file or dir>       the same for libbz2 (bzip2 1.0.8)
+#   LZFSE=1                  build the support for LZFSE (the library of
+#                            Apple, release 1.0); default: 0, then LZFSE data
+#                            is not supported
+#   LZFSE_SOURCE=<file or dir>       the same for the LZFSE library
 #   XZ_SOURCE=<file or dir>  the xz-utils tarball or source tree to build
 #                            liblzma from, instead of downloading it
-#   SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2 = auto|1|0
+#   SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, SYSTEM_LZFSE = auto|1|0
 #                            use the library of the system if a test program
 #                            passes (auto, default), always (1) or build the
 #                            pinned version (0); see ../common/formats/third_party/README.md

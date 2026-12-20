@@ -116,6 +116,45 @@ class Stream:
         return bytes(self.out), bytes(self.data)
 
 
+def compress(data):
+    """A stream for 'data' that finds repeats of 4 bytes or more at
+    distances up to 65535 (greedy, with a table of the last place of each 4
+    bytes), for the fixtures of files and blocks that need real LZVN data."""
+    s = Stream()
+    last = {}
+    pending = bytearray()
+    i = 0
+    while i < len(data):
+        key = bytes(data[i:i + 4])
+        j = last.get(key) if len(key) == 4 else None
+        length = 0
+        if j is not None and i - j <= 65535:
+            while (i + length < len(data) and length < 271 and
+                   data[j + length] == data[i + length]):
+                length += 1
+        if length >= 4:
+            distance = i - j
+            # The literal bytes first: in as many literal opcodes as needed.
+            if pending:
+                s.literal(bytes(pending))
+                pending = bytearray()
+            s.match(distance, min(length, 10))
+            if length > 10:
+                s.previous(length - 10)
+            for k in range(i, i + length):
+                last[bytes(data[k:k + 4])] = k
+            i += length
+        else:
+            last[key] = i
+            pending.append(data[i])
+            i += 1
+    if pending:
+        s.literal(bytes(pending))
+    packed, produced = s.end()
+    assert produced == bytes(data)
+    return packed
+
+
 def random_stream(seed, size):
     """Random operations until about 'size' bytes of output."""
     rnd = random.Random(seed)

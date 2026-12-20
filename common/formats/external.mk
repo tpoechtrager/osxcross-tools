@@ -1,5 +1,6 @@
 # The external libraries of the formats module: liblzma, libdeflate and libbz2,
-# from the system or built from the pinned release (see third_party/README.md).
+# and with LZFSE=1 the LZFSE library, from the system or built from the pinned
+# release (see third_party/README.md).
 # Included by library.mk, which needs the flags and libraries and the key of
 # the library, and by library-build.mk, which compiles the objects. The
 # including Makefile sets:
@@ -24,8 +25,10 @@ FORMATS_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 include $(FORMATS_DIR)/third_party/xz/xz.mk
 include $(FORMATS_DIR)/third_party/libdeflate/libdeflate.mk
 include $(FORMATS_DIR)/third_party/bzip2/bzip2.mk
+include $(FORMATS_DIR)/third_party/lzfse/lzfse.mk
 
-FORMATS_CPPFLAGS := $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS)
-FORMATS_LIBS := $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS)
-FORMATS_OBJS = $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS)
-FORMATS_CONFIG := $(CC)|$(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)|$(words $(FORMATS_OBJS))
+FORMATS_CPPFLAGS := $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) \
+                    $(LZFSE_CPPFLAGS)
+FORMATS_LIBS := $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(LZFSE_LIBS)
+FORMATS_OBJS = $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS) $(LZFSE_OBJS)
+FORMATS_CONFIG := $(CC)|$(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)|$(LZFSE_CONFIG)|$(LZFSE_CFLAGS)|$(words $(FORMATS_OBJS))

@@ -1,17 +1,19 @@
 #!/bin/sh
 #
 # Makes the source of a library available for its .mk file (xz, libdeflate,
-# bzip2).
+# bzip2, lzfse).
 #
 # Usage: fetch.sh <library> <download dir> <destination dir>
 #
 # Reads <library>/<library>.version (<LIBRARY>_VERSION, <LIBRARY>_SHA256 and
-# <LIBRARY>_URL), downloads the release tarball into <download dir> (unless
-# it is there already), checks its SHA-256 and unpacks it into <destination
-# dir>, which then holds the directories of the tarball. Nothing is done if
-# <destination dir> was made from the same tarball before.
+# <LIBRARY>_URL, and <LIBRARY>_TARDIR if the top directory of the tarball is
+# not <library>-<version>), downloads the release tarball into <download dir>
+# (unless it is there already), checks its SHA-256 and unpacks it into
+# <destination dir>, which then holds the directories of the tarball. Nothing
+# is done if <destination dir> was made from the same tarball before.
 #
-# <LIBRARY>_SOURCE=<tarball> (XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE)
+# <LIBRARY>_SOURCE=<tarball> (XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE,
+# LZFSE_SOURCE)
 # uses that file instead of downloading it; the SHA-256 is checked as well.
 # (A directory in <LIBRARY>_SOURCE is used by the .mk file without this
 # script.)
@@ -45,6 +47,7 @@ fi
 
 upper=$(printf '%s' "$name" | tr 'a-z' 'A-Z')
 eval "version=\$${upper}_VERSION sha256=\$${upper}_SHA256 url=\$${upper}_URL"
+eval "tardir=\${${upper}_TARDIR:-$name-$version}"
 eval "source=\${${upper}_SOURCE:-}"
 stamp=$dest/.fetched
 want="$version $sha256 $source"
@@ -141,6 +144,6 @@ fi
 rm -rf "$dest" "$dest.tmp"
 mkdir -p "$dest.tmp"
 tar xzf "$tarball" -C "$dest.tmp"
-mv "$dest.tmp/$name-$version" "$dest"
+mv "$dest.tmp/$tardir" "$dest"
 rmdir "$dest.tmp"
 printf '%s\n' "$want" > "$stamp"

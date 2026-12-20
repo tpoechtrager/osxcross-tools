@@ -1,6 +1,7 @@
 #!/bin/sh
 #
-# Checks the scripts that make liblzma, libdeflate and libbz2 available:
+# Checks the scripts that make liblzma, libdeflate, libbz2 and the LZFSE
+# library available:
 #
 #   - fetch.sh: a tarball with the right SHA-256 is unpacked and
 #     one with a wrong SHA-256 is refused, with a system checksum tool and
@@ -18,7 +19,7 @@
 # Usage: check-third-party.sh
 #   CXX=...   the compiler (default: clang++, else g++)
 #
-# It downloads the three tarballs into */download/ if they are
+# It downloads the four tarballs into */download/ if they are
 # not there yet, and needs Python 3 and GNU make (gmake). It is not part of
 # tests/run.sh. The exit status is 1 if a check fails.
 
@@ -77,7 +78,7 @@ expect_fail() {
 }
 
 # --- the tarballs
-for lib in xz libdeflate bzip2; do
+for lib in xz libdeflate bzip2 lzfse; do
   sh "$third/fetch.sh" "$lib" "$third/$lib/download" "$work/warm-$lib" ||
     { echo "cannot make the $lib tarball available"; exit 1; }
 done
@@ -87,6 +88,7 @@ tarball() {
     xz) echo "$third/xz/download/xz-5.8.5.tar.gz" ;;
     libdeflate) echo "$third/libdeflate/download/libdeflate-1.27.tar.gz" ;;
     bzip2) echo "$third/bzip2/download/bzip2-1.0.8.tar.gz" ;;
+    lzfse) echo "$third/lzfse/download/lzfse-1.0.tar.gz" ;;
   esac
 }
 
@@ -116,7 +118,7 @@ printf 'x' >> "$work/bad.tar.gz"
 
 # --- fetch.sh, with a system checksum tool and with ours
 for own in 0 1; do
-  for lib in xz libdeflate bzip2; do
+  for lib in xz libdeflate bzip2 lzfse; do
     upper=$(echo "$lib" | tr 'a-z' 'A-Z')
     dest=$work/dest-$lib-$own
     rm -rf "$dest"
@@ -214,6 +216,7 @@ probe() {
     xz) pc=liblzma; defaultLibs=-llzma ;;
     libdeflate) pc=libdeflate; defaultLibs=-ldeflate ;;
     bzip2) pc=bzip2; defaultLibs=-lbz2 ;;
+    lzfse) pc=lzfse; defaultLibs=-llzfse ;;
   esac
 
   cflags=$(pkg-config --cflags $pc 2>/dev/null)
@@ -249,17 +252,19 @@ have() {
 have lzma.h && expect_probe "system liblzma" "1 liblzma" xz ""
 have libdeflate.h && expect_probe "system libdeflate" "1 libdeflate" libdeflate ""
 have bzlib.h && expect_probe "system libbz2" "1 libbz2" bzip2 ""
+have lzfse.h && expect_probe "system liblzfse" "1 liblzfse" lzfse ""
 
 # A header that is not there.
-for entry in xz:lzma.h libdeflate:libdeflate.h bzip2:bzlib.h; do
+for entry in xz:lzma.h libdeflate:libdeflate.h bzip2:bzlib.h lzfse:lzfse.h; do
   lib=${entry%%:*}
   header=${entry#*:}
   mkdir -p "$probeDir/fake-$lib"
   printf '#error no such header\n' > "$probeDir/fake-$lib/$header"
   expect_probe "$lib: header does not compile" "0 cannot compile" "$lib" \
     "$probeDir/fake-$lib"
-  expect_probe "$lib: library does not link" "0 cannot link" "$lib" "" \
-    -losxcross-tools-no-such-library
+  # The test of a library that is not installed stops at the header.
+  have "$header" && expect_probe "$lib: library does not link" \
+    "0 cannot link" "$lib" "" -losxcross-tools-no-such-library
 done
 
 # A header that reports another version than the library.
@@ -346,6 +351,18 @@ fi
 
 expect_fail "make: SYSTEM_BZIP2=maybe" "must be auto, 1 or 0" \
   mk SYSTEM_BZIP2=maybe
+expect_fail "make: LZFSE=maybe" "LZFSE must be 0 or 1" mk LZFSE=maybe
+expect_fail "make: SYSTEM_LZFSE=maybe" "must be auto, 1 or 0" \
+  mk LZFSE=1 SYSTEM_LZFSE=maybe
+# The system library is not there (or is used): the pinned version is built or
+# the system one is stopped on, both with a message.
+expect_ok "make: LZFSE=1 builds or uses a library" \
+  mk LZFSE=1 SYSTEM_LZMA=0 SYSTEM_LIBDEFLATE=0 SYSTEM_BZIP2=0
+grep -q "lzfse: " "$work/out" && pass || bad "make: LZFSE=1 does not say which library"
+expect_fail "make: SYSTEM_LZFSE=1 stops without the library" \
+  "the system library cannot be used" \
+  mk LZFSE=1 SYSTEM_LZFSE=1 SYSTEM_LZFSE_LIBS=-losxcross-tools-no-such-library \
+     SYSTEM_LZMA=0 SYSTEM_LIBDEFLATE=0 SYSTEM_BZIP2=0
 
 echo "$checks checks, $failed failed"
 [ "$failed" -eq 0 ]

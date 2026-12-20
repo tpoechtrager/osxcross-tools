@@ -4,7 +4,7 @@
 # instead of the pinned version that third_party/<library>/ builds. Used by
 # system-lib.mk, which passes its variables in the environment:
 #
-#   XG_LIB       xz, libdeflate or bzip2
+#   XG_LIB       xz, libdeflate, bzip2 or lzfse
 #   XG_ROOT      common/formats/ (with compress/ and third_party/)
 #   XG_OBJ       the object directory; the files go to
 #                $XG_OBJ/system-probe/$XG_LIB/
@@ -14,7 +14,7 @@
 #                the compiler flags and libraries for the system library
 #
 # It compiles the sources of the tool that call the library
-# (compress/xz.cpp, gzip.cpp and zlib.cpp) with the flags of the build,
+# (compress/xz.cpp, gzip.cpp, zlib.cpp and lzfse.cpp) with the flags of the build,
 # links them with third_party/<library>/probe.cpp and runs the program, so
 # that a library without its header, a library that does not link or does
 # not run (such as one for another target), a header that does not match the
@@ -53,6 +53,10 @@ $common/crypto/builtin/sha.cpp"
     header=bzlib.h
     sources=
     ;;
+  lzfse)
+    header=lzfse.h
+    sources="$root/compress/lzfse.cpp"
+    ;;
   *)
     printf '0 unknown library %s\n' "$XG_LIB"
     exit 0
@@ -61,6 +65,8 @@ esac
 
 probe=$third/$XG_LIB/probe.cpp
 flags="$XG_CFLAGS $XG_CXXFLAGS"
+# compress/lzfse.cpp is built for the library only with this define.
+[ "$XG_LIB" != lzfse ] || flags="$flags -DOSXCROSS_TOOLS_LZFSE=1"
 
 # The text of the header after the preprocessor, so that an update of the
 # library runs the probe again, also on systems without pkg-config.
@@ -70,7 +76,7 @@ headerKey=$(printf '#include <%s>\n' "$header" |
 key="$XG_CXX|$XG_CXXFLAGS|$XG_LDFLAGS|$XG_CFLAGS|$XG_LIBS|$headerKey"
 watched="$probe $sources $third/probe-data.h $third/system-probe.sh
 $common/crypto/builtin/sha.h $root/compress/xz.h $root/compress/gzip.h
-$root/compress/zlib.h"
+$root/compress/zlib.h $root/compress/lzfse.h"
 
 if [ -f "$result" ] && [ "$(sed -n 1p "$result")" = "$key" ]; then
   fresh=1

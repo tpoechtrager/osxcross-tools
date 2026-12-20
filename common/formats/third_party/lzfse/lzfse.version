@@ -1,0 +1,7 @@
+# The LZFSE library that the tools build when LZFSE=1 (see README.md). Read
+# by fetch.sh (sh) and by lzfse.mk (make), so keep it to NAME=value lines
+# without quotes. LZFSE_TARDIR is the directory in the tarball.
+LZFSE_VERSION=1.0
+LZFSE_SHA256=cf85f373f09e9177c0b21dbfbb427efaedc02d035d2aade65eb58a3cbf9ad267
+LZFSE_URL=https://github.com/lzfse/lzfse/archive/refs/tags/lzfse-1.0.tar.gz
+LZFSE_TARDIR=lzfse-lzfse-1.0

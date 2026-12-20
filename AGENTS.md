@@ -99,7 +99,8 @@ and size through `archive::Source` without passing file handles. Stream output t
 
 ## xc-sdk-gen
 
-- Allow only liblzma, libdeflate and libbz2 as required external libraries, through  
+- Allow only liblzma, libdeflate and libbz2 as required external libraries, and the
+  LZFSE library of Apple as an optional one (`LZFSE=1`, default off), through  
   [common/formats](common/formats/third_party/README.md). Use  
   [common/crypto](common/README.md#variables-of-the-crypto-library) for optional crypto backends.  
   Follow the [platform rules](CODING_STYLE.md#language-and-platforms) for all operating system  

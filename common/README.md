@@ -38,7 +38,7 @@ In `base/`, `plist/`, `util/`, `platform/`, `http/`, `json/` and `xml/` include 
 only those and themselves. `codesign/` includes `crypto/` and the base; inside it `blob/` includes none of its
 siblings, `requirements/` only `blob/`, and `signature/` both. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
 and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp`, `gzip-reference.cpp` and `zlib.cpp`
-include `libdeflate.h`, and only `compress/bzip2.cpp` includes `bzlib.h`.
+include `libdeflate.h`, only `compress/bzip2.cpp` includes `bzlib.h`, and only `compress/lzfse.cpp` includes `lzfse.h`.
 
 ## Libraries
 
@@ -103,6 +103,7 @@ They are build variables of every tool that uses `formats`:
 
 | Variable | Meaning |
 |---|---|
+| `LZFSE=0\|1` | `1` builds the support for LZFSE with the library of Apple (see [third_party/lzfse](formats/third_party/lzfse/README.md)). Default `0`: LZFSE data is reported as not supported. `LZFSE_SOURCE=<file or dir>` and `SYSTEM_LZFSE=auto\|1\|0` work as for the other libraries. |
 | `SYSTEM_LZMA=auto\|1\|0`, `SYSTEM_LIBDEFLATE=auto\|1\|0`, `SYSTEM_BZIP2=auto\|1\|0` | `auto` (default) uses the library of the system if a test program passes, else builds the pinned version. `1` uses the system library and stops if the test fails. `0` always builds the pinned version (use it for a release build; MinGW builds do it by default). |
 | `SYSTEM_LZMA_CFLAGS`, `SYSTEM_LZMA_LIBS` (and `..._LIBDEFLATE_...`, `..._BZIP2_...`) | Flags for the system library (default: `pkg-config`, else `-llzma`, `-ldeflate`, `-lbz2`). |
 | `XZ_SOURCE=<file or dir>`, `LIBDEFLATE_SOURCE=<file or dir>`, `BZIP2_SOURCE=<file or dir>` | The tarball or source tree of the pinned version, for an offline build. |

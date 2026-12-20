@@ -110,7 +110,7 @@ libraries.
 - Use `common/crypto/crypto.h` for backend operations. Only `common/crypto/openssl/` includes  
   OpenSSL headers in production code.
 - In `common/formats/`, keep `lzma.h` in `compress/xz.cpp`, `libdeflate.h` in `compress/gzip.cpp`,  
-  `compress/gzip-reference.cpp` and `compress/zlib.cpp`, and `bzlib.h` in `compress/bzip2.cpp`. xc-sdk-gen and xc-unpack use the  
+  `compress/gzip-reference.cpp` and `compress/zlib.cpp`, `bzlib.h` in `compress/bzip2.cpp`, and `lzfse.h` in `compress/lzfse.cpp`. xc-sdk-gen and xc-unpack use the  
   format interfaces.
 - Keep signature parsing in `common/codesign/`. The codesign tool chooses which CodeDirectory to  
   display and handles options and signing.

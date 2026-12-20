@@ -1,17 +1,19 @@
 # Third-party libraries
 
-The tools use three libraries (through `common/formats/`). Each has a directory with its version, a make fragment and a probe
-program, and a README with the details:
+The tools use three libraries (through `common/formats/`), and a fourth with `LZFSE=1`. Each has a
+directory with its version, a make fragment and a probe program, and a README with the details:
 
 | Library | Used for | Directory |
 |---|---|---|
-| liblzma (xz-utils) | xz output, xz payloads (pbzx) | [xz/](xz/README.md) |
+| liblzma (xz-utils) | xz output, xz payloads (pbzx), xz XAR members and files, ULMO blocks, AEA segments | [xz/](xz/README.md) |
 | libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
 | libbz2 (bzip2) | bzip2 blocks of disk images, bzip2 XAR members and files | [bzip2/](bzip2/README.md) |
+| LZFSE (Apple) | LZFSE data of Apple Archive streams, AEA files, ULFO images and HFS+ files, only with `LZFSE=1` (default `0`) | [lzfse/](lzfse/README.md) |
 
 ## System library or pinned version
 
-`SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE` and `SYSTEM_BZIP2` choose for each library:
+`SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE`, `SYSTEM_BZIP2` and `SYSTEM_LZFSE` choose for each library (the
+last one only matters with `LZFSE=1`):
 
 - `auto` (default): use the library of the system if `system-probe.sh` passes, else download and
   build the pinned version.

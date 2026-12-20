@@ -240,7 +240,7 @@ report "files without a license header" "${missing%$'\n'}"
 # directory follow the rule of the directory and may also include the harness
 # and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp,
-# gzip-reference.cpp and zlib.cpp include libdeflate.h, only compress/bzip2.cpp includes bzlib.h, and only
+# gzip-reference.cpp and zlib.cpp include libdeflate.h, only compress/bzip2.cpp includes bzlib.h, only compress/lzfse.cpp includes lzfse.h, and only
 # crypto/openssl/ includes the headers of OpenSSL.
 layerViolations=""
 LAYER_DIRS=()
@@ -338,6 +338,7 @@ check_wrapper() {
 check_wrapper lzma.h 'formats/compress/xz\.cpp'
 check_wrapper libdeflate.h 'formats/compress/(gzip|gzip-reference|zlib)\.cpp'
 check_wrapper bzlib.h 'formats/compress/bzip2\.cpp'
+check_wrapper lzfse.h 'formats/compress/lzfse\.cpp'
 check_wrapper 'openssl/[a-z0-9_]+\.h' 'crypto/openssl/[a-z]+\.(cpp|h)|tests/(harness|crypto)/[a-z-]+\.(cpp|h)'
 
 exit $status

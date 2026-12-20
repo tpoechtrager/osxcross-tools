@@ -30,7 +30,9 @@
 #              volume in the third partition (fixtures/hfsdisk.py)
 #   hfsplus/   HFS+ and HFSX volumes that a small writer makes, with the
 #              listing of their files (fixtures/hfsplus.py)
+#   lzfse/     LZFSE buffers written by hand (manifest.txt)
 #   lzvn/      LZVN streams from a small encoder (manifest.txt)
+#   pbzkinds/  pbz? streams of Apple Archive (zlib, LZFSE, LZ4, LZBITMAP)
 #   partitions/ disks with GPT and MBR tables (sfdisk) and Apple partition
 #              maps (a small writer), with the expected listing
 #   udif/      UDIF disk images that a small writer makes (manifest.txt)
@@ -54,7 +56,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from fixtures import (aar, adc, aea, common, cpio, cpiolinks,  # noqa: E402
-                      hfsdisk, hfsplus, inflate, lzvn, partitions, pbzx, udif, xar,
+                      hfsdisk, hfsplus, inflate, lzfse, lzvn, partitions,
+                      pbzx, udif, xar,
                       xardata, xarmeta, xarodd, xml, xz)
 from fixtures.json_cases import generate_json  # noqa: E402
 from fixtures.macho_cases import generate_macho  # noqa: E402
@@ -70,8 +73,8 @@ def main():
     generate_macho(out)
     generate_json()
 
-    for module in (aar, adc, aea, cpio, cpiolinks, hfsdisk, hfsplus, inflate, lzvn,
-                   partitions, pbzx, udif, xar, xardata, xarmeta, xarodd,
+    for module in (aar, adc, aea, cpio, cpiolinks, hfsdisk, hfsplus, inflate,
+                   lzfse, lzvn, partitions, pbzx, udif, xar, xardata, xarmeta, xarodd,
                    xml, xz):
         module.write(os.path.join(out, module.__name__.split(".")[-1]))
 

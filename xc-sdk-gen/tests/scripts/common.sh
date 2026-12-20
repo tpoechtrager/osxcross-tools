@@ -15,9 +15,10 @@ usageVariables() {
 Variables:
   CXX                               the C++ compiler (default: clang++ in
                                     the PATH, else g++)
-  CC, XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE, SYSTEM_LZMA,
-  SYSTEM_LIBDEFLATE, SYSTEM_BZIP2
-                                    for liblzma, libdeflate and libbz2
+  CC, XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE, LZFSE, LZFSE_SOURCE,
+  SYSTEM_LZMA, SYSTEM_LIBDEFLATE, SYSTEM_BZIP2, SYSTEM_LZFSE
+                                    for liblzma, libdeflate, libbz2 and
+                                    (LZFSE=1) the LZFSE library
                                     (see ../Makefile)
   ENABLE_OPENSSL, OPENSSL_CFLAGS,   the crypto backends (see
   OPENSSL_LIBS, BUILTIN, CRYPTO     ../../common/crypto/crypto.mk)
@@ -70,8 +71,9 @@ setupEnvironment() {
     PYTHON=$detectedPython
   fi
 
-  for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE SYSTEM_LZMA \
-             SYSTEM_LIBDEFLATE SYSTEM_BZIP2 SANITIZE OPTIMIZE PYTHON V \
+  for var in CXX CC XZ_SOURCE LIBDEFLATE_SOURCE BZIP2_SOURCE LZFSE \
+             LZFSE_SOURCE SYSTEM_LZMA SYSTEM_LIBDEFLATE SYSTEM_BZIP2 \
+             SYSTEM_LZFSE SANITIZE OPTIMIZE PYTHON V \
              ENABLE_OPENSSL OPENSSL_CFLAGS OPENSSL_LIBS BUILTIN CRYPTO; do
     if [ -n "${!var+x}" ]; then
       cleanEnv+=("$var=${!var}")
