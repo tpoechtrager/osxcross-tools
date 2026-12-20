@@ -107,12 +107,12 @@ bool isXip(const archive::Source &source) {
          memcmp(magic, "pbzx", 4) == 0;
 }
 
+} // unnamed namespace
+
 bool isCpioMagic(const uint8_t *bytes) {
   return memcmp(bytes, "070707", 6) == 0 || memcmp(bytes, "070701", 6) == 0 ||
          memcmp(bytes, "070702", 6) == 0;
 }
-
-} // unnamed namespace
 
 const char *formatName(Format format) {
   for (const Name &entry : Names) {

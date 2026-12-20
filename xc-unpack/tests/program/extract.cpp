@@ -604,7 +604,7 @@ TEST("x counts every copy of a hard link against --max-size") {
 
 TEST("x refuses what is not an archive, and xz and bzip2 streams") {
   const std::string target = ut::tmpDir() + "/plain";
-  Result result = runX(harness::dataFile("pbzx.in"), target, {}, {});
+  Result result = runX(harness::dataFile("pbzx-text.in"), target, {}, {});
   CHECK_EQ(result.status, 4);
   CHECK_CONTAINS(result.err, "'cat'");
   result = runX(harness::dataFile("gzip.in"), target, {}, {});
@@ -1379,7 +1379,8 @@ TEST("x -v lists the entries as they are written, without a progress "
 }
 
 TEST("x of an Xcode .xip gives the tree with any number of threads") {
-  for (const char *name : {"x-xip", "x-xip-links"}) {
+  for (const char *name :
+       {"x-xip", "x-xip-links", "x-pbzx", "x-pbzx-odc-links"}) {
     const Expectation expectation = readExpectation(name);
 
     for (const char *jobs : {"1", "4"}) {

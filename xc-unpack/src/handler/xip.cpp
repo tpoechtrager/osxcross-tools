@@ -22,6 +22,7 @@
 
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/compress/xz.h"
 #include "handler/chunks.h"
 #include "handler/extract-session.h"
 #include "handler/stream.h"
@@ -293,19 +294,19 @@ private:
 
 } // unnamed namespace
 
-bool runXipCpio(Context &context, archive::CpioHandler &handler,
-                bool &complete) {
-  XipContent content;
+bool runPbzxCpio(Context &context, const archive::Source &pbzx,
+                 archive::CpioHandler &handler, bool &complete) {
+  std::vector<archive::PbzxChunk> chunks;
   complete = false;
 
-  if (!content.open(*context.source, context.error))
+  if (!archive::listPbzxChunks(pbzx, chunks, context.error))
     return false;
 
   archive::CpioReader reader(handler);
   reader.start(0);
 
   if (!decodeInOrder(
-          *content.slice, content.chunks, nullptr, context.request.jobs,
+          pbzx, chunks, nullptr, context.request.jobs,
           [&](const std::vector<uint8_t> &data, std::string &error) {
             if (!reader.feed(data.data(), data.size(), error))
               return false;
@@ -319,11 +320,52 @@ bool runXipCpio(Context &context, archive::CpioHandler &handler,
   complete = reader.finished();
 
   if (!reader.finished() && !reader.stopped()) {
-    context.error = "the cpio archive in Content ends without its trailer";
+    context.error = "the cpio archive in the pbzx stream ends without its "
+                    "trailer";
     return false;
   }
 
   return true;
+}
+
+bool runXipCpio(Context &context, archive::CpioHandler &handler,
+                bool &complete) {
+  XipContent content;
+  complete = false;
+
+  if (!content.open(*context.source, context.error))
+    return false;
+
+  return runPbzxCpio(context, *content.slice, handler, complete);
+}
+
+bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
+              size_t &count, std::string &error) {
+  std::vector<archive::PbzxChunk> chunks;
+  count = 0;
+
+  if (!archive::listPbzxChunks(pbzx, chunks, error))
+    return false;
+
+  if (chunks.empty())
+    return true;
+
+  const archive::PbzxChunk &first = chunks[0];
+
+  if (first.raw) {
+    count = static_cast<size_t>(std::min<uint64_t>(size, first.size));
+    return pbzx.read(first.offset, head, count, error);
+  }
+
+  // The start of the xz stream is enough for the first bytes.
+  std::vector<uint8_t> stored(static_cast<size_t>(
+      std::min<uint64_t>(first.storedSize, 64u << 10)));
+
+  if (!pbzx.read(first.offset, stored.data(), stored.size(), error))
+    return false;
+
+  return compress::decodeXzPrefix(stored.data(), stored.size(), head, size,
+                                  count, error);
 }
 
 bool verifyXipContent(Context &context, bool complete) {
@@ -403,37 +445,48 @@ Status xipInfo(Context &context) {
   return OK;
 }
 
+bool streamPbzx(Context &context, const archive::Source &pbzx) {
+  std::vector<archive::PbzxChunk> chunks;
+
+  return archive::listPbzxChunks(pbzx, chunks, context.error) &&
+         decodeInOrder(
+             pbzx, chunks, nullptr, context.request.jobs,
+             [&](const std::vector<uint8_t> &data, std::string &error) {
+               if (context.output.write(data.data(), data.size()))
+                 return true;
+
+               error = "cannot write the output";
+               return false;
+             },
+             context.error);
+}
+
 Status xipStream(Context &context) {
   XipContent content;
 
-  if (!content.open(*context.source, context.error))
-    return FAILED;
-
-  if (!decodeInOrder(
-          *content.slice, content.chunks, nullptr, context.request.jobs,
-          [&](const std::vector<uint8_t> &data, std::string &error) {
-            if (context.output.write(data.data(), data.size()))
-              return true;
-
-            error = "cannot write the output";
-            return false;
-          },
-          context.error))
+  if (!content.open(*context.source, context.error) ||
+      !streamPbzx(context, *content.slice))
     return FAILED;
 
   return verifyXipContent(context, true) ? OK : FAILED;
 }
 
-Status xipExtract(Context &context) {
+namespace {
+
+// "x" of the cpio archive in a pbzx stream, in one pass.
+Status extractPbzx(Context &context, const archive::Source *pbzx,
+                   bool *complete) {
   ExtractSession session(context);
 
   if (!session.open())
     return FAILED;
 
   XipWriter writer(session.extractor());
-  bool complete = false;
+  *complete = false;
 
-  if (!runXipCpio(context, writer, complete) || writer.failed) {
+  if (!(pbzx != nullptr ? runPbzxCpio(context, *pbzx, writer, *complete)
+                        : runXipCpio(context, writer, *complete)) ||
+      writer.failed) {
     if (writer.failed)
       context.error = writer.error;
 
@@ -446,7 +499,24 @@ Status xipExtract(Context &context) {
     return status;
 
   context.output.notChecked("the contents of the entries");
+  return OK;
+}
+
+} // unnamed namespace
+
+Status xipExtract(Context &context) {
+  bool complete = false;
+  const Status status = extractPbzx(context, nullptr, &complete);
+
+  if (status != OK)
+    return status;
+
   return verifyXipContent(context, complete) ? OK : FAILED;
+}
+
+Status pbzxExtract(Context &context) {
+  bool complete = false;
+  return extractPbzx(context, context.source, &complete);
 }
 
 } // namespace handler

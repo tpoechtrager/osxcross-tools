@@ -238,6 +238,17 @@ def model_cases(case):
     case.add("x-cpio-odc-short-canary", unpack.cpio_odc(short),
              lines=expected([E("a", "file", 0o644, b"xyz"),
                              E("b", "file", 0o644, b"NUL")]))
+    # A pbzx file with a cpio archive in it.
+    case.add("x-pbzx", unpack.pbzx.stream(unpack.pbzx.chunk_bytes(nc, 16384)),
+             lines=tree)
+    case.add("x-pbzx-select", unpack.pbzx.stream(
+        unpack.pbzx.chunk_bytes(nc, 16384)), args=["d/a.txt"],
+        lines=expected(entries, ["d/a.txt"]))
+    case.add("x-pbzx-odc-links", unpack.pbzx.stream(
+        unpack.pbzx.chunk_bytes(unpack.cpio_odc(xip), 200)),
+        lines=expected([E("a", "file", 0o644, data),
+                        E("b", "file", 0o755, data, mtime=1700000100),
+                        E("c", "file", 0o600, data, mtime=1700000200)]))
     # An Xcode .xip: the Content is a pbzx stream of an odc cpio archive.
     odc_all = unpack.cpio_odc(items)
     case.add("x-xip", unpack.xip_archive(odc_all), lines=tree)

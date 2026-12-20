@@ -31,6 +31,7 @@ std::string in(const std::string &name) {
 const char *const Listed[] = {
     "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
     "xz-cpio",         "bzip2-cpio",    "xz-cpio-odc",
+    "pbzx",            "pbzx-odc",      "pbzx-raw",       "pbzx-one-chunk",
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "xz-cpio-links",   "bzip2-cpio-links",
     "cpio-newc-links3", "aar",          "aea",
@@ -210,7 +211,9 @@ TEST("cat without a path writes the decoded stream or the data fork") {
                               "gzip",      "macbinary", "xip",
                               "xip-one-chunk", "xz-cpio", "bzip2-cpio",
                               "xz-cpio-odc", "xz", "bzip2", "xz-multi",
-                              "bzip2-multi"};
+                              "bzip2-multi", "pbzx-odc", "pbzx-raw",
+                              "pbzx-one-chunk", "pbzx-links", "pbzx-text",
+                              "pbzx-empty"};
 
   for (const char *name : raws) {
     ut::Context context(name);
@@ -221,7 +224,7 @@ TEST("cat without a path writes the decoded stream or the data fork") {
 }
 
 TEST("-j gives the same stream and listing with any number of threads") {
-  const char *const names[] = {"aea", "pbzx", "xip"};
+  const char *const names[] = {"aea", "pbzx", "xip", "pbzx-odc"};
 
   for (const char *name : names) {
     for (const char *jobs : {"1", "2", "7"}) {
@@ -232,10 +235,12 @@ TEST("-j gives the same stream and listing with any number of threads") {
     }
   }
 
-  Result one = runTool({"ls", "-j1", in("aea")});
-  Result many = runTool({"ls", "--jobs", "5", in("aea")});
-  CHECK_EQ(one.status, 0);
-  CHECK_EQ(one.out, many.out);
+  for (const char *name : {"aea", "pbzx-odc"}) {
+    Result one = runTool({"ls", "-j1", in(name)});
+    Result many = runTool({"ls", "--jobs", "5", in(name)});
+    CHECK_EQ(one.status, 0);
+    CHECK_EQ(one.out, many.out);
+  }
 }
 
 TEST("cat without a path is an error where the format has no stream") {
@@ -295,7 +300,8 @@ TEST("commands that a format does not have exit with 4") {
     const char *command;
     const char *argument;
   };
-  const Row rows[] = {{"pbzx", "ls", nullptr},     {"gzip", "ls", nullptr},
+  const Row rows[] = {{"pbzx-text", "ls", nullptr}, {"gzip", "ls", nullptr},
+                      {"pbzx-text", "x", nullptr}, {"pbzx-empty", "ls", nullptr},
                       {"xar", "dump", "0"},        {"xar", "bench", "1"},
                       {"xar", "rsrc", "x"},        {"cpio-odc", "dump", "0"},
                       {"aea", "rsrc", "x"},        {"xz", "ls", nullptr},
@@ -317,8 +323,9 @@ TEST("commands that a format does not have exit with 4") {
     CHECK_CONTAINS(result.err, "not supported");
   }
 
-  Result path = runTool({"cat", in("pbzx"), "x"});
+  Result path = runTool({"cat", in("pbzx-text"), "x"});
   CHECK_EQ(path.status, 4);
+  CHECK_CONTAINS(path.err, "not a cpio archive");
   Result gz = runTool({"cat", in("gzip"), "x"});
   CHECK_EQ(gz.status, 4);
   Result xz = runTool({"cat", in("xz"), "x"});
@@ -384,7 +391,7 @@ TEST("info shows the structure of every format") {
                                "xar-signed", "pbzx",    "gzip", "udif",
                                "macbinary", "xip",
                                "xz", "bzip2", "xz-multi", "bzip2-multi",
-                               "xz-cpio", "bzip2-cpio", "xz-cpio-odc"};
+                               "xz-cpio", "bzip2-cpio", "xz-cpio-odc", "pbzx-text"};
 
   for (const char *name : names) {
     ut::Context context(name);

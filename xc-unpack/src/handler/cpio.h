@@ -17,6 +17,10 @@
 // The kinds of byte stream that hold a cpio archive and that the cpio
 // commands read.
 
+#include <memory>
+
+#include "handler/handler.h"
+
 namespace handler {
 
 enum CpioKind {
@@ -24,8 +28,12 @@ enum CpioKind {
   GZIP,  // a gzip stream of it
   XZ,    // an xz stream of it
   BZIP2, // a bzip2 stream of it
+  PBZX,  // a pbzx stream of it
   XIP    // the member Content of an Xcode .xip, a pbzx stream of it
 };
+
+// The handler of the commands for a cpio archive of that kind.
+std::unique_ptr<Handler> createCpioHandler(CpioKind kind);
 
 } // namespace handler
 

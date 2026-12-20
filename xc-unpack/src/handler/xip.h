@@ -17,7 +17,8 @@
 // An Xcode .xip: a XAR archive whose member Content is a pbzx stream of an
 // odc cpio archive. The commands work on the entries of that cpio archive.
 // The chunks are decoded in order on several threads (-j) and the cpio
-// entries are read and written on one.
+// entries are read and written on one. A pbzx file with a cpio archive in
+// it (the Payload of a package) uses the same code.
 
 #include "common/formats/archive/cpio.h"
 #include "extract/extractor.h"
@@ -34,6 +35,20 @@ extract::Entry cpioToExtractEntry(const archive::CpioEntry &entry);
 bool runXipCpio(Context &context, archive::CpioHandler &handler,
                 bool &complete);
 
+// The same for a pbzx stream that is the whole source, or a part of it that
+// the caller cut out (a Payload of a package).
+bool runPbzxCpio(Context &context, const archive::Source &pbzx,
+                 archive::CpioHandler &handler, bool &complete);
+
+// The first bytes of the decoded pbzx stream (at most 'size'); 'count' is
+// how many there are. Fails if the chunk table cannot be read or the first
+// chunk does not decode that far.
+bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
+              size_t &count, std::string &error);
+
+// Writes the decoded pbzx stream to the output of the context.
+bool streamPbzx(Context &context, const archive::Source &pbzx);
+
 // Checks the SHA-1 of the Content against the table of contents, unless
 // --no-verify, if the whole stream was read ('complete'), and says what was
 // checked. False, with the reason, if it differs.
@@ -43,6 +58,9 @@ bool verifyXipContent(Context &context, bool complete);
 Status xipInfo(Context &context);
 Status xipStream(Context &context);
 Status xipExtract(Context &context);
+
+// "x" of a pbzx file that holds a cpio archive, in one pass as for a .xip.
+Status pbzxExtract(Context &context);
 
 } // namespace handler
 

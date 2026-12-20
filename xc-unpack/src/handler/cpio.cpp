@@ -51,6 +51,11 @@ bool runCpio(Context &context, CpioKind kind, archive::CpioHandler &handler) {
            verifyXipContent(context, complete);
   }
 
+  if (kind == PBZX) {
+    bool complete = false;
+    return runPbzxCpio(context, *context.source, handler, complete);
+  }
+
   if (kind == GZIP || kind == XZ || kind == BZIP2) {
     // The decoder writes a message even when the handler stopped it on
     // purpose, so the message of the handler must not be overwritten.
@@ -663,6 +668,8 @@ public:
     switch (kind) {
     case XIP:
       return detect::XIP;
+    case PBZX:
+      return detect::PBZX;
     case GZIP:
       return detect::GZIP_CPIO;
     case XZ:
@@ -691,7 +698,9 @@ private:
   size_t head(Context &context, uint8_t *magic, size_t size) {
     size_t count = 0;
 
-    if (compressed)
+    if (kind == PBZX)
+      pbzxHead(*context.source, magic, size, count, context.error);
+    else if (compressed)
       detect::decodedHead(*context.source, compression(), magic, size, count);
     else if (context.source->size() >= size &&
              context.source->read(0, magic, size, context.error))
@@ -776,6 +785,9 @@ Status CpioFormatHandler::cat(Context &context) {
     if (kind == XIP)
       return xipStream(context);
 
+    if (kind == PBZX)
+      return streamPbzx(context, *context.source) ? OK : FAILED;
+
     if (!compressed) {
       context.error = "cpio archives need a path (see 'ls')";
       return FAILED;
@@ -814,6 +826,9 @@ Status CpioFormatHandler::cat(Context &context) {
 Status CpioFormatHandler::extract(Context &context) {
   if (kind == XIP)
     return xipExtract(context);
+
+  if (kind == PBZX)
+    return pbzxExtract(context);
 
   ExtractSession session(context);
   archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);

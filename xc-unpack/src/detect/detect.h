@@ -74,6 +74,10 @@ bool parseFormatName(const std::string &name, Format &format);
 // The names of all formats, separated by commas, for the usage text.
 std::string formatNames();
 
+// True if the 6 bytes are the magic of a cpio archive (070707, 070701 or
+// 070702).
+bool isCpioMagic(const uint8_t *bytes);
+
 // The first bytes of the decoded gzip, xz or bzip2 stream (at most 'size');
 // 'count' is how many were produced. False if the stream cannot be decoded
 // that far.

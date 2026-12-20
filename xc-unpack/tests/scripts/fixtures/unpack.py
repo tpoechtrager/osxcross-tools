@@ -340,10 +340,38 @@ def aar_cases(directory):
 
 def pbzx_cases(directory):
     entries = tree()
+    plain, lss = generic_listing(entries, "./")
+    cat = cat_lines(entries, "")
     payload = newc(cpio_entries(entries))
     add(directory, "pbzx", pbzx.stream(pbzx.chunk_bytes(payload, 16384)),
+        plain, lss, cat,
         raw=payload, info=["chunks: %d" % ((len(payload) + 16383) // 16384),
-                           "%d bytes decoded" % len(payload)])
+                           "%d bytes decoded" % len(payload),
+                           "content: a cpio archive"])
+    odc = cpio_odc(cpio_entries(entries))
+    add(directory, "pbzx-odc", pbzx.stream(pbzx.chunk_bytes(odc, 5000)),
+        plain, lss, cat, raw=odc)
+    # Raw chunks (stored as they are) and one chunk.
+    add(directory, "pbzx-raw", pbzx.stream(pbzx.chunk_bytes(odc, 9000,
+                                                            raw=True)),
+        plain, lss, cat, raw=odc)
+    add(directory, "pbzx-one-chunk", pbzx.stream(pbzx.chunk_bytes(odc,
+                                                                  1 << 20)),
+        plain, lss, cat, raw=odc)
+    # Hard links as in a .xip: later links have the placeholder.
+    data = common.text_bytes("link", 500)
+    canary = b"NULLcanary" + bytes(len(data) - 10)
+    links = cpio_odc([dict(name="a", mode=0o100644, data=data, uid=501,
+                           gid=20, mtime=1700000000, ino=9, dev=1, nlink=2),
+                      dict(name="b", mode=0o100644, data=canary, uid=501,
+                           gid=20, mtime=1700000000, ino=9, dev=1, nlink=2)])
+    add(directory, "pbzx-links", pbzx.stream(pbzx.chunk_bytes(links, 300)),
+        raw=links)
+    # A pbzx stream whose content is not a cpio archive.
+    text = common.text_bytes("notcpio", 50000)
+    add(directory, "pbzx-text", pbzx.stream(pbzx.chunk_bytes(text, 16384)),
+        raw=text, info=["content: not a cpio archive"])
+    add(directory, "pbzx-empty", pbzx.stream([]), raw=b"")
     stream = pbzx.stream(pbzx.chunk_bytes(payload, 16384))
     add(directory, "pbzx-cut", stream[:len(stream) // 2])
 

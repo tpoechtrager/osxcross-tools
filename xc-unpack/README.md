@@ -73,13 +73,13 @@ file as a plain XAR archive and lists the members.
 
 Four wrappers are opened by the commands: gzip, xz or bzip2 to cpio, AEA to Apple Archive, MacBinary
 to UDIF and UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
-are opaque, and so is the cpio stream inside a pbzx file.
+are opaque.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
 |---|---|---|---|---|---|---|---|
 | Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
 | XAR (`.pkg`, any XAR) | yes | table of contents | members | no | no | no | members |
-| pbzx | yes | no | no | decoded cpio stream | no | no | no |
+| pbzx | yes | cpio inside | yes | decoded stream | no | no | yes |
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
 | cpio (odc, newc, crc) | yes | yes | yes | no | no | no | yes |
@@ -125,7 +125,12 @@ path  type  mode  uid  gid  mtime  size  linkInode  storage  extra
 of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line `volume '<name>'
 ...` goes to the standard error. HFS+ volumes use the first partition that holds one.
 
-### `.xip`
+### `.xip` and pbzx
+
+A pbzx file is read as the `Content` of a `.xip` is, if its decoded bytes are a cpio archive (`info`
+tells it): `ls`, `cat <path>` and `x` work on the cpio entries, `cat` writes the decoded stream. If
+the content is something else, they exit with status 4 and `cat` still writes the stream. The
+`NULLcanary` rule below applies to every pbzx file.
 
 `ls`, `cat <path>` and `x` read the pbzx chunks in order, `-j` of them on several threads, and the cpio  
 entries on one. `cat` without a path writes the decoded cpio stream. In the cpio archive of a `.xip`  

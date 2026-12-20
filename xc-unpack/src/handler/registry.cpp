@@ -20,7 +20,6 @@ std::unique_ptr<Handler> createXarHandler();
 std::unique_ptr<Handler> createPbzxHandler();
 std::unique_ptr<Handler> createAeaHandler();
 std::unique_ptr<Handler> createAarHandler();
-std::unique_ptr<Handler> createCpioHandler(CpioKind kind);
 std::unique_ptr<Handler> createCompressedHandler(detect::Format format);
 std::unique_ptr<Handler> createMacBinaryHandler();
 std::unique_ptr<Handler> createUdifHandler();
