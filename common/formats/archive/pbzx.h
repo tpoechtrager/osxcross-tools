@@ -14,25 +14,18 @@
 #ifndef OSXCROSS_COMMON_FORMATS_ARCHIVE_PBZX_H
 #define OSXCROSS_COMMON_FORMATS_ARCHIVE_PBZX_H
 
-// The pbzx stream, the Content of an Xcode .xip: the cpio archive in chunks
-// that are compressed on their own. The layout (all numbers big-endian):
+// Observed layout of Xcode .xip Content and compressed Apple Archive
+// streams produced by aa on macOS 26. All integers are big-endian.
 //
-//   "pbzx", u64 flags (0x01000000 in all .xip files that were seen)
-//   then until the end: u64 size, u64 stored size, the stored bytes
+//   4 bytes magic, u64 nominal chunk size
+//   until EOF: u64 decoded size, u64 stored size, stored bytes
 //
-// The "flags" are the size of the chunks (16 MiB in an .xip). Apple Archive
-// streams that "aa archive -a <algorithm>" writes have the same layout with
-// another letter in the magic and 4 MiB chunks: "pbze" (LZFSE), "pbzz"
-// (zlib), "pbz4" (LZ4), "pbzb" (LZBITMAP) and "pbzx" (xz, as here); an
-// uncompressed Apple Archive stream has no such layout. The chunks of the
-// first three are read here (LZFSE with the library), those of LZ4 and
-// LZBITMAP are listed but not decoded.
-//
-// 'size' is the number of bytes after decoding, which is 16 MiB for all
-// chunks but the last. A chunk is an xz stream, or raw (the bytes as they
-// are) if its stored size equals its size, which is what the writer does for
-// data that does not compress. Chunks can be listed without decoding any of
-// them, and each can be decoded alone.
+// The field after the magic appears to be the nominal chunk size (16 MiB
+// in the Xcode files examined). The reader skips it and uses each chunk's
+// own sizes. Equal sizes mean raw bytes. Otherwise the magic identifies
+// the codec for each independent chunk: pbzx (xz), pbzz (zlib), pbze
+// (LZFSE with the library), pbz4 (LZ4) or pbzb (LZBITMAP). The last two
+// can be listed but their compressed chunks cannot be decoded.
 
 #include <cstdint>
 #include <string>
