@@ -178,7 +178,7 @@ public:
   bool planPath(const Entry &entry, std::string &error);
   bool planLink(const std::string &path, std::string &error);
   bool planBytes(const Entry &entry, uint64_t count, std::string &error);
-  bool checkTarget(const Entry &entry, std::string &error) const;
+  bool planTarget(const Entry &entry, std::string &error);
 
   // After the first of two passes over an archive: scan() does not count and
   // does not mark any more, and checkSelection() was the check of the first.
@@ -278,7 +278,9 @@ private:
 
   bool check(const Entry &entry, std::vector<std::string> &components,
              std::string &error) const;
+  bool checkTarget(const Entry &entry, std::string &error) const;
   bool retain(uint64_t bytes, std::string &error);
+  bool retainPlan(uint64_t bytes, std::string &error);
   bool openParent(const std::vector<std::string> &components, bool create,
                   Parent &result, std::string &error);
   bool namesOf(platform::Directory &dir, const std::string &path,
@@ -314,6 +316,7 @@ private:
   enum Planned { IMPLICIT, DIRECTORY, OTHER };
   std::map<std::string, Planned> planned;
   uint64_t plannedBytes;
+  uint64_t plannedMemory;
   uint64_t retained;
   uint64_t bytes;
   uint64_t files, directories, links, stripped;

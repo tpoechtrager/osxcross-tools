@@ -779,7 +779,7 @@ Status XarHandler::extract(Context &context) {
     if (package && isSelected &&
         (!extractor.planPath(x, context.error) ||
          (x.type == extract::Entry::SYMLINK &&
-          !extractor.checkTarget(x, context.error))))
+          !extractor.planTarget(x, context.error))))
       return FAILED;
 
     if (!isSelected || !isFile)
@@ -812,9 +812,7 @@ Status XarHandler::extract(Context &context) {
   if (!extractor.checkSelection(context.error) || !session.create())
     return FAILED;
 
-  // The entries of the cpio archives are seen again; only the members of the
-  // table were counted.
-  if (!parts.empty())
+  if (package)
     extractor.startSecondPass();
 
   size_t nextExtraction = 0;

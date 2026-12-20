@@ -1934,6 +1934,29 @@ TEST("package components share the hard link budget") {
   CHECK_CONTAINS(error, "2000");
 }
 
+TEST("package preflight charges the memory for symbolic link targets") {
+  const std::string data = newcArchive({
+      ArchiveItem("first", FileMode, "data"),
+      ArchiveItem("later", 0120777, std::string(4096, 'a'))});
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(data.data()), data.size());
+  io::StdioSink sink(stderr);
+  io::Output output(sink, sink);
+  handler::Request request;
+  handler::Context context(source, request, output);
+  extract::Limits limits;
+  limits.maxRetainedBytes = 2000;
+  Rig rig("package-link-target-budget", limits);
+  handler::CpioPart part;
+  part.prefix = "Payload";
+  std::string error;
+  handler::CpioExtraction extraction(context, source, part, *rig.extractor);
+
+  CHECK(!extraction.scan(error));
+  CHECK_CONTAINS(error, "2000");
+  CHECK(!ut::pathExists(rig.path + "/Payload"));
+}
+
 TEST("cat checks the XAR data of expanded members") {
   for (const std::string part : {"Payload", "Scripts"}) {
     for (const std::string field : {"bad_archived", "bad_checksum",

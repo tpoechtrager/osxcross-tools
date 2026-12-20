@@ -73,8 +73,8 @@ Extractor::Extractor(platform::Directory &root, const Limits &limits,
                      const std::vector<std::string> &selection)
     : root(root), limits(limits), selection(selection),
       matched(selection.size(), false), secondPass(false), entries(0),
-      plannedBytes(0), retained(0), bytes(0), files(0), directories(0),
-      links(0), stripped(0),
+      plannedBytes(0), plannedMemory(0), retained(0), bytes(0), files(0),
+      directories(0), links(0), stripped(0),
       written(0), progress(nullptr), replace(false), rootNames(nullptr),
       cacheValid(false), cacheExists(false), cacheNames(nullptr),
       fileOpen(false), replacing(false), fileSize(0) {}
@@ -246,7 +246,7 @@ bool Extractor::planPath(const Entry &entry, std::string &error) {
     auto it = planned.find(path);
 
     if (it == planned.end()) {
-      if (!retain(path.size(), error))
+      if (!retainPlan(path.size(), error))
         return false;
 
       planned[path] = last ? kind : IMPLICIT;
@@ -260,6 +260,19 @@ bool Extractor::planPath(const Entry &entry, std::string &error) {
   return true;
 }
 
+bool Extractor::planTarget(const Entry &entry, std::string &error) {
+  return checkTarget(entry, error) &&
+         retainPlan(entry.path.size() + entry.link.size(), error);
+}
+
+bool Extractor::retainPlan(uint64_t size, std::string &error) {
+  if (!retain(size, error))
+    return false;
+
+  plannedMemory += size + EntryOverhead;
+  return true;
+}
+
 bool Extractor::planLink(const std::string &path, std::string &error) {
   // Allow for a group, its vectors and both offset indexes even if this
   // entry later turns out to share a group or to carry its own data.
@@ -268,6 +281,11 @@ bool Extractor::planLink(const std::string &path, std::string &error) {
 
 void Extractor::startSecondPass() {
   secondPass = true;
+  // The write pass uses this space for created directories and pending
+  // symbolic links. Hard-link indexes are still needed.
+  planned.clear();
+  retained -= plannedMemory;
+  plannedMemory = 0;
   // What a first pass found while it only looked is not true after the
   // directories are created.
   cache.close();

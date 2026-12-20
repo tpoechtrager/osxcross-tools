@@ -549,7 +549,7 @@ public:
     if (package && selected && e.isSymlink()) {
       extract::Entry entry = convert(e);
       entry.link = target;
-      failed = !extractor.checkTarget(entry, error);
+      failed = !extractor.planTarget(entry, error);
       return !failed;
     }
 
