@@ -189,7 +189,7 @@ The tool identifies downloads by their contents, so you can keep the original fi
 | Download | Supported contents |
 |---|---|
 | Xcode `.xip` | Xcode 8 and later with a pbzx-compressed cpio archive. |
-| Xcode `.aea` | Signed, unencrypted profile 0 archives with xz, LZFSE (`LZFSE=1`) or uncompressed segments. |
+| Xcode `.aea` | Signed, unencrypted profile 0 archives with xz, zlib, LZFSE (`LZFSE=1`) or uncompressed segments. |
 | Xcode `.dmg` or `.dmg.bin` | UDIF images with HFS+ or HFSX volumes, including images wrapped in MacBinary II or III. |
 | Command Line Tools `.dmg` | Images with standalone macOS SDKs starting with the tools for Xcode 8.2. |
 | Installed developer tools | An Xcode application, its `Contents/Developer` directory or a Command Line Tools directory. Not on Windows. |

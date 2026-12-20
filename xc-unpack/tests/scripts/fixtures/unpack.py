@@ -327,6 +327,9 @@ def aar_cases(directory):
     add(directory, "aea", blob, plain, lss, cat, raw=notime,
         info=["profile: 0", "payload: %d bytes after decoding" % len(notime)])
 
+    add(directory, "aea-zlib", aea.build(notime, 4096, 4, compression="zlib"),
+        plain, lss, cat, raw=notime, info=["zlib, SHA-256"])
+
     for kind in ("4", "b"):
         unsupported = bytearray(aea.build(notime, 4096, 4, auth=0))
         unsupported[12 + 128 + 96 + 24] = ord(kind)

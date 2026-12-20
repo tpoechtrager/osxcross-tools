@@ -168,6 +168,7 @@ Status AeaHandler::info(Context &context) {
   out.print("format: Apple Encrypted Archive\n");
   out.print("profile: 0 (signed, not encrypted; %s, SHA-256)\n",
             info.compression == archive::AeaCompressionXz ? "xz" :
+            info.compression == archive::AeaCompressionZlib ? "zlib" :
                                                               "LZFSE");
   out.print("segments: %llu (%llu stored raw) of %u bytes, %u per cluster\n",
             io::number(segments.size()), io::number(raw), info.segmentSize,

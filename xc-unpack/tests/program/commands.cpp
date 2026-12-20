@@ -37,7 +37,7 @@ const char *const Listed[] = {
     "xz-cpio-links",   "bzip2-cpio-links",
     "pkg-flat",        "pkg-flat-xz-plain", "pkg-flat-pbzx-bzip2",
     "pkg-product",     "pkg-opaque",    "pkg-empty-payload",
-    "cpio-newc-links3", "aar",          "aea",
+    "cpio-newc-links3", "aar",          "aea", "aea-zlib",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
     "xip",             "xip-one-chunk",
@@ -232,7 +232,7 @@ TEST("cat reads a hard link without data from the link that has it") {
 }
 
 TEST("cat without a path writes the decoded stream or the data fork") {
-  const char *const raws[] = {"gzip-cpio", "aea",      "pbzx",
+  const char *const raws[] = {"gzip-cpio", "aea", "aea-zlib",      "pbzx",
                               "gzip",      "macbinary", "xip",
                               "xip-one-chunk", "xz-cpio", "bzip2-cpio",
                               "xz-cpio-odc", "xz", "bzip2", "xz-multi",
@@ -412,7 +412,7 @@ TEST("rsrc writes the resource fork of a compressed file") {
 TEST("info shows the structure of every format") {
   const char *const names[] = {"cpio-odc", "cpio-newc", "cpio-crc", "gzip-cpio",
                                "aar",
-                               "aea",      "xar",       "xar-compressed",
+                               "aea", "aea-zlib", "xar",       "xar-compressed",
                                "xar-encodings",
                                "xar-signed", "pbzx",    "gzip", "udif",
                                "macbinary", "xip",

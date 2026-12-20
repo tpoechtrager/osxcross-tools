@@ -328,7 +328,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` and `x` check the checksum of the stored bytes of a member before they write anything, and the checksum of the decoded content of a compressed member after its last byte, unless `--no-verify`. A decoded size that is not the size in the table is an error. | The signature, other checksum kinds, members in `ls`. |
 | Installer package | As XAR. `ls`, `cat` and `x` read the cpio archives of `Payload` and `Scripts` as a cpio archive of their kind. | The contents of the entries, the signature. |
 | pbzx, pbze, pbzz | The integrity check of the compression of a chunk (xz: the check of the stream if it has one; zlib: the Adler-32), when the chunk is decoded. LZFSE has none. | |
-| AEA | The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
+| AEA | Raw segments and xz, zlib or LZFSE (`LZFSE=1`) streams. The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
 | cpio | The structure up to the trailer. | The checksums of the crc variant (`070702`). |
 | gzip | The CRC-32 and the length of each member. | |
