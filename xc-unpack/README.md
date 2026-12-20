@@ -2,7 +2,7 @@
 
 Shows what is inside Apple archive and disk image formats, writes one entry or the decoded
 stream to the standard output, and extracts the entries into a directory. It reads `.xip` and
-`.pkg` (XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk
+`.pkg` (installer packages, XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk
 images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
 readers in [../common/formats/](../common/formats/).
 
@@ -37,7 +37,7 @@ xc-unpack [options] <command> <file> [arguments]
 
 | Option | Meaning |
 |---|---|
-| `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `macbinary` and `udif`. |
+| `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary` and `udif`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
@@ -58,7 +58,8 @@ order, and the first that matches wins:
 2. UDIF: the `koly` trailer in the last 512 bytes (the first bytes of a disk image are compressed
    data and can look like another format).
 3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with
-   `pbzx`), `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
+   `pbzx`, an installer package if the table of contents has a file `Distribution` or `Payload`
+   at the top level or a file `Payload` in a top level directory `<name>.pkg`), `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
    `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
 4. A gzip, xz or bzip2 file whose decoded bytes start with a cpio magic is a compressed cpio
    archive (`gzip-cpio`, `xz-cpio`, `bzip2-cpio`), else a plain stream.
@@ -72,13 +73,14 @@ archive, the `Xcode.app` tree) and a `Metadata` member. The commands work on the
 file as a plain XAR archive and lists the members.
 
 Four wrappers are opened by the commands: gzip, xz or bzip2 to cpio, AEA to Apple Archive, MacBinary
-to UDIF and UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
-are opaque.
+to UDIF and UDIF to HFS+. An installer package (see below) also opens its members `Payload` and
+`Scripts`. Other nesting is not followed: the other members of a XAR archive are opaque.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
 |---|---|---|---|---|---|---|---|
 | Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
-| XAR (`.pkg`, any XAR) | yes | table of contents | members | no | no | no | members |
+| Installer package (`.pkg`) | yes | members, and the trees of `Payload` and `Scripts` | yes | no | no | no | members and trees |
+| XAR, any other | yes | table of contents | members | no | no | no | members |
 | pbzx | yes | cpio inside | yes | decoded stream | no | no | yes |
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
@@ -124,6 +126,34 @@ path  type  mode  uid  gid  mtime  size  linkInode  storage  extra
 0, `storage` is `plain`, `decmpfs-attr`, `decmpfs-rsrc` or `unsupported`, and `extra` is the target
 of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line `volume '<name>'
 ...` goes to the standard error. HFS+ volumes use the first partition that holds one.
+
+### Installer packages
+
+A `.pkg` is a XAR archive. It is a flat component package (`Bom`, `PackageInfo`, `Payload`,
+`Scripts` at the top level) or a product archive (`Distribution`, `Resources/` and a directory
+`<name>.pkg/` with those members for each component). `ls`, `cat <path>` and `x` show it as
+`pkgutil --expand-full` expands it: the members are files, and a `Payload` or `Scripts` member that
+is a cpio archive is a directory of that name with the tree of the archive.
+
+```
+Bom  PackageInfo  Payload/usr/bin/tool  Scripts/postinstall          (flat package)
+Distribution  Resources/...  Foo.pkg/Bom  Foo.pkg/Payload/Applications/...   (product archive)
+```
+
+- A `Payload` or `Scripts` member is a cpio archive if its bytes are pbzx, gzip, xz or bzip2 with
+  a cpio archive in them, or a cpio archive. It is looked for at the top level and in the top
+  level directories `<name>.pkg`. Any other content stays a file. A member that starts like a
+  gzip, xz, bzip2 or pbzx stream that cannot be decoded is an error. A member that the XAR
+  archive stores compressed stays a file, because the cpio archive cannot be read from it in
+  place.
+- The directory of a cpio archive gets its mode, owner and time from its entry `.`. An archive
+  without that entry has a directory with mode 755, owner and group 0 and the time of the XAR
+  member.
+- `x` checks all members and all cpio archives in a first pass before it writes anything (a pbzx
+  archive is decoded twice for it), and `--max-size` counts the whole package. The rules of
+  [`x`](#x) apply to every entry: names, collisions, `-f`, hard links and symbolic links.
+- `--format xar` shows the members of the package as they are, `--format pkg` forces this view.
+  A `.xip` is not a package.
 
 ### `.xip` and pbzx
 
@@ -191,7 +221,7 @@ A leading `./` of a name or path is ignored.
 - Two entries of the archive for one name are an error with and without `-f`, also over an  
   existing name; the first has been written by then. The names of every directory that existed  
   count against the 1 GiB limit for names that are kept in memory.
-- For cpio and XAR every selected destination is checked in a first pass, before anything is  
+- For cpio, XAR and installer packages every selected destination is checked in a first pass, before anything is  
   created: an existing name without `-f`, a type that does not fit, a link in a path. Apple Archive,  
   AEA and HFS+ are read once and stop at the entry. A target that does not exist is created after  
   the first pass.
@@ -262,6 +292,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 |---|---|---|
 | Xcode `.xip` | The table of contents, the headers of the chunks and (`ls`, `cat`, `x`, after the whole stream was read, unless `--no-verify`) the SHA-1 of `Content`. | `Metadata`, the signature. |
 | XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` and `x` check the checksum of the stored bytes of a member before they write anything, and the checksum of the decoded content of a compressed member after its last byte, unless `--no-verify`. A decoded size that is not the size in the table is an error. | The signature, other checksum kinds, members in `ls`. |
+| Installer package | As XAR. `ls`, `cat` and `x` read the cpio archives of `Payload` and `Scripts` as a cpio archive of their kind. | The contents of the entries, the signature. |
 | pbzx | The xz integrity check of a chunk, if it has one, when the chunk is decoded. | |
 | AEA | The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
@@ -293,7 +324,7 @@ first file is written; the other streams can leave completed files (see [`x`](#x
 |---|---|
 | `src/detect/` | the detection of the format and the names of the formats |
 | `src/extract/` | `x`: the checks of names and the extractor, which writes a tree into a directory and knows nothing of the formats |
-| `src/handler/` | the commands of each format (`xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` |
+| `src/handler/` | the commands of each format (`xar` with the installer packages, `pbzx`, `aea`, `aar`, `cpio`, `compressed`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` |
 | `src/listing/` | the lines of `ls` |
 | `src/io/` | where the output goes |
 | `src/program/` | the command line |

@@ -47,7 +47,8 @@ const Name Names[] = {
     {XZ, "xz", "xz stream"},
     {BZIP2, "bzip2", "bzip2 stream"},
     {XZ_CPIO, "xz-cpio", "xz-compressed cpio archive"},
-    {BZIP2_CPIO, "bzip2-cpio", "bzip2-compressed cpio archive"}};
+    {BZIP2_CPIO, "bzip2-cpio", "bzip2-compressed cpio archive"},
+    {PKG, "pkg", "installer package"}};
 
 class SourceInput : public compress::StreamInput {
 public:
@@ -88,23 +89,34 @@ public:
   size_t count;
 };
 
-// A XAR archive with a stored member Content that is a pbzx stream.
-bool isXip(const archive::Source &source) {
+// XIP for a XAR archive with a stored member Content that is a pbzx stream,
+// PKG for an installer package, else XAR.
+Format classifyXar(const archive::Source &source) {
   archive::XarReader reader;
   std::string error;
 
   if (!reader.open(source, error))
-    return false;
+    return XAR;
 
   const archive::XarFile *content = reader.find("Content");
   uint64_t offset = 0, length = 0;
   uint8_t magic[4];
 
-  return content != nullptr && content->hasData &&
-         content->encoding == archive::XarFile::STORED &&
-         reader.dataRange(*content, offset, length, error) && length >= 4 &&
-         source.read(offset, magic, sizeof(magic), error) &&
-         memcmp(magic, "pbzx", 4) == 0;
+  if (content != nullptr && content->hasData &&
+      content->encoding == archive::XarFile::STORED &&
+      reader.dataRange(*content, offset, length, error) && length >= 4 &&
+      source.read(offset, magic, sizeof(magic), error) &&
+      memcmp(magic, "pbzx", 4) == 0)
+    return XIP;
+
+  std::vector<std::string> paths;
+
+  for (const archive::XarFile &file : reader.files()) {
+    if (file.type == "file")
+      paths.push_back(file.path);
+  }
+
+  return isPackage(paths) ? PKG : XAR;
 }
 
 } // unnamed namespace
@@ -112,6 +124,22 @@ bool isXip(const archive::Source &source) {
 bool isCpioMagic(const uint8_t *bytes) {
   return memcmp(bytes, "070707", 6) == 0 || memcmp(bytes, "070701", 6) == 0 ||
          memcmp(bytes, "070702", 6) == 0;
+}
+
+bool isPackage(const std::vector<std::string> &paths) {
+  static const std::string Suffix = ".pkg/Payload";
+
+  for (const std::string &path : paths) {
+    if (path == "Distribution" || path == "Payload")
+      return true;
+
+    if (path.size() > Suffix.size() &&
+        path.compare(path.size() - Suffix.size(), Suffix.size(), Suffix) == 0 &&
+        path.find('/') == path.size() - Suffix.size() + 4)
+      return true;
+  }
+
+  return false;
 }
 
 const char *formatName(Format format) {
@@ -153,7 +181,8 @@ std::string formatNames() {
 }
 
 bool decodedHead(const archive::Source &source, Compression compression,
-                 uint8_t *head, size_t size, size_t &count) {
+                 uint8_t *head, size_t size, size_t &count,
+                 std::string *reason) {
   SourceInput input(source);
   HeadSink sink(head, size);
   std::string error;
@@ -174,6 +203,9 @@ bool decodedHead(const archive::Source &source, Compression compression,
   count = sink.count;
   // The sink ends the decoder when it has enough, which is an error of the
   // output for the decoder.
+  if (!ok && sink.count != size && reason != nullptr)
+    *reason = error;
+
   return ok || sink.count == size;
 }
 
@@ -215,7 +247,7 @@ Format detectFormat(const archive::Source &source) {
     return UNKNOWN_FORMAT;
 
   if (size >= 4 && memcmp(head, "xar!", 4) == 0)
-    return isXip(source) ? XIP : XAR;
+    return classifyXar(source);
 
   if (size >= 4 && memcmp(head, "pbzx", 4) == 0)
     return PBZX;

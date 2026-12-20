@@ -1898,3 +1898,38 @@ TEST("x works with few descriptors and leaves none open") {
 }
 
 #endif
+
+TEST("x counts the whole package against --max-size") {
+  // Payload has 73030 bytes of files, Bom and PackageInfo 330 more, Scripts
+  // 37.
+  const std::string archive = harness::dataFile("x-pkg-flat.in");
+  const std::string work = ut::tmpDir() + "/pkg-limit";
+  Result result = runX(archive, work + "1", {"--max-size", "73396"}, {});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "--max-size");
+  result = runX(archive, work + "2", {"--max-size", "73397"}, {});
+  CHECK_EQ(result.status, 0);
+}
+
+TEST("x of a package checks the tree of Payload against the target before it "
+     "writes anything") {
+  Sentinels s;
+  s.make("pkg-existing");
+  const std::string archive = harness::dataFile("x-pkg-flat.in");
+  REQUIRE(ut::makeDirs(s.target + "/Payload/d"));
+  REQUIRE(ut::writeFile(s.target + "/Payload/d/a.txt", "old", 0644));
+  REQUIRE(ut::writeFile(s.target + "/keep", "keep", 0644));
+  Result result = runX(archive, s.target, {}, {});
+  expectSame("status", result.status, 1);
+  CHECK_CONTAINS(result.err, "exists; use -f to replace it");
+  // Nothing was written: not even the members that come before Payload.
+  CHECK(!ut::pathExists(s.target + "/Bom"));
+  CHECK(!ut::pathExists(s.target + "/Payload/big.bin"));
+  expectSame("old", slurp(s.target + "/Payload/d/a.txt"), "old");
+  result = runX(archive, s.target, {"-f"}, {});
+  expectSame("with -f " + result.err, result.status, 0);
+  expectSame("new", slurp(s.target + "/Payload/d/a.txt").size(), 3000u);
+  expectSame("keep", slurp(s.target + "/keep"), "keep");
+  expectSame("leftovers", leftovers(s.target), "");
+  expectSame("outside", s.snapshot(), s.before);
+}

@@ -12,12 +12,14 @@
  ***********************************************************************/
 
 #include <cctype>
+#include <cstdint>
 #include <map>
 #include <memory>
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/xar.h"
+#include "handler/cpio.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
@@ -190,9 +192,110 @@ bool decodeMember(Context &context, const archive::XarReader &reader,
   return true;
 }
 
+// A member Payload or Scripts of an installer package whose content is a
+// cpio archive. The commands treat it as a directory of that name whose tree
+// is the archive (what "pkgutil --expand-full" makes).
+struct PackagePart {
+  size_t index; // of the member in the table
+  CpioPart cpio;
+  std::unique_ptr<archive::SliceSource> slice;
+  uint64_t length;
+};
+
+typedef std::vector<std::unique_ptr<PackagePart> > PackageParts;
+
+// An installer package is either a flat component package (Bom,
+// PackageInfo, Payload and Scripts at the top level) or a product archive
+// (Distribution, Resources and a directory <name>.pkg for each component
+// with the same members). Payload and Scripts that are stored and hold a
+// cpio archive become parts; everything else stays a file.
+bool isPartName(const archive::XarFile &file) {
+  static const char *const Names[] = {"Payload", "Scripts"};
+
+  if (file.type != "file" || !file.hasData ||
+      file.encoding != archive::XarFile::STORED)
+    return false;
+
+  const size_t slash = file.path.rfind('/');
+  const std::string name =
+      slash == std::string::npos ? file.path : file.path.substr(slash + 1);
+  const std::string parent =
+      slash == std::string::npos ? std::string() : file.path.substr(0, slash);
+
+  if (name != Names[0] && name != Names[1])
+    return false;
+
+  return parent.empty() ||
+         (parent.find('/') == std::string::npos && parent.size() > 4 &&
+          parent.compare(parent.size() - 4, 4, ".pkg") == 0);
+}
+
+// Finds the parts of the package. A member that cannot be read as a cpio
+// archive is not a part (it stays a file); one that is cut off is an error.
+bool findParts(Context &context, const archive::XarReader &reader,
+               PackageParts &parts) {
+  for (size_t i = 0; i < reader.files().size(); i++) {
+    const archive::XarFile &file = reader.files()[i];
+
+    if (!isPartName(file))
+      continue;
+
+    uint64_t offset = 0, length = 0;
+
+    if (!reader.dataRange(file, offset, length, context.error))
+      return false;
+
+    std::unique_ptr<PackagePart> part(new PackagePart());
+    part->index = i;
+    part->length = length;
+    part->slice.reset(
+        new archive::SliceSource(*context.source, offset, length));
+    std::string reason;
+
+    if (length == 0)
+      continue;
+
+    const CpioProbe probe =
+        probeCpio(*part->slice, part->cpio.kind, reason);
+
+    if (probe == CPIO_BROKEN) {
+      context.error = "'" + file.path + "': " + reason;
+      return false;
+    }
+
+    if (probe == CPIO_NO)
+      continue;
+
+    part->cpio.prefix = file.path;
+    part->cpio.mtime = file.hasMtime ? static_cast<uint64_t>(file.mtime) : 0;
+    parts.push_back(std::move(part));
+  }
+
+  return true;
+}
+
+const char *kindText(CpioKind kind) {
+  switch (kind) {
+  case PBZX:
+    return "pbzx";
+  case GZIP:
+    return "gzip";
+  case XZ:
+    return "xz";
+  case BZIP2:
+    return "bzip2";
+  default:
+    return "plain";
+  }
+}
+
 class XarHandler : public Handler {
 public:
-  detect::Format format() const override { return detect::XAR; }
+  explicit XarHandler(bool package) : package(package) {}
+
+  detect::Format format() const override {
+    return package ? detect::PKG : detect::XAR;
+  }
 
   Status info(Context &context) override;
   Status list(Context &context) override;
@@ -201,12 +304,21 @@ public:
 
 private:
   static bool open(Context &context, archive::XarReader &reader);
+  bool openParts(Context &context, const archive::XarReader &reader,
+                 PackageParts &parts) const;
   static const archive::XarFile *findData(const archive::XarReader &reader,
                                           const archive::XarFile &file,
                                           std::string &error);
   static const archive::XarFile *dataFile(const archive::XarReader &reader,
                                           const archive::XarFile &file);
+
+  bool package;
 };
+
+bool XarHandler::openParts(Context &context, const archive::XarReader &reader,
+                           PackageParts &parts) const {
+  return !package || findParts(context, reader, parts);
+}
 
 bool XarHandler::open(Context &context, archive::XarReader &reader) {
   return reader.open(*context.source, context.error);
@@ -302,8 +414,14 @@ Status XarHandler::info(Context &context) {
     }
   }
 
+  PackageParts parts;
+
+  if (!openParts(context, reader, parts))
+    return FAILED;
+
   io::Output &out = context.output;
-  out.print("format: XAR archive\n");
+  out.print("format: %s\n", package ? "installer package (XAR archive)"
+                                    : "XAR archive");
   out.print("entries: %llu (%llu files, %llu directories, %llu symbolic "
             "links, %llu hard links, %llu other)\n",
             io::number(reader.files().size()), io::number(counts[0]),
@@ -327,6 +445,16 @@ Status XarHandler::info(Context &context) {
             static_cast<unsigned long long>(archived),
             static_cast<unsigned long long>(extracted));
 
+  if (package) {
+    out.print("parts that are cpio archives:");
+
+    for (const std::unique_ptr<PackagePart> &part : parts)
+      out.print(" %s (%s, %llu bytes)", part->cpio.prefix.c_str(),
+                kindText(part->cpio.kind), io::number(part->length));
+
+    out.print("%s\n", parts.empty() ? " none" : "");
+  }
+
   if (reader.signatureStyles().empty()) {
     out.print("signature: none\n");
   } else {
@@ -346,6 +474,10 @@ Status XarHandler::info(Context &context) {
                    reader.tocChecksumStyle() + "' is not read)");
 
   out.notChecked("checksums of the members (checked by cat)");
+
+  if (package)
+    out.notChecked("the cpio archives (ls, cat and x read them)");
+
   out.notChecked("signature");
   return OK;
 }
@@ -357,13 +489,30 @@ Status XarHandler::list(Context &context) {
     return FAILED;
 
   std::map<std::string, std::string> byId;
+  PackageParts parts;
+
+  if (!openParts(context, reader, parts))
+    return FAILED;
 
   for (const archive::XarFile &file : reader.files())
     byId[file.id] = file.path;
 
   bool failed = false;
+  size_t nextPart = 0;
 
-  for (const archive::XarFile &file : reader.files()) {
+  for (size_t index = 0; index < reader.files().size(); index++) {
+    const archive::XarFile &file = reader.files()[index];
+
+    // The member is a directory with the tree of its cpio archive.
+    if (nextPart < parts.size() && parts[nextPart]->index == index) {
+      const PackagePart &part = *parts[nextPart++];
+
+      if (listCpio(context, *part.slice, part.cpio) != OK)
+        return FAILED;
+
+      continue;
+    }
+
     listing::Entry entry;
     entry.path = file.path;
     entry.hasMode = file.hasMode;
@@ -431,6 +580,21 @@ Status XarHandler::cat(Context &context) {
 
   const std::string wanted = normalizePath(context.request.path);
   const archive::XarFile *file = nullptr;
+  PackageParts parts;
+
+  if (!openParts(context, reader, parts))
+    return FAILED;
+
+  // A path in the tree of a cpio archive.
+  for (const std::unique_ptr<PackagePart> &part : parts) {
+    const std::string &prefix = part->cpio.prefix;
+
+    if (wanted == prefix ||
+        (wanted.size() > prefix.size() &&
+         wanted.compare(0, prefix.size(), prefix) == 0 &&
+         wanted[prefix.size()] == '/'))
+      return catCpio(context, *part->slice, part->cpio, wanted);
+  }
 
   for (const archive::XarFile &candidate : reader.files()) {
     if (normalizePath(candidate.path) == wanted) {
@@ -507,13 +671,33 @@ Status XarHandler::extract(Context &context) {
   std::vector<extract::Entry> entries(files.size());
   std::vector<char> selected(files.size(), 0);
   std::vector<const archive::XarFile *> data(files.size(), nullptr);
+  PackageParts parts;
+  std::vector<size_t> partOf(files.size(), SIZE_MAX);
 
-  if (!session.openExisting())
+  if (!openParts(context, reader, parts) || !session.openExisting())
     return FAILED;
 
+  for (size_t k = 0; k < parts.size(); k++)
+    partOf[parts[k]->index] = k;
+
+  std::vector<std::unique_ptr<CpioExtraction> > extractions;
+
   // Every entry is checked before anything is written: names, types, what
-  // the hard links refer to, and the encoding of the data.
+  // the hard links refer to, and the encoding of the data. A part is a
+  // directory with the tree of its cpio archive, which a first pass over the
+  // archive checks as well.
   for (size_t i = 0; i < files.size(); i++) {
+    if (partOf[i] != SIZE_MAX) {
+      const PackagePart &part = *parts[partOf[i]];
+      extractions.push_back(std::unique_ptr<CpioExtraction>(new CpioExtraction(
+          context, *part.slice, part.cpio, extractor)));
+
+      if (!extractions.back()->scan(context.error))
+        return FAILED;
+
+      continue;
+    }
+
     const archive::XarFile &file = files[i];
     extract::Entry &x = entries[i];
     x.path = file.path;
@@ -571,7 +755,21 @@ Status XarHandler::extract(Context &context) {
   if (!extractor.checkSelection(context.error) || !session.create())
     return FAILED;
 
+  // The entries of the cpio archives are seen again; only the members of the
+  // table were counted.
+  if (!parts.empty())
+    extractor.startSecondPass();
+
+  size_t nextExtraction = 0;
+
   for (size_t i = 0; i < files.size(); i++) {
+    if (partOf[i] != SIZE_MAX) {
+      if (!extractions[nextExtraction++]->write(context.error))
+        return FAILED;
+
+      continue;
+    }
+
     if (!selected[i])
       continue;
 
@@ -615,8 +813,8 @@ Status XarHandler::extract(Context &context) {
 
 } // unnamed namespace
 
-std::unique_ptr<Handler> createXarHandler() {
-  return std::unique_ptr<Handler>(new XarHandler());
+std::unique_ptr<Handler> createXarHandler(bool package) {
+  return std::unique_ptr<Handler>(new XarHandler(package));
 }
 
 } // namespace handler

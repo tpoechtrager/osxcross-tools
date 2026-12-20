@@ -25,7 +25,9 @@
 //      magic numbers because the first bytes of a disk image are
 //      compressed data, which may look like bzip2 or gzip.
 //   3. The magic number at the start: "xar!" (an Xcode .xip if the stored
-//      member Content starts with "pbzx"), "pbzx", "AEA1", "AA01", the
+//      member Content starts with "pbzx", an installer package if the table
+//      of contents has a member Distribution or Payload, see isPackage()),
+//      "pbzx", "AEA1", "AA01", the
 //      cpio magics (070707, 070701, 070702), gzip (1f 8b), xz and bzip2.
 //   4. A gzip, xz or bzip2 file is a compressed cpio archive if its decoded
 //      bytes start with a cpio magic, else a plain stream.
@@ -37,6 +39,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/formats/archive/source.h"
 
@@ -57,7 +60,8 @@ enum Format {
   XZ,
   BZIP2,
   XZ_CPIO,
-  BZIP2_CPIO
+  BZIP2_CPIO,
+  PKG
 };
 
 enum Compression { COMPRESSION_GZIP, COMPRESSION_XZ, COMPRESSION_BZIP2 };
@@ -78,11 +82,19 @@ std::string formatNames();
 // 070702).
 bool isCpioMagic(const uint8_t *bytes);
 
+// True if a XAR table of contents is that of an installer package: it has
+// the file Distribution or Payload at the top level (a product archive or a
+// flat component package), or a file Payload in a top level directory whose
+// name ends with ".pkg" (a component of a product archive). 'paths' are the
+// paths of the files of the table.
+bool isPackage(const std::vector<std::string> &paths);
+
 // The first bytes of the decoded gzip, xz or bzip2 stream (at most 'size');
 // 'count' is how many were produced. False if the stream cannot be decoded
-// that far.
+// that far; the reason is then in 'error' if it is not null.
 bool decodedHead(const archive::Source &source, Compression compression,
-                 uint8_t *head, size_t size, size_t &count);
+                 uint8_t *head, size_t size, size_t &count,
+                 std::string *error = nullptr);
 
 Format detectFormat(const archive::Source &source);
 

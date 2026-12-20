@@ -34,6 +34,8 @@ const char *const Listed[] = {
     "pbzx",            "pbzx-odc",      "pbzx-raw",       "pbzx-one-chunk",
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "xz-cpio-links",   "bzip2-cpio-links",
+    "pkg-flat",        "pkg-flat-xz-plain", "pkg-flat-pbzx-bzip2",
+    "pkg-product",     "pkg-opaque",    "pkg-empty-payload",
     "cpio-newc-links3", "aar",          "aea",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
@@ -301,7 +303,8 @@ TEST("commands that a format does not have exit with 4") {
     const char *argument;
   };
   const Row rows[] = {{"pbzx-text", "ls", nullptr}, {"gzip", "ls", nullptr},
-                      {"pbzx-text", "x", nullptr}, {"pbzx-empty", "ls", nullptr},
+                      {"pbzx-text", "x", nullptr},
+                      {"pbzx-empty", "ls", nullptr},
                       {"xar", "dump", "0"},        {"xar", "bench", "1"},
                       {"xar", "rsrc", "x"},        {"cpio-odc", "dump", "0"},
                       {"aea", "rsrc", "x"},        {"xz", "ls", nullptr},
@@ -391,7 +394,9 @@ TEST("info shows the structure of every format") {
                                "xar-signed", "pbzx",    "gzip", "udif",
                                "macbinary", "xip",
                                "xz", "bzip2", "xz-multi", "bzip2-multi",
-                               "xz-cpio", "bzip2-cpio", "xz-cpio-odc", "pbzx-text"};
+                               "xz-cpio", "bzip2-cpio", "xz-cpio-odc",
+                               "pbzx-text", "pkg-flat", "pkg-flat-xz-plain",
+                               "pkg-product"};
 
   for (const char *name : names) {
     ut::Context context(name);
@@ -437,6 +442,8 @@ TEST("a damaged file is reported as recognized but damaged") {
                       {"xz-bad-data", "cat"},   {"bzip2-bad-data", "cat"},
                       {"xz-cut", "cat"},        {"bzip2-cut", "cat"},
                       {"xz-bad-data", "info"},  {"bzip2-cut", "info"},
+                      {"pkg-cut-payload", "ls"}, {"pkg-cut-payload", "info"},
+                      {"pkg-bad-payload", "cat"},
                       {"udif-bad", "info"}};
 
   for (const Row &row : rows) {
@@ -485,4 +492,66 @@ TEST("a missing file is an error") {
   Result result = runTool({"info", harness::dataFile("none.in")});
   CHECK_EQ(result.status, 1);
   CHECK(result.out.empty());
+}
+
+TEST("an installer package lists Payload and Scripts as directories") {
+  Result result = runTool({"ls", in("pkg-flat")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Payload\tdir\t755\t501\t20\t1700000300\t-\t-\n");
+  CHECK_CONTAINS(result.out, "Payload/d/a.txt\tfile\t644\t501\t20\t");
+  // The archive of Scripts has no entry ".", so the directory is made up.
+  CHECK_CONTAINS(result.out, "Scripts\tdir\t755\t0\t0\t1700000000\t-\t-\n");
+  CHECK_NOT_CONTAINS(result.out, "\n./");
+  // --format xar shows the members as files; --format pkg forces the view.
+  Result plain = runTool({"--format", "xar", "ls", in("pkg-flat")});
+  CHECK_EQ(plain.status, 0);
+  CHECK_CONTAINS(plain.out, "Payload\tfile\t");
+  CHECK_NOT_CONTAINS(plain.out, "Payload/");
+  Result forced = runTool({"--format", "pkg", "ls", in("pkg-flat")});
+  CHECK_EQ(forced.out, result.out);
+  Result detected = runTool({"info", in("pkg-flat")});
+  CHECK_CONTAINS(detected.out, "parts that are cpio archives: Payload (gzip");
+}
+
+TEST("cat reads a member of a package, a file of its tree and a path that is a "
+     "directory") {
+  Result member = runTool({"cat", in("pkg-flat"), "PackageInfo"});
+  CHECK_EQ(member.status, 0);
+  CHECK_EQ(member.out, "<pkg-info format-version=\"2\"/>");
+  Result deep = runTool({"cat", in("pkg-flat"), "./Payload/d/a.txt"});
+  CHECK_EQ(deep.status, 0);
+  CHECK_EQ(deep.out.size(), 3000u);
+  Result link = runTool({"cat", in("pkg-flat"), "Payload/d/lnk"});
+  CHECK_EQ(link.out, "a.txt\n");
+  Result script =
+      runTool({"cat", in("pkg-product"), "Foo.pkg/Scripts/postinstall"});
+  CHECK_EQ(script.status, 0);
+  CHECK_EQ(script.out, "#!/bin/sh\necho done\n");
+  for (const char *path : {"Payload", "Scripts", "Foo.pkg/Payload/d"}) {
+    ut::Context context(path);
+    const char *archive = path[0] == 'F' ? "pkg-product" : "pkg-flat";
+    Result dir = runTool({"cat", in(archive), path});
+    CHECK_EQ(dir.status, 1);
+    CHECK_CONTAINS(dir.err, "is a directory");
+  }
+
+  Result missing = runTool({"cat", in("pkg-flat"), "Payload/none"});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "no such entry");
+}
+
+TEST("a Payload that is not a cpio archive, or that the XAR archive "
+     "compresses, stays a file") {
+  Result result = runTool({"ls", in("pkg-opaque")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "Payload\tfile\t");
+  CHECK_CONTAINS(result.out, "Scripts\tfile\t");
+  CHECK_NOT_CONTAINS(result.out, "Payload/");
+  // A gzip stream that cannot be decoded is an error, not a file.
+  Result bad = runTool({"ls", in("pkg-bad-payload")});
+  CHECK_EQ(bad.status, 1);
+  CHECK_CONTAINS(bad.err, "'Payload': the gzip stream cannot be decoded: ");
+  Result cut = runTool({"ls", in("pkg-cut-payload")});
+  CHECK_EQ(cut.status, 1);
+  CHECK_CONTAINS(cut.err, "installer package");
 }

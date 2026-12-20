@@ -126,7 +126,8 @@ and size through `archive::Source` without passing file handles. Stream output t
   through a temporary name and a rename; existing directories are entered and never changed,
   links in a path are never followed, and the input is never replaced. Format readers stay in
   `common/formats/`. Only the wrappers gzip, xz or bzip2 to cpio, AEA to Apple Archive,
-  MacBinary to UDIF and UDIF to HFS+ are opened. XAR members stay opaque.
+  MacBinary to UDIF and UDIF to HFS+ are opened, and the members Payload and Scripts of an
+  installer package that are cpio archives. Other XAR members stay opaque.
 - Treat the archive as hostile in `x`: every name is checked, nothing outside the target may
   change, and a test with files outside the target comes with every new check. Do not fold case
   or Unicode in the code; a collision is found by the file system refusing to create the name.

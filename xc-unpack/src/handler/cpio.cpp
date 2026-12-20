@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include <algorithm>
+#include <cstring>
 #include <map>
 #include <set>
 #include <utility>
@@ -659,6 +660,117 @@ private:
   std::string target;
 };
 
+// The entries of a cpio archive that is a directory of a larger tree, for
+// the inner handler: the names are prefixed with the path of the directory.
+// The entry "." is the directory itself. If the archive has none, a
+// directory entry is made up (mode 0755 and the time of the part) before the
+// first entry, or after the last if there is none.
+class PrefixHandler : public archive::CpioHandler {
+public:
+  PrefixHandler(archive::CpioHandler &inner, const std::string &prefix,
+                uint64_t mtime)
+      : inner(inner), prefix(prefix), mtime(mtime), started(false),
+        stopped(false) {}
+
+  Action entry(const archive::CpioEntry &e) override {
+    const std::string name = normalizePath(e.name);
+    const bool root = name.empty();
+
+    if (!started && !root && makeRoot() == STOP)
+      return STOP;
+
+    started = true;
+    mapped = e;
+    mapped.name = root ? prefix : prefix + "/" + name;
+    const Action action = inner.entry(mapped);
+    stopped = action == STOP;
+    return action;
+  }
+
+  bool data(const archive::CpioEntry &, const uint8_t *bytes,
+            size_t size) override {
+    return inner.data(mapped, bytes, size);
+  }
+
+  bool entryEnd(const archive::CpioEntry &) override {
+    return inner.entryEnd(mapped);
+  }
+
+  // After the last entry: the directory of an archive without entries.
+  void finish() {
+    if (!started && !stopped)
+      makeRoot();
+  }
+
+private:
+  Action makeRoot() {
+    archive::CpioEntry root;
+    root.name = prefix;
+    root.mode = 040755;
+    root.nlink = 2;
+    root.mtime = mtime;
+    started = true;
+    const Action action = inner.entry(root);
+
+    if (action == STOP) {
+      stopped = true;
+      return STOP;
+    }
+
+    if (!inner.entryEnd(root)) {
+      stopped = true;
+      return STOP;
+    }
+
+    return action;
+  }
+
+  archive::CpioHandler &inner;
+  std::string prefix;
+  uint64_t mtime;
+  bool started;
+  bool stopped;
+  archive::CpioEntry mapped;
+};
+
+// Feeds the cpio archive of 'part' to the handler.
+bool runPart(Context &context, const CpioPart &part,
+             archive::CpioHandler &handler) {
+  if (part.prefix.empty())
+    return runCpio(context, part.kind, handler);
+
+  PrefixHandler prefixed(handler, part.prefix, part.mtime);
+
+  if (!runCpio(context, part.kind, prefixed))
+    return false;
+
+  prefixed.finish();
+  return true;
+}
+
+// The first bytes of the cpio archive: the magic of its variant.
+size_t cpioHead(Context &context, CpioKind kind, uint8_t *magic,
+                size_t size) {
+  size_t count = 0;
+
+  if (kind == PBZX)
+    pbzxHead(*context.source, magic, size, count, context.error);
+  else if (kind == GZIP)
+    detect::decodedHead(*context.source, detect::COMPRESSION_GZIP, magic,
+                        size, count);
+  else if (kind == XZ)
+    detect::decodedHead(*context.source, detect::COMPRESSION_XZ, magic, size,
+                        count);
+  else if (kind == BZIP2)
+    detect::decodedHead(*context.source, detect::COMPRESSION_BZIP2, magic,
+                        size, count);
+  else if (context.source->size() >= size &&
+           context.source->read(0, magic, size, context.error))
+    count = size;
+
+  return count;
+}
+
 class CpioFormatHandler : public Handler {
 public:
   explicit CpioFormatHandler(CpioKind kind)
@@ -694,21 +806,6 @@ private:
                            : detect::COMPRESSION_GZIP;
   }
 
-  // The first bytes of the cpio archive: the magic of its variant.
-  size_t head(Context &context, uint8_t *magic, size_t size) {
-    size_t count = 0;
-
-    if (kind == PBZX)
-      pbzxHead(*context.source, magic, size, count, context.error);
-    else if (compressed)
-      detect::decodedHead(*context.source, compression(), magic, size, count);
-    else if (context.source->size() >= size &&
-             context.source->read(0, magic, size, context.error))
-      count = size;
-
-    return count;
-  }
-
   CpioKind kind;
   bool compressed;
 };
@@ -718,7 +815,7 @@ Status CpioFormatHandler::info(Context &context) {
     return xipInfo(context);
 
   uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
-  const size_t count = head(context, magic, sizeof(magic));
+  const size_t count = cpioHead(context, kind, magic, sizeof(magic));
   Counter counter;
 
   if (!runCpio(context, kind, counter))
@@ -752,32 +849,7 @@ Status CpioFormatHandler::info(Context &context) {
 }
 
 Status CpioFormatHandler::list(Context &context) {
-  // In the new format a link without data shows the size of its data. That
-  // takes a first pass; the old format has the data with every link. If the
-  // first pass does not work (a damaged archive, too many links, links that
-  // cannot be told apart), the sizes are those of the headers.
-  uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
-  const size_t count = head(context, magic, sizeof(magic));
-  const std::string variant(reinterpret_cast<const char *>(magic), count);
-  archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
-  ListScanner scanner(links, context.request.hash);
-  bool resolved = false;
-
-  if (variant == "070701" || variant == "070702") {
-    std::string error = context.error;
-    Context quiet(*context.source, context.request, context.output);
-    resolved = runCpio(quiet, kind, scanner) && !scanner.failed &&
-               links.finish(error);
-  }
-
-  Lister lister(context, resolved ? &links : nullptr,
-                resolved ? &scanner.hashes : nullptr);
-
-  if (!runCpio(context, kind, lister))
-    return FAILED;
-
-  context.output.notChecked("the contents of the entries");
-  return lister.failed ? FAILED : OK;
+  return listCpio(context, *context.source, CpioPart(kind));
 }
 
 Status CpioFormatHandler::cat(Context &context) {
@@ -802,25 +874,8 @@ Status CpioFormatHandler::cat(Context &context) {
     return OK;
   }
 
-  Catter catter(context, normalizePath(context.request.path));
-
-  if (!runCpio(context, kind, catter) || catter.failed)
-    return FAILED;
-
-  if (!catter.found) {
-    context.error = "no such entry: " + context.request.path;
-    return FAILED;
-  }
-
-  if (catter.secondPass()) {
-    catter.startSecondPass();
-
-    if (!runCpio(context, kind, catter) || catter.failed)
-      return FAILED;
-  }
-
-  context.output.notChecked("the contents of the entries");
-  return OK;
+  return catCpio(context, *context.source, CpioPart(kind),
+                 context.request.path);
 }
 
 Status CpioFormatHandler::extract(Context &context) {
@@ -831,36 +886,21 @@ Status CpioFormatHandler::extract(Context &context) {
     return pbzxExtract(context);
 
   ExtractSession session(context);
-  archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
-  ExtractScanner scanner(session.extractor(), links);
+  CpioExtraction extraction(context, *context.source, CpioPart(kind),
+                            session.extractor());
 
   // The first pass checks every name and finds the hard links before
   // anything is written. It also checks the selected entries against what
   // the target has, so that an existing name stops it before the target is
   // created or changed.
-  if (!session.openExisting())
-    return FAILED;
-
-  if (!runCpio(context, kind, scanner) || scanner.failed) {
-    if (scanner.failed)
-      context.error = scanner.error;
-
-    return FAILED;
-  }
-
-  if (!links.finish(context.error) ||
+  if (!session.openExisting() || !extraction.scan(context.error) ||
       !session.extractor().checkSelection(context.error) || !session.create())
     return FAILED;
 
   session.extractor().startSecondPass();
-  ExtractWriter writer(session.extractor(), links);
 
-  if (!runCpio(context, kind, writer) || writer.failed) {
-    if (writer.failed)
-      context.error = writer.error;
-
+  if (!extraction.write(context.error))
     return FAILED;
-  }
 
   context.output.notChecked("the contents of the entries");
 
@@ -871,6 +911,171 @@ Status CpioFormatHandler::extract(Context &context) {
 }
 
 } // unnamed namespace
+
+CpioProbe probeCpio(const archive::Source &source, CpioKind &kind,
+                    std::string &error) {
+  uint8_t head[6];
+  const size_t size = static_cast<size_t>(
+      std::min<uint64_t>(sizeof(head), source.size()));
+  size_t count = 0;
+
+  if (size == 0)
+    return CPIO_NO;
+
+  if (!source.read(0, head, size, error))
+    return CPIO_BROKEN;
+
+  if (size == sizeof(head) && detect::isCpioMagic(head)) {
+    kind = PLAIN;
+    return CPIO_YES;
+  }
+
+  if (size >= 4 && memcmp(head, "pbzx", 4) == 0) {
+    kind = PBZX;
+
+    if (!pbzxHead(source, head, sizeof(head), count, error))
+      return CPIO_BROKEN;
+
+    return count == sizeof(head) && detect::isCpioMagic(head) ? CPIO_YES
+                                                              : CPIO_NO;
+  }
+
+  detect::Compression compression;
+
+  if (size >= 2 && head[0] == 0x1f && head[1] == 0x8b) {
+    kind = GZIP;
+    compression = detect::COMPRESSION_GZIP;
+  } else if (size >= 6 && memcmp(head, "\xfd" "7zXZ", 5) == 0) {
+    kind = XZ;
+    compression = detect::COMPRESSION_XZ;
+  } else if (size >= 3 && memcmp(head, "BZh", 3) == 0) {
+    kind = BZIP2;
+    compression = detect::COMPRESSION_BZIP2;
+  } else {
+    return CPIO_NO;
+  }
+
+  if (!detect::decodedHead(source, compression, head, sizeof(head), count,
+                           &error)) {
+    error = std::string("the ") + compressionName(compression) +
+            " stream cannot be decoded: " + error;
+    return CPIO_BROKEN;
+  }
+
+  return count == sizeof(head) && detect::isCpioMagic(head) ? CPIO_YES
+                                                            : CPIO_NO;
+}
+
+Status listCpio(Context &parent, const archive::Source &source,
+                const CpioPart &part) {
+  Context context(source, parent.request, parent.output);
+  context.progress = parent.progress;
+  Status status = OK;
+
+  // In the new format a link without data shows the size of its data. That
+  // takes a first pass; the old format has the data with every link. If the
+  // first pass does not work (a damaged archive, too many links, links that
+  // cannot be told apart), the sizes are those of the headers.
+  uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
+  const size_t count = cpioHead(context, part.kind, magic, sizeof(magic));
+  const std::string variant(reinterpret_cast<const char *>(magic), count);
+  archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
+  ListScanner scanner(links, context.request.hash);
+  bool resolved = false;
+
+  if (variant == "070701" || variant == "070702") {
+    std::string error = context.error;
+    Context quiet(source, context.request, context.output);
+    resolved = runPart(quiet, part, scanner) && !scanner.failed &&
+               links.finish(error);
+  }
+
+  Lister lister(context, resolved ? &links : nullptr,
+                resolved ? &scanner.hashes : nullptr);
+
+  if (!runPart(context, part, lister) || lister.failed)
+    status = FAILED;
+  else
+    context.output.notChecked("the contents of the entries");
+
+  if (status != OK)
+    parent.error = context.error;
+
+  return status;
+}
+
+Status catCpio(Context &parent, const archive::Source &source,
+               const CpioPart &part, const std::string &path) {
+  Context context(source, parent.request, parent.output);
+  context.progress = parent.progress;
+  Catter catter(context, normalizePath(path));
+  Status status = OK;
+
+  if (!runPart(context, part, catter) || catter.failed) {
+    status = FAILED;
+  } else if (!catter.found) {
+    context.error = "no such entry: " + path;
+    status = FAILED;
+  } else if (catter.secondPass()) {
+    catter.startSecondPass();
+
+    if (!runPart(context, part, catter) || catter.failed)
+      status = FAILED;
+  }
+
+  if (status != OK)
+    parent.error = context.error;
+  else
+    context.output.notChecked("the contents of the entries");
+
+  return status;
+}
+
+struct CpioExtraction::Impl {
+  Impl(Context &parent, const archive::Source &source, const CpioPart &part,
+       extract::Extractor &extractor)
+      : context(source, parent.request, parent.output), part(part),
+        extractor(extractor), links(MaxLinkGroups, MaxLinkGroups) {
+    context.progress = parent.progress;
+  }
+
+  Context context;
+  CpioPart part;
+  extract::Extractor &extractor;
+  archive::CpioLinks links;
+};
+
+CpioExtraction::CpioExtraction(Context &parent, const archive::Source &source,
+                               const CpioPart &part,
+                               extract::Extractor &extractor)
+    : impl(new Impl(parent, source, part, extractor)) {}
+
+CpioExtraction::~CpioExtraction() {}
+
+bool CpioExtraction::scan(std::string &error) {
+  ExtractScanner scanner(impl->extractor, impl->links);
+
+  if (!runPart(impl->context, impl->part, scanner) || scanner.failed) {
+    error = scanner.failed ? scanner.error : impl->context.error;
+    return false;
+  }
+
+  if (!impl->links.finish(error))
+    return false;
+
+  return true;
+}
+
+bool CpioExtraction::write(std::string &error) {
+  ExtractWriter writer(impl->extractor, impl->links);
+
+  if (!runPart(impl->context, impl->part, writer) || writer.failed) {
+    error = writer.failed ? writer.error : impl->context.error;
+    return false;
+  }
+
+  return true;
+}
 
 extract::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
   extract::Entry entry;

@@ -622,6 +622,145 @@ def xip_cases(directory):
     add(directory, "xip-bad-chunk", xip_archive(odc, damage=2))
 
 
+# Installer packages: XAR archives with Bom, PackageInfo, Payload and Scripts
+# (flat component package) or Distribution, Resources and a directory
+# <name>.pkg for each component (product archive). Payload and Scripts are
+# cpio archives in gzip, xz, bzip2, pbzx or plain form. The commands show a
+# member that is a cpio archive as a directory with its tree.
+
+def payload_bytes(ents, kind, newc_format=False, root=True,
+                  root_mtime=1700000300):
+    """The cpio archive of 'ents' (names with "./", and "." first if 'root')
+    in the form 'kind'."""
+    items = []
+    if root:
+        items.append(dict(name=".", mode=0o040755, data=b"", uid=501,
+                          gid=20, mtime=root_mtime, ino=999, dev=7))
+    items += cpio_entries(ents)
+    raw = newc(items) if newc_format else cpio_odc(items)
+    if kind == "plain":
+        return raw
+    if kind == "gzip":
+        return gzip.compress(raw, 6, mtime=0)
+    if kind == "xz":
+        return lzma.compress(raw)
+    if kind == "bzip2":
+        return bz2.compress(raw)
+    if kind == "pbzx":
+        return pbzx.stream(pbzx.chunk_bytes(raw, 4096))
+    raise ValueError(kind)
+
+
+def pkg_view(xar_entries, parts):
+    """The listing of a package: each member of 'parts' (path -> (entries of
+    its archive, whether the archive has an entry "." and its time)) is a
+    directory with the tree of its archive."""
+    view = []
+    for e in xar_entries:
+        if e.path not in parts:
+            view.append(e)
+            continue
+        ents, root, root_mtime = parts[e.path]
+        view.append(E(e.path, "dir", 0o755, mtime=root_mtime if root
+                      else e.mtime, uid=501 if root else 0,
+                      gid=20 if root else 0))
+        for sub in ents:
+            view.append(E(e.path + "/" + sub.path, sub.kind, sub.perm,
+                          sub.data, sub.link, sub.uid, sub.gid, sub.mtime))
+    return view
+
+
+def text_member(path, text):
+    return E(path, "file", 0o644, text.encode("utf-8") if isinstance(
+        text, str) else text)
+
+
+def scripts_entries():
+    return [E("preinstall", "file", 0o755, b"#!/bin/sh\nexit 0\n"),
+            E("postinstall", "file", 0o755, b"#!/bin/sh\necho done\n")]
+
+
+def flat_package(payload_kind="gzip", scripts_kind="gzip"):
+    """(archive, view entries) of a flat component package."""
+    model = tree()
+    scripts = scripts_entries()
+    members = [text_member("Bom", common.random_bytes("bom", 300)),
+               text_member("PackageInfo", "<pkg-info format-version=\"2\"/>"),
+               E("Payload", "file", 0o644,
+                 payload_bytes(model, payload_kind, newc_format=True)),
+               E("Scripts", "file", 0o644,
+                 payload_bytes(scripts, scripts_kind, root=False))]
+    view = pkg_view(members, {"Payload": (model, True, 1700000300),
+                              "Scripts": (scripts, False, 1700000000)})
+    return xar_archive(members), view
+
+
+def product_archive():
+    model = tree()
+    scripts = scripts_entries()
+    small = [E("a", "file", 0o644, b"bar a"), E("sub", "dir", 0o755),
+             E("sub/b", "file", 0o600, b"bar b")]
+    members = [
+        text_member("Distribution", "<installer-gui-script/>"),
+        E("Resources", "dir", 0o755),
+        E("Resources/en.lproj", "dir", 0o755),
+        text_member("Resources/en.lproj/Localizable.strings", "\"a\" = \"b\";"),
+        E("Foo.pkg", "dir", 0o755),
+        text_member("Foo.pkg/Bom", common.random_bytes("bom2", 200)),
+        text_member("Foo.pkg/PackageInfo", "<pkg-info/>"),
+        E("Foo.pkg/Payload", "file", 0o644, payload_bytes(model, "pbzx")),
+        E("Foo.pkg/Scripts", "file", 0o644, payload_bytes(
+            scripts, "xz", newc_format=True)),
+        E("Bar.pkg", "dir", 0o755),
+        text_member("Bar.pkg/PackageInfo", "<pkg-info/>"),
+        E("Bar.pkg/Payload", "file", 0o644, payload_bytes(
+            small, "bzip2", newc_format=True)),
+    ]
+    ordered = xar_document_order(members)
+    view = pkg_view(ordered, {"Foo.pkg/Payload": (model, True, 1700000300),
+                              "Foo.pkg/Scripts": (scripts, True, 1700000300),
+                              "Bar.pkg/Payload": (small, True, 1700000300)})
+    return xar_archive(ordered), view
+
+
+def pkg_cases(directory):
+    cases = [("pkg-flat",) + flat_package(),
+             ("pkg-flat-xz-plain",) + flat_package("xz", "plain"),
+             ("pkg-flat-pbzx-bzip2",) + flat_package("pbzx", "bzip2"),
+             ("pkg-product",) + product_archive()]
+    for name, data, view in cases:
+        plain, lss = generic_listing(view)
+        add(directory, name, data, plain, lss, cat_lines(view),
+            info=["format: installer package (XAR archive)"])
+
+    # A Payload that is not a cpio archive, one that the XAR archive
+    # compresses and an empty one stay files.
+    model = tree()
+    odc = payload_bytes(model, "gzip")
+    members = [text_member("PackageInfo", "<pkg-info/>"),
+               E("Payload", "file", 0o644, gzip.compress(
+                   common.text_bytes("pkgtext", 5000), 6, mtime=0)),
+               E("Scripts", "file", 0o644, odc)]
+    plain, lss = generic_listing(members)
+    add(directory, "pkg-opaque",
+        xar_archive(members, compress_paths=("Scripts",)), plain, lss,
+        cat_lines(members))
+    # An archive without entries is a directory, too.
+    members = [text_member("PackageInfo", "<pkg-info/>"),
+               E("Payload", "file", 0o644, cpio_odc([]))]
+    view = pkg_view(members, {"Payload": ([], False, 1700000000)})
+    plain, lss = generic_listing(view)
+    add(directory, "pkg-empty-payload", xar_archive(members), plain, lss,
+        cat_lines(view))
+    # A cpio archive that is cut off in the middle.
+    good = payload_bytes(model, "gzip")
+    members = [text_member("PackageInfo", "<pkg-info/>"),
+               E("Payload", "file", 0o644, good[:len(good) // 2])]
+    add(directory, "pkg-cut-payload", xar_archive(members))
+    add(directory, "pkg-bad-payload", xar_archive(
+        [members[0], E("Payload", "file", 0o644, good[:20] + b"x" * 100)]))
+
+
 # Disk images
 
 def hfs_image(model):
@@ -703,6 +842,7 @@ def write(directory):
     stream_cases(directory)
     xar_cases(directory)
     xip_cases(directory)
+    pkg_cases(directory)
     hfs_cases(directory)
     add(directory, "unknown", common.random_bytes("unknown", 3000))
     add(directory, "empty", b"")

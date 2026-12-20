@@ -16,7 +16,7 @@
 
 namespace handler {
 
-std::unique_ptr<Handler> createXarHandler();
+std::unique_ptr<Handler> createXarHandler(bool package);
 std::unique_ptr<Handler> createPbzxHandler();
 std::unique_ptr<Handler> createAeaHandler();
 std::unique_ptr<Handler> createAarHandler();
@@ -28,7 +28,9 @@ std::unique_ptr<Handler> createXipHandler();
 std::unique_ptr<Handler> createHandler(detect::Format format) {
   switch (format) {
   case detect::XAR:
-    return createXarHandler();
+    return createXarHandler(false);
+  case detect::PKG:
+    return createXarHandler(true);
   case detect::XIP:
     return createXipHandler();
   case detect::PBZX:

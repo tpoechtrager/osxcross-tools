@@ -309,6 +309,37 @@ def model_cases(case):
         ordered, unknown_paths=("d/a.txt",)), status=4,
         error="not supported", lines=[])
 
+    # Installer packages: Payload and Scripts are directories with the tree
+    # of their cpio archives.
+    for name, (data, view) in (
+            ("x-pkg-flat", unpack.flat_package()),
+            ("x-pkg-flat-xz-plain", unpack.flat_package("xz", "plain")),
+            ("x-pkg-flat-pbzx-bzip2", unpack.flat_package("pbzx", "bzip2")),
+            ("x-pkg-product", unpack.product_archive())):
+        case.add(name, data, lines=expected(view))
+    flat, view = unpack.flat_package()
+    case.add("x-pkg-select-file", flat, args=["Payload/d/a.txt", "Bom"],
+             lines=expected(view, ["Payload/d/a.txt", "Bom"]))
+    case.add("x-pkg-select-dir", flat, args=["Scripts"],
+             lines=expected(view, ["Scripts"]))
+    case.add("x-pkg-select-missing", flat, args=["Payload/none"], status=1,
+             error="no such entry", lines=[])
+    product, view = unpack.product_archive()
+    case.add("x-pkg-select-component", product, args=["Foo.pkg/Payload/d"],
+             lines=expected(view, ["Foo.pkg/Payload/d"]))
+    members = [unpack.text_member("PackageInfo", "<pkg-info/>"),
+               E("Payload", "file", 0o644, gzip.compress(
+                   common.text_bytes("pkgtext", 5000), 6, mtime=0)),
+               E("Scripts", "file", 0o644, unpack.payload_bytes(
+                   unpack.tree(), "gzip"))]
+    case.add("x-pkg-opaque", unpack.xar_archive(
+        members, compress_paths=("Scripts",)), lines=expected(members))
+    members = [unpack.text_member("PackageInfo", "<pkg-info/>"),
+               E("Payload", "file", 0o644, unpack.cpio_odc([]))]
+    case.add("x-pkg-empty-payload", unpack.xar_archive(members),
+             lines=expected(unpack.pkg_view(
+                 members, {"Payload": ([], False, 1700000000)})))
+
     # XAR hard links.
     case.add("x-xar-hardlinks", unpack.xar_archive(
         pair, links={"two": "one"}), lines=want)
@@ -531,6 +562,44 @@ def hostile_cases(case):
         ordered, bad_checksum="big.bin"), status=1, error="damaged",
         lines=expected([e for e in ordered if e.path != "big.bin"],
                        failed=True))
+
+    # Packages: the names of a cpio archive are checked before anything is
+    # written, and what cannot be read stops the first pass.
+    info = [unpack.text_member("PackageInfo", "<pkg-info/>")]
+    for name, path in (("dotdot", "../sentinel"), ("deep-dotdot", "a/../../x"),
+                       ("empty", "a//b")):
+        members = info + [E("Payload", "file", 0o644, unpack.payload_bytes(
+            [E("fine", "file", 0o644, b"x"), E(path, "file", 0o644, b"x")],
+            "gzip"))]
+        case.add("h-pkg-name-" + name, unpack.xar_archive(members),
+                 status=1, lines=[])
+    raw = unpack.cpio_odc([item("/xc-unpack-test-absolute", 0o100644, b"x",
+                                1)])
+    case.add("h-pkg-name-abs", unpack.xar_archive(info + [
+        E("Payload", "file", 0o644, gzip.compress(raw, 6, mtime=0))]),
+        status=1, lines=[])
+    good = unpack.payload_bytes(unpack.tree(), "gzip")
+    case.add("h-pkg-cut-payload", unpack.xar_archive(info + [
+        E("Payload", "file", 0o644, good[:len(good) // 2])]), status=1,
+        error="cannot be decoded", lines=[])
+    # A cpio archive that is cut off late (after the first 64 KiB, so that
+    # it is recognized): the first pass finds it, nothing is written.
+    case.add("h-pkg-late-cut", unpack.xar_archive(info + [
+        E("Payload", "file", 0o644, good[:len(good) * 3 // 4])]), status=1,
+        lines=[])
+    # The second cpio archive is bad, so the first one is not written either.
+    case.add("h-pkg-second-cut", unpack.xar_archive(
+        [info[0], E("Payload", "file", 0o644, good),
+         E("Scripts", "file", 0o644, good[:len(good) // 2])]), status=1,
+        lines=[])
+    # The same name twice: in the archive and from a member of the table.
+    twice = unpack.payload_bytes([E("a", "file", 0o644, b"1"),
+                                  E("a", "file", 0o644, b"2")], "plain")
+    case.add("h-pkg-collision", unpack.xar_archive(
+        [E("Payload", "file", 0o644, twice)]), status=1, error="collides",
+        lines=[["T", "Payload", "dir", "700", "0", "-", "?"],
+               ["T", "Payload/a", "file", "644", "1", sha256(b"1"),
+                "1700000000"]])
 
     # A hard-link group whose carrier is not selected is in the model cases.
     # A deep tree that is still allowed.

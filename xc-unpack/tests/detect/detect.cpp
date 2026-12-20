@@ -57,6 +57,10 @@ TEST("every format is detected") {
                       {"xz-cpio", detect::XZ_CPIO},
                       {"xz-cpio-odc", detect::XZ_CPIO},
                       {"bzip2-cpio", detect::BZIP2_CPIO},
+                      {"pkg-flat", detect::PKG},
+                      {"pkg-product", detect::PKG},
+                      {"pkg-opaque", detect::PKG},
+                      {"pkg-cut-payload", detect::PKG},
                       {"xz-bad-data", detect::XZ},
                       {"bzip2-cut", detect::BZIP2}};
 
@@ -102,7 +106,7 @@ TEST("a MacBinary file whose data fork ends with the trailer is MacBinary") {
 }
 
 TEST("the names of the formats round trip") {
-  for (int i = detect::XAR; i <= detect::BZIP2_CPIO; i++) {
+  for (int i = detect::XAR; i <= detect::PKG; i++) {
     detect::Format parsed = detect::UNKNOWN_FORMAT;
     const detect::Format format = static_cast<detect::Format>(i);
     REQUIRE(detect::parseFormatName(detect::formatName(format), parsed));
