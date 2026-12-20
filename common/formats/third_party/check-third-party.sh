@@ -116,6 +116,30 @@ pathWithout() {
 cp "$(tarball xz)" "$work/bad.tar.gz"
 printf 'x' >> "$work/bad.tar.gz"
 
+# Simulate a failed primary download, including a partial file.
+mkdir "$work/bin"
+cat > "$work/bin/curl" <<'EOF'
+#!/bin/sh
+case "$4" in
+  https://deb.debian.org/debian/pool/main/l/lzfse/lzfse_1.0.orig.tar.gz)
+    echo partial > "$3"
+    exit 1 ;;
+  https://snapshot.debian.org/file/40f156053e34e8725f052d2d1590b6abd318f899)
+    [ "$(cat "$3")" = partial ] || exit 1
+    cp "$ARCHIVE" "$3" ;;
+  *) exit 1 ;;
+esac
+EOF
+chmod +x "$work/bin/curl"
+expect_ok "fallback download" env PATH="$work/bin:$PATH" LZFSE_SOURCE= \
+  ARCHIVE="$(tarball lzfse)" sh "$third/fetch.sh" lzfse "$work/urls" \
+  "$work/fallback"
+[ -f "$work/fallback/.fetched" ] && pass || bad "fallback not extracted"
+expect_fail "wrong fallback hash" "expected" env PATH="$work/bin:$PATH" \
+  LZFSE_SOURCE= ARCHIVE="$work/bad.tar.gz" sh "$third/fetch.sh" lzfse \
+  "$work/bad-urls" "$work/bad-fallback"
+[ -d "$work/bad-fallback" ] && bad "extracted corrupt fallback"
+
 # --- fetch.sh, with a system checksum tool and with ours
 for own in 0 1; do
   for lib in xz libdeflate bzip2 lzfse; do

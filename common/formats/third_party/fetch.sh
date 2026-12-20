@@ -12,6 +12,9 @@
 # <destination dir>, which then holds the directories of the tarball. Nothing
 # is done if <destination dir> was made from the same tarball before.
 #
+# If the download fails, try <LIBRARY>_URL2 when set. Both URLs must
+# supply the same tarball.
+#
 # <LIBRARY>_SOURCE=<tarball> (XZ_SOURCE, LIBDEFLATE_SOURCE, BZIP2_SOURCE,
 # LZFSE_SOURCE)
 # uses that file instead of downloading it; the SHA-256 is checked as well.
@@ -47,6 +50,7 @@ fi
 
 upper=$(printf '%s' "$name" | tr 'a-z' 'A-Z')
 eval "version=\$${upper}_VERSION sha256=\$${upper}_SHA256 url=\$${upper}_URL"
+eval "fallback=\${${upper}_URL2:-}"
 eval "tardir=\${${upper}_TARDIR:-$name-$version}"
 eval "source=\${${upper}_SOURCE:-}"
 stamp=$dest/.fetched
@@ -131,7 +135,13 @@ else
     mkdir -p "$download"
     echo "$name: downloading $url" 1>&2
     rm -f "$tarball.part"
-    get "$url" "$tarball.part" || { rm -f "$tarball.part"; fail "download failed"; }
+    if ! get "$url" "$tarball.part"; then
+      if [ -z "$fallback" ] || ! get "$fallback" "$tarball.part"; then
+        rm -f "$tarball.part"
+        fail "download failed"
+      fi
+    fi
+
     mv "$tarball.part" "$tarball"
   fi
 fi

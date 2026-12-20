@@ -53,12 +53,16 @@ with the first of `curl`, `wget`, `fetch` (FreeBSD) and `ftp` (OpenBSD) that exi
 SHA-256 and unpacks it. It stops with a message if no download tool exists (the message says to
 download the file and set `<LIBRARY>_SOURCE=<file>`), or if the checksum differs.
 
+If the download fails and `<LIBRARY>_URL2` is set, the script tries that URL once. LZFSE 1.0  
+comes from Debian with Debian Snapshot as the fallback. Both copies must match the pinned  
+SHA-256. A checksum mismatch stops the build before extraction without trying another URL.
+
 The checksum comes from `sha256sum`, `shasum -a 256` or `sha256`, whichever exists first. If none
 exists, `fetch.sh` builds [`../../common/tools/shasum.cpp`](../../common/tools/shasum.cpp) with
 `HOST_CXX` (default `c++`; in a cross build it must be the compiler of the machine that runs the
 build, not the target) into `third_party/download/`, checks it against the SHA-256 of `abc`, and uses
 it. `OWN_SHASUM=1` uses that tool even if the system has one.
 
-`tests/scripts/check-third-party.sh` tests the download script (right and wrong hash, with a system
+`check-third-party.sh` tests the download script (right and wrong hash, with a system
 tool and with ours, offline with `*_SOURCE=`, no download tool), the checksum tool, and each failure
 mode of the probe.

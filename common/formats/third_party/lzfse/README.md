@@ -45,7 +45,7 @@ Only the decoder matters to the tools, so the bytes of the compressor are not co
 
 ## Version
 
-Pinned: LZFSE 1.0, the tag `lzfse-1.0` of <https://github.com/lzfse/lzfse>, as the tarball
-<https://github.com/lzfse/lzfse/archive/refs/tags/lzfse-1.0.tar.gz> (the top directory in it is
-`lzfse-lzfse-1.0`). It is the only release. GitHub makes this tarball from the tag; its SHA-256 in
-`lzfse.version` was the same in two downloads on 2026-12-20. The project publishes no signature.
+The build uses Apple's tag `lzfse-1.0` from the [Debian source tarball](https://deb.debian.org/debian/pool/main/l/lzfse/lzfse_1.0.orig.tar.gz).  
+[Debian Snapshot](https://snapshot.debian.org/file/40f156053e34e8725f052d2d1590b6abd318f899)  
+provides the fallback copy. Both use the SHA-256 in `lzfse.version` and the top directory  
+`lzfse-lzfse-1.0`.
