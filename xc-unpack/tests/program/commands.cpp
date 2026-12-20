@@ -651,6 +651,23 @@ TEST("the content probe limits the stored size before decoding") {
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.out, "too large");
 }
+
+TEST("pbz streams can mix compressed and raw chunks of different sizes") {
+  for (const char *name : {"pbzx-mixed", "pbzz-mixed", "pbze-mixed"}) {
+    Result info = runTool({"info", in(name)});
+    CHECK_EQ(info.status, 0);
+    CHECK_CONTAINS(info.out, "chunks: 2 (1 stored raw)");
+    Result stream = runTool({"cat", in(name)});
+
+    if (std::string(name) == "pbze-mixed" && !compress::lzfseAvailable()) {
+      CHECK_EQ(stream.status, 4);
+    } else {
+      CHECK_EQ(stream.status, 0);
+      CHECK(stream.out == harness::readData(std::string(name) + ".raw"));
+    }
+  }
+}
+
 TEST("streams of other compressions: zlib is read, LZ4 is not supported") {
   for (const char *name : {"pbzz-aar", "pbzz-cpio"}) {
     ut::Context context(name);
@@ -669,7 +686,9 @@ TEST("streams of other compressions: zlib is read, LZ4 is not supported") {
   CHECK_CONTAINS(info.out, "content: an Apple Archive stream");
 
   for (const std::vector<std::string> &args :
-       {std::vector<std::string>{"ls", in("pbz4-aar")},
+       {std::vector<std::string>{"ls", in("pbz4-mixed")},
+        std::vector<std::string>{"cat", in("pbz4-mixed")},
+        std::vector<std::string>{"ls", in("pbz4-aar")},
         std::vector<std::string>{"cat", in("pbz4-aar"), "d/a.txt"},
         std::vector<std::string>{"cat", in("pbz4-aar")}}) {
     Result result = runTool(args);

@@ -116,11 +116,13 @@ the files. If a file needs LZFSE, `ls -s` marks it with `ERROR` and exits with s
 does this for unknown decmpfs types and types 9 and 10. For these types `cat` and `x` exit with  
 status 1.
 
-The streams of `aa archive -a <algorithm>` have the layout of pbzx with another letter: `pbzx`
-(xz), `pbze` (LZFSE), `pbzz` (zlib), `pbz4` (LZ4) and `pbzb` (LZBITMAP), and the content is an
-Apple Archive stream. The first three are read (`pbze` with `LZFSE=1`). The chunks of `pbz4` and
-`pbzb` are not decoded (status 4); the compressions `4` and `b` of AEA files and the LZ4 and
-LZBITMAP blocks of Apple's other formats are not read either.
+Files produced by `aa archive` on macOS 26 with compression enabled use a chunked layout like pbzx.  
+The first four bytes identify the compression. `xc-unpack` reads `pbzx` (xz), `pbzz` (zlib) and,  
+with `LZFSE=1`, `pbze` (LZFSE). It recognizes `pbz4` (LZ4) and `pbzb` (LZBITMAP), but cannot decode  
+their compressed chunks.
+
+This layout was inferred from files produced by `aa`. The reader uses the sizes recorded for each  
+chunk. It does not require a fixed chunk size.
 
 ### The listing
 

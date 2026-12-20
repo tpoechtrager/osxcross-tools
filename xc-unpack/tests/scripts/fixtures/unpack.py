@@ -418,6 +418,19 @@ def pbzx_cases(directory):
     add(directory, "pbze-aar", kind_stream(b"e", archive, lzfse.encode),
         plain_aar, lss_aar, cat_aar, raw=archive,
         info=["format: pbze stream (LZFSE chunks)"])
+    # A non-default nominal size, a compressed chunk and a raw tail.
+    block = b"abc" * 1000
+    tail = b"raw tail"
+    for magic, encode in ((b"pbzx", lzma.compress), (b"pbzz", zlib.compress),
+                          (b"pbze", lzfse.encode)):
+        packed = encode(block)
+        assert len(packed) < len(block)
+        chunks = [(len(block), packed, False), (len(tail), tail, True)]
+        add(directory, magic.decode() + "-mixed",
+            pbzx.stream(chunks, len(block), magic), raw=block + tail)
+
+    mixed = [(64, archive[:64], True), (64, b"bv41", False)]
+    add(directory, "pbz4-mixed", pbzx.stream(mixed, 64, b"pbz4"))
     add(directory, "pbz4-aar", kind_stream(b"4", archive,
                                            lambda d: b"bv41" + bytes(50)),
         raw=archive)
