@@ -1,0 +1,49 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H
+#define OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H
+
+// A decoder for bzip2 data on top of libbz2, which only bzip2.cpp includes
+// (see third_party/bzip2/README.md). The tools only decode: the blocks of
+// UDIF images, the members of XAR archives and standalone bzip2 files.
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+
+#include "common/formats/compress/sink.h"
+
+namespace compress {
+
+// Decodes the bzip2 streams in in[0, inSize) (one, or several one after the
+// other) into out[0, outCapacity); 'outSize' is the number of bytes written.
+// Bytes after the last stream that do not start another one are ignored, as
+// the bzip2 tool does. Fails with a lower case reason without a period for
+// data that is wrong or cut off, and if the output does not fit ("output too
+// large"; 'outSize' is then the capacity).
+bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
+                 size_t outCapacity, size_t &outSize, std::string &error);
+
+// The same for a stream of any size, in pieces: the memory does not depend
+// on the size of the data (libbz2 needs up to 3.7 MB of tables for the block
+// size of the stream). The output goes to 'output' in pieces of at most
+// 64 KiB, which is also where an error shows up: data that was written
+// before the error is not taken back. Bytes after the last stream that do
+// not start another one are ignored. Fails for data that is wrong or cut off
+// and for an input or output that fails.
+bool decodeBzip2Stream(StreamInput &input, Sink &output, std::string &error);
+
+} // namespace compress
+
+#endif // OSXCROSS_COMMON_FORMATS_COMPRESS_BZIP2_H

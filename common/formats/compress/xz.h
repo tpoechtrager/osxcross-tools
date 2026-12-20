@@ -27,6 +27,8 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/compress/sink.h"
+
 namespace compress {
 
 // The largest amount of memory that decodeXz() lets a stream ask for (the
@@ -58,6 +60,20 @@ bool decodeXzPrefix(const uint8_t *in, size_t inSize, uint8_t *out,
 bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,
               size_t maxSize, std::string &error,
               uint64_t memoryLimit = DefaultXzMemoryLimit);
+
+// Decodes xz streams of any size in pieces: buffers of 64 KiB, and the
+// memory of the dictionary that the stream declares (at most 'memoryLimit').
+// The streams may be concatenated and padded with zero bytes as the format
+// allows; anything else after the last one is an error. The check of the
+// stream is verified. With 'allowLzma' the input may also be a .lzma file
+// (LZMA_alone, as the XAR style application/x-lzma can be). The output goes
+// to 'output' in pieces of at most 64 KiB, which is also where an error shows
+// up: data that was written before the error is not taken back. Fails with a
+// lower case reason without a period for data that is wrong or cut off, and
+// for an input or output that fails.
+bool decodeXzStream(StreamInput &input, Sink &output, std::string &error,
+                    bool allowLzma = false,
+                    uint64_t memoryLimit = DefaultXzMemoryLimit);
 
 // The size of the blocks of a stream at 'level', in bytes of input: three
 // times the dictionary of the level, as "xz -T" chooses it, but at most

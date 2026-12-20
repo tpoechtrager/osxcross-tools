@@ -129,8 +129,10 @@ struct HuffmanTable {
 
 class Inflater {
 public:
-  Inflater(GzipInput &input, Sink &output)
-      : input(input), output(output), inputBuffer(InputSize),
+  // 'zlib': the stream is one zlib stream (RFC 1950) instead of gzip members.
+  Inflater(StreamInput &input, Sink &output, bool zlib)
+      : input(input), output(output), zlib(zlib), adler(1),
+        inputBuffer(InputSize),
         outputBuffer(OutputSize), inputPos(0), inputEnd(0), inputDone(false),
         inputFailed(false), headerCrc(0), bitBuffer(0), bitCount(0),
         outputPos(0), written(0), crc(0), total(0), literals(MaxBits),
@@ -165,8 +167,10 @@ private:
   bool codedBlock();
   bool copyMatch(unsigned length, unsigned distance);
 
-  GzipInput &input;
+  StreamInput &input;
   Sink &output;
+  bool zlib;
+  uint32_t adler; // of the bytes that were written (zlib)
   std::string reason;
   std::vector<uint8_t> inputBuffer;
   std::vector<uint8_t> outputBuffer;
@@ -287,7 +291,11 @@ bool Inflater::flush() {
   if (outputPos > written) {
     const uint8_t *data = outputBuffer.data() + written;
     const size_t size = outputPos - written;
-    crc = libdeflate_crc32(crc, data, size);
+    if (zlib)
+      adler = libdeflate_adler32(adler, data, size);
+    else
+      crc = libdeflate_crc32(crc, data, size);
+
     total += size;
     written = outputPos;
 
@@ -316,6 +324,24 @@ bool Inflater::makeRoom() {
 bool Inflater::header() {
   unsigned id1, id2, method, flags, ignored;
   headerCrc = 0;
+
+  if (zlib) {
+    unsigned cmf, flg;
+
+    if (!getBits(8, cmf) || !getBits(8, flg))
+      return false;
+
+    if ((cmf & 15) != 8 || (cmf >> 4) > 7)
+      return fail("unsupported zlib compression method");
+
+    if ((cmf << 8 | flg) % 31 != 0)
+      return fail("invalid zlib header");
+
+    if (flg & 0x20)
+      return fail("zlib data needs a preset dictionary");
+
+    return true;
+  }
 
   if (!headerByte(id1) || !headerByte(id2) || !headerByte(method) ||
       !headerByte(flags))
@@ -378,6 +404,25 @@ bool Inflater::trailer() {
 
   if (!flush())
     return false;
+
+  if (zlib) {
+    // The Adler-32, big-endian.
+    unsigned expected = 0;
+
+    for (int i = 0; i < 4; i++) {
+      unsigned byte;
+
+      if (!getBits(8, byte))
+        return false;
+
+      expected = expected << 8 | byte;
+    }
+
+    if (expected != adler)
+      return fail("the checksum of the gzip data is wrong");
+
+    return true;
+  }
 
   // The CRC-32 and the size modulo 2^32, both little-endian.
   unsigned fields[2];
@@ -664,6 +709,10 @@ bool Inflater::run(std::string &error) {
   bool good = true;
 
   for (bool first = true; good;) {
+    // A zlib stream is one member.
+    if (!first && zlib)
+      break;
+
     // Another member follows if the next two bytes are the magic number; the
     // first member must be there.
     if (!first) {
@@ -677,6 +726,7 @@ bool Inflater::run(std::string &error) {
     outputPos = 0;
     written = 0;
     crc = 0;
+    adler = 1;
     total = 0;
     good = header() && blocks() && trailer();
   }
@@ -740,8 +790,22 @@ bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
 }
 
 bool decodeGzipStream(GzipInput &input, Sink &output, std::string &error) {
-  Inflater inflater(input, output);
+  Inflater inflater(input, output, /*zlib=*/false);
   return inflater.run(error);
+}
+
+bool decodeZlibStream(StreamInput &input, Sink &output, std::string &error) {
+  Inflater inflater(input, output, /*zlib=*/true);
+
+  if (inflater.run(error))
+    return true;
+
+  // The decoder shares its messages with gzip.
+  for (size_t at = error.find("gzip"); at != std::string::npos;
+       at = error.find("gzip", at))
+    error.replace(at, 4, "zlib");
+
+  return false;
 }
 
 } // namespace compress

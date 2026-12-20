@@ -20,6 +20,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace compress {
@@ -30,6 +31,18 @@ public:
 
   // Takes all of the bytes or fails; a failed sink stays failed.
   virtual bool write(const uint8_t *data, size_t size) = 0;
+};
+
+// Where the stream decoders get the compressed bytes from.
+class StreamInput {
+public:
+  virtual ~StreamInput() {}
+
+  // Stores the next bytes of the stream in 'buffer' (at most 'capacity') and
+  // their number in 'count', which is 0 only at the end of the input. Fails
+  // with a reason if the input cannot be read.
+  virtual bool read(uint8_t *buffer, size_t capacity, size_t &count,
+                    std::string &error) = 0;
 };
 
 // Collects everything that is written to it.

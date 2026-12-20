@@ -25,6 +25,7 @@ MODULE_SRCS_formats = \
   formats/archive/tar.cpp \
   formats/archive/xar.cpp \
   formats/compress/adc.cpp \
+  formats/compress/bzip2.cpp \
   formats/compress/gzip.cpp \
   formats/compress/gzip-reference.cpp \
   formats/compress/xz.cpp \

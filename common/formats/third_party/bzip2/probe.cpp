@@ -12,9 +12,9 @@
  ***********************************************************************/
 
 // The test of the system libbz2 (see ../system-probe.sh): it decodes two
-// bzip2 streams that Python wrote, like common/formats/image/udif.cpp does, and
-// compresses and decodes a fixed buffer. The header of bzip2 has no version,
-// so the version that BZ2_bzlibVersion() reports is only printed.
+// bzip2 streams that Python wrote, like common/formats/compress/bzip2.cpp
+// does, and compresses and decodes a fixed buffer. The header of bzip2 has no
+// version, so the version that BZ2_bzlibVersion() reports is only printed.
 //
 // "probe" prints the version of the library and exits with 0 if everything
 // is right. Otherwise it prints the reason and exits with 1.

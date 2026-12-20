@@ -1,7 +1,8 @@
 # bzip2
 
-The tools decode the bzip2 blocks of disk images (UDBZ) with libbz2 of bzip2 1.0.8 (BSD-style
-license). Only `common/formats/image/udif.cpp` includes `bzlib.h`.
+The tools decode the bzip2 blocks of disk images (UDBZ), the bzip2 members of XAR archives and
+standalone bzip2 files with libbz2 of bzip2 1.0.8 (BSD-style license). Only
+`common/formats/compress/bzip2.cpp` includes `bzlib.h`.
 
 | File | Contents |
 |---|---|

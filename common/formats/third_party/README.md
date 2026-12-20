@@ -7,7 +7,7 @@ program, and a README with the details:
 |---|---|---|
 | liblzma (xz-utils) | xz output, xz payloads (pbzx) | [xz/](xz/README.md) |
 | libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
-| libbz2 (bzip2) | bzip2 blocks of disk images | [bzip2/](bzip2/README.md) |
+| libbz2 (bzip2) | bzip2 blocks of disk images, bzip2 XAR members and files | [bzip2/](bzip2/README.md) |
 
 ## System library or pinned version
 

@@ -16,6 +16,8 @@
 
 #include <algorithm>
 
+#include "common/formats/compress/gzip.h"
+
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
@@ -38,6 +40,90 @@ compress::ZlibResult decode(const Bytes &input, size_t capacity,
 // "hello" as a zlib stream, with the Adler-32 of "hello" (062c0215).
 const uint8_t Hello[] = {0x78, 0x9c, 0xcb, 0x48, 0xcd, 0xc9, 0xc9,
                          0x07, 0x00, 0x06, 0x2c, 0x02, 0x15};
+
+// The input of decodeZlibStream() from memory, in pieces of a given size.
+class PieceInput : public compress::StreamInput {
+public:
+  PieceInput(const Bytes &data, size_t piece)
+      : data(data), piece(piece), pos(0) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &) override {
+    count = std::min(std::min(piece, capacity), data.size() - pos);
+    std::copy(data.begin() + pos, data.begin() + pos + count, buffer);
+    pos += count;
+    return true;
+  }
+
+private:
+  const Bytes &data;
+  size_t piece;
+  size_t pos;
+};
+
+class FailingInput : public compress::StreamInput {
+public:
+  FailingInput() : calls(0) {}
+
+  bool read(uint8_t *buffer, size_t, size_t &count,
+            std::string &error) override {
+    if (calls++ == 0) {
+      count = 2;
+      buffer[0] = 0x78;
+      buffer[1] = 0x9c;
+      return true;
+    }
+
+    error = "disk on fire";
+    return false;
+  }
+
+  int calls;
+};
+
+class FailingSink : public compress::Sink {
+public:
+  bool write(const uint8_t *, size_t) override { return false; }
+};
+
+bool decodeStream(const Bytes &input, size_t piece, Bytes &output,
+                  std::string &error) {
+  PieceInput source(input, piece);
+  compress::MemorySink sink;
+  error.clear();
+  const bool ok = compress::decodeZlibStream(source, sink, error);
+  output = sink.bytes;
+  return ok;
+}
+
+// The Adler-32 of RFC 1950.
+uint32_t adler32(const Bytes &data) {
+  uint32_t a = 1, b = 0;
+
+  for (uint8_t byte : data) {
+    a = (a + byte) % 65521;
+    b = (b + a) % 65521;
+  }
+
+  return b << 16 | a;
+}
+
+// A zlib stream of 'data': the deflate data of a gzip member of the encoder
+// between a zlib header and an Adler-32 computed here.
+Bytes zlibOf(const Bytes &data) {
+  Bytes member;
+  std::string error;
+  REQUIRE(compress::encodeGzipBlock(6, data.data(), data.size(), member,
+                                    error));
+  Bytes out = {0x78, 0x9c};
+  out.insert(out.end(), member.begin() + 10, member.end() - 8);
+  const uint32_t sum = adler32(data);
+
+  for (int shift = 24; shift >= 0; shift -= 8)
+    out.push_back(static_cast<uint8_t>(sum >> shift));
+
+  return out;
+}
 
 } // unnamed namespace
 
@@ -204,4 +290,113 @@ TEST("zlib: every prefix fails and a changed byte is found or harmless") {
   }
 
   CHECK(tried > 1000);
+}
+
+TEST("zlib streams agree with Python on the fixtures, in any pieces") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("inflate")) {
+    if (entry.format != "zlib")
+      continue;
+
+    for (size_t piece : {size_t(65536), size_t(1), size_t(7)}) {
+      if (piece < 65536 && entry.input.size() > 20000)
+        continue;
+
+      ut::Context context(entry.name + ", pieces of " +
+                          std::to_string(piece));
+      Bytes output;
+      std::string error;
+      CHECK_EQ(decodeStream(entry.input, piece, output, error), entry.ok);
+
+      if (entry.ok)
+        CHECK(output == entry.expected);
+      else
+        CHECK(!error.empty());
+    }
+
+    checked++;
+  }
+
+  CHECK(checked > 50);
+}
+
+TEST("a zlib stream that is cut off fails at every length, and bytes after "
+     "it are ignored") {
+  const Bytes good(Hello, Hello + sizeof(Hello));
+  Bytes output;
+  std::string error;
+
+  for (size_t length = 0; length < good.size(); length++) {
+    ut::Context context("cut to " + std::to_string(length));
+    const Bytes cut(good.begin(), good.begin() + length);
+    CHECK(!decodeStream(cut, 3, output, error));
+    CHECK(!error.empty());
+    CHECK_NOT_CONTAINS(error, "gzip");
+  }
+
+  Bytes padded = good;
+  padded.insert(padded.end(), {'T', 'A', 'I', 'L'});
+  CHECK(decodeStream(padded, 4, output, error));
+  CHECK(output == bytes("hello"));
+
+  // A second zlib stream after the first is not read.
+  Bytes two = good;
+  two.insert(two.end(), good.begin(), good.end());
+  CHECK(decodeStream(two, 64, output, error));
+  CHECK(output == bytes("hello"));
+}
+
+TEST("zlib stream: the reasons name zlib") {
+  Bytes good(Hello, Hello + sizeof(Hello));
+  Bytes bad = good;
+  Bytes output;
+  std::string error;
+  bad[12] ^= 1;
+  CHECK(!decodeStream(bad, 100, output, error));
+  CHECK_CONTAINS(error, "zlib");
+  CHECK_CONTAINS(error, "checksum");
+
+  bad = good;
+  bad[1] = 0x9d;
+  CHECK(!decodeStream(bad, 100, output, error));
+  CHECK_CONTAINS(error, "invalid zlib header");
+
+  bad = good;
+  bad[0] = 0x79;
+  bad[1] = 0x9c - 1;
+  CHECK(!decodeStream(bad, 100, output, error));
+  CHECK_CONTAINS(error, "method");
+}
+
+TEST("a large zlib stream is decoded in pieces") {
+  Bytes data(3u << 20);
+  uint32_t state = 7;
+
+  for (size_t i = 0; i < data.size(); i++) {
+    state = state * 1103515245u + 12345u;
+    data[i] = static_cast<uint8_t>((state >> 16) % 7 == 0 ? (state >> 8)
+                                                          : 'a' + (i / 13) % 5);
+  }
+
+  Bytes output;
+  std::string error;
+  const Bytes packed = zlibOf(data);
+  REQUIRE(decodeStream(packed, 65536, output, error));
+  CHECK(output == data);
+
+  // The output stays below its limit: a stream that decodes to more than
+  // the sink takes ends with the error of the output.
+  PieceInput source(packed, 65536);
+  FailingSink failing;
+  CHECK(!compress::decodeZlibStream(source, failing, error));
+  CHECK_CONTAINS(error, "cannot write");
+}
+
+TEST("decoding zlib reports a failing input") {
+  FailingInput input;
+  compress::MemorySink sink;
+  std::string error;
+  CHECK(!compress::decodeZlibStream(input, sink, error));
+  CHECK_EQ(error, "disk on fire");
 }

@@ -26,6 +26,8 @@
 #include <cstdint>
 #include <string>
 
+#include "common/formats/compress/sink.h"
+
 namespace compress {
 
 enum ZlibResult {
@@ -45,6 +47,16 @@ enum ZlibResult {
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
                       size_t outCapacity, size_t &outSize,
                       std::string &error);
+
+// Decodes one zlib stream of any size in pieces, like decodeGzipStream() does
+// for gzip (same buffers and the same Huffman code checks; it is implemented
+// in gzip.cpp, which has the inflater). The Adler-32 is checked. The output
+// goes to 'output' in pieces of at most 64 KiB, so data that was written
+// before an error is not taken back. Bytes after the end of the stream are
+// ignored. Fails with a lower case reason without a period for a wrong
+// header, corrupt, cut-off data or a wrong checksum, and for an input or
+// output that fails.
+bool decodeZlibStream(StreamInput &input, Sink &output, std::string &error);
 
 } // namespace compress
 

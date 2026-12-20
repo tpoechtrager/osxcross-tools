@@ -144,6 +144,68 @@ bool decodeXz(const uint8_t *in, size_t inSize, std::vector<uint8_t> &out,
   }
 }
 
+bool decodeXzStream(StreamInput &input, Sink &output, std::string &error,
+                    bool allowLzma, uint64_t memoryLimit) {
+  static const size_t BufferSize = 64u << 10;
+  std::vector<uint8_t> in(BufferSize);
+  std::vector<uint8_t> out(BufferSize);
+  lzma_stream stream = LZMA_STREAM_INIT;
+  const lzma_ret init =
+      allowLzma ? lzma_auto_decoder(&stream, memoryLimit, LZMA_CONCATENATED)
+                : lzma_stream_decoder(&stream, memoryLimit, LZMA_CONCATENATED);
+
+  if (init != LZMA_OK) {
+    error = describe(init);
+    return false;
+  }
+
+  bool inputDone = false;
+  lzma_ret code = LZMA_OK;
+  stream.next_out = out.data();
+  stream.avail_out = out.size();
+
+  while (code == LZMA_OK) {
+    if (stream.avail_in == 0 && !inputDone) {
+      size_t count = 0;
+      std::string reason;
+
+      if (!input.read(in.data(), in.size(), count, reason)) {
+        lzma_end(&stream);
+        error = reason.empty() ? "cannot read the xz data" : reason;
+        return false;
+      }
+
+      stream.next_in = in.data();
+      stream.avail_in = count;
+      inputDone = count == 0;
+    }
+
+    code = lzma_code(&stream, inputDone ? LZMA_FINISH : LZMA_RUN);
+
+    // Write the output when the buffer is full, and at the end.
+    if (stream.avail_out == 0 || code != LZMA_OK) {
+      const size_t produced = out.size() - stream.avail_out;
+
+      if (produced != 0 && !output.write(out.data(), produced)) {
+        lzma_end(&stream);
+        error = "cannot write the decoded data";
+        return false;
+      }
+
+      stream.next_out = out.data();
+      stream.avail_out = out.size();
+    }
+  }
+
+  lzma_end(&stream);
+
+  if (code == LZMA_STREAM_END)
+    return true;
+
+  error = describe(code);
+  return false;
+}
+
 uint64_t xzBlockSize(int level) {
   lzma_options_lzma lzma;
 

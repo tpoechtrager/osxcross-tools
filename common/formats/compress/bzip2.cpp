@@ -1,0 +1,214 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#include "common/formats/compress/bzip2.h"
+
+#include <bzlib.h>
+
+#include <cstring>
+#include <vector>
+
+namespace compress {
+
+namespace {
+
+const size_t InputSize = 64u << 10;
+const size_t OutputSize = 64u << 10;
+
+const char *describe(int result) {
+  return result == BZ_DATA_ERROR_MAGIC ? "not a bzip2 stream"
+         : result == BZ_MEM_ERROR      ? "out of memory"
+                                       : "corrupt bzip2 data";
+}
+
+// "BZh" and the block size '1' to '9'.
+bool startsStream(const uint8_t *bytes) {
+  return memcmp(bytes, "BZh", 3) == 0 && bytes[3] >= '1' && bytes[3] <= '9';
+}
+
+} // unnamed namespace
+
+bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
+                 size_t outCapacity, size_t &outSize, std::string &error) {
+  size_t inPos = 0;
+  size_t outPos = 0;
+  outSize = 0;
+
+  for (;;) {
+    bz_stream stream;
+    memset(&stream, 0, sizeof(stream));
+
+    if (BZ2_bzDecompressInit(&stream, 0, 0) != BZ_OK) {
+      error = "out of memory";
+      return false;
+    }
+
+    stream.next_in =
+        reinterpret_cast<char *>(const_cast<uint8_t *>(in)) + inPos;
+    stream.avail_in = static_cast<unsigned>(inSize - inPos);
+    stream.next_out = reinterpret_cast<char *>(out) + outPos;
+    stream.avail_out = static_cast<unsigned>(outCapacity - outPos);
+    int result;
+
+    do {
+      result = BZ2_bzDecompress(&stream);
+    } while (result == BZ_OK && stream.avail_in != 0 && stream.avail_out != 0);
+
+    inPos = inSize - stream.avail_in;
+    outPos = outCapacity - stream.avail_out;
+    BZ2_bzDecompressEnd(&stream);
+    outSize = outPos;
+
+    if (result == BZ_OK) {
+      error = inPos == inSize ? "truncated bzip2 data" : "output too large";
+      return false;
+    }
+
+    if (result != BZ_STREAM_END) {
+      error = describe(result);
+      return false;
+    }
+
+    if (inSize - inPos < 4 || !startsStream(in + inPos))
+      return true;
+  }
+}
+
+namespace {
+
+// The state of decodeBzip2Stream().
+class StreamDecoder {
+public:
+  StreamDecoder(StreamInput &input, Sink &output)
+      : input(input), output(output), inputBuffer(InputSize),
+        outputBuffer(OutputSize), begin(0), end(0), inputDone(false) {}
+
+  bool run(std::string &error);
+
+private:
+  // Reads more input behind the bytes that are left. False at the end of
+  // the input, or with 'error' set if reading fails.
+  bool fill(std::string &error, bool &failed) {
+    if (inputDone)
+      return false;
+
+    if (begin != 0) {
+      memmove(inputBuffer.data(), inputBuffer.data() + begin, end - begin);
+      end -= begin;
+      begin = 0;
+    }
+
+    size_t count = 0;
+
+    if (!input.read(inputBuffer.data() + end, inputBuffer.size() - end, count,
+                    error)) {
+      inputDone = failed = true;
+
+      if (error.empty())
+        error = "cannot read the bzip2 data";
+
+      return false;
+    }
+
+    end += count;
+
+    if (count == 0)
+      inputDone = true;
+
+    return count != 0;
+  }
+
+  StreamInput &input;
+  Sink &output;
+  std::vector<uint8_t> inputBuffer;
+  std::vector<uint8_t> outputBuffer;
+  size_t begin;
+  size_t end;
+  bool inputDone;
+};
+
+bool StreamDecoder::run(std::string &error) {
+  for (bool first = true;; first = false) {
+    // Another stream follows if the next four bytes start one; the first
+    // stream must be there.
+    bool failed = false;
+
+    while (end - begin < 4 && fill(error, failed)) {
+    }
+
+    if (failed)
+      return false;
+
+    if (!first &&
+        (end - begin < 4 || !startsStream(inputBuffer.data() + begin)))
+      return true;
+
+    bz_stream stream;
+    memset(&stream, 0, sizeof(stream));
+
+    if (BZ2_bzDecompressInit(&stream, 0, 0) != BZ_OK) {
+      error = "out of memory";
+      return false;
+    }
+
+    int result = BZ_OK;
+
+    while (result == BZ_OK) {
+      if (begin == end && !fill(error, failed)) {
+        BZ2_bzDecompressEnd(&stream);
+
+        if (!failed)
+          error = "truncated bzip2 data";
+
+        return false;
+      }
+
+      stream.next_in = reinterpret_cast<char *>(inputBuffer.data()) + begin;
+      stream.avail_in = static_cast<unsigned>(end - begin);
+
+      // Decode what is in the buffer; the output buffer is written
+      // whenever it is full.
+      do {
+        stream.next_out = reinterpret_cast<char *>(outputBuffer.data());
+        stream.avail_out = static_cast<unsigned>(outputBuffer.size());
+        result = BZ2_bzDecompress(&stream);
+        const size_t produced = outputBuffer.size() - stream.avail_out;
+
+        if ((result == BZ_OK || result == BZ_STREAM_END) && produced != 0 &&
+            !output.write(outputBuffer.data(), produced)) {
+          BZ2_bzDecompressEnd(&stream);
+          error = "cannot write the decoded data";
+          return false;
+        }
+      } while (result == BZ_OK && stream.avail_out == 0);
+
+      begin = end - stream.avail_in;
+    }
+
+    BZ2_bzDecompressEnd(&stream);
+
+    if (result != BZ_STREAM_END) {
+      error = describe(result);
+      return false;
+    }
+  }
+}
+
+} // unnamed namespace
+
+bool decodeBzip2Stream(StreamInput &input, Sink &output, std::string &error) {
+  StreamDecoder decoder(input, output);
+  return decoder.run(error);
+}
+
+} // namespace compress

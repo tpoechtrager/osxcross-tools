@@ -7,7 +7,7 @@
 # then uses:
 #
 #   BZIP2_OBJS      the objects of libbz2, in $(THIRD_PARTY_OBJ)/bzip2/
-#   BZIP2_CPPFLAGS  the include path for image/udif.cpp
+#   BZIP2_CPPFLAGS  the include path for compress/bzip2.cpp
 #   BZIP2_LIBS      the system library to link, if it is used
 #
 # Variables:

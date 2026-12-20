@@ -60,16 +60,7 @@ bool encodeGzipBlock(int level, const uint8_t *data, size_t size,
                      std::vector<uint8_t> &member, std::string &error);
 
 // Where decodeGzipStream() gets the compressed bytes from.
-class GzipInput {
-public:
-  virtual ~GzipInput() {}
-
-  // Stores the next bytes of the stream in 'buffer' (at most 'capacity') and
-  // their number in 'count', which is 0 only at the end of the input. Fails
-  // with a reason if the input cannot be read.
-  virtual bool read(uint8_t *buffer, size_t capacity, size_t &count,
-                    std::string &error) = 0;
-};
+typedef StreamInput GzipInput;
 
 // Decodes a gzip stream of any size in pieces, with a window of 32 KiB and
 // buffers of 64 KiB, so that its memory does not depend on the size of the

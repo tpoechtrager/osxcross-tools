@@ -107,6 +107,51 @@ void checkWithTools(const Bytes &packed, const Bytes &data, size_t blocks) {
   CHECK_CONTAINS(list.out, "totals\t1\t" + std::to_string(blocks) + "\t");
 }
 
+// The input of decodeXzStream() from memory, in pieces of a given size.
+class PieceInput : public compress::StreamInput {
+public:
+  PieceInput(const Bytes &data, size_t piece)
+      : data(data), piece(piece), pos(0), failAt(data.size() + 1) {}
+
+  // The read after 'bytes' bytes fails.
+  void failAfter(size_t bytes) { failAt = bytes; }
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &error) override {
+    if (pos >= failAt) {
+      error = "disk on fire";
+      return false;
+    }
+
+    count = std::min(std::min(piece, capacity), data.size() - pos);
+    std::copy(data.begin() + pos, data.begin() + pos + count, buffer);
+    pos += count;
+    return true;
+  }
+
+private:
+  const Bytes &data;
+  size_t piece;
+  size_t pos;
+  size_t failAt;
+};
+
+class FailingSink : public compress::Sink {
+public:
+  bool write(const uint8_t *, size_t) override { return false; }
+};
+
+bool decodeStream(const Bytes &input, size_t piece, Bytes &output,
+                  std::string &error, bool allowLzma = false) {
+  PieceInput source(input, piece);
+  compress::MemorySink sink;
+  error.clear();
+  const bool ok =
+      compress::decodeXzStream(source, sink, error, allowLzma);
+  output = sink.bytes;
+  return ok;
+}
+
 } // unnamed namespace
 
 // The cases are written by scripts/gen-fixtures.py with Python's lzma and
@@ -357,4 +402,124 @@ TEST("the memory of an xz encoder grows with the level") {
   CHECK(compress::xzEncoderMemory(0) < (10u << 20));
   CHECK(compress::xzEncoderMemory(9) > compress::xzEncoderMemory(5));
   CHECK_EQ(compress::xzEncoderMemory(10), static_cast<uint64_t>(0));
+}
+
+TEST("xz streams agree with the xz tool on the fixtures, in any pieces") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("xz")) {
+    for (size_t piece : {size_t(65536), size_t(1), size_t(13)}) {
+      if (piece < 65536 && entry.input.size() > 30000)
+        continue;
+
+      ut::Context context(entry.name + ", pieces of " +
+                          std::to_string(piece));
+      Bytes output;
+      std::string error;
+      CHECK_EQ(decodeStream(entry.input, piece, output, error), entry.ok);
+
+      if (entry.ok)
+        CHECK(output == entry.expected);
+      else
+        CHECK(!error.empty());
+    }
+
+    checked++;
+  }
+
+  CHECK(checked > 20);
+}
+
+TEST("an xz stream that is cut off fails with a reason at every length") {
+  const Bytes data = sampleData(3000, 3);
+  const Bytes packed = assemble(data, 1, 1000);
+  Bytes output;
+  std::string error;
+
+  for (size_t length = 0; length < packed.size(); length++) {
+    ut::Context context("cut to " + std::to_string(length));
+    const Bytes cut(packed.begin(), packed.begin() + length);
+    CHECK(!decodeStream(cut, 5, output, error));
+    CHECK(!error.empty());
+  }
+
+  CHECK(decodeStream(packed, 5, output, error));
+  CHECK(output == data);
+}
+
+TEST("xz streams: concatenated and padded streams, garbage, limits") {
+  const Bytes a = sampleData(1000, 1);
+  const Bytes b = sampleData(2000, 2);
+  Bytes both = assemble(a, 1, 1000);
+  both.insert(both.end(), 4, 0);
+  const Bytes second = assemble(b, 1, 1000);
+  both.insert(both.end(), second.begin(), second.end());
+  Bytes expected = a;
+  expected.insert(expected.end(), b.begin(), b.end());
+  Bytes output;
+  std::string error;
+  REQUIRE(decodeStream(both, 64, output, error));
+  CHECK(output == expected);
+
+  // Anything but padding after the last stream is an error.
+  Bytes garbage = assemble(a, 1, 1000);
+  garbage.insert(garbage.end(), {'T', 'A', 'I', 'L'});
+  CHECK(!decodeStream(garbage, 64, output, error));
+
+  // An empty input is not a stream.
+  CHECK(!decodeStream(Bytes(), 64, output, error));
+
+  // The memory limit of the stream.
+  const Bytes big = assemble(sampleData(5000, 4), 9, 5000);
+  PieceInput source(big, 100);
+  compress::MemorySink sink;
+  CHECK(!compress::decodeXzStream(source, sink, error, false, 1 << 20));
+  CHECK_CONTAINS(error, "memory");
+}
+
+TEST("xz streams: a .lzma file is read only on request") {
+  // lzma.compress(b"hello hello hello", format=lzma.FORMAT_ALONE) of Python.
+  const uint8_t alone[] = {0x5d, 0x00, 0x00, 0x80, 0x00, 0xff, 0xff, 0xff,
+                           0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x34, 0x19,
+                           0x49, 0xee, 0x8d, 0xe9, 0x4f, 0x7f, 0x35, 0xc5,
+                           0xa3, 0xff, 0xff, 0x78, 0xa4, 0x00, 0x00};
+  const Bytes packed(alone, alone + sizeof(alone));
+  Bytes output;
+  std::string error;
+  CHECK(!decodeStream(packed, 7, output, error));
+  CHECK_CONTAINS(error, "not an xz stream");
+  REQUIRE(decodeStream(packed, 7, output, error, true));
+  const std::string text = "hello hello hello";
+  CHECK(output == Bytes(text.begin(), text.end()));
+
+  // The xz format is read as well.
+  const Bytes data = sampleData(500, 8);
+  REQUIRE(decodeStream(assemble(data, 1, 500), 7, output, error, true));
+  CHECK(output == data);
+}
+
+TEST("xz streams report a failing input and a failing output") {
+  const Bytes data = sampleData(5000, 9);
+  const Bytes packed = assemble(data, 1, 5000);
+  PieceInput input(packed, 10);
+  input.failAfter(30);
+  compress::MemorySink sink;
+  std::string error;
+  CHECK(!compress::decodeXzStream(input, sink, error));
+  CHECK_EQ(error, "disk on fire");
+
+  PieceInput source(packed, 4096);
+  FailingSink failing;
+  error.clear();
+  CHECK(!compress::decodeXzStream(source, failing, error));
+  CHECK_CONTAINS(error, "cannot write");
+}
+
+TEST("a large xz stream is decoded in pieces") {
+  const Bytes data = sampleData(3u << 20, 11);
+  const Bytes packed = assemble(data, 1, 1u << 20);
+  Bytes output;
+  std::string error;
+  REQUIRE(decodeStream(packed, 65536, output, error));
+  CHECK(output == data);
 }

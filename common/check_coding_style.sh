@@ -99,7 +99,7 @@ report "files that no rule covers (add the directory to RULE_DIRS)" \
   "${uncovered%$'\n'}"
 
 # The headers of liblzma, libdeflate and libbz2, which compress/xz.cpp,
-# gzip.cpp, gzip-reference.cpp, zlib.cpp and image/udif.cpp include.
+# gzip.cpp, gzip-reference.cpp, zlib.cpp and bzip2.cpp include.
 XZ_API=obj/xz-src/src/liblzma/api
 if [ ! -f "$XZ_API/lzma.h" ]; then
   sh formats/third_party/fetch.sh xz formats/third_party/xz/download \
@@ -240,7 +240,7 @@ report "files without a license header" "${missing%$'\n'}"
 # directory follow the rule of the directory and may also include the harness
 # and the test framework.
 # Only compress/xz.cpp includes lzma.h, only compress/gzip.cpp,
-# gzip-reference.cpp and zlib.cpp include libdeflate.h, only image/udif.cpp includes bzlib.h, and only
+# gzip-reference.cpp and zlib.cpp include libdeflate.h, only compress/bzip2.cpp includes bzlib.h, and only
 # crypto/openssl/ includes the headers of OpenSSL.
 layerViolations=""
 LAYER_DIRS=()
@@ -337,7 +337,7 @@ check_wrapper() {
 
 check_wrapper lzma.h 'formats/compress/xz\.cpp'
 check_wrapper libdeflate.h 'formats/compress/(gzip|gzip-reference|zlib)\.cpp'
-check_wrapper bzlib.h 'formats/image/udif\.cpp'
+check_wrapper bzlib.h 'formats/compress/bzip2\.cpp'
 check_wrapper 'openssl/[a-z0-9_]+\.h' 'crypto/openssl/[a-z]+\.(cpp|h)|tests/(harness|crypto)/[a-z-]+\.(cpp|h)'
 
 exit $status
