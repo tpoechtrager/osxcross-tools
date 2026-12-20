@@ -30,7 +30,9 @@ std::string in(const std::string &name) {
 // The cases that have a listing, and what "ls -s" gives.
 const char *const Listed[] = {
     "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
+    "xz-cpio",         "bzip2-cpio",    "xz-cpio-odc",
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
+    "xz-cpio-links",   "bzip2-cpio-links",
     "cpio-newc-links3", "aar",          "aea",
     "xar",             "xar-signed",    "xar-hardlinks",  "xar-bad-member",
     "xar-compressed",  "xar-encodings", "xar-compressed-nosum",
@@ -206,7 +208,9 @@ TEST("cat reads a hard link without data from the link that has it") {
 TEST("cat without a path writes the decoded stream or the data fork") {
   const char *const raws[] = {"gzip-cpio", "aea",      "pbzx",
                               "gzip",      "macbinary", "xip",
-                              "xip-one-chunk"};
+                              "xip-one-chunk", "xz-cpio", "bzip2-cpio",
+                              "xz-cpio-odc", "xz", "bzip2", "xz-multi",
+                              "bzip2-multi"};
 
   for (const char *name : raws) {
     ut::Context context(name);
@@ -294,8 +298,9 @@ TEST("commands that a format does not have exit with 4") {
   const Row rows[] = {{"pbzx", "ls", nullptr},     {"gzip", "ls", nullptr},
                       {"xar", "dump", "0"},        {"xar", "bench", "1"},
                       {"xar", "rsrc", "x"},        {"cpio-odc", "dump", "0"},
-                      {"aea", "rsrc", "x"},        {"xz", "info", nullptr},
-                      {"xz", "cat", nullptr},      {"bzip2", "ls", nullptr}};
+                      {"aea", "rsrc", "x"},        {"xz", "ls", nullptr},
+                      {"xz", "x", nullptr},        {"bzip2", "ls", nullptr},
+                      {"bzip2", "x", nullptr},     {"xz-cpio", "dump", "0"}};
 
   for (const Row &row : rows) {
     ut::Context context(std::string(row.name) + " " + row.command);
@@ -316,6 +321,10 @@ TEST("commands that a format does not have exit with 4") {
   CHECK_EQ(path.status, 4);
   Result gz = runTool({"cat", in("gzip"), "x"});
   CHECK_EQ(gz.status, 4);
+  Result xz = runTool({"cat", in("xz"), "x"});
+  CHECK_EQ(xz.status, 4);
+  Result bz = runTool({"cat", in("bzip2"), "x"});
+  CHECK_EQ(bz.status, 4);
 }
 
 TEST("a disk image without an HFS+ volume has no entries to list") {
@@ -373,7 +382,9 @@ TEST("info shows the structure of every format") {
                                "aea",      "xar",       "xar-compressed",
                                "xar-encodings",
                                "xar-signed", "pbzx",    "gzip", "udif",
-                               "macbinary", "xip"};
+                               "macbinary", "xip",
+                               "xz", "bzip2", "xz-multi", "bzip2-multi",
+                               "xz-cpio", "bzip2-cpio", "xz-cpio-odc"};
 
   for (const char *name : names) {
     ut::Context context(name);
@@ -416,6 +427,9 @@ TEST("a damaged file is reported as recognized but damaged") {
   };
   const Row rows[] = {{"xar-cut", "ls"},       {"cpio-newc-cut", "ls"},
                       {"pbzx-cut", "cat"},      {"gzip-bad-crc", "cat"},
+                      {"xz-bad-data", "cat"},   {"bzip2-bad-data", "cat"},
+                      {"xz-cut", "cat"},        {"bzip2-cut", "cat"},
+                      {"xz-bad-data", "info"},  {"bzip2-cut", "info"},
                       {"udif-bad", "info"}};
 
   for (const Row &row : rows) {

@@ -941,13 +941,13 @@ std::string describe(const std::string &dir, const std::string &prefix = "") {
 
 bool isPreflighted(const std::string &name) {
   return name.compare(0, 6, "x-cpio") == 0 || name == "x-gzip-cpio" ||
-         name == "x-xar";
+         name == "x-xz-cpio" || name == "x-bzip2-cpio" || name == "x-xar";
 }
 
 // The archives that have d/, d/a.txt, d/lnk and big.bin of the model.
 const char *const ModelFormats[] = {"x-cpio-newc", "x-cpio-odc", "x-cpio-crc",
-                                    "x-gzip-cpio", "x-aar",      "x-aea",
-                                    "x-xar"};
+                                    "x-gzip-cpio", "x-xz-cpio",  "x-bzip2-cpio",
+                                    "x-aar",       "x-aea",      "x-xar"};
 
 // Changes the current directory for the life of the object.
 class WorkingDirectory {

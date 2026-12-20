@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
+#include "handler/cpio.h"
 #include "handler/handler.h"
 
 namespace handler {
@@ -19,31 +20,11 @@ std::unique_ptr<Handler> createXarHandler();
 std::unique_ptr<Handler> createPbzxHandler();
 std::unique_ptr<Handler> createAeaHandler();
 std::unique_ptr<Handler> createAarHandler();
-std::unique_ptr<Handler> createCpioHandler(bool gzip);
-std::unique_ptr<Handler> createGzipHandler();
+std::unique_ptr<Handler> createCpioHandler(CpioKind kind);
+std::unique_ptr<Handler> createCompressedHandler(detect::Format format);
 std::unique_ptr<Handler> createMacBinaryHandler();
 std::unique_ptr<Handler> createUdifHandler();
 std::unique_ptr<Handler> createXipHandler();
-
-namespace {
-
-// Streams that are recognized but have no reader behind the commands yet.
-class StreamHandler : public Handler {
-public:
-  explicit StreamHandler(detect::Format format) : kind(format) {}
-
-  detect::Format format() const override { return kind; }
-
-protected:
-  std::string hint(const char *) const override {
-    return "standalone xz and bzip2 streams are not supported yet";
-  }
-
-private:
-  detect::Format kind;
-};
-
-} // unnamed namespace
 
 std::unique_ptr<Handler> createHandler(detect::Format format) {
   switch (format) {
@@ -58,18 +39,27 @@ std::unique_ptr<Handler> createHandler(detect::Format format) {
   case detect::AAR:
     return createAarHandler();
   case detect::CPIO:
-    return createCpioHandler(false);
+    return createCpioHandler(PLAIN);
   case detect::GZIP_CPIO:
-    return createCpioHandler(true);
+    return createCpioHandler(GZIP);
+  case detect::XZ_CPIO:
+    return createCpioHandler(XZ);
+  case detect::BZIP2_CPIO:
+    return createCpioHandler(BZIP2);
   case detect::GZIP:
-    return createGzipHandler();
+  case detect::XZ:
+  case detect::BZIP2:
+    return createCompressedHandler(format);
   case detect::MACBINARY:
     return createMacBinaryHandler();
   case detect::UDIF:
     return createUdifHandler();
   default:
-    return std::unique_ptr<Handler>(new StreamHandler(format));
+    break;
   }
+
+  // Not reached: the program does not create a handler for an unknown format.
+  return createCompressedHandler(detect::GZIP);
 }
 
 } // namespace handler

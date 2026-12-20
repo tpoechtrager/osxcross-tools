@@ -8,9 +8,9 @@ LIB_SRCS = \
   handler/aar.cpp \
   handler/aea.cpp \
   handler/chunks.cpp \
+  handler/compressed.cpp \
   handler/cpio.cpp \
   handler/extract-session.cpp \
-  handler/gzip.cpp \
   handler/handler.cpp \
   handler/macbinary.cpp \
   handler/pbzx.cpp \

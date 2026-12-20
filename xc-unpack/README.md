@@ -37,7 +37,7 @@ xc-unpack [options] <command> <file> [arguments]
 
 | Option | Meaning |
 |---|---|
-| `--format <name>` | Do not detect the format. The names are `xar`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `macbinary`, `udif`, `xz` and `bzip2`. |
+| `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `macbinary` and `udif`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
@@ -60,8 +60,8 @@ order, and the first that matches wins:
 3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with
    `pbzx`), `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
    `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
-4. A gzip file whose decoded bytes start with a cpio magic is a gzip-wrapped cpio archive, else a
-   plain gzip stream.
+4. A gzip, xz or bzip2 file whose decoded bytes start with a cpio magic is a compressed cpio
+   archive (`gzip-cpio`, `xz-cpio`, `bzip2-cpio`), else a plain stream.
 
 A file that none of these matches is an unknown format. A file that matches but is damaged inside
 is reported as recognized but unreadable. `--format` skips the detection.
@@ -71,8 +71,8 @@ archive, the `Xcode.app` tree) and a `Metadata` member. The commands work on the
 `Content`, and `x` does what Archive Utility does. `Metadata` is not read. `--format xar` treats the
 file as a plain XAR archive and lists the members.
 
-Four wrappers are opened by the commands: gzip to cpio, AEA to Apple Archive, MacBinary to UDIF and
-UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
+Four wrappers are opened by the commands: gzip, xz or bzip2 to cpio, AEA to Apple Archive, MacBinary
+to UDIF and UDIF to HFS+. Other nesting is not followed: the members `Payload` and `Content` of a XAR archive
 are opaque, and so is the cpio stream inside a pbzx file.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
@@ -83,14 +83,15 @@ are opaque, and so is the cpio stream inside a pbzx file.
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
 | cpio (odc, newc, crc) | yes | yes | yes | no | no | no | yes |
-| gzip, plain | yes | no | no | decoded stream | no | no | no |
-| gzip with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | yes |
+| gzip, xz, bzip2, plain | yes | no | no | decoded stream | no | no | no |
+| gzip, xz, bzip2 with cpio | yes | cpio inside | yes | decoded cpio stream | no | no | yes |
 | MacBinary | yes | HFS+ of the image | yes (HFS+) | the data fork | yes | yes | yes (HFS+) |
 | UDIF | yes | HFS+ volume | yes (HFS+) | no | yes | yes | yes (HFS+) |
-| xz, bzip2 | no | no | no | no | no | no | no |
 
-A command that the format does not have exits with status 4 and says so. Standalone xz and bzip2
-streams are recognized and refused, because the decoders in `common/formats` take whole buffers.
+A command that the format does not have exits with status 4 and says so. A standalone xz or bzip2
+file is handled as a gzip file is: `cat` writes the decoded stream (several streams one after the
+other, and xz padding between them, are read as one), and if the decoded bytes are a cpio archive,
+`ls`, `cat <path>` and `x` work on its entries.
 
 ### The listing
 
@@ -261,6 +262,8 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
 | cpio | The structure up to the trailer. | The checksums of the crc variant (`070702`). |
 | gzip | The CRC-32 and the length of each member. | |
+| xz | The integrity check of each block (CRC-32, CRC-64 or SHA-256), if the stream has one. | |
+| bzip2 | The CRC-32 of each block and of the stream. | |
 | MacBinary | The CRC-16 of the header. | The resource fork. |
 | UDIF | The block tables and the position of every block. | The CRC-32 of the data fork and of the blocks, the signature. |
 

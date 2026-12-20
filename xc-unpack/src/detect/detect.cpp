@@ -19,7 +19,9 @@
 #include "common/base/udif/trailer.h"
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/compress/bzip2.h"
 #include "common/formats/compress/gzip.h"
+#include "common/formats/compress/xz.h"
 
 namespace detect {
 
@@ -43,9 +45,11 @@ const Name Names[] = {
     {MACBINARY, "macbinary", "MacBinary file"},
     {UDIF, "udif", "UDIF disk image"},
     {XZ, "xz", "xz stream"},
-    {BZIP2, "bzip2", "bzip2 stream"}};
+    {BZIP2, "bzip2", "bzip2 stream"},
+    {XZ_CPIO, "xz-cpio", "xz-compressed cpio archive"},
+    {BZIP2_CPIO, "bzip2-cpio", "bzip2-compressed cpio archive"}};
 
-class SourceInput : public compress::GzipInput {
+class SourceInput : public compress::StreamInput {
 public:
   explicit SourceInput(const archive::Source &source)
       : source(source), position(0) {}
@@ -148,17 +152,43 @@ std::string formatNames() {
   return names;
 }
 
-bool gzipHead(const archive::Source &source, uint8_t *head, size_t size,
-              size_t &count) {
+bool decodedHead(const archive::Source &source, Compression compression,
+                 uint8_t *head, size_t size, size_t &count) {
   SourceInput input(source);
   HeadSink sink(head, size);
   std::string error;
-  const bool ok = compress::decodeGzipStream(input, sink, error);
+  bool ok;
+
+  switch (compression) {
+  case COMPRESSION_XZ:
+    ok = compress::decodeXzStream(input, sink, error);
+    break;
+  case COMPRESSION_BZIP2:
+    ok = compress::decodeBzip2Stream(input, sink, error);
+    break;
+  default:
+    ok = compress::decodeGzipStream(input, sink, error);
+    break;
+  }
+
   count = sink.count;
   // The sink ends the decoder when it has enough, which is an error of the
   // output for the decoder.
   return ok || sink.count == size;
 }
+
+namespace {
+
+// Whether the decoded start of a compressed file is a cpio magic.
+bool holdsCpio(const archive::Source &source, Compression compression) {
+  uint8_t decoded[6];
+  size_t count = 0;
+
+  return decodedHead(source, compression, decoded, sizeof(decoded), count) &&
+         count == sizeof(decoded) && isCpioMagic(decoded);
+}
+
+} // unnamed namespace
 
 Format detectFormat(const archive::Source &source) {
   archive::MacBinaryHeader macbinary;
@@ -200,21 +230,13 @@ Format detectFormat(const archive::Source &source) {
     return CPIO;
 
   if (size >= 6 && memcmp(head, "\xfd" "7zXZ", 5) == 0)
-    return XZ;
+    return holdsCpio(source, COMPRESSION_XZ) ? XZ_CPIO : XZ;
 
   if (size >= 3 && memcmp(head, "BZh", 3) == 0)
-    return BZIP2;
+    return holdsCpio(source, COMPRESSION_BZIP2) ? BZIP2_CPIO : BZIP2;
 
-  if (size >= 2 && head[0] == 0x1f && head[1] == 0x8b) {
-    uint8_t decoded[6];
-    size_t count = 0;
-
-    if (gzipHead(source, decoded, sizeof(decoded), count) &&
-        count == sizeof(decoded) && isCpioMagic(decoded))
-      return GZIP_CPIO;
-
-    return GZIP;
-  }
+  if (size >= 2 && head[0] == 0x1f && head[1] == 0x8b)
+    return holdsCpio(source, COMPRESSION_GZIP) ? GZIP_CPIO : GZIP;
 
   return UNKNOWN_FORMAT;
 }

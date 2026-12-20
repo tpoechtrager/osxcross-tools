@@ -21,7 +21,8 @@
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/cpio-links.h"
-#include "common/formats/archive/gzip-cpio.h"
+#include "common/formats/archive/stream-cpio.h"
+#include "handler/cpio.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
@@ -41,10 +42,8 @@ const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
 // The longest symbolic link target that is read.
 const size_t MaxTargetSize = 65536;
 
-enum CpioKind { PLAIN, GZIP, XIP };
-
-// Feeds a plain cpio file, a gzip-wrapped one or the Content of an Xcode
-// .xip to the handler.
+// Feeds a plain cpio file, a gzip, xz or bzip2 stream of one or the Content
+// of an Xcode .xip to the handler.
 bool runCpio(Context &context, CpioKind kind, archive::CpioHandler &handler) {
   if (kind == XIP) {
     bool complete = false;
@@ -52,12 +51,16 @@ bool runCpio(Context &context, CpioKind kind, archive::CpioHandler &handler) {
            verifyXipContent(context, complete);
   }
 
-  if (kind == GZIP) {
+  if (kind == GZIP || kind == XZ || kind == BZIP2) {
     // The decoder writes a message even when the handler stopped it on
     // purpose, so the message of the handler must not be overwritten.
     std::string error;
 
-    if (archive::readGzipCpio(*context.source, handler, error))
+    if (archive::readCpioStream(
+            kind == XZ ? archive::CPIO_XZ
+                       : kind == BZIP2 ? archive::CPIO_BZIP2
+                                       : archive::CPIO_GZIP,
+            *context.source, handler, error))
       return true;
 
     context.error = error;
@@ -653,11 +656,22 @@ private:
 
 class CpioFormatHandler : public Handler {
 public:
-  explicit CpioFormatHandler(CpioKind kind) : kind(kind), gzip(kind == GZIP) {}
+  explicit CpioFormatHandler(CpioKind kind)
+      : kind(kind), compressed(kind == GZIP || kind == XZ || kind == BZIP2) {}
 
   detect::Format format() const override {
-    return kind == XIP ? detect::XIP
-                       : gzip ? detect::GZIP_CPIO : detect::CPIO;
+    switch (kind) {
+    case XIP:
+      return detect::XIP;
+    case GZIP:
+      return detect::GZIP_CPIO;
+    case XZ:
+      return detect::XZ_CPIO;
+    case BZIP2:
+      return detect::BZIP2_CPIO;
+    default:
+      return detect::CPIO;
+    }
   }
 
   Status info(Context &context) override;
@@ -666,8 +680,28 @@ public:
   Status extract(Context &context) override;
 
 private:
+  // The compression of a gzip, xz or bzip2 stream.
+  detect::Compression compression() const {
+    return kind == XZ      ? detect::COMPRESSION_XZ
+           : kind == BZIP2 ? detect::COMPRESSION_BZIP2
+                           : detect::COMPRESSION_GZIP;
+  }
+
+  // The first bytes of the cpio archive: the magic of its variant.
+  size_t head(Context &context, uint8_t *magic, size_t size) {
+    size_t count = 0;
+
+    if (compressed)
+      detect::decodedHead(*context.source, compression(), magic, size, count);
+    else if (context.source->size() >= size &&
+             context.source->read(0, magic, size, context.error))
+      count = size;
+
+    return count;
+  }
+
   CpioKind kind;
-  bool gzip;
+  bool compressed;
 };
 
 Status CpioFormatHandler::info(Context &context) {
@@ -675,15 +709,7 @@ Status CpioFormatHandler::info(Context &context) {
     return xipInfo(context);
 
   uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
-  size_t count = 0;
-
-  if (gzip) {
-    detect::gzipHead(*context.source, magic, sizeof(magic), count);
-  } else if (context.source->size() >= sizeof(magic) &&
-             context.source->read(0, magic, sizeof(magic), context.error)) {
-    count = sizeof(magic);
-  }
-
+  const size_t count = head(context, magic, sizeof(magic));
   Counter counter;
 
   if (!runCpio(context, kind, counter))
@@ -695,8 +721,10 @@ Status CpioFormatHandler::info(Context &context) {
                      : variant == "070702" ? "newc with checksums (crc)"
                                         : "unknown";
   io::Output &out = context.output;
-  out.print("format: %s%s\n", gzip ? "gzip-compressed " : "",
-            "cpio archive");
+  const std::string prefix =
+      compressed ? std::string(compressionName(compression())) + "-compressed "
+                 : std::string();
+  out.print("format: %scpio archive\n", prefix.c_str());
   out.print("variant: %s\n", name);
   out.print("entries: %llu files, %llu directories, %llu symbolic links, "
             "%llu other; %llu bytes of file data\n",
@@ -705,8 +733,8 @@ Status CpioFormatHandler::info(Context &context) {
             io::number(counter.bytes));
   out.checked("the structure of the whole archive, up to the trailer");
 
-  if (gzip)
-    out.checked("CRC-32 and length of each gzip member");
+  if (compressed)
+    out.checked(compressionChecks(compression()));
 
   if (variant == "070702")
     out.notChecked("the checksums of the entries (crc variant)");
@@ -720,14 +748,7 @@ Status CpioFormatHandler::list(Context &context) {
   // first pass does not work (a damaged archive, too many links, links that
   // cannot be told apart), the sizes are those of the headers.
   uint8_t magic[6] = {0, 0, 0, 0, 0, 0};
-  size_t count = 0;
-
-  if (gzip)
-    detect::gzipHead(*context.source, magic, sizeof(magic), count);
-  else if (context.source->size() >= sizeof(magic) &&
-           context.source->read(0, magic, sizeof(magic), context.error))
-    count = sizeof(magic);
-
+  const size_t count = head(context, magic, sizeof(magic));
   const std::string variant(reinterpret_cast<const char *>(magic), count);
   archive::CpioLinks links(MaxLinkGroups, MaxLinkGroups);
   ListScanner scanner(links, context.request.hash);
@@ -755,19 +776,17 @@ Status CpioFormatHandler::cat(Context &context) {
     if (kind == XIP)
       return xipStream(context);
 
-    if (!gzip) {
+    if (!compressed) {
       context.error = "cpio archives need a path (see 'ls')";
       return FAILED;
     }
 
     // The decoded stream.
-    SourceInput input(*context.source);
-
-    if (!compress::decodeGzipStream(input, context.output.out,
-                                    context.error))
+    if (!decodeCompressed(compression(), *context.source, context.output.out,
+                          context.error))
       return FAILED;
 
-    context.output.checked("CRC-32 and length of each gzip member");
+    context.output.checked(compressionChecks(compression()));
     return OK;
   }
 
@@ -830,8 +849,8 @@ Status CpioFormatHandler::extract(Context &context) {
 
   context.output.notChecked("the contents of the entries");
 
-  if (gzip)
-    context.output.checked("CRC-32 and length of each gzip member");
+  if (compressed)
+    context.output.checked(compressionChecks(compression()));
 
   return session.finish();
 }
@@ -870,13 +889,12 @@ extract::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
   return entry;
 }
 
-std::unique_ptr<Handler> createCpioHandler(bool gzip) {
-  return std::unique_ptr<Handler>(
-      new CpioFormatHandler(gzip ? GZIP : PLAIN));
+std::unique_ptr<Handler> createCpioHandler(CpioKind kind) {
+  return std::unique_ptr<Handler>(new CpioFormatHandler(kind));
 }
 
 std::unique_ptr<Handler> createXipHandler() {
-  return std::unique_ptr<Handler>(new CpioFormatHandler(XIP));
+  return createCpioHandler(XIP);
 }
 
 } // namespace handler

@@ -51,7 +51,14 @@ TEST("every format is detected") {
                       {"udif", detect::UDIF},
                       {"udif-full", detect::UDIF},
                       {"xz", detect::XZ},
-                      {"bzip2", detect::BZIP2}};
+                      {"bzip2", detect::BZIP2},
+                      {"xz-multi", detect::XZ},
+                      {"bzip2-multi", detect::BZIP2},
+                      {"xz-cpio", detect::XZ_CPIO},
+                      {"xz-cpio-odc", detect::XZ_CPIO},
+                      {"bzip2-cpio", detect::BZIP2_CPIO},
+                      {"xz-bad-data", detect::XZ},
+                      {"bzip2-cut", detect::BZIP2}};
 
   for (const Row &row : rows) {
     ut::Context context(row.name);
@@ -95,7 +102,7 @@ TEST("a MacBinary file whose data fork ends with the trailer is MacBinary") {
 }
 
 TEST("the names of the formats round trip") {
-  for (int i = detect::XAR; i <= detect::BZIP2; i++) {
+  for (int i = detect::XAR; i <= detect::BZIP2_CPIO; i++) {
     detect::Format parsed = detect::UNKNOWN_FORMAT;
     const detect::Format format = static_cast<detect::Format>(i);
     REQUIRE(detect::parseFormatName(detect::formatName(format), parsed));

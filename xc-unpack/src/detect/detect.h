@@ -27,8 +27,8 @@
 //   3. The magic number at the start: "xar!" (an Xcode .xip if the stored
 //      member Content starts with "pbzx"), "pbzx", "AEA1", "AA01", the
 //      cpio magics (070707, 070701, 070702), gzip (1f 8b), xz and bzip2.
-//   4. A gzip file is a gzip-wrapped cpio archive if its decoded bytes
-//      start with a cpio magic, else a plain gzip stream.
+//   4. A gzip, xz or bzip2 file is a compressed cpio archive if its decoded
+//      bytes start with a cpio magic, else a plain stream.
 //
 // A file that none of these matches is UNKNOWN. A file that matches but is
 // damaged inside is detected as its format, and the commands report the
@@ -55,8 +55,12 @@ enum Format {
   MACBINARY,
   UDIF,
   XZ,
-  BZIP2
+  BZIP2,
+  XZ_CPIO,
+  BZIP2_CPIO
 };
+
+enum Compression { COMPRESSION_GZIP, COMPRESSION_XZ, COMPRESSION_BZIP2 };
 
 // The name that --format takes and the messages use ("gzip-cpio").
 const char *formatName(Format format);
@@ -70,10 +74,11 @@ bool parseFormatName(const std::string &name, Format &format);
 // The names of all formats, separated by commas, for the usage text.
 std::string formatNames();
 
-// The first bytes of the decoded gzip stream (at most 'size'); 'count' is
-// how many were produced. False if the stream cannot be decoded that far.
-bool gzipHead(const archive::Source &source, uint8_t *head, size_t size,
-              size_t &count);
+// The first bytes of the decoded gzip, xz or bzip2 stream (at most 'size');
+// 'count' is how many were produced. False if the stream cannot be decoded
+// that far.
+bool decodedHead(const archive::Source &source, Compression compression,
+                 uint8_t *head, size_t size, size_t &count);
 
 Format detectFormat(const archive::Source &source);
 

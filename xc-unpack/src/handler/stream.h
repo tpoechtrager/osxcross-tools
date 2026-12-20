@@ -22,6 +22,7 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/compress/gzip.h"
 #include "common/formats/compress/sink.h"
+#include "detect/detect.h"
 
 namespace handler {
 
@@ -41,6 +42,18 @@ private:
   const archive::Source &source;
   uint64_t position;
 };
+
+// Decodes the whole gzip, xz or bzip2 stream in 'source' to 'sink'.
+bool decodeCompressed(detect::Compression compression,
+                      const archive::Source &source, compress::Sink &sink,
+                      std::string &error);
+
+// What the decoder checks, for the "checked:" line ("CRC-32 and length of
+// each gzip member").
+const char *compressionChecks(detect::Compression compression);
+
+// "gzip", "xz" or "bzip2".
+const char *compressionName(detect::Compression compression);
 
 // Writes the bytes [offset, offset + size) of the source to the sink. False,
 // with a reason, if reading or writing fails.

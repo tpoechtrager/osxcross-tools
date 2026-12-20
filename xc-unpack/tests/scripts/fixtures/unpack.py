@@ -213,6 +213,16 @@ def cpio_cases(directory):
     gz = gzip.compress(nc, 6, mtime=0)
     add(directory, "gzip-cpio", gz, plain, lss, cat, raw=nc,
         info=["variant: newc", "entries: " + info])
+    xz = lzma.compress(nc)
+    add(directory, "xz-cpio", xz, plain, lss, cat, raw=nc,
+        info=["format: xz-compressed cpio archive", "variant: newc",
+              "entries: " + info])
+    bz = bz2.compress(nc)
+    add(directory, "bzip2-cpio", bz, plain, lss, cat, raw=nc,
+        info=["format: bzip2-compressed cpio archive", "variant: newc",
+              "entries: " + info])
+    add(directory, "xz-cpio-odc", lzma.compress(odc), plain, lss, cat, raw=odc,
+        info=["variant: odc"])
 
     # Hard links: odc has the data with every link, newc with the last one.
     data = common.text_bytes("link", 500)
@@ -241,6 +251,10 @@ def cpio_cases(directory):
     add(directory, "cpio-newc-links", nc_links, plain, lss, expected_cat)
     add(directory, "gzip-cpio-links", gzip.compress(nc_links, 6, mtime=0),
         plain, lss, expected_cat)
+    add(directory, "xz-cpio-links", lzma.compress(nc_links), plain, lss,
+        expected_cat)
+    add(directory, "bzip2-cpio-links", bz2.compress(nc_links), plain, lss,
+        expected_cat)
 
     # The data is with the middle link of three.
     ents = [dict(name=n, mode=0o100644, data=b"", ino=9, dev=1, nlink=3,
@@ -344,8 +358,26 @@ def stream_cases(directory):
     damaged = bytearray(good)
     damaged[-8] ^= 1  # the CRC-32
     add(directory, "gzip-bad-crc", bytes(damaged))
-    add(directory, "xz", lzma.compress(text))
-    add(directory, "bzip2", bz2.compress(text))
+    add(directory, "xz", lzma.compress(text), raw=text,
+        info=["format: xz stream", "check: CRC-64",
+              "%d bytes decoded" % len(text)])
+    add(directory, "bzip2", bz2.compress(text), raw=text,
+        info=["format: bzip2 stream", "block size: 900 kB",
+              "%d bytes decoded" % len(text)])
+    # Several streams one after the other; xz allows padding between them.
+    add(directory, "xz-multi", lzma.compress(text[:1000]) + bytes(8) +
+        lzma.compress(text[1000:], check=lzma.CHECK_SHA256),
+        raw=text, info=["format: xz stream"])
+    add(directory, "bzip2-multi", bz2.compress(text[:1000]) +
+        bz2.compress(text[1000:], 1), raw=text, info=["format: bzip2 stream"])
+    packed = bytearray(lzma.compress(text))
+    packed[len(packed) // 2] ^= 0x55
+    add(directory, "xz-bad-data", bytes(packed))
+    packed = bytearray(bz2.compress(text))
+    packed[len(packed) // 2] ^= 0x55
+    add(directory, "bzip2-bad-data", bytes(packed))
+    add(directory, "xz-cut", lzma.compress(text)[:-20])
+    add(directory, "bzip2-cut", bz2.compress(text)[:-20])
 
 
 # XAR

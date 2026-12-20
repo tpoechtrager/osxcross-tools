@@ -24,8 +24,10 @@
 #
 # and checks that nothing outside the target changed.
 
+import bz2
 import gzip
 import hashlib
+import lzma
 import os
 import struct
 
@@ -157,6 +159,10 @@ def model_cases(case):
     case.add("x-cpio-odc", unpack.cpio_odc(items), lines=tree)
     case.add("x-cpio-crc", unpack.newc(items, crc=True), lines=tree)
     case.add("x-gzip-cpio", gzip.compress(nc, 6, mtime=0), lines=tree)
+    case.add("x-xz-cpio", lzma.compress(nc), lines=tree)
+    case.add("x-bzip2-cpio", bz2.compress(nc), lines=tree)
+    case.add("x-xz-cpio-select", lzma.compress(nc), args=["d/a.txt"],
+             lines=expected(entries, ["d/a.txt"]))
     case.add("x-aar", unpack.aar_stream(entries), lines=tree)
     case.add("x-aea", unpack.aea.build(unpack.aar_stream(entries, False),
                                        4096, 4),
