@@ -15,6 +15,7 @@
 
 #include <bzlib.h>
 
+#include <climits>
 #include <cstring>
 #include <vector>
 
@@ -43,6 +44,13 @@ bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
   size_t inPos = 0;
   size_t outPos = 0;
   outSize = 0;
+
+#if SIZE_MAX > UINT_MAX
+  if (inSize > UINT_MAX || outCapacity > UINT_MAX) {
+    error = "bzip2 buffer too large";
+    return false;
+  }
+#endif
 
   for (;;) {
     bz_stream stream;

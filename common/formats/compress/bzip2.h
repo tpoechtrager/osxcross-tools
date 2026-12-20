@@ -31,7 +31,8 @@ namespace compress {
 // Bytes after the last stream that do not start another one are ignored, as
 // the bzip2 tool does. Fails with a lower case reason without a period for
 // data that is wrong or cut off, and if the output does not fit ("output too
-// large"; 'outSize' is then the capacity).
+// large"; 'outSize' is then the capacity). Both buffer lengths must fit in
+// unsigned int. Larger lengths fail before any bytes are read or written.
 bool decodeBzip2(const uint8_t *in, size_t inSize, uint8_t *out,
                  size_t outCapacity, size_t &outSize, std::string &error);
 

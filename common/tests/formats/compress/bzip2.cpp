@@ -14,6 +14,7 @@
 #include "common/formats/compress/bzip2.h"
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
 
 #include "common/base/util/file.h"
@@ -96,6 +97,21 @@ bool decodeBuffer(const Bytes &input, size_t capacity, Bytes &output,
 }
 
 } // unnamed namespace
+
+#if SIZE_MAX > UINT_MAX
+TEST("bzip2 rejects lengths that do not fit in libbz2 counters") {
+  uint8_t out[100];
+  size_t written;
+  std::string error;
+  const size_t extra = static_cast<size_t>(UINT_MAX) + 1;
+  CHECK(!compress::decodeBzip2(Hello, extra + sizeof(Hello), out,
+                               sizeof(out), written, error));
+  CHECK_EQ(written, 0u);
+  CHECK(!compress::decodeBzip2(Hello, sizeof(Hello), out,
+                               extra + sizeof(out), written, error));
+  CHECK_EQ(written, 0u);
+}
+#endif
 
 TEST("bzip2 buffer decoding: one stream, several, trailing bytes, limits") {
   Bytes output;
