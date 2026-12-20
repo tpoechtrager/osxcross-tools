@@ -50,6 +50,7 @@ TEST("every format is detected") {
                       {"macbinary", detect::MACBINARY},
                       {"udif", detect::UDIF},
                       {"udif-full", detect::UDIF},
+                      {"udif-lzma", detect::UDIF},
                       {"xz", detect::XZ},
                       {"bzip2", detect::BZIP2},
                       {"xz-multi", detect::XZ},

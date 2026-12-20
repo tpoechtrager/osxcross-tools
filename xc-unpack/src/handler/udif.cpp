@@ -47,6 +47,10 @@ const char *blockTypeName(uint32_t type) {
     return "zlib";
   case image::UDIF_BZIP2:
     return "bzip2";
+  case image::UDIF_LZFSE:
+    return "lzfse";
+  case image::UDIF_LZMA:
+    return "lzma";
   default:
     return "other";
   }

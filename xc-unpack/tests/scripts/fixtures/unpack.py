@@ -763,18 +763,18 @@ def pkg_cases(directory):
 
 # Disk images
 
-def hfs_image(model):
+def hfs_image(model, kind="zlib"):
     """The UDIF image of a volume model: (dmg, disk, volume)."""
     volume = model.build()
     assert len(volume) % hfsdisk.BLOCK == 0
     disk = hfsdisk.apm_disk(volume, True)
     dmg = udif.build(disk, [("Disk (Apple_HFS : 0)", 0, 0,
-                             [("zlib", len(disk) // hfsdisk.BLOCK)])])
+                             [(kind, len(disk) // hfsdisk.BLOCK)])])
     return dmg, disk, volume
 
 
-def hfs_case(directory, name, model):
-    dmg, disk, volume = hfs_image(model)
+def hfs_case(directory, name, model, kind="zlib"):
+    dmg, disk, volume = hfs_image(model, kind)
     lss = model.listing()
     plain = ""
     cat = []
@@ -816,6 +816,8 @@ def hfs_cases(directory):
     dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
                                           hfsplus.hfsx_model())
     hfs_case(directory, "udif-full", hfsplus.model())
+    # The same volume in blocks that are xz streams (ULMO).
+    hfs_case(directory, "udif-lzma", hfsplus.hfsx_model(), "lzma")
     add(directory, "udif-disk", disk)
     # The length of the property list in the trailer is beyond the file.
     bad = bytearray(dmg)

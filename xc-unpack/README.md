@@ -95,6 +95,9 @@ file is handled as a gzip file is: `cat` writes the decoded stream (several stre
 other, and xz padding between them, are read as one), and if the decoded bytes are a cpio archive,
 `ls`, `cat <path>` and `x` work on its entries.
 
+The blocks of a UDIF image can be raw, zero, ignore, zlib, bzip2, ADC or LZMA (type `ULMO`, an xz
+stream). An image with a block of another type is refused when it is opened.
+
 ### The listing
 
 `ls` writes one line for each entry in the order of the archive. The fields are separated by tabs:
