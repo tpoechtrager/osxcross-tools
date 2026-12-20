@@ -211,6 +211,7 @@ TEST("the AEA reader reads LZFSE segments with the library, and says what "
 
     if (!compress::lzfseAvailable()) {
       CHECK(!listed);
+      CHECK(info.unsupportedCompression);
       CHECK_CONTAINS(error, "LZFSE=1");
       checked++;
       continue;

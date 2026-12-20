@@ -78,6 +78,13 @@ public:
 // have 16 MiB).
 const uint64_t MaxChunkSize = 256u << 20;
 
+// Checks both lengths before narrowing them or allocating buffers. With
+// the built-in decoder, also checks the compression of non-raw chunks.
+// On failure 'error' names the limit or the unavailable compression.
+enum ChunkCheck { CHUNK_OK, CHUNK_TOO_LARGE, CHUNK_UNSUPPORTED };
+ChunkCheck checkChunk(const PbzxChunk &chunk, bool builtin,
+                      std::string &error);
+
 // Decodes the chunks of the runs with 'threads' workers and passes them to
 // the consumer. 'content' is the source that the chunk offsets refer to. A
 // worker decodes only while it holds a slot of 'budget' (if there is one).

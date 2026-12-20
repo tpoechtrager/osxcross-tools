@@ -88,7 +88,9 @@ public:
   // the image is used. Fails with a message if the file is not a UDIF image
   // or if its tables are inconsistent (blocks outside the file, overlapping
   // blocks, unsupported block types).
-  bool open(const archive::Source &file, std::string &error);
+  // If supplied, 'unsupported' reports a missing compression library.
+  bool open(const archive::Source &file, std::string &error,
+            bool *unsupported = nullptr);
 
   const std::vector<UdifTable> &tables() const { return tableList; }
   const std::vector<UdifBlock> &blocks() const { return blockList; }

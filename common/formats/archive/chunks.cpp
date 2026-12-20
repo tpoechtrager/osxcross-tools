@@ -18,6 +18,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/base/util/ordered-pool.h"
+#include "common/formats/compress/lzfse.h"
 
 namespace archive {
 
@@ -122,6 +123,30 @@ void produce(const Source &content, const std::vector<PbzxChunk> &chunks,
 
 } // unnamed namespace
 
+ChunkCheck checkChunk(const PbzxChunk &chunk, bool builtin,
+                      std::string &error) {
+  if (chunk.size > MaxChunkSize || chunk.storedSize > MaxChunkSize) {
+    error = "a chunk of the Content is too large";
+    return CHUNK_TOO_LARGE;
+  }
+
+  if (!builtin || chunk.raw || chunk.kind == 'x' || chunk.kind == 'z')
+    return CHUNK_OK;
+
+  if (chunk.kind == 'e') {
+    if (compress::lzfseAvailable())
+      return CHUNK_OK;
+
+    error = compress::lzfseUnavailableReason();
+  } else {
+    error = std::string("the compression of this stream (pbz") + chunk.kind +
+            ", " + (chunk.kind == '4' ? "LZ4" : "LZBITMAP") +
+            ") is not supported";
+  }
+
+  return CHUNK_UNSUPPORTED;
+}
+
 bool decodeChunks(const Source &content, const std::vector<PbzxChunk> &chunks,
                   const std::vector<ChunkRun> &runs, unsigned threads,
                   ChunkConsumer &consumer, ChunkStats &stats,
@@ -136,12 +161,8 @@ bool decodeChunks(const Source &content, const std::vector<PbzxChunk> &chunks,
     }
 
     for (size_t c = run.first; c <= run.last; c++) {
-      // A size_t of a 32-bit build cannot hold every stored size.
-      if (chunks[c].size > MaxChunkSize ||
-          chunks[c].storedSize > MaxChunkSize) {
-        error = "a chunk of the Content is too large";
+      if (checkChunk(chunks[c], decoder == nullptr, error) != CHUNK_OK)
         return false;
-      }
     }
 
     total += run.last - run.first + 1;

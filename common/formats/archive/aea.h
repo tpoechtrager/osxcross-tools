@@ -66,11 +66,14 @@ const uint8_t AeaChecksumSha256 = 2;
 
 struct AeaInfo {
   AeaInfo()
-      : scryptStrength(0), compression(AeaCompressionXz), payloadSize(0),
+      : scryptStrength(0), compression(AeaCompressionXz),
+        unsupportedCompression(false), payloadSize(0),
         containerSize(0), segmentSize(0), segmentsPerCluster(0) {}
 
   uint8_t scryptStrength;
-  uint8_t compression;    // AeaCompressionXz or AeaCompressionLzfse
+  uint8_t compression;    // One of the AeaCompression constants
+  // Set on failure if the compression is unavailable.
+  bool unsupportedCompression;
   uint64_t payloadSize;   // the bytes after decoding all segments
   uint64_t containerSize; // of the file; equal to the size of the source
   uint32_t segmentSize;   // the size after decoding, but for the last segment

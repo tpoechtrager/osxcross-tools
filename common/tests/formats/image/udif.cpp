@@ -28,11 +28,11 @@ namespace {
 
 // The whole disk, or false if opening or reading fails.
 bool readDisk(const Bytes &image, Bytes &disk, uint64_t cacheBytes,
-              std::string &error) {
+              std::string &error, bool *unsupported = nullptr) {
   archive::MemorySource source(image);
   image::UdifImage udif(cacheBytes);
 
-  if (!udif.open(source, error))
+  if (!udif.open(source, error, unsupported))
     return false;
 
   disk.resize(static_cast<size_t>(udif.size()));
@@ -50,11 +50,13 @@ TEST("udif reads the fixtures and refuses the broken ones") {
     ut::Context context(entry.name);
     Bytes disk;
     std::string error;
-    bool ok = readDisk(entry.input, disk, 32u << 20, error);
+    bool unsupported = false;
+    bool ok = readDisk(entry.input, disk, 32u << 20, error, &unsupported);
     // The images with LZFSE blocks need the LZFSE library.
     const bool lzfse = entry.name.compare(0, 5, "lzfse") == 0;
     const bool expected = entry.ok && (!lzfse || compress::lzfseAvailable());
     CHECK_EQ(ok, expected);
+    CHECK_EQ(unsupported, lzfse && !compress::lzfseAvailable());
 
     if (lzfse && !compress::lzfseAvailable())
       CHECK_CONTAINS(error, "LZFSE=1");

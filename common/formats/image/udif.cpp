@@ -54,7 +54,11 @@ UdifImage::UdifImage(uint64_t cacheBytes)
 
 UdifImage::~UdifImage() {}
 
-bool UdifImage::open(const archive::Source &source, std::string &error) {
+bool UdifImage::open(const archive::Source &source, std::string &error,
+                     bool *unsupported) {
+  if (unsupported)
+    *unsupported = false;
+
   file = nullptr;
   tableList.clear();
   blockList.clear();
@@ -160,6 +164,9 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
         continue;
 
       if (block.type == UDIF_LZFSE && !compress::lzfseAvailable()) {
+        if (unsupported)
+          *unsupported = true;
+
         error = std::string("the image has LZFSE blocks (ULFO): ") +
                 compress::lzfseUnavailableReason();
         return false;

@@ -94,12 +94,14 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
   info.segmentsPerCluster = util::readLE32(root + 20);
 
   if (root[24] == AeaCompressionLzfse && !compress::lzfseAvailable()) {
+    info.unsupportedCompression = true;
     error = std::string("the AEA file is compressed with LZFSE: ") +
             compress::lzfseUnavailableReason();
     return false;
   }
 
   if (root[24] != AeaCompressionXz && root[24] != AeaCompressionLzfse) {
+    info.unsupportedCompression = true;
     error = "unsupported compression of the AEA file (" +
             std::to_string(root[24]) + ")";
     return false;

@@ -230,6 +230,22 @@ TEST("the consumer can stop the run") {
   }
 }
 
+TEST("unsupported compression is refused before reading a chunk") {
+  Stream stream = load("text");
+  stream.chunks[0].kind = '4';
+  stream.chunks[0].raw = false;
+  stream.chunks[0].offset = stream.input.size();
+  archive::MemorySource source(stream.input);
+  Collector collector;
+  archive::ChunkStats stats;
+  std::string error;
+  std::vector<archive::ChunkRun> runs(1, archive::ChunkRun(0, 0));
+  CHECK(!archive::decodeChunks(source, stream.chunks, runs, 2, collector, stats,
+                               error));
+  CHECK_CONTAINS(error, "LZ4");
+  CHECK(collector.events.empty());
+}
+
 TEST("a chunk that is too large is refused before any work") {
   Stream stream = load("text");
   stream.chunks[0].size = archive::MaxChunkSize + 1;
