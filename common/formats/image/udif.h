@@ -23,8 +23,9 @@
 // the image.
 //
 // Block types: stored (raw), zero, ignore (zero as well), zlib, bzip2, ADC and
-// LZMA (UDIF type 0x80000008, "ULMO": an xz stream). LZFSE blocks (type
-// 0x80000007, "ULFO") are refused when the image is opened.
+// LZMA (UDIF type 0x80000008, "ULMO": an xz stream) and LZFSE (type
+// 0x80000007, "ULFO"). LZFSE needs the LZFSE library (compress/lzfse.h);
+// without it an image with such blocks is refused when it is opened.
 
 #include <cstdint>
 #include <list>

@@ -22,6 +22,7 @@
 #include "common/base/util/bytes.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/bzip2.h"
+#include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/compress/zlib.h"
 
@@ -43,7 +44,7 @@ bool addOverflows(uint64_t a, uint64_t b) { return a > UINT64_MAX - b; }
 
 bool compressedType(uint32_t type) {
   return type == UDIF_ADC || type == UDIF_ZLIB || type == UDIF_BZIP2 ||
-         type == UDIF_LZMA;
+         type == UDIF_LZMA || type == UDIF_LZFSE;
 }
 
 } // unnamed namespace
@@ -158,9 +159,14 @@ bool UdifImage::open(const archive::Source &source, std::string &error) {
       if (block.type == UDIF_COMMENT || block.type == UDIF_END)
         continue;
 
-      if (block.type == UDIF_LZFSE ||
-          (block.type != UDIF_ZERO && block.type != UDIF_RAW &&
-           block.type != UDIF_IGNORE && !compressedType(block.type))) {
+      if (block.type == UDIF_LZFSE && !compress::lzfseAvailable()) {
+        error = std::string("the image has LZFSE blocks (ULFO): ") +
+                compress::lzfseUnavailableReason();
+        return false;
+      }
+
+      if (block.type != UDIF_ZERO && block.type != UDIF_RAW &&
+          block.type != UDIF_IGNORE && !compressedType(block.type)) {
         error = "unsupported UDIF block type";
         return false;
       }
@@ -251,6 +257,9 @@ bool UdifImage::decode(size_t index, Decoded &out, std::string &error) const {
   if (block.type == UDIF_ZLIB) {
     ok = compress::decodeZlib(stored.data(), stored.size(), out->data(),
                               size + 1, produced, error) == compress::ZLIB_OK;
+  } else if (block.type == UDIF_LZFSE) {
+    ok = compress::decodeLzfse(stored.data(), stored.size(), out->data(),
+                               size + 1, produced, error);
   } else if (block.type == UDIF_LZMA) {
     ok = compress::decodeXz(stored.data(), stored.size(), out->data(),
                             size + 1, produced, error);

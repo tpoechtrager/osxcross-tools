@@ -16,7 +16,9 @@
 #include <cstring>
 
 #include "common/base/util/bytes.h"
+#include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/compress/zlib.h"
 
 namespace archive {
 
@@ -34,7 +36,11 @@ bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
   if (!source.read(0, header, 12, error))
     return false;
 
-  if (memcmp(header, "pbzx", 4) != 0) {
+  const char kind = header[3];
+
+  if (memcmp(header, "pbz", 3) != 0 ||
+      (kind != 'x' && kind != 'e' && kind != 'z' && kind != '4' &&
+       kind != 'b')) {
     error = "not a pbzx stream";
     return false;
   }
@@ -60,6 +66,7 @@ bool listPbzxChunks(const Source &source, std::vector<PbzxChunk> &chunks,
     chunk.offset = position + 16;
     chunk.start = start;
     chunk.raw = chunk.size == chunk.storedSize;
+    chunk.kind = static_cast<char>(kind);
 
     if (chunk.size == 0 || chunk.storedSize == 0 ||
         chunk.size > PbzxMaxChunkSize) {
@@ -91,9 +98,32 @@ bool decodePbzxChunk(const PbzxChunk &chunk, const uint8_t *stored,
 
   size_t written = 0;
 
-  if (!compress::decodeXz(stored, static_cast<size_t>(chunk.storedSize), out,
-                          static_cast<size_t>(chunk.size), written, error))
+  if (chunk.kind == 'z') {
+    if (compress::decodeZlib(stored, static_cast<size_t>(chunk.storedSize),
+                             out, static_cast<size_t>(chunk.size), written,
+                             error) != compress::ZLIB_OK)
+      return false;
+  } else if (chunk.kind == 'e') {
+    // One byte of room tells data that is too long from data that fits.
+    std::vector<uint8_t> room(static_cast<size_t>(chunk.size) + 1);
+
+    if (!compress::decodeLzfse(stored, static_cast<size_t>(chunk.storedSize),
+                               room.data(), room.size(), written, error))
+      return false;
+
+    if (written == chunk.size)
+      memcpy(out, room.data(), written);
+  } else if (chunk.kind != 'x') {
+    error = std::string("the compression of this stream (pbz") + chunk.kind +
+            ", " + (chunk.kind == '4' ? "LZ4" : "LZBITMAP") +
+            ") is not supported";
     return false;
+  } else if (!compress::decodeXz(stored,
+                                 static_cast<size_t>(chunk.storedSize), out,
+                                 static_cast<size_t>(chunk.size), written,
+                                 error)) {
+    return false;
+  }
 
   if (written != chunk.size) {
     error = "a pbzx chunk decodes to fewer bytes than its header says";

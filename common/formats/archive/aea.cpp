@@ -17,6 +17,7 @@
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
 
 namespace archive {
@@ -92,11 +93,19 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
   info.segmentSize = util::readLE32(root + 16);
   info.segmentsPerCluster = util::readLE32(root + 20);
 
-  if (root[24] != AeaCompressionXz) {
+  if (root[24] == AeaCompressionLzfse && !compress::lzfseAvailable()) {
+    error = std::string("the AEA file is compressed with LZFSE: ") +
+            compress::lzfseUnavailableReason();
+    return false;
+  }
+
+  if (root[24] != AeaCompressionXz && root[24] != AeaCompressionLzfse) {
     error = "unsupported compression of the AEA file (" +
             std::to_string(root[24]) + ")";
     return false;
   }
+
+  info.compression = root[24];
 
   if (root[25] != AeaChecksumSha256) {
     error = "unsupported checksum of the AEA file (" +
@@ -190,6 +199,7 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
       segment.size = size;
       segment.start = start;
       segment.raw = storedSize == size;
+      segment.compression = info.compression;
       memcpy(segment.checksum, slot + 8, sizeof(segment.checksum));
       segments.push_back(segment);
       dataAt += storedSize;
@@ -223,10 +233,27 @@ bool decodeAeaSegment(const AeaSegment &segment, const uint8_t *stored,
   } else {
     size_t written = 0;
 
-    if (!compress::decodeXz(stored, static_cast<size_t>(segment.storedSize),
-                            out, static_cast<size_t>(segment.size), written,
-                            error))
+    if (segment.compression == AeaCompressionLzfse) {
+      // One byte of room tells data that is too long from data that fits.
+      std::vector<uint8_t> room(static_cast<size_t>(segment.size) + 1);
+
+      if (!compress::decodeLzfse(stored,
+                                 static_cast<size_t>(segment.storedSize),
+                                 room.data(), room.size(), written, error))
+        return false;
+
+      if (written != segment.size) {
+        error = "an AEA segment decodes to another size than its table says";
+        return false;
+      }
+
+      memcpy(out, room.data(), static_cast<size_t>(segment.size));
+    } else if (!compress::decodeXz(stored,
+                                   static_cast<size_t>(segment.storedSize),
+                                   out, static_cast<size_t>(segment.size),
+                                   written, error)) {
       return false;
+    }
 
     if (written != segment.size) {
       error = "an AEA segment decodes to fewer bytes than its table says";

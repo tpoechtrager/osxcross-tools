@@ -104,7 +104,10 @@ def parse(data):
                 e["mtime"] = value
             elif key[:3] == "DAT":
                 e["size"] = value
-        if e["type"] is None or not e["path"]:
+        # The first record of "aa archive -d dir" is the directory itself:
+        # type D and an empty path.
+        if e["type"] is None or e["path"] is None or (
+                not e["path"] and e["type"] != ord("D")):
             raise ValueError("no type or path")
         for name in ("uid", "gid", "mode"):
             if e[name] > 0xffffffff:
@@ -242,6 +245,8 @@ def write(directory_name):
     good("other-fields", extra)
 
     long_path = "p" * 65000
+    # What "aa archive -d dir" writes first: the directory, with no path.
+    good("root-directory", directory("") + regular("f", b"data"))
     good("longest-record", record([u("TYP1", ord("D")), p("PATP", long_path),
                                    u("MOD2", 0o40755)]))
     good("many-small-records", b"".join(
@@ -265,7 +270,7 @@ def write(directory_name):
     inner = b"AA01" + struct.pack("<H", 6 + 5) + b"TYP1D"
     raw("no-path", inner)
     raw("no-type", record([p("PATP", "x")]))
-    raw("empty-path", record([u("TYP1", ord("D")), p("PATP", "")]))
+    raw("empty-path", record([u("TYP1", ord("F")), p("PATP", "")]))
     raw("duplicate-type", record([u("TYP1", ord("D")), u("TYP1", ord("F")),
                                   p("PATP", "x")]))
     raw("duplicate-data", record([u("TYP1", ord("F")), p("PATP", "x"),

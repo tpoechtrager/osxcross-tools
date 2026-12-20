@@ -18,7 +18,7 @@ import lzma
 import os
 import struct
 
-from . import common
+from . import common, lzfse
 
 SIGNATURE_SIZE = 128
 UNUSED_SIZE = 96
@@ -141,13 +141,21 @@ def segment_bytes(part, raw=None, check=lzma.CHECK_NONE):
 
 
 def build(payload, seg_size, per, raw=None, check=lzma.CHECK_NONE,
-          auth=1000, profile=0, strength=0, tail=b"", lie=None):
+          auth=1000, profile=0, strength=0, tail=b"", lie=None,
+          compression="xz"):
     """An AEA file. 'lie' is a function that may change the segments
-    (stored bytes, sha256 of the plain bytes) before they are written."""
+    (stored bytes, sha256 of the plain bytes) before they are written.
+    'compression' is "xz" or "lzfse" (the segments are then LZFSE buffers
+    of stored and LZVN blocks, see lzfse.py)."""
     segs = []
     for start in range(0, len(payload), seg_size):
         part = payload[start:start + seg_size]
-        stored, _ = segment_bytes(part, raw, check)
+        if compression == "lzfse":
+            packed = lzfse.encode(part)
+            stored = part if raw or (raw is None and
+                                     len(packed) >= len(part)) else packed
+        else:
+            stored, _ = segment_bytes(part, raw, check)
         segs.append([stored, hashlib.sha256(part).digest(), len(part)])
     if lie:
         lie(segs)
@@ -168,7 +176,7 @@ def build(payload, seg_size, per, raw=None, check=lzma.CHECK_NONE,
         body += table + macs + b"".join(s[0] for s in group)
     container = len(head) + 80 + len(body)
     root = struct.pack("<QQII", len(payload), container, seg_size, per) + \
-        bytes([0x78, 2]) + bytes(22)
+        bytes([0x65 if compression == "lzfse" else 0x78, 2]) + bytes(22)
     return head + root + common.random_bytes("rootmac", 32) + body + tail
 
 
@@ -257,7 +265,9 @@ def write(directory):
                                        4),
         "auth-data-beyond-file": patched(8, struct.pack("<I", 1 << 19), 4),
         "headers-cut": ok[:root + 40],
-        "compression-lzfse": patched(root + 24, b"e", 1),
+        "compression-lz4": patched(root + 24, b"4", 1),
+        "compression-lzbitmap": patched(root + 24, b"b", 1),
+        "compression-zlib": patched(root + 24, b"z", 1),
         "compression-none": patched(root + 24, b"\0", 1),
         "checksum-none": patched(root + 25, b"\0", 1),
         "checksum-1": patched(root + 25, b"\x01", 1),
@@ -296,6 +306,25 @@ def write(directory):
         root + 8, struct.pack("<Q", len(ok) + 10), 8) + bytes(10)
     for name, data in bad.items():
         m.add("invalid-" + name, "aea", data, None)
+
+    # LZFSE segments: the listing is the same as for xz (parse() reads the
+    # algorithm byte as xz only, so these files have no listing text; the
+    # test reads them with the payload that is saved next to them).
+    lz = common.Manifest(os.path.join(os.path.dirname(directory), "aealzfse"))
+    for name, data, size, per, kw in (
+            ("text", text[:50000], 10000, 4, {}),
+            ("mixed", text[:30000] + noise[:30000] + text[:30000], 20000, 2,
+             {}),
+            ("one-byte", b"x", 4096, 256, {}),
+            ("raw", noise[:20000], 5000, 256, {"raw": True}),
+            ("empty", b"", 4096, 256, {})):
+        lz.add(name, "aea", build(data, size, per, compression="lzfse", **kw),
+               data)
+    # A segment without its end block: LZFSE fails, the SHA-256 is not
+    # reached.
+    cut = build(text[:10000], 10000, 4, compression="lzfse")
+    lz.add("cut-segment", "aea", cut[:-4] + bytes(4), None)
+    lz.close()
 
     # Every prefix of a small file must fail.
     add(m, "small", build(text[:50], 20, 2, auth=10), text[:50])

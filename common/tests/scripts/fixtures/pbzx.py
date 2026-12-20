@@ -11,8 +11,9 @@
 import lzma
 import os
 import struct
+import zlib
 
-from . import common
+from . import common, lzfse
 
 
 def chunk_bytes(data, size, raw=None, xz_check=lzma.CHECK_NONE):
@@ -26,8 +27,8 @@ def chunk_bytes(data, size, raw=None, xz_check=lzma.CHECK_NONE):
     return chunks
 
 
-def stream(chunks, flags=0x01000000):
-    out = b"pbzx" + struct.pack(">Q", flags)
+def stream(chunks, flags=0x01000000, magic=b"pbzx"):
+    out = magic + struct.pack(">Q", flags)
     for size, stored, _ in chunks:
         out += struct.pack(">QQ", size, len(stored)) + stored
     return out
@@ -93,6 +94,38 @@ def write(directory):
     m.add("corrupt-xz", "pbzx", stream(lying),
           expected(m, "corrupt-xz", lying, text[:100000],
                    ["fail"] + ["ok"] * (len(chunks) - 1)))
+
+    # The streams of "aa archive -a <algorithm>" have the same layout with
+    # another letter and 4 MiB chunks (here smaller): zlib, LZFSE (stored
+    # and LZVN blocks), LZ4 and LZBITMAP, which are listed but not decoded.
+    kinds = common.Manifest(os.path.join(os.path.dirname(directory), "pbzkinds"))
+    part = text[:60000]
+    for letter, encode in ((b"z", zlib.compress), (b"e", lzfse.encode)):
+        chunks = []
+        for start in range(0, len(part), 25000):
+            piece = part[start:start + 25000]
+            packed = encode(piece)
+            chunks.append((len(piece), packed, False))
+        kinds.add("pbz" + letter.decode(), "pbzx",
+                  stream(chunks, 4 << 20, b"pbz" + letter), part)
+        # A chunk that does not shrink is stored.
+        kinds.add("pbz" + letter.decode() + "-raw", "pbzx", stream(
+            [(len(noise[:5000]), noise[:5000], True)], 4 << 20,
+            b"pbz" + letter), noise[:5000])
+    for letter in (b"4", b"b"):
+        chunks = [(len(part), b"bv41" + bytes(100), False)]
+        kinds.add("pbz" + letter.decode(), "pbzx", stream(
+            chunks, 4 << 20, b"pbz" + letter), None)
+        kinds.add("pbz" + letter.decode() + "-raw", "pbzx", stream(
+            [(len(noise[:5000]), noise[:5000], True)], 4 << 20,
+            b"pbz" + letter), noise[:5000])
+    bad = lfs = lzfse.encode(part[:30000])
+    kinds.add("pbze-cut", "pbzx", stream(
+        [(30000, lfs[:-4] + bytes(4), False)], 4 << 20, b"pbze"), None)
+    kinds.add("pbzz-corrupt", "pbzx", stream(
+        [(len(part), zlib.compress(part)[:-3] + b"xyz", False)], 4 << 20,
+        b"pbzz"), None)
+    kinds.close()
 
     bad = {
         "empty": b"",

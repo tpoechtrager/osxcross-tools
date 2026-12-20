@@ -15,6 +15,7 @@
 
 #include <sstream>
 
+#include "common/formats/compress/lzfse.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -124,4 +125,60 @@ TEST("the pbzx reader works on the Content of a window of a larger file") {
     CHECK(!archive::listPbzxChunks(tooLong, chunks, error));
     CHECK(chunks.empty());
   }
+}
+
+// The streams of "aa archive" with other compressions: the same layout, with
+// another letter. The files are written by scripts/fixtures/pbzx.py, the
+// payload is the expected output; the chunks of LZ4 and LZBITMAP are listed
+// but not decoded.
+TEST("the pbzx reader reads the other kinds of Apple Archive streams") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("pbzkinds")) {
+    ut::Context context(entry.name);
+    archive::MemorySource source(entry.input);
+    std::vector<archive::PbzxChunk> chunks;
+    std::string error;
+    REQUIRE(archive::listPbzxChunks(source, chunks, error));
+    REQUIRE(!chunks.empty());
+    CHECK_EQ(chunks[0].kind, entry.name[3]);
+
+    Bytes payload;
+    bool good = true;
+
+    for (const archive::PbzxChunk &chunk : chunks) {
+      Bytes stored(static_cast<size_t>(chunk.storedSize));
+      REQUIRE(source.read(chunk.offset, stored.data(), stored.size(), error));
+      Bytes out(static_cast<size_t>(chunk.size));
+
+      if (!archive::decodePbzxChunk(chunk, stored.data(), out.data(), error)) {
+        good = false;
+        CHECK(!error.empty());
+
+        if (entry.name == "pbz4" || entry.name == "pbzb")
+          CHECK_CONTAINS(error, "not supported");
+
+        if (entry.name.compare(0, 4, "pbze") == 0 &&
+            !compress::lzfseAvailable())
+          CHECK_CONTAINS(error, "LZFSE=1");
+
+        break;
+      }
+
+      payload.insert(payload.end(), out.begin(), out.end());
+    }
+
+    // LZFSE needs the library, except for the chunks that are stored.
+    const bool needsLibrary =
+        entry.name == "pbze" && !compress::lzfseAvailable();
+    CHECK_EQ(good, entry.ok && !needsLibrary &&
+                       !(entry.name == "pbz4" || entry.name == "pbzb"));
+
+    if (good)
+      CHECK(payload == entry.expected);
+
+    checked++;
+  }
+
+  CHECK_EQ(checked, 10u);
 }

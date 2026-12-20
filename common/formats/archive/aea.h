@@ -37,8 +37,11 @@
 // is not authenticated. The payload of a segment is the xz stream (no check
 // field) that the writer produces, or the bytes as they are if the stored
 // size equals the size, which is what the writer does for data that does not
-// compress. Segments can be listed without decoding any of them, and each
-// can be decoded alone.
+// compress. A file whose compression field says LZFSE has LZFSE buffers
+// instead of the xz streams; they need the LZFSE library
+// (compress/lzfse.h), and without it the file is refused when it is listed.
+// Segments can be listed without decoding any of them, and each can be
+// decoded alone.
 
 #include <cstddef>
 #include <cstdint>
@@ -54,16 +57,20 @@ namespace archive {
 const uint32_t AeaMaxSegmentSize = 1u << 30;
 const uint32_t AeaMaxSegmentsPerCluster = 1u << 16;
 
-// The values of the compression and checksum fields that are read.
+// The values of the compression and checksum fields that are read. The
+// other compressions of the format are '0' (none), '4' (LZ4), 'b' (LZBITMAP)
+// and 'z' (zlib).
 const uint8_t AeaCompressionXz = 'x';
+const uint8_t AeaCompressionLzfse = 'e';
 const uint8_t AeaChecksumSha256 = 2;
 
 struct AeaInfo {
   AeaInfo()
-      : scryptStrength(0), payloadSize(0), containerSize(0), segmentSize(0),
-        segmentsPerCluster(0) {}
+      : scryptStrength(0), compression(AeaCompressionXz), payloadSize(0),
+        containerSize(0), segmentSize(0), segmentsPerCluster(0) {}
 
   uint8_t scryptStrength;
+  uint8_t compression;    // AeaCompressionXz or AeaCompressionLzfse
   uint64_t payloadSize;   // the bytes after decoding all segments
   uint64_t containerSize; // of the file; equal to the size of the source
   uint32_t segmentSize;   // the size after decoding, but for the last segment
@@ -72,7 +79,8 @@ struct AeaInfo {
 
 struct AeaSegment {
   AeaSegment()
-      : offset(0), storedSize(0), size(0), start(0), raw(false) {
+      : offset(0), storedSize(0), size(0), start(0), raw(false),
+        compression(AeaCompressionXz) {
     for (size_t i = 0; i < sizeof(checksum); i++)
       checksum[i] = 0;
   }
@@ -82,11 +90,13 @@ struct AeaSegment {
   uint64_t size;       // the length after decoding
   uint64_t start;      // the position of the decoded bytes in the payload
   bool raw;            // the stored bytes are the data
+  uint8_t compression; // of the stored bytes if they are not raw
   uint8_t checksum[32]; // SHA-256 of the decoded bytes
 };
 
 // Reads the headers and the tables of all clusters, and nothing else. Fails
-// if the file is not an AEA of profile 0 with xz and SHA-256, if a size is
+// if the file is not an AEA of profile 0 with xz (or LZFSE, if the library is
+// there) and SHA-256, if a size is
 // not what the root header says (every segment has 'segmentSize' bytes but
 // the last), if a table or a segment is not inside the file, if the segments
 // do not end where the file ends, or if an unused slot is not zero. Bytes

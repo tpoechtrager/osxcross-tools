@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <sstream>
 
+#include "common/formats/compress/lzfse.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -192,6 +193,59 @@ TEST("the AEA reader lists and decodes the segments of the fixtures") {
   }
 
   CHECK_EQ(listed, 24u);
+}
+
+// The files with LZFSE segments are written by scripts/fixtures/aea.py (the
+// segments hold stored and LZVN blocks; the payload is saved with them).
+TEST("the AEA reader reads LZFSE segments with the library, and says what "
+     "it needs without it") {
+  size_t checked = 0;
+
+  for (const harness::Case &entry : harness::loadCases("aealzfse")) {
+    ut::Context context(entry.name);
+    archive::MemorySource source(entry.input);
+    archive::AeaInfo info;
+    std::vector<archive::AeaSegment> segments;
+    std::string error;
+    const bool listed = archive::listAeaSegments(source, info, segments, error);
+
+    if (!compress::lzfseAvailable()) {
+      CHECK(!listed);
+      CHECK_CONTAINS(error, "LZFSE=1");
+      checked++;
+      continue;
+    }
+
+    REQUIRE(listed);
+    CHECK_EQ(info.compression, archive::AeaCompressionLzfse);
+    Bytes payload;
+    bool good = true;
+
+    for (const archive::AeaSegment &segment : segments) {
+      Bytes stored(static_cast<size_t>(segment.storedSize));
+      REQUIRE(source.read(segment.offset, stored.data(), stored.size(),
+                          error));
+      Bytes out(static_cast<size_t>(segment.size));
+
+      if (!archive::decodeAeaSegment(segment, stored.data(), out.data(), true,
+                                     error)) {
+        good = false;
+        CHECK(!error.empty());
+        break;
+      }
+
+      payload.insert(payload.end(), out.begin(), out.end());
+    }
+
+    CHECK_EQ(good, entry.ok);
+
+    if (entry.ok)
+      CHECK(payload == entry.expected);
+
+    checked++;
+  }
+
+  CHECK_EQ(checked, 6u);
 }
 
 TEST("the AEA reader finds the same segments in a window of a larger file") {

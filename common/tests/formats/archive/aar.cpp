@@ -243,7 +243,7 @@ TEST("the Apple Archive reader matches the reference on the fixtures") {
     }
   }
 
-  CHECK_EQ(good, 7u);
+  CHECK_EQ(good, 8u);
 }
 
 TEST("the Apple Archive reader skips data without delivering it") {

@@ -28,7 +28,7 @@ import subprocess
 import tempfile
 import zlib
 
-from . import common
+from . import common, lzfse, lzvn
 
 BS = 4096              # allocation block
 NODE = 512             # node size of all trees
@@ -76,8 +76,9 @@ class Item:
         self.gid = kw.get("gid", 20)
         self.mtime = kw.get("mtime", 1400000000)
         self.fragments = kw.get("fragments", 1)
-        # None, "attr", "attr-stored", "rsrc", "rsrc-stored-first",
-        # "rsrc-stored-last", "type7", "type8"
+        # None, one of ATTR_KINDS (the data in the attribute) or RSRC_KINDS
+        # (in the resource fork): zlib is "attr" and "rsrc", LZVN "lzvn-...",
+        # LZFSE "lzfse-...", "type9" is a type that is not read.
         self.compress = kw.get("compress")
         self.inode = kw.get("inode", 0)        # link to an inode of this number
         self.is_inode = kw.get("is_inode", 0)  # this file is the inode N
@@ -120,6 +121,32 @@ def resource_fork(data, stored_block=None):
               bytes.fromhex("0000000a0001ffff") + bytes(8))
     assert len(footer) == 50
     return head + u32(len(section)) + section + footer
+
+
+def chunk_fork(data, encode, stored_first=False):
+    """The resource fork of a type 8 or 12 file: the offsets of the chunks
+    (little endian, one more than there are chunks) and the chunks, each of
+    64 KiB of data but the last. A chunk is stored (after 0x06) if
+    'stored_first' is set and it is the first."""
+    chunks = []
+    for i, part in enumerate(pack_blocks(data)):
+        if stored_first and i == 0:
+            chunks.append(b"\x06" + part)
+        else:
+            chunks.append(encode(part))
+    offset = 4 * (len(chunks) + 1)
+    table = b""
+    for chunk in chunks:
+        table += struct.pack("<I", offset)
+        offset += len(chunk)
+    table += struct.pack("<I", offset)
+    return table + b"".join(chunks)
+
+
+ATTR_KINDS = ("attr", "attr-stored", "lzvn-attr", "lzvn-attr-stored",
+              "lzfse-attr", "type9")
+RSRC_KINDS = ("rsrc", "rsrc-stored-first", "rsrc-stored-last", "lzvn-rsrc",
+              "lzvn-rsrc-stored-first", "lzfse-rsrc")
 
 
 def decmpfs(kind, size, payload):
@@ -192,11 +219,17 @@ class Builder:
             else:
                 data_fork = data
             item.extents = self.allocate(data_fork, item.fragments)
-            if item.compress and item.compress.startswith("rsrc"):
+            if item.compress in RSRC_KINDS:
                 stored = {"rsrc-stored-first": 0,
                           "rsrc-stored-last": len(pack_blocks(
                               item.content)) - 1}.get(item.compress)
-                item.rsrc = resource_fork(item.content, stored)
+                if item.compress.startswith("lzvn-rsrc"):
+                    item.rsrc = chunk_fork(item.content, lzvn.compress,
+                                           item.compress.endswith("first"))
+                elif item.compress == "lzfse-rsrc":
+                    item.rsrc = chunk_fork(item.content, lzfse.encode)
+                else:
+                    item.rsrc = resource_fork(item.content, stored)
                 item.rsrc_extents = self.allocate(item.rsrc, 1)
             for fork, extents in ((0, item.extents), (0xff, item.rsrc_extents)):
                 if len(extents) > 8:
@@ -360,12 +393,21 @@ class Builder:
                     value = decmpfs(3, size, payload)
                 elif item.compress == "attr-stored":
                     value = decmpfs(3, size, b"\xff" + item.content)
-                elif item.compress in ("rsrc", "rsrc-stored-first", "rsrc-stored-last"):
+                elif item.compress in ("rsrc", "rsrc-stored-first",
+                                       "rsrc-stored-last"):
                     value = decmpfs(4, size, b"")
-                elif item.compress == "type7":
+                elif item.compress == "lzvn-attr":
+                    value = decmpfs(7, size, lzvn.compress(item.content))
+                elif item.compress == "lzvn-attr-stored":
                     value = decmpfs(7, size, b"\x06" + item.content)
-                else:
+                elif item.compress.startswith("lzvn-rsrc"):
                     value = decmpfs(8, size, b"")
+                elif item.compress == "lzfse-attr":
+                    value = decmpfs(11, size, lzfse.encode(item.content))
+                elif item.compress == "lzfse-rsrc":
+                    value = decmpfs(12, size, b"")
+                else:
+                    value = decmpfs(9, size, item.content)
                 attrs.append(("com.apple.decmpfs", value))
             for name, value in attrs:
                 key = (u16(0) + u32(item.cnid) + u32(0) + units(name))
@@ -577,14 +619,13 @@ class Builder:
             size = len(src.content)
             storage = "plain"
             extra = hashlib.sha1(src.content).hexdigest()
-            if src.compress in ("attr", "attr-stored"):
-                storage = "decmpfs-attr"
-            elif src.compress in ("rsrc", "rsrc-stored-first",
-                                  "rsrc-stored-last"):
-                storage = "decmpfs-rsrc"
-            elif src.compress in ("type7", "type8"):
+            if src.compress == "type9":
                 storage = "unsupported"
                 extra = "ERROR"
+            elif src.compress in ATTR_KINDS:
+                storage = "decmpfs-attr"
+            elif src.compress in RSRC_KINDS:
+                storage = "decmpfs-rsrc"
         link = item.inode
         return "%s\t%s\t%o\t%d\t%d\t%d\t%d\t%d\t%s\t%s\n" % (
             item.path, typ, mode, src.uid, src.gid,
@@ -642,8 +683,26 @@ def model(hfsx=False):
     b.add("zip/rsrc-stored-last", "file",
           content=common.random_bytes("t", 100000),
           compress="rsrc-stored-last")
-    b.add("zip/type7", "file", content=sample("t7", 100), compress="type7")
-    b.add("zip/type8", "file", content=sample("t8", 100), compress="type8")
+    # LZVN (types 7 and 8) and LZFSE (types 11 and 12). The files with
+    # "lzfse" in the name need the LZFSE library to be read.
+    b.add("zip/lzvn-attr", "file", content=sample("l7", 3000),
+          compress="lzvn-attr")
+    b.add("zip/lzvn-attr-stored", "file",
+          content=common.random_bytes("l7s", 300),
+          compress="lzvn-attr-stored")
+    b.add("zip/lzvn-rsrc", "file", content=sample("l8", 200000),
+          compress="lzvn-rsrc")
+    b.add("zip/lzvn-rsrc-exact", "file", content=sample("l8e", 131072),
+          compress="lzvn-rsrc")
+    b.add("zip/lzvn-rsrc-stored-first", "file",
+          content=common.random_bytes("l8s", 100000),
+          compress="lzvn-rsrc-stored-first")
+    b.add("zip/lzfse-attr", "file", content=sample("l11", 3000),
+          compress="lzfse-attr")
+    b.add("zip/lzfse-rsrc", "file", content=sample("l12", 200000),
+          compress="lzfse-rsrc")
+    # Type 9 is not read.
+    b.add("zip/type9", "file", content=sample("t9", 100), compress="type9")
     b.add("zip/with-attrs", "file", content=sample("xa", 500),
           compress="attr",
           attrs=[("com.apple.FinderInfo", bytes(32)),
@@ -699,7 +758,9 @@ def check_with_7z(name, image, listing):
     """7z reads the volume that the writer made and gets the same files: the
     volume is valid and the layout of the compressed files is the real one.
     This does not set the expected result, which is the model. 7z does not
-    resolve hard links and does not read the types 7 and 8 of the fixtures."""
+    resolve hard links and does not read the LZFSE files of the fixtures (it
+    wants the LZFSE blocks of the library, not LZVN blocks in an LZFSE
+    stream) and type 9."""
     tool = shutil.which("7z")
     if not tool:
         return
@@ -714,7 +775,8 @@ def check_with_7z(name, image, listing):
         for line in listing.split("\n"):
             f = line.split("\t")
             if len(f) < 10 or f[1] != "file" or f[7] != "0" or \
-                    f[9] == "ERROR" or f[0].endswith("rsrc-stored-last"):
+                    f[9] == "ERROR" or f[0].endswith("rsrc-stored-last") or \
+                    "lzfse" in f[0]:
                 continue
             # 7z writes ':' of a name as '_'.
             file = root + "/" + f[0].replace(":", "_")

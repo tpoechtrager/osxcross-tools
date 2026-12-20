@@ -20,6 +20,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/crypto/builtin/sha.h"
+#include "common/formats/compress/lzfse.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
@@ -61,6 +62,32 @@ std::string contentHash(const image::HfsVolume &volume,
   uint8_t digest[crypto::builtin::Sha1::DigestSize];
   sha.finish(digest);
   return hex(digest, sizeof(digest));
+}
+
+// The expected listing of a case. The files of the LZFSE kinds (zip/lzfse-*)
+// cannot be read without the LZFSE library, so their line ends with ERROR.
+std::string expectedListing(const harness::Case &entry) {
+  const std::string text(entry.expected.begin(), entry.expected.end());
+
+  if (compress::lzfseAvailable())
+    return text;
+
+  std::string result;
+  size_t at = 0;
+
+  while (at < text.size()) {
+    size_t end = text.find('\n', at);
+    end = end == std::string::npos ? text.size() : end + 1;
+    std::string line = text.substr(at, end - at);
+
+    if (line.compare(0, 9, "zip/lzfse") == 0)
+      line = line.substr(0, line.rfind('\t', line.size() - 2) + 1) + "ERROR\n";
+
+    result += line;
+    at = end;
+  }
+
+  return result;
 }
 
 // The lines of the expected files: see scripts/fixtures/hfsplus.py.
@@ -117,8 +144,7 @@ TEST("hfsplus lists the files of the fixtures and reads their content") {
     CHECK_EQ(volume.blockSize(), 4096u);
     Lister lister(volume);
     REQUIRE(volume.walk(lister, error));
-    CHECK_EQ(lister.text,
-             std::string(entry.expected.begin(), entry.expected.end()));
+    CHECK_EQ(lister.text, expectedListing(entry));
   }
 }
 
@@ -141,8 +167,7 @@ TEST("hfsplus reads the same bytes in pieces of any size") {
       ut::Context context("pieces of " + std::to_string(piece));
       Lister lister(volume, piece);
       REQUIRE(volume.walk(lister, error));
-      CHECK_EQ(lister.text,
-               std::string(entry.expected.begin(), entry.expected.end()));
+      CHECK_EQ(lister.text, expectedListing(entry));
     }
   }
 }
@@ -177,9 +202,15 @@ TEST("hfsplus refuses reads that do not fit and links that are not links") {
           seen++;
         }
 
-        if (e.path == "zip/type7") {
+        if (e.path == "zip/type9") {
           CHECK(!volume.readFile(e, 0, &byte, 1, error));
-          CHECK_CONTAINS(error, "type 7");
+          CHECK_CONTAINS(error, "type 9");
+          seen++;
+        }
+
+        if (e.path == "zip/lzfse-attr" && !compress::lzfseAvailable()) {
+          CHECK(!volume.readFile(e, 0, &byte, 1, error));
+          CHECK_CONTAINS(error, "LZFSE=1");
           seen++;
         }
 
@@ -198,7 +229,7 @@ TEST("hfsplus refuses reads that do not fit and links that are not links") {
     } check(volume);
 
     REQUIRE(volume.walk(check, error));
-    CHECK_EQ(check.seen, 3);
+    CHECK_EQ(check.seen, compress::lzfseAvailable() ? 3 : 4);
   }
 }
 
@@ -355,8 +386,7 @@ TEST("hfsplus content can be read by several threads at once") {
           const image::HfsEntry &e = collect.entries[i];
 
           // The path is the first column of its line in the listing.
-          const std::string text(entry.expected.begin(),
-                                 entry.expected.end());
+          const std::string text = expectedListing(entry);
           const size_t at = text.find("\n" + e.path + "\t");
           const size_t from = at == std::string::npos
                                   ? text.find(e.path + "\t") : at + 1;

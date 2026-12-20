@@ -196,8 +196,10 @@ bool AarReader::parseRecord(const uint8_t *p, size_t size,
     seen |= bit;
   }
 
+  // The first record of an archive that "aa archive -d <dir>" writes is the
+  // directory itself: type D and an empty path.
   if ((seen & HAS_TYPE) == 0 || (seen & HAS_PATH) == 0 ||
-      current.path.empty())
+      (current.path.empty() && current.type != 'D'))
     return fail("a record without type or path" + where, error);
 
   current.dataOffset = current.headerOffset + size;

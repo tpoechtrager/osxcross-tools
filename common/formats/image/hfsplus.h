@@ -23,9 +23,12 @@
 //   - symbolic links (the data fork holds the target),
 //   - hard links: the entry of a link has the data and attributes of the
 //     file in the private directory,
-//   - HFS compression (decmpfs, types 3 and 4: zlib in the attribute or in
-//     the resource fork); the entry gives the uncompressed size and the
-//     reading returns uncompressed data. Other types make a read fail.
+//   - HFS compression (decmpfs): zlib (types 3 and 4), LZVN (types 7 and 8)
+//     and LZFSE (types 11 and 12), with the data in the attribute (odd
+//     types) or in the resource fork (even types); the entry gives the
+//     uncompressed size and the reading returns uncompressed data. LZFSE
+//     needs the LZFSE library (see compress/lzfse.h); without it a read of
+//     such a file fails. Other types make a read fail.
 //
 // Names are UTF-8 from the UTF-16 of the volume, as stored (decomposed). A
 // '/' in a name on the volume is the ':' of the POSIX name, as the BSD layer
@@ -56,8 +59,8 @@ struct HfsEntry {
   // How the content of a file is stored.
   enum Storage {
     PLAIN,           // the data fork
-    COMPRESSED_ATTR, // decmpfs type 3: zlib data in the attribute
-    COMPRESSED_RSRC, // decmpfs type 4: zlib blocks in the resource fork
+    COMPRESSED_ATTR, // decmpfs type 3, 7 or 11: the data in the attribute
+    COMPRESSED_RSRC, // decmpfs type 4, 8 or 12: blocks in the resource fork
     UNSUPPORTED      // another decmpfs type: 'compression' has it
   };
 

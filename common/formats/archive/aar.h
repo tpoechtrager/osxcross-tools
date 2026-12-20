@@ -35,7 +35,9 @@
 // blobs; every other type fails, because the size of the value is not
 // known. The stream has no trailer: it ends after the last record or data.
 // Hard links are not special: the Xcode files hold every link as a file with
-// its data.
+// its data. A stream that "aa archive -d <dir>" writes starts with the
+// directory itself, a record of type D with an empty path; the reader
+// reports it as an entry with an empty path (no other type may have one).
 //
 // Positions are those of the stream, so that a reader can start in the
 // middle of a stream, at the position of a record that is known, and so that

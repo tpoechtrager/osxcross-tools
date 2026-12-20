@@ -18,6 +18,7 @@
 #include <cstring>
 #include <map>
 
+#include "common/formats/compress/lzfse.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
@@ -50,7 +51,13 @@ TEST("udif reads the fixtures and refuses the broken ones") {
     Bytes disk;
     std::string error;
     bool ok = readDisk(entry.input, disk, 32u << 20, error);
-    CHECK_EQ(ok, entry.ok);
+    // The images with LZFSE blocks need the LZFSE library.
+    const bool lzfse = entry.name.compare(0, 5, "lzfse") == 0;
+    const bool expected = entry.ok && (!lzfse || compress::lzfseAvailable());
+    CHECK_EQ(ok, expected);
+
+    if (lzfse && !compress::lzfseAvailable())
+      CHECK_CONTAINS(error, "LZFSE=1");
 
     if (ok && entry.ok)
       CHECK(disk == entry.expected);
@@ -105,12 +112,48 @@ TEST("udif gives a reason for each wrong bzip2 or lzma block") {
   }
 }
 
+TEST("udif gives a reason for each wrong LZFSE block") {
+  if (!compress::lzfseAvailable())
+    SKIP("built without LZFSE=1");
+
+  struct Row {
+    const char *name;
+    const char *message;
+  };
+  const Row rows[] = {
+      {"lzfse-truncated", "too large"},
+      {"lzfse-long-data", "too large"},
+      {"lzfse-short-data", "wrong size"},
+      {"lzfse-corrupt-data", "LZFSE"},
+  };
+  std::vector<harness::Case> cases = harness::loadCases("udif");
+
+  for (const Row &row : rows) {
+    ut::Context context(row.name);
+    size_t found = 0;
+
+    for (const harness::Case &entry : cases) {
+      if (entry.name != row.name)
+        continue;
+
+      Bytes disk;
+      std::string error;
+      CHECK(!readDisk(entry.input, disk, 32u << 20, error));
+      CHECK_CONTAINS(error, row.message);
+      found++;
+    }
+
+    CHECK_EQ(found, static_cast<size_t>(1));
+  }
+}
+
 TEST("udif reads ranges of any size and offset with a cache of one block") {
   std::vector<harness::Case> cases = harness::loadCases("udif");
   size_t checked = 0;
 
   for (const harness::Case &entry : cases) {
-    if (!entry.ok)
+    if (!entry.ok || (entry.name.compare(0, 5, "lzfse") == 0 &&
+                      !compress::lzfseAvailable()))
       continue;
 
     ut::Context context(entry.name);

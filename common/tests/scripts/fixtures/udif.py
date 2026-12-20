@@ -13,7 +13,7 @@ import random
 import struct
 import zlib
 
-from . import adc, common
+from . import adc, common, lzfse
 
 TYPE = {"zero": 0, "raw": 1, "ignore": 2, "adc": 0x80000004,
         "zlib": 0x80000005, "bzip2": 0x80000006,
@@ -56,6 +56,8 @@ def pack(kind, data):
         return bz2.compress(data) + b"junk after the stream"
     if kind == "lzma":
         return lzma.compress(data)
+    if kind == "lzfse":
+        return lzfse.encode(data)
     if kind == "adc":
         return adc_pack(data)
     if kind == "raw":
@@ -196,13 +198,6 @@ def write(directory):
     m.add("no-koly", "udif", good[:-512] + bytes(512), None)
     m.add("too-short", "udif", good[:100], None)
     m.add("empty", "udif", b"", None)
-    for kind in ("lzfse",):
-        bad = build(disk, [("X (Apple_HFS : 0)", 0, 0, [("raw", 400)])],
-                    extra=lambda b, kind=kind: [dict(
-                        b[0], Data=b[0]["Data"][:204] + struct.pack(
-                            ">IIQQQQ", TYPE[kind], 0, 0, 400, 0, 100) +
-                        b[0]["Data"][244:])])
-        m.add("type-" + kind, "udif", bad, None)
 
     def tweak(offset, value, fmt):
         def inner(blkx):
@@ -251,6 +246,23 @@ def write(directory):
                                      ("lzma", 150), ("raw", 50)])]), disk)
     m.add("lzma-one-block", "udif", build(disk, [
         ("L (Apple_HFS : 0)", 0, 0, [("lzma", 400)])]), disk)
+    # ULFO: blocks of LZFSE data. Without the LZFSE library the image is
+    # refused when it is opened.
+    m.add("lzfse-blocks", "udif", build(disk, [
+        ("L (Apple_HFS : 0)", 0, 0, [("lzfse", 100), ("zlib", 100),
+                                     ("lzfse", 150), ("raw", 50)])]), disk)
+    lf = [("X (Apple_HFS : 0)", 0, 0, [("lzfse", 100), ("raw", 100)])]
+    lfsize = len(lzfse.encode(disk[:100 * 512]))
+    m.add("lzfse-truncated", "udif",
+          build(disk, lf, extra=tweak(204 + 32, lfsize - 10, ">Q")), None)
+    m.add("lzfse-long-data", "udif",
+          build(disk, lf, extra=tweak(204 + 16, 99, ">Q")), None)
+    m.add("lzfse-short-data", "udif",
+          build(disk, [lf[0][:3] + ([("lzfse", 100)],)],
+                extra=tweak(204 + 16, 120, ">Q")), None)
+    bad = bytearray(build(disk, lf))
+    bad[0] ^= 0x10  # the magic of the first block
+    m.add("lzfse-corrupt-data", "udif", bytes(bad), None)
     lz = [("X (Apple_HFS : 0)", 0, 0, [("lzma", 100), ("raw", 100)])]
     lzsize = len(lzma.compress(disk[:100 * 512]))
     for name, at in (("lzma-corrupt-data", lzsize // 2),
