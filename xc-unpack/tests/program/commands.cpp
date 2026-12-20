@@ -579,6 +579,24 @@ TEST("a Payload that is not a cpio archive, or that the XAR archive "
   CHECK_CONTAINS(cut.err, "installer package");
 }
 
+TEST("compression status is independent of path names") {
+  for (const char *name : {"aea-4", "aea-b"}) {
+    Result result = runTool({"info", in(name)});
+    CHECK_EQ(result.status, 4);
+    CHECK_CONTAINS(result.err, "unsupported compression");
+  }
+
+  Result missing = runTool({"cat", in("aea"), "LZFSE=1"});
+  CHECK_EQ(missing.status, 1);
+  CHECK_CONTAINS(missing.err, "LZFSE=1");
+
+  if (compress::lzfseAvailable()) {
+    Result info = runTool({"info", in("aea-lzfse")});
+    CHECK_EQ(info.status, 0);
+    CHECK_CONTAINS(info.out, "LZFSE, SHA-256");
+  }
+}
+
 TEST("LZFSE data is read with the library and not supported without it") {
   const char *const names[] = {"udif-lzfse", "aea-lzfse", "pbze-aar"};
 
@@ -620,6 +638,19 @@ TEST("LZFSE data is read with the library and not supported without it") {
   }
 }
 
+TEST("info takes the compression of an empty stream from its magic") {
+  for (const char *name : {"pbze", "pbzz"}) {
+    Result result = runTool({"info", in(std::string(name) + "-empty")});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.out, std::string("format: ") + name);
+  }
+}
+
+TEST("the content probe limits the stored size before decoding") {
+  Result result = runTool({"info", in("pbzz-large")});
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out, "too large");
+}
 TEST("streams of other compressions: zlib is read, LZ4 is not supported") {
   for (const char *name : {"pbzz-aar", "pbzz-cpio"}) {
     ut::Context context(name);

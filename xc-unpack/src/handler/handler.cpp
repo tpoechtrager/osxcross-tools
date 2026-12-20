@@ -40,13 +40,6 @@ Status Handler::unsupported(Context &context, const char *command) const {
   return UNSUPPORTED;
 }
 
-Status statusOf(const std::string &error) {
-  return error.find("LZFSE=1") != std::string::npos ||
-                 error.find("of this stream (pbz") != std::string::npos
-             ? UNSUPPORTED
-             : FAILED;
-}
-
 std::string normalizePath(const std::string &path) {
   size_t start = 0;
 

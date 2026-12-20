@@ -754,7 +754,8 @@ size_t cpioHead(Context &context, CpioKind kind, uint8_t *magic,
   size_t count = 0;
 
   if (kind == PBZX)
-    pbzxHead(*context.source, magic, size, count, context.error);
+    pbzxHead(*context.source, magic, size, count, context.error,
+             context.unsupportedCompression);
   else if (kind == GZIP)
     detect::decodedHead(*context.source, detect::COMPRESSION_GZIP, magic,
                         size, count);
@@ -882,9 +883,6 @@ Status CpioFormatHandler::extract(Context &context) {
   if (kind == XIP)
     return xipExtract(context);
 
-  if (kind == PBZX)
-    return pbzxExtract(context);
-
   ExtractSession session(context);
   CpioExtraction extraction(context, *context.source, CpioPart(kind),
                             session.extractor());
@@ -913,7 +911,7 @@ Status CpioFormatHandler::extract(Context &context) {
 } // unnamed namespace
 
 CpioProbe probeCpio(const archive::Source &source, CpioKind &kind,
-                    std::string &error) {
+                    std::string &error, bool &unsupported) {
   uint8_t head[6];
   const size_t size = static_cast<size_t>(
       std::min<uint64_t>(sizeof(head), source.size()));
@@ -934,7 +932,7 @@ CpioProbe probeCpio(const archive::Source &source, CpioKind &kind,
       strchr("xezb4", head[3]) != nullptr) {
     kind = PBZX;
 
-    if (!pbzxHead(source, head, sizeof(head), count, error))
+    if (!pbzxHead(source, head, sizeof(head), count, error, unsupported))
       return CPIO_BROKEN;
 
     return count == sizeof(head) && detect::isCpioMagic(head) ? CPIO_YES

@@ -245,6 +245,12 @@ def model_cases(case):
     case.add("x-pbzx-select", unpack.pbzx.stream(
         unpack.pbzx.chunk_bytes(nc, 16384)), args=["d/a.txt"],
         lines=expected(entries, ["d/a.txt"]))
+    links = newc([dict(e, nlink=3) for e in
+                  (first, mid, dict(third, data=b""))])
+    wrapped = unpack.pbzx.stream(unpack.pbzx.chunk_bytes(links, 200))
+    case.add("x-pbzx-newc-links", wrapped, lines=expected(tri))
+    case.add("x-pbzx-newc-selected", wrapped, args=["one"],
+             lines=expected(tri, ["one"]))
     case.add("x-pbzx-odc-links", unpack.pbzx.stream(
         unpack.pbzx.chunk_bytes(unpack.cpio_odc(xip), 200)),
         lines=expected([E("a", "file", 0o644, data),

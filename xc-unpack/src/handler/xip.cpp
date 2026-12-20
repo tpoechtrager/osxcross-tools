@@ -293,6 +293,21 @@ private:
   Group carrier;
 };
 
+bool checkPbzx(const std::vector<archive::PbzxChunk> &chunks,
+               std::string &error, bool &unsupported) {
+  for (const archive::PbzxChunk &chunk : chunks) {
+    const archive::ChunkCheck result =
+        archive::checkChunk(chunk, /*builtin=*/true, error);
+
+    if (result != archive::CHUNK_OK) {
+      unsupported = result == archive::CHUNK_UNSUPPORTED;
+      return false;
+    }
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 bool runPbzxCpio(Context &context, const archive::Source &pbzx,
@@ -300,7 +315,8 @@ bool runPbzxCpio(Context &context, const archive::Source &pbzx,
   std::vector<archive::PbzxChunk> chunks;
   complete = false;
 
-  if (!archive::listPbzxChunks(pbzx, chunks, context.error))
+  if (!archive::listPbzxChunks(pbzx, chunks, context.error) ||
+      !checkPbzx(chunks, context.error, context.unsupportedCompression))
     return false;
 
   archive::CpioReader reader(handler);
@@ -341,11 +357,12 @@ bool runXipCpio(Context &context, archive::CpioHandler &handler,
 }
 
 bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
-              size_t &count, std::string &error) {
+              size_t &count, std::string &error, bool &unsupported) {
   std::vector<archive::PbzxChunk> chunks;
   count = 0;
 
-  if (!archive::listPbzxChunks(pbzx, chunks, error))
+  if (!archive::listPbzxChunks(pbzx, chunks, error) ||
+      !checkPbzx(chunks, error, unsupported))
     return false;
 
   if (chunks.empty())
@@ -470,6 +487,7 @@ bool streamPbzx(Context &context, const archive::Source &pbzx) {
   std::vector<archive::PbzxChunk> chunks;
 
   return archive::listPbzxChunks(pbzx, chunks, context.error) &&
+         checkPbzx(chunks, context.error, context.unsupportedCompression) &&
          decodeInOrder(
              pbzx, chunks, nullptr, context.request.jobs,
              [&](const std::vector<uint8_t> &data, std::string &error) {

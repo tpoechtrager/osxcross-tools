@@ -76,6 +76,7 @@ Status MacBinaryHandler::inner(Context &context, Command command) {
     break;
   }
 
+  context.unsupportedCompression = nested.unsupportedCompression;
   context.error = nested.error;
   context.summary = nested.summary;
   context.note = nested.note;

@@ -42,9 +42,9 @@ bool runPbzxCpio(Context &context, const archive::Source &pbzx,
 
 // The first bytes of the decoded pbzx stream (at most 'size'); 'count' is
 // how many there are. Fails if the chunk table cannot be read or the first
-// chunk does not decode that far.
+// chunk does not decode that far. Sets 'unsupported' for a missing codec.
 bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
-              size_t &count, std::string &error);
+              size_t &count, std::string &error, bool &unsupported);
 
 // Writes the decoded pbzx stream to the output of the context.
 bool streamPbzx(Context &context, const archive::Source &pbzx);
@@ -59,7 +59,7 @@ Status xipInfo(Context &context);
 Status xipStream(Context &context);
 Status xipExtract(Context &context);
 
-// "x" of a pbzx file that holds a cpio archive, in one pass as for a .xip.
+// "x" of a pbzx file that holds odc, in one pass as for a .xip.
 Status pbzxExtract(Context &context);
 
 } // namespace handler

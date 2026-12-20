@@ -327,6 +327,11 @@ def aar_cases(directory):
     add(directory, "aea", blob, plain, lss, cat, raw=notime,
         info=["profile: 0", "payload: %d bytes after decoding" % len(notime)])
 
+    for kind in ("4", "b"):
+        unsupported = bytearray(aea.build(notime, 4096, 4, auth=0))
+        unsupported[12 + 128 + 96 + 24] = ord(kind)
+        add(directory, "aea-" + kind, bytes(unsupported))
+
     # The same payload in segments of LZFSE data (they need the library).
     add(directory, "aea-lzfse", aea.build(notime, 4096, 4,
                                           compression="lzfse"),
@@ -377,6 +382,13 @@ def pbzx_cases(directory):
     add(directory, "pbzx-text", pbzx.stream(pbzx.chunk_bytes(text, 16384)),
         raw=text, info=["content: neither a cpio archive nor an Apple Archive "
               "stream"])
+    for magic in (b"pbze", b"pbzz"):
+        add(directory, magic.decode() + "-empty", pbzx.stream([], 64, magic))
+    # A sparse file puts the stored length just above the decoder limit.
+    stored = (256 << 20) + 1
+    with open(os.path.join(directory, "pbzz-large.in"), "wb") as f:
+        f.write(b"pbzz" + struct.pack(">QQQ", 64, 64, stored))
+        f.truncate(28 + stored)
     add(directory, "pbzx-empty", pbzx.stream([]), raw=b"")
     stream = pbzx.stream(pbzx.chunk_bytes(payload, 16384))
     add(directory, "pbzx-cut", stream[:len(stream) // 2])

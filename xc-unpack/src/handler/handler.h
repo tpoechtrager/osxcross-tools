@@ -82,13 +82,14 @@ struct Context {
   Context(const archive::Source &source, const Request &request,
           io::Output &output)
       : source(&source), request(request), output(output),
-        progress(nullptr) {}
+        unsupportedCompression(false), progress(nullptr) {}
 
   const archive::Source *source;
   const Request &request;
   io::Output &output;
   // The reason, if a function does not return OK.
   std::string error;
+  bool unsupportedCompression;
   // What "x" wrote ("Extracted ..."), also after a failure, and a note about
   // bits that were not set (or empty).
   std::string summary;
@@ -121,11 +122,6 @@ protected:
 };
 
 std::unique_ptr<Handler> createHandler(detect::Format format);
-
-// The status for a failure: UNSUPPORTED if the reason says that a compression
-// is not supported (LZFSE without the library, which names the build setting
-// "LZFSE=1", and the compressions of pbz4 and pbzb streams), else FAILED.
-Status statusOf(const std::string &error);
 
 // The path as the commands compare it: without leading "./" and without
 // trailing '/'.

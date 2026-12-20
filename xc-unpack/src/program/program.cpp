@@ -213,10 +213,7 @@ int run(const std::vector<std::string> &args, io::Output &output) {
 
   progress.clear();
 
-  // A compression that the build or the tool does not have is "not
-  // supported", whichever command found it.
-  if (status == handler::FAILED && handler::statusOf(context.error) ==
-                                       handler::UNSUPPORTED)
+  if (status == handler::FAILED && context.unsupportedCompression)
     status = handler::UNSUPPORTED;
 
   if (status == handler::FAILED || status == handler::PARTIAL) {

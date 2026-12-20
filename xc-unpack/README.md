@@ -76,9 +76,10 @@ archive, the `Xcode.app` tree) and a `Metadata` member. The commands work on the
 `Content`, and `x` does what Archive Utility does. `Metadata` is not read. `--format xar` treats the
 file as a plain XAR archive and lists the members.
 
-Four wrappers are opened by the commands: gzip, xz or bzip2 to cpio, AEA to Apple Archive, MacBinary
-to UDIF and UDIF to HFS+. An installer package (see below) also opens its members `Payload` and
-`Scripts`. Other nesting is not followed: the other members of a XAR archive are opaque.
+The commands open gzip, xz and bzip2 streams containing cpio, pbz streams containing cpio or Apple  
+Archive, AEA files containing Apple Archive, MacBinary files containing UDIF and UDIF images  
+containing HFS+. Within XAR, they open the cpio archive in Xcode's `Content` and the installer  
+members `Payload` and `Scripts` described below. Other members stay opaque.
 
 | Format | `info` | `ls` | `cat <path>` | `cat` | `dump`, `bench` | `rsrc` | `x` |
 |---|---|---|---|---|---|---|---|
@@ -109,9 +110,11 @@ LZVN is always read: HFS+ files of the decmpfs types 7 (data in the attribute) a
 resource fork), and no other format here uses it on its own. LZFSE needs a build with `LZFSE=1`
 (default: off). It is the compression of Apple Archive streams (`aa archive` uses it by default,
 `pbze`), of AEA files (compression `e`), of ULFO disk images and of HFS+ files of the decmpfs types
-11 and 12. Without it, `ls`, `cat` and `x` exit with status 4 for them and name the option. The
-other decmpfs types (9, 10 and unknown ones) are not read; `ls -s` marks such a file with `ERROR`
-and `cat` and `x` stop at it with status 1.
+11 and 12. Without the library, commands that need to decode LZFSE exit with status 4 and name  
+the build option. On an otherwise readable HFS+ volume, `ls` can list the metadata without decoding  
+the files. If a file needs LZFSE, `ls -s` marks it with `ERROR` and exits with status 2. It also  
+does this for unknown decmpfs types and types 9 and 10. For these types `cat` and `x` exit with  
+status 1.
 
 The streams of `aa archive -a <algorithm>` have the layout of pbzx with another letter: `pbzx`
 (xz), `pbze` (LZFSE), `pbzz` (zlib), `pbz4` (LZ4) and `pbzb` (LZBITMAP), and the content is an
@@ -186,7 +189,8 @@ tells it): `ls`, `cat <path>` and `x` work on the cpio entries, `cat` writes the
 they are an Apple Archive stream (the file of `aa archive -a lzma`, or `-a lzfse` or `-a zlib` for  
 `pbze` and `pbzz`), the commands work on its entries as for an `.aar` file. If the content is  
 something else, they exit with status 4 and `cat` still writes the stream. The `NULLcanary` rule  
-below applies to every pbzx file.
+below applies to odc archives. For standalone pbz streams containing newc or crc archives, `x`  
+uses two passes so a selected hard link can precede the entry with the data.
 
 `ls`, `cat <path>` and `x` read the pbzx chunks in order, `-j` of them on several threads, and the cpio  
 entries on one. `cat` without a path writes the decoded cpio stream. In the cpio archive of a `.xip`  

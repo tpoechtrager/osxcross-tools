@@ -594,6 +594,12 @@ TEST("x counts every copy of a hard link against --max-size") {
     CHECK_EQ(result.status, 0);
   }
 
+  const std::string pbzx = harness::dataFile("x-pbzx-newc-links.in");
+  Result limited = runX(pbzx, work + std::to_string(number++),
+                        {"--max-size", "1499"}, {});
+  CHECK_EQ(limited.status, 1);
+  CHECK_CONTAINS(limited.err, "--max-size");
+
   Result result = runX(xar, work + std::to_string(number++),
                        {"--max-size", "999"}, {});
   CHECK_EQ(result.status, 1);

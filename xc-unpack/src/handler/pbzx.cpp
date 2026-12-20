@@ -53,7 +53,7 @@ protected:
   }
 
 private:
-  enum Content { CPIO, APPLE_ARCHIVE, OTHER };
+  enum Content { CPIO, ODC, APPLE_ARCHIVE, OTHER };
 
   // What the decoded stream is, by its first bytes. False with the reason in
   // the context if it cannot be read.
@@ -62,11 +62,12 @@ private:
     size_t count = 0;
     content = OTHER;
 
-    if (!pbzxHead(*context.source, head, sizeof(head), count, context.error))
+    if (!pbzxHead(*context.source, head, sizeof(head), count,
+                  context.error, context.unsupportedCompression))
       return false;
 
     if (count == sizeof(head) && detect::isCpioMagic(head))
-      content = CPIO;
+      content = memcmp(head, "070707", sizeof(head)) == 0 ? ODC : CPIO;
     else if (count >= 4 && memcmp(head, "AA01", 4) == 0)
       content = APPLE_ARCHIVE;
 
@@ -102,7 +103,7 @@ Status PbzxHandler::runArchive(Context &context, AarSession::Mode mode,
             return !session.done();
           },
           context.error))
-    return statusOf(context.error);
+    return FAILED;
 
   context.output.notChecked("the chunks (only the integrity check of the "
                             "compression, if any)");
@@ -130,9 +131,9 @@ Status PbzxHandler::info(Context &context) {
   if (!archive::listPbzxChunks(*context.source, chunks, context.error))
     return FAILED;
 
-  uint8_t flags[8];
+  uint8_t flags[9];
 
-  if (!context.source->read(4, flags, sizeof(flags), context.error))
+  if (!context.source->read(3, flags, sizeof(flags), context.error))
     return FAILED;
 
   size_t raw = 0;
@@ -146,11 +147,11 @@ Status PbzxHandler::info(Context &context) {
 
   uint64_t flagValue = 0;
 
-  for (size_t i = 0; i < sizeof(flags); i++)
+  for (size_t i = 1; i < sizeof(flags); i++)
     flagValue = (flagValue << 8) | flags[i];
 
   io::Output &out = context.output;
-  const char kind = chunks.empty() ? 'x' : chunks[0].kind;
+  const char kind = static_cast<char>(flags[0]);
   out.print("format: pbz%c stream (%s chunks)\n", kind, kindName(kind));
   out.print("flags: 0x%llx\n", static_cast<unsigned long long>(flagValue));
   out.print("chunks: %llu (%llu stored raw), %llu bytes stored, %llu bytes "
@@ -161,7 +162,7 @@ Status PbzxHandler::info(Context &context) {
 
   if (classify(context, content))
     out.print("content: %s\n",
-              content == CPIO
+              (content == CPIO || content == ODC)
                   ? "a cpio archive (ls, cat <path> and x read its entries)"
                   : content == APPLE_ARCHIVE
                         ? "an Apple Archive stream (ls, cat <path> and x read "
@@ -180,12 +181,13 @@ Status PbzxHandler::list(Context &context) {
   Content content = OTHER;
 
   if (!classify(context, content))
-    return statusOf(context.error);
+    return FAILED;
 
   if (content == APPLE_ARCHIVE)
     return runArchive(context, AarSession::LIST, nullptr);
 
-  return content == CPIO ? cpio->list(context) : unsupported(context, "ls");
+  return content == CPIO || content == ODC ? cpio->list(context)
+                                           : unsupported(context, "ls");
 }
 
 Status PbzxHandler::cat(Context &context) {
@@ -193,9 +195,9 @@ Status PbzxHandler::cat(Context &context) {
     Content content = OTHER;
 
     if (!classify(context, content))
-      return statusOf(context.error);
+      return FAILED;
 
-    if (content == CPIO)
+    if (content == CPIO || content == ODC)
       return cpio->cat(context);
 
     if (content == APPLE_ARCHIVE)
@@ -207,7 +209,7 @@ Status PbzxHandler::cat(Context &context) {
   }
 
   if (!streamPbzx(context, *context.source))
-    return statusOf(context.error);
+    return FAILED;
 
   context.output.notChecked("the chunks (only the integrity check of the "
                             "compression, if any)");
@@ -218,7 +220,7 @@ Status PbzxHandler::extract(Context &context) {
   Content content = OTHER;
 
   if (!classify(context, content))
-    return statusOf(context.error);
+    return FAILED;
 
   if (content == APPLE_ARCHIVE) {
     ExtractSession extraction(context);
@@ -228,6 +230,11 @@ Status PbzxHandler::extract(Context &context) {
 
     return runArchive(context, AarSession::EXTRACT, &extraction);
   }
+
+  // Only odc uses the single-pass Xcode placeholder rule. In newc the
+  // carrier can follow a selected link, so find it in a first pass.
+  if (content == ODC)
+    return pbzxExtract(context);
 
   return content == CPIO ? cpio->extract(context) : unsupported(context, "x");
 }

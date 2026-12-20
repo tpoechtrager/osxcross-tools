@@ -20,6 +20,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/compress/lzfse.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
@@ -134,6 +135,11 @@ public:
   bool writeFailed;
 };
 
+bool needsLzfse(const image::HfsEntry &entry) {
+  return (entry.compression == 11 || entry.compression == 12) &&
+         !compress::lzfseAvailable();
+}
+
 // "cat <path>".
 class Catter : public image::HfsVisitor {
 public:
@@ -155,6 +161,7 @@ public:
       std::string target;
 
       if (!volume.readLink(e, target, context.error)) {
+        context.unsupportedCompression = needsLzfse(e);
         failed = true;
       } else {
         target += "\n";
@@ -177,6 +184,7 @@ public:
             std::min<uint64_t>(buffer.size(), e.size - pos));
 
         if (!volume.readFile(e, pos, buffer.data(), part, context.error)) {
+          context.unsupportedCompression = needsLzfse(e);
           failed = true;
           break;
         }
@@ -205,7 +213,8 @@ public:
 class Extracter : public image::HfsVisitor {
 public:
   Extracter(const image::HfsVolume &volume, extract::Extractor &extractor)
-      : volume(volume), extractor(extractor), failed(false) {}
+      : volume(volume), extractor(extractor), failed(false),
+        unsupported(false) {}
 
   Action entry(const image::HfsEntry &e) override {
     extract::Entry x;
@@ -243,8 +252,12 @@ public:
       if (!extractor.makeDirectory(x, error))
         return stop();
     } else if (x.type == extract::Entry::SYMLINK) {
-      if (!volume.readLink(e, x.link, error) ||
-          !extractor.makeSymlink(x, error))
+      if (!volume.readLink(e, x.link, error)) {
+        unsupported = needsLzfse(e);
+        return stop();
+      }
+
+      if (!extractor.makeSymlink(x, error))
         return stop();
     } else if (!writeFile(e, x)) {
       return stop();
@@ -256,6 +269,7 @@ public:
   const image::HfsVolume &volume;
   extract::Extractor &extractor;
   bool failed;
+  bool unsupported;
   std::string error;
 
 private:
@@ -276,6 +290,7 @@ private:
       std::string reason;
 
       if (!volume.readFile(e, pos, buffer.data(), part, reason)) {
+        unsupported = needsLzfse(e);
         error = "cannot read '" + listing::escape(e.path) + "': " + reason;
         return false;
       }
@@ -347,7 +362,8 @@ private:
 
 bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
                              image::HfsDisk &disk, Status &status) {
-  if (!udif.open(*context.source, context.error)) {
+  if (!udif.open(*context.source, context.error,
+                 &context.unsupportedCompression)) {
     status = FAILED;
     return false;
   }
@@ -368,7 +384,8 @@ bool UdifHandler::openVolume(Context &context, image::UdifImage &udif,
 Status UdifHandler::info(Context &context) {
   image::UdifImage udif;
 
-  if (!udif.open(*context.source, context.error))
+  if (!udif.open(*context.source, context.error,
+                 &context.unsupportedCompression))
     return FAILED;
 
   uint8_t trailer[udif::TrailerSize];
@@ -491,6 +508,8 @@ Status UdifHandler::extract(Context &context) {
   Extracter extracter(disk.volume(), session.extractor());
 
   if (!disk.volume().walk(extracter, context.error) || extracter.failed) {
+    context.unsupportedCompression = extracter.unsupported;
+
     if (extracter.failed)
       context.error = extracter.error;
 
@@ -504,7 +523,8 @@ Status UdifHandler::extract(Context &context) {
 Status UdifHandler::dump(Context &context) {
   image::UdifImage udif;
 
-  if (!udif.open(*context.source, context.error))
+  if (!udif.open(*context.source, context.error,
+                 &context.unsupportedCompression))
     return FAILED;
 
   std::vector<image::Partition> partitions;
@@ -528,7 +548,8 @@ Status UdifHandler::dump(Context &context) {
 Status UdifHandler::bench(Context &context) {
   image::UdifImage udif;
 
-  if (!udif.open(*context.source, context.error))
+  if (!udif.open(*context.source, context.error,
+                 &context.unsupportedCompression))
     return FAILED;
 
   const unsigned threadCount = context.request.threads;

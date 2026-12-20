@@ -52,11 +52,12 @@ struct CpioPart {
 // Whether 'source' is a cpio archive in a form that the cpio commands read
 // (plain, gzip, xz, bzip2 or pbzx), by its first bytes. 'kind' tells which.
 // CPIO_BROKEN: the magic of a compression is there, but the stream cannot
-// be decoded as far as the first bytes ('error' says why).
+// be decoded as far as the first bytes ('error' says why). Sets
+// 'unsupported' if the compression is unavailable.
 enum CpioProbe { CPIO_NO, CPIO_YES, CPIO_BROKEN };
 
 CpioProbe probeCpio(const archive::Source &source, CpioKind &kind,
-                    std::string &error);
+                    std::string &error, bool &unsupported);
 
 // "ls" and "cat <path>" of a cpio archive that is 'source'. The listing goes
 // to the output of the context. The reason of a failure is in the context

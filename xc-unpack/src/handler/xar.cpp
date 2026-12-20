@@ -256,7 +256,8 @@ bool findParts(Context &context, const archive::XarReader &reader,
       continue;
 
     const CpioProbe probe =
-        probeCpio(*part->slice, part->cpio.kind, reason);
+        probeCpio(*part->slice, part->cpio.kind, reason,
+                  context.unsupportedCompression);
 
     if (probe == CPIO_BROKEN) {
       context.error = "'" + file.path + "': " + reason;

@@ -88,7 +88,7 @@ Status AeaHandler::run(Context &context, Mode mode,
 
   if (!archive::listAeaSegments(*context.source, info, segments,
                                 context.error))
-    return FAILED;
+    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
 
   std::unique_ptr<AarSession> session;
 
@@ -154,7 +154,7 @@ Status AeaHandler::info(Context &context) {
 
   if (!archive::listAeaSegments(*context.source, info, segments,
                                 context.error))
-    return FAILED;
+    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
 
   size_t raw = 0;
   uint64_t stored = 0;
@@ -166,7 +166,9 @@ Status AeaHandler::info(Context &context) {
 
   io::Output &out = context.output;
   out.print("format: Apple Encrypted Archive\n");
-  out.print("profile: 0 (signed, not encrypted; xz, SHA-256)\n");
+  out.print("profile: 0 (signed, not encrypted; %s, SHA-256)\n",
+            info.compression == archive::AeaCompressionXz ? "xz" :
+                                                              "LZFSE");
   out.print("segments: %llu (%llu stored raw) of %u bytes, %u per cluster\n",
             io::number(segments.size()), io::number(raw), info.segmentSize,
             info.segmentsPerCluster);
