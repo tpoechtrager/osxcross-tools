@@ -2,8 +2,8 @@
 
 Shows what is inside Apple archive and disk image formats, writes one entry or the decoded
 stream to the standard output, and extracts the entries into a directory. It reads `.xip` and
-`.pkg` (installer packages, XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, MacBinary (`.dmg.bin`) and UDIF disk
-images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
+`.pkg` (installer packages, XAR), `pbzx`, `.aea`, Apple Archive, cpio, gzip, xz, bzip2, MacBinary
+(`.dmg.bin`) and UDIF disk images (`.dmg`) with HFS+ volumes. It never writes archives or images. It is a thin driver over the
 readers in [../common/formats/](../common/formats/).
 
 ## Build
@@ -341,7 +341,7 @@ first file is written; the other streams can leave completed files (see [`x`](#x
 | 1 | An error: a wrong command line, a file that cannot be read, a recognized format that is damaged, a missing entry, a checksum that does not match, an extraction that failed. Output that was written before the error stays. |
 | 2 | `ls` finished but could not read the content of some entries. |
 | 3 | Unknown format. |
-| 4 | The command or a feature is not supported for the format. |
+| 4 | The command or a feature is not supported for the format, or the data uses a compression that the build or the tool does not have (LZFSE without `LZFSE=1`, LZ4, LZBITMAP). |
 
 ## Source layout
 
