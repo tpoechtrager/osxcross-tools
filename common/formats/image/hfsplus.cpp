@@ -1130,7 +1130,8 @@ bool HfsVolume::Impl::readCompressedFork(const HfsEntry &entry,
                                          std::string &error) const {
   const Algorithm algorithm = algorithmOf(entry.compression);
   const uint64_t expected =
-      (entry.size + CompressedBlockSize - 1) / CompressedBlockSize;
+      entry.size / CompressedBlockSize +
+      (entry.size % CompressedBlockSize != 0);
   const uint64_t first = offset / CompressedBlockSize;
   const uint64_t last = (offset + size - 1) / CompressedBlockSize;
   // Where the offset and the size of block 'b' are.
@@ -1174,7 +1175,10 @@ bool HfsVolume::Impl::readCompressedFork(const HfsEntry &entry,
       return false;
 
     // The first offset is the size of the table.
-    if (util::readLE32(firstOffset) != (expected + 1) * 4) {
+    const uint64_t tableSize = (expected + 1) * 4;
+
+    if (tableSize > UINT32_MAX || tableSize > entry.rsrcSize ||
+        util::readLE32(firstOffset) != tableSize) {
       error = "the block table of a compressed file does not match its size";
       return false;
     }
@@ -1189,7 +1193,7 @@ bool HfsVolume::Impl::readCompressedFork(const HfsEntry &entry,
       const uint64_t from = util::readLE32(table.data() + (b - first) * 4);
       const uint64_t to = util::readLE32(table.data() + (b - first + 1) * 4);
 
-      if (to < from) {
+      if (from < tableSize || to <= from || to > entry.rsrcSize) {
         error = "invalid compressed block";
         return false;
       }

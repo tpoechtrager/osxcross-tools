@@ -267,6 +267,55 @@ TEST("hfsplus walk can skip a directory and stop") {
   }
 }
 
+TEST("hfsplus checks compressed block tables on partial reads") {
+  for (const harness::Case &fixture : harness::loadCases("hfsplus")) {
+    if (fixture.name != "hfsplus")
+      continue;
+
+    // Use the first allocation block for a synthetic resource fork.
+    Bytes bytes = fixture.input;
+    archive::MemorySource source(bytes);
+    image::HfsVolume volume;
+    std::string error;
+    REQUIRE(volume.open(source, error));
+    image::HfsEntry file;
+    file.storage = image::HfsEntry::COMPRESSED_RSRC;
+    file.rsrcExtents.push_back(image::HfsExtent{0, 1});
+    uint8_t out;
+
+    for (unsigned type : {8u, 12u}) {
+      file.compression = type;
+      file.size = UINT64_MAX;
+      file.rsrcSize = 12;
+      std::fill(bytes.begin(), bytes.begin() + 12, 0);
+      bytes[0] = 4;
+      CHECK(!volume.readFile(file, 0, &out, 1, error));
+      CHECK_CONTAINS(error, "block table");
+
+      file.size = 65537;
+      bytes[0] = 12;
+      file.rsrcSize = 8;
+      CHECK(!volume.readFile(file, 0, &out, 1, error));
+      CHECK_CONTAINS(error, "block table");
+
+      file.rsrcSize = 16;
+      bytes[8] = 16;
+      for (uint8_t start : {8, 16, 17}) {
+        bytes[4] = start;
+        CHECK(!volume.readFile(file, 65536, &out, 1, error));
+        CHECK_EQ(error, "invalid compressed block");
+      }
+
+      bytes[4] = 12;
+      bytes[8] = 17;
+      CHECK(!volume.readFile(file, 65536, &out, 1, error));
+      CHECK_EQ(error, "invalid compressed block");
+    }
+    return;
+  }
+  REQUIRE(false);
+}
+
 TEST("hfsplus survives damaged volumes") {
   std::vector<harness::Case> cases = harness::loadCases("hfsplus");
 
