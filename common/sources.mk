@@ -29,6 +29,7 @@ MODULE_SRCS_formats = \
   formats/compress/bzip2.cpp \
   formats/compress/gzip.cpp \
   formats/compress/gzip-reference.cpp \
+  formats/compress/lzvn.cpp \
   formats/compress/xz.cpp \
   formats/compress/zlib.cpp \
   formats/image/hfs-disk.cpp \

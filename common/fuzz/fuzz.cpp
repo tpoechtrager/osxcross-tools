@@ -47,6 +47,7 @@
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
+#include "common/formats/compress/lzvn.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
@@ -71,6 +72,30 @@ FUZZ_UNUSED void fuzzAdc(const uint8_t *data, size_t size) {
 
   if (outSize > out.size())
     __builtin_trap();
+}
+
+FUZZ_UNUSED void fuzzLzvn(const uint8_t *data, size_t size) {
+  std::vector<uint8_t> out(1u << 20);
+  size_t outSize = 0;
+  std::string error;
+  const bool ok =
+      compress::decodeLzvn(data, size, out.data(), out.size(), outSize, error);
+
+  if (outSize > out.size() || (!ok && error.empty()))
+    __builtin_trap();
+
+  // The same stream into a buffer that is 1 byte too small for it, if it
+  // decodes: the result is "output too large" and the start of the output.
+  if (ok && outSize > 0) {
+    std::vector<uint8_t> small(outSize - 1);
+    size_t smallSize = 0;
+
+    if (compress::decodeLzvn(data, size, small.data(), small.size(),
+                             smallSize, error) ||
+        smallSize > small.size() ||
+        !std::equal(small.begin(), small.begin() + smallSize, out.begin()))
+      __builtin_trap();
+  }
 }
 
 FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
@@ -525,6 +550,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   fuzzUdif(data, size);
 #elif defined(FUZZ_TARGET_ADC)
   fuzzAdc(data, size);
+#elif defined(FUZZ_TARGET_LZVN)
+  fuzzLzvn(data, size);
 #elif defined(FUZZ_TARGET_XAR)
   fuzzXar(data, size);
 #elif defined(FUZZ_TARGET_PBZX)
