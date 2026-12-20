@@ -22,9 +22,9 @@
 // cache of a fixed size, so that the memory does not depend on the size of
 // the image.
 //
-// Block types: stored (raw), zero, ignore (zero as well), zlib, bzip2 and ADC.
-// LZFSE and LZMA blocks (UDIF types 0x80000007 and 0x80000008) are refused
-// when the image is opened.
+// Block types: stored (raw), zero, ignore (zero as well), zlib, bzip2, ADC and
+// LZMA (UDIF type 0x80000008, "ULMO": an xz stream). LZFSE blocks (type
+// 0x80000007, "ULFO") are refused when the image is opened.
 
 #include <cstdint>
 #include <list>

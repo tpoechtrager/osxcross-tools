@@ -7,6 +7,7 @@
 # of fixtures/adc.py.
 
 import bz2
+import lzma
 import plistlib
 import random
 import struct
@@ -53,6 +54,8 @@ def pack(kind, data):
         return bz2.compress(data[:half]) + bz2.compress(data[half:])
     if kind == "bzip2tail":
         return bz2.compress(data) + b"junk after the stream"
+    if kind == "lzma":
+        return lzma.compress(data)
     if kind == "adc":
         return adc_pack(data)
     if kind == "raw":
@@ -193,7 +196,7 @@ def write(directory):
     m.add("no-koly", "udif", good[:-512] + bytes(512), None)
     m.add("too-short", "udif", good[:100], None)
     m.add("empty", "udif", b"", None)
-    for kind in ("lzfse", "lzma"):
+    for kind in ("lzfse",):
         bad = build(disk, [("X (Apple_HFS : 0)", 0, 0, [("raw", 400)])],
                     extra=lambda b, kind=kind: [dict(
                         b[0], Data=b[0]["Data"][:204] + struct.pack(
@@ -240,6 +243,31 @@ def write(directory):
     bz = [("X (Apple_HFS : 0)", 0, 0, [("bzip2x2", 100), ("bzip2tail", 100),
                                        ("bzip2", 200)])]
     m.add("bzip2-streams", "udif", build(disk, bz), disk)
+
+    # ULMO: blocks that are xz streams (the ones that hdiutil writes have
+    # the check CRC-64 or none; both are read).
+    m.add("lzma-blocks", "udif", build(disk, [
+        ("L (Apple_HFS : 0)", 0, 0, [("lzma", 100), ("zlib", 100),
+                                     ("lzma", 150), ("raw", 50)])]), disk)
+    m.add("lzma-one-block", "udif", build(disk, [
+        ("L (Apple_HFS : 0)", 0, 0, [("lzma", 400)])]), disk)
+    lz = [("X (Apple_HFS : 0)", 0, 0, [("lzma", 100), ("raw", 100)])]
+    lzsize = len(lzma.compress(disk[:100 * 512]))
+    for name, at in (("lzma-corrupt-data", lzsize // 2),
+                     ("lzma-corrupt-header", 3),
+                     ("lzma-corrupt-check", lzsize - 14)):
+        bad = bytearray(build(disk, lz))
+        bad[at] ^= 0x10
+        m.add(name, "udif", bytes(bad), None)
+    m.add("lzma-truncated", "udif",
+          build(disk, lz, extra=tweak(204 + 32, lzsize - 10, ">Q")), None)
+    m.add("lzma-long-data", "udif",
+          build(disk, lz, extra=tweak(204 + 16, 99, ">Q")), None)
+    m.add("lzma-short-data", "udif",
+          build(disk, [lz[0][:3] + ([("lzma", 100)],)],
+                extra=tweak(204 + 16, 120, ">Q")), None)
+    m.add("lzma-empty-block", "udif",
+          build(disk, lz, extra=tweak(204 + 32, 0, ">Q")), None)
     bz = [("X (Apple_HFS : 0)", 0, 0, [("bzip2", 100), ("raw", 100)])]
     size = len(bz2.compress(disk[:100 * 512]))
     for name, at in (("bzip2-corrupt-data", size // 2),

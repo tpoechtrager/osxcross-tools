@@ -60,9 +60,9 @@ TEST("udif reads the fixtures and refuses the broken ones") {
   }
 }
 
-// The bzip2 blocks are decoded by libbz2. There is no image with such blocks
-// on the share, so the fixtures are the only test.
-TEST("udif gives a reason for each wrong bzip2 block") {
+// The bzip2 blocks are decoded by libbz2, the lzma blocks (xz streams) by
+// liblzma. The fixtures are the only test.
+TEST("udif gives a reason for each wrong bzip2 or lzma block") {
   struct Row {
     const char *name;
     const char *message;
@@ -76,6 +76,13 @@ TEST("udif gives a reason for each wrong bzip2 block") {
       {"bzip2-long-data", "too large"},
       {"bzip2-short-data", "wrong size"},
       {"bzip2-block-too-large", "too large"},
+      {"lzma-corrupt-data", "corrupt xz data"},
+      {"lzma-corrupt-header", "xz"},
+      {"lzma-corrupt-check", "corrupt xz data"},
+      {"lzma-truncated", "truncated xz data"},
+      {"lzma-empty-block", "xz"},
+      {"lzma-long-data", "too large"},
+      {"lzma-short-data", "wrong size"},
   };
   std::vector<harness::Case> cases = harness::loadCases("udif");
 
