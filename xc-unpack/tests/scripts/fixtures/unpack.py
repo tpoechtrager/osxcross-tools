@@ -13,7 +13,7 @@ import struct
 import time
 import zlib
 
-from . import aar, aea, common, hfsdisk, hfsplus, pbzx, udif
+from . import aar, aea, common, hfsdisk, hfsplus, lzfse, pbzx, udif
 
 
 class E:
@@ -327,6 +327,11 @@ def aar_cases(directory):
     add(directory, "aea", blob, plain, lss, cat, raw=notime,
         info=["profile: 0", "payload: %d bytes after decoding" % len(notime)])
 
+    # The same payload in segments of LZFSE data (they need the library).
+    add(directory, "aea-lzfse", aea.build(notime, 4096, 4,
+                                          compression="lzfse"),
+        plain, lss, cat, raw=notime)
+
     # A byte of a stored segment is wrong, so that its SHA-256 is.
     raw = aea.build(notime, 4096, 4, raw=True)
     at = raw.find(entries[-1].data[1000:1032])
@@ -370,10 +375,43 @@ def pbzx_cases(directory):
     # A pbzx stream whose content is not a cpio archive.
     text = common.text_bytes("notcpio", 50000)
     add(directory, "pbzx-text", pbzx.stream(pbzx.chunk_bytes(text, 16384)),
-        raw=text, info=["content: not a cpio archive"])
+        raw=text, info=["content: neither a cpio archive nor an Apple Archive "
+              "stream"])
     add(directory, "pbzx-empty", pbzx.stream([]), raw=b"")
     stream = pbzx.stream(pbzx.chunk_bytes(payload, 16384))
     add(directory, "pbzx-cut", stream[:len(stream) // 2])
+
+    # Streams of "aa archive -a <algorithm>": the same layout with another
+    # letter. Apple Archive streams inside; zlib, LZFSE (stored and LZVN
+    # blocks) and a compression that is not read (LZ4). A cpio archive in
+    # zlib chunks.
+    def kind_stream(letter, data, encode, size=20000):
+        chunks = []
+        for start in range(0, len(data), size):
+            piece = data[start:start + size]
+            packed = encode(piece)
+            if len(packed) >= len(piece):
+                chunks.append((len(piece), piece, True))
+            else:
+                chunks.append((len(piece), packed, False))
+        return pbzx.stream(chunks, 4 << 20, b"pbz" + letter)
+
+    archive = aar_stream(entries)
+    plain_aar, lss_aar = generic_listing(entries)
+    cat_aar = cat_lines(entries)
+    add(directory, "pbzz-aar", kind_stream(b"z", archive, zlib.compress),
+        plain_aar, lss_aar, cat_aar, raw=archive,
+        info=["format: pbzz stream (zlib chunks)",
+              "content: an Apple Archive stream"])
+    add(directory, "pbze-aar", kind_stream(b"e", archive, lzfse.encode),
+        plain_aar, lss_aar, cat_aar, raw=archive,
+        info=["format: pbze stream (LZFSE chunks)"])
+    add(directory, "pbz4-aar", kind_stream(b"4", archive,
+                                           lambda d: b"bv41" + bytes(50)),
+        raw=archive)
+    plain_c, lss_c = generic_listing(entries, "./")
+    add(directory, "pbzz-cpio", kind_stream(b"z", payload, zlib.compress),
+        plain_c, lss_c, cat_lines(entries, ""), raw=payload)
 
 
 # gzip, xz, bzip2
@@ -816,6 +854,8 @@ def hfs_cases(directory):
     dmg, disk, plain, lss, cat = hfs_case(directory, "udif",
                                           hfsplus.hfsx_model())
     hfs_case(directory, "udif-full", hfsplus.model())
+    # The same volume in blocks of LZFSE data (ULFO, they need the library).
+    hfs_case(directory, "udif-lzfse", hfsplus.hfsx_model(), "lzfse")
     # The same volume in blocks that are xz streams (ULMO).
     hfs_case(directory, "udif-lzma", hfsplus.hfsx_model(), "lzma")
     add(directory, "udif-disk", disk)

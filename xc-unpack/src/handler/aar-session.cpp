@@ -155,6 +155,11 @@ archive::AarHandler::Action AarSession::extractEntry(
 }
 
 archive::AarHandler::Action AarSession::entry(const archive::AarEntry &entry) {
+  // The directory that the archive was made from (see aar.h): not an entry
+  // of the tree.
+  if (entry.path.empty())
+    return SKIP_DATA;
+
   if (mode == EXTRACT)
     return extractEntry(entry);
 

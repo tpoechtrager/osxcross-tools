@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <map>
 #include <memory>
 #include <utility>
@@ -357,15 +358,35 @@ bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
     return pbzx.read(first.offset, head, count, error);
   }
 
-  // The start of the xz stream is enough for the first bytes.
-  std::vector<uint8_t> stored(static_cast<size_t>(
-      std::min<uint64_t>(first.storedSize, 64u << 10)));
+  if (first.kind == 'x') {
+    // The start of the xz stream is enough for the first bytes.
+    std::vector<uint8_t> stored(static_cast<size_t>(
+        std::min<uint64_t>(first.storedSize, 64u << 10)));
 
-  if (!pbzx.read(first.offset, stored.data(), stored.size(), error))
+    if (!pbzx.read(first.offset, stored.data(), stored.size(), error))
+      return false;
+
+    return compress::decodeXzPrefix(stored.data(), stored.size(), head, size,
+                                    count, error);
+  }
+
+  // The other compressions decode the whole chunk (4 MiB in an Apple
+  // Archive stream).
+  if (first.size > (64u << 20)) {
+    error = "the first chunk is too large to look into";
+    return false;
+  }
+
+  std::vector<uint8_t> stored(static_cast<size_t>(first.storedSize));
+  std::vector<uint8_t> out(static_cast<size_t>(first.size));
+
+  if (!pbzx.read(first.offset, stored.data(), stored.size(), error) ||
+      !archive::decodePbzxChunk(first, stored.data(), out.data(), error))
     return false;
 
-  return compress::decodeXzPrefix(stored.data(), stored.size(), head, size,
-                                  count, error);
+  count = std::min(size, out.size());
+  memcpy(head, out.data(), count);
+  return true;
 }
 
 bool verifyXipContent(Context &context, bool complete) {

@@ -930,7 +930,8 @@ CpioProbe probeCpio(const archive::Source &source, CpioKind &kind,
     return CPIO_YES;
   }
 
-  if (size >= 4 && memcmp(head, "pbzx", 4) == 0) {
+  if (size >= 4 && memcmp(head, "pbz", 3) == 0 && head[3] != 0 &&
+      strchr("xezb4", head[3]) != nullptr) {
     kind = PBZX;
 
     if (!pbzxHead(source, head, sizeof(head), count, error))

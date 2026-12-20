@@ -28,6 +28,7 @@ import bz2
 import gzip
 import hashlib
 import lzma
+import zlib
 import os
 import struct
 
@@ -249,6 +250,15 @@ def model_cases(case):
         lines=expected([E("a", "file", 0o644, data),
                         E("b", "file", 0o755, data, mtime=1700000100),
                         E("c", "file", 0o600, data, mtime=1700000200)]))
+    # Apple Archive and cpio streams in pbzz chunks.
+    archive = unpack.aar_stream(entries)
+    chunks = [(len(archive[i:i + 20000]), zlib.compress(archive[i:i + 20000]),
+               False) for i in range(0, len(archive), 20000)]
+    case.add("x-pbzz-aar", unpack.pbzx.stream(chunks, 4 << 20, b"pbzz"),
+             lines=tree)
+    case.add("x-pbzz-aar-select", unpack.pbzx.stream(chunks, 4 << 20,
+                                                      b"pbzz"),
+             args=["d/a.txt"], lines=expected(entries, ["d/a.txt"]))
     # An Xcode .xip: the Content is a pbzx stream of an odc cpio archive.
     odc_all = unpack.cpio_odc(items)
     case.add("x-xip", unpack.xip_archive(odc_all), lines=tree)
@@ -351,6 +361,8 @@ def model_cases(case):
            "zip/attr-empty", "zip/attr-stored", "zip/rsrc-blocks",
            "zip/rsrc-exact-blocks", "zip/rsrc-one-block",
            "zip/rsrc-stored-first", "zip/rsrc-stored-last",
+           "zip/lzvn-attr", "zip/lzvn-attr-stored", "zip/lzvn-rsrc",
+           "zip/lzvn-rsrc-exact", "zip/lzvn-rsrc-stored-first",
            "zip/with-attrs"]
     dmg = unpack.hfs_image(model)[0]
     case.add("x-udif", dmg, args=top, lines=hfs_expected(model, top))
@@ -358,8 +370,8 @@ def model_cases(case):
              lines=hfs_expected(model, top))
     # The volume has two files that cannot be read; what comes before them
     # stays, and the directories are not finished.
-    case.add("x-udif-unreadable", dmg, args=["zip/type7"], status=1,
-             error="zip/type7",
+    case.add("x-udif-unreadable", dmg, args=["zip/type9"], status=1,
+             error="zip/type9",
              lines=[["T", "zip", "dir", "700", "0", "-", "?"]])
 
 

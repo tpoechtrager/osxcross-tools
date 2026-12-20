@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/compress/lzfse.h"
 #include "harness/run.h"
 #include "test-framework/test.h"
 
@@ -76,13 +77,27 @@ bool sameLine(const std::string &want, const std::string &got) {
   return want == got;
 }
 
+// Without the LZFSE library the files of the listing that are LZFSE
+// compressed cannot be read, so their hash is an error.
+std::string withoutLzfse(const std::string &line) {
+  if (compress::lzfseAvailable() || line.compare(0, 9, "zip/lzfse") != 0)
+    return line;
+
+  return line.substr(0, line.rfind('\t') + 1) + "ERROR";
+}
+
 void checkListing(const std::string &name, const std::vector<std::string> &args,
                   const std::string &expectation, int status) {
   ut::Context context(name);
   Result result = runTool(args);
   CHECK_EQ(result.status, status);
-  const std::vector<std::string> want =
+  std::vector<std::string> want =
       harness::splitLines(harness::readData(name + "." + expectation));
+
+  if (expectation == "lss")
+    for (std::string &line : want)
+      line = withoutLzfse(line);
+
   const std::vector<std::string> got = harness::splitLines(result.out);
   REQUIRE(want.size() == got.size());
 
@@ -165,6 +180,14 @@ TEST("cat writes one entry of every format") {
       }
 
       Result result = runTool({"cat", in(name), f[0]});
+
+      if (f[0].compare(0, 9, "zip/lzfse") == 0 &&
+          !compress::lzfseAvailable()) {
+        // A file of LZFSE data is not supported without the library.
+        CHECK_EQ(result.status, 4);
+        CHECK_CONTAINS(result.err, "LZFSE=1");
+        continue;
+      }
 
       if (f[1] == "dir") {
         CHECK_EQ(result.status, 1);
@@ -328,7 +351,7 @@ TEST("commands that a format does not have exit with 4") {
 
   Result path = runTool({"cat", in("pbzx-text"), "x"});
   CHECK_EQ(path.status, 4);
-  CHECK_CONTAINS(path.err, "not a cpio archive");
+  CHECK_CONTAINS(path.err, "neither a cpio archive");
   Result gz = runTool({"cat", in("gzip"), "x"});
   CHECK_EQ(gz.status, 4);
   Result xz = runTool({"cat", in("xz"), "x"});
@@ -554,4 +577,75 @@ TEST("a Payload that is not a cpio archive, or that the XAR archive "
   Result cut = runTool({"ls", in("pkg-cut-payload")});
   CHECK_EQ(cut.status, 1);
   CHECK_CONTAINS(cut.err, "installer package");
+}
+
+TEST("LZFSE data is read with the library and not supported without it") {
+  const char *const names[] = {"udif-lzfse", "aea-lzfse", "pbze-aar"};
+
+  for (const char *name : names) {
+    ut::Context context(name);
+
+    if (compress::lzfseAvailable()) {
+      checkListing(name, {"ls", in(name)}, "ls", 0);
+      checkListing(name, {"ls", in(name), "-s"}, "lss", 0);
+    } else {
+      for (const char *command : {"ls", "info"}) {
+        if (std::string(name) == "pbze-aar" && std::string(command) == "info")
+          continue;
+
+        Result result = runTool({command, in(name)});
+        CHECK_EQ(result.status, 4);
+        CHECK(result.out.empty());
+        CHECK_CONTAINS(result.err, "LZFSE=1");
+      }
+    }
+  }
+
+  // The payload of the AEA file, and the stream of the pbze file, and cat of
+  // an entry of each.
+  for (const char *name : {"aea-lzfse", "pbze-aar"}) {
+    ut::Context context(name);
+    Result result = runTool({"cat", in(name), "d/a.txt"});
+
+    if (compress::lzfseAvailable()) {
+      CHECK_EQ(result.status, 0);
+      CHECK_EQ(result.out.size(), 3000u);
+      Result stream = runTool({"cat", in(name)});
+      CHECK_EQ(stream.status, 0);
+      CHECK(stream.out == harness::readData(std::string(name) + ".raw"));
+    } else {
+      CHECK_EQ(result.status, 4);
+      CHECK_CONTAINS(result.err, "LZFSE=1");
+    }
+  }
+}
+
+TEST("streams of other compressions: zlib is read, LZ4 is not supported") {
+  for (const char *name : {"pbzz-aar", "pbzz-cpio"}) {
+    ut::Context context(name);
+    checkListing(name, {"ls", in(name)}, "ls", 0);
+    checkListing(name, {"ls", in(name), "-s"}, "lss", 0);
+    Result stream = runTool({"cat", in(name)});
+    CHECK_EQ(stream.status, 0);
+    CHECK(stream.out == harness::readData(std::string(name) + ".raw"));
+    Result entry = runTool({"cat", in(name), "d/a.txt"});
+    CHECK_EQ(entry.status, 0);
+    CHECK_EQ(entry.out.size(), 3000u);
+  }
+
+  Result info = runTool({"info", in("pbzz-aar")});
+  CHECK_CONTAINS(info.out, "format: pbzz stream (zlib chunks)");
+  CHECK_CONTAINS(info.out, "content: an Apple Archive stream");
+
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>{"ls", in("pbz4-aar")},
+        std::vector<std::string>{"cat", in("pbz4-aar"), "d/a.txt"},
+        std::vector<std::string>{"cat", in("pbz4-aar")}}) {
+    Result result = runTool(args);
+    CHECK_EQ(result.status, 4);
+    CHECK_CONTAINS(result.err, "LZ4");
+  }
+
+  Result infoLz4 = runTool({"info", in("pbz4-aar")});
+  CHECK_CONTAINS(infoLz4.out, "format: pbz4 stream (LZ4 chunks)");
 }

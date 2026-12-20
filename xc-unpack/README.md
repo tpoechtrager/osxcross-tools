@@ -19,6 +19,9 @@ libbz2, as xc-sdk-gen does (see
 [../common/README.md](../common/README.md#variables-of-the-formats-library)). Windows binaries are
 built with `make CXX=x86_64-w64-mingw32-g++`.
 
+`make LZFSE=1` adds the LZFSE library of Apple (release 1.0, downloaded and checked like the
+others). Without it the tool does not read LZFSE data (see [LZFSE and LZVN](#lzfse-and-lzvn)).
+
 ## Command line
 
 ```
@@ -57,10 +60,11 @@ order, and the first that matches wins:
    the disk image inside it).
 2. UDIF: the `koly` trailer in the last 512 bytes (the first bytes of a disk image are compressed
    data and can look like another format).
-3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with
-   `pbzx`, an installer package if the table of contents has a file `Distribution` or `Payload`
-   at the top level or a file `Payload` in a top level directory `<name>.pkg`), `pbzx`, `AEA1`, `AA01`, the cpio magics (`070707`,
-   `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
+3. The magic number at the start: `xar!` (an Xcode `.xip` if the stored member `Content` starts with  
+   `pbzx`, an installer package if the table of contents has a file `Distribution` or `Payload` at  
+   the top level or a file `Payload` in a top level directory `<name>.pkg`), `pbzx` (also `pbze`,  
+   `pbzz`, `pbz4` and `pbzb`, the same layout with other compressions), `AEA1`, `AA01`, the cpio  
+   magics (`070707`, `070701`, `070702`), gzip (`1f 8b`), xz and bzip2.
 4. A gzip, xz or bzip2 file whose decoded bytes start with a cpio magic is a compressed cpio
    archive (`gzip-cpio`, `xz-cpio`, `bzip2-cpio`), else a plain stream.
 
@@ -81,7 +85,7 @@ to UDIF and UDIF to HFS+. An installer package (see below) also opens its member
 | Xcode `.xip` | yes | cpio entries of `Content` | yes | the cpio stream | no | no | yes |
 | Installer package (`.pkg`) | yes | members, and the trees of `Payload` and `Scripts` | yes | no | no | no | members and trees |
 | XAR, any other | yes | table of contents | members | no | no | no | members |
-| pbzx | yes | cpio inside | yes | decoded stream | no | no | yes |
+| pbzx, pbze, pbzz | yes | cpio or Apple Archive inside | yes | decoded stream | no | no | yes |
 | AEA | yes | Apple Archive inside | yes | decoded Apple Archive stream | no | no | yes |
 | Apple Archive | yes | yes | yes | no | no | no | yes |
 | cpio (odc, newc, crc) | yes | yes | yes | no | no | no | yes |
@@ -95,8 +99,25 @@ file is handled as a gzip file is: `cat` writes the decoded stream (several stre
 other, and xz padding between them, are read as one), and if the decoded bytes are a cpio archive,
 `ls`, `cat <path>` and `x` work on its entries.
 
-The blocks of a UDIF image can be raw, zero, ignore, zlib, bzip2, ADC or LZMA (type `ULMO`, an xz
-stream). An image with a block of another type is refused when it is opened.
+The blocks of a UDIF image can be raw, zero, ignore, zlib, bzip2, ADC, LZMA (type `ULMO`, an xz
+stream) and, with `LZFSE=1`, LZFSE (`ULFO`). An image with a block of another type is refused when
+it is opened.
+
+### LZFSE and LZVN
+
+LZVN is always read: HFS+ files of the decmpfs types 7 (data in the attribute) and 8 (in the
+resource fork), and no other format here uses it on its own. LZFSE needs a build with `LZFSE=1`
+(default: off). It is the compression of Apple Archive streams (`aa archive` uses it by default,
+`pbze`), of AEA files (compression `e`), of ULFO disk images and of HFS+ files of the decmpfs types
+11 and 12. Without it, `ls`, `cat` and `x` exit with status 4 for them and name the option. The
+other decmpfs types (9, 10 and unknown ones) are not read; `ls -s` marks such a file with `ERROR`
+and `cat` and `x` stop at it with status 1.
+
+The streams of `aa archive -a <algorithm>` have the layout of pbzx with another letter: `pbzx`
+(xz), `pbze` (LZFSE), `pbzz` (zlib), `pbz4` (LZ4) and `pbzb` (LZBITMAP), and the content is an
+Apple Archive stream. The first three are read (`pbze` with `LZFSE=1`). The chunks of `pbz4` and
+`pbzb` are not decoded (status 4); the compressions `4` and `b` of AEA files and the LZ4 and
+LZBITMAP blocks of Apple's other formats are not read either.
 
 ### The listing
 
@@ -132,11 +153,11 @@ of a symbolic link, with `-s` the SHA-1 of a file, or `ERROR <reason>`. The line
 
 ### Installer packages
 
-A `.pkg` is a XAR archive. It is a flat component package (`Bom`, `PackageInfo`, `Payload`,
-`Scripts` at the top level) or a product archive (`Distribution`, `Resources/` and a directory
-`<name>.pkg/` with those members for each component). `ls`, `cat <path>` and `x` show it as
-`pkgutil --expand-full` expands it: the members are files, and a `Payload` or `Scripts` member that
-is a cpio archive is a directory of that name with the tree of the archive.
+A `.pkg` is a XAR archive. It is a flat component package (`Bom`, `PackageInfo`, `Payload`,  
+`Scripts` at the top level) or a product archive (`Distribution`, `Resources/` and a directory  
+`<name>.pkg/` with those members for each component). `ls`, `cat <path>` and `x` show it as `pkgutil  
+--expand-full` expands it: the members are files, and a `Payload` or `Scripts` member that is a cpio  
+archive is a directory of that name with the tree of the archive.
 
 ```
 Bom  PackageInfo  Payload/usr/bin/tool  Scripts/postinstall          (flat package)
@@ -160,10 +181,12 @@ Distribution  Resources/...  Foo.pkg/Bom  Foo.pkg/Payload/Applications/...   (pr
 
 ### `.xip` and pbzx
 
-A pbzx file is read as the `Content` of a `.xip` is, if its decoded bytes are a cpio archive (`info`
-tells it): `ls`, `cat <path>` and `x` work on the cpio entries, `cat` writes the decoded stream. If
-the content is something else, they exit with status 4 and `cat` still writes the stream. The
-`NULLcanary` rule below applies to every pbzx file.
+A pbzx file is read as the `Content` of a `.xip` is, if its decoded bytes are a cpio archive (`info`  
+tells it): `ls`, `cat <path>` and `x` work on the cpio entries, `cat` writes the decoded stream. If  
+they are an Apple Archive stream (the file of `aa archive -a lzma`, or `-a lzfse` or `-a zlib` for  
+`pbze` and `pbzz`), the commands work on its entries as for an `.aar` file. If the content is  
+something else, they exit with status 4 and `cat` still writes the stream. The `NULLcanary` rule  
+below applies to every pbzx file.
 
 `ls`, `cat <path>` and `x` read the pbzx chunks in order, `-j` of them on several threads, and the cpio  
 entries on one. `cat` without a path writes the decoded cpio stream. In the cpio archive of a `.xip`  
@@ -224,10 +247,10 @@ A leading `./` of a name or path is ignored.
 - Two entries of the archive for one name are an error with and without `-f`, also over an  
   existing name; the first has been written by then. The names of every directory that existed  
   count against the 1 GiB limit for names that are kept in memory.
-- For cpio, XAR and installer packages every selected destination is checked in a first pass, before anything is  
-  created: an existing name without `-f`, a type that does not fit, a link in a path. Apple Archive,  
-  AEA and HFS+ are read once and stop at the entry. A target that does not exist is created after  
-  the first pass.
+- For cpio, XAR and installer packages every selected destination is checked in a first pass, before  
+  anything is created: an existing name without `-f`, a type that does not fit, a link in a path.  
+  Apple Archive, AEA and HFS+ are read once and stop at the entry. A target that does not exist is  
+  created after the first pass.
 - If `x` fails, files that were completed and names that were replaced stay as they are, and names  
   that were not reached are unchanged. Nothing is rolled back. The file that was being written  
   and its temporary file are removed. A rename that fails with an I/O error (on a network file  
@@ -247,15 +270,14 @@ What is refused or not taken over:
 | A XAR member with an encoding that is not zlib, bzip2, xz, lzma or stored | Status 4 ("not supported"), before anything is written. |
 | More than `--max-size` bytes, 50 million entries, a path deeper than 1024 components, more than 1 GiB of names that have to be kept (directories and symbolic links), a link target of more than 64 KiB | Error. |
 
-Hard links are written as copies. In cpio archives of the new format the data is with one link;  
-the other links get a copy of it, also if the link that has it is not selected, and every copy  
-counts for `--max-size`. In the cpio stream of an Xcode `.xip` only the first link has data. The  
-later links have the size of the file but the bytes `NULLcanary` and zeros (`cpio -i` of Apple  
-replaces them by links). `x` gives them the data of the first link. In other archives in which  
-every link has data, each link keeps its own. A link without data in a group in which several links have data is an  
+Hard links are written as copies. In cpio archives of the new format the data is with one link; the  
+other links get a copy of it, also if the link that has it is not selected, and every copy counts  
+for `--max-size`. In the cpio stream of an Xcode `.xip` only the first link has data. The later  
+links have the size of the file but the bytes `NULLcanary` and zeros (`cpio -i` of Apple replaces  
+them by links). `x` gives them the data of the first link. In other archives in which every link has  
+data, each link keeps its own. A link without data in a group in which several links have data is an  
 error, because it is not known which data it should get. A XAR hard link must refer to one entry  
-that holds the data, not to a symbolic link, a directory, an id that does not exist or another  
-link.
+that holds the data, not to a symbolic link, a directory, an id that does not exist or another link.
 
 Directories that only hold an entry get the mode 0700. A directory that has an entry of its own  
 gets its mode and time after everything else is written, deepest first, so that a mode without  
@@ -296,7 +318,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | Xcode `.xip` | The table of contents, the headers of the chunks and (`ls`, `cat`, `x`, after the whole stream was read, unless `--no-verify`) the SHA-1 of `Content`. | `Metadata`, the signature. |
 | XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` and `x` check the checksum of the stored bytes of a member before they write anything, and the checksum of the decoded content of a compressed member after its last byte, unless `--no-verify`. A decoded size that is not the size in the table is an error. | The signature, other checksum kinds, members in `ls`. |
 | Installer package | As XAR. `ls`, `cat` and `x` read the cpio archives of `Payload` and `Scripts` as a cpio archive of their kind. | The contents of the entries, the signature. |
-| pbzx | The xz integrity check of a chunk, if it has one, when the chunk is decoded. | |
+| pbzx, pbze, pbzz | The integrity check of the compression of a chunk (xz: the check of the stream if it has one; zlib: the Adler-32), when the chunk is decoded. LZFSE has none. | |
 | AEA | The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
 | cpio | The structure up to the trailer. | The checksums of the crc variant (`070702`). |

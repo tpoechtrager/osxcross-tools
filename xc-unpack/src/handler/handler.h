@@ -122,6 +122,11 @@ protected:
 
 std::unique_ptr<Handler> createHandler(detect::Format format);
 
+// The status for a failure: UNSUPPORTED if the reason says that a compression
+// is not supported (LZFSE without the library, which names the build setting
+// "LZFSE=1", and the compressions of pbz4 and pbzb streams), else FAILED.
+Status statusOf(const std::string &error);
+
 // The path as the commands compare it: without leading "./" and without
 // trailing '/'.
 std::string normalizePath(const std::string &path);
