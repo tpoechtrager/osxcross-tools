@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "common/formats/archive/source.h"
+#include "common/formats/compress/sink.h"
 
 namespace archive {
 
@@ -112,6 +113,19 @@ public:
   // off or wrong gives.
   bool dataRange(const XarFile &file, uint64_t &offset, uint64_t &length,
                  std::string &error) const;
+
+  // Writes the content of a file to 'sink': the stored bytes, or the bytes
+  // after decoding the encoding of the file (zlib, bzip2, xz or lzma, as the
+  // table names it), in pieces and with a memory that does not depend on the
+  // size. Fails if the file has no data, if its range is not inside the
+  // source (see dataRange()), if the encoding is UNKNOWN_ENCODING or the
+  // data cannot be decoded, if the content has more or fewer bytes than the
+  // <size> of the table (a larger content is detected as soon as it exceeds
+  // it, so that a small member cannot decode to gigabytes), or if the sink
+  // fails. Checksums are not checked here. Data that was written before an
+  // error is not taken back.
+  bool readData(const XarFile &file, compress::Sink &sink,
+                std::string &error) const;
 
   uint64_t heapOffset() const { return heap; }
 

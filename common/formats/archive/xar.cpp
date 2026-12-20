@@ -13,11 +13,14 @@
 
 #include "common/formats/archive/xar.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/base/util/text.h"
+#include "common/formats/compress/bzip2.h"
+#include "common/formats/compress/xz.h"
 #include "common/formats/compress/zlib.h"
 #include "common/base/xml/element.h"
 
@@ -26,6 +29,8 @@ namespace archive {
 namespace {
 
 const size_t HeaderSize = 28;
+// The pieces in which a stored member is copied.
+const size_t CopySize = 1u << 20;
 const uint64_t MaxTocSize = 64u << 20;
 // The most elements in the table of contents, and the deepest nesting.
 const size_t MaxTocElements = 4u * 1000 * 1000;
@@ -357,6 +362,57 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
   return true;
 }
 
+// The stored bytes of a member, for the stream decoders.
+class RangeInput : public compress::StreamInput {
+public:
+  RangeInput(const Source &source, uint64_t offset, uint64_t length)
+      : source(source), position(offset), left(length) {}
+
+  bool read(uint8_t *buffer, size_t capacity, size_t &count,
+            std::string &error) override {
+    count = static_cast<size_t>(std::min<uint64_t>(capacity, left));
+
+    if (!source.read(position, buffer, count, error))
+      return false;
+
+    position += count;
+    left -= count;
+    return true;
+  }
+
+private:
+  const Source &source;
+  uint64_t position;
+  uint64_t left;
+};
+
+// Passes the bytes on and refuses more than the size of the member. The
+// reason stays in 'error', because the decoders report only that the output
+// failed.
+class LimitSink : public compress::Sink {
+public:
+  LimitSink(compress::Sink &sink, uint64_t limit, const std::string &path)
+      : count(0), sink(sink), limit(limit), path(path) {}
+
+  bool write(const uint8_t *data, size_t size) override {
+    if (size > limit - count) {
+      error = "'" + path + "' decodes to more than its size";
+      return false;
+    }
+
+    count += size;
+    return sink.write(data, size);
+  }
+
+  std::string error;
+  uint64_t count;
+
+private:
+  compress::Sink &sink;
+  uint64_t limit;
+  std::string path;
+};
+
 } // unnamed namespace
 
 bool XarReader::open(const Source &input, std::string &error) {
@@ -538,6 +594,73 @@ bool XarReader::dataRange(const XarFile &file, uint64_t &offset,
 
   offset = heap + file.offset;
   length = file.length;
+  return true;
+}
+
+bool XarReader::readData(const XarFile &file, compress::Sink &sink,
+                         std::string &error) const {
+  uint64_t offset = 0, length = 0;
+
+  if (!dataRange(file, offset, length, error))
+    return false;
+
+  if (file.encoding == XarFile::UNKNOWN_ENCODING) {
+    error = "'" + file.path + "' has the unknown encoding '" +
+            file.encodingStyle + "'";
+    return false;
+  }
+
+  LimitSink limited(sink, file.size, file.path);
+  bool ok = true;
+
+  if (file.encoding == XarFile::STORED) {
+    std::vector<uint8_t> buffer(CopySize);
+
+    for (uint64_t done = 0; ok && done < length;) {
+      const size_t part =
+          static_cast<size_t>(std::min<uint64_t>(buffer.size(), length - done));
+      ok = source->read(offset + done, buffer.data(), part, error) &&
+           limited.write(buffer.data(), part);
+
+      if (!ok && error.empty())
+        error = limited.error.empty() ? "cannot write the output"
+                                      : limited.error;
+
+      done += part;
+    }
+  } else {
+    RangeInput input(*source, offset, length);
+
+    switch (file.encoding) {
+    case XarFile::ZLIB:
+      ok = compress::decodeZlibStream(input, limited, error);
+      break;
+    case XarFile::BZIP2:
+      ok = compress::decodeBzip2Stream(input, limited, error);
+      break;
+    case XarFile::XZ:
+      ok = compress::decodeXzStream(input, limited, error);
+      break;
+    default:
+      ok = compress::decodeXzStream(input, limited, error, /*allowLzma=*/true);
+      break;
+    }
+
+    if (!ok && !limited.error.empty())
+      error = limited.error;
+  }
+
+  if (!ok) {
+    error = "'" + file.path + "': " + error;
+    return false;
+  }
+
+  if (limited.count != file.size) {
+    error = "'" + file.path + "' decodes to " + std::to_string(limited.count) +
+            " bytes, but its size is " + std::to_string(file.size);
+    return false;
+  }
+
   return true;
 }
 

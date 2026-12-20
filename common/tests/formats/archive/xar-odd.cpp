@@ -14,6 +14,7 @@
 
 #include <cstring>
 
+#include "common/formats/compress/sink.h"
 #include "common/tests/harness/fixtures.h"
 #include "test-framework/test.h"
 
@@ -225,5 +226,71 @@ TEST("the XAR reader says where the data of a file is, and when it is not") {
     uint64_t offset, length;
     CHECK(!reader.dataRange(reader.files()[0], offset, length, error));
     CHECK(!error.empty());
+  }
+}
+
+// The archives are written by tests/scripts/fixtures/xardata.py. Python
+// decoded the members.
+TEST("XarReader::readData decodes every encoding and checks the size") {
+  const std::vector<harness::Case> cases = harness::loadCases("xardata");
+  size_t good = 0, bad = 0;
+
+  for (const harness::Case &entry : cases) {
+    ut::Context context(entry.name);
+    archive::MemorySource source(entry.input);
+    archive::XarReader reader;
+    std::string error;
+    REQUIRE(reader.open(source, error));
+    REQUIRE(reader.files().size() == 1);
+    compress::MemorySink sink;
+    const bool ok = reader.readData(reader.files()[0], sink, error);
+    CHECK_EQ(ok, entry.ok);
+
+    if (ok) {
+      CHECK(sink.bytes == entry.expected);
+      good++;
+    } else {
+      CHECK_CONTAINS(error, "'file'");
+      bad++;
+    }
+  }
+
+  CHECK(good >= 12);
+  CHECK(bad >= 20);
+}
+
+TEST("XarReader::readData names the reason, and stops a member that decodes "
+     "to more than its size") {
+  const std::vector<harness::Case> cases = harness::loadCases("xardata");
+  std::string error;
+
+  for (const char *name : {"small-zlib", "bomb-zlib"}) {
+    ut::Context context(name);
+    archive::MemorySource source(find(cases, name).input);
+    archive::XarReader reader;
+    REQUIRE(reader.open(source, error));
+    compress::MemorySink sink;
+    CHECK(!reader.readData(reader.files()[0], sink, error));
+    CHECK_CONTAINS(error, "more than its size");
+    // Nothing beyond the size reached the sink.
+    CHECK(sink.bytes.size() <= reader.files()[0].size);
+  }
+
+  {
+    archive::MemorySource source(find(cases, "large-xz").input);
+    archive::XarReader reader;
+    REQUIRE(reader.open(source, error));
+    compress::MemorySink sink;
+    CHECK(!reader.readData(reader.files()[0], sink, error));
+    CHECK_CONTAINS(error, "but its size is");
+  }
+
+  {
+    archive::MemorySource source(find(cases, "unknown-encoding").input);
+    archive::XarReader reader;
+    REQUIRE(reader.open(source, error));
+    compress::MemorySink sink;
+    CHECK(!reader.readData(reader.files()[0], sink, error));
+    CHECK_CONTAINS(error, "unknown encoding");
   }
 }

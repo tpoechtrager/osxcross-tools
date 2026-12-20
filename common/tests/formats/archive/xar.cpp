@@ -54,35 +54,6 @@ std::vector<std::string> splitTabs(const std::string &line) {
   return fields;
 }
 
-// Decodes the archived bytes of an entry. Only the encodings that the tool
-// uses are decoded here: stored, zlib and xz.
-bool decodeData(const archive::XarFile &file, const Bytes &archived,
-                Bytes &out) {
-  std::string error;
-
-  switch (file.encoding) {
-  case archive::XarFile::STORED:
-    out = archived;
-    return true;
-  case archive::XarFile::ZLIB: {
-    size_t size = 0;
-    out.resize(1 << 26);
-
-    if (compress::decodeZlib(archived.data(), archived.size(), out.data(),
-                             out.size(), size, error) != compress::ZLIB_OK)
-      return false;
-
-    out.resize(size);
-    return true;
-  }
-  case archive::XarFile::XZ:
-    return compress::decodeXz(archived.data(), archived.size(), out, 1 << 26,
-                              error);
-  default:
-    return false;
-  }
-}
-
 } // unnamed namespace
 
 // The listings come from the table of contents as ElementTree reads it, the
@@ -148,20 +119,13 @@ TEST("the XAR reader lists the archives of the fixtures") {
 
       REQUIRE(inside);
       CHECK_EQ(offset, reader.heapOffset() + file.offset);
-      Bytes archived(static_cast<size_t>(length));
-      REQUIRE(source.read(offset, archived.data(), archived.size(), error));
 
-      // The data must decode to what Python decoded; bzip2 and the old
-      // "lzma" format are not part of the tool.
-      if (file.encoding == archive::XarFile::BZIP2 ||
-          file.encoding == archive::XarFile::LZMA)
-        continue;
-
-      Bytes decoded;
-      REQUIRE(decodeData(file, archived, decoded));
+      // The data must decode to what Python decoded, for every encoding.
+      compress::MemorySink decoded;
+      REQUIRE(reader.readData(file, decoded, error));
       Bytes want = harness::loadFile(ut::dataDir() + "/xar/" + fields[6]);
-      CHECK(decoded == want);
-      CHECK_EQ(decoded.size(), file.size);
+      CHECK(decoded.bytes == want);
+      CHECK_EQ(decoded.bytes.size(), file.size);
     }
 
     CHECK_EQ(index, reader.files().size());
