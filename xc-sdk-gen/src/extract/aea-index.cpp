@@ -20,6 +20,7 @@
 
 #include "common/base/platform/platform.h"
 #include "common/formats/archive/aar.h"
+#include "common/formats/archive/aea.h"
 #include "common/formats/compress/xz.h"
 #include "extract/entry-reader.h"
 #include "sdk/path.h"
@@ -318,8 +319,10 @@ bool SortedBuilder::readSegment(size_t segment, bool full,
   const archive::PbzxChunk &chunk = chunks[segment];
   // A larger sample can avoid decoding several neighboring segments.
   const size_t prefix = std::min<uint64_t>(8u << 20, chunk.size / 2);
-  const bool partial = !verify && !full && !chunk.raw && segment != 0 &&
-                       segment + 1 < chunks.size() && chunk.size > (1u << 20);
+  const bool partial =
+      chunk.kind == archive::AeaCompressionXz && !verify && !full &&
+      !chunk.raw && segment != 0 && segment + 1 < chunks.size() &&
+      chunk.size > (1u << 20);
 
   if (chunk.size > archive::MaxChunkSize ||
       chunk.storedSize > archive::MaxChunkSize) {

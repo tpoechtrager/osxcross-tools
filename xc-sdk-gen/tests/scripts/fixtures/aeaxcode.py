@@ -66,6 +66,15 @@ def write(directory):
     m.add("aea-prefix", "aea", aea.build(stream(tree), size, 4), b"")
     xip.write_expectation(m, "aea-prefix", tree)
 
+    # The sorted search samples segment 8 with --no-verify. Use a
+    # compressed segment large enough to trigger the xz prefix probe.
+    tree = xip.xcode()
+    size = (1 << 20) + 1
+    tree.file("Xcode.app/Contents/Before", bytes(16 * size))
+    data = aea.build(stream(tree), size, 4, compression="lzfse")
+    m.add("aea-lzfse", "aea", data, b"")
+    xip.write_expectation(m, "aea-lzfse", tree)
+
     # The same Xcode in the order of a tree: the records are not sorted, so
     # the search by path cannot be used.
     tree = cases["tree"][1]

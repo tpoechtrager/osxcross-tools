@@ -139,6 +139,7 @@ bool processAea(const archive::FileSource &file, const std::string &path,
     chunk.size = segment.size;
     chunk.start = segment.start;
     chunk.raw = segment.raw;
+    chunk.kind = static_cast<char>(segment.compression);
     chunks.push_back(chunk);
   }
 

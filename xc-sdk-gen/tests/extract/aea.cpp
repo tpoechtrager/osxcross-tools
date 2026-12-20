@@ -16,6 +16,7 @@
 #include <sstream>
 
 #include "common/base/util/file.h"
+#include "common/formats/compress/lzfse.h"
 #include "extract/run.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
@@ -139,6 +140,22 @@ TEST("the search by path is used for sorted records and not for others") {
   CHECK_EQ(result.status, 0);
   CHECK_CONTAINS(result.err, "Index pass (all segments)");
   CHECK_NOT_CONTAINS(result.err, "cannot be searched");
+}
+
+TEST("the sorted search decodes large LZFSE segments without checksums") {
+  const std::string dir = freshDirectory("aea-lzfse");
+  const harness::Result result =
+      runTool({"-v", "--no-verify", "-p", "all", "-o", dir,
+               input("aea-lzfse")});
+
+  if (!compress::lzfseAvailable()) {
+    CHECK(result.status != 0);
+    CHECK_CONTAINS(result.err, "LZFSE=1");
+    return;
+  }
+
+  REQUIRE(result.status == 0);
+  checkTarballs("aea-lzfse", dir);
 }
 
 TEST("the search keeps SDKs after an inconclusive segment prefix") {
