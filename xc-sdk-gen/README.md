@@ -206,8 +206,10 @@ from the MacBinary file. The output depends on how Apple packaged the SDKs.
 
 Command Line Tools images before Xcode 8.2 have no standalone SDK to extract.
 
-The disk image reader handles zlib, bzip2 and ADC blocks. It supports zlib-compressed HFS+  
-files (types 3 and 4). It cannot decode LZVN or LZFSE compression.
+The disk image reader handles zlib, bzip2, ADC and LZMA (ULMO) blocks, and LZFSE (ULFO) blocks  
+if the tool is built with `LZFSE=1`. It supports HFS+ files that are compressed with zlib  
+(decmpfs types 3 and 4), LZVN (7 and 8) and, with `LZFSE=1`, LZFSE (11 and 12). Other types are not  
+read. Without `LZFSE=1` the tool says that LZFSE data is not supported and names the option.
 
 ### Input checks
 
@@ -264,9 +266,10 @@ The index allows up to 64 SDK directories and 128 MiB of toolchain additions.
 Install the program in `$HOME/.local/bin/` with `make install PREFIX="$HOME/.local"`.  
 To build a Windows executable on Linux, use `make CXX=x86_64-w64-mingw32-g++` with MinGW.
 
-The build tests each system library before using it. Set `SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE` or  
-`SYSTEM_BZIP2` to `1` to require the system library or `0` to build the pinned version. The default  
-is `auto` for native builds and `0` for MinGW. See [Third-party libraries](../common/formats/third_party/README.md).
+The build tests each system library before using it. Set `SYSTEM_LZMA`, `SYSTEM_LIBDEFLATE`,  
+`SYSTEM_BZIP2` or `SYSTEM_LZFSE` to `1` to require the system library or `0` to build the pinned  
+version. The default is `auto` for native builds and `0` for MinGW. `LZFSE=1` adds the LZFSE library of  
+Apple (default: `LZFSE=0`, without it). See [Third-party libraries](../common/formats/third_party/README.md).
 
 For an offline build, pass local release archives or unpacked source directories to `make`.  
 The build checks archive hashes against the pinned versions and uses directories as supplied.
@@ -276,6 +279,7 @@ The build checks archive hashes against the pinned versions and uses directories
 | `XZ_SOURCE=<path>` | [liblzma](../common/formats/third_party/xz/README.md) | Reading and writing xz streams |
 | `LIBDEFLATE_SOURCE=<path>` | [libdeflate](../common/formats/third_party/libdeflate/README.md) | Reading zlib data and writing gzip streams |
 | `BZIP2_SOURCE=<path>` | [libbz2](../common/formats/third_party/bzip2/README.md) | Reading bzip2 blocks in disk images |
+| `LZFSE_SOURCE=<path>` | [LZFSE](../common/formats/third_party/lzfse/README.md) (with `LZFSE=1`) | Reading LZFSE blocks of disk images and LZFSE compressed HFS+ files |
 
 The checksums (SHA-1 of an `.xip` and of packages, SHA-256 of AEA segments) use OpenSSL 3.0 or later  
 or LibreSSL if the build finds a working one, else built-in code. The build prints `crypto: openssl`  
