@@ -446,6 +446,17 @@ not (`EINVAL`, or left out with `FSOPT_PACK_INVAL_ATTRS`); `PARENTID`, `UUID` an
 `setattrlist` and `fsetattrlist` set the modification and access time, owner, group and mode. A buffer that is too  
 small gets the part that fits. Test: [attrlist.c](tests/selftest/attrlist.c) (64-bit only).  
 
+### Process information
+
+`sysctl` answers `KERN_PROC` with `KERN_PROC_PID`, `KERN_PROC_ALL`, `KERN_PROC_PGRP`, `KERN_PROC_UID` and  
+`KERN_PROC_RUID`, and `KERN_PROCARGS2`, from `/proc` of the host. For the program itself `KERN_PROCARGS2` gives its own  
+path, arguments and initial environment (not those of `emu-run`); for another process it gives what `/proc` has, which  
+for a guest started by the emulator is the command line of `emu-run`. With the macOS SDK (`<libproc.h>`)  
+`proc_pidinfo` (`PROC_PIDTASKINFO`, `PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`, `PROC_PIDLISTFDS`), `proc_pidpath`,  
+`proc_name` and `proc_listpids` work the same way. The list of descriptors of the program is that of the loader  
+process, so it includes descriptors that belong to the loader. Tests: [proc-sysctl.c](tests/selftest/proc-sysctl.c),  
+[libproc.c](tests/selftest/libproc.c) (macOS SDK only).  
+
 ### Xcode's clang and ld
 
 macho-emu runs the `clang` and `ld` of Xcode and of the Command Line Tools, natively or under Unicorn.  

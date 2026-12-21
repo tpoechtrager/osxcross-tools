@@ -595,12 +595,10 @@ static int level_value(const struct emu_sysinfo_host* h, int arg, struct out* o)
   return 1;
 }
 
-static void proc_value(int pid, struct out* o) {
+/* The kinfo_proc of a host process: 0, or -1 when there is no such process. Also used by libproc.c. */
+__attribute__((visibility("hidden"))) int emu_fill_kinfo_proc(int pid, struct kinfo_proc* k) {
   struct emu_proc_info pi;
-  struct kinfo_proc* k = (struct kinfo_proc*)o->buf;
   long r;
-
-  o->len = 0;
 
   if (pid == getpid())
     r = emu_sysinfo(EMU_SYSINFO_SELF, &pi, sizeof pi, 0);
@@ -608,7 +606,7 @@ static void proc_value(int pid, struct out* o) {
     r = emu_sysinfo(EMU_SYSINFO_PROC, &pi, sizeof pi, pid);
 
   if (r < 0)
-    return; /* no such process: an empty answer, as on Darwin */
+    return -1; /* no such process */
 
   memset(k, 0, sizeof *k);
   k->kp_proc.p_pid = pid;
@@ -626,7 +624,14 @@ static void proc_value(int pid, struct out* o) {
   k->kp_eproc.e_ucred.cr_uid = (unsigned)pi.uid;
   k->kp_eproc.e_ucred.cr_ngroups = 1;
   k->kp_eproc.e_ucred.cr_groups[0] = (unsigned)pi.gid;
-  o->len = sizeof *k;
+  return 0;
+}
+
+static void proc_value(int pid, struct out* o) {
+  o->len = 0;
+
+  if (emu_fill_kinfo_proc(pid, (struct kinfo_proc*)o->buf) == 0)
+    o->len = sizeof(struct kinfo_proc);
 }
 
 /* Fills O for the entry. Returns 0 when it has no value here (ENOENT), else 1. */
@@ -956,6 +961,9 @@ static int find_mib(const int* mib, unsigned n, struct found* f, int* pid) {
   return 0;
 }
 
+/* The process list and the arguments of a process (libproc.c). */
+extern int emu_proc_sysctl(int* mib, u_int n, void* oldp, size_t* oldlenp, const void* newp, int* handled);
+
 static int deliver(struct found* f, const void* extra, void* oldp, size_t* oldlenp, void* newp) {
   struct out o;
 
@@ -1087,6 +1095,14 @@ int sysctl(int* name, u_int namelen, void* oldp, size_t* oldlenp, void* newp, si
     if (oldlenp)
       *oldlenp = n;
     return 0;
+  }
+
+  {
+    int handled = 0;
+    int rc = emu_proc_sysctl(name, namelen, oldp, oldlenp, newp, &handled);
+
+    if (handled)
+      return rc;
   }
 
   if (!find_mib(name, namelen, &f, &pid)) {

@@ -266,6 +266,7 @@ clock clock 0 -- --timeout 60 --env NOW=@NOW@
 commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
 xattr xattr 0 -- --timeout 60
+proc-sysctl proc-sysctl 0 -- --timeout 60
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
 sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
@@ -382,6 +383,9 @@ fi
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
+# libproc.h exists in the macOS SDK only
+[ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
+libproc libproc 0 -- --timeout 60"
 # forkpty is tested under Unicorn only (with --native --green-threads the child of fork ends with an error of the helper)
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^pty-fork ')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with

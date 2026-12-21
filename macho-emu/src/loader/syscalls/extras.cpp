@@ -3,7 +3,9 @@
 #include "core/machine.h"
 #include "host.h"
 #include "../../macho-runtime/include/emu-extras.h"
+#include <cstdlib>
 #include <cstring>
+#include "driver/options.h"
 #include <string>
 #include <vector>
 #include <sys/types.h>
@@ -426,6 +428,40 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         r = -ENotTty;
       } else {
         r = ioctl(fd, TIOCSWINSZ, &ws) < 0 ? -fileError(errno) : 0;
+      }
+
+      break;
+    }
+
+    case EXTRAS_PROC_ARGS: {
+      const Options& o = machine.options();
+      char real[4096];
+      std::string exe = realpath(o.program.c_str(), real) ? real : o.program;
+      std::string data;
+      int32_t argc = (int32_t)o.args.size() + 1;
+
+      data.append((const char*)&argc, 4);
+      data += exe;
+      data.push_back(0);
+      data += o.argv0.empty() ? o.program : o.argv0;
+      data.push_back(0);
+
+      for (const std::string& arg : o.args) {
+        data += arg;
+        data.push_back(0);
+      }
+
+      for (const std::string& var : o.env) {
+        if (var.find('=') != std::string::npos) {
+          data += var;
+          data.push_back(0);
+        }
+      }
+
+      r = (int64_t)data.size();
+
+      if (a[0] && data.size() <= a[1] && !m.write(a[0], data.data(), data.size())) {
+        r = -EFault;
       }
 
       break;
