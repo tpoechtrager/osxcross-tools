@@ -497,7 +497,9 @@ Status XarHandler::info(Context &context) {
   if (reader.signatureStyles().empty()) {
     out.print("signature: none\n");
   } else {
-    out.print("signature: present, not verified (");
+    out.print("signature: present, %s (",
+              context.request.verifySignature ? "see below"
+                                              : "not verified");
 
     for (size_t i = 0; i < reader.signatureStyles().size(); i++)
       out.print("%s%s", i ? ", " : "", reader.signatureStyles()[i].c_str());
@@ -512,12 +514,17 @@ Status XarHandler::info(Context &context) {
     out.notChecked("checksum of the table of contents (style '" +
                    reader.tocChecksumStyle() + "' is not read)");
 
-  out.notChecked("checksums of the members (checked by cat)");
+  // --verify-signature has checked the archived data of the members and
+  // reported the signature.
+  if (!context.request.verifySignature)
+    out.notChecked("checksums of the members (checked by cat)");
 
   if (package)
     out.notChecked("the cpio archives (ls, cat and x read them)");
 
-  out.notChecked("signature");
+  if (!context.request.verifySignature)
+    out.notChecked("signature");
+
   return OK;
 }
 

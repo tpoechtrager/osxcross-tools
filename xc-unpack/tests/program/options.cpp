@@ -151,3 +151,19 @@ TEST("wrong command lines are refused with a reason") {
   CHECK_CONTAINS(error, "unknown format name");
   CHECK(!parse({"ls", "a", "--format"}, o, error));
 }
+
+TEST("--verify-signature excludes --no-verify and some commands") {
+  program::Options o;
+  std::string error;
+  REQUIRE(parse({"--verify-signature", "x", "a"}, o, error));
+  CHECK(o.request.verifySignature);
+  CHECK(o.request.verify);
+  REQUIRE(parse({"cat", "a", "--verify-signature"}, o, error));
+  CHECK(!parse({"--verify-signature", "--no-verify", "ls", "a"}, o, error));
+  CHECK_CONTAINS(error, "--verify-signature and --no-verify exclude each "
+                        "other");
+  CHECK(!parse({"--verify-signature", "bench", "a", "2"}, o, error));
+  CHECK_CONTAINS(error, "--verify-signature is only for info, ls, cat and x");
+  REQUIRE(parse({"ls", "a"}, o, error));
+  CHECK(!o.request.verifySignature);
+}

@@ -81,6 +81,11 @@ std::string usage() {
          ")\n"
          "  --no-verify       skip the optional checks of the data (AEA "
          "segments, XAR members)\n"
+         "  --verify-signature\n"
+         "                    require a .xip or .pkg signed by Apple's "
+         "software update\n"
+         "                    signer and check the data of every member "
+         "before the command\n"
          "  --raw             ls: write paths and link targets as they are\n"
          "  -C <dir>          x: the target directory (default: .); it is "
          "created if it\n"
@@ -127,6 +132,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       options.request.raw = true;
     } else if (arg == "--no-verify") {
       options.request.verify = false;
+    } else if (arg == "--verify-signature") {
+      options.request.verifySignature = true;
     } else if (arg == "-f") {
       options.request.replace = true;
       hasReplace = true;
@@ -217,6 +224,17 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     most = positional.size();
   } else {
     error = "unknown command '" + command + "'";
+    return false;
+  }
+
+  if (options.request.verifySignature && !options.request.verify) {
+    error = "--verify-signature and --no-verify exclude each other";
+    return false;
+  }
+
+  if (options.request.verifySignature && command != "info" &&
+      command != "ls" && command != "cat" && command != "x") {
+    error = "--verify-signature is only for info, ls, cat and x";
     return false;
   }
 

@@ -17,6 +17,7 @@
 
 #include "common/formats/compress/lzfse.h"
 #include "harness/run.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -726,4 +727,41 @@ TEST("streams of other compressions: zlib is read, LZ4 is not supported") {
 
   Result infoLz4 = runTool({"info", in("pbz4-aar")});
   CHECK_CONTAINS(infoLz4.out, "format: pbz4 stream (LZ4 chunks)");
+}
+
+// A signature that the built-in Apple root accepts cannot be made here;
+// common/tests/formats/archive/xar-signature.cpp checks signed archives
+// with a test root.
+TEST("--verify-signature refuses unsigned archives and other formats") {
+  const char *const commands[] = {"info", "ls", "cat"};
+
+  for (const char *command : commands) {
+    ut::Context context(command);
+    Result notSigned = runTool({"--verify-signature", command, in("xar")});
+    CHECK_EQ(notSigned.status, 1);
+    CHECK(notSigned.out.empty());
+    CHECK_CONTAINS(notSigned.err, "not signed: the archive has no RSA "
+                                  "signature");
+  }
+
+  Result xip = runTool({"--verify-signature", "ls", in("xip")});
+  CHECK_EQ(xip.status, 1);
+  CHECK(xip.out.empty());
+  CHECK_CONTAINS(xip.err, "not signed");
+
+  Result cpio = runTool({"--verify-signature", "ls", in("cpio-odc")});
+  CHECK_EQ(cpio.status, 4);
+  CHECK(cpio.out.empty());
+  CHECK_CONTAINS(cpio.err, "--verify-signature supports only .xip and .pkg "
+                           "files");
+
+  // x fails before it creates the target.
+  const std::string target = ut::tmpDir() + "/verify-target";
+  Result x = runTool({"--verify-signature", "x", in("xar"), "-C", target});
+  CHECK_EQ(x.status, 1);
+  CHECK(!ut::pathExists(target));
+
+  // Without the option, the same archive is read as before.
+  Result plain = runTool({"ls", in("xar")});
+  CHECK_EQ(plain.status, 0);
 }

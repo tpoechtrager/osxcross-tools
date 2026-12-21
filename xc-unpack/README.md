@@ -42,6 +42,7 @@ xc-unpack [options] <command> <file> [arguments]
 |---|---|
 | `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary` and `udif`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
+| `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.xip` or `.pkg` (XAR): require Apple's signature before the command writes anything (see [Signatures](#signatures)). Not with `--no-verify`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
@@ -342,6 +343,28 @@ partial output. For XAR, `cat` checks the stored checksum before writing. It can
 decoded checksum of a compressed member after writing the last byte.
 `x` checks what `cat` does. A cpio archive that is damaged at its end gives an error before the
 first file is written; the other streams can leave completed files (see [`x`](#x)).
+
+### Signatures
+
+With `--verify-signature`, xc-unpack checks before the command:
+
+- that the table of contents has an RSA signature over its SHA-1 or SHA-256 digest, made with the  
+  key of the first certificate in the table;
+- that this certificate chains to an Apple root built into the program (see  
+  [apple-roots](../common/formats/third_party/apple-roots/README.md)) through the certificates in  
+  the table, is valid now and is Apple's software update signer (extended key usage  
+  1.2.840.113635.100.4.1, as in Xcode `.xip` files and Command Line Tools packages);
+- that the archived bytes of every member match the SHA-1 or SHA-256 of the table. This reads  
+  the whole archive once more.
+
+A missing signature, an untrusted signer, a signature that does not match and a damaged member  
+exit with status 1, a signature style that is not supported and every format but `.xip` and  
+`.pkg` with status 4. Nothing is written then; `x` does not create the target.
+
+Not checked: the CMS signature of packages (it signs the same digest), revocation (it needs the  
+network), a file that changes while xc-unpack reads it, and packages inside a disk image. Apple  
+signs the table with SHA-1 digests, so the protection is that of SHA-1. Without the option,  
+nothing changes.
 
 ## Exit status
 

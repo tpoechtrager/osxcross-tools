@@ -20,6 +20,8 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/archive/xar-signature.h"
+#include "common/formats/archive/xar.h"
 #include "extract/extractor.h"
 #include "handler/handler.h"
 #include "program/options.h"
@@ -27,6 +29,66 @@
 namespace program {
 
 namespace {
+
+// --verify-signature: Apple's signature of a .xip or .pkg and the archived
+// data of every member, checked before the command runs.
+handler::Status checkSignature(const archive::FileSource &file,
+                               detect::Format format, io::Output &output,
+                               std::string &error) {
+  if (format != detect::XIP && format != detect::XAR &&
+      format != detect::PKG) {
+    error = std::string("--verify-signature supports only .xip and .pkg "
+                        "files (XAR archives), not a ") +
+            detect::formatTitle(format);
+    return handler::UNSUPPORTED;
+  }
+
+  archive::XarReader reader;
+
+  if (!reader.open(file, error)) {
+    error = "cannot read the XAR archive: " + error;
+    return handler::FAILED;
+  }
+
+  const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+  archive::XarSignatureResult result;
+  std::string reason;
+
+  switch (archive::verifyXarSignature(
+      reader, archive::getAppleSoftwareUpdateTrust(now), result, reason)) {
+  case archive::XAR_SIGNATURE_VALID:
+    break;
+  case archive::XAR_SIGNATURE_MISSING:
+    error = "not signed: " + reason;
+    return handler::FAILED;
+  case archive::XAR_SIGNATURE_UNSUPPORTED:
+    error = "cannot check the signature: " + reason;
+    return handler::UNSUPPORTED;
+  case archive::XAR_SIGNATURE_INVALID:
+    error = "invalid signature: " + reason;
+    return handler::FAILED;
+  case archive::XAR_SIGNATURE_UNTRUSTED:
+    error = reason;
+    return handler::FAILED;
+  }
+
+  if (!archive::verifyXarMembers(reader, error)) {
+    error = "damaged: " + error;
+    return handler::FAILED;
+  }
+
+  output.checked("the RSA signature of the table of contents by \"" +
+                 result.signer + "\" (chain to the built-in Apple root)");
+  output.checked("the archived data of every member against the table");
+
+  for (const std::string &item : result.notChecked)
+    output.notChecked(item);
+
+  output.notChecked("revocation of the signer");
+  return handler::OK;
+}
 
 void printChecks(io::Output &output, bool toOutput) {
   std::string checked, notChecked;
@@ -167,6 +229,17 @@ int run(const std::vector<std::string> &args, io::Output &output) {
                       "one)\n",
                       options.file.c_str());
     return handler::UNKNOWN;
+  }
+
+  // Before the command writes anything, so that a failure leaves no output.
+  if (options.request.verifySignature) {
+    const handler::Status checked = checkSignature(file, format, output, error);
+
+    if (checked != handler::OK) {
+      output.printError("xc-unpack: %s: %s\n", options.file.c_str(),
+                        error.c_str());
+      return checked;
+    }
   }
 
   // "x" never replaces the input: the identity of the open file, and of the

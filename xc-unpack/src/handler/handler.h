@@ -50,7 +50,8 @@ const uint64_t DefaultMaxSize = 64ull << 30;
 
 struct Request {
   Request()
-      : hasPath(false), hash(false), raw(false), verify(true), partition(0),
+      : hasPath(false), hash(false), raw(false), verify(true),
+        verifySignature(false), partition(0),
         threads(1), jobs(0), replace(false), inputKnown(false),
         maxSize(DefaultMaxSize) {}
 
@@ -59,6 +60,7 @@ struct Request {
   bool hash;   // ls -s
   bool raw;    // ls --raw
   bool verify; // false with --no-verify
+  bool verifySignature; // --verify-signature
   size_t partition;
   unsigned threads; // bench
   // The threads that decode AEA segments and pbzx chunks (-j); 0: the
