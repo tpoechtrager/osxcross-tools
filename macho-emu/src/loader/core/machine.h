@@ -1,6 +1,7 @@
 
 // One program run: architecture setup, the stack, the process and file system calls, faults.
 #pragma once
+#include <cerrno>
 #include "syscalls/syscalls.h"
 #include "syscalls/signals.h"
 #include "cpu/cpu.h"
@@ -68,6 +69,37 @@ public:
 
     Machine& m;
   };
+
+  // A host call that can block and that a signal of the guest interrupts (see Signals::interruptCall). Returns 0
+  // with R the result of CALL, or the result of the guest call when a signal ended the wait.
+  template <class R, class F> int64_t blockingCall(bool restartable, R& r, F call) {
+    // A signal that waited for the thread to leave the C library ends the call before it can block.
+    if (int64_t g = sigs.interruptCall(restartable)) {
+      return g;
+    }
+
+    for (;;) {
+      int e;
+
+      {
+        HostWait unlocked(*this);
+        sigs.hostCallBegin();
+        r = call();
+        e = errno;
+        sigs.hostCallEnd();
+      }
+
+      errno = e;
+
+      if (!(r < 0 && e == EINTR)) {
+        return 0;
+      }
+
+      if (int64_t g = sigs.interruptCall(restartable)) {
+        return g;
+      }
+    }
+  }
 
   // The trace log (--trace), or null: stderr or the file of --trace=FILE. The loader opens
   // the file itself; the guest never sees its descriptor.

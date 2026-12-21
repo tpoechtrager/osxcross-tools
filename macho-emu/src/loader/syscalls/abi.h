@@ -66,6 +66,7 @@ enum Call : uint64_t {
   CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386, the base of %gs of the calling thread
+  FutexWaitSig = 0x1100, // emu_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the wait
 };
 
 } // namespace guest

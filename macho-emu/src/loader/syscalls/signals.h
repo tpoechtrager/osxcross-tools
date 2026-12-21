@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <pthread.h>
 #include <thread>
 #include <vector>
 #include "cpu/cpu.h"
@@ -52,6 +53,28 @@ public:
 
   // A signal from the host (handler of the loader: only atomics and a write).
   void hostArrived(int sig, const siginfo_t* si);
+
+  // Blocking calls that a signal of the guest interrupts. A loader thread waits in such a host call between
+  // hostCallBegin and hostCallEnd; the timer thread then interrupts it with a host signal of its own whenever it
+  // interrupts the CPU. After the host call failed with EINTR, interruptCall says whether the calling guest thread
+  // has a signal to take: then it returns the guest call's result (-EINTR, or -NetRetry to repeat the call after the
+  // handler when the call is RESTARTABLE and the handler has SA_RESTART, as Darwin restarts it) and the signal
+  // is delivered before the call returns. 0: the host call is to be repeated.
+  void hostCallBegin();
+  void hostCallEnd();
+  int64_t interruptCall(bool restartable);
+
+  // For the scheduler: whether thread ID has a signal that ends an interruptible wait (emu_fwait_sig). If so, the
+  // signal is delivered before the wait returns.
+  bool takesSignal(uint64_t id);
+  // The virtual time at which the timer fires next (0: off). fireTimer makes the signal of a timer that is due
+  // pending.
+  double nextTimer();
+  void fireTimer();
+  // Whether a signal can come from the host (a handler for a host signal is installed).
+  bool hostSignalsPossible();
+  // Waits up to SECONDS of real time for a signal from the host.
+  void waitHost(double seconds);
 
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
@@ -135,4 +158,12 @@ private:
   uint64_t returnAddress();
   void checkOthers();
   void sysSigsuspend(Thread& t, uint32_t mask);
+  int interruptingSignal(Thread& t);
+  void interruptHostCalls();
+  bool fireTimerLocked();
+
+  // The loader threads that wait in an interruptible host call (hostCallBegin).
+  std::mutex wmu;
+  std::vector<pthread_t> hostWaiters;
+  std::atomic<bool> interruptible{false}; // a handler or the timer exists: host calls must be interruptible
 };

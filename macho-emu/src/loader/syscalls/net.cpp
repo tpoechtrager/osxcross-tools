@@ -21,6 +21,7 @@
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
+#include <time.h>
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -902,25 +903,28 @@ int64_t NetCall::doAccept() {
   int fd = (int)(int32_t)a[0];
 
   if (!calls.socketReady(fd, false)) {
-    return -NetRetry;
+    return calls.notReady;
   }
 
   sockaddr_storage ss;
   socklen_t len = sizeof ss;
   int nfd;
 
-  {
-    Machine::HostWait unlocked(machine);
+  if (int64_t g = machine.blockingCall(true, nfd, [&] {
 #ifdef __linux__
-    nfd = accept4(fd, (sockaddr*)&ss, &len, SOCK_CLOEXEC);
+        return accept4(fd, (sockaddr*)&ss, &len, SOCK_CLOEXEC);
 #else
-    nfd = accept(fd, (sockaddr*)&ss, &len);
-
-    if (nfd >= 0) {
-      fcntl(nfd, F_SETFD, FD_CLOEXEC);
-    }
+        return accept(fd, (sockaddr*)&ss, &len);
 #endif
+      })) {
+    return g;
   }
+
+#ifndef __linux__
+  if (nfd >= 0) {
+    fcntl(nfd, F_SETFD, FD_CLOEXEC);
+  }
+#endif
 
   if (nfd < 0) {
     return fail(errno);
@@ -948,9 +952,8 @@ int64_t NetCall::doConnect() {
 
   int rc;
 
-  {
-    Machine::HostWait unlocked(machine);
-    rc = connect((int)(int32_t)a[0], (sockaddr*)&ss, hl);
+  if (int64_t g = machine.blockingCall(false, rc, [&] { return connect((int)(int32_t)a[0], (sockaddr*)&ss, hl); })) {
+    return g;
   }
 
   return rc == 0 ? 0 : fail(errno);
@@ -991,14 +994,15 @@ int64_t NetCall::doSendTo() {
   }
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, true)) {
-    return -NetRetry;
+    return calls.notReady;
   }
 
   ssize_t n;
 
-  {
-    Machine::HostWait unlocked(machine);
-    n = sendto(fd, data.data(), len, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
+  if (int64_t g = machine.blockingCall(true, n, [&] {
+        return sendto(fd, data.data(), len, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
+      })) {
+    return g;
   }
 
   if (n < 0 && errno == EPIPE) {
@@ -1019,7 +1023,7 @@ int64_t NetCall::doRecvFrom() {
   uint64_t len = a[2] > MaxTransfer ? MaxTransfer : a[2];
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
-    return -NetRetry;
+    return calls.notReady;
   }
 
   std::vector<uint8_t> data(len ? len : 1);
@@ -1027,9 +1031,8 @@ int64_t NetCall::doRecvFrom() {
   socklen_t hl = sizeof ss;
   ssize_t n;
 
-  {
-    Machine::HostWait unlocked(machine);
-    n = recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl);
+  if (int64_t g = machine.blockingCall(true, n, [&] { return recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl); })) {
+    return g;
   }
 
   if (n < 0) {
@@ -1205,7 +1208,7 @@ int64_t NetCall::doSendMsg() {
   int flags = toHostMsg((int)(int32_t)a[2]);
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, true)) {
-    return -NetRetry;
+    return calls.notReady;
   }
 
   iovec hv;
@@ -1221,9 +1224,8 @@ int64_t NetCall::doSendMsg() {
   hm.msg_controllen = cbuf.size();
   ssize_t n;
 
-  {
-    Machine::HostWait unlocked(machine);
-    n = sendmsg(fd, &hm, flags);
+  if (int64_t g = machine.blockingCall(true, n, [&] { return sendmsg(fd, &hm, flags); })) {
+    return g;
   }
 
   if (n < 0 && errno == EPIPE) {
@@ -1268,7 +1270,7 @@ int64_t NetCall::doRecvMsg() {
   int flags = toHostMsg((int)(int32_t)a[2]);
 
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, false)) {
-    return -NetRetry;
+    return calls.notReady;
   }
 
   std::vector<uint8_t> data(total ? total : 1);
@@ -1290,9 +1292,8 @@ int64_t NetCall::doRecvMsg() {
 #endif
   ssize_t n;
 
-  {
-    Machine::HostWait unlocked(machine);
-    n = recvmsg(fd, &hm, flags);
+  if (int64_t g = machine.blockingCall(true, n, [&] { return recvmsg(fd, &hm, flags); })) {
+    return g;
   }
 
   if (n < 0) {
@@ -1653,9 +1654,25 @@ int64_t NetCall::doPoll() {
     hp[i].revents = 0;
   }
 
+  // A signal ends the wait with EINTR, also with SA_RESTART. After an interruption that is not for this thread, the
+  // wait goes on for the time that is left.
+  int64_t interrupted = 0;
   auto doHost = [&](int ms) {
-    Machine::HostWait unlocked(machine);
-    int n = poll(hp.data(), (nfds_t)nfds, ms);
+    timespec t0;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int n = 0;
+    interrupted = machine.blockingCall(false, n, [&] {
+      int left = ms;
+
+      if (ms > 0) {
+        timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        int64_t used = (t.tv_sec - t0.tv_sec) * 1000 + (t.tv_nsec - t0.tv_nsec) / 1000000;
+        left = used >= ms ? 0 : (int)(ms - used);
+      }
+
+      return poll(hp.data(), (nfds_t)nfds, left);
+    });
     return n;
   };
 
@@ -1667,14 +1684,22 @@ int64_t NetCall::doPoll() {
   } else {
     n = doHost(0);
 
-    if (n == 0) {
+    if (n == 0 && !interrupted) {
       n = doHost(timeout < 0 || timeout > 1 ? 1 : timeout);
 
-      if (n == 0 && (timeout < 0 || timeout > 1)) {
+      if (n == 0 && !interrupted && (timeout < 0 || timeout > 1)) {
+        if (int64_t g = calls.interruptedRetry(false)) {
+          return g;
+        }
+
         calls.yieldRetry();
         return -NetRetry;
       }
     }
+  }
+
+  if (interrupted) {
+    return interrupted;
   }
 
   if (n < 0) {
@@ -1891,8 +1916,9 @@ int socketError(int error) {
   return hostToDarwinError(error);
 }
 
-// A call on SOCKET's descriptor may block. With the green threads, wait for the descriptor only for as long as it
-// takes to check it: when it is not ready, switch to another thread and let the runtime ask again.
+// A call on the descriptor FD (a socket, pipe or terminal) may block. With the green threads, wait for the descriptor
+// only for as long as it takes to check it: when it is not ready, switch to another thread and let the runtime ask
+// again, or end the call when a signal interrupts it.
 bool Syscalls::socketReady(int fd, bool forWrite) {
   if (!cooperative()) {
     return true;
@@ -1920,8 +1946,20 @@ bool Syscalls::socketReady(int fd, bool forWrite) {
     return true;
   }
 
-  yieldRetry();
+  notReady = interruptedRetry(true);
+
+  if (notReady) {
+    machine.setRet(notReady);
+  } else {
+    yieldRetry();
+    notReady = -NetRetry;
+  }
+
   return false;
+}
+
+int64_t Syscalls::interruptedRetry(bool restartable) {
+  return machine.sigs.interruptCall(restartable);
 }
 
 bool Syscalls::cooperative() const {

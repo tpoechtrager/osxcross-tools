@@ -305,6 +305,11 @@ signals-term signals 143 -- --timeout 60 --env MODE=term
 sigchld sigchld 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
+# Signals that interrupt blocking calls: EINTR, or a restart with SA_RESTART, compared with macOS 26
+# (sig-eintr.expected). THREADS=1 keeps a second thread alive, so that the green threads take turns.
+TABLE="$TABLE
+sig-eintr sig-eintr 0 -- --timeout 120
+sig-eintr-threads sig-eintr 0 -- --timeout 120 --env THREADS=1"
 # The math library (libc/libm) and the floating-point environment
 TABLE="$TABLE
 libm-math libm-math 0
@@ -376,6 +381,8 @@ fi
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
+# i386 has no signal frames yet.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -v '^sig-eintr')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1

@@ -1,0 +1,30 @@
+read                         r=-1 errno=EINTR hits=1
+read SA_RESTART              r=1 errno=- hits=1
+read signal()                r=1 errno=- hits=1
+write                        r=-1 errno=EINTR hits=1
+write SA_RESTART             r=1 errno=- hits=1
+recv                         r=-1 errno=EINTR hits=1
+recv SA_RESTART              r=1 errno=- hits=1
+accept                       r=-1 errno=EINTR hits=1
+accept SA_RESTART            r=0 errno=- hits=1
+waitpid                      r=-1 errno=EINTR hits=1
+waitpid SA_RESTART           r=0 errno=- hits=1
+  status                     signaled=1 sig=9
+poll                         r=-1 errno=EINTR hits=1
+poll SA_RESTART              r=-1 errno=EINTR hits=1
+select                       r=-1 errno=EINTR hits=1
+select SA_RESTART            r=-1 errno=EINTR hits=1
+nanosleep                    r=-1 errno=EINTR hits=1
+  rem                        rem 4..5 s: 1
+usleep                       r=-1 errno=EINTR hits=1
+sleep                        r=5 errno=- hits=1
+nanosleep SA_RESTART         r=-1 errno=EINTR hits=1
+  rem                        rem 4..5 s: 1
+usleep SA_RESTART            r=-1 errno=EINTR hits=1
+sleep SA_RESTART             r=5 errno=- hits=1
+pthread_cond_wait            r=0 hits=1 early=1
+read, kill                   r=-1 errno=EINTR hits=1
+read SA_RESTART, kill        r=1 errno=- hits=1
+read, pthread_kill           r=-1 errno=EINTR hits=1
+read SA_RESTART, pthr_kill   r=1 errno=- hits=1
+end

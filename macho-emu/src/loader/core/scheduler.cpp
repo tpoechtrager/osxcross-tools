@@ -94,6 +94,7 @@ void Scheduler::block(uint64_t key, uint64_t us) {
   th->seq = ++bseq;
   th->hasRet = true;
   th->ret = 0;
+  th->sigWait = false;
   switch_ = true;
   m.cpu().stop();
 }
@@ -125,14 +126,29 @@ uint64_t Scheduler::wake(uint64_t key, int64_t n) {
 // none can run but some wait for a timeout, the virtual clock jumps to the earliest; when none can
 // run at all: deadlock.
 Scheduler::Thread* Scheduler::pick() {
+  bool fired = false; // the timer fired while no thread had a timeout
+
   for (;;) {
     double t = now();
+    bool sigWaits = false, interrupted = false;
 
     for (auto& th : order) {
       if (th->state == BLOCKED && th->hasDeadline && th->deadline <= t) {
         th->state = READY;
         th->hasRet = true;
         th->ret = 1;
+      }
+
+      // One thread at a time: a signal of the process goes to one thread.
+      if (th->state == BLOCKED && th->sigWait) {
+        sigWaits = true;
+
+        if (!interrupted && m.sigs.takesSignal(th->id)) {
+          interrupted = true;
+          th->state = READY;
+          th->hasRet = true;
+          th->ret = 3;
+        }
       }
     }
 
@@ -172,6 +188,24 @@ Scheduler::Thread* Scheduler::pick() {
 
     if (!cnt) {
       return nullptr;
+    }
+
+    // The clock does not jump over the timer of setitimer: its signal may end a wait.
+    double timer = m.sigs.nextTimer();
+
+    if (timer > 0 && (dl ? timer < earliest : !fired)) {
+      if (timer > t) {
+        skew += timer - t;
+      }
+
+      fired = !dl;
+      m.sigs.fireTimer();
+      continue;
+    }
+
+    if (!dl && sigWaits && m.sigs.hostSignalsPossible()) {
+      m.sigs.waitHost(0.05); // a signal from the host can end a wait
+      continue;
     }
 
     if (!dl) {
@@ -332,6 +366,28 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
       }
 
       block(r0, m.reg(R_A2));
+      break;
+    }
+
+    case guest::Call::FutexWaitSig: { // emu_fwait_sig(address, value, microseconds or -1): as emu_fwait; 3: a
+                                      // signal of the guest ended the wait (or came before it)
+      if (m.cpu().realThreads()) { // the helper waited, and a host signal ended the wait: 4 waits again
+        m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
+        break;
+      }
+
+      if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
+        m.setRet(2);
+        break;
+      }
+
+      if (m.sigs.takesSignal(currentId())) {
+        m.setRet(3);
+        break;
+      }
+
+      block(r0, m.reg(R_A2));
+      cur->sigWait = true;
       break;
     }
 

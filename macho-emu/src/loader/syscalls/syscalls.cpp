@@ -97,7 +97,7 @@ void Syscalls::dispatchCall() {
 
       bool socket = sockets.count((int)r0) != 0;
 
-      if (socket && !socketReady((int)r0, true)) {
+      if (!socketReady((int)r0, true)) {
         return;
       }
 
@@ -105,9 +105,10 @@ void Syscalls::dispatchCall() {
       m.mustRead(r1, data.mutableData(), r2);
       ssize_t n;
 
-      {
-        Machine::HostWait unlocked(machine); // a write to a full pipe blocks
-        n = write((int)r0, data.data(), data.size());
+      // A write to a full pipe blocks.
+      if (int64_t g = machine.blockingCall(true, n, [&] { return write((int)r0, data.data(), data.size()); })) {
+        machine.setRet(g);
+        return;
       }
 
       if (n < 0 && errno == EPIPE) {
@@ -126,7 +127,7 @@ void Syscalls::dispatchCall() {
 
       bool socket = sockets.count((int)r0) != 0;
 
-      if (socket && !socketReady((int)r0, false)) {
+      if (!socketReady((int)r0, false)) {
         return;
       }
 
@@ -134,8 +135,10 @@ void Syscalls::dispatchCall() {
       ssize_t n = 0;
 
       if (r2) {
-        Machine::HostWait unlocked(machine);
-        n = read((int)r0, data.mutableData(), r2);
+        if (int64_t g = machine.blockingCall(true, n, [&] { return read((int)r0, data.mutableData(), r2); })) {
+          machine.setRet(g);
+          return;
+        }
       }
 
       if (n < 0) {
