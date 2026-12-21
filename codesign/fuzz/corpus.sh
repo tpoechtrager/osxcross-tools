@@ -36,7 +36,8 @@ done
   > /dev/null
 
 if [ ! -x "$codesign" ]; then
-  make -C "$root/tests" obj/codesign > /dev/null
+  # The rule in tests/Makefile names the program by its absolute path.
+  make -C "$root/tests" "$codesign" > /dev/null
 fi
 
 havePKI=
