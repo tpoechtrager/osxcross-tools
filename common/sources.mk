@@ -79,7 +79,8 @@ MODULE_SRCS_base = \
   base/util/signing-time.cpp \
   base/util/text.cpp \
   base/xml/element.cpp \
-  base/xml/scanner.cpp
+  base/xml/scanner.cpp \
+  base/xml/writer.cpp
 
 # The system interface (base/platform/platform.h): base/platform/<system>/ has
 # one implementation of it. PLATFORM is posix, or win32 if the compiler targets

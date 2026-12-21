@@ -598,6 +598,9 @@ bool XarReader::open(const Source &input, std::string &error) {
   if (!readFiles(*table, std::string(), 0, files, error))
     return false;
 
+  if (keepTable)
+    tableRoot = root;
+
   entries.swap(files);
   signatures.swap(styles);
   signatureList.swap(found);
