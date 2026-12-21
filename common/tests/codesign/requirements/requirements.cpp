@@ -95,7 +95,7 @@ TEST("decompiled text reads back the same") {
       "\"1a\" and identifier \"\"",
       "certificate leaf trusted and anchor trusted and platform = 1 and "
       "notarized and legacy",
-      "certificate 2[policy.1.2.3] absent",
+      "certificate 2[policy.1.2.3] absent ",
   };
 
   // The quotes are those of Apple's codesign on macOS 26 (identifier
@@ -464,6 +464,21 @@ TEST("text that does not compile") {
     CHECK(!requirements::compile(text, blob, error));
     CHECK(!error.empty());
   }
+}
+
+// Apple's decompiler prints "absent " with a trailing space and the platform
+// as a signed number (csreq -t on macOS 26). Apple prints the trusted root
+// as "certificate roottrusted" (no space); this prints "certificate root
+// trusted", which compiles to the same operation.
+TEST("the text of the decompiler") {
+  CHECK_EQ(roundTrip("info[x] absent and always"),
+           "info[x] absent  and always");
+  CHECK_EQ(roundTrip("platform = 4294967295"), "platform = -1");
+  CHECK_EQ(roundTrip("certificate root trusted"), "certificate root trusted");
+  CHECK_EQ(roundTrip("certificate -1 trusted"), "certificate root trusted");
+  CHECK_EQ(roundTrip("anchor trusted"), "anchor trusted");
+  CHECK_EQ(util::toHex(compileOrFail(roundTrip("certificate root trusted"))),
+           util::toHex(compileOrFail("certificate root trusted")));
 }
 
 TEST("evaluation") {

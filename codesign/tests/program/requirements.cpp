@@ -29,7 +29,7 @@ TEST("explicit requirements, displayed and checked") {
 
   result = harness::runCodesign({"-d", "-r-", path});
   CHECK_EQ(result.out, "designated => identifier \"tool.id\" and info[x] "
-                       "absent\n");
+                       "absent \n");
 
   result = harness::runCodesign({"-vv", path});
   CHECK_EQ(result.exitCode, 0);

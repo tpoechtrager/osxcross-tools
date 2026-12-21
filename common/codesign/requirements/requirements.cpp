@@ -1080,7 +1080,8 @@ bool decompileMatch(Reader &reader, std::string &out) {
   }
 
   if (match == MATCH_ABSENT) {
-    out += " absent";
+    // Apple's decompiler prints the trailing space too.
+    out += " absent ";
     return true;
   }
 
@@ -1249,10 +1250,7 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
     if (!reader.readWord(slot))
       return false;
 
-    out += static_cast<int32_t>(slot) == SlotRoot
-               ? std::string("anchor trusted")
-               : "certificate " + slotName(static_cast<int32_t>(slot)) +
-                     " trusted";
+    out += "certificate " + slotName(static_cast<int32_t>(slot)) + " trusted";
     return true;
   case OP_TRUSTED_CERTS:
     out += "anchor trusted";
@@ -1270,7 +1268,7 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
     if (!reader.readWord(slot))
       return false;
 
-    out += "platform = " + std::to_string(slot);
+    out += "platform = " + std::to_string(static_cast<int32_t>(slot));
     return true;
   case OP_NOTARIZED:
     out += "notarized";
