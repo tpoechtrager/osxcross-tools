@@ -66,6 +66,17 @@ const CallInfo CALLS[] = {
     {guest::Call::TerminalInfo, "TerminalInfo", Result::Plain, true},
     {guest::Call::Process, "Process", Result::NegErrno, true},
     {guest::Call::Net, "Net", Result::NegErrno, true},
+    {guest::Call::Kill, "Kill", Result::NegErrno, true},
+    {guest::Call::SigAction, "SigAction", Result::NegErrno, true},
+    {guest::Call::SigProcMask, "SigProcMask", Result::NegErrno, true},
+    {guest::Call::SigPending, "SigPending", Result::NegErrno, true},
+    {guest::Call::SigAltStack, "SigAltStack", Result::NegErrno, true},
+    {guest::Call::SetITimer, "SetITimer", Result::NegErrno, true},
+    {guest::Call::GetITimer, "GetITimer", Result::NegErrno, true},
+    {guest::Call::SigSuspend, "SigSuspend", Result::NegErrno, true},
+    {guest::Call::SigReturn, "SigReturn", Result::Plain, false},
+    {guest::Call::PthreadKill, "PthreadKill", Result::NegErrno, true},
+    {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -433,6 +444,32 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::FutexWake: // address, number of threads or -1
       args = ptr(r0) + ", " + sint(r1);
+      break;
+
+    case guest::Call::Kill:        // pid or thread number, signal
+    case guest::Call::PthreadKill:
+      args = sint(r0) + ", " + dec(r1);
+      break;
+
+    case guest::Call::SigAction:   // signal, act, oact
+    case guest::Call::SigProcMask: // how, set, oset
+    case guest::Call::PthreadSigMask:
+    case guest::Call::SetITimer:   // which, new, old
+      args = dec(r0) + ", " + ptr(r1) + ", " + ptr(r2);
+      break;
+
+    case guest::Call::SigSuspend: // mask
+      args = hex(r0 & 0xffffffff);
+      break;
+
+    case guest::Call::SigPending:
+    case guest::Call::SigReturn:
+      args = ptr(r0);
+      break;
+
+    case guest::Call::SigAltStack: // ss, oss
+    case guest::Call::GetITimer:   // which, value
+      args = ptr(r0) + ", " + ptr(r1);
       break;
 
     case guest::Call::Clock: // 0 realtime, 1 monotonic, 2 CPU time of the process, 3 of the thread

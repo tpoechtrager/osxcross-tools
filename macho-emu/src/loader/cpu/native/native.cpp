@@ -149,7 +149,102 @@ void NativeCpu::stop() {
   stopped = true;
 }
 
-bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count, Fault&) {
+void NativeCpu::kick() {
+  pid_t p = pid;
+
+  if (p > 0 && started) {
+    kill(p, SIGALRM); // the helper reports the end of a time slice
+  }
+}
+
+// The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
+// block (the helper keeps it in the context).
+static int stateSlot(bool x86, bool a32, int i) {
+  if (x86) {
+    static const int s[21] = {0, -1, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, -1, -1, -1, -1, 10, -1, -1, -1, -1};
+    return s[i];
+  }
+
+  return a32 ? (i < 16 ? i : -1) : (i < 33 ? i : -1);
+}
+
+std::vector<uint64_t> NativeCpu::threadState() {
+  bool a32 = slots->wsize == 4;
+  std::vector<uint64_t> v(x86 ? 21 : a32 ? 17 : 34);
+
+  for (size_t i = 0; i < v.size(); i++) {
+    int s = stateSlot(x86, a32, (int)i);
+    v[i] = s < 0 ? 0 : C().regs[s];
+  }
+
+  if (a32) { // the Thumb bit of the pc is the T bit of the CPSR
+    v[16] = (v[15] & 1) << 5;
+    v[15] &= ~1ull;
+  }
+
+  return v;
+}
+
+void NativeCpu::setThreadState(const std::vector<uint64_t>& v) {
+  bool a32 = slots->wsize == 4;
+
+  for (size_t i = 0; i < v.size(); i++) {
+    int s = stateSlot(x86, a32, (int)i);
+
+    if (s >= 0) {
+      C().regs[s] = v[i] & wmask;
+    }
+  }
+
+  if (a32 && v.size() > 16) {
+    C().regs[15] = (v[15] & ~1ull) | (v[16] >> 5 & 1);
+  }
+}
+
+// The fault of a TrapFault message as Darwin reports it: SEGV_ACCERR (a protected page) is SIGBUS there.
+Fault NativeCpu::faultOf(const Chan& c) {
+  int sig = (int)c.fault[0], code = (int)c.fault[1];
+  Fault f = {EXIT_INTERNAL, std::string("program terminated by ") + sigName(sig)};
+  f.addr = c.fault[2] & wmask;
+
+  switch (sig) {
+    case SIGSEGV:
+      f.code = EXIT_READ_FAULT;
+      f.sig = code == SEGV_ACCERR ? 10 : 11;
+      f.sigCode = code == SEGV_ACCERR ? 2 : 1;
+      break;
+
+    case SIGBUS:
+      f.code = EXIT_READ_FAULT;
+      f.sig = 10;
+      f.sigCode = code == BUS_ADRALN ? 1 : 2;
+      break;
+
+    case SIGILL:
+      f.code = EXIT_UNDEFINED;
+      f.sig = 4;
+      f.sigCode = 1;
+      break;
+
+    case SIGFPE: { // FPE_INTDIV 1 -> 7, FPE_INTOVF 2 -> 8, FPE_FLTDIV ... FPE_FLTSUB 3 ... 8 -> 1 ... 6
+      static const int map[9] = {0, 7, 8, 1, 2, 3, 4, 5, 6};
+      f.code = EXIT_OTHER_EXCEPTION;
+      f.sig = 8;
+      f.sigCode = code >= 1 && code <= 8 ? map[code] : 0;
+      break;
+    }
+
+    case SIGTRAP:
+      f.code = EXIT_OTHER_EXCEPTION;
+      f.sig = 5;
+      f.sigCode = 1;
+      break;
+  }
+
+  return f;
+}
+
+bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count, Fault& fault) {
   // Instruction counts do not exist natively; the time limit does.
   double deadline = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
   stopped = false;
@@ -188,6 +283,11 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
         return true; // the scheduler decides which thread goes on
       }
 
+      if (kind == TrapFault) {
+        fault = faultOf(mainChan);
+        return false; // the helper waits for the registers of a signal handler
+      }
+
       if (x86) {
         handler->syscallInsn(); // the trapped `syscall` instruction
       } else {
@@ -207,7 +307,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
 }
 
 Cpu::Context NativeCpu::contextSave() {
-  Ctx* c = new Ctx{mainChan.regs, 0};
+  Ctx* c = new Ctx{C().regs, 0};
 
   if (!started) {
     return c; // the start state: slot 0 of the helper, which it takes before the program starts
@@ -236,7 +336,7 @@ Cpu::Context NativeCpu::contextSave() {
 
 void NativeCpu::contextRestore(Context ctx) {
   Ctx* c = static_cast<Ctx*>(ctx);
-  mainChan.regs = c->regs;
+  C().regs = c->regs;
   ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false});
 }
 
@@ -456,7 +556,7 @@ static int spinTries() {
 
 NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind) {
   const size_t rb = (size_t)slots->nregs * slots->wsize;
-  std::vector<uint8_t> buf(rb + 8);
+  std::vector<uint8_t> buf(rb + 32);
 
   for (;;) {
     int ms = -1;
@@ -503,11 +603,12 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
       continue;
     }
 
-    if (n != (ssize_t)rb + 8) {
+    if (n != (ssize_t)rb + 32) {
       return Eof;
     }
 
     memcpy(&kind, &buf[rb], 8);
+    memcpy(ch.fault, &buf[rb + 8], 24);
 
     for (int s = 0; s < slots->nregs; s++) {
       if (slots->wsize == 8) {
@@ -686,10 +787,24 @@ void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l
     }
 
     try {
-      if (x86) {
-        handler->syscallInsn();
+      if (kind == TrapFault) {
+        Fault f = faultOf(ch);
+
+        if (!handler->trapFault(f)) {
+          throw Fail(f.code, f.text);
+        }
+      } else if (kind == TrapSliceEnd) { // the loader interrupted the thread for a signal
+        handler->trapPoint(false);
       } else {
-        handler->interrupt(2);
+        if (x86) {
+          handler->syscallInsn();
+        } else {
+          handler->interrupt(2);
+        }
+
+        if (!ended) {
+          handler->trapPoint(true);
+        }
       }
     } catch (...) {
       endProgram(std::current_exception());

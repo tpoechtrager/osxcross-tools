@@ -35,16 +35,40 @@ void Machine::interrupt(int intno) {
       }
     }
 
-    throw Fail(intno == InvalidOpcode ? EXIT_UNDEFINED : EXIT_OTHER_EXCEPTION,
-               what + ", " + where());
+    // The signal that Darwin sends: SIGFPE (FPE_INTDIV), SIGTRAP (TRAP_BRKPT), SIGILL (ILL_ILLOPC), SIGSEGV.
+    Fault f = {intno == InvalidOpcode ? EXIT_UNDEFINED : EXIT_OTHER_EXCEPTION, what};
+    f.addr = reg(R_PC);
+
+    if (intno == DivideError) {
+      f.sig = 8;
+      f.sigCode = 7;
+    } else if (intno == DebugBreak) {
+      f.sig = 5;
+      f.sigCode = 1;
+    } else if (intno == InvalidOpcode) {
+      f.sig = 4;
+      f.sigCode = 1;
+    } else if (intno == ProtectionFault) {
+      f.sig = 11;
+      f.addr = 0;
+    }
+
+    if (!f.sig) {
+      throw Fail(f.code, what + ", " + where());
+    }
+
+    sigs.faultLater(f); // the hook cannot change the registers: the run stops and the loop delivers it
+    return;
   }
 
-  if (intno == Breakpoint) {
-    throw Fail(EXIT_OTHER_EXCEPTION, "breakpoint instruction, " + where());
-  }
-
-  if (intno == UndefinedInstruction && ai->a64) {
-    throw Fail(EXIT_UNDEFINED, "undefined instruction, " + where());
+  if (intno == Breakpoint || (intno == UndefinedInstruction && ai->a64)) {
+    Fault f = {intno == Breakpoint ? EXIT_OTHER_EXCEPTION : EXIT_UNDEFINED,
+               intno == Breakpoint ? "breakpoint instruction" : "undefined instruction"};
+    f.sig = intno == Breakpoint ? 5 : 4;
+    f.sigCode = 1;
+    f.addr = reg(R_PC) & ~1ull;
+    sigs.faultLater(f);
+    return;
   }
 
   if (intno == DataAbort) {

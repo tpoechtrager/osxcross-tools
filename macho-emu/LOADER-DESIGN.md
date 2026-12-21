@@ -16,7 +16,9 @@ Unicorn statically (own build) or loads the system library at the first use (see
    stack. A dynamic executable starts in the runtime's startup code with the stack pointer and  
    address of `main` in the first two argument registers.
 4. `core/execute.cpp` runs the CPU until the guest exits, hits a limit or faults. A backend reports  
-   a CPU fault through `Fault`. The machine adds the register values before throwing `Fail`.  
+   a CPU fault through `Fault`, with the Darwin signal, `si_code` and address. When the program has a  
+   handler for it, `syscalls/signals.cpp` delivers the signal and the run goes on in the handler.  
+   Otherwise the machine adds the register values before throwing `Fail`.  
    `main.cpp` prints the diagnostic and returns the exit code.
 
 Check `core/arch.h` before using a register value as an address. On arm64_32, registers are  
@@ -73,8 +75,11 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   offset occupies the remaining bits. Three more requests save a thread's context into a helper  
   slot, load it from a slot and set the time slice. The helper saves what the register block lacks  
   (other registers, flags, FP and SIMD state) from the signal context. Its timer signal reports the  
-  end of a slice like a system call, with the kind of the message after the registers. The loader's  
-  `contextSave` and `contextRestore` copy the register block and name the slot.
+  end of a slice like a system call, with the kind of the message after the registers. The loader  
+  sends the same signal to interrupt the program for a guest signal (`kick`). A fault of the program  
+  (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) is a message of its own, with the signal, `si_code` and  
+  `si_addr` after the kind. The loader's `contextSave` and `contextRestore` copy the register block and  
+  name the slot.
 - `cpu/native/memory.cpp` keeps writable pages in shared memfds. Read-only file pages can stay  
   privately mapped in both processes until the loader writes to them or grants write access.  
   `promote` then copies those pages to shared memory so both processes see the change.

@@ -1186,11 +1186,10 @@ int pthread_rwlockattr_setpshared(void* a, int v) {
   return pthread_condattr_setpshared(a, v);
 }
 
-/* There is no signal delivery to another thread. Signal 0 only tests that the thread exists; a signal to the calling
-   thread is raise. */
 int pthread_kill(unsigned long t, int sig) {
-  extern int raise(int);
+  extern int emu_pthread_kill(unsigned long thread, int sig); /* the thread number (syscalls/signals.cpp) */
   struct thr* th = tptr(t);
+  int r;
 
   if (!th || !th->tid)
     return ESRCH;
@@ -1198,10 +1197,8 @@ int pthread_kill(unsigned long t, int sig) {
     return EINVAL;
   if (!sig)
     return 0;
-  if (th != CUR)
-    return ENOSYS;
-  raise(sig);
-  return 0;
+  r = emu_pthread_kill(th->id, sig);
+  return r < 0 ? -r : 0;
 }
 
 /* Wakes every waiter: a waiter of Darwin's condition variables wakes up for the signal of another thread too, as POSIX

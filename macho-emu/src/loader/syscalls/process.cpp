@@ -2,6 +2,7 @@
 #include "core/machine.h"
 #include "host.h"
 #include "support/path.h"
+#include "syscalls/signals.h"
 #include <cerrno>
 #include <climits>
 #include <csignal>
@@ -86,66 +87,16 @@ enum SpawnFlag : uint32_t {
   SpawnCloexecDefault = 0x4000,
 };
 
-#ifdef __APPLE__
-static int hostSignal(int s) {
-  return s > 0 && s < 32 ? s : 0;
-}
-
-static int darwinSignal(int s) {
-  return s;
-}
-#else
-// Darwin numbers 1 to 31; SIGEMT (7) and SIGINFO (29) do not exist on Linux.
-static const int darwinToHost[32] = {
-    0,       SIGHUP,  SIGINT,    SIGQUIT, SIGILL,   SIGTRAP, SIGABRT, 0,       //  0 to  7
-    SIGFPE,  SIGKILL, SIGBUS,    SIGSEGV, SIGSYS,   SIGPIPE, SIGALRM, SIGTERM, //  8 to 15
-    SIGURG,  SIGSTOP, SIGTSTP,   SIGCONT, SIGCHLD,  SIGTTIN, SIGTTOU, SIGIO,   // 16 to 23
-    SIGXCPU, SIGXFSZ, SIGVTALRM, SIGPROF, SIGWINCH, 0,       SIGUSR1, SIGUSR2  // 24 to 31
-};
-
-static int hostSignal(int s) {
-  return s > 0 && s < 32 ? darwinToHost[s] : 0;
-}
-
-// A host signal without a Darwin number (SIGSTKFLT, SIGPWR, the real-time signals) keeps its number.
-static int darwinSignal(int s) {
-  for (int i = 1; i < 32; i++) {
-    if (darwinToHost[i] == s) {
-      return i;
-    }
-  }
-
-  return s;
-}
-#endif
-
 static void hostSigset(uint32_t darwin, sigset_t* out) {
   sigemptyset(out);
 
   for (int i = 1; i < 32; i++) {
-    int h = hostSignal(i);
+    int h = Signals::toHost(i);
 
     if ((darwin >> (i - 1) & 1) && h) {
       sigaddset(out, h);
     }
   }
-}
-
-// The status word of wait with Darwin's signal numbers and its encoding of a continued child.
-static int32_t darwinStatus(int st) {
-  if (WIFSIGNALED(st)) {
-    return darwinSignal(WTERMSIG(st)) | (WCOREDUMP(st) ? 0x80 : 0);
-  }
-
-  if (WIFSTOPPED(st)) {
-    return darwinSignal(WSTOPSIG(st)) << 8 | 0x7f;
-  }
-
-  if (WIFCONTINUED(st)) {
-    return 19 << 8 | 0x7f; // SIGCONT
-  }
-
-  return st;
 }
 
 // The signals of the child: the mask (the guest's for a host program; an empty one for a new loader, whose guest
@@ -165,7 +116,7 @@ static void childSignals(const Syscalls::SpawnAttr* attr, bool loader, sigset_t*
   }
 
   for (int i = 1; i < 32; i++) {
-    int h = hostSignal(i);
+    int h = Signals::toHost(i);
     struct sigaction old;
 
     if (h && h != SIGKILL && h != SIGSTOP && !(attr && (attr->sigignored >> (i - 1) & 1)) &&
@@ -766,7 +717,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 
   if (r1 && got) {
-    int32_t s = darwinStatus(status);
+    int32_t s = Signals::darwinStatus(status);
     machine.mem().mustWrite(r1, &s, 4);
   }
 

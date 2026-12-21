@@ -48,6 +48,11 @@ public:
 
   uint64_t currentId() const; // the number of the running thread (1 for the main thread)
 
+  bool inLibc(uint64_t pc) const { // inside the part of the C library that is never preempted
+    pc &= ~1ull;
+    return libcLo <= pc && pc < libcHi;
+  }
+
   // Seconds that the virtual clock is ahead of the host's: all threads waited for a timeout.
   double virtualSkew() const {
     return skew;

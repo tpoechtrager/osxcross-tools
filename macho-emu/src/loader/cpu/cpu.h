@@ -2,6 +2,7 @@
 // The CPU runner interface. The backends share register roles and guest memory operations.
 #pragma once
 #include <memory>
+#include <vector>
 #include "core/arch.h"
 #include "cpu/memory.h"
 
@@ -25,6 +26,9 @@ enum Reg {
 struct Fault { // a CPU fault that ended a run
   int code;
   std::string text;
+  int sig = 0;       // the Darwin signal of the fault (0: none, the program ends)
+  int sigCode = 0;   // its si_code
+  uint64_t addr = 0; // its si_addr
 };
 
 // What the CPU runner calls back.
@@ -39,6 +43,17 @@ public:
   // The instruction `syscall` of x86_64.
   virtual void syscallInsn() {
     throw Fail(EXIT_INTERNAL, "syscallInsn");
+  }
+
+  // Real threads: a fault of the current thread. True when a signal handler of the guest takes it.
+  virtual bool trapFault(const Fault& f) {
+    (void)f;
+    return false;
+  }
+
+  // Real threads: the current thread continues after a system call (AFTER_CALL) or an interruption.
+  virtual void trapPoint(bool afterCall) {
+    (void)afterCall;
   }
 };
 
@@ -59,6 +74,15 @@ public:
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
   virtual void stop() = 0;      // end the current run() (from a handler)
+
+  // From another thread of the loader: interrupt the program soon, so that the loader can deliver a signal.
+  virtual void kick() {}
+
+  // Signal frames: the general registers in the order of Darwin's thread state. arm64: x0-x28, fp, lr, sp, pc,
+  // cpsr; ARM: r0-r12, sp, lr, pc (without the Thumb bit), cpsr; x86_64: rax, rbx, rcx, rdx, rdi, rsi, rbp, rsp,
+  // r8-r15, rip, rflags, cs, fs, gs. A register that the runner cannot read is 0, and writing it has no effect.
+  virtual std::vector<uint64_t> threadState() = 0;
+  virtual void setThreadState(const std::vector<uint64_t>& v) = 0;
 
   // Run from START until UNTIL, at most TIMEOUT_US microseconds (0: no limit) and COUNT
   // instructions (0: no limit). Returns false with F filled when a fault ended the run. A Fail of

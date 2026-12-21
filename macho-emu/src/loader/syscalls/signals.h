@@ -1,0 +1,131 @@
+// Signals of the guest. The loader plays the kernel: it keeps the actions, the masks and alternate stacks of the
+// threads, the pending signals and the timer of setitimer(ITIMER_REAL), and it delivers a signal by writing a frame
+// (Darwin's siginfo_t, ucontext_t and mcontext) on the guest stack and starting the trampoline of the runtime
+// (emu_sigtramp), which calls the handler and then sigreturn. Signal numbers, flags and layouts are Darwin's.
+#pragma once
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <map>
+#include <mutex>
+#include <thread>
+#include <vector>
+#include "cpu/cpu.h"
+
+class Machine;
+
+class Signals {
+public:
+  explicit Signals(Machine& m) : m(m) {}
+  ~Signals();
+  Signals(const Signals&) = delete;
+  Signals& operator=(const Signals&) = delete;
+
+  static bool isCall(uint64_t num);
+  void syscall(uint64_t num);
+
+  // A fault of the CPU in the current thread: true when a handler of the guest takes it (the registers are those
+  // of the handler now), false when the caller ends the program as before.
+  bool fault(const Fault& f);
+
+  // A fault noticed inside a hook of the CPU, where the registers cannot change: the run stops, and runLoopPoint
+  // delivers it.
+  void faultLater(const Fault& f);
+
+  // Unicorn and green threads, between two runs of the CPU: a sigreturn, a fault of faultLater and the pending
+  // signals of the current thread, BEFORE_SWITCH before the scheduler picks the next thread. Returns true when the run was stopped for a signal (the loop goes on even if
+  // the scheduler would end it). Throws Fail for a fault without a handler.
+  bool runLoopPoint(bool beforeSwitch);
+
+  // Real threads: after a system call or an interruption of the current thread, before it continues.
+  void threadPoint(bool afterCall);
+
+  // After a system call under Unicorn or with green threads: stops the run when a signal is to be taken now.
+  void afterCall();
+
+  // Before ThreadCreate and ThreadExit (R0 is their argument).
+  void threadCall(uint64_t num, uint64_t r0);
+
+  // A signal from the host (handler of the loader: only atomics and a write).
+  void hostArrived(int sig);
+
+  // The host status of a child (wait4) with Darwin's signal numbers.
+  static int darwinStatus(int hostStatus);
+  static int toHost(int sig);   // 0: no such signal on the host
+  static int fromHost(int sig); // 0: no Darwin signal
+
+private:
+  enum { NSIG_D = 32 };
+
+  struct Action {
+    uint64_t handler = 0; // 0 SIG_DFL, 1 SIG_IGN
+    uint32_t mask = 0;
+    uint32_t flags = 0;
+  };
+
+  struct Info {
+    int code = 0, pid = 0, status = 0;
+    uint64_t addr = 0, value = 0;
+  };
+
+  struct Frame { // a delivered signal whose handler has not returned
+    uint64_t uc;
+    Cpu::Context ctx;
+  };
+
+  struct Thread {
+    uint32_t mask = 0, pending = 0;
+    Info info[NSIG_D];
+    uint64_t altSp = 0, altSize = 0;
+    uint32_t altFlags = 4; // SS_DISABLE
+    std::vector<Frame> frames;
+    uint64_t returnUc = 0; // a sigreturn to carry out
+    bool sync = false;     // deliver now, even inside the C library (a signal of the thread itself)
+    bool hasSaved = false; // sigsuspend: the mask to restore after the handler
+    uint32_t savedMask = 0;
+    bool hasFault = false;
+    Fault fault;
+  };
+
+  Machine& m;
+  Action act[NSIG_D];
+  uint64_t tramp = 0; // emu_sigtramp of the runtime
+  uint32_t procPending = 0;
+  Info procInfo[NSIG_D];
+  std::map<uint64_t, Thread> threads;
+
+  // Set from host signal handlers and the timer thread.
+  std::atomic<uint32_t> hostPending{0};
+  std::atomic<bool> stopped{false}; // a run was stopped for a signal
+
+  // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the thread that fires it and interrupts the
+  // CPU for signals from the host.
+  std::mutex tmu;
+  std::condition_variable tcv;
+  double timerAt = 0, timerInterval = 0;
+  bool retry = false; // a pending signal waits for the thread to leave the C library
+  bool quit = false;
+  std::thread watcher;
+  int watcherPid = 0;
+  int wakeFd[2] = {-1, -1};
+
+  Thread& cur();
+  uint64_t curId();
+  double now();
+  void startWatcher();
+  void watch();
+  void wake();
+  void setHostAction(int sig);
+  void collectHost();
+  void raiseProc(int sig, const Info& i);
+  void raiseThread(Thread& t, int sig, const Info& i);
+  bool deliverPending(Thread& t, bool async, uint64_t pc);
+  bool deliver(Thread& t, int sig, const Info& i);
+  void defaultAction(int sig);
+  void sigreturn(Thread& t);
+  bool inLibc(uint64_t pc);
+  bool asyncOk(uint64_t pc);
+  uint64_t returnAddress();
+  void checkOthers();
+  void sysSigsuspend(Thread& t, uint32_t mask);
+};

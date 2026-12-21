@@ -51,6 +51,31 @@
   SYS       _emu_unlink, 10
   SYS       _getpid, 20
   SYS       _getppid, 39
+  SYS       _emu_kill, 37
+  SYS       _emu_sigaction, 46
+  SYS       _emu_sigprocmask, 48
+  SYS       _emu_sigpending, 52
+  SYS       _emu_sigaltstack, 53
+  SYS       _emu_setitimer, 83
+  SYS       _emu_getitimer, 86
+  SYS       _emu_sigsuspend, 111
+  SYS       _emu_sigreturn, 184
+  SYSL      _emu_pthread_kill, 328
+
+@ The loader starts a signal handler here (ARM state): r0 handler, r1 signal, r2 siginfo_t, r3 ucontext_t. When
+@ the handler returns, sigreturn restores the registers of the ucontext_t.
+  .globl    _emu_sigtramp
+_emu_sigtramp:
+  mov       r4, r3
+  mov       r12, r0
+  mov       r0, r1
+  mov       r1, r2
+  mov       r2, r3
+  blx       r12
+  mov       r0, r4
+  mov       r12, #184
+  svc       #0x80
+  bkpt      #1
 @ Normalize Darwin's ARM and watchOS calling conventions for the loader.
   .globl    _emu_lseek
 _emu_lseek:
@@ -73,11 +98,27 @@ _emu_lseek:
   SYSL      ___armv7run_vm_deallocate, 0x1002
   SYSL      ___armv7run_vm_remap, 0x1003
 
-@ int setjmp(jmp_buf): r4-r11, sp, lr, d8-d15. Offsets in words: regs 0-9, d8-d15 at 10.
+@ int setjmp(jmp_buf): r4-r11, sp, lr, d8-d15. Offsets in words: regs 0-9, d8-d15 at 10, then at 104 bytes whether
+@ the signal mask was saved and at 108 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
-__setjmp:
+  mov       r1, #1
 _sigsetjmp:
+  str       r1, [r0, #104]
+  cmp       r1, #0
+  beq       1f
+  mov       r3, r0
+  add       r2, r0, #108
+  mov       r0, #1
+  mov       r1, #0
+  mov       r12, #48
+  svc       #0x80
+  mov       r0, r3
+  b         1f
+__setjmp:
+  mov       r1, #0
+  str       r1, [r0, #104]
+1:
   stmia     r0!, {r4-r11}
   str       sp, [r0], #4
   str       lr, [r0], #4
@@ -87,8 +128,20 @@ _sigsetjmp:
 
   .globl    _longjmp, __longjmp, _siglongjmp
 _longjmp:
-__longjmp:
 _siglongjmp:
+  ldr       r2, [r0, #104]
+  cmp       r2, #0
+  beq       __longjmp
+  mov       lr, r1
+  mov       r3, r0
+  mov       r0, #3
+  add       r1, r3, #108
+  mov       r2, #0
+  mov       r12, #48
+  svc       #0x80
+  mov       r0, r3
+  mov       r1, lr
+__longjmp:
   ldmia     r0!, {r4-r11}
   ldr       sp, [r0], #4
   ldr       lr, [r0], #4

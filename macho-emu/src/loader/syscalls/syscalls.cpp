@@ -12,10 +12,11 @@
 void Syscalls::dispatch() {
   if (machine.traceOut) {
     dispatchTraced();
-    return;
+  } else {
+    dispatchCall();
   }
 
-  dispatchCall();
+  machine.sigs.afterCall();
 }
 
 void Syscalls::dispatchCall() {
@@ -26,7 +27,13 @@ void Syscalls::dispatchCall() {
   const uint64_t r2 = machine.reg(R_A2);
 
   if (Scheduler::isThreadCall(num)) {
+    machine.sigs.threadCall(num, r0);
     machine.sched.syscall(num, r0, r1);
+    return;
+  }
+
+  if (Signals::isCall(num)) {
+    machine.sigs.syscall(num);
     return;
   }
 

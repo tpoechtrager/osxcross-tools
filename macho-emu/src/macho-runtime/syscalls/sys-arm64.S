@@ -52,12 +52,51 @@
   SYS       _emu_net, 0x1019
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
+  SYS       _emu_kill, 37
+  SYS       _emu_sigaction, 46
+  SYS       _emu_sigprocmask, 48
+  SYS       _emu_sigpending, 52
+  SYS       _emu_sigaltstack, 53
+  SYS       _emu_setitimer, 83
+  SYS       _emu_getitimer, 86
+  SYS       _emu_sigsuspend, 111
+  SYS       _emu_sigreturn, 184
+  SYS       _emu_pthread_kill, 328
 
-// int setjmp(jmp_buf): x19-x28, fp, lr, sp, d8-d15 (168 bytes of the 192 of jmp_buf).
+// The loader starts a signal handler here: x0 handler, x1 signal, x2 siginfo_t, x3 ucontext_t. When the handler
+// returns, sigreturn restores the registers of the ucontext_t.
+  .globl    _emu_sigtramp
+_emu_sigtramp:
+  mov       x9, x0
+  mov       x19, x3
+  mov       w0, w1
+  mov       x1, x2
+  mov       x2, x3
+  blr       x9
+  mov       x0, x19
+  mov       x16, #184
+  svc       #0x80
+  brk       #1
+
+// int setjmp(jmp_buf): x19-x28, fp, lr, sp, d8-d15 (168 bytes of the 192 of jmp_buf), then at 176 whether the
+// signal mask was saved and at 180 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
-__setjmp:
+  mov       w1, #1
 _sigsetjmp:
+  str       w1, [x0, #176]
+  cbz       w1, 1f
+  mov       x9, x0
+  add       x2, x0, #180
+  mov       x0, #1
+  mov       x1, #0
+  mov       x16, #48
+  svc       #0x80
+  mov       x0, x9
+  b         1f
+__setjmp:
+  str       wzr, [x0, #176]
+1:
   stp       x19, x20, [x0], #16
   stp       x21, x22, [x0], #16
   stp       x23, x24, [x0], #16
@@ -75,8 +114,19 @@ _sigsetjmp:
 
   .globl    _longjmp, __longjmp, _siglongjmp
 _longjmp:
-__longjmp:
 _siglongjmp:
+  ldr       w9, [x0, #176]
+  cbz       w9, __longjmp
+  mov       x10, x0
+  mov       x11, x1
+  mov       x0, #3
+  add       x1, x10, #180
+  mov       x2, #0
+  mov       x16, #48
+  svc       #0x80
+  mov       x0, x10
+  mov       x1, x11
+__longjmp:
   mov       w2, w1
   ldp       x19, x20, [x0], #16
   ldp       x21, x22, [x0], #16

@@ -40,6 +40,20 @@ bool faultFor(uc_err e, Fault& f) {
     if (x.e == e) {
       f.code = x.code;
       f.text = x.text;
+
+      // The signal of Darwin: an unmapped address is SIGSEGV (SEGV_MAPERR), a protected one SIGBUS (BUS_ADRERR),
+      // as xnu maps KERN_INVALID_ADDRESS and KERN_PROTECTION_FAILURE.
+      if (e == UC_ERR_INSN_INVALID) {
+        f.sig = 4; // SIGILL, ILL_ILLOPC
+        f.sigCode = 1;
+      } else if (e == UC_ERR_READ_UNMAPPED || e == UC_ERR_WRITE_UNMAPPED || e == UC_ERR_FETCH_UNMAPPED) {
+        f.sig = 11;
+        f.sigCode = 1;
+      } else if (e == UC_ERR_READ_PROT || e == UC_ERR_WRITE_PROT || e == UC_ERR_FETCH_PROT) {
+        f.sig = 10;
+        f.sigCode = 2;
+      }
+
       return true;
     }
   }
@@ -212,6 +226,72 @@ public:
     ucf->emu_stop(uc);
   }
 
+  void kick() override {
+    ucf->emu_stop(uc);
+  }
+
+  std::vector<uint64_t> threadState() override {
+    std::vector<uint64_t> v;
+
+    if (arch == ARCH_X86_64) {
+      static const int r[] = {UC_X86_REG_RAX, UC_X86_REG_RBX, UC_X86_REG_RCX, UC_X86_REG_RDX, UC_X86_REG_RDI,
+                              UC_X86_REG_RSI, UC_X86_REG_RBP, UC_X86_REG_RSP, UC_X86_REG_R8,  UC_X86_REG_R9,
+                              UC_X86_REG_R10, UC_X86_REG_R11, UC_X86_REG_R12, UC_X86_REG_R13, UC_X86_REG_R14,
+                              UC_X86_REG_R15, UC_X86_REG_RIP, UC_X86_REG_RFLAGS, UC_X86_REG_CS, UC_X86_REG_FS,
+                              UC_X86_REG_GS};
+      for (int id : r) {
+        uint64_t x = 0;
+        ucf->reg_read(uc, id, &x);
+        v.push_back(id == UC_X86_REG_CS || id == UC_X86_REG_FS || id == UC_X86_REG_GS ? x & 0xffff : x);
+      }
+    } else if (arch == ARCH_ARM32) {
+      for (int i = 0; i < 17; i++) {
+        uint32_t x = 0;
+        ucf->reg_read(uc, i < 13 ? UC_ARM_REG_R0 + i : i == 13 ? UC_ARM_REG_SP : i == 14 ? UC_ARM_REG_LR
+                                                    : i == 15 ? UC_ARM_REG_PC : UC_ARM_REG_CPSR, &x);
+        v.push_back(x);
+      }
+    } else {
+      for (int i = 0; i < 34; i++) {
+        uint64_t x = 0;
+        ucf->reg_read(uc, i < 29 ? UC_ARM64_REG_X0 + i : i == 29 ? UC_ARM64_REG_X29 : i == 30 ? UC_ARM64_REG_X30
+                                                    : i == 31 ? UC_ARM64_REG_SP : i == 32 ? UC_ARM64_REG_PC
+                                                    : UC_ARM64_REG_NZCV, &x);
+        v.push_back(x);
+      }
+    }
+
+    return v;
+  }
+
+  void setThreadState(const std::vector<uint64_t>& v) override {
+    if (arch == ARCH_X86_64) {
+      static const int r[] = {UC_X86_REG_RAX, UC_X86_REG_RBX, UC_X86_REG_RCX, UC_X86_REG_RDX, UC_X86_REG_RDI,
+                              UC_X86_REG_RSI, UC_X86_REG_RBP, UC_X86_REG_RSP, UC_X86_REG_R8,  UC_X86_REG_R9,
+                              UC_X86_REG_R10, UC_X86_REG_R11, UC_X86_REG_R12, UC_X86_REG_R13, UC_X86_REG_R14,
+                              UC_X86_REG_R15, UC_X86_REG_RIP, UC_X86_REG_RFLAGS};
+      for (size_t i = 0; i < sizeof r / sizeof r[0] && i < v.size(); i++) {
+        ucf->reg_write(uc, r[i], &v[i]);
+      }
+    } else if (arch == ARCH_ARM32) {
+      for (int i = 0; i < 15 && i < (int)v.size(); i++) {
+        uint32_t x = (uint32_t)v[i];
+        ucf->reg_write(uc, i < 13 ? UC_ARM_REG_R0 + i : i == 13 ? UC_ARM_REG_SP : UC_ARM_REG_LR, &x);
+      }
+
+      // The PC first: writing it resets the Thumb state, which the CPSR then sets.
+      uint32_t pc = (uint32_t)v[15] & ~1u, cpsr = (uint32_t)v[16];
+      ucf->reg_write(uc, UC_ARM_REG_PC, &pc);
+      ucf->reg_write(uc, UC_ARM_REG_CPSR, &cpsr);
+    } else {
+      for (int i = 0; i < 34 && i < (int)v.size(); i++) {
+        ucf->reg_write(uc, i < 29 ? UC_ARM64_REG_X0 + i : i == 29 ? UC_ARM64_REG_X29 : i == 30 ? UC_ARM64_REG_X30
+                                                     : i == 31 ? UC_ARM64_REG_SP : i == 32 ? UC_ARM64_REG_PC
+                                                     : UC_ARM64_REG_NZCV, &v[i]);
+      }
+    }
+  }
+
   bool takeRestart(uint64_t& pc) override {
     if (!restart) {
       return false;
@@ -225,6 +305,7 @@ public:
   bool run(uint64_t start, uint64_t until, uint64_t timeout_us, uint64_t count, Fault& f) override {
     pending.reset();
     restart = 0;
+    badPc = 0;
 
     // The time limit: one thread that sleeps until the deadline (Unicorn's own timer thread wakes
     // up all the time).
@@ -275,6 +356,12 @@ public:
 
     if (e != UC_ERR_OK) {
       faultFor(e, f);
+      f.addr = e == UC_ERR_INSN_INVALID ? reg(R_PC) & ~1ull : badAddr;
+
+      if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED && e != UC_ERR_FETCH_PROT) {
+        setReg(R_PC, badPc);
+      }
+
       return false;
     }
 
@@ -305,6 +392,8 @@ private:
   CpuOptions opts;
   CpuHandler* handler;
   uint64_t restart = 0;          // arm64_32: low half of a fetch address above 4 GB
+  uint64_t badAddr = 0;          // the address of the last invalid memory access (si_addr)
+  uint64_t badPc = 0;            // and the pc of the access, 0: none
   std::unique_ptr<Fail> pending; // a Fail raised in a hook: rethrown by run()
 
   static uint32_t up(int p) {
@@ -570,9 +659,19 @@ private:
     }
   }
 
+  // After the error, the PC of ARM32 is that of the start of the translated block, not of the faulting
+  // instruction: the hook sees the right one.
+  static bool onInvalid(uc_engine*, uc_mem_type, uint64_t address, int, int64_t, void* user) {
+    UnicornCpu* c = (UnicornCpu*)user;
+    c->badAddr = address;
+    c->badPc = c->reg(R_PC);
+    return false;
+  }
+
   void addHooks() {
     uc_hook h;
     ucf->hook_add(uc, &h, UC_HOOK_INTR, (void*)onIntr, this, 1, 0);
+    ucf->hook_add(uc, &h, UC_HOOK_MEM_INVALID, (void*)onInvalid, this, 1, 0);
 
     if (arch == ARCH_X86_64) {
       ucf->hook_add(uc, &h, UC_HOOK_INSN, (void*)onSyscall, this, 1, 0, UC_X86_INS_SYSCALL);

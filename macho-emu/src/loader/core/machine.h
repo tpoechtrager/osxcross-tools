@@ -2,6 +2,7 @@
 // One program run: architecture setup, the stack, the process and file system calls, faults.
 #pragma once
 #include "syscalls/syscalls.h"
+#include "syscalls/signals.h"
 #include "cpu/cpu.h"
 #include "macho/loader.h"
 #include "core/scheduler.h"
@@ -9,7 +10,7 @@
 
 class Machine : public CpuHandler {
 public:
-  explicit Machine(const Options& o) : args(o), sched(*this), calls(*this) {}
+  explicit Machine(const Options& o) : args(o), sched(*this), calls(*this), sigs(*this) {}
 
   int run(); // the exit status of the program; throws Fail
 
@@ -19,6 +20,12 @@ public:
     }
   }
   void interrupt(int intno) override;
+  bool trapFault(const Fault& f) override {
+    return sigs.fault(f);
+  }
+  void trapPoint(bool afterCall) override {
+    sigs.threadPoint(afterCall);
+  }
 
   void syscallInsn() override {
     calls.dispatch();
@@ -70,11 +77,13 @@ public:
 private:
   friend class Syscalls;
   friend class Scheduler;
+  friend class Signals;
   Options args;
   const ArchInfo* ai = nullptr;
   std::unique_ptr<Cpu> cpu_;
   Scheduler sched;
   Syscalls calls;
+  Signals sigs; // after cpu_: its thread uses the CPU until it ends
   double watchdogAt = 0; // wall clock time (seconds) at which the host timer ends the process
 
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);

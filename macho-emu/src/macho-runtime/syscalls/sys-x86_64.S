@@ -55,12 +55,52 @@
   SYS       _emu_net, 0x1019
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
+  SYS       _emu_kill, 37
+  SYS       _emu_sigaction, 46
+  SYS       _emu_sigprocmask, 48
+  SYS       _emu_sigpending, 52
+  SYS       _emu_sigaltstack, 53
+  SYS       _emu_setitimer, 83
+  SYS       _emu_getitimer, 86
+  SYS       _emu_sigsuspend, 111
+  SYS       _emu_sigreturn, 184
+  SYS       _emu_pthread_kill, 328
 
-// int setjmp(jmp_buf): rbx, rbp, r12-r15, rsp and the return address (64 bytes of the 148 of jmp_buf).
+// The loader starts a signal handler here, with rsp 16 byte aligned: rdi handler, rsi signal, rdx siginfo_t,
+// r10 ucontext_t. When the handler returns, sigreturn restores the registers of the ucontext_t.
+  .globl    _emu_sigtramp
+_emu_sigtramp:
+  movq      %rdi, %rax
+  movq      %r10, %rbx
+  movl      %esi, %edi
+  movq      %rdx, %rsi
+  movq      %r10, %rdx
+  callq     *%rax
+  movq      %rbx, %rdi
+  movl      $184, %eax
+  syscall
+  ud2
+
+// int setjmp(jmp_buf): rbx, rbp, r12-r15, rsp and the return address (64 bytes of the 148 of jmp_buf), then at 64
+// whether the signal mask was saved and at 68 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
-__setjmp:
+  movl      $1, %esi
 _sigsetjmp:
+  movl      %esi, 64(%rdi)
+  testl     %esi, %esi
+  jz        1f
+  movq      %rdi, %r8
+  leaq      68(%rdi), %rdx
+  xorl      %esi, %esi
+  movl      $1, %edi
+  movl      $48, %eax
+  syscall
+  movq      %r8, %rdi
+  jmp       1f
+__setjmp:
+  movl      $0, 64(%rdi)
+1:
   movq      %rbx, 0(%rdi)
   movq      %rbp, 8(%rdi)
   movq      %r12, 16(%rdi)
@@ -76,8 +116,19 @@ _sigsetjmp:
 
   .globl    _longjmp, __longjmp, _siglongjmp
 _longjmp:
-__longjmp:
 _siglongjmp:
+  cmpl      $0, 64(%rdi)
+  je        __longjmp
+  movq      %rdi, %r8
+  movl      %esi, %r9d
+  leaq      68(%rdi), %rsi
+  xorl      %edx, %edx
+  movl      $3, %edi
+  movl      $48, %eax
+  syscall
+  movq      %r8, %rdi
+  movl      %r9d, %esi
+__longjmp:
   movl      %esi, %eax
   testl     %eax, %eax
   jnz       1f

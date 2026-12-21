@@ -39,7 +39,8 @@ enum MappingOp : uint64_t {
 };
 
 // The kind of a message of the helper after the register block.
-enum TrapKind : uint64_t { TrapSyscall = 0, TrapSliceEnd = 1, TrapThreadExit = 2 };
+// TrapFault: a fault of the program; the message then also holds the Linux signal, its si_code and si_addr.
+enum TrapKind : uint64_t { TrapSyscall = 0, TrapSliceEnd = 1, TrapThreadExit = 2, TrapFault = 3 };
 
 // With real threads every guest thread has a thread of the helper, a channel to it (a socket) and a thread of the
 // loader that serves the channel. The loader state is protected by one lock, which a thread holds while it
@@ -81,6 +82,12 @@ public:
   void initState() override {} // the host CPU starts the program with FP and SIMD enabled
 
   void stop() override;
+
+  void kick() override;
+
+  std::vector<uint64_t> threadState() override;
+
+  void setThreadState(const std::vector<uint64_t>& v) override;
 
   bool realThreads() const override {
     return real;
@@ -142,6 +149,7 @@ private:
     std::vector<uint64_t> regs;
     uint64_t id = 1;       // the number of the guest thread
     bool started = false;  // the helper thread has sent a message
+    uint64_t fault[3] = {}; // TrapFault: Linux signal, si_code, si_addr
   };
 
   Chan mainChan; // the first thread; with the green threads the only channel
@@ -215,6 +223,7 @@ private:
   // KIND is how the program stopped. Eof: the helper ended (see helperFailure).
   RecvResult recvBlock(Chan& c, double deadline, uint64_t& kind);
 
+  Fault faultOf(const Chan& c);
   Fail helperFailure();
   [[noreturn]] void helperEnded();
   // WAIT=false: the loader is about to exit and does not need the status. The helper then dies in parallel with the

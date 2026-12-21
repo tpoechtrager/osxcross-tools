@@ -128,8 +128,20 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
+      if (sigs.fault(f)) { // a handler of the guest takes it
+        start = reg(R_PC);
+        continue;
+      }
+
       throw Fail(f.code, f.text + ", " + where());
     }
+
+    if (exitStatus >= 0) {
+      break;
+    }
+
+    // A sigreturn and the signals of the thread that ran, before the scheduler may switch to another one.
+    bool signal = sigs.runLoopPoint(true);
 
     if (exitStatus >= 0) {
       break;
@@ -138,8 +150,19 @@ int Machine::execute(uint64_t entry) {
     used += count;
     uint64_t pc = reg(R_PC); // with the Thumb bit on ARM32
 
-    if (!sched.afterRun(pc, start, extend)) {
+    // A single thread runs until a limit, or until the loader interrupts it for a signal (an interruption can
+    // also come late, after the signal was taken).
+    bool atLimit = (wall && nowS() >= wall) || (a.maxInsns && !a.native && used >= a.maxInsns);
+
+    if (!sched.afterRun(pc, start, extend) && (exitStatus >= 0 || (!signal && atLimit))) {
       break; // the time or instruction limit of a single thread
+    }
+
+    sigs.runLoopPoint(false); // the signals of the thread that runs next
+    start = reg(R_PC);
+
+    if (exitStatus >= 0) {
+      break;
     }
   }
 

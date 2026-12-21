@@ -15,7 +15,6 @@
 UNAVAILABLE(getpriority)
 UNAVAILABLE(setpriority)
 UNAVAILABLE(copyfile)
-UNAVAILABLE(kill)
 /* The emulator loads one unslid executable next to libSystem.  The loader
    publishes the executable header in emu_mod_init[4]. */
 extern unsigned long emu_mod_init[5];

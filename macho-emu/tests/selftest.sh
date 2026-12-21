@@ -218,6 +218,14 @@ proc-fds proc-fds 0 -- --timeout 60
 proc-spawn proc-spawn 0 -- --timeout 60
 proc-wait proc-wait 0 -- --timeout 60
 proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
+# Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
+TABLE="$TABLE
+signals signals 0 -- --timeout 60
+signals-alarm signals 0 -- --timeout 60 --env MODE=alarm
+signals-fault signals 0 -- --timeout 60 --env MODE=fault
+signals-altstack signals 0 -- --timeout 60 --env MODE=altstack
+signals-host signals 0 -- --timeout 60 --env MODE=host
+signals-term signals 143 -- --timeout 60 --env MODE=term"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then

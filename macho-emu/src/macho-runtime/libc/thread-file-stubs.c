@@ -3,13 +3,6 @@
 #include <errno.h>
 #include <stddef.h>
 
-int pthread_sigmask(int how, const void* set, void* old) {
-  (void)how;
-  (void)set;
-  (void)old;
-  return 0;
-}
-
 extern unsigned long emu_tself(void); /* libc/pthread-stubs.c */
 
 unsigned mach_thread_self(void) {

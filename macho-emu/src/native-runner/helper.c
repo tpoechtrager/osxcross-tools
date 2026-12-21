@@ -17,7 +17,10 @@
  *                     argument), 9 real threads from now on (address = size of a guest word).
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
- *                     (0: system call, 1: the time slice ended, 2: the thread ends).
+ *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
+ *                     2: the thread ends, 3: a fault) and three u64: the signal, si_code and si_addr of a fault.
+ * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
+ * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
  * message that has operations carries a sequence number (the third word of the header): threads apply the
  * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
@@ -208,6 +211,7 @@ struct hthr {
   struct {
     reg_t r[REGS];
     u64 kind;
+    u64 fsig, fcode, faddr;
   } out;
   char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
   char ctl[MAXOPS * 4 + 64] __attribute__((aligned(8)));
@@ -719,6 +723,13 @@ static void on_sigsys(int sig, void* info, void* uc) {
   interrupted(ME(), uc, info, 0);
 }
 
+static int in_helper(void* uc) {
+  reg_t r[REGS];
+
+  from_uc(r, uc);
+  return (r[S_PC] & ~(reg_t)1) >= (uptr)__base && (r[S_PC] & ~(reg_t)1) < (uptr)__end;
+}
+
 static void on_alarm(int sig, void* info, void* uc) {
   (void)sig;
 
@@ -728,7 +739,26 @@ static void on_alarm(int sig, void* info, void* uc) {
     return;
   }
 
+  /* An interruption by the loader that arrives before the program runs (or while a thread starts) is dropped. */
+  if (in_helper(uc))
+    return;
   interrupted(ME(), uc, info, 1);
+}
+
+static void on_fault(int sig, void* info, void* uc) {
+  struct hthr* t = ME();
+
+  if (in_helper(uc)) { /* the default action: the fault happens again and ends the helper */
+    uptr dfl[5] = {0, 0, 0, 0, 0}; /* a struct ksigaction with SIG_DFL */
+
+    sc(NR_sigaction, sig, (long)dfl, 0, 8, 0, 0);
+    return;
+  }
+
+  t->out.fsig = (u64)sig;
+  t->out.fcode = (u64)(long)*(int*)((char*)info + 8);
+  t->out.faddr = (u64)*(uptr*)((char*)info + (sizeof(uptr) == 8 ? 16 : 12)); /* si_addr */
+  interrupted(t, uc, info, 3);
 }
 
 struct ksigaction {
@@ -830,6 +860,12 @@ void helper_main(void) {
   struct ksigaction sa = {
       (uptr)on_sigsys, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
   struct ksigaction al = {(uptr)on_alarm, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}};
+  struct ksigaction fa = {
+      (uptr)on_fault, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
+  /* The signals of the terminal reach the whole process group. The loader decides what they do; it ends the helper
+   * when it ends itself. */
+  static const uptr ign[5] = {1 /* SIG_IGN */, 0, 0, 0, 0};
+  static const int faults[] = {4 /* SIGILL */, 5 /* SIGTRAP */, 7 /* SIGBUS */, 8 /* SIGFPE */, 11 /* SIGSEGV */};
 
   t->sock = FD_SOCK;
   t->claimed = 1;
@@ -837,6 +873,12 @@ void helper_main(void) {
       sc(NR_sigaction, SIGSYS, (long)&sa, 0, 8, 0, 0) ||
       sc(NR_sigaction, SIGALRM, (long)&al, 0, 8, 0, 0))
     die(124);
+  for (unsigned i = 0; i < sizeof faults / sizeof faults[0]; i++)
+    if (sc(NR_sigaction, faults[i], (long)&fa, 0, 8, 0, 0))
+      die(124);
+  sc(NR_sigaction, 1 /* SIGHUP */, (long)ign, 0, 8, 0, 0);
+  sc(NR_sigaction, 2 /* SIGINT */, (long)ign, 0, 8, 0, 0);
+  sc(NR_sigaction, 3 /* SIGQUIT */, (long)ign, 0, 8, 0, 0);
   sc(NR_prctl, 1, 9, 0, 0, 0, 0); /* PR_SET_PDEATHSIG, SIGKILL: no helper without its loader */
   {
     unsigned char set[128];

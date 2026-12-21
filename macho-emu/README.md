@@ -456,6 +456,38 @@ With `--native` and real threads, `sysconf(_SC_NPROCESSORS_ONLN)`, `sysctl` and 
 that the loader may run on (the affinity of the process, as `nproc` counts them). Under Unicorn and with  
 `--green-threads`, the answer is 1.
 
+### Signals
+
+`sigaction`, `signal`, `sigprocmask`, `pthread_sigmask`, `raise`, `kill`, `pthread_kill`, `sigpending`,  
+`sigsuspend`, `pause`, `sigaltstack`, `alarm`, `ualarm` and `setitimer` work in both modes, with Darwin's signal  
+numbers and flags. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
+`ucontext_t`, and `uc_mcontext` holds the general registers and the pc. A handler can change them; sigreturn  
+takes them from there. `setjmp`, `sigsetjmp(env, 1)` and `siglongjmp` save and restore the signal mask, so a  
+handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) for the tests.
+
+- Faults go to a handler with `si_addr`, `si_code` and the pc of the faulting instruction: `SIGSEGV` for an  
+  unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
+  division by zero on x86_64. Without a handler the program ends with the [exit status](#debug-a-failing-test)  
+  of the fault.
+- Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1`, `SIGPIPE` and `SIGCHLD`, reach a  
+  handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
+  number of the signal that ended a child.
+- A signal whose default action ends the program ends the loader by the same signal of the host (a shell  
+  shows 128 plus the Linux number). `SIGABRT` gives 134, as `abort()`.
+
+Limits:
+
+- A signal from a timer, from the host or from another thread waits until the thread is outside the C library  
+  or returns from a wait (a futex or `waitpid`). A host call that blocks, such as a `read` from a pipe, is not  
+  interrupted: the handler runs when the call returns.
+- Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
+  program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
+  no `rbx` and `r12` to `r15`), the others read as 0. They are restored all the same. The FP and SIMD  
+  registers are not in `uc_mcontext` in either mode, but they are restored.
+- `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
+  the program itself. `SIGSTOP` and the other stop signals stop the loader. Without a handler, `SIGPIPE` does  
+  not end the program: the write fails with `EPIPE`.
+
 ### Native mode
 
 `./emu-run-native ./program` is shorthand for `./emu-run --native --host-env ./program`.  
@@ -481,8 +513,9 @@ test programs that way.
 Native mode runs [threads](#threads), up to 64 as under Unicorn. It ignores `--max-insns` and  
 `--check-align`. Use `--timeout` to stop a runaway test. The host CPU determines which  
 instructions work.  
-`SIGILL` gives 111, `SIGSEGV` and `SIGBUS` give 112, and `SIGFPE` and `SIGTRAP` give 121.  
-For a memory fault, rerun under Unicorn to distinguish a bad read from a write or fetch.
+Without a [signal handler](#signals) of the program, `SIGILL` gives 111, `SIGSEGV` and `SIGBUS` give 112,  
+and `SIGFPE` and `SIGTRAP` give 121. For a memory fault, rerun under Unicorn to distinguish a bad read from a  
+write or fetch.
 
 ### Run Mach-O files directly
 
@@ -679,8 +712,8 @@ threads `fork` fails with `ENOTSUP`.
 
 ## Known limits
 
-- The C library covers the functions needed by the tests and Clang. Math support is partial and  
-  the emulator doesn't deliver signals to guest handlers.
+- The C library covers the functions needed by the tests and Clang. Math support is partial. For the  
+  limits of signals, see [Signals](#signals).
 - Unicorn can miss unaligned accesses on ARM and unaligned `movaps` on x86_64.  
   `--check-align` covers selected 32-bit ARM instructions only.
 - Native 32-bit ARM needs a CPU that runs AArch32 and a kernel built with `CONFIG_COMPAT`. Where only  

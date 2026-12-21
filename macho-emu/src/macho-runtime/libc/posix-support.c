@@ -70,11 +70,6 @@ int uname(struct utsname* s) {
   return 0;
 }
 
-unsigned alarm(unsigned n) {
-  (void)n;
-  return 0;
-}
-
 char* strsignal(int n) {
   (void)n;
   return "signal";
@@ -106,7 +101,24 @@ int task_set_exception_ports(void) {
 #include <stdarg.h>
 #include <stdint.h>
 #include <sys/mman.h>
+#include <sys/syslimits.h>
 extern int emu_info(uintptr_t, void*, unsigned);
+
+int _NSGetExecutablePath(char* buf, uint32_t* size) {
+  char path[PATH_MAX];
+
+  if (emu_info(0, path, 7))
+    return -1;
+  size_t need = strlen(path) + 1;
+
+  if (*size < need || !buf) {
+    *size = need;
+    return -1;
+  }
+
+  memcpy(buf, path, need);
+  return 0;
+}
 
 int posix_madvise(void* p, size_t n, int advice) {
   (void)p;

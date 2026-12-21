@@ -37,6 +37,7 @@ extern void emu_tlv_run_dtors(void);
 /* Threads started by pthread_create that have not ended (pthread-stubs.c). */
 extern volatile unsigned emu_threads;
 extern void __armv7run_abort(void) __attribute__((noreturn));
+extern void emu_abort_signal(void); /* signals.c: a handler of SIGABRT */
 
 /* Header before each block, 16 bytes on all targets.  size is the usable
    size (a multiple of 16) plus the BLK_* flags; next links free blocks.  */
@@ -587,6 +588,7 @@ void dyld_stub_binder(void) {
 }
 
 void abort(void) {
+  emu_abort_signal();
   __armv7run_abort();
 }
 
@@ -1668,17 +1670,6 @@ long clock(void) {
 
   emu_clock_ns(12, &ns);
   return (long)(ns / 1000);
-}
-
-int raise(int sig) {
-  (void)sig;
-  abort();
-}
-
-void (*signal(int sig, void (*h)(int)))(int) {
-  (void)sig;
-  (void)h;
-  return 0;
 }
 
 /* ---- math (what the tests need; Clang inlines the rest) ---- */
