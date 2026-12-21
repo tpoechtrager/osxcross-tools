@@ -44,7 +44,7 @@ for v in $VARIANTS; do
   fi
   if [ $force = 0 ] && [ -f "$rt/libc.a" ] &&
     [ -z "$(find src/macho-runtime -type f ! -name build-all.sh -newer "$rt/libc.a" -print -quit)" ] &&
-    [ ! env.sh -nt "$rt/libc.a" ] && { [ "${LIBCXX:-1}" != 1 ] || [ -f "$rt/libc++.1.dylib" ] || [ "$a" != arm64 -a "$a" != arm64_32 ]; } &&
+    [ ! env.sh -nt "$rt/libc.a" ] && { [ "${LIBCXX:-1}" != 1 ] || [ -f "$rt/libc++.1.dylib" ] || [ -f "$rt/libc++.skipped" ]; } &&
     { [ "${ZLIB:-1}" != 1 ] || [ -f "$rt/libz.1.dylib" ]; }; then
     continue
   fi
