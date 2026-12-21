@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Checks the sources (src/) and the tests (tests/) against ../CODING_STYLE.md:
+# Checks the sources (src/), the tests (tests/) and the fuzz target (fuzz/)
+# against ../CODING_STYLE.md:
 #
 #   - names and parameter comments such as /*strict=*/ (clang-tidy, rules
 #     in src/.clang-tidy)
@@ -43,6 +44,13 @@ while IFS= read -r f; do
 done < <(find tests -path tests/obj -prune -o \( -name '*.cpp' -o \
          -name '*.h' \) -print | LC_ALL=C sort)
 
+FUZZ_SOURCES=()
+
+while IFS= read -r f; do
+  FUZZ_SOURCES+=("$f")
+done < <(find fuzz -path fuzz/obj -prune -o -name '*.cpp' -print |
+         LC_ALL=C sort)
+
 status=0
 
 # report <message> <grep/awk output>: print the lines and fail if there are any
@@ -72,12 +80,18 @@ if command -v "$CLANG_TIDY" &>/dev/null; then
       --config-file=src/.clang-tidy "$PWD/$f" -- "${TEST_FLAGS[@]}" \
       2>/dev/null || status=1
   done
+
+  for f in "${FUZZ_SOURCES[@]}"; do
+    "$CLANG_TIDY" --quiet --warnings-as-errors='*' \
+      --config-file=src/.clang-tidy "$PWD/$f" -- "${FLAGS[@]}" 2>/dev/null ||
+      status=1
+  done
 else
   echo "$CLANG_TIDY not found; set CLANG_TIDY to its path" 1>&2
   status=1
 fi
 
-FILES+=("${TEST_FILES[@]}")
+FILES+=("${TEST_FILES[@]}" "${FUZZ_SOURCES[@]}")
 
 # Formatting
 report "lines longer than 80 columns" \

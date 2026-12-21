@@ -4,3 +4,4 @@
 /tests/obj/
 __pycache__/
 /obj-coverage/
+/fuzz/obj/
