@@ -52,7 +52,7 @@ static int modes(void) {
 
   f = fopen(path, "w");
   CHECK(f);
-  CHECK(fputs("hello\n", f) >= 0);
+  CHECK(fputs("hello\n", f) == 6); // Darwin returns the length
   CHECK(slurp(path, buf, sizeof buf) == 0); // fully buffered: nothing has reached the file
   CHECK(fflush(f) == 0);
   CHECK(slurp(path, buf, sizeof buf) == 6 && !memcmp(buf, "hello\n", 6));
@@ -100,9 +100,12 @@ static int update(void) {
   f = fopen(path, "r+");
   CHECK(f);
   CHECK(fgetc(f) == 'a' && fgetc(f) == 'b');
+  // C needs a seek between reading and writing. Darwin writes at the end of what was read ahead without it.
+  CHECK(fseek(f, 0, SEEK_CUR) == 0);
   CHECK(fputc('X', f) == 'X'); // written at 2, not after what was read ahead
   CHECK(ftell(f) == 3);
-  CHECK(fgetc(f) == 'd'); // read after write: the seek is not needed here, but harmless
+  CHECK(fseek(f, 0, SEEK_CUR) == 0);
+  CHECK(fgetc(f) == 'd');
   CHECK(fseek(f, 0, SEEK_CUR) == 0);
   CHECK(fputc('Y', f) == 'Y');
   CHECK(fflush(f) == 0);
@@ -117,6 +120,7 @@ static int update(void) {
   CHECK(f && fputs("one two", f) >= 0);
   rewind(f);
   CHECK(fread(buf, 1, 3, f) == 3 && !memcmp(buf, "one", 3));
+  CHECK(fseek(f, 0, SEEK_CUR) == 0);
   CHECK(fputs("-", f) >= 0); // replaces the blank at 3
   CHECK(fseek(f, 0, SEEK_SET) == 0 && fgets(buf, sizeof buf, f) && !strcmp(buf, "one-two"));
   CHECK(fclose(f) == 0);
@@ -125,6 +129,7 @@ static int update(void) {
   CHECK(f);
   rewind(f);
   CHECK(fgetc(f) == 'o');
+  CHECK(fseek(f, 0, SEEK_CUR) == 0);
   CHECK(fputs("!", f) >= 0 && fflush(f) == 0);
   CHECK(slurp(path, buf, sizeof buf) == 8 && !memcmp(buf, "one-two!", 8));
   CHECK(fgetc(f) == EOF);
@@ -173,6 +178,7 @@ static int errors(void) {
   clearerr(f);
   CHECK(!ferror(f));
   CHECK(fputs("x", f) == EOF && fwrite("x", 1, 1, f) == 0);
+  CHECK(fprintf(f, "x") == EOF); // the error flag stays set, as in the BSD libc
   clearerr(f);
   CHECK(fread(buf, 1, 10, f) == 3 && feof(f) && !ferror(f));
   CHECK(fread(buf, 1, 10, f) == 0 && feof(f));
@@ -448,9 +454,23 @@ static int streams(void) {
   f = fmemopen(buf, 6, "a");
   CHECK(f && fputc('!', f) == '!' && fclose(f) == 0 && !strcmp(buf, "hello!"));
   f = fmemopen(NULL, 4, "w+");
-  CHECK(f && fputs("abcdef", f) >= 0);
-  CHECK(fflush(f) == EOF); // 4 bytes of room
+  // The stream is unbuffered, as on Darwin: what fits is stored, then the write fails.
+  CHECK(f && fputs("ab", f) == 2 && ftell(f) == 2);
+  CHECK(fputs("cdef", f) == EOF && ferror(f) && ftell(f) == 4);
+  CHECK(fflush(f) == 0);
   fclose(f);
+  // Darwin ends the data after every write, except with "b" in the mode.
+  memset(buf, 'z', 16);
+  strcpy(buf, "hello");
+  f = fmemopen(buf, 8, "r+");
+  CHECK(f && fputs("AB", f) == 2 && !memcmp(buf, "AB\0lo\0zz", 8));
+  CHECK(fclose(f) == 0);
+  strcpy(buf, "hello");
+  f = fmemopen(buf, 8, "r+b");
+  CHECK(f && fputs("AB", f) == 2 && !memcmp(buf, "ABllo\0zz", 8));
+  CHECK(fclose(f) == 0);
+  f = fmemopen(buf, 8, "w");
+  CHECK(f && buf[0] == 0 && fputs("ABCDEFGH", f) == 8 && !memcmp(buf, "ABCDEFGH", 8) && fclose(f) == 0);
 
   // open_memstream
   mem = NULL;

@@ -978,6 +978,7 @@ int vfprintf(FILE* fp, const char* f, va_list ap) {
   flockfile(fp); /* the output of one call stays together */
   r = vformat(&s, f, ap);
   sink_flush(&s);
+  r = ferror(fp) ? EOF : r; /* the error flag is sticky, as in the BSD libc */
   funlockfile(fp);
   return r;
 }

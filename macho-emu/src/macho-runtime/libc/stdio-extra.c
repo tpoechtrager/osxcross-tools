@@ -264,7 +264,7 @@ int pclose(FILE* fp) {
 struct mem {
   char* buf;
   size_t size, pos, max; /* max: the end of the data (fmemopen: the first NUL, or what was written) */
-  int own, update, append;
+  int own, append, bin;
 };
 
 static int mem_read(void* c, char* b, int n) {
@@ -285,10 +285,8 @@ static int mem_write(void* c, const char* b, int n) {
   if (m->append)
     m->pos = m->max;
 
-  if (m->pos >= m->size) {
-    errno = ENOSPC;
+  if (m->pos >= m->size) /* errno stays as it is, as on Darwin */
     return -1;
-  }
 
   if ((size_t)n > m->size - m->pos)
     n = (int)(m->size - m->pos);
@@ -301,8 +299,10 @@ static int mem_write(void* c, const char* b, int n) {
   if (m->pos > m->max)
     m->max = m->pos;
 
-  if (!m->update && m->max < m->size) /* "r+" keeps the data; the others end the string */
-    m->buf[m->max] = 0;
+  /* Darwin ends the data at the position after every write (also over data that follows, also for "r+"), except
+     with "b" in the mode. */
+  if (!m->bin && m->pos < m->size)
+    m->buf[m->pos] = 0;
   return n;
 }
 
@@ -351,6 +351,7 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 
   m->size = size;
   m->buf = buf;
+  m->bin = strchr(mode, 'b') != NULL;
 
   if (!buf) {
     m->buf = calloc(1, size);
@@ -369,7 +370,6 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
 
   if (mode[0] == 'r') {
     m->max = size;
-    m->update = plus;
   } else if (mode[0] == 'w') {
     m->buf[0] = 0;
   } else {
@@ -384,6 +384,7 @@ FILE* fmemopen(void* buf, size_t size, const char* mode) {
   fp->_write = s & (__SWR | __SRW) ? mem_write : NULL;
   fp->_seek = mem_seek;
   fp->_close = mem_close;
+  setvbuf(fp, NULL, _IONBF, 0); /* as on Darwin: a write past the end fails at once and the data is in the buffer */
   return fp;
 }
 

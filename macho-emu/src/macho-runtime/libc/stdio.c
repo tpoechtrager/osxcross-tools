@@ -830,7 +830,7 @@ int fputs(const char* s, FILE* fp) {
   flockfile(fp);
   done = sfwrite(fp, s, n);
   funlockfile(fp);
-  return done == n ? 0 : EOF;
+  return done == n ? (int)n : EOF; /* Darwin returns the length, not 0 */
 }
 
 int puts(const char* s) {
