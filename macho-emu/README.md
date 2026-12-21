@@ -820,8 +820,9 @@ Real implementations of the functions that are easy to miss:
   for 3.0L), as Darwin does.  
   `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  
   `rand`, `rand_r`, `random`, `initstate`, `setstate` and the `*rand48` functions give the same numbers as macOS for a seed. `qsort`, `qsort_r`,
-  `qsort_b`, `heapsort` and `mergesort` sort like macOS; for more than 7 elements the order of equal elements of
-  `qsort` and `heapsort` and the number of calls of the comparison function can differ.  
+  `qsort_b`, `heapsort` and `mergesort` sort like macOS. `qsort` leaves equal elements in the order of macOS 26 for
+  the sizes that `qsort-order` checks (2 to 1000); `heapsort` and the number of calls of the comparison function can
+  differ.  
 - Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.  
 - Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
