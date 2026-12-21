@@ -1,0 +1,39 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#ifndef PKGUTIL_FILES_FLATTEN_H
+#define PKGUTIL_FILES_FLATTEN_H
+
+#include <ostream>
+#include <string>
+
+namespace files {
+
+// "pkgutil --flatten <directory> <package>": writes the tree of the
+// directory as a flat package (a XAR archive) with the members stored (not
+// compressed) and SHA-1 checksums, so that the memory does not depend on the
+// size of the files. Each name is read through the directory it is in and
+// no symbolic link is followed; an existing package is replaced. The
+// package must not be inside the directory. Apple's tool writes more
+// metadata (the numbers and names of the owner and group, ctime and atime,
+// device and inode) and compresses with bzip2; this tool writes the type,
+// name, mode, mtime and, for a symbolic link, the target, and marks hard links
+// by the id of the first of them. Failures: "Could not open directory:
+// <directory>" and "Could not open package for creation: <package>", with
+// status 1.
+int flattenDirectory(const std::string &directory, const std::string &package,
+                     std::ostream &out, std::ostream &err);
+
+} // namespace files
+
+#endif // PKGUTIL_FILES_FLATTEN_H

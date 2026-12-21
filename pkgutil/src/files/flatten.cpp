@@ -1,0 +1,456 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#include "files/flatten.h"
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <utility>
+
+#include "common/base/platform/directory.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/file.h"
+#include "common/base/util/output-file.h"
+#include "common/base/util/signing-time.h"
+#include "common/base/xml/writer.h"
+#include "common/crypto/crypto.h"
+#include "common/formats/compress/output-sink.h"
+#include "common/formats/compress/zlib.h"
+
+namespace files {
+
+namespace {
+
+const uint64_t MaxEntries = 10000000;
+const size_t PieceSize = 1u << 20;
+
+struct Item {
+  Item() : parent(SIZE_MAX), id(0), hardOf(0), hasData(false), offset(0) {}
+
+  size_t parent; // the index of the directory, SIZE_MAX for the top
+  std::string name;
+  std::vector<std::string> parts; // the path below the directory
+  platform::FileInfo info;
+  std::string link;
+  int id;
+  int hardOf; // the id of the first link of a hard linked file
+  bool hasData;
+  uint64_t offset;
+  std::string sha1;
+  std::vector<size_t> children;
+};
+
+// Reads a file through the directories on its path, so that no link is
+// followed.
+bool openThrough(const std::string &root, const std::vector<std::string> &parts,
+                 platform::Directory &holder, platform::FileReader &reader) {
+  platform::Directory current, next;
+
+  if (!current.openRoot(root))
+    return false;
+
+  for (size_t i = 0; i + 1 < parts.size(); ++i) {
+    if (!current.openChild(parts[i], next))
+      return false;
+
+    current.swap(next);
+  }
+
+  holder.swap(current);
+  return holder.openFile(parts.back(), reader);
+}
+
+std::string formatTime(int64_t nanoseconds) {
+  int64_t seconds = nanoseconds / 1000000000;
+  int64_t days = seconds / 86400;
+  int64_t rest = seconds % 86400;
+
+  if (rest < 0) {
+    rest += 86400;
+    --days;
+  }
+
+  days += 719468;
+  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+  const int64_t dayOfEra = days - era * 146097;
+  const int64_t yearOfEra =
+      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) /
+      365;
+  const int64_t dayOfYear =
+      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+  const int64_t mp = (5 * dayOfYear + 2) / 153;
+  const int day = static_cast<int>(dayOfYear - (153 * mp + 2) / 5 + 1);
+  const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+  const int64_t year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  char buffer[64];
+  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02dZ",
+           static_cast<long long>(year), month, day,
+           static_cast<int>(rest / 3600), static_cast<int>(rest / 60 % 60),
+           static_cast<int>(rest % 60));
+  return buffer;
+}
+
+xml::Element element(const std::string &name, const std::string &text = "") {
+  xml::Element result;
+  result.name = name;
+  result.text = text;
+  return result;
+}
+
+// Walks the directory 'dir' (below the top directory by 'parts') and adds
+// its entries, in the order of their names.
+bool walk(platform::Directory &dir, size_t parent,
+          const std::vector<std::string> &parts, std::vector<Item> &items,
+          std::map<std::pair<uint64_t, uint64_t>, int> &firstLink,
+          std::string &error) {
+  std::vector<std::string> names;
+
+  if (!dir.listNames(names, 1ull << 30)) {
+    error = "cannot read a directory";
+    return false;
+  }
+
+  for (const std::string &name : names) {
+    if (items.size() >= MaxEntries) {
+      error = "too many entries";
+      return false;
+    }
+
+    Item item;
+    item.parent = parent;
+    item.name = name;
+    item.parts = parts;
+    item.parts.push_back(name);
+    item.id = static_cast<int>(items.size() + 1);
+
+    if (!dir.getInfo(name, item.info)) {
+      error = "cannot examine '" + name + "'";
+      return false;
+    }
+
+    items.push_back(item);
+    const size_t index = items.size() - 1;
+
+    if (parent != SIZE_MAX)
+      items[parent].children.push_back(index);
+
+    if (items[index].info.type == platform::FILE_DIRECTORY) {
+      platform::Directory child;
+
+      if (!dir.openChild(name, child) ||
+          !walk(child, index, items[index].parts, items, firstLink, error)) {
+        if (error.empty())
+          error = "cannot open '" + name + "'";
+
+        return false;
+      }
+    } else if (items[index].info.type == platform::FILE_REGULAR) {
+      const platform::FileInfo &info = items[index].info;
+
+      if (info.linkCount > 1) {
+        const std::pair<uint64_t, uint64_t> key(info.device, info.file);
+        const std::map<std::pair<uint64_t, uint64_t>, int>::iterator found =
+            firstLink.find(key);
+
+        if (found != firstLink.end())
+          items[index].hardOf = found->second;
+        else
+          firstLink[key] = items[index].id;
+      }
+    } else if (items[index].info.type != platform::FILE_SYMLINK) {
+      error = "'" + name + "' is not a regular file, directory or symbolic "
+              "link";
+      return false;
+    }
+  }
+
+  return true;
+}
+
+} // unnamed namespace
+
+int flattenDirectory(const std::string &directory, const std::string &package,
+                     std::ostream &, std::ostream &err) {
+  const std::string fail = "Could not open package for creation: " + package;
+  const std::string root = platform::normalizePath(directory);
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(root, true, info) ||
+      info.type != platform::FILE_DIRECTORY) {
+    err << "Could not open directory: " << directory << "\n";
+    return 1;
+  }
+
+  // The package must not be inside the tree (it would be part of it).
+  const std::string realRoot = util::getRealPath(root);
+  const std::string realOut = util::joinPath(
+      util::getRealPath(util::getDirName(platform::normalizePath(package))),
+      util::getBaseName(package));
+
+  if (realOut == realRoot ||
+      realOut.compare(0, realRoot.size() + 1, realRoot + "/") == 0) {
+    err << fail << "\n";
+    return 1;
+  }
+
+  platform::Directory top;
+  std::vector<Item> items;
+  std::map<std::pair<uint64_t, uint64_t>, int> firstLink;
+  std::string error;
+
+  if (!top.openRoot(root) ||
+      !walk(top, SIZE_MAX, std::vector<std::string>(), items, firstLink,
+            error)) {
+    err << "Could not open directory: " << directory << "\n";
+    return 1;
+  }
+
+  // The first pass: the checksums and sizes of the file data, and the targets
+  // of symbolic links.
+  std::vector<uint8_t> buffer(PieceSize);
+  uint64_t heap = 20; // the checksum of the table comes first
+
+  for (Item &item : items) {
+    if (item.info.type == platform::FILE_SYMLINK) {
+      if (!platform::readLink(util::joinPath(root, [&] {
+            std::string path;
+
+            for (size_t i = 0; i < item.parts.size(); ++i)
+              path += (i ? "/" : "") + item.parts[i];
+
+            return path;
+          }()), item.link)) {
+        err << "Could not open directory: " << directory << "\n";
+        return 1;
+      }
+
+      continue;
+    }
+
+    if (item.info.type != platform::FILE_REGULAR || item.hardOf != 0)
+      continue;
+
+    platform::Directory holder;
+    platform::FileReader reader;
+
+    if (!openThrough(root, item.parts, holder, reader)) {
+      err << "Could not open directory: " << directory << "\n";
+      return 1;
+    }
+
+    std::unique_ptr<crypto::Hasher> hasher =
+        crypto::getBackend().createHasher(crypto::SHA1);
+    uint64_t size = 0;
+
+    for (;;) {
+      size_t count = 0;
+
+      if (!reader.read(size, buffer.data(), buffer.size(), count)) {
+        err << "Could not open directory: " << directory << "\n";
+        return 1;
+      }
+
+      hasher->update(buffer.data(), count);
+      size += count;
+
+      if (count < buffer.size())
+        break;
+    }
+
+    uint8_t digest[20];
+    hasher->finish(digest);
+    item.sha1 = util::toHex(digest, sizeof(digest));
+    item.info.size = size;
+    item.hasData = size > 0;
+
+    if (item.hasData) {
+      item.offset = heap;
+      heap += size;
+    }
+  }
+
+  // The table: the elements of the items below their directories.
+  std::vector<xml::Element> built(items.size());
+
+  for (size_t i = items.size(); i-- > 0;) {
+    const Item &item = items[i];
+    xml::Element file = element("file");
+    file.attributes.push_back({"id", std::to_string(item.id)});
+
+    if (item.hasData) {
+      xml::Element data = element("data");
+      data.children.push_back(
+          element("length", std::to_string(item.info.size)));
+      data.children.push_back(element("offset", std::to_string(item.offset)));
+      data.children.push_back(element("size", std::to_string(item.info.size)));
+      xml::Element encoding = element("encoding");
+      encoding.attributes.push_back({"style", "application/octet-stream"});
+      data.children.push_back(encoding);
+      xml::Element extracted = element("extracted-checksum", item.sha1);
+      extracted.attributes.push_back({"style", "sha1"});
+      data.children.push_back(extracted);
+      xml::Element archived = element("archived-checksum", item.sha1);
+      archived.attributes.push_back({"style", "sha1"});
+      data.children.push_back(archived);
+      file.children.push_back(data);
+    }
+
+    const int64_t mtime = item.info.modificationTime;
+    file.children.push_back(element("mtime", formatTime(mtime)));
+    char mode[16];
+    snprintf(mode, sizeof(mode), "%04o", item.info.mode & 07777);
+    file.children.push_back(element("mode", mode));
+    // libxar finds the hard links of a package by the device and the inode.
+    file.children.push_back(
+        element("deviceno", std::to_string(item.info.device)));
+    file.children.push_back(element("inode", std::to_string(item.info.file)));
+
+    if (item.info.type == platform::FILE_SYMLINK) {
+      file.children.push_back(element("link", item.link));
+      file.children.push_back(element("type", "symlink"));
+    } else if (item.info.type == platform::FILE_DIRECTORY) {
+      file.children.push_back(element("type", "directory"));
+    } else if (item.info.linkCount > 1) {
+      xml::Element type = element("type", "hardlink");
+      type.attributes.push_back(
+          {"link", item.hardOf == 0 ? std::string("original")
+                                    : std::to_string(item.hardOf)});
+      file.children.push_back(type);
+    } else {
+      file.children.push_back(element("type", "file"));
+    }
+
+    file.children.push_back(element("name", item.name));
+
+    // The entries come last to first, as in Apple's packages: libxar
+    // extracts the last element of the table first, so the first hard link
+    // of a file (which has the data) is written before the others.
+    for (size_t k = item.children.size(); k-- > 0;)
+      file.children.push_back(built[item.children[k]]);
+
+    built[i] = file;
+  }
+
+  xml::Element toc = element("toc");
+  toc.children.push_back(element(
+      "creation-time", formatTime(util::getSigningTime() * 1000000000)));
+  xml::Element checksum = element("checksum");
+  checksum.attributes.push_back({"style", "sha1"});
+  checksum.children.push_back(element("offset", "0"));
+  checksum.children.push_back(element("size", "20"));
+  toc.children.push_back(checksum);
+
+  for (size_t i = items.size(); i-- > 0;) {
+    if (items[i].parent == SIZE_MAX)
+      toc.children.push_back(built[i]);
+  }
+
+  xml::Element rootElement = element("xar");
+  rootElement.children.push_back(toc);
+  std::string text;
+
+  if (!xml::write(rootElement, xml::WriteSettings(), text, error)) {
+    err << "Could not open directory: " << directory << "\n";
+    return 1;
+  }
+
+  std::vector<uint8_t> compressed;
+
+  if (!compress::encodeZlib(9, reinterpret_cast<const uint8_t *>(text.data()),
+                            text.size(), compressed, error)) {
+    err << fail << "\n";
+    return 1;
+  }
+
+  const util::Bytes digest = crypto::hash(crypto::SHA1, compressed);
+  util::OutputFile output;
+  std::vector<std::pair<uint64_t, uint64_t> > none;
+
+  if (!output.open(platform::normalizePath(package), /*overwrite=*/true, none,
+                   error)) {
+    err << fail << "\n";
+    return 1;
+  }
+
+  std::string head("xar!\0\x1c\0\1", 8);
+
+  for (uint64_t value : {static_cast<uint64_t>(compressed.size()),
+                         static_cast<uint64_t>(text.size())}) {
+    for (int shift = 56; shift >= 0; shift -= 8)
+      head += static_cast<char>((value >> shift) & 0xff);
+  }
+
+  head += std::string("\0\0\0\1", 4); // SHA-1
+  compress::OutputFileSink sink(output);
+  bool ok = sink.write(reinterpret_cast<const uint8_t *>(head.data()),
+                       head.size()) &&
+            sink.write(compressed.data(), compressed.size()) &&
+            sink.write(digest.data(), digest.size());
+
+  // The second pass: the data, read again and checked against the first.
+  for (const Item &item : items) {
+    if (!ok || !item.hasData)
+      continue;
+
+    platform::Directory holder;
+    platform::FileReader reader;
+
+    if (!openThrough(root, item.parts, holder, reader)) {
+      ok = false;
+      break;
+    }
+
+    std::unique_ptr<crypto::Hasher> hasher =
+        crypto::getBackend().createHasher(crypto::SHA1);
+    uint64_t done = 0;
+
+    while (done < item.info.size) {
+      const size_t want = static_cast<size_t>(
+          std::min<uint64_t>(buffer.size(), item.info.size - done));
+      size_t count = 0;
+
+      if (!reader.read(done, buffer.data(), want, count) || count != want) {
+        ok = false;
+        break;
+      }
+
+      hasher->update(buffer.data(), count);
+      ok = sink.write(buffer.data(), count);
+
+      if (!ok)
+        break;
+
+      done += count;
+    }
+
+    uint8_t again[20];
+    hasher->finish(again);
+
+    // A file that changed between the passes does not match its checksum.
+    if (ok && util::toHex(again, sizeof(again)) != item.sha1)
+      ok = false;
+  }
+
+  if (!ok || !output.commit(error)) {
+    err << fail << "\n";
+    return 1;
+  }
+
+  return 0;
+}
+
+} // namespace files

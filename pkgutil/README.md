@@ -2,9 +2,25 @@
 
 The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
 the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
-text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature`,
-`--payload-files`, `--bom`, `--expand` and `--expand-full` are implemented so far; `--flatten` exits with
-status 2 and says that it is not implemented.
+text) need a Mac and exit with status 2 and a message. All the file commands are implemented:
+`--check-signature`, `--payload-files`, `--bom`, `--expand`, `--expand-full` and `--flatten`.
+
+## `--flatten <directory> <package>`
+
+Writes the tree of the directory as a flat package. Unlike Apple's tool, this one stores the members without
+compression and reads each file twice (the SHA-1 first, then the data, which must still have the same
+SHA-1), so its memory does not depend on the size of the files. Each name is opened through the directory it
+is in and no symbolic link is followed. The package is written under a temporary name and replaces an
+existing one. A package inside the directory is refused (`Could not open package for creation: <package>`),
+a path that is not a directory gives `Could not open directory: <path>`.
+
+The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner, group, ctime
+or atime (Apple's tool writes them, and also bytes of uninitialized memory in some `FinderCreateTime`
+elements). Hard links are written as Apple's tool writes them (`link="original"` and the id of the first
+link, with the device and the inode). Apple's own pkgutil does not expand such a package: it fails at the
+link, also for the package that its own `--flatten` wrote, so hard links are not checked. Apple's pkgutil
+expands the other packages of this tool (checked on macOS 26 for a tree with directories, an empty file, a
+symbolic link and files of 1000 and 300000 bytes).
 
 ## Comparison with Apple's pkgutil
 
