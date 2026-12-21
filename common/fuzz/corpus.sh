@@ -32,6 +32,7 @@ done
 
 "$python" -I - "$work/data" "$out" "${targets[@]}" <<'PYTHON'
 import os
+import struct
 import sys
 
 data, out = sys.argv[1], sys.argv[2]
@@ -133,6 +134,80 @@ if "partitions" in targets:
     for name, fmt, raw in cases("partitions", 1 << 30):
         with open(os.path.join(out, "partitions", name), "wb") as f:
             f.write(raw[:70000])
+
+
+def crc16(header):
+    crc = 0
+    for byte in header[:124]:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021 if crc & 0x8000 else crc << 1) & 0xffff
+    return crc
+
+
+def macbinary(data, resource=b"", version=130, name=b"Xcode.dmg"):
+    """A MacBinary II or III file: the header, then each fork padded to a
+    multiple of 128 bytes."""
+    header = bytearray(128)
+    header[1] = len(name)
+    header[2:2 + len(name)] = name
+    header[65:69] = b"devi"
+    header[69:73] = b"ddsk"
+    header[83:87] = struct.pack(">I", len(data))
+    header[87:91] = struct.pack(">I", len(resource))
+    header[91:99] = struct.pack(">II", 3000000000, 3000000001)
+    header[102:106] = b"mBIN" if version == 130 else b"\0\0\0\0"
+    header[122] = version
+    header[123] = 129
+    header[124:126] = struct.pack(">H", crc16(header))
+    pad = lambda part: part + bytes(-len(part) % 128)
+    return bytes(header) + pad(data) + pad(resource)
+
+
+# The files that the target "known" starts from: a disk image, a XAR archive
+# and text, as they are and in a MacBinary file, each with the modes that
+# select the hash, the decoys and the verdict.
+pieces = {}
+for case_dir in ("udif", "xar"):
+    for name, fmt, raw in cases(case_dir, 3000):
+        pieces[case_dir + "-" + name] = raw
+        break
+pieces["text"] = b"Xcode 4.3.3 for Lion\n" * 3
+pieces["empty"] = b""
+
+for name, raw in sorted(pieces.items()):
+    wrapped = {
+        "plain": raw,
+        "macbinary": macbinary(raw),
+        "macbinary-ii": macbinary(raw, b"resource fork", 129),
+        "macbinary-cut": macbinary(raw)[:128 + len(raw)],
+    }
+    for kind, content in wrapped.items():
+        if "macbinary" in targets and kind != "plain":
+            with open(os.path.join(out, "macbinary", name + "-" + kind),
+                      "wb") as f:
+                f.write(content)
+        if "known" in targets:
+            for mode in (0, 1, 3, 8, 15, 16 + 6):
+                with open(os.path.join(out, "known",
+                                       "%s-%s-%d" % (name, kind, mode)),
+                          "wb") as f:
+                    f.write(bytes([mode]) + content)
+
+if "macbinary" in targets:
+    # A header without a data fork, with the checksum wrong, and a fork
+    # that is longer than the file.
+    good = macbinary(b"data")
+    broken = bytearray(good)
+    broken[124] ^= 1
+    long_fork = bytearray(good)
+    long_fork[83:87] = struct.pack(">I", 1 << 20)
+    long_fork[124:126] = struct.pack(">H", crc16(long_fork))
+    for name, content in (("empty-fork", macbinary(b"")),
+                          ("bad-crc", bytes(broken)),
+                          ("long-fork", bytes(long_fork))):
+        with open(os.path.join(out, "macbinary", name), "wb") as f:
+            f.write(content)
 
 # CodeResources lists (resources.cpp, through the target "plist").
 if "plist" in targets:

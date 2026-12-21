@@ -54,6 +54,7 @@
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
+#include "common/fuzz/macbinary-crc.h"
 
 namespace {
 
@@ -282,7 +283,7 @@ FUZZ_UNUSED void fuzzCpio(const uint8_t *data, size_t size) {
   }
 }
 
-FUZZ_UNUSED void fuzzMacBinary(const uint8_t *data, size_t size) {
+void checkMacBinary(const uint8_t *data, size_t size) {
   archive::MemorySource source(data, size);
   uint64_t offset, length;
 
@@ -290,6 +291,17 @@ FUZZ_UNUSED void fuzzMacBinary(const uint8_t *data, size_t size) {
       (offset != archive::MacBinaryHeaderSize ||
        length > size - archive::MacBinaryHeaderSize))
     __builtin_trap();
+}
+
+// The input as it is, and with the checksum of the header made right, which
+// the fuzzer cannot compute by mutation.
+FUZZ_UNUSED void fuzzMacBinary(const uint8_t *data, size_t size) {
+  checkMacBinary(data, size);
+
+  if (size >= archive::MacBinaryHeaderSize) {
+    const std::vector<uint8_t> fixed = fuzz::withMacBinaryCrc(data, size);
+    checkMacBinary(fixed.data(), fixed.size());
+  }
 }
 
 // Walks the elements, and into the constructed ones, up to a depth that
@@ -539,7 +551,10 @@ FUZZ_UNUSED void fuzzOpenStep(const util::Bytes &data) {
   plist::parseOpenStep(std::string(data.begin(), data.end()), value, error);
 }
 
-FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
+// The seals of a CodeResources file: paths without empty, "." and ".."
+// components, and for each path one of a file digest (SHA-1 or SHA-256), a
+// link target or a nested code seal (neither).
+FUZZ_UNUSED void checkResourceSeals(const util::Bytes &data) {
   signature::ResourceSeals seals;
   std::string error;
 
