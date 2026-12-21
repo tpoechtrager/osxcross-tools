@@ -76,6 +76,19 @@ int vm_protect(port_t task, u32 addr, u32 size, int set_maximum, int prot) {
   return r == 0 ? 0 : r == -13 ? 2 : r == -12 ? 1 : 4; /* KERN_PROTECTION_FAILURE, KERN_INVALID_ADDRESS */
 }
 
+extern long emu_msync(void*, size_t, int);
+
+/* msync of the pages of the range (ranlib and libtool call it on their mappings). VM_SYNC_ASYNCHRONOUS (1),
+   VM_SYNC_SYNCHRONOUS (2) and VM_SYNC_INVALIDATE (4) become MS_ASYNC (1), MS_SYNC (0x10) and MS_INVALIDATE (2). */
+int vm_msync(port_t task, u32 addr, u32 size, int flags) {
+  u32 page = (u32)getpagesize(), a = addr & ~(page - 1);
+  long r;
+  (void)task;
+
+  r = emu_msync((void*)a, addr + size - a, (flags & 1 ? 1 : 0x10) | (flags & 4 ? 2 : 0));
+  return r == 0 ? 0 : r == -12 ? 1 : 4; /* KERN_INVALID_ADDRESS, KERN_INVALID_ARGUMENT */
+}
+
 /* The mach_vm_* variants take 64-bit addresses and sizes, also in 32-bit programs. */
 typedef unsigned long long u64;
 

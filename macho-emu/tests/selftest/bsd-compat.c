@@ -2,6 +2,7 @@
 // getopt (with optreset), err and warn (their output goes to stderr, so only the exit status of err is checked),
 // open_memstream, the program name and the architecture table of libmacho.
 #include <errno.h>
+#include <mach/mach.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -98,6 +99,10 @@ int main(int argc, char** argv) {
   a = NXGetArchInfoFromCpuType(12, 9 | (int)0x80000000);
   if (!a || strcmp(a->name, "armv7")) return 20;
   if (NXGetArchInfoFromName("no-such-arch")) return 21;
+
+  // vm_msync of ranlib and libtool: there is nothing to write back
+  char page[16];
+  if (vm_msync(mach_task_self(), (vm_address_t)page, sizeof(page), VM_SYNC_SYNCHRONOUS) != KERN_SUCCESS) return 22;
 
   puts("bsd-compat: ok");
   return 0;
