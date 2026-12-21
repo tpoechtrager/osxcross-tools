@@ -413,6 +413,36 @@ private:
   std::string path;
 };
 
+// <offset>, <size> and <KeyInfo><X509Data><X509Certificate>... of a
+// signature element (XML Signature, as xar writes it).
+XarSignature readSignature(const xml::Element &node, XarSignature signature) {
+  const xml::Element *offsetNode = node.findChild("offset");
+  const xml::Element *sizeNode = node.findChild("size");
+  signature.valid = offsetNode != nullptr && sizeNode != nullptr &&
+                    parseNumber(offsetNode->trimmedText(), signature.offset) &&
+                    parseNumber(sizeNode->trimmedText(), signature.size);
+  const xml::Element *keyInfo = node.findChild("KeyInfo");
+  const xml::Element *data =
+      keyInfo != nullptr ? keyInfo->findChild("X509Data") : nullptr;
+
+  if (data == nullptr)
+    return signature;
+
+  for (const xml::Element *certificate :
+       data->findChildren("X509Certificate")) {
+    std::string der;
+
+    if (!util::decodeBase64(certificate->text, der) || der.empty()) {
+      signature.valid = false;
+      continue;
+    }
+
+    signature.certificates.push_back(util::toBytes(der));
+  }
+
+  return signature;
+}
+
 } // unnamed namespace
 
 bool XarReader::open(const Source &input, std::string &error) {
@@ -420,6 +450,8 @@ bool XarReader::open(const Source &input, std::string &error) {
   entries.clear();
   checksumStyle.clear();
   signatures.clear();
+  signatureList.clear();
+  digest.clear();
   tocStored = tocDecoded = 0;
   uint8_t header[HeaderSize];
 
@@ -482,6 +514,7 @@ bool XarReader::open(const Source &input, std::string &error) {
     return false;
   }
 
+  std::vector<uint8_t> tocDigest;
   xml::Settings settings;
   settings.maxDepth = MaxTocDepth;
   settings.maxElements = MaxTocElements;
@@ -540,16 +573,21 @@ bool XarReader::open(const Source &input, std::string &error) {
                 "the file is damaged";
         return false;
       }
+
+      tocDigest.assign(stored, stored + size);
     }
   }
 
   std::vector<std::string> styles;
+  std::vector<XarSignature> found;
 
   for (const xml::Element &node : table->children) {
     if (node.name == "signature" || node.name == "x-signature") {
-      std::string style;
-      node.attribute("style", style);
-      styles.push_back(style);
+      XarSignature signature;
+      signature.extended = node.name == "x-signature";
+      node.attribute("style", signature.style);
+      styles.push_back(signature.style);
+      found.push_back(readSignature(node, signature));
     }
   }
 
@@ -560,6 +598,8 @@ bool XarReader::open(const Source &input, std::string &error) {
 
   entries.swap(files);
   signatures.swap(styles);
+  signatureList.swap(found);
+  digest.swap(tocDigest);
   tocStored = tocLength;
   tocDecoded = tocSize;
   heap = static_cast<uint64_t>(headerSize) + tocLength;

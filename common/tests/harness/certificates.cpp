@@ -119,4 +119,31 @@ std::string makeApplePKI(const std::string &name) {
   return dir;
 }
 
+std::string makeCertificate(const std::string &name,
+                            const std::string &issuer,
+                            const std::string &ext,
+                            const std::string &days) {
+  const std::string d = ut::tmpDir() + "/";
+  generateKey("rsa:2048", name + ".key");
+  REQUIRE(ut::writeFile(d + name + ".ext", ext));
+  runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
+              d + name + ".csr", "-subj", "/CN=Test " + name + "/O=Test"});
+
+  if (issuer.empty())
+    runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-signkey",
+                d + name + ".key", "-days", days, "-extfile",
+                d + name + ".ext", "-out", d + name + ".pem"});
+  else
+    runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-CA",
+                d + issuer + ".pem", "-CAkey", d + issuer + ".key",
+                "-set_serial", "7", "-days", days, "-extfile",
+                d + name + ".ext", "-out", d + name + ".pem"});
+
+  runOpenSSL({"x509", "-in", d + name + ".pem", "-outform", "DER", "-out",
+              d + name + ".der"});
+  std::string der;
+  REQUIRE(ut::readFile(d + name + ".der", der));
+  return der;
+}
+
 } // namespace harness

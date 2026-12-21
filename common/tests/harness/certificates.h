@@ -60,6 +60,16 @@ void writePKCS12(const TestPKI &pki, const std::string &key,
 // directory: <kind>.pem, <kind>-identity.pem, root.pem, ...
 std::string makeApplePKI(const std::string &name = "apple-pki");
 
+// Makes ut::tmpDir()/<name>.key (RSA 2048), <name>.pem and <name>.der: a
+// certificate for "/CN=Test <name>/O=Test" with the extensions 'ext' (the
+// text of an openssl extension file), issued by <issuer>.key and
+// <issuer>.pem in the same directory, or self-signed if 'issuer' is empty.
+// Returns the DER encoding.
+std::string makeCertificate(const std::string &name,
+                            const std::string &issuer,
+                            const std::string &ext,
+                            const std::string &days = "3650");
+
 } // namespace harness
 
 #endif // OSXCROSS_COMMON_TESTS_HARNESS_CERTIFICATES_H

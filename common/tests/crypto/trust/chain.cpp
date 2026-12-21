@@ -13,6 +13,7 @@
 
 #include "common/crypto/trust/chain.h"
 
+#include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -42,43 +43,26 @@ const char *const SignerExt =
     "extendedKeyUsage=critical,1.2.840.113635.100.4.1\n"
     "1.2.840.113635.100.6.1.29.2=ASN1:NULL\n";
 
+x509::Certificate parse(const std::string &der) {
+  x509::Certificate certificate;
+  std::string error;
+  REQUIRE(x509::parseCertificate(util::toBytes(der), certificate, error));
+  return certificate;
+}
+
 x509::Certificate readCertificate(const std::string &pem) {
   const std::string out = ut::tmpDir() + "/out.der";
   harness::runOpenSSL({"x509", "-in", pem, "-outform", "DER", "-out", out});
   std::string data;
   REQUIRE(ut::readFile(out, data));
-  x509::Certificate certificate;
-  std::string error;
-  REQUIRE(x509::parseCertificate(util::toBytes(data), certificate, error));
-  return certificate;
+  return parse(data);
 }
 
-// Makes <tmp>/<name>.key and a certificate with the extensions 'ext'
-// (an openssl extension file), signed by <tmp>/<issuer>.key and
-// <issuer>.pem, or self-signed if 'issuer' is empty.
 x509::Certificate makeCertificate(const std::string &name,
                                   const std::string &issuer,
                                   const std::string &ext,
                                   const std::string &days = "3650") {
-  const std::string d = ut::tmpDir() + "/";
-  harness::generateKey("rsa:2048", name + ".key");
-  REQUIRE(ut::writeFile(d + name + ".ext", ext));
-  harness::runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
-                       d + name + ".csr", "-subj",
-                       "/CN=Test " + name + "/O=Test"});
-
-  if (issuer.empty())
-    harness::runOpenSSL({"x509", "-req", "-in", d + name + ".csr",
-                         "-signkey", d + name + ".key", "-days", days,
-                         "-extfile", d + name + ".ext", "-out",
-                         d + name + ".pem"});
-  else
-    harness::runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-CA",
-                         d + issuer + ".pem", "-CAkey", d + issuer + ".key",
-                         "-set_serial", "7", "-days", days, "-extfile",
-                         d + name + ".ext", "-out", d + name + ".pem"});
-
-  return readCertificate(d + name + ".pem");
+  return parse(harness::makeCertificate(name, issuer, ext, days));
 }
 
 struct PKI {

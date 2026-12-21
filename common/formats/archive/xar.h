@@ -86,6 +86,22 @@ struct XarFile {
   std::string extractedChecksum;
 };
 
+// A <signature> or <x-signature> element of the table: where its bytes are
+// in the heap, and the certificates of its <KeyInfo> (DER, in the order of
+// the table; Apple puts the signer first). Nothing of it is checked.
+struct XarSignature {
+  XarSignature() : extended(false), offset(0), size(0), valid(false) {}
+
+  bool extended; // <x-signature>
+  std::string style; // "RSA", "CMS"
+  uint64_t offset;
+  uint64_t size;
+  std::vector<std::vector<uint8_t>> certificates;
+  // False if <offset> or <size> is missing or not a number, or a
+  // certificate is not valid base64.
+  bool valid;
+};
+
 class XarReader {
 public:
   XarReader()
@@ -129,6 +145,9 @@ public:
 
   uint64_t heapOffset() const { return heap; }
 
+  // The source of open(); only valid after it succeeded.
+  const Source &getSource() const { return *source; }
+
   // The size of the table in the archive and after decoding.
   uint64_t tocStoredSize() const { return tocStored; }
   uint64_t tocDecodedSize() const { return tocDecoded; }
@@ -139,6 +158,16 @@ public:
   const std::vector<std::string> &signatureStyles() const {
     return signatures;
   }
+
+  // The signatures in the order of the table.
+  const std::vector<XarSignature> &signatureElements() const {
+    return signatureList;
+  }
+
+  // The digest of the compressed table as stored in the heap, which open()
+  // compared with the table (SHA-1 or SHA-256); empty if the table names no
+  // checksum of these kinds. The signatures sign these bytes.
+  const std::vector<uint8_t> &tocDigest() const { return digest; }
 
   // The "style" of the table's own checksum ("sha1") and the number in the
   // header (0 none, 1 SHA-1, 2 MD5, 3 another one named in the header).
@@ -153,6 +182,8 @@ private:
   uint32_t checksumAlgorithm;
   std::string checksumStyle;
   std::vector<std::string> signatures;
+  std::vector<XarSignature> signatureList;
+  std::vector<uint8_t> digest;
   std::vector<XarFile> entries;
 };
 
