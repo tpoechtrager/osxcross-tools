@@ -34,7 +34,8 @@ TEST("architecture names") {
   // The capability bits of arm64e do not change the name.
   CHECK_EQ(macho::getArchName(0x0100000c, 0x80000002), "arm64e");
   CHECK_EQ(macho::getArchName(12, 99), "arm");
-  CHECK_EQ(macho::getArchName(99, 0), "cputype 99 subtype 0");
+  CHECK_EQ(macho::getArchName(99, 0), "(99:0)");
+  CHECK_EQ(macho::getArchName(0x0100000c, 0x8000000c), "(16777228:12)");
 
   // <mach/machine.h>: CPU_TYPE_POWERPC is 18, CPU_TYPE_POWERPC64 adds
   // CPU_ARCH_ABI64, CPU_SUBTYPE_POWERPC_970 is 100.

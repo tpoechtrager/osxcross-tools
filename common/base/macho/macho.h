@@ -103,7 +103,8 @@ constexpr uint32_t PlatformVisionOSSimulator = 12;
 
 // "x86_64", "x86_64h", "i386", "arm64", "arm64e", "arm64_32", "armv7",
 // "armv7s", "armv7k", "armv6", "arm", "ppc", "ppc750", "ppc7400", "ppc7450",
-// "ppc970", "ppc64", "ppc970-64"; otherwise "cputype <n> subtype <m>".
+// "ppc970", "ppc64", "ppc970-64"; otherwise "(<cputype>:<subtype>)" in
+// decimal, without the capability bits of the subtype.
 std::string getArchName(uint32_t cpuType, uint32_t cpuSubtype);
 
 // The CPU type and subtype of an architecture name of getArchName(); false
