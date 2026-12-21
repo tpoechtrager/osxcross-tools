@@ -207,7 +207,13 @@ int main(int argc, char** argv) {
   CHECK(posix_spawn(&pid, file, 0, 0, args, environ) == EACCES); // not executable
   CHECK(posix_spawn(&pid, "/usr", 0, 0, args, environ) == EACCES);
   CHECK(attr_flags(&attr, START_SUSPENDED) == 0);
-  CHECK(posix_spawn(&pid, "/bin/sh", 0, &attr, args, environ) == ENOTSUP);
+  // The emulator has no suspended start (ENOTSUP); macOS starts the child stopped.
+  int sr = posix_spawn(&pid, "/bin/sh", 0, &attr, args, environ);
+  CHECK(sr == ENOTSUP || sr == 0);
+  if (sr == 0) {
+    kill(pid, SIGKILL);
+    CHECK(waitpid(pid, &st, 0) == pid);
+  }
   posix_spawnattr_destroy(&attr);
 
   // POSIX_SPAWN_SETEXEC: the child becomes sh; the file action applies to it.
@@ -224,7 +230,7 @@ int main(int argc, char** argv) {
   CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 3);
   st = test_system("kill -TERM $$");
   CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGTERM);
-  st = test_system("exec /no/such/program 2>/dev/null");
+  st = test_system("/no/such/program 2>/dev/null");
   CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 127);
   puts("proc-spawn: ok");
   return 0;

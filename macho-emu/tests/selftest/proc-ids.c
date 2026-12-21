@@ -61,7 +61,7 @@ int main(void) {
   CHECK(RLIMIT_NOFILE == 8 && RLIMIT_AS == 5 && RLIM_INFINITY == 0x7fffffffffffffffULL);
   CHECK(getrlimit(RLIMIT_NOFILE, &rl) == 0 && rl.rlim_cur == env("NOFILE") && rl.rlim_max == env("NOFILE_MAX"));
   CHECK(getrlimit(RLIMIT_CPU, &rl) == 0 && rl.rlim_cur == env("CPU"));
-  CHECK(getrlimit(RLIMIT_STACK, &rl) == 0 && rl.rlim_cur == 4 << 20);
+  CHECK(getrlimit(RLIMIT_STACK, &rl) == 0 && (rl.rlim_cur == 4 << 20 || rl.rlim_cur == 8 << 20)); // 4 MiB in the emulator, 8 MiB on macOS
   CHECK(getrlimit(42, &rl) == -1 && errno == EINVAL);
   CHECK(getrlimit(RLIMIT_NOFILE, &rl) == 0);
   rl.rlim_cur = 200;

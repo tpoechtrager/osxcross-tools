@@ -3,6 +3,7 @@
 // The exit code is the number of the first failed check.
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -72,7 +73,7 @@ int main(void) {
   CHECK(run(0, "/bin/sh", sh7, envp, out, sizeof out) == 7);
 
   // The attributes: POSIX_SPAWN_CLOEXEC_DEFAULT (0x4000, set by the clang of the Command Line Tools) is accepted,
-  // POSIX_SPAWN_START_SUSPENDED (0x80) is refused (ENOTSUP).
+  // POSIX_SPAWN_START_SUSPENDED (0x80) is refused (ENOTSUP) by the emulator; macOS starts the child stopped.
   void* attr;
   short flags = 0;
   int pid, status;
@@ -80,7 +81,13 @@ int main(void) {
   CHECK(posix_spawnattr_setflags(&attr, 0x4000) == 0 && posix_spawnattr_getflags(&attr, &flags) == 0 && flags == 0x4000);
   CHECK(posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp) == 0 && waitpid(pid, &status, 0) == pid);
   CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 7);
-  CHECK(posix_spawnattr_setflags(&attr, 0x80) == 0 && posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp) == ENOTSUP);
+  CHECK(posix_spawnattr_setflags(&attr, 0x80) == 0);
+  int sr = posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp);
+  CHECK(sr == ENOTSUP || sr == 0);
+  if (sr == 0) {
+    kill(pid, SIGKILL);
+    CHECK(waitpid(pid, &status, 0) == pid);
+  }
   CHECK(posix_spawnattr_destroy(&attr) == 0 && attr == 0);
 
   // The guest environment, found through PATH of the guest (env prints what it was given).
