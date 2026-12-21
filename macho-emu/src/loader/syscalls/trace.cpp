@@ -65,6 +65,7 @@ const CallInfo CALLS[] = {
     {guest::Call::HostInfo, "HostInfo", Result::Plain, true},
     {guest::Call::TerminalInfo, "TerminalInfo", Result::Plain, true},
     {guest::Call::Process, "Process", Result::NegErrno, true},
+    {guest::Call::Net, "Net", Result::NegErrno, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -438,6 +439,10 @@ void Syscalls::dispatchTraced() {
     case guest::Call::HostInfo: // 0 number of CPUs, 1 fixed clock
     case guest::Call::TerminalInfo: // fd
       args = dec(r0);
+      break;
+
+    case guest::Call::Net: // operation (net.cpp), block of arguments
+      args = dec(r0) + ", " + ptr(r1);
       break;
 
     default: // Abort, GetPid, GetPpid, Fork, Arc4Random, ThreadYield, ThreadExit

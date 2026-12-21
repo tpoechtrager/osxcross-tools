@@ -44,6 +44,7 @@
   SYSL      _emu_host_info, 0x1017
   SYSL      _emu_terminal_info, 0x1018
   SYSL      _emu_process, 0x1030
+  SYSL      _emu_net, 0x1019
   SYSL      _emu_munmap, 73
   SYSL      _emu_madvise, 75
   SYS       _emu_close, 6

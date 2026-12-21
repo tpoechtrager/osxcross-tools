@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -22,6 +23,10 @@ public:
     uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
     uint32_t sigignored = 0; // the signals that the caller ignores
   };
+  // Whether a call on the socket FD may run now (net.cpp). If not, the thread has yielded and the result is -NetRetry.
+  bool socketReady(int fd, bool forWrite);
+  bool cooperative() const; // green threads: a blocking host call would stop all threads
+  void yieldRetry();        // switch threads and return -NetRetry
 
 private:
   Machine& machine;
@@ -31,6 +36,8 @@ private:
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
+  std::set<int> sockets;      // the ones of them that are sockets
+  std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
 
   enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 
@@ -67,4 +74,5 @@ private:
   void sysClock(uint64_t kind);
   void sysHostInfo(uint64_t what);
   void sysTerminalInfo(uint64_t fd);
+  void sysNet(uint64_t op, uint64_t block);
 };

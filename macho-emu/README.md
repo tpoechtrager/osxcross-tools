@@ -639,20 +639,31 @@ Real implementations of the functions that are easy to miss:
   up to 188 GB of address space, and the memory of a freed block goes back to the host with `--native`;  
   32-bit programs get 1 GB.  
 - Numbers: `atof`, `strtod`, `arc4random` (from the host).  
+- Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
+  `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
+  `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
+  (`FIONBIO`, `FIONREAD`). A socket is a host socket: AF_UNIX, AF_INET and AF_INET6 work like on the host, and the loader
+  converts `sockaddr` (with `sa_len`), `msghdr`, the constants and the errno values to Darwin's. `getaddrinfo`,
+  `getnameinfo`, `gethostbyname`, `gethostbyname2` and `gethostbyaddr` resolve through the host, so they see the
+  host's `/etc/hosts` and DNS configuration. `inet_pton` and `inet_ntop` handle IPv6, and there are `inet_aton`,
+  `inet_addr` and `inet_ntoa`. The options are those of `SOL_SOCKET` that programs set (`SO_REUSEADDR`, `SO_REUSEPORT`,
+  `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
+  `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
+  and IPv6 TTL, TOS and multicast options. Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
+  with real threads (`--native`), so only its thread waits. With Unicorn and `--green-threads` the thread gives its turn
+  to the others until the descriptor is ready, so a server thread and a client thread in one program work.
+  The loader ignores SIGPIPE: a write to a closed connection fails with `EPIPE`, whether or not `SO_NOSIGPIPE` is set.
+  There is no `kqueue`, `getifaddrs` or `sendfile`.
 - Standard I/O on files (64-bit variants): `fread`, `fgets`, `fseek`, `ftell`, `ungetc` and the like,  
   unbuffered, so the file offset is the stream position. `mktime`, `strptime`, `mach_absolute_time`,  
-  `ldexp`, `exp2`, `inet_pton` and `inet_ntop` (IPv4 only), `uuid_unparse`, `getentropy`.  
+  `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
 | Functions                                                      | Result                           |
 |----------------------------------------------------------------|----------------------------------|
-| `socket`                                                       | -1, `EAFNOSUPPORT`               |
-| `connect`, `send`, `recv`, `setsockopt`, `getsockopt`, `accept`, `bind`, `listen`, `getpeername`, `getsockname`, `shutdown`, `recvfrom`, `recvmsg`, `sendmsg` | -1, `ENOTSOCK` |
 | `getifaddrs`, `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace` | -1, `ENOTSUP`                 |
 | `if_nametoindex`                                               | 0, `ENXIO`                       |
-| `getaddrinfo`                                                  | `EAI_FAIL`                       |
-| `gai_strerror`, `freeaddrinfo`                                 | a fixed text, nothing            |
 | `getxattr`, `setxattr`, `removexattr`                          | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 

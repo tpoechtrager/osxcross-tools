@@ -110,6 +110,8 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsuppor
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sockets.c" -o "$O/obj/sockets.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/netdb.c" -o "$O/obj/netdb.o"
 # libdispatch, digests and the other libSystem services of Xcode's ld
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"

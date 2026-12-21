@@ -47,6 +47,9 @@ enum AtFlag { Eaccess = 0x10, SymlinkNoFollow = 0x20, SymlinkFollow = 0x40, Remo
 constexpr int AtFdCwd = -2;
 }
 
+// The errno of Darwin for an error of a socket call of the host (net.cpp).
+int socketError(int error);
+
 // The errno values of Darwin. A BSD host has them already. Linux numbers differ from 35 on (and EAGAIN is 11).
 inline int fileError(int error) {
 #if defined(__linux__)

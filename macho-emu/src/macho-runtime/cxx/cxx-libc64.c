@@ -701,13 +701,6 @@ int libiconv_close(void* c) {
 /* Files do not exist for libstdc++'s stream code. */
 int __mb_cur_max = 1;
 
-int poll(void* p, unsigned n, int t) {
-  (void)p;
-  (void)n;
-  (void)t;
-  return -1;
-}
-
 wint putwc(wchar c, void* f) {
   (void)c;
   (void)f;

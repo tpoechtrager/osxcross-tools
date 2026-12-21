@@ -645,6 +645,18 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         fcntl(n, F_SETFD, 0);
       }
 
+      if (sockets.count(fd)) {
+        sockets.insert(n);
+      } else {
+        sockets.erase(n);
+      }
+
+      if (noSigpipe.count(fd)) { // an option of the socket, which both descriptors share
+        noSigpipe[n] = 1;
+      } else {
+        noSigpipe.erase(n);
+      }
+
       if (cmd == FDupFdCloexec) {
         cloexec.insert(n);
       } else {

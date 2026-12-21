@@ -4,6 +4,7 @@
 #include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <emunet.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -48,7 +49,7 @@ int tcsetattr(int fd, int actions, const struct termios* t) {
   return -1;
 }
 
-/* Only TIOCGWINSZ; TIOCGETA fails like tcgetattr. */
+/* TIOCGWINSZ, FIONBIO and FIONREAD; TIOCGETA fails like tcgetattr. */
 int ioctl(int fd, unsigned long req, ...) {
   va_list ap;
   void* arg;
@@ -61,6 +62,18 @@ int ioctl(int fd, unsigned long req, ...) {
     return get_winsize(fd, (struct winsize*)arg);
   if (req == TIOCGETA)
     return tcgetattr(fd, (struct termios*)arg);
+
+  if (req == FIONBIO || req == FIONREAD) {
+    uint64_t a[8] = {(uint64_t)fd, req == FIONBIO ? 0 : 1, (uint64_t)(uintptr_t)arg};
+    long r = emu_net_call(NET_IOCTL, a);
+
+    if (r < 0) {
+      errno = (int)-r;
+      return -1;
+    }
+
+    return 0;
+  }
 
   errno = ENOTTY;
   return -1;

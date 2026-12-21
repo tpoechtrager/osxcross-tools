@@ -82,6 +82,12 @@ void Syscalls::dispatchCall() {
         return;
       }
 
+      bool socket = sockets.count((int)r0) != 0;
+
+      if (socket && !socketReady((int)r0, true)) {
+        return;
+      }
+
       Bytes data(r2);
       m.mustRead(r1, data.mutableData(), r2);
       ssize_t n;
@@ -91,13 +97,19 @@ void Syscalls::dispatchCall() {
         n = write((int)r0, data.data(), data.size());
       }
 
-      machine.setRet(n < 0 ? -fileError(errno) : n);
+      machine.setRet(n < 0 ? -(socket ? socketError(errno) : fileError(errno)) : n); // sockets: EOPNOTSUPP is 102
       return;
     }
 
     case guest::Call::Read: { // read(fd, buf, len): stdin and the files the program opened
       if (r0 != 0 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
+        return;
+      }
+
+      bool socket = sockets.count((int)r0) != 0;
+
+      if (socket && !socketReady((int)r0, false)) {
         return;
       }
 
@@ -110,7 +122,7 @@ void Syscalls::dispatchCall() {
       }
 
       if (n < 0) {
-        machine.setRet(-fileError(errno));
+        machine.setRet(-(socket ? socketError(errno) : fileError(errno)));
         return;
       }
 
@@ -141,6 +153,8 @@ void Syscalls::dispatchCall() {
       if (files.count((int)r0)) {
         files.erase((int)r0);
         cloexec.erase((int)r0);
+        sockets.erase((int)r0);
+        noSigpipe.erase((int)r0);
 
         // The descriptor is gone whatever close reports, but an error such as EIO reaches the guest.
         machine.setRet(close((int)r0) == 0 ? 0 : -fileError(errno));
@@ -244,6 +258,13 @@ void Syscalls::dispatchCall() {
 
       if (r0 != r1) {
         cloexec.erase((int)r1);
+        noSigpipe.erase((int)r1);
+      }
+
+      if (sockets.count((int)r0)) {
+        sockets.insert((int)r1);
+      } else {
+        sockets.erase((int)r1);
       }
 
       machine.setRet(r1);
@@ -297,6 +318,10 @@ void Syscalls::dispatchCall() {
 
     case guest::Call::TerminalInfo:
       sysTerminalInfo(r0);
+      return;
+
+    case guest::Call::Net:
+      sysNet(r0, r1);
       return;
 
     case guest::Call::Wait:

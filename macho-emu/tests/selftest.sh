@@ -174,6 +174,7 @@ fs-fcntl fs-fcntl 0
 fs-dir fs-dir 0
 mach-host mach-host 0
 stubs stubs 0
+net net 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60
 thr-cond thr-cond 0 -- --timeout 60
 thr-barrier thr-barrier 0 -- --timeout 60
@@ -225,6 +226,7 @@ hostio hostio 0
 process process 0 -- --env INHERITED=guest
 fork-exit fork-exit 0 -- --timeout 20
 pipe pipe 0 -- --timeout 60
+net-fork net-fork 0 -- --timeout 60
 exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest"
 fi
 if [ $EMU_ARCH = x86_64 ]; then   # no ldxr: lock cmpxchg

@@ -608,67 +608,6 @@ int pthread_getschedparam(void* thread, int* policy, struct sched_param_* param)
   return 0;
 }
 
-/* ---- address text ---- */
-
-int inet_pton(int af, const char* src, void* dst) {
-  unsigned char* d = dst;
-  int i;
-
-  if (af != AF_INET) {
-    errno = EAFNOSUPPORT;
-    return -1;
-  }
-
-  for (i = 0; i < 4; i++) {
-    unsigned v = 0;
-    int digits = 0;
-
-    while (*src >= '0' && *src <= '9') {
-      v = v * 10 + (unsigned)(*src++ - '0');
-
-      if (++digits > 3 || v > 255)
-        return 0;
-    }
-
-    if (!digits || (i < 3 && *src++ != '.'))
-      return 0;
-    d[i] = (unsigned char)v;
-  }
-
-  return *src ? 0 : 1;
-}
-
-const char* inet_ntop(int af, const void* src, char* dst, socklen_t size) {
-  const unsigned char* s = src;
-  char tmp[16];
-  size_t n = 0;
-
-  if (af != AF_INET) {
-    errno = EAFNOSUPPORT;
-    return 0;
-  }
-
-  for (int i = 0; i < 4; i++) {
-    if (s[i] >= 100)
-      tmp[n++] = (char)('0' + s[i] / 100);
-    if (s[i] >= 10)
-      tmp[n++] = (char)('0' + s[i] / 10 % 10);
-    tmp[n++] = (char)('0' + s[i] % 10);
-    if (i < 3)
-      tmp[n++] = '.';
-  }
-
-  tmp[n] = 0;
-
-  if (n + 1 > size) {
-    errno = ENOSPC;
-    return 0;
-  }
-
-  memcpy(dst, tmp, n + 1);
-  return dst;
-}
-
 /* ---- strings, files and time stamps, as programs that Clang compiles (SQLite, for one) use them ---- */
 #include <sys/stat.h>
 #include <sys/time.h>

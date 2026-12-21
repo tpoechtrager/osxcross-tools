@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/uio.h>
+#include <emunet.h>
 #include <unistd.h>
 
 extern int emu_file_extra(int64_t*);
@@ -101,8 +102,13 @@ static int64_t call(int op, int fd, const void* a, int64_t b, int64_t c, int64_t
 
 /* ---- read, write, close, unlink, lseek ---- */
 
+/* -EMU_NET_RETRY: a socket was not ready and the loader let another green thread run; ask again. */
 ssize_t read(int fd, void* buf, size_t n) {
-  ssize_t r = emu_read(fd, buf, n);
+  ssize_t r;
+
+  do {
+    r = emu_read(fd, buf, n);
+  } while (r == -EMU_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
@@ -113,7 +119,11 @@ ssize_t read(int fd, void* buf, size_t n) {
 }
 
 ssize_t write(int fd, const void* buf, size_t n) {
-  ssize_t r = emu_write(fd, buf, n);
+  ssize_t r;
+
+  do {
+    r = emu_write(fd, buf, n);
+  } while (r == -EMU_NET_RETRY);
 
   if (r < 0) {
     errno = (int)-r;
