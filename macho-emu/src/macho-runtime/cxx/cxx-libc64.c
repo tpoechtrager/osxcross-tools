@@ -642,21 +642,6 @@ char* nl_langinfo(int item) {
 }
 #endif
 
-#if !defined(__arm__) /* the 32-bit ARM variants get these from cxx.c and unsupported.c */
-/* libc++ of a newer SDK looks up a symbol of the C++ library with dlopen to find the empty string of libstdc++. No library to open. */
-void* dlopen(const char* p, int f) {
-  (void)p;
-  (void)f;
-  return 0;
-}
-
-void* dlsym(void* h, const char* n) {
-  (void)h;
-  (void)n;
-  return 0;
-}
-
-#endif
 /* libstdc++ (GCC) links iconv for its locale code. No conversion exists: iconv_open fails. */
 void* iconv_open(const char* t, const char* f) {
   (void)t;

@@ -1,10 +1,13 @@
 
+#include <stdint.h>
+#include <string.h>
 /* One process, one destructor stack. LLVM registers more than 1024 objects. */
 extern void* realloc(void*, size_t);
 
 struct destructor {
   void (*f)(void*);
   void* arg;
+  void* dso;
 };
 static struct destructor* fns;
 static size_t nfns, capacity;
@@ -30,17 +33,46 @@ static void run_all(void) {
   capacity = 0;
 }
 
-static int cxa_atexit_locked(void (*f)(void*), void* arg);
+static int cxa_atexit_locked(void (*f)(void*), void* arg, void* dso);
 
 int __cxa_atexit(void (*f)(void*), void* arg, void* dso) {
-  (void)dso;
   emu_lock(&fns_lock);
-  int r = cxa_atexit_locked(f, arg);
+  int r = cxa_atexit_locked(f, arg, dso);
   emu_unlock(&fns_lock);
   return r;
 }
 
-static int cxa_atexit_locked(void (*f)(void*), void* arg) {
+extern void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi); /* libc.c */
+
+/* dlclose unloads the image at LO..HI: like __cxa_finalize_ranges of Darwin's libc, run the destructors that
+   it registered (its dso handle or a function in it), the last one first, and the atexit functions in it. */
+void emu_finalize_range(uintptr_t lo, uintptr_t hi) {
+  for (;;) {
+    struct destructor d;
+    size_t i;
+
+    emu_lock(&fns_lock);
+    for (i = nfns; i > 0; i--) {
+      d = fns[i - 1];
+      if (((uintptr_t)d.dso >= lo && (uintptr_t)d.dso < hi) || ((uintptr_t)d.f >= lo && (uintptr_t)d.f < hi))
+        break;
+    }
+
+    if (!i) {
+      emu_unlock(&fns_lock);
+      break;
+    }
+
+    memmove(fns + i - 1, fns + i, (nfns - i) * sizeof *fns);
+    nfns--;
+    emu_unlock(&fns_lock);
+    d.f(d.arg);
+  }
+
+  emu_atexit_finalize_range(lo, hi);
+}
+
+static int cxa_atexit_locked(void (*f)(void*), void* arg, void* dso) {
   if (nfns == capacity) {
     size_t next = capacity ? capacity * 2 : 64;
 
@@ -59,6 +91,6 @@ static int cxa_atexit_locked(void (*f)(void*), void* arg) {
     capacity = next;
   }
 
-  fns[nfns++] = (struct destructor){f, arg};
+  fns[nfns++] = (struct destructor){f, arg, dso};
   return 0;
 }

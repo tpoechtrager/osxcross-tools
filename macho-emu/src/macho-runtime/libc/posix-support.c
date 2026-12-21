@@ -81,15 +81,6 @@ int backtrace(void** p, int n) {
   return 0;
 }
 
-int dlclose(void* handle) {
-  (void)handle;
-  return 0;
-}
-
-char* dlerror(void) {
-  return "dynamic loading unavailable";
-}
-
 int task_get_exception_ports(void) {
   return 5;
 }

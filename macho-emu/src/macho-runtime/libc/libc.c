@@ -560,6 +560,26 @@ int atexit(void (*f)(void)) {
   return r;
 }
 
+/* The atexit functions in LO..HI, for dlclose (emu_finalize_range in cxa-atexit.h), the last one first. */
+void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
+  for (;;) {
+    void (*f)(void) = 0;
+
+    emu_lock(&atexit_lock);
+    for (int i = atexit_n; i > 0; i--)
+      if ((uintptr_t)atexit_fn[i - 1] >= lo && (uintptr_t)atexit_fn[i - 1] < hi) {
+        f = atexit_fn[i - 1];
+        memmove(atexit_fn + i - 1, atexit_fn + i, (atexit_n - i) * sizeof *atexit_fn);
+        atexit_n--;
+        break;
+      }
+    emu_unlock(&atexit_lock);
+    if (!f)
+      break;
+    f();
+  }
+}
+
 void exit(int status) {
   emu_tlv_run_dtors();
   for (;;) { /* a handler may register more; none runs under the lock */

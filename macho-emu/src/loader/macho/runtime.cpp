@@ -104,7 +104,9 @@ static bool tlsIn(const Bytes& d) {
   return tlsRange(d, r);
 }
 
-void DynLoader::publish(const Bytes& ld, const SymMap& lsyms) {
+void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
+  ld = ldImage;
+  lsyms = ldSyms;
   int w = images[0]->w;
   bool table_full = false;
   auto dep = lsyms.find("_emu_dep_init");
@@ -144,6 +146,8 @@ void DynLoader::publish(const Bytes& ld, const SymMap& lsyms) {
     // the C library image goes last, but at most into the last entry
     for (size_t k = 0; k < images.size() && k < RT_TABLE_ENTRIES - 1; k++) {
       writeImage(mem, lsyms, (int)k, images[k]->d, images[k]->path, images[k]->slide);
+      images[k]->slot = (int)k;
+      slots.push_back(images[k]);
     }
 
     if (images.size() > RT_TABLE_ENTRIES - 1) {
@@ -151,7 +155,9 @@ void DynLoader::publish(const Bytes& ld, const SymMap& lsyms) {
     }
 
     writeImage(mem, lsyms, (int)std::min(images.size(), RT_TABLE_ENTRIES - 1), ld,
-               "libSystem.B.dylib", 0);
+               "/usr/lib/libSystem.B.dylib", 0);
+    slots.push_back(nullptr);
+    standinSlot = (int)slots.size() - 1;
   }
 
   // thread-local variables
@@ -164,11 +170,13 @@ void DynLoader::publish(const Bytes& ld, const SymMap& lsyms) {
         continue;
       }
 
+      img->tlsIndex = t;
       setTls(mem, img->d, lsyms, t++, img->slide);
     }
   }
 
   setTls(mem, ld, lsyms, t, 0);
+  tlsNext = t + 1;
   if (table_full) {
     fprintf(stderr,
             "emu-run: warning: the C library tables of the emulator hold %zu images; the others "
@@ -176,4 +184,75 @@ void DynLoader::publish(const Bytes& ld, const SymMap& lsyms) {
             "listed for dyld_image_count, the unwinder, thread-local variables and initializers\n",
             RT_TABLE_ENTRIES);
   }
+}
+
+// Entry K of emu_images again, for slots[K]. An entry that dlclose freed keeps a mach header of 1 and
+// an end of 0, so that the list goes on (dyld-images.c skips it).
+void DynLoader::writeSlot(size_t k) {
+  if (!lsyms.count("_emu_images") || k >= RT_TABLE_ENTRIES - 1) {
+    return;
+  }
+
+  if ((int)k == standinSlot) {
+    writeImage(mem, lsyms, (int)k, ld, "/usr/lib/libSystem.B.dylib", 0);
+  } else if (slots[k]) {
+    writeImage(mem, lsyms, (int)k, slots[k]->d, slots[k]->path, slots[k]->slide);
+  } else {
+    int w = images[0]->w;
+    Bytes b;
+    uint64_t rec[7] = {1, 0, 0, 0, 0, 0, 0};
+    packWords(b, rec, 7, w);
+    b.resize(7 * w + IMAGE_NAME, 0);
+    mem.mustWrite(lsyms.at("_emu_images") + (7 * w + IMAGE_NAME) * (uint64_t)k, b.data(), b.size());
+  }
+}
+
+// An entry of emu_tls_info for the thread-local variables of IMG (loaded by dlopen), or none when the
+// table is full. The entries are not used again after dlclose: threads may still hold a block of one.
+void DynLoader::writeTls(Image* img) {
+  if (!tlsIn(img->d)) {
+    return;
+  }
+
+  if ((size_t)tlsNext >= RT_TABLE_ENTRIES) {
+    fprintf(stderr, "emu-run: warning: no entry for the thread-local variables of %s\n",
+            img->path.c_str());
+    return;
+  }
+
+  img->tlsIndex = tlsNext++;
+  setTls(mem, img->d, lsyms, img->tlsIndex, img->slide);
+}
+
+// The entry of IMG in emu_tls_info, cleared after dlclose.
+void DynLoader::clearTls(Image* img) {
+  auto it = lsyms.find("_emu_tls_info");
+
+  if (img->tlsIndex < 0 || it == lsyms.end()) {
+    return;
+  }
+
+  int w = images[0]->w;
+  Bytes b((size_t)(6 * w));
+  mem.mustWrite(it->second + 6ull * w * img->tlsIndex, b.data(), b.size());
+  img->tlsIndex = -1;
+}
+
+// The ranges of __mod_init_func and __init_offsets of IMG (as in emu_dep_init).
+std::array<uint64_t, 5> DynLoader::initEntry(Image* img) {
+  uint64_t r[5];
+  initRanges(img, r);
+  return {{r[0], r[1], r[2], r[3], r[4]}};
+}
+
+// The guest address of the name in entry SLOT of emu_images, or 0.
+uint64_t DynLoader::slotName(int slot) {
+  auto it = lsyms.find("_emu_images");
+
+  if (slot < 0 || (size_t)slot >= RT_TABLE_ENTRIES - 1 || it == lsyms.end()) {
+    return 0;
+  }
+
+  int w = images[0]->w;
+  return it->second + (7ull * w + IMAGE_NAME) * slot + 7ull * w;
 }

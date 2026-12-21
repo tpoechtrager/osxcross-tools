@@ -15,60 +15,7 @@
 UNAVAILABLE(getpriority)
 UNAVAILABLE(setpriority)
 UNAVAILABLE(copyfile)
-/* The emulator loads one unslid executable next to libSystem.  The loader
-   publishes the executable header in emu_mod_init[4]. */
-extern unsigned long emu_mod_init[5];
-
-static const struct mach_header* main_header(void) {
-  return (const struct mach_header*)emu_mod_init[4];
-}
-
-/* _dyld_image_count and the other _dyld_get_image_* functions are in dyld-images.c. */
-int dladdr(const void* addr, void* out) {
-  struct info {
-    const char* name;
-    const void* base;
-    const char* sym;
-    const void* symaddr;
-  };
-  const struct mach_header* h = main_header();
-  const struct load_command* lc;
-  struct info* info = (struct info*)out;
-  uint32_t i;
-
-  if (!h || !info)
-    return 0;
-  lc = (const struct load_command*)((const char*)h + (h->magic == MH_MAGIC_64
-                                                          ? sizeof(struct mach_header_64)
-                                                          : sizeof(*h)));
-  for (i = 0; i < h->ncmds; ++i) {
-    uint64_t base = 0, size = 0;
-
-    if (lc->cmd == LC_SEGMENT) {
-      const struct segment_command* s = (const void*)lc;
-      base = s->vmaddr;
-      size = strncmp(s->segname, "__PAGEZERO", 16) ? s->vmsize : 0;
-    }
-
-    if (lc->cmd == LC_SEGMENT_64) {
-      const struct segment_command_64* s = (const void*)lc;
-      base = s->vmaddr;
-      size = strncmp(s->segname, "__PAGEZERO", 16) ? s->vmsize : 0;
-    }
-
-    if ((uintptr_t)addr >= base && (uintptr_t)addr - base < size) {
-      info->name = NULL;
-      info->base = h;
-      info->sym = NULL;
-      info->symaddr = NULL;
-      return 1;
-    }
-
-    lc = (const void*)((const char*)lc + lc->cmdsize);
-  }
-
-  return 0;
-}
+/* dladdr and the other dyld functions are in dyld/dlfcn.c and dyld/dyld-images.c. */
 
 static int name16(const char* a, const char* b) {
   return strncmp(a, b, 16) == 0;
@@ -146,17 +93,3 @@ malloc_zone_t* malloc_default_zone(void) {
   return NULL;
 }
 
-#if defined(__arm__)
-void* dlopen(const char* path, int flags) {
-  (void)path;
-  (void)flags;
-  return NULL;
-}
-
-void* dlsym(void* handle, const char* name) {
-  (void)handle;
-  (void)name;
-  return NULL;
-}
-
-#endif

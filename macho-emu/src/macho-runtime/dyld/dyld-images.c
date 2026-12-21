@@ -41,22 +41,67 @@ bool emu_find_unwind_sections(void* addr, struct dyld_unwind_sections* info) {
   return false;
 }
 
+/* dlopen fills a free entry or appends one. dlclose leaves a free entry with a mach header of 1 and an end of 0,
+   so that the list goes on; the functions below skip it. */
+static struct emu_image* live(uint32_t i) {
+  for (int k = 0; k < EMU_MAX_IMAGES && emu_images[k].mh; k++)
+    if (emu_images[k].end && i-- == 0)
+      return emu_images + k;
+  return 0;
+}
+
 uint32_t _dyld_image_count(void) {
   uint32_t n = 0;
 
-  while (n < EMU_MAX_IMAGES && emu_images[n].mh)
-    n++;
+  for (int k = 0; k < EMU_MAX_IMAGES && emu_images[k].mh; k++)
+    if (emu_images[k].end)
+      n++;
   return n;
 }
 
 const char* _dyld_get_image_name(uint32_t i) {
-  return i < EMU_MAX_IMAGES && emu_images[i].mh ? emu_images[i].name : 0;
+  struct emu_image* r = live(i);
+  return r ? r->name : 0;
 }
 
 const void* _dyld_get_image_header(uint32_t i) {
-  return i < EMU_MAX_IMAGES ? (const void*)emu_images[i].mh : 0;
+  struct emu_image* r = live(i);
+  return r ? (const void*)r->mh : 0;
 }
 
 intptr_t _dyld_get_image_vmaddr_slide(uint32_t i) {
-  return i < EMU_MAX_IMAGES && emu_images[i].mh ? (intptr_t)emu_images[i].slide : 0;
+  struct emu_image* r = live(i);
+  return r ? (intptr_t)r->slide : 0;
+}
+
+/* The callbacks of _dyld_register_func_for_add_image and _remove_image (dlfcn.c calls them). */
+typedef void (*image_fn)(const void* mh, intptr_t slide);
+#define EMU_MAX_CALLBACKS 64
+static image_fn add_fns[EMU_MAX_CALLBACKS], remove_fns[EMU_MAX_CALLBACKS];
+static int n_add, n_remove;
+
+/* As dyld: the new callback hears of every image that is loaded already. */
+void _dyld_register_func_for_add_image(image_fn f) {
+  if (n_add < EMU_MAX_CALLBACKS)
+    add_fns[n_add++] = f;
+  for (uint32_t i = 0; i < _dyld_image_count(); i++)
+    f(_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i));
+}
+
+void _dyld_register_func_for_remove_image(image_fn f) {
+  if (n_remove < EMU_MAX_CALLBACKS)
+    remove_fns[n_remove++] = f;
+}
+
+/* dlopen has loaded the image MH. */
+void emu_image_added(const void* mh) {
+  for (int i = 0; i < EMU_MAX_IMAGES && emu_images[i].mh; i++)
+    if (emu_images[i].end && emu_images[i].mh == (uintptr_t)mh)
+      for (int k = 0; k < n_add; k++)
+        add_fns[k](mh, (intptr_t)emu_images[i].slide);
+}
+
+void emu_image_removed(const void* mh, intptr_t slide) {
+  for (int k = 0; k < n_remove; k++)
+    remove_fns[k](mh, slide);
 }

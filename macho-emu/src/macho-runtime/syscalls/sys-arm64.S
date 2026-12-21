@@ -50,6 +50,7 @@
   SYS       _emu_terminal_info, 0x1018
   SYS       _emu_process, 0x1030
   SYS       _emu_net, 0x1019
+  SYS       _emu_dyld, 0x1031
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
   SYS       _emu_kill, 37

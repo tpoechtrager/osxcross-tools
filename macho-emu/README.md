@@ -258,7 +258,11 @@ check that you built the macOS runtime first.
 
 The loader follows the install name, expanding `@executable_path`, `@loader_path` and `@rpath`.  
 Use `--lib-dir` to supply extra search directories. You can try this with the arm64 self-test  
-that copies an executable away from its dylib.
+that copies an executable away from its dylib.  
+As dyld does, the loader first tries the file name in each directory of `DYLD_LIBRARY_PATH`, and after  
+the install name and `--lib-dir` the file name in each directory of `DYLD_FALLBACK_LIBRARY_PATH`  
+(default `/usr/local/lib:/usr/lib`; `/usr/lib` also means the runtime directory). Both variables come from  
+the environment that the program starts with (`--env`, `--host-env`); `setenv` in the program changes nothing.
 
 ```sh
 ./emu-run tmp/selftest-arm64/nodylib/dylib-main
@@ -268,9 +272,45 @@ that copies an executable away from its dylib.
 ```
 
 The loader resolves even lazy imports before `main`. An `undefined symbol` error can therefore  
-come from a function you never call. Missing weak imports resolve to zero. Symbols that a dylib  
-re-exports, with `LC_REEXPORT_DYLIB` or with `-reexported_symbols_list`, are found in the dylib that  
-defines them.
+come from a function you never call. Missing weak imports resolve to zero, and a missing dylib linked  
+with `-weak_library` is not loaded. Symbols that a dylib re-exports, with `LC_REEXPORT_DYLIB` or with  
+`-reexported_symbols_list`, are found in the dylib that defines them. Weak definitions, such as C++  
+inline functions and templates, are bound to one definition in all images: the first non-weak one in  
+load order, else the first weak one. A program's `operator new` therefore replaces the one of libc++.
+
+### dlopen and the image list
+
+`dlopen`, `dlsym`, `dlclose`, `dlerror` and `dladdr` work in Unicorn and native mode. The loader maps  
+and binds the image and its dependencies; the runtime then runs their initializers. `dlopen` takes a  
+path, the install name of a loaded image, or a name with `@rpath`, `@loader_path` (the directory of the  
+image that calls `dlopen`) or `@executable_path`, and opens dylibs and bundles. `dlopen(NULL, ...)`  
+returns `RTLD_DEFAULT`.
+
+| Mode or handle | Behavior |
+|---|---|
+| `RTLD_LAZY`, `RTLD_NOW` | Both bind every import at once. A missing import makes `dlopen` fail. |
+| `RTLD_GLOBAL` (default), `RTLD_LOCAL` | A local image is not searched by `RTLD_DEFAULT` and flat lookups. |
+| `RTLD_NOLOAD` | Returns the handle of a loaded image, else `NULL`. |
+| `RTLD_NODELETE` | The image stays loaded after the last `dlclose`. |
+| handle of `dlopen` | `dlsym` searches the image, then its dependencies (breadth first). |
+| `RTLD_DEFAULT`, `RTLD_MAIN_ONLY` | All global images in load order, then libSystem; only the program. |
+| `RTLD_NEXT`, `RTLD_SELF` | The images after the caller's, or from it on, then libSystem. |
+
+`dlopen` counts references. The last `dlclose` runs the destructors and `atexit` functions that the  
+image registered and its `__mod_term_func` functions. The loader then unmaps the image and the  
+dependencies that no other image needs. Images of the launch stay loaded. Error messages follow  
+dyld's form, for example `dlsym(RTLD_DEFAULT, foo): symbol not found`. `dladdr` gives the image path,  
+its mach header and the nearest symbol (from the symbol table, also local ones).
+
+`_dyld_image_count`, `_dyld_get_image_header`, `_dyld_get_image_name` and  
+`_dyld_get_image_vmaddr_slide` list the images of `dlopen` too. Callbacks of  
+`_dyld_register_func_for_add_image` run for the loaded images and before the initializers of each new  
+one; those of `_dyld_register_func_for_remove_image` run at `dlclose`. The C library image is listed  
+as `/usr/lib/libSystem.B.dylib`.
+
+Not supported: symbols with a resolver function (`EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER`), which are  
+reported as not found; interposing (`__DATA,__interpose`) and `DYLD_INSERT_LIBRARIES`. The table for  
+thread-local variables has 256 entries for the whole run: entries of unloaded images are not reused.
 
 A dylib below `/usr/lib` that the loader does not find at its path or in `--lib-dir` is taken  
 from the runtime directory by its file name. `build.sh` builds these:  
@@ -728,7 +768,8 @@ threads `fork` fails with `ENOTSUP`.
   `pthread_cancel` is deferred only (see [Threads](#threads)).  
   armv6, armv7 and armv7s lack `__thread`.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  
-  initializers, thread-local storage and unwinding can fail. There's no `dlopen` support.
+  initializers, thread-local storage and unwinding can fail. See [dlopen and the image list](#dlopen-and-the-image-list)  
+  for what `dlopen` supports.
 - The loader doesn't support arm64e or i386. For an x86_64h executable, use `--native` on an  
   x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
 

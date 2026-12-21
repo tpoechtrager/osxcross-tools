@@ -75,4 +75,5 @@ private:
   void sysHostInfo(uint64_t what);
   void sysTerminalInfo(uint64_t fd);
   void sysNet(uint64_t op, uint64_t block);
+  void sysDyld(uint64_t req);
 };

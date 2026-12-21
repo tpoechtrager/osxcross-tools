@@ -141,6 +141,7 @@ if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
 fi
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c" -o "$O/obj/mod-init.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c" -o "$O/obj/dyld-images.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dlfcn.c" -o "$O/obj/dlfcn.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dylib-libc.c" -o "$O/obj/dylib-libc.o"
 LU=$LLVM_SRC/libunwind
 step "Unwinder (libunwind)"

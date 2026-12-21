@@ -378,12 +378,56 @@ if [ -f "$RT/libc++.1.dylib" ]; then
   fi
 fi
 }
+dlfcn_check() {
+# dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
+# selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH.
+local D=$OUT/dl L=$OUT/dl.ld.log S=$B/tests/selftest tlv= rc
+case $EMU_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
+dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -rf "$D"; mkdir -p "$D/sub" "$D/envdir" "$D/link"; : > "$L"
+  dlcc -dynamiclib -install_name @rpath/libdldep.dylib "$S/dlfcn-dep.c" -o "$D/sub/libdldep.dylib"
+  dlcc -dynamiclib $tlv -install_name @rpath/libdlplugin.dylib "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
+    -Wl,-rpath,@loader_path -o "$D/sub/libdlplugin.dylib"
+  dlcc -bundle $tlv -DSECOND -DFLAT "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
+    -Wl,-rpath,@loader_path -undefined dynamic_lookup -o "$D/sub/libdlplugin2.dylib"
+  dlcc -dynamiclib $tlv -DSECOND -install_name libdlenv.dylib "$S/dlfcn-plugin.c" -L"$D/sub" -ldldep \
+    -Wl,-rpath,@loader_path/../sub -o "$D/envdir/libdlenv.dylib"
+  dlcc -dynamiclib -DWITH_SYM -install_name @loader_path/libdlweak.dylib "$S/dlfcn-weak.c" -o "$D/link/libdlweak.dylib"
+  dlcc -dynamiclib -install_name @loader_path/libdlweak.dylib "$S/dlfcn-weak.c" -o "$D/libdlweak.dylib"
+  dlcc -dynamiclib -DGONE -install_name @loader_path/libdlgone.dylib "$S/dlfcn-weak.c" -o "$D/link/libdlgone.dylib"
+  dlcc -dynamiclib -install_name @rpath/libdlmissing.dylib "$S/dlfcn-weak.c" -o "$D/link/libdlmissing.dylib"
+  dlcc -dynamiclib -install_name @rpath/libdlbroken.dylib "$S/dlfcn-broken.c" "$D/link/libdlmissing.dylib" \
+    -o "$D/sub/libdlbroken.dylib"
+  dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
+    -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
+fi
+n=$((n+2))
+if [ ! -x "$D/dlfcn-main" ]; then echo "FAIL dlfcn: does not build (see $L)"; fail=$((fail+2)); return; fi
+"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dlfcn: exit $rc: $(cat "$OUT/dlfcn.out")$(tail -1 "$OUT/dlfcn.err")"; fail=$((fail+1)); }
+"$EMU_RUN" $NATIVE_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
+# C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
+[ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  local X=("$CLANG_REF" --driver-mode=g++ -O2 -std=c++17 -fuse-ld="$LD")
+  "${X[@]}" -dynamiclib -install_name @rpath/libdlcxx.dylib "$S/dlfcn-cxx-lib.cpp" -o "$D/libdlcxx.dylib" >> "$L" 2>&1
+  "${X[@]}" -dynamiclib -install_name @rpath/libdlcxx2.dylib "$S/dlfcn-cxx-lib.cpp" -o "$D/libdlcxx2.dylib" >> "$L" 2>&1
+  "${X[@]}" "$S/dlfcn-cxx.cpp" "$D/libdlcxx.dylib" -Wl,-rpath,@loader_path -o "$D/dlfcn-cxx" >> "$L" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
+if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -599,6 +643,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   done
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
+[ -z "$EMU_ONLY" ] && dlfcn_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

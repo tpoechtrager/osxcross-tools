@@ -23,15 +23,16 @@ unsigned long emu_mod_init[5];
 /* The same for the dylibs of the program, in the order of their initialization (the loader writes the ones that have
    initializers, an entry without a mach header ends the list). They run before the program's. */
 unsigned long emu_dep_init[256][5];
-static void run_init_entry(unsigned long* e);
+void emu_run_init_entry(unsigned long* e);
 
 void run_mod_init_dyn(void) {
   for (int k = 0; k < 256 && emu_dep_init[k][4]; k++)
-    run_init_entry(emu_dep_init[k]);
-  run_init_entry(emu_mod_init);
+    emu_run_init_entry(emu_dep_init[k]);
+  emu_run_init_entry(emu_mod_init);
 }
 
-static void run_init_entry(unsigned long* e) {
+/* Also for the images of dlopen (dyld/dlfcn.c). */
+void emu_run_init_entry(unsigned long* e) {
   initfn* p = (initfn*)e[0];
   unsigned* o = (unsigned*)e[2];
 

@@ -54,8 +54,9 @@ enum Call : uint64_t {
   Clock = 0x1016,
   HostInfo = 0x1017,
   TerminalInfo = 0x1018,
-  Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
   Net = 0x1019,
+  Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
+  Dyld = 0x1031, // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
 };
 
 } // namespace guest

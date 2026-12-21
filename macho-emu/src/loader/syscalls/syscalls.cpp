@@ -331,6 +331,10 @@ void Syscalls::dispatchCall() {
       sysNet(r0, r1);
       return;
 
+    case guest::Call::Dyld:
+      sysDyld(r0);
+      return;
+
     case guest::Call::Wait:
       sysWait(r0, r1, r2);
       return;

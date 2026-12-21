@@ -77,6 +77,7 @@ const CallInfo CALLS[] = {
     {guest::Call::SigReturn, "SigReturn", Result::Plain, false},
     {guest::Call::PthreadKill, "PthreadKill", Result::NegErrno, true},
     {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
+    {guest::Call::Dyld, "Dyld", Result::Plain, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -435,6 +436,7 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::VmRemap:
     case guest::Call::ThreadCreate:
+    case guest::Call::Dyld: // the request (syscalls/dyld.cpp)
       args = ptr(r0);
       break;
 

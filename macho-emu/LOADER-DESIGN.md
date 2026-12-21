@@ -46,6 +46,13 @@ can search all images. The loader binds lazy imports at startup.
 the build option. `LC_CODE_SIGNATURE` is ignored in every image. Xcode's clang is such a dynamic  
 program (chained fixups, `LC_RPATH`, TLV descriptors).  
 
+`dlopen` and friends (`macho-runtime/dyld/dlfcn.c`) ask the loader through the call `Dyld`  
+(`syscalls/dyld.cpp`). The `DynLoader` of the launch stays alive in `Machine::dyld`; `macho/dlfcn.cpp`  
+loads and binds with the same `find`, `loadDeps` and `fix`, undoes a failed `dlopen`, and writes new  
+entries into `emu_images` and `emu_tls_info`. The initializers and terminators run in the guest: the  
+loader returns their ranges. `dlclose` is two calls, so that the image stays mapped while its  
+terminators run.
+
 `macho/rebase.cpp` handles classic rebase opcodes. Chained fixups interleave rebases and binds,  
 so both operations share a walk in `macho/binding.cpp`. Once addresses are final,  
 `macho/runtime.cpp` publishes image, initializer, unwind and thread-local storage information.  

@@ -4,7 +4,7 @@
 #include "cpu/memory.h"
 
 const uint32_t MH_MAGIC = 0xfeedface, MH_MAGIC_64 = 0xfeedfacf;
-const uint32_t MH_EXECUTE = 2, MH_DYLIB = 6, MH_PIE = 0x200000, MH_DYLDLINK = 0x4;
+const uint32_t MH_EXECUTE = 2, MH_DYLIB = 6, MH_BUNDLE = 8, MH_PIE = 0x200000, MH_DYLDLINK = 0x4;
 const uint32_t CPU_TYPE_ARM = 12, CPU_TYPE_ARM64 = 0x0100000c, CPU_TYPE_ARM64_32 = 0x0200000c,
                CPU_TYPE_X86_64 = 0x01000007;
 const uint32_t X86_THREAD_STATE64 = 4, ARM_THREAD_STATE64 = 6, CPU_SUBTYPE_ARM64E = 2,

@@ -3,10 +3,8 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-/* pthread_rwlock_rdlock, _wrlock and _unlock are in dylib-libc.c. */
-void _dyld_register_func_for_remove_image(void (*f)(const void*, long)) {
-  (void)f;
-}
+/* pthread_rwlock_rdlock, _wrlock and _unlock are in dylib-libc.c, _dyld_register_func_for_remove_image in
+   dyld-images.c. */
 
 void __compilerrt_abort_impl(const char* file, int line, const char* func) {
   (void)file;

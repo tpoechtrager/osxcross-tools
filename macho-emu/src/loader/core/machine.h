@@ -84,6 +84,7 @@ private:
   Scheduler sched;
   Syscalls calls;
   Signals sigs; // after cpu_: its thread uses the CPU until it ends
+  std::unique_ptr<DynLoader> dyld; // dyld-linked programs: dlopen and friends at run time
   double watchdogAt = 0; // wall clock time (seconds) at which the host timer ends the process
 
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);

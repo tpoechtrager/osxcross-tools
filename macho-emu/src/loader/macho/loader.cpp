@@ -1,5 +1,6 @@
 #include "support/path.h"
 #include "macho/loader.h"
+#include <algorithm>
 #include <climits>
 #include <cstdlib>
 #include <functional>
@@ -10,9 +11,8 @@ static const uint64_t DYLIB_BASE64 =
     0x300000000ull; // dylibs of an arm64 program, one after the other
 static const uint64_t DYLIB_BASE32 = 0x78000000ull; // dylibs of a 32-bit program, above the stack
 
-// The C library image in the list of dependencies of an image: a sentinel, never dereferenced.
 static char standin_obj;
-static Image* const STANDIN = reinterpret_cast<Image*>(&standin_obj);
+Image* const STANDIN = reinterpret_cast<Image*>(&standin_obj);
 
 DynLoader::DynLoader(Memory& m, const SymMap& s, const ArchInfo& arch, const CpuModel& model,
                      const std::vector<std::string>& dirs, const std::string& rt)
@@ -44,17 +44,74 @@ static std::string baseName(const std::string& p) {
   return i == std::string::npos ? p : p.substr(i + 1);
 }
 
+static std::vector<std::string> splitPath(const std::string& s) {
+  std::vector<std::string> out;
+  size_t i = 0;
+
+  while (i <= s.size()) {
+    size_t j = s.find(':', i);
+
+    if (j == std::string::npos) {
+      j = s.size();
+    }
+
+    if (j > i) {
+      out.push_back(s.substr(i, j - i));
+    }
+
+    i = j + 1;
+  }
+
+  return out;
+}
+
+void DynLoader::setEnvironment(const std::vector<std::string>& env) {
+  bool fallbackSet = false;
+
+  for (auto& e : env) {
+    if (e.compare(0, 18, "DYLD_LIBRARY_PATH=") == 0) {
+      dyldLibraryPath = splitPath(e.substr(18));
+    } else if (e.compare(0, 27, "DYLD_FALLBACK_LIBRARY_PATH=") == 0) {
+      dyldFallbackPath = splitPath(e.substr(27));
+      fallbackSet = true;
+    }
+  }
+
+  // dyld's default when the variable is not set.
+  if (!fallbackSet) {
+    dyldFallbackPath = {"/usr/local/lib", "/usr/lib"};
+  }
+}
+
+// Where dyld looks for the dylib NAME that IMG needs (or that IMG opens with dlopen): the leaf name in
+// each directory of DYLD_LIBRARY_PATH, then the path itself (@rpath, @loader_path and @executable_path
+// expanded), then the directories of --lib-dir and the runtime directory, then the leaf name in each
+// directory of DYLD_FALLBACK_LIBRARY_PATH.
 std::vector<std::string> DynLoader::candidates(const std::string& name, Image* img) {
   std::vector<std::string> out;
   auto starts = [&](const char* s) { return name.compare(0, strlen(s), s) == 0; };
 
+  for (auto& dd : dyldLibraryPath) {
+    out.push_back(joinPath(dd, baseName(name)));
+  }
+
   if (starts("@rpath/")) {
     std::string rest = name.substr(7);
+    std::unordered_set<Image*> seen;
 
     for (Image* k = img; k;
          k = k->loader) { // the rpaths of the image, then those of the images that loaded it
+      seen.insert(k);
+
       for (auto& r : k->rpaths) {
         out.push_back(joinPath(expand(r, k), rest));
+      }
+    }
+
+    // dlopen from a dylib that the program loaded with dlopen: the program's rpaths come last.
+    if (!images.empty() && !seen.count(images[0])) {
+      for (auto& r : images[0]->rpaths) {
+        out.push_back(joinPath(expand(r, images[0]), rest));
       }
     }
 
@@ -81,6 +138,20 @@ std::vector<std::string> DynLoader::candidates(const std::string& name, Image* i
     }
   }
 
+  for (auto& dd : dyldFallbackPath) {
+    std::string c = joinPath(dd, baseName(name));
+
+    if (std::find(out.begin(), out.end(), c) == out.end()) {
+      out.push_back(c);
+    }
+
+    // /usr/lib of the guest is the runtime directory.
+    if (dd == "/usr/lib" &&
+        std::find(out.begin(), out.end(), joinPath(rtDir, baseName(name))) == out.end()) {
+      out.push_back(joinPath(rtDir, baseName(name)));
+    }
+  }
+
   return out;
 }
 
@@ -94,7 +165,7 @@ static std::string realPath(const std::string& p) {
   return realpath(p.c_str(), buf) ? std::string(buf) : abspath(p);
 }
 
-Image* DynLoader::find(const std::string& name, Image* img, bool& found) {
+Image* DynLoader::find(const std::string& name, Image* img, bool& found, bool noload) {
   static const char* provided[] = {"/usr/lib/libSystem.B.dylib", "/usr/lib/libunwind.dylib",
                                    "/usr/lib/libiconv.2.dylib", "/usr/lib/libgcc_s.1.dylib",
                                    "@loader_path/libatomic.1.dylib"};
@@ -121,12 +192,16 @@ Image* DynLoader::find(const std::string& name, Image* img, bool& found) {
         return it->second;
       }
 
+      if (noload) {
+        continue;
+      }
+
       return loadDylib(c, real, img);
     }
   }
 
   // The real libgcc_s is used when it is found; without it the stand-in serves.
-  if (baseName(name).compare(0, 9, "libgcc_s.") == 0) {
+  if (!noload && baseName(name).compare(0, 9, "libgcc_s.") == 0) {
     return STANDIN;
   }
 
@@ -200,7 +275,7 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
   owned.emplace_back(new Image(path, std::move(d), wide));
   Image* img = owned.back().get();
 
-  if (img->ftype != MH_DYLIB) {
+  if (img->ftype != MH_DYLIB && !(img->ftype == MH_BUNDLE && openingBundle)) {
     throw Fail(EXIT_BAD_IMAGE, fmt("%s: not a dylib (filetype %u)", path.c_str(), img->ftype));
   }
 
@@ -216,13 +291,41 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
   }
 
   uint64_t size = roundup(img->segEnd() - lo, page);
-  uint64_t b = roundup(nextBase, 0x10000);
+  uint64_t b = place(size);
   img->slide = b - lo;
-  nextBase = b + size + 0x10000;
+  img->mapLo = b;
+  img->mapSize = size;
+  img->handle = (uint64_t)owned.size() << 4;
   map(img);
   images.push_back(img);
   byPath[real] = img;
   return img;
+}
+
+// The address for SIZE bytes of a dylib: the space of a dylib that dlclose unloaded, or the next
+// free address. A gap of 64 KB stays after each dylib.
+uint64_t DynLoader::place(uint64_t size) {
+  for (size_t i = 0; i < freeRanges.size(); i++) {
+    auto& r = freeRanges[i];
+
+    uint64_t need = roundup(size + 0x10000, 0x10000);
+
+    if (r.second >= need) {
+      uint64_t b = r.first;
+      r.first += need;
+      r.second -= need;
+
+      if (!r.second) {
+        freeRanges.erase(freeRanges.begin() + i);
+      }
+
+      return b;
+    }
+  }
+
+  uint64_t b = roundup(nextBase, 0x10000);
+  nextBase = b + size + 0x10000;
+  return b;
 }
 
 void DynLoader::map(Image* img) {
@@ -366,6 +469,10 @@ bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uin
 
   if (ordinal == SpecialOrdinal::FlatLookup) {
     for (size_t i = 0; i <= images.size(); i++) {
+      if (i < images.size() && !images[i]->global && images[i] != img) {
+        continue; // RTLD_LOCAL
+      }
+
       if (search(i < images.size() ? images[i] : STANDIN, name, a, weak)) {
         out = a;
         return true;
@@ -442,8 +549,13 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
 
   images.push_back(mainimg);
   byPath[realPath(path)] = mainimg;
+  mainimg->handle = (uint64_t)owned.size() << 4;
   map(mainimg);
   loadDeps(mainimg);
+
+  for (Image* img : images) {
+    img->pinned = true; // dyld never unloads the images of the launch
+  }
 
   for (size_t i = 0; i < images.size(); i++) {
     fix(images[i]); // images are not added by fix
