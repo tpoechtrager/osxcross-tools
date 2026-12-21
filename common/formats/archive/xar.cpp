@@ -257,6 +257,8 @@ void readChecksum(const xml::Element *node, std::string &style,
     return;
 
   node->attribute("style", style);
+  // Apple's packages of 2011 write "SHA1".
+  style = util::asciiLower(style);
   digest = node->trimmedText();
 }
 

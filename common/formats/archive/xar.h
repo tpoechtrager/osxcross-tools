@@ -79,7 +79,8 @@ struct XarFile {
   uint64_t offset;           // in the heap
   uint64_t length;           // the bytes in the archive
   uint64_t size;             // the bytes after decoding
-  // The checksums of the TOC; "sha1" and the hexadecimal digest, or empty.
+  // The checksums of the TOC; "sha1" (the style in lower case) and the
+  // hexadecimal digest, or empty.
   std::string archivedChecksumStyle;
   std::string archivedChecksum;
   std::string extractedChecksumStyle;

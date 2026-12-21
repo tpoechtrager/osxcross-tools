@@ -106,6 +106,7 @@ struct Archive {
   std::string style;
   bool signature, cms, checksum, memberChecksum;
   std::string cmsSigner = "signer";
+  std::string memberStyle = "sha1";
   // The directory of a time-stamp authority: the CMS signature is made by
   // cms::sign() with a token of the authority, instead of by openssl.
   std::string tsa;
@@ -197,9 +198,10 @@ std::string makeArchive(const Archive &spec) {
          "</size><encoding style=\"application/octet-stream\"/>";
 
   if (spec.memberChecksum)
-    toc += "<archived-checksum style=\"sha1\">" + sha1Hex("content") +
-           "</archived-checksum><extracted-checksum style=\"sha1\">" +
-           sha1Hex("content") + "</extracted-checksum>";
+    toc += "<archived-checksum style=\"" + spec.memberStyle + "\">" +
+           sha1Hex("content") + "</archived-checksum><extracted-checksum "
+           "style=\"" + spec.memberStyle + "\">" + sha1Hex("content") +
+           "</extracted-checksum>";
 
   toc += "</data></file></toc></xar>\n";
 
@@ -297,6 +299,13 @@ TEST("a signed XAR archive and its members pass") {
   CHECK_EQ(result.signer, "Test signer");
   CHECK(!result.checkedCms);
   CHECK(checkMembers(bytes, error));
+
+  // The style in capitals, as in the packages of Xcode 3.2.6.
+  Archive capitals;
+  capitals.memberStyle = "SHA1";
+  CHECK(checkMembers(makeArchive(capitals), error));
+  CHECK(check(makeArchive(capitals), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_VALID);
 
   // Only the intermediate in the archive: the root comes from the anchors.
   Archive spec;
