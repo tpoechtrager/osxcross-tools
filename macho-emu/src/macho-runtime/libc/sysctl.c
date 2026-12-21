@@ -5,6 +5,7 @@
 #include <TargetConditionals.h>
 #include <errno.h>
 #include <mach/machine.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -873,25 +874,82 @@ static int fetch(int id, int arg, const void* extra, struct out* o) {
   return 0;
 }
 
-/* The entry of a name or a MIB. EXTRA gets the fourth number of kern.proc.pid. */
+/* The entry of a name or a MIB. libunwind asks for hw.optional.arm.FEAT_SME, which has no entry here, whenever it
+   sets up the registers of a frame: several hundred times for one exception through a dozen frames. A walk that
+   builds every name with nth costs about 24000 instructions per lookup, so names go through a hash table of all
+   entries, built on the first lookup, and MIBs of the numbered ranges map to their entry directly. */
+#define NALL (NENTS + MAXLEVELS * NLEVELFIELDS + NOPTS)
+#define NSLOTS 512u
+_Static_assert(NALL <= NSLOTS / 2, "the hash table of the names is too small");
+static unsigned short name_slots[NSLOTS]; /* the index of an entry + 1, 0 for a free slot */
+static uint32_t name_hashes[NALL];
+
+static uint32_t name_hash(const char* s) { /* FNV-1a */
+  uint32_t h = 2166136261u;
+
+  while (*s)
+    h = (h ^ (unsigned char)*s++) * 16777619u;
+  return h;
+}
+
+static void build_name_table(void) {
+  struct found f;
+
+  for (int i = 0; nth(i, &f); i++) {
+    uint32_t k = name_hash(f.name);
+
+    name_hashes[i] = k;
+    while (name_slots[k % NSLOTS])
+      k++;
+    name_slots[k % NSLOTS] = (unsigned short)(i + 1);
+  }
+}
+
 static int find_name(const char* name, struct found* f) {
-  for (int i = 0; nth(i, f); i++) {
-    if (!strcmp(f->name, name))
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  uint32_t h = name_hash(name);
+
+  pthread_once(&once, build_name_table);
+
+  for (uint32_t k = h; name_slots[k % NSLOTS]; k++) {
+    int i = name_slots[k % NSLOTS] - 1;
+
+    if (name_hashes[i] == h && nth(i, f) && !strcmp(f->name, name))
       return 1;
   }
 
   return 0;
 }
 
+/* PID gets the fourth number of kern.proc.pid. */
 static int find_mib(const int* mib, unsigned n, struct found* f, int* pid) {
-  for (int i = 0; nth(i, f); i++) {
-    if (f->id == K_PROC_PID) {
-      if (n == 4 && mib[0] == f->mib[0] && mib[1] == f->mib[1] && mib[2] == f->mib[2]) {
+  int i;
+
+  if (n < 2)
+    return 0;
+
+  if (n == 2 && mib[0] == CTL_HW) {
+    int s = mib[1];
+
+    if (s >= DYN_LEVEL && s < DYN_LEVEL + (int)MAXLEVELS * 16 && (s - DYN_LEVEL) % 16 < (int)NLEVELFIELDS)
+      return nth((int)NENTS + (s - DYN_LEVEL) / 16 * (int)NLEVELFIELDS + (s - DYN_LEVEL) % 16, f);
+    if (s >= DYN_OPT && s < DYN_OPT + (int)NOPTS)
+      return nth((int)(NENTS + MAXLEVELS * NLEVELFIELDS) + s - DYN_OPT, f);
+  }
+
+  for (i = 0; i < (int)NENTS; i++) {
+    const struct ent* e = &ents[i];
+    int sub = e->sub ? e->sub : DYN_MAIN + i;
+
+    if (mib[0] != e->top || mib[1] != sub)
+      continue;
+    if (e->id == K_PROC_PID) {
+      if (n == 4 && mib[2] == e->sub2) {
         *pid = mib[3];
-        return 1;
+        return nth(i, f);
       }
-    } else if (n == (unsigned)f->n && !memcmp(mib, f->mib, n * sizeof(int))) {
-      return 1;
+    } else if (n == (e->sub2 ? 3u : 2u) && (!e->sub2 || mib[2] == e->sub2)) {
+      return nth(i, f);
     }
   }
 
