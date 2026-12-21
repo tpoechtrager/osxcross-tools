@@ -120,12 +120,40 @@ static int get_wide(struct src* in, int first, int* more) {
 }
 
 #define ASSIGN_MAX 2048
+#define MAXPOS 32
+
+/* Pushes back what was read after position mark of the collected characters, and the lookahead character c. */
+static void rewind_to(struct src* in, const char* buf, int n, int mark, int c) {
+  src_unget(in, c);
+  while (n > mark)
+    src_unget(in, (unsigned char)buf[--n]);
+}
 
 int __emu_vscanf(struct src* in, const char* f, va_list ap) {
-  int assigned = 0;
+  int assigned = 0, npos = 0, i;
+  void* posarg[MAXPOS];
+
+  /* "%n$" selects the n-th pointer argument, as on Darwin: collect the arguments first. */
+  for (i = 0; f[i]; i++) {
+    if (f[i] == '%' && f[i + 1] != '%') {
+      int k = i + 1, num = 0;
+
+      while (f[k] >= '0' && f[k] <= '9' && num < 1000)
+        num = num * 10 + (f[k++] - '0');
+      if (f[k] == '$' && num > npos)
+        npos = num > MAXPOS ? MAXPOS : num;
+    } else if (f[i] == '%') {
+      i++;
+    }
+  }
+
+  for (i = 0; i < npos; i++)
+    posarg[i] = va_arg(ap, void*);
+
+#define NEXT(type) (pos > 0 && pos <= npos ? (type)posarg[pos - 1] : npos ? (type)0 : va_arg(ap, type))
 
   for (; *f; f++) {
-    int suppress = 0, len = 0, width = 0, c;
+    int suppress = 0, len = 0, width = 0, c, pos = 0;
     char conv;
 
     if (is_space((unsigned char)*f)) {
@@ -149,6 +177,16 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
     }
 
     f++;
+    {
+      const char* g = f;
+      int num = 0;
+
+      while (*g >= '0' && *g <= '9' && num < 1000)
+        num = num * 10 + (*g++ - '0');
+      if (*g == '$' && num > 0)
+        pos = num, f = g + 1;
+    }
+
     if (*f == '*')
       suppress = 1, f++;
     while (*f >= '0' && *f <= '9') {
@@ -201,7 +239,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
 
     if (conv == 'n') {
       if (!suppress)
-        store_int(va_arg(ap, void*), len, (unsigned long long)in->nread);
+        store_int(NEXT(void*), len, (unsigned long long)in->nread);
       continue;
     }
 
@@ -255,6 +293,14 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
           c = src_get(in);
         }
 
+        if (!digits && n > 0 && (buf[n - 1] == 'x' || buf[n - 1] == 'X')) {
+          /* "0x" without a hex digit is the number 0 and the x stays in the input, as on Darwin */
+          rewind_to(in, buf, n, n - 1, c);
+          n--;
+          digits = 1;
+          c = EOF;
+        }
+
         src_unget(in, c);
 
         if (!digits) {
@@ -271,7 +317,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
           v = strtoull(buf, 0, base);
 
         if (!suppress) {
-          void* p = va_arg(ap, void*);
+          void* p = NEXT(void*);
 
           if (conv == 'p')
             *(void**)p = (void*)(uintptr_t)v;
@@ -319,25 +365,31 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
               goto match_failure;
             }
 
+            /* A partial "infinity" or "nan(" leaves the rest in the input and the value is inf or nan. */
             if (word[0] == 'i') {
               static const char rest[] = "inity";
+              int mark = n;
 
               for (k = 0; k < 5 && taken < limit && lc(c) == rest[k]; k++)
                 KEEP();
               if (k > 0 && k < 5) {
-                src_unget(in, c);
-                goto match_failure;
+                rewind_to(in, buf, n, mark, c);
+                n = mark;
+                c = EOF;
               }
             } else if (c == '(' && taken < limit) {
+              int mark = n;
+
               KEEP();
               while (taken < limit && c != EOF && c != ')' && (digit_value(c) < 36 || c == '_'))
                 KEEP();
               if (c != ')' || taken >= limit) {
-                src_unget(in, c);
-                goto match_failure;
+                rewind_to(in, buf, n, mark, c);
+                n = mark;
+                c = EOF;
+              } else {
+                KEEP();
               }
-
-              KEEP();
             }
 
             digits = 1;
@@ -367,21 +419,31 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
               }
             }
 
-            if (digits && taken < limit && lc(c) == (hex ? 'p' : 'e')) {
+            if (hex && !digits && n > 0 && (buf[n - 1] == 'x' || buf[n - 1] == 'X')) {
+              /* "0x" without a hex digit is the number 0 and the x stays in the input, as on Darwin */
+              rewind_to(in, buf, n, n - 1, c);
+              n--;
+              digits = 1;
+              hex = 0;
+              c = EOF;
+            }
+
+            if (digits && c != EOF && taken < limit && lc(c) == (hex ? 'p' : 'e')) {
               int mark = n;
 
               KEEP();
               if ((c == '+' || c == '-') && taken < limit)
                 KEEP();
 
-              (void)mark;
               if (!(c >= '0' && c <= '9')) {
-                src_unget(in, c);
-                goto match_failure;
+                /* An exponent without digits stays in the input ("1e" reads the number 1) */
+                rewind_to(in, buf, n, mark, c);
+                n = mark;
+                c = EOF;
+              } else {
+                while (c >= '0' && c <= '9' && taken < limit)
+                  KEEP();
               }
-
-              while (c >= '0' && c <= '9' && taken < limit)
-                KEEP();
             }
           }
         }
@@ -397,7 +459,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
         buf[n] = 0;
 
         if (!suppress) {
-          void* p = va_arg(ap, void*);
+          void* p = NEXT(void*);
 
           if (len == 3) {
             ld = strtold(buf, 0);
@@ -413,7 +475,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
       } break;
 
       case 's': {
-        char* d = suppress ? 0 : va_arg(ap, char*);
+        char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
         int limit = width ? width : 1 << 30, k = 0;
 
@@ -444,7 +506,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
       } break;
 
       case 'c': {
-        char* d = suppress ? 0 : va_arg(ap, char*);
+        char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
         int cnt = width ? width : 1, k;
 
@@ -476,7 +538,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
       case '[': {
         unsigned char set[256];
         int neg = 0, i, k = 0, limit = width ? width : 1 << 30;
-        char* d = suppress ? 0 : va_arg(ap, char*);
+        char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
 
         memset(set, 0, sizeof set);

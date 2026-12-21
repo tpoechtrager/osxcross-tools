@@ -29,9 +29,18 @@ struct out {
   void* ctx;
   size_t n;
   int err;
+  const char* lit; /* literal text before the current conversion, written with its first output */
+  size_t litn;
 };
 
 static void emit(struct out* o, const char* p, size_t n) {
+  if (o->litn) {
+    size_t k = o->litn;
+
+    o->litn = 0;
+    emit(o, o->lit, k);
+  }
+
   if (n) {
     o->put(o->ctx, p, n);
     o->n += n;
@@ -458,21 +467,17 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
     nd = prec;
 
     if (m && prec < maxd) {
-      unsigned long long rem, half, q;
-      int shift = 64 - 4 * prec, odd, up;
+      int shift = 64 - 4 * prec, up;
+      unsigned long long q = shift == 64 ? 0 : frac >> shift;
 
-      if (shift == 64) {
-        rem = frac;
-        q = 0;
-        odd = lead & 1;
-      } else {
-        rem = frac & ((1ULL << shift) - 1);
-        q = frac >> shift;
-        odd = (int)(q & 1);
+      /* Darwin looks at two digits only: round up when the next digit is above 8, or is 8 and the one after it is
+         odd. Everything below is ignored, so 0x1.f801p0 with %.1a gives 0x1.fp+0, and an exact tie always rounds
+         down. */
+      {
+        int d = (int)((frac >> (shift - 4)) & 15), d2 = shift >= 8 ? (int)((frac >> (shift - 8)) & 15) : 0;
+
+        up = d > 8 || (d == 8 && (d2 & 1));
       }
-
-      half = 1ULL << (shift - 1);
-      up = rem > half || (rem == half && odd);
 
       if (up) {
         q++;
@@ -482,10 +487,10 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
         }
       }
 
+      /* A carry out of the leading digit of a double gives 0x2p+0, not 0x1p+1; for the 4 bit digit of a long double
+         it gives 0x1p+4 more. */
       if (lead == 16)
         lead = 1, e2 += 4;
-      else if (lead == 2 && !v->x87)
-        lead = 1, e2++;
       frac = shift == 64 ? 0 : q << shift;
     }
   }
@@ -557,32 +562,19 @@ struct fmtctx {
   int maxpos;
 };
 
+/* The padding of a string, a character or an unknown conversion: Darwin pads with zeros under the 0 flag. */
+static char padch(int flags) {
+  return (flags & F_ZERO) && !(flags & F_MINUS) ? '0' : ' ';
+}
+
+/* The encoding of the current locale (libc/multibyte.c): a byte for 0 to 255 in the C locale, UTF-8 in a UTF-8 locale.
+   -1 for a value that has none. */
+extern size_t wcrtomb(char*, int, void*);
+
 static int utf8_encode(unsigned c, char* b) {
-  if (c < 0x80) {
-    b[0] = (char)c;
-    return 1;
-  }
-  if (c < 0x800) {
-    b[0] = (char)(0xc0 | (c >> 6));
-    b[1] = (char)(0x80 | (c & 0x3f));
-    return 2;
-  }
-  if (c >= 0xd800 && c < 0xe000)
-    return -1;
-  if (c < 0x10000) {
-    b[0] = (char)(0xe0 | (c >> 12));
-    b[1] = (char)(0x80 | ((c >> 6) & 0x3f));
-    b[2] = (char)(0x80 | (c & 0x3f));
-    return 3;
-  }
-  if (c < 0x110000) {
-    b[0] = (char)(0xf0 | (c >> 18));
-    b[1] = (char)(0x80 | ((c >> 12) & 0x3f));
-    b[2] = (char)(0x80 | ((c >> 6) & 0x3f));
-    b[3] = (char)(0x80 | (c & 0x3f));
-    return 4;
-  }
-  return -1;
+  size_t k = wcrtomb(b, (int)c, 0);
+
+  return k == (size_t)-1 ? -1 : (int)k;
 }
 
 struct spec {
@@ -825,6 +817,8 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
   o.ctx = ctx;
   o.n = 0;
   o.err = 0;
+  o.lit = 0;
+  o.litn = 0;
 
   if (has_positions(f)) {
     memset(&fcs, 0, sizeof fcs);
@@ -841,7 +835,9 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
 
     while (*f && *f != '%')
       f++;
-    emit(&o, lit, (size_t)(f - lit));
+    emit(&o, "", 0);
+    o.lit = lit;
+    o.litn = (size_t)(f - lit);
     if (!*f)
       break;
     f++;
@@ -893,7 +889,7 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
         }
 
         if (!(flags & F_MINUS))
-          emit_fill(&o, ' ', width - n);
+          emit_fill(&o, padch(flags), width - n);
         emit(&o, b, (size_t)n);
         if (flags & F_MINUS)
           emit_fill(&o, ' ', width - n);
@@ -929,7 +925,7 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
           }
 
           if (!(flags & F_MINUS))
-            emit_fill(&o, ' ', width - total);
+            emit_fill(&o, padch(flags), width - total);
 
           for (i = 0, n = 0; n < total; i++) {
             int k = utf8_encode((unsigned)w[i], tmp);
@@ -954,7 +950,7 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
         }
 
         if (!(flags & F_MINUS))
-          emit_fill(&o, ' ', width - n);
+          emit_fill(&o, padch(flags), width - n);
         emit(&o, str, (size_t)n);
         if (flags & F_MINUS)
           emit_fill(&o, ' ', width - n);
@@ -1058,6 +1054,8 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
       case 'n': {
         void* p = ARG(p, void*, void*);
 
+        emit(&o, "", 0); /* %n counts the literal text before it */
+
         if (p) {
           if (s.len == -2)
             *(signed char*)p = (signed char)o.n;
@@ -1075,7 +1073,7 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
       default:
         /* Any other character is printed as it is, padded to the width (BSD libc; glibc prints the '%' too). */
         if (!(flags & F_MINUS))
-          emit_fill(&o, ' ', width - 1);
+          emit_fill(&o, padch(flags), width - 1);
         emit(&o, &c, 1);
         if (flags & F_MINUS)
           emit_fill(&o, ' ', width - 1);
@@ -1084,9 +1082,12 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
 
 done:
   if (o.err) {
+    /* Darwin discards the text before the failing conversion that it has not written yet */
     errno = o.err;
     return -1;
   }
+
+  emit(&o, "", 0);
 
   return (int)o.n;
 }
