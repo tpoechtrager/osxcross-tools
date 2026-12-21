@@ -8,7 +8,7 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see common/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
 #include "common/crypto/identity/lookup.h"

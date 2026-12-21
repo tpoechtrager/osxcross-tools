@@ -36,8 +36,8 @@
 #include <memory>
 #include <string>
 
-#include "common/formats/archive/cpio.h"
 #include "common/base/util/text.h"
+#include "common/formats/archive/cpio.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/extract/names.h"
 
@@ -58,10 +58,9 @@ Entry cpioToEntry(const archive::CpioEntry &entry);
 class CpioPrefixHandler : public archive::CpioHandler {
 public:
   CpioPrefixHandler(archive::CpioHandler &inner, const std::string &prefix,
-                uint64_t mtime, std::string &error)
+                    uint64_t mtime, std::string &error)
       : inner(inner), prefix(prefix), mtime(mtime), error(error),
-        hasRoot(false),
-        stopped(false) {}
+        hasRoot(false), stopped(false) {}
 
   Action entry(const archive::CpioEntry &e) override {
     std::vector<std::string> components;
