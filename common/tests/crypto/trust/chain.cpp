@@ -13,6 +13,9 @@
 
 #include "common/crypto/trust/chain.h"
 
+#include "common/base/util/bytes.h"
+#include "common/crypto/crypto.h"
+
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "test-framework/files.h"
@@ -58,11 +61,11 @@ x509::Certificate readCertificate(const std::string &pem) {
   return parse(data);
 }
 
-x509::Certificate makeCertificate(const std::string &name,
-                                  const std::string &issuer,
-                                  const std::string &ext,
-                                  const std::string &days = "3650") {
-  return parse(harness::makeCertificate(name, issuer, ext, days));
+x509::Certificate makeCertificate(
+    const std::string &name, const std::string &issuer, const std::string &ext,
+    const std::string &days = "3650",
+    const std::vector<std::string> &options = std::vector<std::string>()) {
+  return parse(harness::makeCertificate(name, issuer, ext, days, options));
 }
 
 struct PKI {
@@ -313,4 +316,99 @@ TEST("an invalid anchor") {
                             {util::Bytes{0x30, 0x00}}, makePolicy(pki), path,
                             error));
   CHECK_CONTAINS(error, "invalid trust anchor");
+}
+
+TEST("expired certificates with allowExpired") {
+  harness::requireOpenSSL();
+  // A root that outlives the others.
+  const x509::Certificate root = makeCertificate("longroot", "", RootExt,
+                                                 "9000");
+  const x509::Certificate intermediate =
+      makeCertificate("longint", "longroot", IntermediateExt);
+  const x509::Certificate signer =
+      makeCertificate("longsigner", "longint", SignerExt);
+  trust::Policy policy;
+  policy.time = signer.notBefore + 60;
+  policy.extendedKeyUsage = PurposeOID;
+  policy.signerExtensions = {SignerOID};
+  policy.intermediateExtensions = {IntermediateOID};
+  std::string error;
+
+  policy.time = signer.notAfter + 86400;
+  CHECK(!verify(signer, {intermediate}, root, policy, error));
+  CHECK_CONTAINS(error, "has expired");
+  policy.allowExpired = true;
+  CHECK(verify(signer, {intermediate}, root, policy, error));
+
+  // The anchor must be valid, and a certificate not yet valid still fails.
+  policy.time = root.notAfter + 1;
+  CHECK(!verify(signer, {intermediate}, root, policy, error));
+  CHECK_CONTAINS(error, "\"Test longroot\" has expired");
+  policy.time = signer.notBefore - 1;
+  CHECK(!verify(signer, {intermediate}, root, policy, error));
+  CHECK_CONTAINS(error, "is not valid yet");
+
+  // The other checks stay.
+  policy.time = signer.notAfter + 86400;
+  policy.extendedKeyUsage = "1.2.3.4";
+  CHECK(!verify(signer, {intermediate}, root, policy, error));
+  CHECK_CONTAINS(error, "is not valid for the purpose 1.2.3.4");
+
+  // A signer issued after its intermediate had expired.
+  if (harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+      std::string::npos)
+    SKIP("openssl req has no -not_before");
+
+  policy = makePolicy(PKI{root, intermediate, signer});
+  const x509::Certificate early =
+      makeCertificate("earlyint", "longroot", IntermediateExt, "1");
+  const x509::Certificate late = makeCertificate(
+      "latesigner", "earlyint", SignerExt, "3650",
+      {"-not_before", "20400101000000Z", "-not_after",
+                                "20450101000000Z"});
+  policy.time = late.notBefore + 60;
+  policy.allowExpired = true;
+  CHECK(!verify(late, {early}, root, policy, error));
+  CHECK_CONTAINS(error, "was issued outside the validity of");
+}
+
+TEST("the extended key usage of issuers and pinned intermediates") {
+  harness::requireOpenSSL();
+  const PKI pki = makePKI();
+  std::string error;
+
+  // A signer with a sub-purpose, issued by an intermediate with the
+  // purpose and no marker, as in Apple's older chains.
+  const char *const subPurpose = "1.2.840.113635.100.4.1.1";
+  const x509::Certificate plain = makeCertificate(
+      "plainint", "root",
+      "basicConstraints=critical,CA:TRUE\n"
+      "keyUsage=critical,digitalSignature,keyCertSign,cRLSign\n"
+      "extendedKeyUsage=critical,1.2.840.113635.100.4.1\n");
+  const x509::Certificate sub = makeCertificate(
+      "subsigner", "plainint",
+      "basicConstraints=critical,CA:FALSE\n"
+      "keyUsage=critical,digitalSignature\n"
+      "extendedKeyUsage=critical,1.2.840.113635.100.4.1.1\n");
+  trust::Policy policy;
+  policy.time = sub.notBefore + 60;
+  policy.extendedKeyUsage = subPurpose;
+  CHECK(!verify(sub, {plain}, pki.root, policy, error));
+  CHECK_CONTAINS(error, "is not valid for the purpose " +
+                            std::string(subPurpose));
+  policy.issuerExtendedKeyUsage = PurposeOID;
+  CHECK(verify(sub, {plain}, pki.root, policy, error));
+
+  const std::string pin = util::toHex(crypto::hash(crypto::SHA256, plain.der));
+  policy.intermediateFingerprints = {pin};
+  CHECK(verify(sub, {plain}, pki.root, policy, error));
+  policy.intermediateFingerprints = {std::string(64, '0')};
+  CHECK(!verify(sub, {plain}, pki.root, policy, error));
+  CHECK_CONTAINS(error, "is not a certificate that is accepted");
+
+  // An issuer for another purpose fails with the issuer's purpose too.
+  policy.intermediateFingerprints.clear();
+  policy.issuerExtendedKeyUsage = "1.2.3.4";
+  CHECK(!verify(sub, {plain}, pki.root, policy, error));
+  CHECK_CONTAINS(error, "is not valid for the purpose 1.2.3.4");
 }

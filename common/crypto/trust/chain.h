@@ -34,19 +34,31 @@
 namespace trust {
 
 struct Policy {
-  Policy() : time(0) {}
+  Policy() : time(0), allowExpired(false) {}
 
   // The time in seconds since 1970 at which every certificate of the path,
   // the anchor included, must be valid.
   int64_t time;
+  // Accept a signer and intermediates that have expired at 'time', for a
+  // signature without a trustworthy time of signing. A certificate that is
+  // not yet valid still fails, the anchor must still be valid, and each
+  // certificate must begin within the validity of its issuer.
+  bool allowExpired;
   // The signer must have an extendedKeyUsage with this OID (an empty
   // string accepts any signer, for tests of the other checks).
   std::string extendedKeyUsage;
+  // The purpose that an issuer with an extendedKeyUsage must allow; empty
+  // for 'extendedKeyUsage'. Needed when the signer has a sub-purpose.
+  std::string issuerExtendedKeyUsage;
   // Extensions the signer and each intermediate must have, such as the
   // OIDs by which Apple marks the kind of a certificate. The extensions
   // in these lists may also be critical.
   std::vector<std::string> signerExtensions;
   std::vector<std::string> intermediateExtensions;
+  // If not empty, every intermediate must be one of these certificates,
+  // by the lower-case hexadecimal SHA-256 of its DER encoding. For
+  // intermediates that carry no marker extension.
+  std::vector<std::string> intermediateFingerprints;
 };
 
 // Builds a path from 'signer' through 'untrusted' (in any order, may

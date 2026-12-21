@@ -15,6 +15,9 @@
 
 #include <algorithm>
 
+#include "common/base/util/text.h"
+#include "common/crypto/crypto.h"
+
 namespace trust {
 
 namespace {
@@ -48,7 +51,7 @@ std::string describe(const x509::Certificate &certificate) {
 // verifyChain() handles itself.
 bool checkCertificate(const x509::Certificate &certificate,
                       const Policy &policy,
-                      const std::vector<std::string> &known,
+                      const std::vector<std::string> &known, bool mayExpire,
                       std::string &error) {
   if (certificate.hasDuplicateExtension)
     return fail(describe(certificate) + " has an extension twice", error);
@@ -56,7 +59,8 @@ bool checkCertificate(const x509::Certificate &certificate,
   if (policy.time < certificate.notBefore)
     return fail(describe(certificate) + " is not valid yet", error);
 
-  if (policy.time > certificate.notAfter)
+  if (policy.time > certificate.notAfter &&
+      !(mayExpire && policy.allowExpired))
     return fail(describe(certificate) + " has expired", error);
 
   for (const std::string &oid : certificate.criticalExtensions) {
@@ -88,12 +92,15 @@ bool checkIssuer(const x509::Certificate &issuer, size_t below,
 
   // As Apple's and Microsoft's verifiers do: an issuer limited to other
   // purposes cannot issue a signer for this one.
-  if (!policy.extendedKeyUsage.empty() &&
-      !issuer.extendedKeyUsages.empty() &&
-      !issuer.extendedKeyUsages.count(policy.extendedKeyUsage) &&
+  const std::string &purpose = policy.issuerExtendedKeyUsage.empty()
+                                   ? policy.extendedKeyUsage
+                                   : policy.issuerExtendedKeyUsage;
+
+  if (!purpose.empty() && !issuer.extendedKeyUsages.empty() &&
+      !issuer.extendedKeyUsages.count(purpose) &&
       !issuer.extendedKeyUsages.count(OIDAnyExtendedKeyUsage))
     return fail(describe(issuer) + " is not valid for the purpose " +
-                    policy.extendedKeyUsage,
+                    purpose,
                 error);
 
   return true;
@@ -101,7 +108,8 @@ bool checkIssuer(const x509::Certificate &issuer, size_t below,
 
 bool checkSigner(const x509::Certificate &signer, const Policy &policy,
                  std::string &error) {
-  if (!checkCertificate(signer, policy, policy.signerExtensions, error))
+  if (!checkCertificate(signer, policy, policy.signerExtensions, true,
+                        error))
     return false;
 
   if (signer.hasBasicConstraints && signer.isCA)
@@ -177,7 +185,7 @@ struct Search {
 
     for (const x509::Certificate &anchor : anchors) {
       if (isIssuer(anchor, current, error) &&
-          checkCertificate(anchor, policy, {}, error) &&
+          checkCertificate(anchor, policy, {}, false, error) &&
           checkIssuer(anchor, below, policy, error)) {
         path.push_back(anchor);
         return true;
@@ -196,7 +204,7 @@ struct Search {
           candidate.subjectName == candidate.issuer ||
           !isIssuer(candidate, current, error) ||
           !checkCertificate(candidate, policy,
-                            policy.intermediateExtensions, error) ||
+                            policy.intermediateExtensions, true, error) ||
           !checkIssuer(candidate, below, policy, error))
         continue;
 
@@ -212,6 +220,15 @@ struct Search {
 
       if (!marked)
         continue;
+
+      if (!policy.intermediateFingerprints.empty() &&
+          !contains(policy.intermediateFingerprints,
+                    util::toHex(crypto::hash(crypto::SHA256, candidate.der)))) {
+        fail(describe(candidate) + " is not a certificate that is accepted "
+                                   "as an intermediate",
+             error);
+        continue;
+      }
 
       used[i] = true;
       path.push_back(candidate);
@@ -252,6 +269,20 @@ bool verifyChain(const x509::Certificate &signer,
 
   if (!search.extend())
     return fail(search.error, error);
+
+  // Each certificate must have been issued while its issuer was valid.
+  if (policy.allowExpired) {
+    for (size_t i = 0; i + 1 < search.path.size(); ++i) {
+      const x509::Certificate &certificate = search.path[i];
+      const x509::Certificate &issuer = search.path[i + 1];
+
+      if (certificate.notBefore < issuer.notBefore ||
+          certificate.notBefore > issuer.notAfter)
+        return fail(describe(certificate) + " was issued outside the " +
+                        "validity of " + describe(issuer),
+                    error);
+    }
+  }
 
   path = search.path;
   return true;

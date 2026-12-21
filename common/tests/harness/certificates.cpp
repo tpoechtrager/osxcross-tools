@@ -122,22 +122,28 @@ std::string makeApplePKI(const std::string &name) {
 std::string makeCertificate(const std::string &name,
                             const std::string &issuer,
                             const std::string &ext,
-                            const std::string &days) {
+                            const std::string &days,
+                            const std::vector<std::string> &options) {
   const std::string d = ut::tmpDir() + "/";
   generateKey("rsa:2048", name + ".key");
   REQUIRE(ut::writeFile(d + name + ".ext", ext));
   runOpenSSL({"req", "-new", "-key", d + name + ".key", "-out",
               d + name + ".csr", "-subj", "/CN=Test " + name + "/O=Test"});
 
+  std::vector<std::string> command = {"x509", "-req", "-in",
+                                       d + name + ".csr"};
+
   if (issuer.empty())
-    runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-signkey",
-                d + name + ".key", "-days", days, "-extfile",
-                d + name + ".ext", "-out", d + name + ".pem"});
+    command.insert(command.end(), {"-signkey", d + name + ".key"});
   else
-    runOpenSSL({"x509", "-req", "-in", d + name + ".csr", "-CA",
-                d + issuer + ".pem", "-CAkey", d + issuer + ".key",
-                "-set_serial", "7", "-days", days, "-extfile",
-                d + name + ".ext", "-out", d + name + ".pem"});
+    command.insert(command.end(), {"-CA", d + issuer + ".pem", "-CAkey",
+                                   d + issuer + ".key", "-set_serial", "7"});
+
+  command.insert(command.end(), {"-days", days, "-extfile",
+                                 d + name + ".ext", "-out",
+                                 d + name + ".pem"});
+  command.insert(command.end(), options.begin(), options.end());
+  runOpenSSL(command);
 
   runOpenSSL({"x509", "-in", d + name + ".pem", "-outform", "DER", "-out",
               d + name + ".der"});

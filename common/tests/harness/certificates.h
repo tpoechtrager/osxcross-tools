@@ -64,11 +64,14 @@ std::string makeApplePKI(const std::string &name = "apple-pki");
 // certificate for "/CN=Test <name>/O=Test" with the extensions 'ext' (the
 // text of an openssl extension file), issued by <issuer>.key and
 // <issuer>.pem in the same directory, or self-signed if 'issuer' is empty.
-// Returns the DER encoding.
+// Returns the DER encoding. 'options' go to openssl x509 -req after -days
+// (for example "-not_before", "20300101000000Z", from OpenSSL 3.4 on).
 std::string makeCertificate(const std::string &name,
                             const std::string &issuer,
                             const std::string &ext,
-                            const std::string &days = "3650");
+                            const std::string &days = "3650",
+                            const std::vector<std::string> &options =
+                                std::vector<std::string>());
 
 } // namespace harness
 
