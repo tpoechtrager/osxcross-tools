@@ -692,6 +692,15 @@ private:
       return parsePrimary(out, error);
     }
 
+    // A name in parentheses is a reference to named code (opNamedCode).
+    if (isSymbol("(") &&
+        (peek(1).kind == DOTKEY || peek(1).kind == STRING)) {
+      util::appendBE32(out, OP_NAMED_CODE);
+      appendString(out, peek(1).text);
+      pos += 2;
+      return expectSymbol(")", error);
+    }
+
     if (isSymbol("(")) {
       ++pos;
       util::Bytes inner;
@@ -1078,7 +1087,7 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
 
     out += op == OP_NAMED_ANCHOR
                ? "anchor apple " + quote(util::toString(data))
-               : "(" + util::toString(data) + ")";
+               : "(" + quote(util::toString(data)) + ")";
     return true;
   case OP_PLATFORM:
     if (!reader.readWord(slot))

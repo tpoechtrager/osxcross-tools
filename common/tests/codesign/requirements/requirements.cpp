@@ -257,6 +257,35 @@ TEST("anchors and certificates") {
   }
 }
 
+// A name in parentheses refers to named code, as csreq on macOS 26
+// compiles it.
+TEST("named code") {
+  CHECK_EQ(util::toHex(compileOrFail("(foo)")),
+           "fade0c00" "00000018" "00000001"
+           "00000013" "00000003" "666f6f00");
+
+  const char *const pairs[][2] = {
+      {"(foo) and (bar)", "(foo) and (bar)"},
+      {"! (foo)", "! (foo)"},
+      {"((foo))", "(foo)"},
+      {"(\"a b\")", "(\"a b\")"},
+      {"(a.b)", "(\"a.b\")"},
+      {"(\"leaf\")", "(\"leaf\")"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *text : {"(foo or bar)", "(leaf)", "(1)", "()"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+  }
+}
+
 TEST("text that does not compile") {
   const char *texts[] = {
       "",         "identifier",        "anchor apple and",
