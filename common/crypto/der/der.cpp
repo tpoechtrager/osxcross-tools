@@ -170,6 +170,17 @@ bool convertBER(const util::Bytes &ber, util::Bytes &der) {
   return true;
 }
 
+bool getBERLength(const util::Bytes &data, size_t &length) {
+  util::Bytes out;
+  size_t pos = 0;
+
+  if (!convertElement(data.data(), data.size(), pos, out, 0))
+    return false;
+
+  length = pos;
+  return true;
+}
+
 bool parseUnsigned(const Element &element, util::Bytes &value) {
   if (element.tag != TagInteger || element.size == 0 ||
       (element.content[0] & 0x80))

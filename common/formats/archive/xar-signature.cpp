@@ -35,6 +35,16 @@ const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
 // "Development Update" with it).
 const char *const OIDSoftwareUpdateSubPurpose = "1.2.840.113635.100.4.1.1";
 const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
+// The installer identities of the developer program: the extended key usages
+// are not confirmed against a certificate of Apple (no such certificate
+// was available); the marker extensions are those of Apple's certificate
+// policy.
+const char *const OIDInstallerSigningDeveloperID = "1.2.840.113635.100.4.13";
+const char *const OIDInstallerSigningMac = "1.2.840.113635.100.4.9";
+const char *const OIDDeveloperIDInstaller = "1.2.840.113635.100.6.1.14";
+const char *const OIDMacInstaller = "1.2.840.113635.100.6.1.10";
+const char *const OIDDeveloperIDCA = "1.2.840.113635.100.6.2.6";
+const char *const OIDWWDRCA = "1.2.840.113635.100.6.2.1";
 const char *const OIDTimestampCA = "1.2.840.113635.100.6.2.9";
 
 // The SHA-256 of the DER encoding of "Apple Software Update Certification
@@ -85,14 +95,15 @@ XarSignatureStatus readCms(const XarReader &reader,
   if (!source.read(heap + signature.offset, slot.data(), slot.size(), error))
     return XAR_SIGNATURE_INVALID;
 
-  der::Reader slotReader(slot);
-  der::Element element;
+  // Apple's productsign writes the CMS signature as BER with indefinite
+  // lengths, the packages of Apple's software update as DER.
+  size_t length = 0;
 
-  if (!slotReader.next(element))
-    return fail(XAR_SIGNATURE_INVALID, "the CMS signature is not DER",
+  if (!der::getBERLength(slot, length))
+    return fail(XAR_SIGNATURE_INVALID, "the CMS signature is not DER or BER",
                 error);
 
-  for (size_t i = element.encodedSize; i < slot.size(); ++i) {
+  for (size_t i = length; i < slot.size(); ++i) {
     if (slot[i] != 0)
       return fail(XAR_SIGNATURE_INVALID,
                   "data after the CMS signature in its slot", error);
@@ -100,7 +111,8 @@ XarSignatureStatus readCms(const XarReader &reader,
 
   std::string reason;
 
-  if (!cms::verify(element.getEncoding(), digest, data, reason))
+  if (!cms::verify(util::Bytes(slot.begin(), slot.begin() + length), digest,
+                   data, reason))
     return fail(XAR_SIGNATURE_INVALID, "the CMS signature: " + reason,
                 error);
 
@@ -140,9 +152,21 @@ XarSignatureStatus checkTimestamp(const XarTrust &trust,
 // expired certificates allowed. The error is that of the first policy
 // whose purpose the signer has, or else of the first.
 bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
-                  const std::vector<x509::Certificate> &untrusted,
+                  const std::vector<x509::Certificate> &given,
                   int64_t signedAt, std::vector<x509::Certificate> &path,
-                  std::string &error) {
+                  size_t &matched, std::string &error) {
+  // The supplemental intermediates are only candidates for the path; the
+  // anchors are what 'trust' lists.
+  std::vector<x509::Certificate> untrusted = given;
+
+  for (const util::Bytes &der : trust.intermediates) {
+    x509::Certificate certificate;
+    std::string reason;
+
+    if (x509::parseCertificate(der, certificate, reason))
+      untrusted.push_back(certificate);
+  }
+
   size_t shown = 0;
   bool shownMatches = false;
   std::vector<std::string> errors;
@@ -154,8 +178,10 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
     std::string reason;
 
     if (trust::verifyChain(signer, untrusted, trust.anchors, policy, path,
-                           reason))
+                           reason)) {
+      matched = i;
       return true;
+    }
 
     const bool matches = signer.extendedKeyUsages.count(
                              policy.extendedKeyUsage) != 0;
@@ -170,6 +196,32 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
 
   error = errors.empty() ? "no policy for the signer" : errors[shown];
   return false;
+}
+
+// The signer and the certificates of 'all' that lead from it to the root, as
+// far as they are there (by issuer name; not a validated path).
+std::vector<x509::Certificate> buildChain(
+    const x509::Certificate &signer,
+    const std::vector<x509::Certificate> &all) {
+  std::vector<x509::Certificate> chain(1, signer);
+
+  while (chain.size() < 10 &&
+         chain.back().issuer != chain.back().subjectName) {
+    const x509::Certificate *issuer = nullptr;
+
+    for (const x509::Certificate &certificate : all) {
+      if (certificate.subjectName == chain.back().issuer &&
+          certificate.der != chain.back().der)
+        issuer = &certificate;
+    }
+
+    if (!issuer)
+      break;
+
+    chain.push_back(*issuer);
+  }
+
+  return chain;
 }
 
 std::string formatDate(int64_t seconds) {
@@ -224,6 +276,7 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   current.signerExtensions.push_back(OIDSoftwareUpdateSigner);
   current.intermediateExtensions.push_back(OIDSoftwareUpdateCA);
   trust.signers.push_back(current);
+  trust.signerNames.push_back("software update");
 
   // The signers of 2007 to 2012 have no marker extension, nor has their
   // intermediate, which is why it is identified by its hash.
@@ -232,11 +285,39 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   legacy.issuerExtendedKeyUsage = OIDSoftwareUpdateSigning;
   legacy.intermediateFingerprints.push_back(LegacyIntermediate);
   trust.signers.push_back(legacy);
+  trust.signerNames.push_back("software update (2007 to 2012)");
   legacy.extendedKeyUsage = OIDSoftwareUpdateSigning;
   trust.signers.push_back(legacy);
+  trust.signerNames.push_back("software update (2007 to 2012)");
 
   trust.timestamp.extendedKeyUsage = OIDTimeStamping;
   trust.timestamp.intermediateExtensions.push_back(OIDTimestampCA);
+  return trust;
+}
+
+XarTrust getInstallerTrust(int64_t time,
+                           const std::vector<util::Bytes> &extraAnchors) {
+  // The software update policy has the roots and the policy of the
+  // time-stamp authority; its signer policies are not used.
+  XarTrust trust = getAppleSoftwareUpdateTrust(time);
+  trust.signers.clear();
+  trust.signerNames.clear();
+  trust.anchors.insert(trust.anchors.end(), extraAnchors.begin(),
+                       extraAnchors.end());
+
+  trust::Policy developerID;
+  developerID.extendedKeyUsage = OIDInstallerSigningDeveloperID;
+  developerID.signerExtensions.push_back(OIDDeveloperIDInstaller);
+  developerID.intermediateExtensions.push_back(OIDDeveloperIDCA);
+  trust.signers.push_back(developerID);
+  trust.signerNames.push_back("Developer ID Installer");
+
+  trust::Policy macInstaller;
+  macInstaller.extendedKeyUsage = OIDInstallerSigningMac;
+  macInstaller.signerExtensions.push_back(OIDMacInstaller);
+  macInstaller.intermediateExtensions.push_back(OIDWWDRCA);
+  trust.signers.push_back(macInstaller);
+  trust.signerNames.push_back("3rd Party Mac Developer Installer");
   return trust;
 }
 
@@ -275,7 +356,20 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
                                       const XarTrust &trust,
                                       XarSignatureResult &result,
                                       std::string &error) {
-  result = XarSignatureResult();
+  XarSignatureDetail detail;
+  const XarSignatureStatus status =
+      inspectXarSignature(reader, trust, detail, error);
+  result = detail.result;
+  return status;
+}
+
+XarSignatureStatus inspectXarSignature(const XarReader &reader,
+                                       const XarTrust &trust,
+                                       XarSignatureDetail &detail,
+                                       std::string &error) {
+  detail = XarSignatureDetail();
+  XarSignatureResult &result = detail.result;
+  detail.hasSignatures = !reader.signatureElements().empty();
   const util::Bytes digest(reader.tocDigest().begin(),
                            reader.tocDigest().end());
   const XarSignature *rsa = nullptr;
@@ -347,6 +441,8 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
   }
 
   const x509::Certificate &signer = certificates[0];
+  detail.certificates = certificates;
+  detail.chain = buildChain(signer, certificates);
 
   if (signer.keyType != x509::RSA_KEY)
     return fail(XAR_SIGNATURE_INVALID, "the signer has no RSA key", error);
@@ -362,15 +458,21 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
                 "the RSA signature does not match the table of contents",
                 error);
 
+  detail.rsaValid = true;
+
   cms::SignedData cmsData;
   int64_t signedAt = 0;
 
   if (cmsSignature != nullptr) {
+    detail.hasCms = true;
     XarSignatureStatus status =
         readCms(reader, *cmsSignature, digest, cmsData, error);
+    detail.cmsValid = status == XAR_SIGNATURE_VALID;
 
     if (status == XAR_SIGNATURE_VALID && cmsData.timestamp != 0) {
+      detail.timestamp = cmsData.timestamp;
       status = checkTimestamp(trust, cmsData, error);
+      detail.timestampTrusted = status == XAR_SIGNATURE_VALID;
       signedAt = cmsData.timestamp;
     }
 
@@ -386,16 +488,20 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
                                            certificates.end());
   std::vector<x509::Certificate> path;
 
+  size_t matched = 0;
+
   if (!verifySigner(trust, signer, untrusted, sameSigner ? signedAt : 0,
-                    path, reason))
+                    path, matched, reason))
     return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
                 error);
 
   if (cmsSignature != nullptr) {
     std::vector<x509::Certificate> cmsPath;
 
+    size_t cmsMatched = 0;
+
     if (!verifySigner(trust, cmsData.chain.front(), cmsData.certificates,
-                      signedAt, cmsPath, reason))
+                      signedAt, cmsPath, cmsMatched, reason))
       return fail(XAR_SIGNATURE_UNTRUSTED,
                   "untrusted signer of the CMS signature: " + reason,
                   error);
@@ -403,6 +509,10 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
     result.checkedCms = true;
   }
 
+  detail.path = path;
+  detail.policy = matched < trust.signerNames.size()
+                      ? trust.signerNames[matched]
+                      : std::string();
   result.signer = signer.commonName;
   result.issuer = path[1].commonName;
   result.signedAt = sameSigner ? signedAt : 0;

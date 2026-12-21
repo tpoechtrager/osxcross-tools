@@ -31,7 +31,8 @@
 // verify and chain to an anchor for the purpose of the policy. A CMS
 // signature, if there is one, must verify the same way (cms::verify(),
 // including its time-stamp token) with a signer that passes the same
-// chain check. Other styles fail.
+// chain check. Other styles fail. The CMS signature may be DER or BER with
+// indefinite lengths.
 //
 // Time: with a CMS signature that has a time-stamp token, the token must
 // verify (its authority chains to an anchor, has the extended key usage
@@ -64,11 +65,18 @@ enum XarSignatureStatus {
 struct XarTrust {
   XarTrust() : time(0) {}
 
+  // The only certificates that end a path.
   std::vector<util::Bytes> anchors;
+  // Intermediates that may be used to build a path, in addition to the
+  // certificates of the signature. They are never anchors.
+  std::vector<util::Bytes> intermediates;
   int64_t time; // now, in seconds since 1970
   // The kinds of signer that are accepted; a signer must pass one of them.
   // Their 'time' and 'allowExpired' are set by verifyXarSignature().
   std::vector<trust::Policy> signers;
+  // A name for each of 'signers' (for XarSignatureDetail::policy); may be
+  // shorter than 'signers'.
+  std::vector<std::string> signerNames;
   // The policy of the time-stamp authority.
   trust::Policy timestamp;
 };
@@ -86,6 +94,22 @@ struct XarTrust {
 // The time-stamp authority has the extended key usage timeStamping and its
 // intermediate the extension 1.2.840.113635.100.6.2.9. No revocation check.
 XarTrust getAppleSoftwareUpdateTrust(int64_t time);
+
+// The built-in Apple roots (apple-roots.h) with the policies of the
+// installer signers of Apple's developer program: "Developer ID Installer"
+// (leaf marker 1.2.840.113635.100.6.1.14, under the intermediate marked
+// 1.2.840.113635.100.6.2.6) and "3rd Party Mac Developer Installer" (leaf
+// marker 1.2.840.113635.100.6.1.10, under the intermediate marked
+// 1.2.840.113635.100.6.2.1). The time-stamp authority is that of
+// getAppleSoftwareUpdateTrust(). The policies are separate from those of
+// the software update signer: a package signed by an installer identity is
+// not accepted by getAppleSoftwareUpdateTrust() and the other way round.
+// 'extraAnchors' are more trusted roots (DER), for test authorities; an
+// intermediate is never an anchor. No revocation check, no trust settings
+// of the user.
+XarTrust getInstallerTrust(int64_t time,
+                           const std::vector<util::Bytes> &extraAnchors =
+                               std::vector<util::Bytes>());
 
 struct XarSignatureResult {
   XarSignatureResult()
@@ -112,6 +136,42 @@ struct XarSignatureResult {
 // that passed: "Apple signature, but the certificate has expired (...)".
 std::string describeXarSignature(const XarSignatureResult &result,
                                  bool verdict);
+
+// What inspectXarSignature() found, as far as it got. Every field that is
+// not set stays at its initial value.
+struct XarSignatureDetail {
+  XarSignatureDetail()
+      : hasSignatures(false), rsaValid(false), hasCms(false), cmsValid(false),
+        timestamp(0), timestampTrusted(false) {}
+
+  bool hasSignatures; // the table has a <signature> or <x-signature>
+  // The certificates of the RSA signature, the signer first, and the
+  // signer's chain as far as the issuers are among them (also when the
+  // signer is not trusted).
+  std::vector<x509::Certificate> certificates;
+  std::vector<x509::Certificate> chain;
+  bool rsaValid; // the RSA signature matches the digest of the table
+  bool hasCms;
+  bool cmsValid; // the CMS signature and its time-stamp token verify
+  // The time of the time-stamp token of the CMS signature, 0 if it has
+  // none, and whether its authority chains to an anchor.
+  int64_t timestamp;
+  bool timestampTrusted;
+  // The path from the signer to the anchor, if the signer is trusted, and
+  // the name of the policy that accepted it.
+  std::vector<x509::Certificate> path;
+  std::string policy;
+  XarSignatureResult result; // as verifyXarSignature() gives it
+};
+
+// Checks the signatures of an opened archive as described above, and tells
+// what was found on the way: also for a signature that is not trusted or not
+// valid, 'detail' has what could be read. The status and the error are those
+// of verifyXarSignature().
+XarSignatureStatus inspectXarSignature(const XarReader &reader,
+                                       const XarTrust &trust,
+                                       XarSignatureDetail &detail,
+                                       std::string &error);
 
 // Checks the signatures of an opened archive as described above.
 XarSignatureStatus verifyXarSignature(const XarReader &reader,
