@@ -27,6 +27,8 @@ const std::string Include =
     "MacOSX10.10.sdk/usr/include/";
 const std::string Header = Include + "sample.h";
 const std::string Link = Include + "alias.h";
+const std::string Toolchain =
+    "Developer/Toolchains/XcodeDefault.xctoolchain/";
 
 HfsEntry entry(const std::string &path, HfsEntry::Type type) {
   HfsEntry result;
@@ -97,4 +99,44 @@ TEST("the SDK seal rejects extra files, nested code and type changes") {
   file.seals[Header].digest =
       digest("a9993e364706816aba3e25717850c26c9cd0d89d");
   CHECK(!file.observe(entry(Header, HfsEntry::SYMLINK), error));
+}
+
+TEST("every sealed toolchain file that the SDKs get must be present") {
+  const std::string sha1 = "a9993e364706816aba3e25717850c26c9cd0d89d";
+  std::string error;
+
+  // The libc++ headers of both locations and the manual pages.
+  for (const char *path :
+       {"usr/include/c++/v1/vector", "usr/lib/c++/v1/vector",
+        "usr/share/man/man1/clang.1"}) {
+    ut::Context context(path);
+    extract::DmgSeal seal;
+    seal.seals[Header].digest = digest(sha1);
+    seal.seals[Toolchain + path].digest = digest(sha1);
+    REQUIRE(seal.observe(entry(Header, HfsEntry::FILE), error));
+    CHECK(!seal.complete(error));
+    CHECK_CONTAINS(error, Toolchain + path);
+
+    REQUIRE(seal.observe(entry(Toolchain + path, HfsEntry::FILE), error));
+    CHECK(seal.complete(error));
+    CHECK(!seal.observe(entry(Toolchain + path, HfsEntry::FILE), error));
+    CHECK(!seal.observe(entry(Toolchain + path, HfsEntry::SYMLINK), error));
+  }
+
+  // A sealed link of the toolchain, too.
+  extract::DmgSeal link;
+  const std::string linkPath = Toolchain + "usr/include/c++/v1/alias";
+  link.seals[linkPath].symlink = true;
+  link.seals[linkPath].target = "vector";
+  CHECK(!link.complete(error));
+  REQUIRE(link.observe(entry(linkPath, HfsEntry::SYMLINK), error));
+  CHECK(link.complete(error));
+
+  // Other files of the toolchain are not taken and need not be present.
+  extract::DmgSeal other;
+  other.seals[Toolchain + "usr/bin/clang"].digest = digest(sha1);
+  other.seals[Toolchain + "usr/include/c++/v1"].digest = digest(sha1);
+  CHECK(other.complete(error));
+  CHECK(other.observe(entry(Toolchain + "usr/bin/clang", HfsEntry::FILE),
+                      error));
 }

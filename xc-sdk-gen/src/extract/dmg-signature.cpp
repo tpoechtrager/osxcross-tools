@@ -20,6 +20,7 @@
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/apple-roots.h"
 #include "common/formats/archive/xar-signature.h"
+#include "extract/index.h"
 #include "sdk/path.h"
 
 namespace extract {
@@ -27,6 +28,15 @@ namespace extract {
 namespace {
 
 const std::string Contents = "Xcode.app/Contents/";
+
+// The entries that go into the tarballs: those of the SDKs, and the libc++
+// headers and manual pages that are added to them from the toolchain.
+bool extracted(const std::string &path) {
+  const sdk::Location location = sdk::classify(path);
+  return location.kind == sdk::Location::SDK_ENTRY ||
+         (location.kind == sdk::Location::TOOLCHAIN &&
+          keptToolchainPath(location.rest, false));
+}
 
 // Visit only the directories containing the three signed inputs. Keep the
 // buffers until the special slots have been checked and the seal parsed.
@@ -124,8 +134,7 @@ bool DmgSeal::open(image::HfsVolume &volume, std::string &message,
 }
 
 bool DmgSeal::observe(const image::HfsEntry &entry, std::string &error) {
-  if (entry.type == image::HfsEntry::DIRECTORY ||
-      sdk::classify(entry.path).kind != sdk::Location::SDK_ENTRY)
+  if (entry.type == image::HfsEntry::DIRECTORY || !extracted(entry.path))
     return true;
 
   const signature::ResourceSeal *seal = find(entry.path);
@@ -134,7 +143,7 @@ bool DmgSeal::observe(const image::HfsEntry &entry, std::string &error) {
       (seal->symlink ? entry.type != image::HfsEntry::SYMLINK
                      : entry.type != image::HfsEntry::FILE ||
                            seal->digest.empty())) {
-    error = "missing, duplicate or incompatible SDK seal for " + entry.path;
+    error = "missing, duplicate or incompatible seal for " + entry.path;
     return false;
   }
 
@@ -144,10 +153,8 @@ bool DmgSeal::observe(const image::HfsEntry &entry, std::string &error) {
 
 bool DmgSeal::complete(std::string &error) const {
   for (const auto &item : seals) {
-    if (sdk::classify(Contents + item.first).kind ==
-            sdk::Location::SDK_ENTRY &&
-        !seen.count(&item.second)) {
-      error = "missing sealed SDK entry " + item.first;
+    if (extracted(Contents + item.first) && !seen.count(&item.second)) {
+      error = "missing sealed entry " + item.first;
       return false;
     }
   }

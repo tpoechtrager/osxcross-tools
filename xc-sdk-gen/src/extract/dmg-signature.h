@@ -30,8 +30,10 @@ public:
   bool open(image::HfsVolume &volume, std::string &message,
             std::string &error);
 
-  // Match SDK entries during indexing. complete() checks the other
-  // direction, including entries marked optional by CodeResources.
+  // Match the entries that go into the tarballs during indexing: those of
+  // the SDKs, and the libc++ headers and manual pages of the toolchain.
+  // complete() checks the other direction, including entries marked
+  // optional by CodeResources.
   bool observe(const image::HfsEntry &entry, std::string &error);
   bool complete(std::string &error) const;
 

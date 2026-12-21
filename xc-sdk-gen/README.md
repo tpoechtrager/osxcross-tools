@@ -274,9 +274,11 @@ list to Xcode. For example, the command above reports
 Apple signature: ok, but the certificates have expired (certificate "Software Signing", Apple Code Signing CA, expired 2021-04-12, CA expired 2026-10-24), Xcode 6.4
 ```
 
-The SDK paths and literal symlink targets must match `files2` in both directions. Optional entries  
-are required. Omission rules grant no exceptions. Nested code in an SDK is unsupported. Listing  
-checks this inventory. Extraction also checks each file it writes against SHA-256 (`hash2`) or,  
+The SDK paths and literal symlink targets must match `files2` in both directions. The same holds  
+for the libc++ headers and manual pages of the toolchain that the tool adds to the SDKs: every  
+sealed one must be present and match, also if no SDK needs it. Optional entries are required.  
+Omission rules grant no exceptions. Nested code in an SDK is unsupported. Listing checks this  
+inventory. Extraction also checks each file it writes against SHA-256 (`hash2`) or,  
 when absent, SHA-1, before applying SDK changes. The four tested images use SHA-1. A mismatch  
 fails the command and removes started tarballs.
 
