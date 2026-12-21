@@ -354,6 +354,8 @@ With `--verify-signature`, xc-unpack checks before the command:
   [apple-roots](../common/formats/third_party/apple-roots/README.md)) through the certificates in  
   the table, is valid now and is Apple's software update signer (extended key usage  
   1.2.840.113635.100.4.1, as in Xcode `.xip` files and Command Line Tools packages);
+- that the CMS signature of a package, if there is one, signs the same digest with a valid  
+  time-stamp token and a signer that passes the same chain check;
 - that the archived bytes of every member match the SHA-1 or SHA-256 of the table. This reads  
   the whole archive once more.
 
@@ -361,10 +363,9 @@ A missing signature, an untrusted signer, a signature that does not match and a 
 exit with status 1, a signature style that is not supported and every format but `.xip` and  
 `.pkg` with status 4. Nothing is written then; `x` does not create the target.
 
-Not checked: the CMS signature of packages (it signs the same digest), revocation (it needs the  
-network), a file that changes while xc-unpack reads it, and packages inside a disk image. Apple  
-signs the table with SHA-1 digests, so the protection is that of SHA-1. Without the option,  
-nothing changes.
+Not checked: revocation (it needs the network), a file that changes while xc-unpack reads it,  
+and packages inside a disk image. Apple signs the table with SHA-1 digests, so the protection is  
+that of SHA-1. Without the option, nothing changes.
 
 ## Exit status
 

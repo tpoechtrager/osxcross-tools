@@ -79,12 +79,12 @@ handler::Status checkSignature(const archive::FileSource &file,
     return handler::FAILED;
   }
 
-  output.checked("the RSA signature of the table of contents by \"" +
-                 result.signer + "\" (chain to the built-in Apple root)");
+  const char *signatures =
+      result.checkedCms ? "RSA and CMS signatures" : "RSA signature";
+  output.checked(std::string("the ") + signatures +
+                 " of the table of contents by \"" + result.signer +
+                 "\" (chain to the built-in Apple root)");
   output.checked("the archived data of every member against the table");
-
-  for (const std::string &item : result.notChecked)
-    output.notChecked(item);
 
   output.notChecked("revocation of the signer");
   return handler::OK;
