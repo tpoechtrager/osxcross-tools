@@ -138,6 +138,7 @@ done
 par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
 par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/bsd-compat.c" -o "$O/obj/bsd-compat.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strftime.c" -o "$O/obj/strftime.o"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
 fi

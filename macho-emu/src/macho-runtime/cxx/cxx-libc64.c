@@ -337,13 +337,7 @@ size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
   return strxfrm(d, s, n);
 }
 
-size_t strftime(char* b, size_t n, const char* f, const void* t) {
-  (void)b;
-  (void)n;
-  (void)f;
-  (void)t;
-  return 0;
-}
+extern size_t strftime(char* b, size_t n, const char* f, const void* t); /* libc/strftime.c */
 
 size_t strftime_l(char* b, size_t n, const char* f, const void* t, void* l) {
   (void)l;

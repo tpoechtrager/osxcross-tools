@@ -170,6 +170,7 @@ readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 mkstemp mkstemp 0
 bsd-compat bsd-compat 0
+strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0
 fs-at fs-at 0
