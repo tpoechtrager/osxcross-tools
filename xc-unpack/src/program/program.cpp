@@ -33,8 +33,8 @@ namespace {
 // --verify-signature: Apple's signature of a .xip or .pkg and the archived
 // data of every member, checked before the command runs.
 handler::Status checkSignature(const archive::FileSource &file,
-                               detect::Format format, io::Output &output,
-                               std::string &error) {
+                               detect::Format format, bool verbose,
+                               io::Output &output, std::string &error) {
   if (format != detect::XIP && format != detect::XAR &&
       format != detect::PKG) {
     error = std::string("--verify-signature supports only .xip and .pkg "
@@ -79,11 +79,14 @@ handler::Status checkSignature(const archive::FileSource &file,
     return handler::FAILED;
   }
 
-  const char *signatures =
-      result.checkedCms ? "RSA and CMS signatures" : "RSA signature";
-  output.checked(std::string("the ") + signatures +
-                 " of the table of contents by \"" + result.signer +
-                 "\" (chain to the built-in Apple root)");
+  output.checked(archive::describeXarSignature(result, false));
+
+  if (verbose)
+    output.checked(std::string("the ") +
+                   (result.checkedCms ? "RSA and CMS signatures"
+                                      : "RSA signature") +
+                   " of the table of contents");
+
   output.checked("the archived data of every member against the table");
 
   output.notChecked("revocation of the signer");
@@ -233,7 +236,8 @@ int run(const std::vector<std::string> &args, io::Output &output) {
 
   // Before the command writes anything, so that a failure leaves no output.
   if (options.request.verifySignature) {
-    const handler::Status checked = checkSignature(file, format, output, error);
+    const handler::Status checked =
+        checkSignature(file, format, options.verbose, output, error);
 
     if (checked != handler::OK) {
       output.printError("xc-unpack: %s: %s\n", options.file.c_str(),

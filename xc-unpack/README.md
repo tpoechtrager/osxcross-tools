@@ -352,20 +352,39 @@ With `--verify-signature`, xc-unpack checks before the command:
   key of the first certificate in the table;
 - that this certificate chains to an Apple root built into the program (see  
   [apple-roots](../common/formats/third_party/apple-roots/README.md)) through the certificates in  
-  the table, is valid now and is Apple's software update signer (extended key usage  
-  1.2.840.113635.100.4.1, as in Xcode `.xip` files and Command Line Tools packages);
+  the table, and is Apple's software update signer: extended key usage 1.2.840.113635.100.4.1  
+  with Apple's marker extensions, as in Xcode `.xip` files and Command Line Tools packages, or  
+  the signers of 2007 to 2012 (Xcode 3.2.6 and 4.2) under the intermediate of that time, which  
+  the program knows by its SHA-256;
 - that the CMS signature of a package, if there is one, signs the same digest with a valid  
-  time-stamp token and a signer that passes the same chain check;
+  time-stamp token and a signer that passes the same chain check. The authority of the token must  
+  chain to the same Apple root and have the extended key usage timeStamping;
 - that the archived bytes of every member match the SHA-1 or SHA-256 of the table. This reads  
   the whole archive once more.
+
+The certificates are checked at the time of the time-stamp token if the package has one, so that  
+a signature stays valid after its certificate expired. Without a token (every `.xip`, packages  
+before 2019), the signer and the intermediate may have expired, if each was issued while its  
+issuer was valid; the Apple root must be valid now. A certificate that is not yet valid is an  
+error. The message says what was found:
+
+```
+checked: Apple signature (certificate "Software Update", Apple Software Update CA, valid until 2029-04-14)
+checked: Apple signature, but the certificate has expired (certificate "Software Update", Apple Software Update CA, expired 2019-10-24)
+checked: Apple signature, valid when signed on 2019-10-04 (certificate "Software Update", Apple Software Update CA, expired 2019-10-24)
+```
+
+With an expired certificate and no time-stamp, nothing shows when the file was signed. `-v` also  
+says whether the RSA signature or the RSA and CMS signatures were checked.
 
 A missing signature, an untrusted signer, a signature that does not match and a damaged member  
 exit with status 1, a signature style that is not supported and every format but `.xip` and  
 `.pkg` with status 4. Nothing is written then; `x` does not create the target.
 
-Not checked: revocation (it needs the network), a file that changes while xc-unpack reads it,  
-and packages inside a disk image. Apple signs the table with SHA-1 digests, so the protection is  
-that of SHA-1. Without the option, nothing changes.
+Not checked: revocation (it needs the network), a file that changes between the signature check  
+and the command (the command reads the file again), and packages inside a disk image. Apple  
+signs the table with SHA-1 digests, so the protection is that of SHA-1. Without the option,  
+nothing changes.
 
 ## Exit status
 
