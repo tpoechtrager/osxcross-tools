@@ -30,7 +30,7 @@ Code that the tools share:
 | `base/udif/` | The 512-byte trailer of a UDIF disk image (.dmg): the magic and the fields (`trailer.h`). The readers of the images are in `formats/image/`. |
 | `base/macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh`; the manifest of the Apple root certificates (`apple-roots/`) ([README](formats/third_party/README.md)). |
-| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, property lists and XML (`make -C fuzz`, needs Clang). |
+| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, installer packages, property lists and XML (`make -C fuzz`, needs Clang). |
 
 The base directories (`plist/`, `json/`, `xml/`, `http/`, `util/`, `platform/`, `hmap/`, `udif/` and
 `macho/`) are in `base/`. The namespaces are `plist`, `xml`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `hmap`, `udif`, `keychain`, `identity`, `blob`, `signature`, `requirements` and others (see the headers). The tools include
