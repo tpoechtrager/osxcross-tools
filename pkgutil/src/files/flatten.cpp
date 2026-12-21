@@ -173,7 +173,12 @@ bool walk(platform::Directory &dir, size_t parent,
         else
           firstLink[key] = items[index].id;
       }
-    } else if (items[index].info.type != platform::FILE_SYMLINK) {
+    } else if (items[index].info.type == platform::FILE_SYMLINK) {
+      if (!dir.readSymlink(name, items[index].link)) {
+        error = "cannot read the symbolic link '" + name + "'";
+        return false;
+      }
+    } else {
       error = "'" + name + "' is not a regular file, directory or symbolic "
               "link";
       return false;
@@ -221,28 +226,11 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     return 1;
   }
 
-  // The first pass: the checksums and sizes of the file data, and the targets
-  // of symbolic links.
+  // The first pass: the checksums and sizes of the file data.
   std::vector<uint8_t> buffer(PieceSize);
   uint64_t heap = 20; // the checksum of the table comes first
 
   for (Item &item : items) {
-    if (item.info.type == platform::FILE_SYMLINK) {
-      if (!platform::readLink(util::joinPath(root, [&] {
-            std::string path;
-
-            for (size_t i = 0; i < item.parts.size(); ++i)
-              path += (i ? "/" : "") + item.parts[i];
-
-            return path;
-          }()), item.link)) {
-        err << "Could not open directory: " << directory << "\n";
-        return 1;
-      }
-
-      continue;
-    }
-
     if (item.info.type != platform::FILE_REGULAR || item.hardOf != 0)
       continue;
 
