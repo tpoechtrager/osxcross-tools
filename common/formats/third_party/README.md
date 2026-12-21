@@ -9,7 +9,7 @@ directory with its version, a make fragment and a probe program, and a README wi
 | libdeflate | gzip output, zlib data (XAR, UDIF, HFS+) | [libdeflate/](libdeflate/README.md) |
 | libbz2 (bzip2) | bzip2 blocks of disk images, bzip2 XAR members and files | [bzip2/](bzip2/README.md) |
 | LZFSE (Apple) | LZFSE data of Apple Archive streams, AEA files, ULFO images and HFS+ files, only with `LZFSE=1` (default `0`) | [lzfse/](lzfse/README.md) |
-| Apple root certificates | the trust anchors of XIP and package signatures, as C++ arrays | [apple-roots/](apple-roots/README.md) |
+| Apple root certificates | the trust anchors of AEA, XIP and package signatures, as C++ arrays | [apple-roots/](apple-roots/README.md) |
 
 ## System library or pinned version
 

@@ -215,7 +215,8 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   XarTrust trust;
 
   for (const AppleRootCertificate &root : getAppleRootCertificates())
-    trust.anchors.push_back(root.der);
+    if (root.fileName == "AppleIncRootCertificate.cer")
+      trust.anchors.push_back(root.der);
 
   trust.time = time;
 
