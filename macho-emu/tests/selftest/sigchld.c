@@ -9,6 +9,13 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <TargetConditionals.h>
+
+#if TARGET_OS_WATCH /* the watchOS SDK marks posix_spawn unavailable; the C library of the emulator has it */
+extern int watch_posix_spawn(pid_t*, const char*, const posix_spawn_file_actions_t*, const posix_spawnattr_t*,
+                             char* const[], char* const[]) __asm__("_posix_spawn");
+#define posix_spawn watch_posix_spawn
+#endif
 
 extern char** environ;
 static int n;
