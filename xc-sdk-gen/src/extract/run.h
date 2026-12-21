@@ -37,8 +37,9 @@ struct RunOptions {
   bool force;
   // Check the SHA-1 of the input (--no-verify turns it off).
   bool verify;
-  // --verify-signature: only an .xip, with Apple's signature checked before
-  // anything is written (and the SHA-1 of Content, as 'verify').
+  // --verify-signature: only an .xip, or a Command Line Tools image whose
+  // packages are signed, with Apple's signature checked before anything is
+  // written (and the SHA-1 of Content, or of the packages, as 'verify').
   bool verifySignature;
   // -j was not given: extract.jobs is the number of processors, and is lowered
   // if the memory would not be enough (extract/threads.h).

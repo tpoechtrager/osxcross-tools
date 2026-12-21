@@ -19,6 +19,7 @@ LIB_SRCS = \
   extract/report.cpp \
   extract/router.cpp \
   extract/run.cpp \
+  extract/signature.cpp \
   extract/tarballs.cpp \
   extract/threads.cpp \
   extract/verify.cpp \

@@ -246,3 +246,32 @@ TEST("a disk image of the old Xcode without a Command Line Tools package is "
   CHECK_EQ(result.status, 1);
   CHECK_NOT_CONTAINS(result.err, "Command Line Tools");
 }
+
+// A signed package cannot be made here (see xip.cpp); the packages of the
+// fixtures are not signed, which is what the option must refuse before it
+// writes anything. The disk image itself is accepted as an input.
+TEST("--verify-signature refuses unsigned packages of a Command Line Tools "
+     "image") {
+  for (const char *name : {"clt-mojave", "clt-loose"}) {
+    ut::Context context(name);
+    const std::string dir = freshDirectory(std::string("clt-sig-") + name);
+    harness::Result result =
+        runTool({"--verify-signature", "-o", dir, input(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "not signed: the archive has no RSA signature");
+    CHECK_NOT_CONTAINS(result.err, "supports only");
+    CHECK(filesIn(dir).empty());
+
+    result = runTool({"--verify-signature", "-l", input(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.out, "");
+  }
+
+  // Another disk image is still refused.
+  harness::Result other = runTool({"--verify-signature", "-o",
+                                   freshDirectory("clt-sig-other"),
+                                   input("not-clt")});
+  CHECK_EQ(other.status, 1);
+  CHECK_CONTAINS(other.err, "--verify-signature supports only .xip files "
+                            "and Command Line Tools disk images");
+}

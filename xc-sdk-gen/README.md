@@ -135,7 +135,7 @@ files it started writing for that input.
 | `--full-index` | Read every segment of an `.aea` during indexing. |
 | `--full-scan` | Decode the entire archive during extraction, including chunks outside the selected SDKs. |
 | `--no-verify` | Skip the [payload checksums](#input-checks) for faster extraction. |
-| `--verify-signature` | Require an `.xip` with [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
+| `--verify-signature` | Require an `.xip`, or a Command Line Tools `.dmg` whose packages have [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
 | `-v`, `--verbose` | Show memory estimates, thread counts and SDK contents. Use `-vv` for details about decoded chunks. |
 | `-q`, `--quiet` | Suppress progress messages and warnings. |
 | `-h`, `--help` | Show command-line help. |
@@ -225,14 +225,33 @@ They do not authenticate the publisher.
 
 ### Signature check
 
-`--verify-signature` authenticates an `.xip` before anything is written. It checks the RSA  
-signature of the XAR table of contents, and that the signer chains to an Apple root built into  
-the program (see [apple-roots](../common/formats/third_party/apple-roots/README.md)) and is  
-Apple's software update signer (extended key usage 1.2.840.113635.100.4.1). The table holds the  
-SHA-1 of `Content`, which the default check compares, so the option requires that check. As  
-with a damaged download, a mismatch found after the tarballs were started deletes them.  
-Revocation is not checked, and Apple signs SHA-1 digests. AEA files, disk images and installed  
-trees are refused with this option.
+`--verify-signature` authenticates an `.xip`, or the packages of a Command Line Tools `.dmg`,  
+before anything is written. It checks the RSA signature of the XAR table of contents (and a CMS  
+signature, if the package has one), and that the signer chains to an Apple root built into the  
+program (see [apple-roots](../common/formats/third_party/apple-roots/README.md)) and is Apple's  
+software update signer. The README of [xc-unpack](../xc-unpack/README.md#signatures) lists the  
+accepted signers and how the time of the check is chosen. The output says what was found:
+
+```
+Apple signature: ok (certificate "Software Update", Apple Software Update CA, valid until 2029-04-14)
+Apple signature: ok, but the certificate has expired (certificate "Software Update", Apple Software Update CA, expired 2019-10-24)
+Apple signature: ok, valid when signed on 2019-10-04 (certificate "Software Update", Apple Software Update CA, expired 2019-10-24)
+```
+
+If the CA has expired as well, the text says so (`..., expired 2019-10-24, CA expired 2015-02-14`).  
+Without a time-stamp, an expired certificate shows only that Apple issued it, not when the file  
+was signed.
+
+- **XIP:** the table holds the SHA-1 of `Content`, which the default check compares, so the option  
+  requires that check. As with a damaged download, a mismatch found after the tarballs were  
+  started deletes them.
+- **Command Line Tools:** every package of the image must be signed, and the archived data of  
+  every member of every package must match the table; an unsigned package is an error. The  
+  disk image itself is not signed.
+
+Revocation is not checked, and Apple signs SHA-1 digests. A file that changes between the check  
+and the extraction is not detected, because the input is read again. AEA files, Xcode disk  
+images and installed trees are refused with this option.
 
 ## How SDKs are packaged
 

@@ -22,12 +22,14 @@
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/udif.h"
 #include "extract/entry-reader.h"
 #include "extract/plan-run.h"
+#include "extract/signature.h"
 #include "sdk/path.h"
 #include "sdk/platforms.h"
 
@@ -488,6 +490,7 @@ bool processCommandLineTools(const archive::FileSource &file,
   }
 
   std::vector<std::unique_ptr<image::HfsFileSource> > sources;
+  std::vector<std::string> signatures;
   PackageFiles pkg;
   std::vector<Payload> payloads;
 
@@ -500,6 +503,24 @@ bool processCommandLineTools(const archive::FileSource &file,
     if (!xar.open(*sources.back(), error)) {
       error = path + ": " + package->path + ": " + error;
       return false;
+    }
+
+    // Before anything is read from the package, let alone written.
+    if (options.verifySignature) {
+      std::string text;
+      const std::string label = path + ": " + package->path;
+
+      if (!checkAppleSignature(xar, label, text, error))
+        return false;
+
+      if (!archive::verifyXarMembers(xar, error)) {
+        error = label + ": damaged: " + error;
+        return false;
+      }
+
+      if (std::find(signatures.begin(), signatures.end(), text) ==
+          signatures.end())
+        signatures.push_back(text);
     }
 
     for (const archive::XarFile &member : xar.files()) {
@@ -532,6 +553,11 @@ bool processCommandLineTools(const archive::FileSource &file,
   }
 
   notice->end();
+
+  // One line for the packages that have the same certificates.
+  for (const std::string &text : signatures)
+    report.line(NORMAL, text);
+
   report.line(VERBOSE,
               "  " +
                   (loose ? util::plural(packageFiles.size(), "package",

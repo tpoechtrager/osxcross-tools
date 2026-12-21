@@ -24,7 +24,6 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
-#include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "extract/aea.h"
 #include "extract/clt.h"
@@ -33,12 +32,17 @@
 #include "extract/installed.h"
 #include "extract/plan-run.h"
 #include "extract/plan.h"
+#include "extract/signature.h"
 #include "extract/verify.h"
 #include "sdk/platforms.h"
 
 namespace extract {
 
 namespace {
+
+const char *const SignatureInputs =
+    "--verify-signature supports only .xip files and Command Line Tools "
+    "disk images";
 
 // Writes the SDKs from the chunks of an .xip. The SHA-1 of the Content is
 // checked on a thread of its own that was started before the index pass; if it
@@ -125,28 +129,12 @@ bool processXip(archive::FileSource &file, const std::string &path,
   }
 
   if (options.verifySignature) {
-    const int64_t now =
-        std::chrono::duration_cast<std::chrono::seconds>(
-            std::chrono::system_clock::now().time_since_epoch())
-            .count();
-    archive::XarSignatureResult result;
-    std::string reason;
-    const archive::XarSignatureStatus status = archive::verifyXarSignature(
-        xar, archive::getAppleSoftwareUpdateTrust(now), result, reason);
+    std::string text;
 
-    if (status != archive::XAR_SIGNATURE_VALID) {
-      error = path + ": " +
-              (status == archive::XAR_SIGNATURE_MISSING
-                   ? "not signed: "
-                   : status == archive::XAR_SIGNATURE_UNTRUSTED
-                         ? ""
-                         : "invalid or unsupported signature: ") +
-              reason;
+    if (!checkAppleSignature(xar, path, text, error))
       return false;
-    }
 
-    report.line(NORMAL, "Signature of the input: ok (\"" + result.signer +
-                            "\", chain to the built-in Apple root)");
+    report.line(NORMAL, text);
   }
 
   const archive::XarFile *contentFile = xar.find("Content");
@@ -318,7 +306,7 @@ bool processInput(const std::string &path, const RunOptions &options,
       std::chrono::steady_clock::now();
   const std::string fileName = displayBaseName(path);
   if (options.verifySignature && util::isDirectory(path)) {
-    error = path + ": --verify-signature supports only .xip files";
+    error = path + ": " + SignatureInputs;
     return false;
   }
 
@@ -345,9 +333,12 @@ bool processInput(const std::string &path, const RunOptions &options,
                              util::formatBytes(forkLength) + " is read");
   }
 
+  // The signature of a Command Line Tools image is that of its packages.
   if (options.verifySignature &&
-      (forkLength != 0 || isAeaFile(file) || isDiskImage(file))) {
-    error = path + ": --verify-signature supports only .xip files";
+      (isAeaFile(file) ||
+       (isDiskImage(file) ? !isCommandLineToolsImage(file)
+                          : forkLength != 0))) {
+    error = path + ": " + SignatureInputs;
     return false;
   }
 
