@@ -11,7 +11,6 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
-#include "common/formats/extract/cpio-extraction.h"
 #include "handler/xip.h"
 
 #include <algorithm>
@@ -27,6 +26,7 @@
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/extract/cpio-extraction.h"
 #include "handler/chunks.h"
 #include "handler/extract-session.h"
 #include "handler/stream.h"

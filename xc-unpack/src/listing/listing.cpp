@@ -14,6 +14,7 @@
 #include "listing/listing.h"
 
 #include <cstdio>
+
 #include "common/base/util/text.h"
 
 namespace listing {
