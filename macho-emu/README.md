@@ -579,8 +579,8 @@ work with real and green threads; a wait that nothing ends is a deadlock for the
 signal numbers and flags. As on Darwin, there is no `sigtimedwait`, `sigwaitinfo` or `sigqueue`. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
 `ucontext_t`, and `uc_mcontext` holds the general registers and the pc. A handler can change them; sigreturn  
 takes them from there. `setjmp`, `sigsetjmp(env, 1)` and `siglongjmp` save and restore the signal mask, so a  
-handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) and [sigflags.c](tests/selftest/sigflags.c)  
-for the tests; sigflags.c compares with the output of macOS 26.
+handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c), [sigflags.c](tests/selftest/sigflags.c)  
+and [sigdefault.c](tests/selftest/sigdefault.c) for the tests; the last two compare with the output of macOS 26.
 
 - The rules of xnu apply: signals that become deliverable at once all get a frame, and the handler of the highest  
   number runs first. A signal that is ignored, by `SIG_IGN` or by its default action, is dropped even while it is  
@@ -596,13 +596,17 @@ for the tests; sigflags.c compares with the output of macOS 26.
 - Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
   number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
-  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED` or `CLD_KILLED`, `si_pid`,  
-  and `si_status` (the exit status, or the Darwin number of the signal).
+  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED`, `CLD_KILLED` or `CLD_STOPPED`, `si_pid`,  
+  and `si_status` (the exit status, or the Darwin number of the signal); as on Darwin, a child that continues  
+  sends none, and with `SA_NOCLDWAIT` no child sends one and `waitpid` fails with `ECHILD`.
 - A write to a pipe or socket without a reader fails with `EPIPE` and sends `SIGPIPE` to the thread, as on  
   Darwin: a program without a handler ends by `SIGPIPE`. `send` with `MSG_NOSIGNAL` and a socket with  
   `SO_NOSIGPIPE` give only the error.
 - A signal whose default action ends the program ends the loader by the same signal of the host (a shell  
-  shows 128 plus the Linux number). `SIGABRT` gives 134, as `abort()`.
+  shows 128 plus the Linux number), without a core file. `SIGEMT`, which Linux lacks, ends it by `SIGSTKFLT`, which  
+  a parent under the emulator sees as `SIGEMT`. `abort()` without a handler of `SIGABRT` exits with 134. The stop  
+  signals (`SIGSTOP`, `SIGTSTP`, `SIGTTIN`, `SIGTTOU`) stop the loader by the same signal, and with `--native` its  
+  helper.
 
 Limits:
 
@@ -615,7 +619,7 @@ Limits:
   restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
   restored. A handler cannot change the segment registers of i386.
 - `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
-  the program itself. `SIGSTOP` and the other stop signals stop the loader.
+  the program itself.
 
 ### Memory
 

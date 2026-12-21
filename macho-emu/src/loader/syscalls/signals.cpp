@@ -6,8 +6,12 @@
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <signal.h>
 #include <sys/resource.h>
+#ifdef __linux__
+#include <sys/prctl.h>
+#endif
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -25,8 +29,12 @@ enum { D_SA_ONSTACK = 1, D_SA_RESTART = 2, D_SA_RESETHAND = 4, D_SA_NOCLDSTOP = 
 enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
 enum { D_EPERM = 1, D_ESRCH = 3, D_EINTR = 4, D_ENOMEM = 12, D_EFAULT = 14, D_EINVAL = 22 };
 
-#ifndef SIGEMT // Linux has neither SIGEMT nor SIGINFO
+#ifndef SIGEMT // Linux has neither SIGEMT nor SIGINFO. SIGSTKFLT, which ends a process too and has no Darwin number,
+#ifdef SIGSTKFLT // stands for SIGEMT: a parent under the emulator sees a child that SIGEMT ended.
+#define SIGEMT SIGSTKFLT
+#else
 #define SIGEMT 0
+#endif
 #endif
 #ifndef SIGINFO
 #define SIGINFO 0
@@ -42,6 +50,7 @@ bool forwarded(int sig) {
   switch (sig) {
     case D_HUP: case D_INT: case D_QUIT: case D_PIPE: case D_TERM: case D_URG: case D_CHLD: case D_IO:
     case D_XCPU: case D_XFSZ: case D_VTALRM: case D_PROF: case D_WINCH: case D_USR1: case D_USR2:
+    case D_CONT: case D_TSTP: case D_TTIN: case D_TTOU:
       return true;
   }
 
@@ -115,7 +124,7 @@ int Signals::fromHost(int hs) {
 }
 
 // The status word of wait with Darwin's signal numbers and its encoding of a continued child. A host signal without
-// a Darwin number (SIGSTKFLT, SIGPWR, the real-time signals) keeps its number.
+// a Darwin number (SIGPWR, the real-time signals) keeps its number.
 int Signals::darwinStatus(int st) {
   auto darwin = [](int hs) {
     int d = fromHost(hs);
@@ -269,6 +278,10 @@ void Signals::hostArrived(int sig, const siginfo_t* si) {
   HostInfo& h = hostInfo[sig];
   int status = si->si_status;
 
+  if (sig == D_CHLD && si->si_code == CLD_CONTINUED) {
+    return; // Darwin sends no SIGCHLD when a child continues
+  }
+
   if (sig == D_CHLD && si->si_code != CLD_EXITED) {
     int d = fromHost(status);
     status = d ? d : status;
@@ -382,6 +395,10 @@ void Signals::setHostAction(int sig) {
   sigfillset(&sa.sa_mask);
   sa.sa_flags = SA_RESTART | SA_SIGINFO;
 
+  if (sig == D_CHLD) { // the host reaps the children itself with SA_NOCLDWAIT, as xnu does
+    sa.sa_flags |= (chldFlags & D_SA_NOCLDSTOP ? SA_NOCLDSTOP : 0) | (chldFlags & D_SA_NOCLDWAIT ? SA_NOCLDWAIT : 0);
+  }
+
   if (sig == D_PIPE) {
     sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
   } else if (act[sig].handler == 0) {
@@ -400,7 +417,8 @@ void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
 
   for (int s = 1; s < NSIG_D; s++) {
-    if (b & bit(s) && !discarded(s)) {
+    // xnu sends no SIGCHLD to a parent with SA_NOCLDWAIT; Linux does.
+    if (b & bit(s) && !discarded(s) && !(s == D_CHLD && (chldFlags & D_SA_NOCLDWAIT))) {
       procPending |= bit(s);
       procInfo[s] = Info();
       procInfo[s].code = hostInfo[s].code;
@@ -462,14 +480,31 @@ void Signals::defaultAction(int sig) {
     case D_URG: case D_CONT: case D_CHLD: case D_IO: case D_WINCH: case D_INFO:
       return;
 
-    case D_STOP: case D_TSTP: case D_TTIN: case D_TTOU:
-      kill(getpid(), SIGSTOP);
-      return;
+    // The loader stops by the same signal (the host's default action), so that the parent sees which one, and the
+    // helper of --native with it. A signal to the thread itself stops it before pthread_kill returns.
+    case D_STOP: case D_TSTP: case D_TTIN: case D_TTOU: {
+      int helper = m.cpu().hostPid(), hs = toHost(sig);
 
-    case D_ABRT: // as abort() without a handler: exit status 134
-      m.exitStatus = EXIT_ABORT;
-      m.cpu().stop();
+      if (helper > 0) {
+        kill(helper, SIGSTOP);
+      }
+
+      if (sig != D_STOP) {
+        signal(hs, SIG_DFL);
+      }
+
+      pthread_kill(pthread_self(), hs);
+
+      if (sig != D_STOP) {
+        setHostAction(sig);
+      }
+
+      if (helper > 0) {
+        kill(helper, SIGCONT);
+      }
+
       return;
+    }
 
   }
 
@@ -481,6 +516,9 @@ void Signals::defaultAction(int sig) {
   if (hs) {
     rlimit r = {0, 0};
     setrlimit(RLIMIT_CORE, &r);
+#ifdef __linux__
+    prctl(PR_SET_DUMPABLE, 0); // a core_pattern that pipes to a program ignores the limit of 0, and sets the core bit
+#endif
     signal(hs, SIG_DFL);
     sigset_t s;
     sigemptyset(&s);
