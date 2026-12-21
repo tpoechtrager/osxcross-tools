@@ -1,0 +1,37 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#ifndef PKGUTIL_SIGNATURE_SIGNATURE_H
+#define PKGUTIL_SIGNATURE_SIGNATURE_H
+
+#include <ostream>
+#include <string>
+
+namespace signature {
+
+// "pkgutil --check-signature <path>": prints the status of the signature of
+// the package and its certificate chain to 'out' as Apple's pkgutil does,
+// and the failures to open the package to 'err'. Returns the exit status: 0
+// for a signature that is valid and trusted, 1 otherwise.
+//
+// Trust: Apple's roots with the policies of the installer identities and of
+// Apple's software update signers, and the roots in the file named by
+// OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS (certificates in PEM or DER, which
+// stand for the roots that the system or the user trusts on a Mac). No
+// revocation check. The RSA signature is checked too, which Apple's does not.
+int checkSignature(const std::string &path, std::ostream &out,
+                   std::ostream &err);
+
+} // namespace signature
+
+#endif // PKGUTIL_SIGNATURE_SIGNATURE_H

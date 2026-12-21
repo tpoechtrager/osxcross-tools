@@ -1,0 +1,46 @@
+# pkgutil
+
+The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
+the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
+text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature` is
+implemented so far; `--expand`, `--expand-full`, `--flatten`, `--bom` and `--payload-files` exit with
+status 2 and say that they are not implemented.
+
+## Build
+
+```sh
+make                  # ./pkgutil
+make check            # the tests (needs the openssl tool)
+./check_coding_style.sh
+```
+
+See [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables of the
+libraries.
+
+## `--check-signature <package>`
+
+Prints the status of the signature and the certificate chain, in the format of Apple's pkgutil on
+macOS 26. The output of this tool was compared byte for byte with Apple's for packages signed by this
+repository's [productsign](../productsign/README.md) with synthetic installer identities (trusted, not
+trusted, damaged CMS signature, damaged member), and Apple's `productsign` output and Apple's Command
+Line Tools packages were read by this tool.
+
+| Status line | Meaning |
+|---|---|
+| `signed Apple Software` | Apple's software update signer, with the roots and policies of [xc-unpack](../xc-unpack/README.md). A trusted time-stamp adds `Signed with a trusted timestamp on: <date>`. |
+| `signed by a developer certificate issued by Apple for distribution` | A Developer ID Installer or 3rd Party Mac Developer Installer signer whose chain ends at one of Apple's roots. This text is not measured: no package of Apple's program was available. |
+| `signed by a certificate trusted on this system` | The same, with a chain that ends at a root listed in the file named by `OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS=<file>` (extension; certificates in PEM or DER). It stands for the roots that macOS trusts for the system or the user (Apple's text is `trusted on this system` or `trusted for current user`). |
+| `signed by untrusted certificate` | A valid signature whose chain does not end at a root as above. The chain is printed as far as the package has it. Exit status 1. |
+| `invalid signature` | The signature does not match, or the CMS signature cannot be read. Exit status 1. |
+| `package is invalid (checksum did not verify)` | The data of a member does not match the checksum of the table. Exit status 1. |
+| `no signature` | Exit status 1. |
+
+The checks run offline: no revocation check, and the trust settings of macOS and of the user are not
+read. Unlike Apple's tool, this one also checks the RSA signature, not only the CMS signature. The
+installer signers are recognized by their extended key usage (1.2.840.113635.100.4.13 for Developer ID
+Installer, confirmed by Apple's Developer ID certification practice statement; 100.4.9 for the Mac App
+Store installer, not confirmed) and their marker extensions.
+
+A path that does not exist gives `Package does not exist: <path>`, a file that is not a package
+`Could not open package: <path>`, both on the error stream with exit status 1. The usage and the
+messages for unknown and ambiguous options follow Apple's tool.
