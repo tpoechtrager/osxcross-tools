@@ -163,6 +163,15 @@ int munlock(const void* p, size_t n) {
   return merr(emu_munlock(p, n));
 }
 
+/* Nothing is paged out: every page of the range is resident. */
+int mincore(const void* p, size_t n, char* vec) {
+  unsigned long page = (unsigned long)getpagesize(), first = (unsigned long)p & ~(page - 1);
+
+  for (unsigned long k = (n + ((unsigned long)p - first) + page - 1) / page; k; k--)
+    *vec++ = 1; /* MINCORE_INCORE */
+  return 0;
+}
+
 int minherit(void* p, size_t n, int inherit) {
   return merr(emu_minherit(p, n, inherit));
 }
