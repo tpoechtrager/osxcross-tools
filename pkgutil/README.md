@@ -1,40 +1,9 @@
 # pkgutil
 
-The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
-the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
-text) need a Mac and exit with status 2 and a message. All the file commands are implemented:
-`--check-signature`, `--payload-files`, `--bom`, `--expand`, `--expand-full` and `--flatten`.
-
-## `--flatten <directory> <package>`
-
-Writes the tree of the directory as a flat package. Unlike Apple's tool, this one stores the members without
-compression and reads each file twice (the SHA-1 first, then the data, which must still have the same
-SHA-1), so its memory does not depend on the size of the files. Each name is opened through the directory it
-is in and no symbolic link is followed. The package is written under a temporary name and replaces an
-existing one. A package inside the directory is refused (`Could not open package for creation: <package>`),
-a path that is not a directory gives `Could not open directory: <path>`.
-
-The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner, group, ctime
-or atime (Apple's tool writes them, and also bytes of uninitialized memory in some `FinderCreateTime`
-elements). Hard links are written as Apple's tool writes them (`link="original"` and the id of the first
-link, with the device and the inode). Apple's own pkgutil does not expand such a package: it fails at the
-link, also for the package that its own `--flatten` wrote, so hard links are not checked. Apple's pkgutil
-expands the other packages of this tool (checked on macOS 26 for a tree with directories, an empty file, a
-symbolic link and files of 1000 and 300000 bytes).
-
-## Comparison with Apple's pkgutil
-
-`tests/scripts/macos-check.sh` compares this tool and productsign with Apple's pkgutil on a Mac (steps
-`input`, `prepare`, `check` and `compare`, described in the script). It signs packages with this
-productsign, lets Apple's pkgutil read them, and compares `--check-signature`, `--payload-files`, `--bom`,
-`--expand` and `--expand-full` byte by byte or tree by tree. The last run compared 12 packages with no
-difference.
-
-## Platforms
-
-Linux, macOS and the BSDs. The MinGW build compiles (checked), but on Windows `--expand`, `--expand-full` and
-`--bom` fail, because the directory functions of the platform layer are not implemented there; `--check-signature`
-and `--payload-files` should work (not run on Windows).
+The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives):  
+`--check-signature`, `--payload-files`, `--bom`, `--expand`, `--expand-full` and `--flatten`. The  
+commands of the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the  
+others of its usage text) need a Mac; they exit with status 2 and a message.
 
 ## Build
 
@@ -44,50 +13,23 @@ make check            # the tests (needs the openssl tool)
 ./check_coding_style.sh
 ```
 
-See [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables of the
-libraries.
+See [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables  
+of the libraries.
 
-## `--payload-files <package>`
+## Platforms
 
-Prints the paths in the cpio archive of each `Payload` member (at the top level of a component package,
-and in each `<name>.pkg` directory of a product archive), one per line in the order of the archive, with `.`
-first. A package without a payload gives no output. The Payload may be a plain cpio archive (odc or new
-format), or a gzip, xz, bzip2 or pbzx stream of one. The list comes from the cpio archive, not from the
-Bom (Apple's tool was only measured with packages whose Bom and cpio archive agree). A file that is not
-a package, or a damaged payload, gives `Could not open package to list files: <path>` and status 1.
-
-## `--bom <package>`
-
-Writes the `Bom` members (at the top level of a component package, and in each `<name>.pkg` directory of a
-product archive) into a new directory `/tmp/<package file name>.boms.<6 random characters>` with the
-directory structure of the package (mode 0700 for the directories, 0644 for the files) and prints the path of
-each file, as Apple's pkgutil does. The files are not parsed. A file that is not a package gives `Could not
-open package to extract Bom: <path>` and status 1. The times of the files are not set to those of the members.
-
-## `--expand <package> <directory>` and `--expand-full`
-
-Writes the members of the package into a new directory, which must not exist: `Bom`, `PackageInfo` and the
-others as files, the `Scripts` member as a directory with the tree of its cpio archive, and the `Payload`
-member as a file (the cpio archive as stored). `--expand-full` also expands `Payload` into a directory.
-The directories and files of a product archive (`Distribution`, `Resources`, a directory for each
-component) are written the same way. On macOS 26 the trees that Apple's pkgutil and this tool write
-for a pkgbuild package with scripts, a symbolic link, a hard link and an empty file, and for a productbuild
-archive of it, have the same names, modes and contents.
-
-Differences: the files of a hard link in a payload are written as copies, not as links (the link count
-differs); a failure leaves what was written; there is no check of the whole package before the first
-write. Names that lead out of the directory, existing files and links in the path are refused as xc-unpack
-does ([xc-unpack](../xc-unpack/README.md#x)). The messages for an existing directory are those of Apple's
-tool: `Error encountered while creating <directory>. Error 17: File exists` (`--expand`) and `Could not
-unarchive <package> (The operation couldn’t be completed. File exists)` (`--expand-full`).
+Linux, macOS and the BSDs. The MinGW build compiles (checked) and was not run. On Windows  
+`--expand`, `--expand-full` and `--flatten` fail, because the platform layer has no directory  
+functions there, and `--bom` writes below `/tmp`. `--check-signature` and `--payload-files` should  
+work.
 
 ## `--check-signature <package>`
 
-Prints the status of the signature and the certificate chain, in the format of Apple's pkgutil on
-macOS 26. The output of this tool was compared byte for byte with Apple's for packages signed by this
-repository's [productsign](../productsign/README.md) with synthetic installer identities (trusted, not
-trusted, damaged CMS signature, damaged member), and Apple's `productsign` output and Apple's Command
-Line Tools packages were read by this tool.
+Prints the status of the signature and the certificate chain, in the format of Apple's pkgutil on  
+macOS 26. The output of this tool was compared byte for byte with Apple's for packages signed by  
+this repository's [productsign](../productsign/README.md) with synthetic installer identities  
+(trusted, not trusted, damaged CMS signature, damaged member). Apple's `productsign` output and  
+Apple's Command Line Tools packages were read by this tool.
 
 | Status line | Meaning |
 |---|---|
@@ -99,12 +41,80 @@ Line Tools packages were read by this tool.
 | `package is invalid (checksum did not verify)` | The data of a member does not match the checksum of the table. Exit status 1. |
 | `no signature` | Exit status 1. |
 
-The checks run offline: no revocation check, and the trust settings of macOS and of the user are not
-read. Unlike Apple's tool, this one also checks the RSA signature, not only the CMS signature. The
-installer signers are recognized by their extended key usage (1.2.840.113635.100.4.13 for Developer ID
-Installer, confirmed by Apple's Developer ID certification practice statement; 100.4.9 for the Mac App
-Store installer, not confirmed) and their marker extensions.
+The checks run offline: no revocation check, and the trust settings of macOS and of the user are  
+not read. Unlike Apple's tool, this one also checks the RSA signature, not only the CMS signature.  
+The installer signers are recognized by their extended key usage (1.2.840.113635.100.4.13 for  
+Developer ID Installer, confirmed by Apple's Developer ID certification practice statement;  
+100.4.9 for the Mac App Store installer, not confirmed) and their marker extensions.
 
-A path that does not exist gives `Package does not exist: <path>`, a file that is not a package
-`Could not open package: <path>`, both on the error stream with exit status 1. The usage and the
+A path that does not exist gives `Package does not exist: <path>`, a file that is not a package  
+`Could not open package: <path>`, both on the error stream with exit status 1. The usage and the  
 messages for unknown and ambiguous options follow Apple's tool.
+
+## `--payload-files <package>`
+
+Prints the paths in the cpio archive of each `Payload` member (at the top level of a component  
+package, and in each `<name>.pkg` directory of a product archive), one per line in the order of the  
+archive, with `.` first. A package without a payload gives no output. The Payload may be a plain  
+cpio archive (odc or new format), or a gzip, xz, bzip2 or pbzx stream of one. The list comes from  
+the cpio archive, not from the Bom (Apple's tool was only measured with packages whose Bom and cpio  
+archive agree). A file that is not a package, or a damaged payload, gives  
+`Could not open package to list files: <path>` and status 1.
+
+## `--bom <package>`
+
+Writes the `Bom` members (at the top level of a component package, and in each `<name>.pkg`  
+directory of a product archive) into a new directory  
+`/tmp/<package file name>.boms.<6 random characters>` with the directory structure of the package  
+(mode 0700 for the directories, 0644 for the files) and prints the path of each file, as Apple's  
+pkgutil does. The files are not parsed. A file that is not a package gives  
+`Could not open package to extract Bom: <path>` and status 1. The times of the files are not set to  
+those of the members.
+
+## `--expand <package> <directory>` and `--expand-full`
+
+Writes the members of the package into a new directory, which must not exist: `Bom`, `PackageInfo`  
+and the others as files, the `Scripts` member as a directory with the tree of its cpio archive, and  
+the `Payload` member as a file (the cpio archive as stored). `--expand-full` also expands `Payload`  
+into a directory. The directories and files of a product archive (`Distribution`, `Resources`, a  
+directory for each component) are written the same way. On macOS 26 the trees that Apple's pkgutil  
+and this tool write for a pkgbuild package with scripts, a symbolic link, a hard link and an empty  
+file, and for a productbuild archive of it, have the same names, modes and contents.
+
+The whole package is checked before the directory is made: the names, the hard links, the byte  
+limits and the checksums of the members. Names that lead out of the directory and links in the  
+path are refused as xc-unpack does ([xc-unpack](../xc-unpack/README.md#x)). A failure while  
+writing, such as a damaged cpio stream, leaves what was written.
+
+Differences: the files of a hard link in a payload are written as copies, not as links (the link  
+count differs). The messages for an existing directory are those of Apple's tool:  
+`Error encountered while creating <directory>. Error 17: File exists` (`--expand`) and  
+`Could not unarchive <package> (The operation couldn’t be completed. File exists)`  
+(`--expand-full`).
+
+## `--flatten <directory> <package>`
+
+Writes the tree of the directory as a flat package. Unlike Apple's tool, this one stores the  
+members without compression and reads each file twice (the SHA-1 first, then the data, which must  
+still have the same SHA-1), so its memory does not depend on the size of the files. Each name is  
+opened through the directory it is in and no symbolic link is followed. The package is written  
+under a temporary name and replaces an existing one. A package inside the directory is refused  
+(`Could not open package for creation: <package>`), a path that is not a directory gives  
+`Could not open directory: <path>`.
+
+The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner,  
+group, ctime or atime (Apple's tool writes them, and also bytes of uninitialized memory in some  
+`FinderCreateTime` elements). Hard links are written as Apple's tool writes them  
+(`link="original"` and the id of the first link, with the device and the inode). Apple's own  
+pkgutil does not expand such a package: it fails at the link, also for the package that its own  
+`--flatten` wrote, so hard links are not checked. Apple's pkgutil expands the other packages of  
+this tool (checked on macOS 26 for a tree with directories, an empty file, a symbolic link and  
+files of 1000 and 300000 bytes).
+
+## Comparison with Apple's pkgutil
+
+`tests/scripts/macos-check.sh` compares this tool and productsign with Apple's pkgutil on a Mac  
+(steps `input`, `prepare`, `check` and `compare`, described in the script). It signs packages with  
+this productsign, lets Apple's pkgutil read them, and compares `--check-signature`,  
+`--payload-files`, `--bom`, `--expand` and `--expand-full` byte by byte or tree by tree. The last  
+run compared 12 packages with no difference.
