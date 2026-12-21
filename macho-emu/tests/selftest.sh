@@ -685,6 +685,21 @@ for name in print $TLS; do
   fi
 done
 fi
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+# backtrace_symbols names the image and symbol through dladdr, which only a dyld-linked program has. The output is
+# compared with what macOS 26 printed (selftest/backtrace-symbols.expected).
+name=backtrace-symbols
+"$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
+  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
+     -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1))
+elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
+  echo "FAIL dyn-$name: exit $?: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1))
+elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
+  echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
+fi
+fi
 if [ $EMU_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
