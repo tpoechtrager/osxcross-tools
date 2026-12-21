@@ -51,9 +51,11 @@ struct Rules {
   std::vector<Rule> rules2; // "rules2" for "files2"
 };
 
-// The rules that Apple's codesign uses by default: those of a macOS bundle
-// with Contents/ or a versioned framework, or those of a shallow bundle.
-Rules getDefaultRules(bool shallow);
+// The rules that Apple's codesign uses by default for a bundle whose
+// resource directory is 'resources' (Bundle::resources): those of a macOS
+// bundle with Contents/ or a versioned framework, with 'resources' in
+// place of "Resources/", or those of a shallow bundle for "".
+Rules getDefaultRules(const std::string &resources);
 
 // The rule with the highest weight that matches the path; nullptr if none
 // matches.

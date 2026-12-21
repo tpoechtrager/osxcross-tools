@@ -174,7 +174,7 @@ TEST("a changed nested framework is found") {
 }
 
 TEST("the resource rules") {
-  const bundle::Rules mac = bundle::getDefaultRules(/*shallow=*/false);
+  const bundle::Rules mac = bundle::getDefaultRules(/*resources=*/"Resources/");
   CHECK_EQ(mac.rules2.size(), 13u);
   CHECK(bundle::matchRule(mac.rules2, "Info.plist")->omit);
   CHECK(bundle::matchRule(mac.rules2, "Resources/x/.DS_Store")->omit);
@@ -187,7 +187,7 @@ TEST("the resource rules") {
   CHECK_EQ(bundle::matchRule(mac.rules2, "x.dSYM/a")->weight, 11.0);
   CHECK(bundle::matchRule(mac.rules, "Other/a") == nullptr);
 
-  const bundle::Rules shallow = bundle::getDefaultRules(/*shallow=*/true);
+  const bundle::Rules shallow = bundle::getDefaultRules(/*resources=*/"");
   CHECK_EQ(shallow.rules2.size(), 10u);
   CHECK(!bundle::matchRule(shallow.rules2, "Frameworks/x")->nested);
   CHECK(bundle::matchRule(shallow.rules, "Frameworks/x") != nullptr);

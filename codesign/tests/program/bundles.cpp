@@ -418,6 +418,45 @@ TEST("a framework shows its executable in Versions/Current") {
   CHECK_CONTAINS(result.err, "Executable=" + real + "/Versions/A/Lib\n");
 }
 
+TEST("a versioned framework with Info.plist in the version directory") {
+  // The layout of IOKit.framework in the iOS simulator runtime of Xcode
+  // 12.5.1: Versions/A/Info.plist, no Resources/. Apple's codesign on
+  // macOS 26.0 verified and signed it; its default rules then have "./"
+  // where they have "Resources/" for other frameworks.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  const std::string version = lib + "/Versions/A";
+  harness::writeInfoPlist(version + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (version + "/Kit").c_str()));
+  REQUIRE(ut::makeSymlink("A", lib + "/Versions/Current"));
+  REQUIRE(ut::makeSymlink("Versions/Current/Kit", lib + "/Kit"));
+  REQUIRE(ut::writeFile(version + "/data.txt", "data"));
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", lib});
+  CHECK_EQ(result.exitCode, 0);
+  const harness::BundleCheck check = harness::checkBundle(
+      version, version + "/Kit", version + "/Info.plist");
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.files2, "data.txt");
+
+  std::string resources;
+  REQUIRE(ut::readFile(version + "/_CodeSignature/CodeResources",
+                       resources));
+  for (const char *rule :
+       {"<key>^./</key>", "<key>^./.*\\.lproj/</key>",
+        "<key>^./.*\\.lproj/locversion.plist$</key>",
+        "<key>^./Base\\.lproj/</key>"}) {
+    ut::Context context(rule);
+    CHECK_CONTAINS(resources, rule);
+  }
+  CHECK_NOT_CONTAINS(resources, "Resources/");
+
+  result = harness::runCodesign({"-v", "--strict", lib});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-dvvv", lib});
+  CHECK_CONTAINS(result.err, "Info.plist entries=2\n");
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);

@@ -63,10 +63,10 @@ const char *const NestedDirs =
 
 } // unnamed namespace
 
-Rules getDefaultRules(bool shallow) {
+Rules getDefaultRules(const std::string &resources) {
   Rules result;
 
-  if (shallow) {
+  if (resources.empty()) {
     result.rules = {
         makeRule("^.*", 1, false, false, false),
         makeRule("^.*\\.lproj/", 1000, false, true, false),
@@ -90,11 +90,11 @@ Rules getDefaultRules(bool shallow) {
   }
 
   result.rules = {
-      makeRule("^Resources/", 1, false, false, false),
-      makeRule("^Resources/.*\\.lproj/", 1000, false, true, false),
-      makeRule("^Resources/.*\\.lproj/locversion.plist$", 1100, true, false,
-               false),
-      makeRule("^Resources/Base\\.lproj/", 1010, false, false, false),
+      makeRule("^" + resources, 1, false, false, false),
+      makeRule("^" + resources + ".*\\.lproj/", 1000, false, true, false),
+      makeRule("^" + resources + ".*\\.lproj/locversion.plist$", 1100, true,
+               false, false),
+      makeRule("^" + resources + "Base\\.lproj/", 1010, false, false, false),
       makeRule("^version.plist$", 1, false, false, false),
   };
   result.rules2 = {
@@ -104,11 +104,11 @@ Rules getDefaultRules(bool shallow) {
       makeRule("^.*", 1, false, false, false),
       makeRule("^Info\\.plist$", 20, true, false, false),
       makeRule("^PkgInfo$", 20, true, false, false),
-      makeRule("^Resources/", 20, false, false, false),
-      makeRule("^Resources/.*\\.lproj/", 1000, false, true, false),
-      makeRule("^Resources/.*\\.lproj/locversion.plist$", 1100, true, false,
-               false),
-      makeRule("^Resources/Base\\.lproj/", 1010, false, false, false),
+      makeRule("^" + resources, 20, false, false, false),
+      makeRule("^" + resources + ".*\\.lproj/", 1000, false, true, false),
+      makeRule("^" + resources + ".*\\.lproj/locversion.plist$", 1100, true,
+               false, false),
+      makeRule("^" + resources + "Base\\.lproj/", 1010, false, false, false),
       makeRule("^[^/]+$", 10, false, false, true),
       makeRule("^embedded\\.provisionprofile$", 20, false, false, false),
       makeRule("^version\\.plist$", 20, false, false, false),
@@ -609,7 +609,7 @@ bool checkMainSideband(const Bundle &bundle, Sideband sideband,
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband sideband) {
-  const Rules rules = getDefaultRules(bundle.shallow);
+  const Rules rules = getDefaultRules(bundle.resources);
   plist::Value files, files2;
 
   if (!buildFiles(bundle, rules.rules, /*version2=*/false, sha1, nested,

@@ -78,11 +78,24 @@ bool openBundle(const std::string &path, const std::string &version,
   if (util::isDirectory(util::joinPath(path, "Contents"))) {
     result.contentDir = util::joinPath(path, "Contents");
     result.infoPlistPath = util::joinPath(result.contentDir, "Info.plist");
+    result.resources = "Resources/";
   } else if (util::isDirectory(versionDir)) {
     result.versioned = true;
     result.contentDir = versionDir;
     result.infoPlistPath =
         util::joinPath(result.contentDir, "Resources/Info.plist");
+    result.resources = "Resources/";
+
+    // Apple's codesign on macOS 26 reads and signs such a framework, and
+    // its default rules then start with "^./".
+    const std::string topInfo =
+        util::joinPath(result.contentDir, "Info.plist");
+
+    if (!util::isRegularFile(result.infoPlistPath) &&
+        util::isRegularFile(topInfo)) {
+      result.infoPlistPath = topInfo;
+      result.resources = "./";
+    }
   } else if (!version.empty()) {
     error = "bundle format unrecognized, invalid, or unsuitable";
     return false;
