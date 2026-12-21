@@ -27,7 +27,10 @@ static void set_cr(unsigned long long v) {
 
 /* The flags are in the status register, the rounding mode and the trap bits in the control register. */
 const fenv_t _FE_DFL_ENV = {0, 0};
-const fenv_t _FE_DFL_DISABLE_DENORMS_ENV = {0, __fpcr_flush_to_zero};
+/* FPCR.FZ (bit 24), Apple's __fpcr_flush_to_zero; the headers of the open source macOS SDK lack the __fpcr_*
+   names. */
+#define FPCR_FZ 0x01000000ull
+const fenv_t _FE_DFL_DISABLE_DENORMS_ENV = {0, FPCR_FZ};
 
 static void get_env(fenv_t* e) {
   e->__fpsr = get_sr();
