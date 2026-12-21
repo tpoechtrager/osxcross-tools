@@ -116,6 +116,66 @@ TEST("decompiled text reads back the same") {
            "certificate leaf[subject.CN] /* exists */");
 }
 
+// The tokens of Apple's lexer (requirements.grammar in
+// libsecurity_codesigning). The texts are those of csreq -t on macOS 26
+// for the compiled form of each input.
+TEST("the tokens of Apple's lexer") {
+  const char *const accepted[][2] = {
+      {"identifier a.1.b", "identifier \"a.1.b\""},
+      {"identifier H", "identifier H"},
+      {"identifier\"a\"and anchor apple", "identifier a and anchor apple"},
+      {"identifier \"a\\\"b\\\"\"", "identifier \"a\\\"b\\\"\""},
+      {"identifier \"a\nb\"", "identifier \"a\nb\""},
+      {"info[k] = 0x41", "info[k] = A"},
+      {"info[k] = 0xAbCd", "info[k] = 0xabcd"},
+      {"info[k] = 0x0000", "info[k] = 0x0000"},
+      {"info[k] = a.1", "info[k] = \"a.1\""},
+      {"info[k] = \"a\" * ", "info[k] = a*"},
+      {"info[k] = * \"a\" *", "info[k] ~ a"},
+      {"info[k] = \"*a\"", "info[k] = \"*a\""},
+      {"always # x\nand never", "always and never"},
+      {"always // x\nand never", "always and never"},
+      {"/* * / */ always", "always"},
+      {"always /*/ */", "always"},
+      {"always ;;", "always"},
+  };
+
+  for (const auto &entry : accepted) {
+    ut::Context context(entry[0]);
+    CHECK_EQ(roundTrip(entry[0]), entry[1]);
+  }
+
+  CHECK_EQ(roundTrip("designated => always;"), "designated => always\n");
+
+  const char *const rejected[] = {
+      // Words of the language, numbers and other characters are no values.
+      "identifier true", "identifier 1a", "identifier a-b", "identifier a_b",
+      "identifier .a", "identifier a.", "identifier a1.2b", "identifier x/y",
+      "identifier 0x41", "info[k] = 1", "info[k] = -1", "platform = 0x10",
+      "platform = \"1\"",
+      // The only escape is \".
+      "identifier \"a\\\\b\"", "identifier \"a\\nb\"",
+      "identifier \"a\\\"",
+      // An even number of hex digits.
+      "info[k] = 0x1", "info[k] = 0x0",
+      // Only spaces, tabs and newlines between tokens.
+      "anchor\r\napple", "always\x0b and never",
+      // A '*' in a comment takes the next character.
+      "/***/ always", "/* **/ always", "/*/always",
+      // '*' only around the value of '='.
+      "info[k] ~ *a", "info[k] ~ a*", "info[k] = **a",
+      "always ; and never", "; always", "always , never",
+  };
+
+  for (const char *text : rejected) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK(!error.empty());
+  }
+}
+
 TEST("text that does not compile") {
   const char *texts[] = {
       "",         "identifier",        "anchor apple and",
@@ -183,9 +243,9 @@ TEST("evaluation") {
                       "\"",
                   context));
   CHECK(!satisfies("anchor apple generic", context));
-  CHECK(satisfies("info[CFBundleVersion] = 12 and "
+  CHECK(satisfies("info[CFBundleVersion] = \"12\" and "
                   "entitlement[\"com.apple.security.get-task-allow\"] = "
-                  "true and platform = 1",
+                  "\"true\" and platform = 1",
                   context));
   CHECK(satisfies("info[Missing] absent and ! notarized", context));
   CHECK(!satisfies("certificate 5[subject.CN] exists", context));

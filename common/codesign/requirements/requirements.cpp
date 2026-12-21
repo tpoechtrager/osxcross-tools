@@ -141,12 +141,66 @@ private:
 // Text
 //
 
-enum TokenKind { WORD, STRING, HASH, SYMBOL, END };
+// The words of the language (the literals of requirements.grammar in
+// libsecurity_codesigning). They are never values: "identifier true" is an
+// error, and the decompiler quotes a value that is one of them.
+const char *const Keywords[] = {
+    "guest",       "host",      "designated", "library",   "plugin",
+    "or",          "and",       "always",     "true",      "never",
+    "false",       "identifier", "cdhash",    "platform",  "notarized",
+    "legacy",      "anchor",    "apple",      "generic",   "certificate",
+    "cert",        "trusted",   "info",       "entitlement", "exists",
+    "absent",      "leaf",      "root",       "timestamp"};
+
+bool isKeyword(const std::string &text) {
+  for (const char *keyword : Keywords) {
+    if (text == keyword)
+      return true;
+  }
+
+  return false;
+}
+
+// The tokens of Apple's lexer. A DOTKEY is a name with dots (com.example,
+// a.1); it is a KEYWORD if it is one of the words above. HEX is the
+// digits of 0x..., HASH those of H"...".
+enum TokenKind {
+  KEYWORD,
+  DOTKEY,
+  PATHNAME,
+  STRING,
+  HEX,
+  HASH,
+  INTEGER,
+  SYMBOL,
+  END
+};
 
 struct Token {
   TokenKind kind;
   std::string text;
 };
+
+bool isLetter(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+}
+
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+
+bool isHexDigit(char c) {
+  return isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+}
+
+// A letter, then letters and digits.
+size_t scanIdent(const std::string &text, size_t i) {
+  if (i >= text.size() || !isLetter(text[i]))
+    return std::string::npos;
+
+  while (i < text.size() && (isLetter(text[i]) || isDigit(text[i])))
+    ++i;
+
+  return i;
+}
 
 bool tokenize(const std::string &text, std::vector<Token> &tokens,
               std::string &error) {
@@ -154,30 +208,117 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
 
   while (i < text.size()) {
     const char c = text[i];
+    const char next = i + 1 < text.size() ? text[i + 1] : '\0';
 
-    if (isspace(static_cast<unsigned char>(c))) {
+    if (c == ' ' || c == '\n' || c == '\t') {
       ++i;
-    } else if (!text.compare(i, 2, "/*")) {
-      const size_t end = text.find("*/", i + 2);
+    } else if (c == '#' || (c == '/' && next == '/')) {
+      while (i < text.size() && text[i] != '\n')
+        ++i;
+    } else if (c == '/' && next == '*') {
+      // As in Apple's lexer, a '*' takes the character after it unless
+      // that is a '/': "/***/" does not end the comment.
+      i += 2;
 
-      if (end == std::string::npos) {
-        error = "unterminated comment";
+      for (;;) {
+        if (i >= text.size()) {
+          error = "unterminated comment";
+          return false;
+        }
+
+        if (text[i] == '*' && i + 1 < text.size() && text[i + 1] == '/') {
+          i += 2;
+          break;
+        }
+
+        i += text[i] == '*' ? 2 : 1;
+      }
+    } else if (c == '/' && isLetter(next)) {
+      // A path of two or more names: /usr/bin.
+      const size_t start = i;
+      size_t parts = 0;
+
+      while (i < text.size() && text[i] == '/') {
+        const size_t end = scanIdent(text, i + 1);
+
+        if (end == std::string::npos) {
+          error = "invalid path " + text.substr(start, i + 1 - start);
+          return false;
+        }
+
+        i = end;
+        ++parts;
+      }
+
+      if (parts < 2) {
+        error = "invalid path " + text.substr(start, i - start);
         return false;
       }
 
-      i = end + 2;
-    } else if (c == '#' || !text.compare(i, 2, "//")) {
-      while (i < text.size() && text[i] != '\n')
+      tokens.push_back({PATHNAME, text.substr(start, i - start)});
+    } else if ((c == 'H' && next == '"') || (c == '0' && next == 'x')) {
+      const size_t start = i + 2;
+      i = start;
+
+      while (i < text.size() && isHexDigit(text[i]))
         ++i;
-    } else if (c == '"' || (c == 'H' && i + 1 < text.size() &&
-                            text[i + 1] == '"')) {
+
       const bool hash = c == 'H';
+
+      if (i == start || (hash && (i == text.size() || text[i] != '"'))) {
+        error = hash ? "invalid hash constant" : "invalid hex constant";
+        return false;
+      }
+
+      tokens.push_back({hash ? HASH : HEX, text.substr(start, i - start)});
+      i += hash ? 1 : 0;
+    } else if (isDigit(c)) {
+      const size_t start = i;
+
+      while (i < text.size() && isDigit(text[i]))
+        ++i;
+
+      tokens.push_back({INTEGER, text.substr(start, i - start)});
+    } else if (isLetter(c)) {
+      const size_t start = i;
+      i = scanIdent(text, i);
+
+      while (i < text.size() && text[i] == '.') {
+        size_t end = scanIdent(text, i + 1);
+
+        if (end == std::string::npos && i + 1 < text.size() &&
+            isDigit(text[i + 1])) {
+          end = i + 1;
+
+          while (end < text.size() && isDigit(text[end]))
+            ++end;
+        }
+
+        if (end == std::string::npos) {
+          error = "unexpected character after '" +
+                  text.substr(start, i + 1 - start) + "'";
+          return false;
+        }
+
+        i = end;
+      }
+
+      const std::string word = text.substr(start, i - start);
+      tokens.push_back({isKeyword(word) ? KEYWORD : DOTKEY, word});
+    } else if (c == '"') {
+      // The only escape is \" for a quote.
       std::string value;
-      i += hash ? 2 : 1;
+      ++i;
 
       while (i < text.size() && text[i] != '"') {
-        if (text[i] == '\\' && i + 1 < text.size())
+        if (text[i] == '\\') {
+          if (i + 1 == text.size() || text[i + 1] != '"') {
+            error = "invalid escape in a string (only \\\" is allowed)";
+            return false;
+          }
+
           ++i;
+        }
 
         value += text[i++];
       }
@@ -188,20 +329,11 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
       }
 
       ++i;
-      tokens.push_back({hash ? HASH : STRING, value});
-    } else if (isalnum(static_cast<unsigned char>(c)) || c == '_' ||
-               c == '.' || c == '*' || c == '-') {
-      std::string value;
-
-      while (i < text.size() &&
-             (isalnum(static_cast<unsigned char>(text[i])) ||
-              strchr("_.*-", text[i])))
-        value += text[i++];
-
-      tokens.push_back({WORD, value});
+      tokens.push_back({STRING, value});
     } else {
-      static const char *const Symbols[] = {"=>", "<=", ">=", "(", ")", "[",
-                                            "]",  "=",  "<",  ">", "!", "~"};
+      static const char *const Symbols[] = {
+          "=>", "==", "<=", ">=", ";", "(", ")", "[", "]",
+          "<",  ">",  ",",  "=",  "~", "-", "!", "*"};
       bool found = false;
 
       for (const char *symbol : Symbols) {
@@ -222,6 +354,20 @@ bool tokenize(const std::string &text, std::vector<Token> &tokens,
 
   tokens.push_back({END, ""});
   return true;
+}
+
+// A number as int32_t(atol(text)) gives it on macOS: the value saturates
+// at 2^63 - 1, then the low 32 bits are kept, so 4294967295 is -1.
+uint32_t toInt32(const std::string &digits) {
+  const uint64_t limit = 0x7fffffffffffffffULL;
+  uint64_t value = 0;
+
+  for (char c : digits) {
+    const uint64_t digit = static_cast<uint64_t>(c - '0');
+    value = value > (limit - digit) / 10 ? limit : value * 10 + digit;
+  }
+
+  return static_cast<uint32_t>(value);
 }
 
 class Parser {
@@ -259,8 +405,14 @@ public:
     return true;
   }
 
+  // An expression of a requirement ends with any number of ';'.
+  void skipSemicolons() {
+    while (isSymbol(";"))
+      ++pos;
+  }
+
   bool isWord(const char *word) const {
-    return tokens[pos].kind == WORD && tokens[pos].text == word;
+    return tokens[pos].kind == KEYWORD && tokens[pos].text == word;
   }
 
   bool isSymbol(const char *symbol) const {
@@ -311,13 +463,33 @@ private:
     return true;
   }
 
-  bool readValue(std::string &value, std::string &error) {
-    if (tokens[pos].kind != WORD && tokens[pos].kind != STRING) {
-      error = "expected a value instead of '" + tokens[pos].text + "'";
+  // A name or a quoted string (identifierString and stringvalue in the
+  // grammar).
+  bool readString(std::string &value, std::string &error) {
+    if (tokens[pos].kind != DOTKEY && tokens[pos].kind != STRING) {
+      error = "expected a string instead of '" + tokens[pos].text + "'";
       return false;
     }
 
     value = tokens[pos++].text;
+    return true;
+  }
+
+  // A string or 0x... (datavalue): the value of a match.
+  bool readData(std::string &value, std::string &error) {
+    if (tokens[pos].kind != HEX)
+      return readString(value, error);
+
+    util::Bytes bytes;
+
+    if (tokens[pos].text.size() % 2 ||
+        !util::fromHex(tokens[pos].text, bytes)) {
+      error = "odd number of digits in 0x" + tokens[pos].text;
+      return false;
+    }
+
+    ++pos;
+    value = util::toString(bytes);
     return true;
   }
 
@@ -333,18 +505,21 @@ private:
 
   // leaf, root, anchor, or a number from the leaf (negative: from the
   // root).
-  bool readSlot(int32_t &slot, std::string &error) {
+  bool readSlot(uint32_t &slot, std::string &error) {
     const Token &token = tokens[pos];
+    const bool negative = isSymbol("-") && peek(1).kind == INTEGER;
 
-    if (token.kind == WORD && token.text == "leaf") {
-      slot = SlotLeaf;
-    } else if (token.kind == WORD &&
+    if (token.kind == KEYWORD && token.text == "leaf") {
+      slot = static_cast<uint32_t>(SlotLeaf);
+    } else if (token.kind == KEYWORD &&
                (token.text == "root" || token.text == "anchor")) {
-      slot = SlotRoot;
-    } else if (token.kind == WORD && !token.text.empty() &&
-               (isdigit(static_cast<unsigned char>(token.text[0])) ||
-                token.text[0] == '-')) {
-      slot = static_cast<int32_t>(strtol(token.text.c_str(), nullptr, 10));
+      slot = static_cast<uint32_t>(SlotRoot);
+    } else if (token.kind == INTEGER || negative) {
+      if (negative)
+        ++pos;
+
+      slot = toInt32(tokens[pos].text);
+      slot = negative ? 0 - slot : slot;
     } else {
       error = "expected a certificate slot instead of '" + token.text + "'";
       return false;
@@ -393,36 +568,22 @@ private:
 
     ++pos;
 
-    // A '*' outside of quotes makes = a wildcard match: *"a" or *a ends
-    // with, "a"* or a* begins with, *a* contains. In quotes it is a
-    // character.
-    bool ends = match == MATCH_EQUAL && isWord("*");
+    // = *a ends with, = a* begins with, = *a* contains. A '*' in quotes is
+    // a character.
+    bool ends = match == MATCH_EQUAL && isSymbol("*");
 
     if (ends)
       ++pos;
 
-    const bool quoted = tokens[pos].kind == STRING;
     std::string value;
 
-    if (!readValue(value, error))
+    if (!readData(value, error))
       return false;
 
-    bool begins = match == MATCH_EQUAL && isWord("*");
+    const bool begins = match == MATCH_EQUAL && isSymbol("*");
 
     if (begins)
       ++pos;
-
-    if (match == MATCH_EQUAL && !quoted && value.size() > 1) {
-      if (value.back() == '*') {
-        begins = true;
-        value.pop_back();
-      }
-
-      if (value.size() > 1 && value.front() == '*') {
-        ends = true;
-        value.erase(0, 1);
-      }
-    }
 
     if (begins && ends)
       match = MATCH_CONTAINS;
@@ -438,12 +599,12 @@ private:
 
   bool atEndOfOperand() const {
     return atEnd() || isWord("and") || isWord("or") || isSymbol(")") ||
-           (tokens[pos].kind == WORD && peek(1).kind == SYMBOL &&
-            peek(1).text == "=>");
+           isSymbol(";") ||
+           (peek(1).kind == SYMBOL && peek(1).text == "=>");
   }
 
   bool parseCertificate(util::Bytes &out, std::string &error) {
-    int32_t slot = SlotLeaf;
+    uint32_t slot = 0;
 
     if (!readSlot(slot, error))
       return false;
@@ -451,7 +612,7 @@ private:
     if (isWord("trusted")) {
       ++pos;
       util::appendBE32(out, OP_TRUSTED_CERT);
-      util::appendBE32(out, static_cast<uint32_t>(slot));
+      util::appendBE32(out, slot);
       return true;
     }
 
@@ -463,14 +624,14 @@ private:
         return false;
 
       util::appendBE32(out, OP_ANCHOR_HASH);
-      util::appendBE32(out, static_cast<uint32_t>(slot));
+      util::appendBE32(out, slot);
       appendData(out, hash);
       return true;
     }
 
     std::string field;
 
-    if (!expectSymbol("[", error) || !readValue(field, error) ||
+    if (!expectSymbol("[", error) || !readString(field, error) ||
         !expectSymbol("]", error))
       return false;
 
@@ -486,11 +647,11 @@ private:
       const util::Bytes encoded = der::oid(oid);
 
       util::appendBE32(out, policy ? OP_CERT_POLICY : OP_CERT_GENERIC);
-      util::appendBE32(out, static_cast<uint32_t>(slot));
+      util::appendBE32(out, slot);
       appendData(out, util::Bytes(encoded.begin() + 2, encoded.end()));
     } else {
       util::appendBE32(out, OP_CERT_FIELD);
-      util::appendBE32(out, static_cast<uint32_t>(slot));
+      util::appendBE32(out, slot);
       appendString(out, field);
     }
 
@@ -517,7 +678,7 @@ private:
       return true;
     }
 
-    if (token.kind != WORD) {
+    if (token.kind != KEYWORD) {
       error = "unexpected '" + token.text + "'";
       return false;
     }
@@ -535,7 +696,7 @@ private:
 
       std::string value;
 
-      if (!readValue(value, error))
+      if (!readString(value, error))
         return false;
 
       util::appendBE32(out, OP_IDENT);
@@ -574,7 +735,7 @@ private:
       } else {
         std::string name;
 
-        if (!readValue(name, error))
+        if (!readString(name, error))
           return false;
 
         util::appendBE32(out, OP_NAMED_ANCHOR);
@@ -585,7 +746,7 @@ private:
     } else if (word == "info" || word == "entitlement") {
       std::string key;
 
-      if (!expectSymbol("[", error) || !readValue(key, error) ||
+      if (!expectSymbol("[", error) || !readString(key, error) ||
           !expectSymbol("]", error))
         return false;
 
@@ -594,21 +755,22 @@ private:
       appendString(out, key);
       return parseMatch(out, error);
     } else if (word == "platform") {
-      std::string value;
-
-      if (!expectSymbol("=", error) || !readValue(value, error))
+      if (!expectSymbol("=", error))
         return false;
 
-      util::appendBE32(out, OP_PLATFORM);
-      util::appendBE32(out,
-                       static_cast<uint32_t>(strtoul(value.c_str(), nullptr,
-                                                     0)));
+      if (tokens[pos].kind != INTEGER) {
+        error = "expected a number instead of '" + tokens[pos].text + "'";
+        return false;
+      }
+
+      util::appendBE32(out, static_cast<uint32_t>(OP_PLATFORM));
+      util::appendBE32(out, toInt32(tokens[pos++].text));
     } else if (word == "notarized") {
       util::appendBE32(out, OP_NOTARIZED);
     } else if (word == "legacy") {
       util::appendBE32(out, OP_LEGACY_DEV_ID);
     } else {
-      error = "unknown keyword '" + word + "'";
+      error = "unexpected '" + word + "'";
       return false;
     }
 
@@ -656,16 +818,11 @@ std::string getNameOfType(uint32_t type) {
 // A string as Apple's codesign writes it: without quotes if it consists
 // of letters and digits (and dots, with 'dots'), does not start with a
 // digit and is no word of the language; as hexadecimal "0x..." if it has
-// characters that cannot be printed; in quotes otherwise.
+// characters that cannot be printed; in quotes otherwise. The empty string
+// is quoted.
 std::string quote(const std::string &text, bool dots = false) {
-  static const char *const Keywords[] = {
-      "guest",       "host",      "designated", "library",   "plugin",
-      "or",          "and",       "always",     "true",      "never",
-      "false",       "identifier", "cdhash",    "platform",  "notarized",
-      "legacy",      "anchor",    "apple",      "generic",   "certificate",
-      "cert",        "trusted",   "info",       "entitlement", "exists",
-      "absent",      "leaf",      "root",       "timestamp", ""};
-  bool simple = text.empty() || !isdigit(static_cast<unsigned char>(text[0]));
+  bool simple =
+      !text.empty() && !isdigit(static_cast<unsigned char>(text[0]));
 
   for (char c : text) {
     const unsigned char byte = static_cast<unsigned char>(c);
@@ -676,8 +833,7 @@ std::string quote(const std::string &text, bool dots = false) {
     simple = simple && (isalnum(byte) || (c == '.' && dots));
   }
 
-  for (const char *keyword : Keywords)
-    simple = simple && text != keyword;
+  simple = simple && !isKeyword(text);
 
   if (simple)
     return text;
@@ -1147,6 +1303,8 @@ bool compileExpression(const std::string &text, util::Bytes &requirement,
   if (!parser.parseExpression(expression, error))
     return false;
 
+  parser.skipSemicolons();
+
   if (!parser.atEnd()) {
     error = "unexpected '" + parser.peek().text + "'";
     return false;
@@ -1172,7 +1330,7 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
   while (!parser.atEnd()) {
     uint32_t type = 0;
 
-    if (parser.peek().kind != WORD ||
+    if (parser.peek().kind != KEYWORD ||
         !getTypeOfName(parser.peek().text, type)) {
       error = "unknown requirement type '" + parser.peek().text + "'";
       return false;
@@ -1191,6 +1349,7 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
     if (!parser.parseExpression(expression, error))
       return false;
 
+    parser.skipSemicolons();
     blob::Entry entry;
     entry.type = type;
     entry.payload = wrapExpression(expression);
