@@ -34,6 +34,7 @@ const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
 const char *const OIDSHA1 = "1.3.14.3.2.26";
 const char *const OIDSHA256 = "2.16.840.1.101.3.4.2.1";
 const char *const OIDSHA384 = "2.16.840.1.101.3.4.2.2";
+const char *const OIDRSAWithSHA1 = "1.2.840.113549.1.1.5";
 const char *const OIDRSAWithSHA256 = "1.2.840.113549.1.1.11";
 const char *const OIDECDSAWithSHA256 = "1.2.840.10045.4.3.2";
 // The policy that Apple's codesign asks for.
@@ -102,6 +103,10 @@ struct Profile {
 
 const Profile CodeProfile = {crypto::SHA256, OIDSHA256, OIDRSAWithSHA256,
                              OIDECDSAWithSHA256};
+
+// Apple's productsign uses SHA-1 with RSA only.
+const Profile PackageProfile = {crypto::SHA1, OIDSHA1, OIDRSAWithSHA1,
+                                nullptr};
 
 bool signDigest(const Profile &profile, const x509::PrivateKey &key,
                 const util::Bytes &digest, util::Bytes &signature,
@@ -747,6 +752,31 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
     return false;
 
   der = makeContentInfo(CodeProfile, identity, signerInfo);
+  return true;
+}
+
+bool signPackage(const x509::Identity &identity, const util::Bytes &content,
+                 int64_t signingTime, util::Bytes &der, std::string &error,
+                 const Timestamper &timestamper) {
+  if (identity.chain.empty())
+    return fail("the identity has no certificate", error);
+
+  if (identity.key.type != x509::RSA_KEY)
+    return fail("package signatures need an RSA key", error);
+
+  const util::Bytes signedAttributes = der::setOf({
+      attribute(OIDContentType, der::oid(OIDData)),
+      attribute(OIDSigningTime, der::time(signingTime)),
+      attribute(OIDMessageDigest,
+                der::octetString(crypto::hash(PackageProfile.hash, content))),
+  });
+  util::Bytes signerInfo;
+
+  if (!makeSignerInfo(PackageProfile, identity, signedAttributes,
+                      timestamper, signerInfo, error))
+    return false;
+
+  der = makeContentInfo(PackageProfile, identity, signerInfo);
   return true;
 }
 

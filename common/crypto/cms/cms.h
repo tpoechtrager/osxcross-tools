@@ -53,6 +53,19 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
           util::Bytes &der, std::string &error,
           const Timestamper &timestamper = Timestamper());
 
+// The detached SignedData that Apple's productsign puts into the
+// x-signature of a package (XAR): SHA-1 as the digest, the signed
+// attributes content type, signing time and message digest, the signer by
+// issuer and serial number, rsaEncryption with SHA-1, and the layout of
+// sign() (indefinite lengths for the outer elements, the certificates of
+// the chain in DER order). 'content' is the detached content: the SHA-1 of
+// the compressed table of contents (the checksum of the archive); the
+// message digest is the SHA-1 of it. Only RSA keys; 'timestamper' gets the
+// signature value as for sign().
+bool signPackage(const x509::Identity &identity, const util::Bytes &content,
+                 int64_t signingTime, util::Bytes &der, std::string &error,
+                 const Timestamper &timestamper = Timestamper());
+
 struct SignedData {
   SignedData() : signingTime(0), timestamp(0) {}
 
@@ -105,9 +118,9 @@ enum TimestampStatus {
 // hash of 'signature' as the message imprint (SHA-256, or SHA-1 as
 // Apple's productsign uses), the policy 1.2.3.4.5.6, 'nonce' and a request
 // for the authority's certificate. 'imprint' is SHA-1 or SHA-256.
-util::Bytes makeTimestampRequest(const util::Bytes &signature,
-                                 const util::Bytes &nonce,
-                                 crypto::HashAlgorithm imprint = crypto::SHA256);
+util::Bytes makeTimestampRequest(
+    const util::Bytes &signature, const util::Bytes &nonce,
+    crypto::HashAlgorithm imprint = crypto::SHA256);
 
 // The PKIStatus of a TimeStampResp (RFC 3161, 2.4.2) and its token, empty
 // if there is none. False if the response cannot be read.

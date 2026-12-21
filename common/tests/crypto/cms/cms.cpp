@@ -605,3 +605,77 @@ TEST("signers identified by their subject key identifier") {
                      content, data, error));
   CHECK_EQ(error, "invalid signer in the CMS signature");
 }
+
+TEST("the detached SignedData of a package") {
+  const harness::TestPKI pki = harness::makeTestPKI("rsa:2048", "package");
+  const x509::Identity identity = readIdentity(pki);
+  // The content is the SHA-1 of the compressed table of contents.
+  const util::Bytes content = crypto::hash(crypto::SHA1,
+                                           util::toBytes("a table"));
+  util::Bytes der;
+  std::string error;
+  REQUIRE(cms::signPackage(identity, content, 1700000000, der, error));
+
+  const std::string dir = pki.dir + "/";
+  REQUIRE(ut::writeFile(dir + "package.der", util::toString(der)));
+  REQUIRE(ut::writeFile(dir + "package.content", util::toString(content)));
+  const ut::RunResult result = harness::runOpenSSL(
+      {"cms", "-verify", "-binary", "-inform", "DER", "-in",
+       dir + "package.der", "-content", dir + "package.content", "-CAfile",
+       pki.rootPEM, "-purpose", "any", "-out", dir + "package.out"});
+  CHECK_CONTAINS(result.err, "Verification successful");
+
+  const std::string text =
+      harness::runOpenSSL({"asn1parse", "-inform", "DER", "-in",
+                           dir + "package.der"})
+          .out;
+  CHECK_CONTAINS(text, ":sha1WithRSAEncryption");
+  CHECK_CONTAINS(text, ":sha1");
+  CHECK_CONTAINS(text, "UTCTIME           :231114221320Z");
+  CHECK(text.find("1.2.840.113635.100.9") == std::string::npos);
+
+  // The outer elements have indefinite lengths, as productsign writes
+  // them.
+  CHECK_EQ(der[1], 0x80);
+
+  // The signed attributes are the content type, the signing time and the
+  // message digest, in the order of their encodings.
+  const size_t type = text.find(":contentType");
+  const size_t time = text.find(":signingTime");
+  const size_t digest = text.find(":messageDigest");
+  REQUIRE(type != std::string::npos);
+  CHECK(type < time && time < digest);
+
+  cms::SignedData data;
+  REQUIRE(cms::verify(der, content, data, error));
+  CHECK_EQ(data.signingTime, 1700000000);
+  REQUIRE(data.chain.size() == 3u);
+  CHECK(data.cdHashes.empty());
+  CHECK(!cms::verify(der, util::toBytes("other"), data, error));
+}
+
+TEST("a package signature with a time-stamp token and with an EC key") {
+  const std::string tsa = harness::makeTestTSA();
+  const harness::TestPKI pki = harness::makeTestPKI("rsa:2048", "package-ts");
+  const x509::Identity identity = readIdentity(pki);
+  const util::Bytes content = crypto::hash(crypto::SHA1, util::toBytes("t"));
+  util::Bytes der, signature;
+  std::string error;
+  REQUIRE(cms::signPackage(
+      identity, content, 1700000000, der, error,
+      [&](const util::Bytes &value, util::Bytes &token, std::string &) {
+        signature = value;
+        token = harness::makeTimestampToken(tsa, value, "sha1");
+        return true;
+      }));
+  CHECK(getSignatureValue(der) == signature);
+  cms::SignedData data;
+  REQUIRE(cms::verify(der, content, data, error));
+  CHECK(data.timestamp != 0);
+
+  const harness::TestPKI ec = harness::makeTestPKI("ec:P-256", "package-ec");
+  CHECK(!cms::signPackage(readIdentity(ec), content, 0, der, error));
+  CHECK_EQ(error, "package signatures need an RSA key");
+  CHECK(!cms::signPackage(x509::Identity(), content, 0, der, error));
+  CHECK_EQ(error, "the identity has no certificate");
+}
