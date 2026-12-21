@@ -212,7 +212,8 @@ if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
 number-parse number-parse 0
 printf-scanf printf-scanf 0
 pty pty 0 -- --timeout 60
-pty-fork pty-fork 0 -- --timeout 60"
+pty-fork pty-fork 0 -- --timeout 60
+attrlist attrlist 0 -- --timeout 60"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE

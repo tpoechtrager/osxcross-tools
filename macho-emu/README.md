@@ -434,6 +434,18 @@ names of 128 bytes or more) are those of macOS 26 ([xattr.c](tests/selftest/xatt
 user attributes gives `ENOTSUP`. Linux keeps no `user.` attributes on symbolic links, so `XATTR_NOFOLLOW` on  
 a link finds none and cannot set one.  
 
+### Attribute lists
+
+`getattrlist`, `fgetattrlist`, `getattrlistat` and `getattrlistbulk` fill the buffer in the layout of macOS 26 (length,  
+`ATTR_CMN_RETURNED_ATTRS`, common, directory and file attributes, name data last) from `stat` and `statfs`.  
+Supported are the common attributes `NAME`, `DEVID`, `FSID`, `OBJTYPE`, `OBJTAG` (0), `OBJID`, the four times,  
+`BKUPTIME` (0), `OWNERID`, `GRPID`, `ACCESSMASK`, `FLAGS`, `FILEID`, `FULLPATH` and `ERROR`, the directory  
+attributes `LINKCOUNT`, `ENTRYCOUNT`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH` and the file attributes  
+`LINKCOUNT`, `TOTALSIZE`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH`, `DATAALLOCSIZE`. Volume and fork attributes are  
+not (`EINVAL`, or left out with `FSOPT_PACK_INVAL_ATTRS`); `PARENTID`, `UUID` and the like are not returned.  
+`setattrlist` and `fsetattrlist` set the modification and access time, owner, group and mode. A buffer that is too  
+small gets the part that fits. Test: [attrlist.c](tests/selftest/attrlist.c) (64-bit only).  
+
 ### Xcode's clang and ld
 
 macho-emu runs the `clang` and `ld` of Xcode and of the Command Line Tools, natively or under Unicorn.  
