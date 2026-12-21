@@ -137,6 +137,7 @@ for f in "$LM"/musl/*.c; do
 done
 par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
 par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/bsd-compat.c" -o "$O/obj/bsd-compat.o"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
 fi
@@ -360,7 +361,8 @@ if [ $A64 = 1 ]; then
   run clang $CF -ffreestanding -fvisibility=hidden -DFOUNDATION_CLASSES='X(NSJSONSerialization) X(NSString) X(NSNumber)' -c "$U/foundation.c" -o "$O/usrlib/foundation.o"
   dylib_link_as Foundation /System/Library/Frameworks/Foundation.framework/Versions/C/Foundation "$O/usrlib/foundation.o"
   run clang $CF -ffreestanding -fvisibility=hidden -DFOUNDATION_CLASSES='X(NSArray) X(NSDictionary) X(NSInputStream)' -c "$U/foundation.c" -o "$O/usrlib/corefoundation.o"
-  dylib_link_as CoreFoundation /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation "$O/usrlib/corefoundation.o"
+  run clang $CF -ffreestanding -fvisibility=hidden -c "$U/corefoundation-bundle.c" -o "$O/usrlib/corefoundation-bundle.o"
+  dylib_link_as CoreFoundation /System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation "$O/usrlib/corefoundation.o" "$O/usrlib/corefoundation-bundle.o"
   run clang $CF -ffreestanding -fvisibility=hidden -c "$U/coreanalytics.c" -o "$O/usrlib/coreanalytics.o"
   dylib_link_as CoreAnalytics /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics "$O/usrlib/coreanalytics.o"
 fi

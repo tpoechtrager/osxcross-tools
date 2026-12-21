@@ -469,3 +469,64 @@ void xpc_dictionary_set_string(void* dict, const char* key, const char* value) {
   (void)key;
   (void)value;
 }
+
+/* clangd imports the XPC service entry points. It uses them only when started as an XPC service. */
+char xpc_error_connection_invalid[64] __asm__("__xpc_error_connection_invalid");
+char xpc_type_dictionary[64] __asm__("__xpc_type_dictionary");
+
+void xpc_connection_cancel(void* c) {
+  (void)c;
+}
+
+void xpc_connection_resume(void* c) {
+  (void)c;
+}
+
+void xpc_connection_send_message(void* c, void* m) {
+  (void)c;
+  (void)m;
+}
+
+void xpc_connection_set_event_handler(void* c, void* handler) {
+  (void)c;
+  (void)handler;
+}
+
+void xpc_connection_set_target_queue(void* c, void* q) {
+  (void)c;
+  (void)q;
+}
+
+void* xpc_dictionary_get_remote_connection(void* dict) {
+  (void)dict;
+  return 0;
+}
+
+const char* xpc_dictionary_get_string(void* dict, const char* key) {
+  (void)dict;
+  (void)key;
+  return 0;
+}
+
+void* xpc_get_type(void* object) {
+  (void)object;
+  return 0;
+}
+
+void xpc_main(void* handler) {
+  (void)handler;
+  exit(1);
+}
+
+void xpc_release(void* object) {
+  (void)object;
+}
+
+void* xpc_string_create(const char* s) {
+  (void)s;
+  return 0;
+}
+
+void xpc_transaction_begin(void) {}
+
+void xpc_transaction_end(void) {}

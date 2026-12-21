@@ -249,3 +249,9 @@ int CCDigest(int algorithm, const void* data, size_t len, unsigned char* out) {
   di->final(di, ctx, out);
   return 0;
 }
+
+/* CommonCrypto's one-shot CC_SHA256 (strip hashes with it). */
+unsigned char* CC_SHA256(const void* data, uint32_t len, unsigned char* out) {
+  CCDigest(10, data, len, out);
+  return out;
+}

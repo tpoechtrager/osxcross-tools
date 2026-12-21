@@ -1106,8 +1106,13 @@ size_t fwrite(const void* p, size_t sz, size_t n, FILE* fp) {
   return n;
 }
 
+extern int emu_memstream_close(void*);
+extern void emu_memstream_sync(void*);
+extern void emu_set_progname(const char*);
+
 int fflush(FILE* fp) {
-  (void)fp;
+  if (fp && fp->_close == emu_memstream_close)
+    emu_memstream_sync(fp->_cookie);
   return 0;
 }
 
@@ -1187,7 +1192,7 @@ FILE* fdopen(int fd, const char* mode) {
 }
 
 int fclose(FILE* fp) {
-  int r = close(fp->_file);
+  int r = fp->_close ? fp->_close(fp->_cookie) : close(fp->_file); /* _close: open_memstream (libc/bsd-compat.c) */
 
   if (fp != stdin && fp != stdout && fp != stderr)
     free(fp);
@@ -1453,6 +1458,8 @@ void __libc_init(void* sp) {
   uintptr_t* w = sp;
   int argc = w[0];
   environ_p = environ = (char**)(w + 1 + argc + 1);
+  if (argc > 0)
+    emu_set_progname(((char**)(w + 1))[0]);
   init_ctype();
 }
 

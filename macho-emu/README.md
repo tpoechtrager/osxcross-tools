@@ -9,7 +9,8 @@ compatible CPU, you can also [run the same binary natively](#native-mode).
 
 macho-emu has its own Mach-O loader and a small C library. The runtime implements enough of  
 libSystem to run Apple's compiler and linker, `clang` and `ld` (ld-prime), from Xcode and the  
-Command Line Tools. On Linux, the host CPU runs them natively, without emulation, if the binary has  
+Command Line Tools. Most of the other command-line tools of Xcode's toolchain run as well (`ar`, `lipo`, `nm`, `otool`  
+without `-tV`, `strip`, `dsymutil`, `clang-format` and more). On Linux, the host CPU runs them natively, without emulation, if the binary has  
 a slice for the host's architecture:
 
 - An x86_64 PC runs the x86_64 slice.
