@@ -300,6 +300,16 @@ if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
     -outform der > "$out/cms/openssl-detached.der" 2> /dev/null || true
 fi
 
+# Signed AEA files of profile 0 with a chain of their own (the target "aea"
+# takes the trust anchor from the file).
+if openssl=$(command -v openssl) && mkdir -p "$work/aea"; then
+  (cd "$work/aea" && "$python" -I "$root/tests/scripts/signed-aea.py" \
+     "$openssl" > /dev/null 2>&1) || true
+  for aea in "$work"/aea/*.aea; do
+    [ -f "$aea" ] && cp "$aea" "$out/aea/signed-$(basename "$aea")"
+  done
+fi
+
 # Small files for the targets that need no tool: a time-stamp response (a
 # status without a token), URLs, requirements and patterns of the rules of
 # CodeResources, each with a text to search.
