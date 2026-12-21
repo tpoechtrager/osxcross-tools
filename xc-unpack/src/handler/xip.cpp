@@ -493,9 +493,16 @@ Status xipInfo(Context &context) {
                       .c_str());
   out.checked("the table of contents (its checksum) and the headers of the "
               "chunks");
-  out.notChecked("the SHA-1 of Content and the cpio entries (ls, cat and x "
-                 "read them)");
-  out.notChecked("the member Metadata (it is not read)");
+  // --verify-signature has compared the archived bytes of Content and
+  // Metadata with the table.
+  if (context.request.verifySignature) {
+    out.notChecked("the cpio entries (ls, cat and x read them)");
+  } else {
+    out.notChecked("the SHA-1 of Content and the cpio entries (ls, cat and "
+                   "x read them)");
+    out.notChecked("the member Metadata (it is not read)");
+  }
+
   return OK;
 }
 
