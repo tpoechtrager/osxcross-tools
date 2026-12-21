@@ -3,8 +3,8 @@
 The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
 the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
 text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature`,
-`--payload-files` and `--bom` are implemented so far; `--expand`, `--expand-full` and `--flatten` exit with
-status 2 and say that they are not implemented.
+`--payload-files`, `--bom`, `--expand` and `--expand-full` are implemented so far; `--flatten` exits with
+status 2 and says that it is not implemented.
 
 ## Build
 
@@ -33,6 +33,23 @@ product archive) into a new directory `/tmp/<package file name>.boms.<6 random c
 directory structure of the package (mode 0700 for the directories, 0644 for the files) and prints the path of
 each file, as Apple's pkgutil does. The files are not parsed. A file that is not a package gives `Could not
 open package to extract Bom: <path>` and status 1. The times of the files are not set to those of the members.
+
+## `--expand <package> <directory>` and `--expand-full`
+
+Writes the members of the package into a new directory, which must not exist: `Bom`, `PackageInfo` and the
+others as files, the `Scripts` member as a directory with the tree of its cpio archive, and the `Payload`
+member as a file (the cpio archive as stored). `--expand-full` also expands `Payload` into a directory.
+The directories and files of a product archive (`Distribution`, `Resources`, a directory for each
+component) are written the same way. On macOS 26 the trees that Apple's pkgutil and this tool write
+for a pkgbuild package with scripts, a symbolic link, a hard link and an empty file, and for a productbuild
+archive of it, have the same names, modes and contents.
+
+Differences: the files of a hard link in a payload are written as copies, not as links (the link count
+differs); a failure leaves what was written; there is no check of the whole package before the first
+write. Names that lead out of the directory, existing files and links in the path are refused as xc-unpack
+does ([xc-unpack](../xc-unpack/README.md#x)). The messages for an existing directory are those of Apple's
+tool: `Error encountered while creating <directory>. Error 17: File exists` (`--expand`) and `Could not
+unarchive <package> (The operation couldn’t be completed. File exists)` (`--expand-full`).
 
 ## `--check-signature <package>`
 

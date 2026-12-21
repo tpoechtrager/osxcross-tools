@@ -84,6 +84,11 @@ bool readPbzx(const Source &source, CpioHandler &handler,
 } // unnamed namespace
 
 std::vector<const XarFile *> findPayloads(const XarReader &reader) {
+  return findComponentMembers(reader, "Payload");
+}
+
+std::vector<const XarFile *> findComponentMembers(const XarReader &reader,
+                                                  const std::string &member) {
   std::vector<const XarFile *> found;
 
   for (const XarFile &file : reader.files()) {
@@ -97,7 +102,7 @@ std::vector<const XarFile *> findPayloads(const XarReader &reader) {
                                    ? std::string()
                                    : file.path.substr(0, slash);
 
-    if (name != "Payload")
+    if (name != member)
       continue;
 
     if (parent.empty() ||
@@ -141,6 +146,12 @@ PayloadKind probePayload(const Source &source) {
 bool listPayload(const XarReader &reader, const XarFile &payload,
                  const std::function<bool(const std::string &)> &visit,
                  std::string &error) {
+  NameHandler handler(visit);
+  return readPayload(reader, payload, handler, error);
+}
+
+bool readPayload(const XarReader &reader, const XarFile &payload,
+                 CpioHandler &handler, std::string &error) {
   if (payload.encoding != XarFile::STORED) {
     error = "'" + payload.path + "' is compressed by the archive";
     return false;
@@ -152,7 +163,6 @@ bool listPayload(const XarReader &reader, const XarFile &payload,
     return false;
 
   const SliceSource slice(reader.getSource(), offset, length);
-  NameHandler handler(visit);
 
   switch (probePayload(slice)) {
   case PAYLOAD_GZIP:

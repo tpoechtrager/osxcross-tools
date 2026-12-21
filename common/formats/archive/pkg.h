@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 
+#include "common/formats/archive/cpio.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar.h"
 
@@ -36,6 +37,11 @@ namespace archive {
 // encoding other than stored) is included too: it is the caller's decision
 // what to do with it.
 std::vector<const XarFile *> findPayloads(const XarReader &reader);
+
+// The same for another member name of a component, such as "Scripts" or
+// "Bom".
+std::vector<const XarFile *> findComponentMembers(const XarReader &reader,
+                                                  const std::string &name);
 
 // How the bytes of a Payload start: a cpio archive in the odc or the new
 // format, or a gzip, xz, bzip2 or pbzx stream (which should hold one).
@@ -50,6 +56,12 @@ enum PayloadKind {
 
 // Tells the kind of the data at the start of 'source' by its magic.
 PayloadKind probePayload(const Source &source);
+
+// Feeds the cpio archive in the Payload (or Scripts) member 'payload' to
+// 'handler' as CpioReader does, decoding the gzip, xz, bzip2 or pbzx stream
+// around it. Fails as listPayload() does.
+bool readPayload(const XarReader &reader, const XarFile &payload,
+                 CpioHandler &handler, std::string &error);
 
 // Calls 'visit' with the name of every entry of the cpio archive in the
 // Payload member 'payload', in the order of the archive (for a component

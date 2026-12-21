@@ -1,0 +1,185 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdio>
+
+#include "common/tests/harness/xar-fixtures.h"
+#include "harness/run.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+namespace {
+
+struct CpioItem {
+  std::string name;
+  unsigned mode;
+  std::string data;
+};
+
+// A cpio archive in the portable ASCII format (odc).
+std::string makeCpio(const std::vector<CpioItem> &items) {
+  std::string out;
+
+  for (size_t i = 0; i <= items.size(); ++i) {
+    CpioItem item;
+
+    if (i < items.size())
+      item = items[i];
+    else
+      item.name = "TRAILER!!!";
+
+    char header[80];
+    snprintf(header, sizeof(header),
+             "070707%06o%06o%06o%06o%06o%06o%06o%011o%06o%011o", 0,
+             static_cast<unsigned>(i + 1), item.mode, 0, 0, 1, 0, 1700000000,
+             static_cast<unsigned>(item.name.size() + 1),
+             static_cast<unsigned>(item.data.size()));
+    out += header;
+    out += item.name;
+    out += '\0';
+    out += item.data;
+  }
+
+  return out;
+}
+
+std::string member(const std::string &id, const std::string &name,
+                   size_t offset, const std::string &content) {
+  return harness::makeFileElement(id, name, offset, content);
+}
+
+std::string writePackage(const std::string &name, const std::string &table,
+                         const std::string &heap) {
+  const std::string path = ut::tmpDir() + "/" + name;
+  REQUIRE(ut::writeFile(path, harness::makeXar(table, heap)));
+  return path;
+}
+
+std::string contentOf(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
+}
+
+unsigned modeOf(const std::string &path) {
+  struct stat info;
+  REQUIRE(lstat(path.c_str(), &info) == 0);
+  return info.st_mode & 07777;
+}
+
+// A package with Bom, Payload and Scripts (cpio archives of the items).
+struct Package {
+  Package(const std::string &name, const std::vector<CpioItem> &scripts,
+          const std::vector<CpioItem> &payload) {
+    scriptsData = makeCpio(scripts);
+    payloadData = makeCpio(payload);
+    path = writePackage(name,
+                        member("1", "Bom", 0, "BOM") +
+                            member("2", "Payload", 3, payloadData) +
+                            member("3", "Scripts", 3 + payloadData.size(),
+                                   scriptsData),
+                        "BOM" + payloadData + scriptsData);
+  }
+
+  std::string path, scriptsData, payloadData;
+};
+
+const std::vector<CpioItem> ScriptItems = {
+    {".", 040755, ""},
+    {"./postinstall", 0100755, "#!/bin/sh\nexit 0\n"},
+    {"./private", 0100700, "secret"}};
+const std::vector<CpioItem> PayloadItems = {
+    {".", 040755, ""},
+    {"./usr", 040755, ""},
+    {"./usr/bin", 040755, ""},
+    {"./usr/bin/hello", 0100755, "hi\n"},
+    {"./usr/bin/link", 0120777, "hello"},
+    {"./usr/bin/empty", 0100644, ""},
+    {"./Applications", 040755, ""}};
+
+} // unnamed namespace
+
+TEST("--expand keeps the Payload as a file and expands the Scripts") {
+  Package package("expand.pkg", ScriptItems, PayloadItems);
+  const std::string dir = ut::tmpDir() + "/expanded";
+  ut::removeAll(dir);
+  const harness::Result result =
+      harness::runTool({"--expand", package.path, dir});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(contentOf(dir + "/Bom"), "BOM");
+  CHECK_EQ(contentOf(dir + "/Payload"), package.payloadData);
+  CHECK_EQ(contentOf(dir + "/Scripts/postinstall"), "#!/bin/sh\nexit 0\n");
+  CHECK_EQ(modeOf(dir + "/Scripts/postinstall"), 0755u);
+  CHECK_EQ(modeOf(dir + "/Scripts/private"), 0700u);
+  CHECK_EQ(modeOf(dir + "/Scripts"), 0755u);
+}
+
+TEST("--expand-full also expands the Payload, with links and empty files") {
+  Package package("full.pkg", ScriptItems, PayloadItems);
+  const std::string dir = ut::tmpDir() + "/expanded-full";
+  ut::removeAll(dir);
+  const harness::Result result =
+      harness::runTool({"--expand-full", package.path, dir});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(contentOf(dir + "/Payload/usr/bin/hello"), "hi\n");
+  CHECK_EQ(contentOf(dir + "/Payload/usr/bin/empty"), "");
+  CHECK_EQ(modeOf(dir + "/Payload/usr/bin/hello"), 0755u);
+  char link[16];
+  const ssize_t length =
+      readlink((dir + "/Payload/usr/bin/link").c_str(), link, sizeof(link));
+  REQUIRE(length == 5);
+  CHECK_EQ(std::string(link, 5), "hello");
+  CHECK(ut::pathExists(dir + "/Payload/Applications"));
+  CHECK_EQ(contentOf(dir + "/Scripts/postinstall"), "#!/bin/sh\nexit 0\n");
+}
+
+TEST("an existing directory, a bad package and a hostile archive") {
+  Package package("errors.pkg", ScriptItems, PayloadItems);
+  const std::string dir = ut::tmpDir() + "/exists";
+  REQUIRE(ut::makeDirs(dir));
+  harness::Result result = harness::runTool({"--expand", package.path, dir});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "Error encountered while creating " + dir +
+               ". Error 17: File exists\n");
+  result = harness::runTool({"--expand-full", package.path, dir});
+  CHECK_EQ(result.err,
+           "Could not unarchive " + package.path + " (The operation "
+           "couldn\xe2\x80\x99t be completed. File exists)\n");
+
+  const std::string junk = ut::tmpDir() + "/junk.pkg";
+  REQUIRE(ut::writeFile(junk, "junk"));
+  result = harness::runTool({"--expand", junk, ut::tmpDir() + "/none"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "Could not open package for expansion: " + junk + "\n");
+  CHECK(!ut::pathExists(ut::tmpDir() + "/none"));
+
+  // A name that leaves the directory is refused; nothing is written outside.
+  Package hostile("hostile.pkg",
+                  {{".", 040755, ""}, {"./../outside", 0100644, "x"}},
+                  PayloadItems);
+  const std::string target = ut::tmpDir() + "/hostile-out/inner";
+  ut::removeAll(ut::tmpDir() + "/hostile-out");
+  REQUIRE(ut::makeDirs(ut::tmpDir() + "/hostile-out"));
+  result = harness::runTool({"--expand", hostile.path, target});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "pkgutil: ");
+  CHECK(!ut::pathExists(ut::tmpDir() + "/hostile-out/outside"));
+  CHECK(!ut::pathExists(target + "/Scripts/../outside"));
+}
