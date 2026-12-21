@@ -40,6 +40,7 @@ const char *const SignerExt =
     "basicConstraints=critical,CA:FALSE\n"
     "keyUsage=critical,digitalSignature\n"
     "extendedKeyUsage=critical,1.2.840.113635.100.4.1\n"
+    "subjectKeyIdentifier=hash\n"
     "1.2.840.113635.100.6.1.29.2=ASN1:NULL\n";
 const char *const Content = "the content of the archive\n";
 
@@ -100,10 +101,12 @@ struct Archive {
   std::vector<std::string> certificates; // in <KeyInfo>
   std::string style;
   bool signature, cms, checksum, memberChecksum;
+  std::string cmsSigner = "signer";
 };
 
 // The archive as bytes: header, table, heap (table digest at 0, RSA
-// signature at 20, the member Content at 276).
+// signature at 20, the member Content at 276, then the CMS signature in a
+// slot with 16 bytes of zeros at its end).
 std::string makeArchive(const Archive &spec) {
   REQUIRE(ut::writeFile(ut::tmpDir() + "/content", Content));
   const std::string contentSize = std::to_string(strlen(Content));
@@ -126,9 +129,14 @@ std::string makeArchive(const Archive &spec) {
            "xmlns=\"http://www.w3.org/2000/09/xmldsig#\"><X509Data>" +
            keyInfo + "</X509Data></KeyInfo></signature>";
 
+  // The CMS signature signs the table digest, which depends on the table;
+  // its slot size is fixed first, as xar does.
+  const size_t cmsSlot = 8192;
+
   if (spec.cms)
-    toc += "<x-signature style=\"CMS\"><offset>276</offset><size>0</size>"
-           "</x-signature>";
+    toc += "<x-signature style=\"CMS\"><offset>" +
+           std::to_string(276 + strlen(Content)) + "</offset><size>" +
+           std::to_string(cmsSlot) + "</size></x-signature>";
 
   toc += "<file id=\"1\"><name>Content</name><type>file</type><data>"
          "<offset>276</offset><length>" +
@@ -164,7 +172,22 @@ std::string makeArchive(const Archive &spec) {
   }
 
   header += std::string("\x00\x00\x00\x01", 4); // SHA-1
-  return header + compressed + digest + signature + Content;
+  std::string cms;
+
+  if (spec.cms) {
+    // A signer identified by key identifier (-keyid), as in Apple's.
+    harness::runOpenSSL({"cms", "-sign", "-binary", "-nosmimecap", "-keyid",
+                         "-md", "sha256", "-in", d + "toc.sha1", "-signer",
+                         d + spec.cmsSigner + ".pem", "-inkey",
+                         d + spec.cmsSigner + ".key", "-certfile",
+                         d + "int.pem", "-outform", "DER", "-out",
+                         d + "toc.cms"});
+    cms = readTmp("toc.cms");
+    REQUIRE(cms.size() + 16 <= cmsSlot);
+    cms.resize(cmsSlot, '\0');
+  }
+
+  return header + compressed + digest + signature + Content + cms;
 }
 
 void makePKI(const std::string &prefix = std::string()) {
@@ -215,7 +238,7 @@ TEST("a signed XAR archive and its members pass") {
   CHECK(check(bytes, makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_VALID);
   CHECK_EQ(result.signer, "Test signer");
-  CHECK(result.notChecked.empty());
+  CHECK(!result.checkedCms);
   CHECK(checkMembers(bytes, error));
 
   // Only the intermediate in the archive: the root comes from the anchors.
@@ -228,7 +251,51 @@ TEST("a signed XAR archive and its members pass") {
   spec.cms = true;
   CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_VALID);
-  CHECK(result.notChecked == std::vector<std::string>{"the CMS signature"});
+  CHECK(result.checkedCms);
+}
+
+TEST("CMS signatures of XAR archives that fail") {
+  harness::requireOpenSSL();
+  makePKI();
+  archive::XarSignatureResult result;
+  std::string error;
+  Archive spec;
+  spec.cms = true;
+  const std::string bytes = makeArchive(spec);
+
+  // A byte of the CMS signature value, near the end of the DER data (the
+  // slot ends with zeros; the value is before the unsigned attributes,
+  // of which there are none here).
+  const size_t slotStart = bytes.size() - 8192;
+  size_t end = bytes.size();
+
+  while (end > slotStart && bytes[end - 1] == 0)
+    --end;
+
+  std::string changed = bytes;
+  changed[end - 10] ^= 1;
+  CHECK(check(changed, makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the CMS signature");
+
+  // Data after the DER element in the slot.
+  changed = bytes;
+  changed[bytes.size() - 1] = 1;
+  CHECK(check(changed, makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "data after the CMS signature");
+
+  // A CMS signer for another purpose, with a valid RSA signature.
+  harness::makeCertificate("codesigner", "int",
+                           "basicConstraints=critical,CA:FALSE\n"
+                           "keyUsage=critical,digitalSignature\n"
+                           "extendedKeyUsage=critical,codeSigning\n"
+                           "subjectKeyIdentifier=hash\n"
+                           "1.2.840.113635.100.6.1.29.2=ASN1:NULL\n");
+  spec.cmsSigner = "codesigner";
+  CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted signer of the CMS signature");
 }
 
 TEST("changed XAR archives fail") {

@@ -154,8 +154,10 @@ struct SignerInfo {
   SignerInfo() : signingTime(0), hasTimestampToken(false),
                  hasOtherUnsignedAttributes(false) {}
 
+  // IssuerAndSerialNumber, or the SubjectKeyIdentifier (version 3).
   util::Bytes issuer;
   util::Bytes serial;
+  util::Bytes keyIdentifier;
   std::string digestAlgorithm;
   util::Bytes signedAttributes; // the [0] element with its tag; or empty
   std::string signatureAlgorithm;
@@ -240,23 +242,54 @@ bool parseUnsignedAttributes(const der::Element &attributes,
   return true;
 }
 
-// A SignerInfo with an IssuerAndSerialNumber (RFC 5652, 5.3); the signed
+// A SignerInfo with an IssuerAndSerialNumber or a SubjectKeyIdentifier
+// (RFC 5652, 5.3), as Apple's package signatures have; the signed
 // attributes are optional.
 bool parseSignerInfo(const der::Element &info, SignerInfo &signer) {
   der::Reader fields(info);
   der::Element version, sid, issuer, serial, algorithm, element, signature;
   der::Element algorithmOID, attributes;
   bool present = false;
+  uint8_t tag = 0;
 
-  if (!fields.read(der::TagInteger, version) ||
-      !fields.read(der::TagSequence, sid))
+  if (!fields.read(der::TagInteger, version) || !fields.peekTag(tag))
     return false;
 
-  der::Reader sidReader(sid);
+  if (tag == der::contextTag(0, false)) {
+    if (!fields.read(tag, sid) || sid.size == 0)
+      return false;
 
-  if (!sidReader.read(der::TagSequence, issuer) ||
-      !sidReader.read(der::TagInteger, serial) ||
-      !fields.read(der::TagSequence, algorithm) ||
+    signer.keyIdentifier = sid.getContent();
+  } else if (tag == der::contextTag(0, true)) {
+    // Apple's package signatures wrap the identifier in an OCTET STRING,
+    // as if the tag were explicit.
+    der::Element identifier;
+
+    if (!fields.read(tag, sid))
+      return false;
+
+    der::Reader identifierReader(sid);
+
+    if (!identifierReader.read(der::TagOctetString, identifier) ||
+        !identifierReader.atEnd() || identifier.size == 0)
+      return false;
+
+    signer.keyIdentifier = identifier.getContent();
+  } else {
+    if (!fields.read(der::TagSequence, sid))
+      return false;
+
+    der::Reader identifierReader(sid);
+
+    if (!identifierReader.read(der::TagSequence, issuer) ||
+        !identifierReader.read(der::TagInteger, serial))
+      return false;
+
+    signer.issuer = issuer.getEncoding();
+    signer.serial = serial.getContent();
+  }
+
+  if (!fields.read(der::TagSequence, algorithm) ||
       !fields.readOptional(der::contextTag(0, true), attributes, present))
     return false;
 
@@ -283,8 +316,6 @@ bool parseSignerInfo(const der::Element &info, SignerInfo &signer) {
       !der::parseOID(algorithmOID, signer.signatureAlgorithm))
     return false;
 
-  signer.issuer = issuer.getEncoding();
-  signer.serial = serial.getContent();
   signer.signature = signature.getContent();
 
   if (fields.readOptional(der::contextTag(1, true), element, present) &&
@@ -394,8 +425,14 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
 // not there.
 std::vector<x509::Certificate> findChain(const ParsedSignedData &data) {
   for (const x509::Certificate &certificate : data.certificates) {
-    if (certificate.issuer == data.signer.issuer &&
-        certificate.serial == data.signer.serial)
+    const bool byKey =
+        !data.signer.keyIdentifier.empty() &&
+        certificate.subjectKeyIdentifier == data.signer.keyIdentifier;
+    const bool byName = data.signer.keyIdentifier.empty() &&
+                        certificate.issuer == data.signer.issuer &&
+                        certificate.serial == data.signer.serial;
+
+    if (byKey || byName)
       return buildChain(certificate, data.certificates);
   }
 

@@ -68,6 +68,8 @@ struct Certificate {
   bool hasKeyUsage;
   uint16_t keyUsage;
   bool hasDuplicateExtension;
+  // The content of the subjectKeyIdentifier extension; empty without one.
+  util::Bytes subjectKeyIdentifier;
   std::string signatureAlgorithm;   // OID
   util::Bytes signature;
 };

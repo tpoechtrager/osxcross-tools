@@ -17,7 +17,9 @@
 #include <memory>
 
 #include "common/base/util/text.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/crypto.h"
+#include "common/crypto/der/der.h"
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/apple-roots.h"
 
@@ -32,12 +34,68 @@ const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
 // The largest RSA signature (8192 bits) and the piece of member data that
 // is hashed at a time.
 const uint64_t MaxSignatureSize = 1024;
+// The slot of a CMS signature; Apple reserves 9216 bytes.
+const uint64_t MaxCmsSize = 1 << 20;
 const size_t ReadSize = 1 << 20;
 
 XarSignatureStatus fail(XarSignatureStatus status, const std::string &message,
                         std::string &error) {
   error = message;
   return status;
+}
+
+// The CMS signature of a package: detached SignedData over the same digest
+// bytes as the RSA signature, padded with zeros to the size of its slot.
+XarSignatureStatus verifyCms(const XarReader &reader,
+                             const XarSignature &signature,
+                             const util::Bytes &digest, const XarTrust &trust,
+                             std::string &error) {
+  const archive::Source &source = reader.getSource();
+  const uint64_t heap = reader.heapOffset();
+
+  if (!signature.valid || signature.size == 0 ||
+      signature.size > MaxCmsSize)
+    return fail(XAR_SIGNATURE_INVALID, "invalid size of the CMS signature",
+                error);
+
+  if (heap > source.size() || signature.offset > source.size() - heap ||
+      signature.size > source.size() - heap - signature.offset)
+    return fail(XAR_SIGNATURE_INVALID, "the CMS signature is cut off",
+                error);
+
+  util::Bytes slot(static_cast<size_t>(signature.size));
+
+  if (!source.read(heap + signature.offset, slot.data(), slot.size(), error))
+    return XAR_SIGNATURE_INVALID;
+
+  der::Reader slotReader(slot);
+  der::Element element;
+
+  if (!slotReader.next(element))
+    return fail(XAR_SIGNATURE_INVALID, "the CMS signature is not DER",
+                error);
+
+  for (size_t i = element.encodedSize; i < slot.size(); ++i) {
+    if (slot[i] != 0)
+      return fail(XAR_SIGNATURE_INVALID,
+                  "data after the CMS signature in its slot", error);
+  }
+
+  cms::SignedData data;
+  std::string reason;
+
+  if (!cms::verify(element.getEncoding(), digest, data, reason))
+    return fail(XAR_SIGNATURE_INVALID, "the CMS signature: " + reason,
+                error);
+
+  std::vector<x509::Certificate> path;
+
+  if (!trust::verifyChain(data.chain.front(), data.certificates,
+                          trust.anchors, trust.policy, path, reason))
+    return fail(XAR_SIGNATURE_UNTRUSTED,
+                "untrusted signer of the CMS signature: " + reason, error);
+
+  return XAR_SIGNATURE_VALID;
 }
 
 } // unnamed namespace
@@ -63,6 +121,7 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
   const util::Bytes digest(reader.tocDigest().begin(),
                            reader.tocDigest().end());
   const XarSignature *rsa = nullptr;
+  const XarSignature *cmsSignature = nullptr;
 
   for (const XarSignature &signature : reader.signatureElements()) {
     if (signature.style == "RSA" && !signature.extended) {
@@ -72,7 +131,11 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
 
       rsa = &signature;
     } else if (signature.style == "CMS" && signature.extended) {
-      result.notChecked.push_back("the CMS signature");
+      if (cmsSignature != nullptr)
+        return fail(XAR_SIGNATURE_UNSUPPORTED,
+                    "the archive has more than one CMS signature", error);
+
+      cmsSignature = &signature;
     } else {
       return fail(XAR_SIGNATURE_UNSUPPORTED,
                   "unsupported signature style \"" + signature.style + "\"",
@@ -149,6 +212,16 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
                           path, reason))
     return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
                 error);
+
+  if (cmsSignature != nullptr) {
+    const XarSignatureStatus status =
+        verifyCms(reader, *cmsSignature, digest, trust, error);
+
+    if (status != XAR_SIGNATURE_VALID)
+      return status;
+
+    result.checkedCms = true;
+  }
 
   result.signer = signer.commonName;
   return XAR_SIGNATURE_VALID;

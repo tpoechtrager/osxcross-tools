@@ -29,6 +29,7 @@ const char *const OIDCertificatePolicies = "2.5.29.32";
 const char *const OIDExtendedKeyUsage = "2.5.29.37";
 const char *const OIDBasicConstraints = "2.5.29.19";
 const char *const OIDKeyUsage = "2.5.29.15";
+const char *const OIDSubjectKeyIdentifier = "2.5.29.14";
 
 bool fail(const std::string &message, std::string &error) {
   error = message;
@@ -217,6 +218,15 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
         return false;
 
       certificate.hasBasicConstraints = true;
+    } else if (oid == OIDSubjectKeyIdentifier) {
+      der::Reader identifierReader(value.content, value.size);
+      der::Element identifier;
+
+      if (!identifierReader.read(der::TagOctetString, identifier) ||
+          !identifierReader.atEnd())
+        return false;
+
+      certificate.subjectKeyIdentifier = identifier.getContent();
     } else if (oid == OIDKeyUsage) {
       der::Reader usageList(value.content, value.size);
       der::Element bits;

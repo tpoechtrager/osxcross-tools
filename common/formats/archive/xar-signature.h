@@ -27,10 +27,11 @@
 // signature covers the data only together with those checksums
 // (verifyXarMembers()).
 //
-// Policy: the archive must have an RSA signature, and it must verify and
-// chain to an anchor for the purpose of the policy. A CMS signature is not
-// checked (its signer is identified by key identifier, which
-// cms::verify() does not read); it is reported as such. Other styles fail.
+// Policy: the archive must have exactly one RSA signature, and it must
+// verify and chain to an anchor for the purpose of the policy. A CMS
+// signature, if there is one, must verify the same way (cms::verify(),
+// including its time-stamp token) with a signer that passes the same
+// chain check. Other styles fail.
 
 #include <cstdint>
 #include <string>
@@ -63,8 +64,10 @@ struct XarTrust {
 XarTrust getAppleSoftwareUpdateTrust(int64_t time);
 
 struct XarSignatureResult {
-  std::string signer;  // the common name of the signer
-  std::vector<std::string> notChecked; // e.g. "the CMS signature"
+  XarSignatureResult() : checkedCms(false) {}
+
+  std::string signer; // the common name of the RSA signer
+  bool checkedCms;    // the archive had a CMS signature, and it passed
 };
 
 // Checks the signatures of an opened archive as described above.
