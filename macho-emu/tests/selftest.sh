@@ -293,6 +293,8 @@ CPUS=1
 # limit of 4096 threads (the stacks of the others come from 1 GB of address space).
 LIVE=200; LIMIT=
 [ "$CPUS" != 1 ] && LIVE=1000
+# The 1 GB below 4 GB that the other programs take their 1 MB stacks from holds about 900 of them.
+[ "$CPUS" != 1 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != x86_64 ] && LIVE=800
 [ "$CPUS" != 1 ] && { [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; } && LIMIT="--env LIMIT=1"
 # time-zone: the host's zone as "+hhmm/abbreviation" in winter and summer of 2023/2024 ("-" when date cannot tell).
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
@@ -366,10 +368,11 @@ ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OU
 # Real threads run at the same time: 4 busy threads take about as long as 1 (not 4 times as long). Only with --native
 # without --green-threads, and with at least 4 CPUs.
 parallel_check() {
+# Built in every run, so that a native run with EMU_PREBUILT=1 on another host has it.
+hm=${MODES%% *}; [ "$hm" = none ] && hm=
+"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
+  && "$LINK_STATIC" -o "$OUT/thr-parallel" "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.ld.log"
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
-  hm=${MODES%% *}; [ "$hm" = none ] && hm=
-  "$CLANG_REF" -O2 $hm -c "$B/tests/selftest/thr-parallel.c" -o "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.cc.log" \
-    && "$LINK_STATIC" -o "$OUT/thr-parallel" "$OUT/thr-parallel.o" 2> "$OUT/thr-parallel.ld.log"
   n=$((n+1))
   if [ ! -x "$OUT/thr-parallel" ]; then echo "FAIL thr-parallel: does not build"; fail=$((fail+1)); else
     tm() { local t0=$(date +%s.%N); env "$@" "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
@@ -565,11 +568,11 @@ for name in print $TLS; do
   fi
 done
 fi
-if [ $EMU_ARCH = arm64_32 ] && [ -z "$NATIVE_OPT" ]; then
+if [ $EMU_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
-# directory cannot link chained fixups (see selftest/chained32.c). The thread needs the Unicorn loader.
-"$EMU_RUN" "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
+# directory cannot link chained fixups (see selftest/chained32.c).
+"$EMU_RUN" $NATIVE_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
 [ $rc = 0 ] && grep -q '^chained32: done$' "$OUT/chained32.out" \
   || { echo "FAIL chained32: exit $rc: $(head -3 "$OUT/chained32.out" "$OUT/chained32.err" | tr '\n' ' ')"; fail=$((fail+1)); }
 fi
@@ -590,6 +593,25 @@ for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
   "$EMU_RUN" $NATIVE_OPT $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
+done
+fi
+if [ $EMU_ARCH = arm64_32 ]; then
+# A universal watchOS binary (armv7k, arm64_32): without options the emulator takes the 32-bit ARM slice, --native
+# the arm64_32 one (an aarch64 host), --arch the named one.
+[ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
+for a in armv7k arm64_32; do
+  env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+    -o "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.cc.log" \
+    && env -u EMU_TARGET -u EMU_PLATFORM -u EMU_VERSION_MIN EMU_ARCH=$a "$LINK_STATIC" -o "$OUT/fatwatch-$a" \
+    "$OUT/fatwatch-$a.o" 2> "$OUT/fatwatch.ld.log"
+done
+"$LIPO" -create "$OUT/fatwatch-armv7k" "$OUT/fatwatch-arm64_32" -output "$OUT/fatwatch" 2> "$OUT/fatwatch.lipo.log"
+if [ -n "$NATIVE_OPT" ]; then FAT='-:32 arm64_32:32 arm64:118'
+else FAT='-:9 armv7k:9 arm64_32:32 arm64:118'; fi
+for t in $FAT; do
+  a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
+  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
+  [ $rc = $want ] || { echo "FAIL fatwatch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatwatch.err")"; fail=$((fail+1)); }
 done
 fi
 case $EMU_ARCH in armv6|armv7|armv7s|armv7k)
