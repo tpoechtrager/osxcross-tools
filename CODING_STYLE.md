@@ -1,7 +1,8 @@
 # Coding style
 
-These rules cover C++ in `common/` and the tools (codesign, xcodebuild, xc-sdk-gen, xc-unpack, productsign and pkgutil), including tests and fuzz targets. They  
-follow the OSXCross compiler wrapper's style.
+These rules cover C++ in `common/` and the tools (codesign, xcodebuild, xc-sdk-gen, xc-unpack,  
+productsign and pkgutil), including tests and fuzz targets. They follow the OSXCross compiler  
+wrapper's style.
 
 ## Language and platforms
 
@@ -81,10 +82,9 @@ the block that uses them. Order definitions in a `.cpp` file like the declaratio
 
 ## Layers and includes
 
-The directory `common/formats/extract/` is the exception to the rule that a
-directory and its namespace have the same name: its code is in the namespace
-`unpack`, because xc-sdk-gen has a namespace `extract` of its own. It may use
-`compress` and `archive` and nothing of a tool.
+The directory `common/formats/extract/` is the exception to the rule that a directory and its  
+namespace have the same name: its code is in the namespace `unpack`, because xc-sdk-gen has a  
+namespace `extract` of its own. It may use `compress` and `archive` and nothing of a tool.
 
 Give each tool's source directories one job each. A layer may use its own code and the layers  
 below it. See the source layouts for [codesign](codesign/README.md#source-layout),  
@@ -159,10 +159,10 @@ headers. A clean run is silent and exits with status 0.
 
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xcodebuild check fuzz targets. xcodebuild skips `tests/projects/`. The codesign,  
-xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`. xc-sdk-gen also checks for  
-direct includes of compression libraries in those directories and `fuzz/`, and xc-unpack in those  
-directories.
+xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`.  
+xc-sdk-gen also checks for direct includes of compression libraries in those directories and  
+`fuzz/`, and xc-unpack in those directories.
 
 For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`,  
-`[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by `<area>: <Imperative summary>`, as in  
-`[common] Refactor: Move the base library into common/base`.
+`[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by  
+`<area>: <Imperative summary>`, as in `[common] Refactor: Move the base library into common/base`.
