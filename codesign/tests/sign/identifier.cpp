@@ -64,4 +64,18 @@ TEST("derived identifiers") {
            "org.example.app");
   CHECK_EQ(sign::deriveIdentifier("tool.x", "", util::toBytes("junk"), uuid),
            "tool" + suffix);
+
+  // Apple's codesign on macOS 26 took the first of two Info.plists, or
+  // one followed by text, in __info_plist.
+  const std::string second =
+      "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key>"
+      "<string>org.example.second</string></dict></plist>";
+  CHECK_EQ(sign::deriveIdentifier("tool", "", util::toBytes(info + second),
+                                  uuid),
+           "org.example.app");
+  CHECK_EQ(sign::deriveIdentifier("tool", "", util::toBytes(info + "junk\n"),
+                                  uuid),
+           "org.example.app");
+  plist::Value value;
+  CHECK(!sign::parseInfoPlistSection(util::toBytes("junk</plist>"), value));
 }

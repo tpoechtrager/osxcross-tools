@@ -838,8 +838,8 @@ int checkMachORequirements(const Options &options, const std::string &path,
     if (!infoPlist && image.infoPlistSize) {
       static plist::Value embeddedInfo;
 
-      if (plist::parse(
-              std::string(slice.begin() + static_cast<ptrdiff_t>(
+      if (sign::parseInfoPlistSection(
+              util::Bytes(slice.begin() + static_cast<ptrdiff_t>(
                                               image.infoPlistOffset),
                           slice.begin() + static_cast<ptrdiff_t>(
                                               image.infoPlistOffset +
@@ -1403,9 +1403,8 @@ int displayFile(const Options &options, const std::string &path) {
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset),
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset +
                                                  image.infoPlistSize));
-      description.hasInfoPlist =
-          plist::parse(util::toString(description.infoPlistData),
-                       description.infoPlist);
+      description.hasInfoPlist = sign::parseInfoPlistSection(
+          description.infoPlistData, description.infoPlist);
     }
 
     if (int status = describeSignature(options, description, image,
