@@ -18,12 +18,13 @@
 #include <utility>
 #include <vector>
 
+#include "common/base/util/text.h"
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/stream-cpio.h"
-#include "extract/names.h"
+#include "common/formats/extract/names.h"
 #include "handler/cpio.h"
 #include "handler/extract-session.h"
 #include "handler/handler.h"
@@ -470,7 +471,7 @@ public:
 // archives.
 class ExtractScanner : public archive::CpioHandler {
 public:
-  ExtractScanner(extract::Extractor &extractor, archive::CpioLinks &links,
+  ExtractScanner(unpack::Extractor &extractor, archive::CpioLinks &links,
                  bool package)
       : extractor(extractor), links(links), failed(false), probing(false),
         package(package), selected(false), probeOffset(0),
@@ -489,7 +490,7 @@ public:
       return STOP;
 
     if (selected && e.isSymlink() && e.size > MaxTargetSize) {
-      error = "'" + listing::escape(e.name) +
+      error = "'" + util::escape(e.name) +
               "': the symbolic link target is too long";
       return STOP;
     }
@@ -547,7 +548,7 @@ public:
 
   bool entryEnd(const archive::CpioEntry &e) override {
     if (package && selected && e.isSymlink()) {
-      extract::Entry entry = convert(e);
+      unpack::Entry entry = convert(e);
       entry.link = target;
       failed = !extractor.planTarget(entry, error);
       return !failed;
@@ -574,11 +575,11 @@ public:
     return links.note(e, selected, error);
   }
 
-  static extract::Entry convert(const archive::CpioEntry &e) {
+  static unpack::Entry convert(const archive::CpioEntry &e) {
     return cpioToExtractEntry(e);
   }
 
-  extract::Extractor &extractor;
+  unpack::Extractor &extractor;
   archive::CpioLinks &links;
   bool failed;
   std::string error;
@@ -598,7 +599,7 @@ private:
 // when the link that has it is read.
 class ExtractWriter : public archive::CpioHandler {
 public:
-  ExtractWriter(extract::Extractor &extractor, const archive::CpioLinks &links)
+  ExtractWriter(unpack::Extractor &extractor, const archive::CpioLinks &links)
       : extractor(extractor), links(links), failed(false), inFile(false),
         isLink(false) {}
 
@@ -617,11 +618,11 @@ public:
       if (action.defer || !action.readData)
         return SKIP_DATA;
 
-      std::vector<extract::Entry> copies;
+      std::vector<unpack::Entry> copies;
 
       if (action.group != nullptr) {
         for (size_t i = 0; i < action.group->names.size(); i++) {
-          extract::Entry copy = current;
+          unpack::Entry copy = current;
           copy.path = action.group->names[i];
           copy.mode = action.group->modes[i] & 07777;
           copy.mtime = static_cast<int64_t>(action.group->mtimes[i]);
@@ -684,7 +685,7 @@ public:
     return true;
   }
 
-  extract::Extractor &extractor;
+  unpack::Extractor &extractor;
   const archive::CpioLinks &links;
   bool failed;
   std::string error;
@@ -695,7 +696,7 @@ private:
     return STOP;
   }
 
-  extract::Entry current;
+  unpack::Entry current;
   bool inFile;
   bool isLink;
   std::string target;
@@ -716,16 +717,16 @@ public:
   Action entry(const archive::CpioEntry &e) override {
     std::vector<std::string> components;
 
-    if (!extract::splitName(e.name, components, error) ||
+    if (!unpack::splitName(e.name, components, error) ||
         (components.empty() && !e.isDirectory())) {
       if (error.empty())
         error = "the name is empty";
 
-      error = "'" + listing::escape(e.name) + "': " + error;
+      error = "'" + util::escape(e.name) + "': " + error;
       return STOP;
     }
 
-    const std::string name = extract::joinName(components, components.size());
+    const std::string name = unpack::joinName(components, components.size());
     const bool root = name.empty();
     hasRoot = hasRoot || root;
     mapped = e;
@@ -1089,7 +1090,7 @@ Status catCpio(Context &parent, const archive::Source &source,
 
 struct CpioExtraction::Impl {
   Impl(Context &parent, const archive::Source &source, const CpioPart &part,
-       extract::Extractor &extractor)
+       unpack::Extractor &extractor)
       : context(source, parent.request, parent.output), part(part),
         extractor(extractor), links(MaxLinkGroups, MaxLinkGroups) {
     context.progress = parent.progress;
@@ -1097,13 +1098,13 @@ struct CpioExtraction::Impl {
 
   Context context;
   CpioPart part;
-  extract::Extractor &extractor;
+  unpack::Extractor &extractor;
   archive::CpioLinks links;
 };
 
 CpioExtraction::CpioExtraction(Context &parent, const archive::Source &source,
                                const CpioPart &part,
-                               extract::Extractor &extractor)
+                               unpack::Extractor &extractor)
     : impl(new Impl(parent, source, part, extractor)) {}
 
 CpioExtraction::~CpioExtraction() {}
@@ -1122,7 +1123,7 @@ bool CpioExtraction::scan(std::string &error) {
 
   if (package) {
     for (const archive::CpioLinkGroup &group : impl->links.groups()) {
-      extract::Entry copy;
+      unpack::Entry copy;
       copy.path = group.names.front();
       copy.size = group.size;
 
@@ -1145,8 +1146,8 @@ bool CpioExtraction::write(std::string &error) {
   return true;
 }
 
-extract::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
-  extract::Entry entry;
+unpack::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
+  unpack::Entry entry;
   entry.path = e.name;
   entry.hasMode = entry.hasMtime = true;
   entry.mode = e.mode & 07777;
@@ -1155,16 +1156,16 @@ extract::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
 
   switch (e.mode & 0170000) {
   case 0040000:
-    entry.type = extract::Entry::DIRECTORY;
+    entry.type = unpack::Entry::DIRECTORY;
     break;
   case 0100000:
-    entry.type = extract::Entry::FILE;
+    entry.type = unpack::Entry::FILE;
     break;
   case 0120000:
-    entry.type = extract::Entry::SYMLINK;
+    entry.type = unpack::Entry::SYMLINK;
     break;
   default:
-    entry.type = extract::Entry::OTHER;
+    entry.type = unpack::Entry::OTHER;
     entry.kind = (e.mode & 0170000) == 0010000   ? "a FIFO"
                  : (e.mode & 0170000) == 0020000 ? "a character device"
                  : (e.mode & 0170000) == 0060000 ? "a block device"

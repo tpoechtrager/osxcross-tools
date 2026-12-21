@@ -14,6 +14,7 @@
 #include "listing/listing.h"
 
 #include <cstdio>
+#include "common/base/util/text.h"
 
 namespace listing {
 
@@ -31,30 +32,9 @@ const char *typeName(Entry::Type type) {
   return Names[type];
 }
 
-std::string escape(const std::string &text) {
-  static const char Digits[] = "0123456789abcdef";
-  std::string result;
-
-  for (char c : text) {
-    const unsigned char byte = static_cast<unsigned char>(c);
-
-    if (c == '\\') {
-      result += "\\\\";
-    } else if (byte < 0x20 || byte == 0x7f) {
-      result += "\\x";
-      result += Digits[byte >> 4];
-      result += Digits[byte & 15];
-    } else {
-      result += c;
-    }
-  }
-
-  return result;
-}
-
 bool writeEntry(io::Output &output, const Entry &entry, bool raw,
                 bool withHash) {
-  std::string line = raw ? entry.path : escape(entry.path);
+  std::string line = raw ? entry.path : util::escape(entry.path);
   line += '\t';
   line += typeName(entry.type);
   line += '\t';
@@ -78,7 +58,7 @@ bool writeEntry(io::Output &output, const Entry &entry, bool raw,
   if (entry.link.empty())
     line += Missing;
   else
-    line += raw ? entry.link : escape(entry.link);
+    line += raw ? entry.link : util::escape(entry.link);
 
   if (withHash)
     line += '\t' + (entry.hash.empty() ? std::string(Missing) : entry.hash);

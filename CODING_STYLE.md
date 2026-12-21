@@ -100,7 +100,7 @@ library may include its own headers and those of the dependencies below.
 | `base` | None | `plist`, `util`, `platform`, `http`, `json` and `xml` may use each other, except that `xml` may use only `util`. Each of `macho`, `hmap` and `udif` may use those six. |
 | `crypto` | `base` | Keep backend selection and backend conditionals here. |
 | `codesign` | `crypto`, `base` | `blob` uses only the base. `requirements` may use `blob`, and `signature` may use both. |
-| `formats` | `crypto`, `base` | `compress` uses neither sibling. `archive` may use `compress`, and `image` may use both. |
+| `formats` | `crypto`, `base` | `compress` uses neither sibling. `archive` may use `compress`, `image` may use both, and `extract` may use `compress` and `archive`. |
 
 List sources in `common/sources.mk`. Set `COMMON_MODULES` in the tool's Makefile and include  
 `common/library.mk`. It adds dependencies and orders the selected static libraries as  

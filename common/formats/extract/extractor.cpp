@@ -8,20 +8,20 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "extract/extractor.h"
+#include "common/formats/extract/extractor.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
 
 #include "common/base/util/format.h"
-#include "extract/names.h"
-#include "listing/listing.h"
+#include "common/base/util/text.h"
+#include "common/formats/extract/names.h"
 
-namespace extract {
+namespace unpack {
 
 namespace {
 
@@ -32,7 +32,7 @@ const size_t CopyPieceSize = 1u << 20;
 const uint64_t EntryOverhead = 64;
 
 std::string quote(const std::string &path) {
-  return "'" + listing::escape(path) + "'";
+  return "'" + util::escape(path) + "'";
 }
 
 std::string systemError() { return platform::getErrorMessage(errno); }
@@ -608,7 +608,7 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
       }
 
       own.explicitSeen = true;
-      announce(listing::escape(entry.path) + (entry.path.empty() ||
+      announce(util::escape(entry.path) + (entry.path.empty() ||
                                               entry.path.back() != '/'
                                                   ? "/"
                                                   : ""));
@@ -631,7 +631,7 @@ bool Extractor::makeDirectory(const Entry &entry, std::string &error) {
     return false;
   }
 
-  announce(listing::escape(entry.path) + (entry.path.empty() ||
+  announce(util::escape(entry.path) + (entry.path.empty() ||
                                           entry.path.back() != '/'
                                               ? "/"
                                               : ""));
@@ -892,7 +892,7 @@ bool Extractor::finishFile(const Entry &entry, std::string &error) {
 
   // The name is the file's now, whether or not it replaced one.
   fileName = finalName;
-  announce(listing::escape(entry.path) +
+  announce(util::escape(entry.path) +
            (replacing ? " (replaced)" : ""));
   replacing = false;
   return true;
@@ -1019,8 +1019,8 @@ bool Extractor::writeSymlink(platform::Directory &dir, const Link &link,
   else if (replacing && !dir.renameEntry(made, name))
     error = "cannot replace " + quote(link.path) + ": " + systemError();
   else {
-    announce(listing::escape(link.original) + " -> " +
-             listing::escape(link.target) + (replacing ? " (replaced)" : ""));
+    announce(util::escape(link.original) + " -> " +
+             util::escape(link.target) + (replacing ? " (replaced)" : ""));
     return true;
   }
 
@@ -1131,4 +1131,4 @@ std::string Extractor::strippedNote() const {
          " entries were not set";
 }
 
-} // namespace extract
+} // namespace unpack

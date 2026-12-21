@@ -33,6 +33,11 @@ bool endsWith(const std::string &text, const std::string &suffix);
 // FF). Empty if the text is empty or has nothing else.
 std::string trimSpace(const std::string &text);
 
+// The text with the control characters (below 0x20 and 0x7f) as \xNN (two
+// lower case hexadecimal digits) and the backslash as two backslashes, so
+// that it fits on one line and can be read back. Other bytes stay.
+std::string escape(const std::string &text);
+
 // The text without leading and trailing space and tab only. A line feed
 // stays. Empty if the text is empty or has nothing else.
 std::string trimBlanks(const std::string &text);

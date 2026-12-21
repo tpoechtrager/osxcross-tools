@@ -22,7 +22,7 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
-#include "extract/extractor.h"
+#include "common/formats/extract/extractor.h"
 #include "handler/handler.h"
 #include "program/options.h"
 
@@ -119,7 +119,7 @@ void printChecks(io::Output &output, bool toOutput) {
 // times a second and removed before the next message. With -v there is no
 // progress line, only a line for each entry; on a terminal they would scroll
 // too fast to read anyway.
-class ExtractProgress : public extract::Progress {
+class ExtractProgress : public unpack::Progress {
 public:
   ExtractProgress(const archive::FileSource &file, io::Output &output,
                   bool terminal, bool list)

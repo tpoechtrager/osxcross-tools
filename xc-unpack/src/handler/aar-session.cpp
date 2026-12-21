@@ -108,7 +108,7 @@ bool AarSession::writeLine(const archive::AarEntry &entry,
 
 archive::AarHandler::Action AarSession::extractEntry(
     const archive::AarEntry &entry) {
-  current = extract::Entry();
+  current = unpack::Entry();
   current.path = entry.path;
   current.hasMode = true;
   current.mode = entry.mode & 07777;
@@ -119,18 +119,18 @@ archive::AarHandler::Action AarSession::extractEntry(
   inFile = false;
 
   if (entry.isDirectory()) {
-    current.type = extract::Entry::DIRECTORY;
+    current.type = unpack::Entry::DIRECTORY;
   } else if (entry.isSymlink()) {
-    current.type = extract::Entry::SYMLINK;
+    current.type = unpack::Entry::SYMLINK;
   } else if (entry.isRegular()) {
-    current.type = extract::Entry::FILE;
+    current.type = unpack::Entry::FILE;
   } else {
-    current.type = extract::Entry::OTHER;
+    current.type = unpack::Entry::OTHER;
     current.kind = std::string("an entry of the type '") +
                    static_cast<char>(entry.type) + "'";
   }
 
-  extract::Extractor &extractor = extraction->extractor();
+  unpack::Extractor &extractor = extraction->extractor();
   bool selected = false;
   bool ok = extractor.scan(current, selected, extractError);
 
@@ -140,7 +140,7 @@ archive::AarHandler::Action AarSession::extractEntry(
     else if (entry.isSymlink())
       ok = extractor.makeSymlink(current, extractError);
     else
-      ok = extractor.beginFile(current, true, std::vector<extract::Entry>(),
+      ok = extractor.beginFile(current, true, std::vector<unpack::Entry>(),
                                extractError);
 
     inFile = ok && entry.isRegular();

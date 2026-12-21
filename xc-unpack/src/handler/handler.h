@@ -29,7 +29,7 @@
 #include "detect/detect.h"
 #include "io/output.h"
 
-namespace extract {
+namespace unpack {
 class Progress;
 }
 
@@ -97,7 +97,7 @@ struct Context {
   std::string summary;
   std::string note;
   // Told how far "x" is; may be null.
-  extract::Progress *progress;
+  unpack::Progress *progress;
 };
 
 class Handler {

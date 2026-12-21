@@ -41,6 +41,27 @@ std::string trimSpace(const std::string &text) {
   return trimSet(text, " \t\r\n");
 }
 
+std::string escape(const std::string &text) {
+  static const char Digits[] = "0123456789abcdef";
+  std::string result;
+
+  for (char c : text) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (c == '\\') {
+      result += "\\\\";
+    } else if (byte < 0x20 || byte == 0x7f) {
+      result += "\\x";
+      result += Digits[byte >> 4];
+      result += Digits[byte & 15];
+    } else {
+      result += c;
+    }
+  }
+
+  return result;
+}
+
 std::string trimBlanks(const std::string &text) { return trimSet(text, " \t"); }
 
 std::string asciiLower(const std::string &text) {

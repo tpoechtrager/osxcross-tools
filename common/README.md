@@ -22,6 +22,7 @@ Code that the tools share:
 | `codesign/` | Apple's code signature format: `blob/` (the indexed blob that signatures and requirement sets are, with its magic numbers, reader and writer), `signature/` (embedded and detached signatures, CodeDirectory, entitlements, launch constraints) and `requirements/` (compiling, decompiling and evaluating code requirements). It holds the format and its parsing only: which of several valid results codesign prefers, the option spellings and the signing flow are in the tool. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip (the decoder streams, with a window of 32 KiB), xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | The Apple root certificates built in from `third_party/apple-roots/` (`apple-roots.h`) and the check of Apple's RSA and CMS signatures of XAR archives (the chain at the time of the time-stamp, or with expired certificates when there is none) and of the archived member data against the table (`xar-signature.h`); readers of XAR, pbzx, AEA, Apple Archive, cpio (also inside a gzip stream) and the MacBinary header, and a tar writer; `decodeChunks()`, which decodes independent chunks (pbzx, AEA segments) on several threads and hands them on in order; `HashingSource`, a `Source` that hashes what is read; the input interface `Source` and `FileSource`, a `Source` on a file (or a part of it). |
+| `formats/extract/` | `unpack::Extractor`, which writes the entries of an archive into a directory, one name at a time through `platform::Directory`, with the checks of names, existing entries, links and limits (`extractor.h`, `names.h`). It knows nothing of the formats. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX volumes, and `HfsDisk`, which opens the first HFS volume of a disk. |
 | `base/hmap/` | Header maps (`.hmap`): writing and reading, as Clang reads them. |
 | `base/udif/` | The 512-byte trailer of a UDIF disk image (.dmg): the magic and the fields (`trailer.h`). The readers of the images are in `formats/image/`. |
@@ -37,7 +38,7 @@ The code is in layers, which `check_coding_style.sh` checks by the paths of the 
 In `base/`, `plist/`, `util/`, `platform/`, `http/`, `json/` and `xml/` include only each other (`xml/` only `util/`), and `macho/`, `hmap/` and `udif/` include
 only those and themselves. `codesign/` includes `crypto/` and the base; inside it `blob/` includes none of its
 siblings, `requirements/` only `blob/`, and `signature/` both. In `formats/`, `compress/` includes only those, `archive/` may also include `compress/`,
-and `image/` all three. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp`, `gzip-reference.cpp` and `zlib.cpp`
+`image/` all three, and `extract/` `compress/` and `archive/`. `formats/` knows nothing of the tools. Only `compress/xz.cpp` includes `lzma.h`, only `compress/gzip.cpp`, `gzip-reference.cpp` and `zlib.cpp`
 include `libdeflate.h`, only `compress/bzip2.cpp` includes `bzlib.h`, and only `compress/lzfse.cpp` includes `lzfse.h`.
 
 ## Libraries

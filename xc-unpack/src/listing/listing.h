@@ -66,9 +66,6 @@ struct Entry {
 
 const char *typeName(Entry::Type type);
 
-// Control characters and backslashes as \xNN and \\.
-std::string escape(const std::string &text);
-
 // Writes the line of the entry; 'withHash' adds the sha1 column. False if the
 // output failed.
 bool writeEntry(io::Output &output, const Entry &entry, bool raw,

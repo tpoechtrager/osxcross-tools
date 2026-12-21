@@ -716,9 +716,9 @@ Status XarHandler::extract(Context &context) {
     return FAILED;
 
   ExtractSession session(context);
-  extract::Extractor &extractor = session.extractor();
+  unpack::Extractor &extractor = session.extractor();
   const std::vector<archive::XarFile> &files = reader.files();
-  std::vector<extract::Entry> entries(files.size());
+  std::vector<unpack::Entry> entries(files.size());
   std::vector<char> selected(files.size(), 0);
   std::vector<const archive::XarFile *> data(files.size(), nullptr);
   PackageParts parts;
@@ -752,7 +752,7 @@ Status XarHandler::extract(Context &context) {
     }
 
     const archive::XarFile &file = files[i];
-    extract::Entry &x = entries[i];
+    unpack::Entry &x = entries[i];
     x.path = file.path;
     x.hasMode = file.hasMode;
     x.mode = file.mode;
@@ -761,15 +761,15 @@ Status XarHandler::extract(Context &context) {
     bool isFile = false;
 
     if (file.type == "directory") {
-      x.type = extract::Entry::DIRECTORY;
+      x.type = unpack::Entry::DIRECTORY;
     } else if (file.type == "symlink") {
-      x.type = extract::Entry::SYMLINK;
+      x.type = unpack::Entry::SYMLINK;
       x.link = file.linkTarget;
     } else if (file.type == "file" || file.type == "hardlink") {
-      x.type = extract::Entry::FILE;
+      x.type = unpack::Entry::FILE;
       isFile = true;
     } else {
-      x.type = extract::Entry::OTHER;
+      x.type = unpack::Entry::OTHER;
       x.kind = "an entry of the type '" + file.type + "'";
     }
 
@@ -785,7 +785,7 @@ Status XarHandler::extract(Context &context) {
 
     if (package && isSelected &&
         (!extractor.planPath(x, context.error) ||
-         (x.type == extract::Entry::SYMLINK &&
+         (x.type == unpack::Entry::SYMLINK &&
           !extractor.planTarget(x, context.error))))
       return FAILED;
 
@@ -835,12 +835,12 @@ Status XarHandler::extract(Context &context) {
     if (!selected[i])
       continue;
 
-    const extract::Entry &x = entries[i];
+    const unpack::Entry &x = entries[i];
 
-    if (x.type == extract::Entry::DIRECTORY) {
+    if (x.type == unpack::Entry::DIRECTORY) {
       if (!extractor.makeDirectory(x, context.error))
         return FAILED;
-    } else if (x.type == extract::Entry::SYMLINK) {
+    } else if (x.type == unpack::Entry::SYMLINK) {
       if (!extractor.makeSymlink(x, context.error))
         return FAILED;
     } else {
@@ -851,7 +851,7 @@ Status XarHandler::extract(Context &context) {
            !verifyStored(context, *data[i], offset, length)))
         return FAILED;
 
-      if (!extractor.beginFile(x, true, std::vector<extract::Entry>(),
+      if (!extractor.beginFile(x, true, std::vector<unpack::Entry>(),
                                context.error))
         return FAILED;
 

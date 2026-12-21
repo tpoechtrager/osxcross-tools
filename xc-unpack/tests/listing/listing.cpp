@@ -15,17 +15,6 @@
 
 #include "test-framework/test.h"
 
-TEST("escape writes control characters and backslashes in hexadecimal") {
-  CHECK_EQ(listing::escape("plain name.txt"), std::string("plain name.txt"));
-  CHECK_EQ(listing::escape("a\tb"), std::string("a\\x09b"));
-  CHECK_EQ(listing::escape("a\nb\rc"), std::string("a\\x0ab\\x0dc"));
-  CHECK_EQ(listing::escape("a\\b"), std::string("a\\\\b"));
-  CHECK_EQ(listing::escape(std::string("a\0b", 3)), std::string("a\\x00b"));
-  CHECK_EQ(listing::escape("\x7f"), std::string("\\x7f"));
-  // Bytes of UTF-8 are not control characters.
-  CHECK_EQ(listing::escape("caf\xc3\xa9"), std::string("caf\xc3\xa9"));
-}
-
 TEST("an entry is one line with the marker for what is missing") {
   std::string out, err;
 

@@ -22,7 +22,7 @@
 #include <string>
 
 #include "common/formats/archive/source.h"
-#include "extract/extractor.h"
+#include "common/formats/extract/extractor.h"
 #include "handler/handler.h"
 
 namespace handler {
@@ -76,7 +76,7 @@ Status catCpio(Context &context, const archive::Source &source,
 class CpioExtraction {
 public:
   CpioExtraction(Context &context, const archive::Source &source,
-                 const CpioPart &part, extract::Extractor &extractor);
+                 const CpioPart &part, unpack::Extractor &extractor);
   ~CpioExtraction();
 
   bool scan(std::string &error);

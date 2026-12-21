@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef XC_UNPACK_EXTRACT_EXTRACTOR_H
-#define XC_UNPACK_EXTRACT_EXTRACTOR_H
+#ifndef OSXCROSS_COMMON_FORMATS_EXTRACT_EXTRACTOR_H
+#define OSXCROSS_COMMON_FORMATS_EXTRACT_EXTRACTOR_H
 
 // Writes the entries of an archive into a directory, which may have content.
 // The formats feed it the entries in the order of the archive; it knows
@@ -66,7 +66,7 @@
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 
-namespace extract {
+namespace unpack {
 
 // The device and the file number of a file or directory.
 typedef std::pair<uint64_t, uint64_t> FileKey;
@@ -356,6 +356,6 @@ private:
   std::vector<Entry> copies;
 };
 
-} // namespace extract
+} // namespace unpack
 
-#endif // XC_UNPACK_EXTRACT_EXTRACTOR_H
+#endif // OSXCROSS_COMMON_FORMATS_EXTRACT_EXTRACTOR_H

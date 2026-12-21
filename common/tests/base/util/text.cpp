@@ -106,3 +106,14 @@ TEST("asciiLower changes A to Z only") {
   CHECK_EQ(util::asciiLower("\xc3\x84\xff"), "\xc3\x84\xff");
   CHECK_EQ(util::asciiLower(std::string("A\0B", 3)), std::string("a\0b", 3));
 }
+
+TEST("util::escape writes control characters and backslashes in hexadecimal") {
+  CHECK_EQ(util::escape("plain name.txt"), std::string("plain name.txt"));
+  CHECK_EQ(util::escape("a\tb"), std::string("a\\x09b"));
+  CHECK_EQ(util::escape("a\nb\rc"), std::string("a\\x0ab\\x0dc"));
+  CHECK_EQ(util::escape("a\\b"), std::string("a\\\\b"));
+  CHECK_EQ(util::escape(std::string("a\0b", 3)), std::string("a\\x00b"));
+  CHECK_EQ(util::escape("\x7f"), std::string("\\x7f"));
+  // Bytes of UTF-8 are not control characters.
+  CHECK_EQ(util::escape("caf\xc3\xa9"), std::string("caf\xc3\xa9"));
+}

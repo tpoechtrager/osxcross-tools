@@ -8,11 +8,11 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef XC_UNPACK_EXTRACT_NAMES_H
-#define XC_UNPACK_EXTRACT_NAMES_H
+#ifndef OSXCROSS_COMMON_FORMATS_EXTRACT_NAMES_H
+#define OSXCROSS_COMMON_FORMATS_EXTRACT_NAMES_H
 
 // The names of archive entries, as the extraction takes them. One function
 // checks the names in an archive and the paths that the user selects.
@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-namespace extract {
+namespace unpack {
 
 // The longest name of one directory entry that is accepted (NAME_MAX of the
 // systems that the tool runs on).
@@ -45,6 +45,6 @@ std::string joinName(const std::vector<std::string> &components,
 // root) selects everything.
 bool isSelectedBy(const std::string &selection, const std::string &path);
 
-} // namespace extract
+} // namespace unpack
 
-#endif // XC_UNPACK_EXTRACT_NAMES_H
+#endif // OSXCROSS_COMMON_FORMATS_EXTRACT_NAMES_H

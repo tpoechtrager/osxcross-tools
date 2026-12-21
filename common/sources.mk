@@ -35,6 +35,8 @@ MODULE_SRCS_formats = \
   formats/compress/lzvn.cpp \
   formats/compress/xz.cpp \
   formats/compress/zlib.cpp \
+  formats/extract/extractor.cpp \
+  formats/extract/names.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \

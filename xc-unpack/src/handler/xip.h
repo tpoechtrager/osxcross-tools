@@ -21,14 +21,14 @@
 // it (the Payload of a package) uses the same code.
 
 #include "common/formats/archive/cpio.h"
-#include "extract/extractor.h"
+#include "common/formats/extract/extractor.h"
 #include "handler/handler.h"
 
 namespace handler {
 
 // The entry of the extractor for a cpio entry (defined with the cpio
 // handler).
-extract::Entry cpioToExtractEntry(const archive::CpioEntry &entry);
+unpack::Entry cpioToExtractEntry(const archive::CpioEntry &entry);
 
 // Feeds the cpio archive of the Content to 'handler' until its trailer or
 // until the handler stops. 'complete' is true if the trailer was read.

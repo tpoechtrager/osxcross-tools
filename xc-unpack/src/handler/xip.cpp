@@ -21,6 +21,7 @@
 #include <utility>
 #include <vector>
 
+#include "common/base/util/text.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/xz.h"
@@ -43,7 +44,7 @@ const size_t MaxLinkGroups = 1000000;
 const size_t MaxTargetSize = 65536;
 
 std::string quote(const std::string &path) {
-  return "'" + listing::escape(path) + "'";
+  return "'" + util::escape(path) + "'";
 }
 
 // The Content of the archive and its chunks.
@@ -88,7 +89,7 @@ std::string lower(std::string text) {
 // that was written for the first one.
 class XipWriter : public archive::CpioHandler {
 public:
-  explicit XipWriter(extract::Extractor &extractor)
+  explicit XipWriter(unpack::Extractor &extractor)
       : failed(false), extractor(extractor), mode(NONE), zeros(0),
         known(false) {}
 
@@ -139,7 +140,7 @@ public:
         return READ_DATA;
       }
 
-      if (!extractor.beginFile(current, true, std::vector<extract::Entry>(),
+      if (!extractor.beginFile(current, true, std::vector<unpack::Entry>(),
                                error))
         return stop();
 
@@ -259,7 +260,7 @@ private:
   bool startFile(const uint8_t *rest, size_t size) {
     mode = FILE;
 
-    if (!extractor.beginFile(current, true, std::vector<extract::Entry>(),
+    if (!extractor.beginFile(current, true, std::vector<unpack::Entry>(),
                              error))
       return (failed = true, false);
 
@@ -282,9 +283,9 @@ private:
     return extractor.write(rest, size, error) || (failed = true, false);
   }
 
-  extract::Extractor &extractor;
+  unpack::Extractor &extractor;
   std::map<std::pair<uint64_t, uint64_t>, Group> groups;
-  extract::Entry current;
+  unpack::Entry current;
   Mode mode;
   std::string target;
   std::vector<uint8_t> head;

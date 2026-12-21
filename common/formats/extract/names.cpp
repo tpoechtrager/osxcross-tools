@@ -8,12 +8,12 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see xc-unpack/COPYING.                      *
+ *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "extract/names.h"
+#include "common/formats/extract/names.h"
 
-namespace extract {
+namespace unpack {
 
 bool splitName(const std::string &name, std::vector<std::string> &components,
                std::string &error) {
@@ -101,4 +101,4 @@ bool isSelectedBy(const std::string &selection, const std::string &path) {
          path[selection.size()] == '/';
 }
 
-} // namespace extract
+} // namespace unpack
