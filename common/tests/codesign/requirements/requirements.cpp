@@ -108,8 +108,8 @@ TEST("decompiled text reads back the same") {
     CHECK_EQ(roundTrip(text), text);
   }
 
-  CHECK_EQ(roundTrip("designated => identifier a host => anchor apple"),
-           "designated => identifier a\nhost => anchor apple\n");
+  CHECK_EQ(roundTrip("host => anchor apple designated => identifier a"),
+           "host => anchor apple\ndesignated => identifier a\n");
   // Equivalent spellings.
   CHECK_EQ(roundTrip("identifier = a and anchor = H\"" + std::string(40, '0') +
                      "\" and cert leaf [subject.CN] exists"),
@@ -404,6 +404,47 @@ TEST("timestamps") {
     std::string text, error;
     REQUIRE(requirements::decompile(blob, text, error));
     CHECK_EQ(text, std::string("info[k] = ") + time.text);
+  }
+}
+
+// Requirement sets as csreq on macOS 26 compiles them: ordered by type,
+// a later requirement of a type replaces an earlier one, and a number is a
+// type too.
+TEST("requirement sets") {
+  CHECK_EQ(util::toHex(compileOrFail(
+               "designated => identifier a host => anchor apple")),
+           "fade0c01" "00000044" "00000002"
+           "00000001" "0000001c" "00000003" "0000002c"
+           "fade0c00" "00000010" "00000001" "00000003"
+           "fade0c00" "00000018" "00000001" "00000002" "00000001"
+           "61000000");
+
+  const char *const pairs[][2] = {
+      {"designated => always designated => never designated => identifier a",
+       "designated => identifier a\n"},
+      {"plugin => always library => never designated => identifier a "
+       "guest => always host => never",
+       "host => never\nguest => always\ndesignated => identifier a\n"
+       "library => never\nplugin => always\n"},
+      {"5 => always 1 => never", "host => never\nplugin => always\n"},
+      {"0 => always", "invalid => always\n"},
+      {"6 => always", "/*unknown type*/ 6 => always\n"},
+      {"4294967295 => always", "/*unknown type*/ -1 => always\n"},
+      {"/*unknown type*/ 6 => always", "/*unknown type*/ 6 => always\n"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *text : {"-1 => always", "invalid => always",
+                           "0x3 => always", "designated =>",
+                           "designated => always host =>"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
   }
 }
 

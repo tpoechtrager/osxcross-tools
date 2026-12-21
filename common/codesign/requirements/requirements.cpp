@@ -955,10 +955,14 @@ bool getTypeOfName(const std::string &name, uint32_t &type) {
   return false;
 }
 
+// As Apple's decompiler writes the type: 0 is "invalid", which cannot be
+// compiled again.
 std::string getNameOfType(uint32_t type) {
-  static const char *const Names[] = {"host", "guest", "designated",
-                                      "library", "plugin"};
-  return type >= 1 && type <= 5 ? Names[type - 1] : std::to_string(type);
+  static const char *const Names[] = {"invalid", "host",    "guest",
+                                      "designated", "library", "plugin"};
+  return type <= 5 ? Names[type]
+                   : "/*unknown type*/ " +
+                         std::to_string(static_cast<int32_t>(type));
 }
 
 //
@@ -1553,15 +1557,19 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
         tokens[1].text == "=>"))
     return compileExpression(text, blob, error);
 
+  // Ordered by type; a later requirement of a type replaces an earlier
+  // one, as in Apple's Requirements::Maker.
   Parser parser(tokens);
-  std::vector<blob::Entry> entries;
+  std::map<uint32_t, util::Bytes> requirements;
 
   while (!parser.atEnd()) {
     uint32_t type = 0;
+    const Token &name = parser.peek();
 
-    if (parser.peek().kind != KEYWORD ||
-        !getTypeOfName(parser.peek().text, type)) {
-      error = "unknown requirement type '" + parser.peek().text + "'";
+    if (name.kind == INTEGER) {
+      type = toInt32(name.text);
+    } else if (name.kind != KEYWORD || !getTypeOfName(name.text, type)) {
+      error = "unknown requirement type '" + name.text + "'";
       return false;
     }
 
@@ -1579,9 +1587,15 @@ bool compile(const std::string &text, util::Bytes &blob, std::string &error) {
       return false;
 
     parser.skipSemicolons();
+    requirements[type] = wrapExpression(expression);
+  }
+
+  std::vector<blob::Entry> entries;
+
+  for (const auto &requirement : requirements) {
     blob::Entry entry;
-    entry.type = type;
-    entry.payload = wrapExpression(expression);
+    entry.type = requirement.first;
+    entry.payload = requirement.second;
     entries.push_back(entry);
   }
 
