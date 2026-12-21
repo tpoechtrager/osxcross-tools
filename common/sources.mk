@@ -22,6 +22,7 @@ MODULE_SRCS_formats = \
   formats/archive/hashing-source.cpp \
   formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
+  formats/archive/pkg.cpp \
   formats/archive/range.cpp \
   formats/archive/source.cpp \
   formats/archive/stream-cpio.cpp \

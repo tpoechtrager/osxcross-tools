@@ -21,9 +21,6 @@
 
 namespace harness {
 
-// The SHA-1 of the data as hexadecimal text.
-std::string sha1Hex(const std::string &data);
-
 // A zlib stream (RFC 1950) of stored deflate blocks, for data below 64 KiB.
 std::string storeZlib(const std::string &data);
 

@@ -2,8 +2,8 @@
 
 The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
 the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
-text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature` is
-implemented so far; `--expand`, `--expand-full`, `--flatten`, `--bom` and `--payload-files` exit with
+text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature` and
+`--payload-files` are implemented so far; `--expand`, `--expand-full`, `--flatten` and `--bom` exit with
 status 2 and say that they are not implemented.
 
 ## Build
@@ -16,6 +16,15 @@ make check            # the tests (needs the openssl tool)
 
 See [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables of the
 libraries.
+
+## `--payload-files <package>`
+
+Prints the paths in the cpio archive of each `Payload` member (at the top level of a component package,
+and in each `<name>.pkg` directory of a product archive), one per line in the order of the archive, with `.`
+first. A package without a payload gives no output. The Payload may be a plain cpio archive (odc or new
+format), or a gzip, xz, bzip2 or pbzx stream of one. The list comes from the cpio archive, not from the
+Bom (Apple's tool was only measured with packages whose Bom and cpio archive agree). A file that is not
+a package, or a damaged payload, gives `Could not open package to list files: <path>` and status 1.
 
 ## `--check-signature <package>`
 

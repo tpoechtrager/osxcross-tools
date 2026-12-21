@@ -22,9 +22,13 @@ namespace harness {
 const char *const PackagePayload = "payload of the package";
 const char *const PackageScript = "#!/bin/sh\nexit 0\n";
 
+namespace {
+
 std::string sha1Hex(const std::string &data) {
   return util::toHex(crypto::hash(crypto::SHA1, util::toBytes(data)));
 }
+
+} // unnamed namespace
 
 std::string storeZlib(const std::string &data) {
   std::string out("\x78\x01", 2);
