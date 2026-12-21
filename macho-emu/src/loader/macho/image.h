@@ -37,9 +37,17 @@ public:
   // Address (slid; bit 0 set for Thumb) of the external symbol NAME this image defines. 64 bit and
   // arm64_32 images are searched in the export trie, 32-bit ARM images (Thumb bit) through the map
   // of all symbols (exports()).
+  // A re-export entry of the trie (EXPORT_SYMBOL_FLAGS_REEXPORT) sets REEXPORT instead of ADDR when
+  // REEXPORT is not null: the ordinal of the dependency and the name there (that of the import when
+  // empty).
+  struct Reexport {
+    bool found = false;
+    uint64_t ordinal = 0;
+    std::string name;
+  };
   bool trieFind(uint64_t node, size_t pos, const std::string& name, uint64_t& addr, bool& weak,
-                int depth);
-  bool findExport(const std::string& name, uint64_t& addr, bool& weak);
+                int depth, Reexport* reexport = nullptr);
+  bool findExport(const std::string& name, uint64_t& addr, bool& weak, Reexport* reexport = nullptr);
 
   bool isWeakDef(const std::string& n) const {
     return weakDefs.count(n) != 0;

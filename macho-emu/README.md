@@ -268,7 +268,9 @@ that copies an executable away from its dylib.
 ```
 
 The loader resolves even lazy imports before `main`. An `undefined symbol` error can therefore  
-come from a function you never call. Missing weak imports resolve to zero.
+come from a function you never call. Missing weak imports resolve to zero. Symbols that a dylib  
+re-exports, with `LC_REEXPORT_DYLIB` or with `-reexported_symbols_list`, are found in the dylib that  
+defines them.
 
 A dylib below `/usr/lib` that the loader does not find at its path or in `--lib-dir` is taken  
 from the runtime directory by its file name. `build.sh` builds these:  

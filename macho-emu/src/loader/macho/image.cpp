@@ -112,7 +112,7 @@ Image::Image(const std::string& p, Bytes data, bool wide_)
 // One node of the export trie at NODE, NAME matched up to POS. The edges of a trie need not be
 // disjoint (two children may start with the same letters), so every matching edge is tried.
 bool Image::trieFind(uint64_t node, size_t pos, const std::string& name, uint64_t& addr, bool& weak,
-                     int depth) {
+                     int depth, Reexport* reexport) {
   uint64_t lo = trie[0], hi = (uint64_t)trie[0] + trie[1];
 
   if (depth > 4096 || node >= hi) {
@@ -126,9 +126,17 @@ bool Image::trieFind(uint64_t node, size_t pos, const std::string& name, uint64_
     uint64_t j = i;
     uint64_t flags = uleb(d, j);
 
-    if (!(flags & 0x18) &&
-        (flags & 3) != 2) { // not a re-export, a stub with a resolver or an absolute symbol
-      addr = base + uleb(d, j) + slide;
+    if (flags & 0x08) { // EXPORT_SYMBOL_FLAGS_REEXPORT: dylib ordinal, then the name there
+      if (reexport) {
+        reexport->found = true;
+        reexport->ordinal = uleb(d, j);
+        reexport->name = cstrAt(d, j);
+        weak = false;
+        return true;
+      }
+    } else if (!(flags & 0x10)) { // not a stub with a resolver
+      // EXPORT_SYMBOL_KIND_ABSOLUTE (2): the value is not an offset in the image.
+      addr = (flags & 3) == 2 ? uleb(d, j) : base + uleb(d, j) + slide;
       weak = (flags & 4) != 0;
       return true;
     }
@@ -177,7 +185,7 @@ bool Image::trieFind(uint64_t node, size_t pos, const std::string& name, uint64_
     }
 
     uint64_t child = uleb(d, offset);
-    if (child < hi - lo && trieFind(lo + child, matched, name, addr, weak, depth + 1)) {
+    if (child < hi - lo && trieFind(lo + child, matched, name, addr, weak, depth + 1, reexport)) {
       return true;
     }
   }
@@ -185,12 +193,27 @@ bool Image::trieFind(uint64_t node, size_t pos, const std::string& name, uint64_
   return false;
 }
 
-bool Image::findExport(const std::string& name, uint64_t& addr, bool& weak) {
+bool Image::findExport(const std::string& name, uint64_t& addr, bool& weak, Reexport* reexport) {
+  if ((uint64_t)trie[0] + trie[1] > d.size()) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": the export trie exceeds the file");
+  }
+
   if (thumb || !trie[1] || haveExports) { // the map: 32-bit ARM, no trie, or built already
     const SymMap& ex = exports();
     auto it = ex.find(name);
 
     if (it == ex.end()) {
+      // The symbol table has no entry for a re-exported symbol: only the trie names it.
+      uint64_t a;
+      bool w;
+      Reexport rx;
+
+      if (reexport && trie[1] && trieFind(trie[0], 0, name, a, w, 0, &rx) && rx.found) {
+        *reexport = rx;
+        weak = false;
+        return true;
+      }
+
       return false;
     }
 
@@ -199,11 +222,7 @@ bool Image::findExport(const std::string& name, uint64_t& addr, bool& weak) {
     return true;
   }
 
-  if ((uint64_t)trie[0] + trie[1] > d.size()) {
-    throw Fail(EXIT_BAD_IMAGE, path + ": the export trie exceeds the file");
-  }
-
-  return trieFind(trie[0], 0, name, addr, weak, 0);
+  return trieFind(trie[0], 0, name, addr, weak, 0, reexport);
 }
 
 const SymMap& Image::exports() {

@@ -324,13 +324,24 @@ bool DynLoader::search(Image* k, const std::string& name, uint64_t& addr, bool& 
     return true;
   }
 
-  if (k->findExport(name, addr, weak)) {
-    return true;
-  }
-
+  Image::Reexport rx;
   std::unordered_set<Image*> local;
   if (!seen) {
     seen = &local;
+  }
+
+  if (k->findExport(name, addr, weak, &rx)) {
+    if (!rx.found) {
+      return true;
+    }
+
+    // A re-export entry of the trie: the symbol (under its name there) of the dependency ORDINAL.
+    if (rx.ordinal < 1 || rx.ordinal > k->depImages.size()) {
+      return false;
+    }
+
+    seen->insert(k);
+    return search(k->depImages[rx.ordinal - 1], rx.name.empty() ? name : rx.name, addr, weak, seen);
   }
 
   seen->insert(k);

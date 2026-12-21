@@ -537,6 +537,20 @@ else
   [ $rc = 118 ] && grep -q "libselfdy.dylib, which was not found" "$OUT/dylib-missing.out" \
     || { echo "FAIL dylib missing: exit $rc, expected 118: $(tail -1 "$OUT/dylib-missing.out")"; fail=$((fail+1)); }
 fi
+# A symbol that a dylib re-exports from another one (a re-export entry of its export trie).
+echo _dep_value > "$OUT/reexport.list"
+"$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreexdep.dylib "$B/tests/selftest/reexport-dep.c" \
+  -o "$OUT/libreexdep.dylib" > "$OUT/reexport.ld.log" 2>&1 \
+  && "$CLANG_REF" -O2 -dynamiclib -fuse-ld="$LD" -install_name @rpath/libreex.dylib "$B/tests/selftest/reexport-lib.c" \
+  "$OUT/libreexdep.dylib" -Wl,-reexported_symbols_list,"$OUT/reexport.list" -o "$OUT/libreex.dylib" >> "$OUT/reexport.ld.log" 2>&1 \
+  && "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/reexport-main.c" "$OUT/libreex.dylib" -Wl,-rpath,@loader_path \
+  -o "$OUT/reexport-main" >> "$OUT/reexport.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/reexport-main" ]; then echo "FAIL reexport: does not build"; fail=$((fail+1))
+else
+  "$EMU_RUN" $NATIVE_OPT "$OUT/reexport-main" > "$OUT/reexport.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL reexport: exit $rc: $(tail -1 "$OUT/reexport.out")"; fail=$((fail+1)); }
+fi
 # The dylibs of /usr/lib that the runtime directory provides (libresolv.9.dylib): a program that imports them.
 "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dyn-resolv.c" -lresolv -o "$OUT/dyn-resolv" > "$OUT/dyn-resolv.ld.log" 2>&1
 n=$((n+1))
