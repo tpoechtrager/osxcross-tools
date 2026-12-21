@@ -210,6 +210,38 @@ util::Bytes addUnsignedAttribute(const util::Bytes &ber,
                    {encodeAll(der::TagSequence, fields)})});
 }
 
+// Replaces the SignerIdentifier of the signer of a CMS ContentInfo with
+// 'sid' (an encoded element).
+util::Bytes replaceSignerIdentifier(const util::Bytes &ber,
+                                    const util::Bytes &sid) {
+  util::Bytes data;
+  REQUIRE(der::convertBER(ber, data));
+  der::Reader top(data);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> info = children(contentInfo);
+  const std::vector<der::Element> wrapper = children(info.at(1));
+  std::vector<der::Element> signedData = children(wrapper.at(0));
+  const std::vector<der::Element> signers = children(signedData.back());
+  std::vector<util::Bytes> signer;
+
+  for (const der::Element &field : children(signers.at(0)))
+    signer.push_back(field.getEncoding());
+
+  signer.at(1) = sid;
+  std::vector<util::Bytes> fields;
+
+  for (size_t i = 0; i + 1 < signedData.size(); ++i)
+    fields.push_back(signedData[i].getEncoding());
+
+  fields.push_back(
+      der::encode(der::TagSet, {encodeAll(der::TagSequence, signer)}));
+  return der::sequence(
+      {info.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {encodeAll(der::TagSequence, fields)})});
+}
+
 // The value of the signature of the signer of a CMS ContentInfo.
 util::Bytes getSignatureValue(const util::Bytes &ber) {
   util::Bytes data;
@@ -513,4 +545,58 @@ TEST("time-stamp requests and responses") {
         util::Bytes{0x30, 0x07, 0x30, 0x03, 0x02, 0x01, 0x00, 0x02, 0x00}}) {
     CHECK(!cms::parseTimestampResponse(bad, status, token));
   }
+}
+
+TEST("signers identified by their subject key identifier") {
+  harness::requireOpenSSL();
+  harness::makeCertificate("root", "",
+                           "basicConstraints=critical,CA:TRUE\n"
+                           "keyUsage=critical,keyCertSign\n");
+  const std::string leafDER = harness::makeCertificate(
+      "signer", "root",
+      "basicConstraints=critical,CA:FALSE\n"
+      "keyUsage=critical,digitalSignature\n"
+      "subjectKeyIdentifier=hash\n");
+  x509::Certificate leaf;
+  std::string error;
+  REQUIRE(x509::parseCertificate(util::toBytes(leafDER), leaf, error));
+  REQUIRE(leaf.subjectKeyIdentifier.size() == 20);
+
+  const std::string d = ut::tmpDir() + "/";
+  const util::Bytes content = util::toBytes("table digest");
+  REQUIRE(ut::writeFile(d + "content", "table digest"));
+  harness::runOpenSSL({"cms", "-sign", "-binary", "-nosmimecap", "-keyid",
+                       "-md", "sha256", "-in", d + "content", "-signer",
+                       d + "signer.pem", "-inkey", d + "signer.key",
+                       "-certfile", d + "root.pem", "-outform", "DER",
+                       "-out", d + "keyid.der"});
+  std::string text;
+  REQUIRE(ut::readFile(d + "keyid.der", text));
+  const util::Bytes implicit = util::toBytes(text);
+
+  // openssl writes [0] IMPLICIT SubjectKeyIdentifier (RFC 5652, 5.3).
+  cms::SignedData data;
+  REQUIRE(cms::verify(implicit, content, data, error));
+  REQUIRE(!data.chain.empty());
+  CHECK(data.chain.front().der == leaf.der);
+
+  // Apple's packages wrap the identifier in an OCTET STRING.
+  const util::Bytes wrapped = replaceSignerIdentifier(
+      implicit, der::encode(der::contextTag(0, true),
+                            {der::octetString(leaf.subjectKeyIdentifier)}));
+  REQUIRE(cms::verify(wrapped, content, data, error));
+  CHECK(data.chain.front().der == leaf.der);
+
+  // No certificate with that identifier, and an empty identifier.
+  util::Bytes other = leaf.subjectKeyIdentifier;
+  other[0] ^= 1;
+  CHECK(!cms::verify(replaceSignerIdentifier(
+                         implicit, der::encode(der::contextTag(0, false),
+                                               other)),
+                     content, data, error));
+  CHECK(!cms::verify(replaceSignerIdentifier(
+                         implicit, der::encode(der::contextTag(0, false),
+                                               util::Bytes())),
+                     content, data, error));
+  CHECK_EQ(error, "invalid signer in the CMS signature");
 }
