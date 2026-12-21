@@ -30,12 +30,14 @@ done
 "$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
   > /dev/null
 
-"$python" -I - "$work/data" "$out" "${targets[@]}" <<'PYTHON'
+"$python" -I - "$work/data" "$out" "$root/tests/scripts" "${targets[@]}" \
+  <<'PYTHON'
 import os
 import sys
 
 data, out = sys.argv[1], sys.argv[2]
-targets = sys.argv[3:]
+sys.path.insert(0, sys.argv[3])
+targets = sys.argv[4:]
 
 
 def cases(directory, limit):
@@ -63,9 +65,10 @@ for target in ("xar", "pbzx", "udif"):
                 f.write(raw)
 
 # The cases of the tests of other readers that take the same input: XAR
-# members in every encoding, odd tables and the metadata of signatures.
+# members in every encoding, odd tables and the metadata of signatures;
+# disks with an HFS volume.
 for directory, target in (("xardata", "xar"), ("xarodd", "xar"),
-                          ("xarmeta", "xar")):
+                          ("xarmeta", "xar"), ("hfsdisk", "udif")):
     if target in targets:
         for name, fmt, raw in cases(directory, 400000):
             with open(os.path.join(out, target, directory + "-" + name),
@@ -125,6 +128,22 @@ if "hfsplus" in targets:
     for name, fmt, raw in cases("hfsplus", 300000):
         with open(os.path.join(out, "hfsplus", name), "wb") as f:
             f.write(raw)
+    # The volume of the tests is too large; a small one with a file of each
+    # kind of HFS compression (decmpfs types 3, 4, 7, 8, 11, 12 and 9), the
+    # files in the resource fork with two blocks.
+    from fixtures import common, hfsplus
+    b = hfsplus.Builder()
+    for kind in hfsplus.ATTR_KINDS + hfsplus.RSRC_KINDS:
+        if kind in hfsplus.RSRC_KINDS:
+            content = common.text_bytes(kind, 70000)
+        elif kind.endswith("-stored"):
+            content = common.random_bytes(kind, 300)
+        else:
+            content = common.text_bytes(kind, 3000)
+        b.add(kind, "file", content=content, compress=kind)
+    b.add("link", "symlink", target="attr")
+    with open(os.path.join(out, "hfsplus", "compressed"), "wb") as f:
+        f.write(b.build())
 
 if "cpio" in targets:
     # The first byte is the size of the pieces (odd: start at 0).

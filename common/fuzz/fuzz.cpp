@@ -51,6 +51,7 @@
 #include "common/formats/compress/lzvn.h"
 #include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
@@ -100,40 +101,10 @@ FUZZ_UNUSED void fuzzLzvn(const uint8_t *data, size_t size) {
   }
 }
 
-FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
-  archive::MemorySource source(data, size);
-  image::UdifImage udif(1u << 20);
-  std::string error;
-
-  if (!udif.open(source, error))
-    return;
-
-  // Reads at the start, the end and in the middle of the disk, and the
-  // partition table.
-  const uint64_t disk = udif.size();
-  std::vector<uint8_t> buffer(70000);
-
-  for (uint64_t offset : {uint64_t(0), disk / 3, disk > buffer.size()
-                                                    ? disk - buffer.size()
-                                                    : uint64_t(0)}) {
-    size_t count = static_cast<size_t>(
-        std::min<uint64_t>(buffer.size(), disk - offset));
-    udif.read(offset, buffer.data(), count, error);
-  }
-
-  std::vector<image::Partition> partitions;
-  image::readPartitions(udif, partitions, error);
-}
-
-FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
-  archive::MemorySource source(data, size);
-  image::HfsVolume volume;
-  std::string error;
-
-  if (!volume.open(source, error))
-    return;
-
-  // Lists the entries and reads the start of each file.
+// Lists the entries of a volume and reads each file at its start, in the
+// middle and at its end (so that the later blocks of a compressed file are
+// decoded too), and the target of each link.
+FUZZ_UNUSED void walkVolume(image::HfsVolume &volume) {
   struct Reader : public image::HfsVisitor {
     explicit Reader(const image::HfsVolume &volume) : volume(volume) {}
 
@@ -145,12 +116,18 @@ FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
       if (++count > 20000)
         return STOP;
 
-      if (e.type == image::HfsEntry::FILE && e.size > 0)
-        volume.readFile(e, 0, buffer,
-                        static_cast<size_t>(std::min<uint64_t>(
-                            sizeof(buffer), e.size)), error);
-      else if (e.type == image::HfsEntry::SYMLINK)
+      if (e.type == image::HfsEntry::FILE && e.size > 0) {
+        const size_t piece = static_cast<size_t>(
+            std::min<uint64_t>(sizeof(buffer), e.size));
+
+        for (uint64_t offset : {uint64_t(0), e.size / 2, e.size - piece}) {
+          const size_t length = static_cast<size_t>(
+              std::min<uint64_t>(piece, e.size - offset));
+          volume.readFile(e, offset, buffer, length, error);
+        }
+      } else if (e.type == image::HfsEntry::SYMLINK) {
         volume.readLink(e, target, error);
+      }
 
       return CONTINUE;
     }
@@ -159,7 +136,49 @@ FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
     int count = 0;
   } reader(volume);
 
+  std::string error;
   volume.walk(reader, error);
+}
+
+// A UDIF image, or a raw disk if the input is none: reads at the start, the
+// end and in the middle of the disk, the partition table, and the HFS volume
+// of the disk.
+FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::UdifImage udif(1u << 20);
+  std::string error;
+  const archive::Source *disk = &source;
+
+  if (udif.open(source, error)) {
+    const uint64_t diskSize = udif.size();
+    std::vector<uint8_t> buffer(70000);
+
+    for (uint64_t offset :
+         {uint64_t(0), diskSize / 3,
+          diskSize > buffer.size() ? diskSize - buffer.size() : uint64_t(0)}) {
+      size_t count = static_cast<size_t>(
+          std::min<uint64_t>(buffer.size(), diskSize - offset));
+      udif.read(offset, buffer.data(), count, error);
+    }
+
+    disk = &udif;
+  }
+
+  std::vector<image::Partition> partitions;
+  image::readPartitions(*disk, partitions, error);
+  image::HfsDisk hfs;
+
+  if (hfs.open(*disk, error) == image::HfsDisk::OPENED)
+    walkVolume(hfs.volume());
+}
+
+FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::HfsVolume volume;
+  std::string error;
+
+  if (volume.open(source, error))
+    walkVolume(volume);
 }
 
 // Counts the bytes of a XAR member and refuses more than 'limit'.
