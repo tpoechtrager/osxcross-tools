@@ -41,6 +41,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -91,6 +92,7 @@ private:
   struct Frame {
     std::string name;
     size_t index;
+    size_t state; // the id of the stack up to this frame (see states)
   };
 
   struct Evaluated {
@@ -98,11 +100,27 @@ private:
     size_t problems; // found while the value was expanded
   };
 
+  // A value with a cutoff, which depends on the frames on the stack, and
+  // what its evaluation added to the counters.
+  struct Repeated {
+    Repeated() : seen(0), steps(0), problems(0), cutoffs(0) {}
+
+    unsigned seen; // evaluations so far; the second one is kept
+    std::string value;
+    size_t steps;
+    size_t problems;
+    size_t cutoffs;
+  };
+
   // The value of the chain of a setting below the assignment at 'below'
   // (an index into assignments, or assignments.size() for the whole
   // chain).
   std::string evaluate(const std::string &name, size_t below,
                        std::vector<Frame> &stack) const;
+  // evaluate() without the use of repeated.
+  std::string evaluateChain(const std::string &name, size_t below,
+                            std::vector<Frame> &stack) const;
+  void clearRepeated() const;
   // Expands text as the value of the assignment at 'index' of 'name'.
   std::string expandText(const std::string &text, const std::string &name,
                          size_t index, std::vector<Frame> &stack) const;
@@ -130,6 +148,14 @@ private:
   mutable size_t depth;   // of the expansion in progress
   mutable size_t tooDeep; // the times the depth reached its limit
   mutable size_t steps;   // of the expansion in progress
+  // The ids of the states of the stack during an expansion: a state is the
+  // state below it and a frame (name, index). The empty stack is 0.
+  mutable std::map<std::pair<size_t, std::pair<std::string, size_t>>, size_t>
+      states;
+  // Values with a cutoff, by the state of the stack, the name, 'below' and
+  // the depth, during an expansion.
+  mutable std::map<std::tuple<size_t, std::string, size_t, size_t>, Repeated>
+      repeated;
 };
 
 // Applies a modifier to a value:

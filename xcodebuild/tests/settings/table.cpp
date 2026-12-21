@@ -258,6 +258,32 @@ TEST("$(inherited) many times in settings that refer to themselves") {
   CHECK_EQ(join(table.getNames()), "Q");
 }
 
+TEST("a value with a cycle repeated at many levels, up to the step limit") {
+  // Each level uses the one below twice and refers to its own setting, so
+  // no level is cached. A level costs one step, its self-reference one
+  // more: 15 levels take 3 * 2^15 - 2 = 98302 steps and give 2^15 "a".
+  // With 16 levels the steps run out at 100000; counting the steps in the
+  // same order (depth first, left to right) gives the 33332 "a" before.
+  for (int levels = 15; levels <= 16; ++levels) {
+    settings::Table table;
+    table.push("X", "a");
+
+    for (int i = 0; i < levels; ++i)
+      table.push("X", "$(inherited)$(inherited)$(X)");
+
+    table.push("Y", "y");
+    const std::string expected(levels == 15 ? 32768 : 33332, 'a');
+    CHECK_EQ(table.get("X"), expected);
+    // A new expansion counts its steps from 0 again.
+    CHECK_EQ(table.expand("$(X)"), expected);
+    CHECK_EQ(join(table.getNames()), "Y");
+    CHECK_EQ(join(table.getWarnings()),
+             levels == 15 ? "the value of X refers to itself"
+                          : "the value of X refers to itself|"
+                            "the value of X needs too many steps");
+  }
+}
+
 TEST("references nested too deeply are empty and reported") {
   settings::Table table;
   table.push("X", "x");
