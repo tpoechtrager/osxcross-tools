@@ -3,6 +3,7 @@
 #   make                  builds ./xc-unpack
 #   make install          installs it into $(DESTDIR)$(PREFIX)/bin
 #   make check            builds and runs the tests (tests/run.sh)
+#   make fuzz             builds the libFuzzer target of fuzz/ (needs Clang)
 #   make clean
 #
 #   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags; the objects
@@ -66,7 +67,7 @@ COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 
-.PHONY: all install check clean FORCE
+.PHONY: all install check fuzz clean FORCE
 all: $(ROOT)/xc-unpack$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
@@ -99,6 +100,9 @@ install: all
 
 check:
 	$(ROOT)/tests/run.sh
+
+fuzz:
+	$(MAKE) -C $(ROOT)/fuzz
 
 clean:
 	rm -rf $(OBJ_ROOT) $(ROOT)/xc-unpack $(ROOT)/xc-unpack.exe

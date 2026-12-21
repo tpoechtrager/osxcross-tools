@@ -14,6 +14,18 @@ make check            # the tests (needs Python 3)
 ./check_coding_style.sh
 ```
 
+`make fuzz` builds the libFuzzer target of [fuzz/](fuzz/), which runs the commands of the tool on  
+its input; it needs Clang. The input format is described in  
+[fuzz/fuzz-tool.cpp](fuzz/fuzz-tool.cpp), the targets of the readers are in  
+[../common/fuzz/](../common/fuzz/README.md).
+
+```sh
+make fuzz
+make -C fuzz corpus
+fuzz/obj/fuzz-tool -timeout=10 -rss_limit_mb=2048 -max_total_time=300 /tmp/tool-corpus \
+  fuzz/obj/corpus/tool
+```
+
 The build needs a C++11 compiler, GNU make and a C compiler. It uses liblzma, libdeflate and
 libbz2, as xc-sdk-gen does (see
 [../common/README.md](../common/README.md#variables-of-the-formats-library)). Windows binaries are
@@ -407,6 +419,7 @@ nothing changes.
 | `src/io/` | where the output goes |
 | `src/program/` | the command line |
 | `tests/` | unit tests per module; `tests/scripts/` writes the test data with Python (see [tests/README.md](tests/README.md)) |
+| `fuzz/` | the libFuzzer target of the whole tool, and its start corpus from the test data |
 
 ## License
 
