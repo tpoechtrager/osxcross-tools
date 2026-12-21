@@ -29,7 +29,9 @@ public:
   FuzzAarHandler() : count(0), received(0), reading(false) {}
 
   Action entry(const archive::AarEntry &entry) override {
-    if (entry.dataOffset < entry.headerOffset + 6 || entry.path.empty())
+    // Only the record of the root directory has an empty path (aar.h).
+    if (entry.dataOffset < entry.headerOffset + 6 ||
+        (entry.path.empty() && entry.type != 'D'))
       __builtin_trap();
 
     reading = (count++ & 1) == 0;
