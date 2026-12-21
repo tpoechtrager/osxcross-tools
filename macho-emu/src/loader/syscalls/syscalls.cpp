@@ -167,7 +167,8 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Close: // close(fd)
-      if (files.count((int)r0)) {
+      // The standard descriptors are not in `files`, but the guest may close them (minigzip does).
+      if (files.count((int)r0) || (r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
         files.erase((int)r0);
         cloexec.erase((int)r0);
         sockets.erase((int)r0);
