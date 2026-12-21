@@ -45,6 +45,12 @@ def thin_fixtures():
                                 extra_platforms=("maccatalyst",))),
         ("x86_64-versionmin", dict(arch="x86_64", version_min=True,
                                    minos="10.9", sdk="10.13")),
+        # As the x86_64 slices of libclang_rt.*_osx_dynamic.dylib of
+        # Xcode 27.3: LC_VERSION_MIN_MACOSX, then the LC_BUILD_VERSION of
+        # Mac Catalyst.
+        ("x86_64-versionmin-catalyst",
+         dict(arch="x86_64", version_min=True, minos="10.10", sdk="26.2",
+              build_versions=(("maccatalyst", "13.0", "26.2"),))),
         ("armv7-versionmin", dict(arch="armv7", platform="ios",
                                   version_min=True, minos="9.0", sdk="11.0")),
         ("ppc-dylib", dict(arch="ppc", filetype="dylib", version_min=True,
@@ -85,6 +91,12 @@ def manifest_line(name, layout, args):
     arch = args.get("arch", "arm64")
     cputype, cpusubtype, is64 = macho.ARCHS[arch]
     novers = args.get("no_version", False)
+    # The version that Apple's tools read: the first LC_BUILD_VERSION
+    # before any LC_VERSION_MIN_* (MachOBase::version() in
+    # libsecurity_utilities).
+    if args.get("build_versions"):
+        first = args["build_versions"][0]
+        args = dict(args, platform=first[0], minos=first[1], sdk=first[2])
     values = [
         ("arch", arch), ("cputype", cputype), ("cpusubtype", cpusubtype),
         ("is64", int(is64)),
@@ -106,7 +118,8 @@ def manifest_line(name, layout, args):
         ("text_size", layout["__TEXT"][1]),
         ("vmpage", layout["page"]),
         ("platforms", 0 if novers else
-         1 + len(args.get("extra_platforms", ()))),
+         1 + len(args.get("extra_platforms", ())) +
+         len(args.get("build_versions", ()))),
     ]
     return name + " " + " ".join("%s=%s" % kv for kv in values)
 
