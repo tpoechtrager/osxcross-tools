@@ -241,13 +241,17 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   return trust;
 }
 
-std::string describeXarSignature(const XarSignatureResult &result,
-                                 bool verdict) {
+std::string describeAppleSignature(const XarSignatureResult &result,
+                                   bool verdict) {
   const bool signerExpired = result.signerNotAfter < result.now;
   const bool issuerExpired = result.issuerNotAfter < result.now;
   std::string text = verdict ? "Apple signature: ok" : "Apple signature";
-  std::string details = "certificate \"" + result.signer + "\", " +
-                        shortenName(result.issuer) + ", ";
+  std::string details;
+
+  if (!result.signer.empty())
+    details = "certificate \"" + result.signer + "\", ";
+
+  details += shortenName(result.issuer) + ", ";
 
   if (!signerExpired && !issuerExpired)
     return text + " (" + details + "valid until " +

@@ -27,6 +27,10 @@ namespace crypto {
 Bytes hmac(const Backend &backend, HashAlgorithm algorithm, const Bytes &key,
            const Bytes &data);
 
+// HMAC over two consecutive buffers without copying them.
+Bytes hmac(const Backend &backend, HashAlgorithm algorithm, const Bytes &key,
+           const void *data, size_t size, const void *tail, size_t tailSize);
+
 // PBKDF2 (RFC 8018, 5.2) with HMAC of 'algorithm' as the pseudorandom
 // function.
 Bytes pbkdf2(const Backend &backend, HashAlgorithm algorithm,

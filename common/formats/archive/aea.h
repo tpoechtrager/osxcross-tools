@@ -21,8 +21,8 @@
 //
 //   "AEA1", u24 profile, u8 scrypt strength, u32 auth data size, the auth data
 //   128 bytes: the signature (a DER ECDSA signature with zero padding)
-//   96 bytes: not used by this reader
-//   48 bytes: the root header (AeaInfo), 32 bytes: its MAC
+//   96 bytes: key derivation key, salt and root MAC
+//   48 bytes: the root header (AeaInfo), 32 bytes: first cluster MAC
 //   the clusters until the end of the file
 //
 // A cluster holds 'segmentsPerCluster' segments. Its table always has that
@@ -32,9 +32,8 @@
 //   (slots + 1) * 32 bytes of MACs
 //   the stored segments of the cluster
 //
-// The MACs and the signature need keys that are not in the file, so they are
-// not checked. The SHA-256 of each segment is, which finds damaged data but
-// is not authenticated.
+// The signature covers the prologue through the first cluster MAC.
+// Each cluster MAC covers the table, next MAC and all segment MACs.
 // Equal stored and decoded sizes mean raw bytes. Otherwise each segment
 // contains an xz stream, a zlib stream with header and Adler-32 (observed
 // with aea on macOS 26), or an LZFSE buffer requiring the LZFSE library.
@@ -92,6 +91,7 @@ struct AeaSegment {
   uint64_t start;      // the position of the decoded bytes in the payload
   bool raw;            // the stored bytes are the data
   uint8_t compression; // of the stored bytes if they are not raw
+  std::vector<uint8_t> macKey, mac; // empty without signature checking
   uint8_t checksum[32]; // SHA-256 of the decoded bytes
 };
 
@@ -100,12 +100,17 @@ struct AeaSegment {
 // Rejects inconsistent segment sizes (each has segmentSize bytes except
 // the last), tables or segments outside the file, a wrong end offset or
 // a nonzero unused slot. Bytes beyond the end given by the root header
-// are ignored.
+// are ignored unless 'signature' is supplied. In that case also require
+// Apple's signature and the root and cluster MACs, store a description in
+// 'signature' on success and retain the segment MACs for decoding.
 bool listAeaSegments(const Source &source, AeaInfo &info,
-                     std::vector<AeaSegment> &segments, std::string &error);
+                     std::vector<AeaSegment> &segments, std::string &error,
+                     std::string *signature = nullptr);
 
 // Decodes one segment. 'stored' holds segment.storedSize bytes and 'out' has
-// room for segment.size bytes. Fails if the data is corrupt, does not decode
+// room for segment.size bytes. If listed with signature checking, always
+// check the stored bytes against the MAC before decoding.
+// Fails if the data is corrupt, does not decode
 // to exactly segment.size bytes or, with 'verify', if its SHA-256 is not the
 // one of the table. It can be called by several threads at once.
 bool decodeAeaSegment(const AeaSegment &segment, const uint8_t *stored,

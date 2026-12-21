@@ -17,6 +17,7 @@
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/aea-signature.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/compress/zlib.h"
@@ -27,7 +28,7 @@ namespace {
 
 const size_t PrefixSize = 12;       // magic, profile, strength, auth size
 const size_t SignatureSize = 128;   // measured for profile 0
-const size_t UnusedSize = 96;       // between the signature and the root
+const size_t KeyBlockSize = 96;     // key, salt and root MAC
 const size_t RootHeaderSize = 48;
 const size_t MacSize = 32;
 const size_t SlotSize = 40;         // two u32 and the SHA-256
@@ -38,10 +39,10 @@ uint64_t tableSize(uint64_t slots) {
   return slots * SlotSize + (slots + 1) * MacSize;
 }
 
-} // unnamed namespace
-
-bool listAeaSegments(const Source &source, AeaInfo &info,
-                     std::vector<AeaSegment> &segments, std::string &error) {
+bool readTables(const Source &source, AeaInfo &info,
+                std::vector<AeaSegment> &segments, std::string &error,
+                const AeaTrust *trust, std::string &description) {
+  AeaVerifier verifier;
   uint8_t prefix[PrefixSize];
   uint8_t root[RootHeaderSize];
   const uint64_t fileSize = source.size();
@@ -78,7 +79,7 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
     return false;
   }
 
-  const uint64_t rootAt = PrefixSize + authSize + SignatureSize + UnusedSize;
+  const uint64_t rootAt = PrefixSize + authSize + SignatureSize + KeyBlockSize;
   const uint64_t firstCluster = rootAt + RootHeaderSize + MacSize;
 
   if (fileSize < firstCluster) {
@@ -87,6 +88,10 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
   }
 
   if (!source.read(rootAt, root, sizeof(root), error))
+    return false;
+
+  if (trust && !verifier.begin(source, prefix, root, *trust, description,
+                               error))
     return false;
 
   info.payloadSize = util::readLE64(root);
@@ -134,6 +139,11 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
     return false;
   }
 
+  if (trust && info.containerSize != fileSize) {
+    error = "trailing data after the signed AEA file";
+    return false;
+  }
+
   const uint64_t slots = info.segmentsPerCluster;
   const uint64_t count =
       info.payloadSize / info.segmentSize +
@@ -156,6 +166,12 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
     table.resize(static_cast<size_t>(slots * SlotSize));
 
     if (!source.read(position, table.data(), table.size(), error)) {
+      segments.clear();
+      return false;
+    }
+
+    if (trust && !verifier.cluster(source, position + table.size(), table,
+                                   static_cast<size_t>(slots), error)) {
       segments.clear();
       return false;
     }
@@ -205,6 +221,10 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
       segment.raw = storedSize == size;
       segment.compression = info.compression;
       memcpy(segment.checksum, slot + 8, sizeof(segment.checksum));
+
+      if (trust)
+        verifier.setMac(static_cast<uint32_t>(i), segment);
+
       segments.push_back(segment);
       dataAt += storedSize;
       start += size;
@@ -223,6 +243,33 @@ bool listAeaSegments(const Source &source, AeaInfo &info,
   return true;
 }
 
+} // unnamed namespace
+
+bool listAeaSegments(const Source &source, AeaInfo &info,
+                     std::vector<AeaSegment> &segments, std::string &error,
+                     std::string *signature) {
+  if (signature)
+    return listSignedAeaSegments(source, info, segments, error, *signature,
+                                 getAppleAeaTrust());
+
+  std::string unused;
+  return readTables(source, info, segments, error, nullptr, unused);
+}
+
+bool listSignedAeaSegments(const Source &source, AeaInfo &info,
+                           std::vector<AeaSegment> &segments,
+                           std::string &error, std::string &signature,
+                           const AeaTrust &trust) {
+  signature.clear();
+  std::string description;
+
+  if (!readTables(source, info, segments, error, &trust, description))
+    return false;
+
+  signature = description;
+  return true;
+}
+
 bool checkAeaSegment(const AeaSegment &segment, const uint8_t *decoded) {
   const crypto::Bytes digest = crypto::hash(
       crypto::SHA256, decoded, static_cast<size_t>(segment.size));
@@ -232,6 +279,11 @@ bool checkAeaSegment(const AeaSegment &segment, const uint8_t *decoded) {
 
 bool decodeAeaSegment(const AeaSegment &segment, const uint8_t *stored,
                       uint8_t *out, bool verify, std::string &error) {
+  if (!checkAeaMac(segment, stored)) {
+    error = "wrong AEA segment MAC";
+    return false;
+  }
+
   if (segment.raw) {
     memcpy(out, stored, static_cast<size_t>(segment.size));
   } else {
