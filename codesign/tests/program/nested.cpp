@@ -155,11 +155,11 @@ TEST("nested code that fails") {
   REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "other",
                                 app + "/Contents/PlugIns/Plugin.bundle"})
               .exitCode == 0);
-  result = harness::runCodesign({"-v", app});
+  result = harness::runCodesign({"-vv", app});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, app + ": nested code is modified or invalid\n"
-                             "file modified: " +
-                           real + "/Contents/PlugIns/Plugin.bundle\n");
+  CHECK_EQ(result.err, app + ": nested code is modified or invalid\n");
+  CHECK_EQ(result.out,
+           "file modified: " + real + "/Contents/PlugIns/Plugin.bundle\n");
 
   // A changed Info.plist of a framework, also without --deep.
   app = makeSignedApp(real);
@@ -195,8 +195,9 @@ TEST("resources of nested code with --deep") {
   CHECK(result.err.find("--validated:" + lib) == std::string::npos);
   CHECK_CONTAINS(result.err, app + ": a sealed resource is missing or "
                                    "invalid\nIn subcomponent: " +
-                                 lib + "\nfile added: " + lib +
-                                 "/Versions/Current/Resources/new.txt\n");
+                                 lib + "\n");
+  CHECK_EQ(result.out,
+           "file added: " + lib + "/Versions/Current/Resources/new.txt\n");
 }
 
 TEST("a missing CodeResources") {

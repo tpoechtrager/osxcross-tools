@@ -57,11 +57,16 @@ TEST("sign, verify, display and unsign an app") {
   CHECK_EQ(result.err, app + ": is already signed\n");
 
   REQUIRE(ut::writeFile(app + "/Contents/Resources/a.txt", "x"));
+  // As Apple's codesign on macOS 26: the list of files from -vv on, on
+  // the standard output.
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n"
-                             "file modified: " +
-                           util::getRealPath(app) +
+  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "");
+  result = harness::runCodesign({"-vv", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(app) +
                            "/Contents/Resources/a.txt\n");
 
   result = harness::runCodesign({"--remove-signature", app});

@@ -132,11 +132,10 @@ TEST("an iOS app seals its profile as a resource") {
   CHECK_CONTAINS("," + check.files + ",", ",embedded.mobileprovision,");
 
   REQUIRE(ut::writeFile(app + "/embedded.mobileprovision", data + "x"));
-  result = harness::runCodesign({"-v", app});
+  result = harness::runCodesign({"-vv", app});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n"
-                             "file modified: " +
-                           util::getRealPath(app) +
+  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(app) +
                            "/embedded.mobileprovision\n");
 }
 

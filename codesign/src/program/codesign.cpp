@@ -923,7 +923,9 @@ int verifyFile(const Options &options, const std::string &path) {
                           " not found in the file");
   }
 
-  // In the order of Apple's codesign.
+  // In the order of Apple's codesign. Apple's codesign on macOS 26 lists
+  // the changed files only from -vv on, and on the standard output. It
+  // prints no details of the failed check, also not with -vvvvvv.
   if (message) {
     std::cerr << path << ": " << message << "\n";
 
@@ -933,10 +935,10 @@ int verifyFile(const Options &options, const std::string &path) {
     if (!result.architecture.empty())
       std::cerr << "In architecture: " << result.architecture << "\n";
 
-    // Apple's codesign on macOS 26 prints no details, also not with
-    // -vvvvvv.
-    for (const std::string &problem : bundleResult.problems)
-      std::cerr << problem << "\n";
+    if (options.verbosity >= 1) {
+      for (const std::string &problem : bundleResult.problems)
+        std::cout << problem << "\n";
+    }
 
     return 1;
   }

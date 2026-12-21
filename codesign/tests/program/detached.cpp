@@ -155,11 +155,10 @@ TEST("changes to a bundle without a main executable") {
   const std::string path = makeResourceBundle();
   REQUIRE(harness::runCodesign({"-s", "-", path}).exitCode == 0);
   REQUIRE(ut::writeFile(path + "/Contents/Resources/file.txt", "changed\n"));
-  ut::RunResult result = harness::runCodesign({"-v", path});
+  ut::RunResult result = harness::runCodesign({"-vv", path});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, path + ": a sealed resource is missing or invalid\n"
-                              "file modified: " +
-                           util::getRealPath(path) +
+  CHECK_EQ(result.err, path + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(path) +
                            "/Contents/Resources/file.txt\n");
 
   REQUIRE(ut::writeFile(path + "/Contents/Info.plist",
