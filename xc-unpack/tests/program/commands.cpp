@@ -758,8 +758,8 @@ TEST("--verify-signature refuses unsigned archives and other formats") {
   Result cpio = runTool({"--verify-signature", "ls", in("cpio-odc")});
   CHECK_EQ(cpio.status, 4);
   CHECK(cpio.out.empty());
-  CHECK_CONTAINS(cpio.err, "--verify-signature supports only .aea, .xip "
-                           "and .pkg files");
+  CHECK_CONTAINS(cpio.err, "--verify-signature supports .aea, .xip and "
+                           ".pkg files and known Xcode disk images");
 
   // x fails before it creates the target.
   const std::string target = ut::tmpDir() + "/verify-target";
@@ -822,8 +822,9 @@ TEST("--verify-signature accepts a disk image that is a known archive") {
       Result refused = runTool({"--verify-signature", "ls", in(name)});
       CHECK_EQ(refused.status, 4);
       CHECK(refused.out.empty());
-      CHECK_CONTAINS(refused.err, "--verify-signature supports only .aea, "
-                                  ".xip and .pkg files");
+      CHECK_CONTAINS(refused.err, "--verify-signature supports .aea, .xip "
+                                  "and .pkg files and known Xcode disk "
+                                  "images");
     }
 
     Result none = runTool({"--verify-signature", "ls", in(name)});

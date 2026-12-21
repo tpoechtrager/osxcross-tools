@@ -61,8 +61,8 @@ handler::Status checkSignature(const archive::FileSource &file,
 
   if (format != detect::XIP && format != detect::XAR &&
       format != detect::PKG) {
-    error = std::string("--verify-signature supports only .aea, .xip and .pkg "
-                        "files, not a ") +
+    error = std::string("--verify-signature supports .aea, .xip and .pkg "
+                        "files and known Xcode disk images, not a ") +
             detect::formatTitle(format);
     return handler::UNSUPPORTED;
   }
