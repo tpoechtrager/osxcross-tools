@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "common/base/util/file.h"
 #include "common/codesign/blob/blob.h"
 #include "common/crypto/crypto.h"
 #include "common/crypto/der/der.h"
@@ -499,9 +500,17 @@ private:
     return true;
   }
 
+  // A SHA-1 as H"...", of a CDHash or a certificate.
   bool readHash(util::Bytes &hash, std::string &error) {
-    if (tokens[pos].kind != HASH || !util::fromHex(tokens[pos].text, hash)) {
-      error = "expected a hash H\"...\"";
+    if (tokens[pos].kind != HASH) {
+      error = "expected a hash H\"...\" instead of '" + tokens[pos].text +
+              "'";
+      return false;
+    }
+
+    if (tokens[pos].text.size() != 40 ||
+        !util::fromHex(tokens[pos].text, hash)) {
+      error = "invalid hash length";
       return false;
     }
 
@@ -509,16 +518,36 @@ private:
     return true;
   }
 
-  // leaf, root, anchor, or a number from the leaf (negative: from the
-  // root).
+  // The SHA-1 of a certificate: H"..." or the path of a file with the
+  // certificate. Apple's csreq takes the SHA-1 of the bytes of the file,
+  // also if it is no certificate.
+  bool readCertificateHash(util::Bytes &hash, std::string &error) {
+    const TokenKind kind = tokens[pos].kind;
+
+    if (kind != DOTKEY && kind != STRING && kind != PATHNAME)
+      return readHash(hash, error);
+
+    const std::string &path = tokens[pos].text;
+    util::Bytes data;
+
+    if (!util::readFile(path, data)) {
+      error = path + ": not found";
+      return false;
+    }
+
+    hash = crypto::hash(crypto::SHA1, data);
+    ++pos;
+    return true;
+  }
+
+  // leaf, root, or a number from the leaf (negative: from the root).
   bool readSlot(uint32_t &slot, std::string &error) {
     const Token &token = tokens[pos];
     const bool negative = isSymbol("-") && peek(1).kind == INTEGER;
 
     if (token.kind == KEYWORD && token.text == "leaf") {
       slot = static_cast<uint32_t>(SlotLeaf);
-    } else if (token.kind == KEYWORD &&
-               (token.text == "root" || token.text == "anchor")) {
+    } else if (token.kind == KEYWORD && token.text == "root") {
       slot = static_cast<uint32_t>(SlotRoot);
     } else if (token.kind == INTEGER || negative) {
       if (negative)
@@ -609,24 +638,14 @@ private:
            (peek(1).kind == SYMBOL && peek(1).text == "=>");
   }
 
-  bool parseCertificate(util::Bytes &out, std::string &error) {
-    uint32_t slot = 0;
-
-    if (!readSlot(slot, error))
-      return false;
-
-    if (isWord("trusted")) {
-      ++pos;
-      util::appendBE32(out, OP_TRUSTED_CERT);
-      util::appendBE32(out, slot);
-      return true;
-    }
-
-    if (isSymbol("=")) {
-      ++pos;
+  // After "certificate <slot>" or "anchor": the hash of the certificate
+  // or a field and its match (certslotspec in the grammar).
+  bool parseCertificate(uint32_t slot, util::Bytes &out, std::string &error) {
+    if (!isSymbol("[")) {
+      skipEquals();
       util::Bytes hash;
 
-      if (!readHash(hash, error))
+      if (!readCertificateHash(hash, error))
         return false;
 
       util::appendBE32(out, OP_ANCHOR_HASH);
@@ -721,33 +740,46 @@ private:
         if (isWord("generic")) {
           ++pos;
           util::appendBE32(out, OP_APPLE_GENERIC_ANCHOR);
+        } else if (tokens[pos].kind == DOTKEY || tokens[pos].kind == STRING) {
+          util::appendBE32(out, OP_NAMED_ANCHOR);
+          appendString(out, tokens[pos++].text);
         } else {
           util::appendBE32(out, OP_APPLE_ANCHOR);
         }
+      } else if (isWord("generic")) {
+        ++pos;
+
+        if (!isWord("apple")) {
+          error = "expected 'apple' after 'anchor generic'";
+          return false;
+        }
+
+        ++pos;
+        util::appendBE32(out, OP_APPLE_GENERIC_ANCHOR);
       } else if (isWord("trusted")) {
         ++pos;
         util::appendBE32(out, OP_TRUSTED_CERTS);
-      } else if (isSymbol("=")) {
-        ++pos;
-        util::Bytes hash;
-
-        if (!readHash(hash, error))
-          return false;
-
-        util::appendBE32(out, OP_ANCHOR_HASH);
-        util::appendBE32(out, static_cast<uint32_t>(SlotRoot));
-        appendData(out, hash);
       } else {
-        std::string name;
-
-        if (!readString(name, error))
-          return false;
-
-        util::appendBE32(out, OP_NAMED_ANCHOR);
-        appendString(out, name);
+        return parseCertificate(static_cast<uint32_t>(SlotRoot), out, error);
       }
     } else if (word == "certificate" || word == "cert") {
-      return parseCertificate(out, error);
+      if (isWord("trusted")) {
+        ++pos;
+        util::appendBE32(out, OP_TRUSTED_CERTS);
+        return true;
+      }
+
+      uint32_t slot = 0;
+
+      if (!readSlot(slot, error))
+        return false;
+
+      if (!isWord("trusted"))
+        return parseCertificate(slot, out, error);
+
+      ++pos;
+      util::appendBE32(out, OP_TRUSTED_CERT);
+      util::appendBE32(out, slot);
     } else if (word == "info" || word == "entitlement") {
       std::string key;
 
@@ -1044,8 +1076,9 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
     if (!reader.readData(data))
       return false;
 
-    out += op == OP_NAMED_ANCHOR ? "anchor " + util::toString(data)
-                                 : "(" + util::toString(data) + ")";
+    out += op == OP_NAMED_ANCHOR
+               ? "anchor apple " + quote(util::toString(data))
+               : "(" + util::toString(data) + ")";
     return true;
   case OP_PLATFORM:
     if (!reader.readWord(slot))

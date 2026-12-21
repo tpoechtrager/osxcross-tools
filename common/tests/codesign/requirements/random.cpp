@@ -32,7 +32,8 @@ TEST("random requirement blobs and text") {
   REQUIRE(requirements::compile(
       "designated => identifier \"a\" and (anchor apple generic or "
       "certificate leaf[subject.OU] = X) and ! info[k] ~ v host => "
-      "certificate 1[field.1.2.3] exists and cdhash H\"00\"",
+      "certificate 1[field.1.2.3] exists and cdhash "
+      "H\"0123456789abcdef0123456789abcdef01234567\"",
       blob, error));
   requirements::Context context;
 

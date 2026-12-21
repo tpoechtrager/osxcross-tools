@@ -64,7 +64,8 @@ TEST("explicit requirements, displayed and checked") {
 
   util::Bytes blob;
   std::string error;
-  REQUIRE(requirements::compile("designated => cdhash H\"00\"", blob, error));
+  REQUIRE(requirements::compile(
+      "designated => cdhash H\"" + std::string(40, '0') + "\"", blob, error));
   REQUIRE(ut::writeFile(ut::tmpDir() + "/req.bin", util::toString(blob)));
   result = harness::runCodesign(
       {"-f", "-s", "-", "-r", ut::tmpDir() + "/req.bin", path});

@@ -14,6 +14,7 @@
 #include "common/codesign/requirements/requirements.h"
 
 #include "common/crypto/crypto.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -66,11 +67,11 @@ TEST("the compiled form") {
            "0000000a" "2a864886f763640602060000" // the OID without tag
            "00000000");                       // exists
 
-  const util::Bytes set = compileOrFail("designated => cdhash H\"0102\"");
-  CHECK_EQ(util::toHex(set), "fade0c01" "0000002c" "00000001"
+  const util::Bytes set = compileOrFail("designated => always");
+  CHECK_EQ(util::toHex(set), "fade0c01" "00000024" "00000001"
                              "00000003" "00000014"
-                             "fade0c00" "00000018" "00000001"
-                             "00000008" "00000002" "01020000");
+                             "fade0c00" "00000010" "00000001"
+                             "00000001");
 }
 
 TEST("decompiled text reads back the same") {
@@ -110,10 +111,10 @@ TEST("decompiled text reads back the same") {
   CHECK_EQ(roundTrip("designated => identifier a host => anchor apple"),
            "designated => identifier a\nhost => anchor apple\n");
   // Equivalent spellings.
-  CHECK_EQ(roundTrip("identifier = a and anchor = H\"00\" and cert leaf "
-                     "[subject.CN] exists"),
-           "identifier a and certificate root = H\"00\" and "
-           "certificate leaf[subject.CN] /* exists */");
+  CHECK_EQ(roundTrip("identifier = a and anchor = H\"" + std::string(40, '0') +
+                     "\" and cert leaf [subject.CN] exists"),
+           "identifier a and certificate root = H\"" + std::string(40, '0') +
+               "\" and certificate leaf[subject.CN] /* exists */");
 }
 
 // The tokens of Apple's lexer (requirements.grammar in
@@ -199,6 +200,61 @@ TEST("the spellings of equality") {
            "cdhash H\"" + hash + "\"");
   CHECK_EQ(roundTrip("cdhash == H\"" + hash + "\""),
            "cdhash H\"" + hash + "\"");
+}
+
+// The anchors and certificates of Apple's grammar, as csreq on macOS 26
+// compiles them.
+TEST("anchors and certificates") {
+  const std::string hash = "0123456789abcdef0123456789abcdef01234567";
+  const char *const pairs[][2] = {
+      {"anchor apple \"name\"", "anchor apple name"},
+      {"anchor apple x.y", "anchor apple \"x.y\""},
+      {"anchor apple \"\"", "anchor apple \"\""},
+      {"anchor generic apple", "anchor apple generic"},
+      {"certificate trusted", "anchor trusted"},
+      {"anchor [subject.CN] = x", "certificate root[subject.CN] = x"},
+      {"anchor[field.1.2.3]", "certificate root[field.1.2.3] /* exists */"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  CHECK_EQ(util::toHex(compileOrFail("anchor apple \"name\"")),
+           "fade0c00" "00000018" "00000001"
+           "00000012" "00000004" "6e616d65");
+  // "- 1" is the root, as -1.
+  CHECK_EQ(util::toHex(compileOrFail("certificate - 1 trusted")),
+           "fade0c00" "00000014" "00000001" "0000000c" "ffffffff");
+  CHECK_EQ(roundTrip("anchor H\"" + hash + "\""),
+           "certificate root = H\"" + hash + "\"");
+
+  // A path instead of H"..." stands for the SHA-1 of the file, whatever
+  // it has in it (sha1sum of the text).
+  const std::string path = ut::tmpDir() + "/not a cert";
+  REQUIRE(ut::writeFile(path, "not a cert"));
+  const std::string sha1 = "ad0628751291423fa9447e1f61b5a35047a9dbc1";
+  CHECK_EQ(roundTrip("anchor = \"" + path + "\""),
+           "certificate root = H\"" + sha1 + "\"");
+  CHECK_EQ(roundTrip("certificate leaf \"" + path + "\""),
+           "certificate leaf = H\"" + sha1 + "\"");
+
+  const std::string rejected[] = {
+      "cdhash H\"00\"", "anchor = H\"00\"", "cdhash H\"" + hash + "00\"",
+      "cdhash \"" + path + "\"", "anchor = \"" + path + "-missing\"",
+      "anchor generic", "anchor apple 1a", "anchor apple leaf",
+      "certificate anchor = H\"" + hash + "\"", "cert anchor trusted",
+      "certificate leaf",
+  };
+
+  for (const std::string &text : rejected) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK(!error.empty());
+  }
 }
 
 TEST("text that does not compile") {
