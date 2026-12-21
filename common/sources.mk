@@ -51,6 +51,8 @@ MODULE_SRCS_codesign = \
   codesign/signature/constraints.cpp \
   codesign/signature/detached.cpp \
   codesign/signature/embedded.cpp \
+  codesign/signature/resources.cpp \
+  codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp
 
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by

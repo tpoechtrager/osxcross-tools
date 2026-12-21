@@ -35,6 +35,7 @@
 #include "common/codesign/signature/constraints.h"
 #include "common/codesign/signature/detached.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/codesign/signature/resources.h"
 #include "common/codesign/signature/entitlements.h"
 #include "common/codesign/signature/slots.h"
 #include "common/crypto/cms/cms.h"
@@ -539,6 +540,9 @@ FUZZ_UNUSED void fuzzOpenStep(const util::Bytes &data) {
 }
 
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
+  signature::ResourceSeals seals;
+  std::string error;
+  signature::parseResourceSeals(data, seals, error);
   plist::Value value;
 
   if (plist::parse(std::string(data.begin(), data.end()), value)) {
