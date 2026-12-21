@@ -272,6 +272,6 @@ TEST("--verify-signature refuses unsigned packages of a Command Line Tools "
                                    freshDirectory("clt-sig-other"),
                                    input("not-clt")});
   CHECK_EQ(other.status, 1);
-  CHECK_CONTAINS(other.err, "--verify-signature supports only .xip files "
+  CHECK_CONTAINS(other.err, "--verify-signature supports only .xip, .aea "
                             "and Command Line Tools disk images");
 }

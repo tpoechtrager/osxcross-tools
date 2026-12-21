@@ -135,7 +135,7 @@ files it started writing for that input.
 | `--full-index` | Read every segment of an `.aea` during indexing. |
 | `--full-scan` | Decode the entire archive during extraction, including chunks outside the selected SDKs. |
 | `--no-verify` | Skip the [payload checksums](#input-checks) for faster extraction. |
-| `--verify-signature` | Require an `.xip`, or a Command Line Tools `.dmg` whose packages have [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
+| `--verify-signature` | Require an `.xip`, an `.aea`, or a Command Line Tools `.dmg` whose packages have [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
 | `-v`, `--verbose` | Show memory estimates, thread counts and SDK contents. Use `-vv` for details about decoded chunks. |
 | `-q`, `--quiet` | Suppress progress messages and warnings. |
 | `-h`, `--help` | Show command-line help. |
@@ -220,7 +220,7 @@ They do not authenticate the publisher.
 - **XIP** checks the SHA-1 of the XAR table of contents and the `Content` payload.  
   `--no-verify` skips only the payload check.
 - **AEA** checks the SHA-256 of each segment it decodes unless you pass `--no-verify`.  
-  The tool does not verify the archive signature or message authentication codes.
+  Add `--verify-signature` to authenticate the headers and the stored segments you read.
 - **Command Line Tools** checks the SHA-1 of each package it reads unless you pass `--no-verify`.
 
 ### Signature check
@@ -249,9 +249,14 @@ was signed.
   every member of every package must match the table; an unsigned package is an error. The  
   disk image itself is not signed.
 
-Revocation is not checked, and Apple signs SHA-1 digests. A file that changes between the check  
-and the extraction is not detected, because the input is read again. AEA files, Xcode disk  
-images and installed trees are refused with this option.
+- **AEA** requires a profile 0 archive signed by the observed Apple platform signing group. Before  
+  writing, the tool checks the certificate chain to Apple Root CA - G3, the ECDSA signature and the  
+  message authentication codes (MACs) of the root and all cluster headers. It checks each stored  
+  segment's MAC before decoding it, even on a second read. Skipped segments remain unchecked.  
+  There is no time-stamp. The leaf and intermediate may have expired. The root must be valid now.
+
+Revocation is not checked. XAR uses SHA-1 and assumes the file stays unchanged between passes.  
+Xcode disk images and installed trees are refused with this option.
 
 ## How SDKs are packaged
 

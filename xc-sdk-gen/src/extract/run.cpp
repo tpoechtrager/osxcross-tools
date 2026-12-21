@@ -41,8 +41,8 @@ namespace extract {
 namespace {
 
 const char *const SignatureInputs =
-    "--verify-signature supports only .xip files and Command Line Tools "
-    "disk images";
+    "--verify-signature supports only .xip, .aea and Command Line "
+    "Tools disk images";
 
 // Writes the SDKs from the chunks of an .xip. The SHA-1 of the Content is
 // checked on a thread of its own that was started before the index pass; if it
@@ -335,9 +335,8 @@ bool processInput(const std::string &path, const RunOptions &options,
 
   // The signature of a Command Line Tools image is that of its packages.
   if (options.verifySignature &&
-      (isAeaFile(file) ||
-       (isDiskImage(file) ? !isCommandLineToolsImage(file)
-                          : forkLength != 0))) {
+      (isDiskImage(file) ? !isCommandLineToolsImage(file)
+                         : forkLength != 0)) {
     error = path + ": " + SignatureInputs;
     return false;
   }

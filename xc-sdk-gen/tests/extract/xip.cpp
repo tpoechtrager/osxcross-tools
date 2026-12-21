@@ -920,8 +920,7 @@ TEST("--verify-signature refuses unsigned .xip files and other inputs") {
   result = runTool({"--verify-signature", "-o", dir,
                     ut::dataDir() + "/aeaxcode/aea-sorted.in"});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "--verify-signature supports only .xip files and "
-                           "Command Line Tools disk images");
+  CHECK_CONTAINS(result.err, "invalid AEA certificate chain");
   CHECK(harness::filesIn(dir).empty());
 
   // Without the option the same .xip is read.
