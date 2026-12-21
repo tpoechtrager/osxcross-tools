@@ -43,6 +43,7 @@ enum Call : uint64_t {
   Clock = 0x1016,
   HostInfo = 0x1017,
   TerminalInfo = 0x1018,
+  Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
 };
 
 } // namespace guest

@@ -64,6 +64,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Clock, "Clock", Result::Plain, true},
     {guest::Call::HostInfo, "HostInfo", Result::Plain, true},
     {guest::Call::TerminalInfo, "TerminalInfo", Result::Plain, true},
+    {guest::Call::Process, "Process", Result::NegErrno, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -402,6 +403,10 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::Dup2:
       args = fd(r0) + ", " + fd(r1);
+      break;
+
+    case guest::Call::Process: // operation, two arguments
+      args = dec(r0) + ", " + dec(r1) + ", " + dec(r2);
       break;
 
     case guest::Call::Pipe:

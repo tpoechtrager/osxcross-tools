@@ -639,7 +639,11 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         return fail(errno);
       }
 
-      files.insert(n);
+      if (n > 2) {
+        files.insert(n);
+      } else { // 0 to 2 are never close-on-exec on the host
+        fcntl(n, F_SETFD, 0);
+      }
 
       if (cmd == FDupFdCloexec) {
         cloexec.insert(n);

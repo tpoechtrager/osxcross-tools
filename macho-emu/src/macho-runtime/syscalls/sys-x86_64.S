@@ -51,6 +51,7 @@
   SYS       _emu_clock, 0x1016
   SYS       _emu_host_info, 0x1017
   SYS       _emu_terminal_info, 0x1018
+  SYS       _emu_process, 0x1030
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
 

@@ -6,12 +6,22 @@
 #include "syscalls/ranges.h"
 
 class Machine;
+struct rusage;
 
 class Syscalls {
 public:
-  explicit Syscalls(Machine& machine) : machine(machine) {}
+  explicit Syscalls(Machine& machine) : machine(machine) { adoptInherited(); }
 
   void dispatch();
+
+  // The posix_spawn attributes, with Darwin's flag values and signal sets.
+  struct SpawnAttr {
+    uint32_t flags = 0;
+    int32_t pgroup = 0;
+    uint32_t sigmask = 0;    // the mask of the child (POSIX_SPAWN_SETSIGMASK or the caller's)
+    uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
+    uint32_t sigignored = 0; // the signals that the caller ignores
+  };
 
 private:
   Machine& machine;
@@ -19,9 +29,10 @@ private:
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
   bool mapsReady = false;
   std::set<int> files;        // host descriptors the program opened
-  std::set<int> cloexec;      // of these, the ones with FD_CLOEXEC as the guest sees it (the host always sets it)
+  std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
+  std::set<int> children;     // processes that the guest started and did not reap yet
 
-  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3 };
+  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 
   struct SpawnAction {
     Action kind;
@@ -37,7 +48,14 @@ private:
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
   int startProcess(bool exec, std::string path, std::vector<std::string> argv,
-                   std::vector<std::string> env, const std::vector<SpawnAction>* actions);
+                   std::vector<std::string> env, const std::vector<SpawnAction>* actions,
+                   const SpawnAttr* attr = nullptr);
+  void adoptInherited();
+  void inheritForExec(bool on);
+  void applyActions(const std::vector<SpawnAction>& actions, const SpawnAttr* attr);
+  void sysWait(uint64_t r0, uint64_t r1, uint64_t r2);
+  void sysProcess(uint64_t op, uint64_t a, uint64_t b);
+  void writeUsage(uint64_t addr, const struct rusage& ru);
   void sysStat(uint64_t r0, uint64_t r1, uint64_t r2);
   void sysFileops(uint64_t r0);
   void sysFileAt(uint64_t r0, int64_t* b);

@@ -127,20 +127,6 @@ unsigned long long __atomic_load_8(const volatile void* p, int order) {
 #endif
 
 /* Threads: macho-runtime/libc/pthread-stubs.c. */
-uid_t getuid(void);
-
-uid_t geteuid(void) {
-  return 501;
-}
-
-gid_t getgid(void) {
-  return 20;
-}
-
-gid_t getegid(void) {
-  return 20;
-}
-
 int getloadavg(double* l, int n) {
   (void)l;
   (void)n;

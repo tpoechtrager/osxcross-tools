@@ -211,6 +211,12 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
 ld-libc ld-libc 0"
+# Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
+TABLE="$TABLE
+proc-fds proc-fds 0 -- --timeout 60
+proc-spawn proc-spawn 0 -- --timeout 60
+proc-wait proc-wait 0 -- --timeout 60
+proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
@@ -256,6 +262,8 @@ LIVE=200; LIMIT=
 [ "$CPUS" != 1 ] && LIVE=1000
 [ "$CPUS" != 1 ] && { [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; } && LIMIT="--env LIMIT=1"
 TABLE=$(echo "$TABLE" | sed "s/@NOW@/$(date +%s)/; s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s/@LIMIT@/$LIMIT/")
+# The ids and limits of the host for proc-ids.
+TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(ulimit -Sn)/; s/@NOFILE_MAX@/$(ulimit -Hn)/; s/@CPU@/$(ulimit -St)/")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.

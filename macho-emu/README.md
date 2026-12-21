@@ -323,8 +323,19 @@ Unicorn and native mode. Only Unicorn supports `fork`.
 | ELF executable (such as GNU `ld`) or script with a `#!` line | The host runs it directly. |
 
 The host starts the program with the guest's arguments, environment, working directory and  
-file descriptors. This includes pipes and the effects of `dup2`, `close` and `open` file actions.  
-For child processes, `waitpid` and `wait4` report the exit status or terminating signal.
+file descriptors. As on Darwin, the child inherits every descriptor without `FD_CLOEXEC`, such as  
+a pipe on descriptor 3 or the descriptors of a jobserver. A new `emu-run` takes over the descriptors  
+that it inherits. `posix_spawn` supports the file actions `addopen`, `addclose`, `adddup2`,  
+`addinherit_np`, `addchdir_np` and `addfchdir_np`, and the flags `POSIX_SPAWN_SETPGROUP`,  
+`SETSIGMASK`, `SETSIGDEF`, `SETSID`, `RESETIDS`, `SETEXEC` and `CLOEXEC_DEFAULT`. Other flags,  
+such as `POSIX_SPAWN_START_SUSPENDED`, make `posix_spawn` fail with `ENOTSUP`. `posix_spawnp`  
+searches the `PATH` of the caller, as on Darwin, not the one of the new environment.  
+`waitpid`, `wait3` and `wait4` report the status with Darwin's signal numbers and the resource usage of  
+the child, with `ru_maxrss` in bytes.
+
+A host program gets the signal mask of the guest. The loader ignores `SIGPIPE`, so a host program  
+gets the default action for it unless the guest ignores it too. A signal that only the guest ignores  
+has the default action in a host program, and a new `emu-run` starts with an empty mask.
 
 `emu-run` starts the guest with an empty environment unless you pass `--env` or `--host-env`.  
 `emu-run-native` and `emu-binfmt` pass the environment of the calling process. If `PATH` is missing,  
@@ -610,8 +621,13 @@ Real implementations of the functions that are easy to miss:
   `open` accepts `O_NONBLOCK`, `O_APPEND`, `O_SYNC`, `O_DSYNC`, `O_NOFOLLOW`, `O_NOFOLLOW_ANY` (as  
   `O_NOFOLLOW`), `O_DIRECTORY`, `O_NOCTTY`, `O_ASYNC`, `O_CLOEXEC`, `O_SHLOCK`, `O_EXLOCK`, `O_EVTONLY`  
   and `O_SYMLINK` (Linux hosts).  
-- Processes: `fork`, `execve`, `execv`, `execvp`, `posix_spawn`, `posix_spawnp`, `waitpid`.  
-  `execvp` searches `PATH` of the current environment (default `/usr/bin:/bin`).  
+- Processes: `fork`, `execve`, `execv`, `execvp`, `execl`, `execle`, `execlp`, `posix_spawn`,  
+  `posix_spawnp`, `waitpid`, `wait3`, `wait4`, `system`. `execvp` searches `PATH` of the current  
+  environment (default `/usr/bin:/bin`).  
+- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `getpgrp`,  
+  `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
+  numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
+  (with `--native` only the time of the loader, not of the helper that runs the program).  
 - Directories: `opendir`, `fdopendir`, `readdir`, `readdir_r`, `rewinddir`, `telldir`, `seekdir`, `closedir`, `dirfd`
   with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
@@ -640,11 +656,9 @@ Stubs that fail like a system without the feature (no abort, the errno values of
 | `getxattr`, `setxattr`, `removexattr`                          | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 
-Guest file descriptors are host descriptors. `open`, `pipe` and `fcntl(F_DUPFD)` create them with  
-`O_CLOEXEC` on the host. A program that is started with `posix_spawn` or `execve` therefore sees only  
-the descriptors that the caller put on 0, 1 and 2 with `dup2` (or with `posix_spawn` file actions).  
-Descriptors above 2 do not reach it. `fcntl(F_GETFD)` and `F_SETFD` keep a flag per descriptor that  
-the program sees (set by `O_CLOEXEC` and `F_DUPFD_CLOEXEC`), but it does not change that.  
+Guest file descriptors are host descriptors. On the host, descriptors above 2 always have  
+`FD_CLOEXEC`. The loader keeps the flag of the guest (`O_CLOEXEC`, `fcntl` with `F_SETFD`,  
+`F_GETFD`, `F_DUPFD` and `F_DUPFD_CLOEXEC`, `dup`) and applies it when the guest starts a program.  
 The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
 `EOVERFLOW`, `ENOTSUP`, the socket errors and others) are translated on Linux hosts. `unlink` of a  
 directory gives `EPERM`, as on Darwin.  

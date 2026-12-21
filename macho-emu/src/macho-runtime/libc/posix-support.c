@@ -34,31 +34,6 @@ double modf(double x, double* i) {
   return *i == x ? copysign(0., x) : x - *i;
 }
 
-int getrlimit(int what, struct rlimit* r) {
-  r->rlim_cur = r->rlim_max = what == RLIMIT_STACK    ? 4 * 1024 * 1024
-                              : what == RLIMIT_CORE   ? 0
-                              : what == RLIMIT_NOFILE ? 1024
-                                                      : RLIM_INFINITY;
-
-  return 0;
-}
-
-int setrlimit(int what, const struct rlimit* r) {
-  struct rlimit old;
-  getrlimit(what, &old);
-
-  if (r->rlim_cur == old.rlim_cur && r->rlim_max == old.rlim_max)
-    return 0;
-  errno = EPERM;
-  return -1;
-}
-
-int getrusage(int who, struct rusage* r) {
-  (void)who;
-  memset(r, 0, sizeof *r);
-  return 0;
-}
-
 /* Mac Catalyst programs import it; LLVM's timer then reports 0. */
 int proc_pid_rusage(int pid, int flavor, void* buffer) {
   (void)pid;
@@ -93,10 +68,6 @@ int uname(struct utsname* s) {
   strcpy(s->machine, "arm");
 #endif
   return 0;
-}
-
-uid_t getuid(void) {
-  return 501;
 }
 
 unsigned alarm(unsigned n) {

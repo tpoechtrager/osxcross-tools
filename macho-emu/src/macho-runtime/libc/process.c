@@ -2,11 +2,18 @@
 // Process services supplied by the emulator. Pointers in this private ABI are
 // widened to 64 bits, even for the 32-bit guests.
 #include <stdint.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <signal.h>
 #include <sys/types.h>
 #include <sys/resource.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+/* The kinds of the loader (syscalls/syscalls.h). */
+enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6 };
 
 struct action {
   uint32_t kind, fd, arg, mode;
@@ -18,14 +25,68 @@ struct actions {
   struct action* items;
 };
 
+struct attr {
+  short flags;
+  pid_t pgroup;
+  uint32_t mask, def;
+};
+
 struct request {
   uint64_t path, argv, envp, actions, pid_out;
   uint32_t count, flags;
+  uint64_t search; /* PATH for posix_spawnp */
+  uint32_t attr_flags;
+  int32_t pgroup;
+  uint32_t mask, def, ignored, pad;
 };
 
 extern int emu_spawn(const struct request*);
-extern int emu_wait(int, int*, int);
+extern int emu_wait(int, int*, int, int64_t*);
+extern long emu_process(long op, long a, long b);
 #define PTR(p) ((uint64_t)(uintptr_t)(p))
+
+/* The operations of emu_process (loader: Syscalls::sysProcess). */
+enum {
+  P_GETUID,
+  P_GETEUID,
+  P_GETGID,
+  P_GETEGID,
+  P_GETGROUPS,
+  P_GETPGID,
+  P_SETPGID,
+  P_GETSID,
+  P_SETSID,
+  P_GETRLIMIT,
+  P_SETRLIMIT,
+  P_GETRUSAGE
+};
+
+static long proc(long op, long a, long b) {
+  long r = emu_process(op, a, b);
+
+  if (r < 0) {
+    errno = (int)-r;
+    return -1;
+  }
+
+  return r;
+}
+
+/* The signal mask and the ignored signals of the caller, which a child inherits. */
+static void signal_state(uint32_t* mask, uint32_t* ignored) {
+  sigset_t m = 0;
+
+  sigprocmask(SIG_BLOCK, NULL, &m);
+  *mask = (uint32_t)m;
+  *ignored = 0;
+
+  for (int i = 1; i < 32; i++) {
+    struct sigaction a;
+
+    if (sigaction(i, NULL, &a) == 0 && a.sa_handler == SIG_IGN)
+      *ignored |= 1u << (i - 1);
+  }
+}
 
 int posix_spawn_file_actions_init(void** p) {
   struct actions* a = calloc(1, sizeof(*a));
@@ -42,7 +103,7 @@ int posix_spawn_file_actions_destroy(void** p) {
   struct actions* a = *p;
 
   for (unsigned i = 0; i < a->count; ++i)
-    if (a->items[i].kind == 2)
+    if (a->items[i].kind == ACT_OPEN || a->items[i].kind == ACT_CHDIR)
       free((void*)(uintptr_t)a->items[i].path);
   free(a->items);
   free(a);
@@ -66,45 +127,78 @@ static int append(void** p, struct action item) {
   return 0;
 }
 
-int posix_spawn_file_actions_adddup2(void** p, int fd, int to) {
-  if (fd < 0 || to < 0)
-    return EBADF;
-  struct action a = {1, (uint32_t)fd, (uint32_t)to, 0, 0};
-  return append(p, a);
-}
-
-int posix_spawn_file_actions_addclose(void** p, int fd) {
-  if (fd < 0)
-    return EBADF;
-  struct action a = {3, (uint32_t)fd, 0, 0, 0};
-  return append(p, a);
-}
-
-int posix_spawn_file_actions_addopen(void** p, int fd, const char* path, int flags, mode_t mode) {
-  if (fd < 0)
-    return EBADF;
+static int append_path(void** p, struct action item, const char* path) {
   if (!path)
     return EINVAL;
   char* copy = strdup(path);
 
   if (!copy)
     return ENOMEM;
-  struct action a = {2, (uint32_t)fd, (uint32_t)flags, (uint32_t)mode, PTR(copy)};
-  int result = append(p, a);
+  item.path = PTR(copy);
+  int result = append(p, item);
 
   if (result)
     free(copy);
   return result;
 }
 
-#define SPAWN_CLOEXEC_DEFAULT 0x4000
+int posix_spawn_file_actions_adddup2(void** p, int fd, int to) {
+  if (fd < 0 || to < 0)
+    return EBADF;
+  struct action a = {ACT_DUP2, (uint32_t)fd, (uint32_t)to, 0, 0};
+  return append(p, a);
+}
+
+int posix_spawn_file_actions_addclose(void** p, int fd) {
+  if (fd < 0)
+    return EBADF;
+  struct action a = {ACT_CLOSE, (uint32_t)fd, 0, 0, 0};
+  return append(p, a);
+}
+
+int posix_spawn_file_actions_addopen(void** p, int fd, const char* path, int flags, mode_t mode) {
+  if (fd < 0)
+    return EBADF;
+  struct action a = {ACT_OPEN, (uint32_t)fd, (uint32_t)flags, (uint32_t)mode, 0};
+  return append_path(p, a, path);
+}
+
+int posix_spawn_file_actions_addinherit_np(void** p, int fd) {
+  if (fd < 0)
+    return EBADF;
+  struct action a = {ACT_INHERIT, (uint32_t)fd, 0, 0, 0};
+  return append(p, a);
+}
+
+int posix_spawn_file_actions_addchdir(void** p, const char* path) {
+  struct action a = {ACT_CHDIR, 0, 0, 0, 0};
+  return append_path(p, a, path);
+}
+
+int posix_spawn_file_actions_addchdir_np(void** p, const char* path) {
+  return posix_spawn_file_actions_addchdir(p, path);
+}
+
+int posix_spawn_file_actions_addfchdir(void** p, int fd) {
+  if (fd < 0)
+    return EBADF;
+  struct action a = {ACT_FCHDIR, (uint32_t)fd, 0, 0, 0};
+  return append(p, a);
+}
+
+int posix_spawn_file_actions_addfchdir_np(void** p, int fd) {
+  return posix_spawn_file_actions_addfchdir(p, fd);
+}
+
+#define SPAWN_SETSIGDEF 0x4
+#define SPAWN_SETSIGMASK 0x8
 
 int posix_spawnattr_init(void** p) {
-  short* flags = calloc(1, sizeof(*flags));
+  struct attr* a = calloc(1, sizeof(*a));
 
-  if (!flags)
+  if (!a)
     return ENOMEM;
-  *p = flags;
+  *p = a;
   return 0;
 }
 
@@ -116,31 +210,85 @@ int posix_spawnattr_destroy(void** p) {
   return 0;
 }
 
+#define ATTR(p) ((struct attr*)*(p))
+
 int posix_spawnattr_setflags(void** p, short flags) {
   if (!p || !*p)
     return EINVAL;
-  *(short*)*p = flags;
+  ATTR(p)->flags = flags;
   return 0;
 }
 
 int posix_spawnattr_getflags(void* const* p, short* flags) {
   if (!p || !*p)
     return EINVAL;
-  *flags = *(short*)*p;
+  *flags = ATTR(p)->flags;
   return 0;
 }
 
-// The x86_64 clang of the Command Line Tools 26.3 sets POSIX_SPAWN_CLOEXEC_DEFAULT. It is accepted but not
-// applied: the child inherits the descriptors without close-on-exec, as with Linux's posix_spawn.
+int posix_spawnattr_setpgroup(void** p, pid_t pgroup) {
+  if (!p || !*p)
+    return EINVAL;
+  ATTR(p)->pgroup = pgroup;
+  return 0;
+}
+
+int posix_spawnattr_getpgroup(void* const* p, pid_t* pgroup) {
+  if (!p || !*p)
+    return EINVAL;
+  *pgroup = ATTR(p)->pgroup;
+  return 0;
+}
+
+int posix_spawnattr_setsigmask(void** p, const sigset_t* s) {
+  if (!p || !*p)
+    return EINVAL;
+  ATTR(p)->mask = *s;
+  return 0;
+}
+
+int posix_spawnattr_getsigmask(void* const* p, sigset_t* s) {
+  if (!p || !*p)
+    return EINVAL;
+  *s = ATTR(p)->mask;
+  return 0;
+}
+
+int posix_spawnattr_setsigdefault(void** p, const sigset_t* s) {
+  if (!p || !*p)
+    return EINVAL;
+  ATTR(p)->def = *s;
+  return 0;
+}
+
+int posix_spawnattr_getsigdefault(void* const* p, sigset_t* s) {
+  if (!p || !*p)
+    return EINVAL;
+  *s = ATTR(p)->def;
+  return 0;
+}
+
+/* The x86_64 clang of the Command Line Tools 26.3 sets POSIX_SPAWN_CLOEXEC_DEFAULT. The loader reports a flag it
+   does not implement (POSIX_SPAWN_START_SUSPENDED, the scheduler flags) with ENOTSUP. */
 static int spawn(int* pid, const char* path, void* const* file_actions, void* const* attr,
                  char* const argv[], char* const envp[], int flags) {
   if (!path || !argv)
     return EINVAL;
-  if (attr && *attr && (*(short*)*attr & ~SPAWN_CLOEXEC_DEFAULT))
-    return ENOTSUP;
   struct actions* a = file_actions ? *file_actions : NULL;
-  struct request r = {PTR(path), PTR(argv),        PTR(envp),      PTR(a ? a->items : NULL),
-                      PTR(pid),  a ? a->count : 0, (uint32_t)flags};
+  struct attr* at = attr ? *attr : NULL;
+  const char* search = getenv("PATH");
+  struct request r = {PTR(path), PTR(argv), PTR(envp), PTR(a ? a->items : NULL), PTR(pid),
+                      a ? a->count : 0, (uint32_t)flags, PTR(search ? search : "/usr/bin:/bin")};
+
+  signal_state(&r.mask, &r.ignored);
+
+  if (at) {
+    r.attr_flags = (uint16_t)at->flags;
+    r.pgroup = at->pgroup;
+    if (at->flags & SPAWN_SETSIGMASK)
+      r.mask = at->mask;
+    r.def = at->def;
+  }
 
   return emu_spawn(&r);
 }
@@ -155,27 +303,67 @@ int posix_spawnp(int* pid, const char* path, void* const* actions, void* const* 
   return spawn(pid, path, actions, attr, argv, envp, 1);
 }
 
+/* struct rusage from the 18 values of the loader (Syscalls::writeUsage). */
+static void to_rusage(const int64_t* v, struct rusage* u) {
+  memset(u, 0, sizeof(*u));
+  u->ru_utime.tv_sec = v[0];
+  u->ru_utime.tv_usec = (suseconds_t)v[1];
+  u->ru_stime.tv_sec = v[2];
+  u->ru_stime.tv_usec = (suseconds_t)v[3];
+  u->ru_maxrss = v[4];
+  u->ru_ixrss = v[5];
+  u->ru_idrss = v[6];
+  u->ru_isrss = v[7];
+  u->ru_minflt = v[8];
+  u->ru_majflt = v[9];
+  u->ru_nswap = v[10];
+  u->ru_inblock = v[11];
+  u->ru_oublock = v[12];
+  u->ru_msgsnd = v[13];
+  u->ru_msgrcv = v[14];
+  u->ru_nsignals = v[15];
+  u->ru_nvcsw = v[16];
+  u->ru_nivcsw = v[17];
+}
+
 pid_t wait4(pid_t pid, int* status, int options, struct rusage* usage) {
-  int r = emu_wait(pid, status, options);
+  int64_t v[18];
+  int r = emu_wait(pid, status, options, usage ? v : NULL);
 
   if (r < 0) {
     errno = -r;
     return -1;
   }
 
-  /* The loader does not yet report resource usage. */
-  if (usage && r > 0)
-    memset(usage, 0, sizeof(*usage));
+  if (usage) {
+    if (r > 0)
+      to_rusage(v, usage);
+    else
+      memset(usage, 0, sizeof(*usage));
+  }
 
   return r;
+}
+
+pid_t wait3(int* status, int options, struct rusage* usage) {
+  return wait4(-1, status, options, usage);
 }
 
 pid_t waitpid(pid_t pid, int* status, int options) {
   return wait4(pid, status, options, NULL);
 }
 
+int getrusage(int who, struct rusage* usage) {
+  int64_t v[18];
+
+  if (proc(P_GETRUSAGE, who, (long)(uintptr_t)v) < 0)
+    return -1;
+  to_rusage(v, usage);
+  return 0;
+}
+
 extern int emu_fork(void);
-extern int emu_execve(const char*, char* const[], char* const[]);
+extern int emu_execve(const char*, char* const[], char* const[], const uint32_t*);
 extern char** environ;
 
 pid_t fork(void) {
@@ -190,7 +378,10 @@ pid_t fork(void) {
 }
 
 int execve(const char* path, char* const argv[], char* const envp[]) {
-  int r = emu_execve(path, argv, envp);
+  uint32_t sig[2];
+
+  signal_state(&sig[0], &sig[1]);
+  int r = emu_execve(path, argv, envp, sig);
   errno = r < 0 ? -r : EIO;
   return -1;
 }
@@ -278,4 +469,149 @@ int execvp(const char* file, char* const argv[]) {
 
   errno = eacces ? EACCES : ENOENT;
   return -1;
+}
+
+/* execl, execle and execlp: the arguments up to the NULL into an array on the stack. */
+#define LIST_ARGS(first, ap, argv)                                                                 \
+  size_t n_ = 1;                                                                                   \
+  va_start(ap, first);                                                                             \
+  while (va_arg(ap, char*))                                                                        \
+    n_++;                                                                                          \
+  va_end(ap);                                                                                      \
+  char* argv[n_ + 1];                                                                              \
+  argv[0] = (char*)(first);                                                                        \
+  va_start(ap, first);                                                                             \
+  for (size_t i_ = 1; i_ <= n_; i_++)                                                              \
+    argv[i_] = va_arg(ap, char*);
+
+int execl(const char* path, const char* arg0, ...) {
+  va_list ap;
+  LIST_ARGS(arg0, ap, argv);
+  va_end(ap);
+  return execve(path, argv, environ);
+}
+
+int execle(const char* path, const char* arg0, ...) {
+  va_list ap;
+  LIST_ARGS(arg0, ap, argv);
+  char* const* envp = va_arg(ap, char* const*);
+  va_end(ap);
+  return execve(path, argv, envp);
+}
+
+int execlp(const char* file, const char* arg0, ...) {
+  va_list ap;
+  LIST_ARGS(arg0, ap, argv);
+  va_end(ap);
+  return execvp(file, argv);
+}
+
+/* system: /bin/sh -c through posix_spawn. The caller ignores SIGINT and SIGQUIT and blocks SIGCHLD while it
+   waits, as POSIX describes; the child gets the caller's mask and dispositions. A shell that cannot be started
+   gives the status of exit(127). */
+int system(const char* command) {
+  if (!command)
+    return access("/bin/sh", X_OK) == 0;
+
+  struct sigaction ign, intr, quit;
+  sigset_t chld, old, def;
+  void* attr;
+  int status = -1, e;
+  pid_t pid;
+  char* argv[] = {"sh", "-c", (char*)command, NULL};
+
+  memset(&ign, 0, sizeof(ign));
+  ign.sa_handler = SIG_IGN;
+  sigaction(SIGINT, &ign, &intr);
+  sigaction(SIGQUIT, &ign, &quit);
+  sigemptyset(&chld);
+  sigaddset(&chld, SIGCHLD);
+  sigprocmask(SIG_BLOCK, &chld, &old);
+  sigemptyset(&def);
+  if (intr.sa_handler != SIG_IGN)
+    sigaddset(&def, SIGINT);
+  if (quit.sa_handler != SIG_IGN)
+    sigaddset(&def, SIGQUIT);
+
+  e = posix_spawnattr_init(&attr);
+  if (!e) {
+    posix_spawnattr_setsigmask(&attr, &old);
+    posix_spawnattr_setsigdefault(&attr, &def);
+    posix_spawnattr_setflags(&attr, SPAWN_SETSIGDEF | SPAWN_SETSIGMASK);
+    e = posix_spawn(&pid, "/bin/sh", NULL, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
+  }
+
+  if (!e) {
+    while (waitpid(pid, &status, 0) < 0) {
+      if (errno != EINTR) {
+        status = -1;
+        break;
+      }
+    }
+  } else {
+    status = 127 << 8;
+  }
+
+  sigaction(SIGINT, &intr, NULL);
+  sigaction(SIGQUIT, &quit, NULL);
+  sigprocmask(SIG_SETMASK, &old, NULL);
+  return status;
+}
+
+uid_t getuid(void) {
+  return (uid_t)emu_process(P_GETUID, 0, 0);
+}
+
+uid_t geteuid(void) {
+  return (uid_t)emu_process(P_GETEUID, 0, 0);
+}
+
+gid_t getgid(void) {
+  return (gid_t)emu_process(P_GETGID, 0, 0);
+}
+
+gid_t getegid(void) {
+  return (gid_t)emu_process(P_GETEGID, 0, 0);
+}
+
+int getgroups(int n, gid_t* groups) {
+  return (int)proc(P_GETGROUPS, n, (long)(uintptr_t)groups);
+}
+
+pid_t getpgid(pid_t pid) {
+  return (pid_t)proc(P_GETPGID, pid, 0);
+}
+
+pid_t getpgrp(void) {
+  return getpgid(0);
+}
+
+int setpgid(pid_t pid, pid_t pgid) {
+  return (int)proc(P_SETPGID, pid, pgid);
+}
+
+pid_t getsid(pid_t pid) {
+  return (pid_t)proc(P_GETSID, pid, 0);
+}
+
+pid_t setsid(void) {
+  return (pid_t)proc(P_SETSID, 0, 0);
+}
+
+/* rlim_t is 64 bits on every Darwin target. */
+int getrlimit(int what, struct rlimit* r) {
+  uint64_t v[2];
+
+  if (proc(P_GETRLIMIT, what, (long)(uintptr_t)v) < 0)
+    return -1;
+  r->rlim_cur = v[0];
+  r->rlim_max = v[1];
+  return 0;
+}
+
+int setrlimit(int what, const struct rlimit* r) {
+  uint64_t v[2] = {r->rlim_cur, r->rlim_max};
+
+  return proc(P_SETRLIMIT, what, (long)(uintptr_t)v) < 0 ? -1 : 0;
 }

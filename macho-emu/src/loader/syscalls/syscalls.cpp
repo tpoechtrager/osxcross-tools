@@ -239,6 +239,10 @@ void Syscalls::dispatchCall() {
 
       if (r1 > 2) {
         files.insert((int)r1);
+        fcntl((int)r1, F_SETFD, FD_CLOEXEC); // the guest's flag is applied at exec and spawn
+      }
+
+      if (r0 != r1) {
         cloexec.erase((int)r1);
       }
 
@@ -295,35 +299,13 @@ void Syscalls::dispatchCall() {
       sysTerminalInfo(r0);
       return;
 
-    case guest::Call::Wait: { // wait4(pid, status, options), no rusage
-      int32_t pid = (int32_t)(r0 & 0xffffffff);
-
-      if (r2 & ~3ull) {
-        machine.setRet(-EINVAL);
-        return;
-      } // Darwin WNOHANG=1 and WUNTRACED=2 match Linux
-
-      int status = 0;
-      pid_t got;
-
-      {
-        Machine::HostWait unlocked(machine);
-        got = waitpid(pid, &status, (int)r2);
-      }
-
-      if (got < 0) {
-        machine.setRet(-processError(errno));
-        return;
-      }
-
-      if (r1 && got) {
-        int32_t s = status;
-        m.mustWrite(r1, &s, 4);
-      }
-
-      machine.setRet(got);
+    case guest::Call::Wait:
+      sysWait(r0, r1, r2);
       return;
-    }
+
+    case guest::Call::Process:
+      sysProcess(r0, r1, r2);
+      return;
 
     case guest::Call::Fork: { // fork: the host child continues with a copy of the emulator state
       if (machine.cpu().realThreads()) { // the helper and its threads would not be copied
@@ -335,6 +317,9 @@ void Syscalls::dispatchCall() {
 
       if (pid == 0) {
         machine.armWatchdog();
+        children.clear();
+      } else if (pid > 0) {
+        children.insert(pid);
       }
 
       machine.setRet(pid < 0 ? -processError(errno) : pid);
@@ -361,7 +346,17 @@ void Syscalls::dispatchCall() {
           env = processEnv(r2);
         }
 
-        startProcess(true, m.cstring(r0), pointerVector(r1), env, nullptr);
+        // execve passes the signal mask and the ignored signals of the guest (two uint32_t).
+        SpawnAttr attr;
+        uint32_t sig[2];
+
+        if (num == guest::Call::Execve && machine.reg(R_A3) && m.read(machine.reg(R_A3), sig, 8)) {
+          attr.sigmask = sig[0];
+          attr.sigignored = sig[1];
+        }
+
+        startProcess(true, m.cstring(r0), pointerVector(r1), env, nullptr,
+                     num == guest::Call::Execve ? &attr : nullptr);
       } catch (std::system_error& e) {
         machine.setRet(-processError(e.code().value()));
       }

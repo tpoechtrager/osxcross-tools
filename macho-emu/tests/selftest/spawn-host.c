@@ -72,7 +72,7 @@ int main(void) {
   CHECK(run(0, "/bin/sh", sh7, envp, out, sizeof out) == 7);
 
   // The attributes: POSIX_SPAWN_CLOEXEC_DEFAULT (0x4000, set by the clang of the Command Line Tools) is accepted,
-  // another flag is refused (ENOTSUP).
+  // POSIX_SPAWN_START_SUSPENDED (0x80) is refused (ENOTSUP).
   void* attr;
   short flags = 0;
   int pid, status;
@@ -80,7 +80,7 @@ int main(void) {
   CHECK(posix_spawnattr_setflags(&attr, 0x4000) == 0 && posix_spawnattr_getflags(&attr, &flags) == 0 && flags == 0x4000);
   CHECK(posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp) == 0 && waitpid(pid, &status, 0) == pid);
   CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 7);
-  CHECK(posix_spawnattr_setflags(&attr, 0x1) == 0 && posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp) == ENOTSUP);
+  CHECK(posix_spawnattr_setflags(&attr, 0x80) == 0 && posix_spawn(&pid, "/bin/sh", 0, &attr, sh7, envp) == ENOTSUP);
   CHECK(posix_spawnattr_destroy(&attr) == 0 && attr == 0);
 
   // The guest environment, found through PATH of the guest (env prints what it was given).
