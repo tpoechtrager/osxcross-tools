@@ -32,14 +32,6 @@ void setprogname(const char* name) {
 }
 
 /* ---- strings ---- */
-void* reallocf(void* p, size_t size) {
-  void* n = realloc(p, size);
-
-  if (!n && size)
-    free(p);
-  return n;
-}
-
 /* The ls -l mode string: "drwxr-xr-x " (ten characters, a blank and a NUL). */
 void strmode(int mode, char* p) {
   static const char type[] = "?pc?d?b?-?l?s?";

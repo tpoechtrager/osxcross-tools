@@ -10,7 +10,13 @@ extern void free(void*);
 #include "cxa-atexit.h"
 extern void* emu_aligned(size_t, size_t);
 
+extern int* __error(void);
+
 void* aligned_alloc(size_t align, size_t size) {
+  if (!align || (align & (align - 1)) || size % align) { /* macOS: a power of two, and the size a multiple of it */
+    *__error() = 22; /* EINVAL */
+    return 0;
+  }
   return emu_aligned(align, size);
 }
 

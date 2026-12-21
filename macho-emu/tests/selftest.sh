@@ -185,6 +185,7 @@ fs-at fs-at 0
 fs-fcntl fs-fcntl 0
 fs-dir fs-dir 0
 mach-host mach-host 0
+libc-malloc libc-malloc 0
 stubs stubs 0
 net net 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60

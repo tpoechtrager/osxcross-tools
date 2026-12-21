@@ -53,6 +53,8 @@ struct blk {
 
 #define BLK_FREE 1
 #define BLK_ALIGNED 2 /* emu_aligned result, next is the real block */
+/* A block in use has its address, xor this constant, in next (see heap_mark). */
+#define BLK_MAGIC ((uintptr_t)0x6d616c6c6f634d4bULL)
 #define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages madvise has released */
 #define BLK_FLAGS 15
 #define HEAP_SMALL 1024  /* 16 byte classes up to here */
@@ -82,6 +84,7 @@ extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the
 extern char *heap_cur, *heap_end;
 extern size_t heap_in_use, heap_in_use_max;  /* of the blocks in use, for malloc_zone_statistics */
 extern unsigned heap_blocks;
+extern uintptr_t heap_lo, heap_hi; /* span of the memory of the heap */
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
 extern void (*atexit_fn[MAXATEXIT])(void);
 extern int atexit_n;
@@ -302,6 +305,15 @@ void bcopy(const void* s, void* d, size_t n) {
    and stay mapped.  Blocks above HEAP_BIG are mapped and unmapped for each
    call.  heap_lock protects the lists and the counters.  */
 
+/* heap_lo and heap_hi span the memory of the heap: malloc_size recognizes a pointer that malloc did not return and reports 0 for it, as Apple's malloc does. */
+static void heap_mark(struct blk* b) {
+  b->next = (struct blk*)((uintptr_t)b ^ BLK_MAGIC);
+  if ((uintptr_t)b < heap_lo || !heap_lo)
+    heap_lo = (uintptr_t)b;
+  if ((uintptr_t)b + sizeof *b + b->size > heap_hi)
+    heap_hi = (uintptr_t)b + sizeof *b + b->size;
+}
+
 /* What malloc_zone_statistics reports: the usable size of the blocks in use. */
 static void heap_account(size_t size) {
   heap_blocks++;
@@ -339,6 +351,7 @@ static void* heap_alloc(size_t n) {
     if ((intptr_t)b == -1 || !b)
       return 0;
     b->size = sz - sizeof *b;
+    heap_mark(b);
     heap_account(b->size);
     return b + 1;
   }
@@ -354,6 +367,7 @@ static void* heap_alloc(size_t n) {
         heap_dirty -= sz;
     }
     b->size = sz;
+    heap_mark(b);
     heap_account(sz);
     return b + 1;
   }
@@ -364,6 +378,7 @@ static void* heap_alloc(size_t n) {
     if ((intptr_t)b == -1 || !b)
       return 0;
     b->size = sz;
+    heap_mark(b);
     heap_account(sz);
     return b + 1;
   }
@@ -380,6 +395,7 @@ static void* heap_alloc(size_t n) {
   b = (struct blk*)heap_cur;
   heap_cur += sz + sizeof *b;
   b->size = sz;
+  heap_mark(b);
   heap_account(sz);
   return b + 1;
 }
@@ -388,6 +404,8 @@ void* malloc(size_t n) {
   emu_lock(&heap_lock);
   void* p = heap_alloc(n);
   emu_unlock(&heap_lock);
+  if (!p)
+    errno = ENOMEM;
   return p;
 }
 
@@ -491,8 +509,10 @@ void* calloc(size_t a, size_t b) {
   size_t n;
   void* p;
 
-  if (b && a > (size_t)-1 / b)
+  if (b && a > (size_t)-1 / b) {
+    errno = ENOMEM;
     return 0;
+  }
   n = a * b;
   p = malloc(n);
 
@@ -503,13 +523,17 @@ void* calloc(size_t a, size_t b) {
 
 /* The usable size of a block of malloc, and the size that a request of n bytes gets. */
 size_t malloc_size(const void* p) {
-  if (!p)
+  uintptr_t a = (uintptr_t)p;
+
+  if (!p || (a & 15) || a < heap_lo + sizeof(struct blk) || a >= heap_hi)
     return 0;
 
   const struct blk* b = (const struct blk*)p - 1;
 
   if (b->size & BLK_ALIGNED)
     b = b->next;
+  if ((uintptr_t)b < heap_lo || (uintptr_t)b >= heap_hi || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
+    return 0;
   return b->size & ~(size_t)BLK_FLAGS;
 }
 
@@ -528,9 +552,9 @@ void* realloc(void* p, size_t n) {
 
   if (!p)
     return malloc(n);
-  if (!n) {
+  if (!n) { /* macOS frees the block and returns a minimum-size one */
     free(p);
-    return 0;
+    return malloc(0);
   }
 
   b = (struct blk*)p - 1;
@@ -872,6 +896,44 @@ int unsetenv(const char* name) {
 
   if (o)
     *o = 0;
+  emu_unlock(&env_lock);
+  return 0;
+}
+
+/* The string itself becomes part of the environment, not a copy (as on macOS). */
+int putenv(char* str) {
+  char *eq = strchr(str, '='), **e, **v;
+  size_t n, count = 0;
+
+  if (!eq) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  n = eq - str;
+  emu_lock(&env_lock);
+  for (e = environ; e && *e; e++, count++)
+    if (!strncmp(*e, str, n) && (*e)[n] == '=')
+      break;
+
+  if (e && *e) {
+    *e = str;
+    emu_unlock(&env_lock);
+    return 0;
+  }
+
+  v = malloc((count + 2) * sizeof(char*));
+
+  if (!v) {
+    emu_unlock(&env_lock);
+    errno = ENOMEM;
+    return -1;
+  }
+
+  memcpy(v, environ, count * sizeof(char*));
+  v[count] = str;
+  v[count + 1] = 0;
+  environ_p = environ = v;
   emu_unlock(&env_lock);
   return 0;
 }
@@ -1285,6 +1347,7 @@ volatile int heap_lock, atexit_lock, env_lock;
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
 size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;
+uintptr_t heap_lo, heap_hi;
 unsigned heap_blocks;
 void (*atexit_fn[MAXATEXIT])(void);
 int atexit_n;
