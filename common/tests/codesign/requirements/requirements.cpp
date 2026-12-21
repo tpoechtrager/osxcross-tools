@@ -286,6 +286,42 @@ TEST("named code") {
   }
 }
 
+// The fields of a certificate: subject.<name>, field.<OID> or
+// extension.<OID>, policy.<OID> and timestamp.<OID>, as csreq on macOS 26
+// compiles them.
+TEST("the fields of a certificate") {
+  CHECK_EQ(util::toHex(compileOrFail("certificate leaf[timestamp.1.2.3]")),
+           "fade0c00" "00000020" "00000001"
+           "00000016" "00000000" "00000002" "2a030000" // timestamp.1.2.3
+           "00000000");                                // exists
+  CHECK_EQ(util::toHex(compileOrFail("certificate leaf[extension.1.2.3]")),
+           util::toHex(compileOrFail("certificate leaf[field.1.2.3]")));
+
+  const char *const pairs[][2] = {
+      {"certificate leaf[timestamp.1.2.3]",
+       "certificate leaf[timestamp.1.2.3] /* exists */"},
+      {"certificate 1[timestamp.1.2.3] = \"a b\"",
+       "certificate 1[timestamp.1.2.3] = \"a b\""},
+      {"certificate leaf[extension.1.2.3] = x",
+       "certificate leaf[field.1.2.3] = x"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *field : {"issuer.CN", "CN", "subject", "SHA1", "serial",
+                            "unknown.x"}) {
+    const std::string text = std::string("certificate leaf[") + field + "]";
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK_EQ(error, std::string(field) + ": unrecognized certificate field");
+  }
+}
+
 TEST("text that does not compile") {
   const char *texts[] = {
       "",         "identifier",        "anchor apple and",
@@ -338,6 +374,11 @@ TEST("evaluation") {
                   "certificate leaf[field.1.2.840.113635.100.6.1.13]",
                   context));
   CHECK(!satisfies("certificate leaf[field.1.2.840.113635.100.6.2.6]",
+                   context));
+  // The values of extensions are not known: a date field only exists.
+  CHECK(satisfies("certificate leaf[timestamp.1.2.840.113635.100.6.1.13]",
+                  context));
+  CHECK(!satisfies("certificate 1[timestamp.1.2.840.113635.100.6.1.13]",
                    context));
   // In Apple's grammar, '*' is a token of its own; in quotes it is a
   // character.

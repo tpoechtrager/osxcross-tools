@@ -660,24 +660,42 @@ private:
         !expectSymbol("]", error))
       return false;
 
-    if (!field.compare(0, 6, "field.") || !field.compare(0, 7, "policy.")) {
-      const bool policy = field[0] == 'p';
-      const std::string oid = field.substr(policy ? 7 : 6);
+    // The prefixes of certMatchOperation() in Apple's grammar.
+    static const struct {
+      const char *prefix;
+      Op op;
+    } Fields[] = {{"subject.", OP_CERT_FIELD},
+                  {"field.", OP_CERT_GENERIC},
+                  {"extension.", OP_CERT_GENERIC},
+                  {"policy.", OP_CERT_POLICY},
+                  {"timestamp.", OP_CERT_FIELD_DATE}};
+    Op op = UNKNOWN_OP;
+    std::string oid;
 
-      if (!der::isValidOID(oid)) {
-        error = "invalid OID " + oid;
-        return false;
+    for (const auto &entry : Fields) {
+      if (!field.compare(0, strlen(entry.prefix), entry.prefix)) {
+        op = entry.op;
+        oid = field.substr(strlen(entry.prefix));
+        break;
       }
+    }
 
+    if (op == UNKNOWN_OP) {
+      error = field + ": unrecognized certificate field";
+      return false;
+    }
+
+    util::appendBE32(out, op);
+    util::appendBE32(out, slot);
+
+    if (op == OP_CERT_FIELD) {
+      appendString(out, field);
+    } else if (der::isValidOID(oid)) {
       const util::Bytes encoded = der::oid(oid);
-
-      util::appendBE32(out, policy ? OP_CERT_POLICY : OP_CERT_GENERIC);
-      util::appendBE32(out, slot);
       appendData(out, util::Bytes(encoded.begin() + 2, encoded.end()));
     } else {
-      util::appendBE32(out, OP_CERT_FIELD);
-      util::appendBE32(out, slot);
-      appendString(out, field);
+      error = "invalid OID " + oid;
+      return false;
     }
 
     return parseMatch(out, error);
@@ -1052,7 +1070,8 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
            quote(util::toString(data), /*dots=*/true) + "]";
     return decompileMatch(reader, out);
   case OP_CERT_GENERIC:
-  case OP_CERT_POLICY: {
+  case OP_CERT_POLICY:
+  case OP_CERT_FIELD_DATE: {
     if (!reader.readWord(slot) || !reader.readData(data))
       return false;
 
@@ -1065,7 +1084,10 @@ bool decompileOp(Reader &reader, Precedence context, int depth,
       return false;
 
     out += "certificate " + slotName(static_cast<int32_t>(slot)) + "[" +
-           (op == OP_CERT_GENERIC ? "field." : "policy.") + oid + "]";
+           (op == OP_CERT_GENERIC  ? "field."
+            : op == OP_CERT_POLICY ? "policy."
+                                   : "timestamp.") +
+           oid + "]";
     return decompileMatch(reader, out);
   }
   case OP_TRUSTED_CERT:
@@ -1280,7 +1302,8 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     return true;
   }
   case OP_CERT_GENERIC:
-  case OP_CERT_POLICY: {
+  case OP_CERT_POLICY:
+  case OP_CERT_FIELD_DATE: {
     if (!reader.readWord(slot) || !reader.readData(data) ||
         !readMatch(reader, match, value))
       return false;
@@ -1295,9 +1318,10 @@ bool evaluateOp(Reader &reader, const Context &context, int depth,
     if (!oidReader.next(element) || !der::parseOID(element, oid))
       return false;
 
+    // A date field is an extension whose value is a date.
     const std::set<std::string> *set =
-        certificate ? (op == OP_CERT_GENERIC ? &certificate->extensions
-                                             : &certificate->policies)
+        certificate ? (op == OP_CERT_POLICY ? &certificate->policies
+                                            : &certificate->extensions)
                     : nullptr;
     const bool present = set && set->count(oid);
     result = match == MATCH_EXISTS ? present
