@@ -335,6 +335,7 @@ locale-env-category locale-env 0 -- --env MODE=category --env LANG=en_US.UTF-8
 locale-mb locale-mb 0
 locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
+locale-numeric locale-numeric 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0"
 fi

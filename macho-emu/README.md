@@ -829,7 +829,8 @@ Real implementations of the functions that are easy to miss:
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
-  rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
+  rounded to nearest, ties to even. The decimal point of `printf`, `scanf` and `strtod` is the one of `LC_NUMERIC`  
+  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented. `ecvt`, `fcvt` and `gcvt` don't exist.  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
   `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  

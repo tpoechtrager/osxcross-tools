@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "emu-locale.h"
+
 extern double strtod(const char*, char**);
 extern float strtof(const char*, char**);
 extern long double strtold(const char*, char**);
@@ -410,7 +412,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
               digits = 1;
             }
 
-            if (c == '.' && taken < limit) {
+            if (c != EOF && (char)c == emu_radix(EMU_CURRENT_LOCALE)[0] && taken < limit) {
               KEEP();
 
               while (c != EOF && taken < limit && digit_value(c) < (hex ? 16 : 10)) {

@@ -8,6 +8,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "emu-locale.h"
+
 typedef void (*emu_put_fn)(void*, const char*, size_t);
 int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap);
 
@@ -402,10 +404,13 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
       }
     }
 
-    if (point)
-      buf[nb++] = '.';
     emit(o, buf, (size_t)nb);
     nb = 0;
+    if (point) {
+      const char* rp = emu_radix(EMU_CURRENT_LOCALE);
+
+      emit(o, rp, strlen(rp));
+    }
 
     for (i = 0; i < nfrac; i++) {
       int idx = style == 'e' ? i + 1 : r.pt + i;
@@ -531,8 +536,11 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
     emit(o, &dg[lead], 1);
   }
 
-  if (nd > 0 || (flags & F_ALT))
-    emit(o, ".", 1);
+  if (nd > 0 || (flags & F_ALT)) {
+    const char* rp = emu_radix(EMU_CURRENT_LOCALE);
+
+    emit(o, rp, strlen(rp));
+  }
   emit(o, hex, (size_t)(nd < maxd ? nd : maxd));
   emit_fill(o, '0', nd - maxd);
   emit(o, expb, (size_t)explen);

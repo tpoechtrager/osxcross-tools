@@ -19,6 +19,7 @@ struct emu_locale_ops {
   int (*upper)(const void* loc, int c);          /* case mapping of c above 127 */
   int (*lower)(const void* loc, int c);
   int (*collation)(const void* loc);             /* 0: compare by code point, else the table of the collation */
+  const char* (*radix)(const void* loc);         /* the decimal point of LC_NUMERIC */
 };
 extern const struct emu_locale_ops* emu_locale_ops;
 
@@ -28,4 +29,9 @@ static inline int emu_locale_ctype(const void* loc) {
 
 static inline int emu_utf8_locale(const void* loc) {
   return emu_locale_ctype(loc) == EMU_CT_UTF8;
+}
+
+/* The decimal point that printf, scanf and strtod use. */
+static inline const char* emu_radix(const void* loc) {
+  return emu_locale_ops ? emu_locale_ops->radix(loc) : ".";
 }
