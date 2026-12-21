@@ -195,6 +195,8 @@ thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60
 thr-cancel thr-cancel 0 -- --timeout 60
 thr-stress thr-stress 0 -- --timeout 120
+time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
+time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
@@ -278,7 +280,9 @@ CPUS=1
 LIVE=200; LIMIT=
 [ "$CPUS" != 1 ] && LIVE=1000
 [ "$CPUS" != 1 ] && { [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; } && LIMIT="--env LIMIT=1"
-TABLE=$(echo "$TABLE" | sed "s/@NOW@/$(date +%s)/; s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s/@LIMIT@/$LIMIT/")
+# time-zone: the host's zone as "+hhmm/abbreviation" in winter and summer of 2023/2024 ("-" when date cannot tell).
+WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
+TABLE=$(echo "$TABLE" | sed "s/@NOW@/$(date +%s)/; s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
 # The ids and limits of the host for proc-ids.
 TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(ulimit -Sn)/; s/@NOFILE_MAX@/$(ulimit -Hn)/; s/@CPU@/$(ulimit -St)/")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each

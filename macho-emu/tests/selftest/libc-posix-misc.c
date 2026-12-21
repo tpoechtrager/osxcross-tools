@@ -53,6 +53,7 @@ int main(void) {
   unlink(path);
 
   struct tm t;
+  setenv("TZ", "UTC", 1);
   memset(&t, 0, sizeof t);
   t.tm_year = 124; // 2024-02-30 12:00:00 normalizes to 2024-03-01
   t.tm_mon = 1;

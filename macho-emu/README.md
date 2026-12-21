@@ -497,6 +497,14 @@ skipped when all threads waited for a timeout. A lone `sleep(3600)` still return
 moved by that hour. With `--native` and real threads, the helper reads the clock itself, without asking the loader.  
 `--fixed-clock` stops the clocks.
 
+`localtime`, `mktime`, `timelocal`, `tzset`, `tzname`, `timezone` and `daylight` use the time zone as Darwin  
+does: the environment variable `TZ` (a POSIX string such as `CET-1CEST,M3.5.0,M10.5.0/3`, `:Area/City`,  
+`Area/City` or a file path), else the host's `/etc/localtime`. Zone files are the TZif files of  
+`/usr/share/zoneinfo` on the host, including the rule string of their footer for dates after the last  
+transition. The zone is read again when `TZ` changes. Without a usable zone, the local time is UTC.  
+A program starts with an empty environment (`--env TZ=<zone>` sets one). `tm_gmtoff` and `tm_zone` are filled in.  
+`gettimeofday` returns 0 for the time zone argument.
+
 With `--native` and real threads, `sysconf(_SC_NPROCESSORS_ONLN)`, `sysctl` and `sysctlbyname` (`hw.ncpu`,  
 `hw.activecpu`, `hw.logicalcpu`, `hw.physicalcpu` and their variants) and `host_info` report the number of CPUs  
 that the loader may run on (the affinity of the process, as `nproc` counts them). Under Unicorn and with  
@@ -738,7 +746,7 @@ Real implementations of the functions that are easy to miss:
   The loader ignores SIGPIPE: a write to a closed connection fails with `EPIPE`, whether or not `SO_NOSIGPIPE` is set.
   There is no `kqueue`, `getifaddrs` or `sendfile`.
 - Standard I/O on files (64-bit variants): `fread`, `fgets`, `fseek`, `ftell`, `ungetc` and the like,  
-  unbuffered, so the file offset is the stream position. `mktime`, `strptime`, `mach_absolute_time`,  
+  unbuffered, so the file offset is the stream position. `mach_absolute_time`,  
   `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
