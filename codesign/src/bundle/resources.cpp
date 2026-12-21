@@ -726,6 +726,25 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                   error, strictSideband ? CHECK_XATTRS : IGNORE_XATTRS))
     return false;
 
+  // Apple's codesign on macOS 26 reads the attributes of the destination
+  // of a symbolic link, and a broken link ends the check with "No such
+  // file or directory". Signing does not check links.
+  for (size_t i = 0; strictSideband && i < actual.keys.size(); ++i) {
+    if (!actual.values[i]["symlink"].isString())
+      continue;
+
+    const std::string link = util::joinPath(bundle.contentDir, actual.keys[i]);
+    platform::FileInfo info;
+
+    if (!platform::getFileInfo(link, /*followLinks=*/true, info)) {
+      error = platform::getErrorMessage(errno);
+      return false;
+    }
+
+    if (!checkSideband(util::getRealPath(link), CHECK_XATTRS, error))
+      return false;
+  }
+
   std::map<std::string, const plist::Value *> expected, found;
 
   for (size_t i = 0; i < storedFiles.keys.size(); ++i)

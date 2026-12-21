@@ -504,6 +504,28 @@ TEST("weak resource rules are refused unless --no-strict") {
   CHECK_EQ(harness::runCodesign({"-v", "--no-strict", lib}).exitCode, 0);
 }
 
+TEST("a broken symbolic link with --strict=sideband") {
+  // Apple's codesign on macOS 26.0 reads the attributes of the
+  // destination, so a broken link ends the check; --strict=symlinks alone
+  // reports the destination, --no-strict nothing.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::makeSymlink("missing", app + "/Contents/Resources/broken"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  for (const char *flag : {"--strict", "--strict=sideband"}) {
+    ut::Context context(flag);
+    ut::RunResult result = harness::runCodesign({"-v", flag, app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, app + ": No such file or directory\n");
+  }
+
+  ut::RunResult result =
+      harness::runCodesign({"-v", "--strict=symlinks", app});
+  CHECK_EQ(result.err,
+           app + ": invalid destination for symbolic link in bundle\n");
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);
