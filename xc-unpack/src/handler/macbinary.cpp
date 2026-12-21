@@ -12,6 +12,7 @@
  ***********************************************************************/
 
 #include "common/base/util/text.h"
+#include "common/formats/archive/range.h"
 #include "common/formats/archive/macbinary.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
@@ -128,8 +129,8 @@ Status MacBinaryHandler::cat(Context &context) {
     return FAILED;
   }
 
-  return copyRange(*context.source, offset, length, context.output.out,
-                   context.error)
+  return archive::copyRange(*context.source, offset, length,
+                            context.output.out, context.error)
              ? OK
              : FAILED;
 }

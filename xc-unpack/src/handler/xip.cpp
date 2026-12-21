@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "common/base/util/text.h"
+#include "common/formats/archive/range.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/xz.h"
@@ -448,8 +449,8 @@ bool verifyXipContent(Context &context, bool complete) {
 
   std::string digest;
 
-  if (!hashRange(*context.source, content.offset, content.length, false,
-                 digest, context.error))
+  if (!archive::hashRange(*context.source, content.offset, content.length,
+                          false, digest, context.error))
     return false;
 
   if (digest != lower(content.file->archivedChecksum)) {

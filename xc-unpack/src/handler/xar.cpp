@@ -18,6 +18,8 @@
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/range.h"
+#include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar.h"
 #include "handler/cpio.h"
 #include "handler/extract-session.h"
@@ -91,143 +93,53 @@ bool unknownEncoding(Context &context, const archive::XarFile &data) {
   return false;
 }
 
-// The text of the checksum style of a table entry in lower case.
-std::string lowerStyle(const std::string &style) {
-  std::string result = style;
-
-  for (char &c : result)
-    c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
-
-  return result;
-}
-
-// Checks the checksum of the stored bytes of a member (the archived
-// checksum; the one of the content for a stored member), if there is one
-// that is known and the user did not turn it off. A damaged member must not
-// reach the output, so this comes before anything is written.
-bool verifyRange(Context &context, const archive::XarFile &data,
-                 uint64_t offset, uint64_t length,
-                 const std::string &algorithm, const std::string &expected) {
-  const bool stored = data.encoding == archive::XarFile::STORED;
-  const std::string style = lowerStyle(algorithm);
-
-  if (context.request.verify && isHashStyle(style)) {
-    std::string digest;
-
-    if (!hashRange(*context.source, offset, length, style == "sha256", digest,
-                   context.error))
-      return false;
-
-    if (digest != lowerStyle(expected)) {
-      context.error = "the " + style + " of " +
-                      (stored ? "'" : "the stored data of '") + data.path +
-                      "' does not match the table of contents: the file is "
-                      "damaged";
-      return false;
-    }
-
-    context.output.checked(stored ? "checksum of the member (" + style + ")"
-                                  : "checksum of the stored member (" + style +
-                                        ")");
-  } else {
-    context.output.notChecked("checksum of the member");
-  }
-
-  return true;
-}
-
-bool verifyStored(Context &context, const archive::XarFile &data,
-                  uint64_t offset, uint64_t length) {
-  if (data.encoding == archive::XarFile::STORED) {
-    if (length != data.size) {
-      context.error = "the stored length of '" + data.path +
-                      "' differs from its size";
-      return false;
-    }
-
-    if (!data.extractedChecksumStyle.empty()) {
-      if (!verifyRange(context, data, offset, length,
-                       data.extractedChecksumStyle, data.extractedChecksum))
-        return false;
-
-      if (data.archivedChecksumStyle.empty() ||
-          (data.archivedChecksumStyle == data.extractedChecksumStyle &&
-           data.archivedChecksum == data.extractedChecksum))
-        return true;
-    }
-  }
-
-  return verifyRange(context, data, offset, length,
-                     data.archivedChecksumStyle, data.archivedChecksum);
-}
-
-// Passes the bytes on to the sink and to a hasher.
-class TeeSink : public compress::Sink {
+// Reports what the checks of the members verified to the "checked:" lines.
+class OutputReport : public archive::MemberReport {
 public:
-  TeeSink(compress::Sink &sink, crypto::Hasher &hasher)
-      : sink(sink), hasher(hasher) {}
+  explicit OutputReport(io::Output &output) : output(output) {}
 
-  bool write(const uint8_t *data, size_t size) override {
-    hasher.update(data, size);
-    return sink.write(data, size);
+  void checked(const std::string &what) override { output.checked(what); }
+  void notChecked(const std::string &what) override {
+    output.notChecked(what);
   }
 
 private:
-  compress::Sink &sink;
-  crypto::Hasher &hasher;
+  io::Output &output;
 };
 
-// Writes the content of a member to 'sink' and checks the checksum of the
-// content (<extracted-checksum>) of a compressed member after its last byte.
-// Data that was written before a mismatch is not taken back.
-bool decodeMember(Context &context, const archive::XarReader &reader,
-                  const archive::XarFile &data, compress::Sink &sink) {
-  const std::string style = lowerStyle(data.extractedChecksumStyle);
-  const bool check = data.encoding != archive::XarFile::STORED &&
-                     context.request.verify && isHashStyle(style);
-
-  if (!check)
-    return reader.readData(data, sink, context.error);
-
-  std::unique_ptr<crypto::Hasher> hasher = crypto::getBackend().createHasher(
-      style == "sha256" ? crypto::SHA256 : crypto::SHA1);
-  TeeSink tee(sink, *hasher);
-
-  if (!reader.readData(data, tee, context.error))
-    return false;
-
-  uint8_t digest[32];
-  hasher->finish(digest);
-
-  if (util::toHex(digest, style == "sha256" ? 32 : 20) !=
-      lowerStyle(data.extractedChecksum)) {
-    context.error = "the " + style + " of the decoded content of '" +
-                    data.path + "' does not match the table of contents: "
-                    "the file is damaged";
-    return false;
+// The checks of the members for a request.
+class Checks {
+public:
+  explicit Checks(Context &context)
+      : report(context.output) {
+    checks.verify = context.request.verify;
+    checks.report = &report;
   }
 
-  context.output.checked("checksum of the decoded member (" + style + ")");
-  return true;
+  const archive::MemberChecks &get() const { return checks; }
+
+private:
+  OutputReport report;
+  archive::MemberChecks checks;
+};
+
+bool verifyStored(Context &context, const archive::XarFile &data,
+                  uint64_t offset, uint64_t length) {
+  return archive::checkStoredBytes(*context.source, data, offset, length,
+                                   Checks(context).get(), context.error);
 }
 
-class DiscardSink : public compress::Sink {
-public:
-  bool write(const uint8_t *, size_t) override { return true; }
-};
+bool decodeMember(Context &context, const archive::XarReader &reader,
+                  const archive::XarFile &data, compress::Sink &sink) {
+  return archive::readMember(reader, data, sink, Checks(context).get(),
+                             context.error);
+}
 
 // A compressed member has to be decoded to check its size and checksum.
 bool checkMember(Context &context, const archive::XarReader &reader,
                  const archive::XarFile &file) {
-  uint64_t offset = 0, length = 0;
-
-  if (!reader.dataRange(file, offset, length, context.error) ||
-      !verifyStored(context, file, offset, length))
-    return false;
-
-  DiscardSink sink;
-  return file.encoding == archive::XarFile::STORED ||
-         decodeMember(context, reader, file, sink);
+  return archive::checkMember(reader, *context.source, file,
+                              Checks(context).get(), context.error);
 }
 
 // A member Payload or Scripts of an installer package whose content is a
@@ -345,11 +257,6 @@ private:
   static bool open(Context &context, archive::XarReader &reader);
   bool openParts(Context &context, const archive::XarReader &reader,
                  PackageParts &parts) const;
-  static const archive::XarFile *findData(const archive::XarReader &reader,
-                                          const archive::XarFile &file,
-                                          std::string &error);
-  static const archive::XarFile *dataFile(const archive::XarReader &reader,
-                                          const archive::XarFile &file);
 
   bool package;
 };
@@ -361,67 +268,6 @@ bool XarHandler::openParts(Context &context, const archive::XarReader &reader,
 
 bool XarHandler::open(Context &context, archive::XarReader &reader) {
   return reader.open(*context.source, context.error);
-}
-
-// The entry that holds the data of a hard link: the entry itself if it has
-// the data or is the original, else the entry with the id of its link.
-const archive::XarFile *XarHandler::dataFile(const archive::XarReader &reader,
-                                             const archive::XarFile &file) {
-  if (file.type != "hardlink" || file.typeLink.empty() ||
-      file.typeLink == "original")
-    return &file;
-
-  for (const archive::XarFile &other : reader.files()) {
-    if (other.id == file.typeLink)
-      return &other;
-  }
-
-  return nullptr;
-}
-
-// The entry that holds the data of a hard link, for extraction: exactly one
-// entry with the id of the link, and it must hold data itself (a file, or
-// the original of the links), not be a link, a directory or a symbolic link.
-const archive::XarFile *XarHandler::findData(const archive::XarReader &reader,
-                                             const archive::XarFile &file,
-                                             std::string &error) {
-  if (file.type != "hardlink" || file.typeLink.empty() ||
-      file.typeLink == "original")
-    return &file;
-
-  const archive::XarFile *found = nullptr;
-
-  for (const archive::XarFile &other : reader.files()) {
-    if (other.id != file.typeLink)
-      continue;
-
-    if (found != nullptr) {
-      error = "'" + file.path + "' is a hard link to an id that two entries "
-              "have";
-      return nullptr;
-    }
-
-    found = &other;
-  }
-
-  if (found == nullptr) {
-    error = "the hard link '" + file.path +
-            "' refers to an entry that does not exist";
-    return nullptr;
-  }
-
-  const bool holdsData =
-      found->type == "file" ||
-      (found->type == "hardlink" &&
-       (found->typeLink.empty() || found->typeLink == "original"));
-
-  if (found == &file || !holdsData) {
-    error = "the hard link '" + file.path +
-            "' does not refer to the original of a regular file";
-    return nullptr;
-  }
-
-  return found;
 }
 
 Status XarHandler::info(Context &context) {
@@ -675,7 +521,7 @@ Status XarHandler::cat(Context &context) {
     return OK;
   }
 
-  const archive::XarFile *data = dataFile(reader, *file);
+  const archive::XarFile *data = archive::findLinkData(reader, *file);
 
   if (data == nullptr) {
     context.error = "the hard link '" + file->path +
@@ -792,7 +638,8 @@ Status XarHandler::extract(Context &context) {
     if (!isSelected || !isFile)
       continue;
 
-    const archive::XarFile *holder = findData(reader, file, context.error);
+    const archive::XarFile *holder =
+        archive::findStrictLinkData(reader, file, context.error);
 
     if (holder == nullptr)
       return FAILED;

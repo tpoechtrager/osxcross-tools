@@ -21,6 +21,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/range.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
@@ -324,8 +325,9 @@ public:
       const uint64_t size = std::min<uint64_t>(
           left, static_cast<uint64_t>(extent.count) * blockSize);
 
-      if (!copyRange(volume, static_cast<uint64_t>(extent.start) * blockSize,
-                     size, context.output.out, context.error)) {
+      if (!archive::copyRange(
+              volume, static_cast<uint64_t>(extent.start) * blockSize, size,
+              context.output.out, context.error)) {
         failed = true;
         break;
       }
@@ -540,7 +542,8 @@ Status UdifHandler::dump(Context &context) {
 
   const image::Partition &p = partitions[context.request.partition];
   archive::SliceSource slice(udif, p.offset, p.size);
-  return copyRange(slice, 0, slice.size(), context.output.out, context.error)
+  return archive::copyRange(slice, 0, slice.size(), context.output.out,
+                            context.error)
              ? OK
              : FAILED;
 }
