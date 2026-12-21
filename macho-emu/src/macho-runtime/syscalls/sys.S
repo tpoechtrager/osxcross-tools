@@ -46,6 +46,7 @@
   SYSL      _emu_process, 0x1030
   SYSL      _emu_net, 0x1019
   SYSL      _emu_dyld, 0x1031
+  SYSL      _emu_sysinfo, 0x1090
   SYSL      _emu_munmap, 73
   SYSL      _emu_madvise, 75
   SYSL      _emu_mmap, 0x1040

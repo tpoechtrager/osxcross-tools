@@ -5,6 +5,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "emu-sysinfo.h"
+
 #define NOTIMEOUT ((unsigned long)-1)
 
 extern uint64_t emu_clock(long kind);     /* 0 real time, 1 monotonic, 2 process CPU time, 3 thread CPU time */
@@ -25,7 +27,7 @@ int emu_fixed_clock(void) {
 }
 
 /* The time of the clock ID of Darwin's <time.h> in nanoseconds. Returns 0 on success, 1 with --fixed-clock and -1
-   for another clock (errno is EINVAL). The tick of every clock is a nanosecond (mach_timebase_info is 1/1). */
+   for another clock (errno is EINVAL). The tick of every clock is a nanosecond (mach_absolute_time has the tick of mach_timebase_info). */
 int emu_clock_ns(int id, uint64_t* ns) {
   long kind;
 
@@ -83,72 +85,25 @@ int emu_cpu_count(void) {
   return n;
 }
 
-/* The answer of sysctlbyname and sysctl for the names that count CPUs. 1: not such a name. */
-static int cpu_name(const char* name) {
-  static const char* const names[] = {"hw.ncpu",           "hw.activecpu",         "hw.availcpu",
-                                      "hw.logicalcpu",     "hw.logicalcpu_max",    "hw.physicalcpu",
-                                      "hw.physicalcpu_max", "hw.perflevel0.logicalcpu",
-                                      "hw.perflevel0.physicalcpu", "hw.perflevel0.logicalcpu_max",
-                                      "hw.perflevel0.physicalcpu_max"};
+/* What the host reports about itself (emu-sysinfo.h), for sysctl and the host calls of Mach. A host that does not
+   answer leaves the defaults below: one CPU and 1 GB of memory. */
+extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
 
-  for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
-    const char* a = names[i];
-    const char* b = name;
+int emu_host_snapshot(struct emu_sysinfo_host* h) {
+  long r = emu_sysinfo(EMU_SYSINFO_HOST, h, sizeof *h, 0);
 
-    while (*a && *a == *b) {
-      a++;
-      b++;
-    }
+  if (r == (long)sizeof *h)
+    return 0;
 
-    if (!*a && !*b)
-      return 0;
-  }
-
-  return 1;
-}
-
-static int put_int(int v, void* oldp, size_t* oldlenp) {
-  if (!oldlenp) {
-    errno = EFAULT;
-    return -1;
-  }
-
-  if (oldp) {
-    if (*oldlenp < sizeof(int)) {
-      errno = ENOMEM;
-      return -1;
-    }
-
-    *(int*)oldp = v;
-  }
-
-  *oldlenp = sizeof(int);
-  return 0;
-}
-
-int sysctlbyname(const char* name, void* oldp, size_t* oldlenp, void* newp, size_t newlen) {
-  (void)newlen;
-
-  if (newp) {
-    errno = EPERM;
-    return -1;
-  }
-
-  if (!cpu_name(name))
-    return put_int(emu_cpu_count(), oldp, oldlenp);
-  if (!strcmp(name, "hw.nperflevels"))
-    return put_int(1, oldp, oldlenp);
-  errno = ENOENT;
-  return -1;
-}
-
-/* hw.ncpu (CTL_HW, HW_NCPU) and hw.availcpu (HW_AVAILCPU). */
-int sysctl(int* name, unsigned namelen, void* oldp, size_t* oldlenp, void* newp, size_t newlen) {
-  (void)newlen;
-
-  if (namelen == 2 && name[0] == 6 && (name[1] == 3 || name[1] == 25) && !newp)
-    return put_int(emu_cpu_count(), oldp, oldlenp);
-  errno = ENOSYS;
+  memset(h, 0, sizeof *h);
+  h->size = sizeof *h;
+  h->ncpu = h->host_ncpu = h->physical = 1;
+  h->memsize = 1ull << 30;
+  h->cacheline = 64;
+  h->nperflevels = 1;
+  h->perf[0].logical = h->perf[0].physical = 1;
+  strcpy(h->perf[0].name, "Performance");
+  strcpy(h->hostname, "localhost");
   return -1;
 }
 

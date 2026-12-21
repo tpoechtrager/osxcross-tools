@@ -88,4 +88,5 @@ private:
   void sysTerminalInfo(uint64_t fd);
   void sysNet(uint64_t op, uint64_t block);
   void sysDyld(uint64_t req);
+  void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
 };

@@ -202,6 +202,8 @@ time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
+sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
+mach-info mach-info 0 -- --timeout 120 --env CPUS=@CPUS@
 thr-exit-fault thr-exit 112 -- --timeout 60 --env MODE=fault
 thr-exit-abort thr-exit 134 -- --timeout 60 --env MODE=abort
 thr-exit-exit thr-exit 3 -- --timeout 60 --env MODE=exit
@@ -317,6 +319,15 @@ WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$
 TABLE=$(echo "$TABLE" | sed "s/@NOW@/$(date +%s)/; s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
 # The ids and limits of the host for proc-ids.
 TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(ulimit -Sn)/; s/@NOFILE_MAX@/$(ulimit -Hn)/; s/@CPU@/$(ulimit -St)/")
+# What the host has, for the sysinfo test: the memory and host name that sysctl reports, and with --native the CPU
+# features of /proc/cpuinfo.
+HOSTENV=
+memkb=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null)
+[ -n "$memkb" ] && HOSTENV="$HOSTENV --env MEMKB=$memkb"
+hn=$(hostname 2>/dev/null)
+[ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
+[ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
+TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.

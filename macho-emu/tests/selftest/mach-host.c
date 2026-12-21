@@ -20,7 +20,7 @@ int main(void) {
   if (host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&info, &count) != KERN_SUCCESS) return 5;
   if (count != HOST_VM_INFO64_COUNT) return 6;
   if (info.free_count == 0 || info.free_count == 0xffffffffu) return 7;
-  if (info.active_count != 0 || info.purgeable_count != 0) return 8;   // the rest is zeroed
+  if (info.purgeable_count != 0 || info.speculative_count != 0) return 8;   // not known: zeroed
   // free memory in bytes is plausible: more than 1 MiB
   if ((unsigned long long)info.free_count * page < (1ull << 20)) return 9;
   // another flavor, and a count that is too small

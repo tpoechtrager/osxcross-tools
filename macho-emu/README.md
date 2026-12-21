@@ -506,10 +506,52 @@ transition. The zone is read again when `TZ` changes. Without a usable zone, the
 A program starts with an empty environment (`--env TZ=<zone>` sets one). `tm_gmtoff` and `tm_zone` are filled in.  
 `gettimeofday` returns 0 for the time zone argument.
 
-With `--native` and real threads, `sysconf(_SC_NPROCESSORS_ONLN)`, `sysctl` and `sysctlbyname` (`hw.ncpu`,  
-`hw.activecpu`, `hw.logicalcpu`, `hw.physicalcpu` and their variants) and `host_info` report the number of CPUs  
-that the loader may run on (the affinity of the process, as `nproc` counts them). Under Unicorn and with  
-`--green-threads`, the answer is 1.
+### System queries
+
+`sysctl`, `sysctlbyname`, `sysctlnametomib`, `uname`, `gethostname` and the Mach host and task calls answer  
+with values of the host where the host has them, and with fixed values of Darwin otherwise. A size query  
+(`oldp` is NULL) returns the length, a buffer that is too short gives `ENOMEM`, an unknown name `ENOENT`,  
+and setting a value `EPERM`. `sysctlnametomib` returns the Darwin numbers for the names that have one  
+(`hw.ncpu` is `{6, 3}`) and numbers of its own for the others.  
+
+| Query | Value |
+|-------|-------|
+| `hw.ncpu`, `hw.activecpu`, `hw.logicalcpu` and `_max` | The CPUs that the loader may run on with `--native` and real threads (the affinity of the process, as `nproc` counts them). Under Unicorn and with `--green-threads`: 1. |
+| `hw.physicalcpu` and `_max`, `machdep.cpu.core_count` | The cores among those CPUs (the topology in `/sys`), else the CPU count. |
+| `hw.nperflevels`, `hw.perflevelN.*` | CPUs grouped by `cpu_capacity` in `/sys` (Arm) or the core and atom sets of hybrid Intel CPUs, the fastest group first. One level when the host does not tell. |
+| `hw.memsize`, `hw.physmem`, `hw.usermem` | `MemTotal` and `MemAvailable` of the host. |
+| `hw.pagesize`, `hw.pagesize32` | The page size of the program: 16 KiB for arm64 and arm64_32, 4 KiB otherwise. |
+| `hw.cachelinesize`, `hw.l1icachesize`, `hw.l1dcachesize`, `hw.l2cachesize`, `hw.l3cachesize` | The host's caches from `/sys`. A host without them gives 64, 32 KiB, 32 KiB and 256 KiB, and no L3. |
+| `hw.cpufrequency` | The highest frequency of the host's CPUs. It does not exist for arm64 and arm64_32, as on Apple silicon. |
+| `hw.optional.*` | arm64 and arm64_32: `neon`, `AdvSIMD`, `armv8_*` and `arm.FEAT_*` from `AT_HWCAP` and `AT_HWCAP2` of the host with `--native`. Under Unicorn a fixed set that matches the CPU model `max` (AES, PMULL, SHA1, SHA2, SHA3, SHA512, CRC32, LSE, RDM, FP16, FHM, DotProd), which was not checked against the model. 32-bit ARM: `floatingpoint` and `neon`. x86_64: `cpuid`. |
+| `machdep.cpu.*` | x86_64: `cpuid` (`brand_string`, `vendor`, `family`, `model`, `stepping`, `features`, `leaf7_features`), the CPU of the host with `--native` and the CPU model of Unicorn otherwise. Other architectures: `brand_string` (`/proc/cpuinfo`, else the name of an Arm core, else "Unicorn <model>"), `core_count`, `thread_count`. |
+| `hw.machine`, `uname().machine` | `arm64`, `arm64_32`, `x86_64`, `arm` |
+| `hw.model` | A fixed identifier for the platform (`Mac14,2`, `D63AP`, ...). The emulator is none of these machines. |
+| `hw.cputype`, `hw.cpusubtype` | The architecture of the program. |
+| `hw.tbfrequency` | 24 MHz on arm64 and arm64_32, 1 GHz otherwise (see `mach_timebase_info`). |
+| `kern.ostype`, `kern.osrelease`, `kern.version`, `uname()` | `Darwin`, and the Darwin release that belongs to the version of the SDK that the program was built against (macOS 15 and iOS 18: 24; from version 26 on, the OS version minus 1). The date and `xnu` build in `kern.version` are fixed text. |
+| `kern.osproductversion`, `kern.osversion` | The SDK's version (`15.4`), and the Darwin release with the letter `A` and `0` (`24A0`). |
+| `kern.hostname`, `gethostname`, `uname().nodename` | The host name. |
+| `kern.boottime`, `vm.loadavg`, `vm.swapusage` | Boot time, load average and swap of the host. |
+| `kern.maxproc`, `kern.maxfiles` | `pid_max` (at most 99999) and `file-max` of the host. `kern.argmax` is `ARG_MAX` of the SDK. |
+| `kern.proc.pid.<pid>` | `struct kinfo_proc` with pid, parent, name, status, user, group and start time of the process. Of another process, only if it is a host process. `P_TRACED` is never set. |
+
+`security.mac.*` and the other names are not there.  
+
+`host_info` (`HOST_BASIC_INFO`, `HOST_SCHED_INFO`), `host_statistics` and `host_statistics64`  
+(`HOST_VM_INFO`, `HOST_VM_INFO64`, `HOST_CPU_LOAD_INFO`, `HOST_LOAD_INFO`) and `host_processor_info`  
+(`PROCESSOR_BASIC_INFO`, `PROCESSOR_CPU_LOAD_INFO`) take their numbers from the host. In `vm_statistics`,  
+`free_count` is the memory that the host has available (free and reclaimable), and the other fields are  
+`Active`, `Inactive`, the kernel's unevictable and slab memory and the counters of `/proc/vmstat`.  
+The CPU time is that of all CPUs of the host, in ticks of 10 ms.  
+
+`task_info` (`TASK_BASIC_INFO`, `MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, `TASK_THREAD_TIMES_INFO`) describes the  
+process that runs the program: the loader, or with `--native` the helper process. Memory and CPU times come  
+from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_INFO)` knows the CPU time of  
+the calling thread only. `task_threads` is missing.  
+
+`mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
+that unit. The other clocks stay in nanoseconds.  
 
 ### Signals
 
@@ -748,8 +790,8 @@ Real implementations of the functions that are easy to miss:
   missing.  
 - Environment: `getenv`, `setenv`, `unsetenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
-  4 KiB on x86_64 and 32-bit ARM), `host_statistics64` with `HOST_VM_INFO64` (only `free_count`, from  
-  the memory that the host has available), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
+  4 KiB on x86_64 and 32-bit ARM), the host and task queries of [System queries](#system-queries),  
+  `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
   `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  

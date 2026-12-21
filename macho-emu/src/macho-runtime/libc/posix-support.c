@@ -30,33 +30,6 @@ int proc_pid_rusage(int pid, int flavor, void* buffer) {
   return -1;
 }
 
-int gethostname(char* p, size_t n) {
-  if (n < sizeof "localhost") {
-    errno = ENAMETOOLONG;
-    return -1;
-  }
-
-  memcpy(p, "localhost", sizeof "localhost");
-  return 0;
-}
-
-int uname(struct utsname* s) {
-  memset(s, 0, sizeof *s);
-  strcpy(s->sysname, "Darwin");
-  strcpy(s->nodename, "localhost");
-  strcpy(s->release, "23.0.0");
-#if defined(__arm64_32__)
-  strcpy(s->machine, "arm64_32");
-#elif defined(__aarch64__)
-  strcpy(s->machine, "arm64");
-#elif defined(__x86_64__)
-  strcpy(s->machine, "x86_64");
-#else
-  strcpy(s->machine, "arm");
-#endif
-  return 0;
-}
-
 char* strsignal(int n) {
   (void)n;
   return "signal";

@@ -98,6 +98,10 @@ public:
     return real;
   }
 
+  int hostPid() const override {
+    return pid > 0 ? (int)pid : 0;
+  }
+
   int runThreads(uint64_t start, uint64_t timeout_us) override;
 
   int spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) override;

@@ -1,7 +1,5 @@
+#include <stddef.h>
 
-#include <mach/host_info.h>
-#include <mach/vm_statistics.h>
-#include <string.h>
 /* The Mach virtual memory functions that the trampolines of libgcc use (vm_allocate, vm_deallocate and
    vm_remap), vm_protect and the mach_vm_* variants. The emulator has one address space and no kernel: vm_remap makes
    a copy of the pages. vm_allocate ignores VM_FLAGS_FIXED and returns an address of its own. */
@@ -106,43 +104,4 @@ int host_page_size(port_t host, u32* size) {
   (void)host;
   *size = (u32)getpagesize();
   return 0; /* KERN_SUCCESS */
-}
-
-extern long long emu_mem_available(void);
-
-/* Only HOST_VM_INFO64, and in it only free_count (the memory that the host has available, in pages). */
-int host_statistics64(port_t host, int flavor, int* info, unsigned int* count) {
-  vm_statistics64_data_t* v = (vm_statistics64_data_t*)info;
-  long long bytes;
-  (void)host;
-
-  if (flavor != HOST_VM_INFO64)
-    return 4; /* KERN_INVALID_ARGUMENT */
-  if (*count < HOST_VM_INFO64_COUNT)
-    return 5; /* KERN_FAILURE */
-
-  bytes = emu_mem_available();
-  memset(v, 0, sizeof(*v));
-  v->free_count = (unsigned int)(bytes < 0 ? 0 : bytes / getpagesize());
-  *count = HOST_VM_INFO64_COUNT;
-  return 0;
-}
-
-extern int emu_cpu_count(void);
-
-/* Only HOST_BASIC_INFO, and in it only the CPU counts and the memory size of the host (the CPU type is not known). */
-int host_info(port_t host, int flavor, int* info, unsigned int* count) {
-  host_basic_info_data_t* h = (host_basic_info_data_t*)info;
-  int cpus = emu_cpu_count();
-  (void)host;
-
-  if (flavor != HOST_BASIC_INFO)
-    return 4; /* KERN_INVALID_ARGUMENT */
-  if (*count < HOST_BASIC_INFO_COUNT)
-    return 5; /* KERN_FAILURE */
-
-  memset(h, 0, sizeof(*h));
-  h->max_cpus = h->avail_cpus = h->physical_cpu = h->physical_cpu_max = h->logical_cpu = h->logical_cpu_max = cpus;
-  *count = HOST_BASIC_INFO_COUNT;
-  return 0;
 }

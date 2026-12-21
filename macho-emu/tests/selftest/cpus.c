@@ -22,8 +22,7 @@ int main(void)
 {
   int want = atoi(getenv("CPUS"));
   static const char *const names[] = {
-    "hw.ncpu", "hw.activecpu", "hw.availcpu", "hw.logicalcpu", "hw.logicalcpu_max", "hw.physicalcpu",
-    "hw.physicalcpu_max", "hw.perflevel0.logicalcpu", "hw.perflevel0.physicalcpu",
+    "hw.ncpu", "hw.activecpu", "hw.availcpu", "hw.logicalcpu", "hw.logicalcpu_max",
   };
 
   check("sysconf(_SC_NPROCESSORS_ONLN)", sysconf(_SC_NPROCESSORS_ONLN), want);
@@ -36,6 +35,11 @@ int main(void)
     else
       check(names[i], v, want);
   }
+
+  int phys = -1;
+  size_t plen = sizeof phys;
+  if (sysctlbyname("hw.physicalcpu", &phys, &plen, 0, 0) || phys < 1 || phys > want)
+    printf("cpus: hw.physicalcpu is %d\n", phys), fails++;
 
   int mib[2] = { CTL_HW, HW_NCPU }, v = -1;
   size_t len = sizeof v;
@@ -70,7 +74,8 @@ int main(void)
     check("host_info max_cpus", info.max_cpus, want);
     check("host_info avail_cpus", info.avail_cpus, want);
     check("host_info logical_cpu", info.logical_cpu, want);
-    check("host_info physical_cpu", info.physical_cpu, want);
+    if (info.physical_cpu < 1 || info.physical_cpu > want)
+      printf("cpus: host_info physical_cpu: %d\n", info.physical_cpu), fails++;
   }
 
 #endif

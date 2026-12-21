@@ -64,6 +64,7 @@ enum Call : uint64_t {
   Dyld = 0x1031, // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
   MmapBlock = 0x1040, // mmap with its six arguments in a block (the sixth is on the stack on 32-bit ARM)
   CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
+  SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
 };
 
 } // namespace guest

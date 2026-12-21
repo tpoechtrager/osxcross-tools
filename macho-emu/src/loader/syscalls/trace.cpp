@@ -86,6 +86,7 @@ const CallInfo CALLS[] = {
     {guest::Call::PthreadKill, "PthreadKill", Result::NegErrno, true},
     {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
+    {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -512,6 +513,10 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::Net: // operation (net.cpp), block of arguments
       args = dec(r0) + ", " + ptr(r1);
+      break;
+
+    case guest::Call::SysInfo: // what, buffer, size
+      args = dec(r0) + ", " + ptr(r1) + ", " + size(r2);
       break;
 
     default: // Abort, GetPid, GetPpid, Fork, Arc4Random, ThreadYield, ThreadExit

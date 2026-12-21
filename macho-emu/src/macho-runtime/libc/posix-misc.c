@@ -61,16 +61,23 @@ int fcopyfile(int from, int to, void* state, unsigned flags) {
   }
 }
 
-/* The tick of mach_absolute_time is a nanosecond. */
+/* The tick of mach_absolute_time is that of mach_timebase_info: 24 MHz on arm64, as on Apple silicon (numer 125,
+   denom 3), a nanosecond elsewhere. The other clocks count nanoseconds. */
 struct mach_timebase_info_data {
   uint32_t numer, denom;
 };
 
 uint64_t mach_absolute_time(void) {
   struct timespec ts;
+  uint64_t ns;
 
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+  ns = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+#if defined(__aarch64__)
+  return ns / 125 * 3 + ns % 125 * 3 / 125;
+#else
+  return ns;
+#endif
 }
 
 /* The clock does not stop while the host sleeps; neither does the monotonic clock of the emulator. */
@@ -87,8 +94,13 @@ uint64_t mach_continuous_approximate_time(void) {
 }
 
 int mach_timebase_info(struct mach_timebase_info_data* info) {
+#if defined(__aarch64__)
+  info->numer = 125;
+  info->denom = 3;
+#else
   info->numer = 1;
   info->denom = 1;
+#endif
   return 0;
 }
 

@@ -83,7 +83,11 @@ int main(void)
 
   mach_timebase_info_data_t tb;
   mach_timebase_info(&tb);
-  if (tb.numer != tb.denom)
+#if defined(__aarch64__) /* 24 MHz, as on Apple silicon */
+  if (tb.numer != 125 || tb.denom != 3)
+#else
+  if (tb.numer != 1 || tb.denom != 1)
+#endif
     return fail("timebase", tb.numer, tb.denom);
 
   long long prev = clk(CLOCK_MONOTONIC);
@@ -95,7 +99,7 @@ int main(void)
   }
 
   long long m0 = clk(CLOCK_MONOTONIC), r0 = clk(CLOCK_REALTIME), g0 = tod();
-  unsigned long long a0 = mach_absolute_time();
+  unsigned long long a0 = mach_absolute_time() * tb.numer / tb.denom;
 #ifdef CLOCK_UPTIME_RAW
   long long u0 = clk(CLOCK_UPTIME_RAW);
 #endif
@@ -103,7 +107,8 @@ int main(void)
   if (moved("monotonic after 100 ms", m0, clk(CLOCK_MONOTONIC), 95 * MS, 2000 * MS) ||
       moved("real time after 100 ms", r0, clk(CLOCK_REALTIME), 95 * MS, 2000 * MS) ||
       moved("gettimeofday after 100 ms", g0, tod(), 95 * MS, 2000 * MS) ||
-      moved("mach_absolute_time after 100 ms", (long long) a0, (long long) mach_absolute_time(), 95 * MS, 2000 * MS))
+      moved("mach_absolute_time after 100 ms", (long long) a0,
+            (long long) (mach_absolute_time() * tb.numer / tb.denom), 95 * MS, 2000 * MS))
     return 1;
 #ifdef CLOCK_UPTIME_RAW
   if (moved("uptime after 100 ms", u0, clk(CLOCK_UPTIME_RAW), 95 * MS, 2000 * MS))

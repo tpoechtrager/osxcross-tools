@@ -102,6 +102,11 @@ public:
     return false;
   }
 
+  // The host process that runs the guest code when it is not the loader itself (the helper of --native), or 0.
+  virtual int hostPid() const {
+    return 0;
+  }
+
   enum ThreadsResult { ProgramExit, AllThreadsEnded, TimeLimit };
 
   // Run the program from START. PROGRAM_EXIT: the program called exit or abort (Machine::exitStatus is set).
