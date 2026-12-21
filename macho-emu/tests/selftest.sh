@@ -223,6 +223,7 @@ spawn-host spawn-host 0 -- --timeout 60
 fork-exec fork-exec 0 -- --timeout 60
 mkstemp mkstemp 0
 bsd-compat bsd-compat 0
+getopt-long getopt-long 0
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0

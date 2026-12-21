@@ -228,6 +228,299 @@ int getopt(int argc, char* const argv[], const char* optstring) {
   return optopt;
 }
 
+/* getopt_long and getopt_long_only as in Darwin's libc (FreeBSD's getopt_long.c): the arguments are permuted so that
+   the options come first, unless the option string starts with '+' or POSIXLY_CORRECT is set; a leading '-' returns
+   every non-option as the option 1. A long option may be abbreviated if that is unambiguous. */
+struct option {
+  const char* name;
+  int has_arg;
+  int* flag;
+  int val;
+};
+
+#define GL_PERMUTE 1
+#define GL_ALLARGS 2
+#define GL_LONGONLY 4
+#define GL_PRINT_ERROR (opterr && *options != ':')
+
+static void gl_permute(int start, int end, int opt_end, char* const* argv) {
+  int nnon = end - start, nopt = opt_end - end, a = nnon, b = nopt, ncycle, cyclelen, i, j, pos, cstart;
+  char** av = (char**)argv;
+
+  while (b) {
+    int t = a % b;
+
+    a = b;
+    b = t;
+  }
+
+  ncycle = a;
+  cyclelen = (opt_end - start) / ncycle;
+
+  for (i = 0; i < ncycle; i++) {
+    cstart = end + i;
+    pos = cstart;
+
+    for (j = 0; j < cyclelen; j++) {
+      char* swap;
+
+      pos = pos >= end ? pos - nnon : pos + nopt;
+      swap = av[pos];
+      av[pos] = av[cstart];
+      av[cstart] = swap;
+    }
+  }
+}
+
+static int gl_long(char* const* argv, const char* options, const struct option* lo, int* idx, int short_too,
+                   const char* place) {
+  const char* cur = place;
+  const char* has_equal = strchr(cur, '=');
+  size_t len = has_equal ? (size_t)(has_equal++ - cur) : strlen(cur);
+  int match = -1, i;
+
+  optind++;
+
+  for (i = 0; lo[i].name; i++) {
+    if (strncmp(cur, lo[i].name, len))
+      continue;
+
+    if (strlen(lo[i].name) == len) {
+      match = i;
+      break;
+    }
+
+    if (short_too && len == 1)
+      continue;
+
+    if (match == -1) {
+      match = i;
+    } else if (lo[match].has_arg != lo[i].has_arg || lo[match].flag != lo[i].flag || lo[match].val != lo[i].val) {
+      if (GL_PRINT_ERROR)
+        fprintf(stderr, "%s: ambiguous option -- %.*s\n", __progname, (int)len, cur);
+
+      optopt = 0;
+      return '?';
+    }
+  }
+
+  if (match == -1) {
+    if (short_too) {
+      --optind;
+      return -1;
+    }
+
+    if (GL_PRINT_ERROR)
+      fprintf(stderr, "%s: unknown option -- %s\n", __progname, cur);
+
+    optopt = 0;
+    return '?';
+  }
+
+  if (lo[match].has_arg == 0 && has_equal) {
+    if (GL_PRINT_ERROR)
+      fprintf(stderr, "%s: option doesn't take an argument -- %.*s\n", __progname, (int)len, cur);
+
+    optopt = lo[match].flag ? 0 : lo[match].val;
+    return *options == ':' ? ':' : '?';
+  }
+
+  if (lo[match].has_arg == 1 || lo[match].has_arg == 2) {
+    if (has_equal)
+      optarg = (char*)has_equal;
+    else if (lo[match].has_arg == 1)
+      optarg = argv[optind++];
+  }
+
+  if (lo[match].has_arg == 1 && !optarg) {
+    if (GL_PRINT_ERROR)
+      fprintf(stderr, "%s: option requires an argument -- %s\n", __progname, cur);
+
+    optopt = lo[match].flag ? 0 : lo[match].val;
+    --optind;
+    return *options == ':' ? ':' : '?';
+  }
+
+  if (idx)
+    *idx = match;
+
+  if (lo[match].flag) {
+    *lo[match].flag = lo[match].val;
+    return 0;
+  }
+
+  return lo[match].val;
+}
+
+static int gl_internal(int argc, char* const* argv, const char* options, const struct option* lo, int* idx,
+                       int flags) {
+  static const char* place = "";
+  static int nonopt_start = -1, nonopt_end = -1;
+  const char* oli;
+  int optchar;
+
+  if (!options)
+    return -1;
+
+  if (optind == 0)
+    optind = optreset = 1;
+
+  optarg = 0;
+
+  if (optreset)
+    nonopt_start = nonopt_end = -1;
+
+  for (;;) {
+    if (optreset || !*place) {
+      optreset = 0;
+
+      if (optind >= argc) {
+        place = "";
+
+        if (nonopt_end != -1) {
+          gl_permute(nonopt_start, nonopt_end, optind, argv);
+          optind -= nonopt_end - nonopt_start;
+        } else if (nonopt_start != -1) {
+          optind = nonopt_start;
+        }
+
+        nonopt_start = nonopt_end = -1;
+        return -1;
+      }
+
+      if (*(place = argv[optind]) != '-' || (!place[1] && !strchr(options, '-'))) {
+        place = "";
+
+        if (flags & GL_ALLARGS) {
+          optarg = argv[optind++];
+          return 1;
+        }
+
+        if (!(flags & GL_PERMUTE))
+          return -1;
+
+        if (nonopt_start == -1) {
+          nonopt_start = optind;
+        } else if (nonopt_end != -1) {
+          gl_permute(nonopt_start, nonopt_end, optind, argv);
+          nonopt_start = optind - (nonopt_end - nonopt_start);
+          nonopt_end = -1;
+        }
+
+        optind++;
+        continue;
+      }
+
+      if (nonopt_start != -1 && nonopt_end == -1)
+        nonopt_end = optind;
+
+      if (place[1] && *++place == '-' && !place[1]) {
+        optind++;
+        place = "";
+
+        if (nonopt_end != -1) {
+          gl_permute(nonopt_start, nonopt_end, optind, argv);
+          optind -= nonopt_end - nonopt_start;
+        }
+
+        nonopt_start = nonopt_end = -1;
+        return -1;
+      }
+    }
+
+    break;
+  }
+
+  if (lo && place != argv[optind] && (*place == '-' || (flags & GL_LONGONLY))) {
+    int short_too = 0;
+
+    if (*place == '-')
+      place++;
+    else if (*place != ':' && strchr(options, *place))
+      short_too = 1;
+
+    optchar = gl_long(argv, options, lo, idx, short_too, place);
+
+    if (optchar != -1) {
+      place = "";
+      return optchar;
+    }
+  }
+
+  optchar = (unsigned char)*place++;
+
+  if (optchar == ':' || (optchar == '-' && *place) || !(oli = strchr(options, optchar))) {
+    if (optchar == '-' && !*place)
+      return -1;
+
+    if (!*place)
+      ++optind;
+
+    if (GL_PRINT_ERROR)
+      fprintf(stderr, "%s: unknown option -- %c\n", __progname, optchar);
+
+    optopt = optchar;
+    return '?';
+  }
+
+  if (*++oli != ':') {
+    if (!*place)
+      ++optind;
+  } else {
+    optarg = 0;
+
+    if (*place) {
+      optarg = (char*)place;
+    } else if (oli[1] != ':') {
+      if (++optind >= argc) {
+        place = "";
+
+        if (GL_PRINT_ERROR)
+          fprintf(stderr, "%s: option requires an argument -- %c\n", __progname, optchar);
+
+        optopt = optchar;
+        return *options == ':' ? ':' : '?';
+      }
+
+      optarg = argv[optind];
+    }
+
+    place = "";
+    ++optind;
+  }
+
+  return optchar;
+}
+
+static int gl_flags(const char** options) {
+  int flags = GL_PERMUTE;
+
+  if (getenv("POSIXLY_CORRECT"))
+    flags &= ~GL_PERMUTE;
+
+  if (**options == '-')
+    flags |= GL_ALLARGS;
+  else if (**options == '+')
+    flags &= ~GL_PERMUTE;
+
+  if (**options == '+' || **options == '-')
+    ++*options;
+
+  return flags;
+}
+
+int getopt_long(int argc, char* const* argv, const char* options, const struct option* lo, int* idx) {
+  int flags = gl_flags(&options);
+
+  return gl_internal(argc, argv, options, lo, idx, flags);
+}
+
+int getopt_long_only(int argc, char* const* argv, const char* options, const struct option* lo, int* idx) {
+  int flags = gl_flags(&options) | GL_LONGONLY;
+
+  return gl_internal(argc, argv, options, lo, idx, flags);
+}
+
 /* ---- Mach error strings ---- */
 const char* mach_error_string(int error) {
   switch (error) {
