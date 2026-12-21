@@ -114,15 +114,25 @@ public:
   bool unmap(uint64_t addr, uint64_t size) override {
     bool ok = ucf->mem_unmap(uc, addr, size) == UC_ERR_OK;
 
-    if (ok) { // host blocks that overlap: free a block that is unmapped as a whole, forget the
-              // others
+    if (ok) { // the host memory of the blocks that overlap: unmap that part, keep the rest
+      uint64_t end = addr + size;
+
       for (auto it = blocks.begin(); it != blocks.end();) {
-        if (it->first < addr + size && addr < it->first + it->second.size) {
-          if (addr <= it->first && it->first + it->second.size <= addr + size) {
-            munmap(it->second.p, it->second.size);
+        uint64_t s = it->first, e = s + it->second.size;
+
+        if (s < end && addr < e) {
+          uint64_t cs = std::max(s, addr), ce = std::min(e, end);
+          uint8_t* p = it->second.p;
+          munmap(p + (cs - s), ce - cs);
+          it = blocks.erase(it);
+
+          if (s < cs) {
+            blocks[s] = {p, cs - s};
           }
 
-          it = blocks.erase(it);
+          if (ce < e) {
+            blocks[ce] = {p + (ce - s), e - ce};
+          }
         } else {
           ++it;
         }
@@ -130,6 +140,37 @@ public:
     }
 
     return ok;
+  }
+
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+                   bool writable) override {
+    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), fb = std::min(size, roundup(filebytes, hp));
+
+    if (!size || addr % hp || size % hp || off % hp) {
+      return false;
+    }
+
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+    if (p == MAP_FAILED) {
+      return false;
+    }
+
+    // A file that is not open for writing is mapped privately: the program cannot write it, and
+    // a write of the loader (a system call that fills a buffer) must not fault in this process.
+    if (fb && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd,
+                   (off_t)off) == MAP_FAILED) {
+      munmap(p, size);
+      return false;
+    }
+
+    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+      munmap(p, size);
+      return false;
+    }
+
+    blocks[addr] = {(uint8_t*)p, size};
+    return true;
   }
 
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,

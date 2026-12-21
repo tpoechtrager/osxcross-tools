@@ -64,6 +64,9 @@ public:
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                uint64_t filesize, bool guest_writes) override;
 
+  bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+                   bool writable) override;
+
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
   bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen);
   bool discard(uint64_t addr, uint64_t size) override;
@@ -123,6 +126,7 @@ private:
   struct Region {
     uint64_t start = 0, end = 0;
     int prot = 0;
+    bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
     uint8_t* local = nullptr; // address of the first page in this process
     std::shared_ptr<uint64_t>
         view; // bytes of the mapping that are still mapped (shared by split pieces)

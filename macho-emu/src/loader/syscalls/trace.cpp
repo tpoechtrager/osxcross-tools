@@ -17,6 +17,7 @@ enum class Result {
   PosErrno, // 0 or a Darwin errno
   Kern,     // 0 or a Mach kern_return_t
   Address,  // an address, or -1
+  AddressNegErrno, // an address, or -errno
 };
 
 struct CallInfo {
@@ -36,8 +37,15 @@ const CallInfo CALLS[] = {
     {guest::Call::GetPid, "GetPid", Result::Plain, true},
     {guest::Call::GetPpid, "GetPpid", Result::Plain, true},
     {guest::Call::Mmap, "Mmap", Result::Address, true},
-    {guest::Call::Munmap, "Munmap", Result::Minus1, true},
-    {guest::Call::Madvise, "Madvise", Result::Minus1, true},
+    {guest::Call::Munmap, "Munmap", Result::NegErrno, true},
+    {guest::Call::Madvise, "Madvise", Result::NegErrno, true},
+    {guest::Call::Mprotect, "Mprotect", Result::NegErrno, true},
+    {guest::Call::Msync, "Msync", Result::NegErrno, true},
+    {guest::Call::Mlock, "Mlock", Result::NegErrno, true},
+    {guest::Call::Munlock, "Munlock", Result::NegErrno, true},
+    {guest::Call::Minherit, "Minherit", Result::NegErrno, true},
+    {guest::Call::MmapBlock, "MmapBlock", Result::AddressNegErrno, true},
+    {guest::Call::CacheFlush, "CacheFlush", Result::Plain, true},
     {guest::Call::MmapLow, "MmapLow", Result::Address, true},
     {guest::Call::Seek, "Seek", Result::Minus1, true},
     {guest::Call::Abort, "Abort", Result::Plain, false},
@@ -271,8 +279,30 @@ void Syscalls::dispatchTraced() {
       break;
 
     case guest::Call::Madvise:
+    case guest::Call::Mprotect:
+    case guest::Call::Msync:
+    case guest::Call::Minherit:
       args = ptr(r0) + ", " + size(r1) + ", " + std::to_string(r2);
       break;
+
+    case guest::Call::Mlock:
+    case guest::Call::Munlock:
+    case guest::Call::CacheFlush:
+      args = ptr(r0) + ", " + size(r1);
+      break;
+
+    case guest::Call::MmapBlock: { // addr, len, prot, flags, fd, offset
+      int64_t b[6];
+
+      if (machine.mem().read(r0, b, sizeof b)) {
+        args = ptr(b[0]) + ", " + size(b[1]) + ", " + std::to_string(b[2]) + fmt(", 0x%llx, ", (unsigned long long)b[3]) +
+               std::to_string(b[4]) + ", " + std::to_string(b[5]);
+      } else {
+        args = ptr(r0);
+      }
+
+      break;
+    }
 
     case guest::Call::Munmap:
       args = ptr(r0) + ", " + size(r1);
@@ -517,6 +547,10 @@ void Syscalls::dispatchTraced() {
 
       case Result::Address:
         res = v == -1 ? dec(v) : hex((uint64_t)v);
+        break;
+
+      case Result::AddressNegErrno:
+        res = v < 0 && v > -4096 ? "-1 " + errnoText(-v) : hex((uint64_t)v);
         break;
 
       case Result::NegErrno:

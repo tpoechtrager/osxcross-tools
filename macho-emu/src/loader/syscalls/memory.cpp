@@ -1,82 +1,335 @@
 #include "core/machine.h"
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // Mach VM calls return kern_return_t directly, unlike mmap.
 enum KernelResult { Success = 0, NoSpace = 3, InvalidArgument = 4 };
+
+namespace {
+// <sys/mman.h> of Darwin.
+enum MapFlag : uint64_t { MapShared = 0x1, MapPrivate = 0x2, MapFixed = 0x10, MapAnon = 0x1000 };
+enum SyncFlag : uint64_t { MsAsync = 0x1, MsSync = 0x10, MsAll = 0x1f };
+enum { DarwinDontneed = 4, DarwinFree = 5, DarwinFreeReusable = 7 }; // madvise
+enum { InheritNone = 2 };                                           // minherit: share 0, copy 1, none 2
+// The errno values of Darwin that these calls return (the same numbers as on Linux).
+enum Error { BadDescriptor = 9, NoMemory = 12, Access = 13, NoDevice = 19, Invalid = 22 };
+} // namespace
+
+// Every page of [a, e) is mapped, whatever its protection.
+bool Syscalls::mapped(uint64_t a, uint64_t e) {
+  uint8_t b;
+
+  for (uint64_t p = a; p < e; p += machine.arch().page) {
+    if (!machine.mem().read(p, &b, 1)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+// A MAP_SHARED mapping of a file overlaps [a, e); READ_ONLY_ONLY: one of a descriptor that was not open for
+// writing.
+bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
+  auto it = fileMaps.upper_bound(a);
+
+  if (it != fileMaps.begin()) {
+    --it;
+  }
+
+  for (; it != fileMaps.end() && it->first < e; ++it) {
+    if (it->second.end > a && (!readOnlyOnly || !it->second.writable)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
+  auto it = fileMaps.upper_bound(a);
+
+  if (it != fileMaps.begin()) {
+    --it;
+  }
+
+  while (it != fileMaps.end() && it->first < e) {
+    uint64_t s = it->first;
+    FileMap f = it->second;
+
+    if (f.end <= a) {
+      ++it;
+      continue;
+    }
+
+    it = fileMaps.erase(it);
+
+    if (s < a) {
+      fileMaps[s] = {a, f.writable};
+    }
+
+    if (e < f.end) {
+      fileMaps[e] = f;
+    }
+  }
+}
+
+// munmap and vm_deallocate: the mappings of mmap and of vm_allocate in [a, e). What is not mapped is skipped.
+void Syscalls::unmapRange(uint64_t a, uint64_t e) {
+  Memory& m = machine.mem();
+  uint64_t page = machine.arch().page;
+  auto unmap = [&](uint64_t s, uint64_t n) {
+    forgetFileMaps(s, s + n);
+    m.unmap(s, n);
+  };
+
+  if (mapsReady) {
+    lowMap.release(a, e, page, unmap);
+    highMap.release(a, e, page, unmap);
+  }
+
+  // Runs of pages in one call: Unicorn splits its region at every call.
+  for (auto it = vmPages.lower_bound(a / page); it != vmPages.end() && *it < e / page;) {
+    uint64_t first = *it, next = first;
+
+    while (it != vmPages.end() && *it == next && next < e / page) {
+      it = vmPages.erase(it);
+      next++;
+    }
+
+    m.unmap(first * page, (next - first) * page);
+  }
+}
+
+// mmap(addr, len, prot, flags, fd, off) with the flags of Darwin. Returns the address or -errno. LOW: below
+// 4 GB (the thread stacks of 64-bit programs).
+int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low) {
+  Memory& m = machine.mem();
+  uint64_t page = machine.arch().page, size = roundup(len, page);
+  bool anon = flags & MapAnon, shared = flags & MapShared, fixed = flags & MapFixed;
+
+  if (!mapsReady) {
+    lowMap.init(HEAP_BASE, HEAP_LIMIT);
+    highMap.init(HEAP64_BASE, HEAP64_LIMIT);
+    mapsReady = true;
+  }
+
+  // The checks of Darwin's mmap: libsyscall refuses a length of 0 and flags without MAP_SHARED or MAP_PRIVATE,
+  // the kernel an unaligned offset or MAP_FIXED address.
+  if (len == 0 || size < len || !(flags & (MapShared | MapPrivate)) || (fixed && addr % page) ||
+      (!anon && off % page)) {
+    return -Invalid;
+  }
+
+  prot &= MEM_ALL;
+  struct stat st;
+  int mode = 0;
+
+  if (!anon) {
+    if (fd < 0 || (fd > 2 && !files.count(fd)) || (mode = fcntl(fd, F_GETFL)) < 0 || fstat(fd, &st) < 0) {
+      return -BadDescriptor;
+    }
+
+    mode &= O_ACCMODE;
+
+    if (mode == O_WRONLY || (shared && (prot & MEM_W) && mode != O_RDWR)) {
+      return -Access;
+    }
+
+    if (!S_ISREG(st.st_mode)) {
+      return -NoDevice;
+    }
+  }
+
+  AddrRanges* r = machine.arch().wide && !low ? &highMap : &lowMap;
+  auto unmap = [&](uint64_t s, uint64_t n) {
+    forgetFileMaps(s, s + n);
+    m.unmap(s, n);
+  };
+
+  if (fixed) {
+    // Only inside the areas of mmap, where the loader keeps nothing of its own.
+    if (addr + size < addr || (!r->contains(addr, addr + size) && !(r = &lowMap)->contains(addr, addr + size))) {
+      return -NoMemory;
+    }
+
+    r->take(addr, addr + size, page, unmap);
+  } else if (!r->alloc(size, page, &addr)) {
+    return -NoMemory;
+  }
+
+  uint64_t filebytes = !anon && (uint64_t)st.st_size > off ? std::min<uint64_t>(size, st.st_size - off) : 0;
+  bool ok;
+
+  if (!anon && shared) {
+    ok = m.mapHostFile(addr, size, prot, fd, off, filebytes, mode == O_RDWR);
+
+    if (ok) {
+      fileMaps[addr] = {addr + size, mode == O_RDWR};
+    }
+  } else {
+    // MAP_PRIVATE of a file is a copy: changes of the file after the mmap do not show.
+    ok = m.map(addr, size, prot);
+    std::vector<uint8_t> buf;
+
+    for (uint64_t done = 0; ok && done < filebytes;) {
+      buf.resize((size_t)std::min<uint64_t>(filebytes - done, 1 << 20));
+      ssize_t k = pread(fd, buf.data(), buf.size(), (off_t)(off + done));
+
+      if (k <= 0) {
+        break; // the file got shorter: zeros
+      }
+
+      ok = m.write(addr + done, buf.data(), (size_t)k);
+      done += (uint64_t)k;
+    }
+
+    if (!ok) {
+      m.unmap(addr, size);
+    }
+  }
+
+  if (!ok) {
+    if (fixed) {
+      r->release(addr, addr + size, page, [](uint64_t, uint64_t) {});
+    } else {
+      r->cancel(addr, size, page);
+    }
+
+    return anon || !shared ? -NoMemory : -NoDevice;
+  }
+
+  return (int64_t)addr;
+}
 
 void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
   Memory& m = machine.mem();
   uint64_t page = machine.arch().page;
   int ws = machine.arch().ws;
+  uint64_t size = roundup(r1, page);
+  // The range of munmap, mprotect, msync and madvise: an unaligned address is EINVAL, as in Darwin's kernel, with
+  // the page size of the program (16 KB on arm64 and arm64_32).
+  bool badRange = r0 % page || size < r1 || r0 + size < r0;
 
   switch (num) {
-    case guest::Call::Mmap:    // mmap(addr, len, prot, flags, fd, off): anonymous only
+    case guest::Call::Mmap:      // the older runtimes: anonymous, -1 for an error
     case guest::Call::MmapLow: { // the same below 4 GB (64-bit guests: thread stacks)
-      if (!mapsReady) {
-        lowMap.init(HEAP_BASE, HEAP_LIMIT);
-        highMap.init(HEAP64_BASE, HEAP64_LIMIT);
-        mapsReady = true;
-      }
-
-      uint64_t size = roundup(r1, page), addr;
-      AddrRanges& r = machine.arch().wide && num == guest::Call::Mmap ? highMap : lowMap;
-
-      if (size == 0 || size < r1 || !r.alloc(size, page, &addr)) {
-        machine.setRet(-1);
-        return;
-      }
-
-      if (!m.map(addr, size, MEM_R | MEM_W)) { // the host has no memory for it
-        r.cancel(addr, size, page);
-        machine.setRet(-1);
-        return;
-      }
-
-      machine.setRet(addr);
+      int64_t a = mmapCall(r0, r1, (int)r2, (int)(machine.reg(R_A3) | MapAnon), -1, 0, num == guest::Call::MmapLow);
+      machine.setRet(a < 0 ? (uint64_t)-1 : (uint64_t)a);
       return;
     }
 
-    case guest::Call::Munmap: { // munmap(addr, len): what is not mapped is skipped
-      uint64_t size = roundup(r1, page);
+    case guest::Call::MmapBlock: { // mmap(block): addr, len, prot, flags, fd, offset as 64-bit words
+      int64_t b[6];
+      m.mustRead(r0, b, sizeof b);
+      machine.setRet((uint64_t)mmapCall(b[0], b[1], (int)b[2], (int)b[3], (int)b[4], b[5], false));
+      return;
+    }
 
-      if (r0 % page || size == 0 || r0 + size < r0) {
-        machine.setRet(-1);
+    case guest::Call::Munmap: // munmap(addr, len): what is not mapped is skipped
+      if (badRange || size == 0) {
+        machine.setRet(-Invalid);
         return;
       }
 
-      auto unmap = [&](uint64_t a, uint64_t n) { m.unmap(a, n); };
+      unmapRange(r0, r0 + size);
+      machine.setRet(0);
+      return;
 
-      if (mapsReady) {
-        lowMap.release(r0, r0 + size, page, unmap);
-        highMap.release(r0, r0 + size, page, unmap);
+    case guest::Call::Mprotect: // mprotect(addr, len, prot): W^X is not enforced, as for a process without the
+                                // hardened runtime
+      if (badRange) {
+        machine.setRet(-Invalid);
+      } else if ((r2 & MEM_W) && fileMapped(r0, r0 + size, true)) {
+        machine.setRet(-Access); // MAP_SHARED of a file that was opened read-only
+      } else {
+        machine.setRet(!size || m.protect(r0, size, (int)(r2 & MEM_ALL)) ? 0 : -NoMemory);
+      }
+
+      return;
+
+    case guest::Call::Msync: // msync(addr, len, flags): the host writes the pages of shared file mappings back
+      if (badRange || (r2 & ~(uint64_t)MsAll) || (r2 & (MsAsync | MsSync)) == (MsAsync | MsSync)) {
+        machine.setRet(-Invalid);
+        return;
+      }
+
+      if (!mapped(r0, r0 + size)) {
+        machine.setRet(-NoMemory);
+        return;
+      }
+
+      for (auto& f : fileMaps) {
+        uint64_t a = std::max(f.first, r0), e = std::min(f.second.end, r0 + size);
+        uint8_t* p = a < e ? m.hostPtr(a, e - a, false) : nullptr;
+
+        if (p) {
+          msync(p, e - a, r2 & MsAsync ? MS_ASYNC : MS_SYNC);
+        }
       }
 
       machine.setRet(0);
+      return;
+
+    case guest::Call::Mlock:      // mlock, munlock(addr, len): the address is rounded down; nothing is locked
+    case guest::Call::Munlock:
+    case guest::Call::Minherit: { // minherit(addr, len, inherit): accepted, fork copies all memory
+      uint64_t a = r0 - r0 % page, e = roundup(r0 + r1, page);
+
+      if (e < a || (num == guest::Call::Minherit && r2 > InheritNone)) {
+        machine.setRet(-Invalid);
+      } else if (!mapped(a, e)) {
+        machine.setRet(num == guest::Call::Minherit ? -Invalid : -NoMemory);
+      } else {
+        machine.setRet(0);
+      }
+
       return;
     }
 
     case guest::Call::Madvise: { // madvise(addr, len, advice): the pages of anonymous memory that the program does not
-                                 // need are freed; the other advice is ignored
-      enum { DarwinDontneed = 4, DarwinFree = 5, DarwinFreeReusable = 7 }; // the numbers of Darwin
-      uint64_t size = roundup(r1, page);
+                                 // need are freed (shared file mappings keep theirs); the other advice is ignored
+      bool drop = r2 == DarwinDontneed || r2 == DarwinFree || r2 == DarwinFreeReusable;
+      bool ok = !badRange;
 
-      if (r0 % page || size < r1 || r0 + size < r0) {
-        machine.setRet(-1);
-        return;
+      if (ok && size && drop && !fileMapped(r0, r0 + size, false)) {
+        ok = m.discard(r0, size);
+      } else if (ok && size && drop) {
+        ok = mapped(r0, r0 + size);
+
+        for (uint64_t p = r0; ok && p < r0 + size; p += page) {
+          if (!fileMapped(p, p + page, false)) {
+            m.discard(p, page);
+          }
+        }
       }
 
-      if (size && (r2 == DarwinDontneed || r2 == DarwinFree || r2 == DarwinFreeReusable) &&
-          !m.discard(r0, size)) {
-        machine.setRet(-1);
-        return;
+      machine.setRet(badRange ? -Invalid : ok ? 0 : -NoMemory);
+      return;
+    }
+
+    case guest::Call::CacheFlush: // sys_icache_invalidate(addr, len): code that the program wrote. With --native on
+                                  // ARM the instruction cache does not see it otherwise; 32-bit ARM cannot flush it in
+                                  // user mode. Done on the mapping of the loader, which has the same pages.
+      for (uint64_t a = r0, e = r0 + r1; a < e && e > r0;) {
+        uint64_t n = std::min(e, (a | (page - 1)) + 1) - a;
+        uint8_t* p = m.hostPtr(a, n, false);
+
+        if (p) {
+          __builtin___clear_cache((char*)p, (char*)p + n);
+        }
+
+        a += n;
       }
 
       machine.setRet(0);
       return;
-    }
 
     case guest::Call::VmAllocate: { // vm_allocate(&addr, size): anywhere, the address is returned
                                     // in *addr
-      uint64_t size = roundup(r1, page), pg = VM_BASE / page, n = size / page;
+      uint64_t pg = VM_BASE / page, n = size / page;
 
       while (pg + n <= VM_LIMIT / page) {
         uint64_t busy = 0;
@@ -112,17 +365,12 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    case guest::Call::VmDeallocate: // vm_deallocate(addr, size): pages that are not mapped are
-                                    // skipped
-      for (uint64_t p = r0 / page; p < roundup(r0 + r1, page) / page; p++) {
-        if (vmPages.count(p)) {
-          m.unmap(p * page, page);
-          vmPages.erase(p);
-        }
-      }
-
+    case guest::Call::VmDeallocate: // vm_deallocate(addr, size): also memory of mmap, as on Darwin; pages that are
+                                    // not mapped are skipped
+      unmapRange(r0 - r0 % page, roundup(r0 + r1, page));
       machine.setRet(Success);
       return;
+
     case guest::Call::VmRemap: { // vm_remap(block): block = target, size, src, flags; returns cur
                                  // and max after
                                  // them

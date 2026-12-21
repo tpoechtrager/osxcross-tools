@@ -48,6 +48,13 @@
   SYSL      _emu_dyld, 0x1031
   SYSL      _emu_munmap, 73
   SYSL      _emu_madvise, 75
+  SYSL      _emu_mmap, 0x1040
+  SYSL      _emu_mprotect, 74
+  SYSL      _emu_msync, 65
+  SYSL      _emu_mlock, 203
+  SYSL      _emu_munlock, 204
+  SYSL      _emu_minherit, 250
+  SYSL      _emu_icache, 0x1041
   SYS       _emu_close, 6
   SYS       _emu_unlink, 10
   SYS       _getpid, 20

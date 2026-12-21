@@ -10,9 +10,14 @@
 #include <sys/syslimits.h>
 
 extern int emu_info(uintptr_t, void*, unsigned);
-extern void* emu_map(void*, size_t, int, int, int, off_t);
-extern int emu_munmap(void*, size_t);
-extern int emu_madvise(void*, size_t, int);
+extern long emu_mmap(const int64_t*);
+extern long emu_munmap(void*, size_t);
+extern long emu_madvise(void*, size_t, int);
+extern long emu_mprotect(void*, size_t, int);
+extern long emu_msync(void*, size_t, int);
+extern long emu_mlock(const void*, size_t);
+extern long emu_munlock(const void*, size_t);
+extern long emu_minherit(void*, size_t, int);
 
 static int check(int e) {
   if (!e)
@@ -112,41 +117,54 @@ char* getcwd(char* out, size_t size) {
   return path(NULL, out, size);
 }
 
+/* The loader returns -errno for an error. */
+static int merr(long r) {
+  if (r >= 0)
+    return 0;
+  errno = (int)-r;
+  return -1;
+}
+
 void* mmap(void* addr, size_t len, int prot, int flags, int fd, off_t offset) {
-  void* mem = emu_map(addr, len, prot, flags, fd, offset);
+  int64_t b[6] = {(int64_t)(uintptr_t)addr, (int64_t)len, prot, flags, fd, offset};
+  long r = emu_mmap(b);
 
-  if (mem == MAP_FAILED) {
-    errno = ENOMEM;
-    return mem;
+  if (r < 0 && r > -4096) {
+    errno = (int)-r;
+    return MAP_FAILED;
   }
 
-  if (!(flags & MAP_ANON)) {
-    int64_t req[] = {fd, offset, len};
-
-    if (check(emu_info((uintptr_t)req, mem, 6)))
-      return MAP_FAILED;
-  }
-
-  return mem;
+  return (void*)r;
 }
 
 int munmap(void* p, size_t n) {
-  if (emu_munmap(p, n)) {
-    errno = EINVAL;
-    return -1;
-  }
-
-  return 0;
+  return merr(emu_munmap(p, n));
 }
 
-/* MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE free the pages: the range reads zeros afterwards. */
+/* MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE free the pages of anonymous memory: the range reads zeros
+   afterwards. */
 int madvise(void* p, size_t n, int advice) {
-  if (emu_madvise(p, n, advice)) {
-    errno = EINVAL;
-    return -1;
-  }
+  return merr(emu_madvise(p, n, advice));
+}
 
-  return 0;
+int mprotect(void* p, size_t n, int prot) {
+  return merr(emu_mprotect(p, n, prot));
+}
+
+int msync(void* p, size_t n, int flags) {
+  return merr(emu_msync(p, n, flags));
+}
+
+int mlock(const void* p, size_t n) {
+  return merr(emu_mlock(p, n));
+}
+
+int munlock(const void* p, size_t n) {
+  return merr(emu_munlock(p, n));
+}
+
+int minherit(void* p, size_t n, int inherit) {
+  return merr(emu_minherit(p, n, inherit));
 }
 
 #include <stdarg.h>

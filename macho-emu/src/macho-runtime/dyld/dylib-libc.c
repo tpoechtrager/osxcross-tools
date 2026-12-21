@@ -112,10 +112,3 @@ extern char** environ;
 char*** _NSGetEnviron(void) {
   return &environ;
 }
-
-int mprotect(void* a, size_t n, int prot) {
-  (void)a;
-  (void)n;
-  (void)prot;
-  return 0;
-} /* no-op: protections are not enforced */

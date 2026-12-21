@@ -78,8 +78,8 @@ programs with your privileges. This applies in both modes.
  │ errno values.                                                             │
  │ Processes: posix_spawn and exec. A Mach-O program runs through emu-run    │
  │ again; a host program starts directly.                                    │
- │ Memory: anonymous mmap and munmap (64-bit programs get up to 188 GB),     │
- │ Mach vm_allocate. Also time and threads.                                  │
+ │ Memory: mmap of anonymous memory and of files, mprotect, munmap (64-bit   │
+ │ programs get up to 188 GB), Mach vm_allocate. Also time and threads.      │
  │ An unsupported call stops the program with exit 120.                      │
  └─────────────────────────────────────┬─────────────────────────────────────┘
                                        ▼
@@ -542,6 +542,27 @@ Limits:
 - `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
   the program itself. `SIGSTOP` and the other stop signals stop the loader. Without a handler, `SIGPIPE` does  
   not end the program: the write fails with `EPIPE`.
+### Memory
+
+`mmap` gives 64-bit programs up to 188 GB of address space and 32-bit programs 1 GB. The memory of a freed  
+block goes back to the host with `--native`. The calls take the flags and errno values of Darwin and work  
+in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit ARM.
+
+- `mmap` honours `prot`. `MAP_PRIVATE` of a file is a copy of the file. `MAP_SHARED` maps the host file:  
+  writes reach the file, `read` and the other mappings of the file. Pages past the end of the file read  
+  zeros instead of raising SIGBUS. `MAP_FIXED` works inside the address range of `mmap` (where it  
+  replaces what is mapped) and fails with `ENOMEM` elsewhere. The address hint is ignored.
+- `mprotect` and `vm_protect` change the protection of any mapped page. W^X is not enforced, as for a  
+  process without the hardened runtime, and `MAP_JIT` is ignored. `__clear_cache` and  
+  `sys_icache_invalidate` flush the instruction cache of the host for code that the program wrote.
+- An unaligned address in `munmap`, `mprotect`, `msync` or `madvise` gives `EINVAL`, as in Darwin's kernel.  
+  `mlock` and `minherit` round the address down. A range that is not mapped gives `ENOMEM`.
+- An access that the protection forbids goes to a handler of `SIGBUS` (`BUS_ADRERR`), as on Darwin. Without  
+  one, the program ends with 115 under Unicorn and with 112 (SIGSEGV) with `--native`.
+- `msync` writes shared file mappings back. `mlock` and `munlock` lock nothing. `minherit` changes  
+  nothing: `fork` copies all memory. `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE` free  
+  anonymous pages, which then read zeros.
+- System calls of the loader write into read-only pages instead of failing with `EFAULT`.
 
 ### Native mode
 
@@ -723,9 +744,8 @@ Real implementations of the functions that are easy to miss:
 - Environment: `getenv`, `setenv`, `unsetenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64 and 32-bit ARM), `host_statistics64` with `HOST_VM_INFO64` (only `free_count`, from  
-  the memory that the host has available), `vm_allocate`, `vm_deallocate`, `vm_remap`. `mmap` (anonymous) and `munmap` give 64-bit programs  
-  up to 188 GB of address space, and the memory of a freed block goes back to the host with `--native`;  
-  32-bit programs get 1 GB.  
+  the memory that the host has available), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
+  `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  

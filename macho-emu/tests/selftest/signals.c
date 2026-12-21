@@ -3,7 +3,7 @@
                SIG_IGN, sigsetjmp, abort with a handler, pthread_kill and the masks of threads
      alarm     alarm, setitimer with an interval, pause, sigsuspend; the registers of an interrupted loop
      fault     SIGSEGV, SIGBUS, SIGILL (SIGFPE on x86_64) to a handler: siginfo_t, the pc in the ucontext_t,
-               siglongjmp out of the handler, a handler that repairs the fault and returns
+               siglongjmp out of the handler, a handler that repairs the fault and returns, a PROT_NONE page
      altstack  a stack overflow handled on the alternate stack
      host      signals of the host: SIGUSR1 and SIGTERM from another process, SIGPIPE, SIGCHLD, and the status of a
                child that a signal ended
@@ -365,6 +365,25 @@ static void faults(void) {
     CHECK(59, 0);
   }
   CHECK(60, lastsig == SIGILL && in_function(uc_pc, (void*)undefined));
+
+  /* A page that mprotect made PROT_NONE after a read is SIGBUS (BUS_ADRERR) on Darwin: the earlier read must not
+     leave it readable. */
+  {
+    long pg = getpagesize();
+    volatile char* p = mmap(0, (size_t)pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+
+    sa.sa_sigaction = on_fault;
+    sigaction(SIGBUS, &sa, 0);
+    CHECK(63, p != MAP_FAILED);
+    p[1] = 5;
+    CHECK(64, p[1] == 5 && mprotect((void*)p, (size_t)pg, PROT_NONE) == 0);
+    if (!sigsetjmp(jb, 1)) {
+      read_at((volatile int*)(p + 8));
+      CHECK(65, 0);
+    }
+    CHECK(66, lastsig == SIGBUS && info_code == BUS_ADRERR && info_addr == (uintptr_t)(p + 8));
+    munmap((void*)p, (size_t)pg);
+  }
 
 #if defined(__x86_64__)
   {

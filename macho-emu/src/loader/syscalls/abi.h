@@ -25,10 +25,15 @@ enum Call : uint64_t {
   SigReturn = 184,
   PthreadKill = 328,
   PthreadSigMask = 329,
+  Msync = 65,
   Munmap = 73,
+  Mprotect = 74,
   Madvise = 75,
-  Mmap = 197,
+  Mmap = 197, // anonymous only: the mmap of older runtimes
   Seek = 199,
+  Mlock = 203,
+  Munlock = 204,
+  Minherit = 250,
   Abort = 0x1000,
   VmAllocate = 0x1001,
   VmDeallocate = 0x1002,
@@ -57,6 +62,8 @@ enum Call : uint64_t {
   Net = 0x1019,
   Process = 0x1030, // ids, limits, rusage (syscalls/process.cpp)
   Dyld = 0x1031, // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
+  MmapBlock = 0x1040, // mmap with its six arguments in a block (the sixth is on the stack on 32-bit ARM)
+  CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
 };
 
 } // namespace guest

@@ -23,6 +23,14 @@ public:
   virtual bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                        uint64_t filesize, bool guest_writes);
 
+  // mmap(MAP_SHARED) of the host file FD: ADDR..ADDR+SIZE shows the file from OFF on, FILEBYTES of
+  // it (rounded up to host pages), and zeros after them. Writes of the program reach the file and
+  // the other mappings of it. WRITABLE: FD is open for writing; else the program must not write
+  // the range (the caller refuses PROT_WRITE). False when the runner cannot map it.
+  virtual bool mapHostFile(uint64_t, uint64_t, int, int, uint64_t, uint64_t, bool) {
+    return false;
+  }
+
   // A pointer to the N bytes at ADDR in this process, valid until the range is unmapped, or null
   // when there is none (the caller then reads and writes through read/write). WRITE: the caller
   // will modify the bytes.

@@ -241,6 +241,17 @@ TABLE="$TABLE
 libm-math libm-math 0
 libm-fenv libm-fenv 0
 libm-complex libm-complex 0"
+# Memory (syscalls/memory.cpp): mprotect, file mappings, MAP_FIXED, and accesses that the protection forbids. Unicorn
+# reports them as protection faults (115), --native as SIGSEGV (112).
+TABLE="$TABLE
+mem-protect mem-protect 0
+mem-file mem-file 0
+mem-guard-ok mem-guard 0 -- --env MODE=ok
+mem-guard-read mem-guard 115 -- --env MODE=read
+mem-guard-write mem-guard 115 -- --env MODE=write
+mem-guard-none mem-guard 115 -- --env MODE=none
+mem-guard-exec mem-guard 115 -- --env MODE=exec"
+[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then

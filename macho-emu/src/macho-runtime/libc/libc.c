@@ -1181,14 +1181,15 @@ void __stack_chk_fail(void) {
   abort();
 }
 
+extern void emu_icache(void*, size_t);
+
+/* The loader flushes the instruction cache of the host (--native on ARM). */
 void __clear_cache(void* b, void* e) {
-  (void)b;
-  (void)e;
+  emu_icache(b, (size_t)((char*)e - (char*)b));
 }
 
 void sys_icache_invalidate(void* p, size_t n) {
-  (void)p;
-  (void)n;
+  emu_icache(p, n);
 }
 
 void sys_dcache_flush(void* p, size_t n) {

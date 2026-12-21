@@ -210,11 +210,94 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
     Region* r = find(a);
     uint64_t k = std::min(end, r->end) - a;
 
+    if (r->file) { // the pages are the file's
+      a += k;
+      continue;
+    }
+
     if (madvise(r->local + (a - r->start), k, MADV_REMOVE) != 0) {
       memset(r->local + (a - r->start), 0, k);
     }
 
     a += k;
+  }
+
+  return true;
+}
+
+bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+                            bool writable) {
+  uint64_t end = addr + size, fb = std::min(size, (filebytes + PAGE - 1) & ~(PAGE - 1));
+
+  if (addr % PAGE || size % PAGE || size == 0 || off % PAGE || end < addr || end > (1ull << 47)) {
+    return false;
+  }
+
+  if (addr < area.hi && end > area.lo) {
+    return false;
+  }
+
+  auto it = regions.lower_bound(addr);
+  if (it != regions.end() && it->first < end) {
+    return false;
+  }
+
+  if (it != regions.begin() && std::prev(it)->second.end > addr) {
+    return false;
+  }
+
+  void* m = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (m == MAP_FAILED) {
+    return false;
+  }
+
+  // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
+  // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
+  uint8_t* p = (uint8_t*)m;
+  int ffd = fb ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : -1, tfd = -1;
+  bool ok = !fb || (ffd >= 0 && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED,
+                                     fd, (off_t)off) != MAP_FAILED);
+
+  if (ok && size > fb) { // the pages after the end of the file: a memfd
+    tfd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
+    ok = tfd >= 0 && ftruncate(tfd, (off_t)(size - fb)) == 0 &&
+         mmap(p + fb, size - fb, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, tfd, 0) != MAP_FAILED;
+  }
+
+  if (!ok) {
+    if (ffd >= 0) {
+      close(ffd);
+    }
+
+    if (tfd >= 0) {
+      close(tfd);
+    }
+
+    munmap(p, size);
+    return false;
+  }
+
+  Region r;
+  r.start = addr;
+  r.prot = prot;
+  r.local = p;
+
+  if (fb) {
+    r.end = addr + fb;
+    r.file = true;
+    r.view = std::make_shared<uint64_t>(fb);
+    regions[addr] = r;
+    ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true});
+  }
+
+  if (size > fb) {
+    r.start = addr + fb;
+    r.end = end;
+    r.file = false;
+    r.local = p + fb;
+    r.view = std::make_shared<uint64_t>(size - fb);
+    regions[addr + fb] = r;
+    ops.push_back({MappingOp::MapShared, addr + fb, size - fb, (uint64_t)prot, tfd, true});
   }
 
   return true;
@@ -324,7 +407,7 @@ void NativeCpu::split(uint64_t at) {
 void NativeCpu::release(Region& r) {
   uint64_t n = r.end - r.start;
   *r.view -= n;
-  if (*r.view > 0) {
+  if (*r.view > 0 && !r.file) {
     madvise(r.local, n, MADV_REMOVE); // the rest of the mapping stays, this part is freed
   }
 

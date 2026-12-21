@@ -63,6 +63,13 @@
   SYS       _emu_sigsuspend, 111
   SYS       _emu_sigreturn, 184
   SYS       _emu_pthread_kill, 328
+  SYS       _emu_mmap, 0x1040
+  SYS       _emu_mprotect, 74
+  SYS       _emu_msync, 65
+  SYS       _emu_mlock, 203
+  SYS       _emu_munlock, 204
+  SYS       _emu_minherit, 250
+  SYS       _emu_icache, 0x1041
 
 // The loader starts a signal handler here: x0 handler, x1 signal, x2 siginfo_t, x3 ucontext_t. When the handler
 // returns, sigreturn restores the registers of the ucontext_t.

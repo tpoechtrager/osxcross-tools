@@ -7,9 +7,9 @@
  * SECCOMP_RET_TRAP, the kernel sends SIGSYS, and the handler passes the registers to the loader and puts the
  * answer back into the interrupted context.
  *   loader -> helper: u64 nops, u64 run, register block, nops * (u64 kind, address, size, protection);
- *                     kinds: 0 map (the next descriptor of the message, shared), 1 protect, 2 unmap,
- *                     3 map a file privately (the next descriptor; the low byte of the protection is the protection, the
- *                     rest is the file offset in 4 KB pages),
+ *                     kinds: 0 map shared and 3 map privately (the next descriptor of the message; the low byte of
+ *                     the protection is the protection, the rest is the file offset in 4 KB pages), 1 protect,
+ *                     2 unmap,
  *                     4 save the context of the interrupted thread into slot `address`, 5 load the context of slot
  *                     `address` into it, 6 time slice in microseconds (`address`; 0: no preemption),
  *                     7 start a thread (the next descriptor is the thread's own channel; address = pc, size = sp)
@@ -384,21 +384,16 @@ static int getmsg(struct hthr* t) {
       continue;
     }
 
-    if (op[0] == 0) { /* MAP_SHARED | MAP_FIXED */
-      if (!fd)
-        die(121);
-      r = sc(NR_mmap, op[1], op[2], op[3], 0x01 | 0x10, *fd, 0);
-      sc(NR_close, *fd++, 0, 0, 0, 0, 0);
-    } else if (
-        op[0] ==
-        3) { /* MAP_PRIVATE | MAP_FIXED of a file; the protection is in the low byte of op[3], the file offset in pages above it */
+    if (op[0] == 0 || op[0] == 3) { /* MAP_SHARED or MAP_PRIVATE, with MAP_FIXED; the protection is in the low byte
+                                       of op[3], the file offset in pages above it */
+      long flags = (op[0] == 0 ? 0x01 : 0x02) | 0x10;
+
       if (!fd)
         die(121);
 #if defined(__arm__)
-      r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, 0x02 | 0x10, *fd,
-             (long)(op[3] >> 8)); /* mmap2: pages */
+      r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, flags, *fd, (long)(op[3] >> 8)); /* mmap2: pages */
 #else
-      r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, 0x02 | 0x10, *fd, (long)(op[3] >> 8) * 4096);
+      r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, flags, *fd, (long)(op[3] >> 8) * 4096);
 #endif
       sc(NR_close, *fd++, 0, 0, 0, 0, 0);
     } else if (op[0] == 1) {

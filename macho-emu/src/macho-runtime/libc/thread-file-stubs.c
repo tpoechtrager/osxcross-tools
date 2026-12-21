@@ -15,13 +15,6 @@ int mach_port_deallocate(unsigned task, unsigned port) {
   return 0;
 }
 
-/* mmap gives the guest a copy of the file, so there is nothing to write back. */
-int msync(void* addr, size_t len, int flags) {
-  (void)addr;
-  (void)len;
-  (void)flags;
-  return 0;
-}
 
 int pthread_set_qos_class_self_np(int qos, int prio) {
   (void)qos;

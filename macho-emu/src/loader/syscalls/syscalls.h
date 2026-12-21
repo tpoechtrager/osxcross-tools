@@ -33,6 +33,13 @@ private:
   std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
   bool mapsReady = false;
+
+  struct FileMap {
+    uint64_t end;
+    bool writable; // the descriptor was open for writing
+  };
+
+  std::map<uint64_t, FileMap> fileMaps; // the MAP_SHARED mappings of files, by start
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
@@ -52,6 +59,11 @@ private:
   void dispatchCall();
   void dispatchTraced();
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
+  int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low);
+  void unmapRange(uint64_t a, uint64_t e);
+  void forgetFileMaps(uint64_t a, uint64_t e);
+  bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
+  bool mapped(uint64_t a, uint64_t e);
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
   int startProcess(bool exec, std::string path, std::vector<std::string> argv,

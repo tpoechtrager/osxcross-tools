@@ -3,7 +3,8 @@
 #include <mach/vm_statistics.h>
 #include <string.h>
 /* The Mach virtual memory functions that the trampolines of libgcc use (vm_allocate, vm_deallocate and
-   vm_remap). The emulator has one address space and no kernel: vm_remap makes a copy of the pages. */
+   vm_remap), vm_protect and the mach_vm_* variants. The emulator has one address space and no kernel: vm_remap makes
+   a copy of the pages. vm_allocate ignores VM_FLAGS_FIXED and returns an address of its own. */
 /* vm_address_t and vm_size_t are 32 or 64 bit, as the architecture. mach_port_t is always 32 bit. */
 typedef unsigned long u32;
 typedef unsigned int port_t;
@@ -61,6 +62,43 @@ int vm_remap(port_t task, u32* target, u32 size, u32 mask, int flags, port_t src
   }
 
   return r;
+}
+
+extern long emu_mprotect(void*, size_t, int);
+
+/* SET_MAXIMUM is accepted and changes nothing: there is no maximum protection. */
+int vm_protect(port_t task, u32 addr, u32 size, int set_maximum, int prot) {
+  u32 page = (u32)getpagesize(), a = addr & ~(page - 1);
+  long r;
+  (void)task;
+
+  if (set_maximum)
+    return 0;
+  r = emu_mprotect((void*)a, addr + size - a, prot & 7);
+  return r == 0 ? 0 : r == -13 ? 2 : r == -12 ? 1 : 4; /* KERN_PROTECTION_FAILURE, KERN_INVALID_ADDRESS */
+}
+
+/* The mach_vm_* variants take 64-bit addresses and sizes, also in 32-bit programs. */
+typedef unsigned long long u64;
+
+int mach_vm_allocate(port_t task, u64* addr, u64 size, int flags) {
+  u32 a = (u32)*addr;
+  int r;
+
+  if (size != (u32)size)
+    return 3; /* KERN_NO_SPACE */
+  r = vm_allocate(task, &a, (u32)size, flags);
+  if (r == 0)
+    *addr = a;
+  return r;
+}
+
+int mach_vm_deallocate(port_t task, u64 addr, u64 size) {
+  return vm_deallocate(task, (u32)addr, (u32)size);
+}
+
+int mach_vm_protect(port_t task, u64 addr, u64 size, int set_maximum, int prot) {
+  return vm_protect(task, (u32)addr, (u32)size, set_maximum, prot);
 }
 
 /* host_page_size is the page size of the target, as getpagesize. */
