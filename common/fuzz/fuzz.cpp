@@ -366,6 +366,7 @@ FUZZ_UNUSED void fuzzCms(const util::Bytes &data) {
   const util::Bytes content(20, 0x11);
   cms::parse(data, signedData, error);
   cms::verify(data, content, signedData, error);
+  cms::verifyDirect(data, content, signedData, error);
 
   if (der::convertBER(data, converted))
     cms::parse(converted, signedData, error);
