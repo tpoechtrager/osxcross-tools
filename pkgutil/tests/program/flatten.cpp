@@ -122,3 +122,34 @@ TEST("symbolic links are not followed, the output is replaced and refused "
       harness::runTool({"--flatten", dir, ut::tmpDir() + "/no/such/x.pkg"});
   CHECK_EQ(result.status, 1);
 }
+
+TEST("a tree whose directories have many entries keeps every path") {
+  // The list of entries grows during the walk of a directory; the paths of
+  // the entries below it must still be right.
+  const std::string dir = ut::tmpDir() + "/flat-many";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir + "/d/e"));
+
+  for (int i = 0; i < 40; ++i) {
+    REQUIRE(ut::writeFile(dir + "/d/f" + std::to_string(i),
+                          std::to_string(i)));
+    REQUIRE(ut::writeFile(dir + "/d/e/g" + std::to_string(i), "g"));
+  }
+
+  const std::string pkg = ut::tmpDir() + "/flat-many.pkg";
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err, "");
+
+  const std::string out = ut::tmpDir() + "/flat-many-out";
+  ut::removeAll(out);
+  REQUIRE(harness::runTool({"--expand", pkg, out}).status == 0);
+
+  for (int i = 0; i < 40; ++i) {
+    std::string content;
+    REQUIRE(ut::readFile(out + "/d/f" + std::to_string(i), content));
+    CHECK_EQ(content, std::to_string(i));
+    REQUIRE(ut::readFile(out + "/d/e/g" + std::to_string(i), content));
+    CHECK_EQ(content, "g");
+  }
+}

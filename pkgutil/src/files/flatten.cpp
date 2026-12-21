@@ -151,8 +151,10 @@ bool walk(platform::Directory &dir, size_t parent,
     if (items[index].info.type == platform::FILE_DIRECTORY) {
       platform::Directory child;
 
+      // The local copy of the path: the walk adds items, which may move
+      // those of 'items'.
       if (!dir.openChild(name, child) ||
-          !walk(child, index, items[index].parts, items, firstLink, error)) {
+          !walk(child, index, item.parts, items, firstLink, error)) {
         if (error.empty())
           error = "cannot open '" + name + "'";
 
