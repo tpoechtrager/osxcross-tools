@@ -49,6 +49,7 @@
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/lzvn.h"
+#include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
@@ -161,6 +162,60 @@ FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
   volume.walk(reader, error);
 }
 
+// Counts the bytes of a XAR member and refuses more than 'limit'.
+class CountingSink : public compress::Sink {
+public:
+  explicit CountingSink(uint64_t limit) : count(0), limit(limit) {}
+
+  bool write(const uint8_t *, size_t size) override {
+    if (size > limit - count)
+      return false;
+
+    count += size;
+    return true;
+  }
+
+  uint64_t count;
+
+private:
+  uint64_t limit;
+};
+
+// The trust of Apple's software update signatures with the certificates of
+// the input as the anchors, so that inputs signed by a made-up PKI (see
+// signed-xar.py) reach the chain checks and the time-stamp token: every
+// certificate of a <KeyInfo> but the first (the signer) is an anchor. The
+// time is the latest start of validity of these certificates, or with
+// 'expired' a second after the latest end, when a signature without a
+// time-stamp token passes only with expired certificates allowed.
+archive::XarTrust trustOfInput(const archive::XarReader &reader,
+                               bool expired) {
+  archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(0);
+  trust.anchors.clear();
+
+  for (const archive::XarSignature &signature : reader.signatureElements()) {
+    for (size_t i = 0; i < signature.certificates.size(); i++) {
+      const util::Bytes &der = signature.certificates[i];
+      x509::Certificate certificate;
+      std::string error;
+
+      if (!x509::parseCertificate(der, certificate, error))
+        continue;
+
+      const int64_t notAfter = certificate.notAfter;
+      trust.time = std::max(
+          trust.time,
+          !expired ? certificate.notBefore
+                   : notAfter + (notAfter < INT64_MAX ? 1 : 0));
+
+      if (i > 0)
+        trust.anchors.push_back(der);
+    }
+  }
+
+  return trust;
+}
+
 FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
   archive::MemorySource source(data, size);
   archive::XarReader reader;
@@ -168,6 +223,11 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
 
   if (!reader.open(source, error))
     return;
+
+  // At most 16 MiB of the members are decoded, so that a member that
+  // expands a lot ends early.
+  uint64_t decoded = 0;
+  const uint64_t decodeLimit = 16u << 20;
 
   for (const archive::XarFile &file : reader.files()) {
     uint64_t offset, length;
@@ -183,14 +243,37 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
       uint8_t byte;
       window.read(0, &byte, length != 0 ? 1 : 0, error);
     }
+
+    // readData() stops at the <size> of the table and fails with a reason.
+    CountingSink sink(decodeLimit - decoded);
+    error.clear();
+    const bool ok = reader.readData(file, sink, error);
+
+    if (sink.count > file.size || (ok && sink.count != file.size) ||
+        (!ok && error.empty()))
+      __builtin_trap();
+
+    decoded += sink.count;
   }
 
   // A prefix of a real Apple archive that holds the table and the
   // signatures is validly signed, so the result is not checked here.
   archive::XarSignatureResult result;
-  archive::verifyXarSignature(
-      reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
-      error);
+
+  if (archive::verifyXarSignature(
+          reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
+          error) == archive::XAR_SIGNATURE_VALID)
+    archive::describeXarSignature(result, /*verdict=*/true);
+
+  for (bool expired : {false, true}) {
+    if (archive::verifyXarSignature(reader, trustOfInput(reader, expired),
+                                    result, error) ==
+        archive::XAR_SIGNATURE_VALID) {
+      archive::describeXarSignature(result, /*verdict=*/true);
+      archive::describeXarSignature(result, /*verdict=*/false);
+    }
+  }
+
   archive::verifyXarMembers(reader, error);
 }
 

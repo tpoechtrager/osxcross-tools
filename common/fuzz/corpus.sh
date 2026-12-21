@@ -62,6 +62,16 @@ for target in ("xar", "pbzx", "udif"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+# The cases of the tests of other readers that take the same input: XAR
+# members in every encoding, odd tables and the metadata of signatures.
+for directory, target in (("xardata", "xar"), ("xarodd", "xar"),
+                          ("xarmeta", "xar")):
+    if target in targets:
+        for name, fmt, raw in cases(directory, 400000):
+            with open(os.path.join(out, target, directory + "-" + name),
+                      "wb") as f:
+                f.write(raw)
+
 if "gzip" in targets:
     # The first byte is the size of the pieces.
     for name, fmt, raw in cases("inflate", 3000):
@@ -204,6 +214,13 @@ if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
       -inkey "$work/pki/$kind.key" -passout pass: -nomac -keypbe AES-256-CBC \
       -out "$out/pkcs12/$kind-nomac.p12" > /dev/null 2>&1 || true
   done
+
+  # XAR archives signed by a made-up PKI; the xar target takes their
+  # certificates as the anchors.
+  if [ -d "$out/xar" ]; then
+    "$python" -I "$root/fuzz/signed-xar.py" "$out/xar" "$work/signed-xar" ||
+      echo "signed-xar.py failed: the xar corpus has no signed archives" 1>&2
+  fi
 
   printf 'fuzz' > "$work/content"
   openssl cms -sign -binary -in "$work/content" \
