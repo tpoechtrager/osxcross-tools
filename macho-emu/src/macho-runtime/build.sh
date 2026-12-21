@@ -374,6 +374,11 @@ case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
   ;;
 esac
+# ld64's output goes through grep, so a failed link shows only as a missing file (as in dylib_link).
+[ -f "$O/libsystem" ] || {
+  echo "build.sh: cannot link libsystem" >&2
+  exit 1
+}
 step "Dylibs of /usr/lib (the loader finds them in this directory by their file name)"
 # dylib_link <file name> <objects>: link $O/<file name> with the install name /usr/lib/<file name>.
 dylib_link() {
