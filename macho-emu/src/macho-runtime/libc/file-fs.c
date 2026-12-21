@@ -576,6 +576,12 @@ static int walk_one(struct walk* w, char* path, size_t len, int level, size_t ba
     else
       type = FTW_NS;
 
+    // Darwin reports a start path that cannot be examined as an error and does not call the function.
+    if (level == 0 && type == FTW_NS) {
+      errno = e;
+      return -1;
+    }
+
     memset(&st, 0, sizeof st);
     return w->nfn ? w->nfn(path, &st, type, &ftw) : w->fn(path, &st, type);
   }

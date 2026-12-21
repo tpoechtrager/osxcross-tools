@@ -152,7 +152,7 @@ int main(void) {
   walked = 0;
   CHECK(ftw(top, visit1, 8) == 0 && walked == 7);
   walked = 0;
-  CHECK(nftw("/no/such/dir", visit, 8, 0) == 0 && walked == 1); // FTW_NS reaches the callback
+  CHECK(nftw("/no/such/dir", visit, 8, 0) == -1 && errno == ENOENT && walked == 0); // Darwin: an error, no callback
 
   // readv, writev, pread, pwrite, ftruncate, truncate
   struct iovec w[3] = {{"hel", 3}, {"lo ", 3}, {"world", 5}};

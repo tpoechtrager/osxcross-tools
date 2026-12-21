@@ -81,8 +81,8 @@ int main(void) {
   CHECK(fstatat(dfd, "no-such-file", &at, 0) == -1 && errno == ENOENT);
   CHECK(fstatat(dfd, "", &at, 0) == -1 && errno == ENOENT);
 
-  // the encoding of dev_t: 8 bits major, 24 bits minor (/dev/null is 1,3 on Linux)
-  CHECK(stat("/dev/null", &st) == 0 && S_ISCHR(st.st_mode) && ((st.st_rdev >> 24) & 0xff) == 1 && (st.st_rdev & 0xffffff) == 3);
+  // the encoding of dev_t: 8 bits major, 24 bits minor (/dev/null is 1,3 on a Linux host, 3,2 on macOS)
+  CHECK(stat("/dev/null", &st) == 0 && S_ISCHR(st.st_mode) && (st.st_rdev == 0x01000003 || st.st_rdev == 0x03000002));
   CHECK(stat("/", &st) == 0 && S_ISDIR(st.st_mode) && st.st_nlink >= 2);
 
   // errors with Darwin values
@@ -101,7 +101,7 @@ int main(void) {
   CHECK(access(file, F_OK) == 0 && access(file, R_OK | W_OK) == 0);
   CHECK(access(file, X_OK) == -1 && errno == EACCES && errno == 13);
   CHECK(access("/no/such/file", F_OK) == -1 && errno == ENOENT);
-  CHECK(access(file, 8) == -1 && errno == EINVAL);
+  CHECK(access(file, 8) == 0 && access(file, -1) == -1 && errno == EACCES); // Darwin ignores unknown mode bits
   CHECK(faccessat(dfd, "file", R_OK, 0) == 0 && faccessat(dfd, "nofile", F_OK, 0) == -1 && errno == ENOENT);
   CHECK(faccessat(dfd, "link", F_OK, AT_SYMLINK_NOFOLLOW) == 0);
   CHECK(faccessat(12345, "file", F_OK, 0) == -1 && errno == EBADF);
@@ -114,7 +114,8 @@ int main(void) {
   CHECK(sf.f_bsize > 0 && sf.f_blocks > 0 && sf.f_bfree <= sf.f_blocks && sf.f_bavail <= sf.f_bfree);
   CHECK(sf.f_mntonname[0] == '/' && sf.f_fstypename[0] != 0 && sf.f_mntfromname[0] != 0);
   CHECK(fsf.f_blocks == sf.f_blocks && !strcmp(fsf.f_mntonname, sf.f_mntonname) && !strcmp(fsf.f_fstypename, sf.f_fstypename));
-  CHECK(strncmp(dir, sf.f_mntonname, strlen(sf.f_mntonname)) == 0); // the mount point is a prefix of the path
+  struct stat mnt;
+  CHECK(stat(sf.f_mntonname, &mnt) == 0 && S_ISDIR(mnt.st_mode) && stat(dir, &st) == 0 && mnt.st_dev == st.st_dev); // the mount point is on the same device
   CHECK(statvfs(dir, &sv) == 0 && sv.f_frsize > 0 && sv.f_bsize > 0 && sv.f_namemax == 255);
   CHECK(sv.f_blocks > 0 && sv.f_bavail <= sv.f_bfree);
   CHECK(fstatvfs(fd, &sv) == 0 && sv.f_frsize > 0);

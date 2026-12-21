@@ -126,7 +126,10 @@ int main(void) {
   CHECK(flock(a, LOCK_UN) == 0 && flock(b, LOCK_SH | LOCK_NB) == 0 && flock(a, LOCK_SH | LOCK_NB) == 0);
   CHECK(flock(a, LOCK_EX | LOCK_NB) == -1 && errno == EAGAIN);
   CHECK(flock(12345, LOCK_SH) == -1 && errno == EBADF);
-  CHECK(flock(a, 0x40) == -1 && errno == EINVAL);
+  // Darwin tests LOCK_UN, LOCK_EX and LOCK_SH in this order; none of them is EBADF.
+  CHECK(flock(a, 0x40) == -1 && errno == EBADF && flock(a, 0) == -1 && errno == EBADF && flock(a, LOCK_NB) == -1 && errno == EBADF);
+  CHECK(flock(b, LOCK_UN) == 0 && flock(a, LOCK_SH | LOCK_EX | LOCK_NB) == 0 && flock(b, LOCK_SH | LOCK_NB) == -1 && errno == EWOULDBLOCK); // EX wins
+  CHECK(flock(a, LOCK_EX | LOCK_UN) == 0 && flock(b, LOCK_EX | LOCK_NB) == 0); // UN wins
   close(a);
   close(b);
 
@@ -149,11 +152,19 @@ int main(void) {
   close(o2);
   close(fd);
   fl.l_type = 7;
-  CHECK(fcntl(0, F_SETLK, &fl) == -1 && errno == EINVAL);
+  fd = open(file, O_RDWR);
+  CHECK(fd >= 0 && fcntl(fd, F_SETLK, &fl) == -1 && errno == EINVAL);
+  close(fd);
 
   // errors
   CHECK(fcntl(12345, F_GETFD) == -1 && errno == EBADF);
-  CHECK(fcntl(1, 9999) == -1 && errno == EINVAL);
+  // An unknown command: Darwin hands it to the file system (ENOTTY); pipes and sockets are no vnodes (EBADF).
+  int uf = open(file, O_RDONLY), up[2];
+  CHECK(uf >= 0 && fcntl(uf, 9999) == -1 && errno == ENOTTY && fcntl(uf, -5) == -1 && errno == EINVAL);
+  CHECK(pipe(up) == 0 && fcntl(up[0], 9999) == -1 && errno == EBADF);
+  close(uf);
+  close(up[0]);
+  close(up[1]);
   CHECK(fcntl(fd, F_GETFD) == -1 && errno == EBADF); // fd was closed above
   CHECK(close(12345) == -1 && errno == EBADF && close(-1) == -1 && errno == EBADF);
   CHECK(read(12345, buf, 1) == -1 && errno == EBADF && write(12345, buf, 1) == -1 && errno == EBADF);

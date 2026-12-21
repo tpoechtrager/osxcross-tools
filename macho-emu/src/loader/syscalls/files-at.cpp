@@ -480,11 +480,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      if (count & ~7ll || (off & ~(int64_t)(darwin::Eaccess | darwin::SymlinkNoFollow))) {
+      if (off & ~(int64_t)(darwin::Eaccess | darwin::SymlinkNoFollow)) {
         errno = EINVAL;
         ok = false;
       } else {
-        ok = faccessat(dirfd, m.cstring(buf).c_str(), (int)count, hostAtFlags((int)off)) == 0;
+        // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
+        ok = faccessat(dirfd, m.cstring(buf).c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
       }
 
       break;
@@ -500,8 +501,21 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
+      // Darwin tests LOCK_UN first, then LOCK_EX, then LOCK_SH; an operation with none of them is EBADF.
+      int how = (int)count, op = how & LOCK_NB;
+
+      if (how & LOCK_UN) {
+        op |= LOCK_UN;
+      } else if (how & LOCK_EX) {
+        op |= LOCK_EX;
+      } else if (how & LOCK_SH) {
+        op |= LOCK_SH;
+      } else {
+        return badFd();
+      }
+
       Machine::HostWait unlocked(machine);
-      ok = flock(fd, (int)count) == 0;
+      ok = flock(fd, op) == 0;
       break;
     }
 
@@ -838,7 +852,20 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     case FNoDirect:
       return;
 
-    default:
-      return fail(EINVAL);
+    default: {
+      // Darwin passes an unknown command of a vnode on to the file system: ENOTTY. Pipes and sockets are no vnodes
+      // and fail with EBADF.
+      struct stat st;
+
+      if (cmd < 0) {
+        return fail(EINVAL);
+      }
+
+      if (fstat(fd, &st) < 0) {
+        return fail(errno);
+      }
+
+      return fail(S_ISFIFO(st.st_mode) || S_ISSOCK(st.st_mode) ? EBADF : ENOTTY);
+    }
   }
 }
