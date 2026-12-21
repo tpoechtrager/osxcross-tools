@@ -16,6 +16,15 @@
 #                                  verifies ours with Apple's codesign
 #                                  and records Apple's output of -d, -r-,
 #                                  --entitlements and -v in <dir>/shown
+#   macos-check.sh prepare-real <dir> <bundles>
+#                                  (Linux) instead of prepare: copies
+#                                  each entry of the directory
+#                                  <bundles>, such as apps and Mach-O
+#                                  files of Xcode, to <dir>/input and
+#                                  signs each with this codesign ad hoc
+#                                  and with a certificate, with and
+#                                  without --deep; check and compare
+#                                  follow as for prepare
 #   macos-check.sh compare <dir>   (Linux) prints the same with this
 #                                  codesign for the files in <dir>/apple
 #                                  and compares it with <dir>/shown;
@@ -53,7 +62,8 @@ mode=${1:-}
 dir=${2:-}
 
 if [ -z "$mode" ] || [ -z "$dir" ]; then
-  echo "usage: macos-check.sh prepare|check|compare <dir>" 1>&2
+  echo "usage: macos-check.sh prepare|check|compare <dir>" \
+       "| prepare-real <dir> <bundles>" 1>&2
   exit 2
 fi
 
@@ -583,8 +593,15 @@ signCases() {
       esac
 
       if [ -n "$times" ] && [ "${name#cert-}" != "$name" ]; then
-        SOURCE_DATE_EPOCH=$(python3 -I "$root/tests/scripts/signing-time.py" \
-                              "$times/${command##* }") || exit 1
+        if ! SOURCE_DATE_EPOCH=$(python3 -I \
+               "$root/tests/scripts/signing-time.py" "$times/${command##* }")
+        then
+          # Code that Apple's codesign signed in extended attributes, such
+          # as object files, which this codesign does not sign.
+          [ -e "$dir/real" ] || exit 1
+          echo "no signing time in Apple's file" >> "$out/$name.log"
+          break
+        fi
         export SOURCE_DATE_EPOCH
       fi
 
@@ -598,15 +615,22 @@ signCases() {
 # What codesign $1 prints for each case in $2, into $3, without the
 # directory in "Executable=", without "Signed Time=" and the time of
 # "Timestamp=", which Apple's codesign writes in the format of the
-# locale. Paths are relative to $2.
+# locale. Paths are relative to $2. With $4 set, for the inputs of the
+# cases in $2 instead, each once.
 # Apple's codesign checks nested code concurrently and prints its lines
 # ("--prepared:", "--validated:", from -vvv on) in an order that changes
-# from run to run, so they are sorted.
+# from run to run, so they are sorted, bytewise: with the locale, sort(1)
+# orders them differently on the Mac and on Linux.
 show() {
   local codesign=$1 from=$2 out=$3 name input commands args output real
   mkdir -p "$out" || exit 1
 
   while IFS='|' read -r name input commands; do
+    if [ -n "${4:-}" ]; then
+      name=$input
+      [ ! -e "$out/$name" ] || continue
+    fi
+
     (
       cd "$from" || exit 1
       real=$(pwd -P)
@@ -617,7 +641,8 @@ show() {
         # shellcheck disable=SC2086
         output=$("$codesign" $args "$name" 2>&1; echo "exit $?")
         output=$(printf '%s\n' "$output" | sed "s#$real/##g")
-        printf '%s\n' "$output" | grep -E '^--(prepared|validated):' | sort
+        printf '%s\n' "$output" | grep -E '^--(prepared|validated):' |
+          LC_ALL=C sort
         printf '%s\n' "$output" | grep -vE '^--(prepared|validated):'
       done
     ) | sed -e 's#^Executable=.*/\([^/]*\)$#Executable=\1#' \
@@ -642,6 +667,56 @@ prepare() {
 
   makeInputs
   cases > "$dir/cases"
+  signCases "$root/codesign" "$dir/ours" "$dir/pki"
+  echo "prepared $dir; copy it to the Mac and run: macos-check.sh check <dir>"
+}
+
+# The cases of prepare-real: each entry of $1, with a name without
+# spaces, signed again ad hoc and with the Developer ID identity, with
+# and without --deep. Those with a certificate are signed again by
+# compare with the signing time of Apple's file; nested code signed by
+# --deep can have other times.
+realCases() {
+  local entry name
+  for entry in "$1"/*; do
+    name=$(basename "$entry" | tr ' ' '_')
+    echo "real-$name|$name|-f -s - --timestamp=none"
+    echo "real-deep-$name|$name|-f -s - --timestamp=none --deep"
+    echo "cert-real-$name|$name|-f -s \$ID_DEVID \$CERT"
+    echo "cert-real-deep-$name|$name|-f -s \$ID_DEVID \$CERT --deep"
+  done
+}
+
+prepareReal() {
+  local bundles=${1:-} entry
+  if [ -z "$bundles" ] || [ ! -d "$bundles" ]; then
+    echo "usage: macos-check.sh prepare-real <dir> <bundles>" 1>&2
+    exit 2
+  fi
+  if [ -e "$dir/input" ]; then
+    echo "$dir/input exists; use an empty directory" 1>&2
+    exit 1
+  fi
+
+  mkdir -p "$dir/input" || exit 1
+  touch "$dir/real"
+  "$root/../common/tests/scripts/mkpki.sh" "$dir/pki" > /dev/null 2>&1 ||
+    exit 1
+  printf 'ID_DEVID=' > "$dir/identities"
+  openssl x509 -in "$dir/pki/developer-id.pem" -noout -fingerprint -sha1 |
+    sed 's/.*=//; s/://g' >> "$dir/identities"
+
+  # tar keeps the symbolic links and hard links of the bundles.
+  for entry in "$bundles"/*; do
+    (cd "$(dirname "$entry")" && tar cf - "$(basename "$entry")") |
+      (cd "$dir/input" && tar xf -) || exit 1
+    case $entry in
+      *' '*) mv "$dir/input/$(basename "$entry")" \
+               "$dir/input/$(basename "$entry" | tr ' ' '_')" || exit 1 ;;
+    esac
+  done
+
+  realCases "$bundles" > "$dir/cases"
   signCases "$root/codesign" "$dir/ours" "$dir/pki"
   echo "prepared $dir; copy it to the Mac and run: macos-check.sh check <dir>"
 }
@@ -678,6 +753,7 @@ signWithApple() {
 
   for kind in development development-ec distribution iphone-distribution \
               developer-id; do
+    [ -e "$dir/pki/$kind.p12" ] || continue
     security import "$dir/pki/$kind.p12" -k "$keychain" -P test -A \
       > /dev/null || exit 1
   done
@@ -715,8 +791,8 @@ makeDiskImages() {
 
 check() {
   local name input commands same=0 differ=0 known=0 failed=0 later=0
-  rm -rf "${dir:?}/apple" "${dir:?}/shown"
-  makeDiskImages
+  rm -rf "${dir:?}/apple" "${dir:?}/shown" "${dir:?}/shown-input"
+  [ -e "$dir/real" ] || makeDiskImages
   signWithApple
 
   while IFS='|' read -r name input commands; do
@@ -760,6 +836,8 @@ check() {
   done < "$dir/cases"
 
   show codesign "$dir/apple" "$dir/shown"
+  # The signatures of the copied code, as Apple signed it.
+  [ ! -e "$dir/real" ] || show codesign "$dir/input" "$dir/shown-input" input
   echo "identical: $same; expected differences: $known;" \
        "other differences: $differ; for compare: $later;" \
        "ours rejected by Apple: $failed"
@@ -790,6 +868,23 @@ compare() {
   echo "cases: $total; expected differences: $known; other differences:" \
        "$differ"
 
+  # The signatures of the copied code, as Apple signed it.
+  if [ -e "$dir/real" ]; then
+    rm -rf "${dir:?}/shown-input-ours"
+    show "$root/codesign" "$dir/input" "$dir/shown-input-ours" input
+
+    for name in "$dir"/shown-input/*; do
+      name=$(basename "$name")
+      if ! diff "$dir/shown-input/$name" "$dir/shown-input-ours/$name" \
+           > /dev/null; then
+        differ=$((differ + 1))
+        echo "DIFF input $name:"
+        diff "$dir/shown-input/$name" "$dir/shown-input-ours/$name" |
+          head -20
+      fi
+    done
+  fi
+
   # The cases with a certificate, signed with the times of Apple's, and
   # the images of hdiutil.
   signCases "$root/codesign" "$dir/ours-again" "$dir/pki" "$dir/apple"
@@ -817,7 +912,9 @@ compare() {
 
 case $mode in
   prepare) prepare ;;
+  prepare-real) prepareReal "${3:-}" ;;
   check) check ;;
   compare) compare ;;
-  *) echo "usage: macos-check.sh prepare|check|compare <dir>" 1>&2; exit 2 ;;
+  *) echo "usage: macos-check.sh prepare|check|compare <dir>" \
+          "| prepare-real <dir> <bundles>" 1>&2; exit 2 ;;
 esac
