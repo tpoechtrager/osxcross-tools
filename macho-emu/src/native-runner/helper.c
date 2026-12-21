@@ -864,20 +864,17 @@ struct stack {
 
 /* arm64_32 (op 11): the processors of the watches take 32-bit addresses, and code such as Clang's for an indirect
  * goto branches to a register with garbage in its upper half. Here the fetch from that address faults: continue at
- * the lower half, where all of the program is. Every other fault gets the default action, which ends the process
- * when the instruction faults again. */
+ * the lower half, where all of the program is. Every other fault goes to the loader as with the other programs. */
 #if defined(__aarch64__)
 static void on_segv(int sig, void* info, void* uc) {
   reg_t* r = UC_REGS(uc);
   u64 pc = r[32], addr = *(u64*)((char*)info + 16), tbi = 0x00ffffffffffffffull; /* si_addr; the top byte may be cleared */
-  struct ksigaction dfl = {0, 0, 0, {0}};
 
-  (void)sig;
   if (pc >> 32 && (addr & tbi) == (pc & tbi) && (pc < (uptr)__base || pc >= (uptr)__end)) {
     r[32] = pc & 0xffffffffull;
     return;
   }
-  sc(NR_sigaction, SIGSEGV, (long)&dfl, 0, 8, 0, 0);
+  on_fault(sig, info, uc);
 }
 
 static void addr32_install(void) {
