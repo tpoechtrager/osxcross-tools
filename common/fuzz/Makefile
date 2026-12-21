@@ -43,7 +43,7 @@ LDFLAGS =
 TARGETS = xz adc lzvn udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
           blob signature macho openstep plist
-OWN_TARGETS = aea aar xml partitions gzip
+OWN_TARGETS = aea aar xml partitions gzip xcode
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)

@@ -211,6 +211,10 @@ if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
       -out "$out/pkcs12/$kind-nomac.p12" > /dev/null 2>&1 || true
   done
 
+  # The Xcode.app signatures of the disk images of Xcode 4.3 to 7.3.1.
+  "$python" -I "$root/fuzz/xcode-seeds.py" "$work/pki" "$out/xcode" \
+    "$(command -v openssl)" > /dev/null 2>&1 || true
+
   printf 'fuzz' > "$work/content"
   openssl cms -sign -binary -in "$work/content" \
     -signer "$work/pki/development.pem" -inkey "$work/pki/development.key" \
