@@ -12,6 +12,8 @@
 #                  downloading them; their SHA-256 is checked as well
 #   OFFLINE=1      never download; the certificates must be in the
 #                  download directory or in APPLE_ROOTS_SOURCE
+#   UPDATE_CERTS=1 compare the certificates with Apple's published files
+#                  now, not only once a week, and fail on a difference
 
 APPLE_ROOTS_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 
@@ -22,7 +24,8 @@ APPLE_ROOTS_CPPFLAGS := -I$(THIRD_PARTY_SRC_ROOT)
 
 ifneq ($(MAKECMDGOALS),clean)
 APPLE_ROOTS_FETCH := $(shell APPLE_ROOTS_SOURCE='$(APPLE_ROOTS_SOURCE)' \
-                     OFFLINE='$(OFFLINE)' HOST_CXX='$(HOST_CXX)' \
+                     OFFLINE='$(OFFLINE)' UPDATE_CERTS='$(UPDATE_CERTS)' \
+                     HOST_CXX='$(HOST_CXX)' \
                      OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' \
                      sh '$(APPLE_ROOTS_DIR)/fetch-roots.sh' \
                      '$(APPLE_ROOTS_DOWNLOAD)' '$(APPLE_ROOTS_OUT)' 1>&2 || \

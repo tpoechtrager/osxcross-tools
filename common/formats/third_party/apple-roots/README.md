@@ -25,13 +25,27 @@ when its contents change, so a build without a change recompiles nothing. It use
 | Variable | Meaning |
 |---|---|
 | `APPLE_ROOTS_SOURCE=<dir>` | Take the files from this directory instead of downloading them. The SHA-256 is checked as well. |
-| `OFFLINE=1` | Never download. The files must be in `download/` or in `APPLE_ROOTS_SOURCE`, else the build stops. |
+| `OFFLINE=1` | Never download, and skip the weekly comparison. The files must be in `download/` or in `APPLE_ROOTS_SOURCE`, else the build stops. |
 
 A file whose SHA-256 differs from the manifest stops the build, whether it was downloaded or  
 given. The build never changes the manifest.
 
-Not implemented yet: the weekly comparison with Apple's published files that the plan  
-describes (`UPDATE_CERTS=1`). Until then, the check time is updated by hand.
+## Weekly comparison with Apple
+
+When a week (604800 seconds) has passed since the check time of the manifest or the last  
+successful comparison, a build downloads each file again from its URL (with time limits) and  
+compares it with the pin. A match is recorded in `download/<file name>.checked`; nothing is  
+recompiled. Other bytes or a failed download print a warning, the build goes on with the pinned  
+certificate and the check stays due. A malformed or future time in the `.checked` file is  
+ignored. The build never changes the manifest: update the check time there by hand after a  
+review.
+
+| Variable | Meaning |
+|---|---|
+| `UPDATE_CERTS=1` | Compare now, even if the last check is recent. A difference or a failed download stops the build. Not with `OFFLINE=1`. |
+
+The comparison only covers the URLs in the manifest. It cannot find a new root, does not check  
+revocation and does not change programs that were built before.
 
 ## Which roots and why
 

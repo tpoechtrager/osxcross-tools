@@ -11,7 +11,9 @@
 #   - apple-roots/fetch-roots.sh: a certificate with the pinned SHA-256 is
 #     turned into apple-roots.inc, which is not written again without a
 #     change; a wrong SHA-256, a malformed manifest, a URL that is not
-#     Apple's and OFFLINE=1 without the file stop it
+#     Apple's and OFFLINE=1 without the file stop it; the weekly comparison
+#     with the published file (with a fake curl): due, not due, forced,
+#     other bytes and a failed download, a future cache time
 #   - common/tools/shasum.cpp gives the digests of Python's hashlib
 #   - system-probe.sh: each failure mode of the system libraries
 #     (a missing header, a missing library, a header that does not match the
@@ -192,7 +194,8 @@ mkdir -p "$work/roots-src"
 printf 'not a certificate' > "$work/roots-src/Test.cer"
 rootSum=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$work/roots-src/Test.cer")
 tab=$(printf '\t')
-rootLine="Test.cer${tab}https://www.apple.com/test/Test.cer${tab}$rootSum${tab}2026-01-01T00:00:00Z"
+nowIso=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+rootLine="Test.cer${tab}https://www.apple.com/test/Test.cer${tab}$rootSum${tab}$nowIso"
 printf '# comment\n%s\n' "$rootLine" > "$work/roots.txt"
 
 expect_ok "apple-roots: pinned file" env APPLE_ROOTS_MANIFEST="$work/roots.txt" \
@@ -246,6 +249,75 @@ printf '# only a comment\n' > "$work/roots-none.txt"
 expect_fail "apple-roots: no certificates" "no certificates" \
   env APPLE_ROOTS_MANIFEST="$work/roots-none.txt" sh "$roots" \
   "$work/roots-dl" "$work/roots-out"
+
+# --- the weekly comparison with Apple's file, through a fake curl that
+# copies $FAKE_CERT and counts its calls in $work/curl-calls
+mkdir -p "$work/fakebin"
+cat > "$work/fakebin/curl" <<'FAKE'
+#!/bin/sh
+echo x >> "$FAKE_CALLS"
+[ -z "${FAKE_FAIL:-}" ] || exit 22
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then cp "$FAKE_CERT" "$2"; exit 0; fi
+  shift
+done
+exit 2
+FAKE
+chmod +x "$work/fakebin/curl"
+printf 'not a certificate' > "$work/roots-src/Test.cer"
+printf 'not a certificate' > "$work/roots-same.cer"
+printf 'another file' > "$work/roots-other.cer"
+printf '%s\n' "Test.cer${tab}https://www.apple.com/test/Test.cer${tab}$rootSum${tab}2026-01-01T00:00:00Z" \
+  > "$work/roots-old.txt"
+calls=$work/curl-calls
+weekly() {
+  env PATH="$work/fakebin:$PATH" FAKE_CALLS="$calls" APPLE_ROOTS_SOURCE="$work/roots-src" \
+    "$@" sh "$roots" "$work/roots-wk" "$work/roots-wk-out"
+}
+count() {
+  if [ -f "$calls" ]; then wc -l < "$calls" | tr -d ' '; else echo 0; fi
+}
+
+rm -f "$calls"
+expect_ok "apple-roots: weekly check due" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-same.cer"
+if [ "$(count)" = 1 ] && [ -f "$work/roots-wk/Test.cer.checked" ]; then pass; else
+  bad "apple-roots: the due check did not download once and record it"; fi
+expect_ok "apple-roots: weekly check not due" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-same.cer"
+[ "$(count)" = 1 ] && pass || bad "apple-roots: a fresh check downloaded again"
+expect_ok "apple-roots: UPDATE_CERTS=1" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-same.cer" UPDATE_CERTS=1
+[ "$(count)" = 2 ] && pass || bad "apple-roots: UPDATE_CERTS=1 did not download"
+
+echo 99999999999 > "$work/roots-wk/Test.cer.checked"
+expect_ok "apple-roots: future cache time" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-same.cer"
+[ "$(count)" = 3 ] && pass || bad "apple-roots: a future cache time suppressed the check"
+
+rm -f "$work/roots-wk/Test.cer.checked"
+expect_ok "apple-roots: other bytes warn" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-other.cer"
+grep -q -F "now has SHA-256" "$work/out" && pass ||
+  bad "apple-roots: no warning for other bytes"
+[ ! -f "$work/roots-wk/Test.cer.checked" ] && pass ||
+  bad "apple-roots: a mismatch was recorded as a successful check"
+expect_fail "apple-roots: other bytes with UPDATE_CERTS=1" "now has SHA-256" \
+  weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" FAKE_CERT="$work/roots-other.cer" \
+  UPDATE_CERTS=1
+expect_ok "apple-roots: failed download warns" weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" \
+  FAKE_CERT="$work/roots-same.cer" FAKE_FAIL=1
+grep -q -F "cannot download" "$work/out" && pass ||
+  bad "apple-roots: no warning for a failed download"
+expect_fail "apple-roots: failed download with UPDATE_CERTS=1" "cannot download" \
+  weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" FAKE_CERT="$work/roots-same.cer" \
+  FAKE_FAIL=1 UPDATE_CERTS=1
+expect_fail "apple-roots: OFFLINE=1 and UPDATE_CERTS=1" "exclude each other" \
+  weekly APPLE_ROOTS_MANIFEST="$work/roots-old.txt" OFFLINE=1 UPDATE_CERTS=1
+before=$(count)
+expect_ok "apple-roots: OFFLINE=1 skips the check" weekly \
+  APPLE_ROOTS_MANIFEST="$work/roots-old.txt" OFFLINE=1
+[ "$(count)" = "$before" ] && pass || bad "apple-roots: OFFLINE=1 downloaded"
 
 # --- the checksum tool against Python
 mkdir -p "$work/sha"

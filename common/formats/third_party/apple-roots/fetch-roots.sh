@@ -14,6 +14,14 @@
 #
 # Writes <output dir>/apple-roots.inc only if its contents change, so that a
 # build without a change recompiles nothing.
+#
+# Once a week (604800 seconds after the check time of the manifest or the
+# last successful check, kept in <download dir>/<file name>.checked), and
+# always with UPDATE_CERTS=1, the file at the URL is downloaded again and
+# compared with the pin. Other bytes or a failed download only warn, and the
+# pinned certificate stays; with UPDATE_CERTS=1 they stop the build. A
+# successful check changes nothing but the .checked file. OFFLINE=1 skips
+# the check; OFFLINE=1 together with UPDATE_CERTS=1 is an error.
 
 set -eu
 
@@ -35,10 +43,95 @@ offline=${OFFLINE:-0}
 
 . "$here/fetch-common.sh"
 
+update=${UPDATE_CERTS:-0}
+
 case $offline in
   0|1) ;;
   *) fail "OFFLINE must be 0 or 1, not $offline" ;;
 esac
+case $update in
+  0|1) ;;
+  *) fail "UPDATE_CERTS must be 0 or 1, not $update" ;;
+esac
+[ "$offline" = 0 ] || [ "$update" = 0 ] ||
+  fail "OFFLINE=1 and UPDATE_CERTS=1 exclude each other"
+
+now=$(date -u +%s)
+week=604800
+
+warn() {
+  echo "$name: warning: $*" 1>&2
+}
+
+# Seconds since 1970 of YYYY-MM-DDTHH:MM:SSZ (days from the civil date).
+iso_seconds() {
+  echo "$1" | awk -F'[-T:Z]' '{
+    y = $1; m = $2 + 0
+    if (m <= 2) { y--; m += 12 }
+    days = 365 * y + int(y / 4) - int(y / 100) + int(y / 400)
+    days += int((153 * (m - 3) + 2) / 5) + $3 - 719469
+    print days * 86400 + $4 * 3600 + $5 * 60 + $6
+  }'
+}
+
+# get with time limits, for the check that runs during ordinary builds.
+get_bounded() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --connect-timeout 10 --max-time 60 -o "$2" "$1"
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -T 30 -t 1 -O "$2" "$1"
+  else
+    get "$1" "$2"
+  fi
+}
+
+# check_remote <file> <url> <sha256> <check time of the manifest>
+check_remote() {
+  state=$download/$1.checked
+  last=$(iso_seconds "$4")
+  cached=$(cat "$state" 2>/dev/null || true)
+
+  # A malformed or future time in the cache is ignored.
+  case $cached in
+    ''|*[!0-9]*) ;;
+    *) if [ "$cached" -le "$now" ] && [ "$cached" -gt "$last" ]; then
+         last=$cached
+       fi ;;
+  esac
+
+  if [ "$update" = 0 ] && [ "$last" -le "$now" ] &&
+     [ $((now - last)) -lt $week ]; then
+    return 0
+  fi
+
+  mkdir -p "$download"
+  part=$download/$1.check.$$
+  rm -f "$part"
+
+  if ! get_bounded "$2" "$part"; then
+    rm -f "$part"
+    [ "$update" = 0 ] || fail "cannot download $2 to compare it"
+    warn "cannot download $2 to compare it with the pin; using the" \
+         "pinned certificate"
+    return 0
+  fi
+
+  remote=$(file_sha256 "$part")
+  rm -f "$part"
+
+  if [ "$remote" != "$3" ]; then
+    [ "$update" = 0 ] ||
+      fail "$2 now has SHA-256 $remote, the manifest pins $3;" \
+           "review it and change the manifest by hand"
+    warn "$2 now has SHA-256 $remote, the manifest pins $3; using the" \
+         "pinned certificate until the manifest is reviewed"
+    return 0
+  fi
+
+  printf '%s\n' "$now" > "$state.tmp.$$"
+  mv "$state.tmp.$$" "$state"
+  [ "$update" = 0 ] || echo "$name: $2 matches the pin" 1>&2
+}
 
 tab=$(printf '\t')
 mkdir -p "$out"
@@ -114,6 +207,8 @@ while IFS= read -r line || [ -n "$line" ]; do
   have=$(file_sha256 "$cert")
   [ "$have" = "$sha256" ] ||
     fail "SHA-256 of $cert is $have, the manifest pins $sha256"
+
+  [ "$offline" = 1 ] || check_remote "$file" "$url" "$sha256" "$checked"
 
   {
     echo "const uint8_t AppleRoot$count[] = {"
