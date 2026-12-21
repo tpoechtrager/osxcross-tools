@@ -104,6 +104,12 @@ int main(int argc, char** argv) {
   char page[16];
   if (vm_msync(mach_task_self(), (vm_address_t)page, sizeof(page), VM_SYNC_SYNCHRONOUS) != KERN_SUCCESS) return 22;
 
+  // dyld_info reads the architecture from the header that _dyld_get_shared_cache_range returns, without a null check
+  extern const void* _dyld_get_shared_cache_range(size_t*);
+  size_t cache_len = 1;
+  const char* cache = _dyld_get_shared_cache_range(&cache_len);
+  if (!cache || cache_len != 0 || strncmp(cache, "dyld_v1", 7)) return 23;
+
   puts("bsd-compat: ok");
   return 0;
 }
