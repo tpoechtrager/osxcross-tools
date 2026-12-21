@@ -136,6 +136,9 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-e
 # libdispatch, digests and the other libSystem services of Xcode's ld
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"
+# CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
+par clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncrypto.c" -o "$O/obj/commoncrypto.o"
+par clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncryptor.c" -o "$O/obj/commoncryptor.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libsystem-os.c" -o "$O/obj/libsystem-os.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/vformat.c" -o "$O/obj/vformat.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strtod.c" -o "$O/obj/strtod.o"

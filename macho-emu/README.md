@@ -932,6 +932,19 @@ Behavior to know:
 - `lrint` and `lround` of a value outside the range follow the CPU (arm64: saturation, x86_64: the most negative
   number), as on Darwin.
 - The SIMD functions of libsystem_m (`__sin_d2`, `_simd_*`) and the half-precision functions are missing.
+### CommonCrypto
+
+`libc/commoncrypto.c` and `libc/commoncryptor.c` implement the interfaces of `<CommonCrypto/...>` that need  
+no hardware: `CC_MD4`, `CC_MD5`, `CC_SHA1`, `CC_SHA224`, `CC_SHA256`, `CC_SHA384` and `CC_SHA512` (one-shot and  
+`_Init`/`_Update`/`_Final`), `CCHmac*`, `CCKeyDerivationPBKDF` (PBKDF2 with HMAC-SHA-1 to SHA-512),  
+`CCRandomGenerateBytes` and `CCCryptor*` / `CCCrypt` for AES (128, 192, 256), DES, 3DES and RC4 in ECB, CBC,  
+CFB, CFB8, CTR and OFB mode, with PKCS7 padding for ECB and CBC. The results and the sizes of the output of  
+update and final are those of macOS 26 ([commoncrypto-digest.c](tests/selftest/commoncrypto-digest.c),  
+[commoncrypto-cryptor.c](tests/selftest/commoncrypto-cryptor.c)). Not implemented: CAST, RC2 and Blowfish  
+(`kCCUnimplemented`), GCM, CCM and XTS, `CCCalibratePBKDF`, `CC_MD2`. As on macOS, decrypting with padding does  
+not check the padding bytes, only a last byte between 1 and the block size is removed; `CCCryptorCreateFromData`  
+allocates the cryptor itself and ignores the memory it gets.  
+
 ### Locales and wide characters
 
 Programs start in the C locale. As on Darwin, its code set is `US-ASCII`, but every byte is a character  

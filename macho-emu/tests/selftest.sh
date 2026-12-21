@@ -260,6 +260,8 @@ thr-stress thr-stress 0 -- --timeout 120
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
+commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
+commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
 sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
