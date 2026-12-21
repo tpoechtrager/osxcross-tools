@@ -65,24 +65,6 @@ std::string Bundle::getCodeResourcesPath() const {
   return util::joinPath(contentDir, "_CodeSignature/CodeResources");
 }
 
-bool hasBundleExtension(const std::string &name) {
-  static const char *const Extensions[] = {
-      ".app",    ".framework", ".appex",   ".xpc",
-      ".bundle", ".plugin",    ".kext",    ".systemextension",
-      ".dext",   ".qlgenerator", ".mdimporter", ".prefPane",
-      ".saver",  ".service",   ".wdgt",    ".ideplugin"};
-
-  for (const char *extension : Extensions) {
-    const std::string text = extension;
-
-    if (name.size() > text.size() &&
-        !name.compare(name.size() - text.size(), text.size(), text))
-      return true;
-  }
-
-  return false;
-}
-
 bool openBundle(const std::string &path, const std::string &version,
                 Bundle &bundle, std::string &error) {
   Bundle result;

@@ -67,9 +67,9 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
     NestedCodeInfo;
 
 // The nested code of a bundle, deepest first, in the order in which it
-// must be signed: bundles with an extension of hasBundleExtension() and
-// Mach-O files in the places where macOS bundles have nested code
-// (Frameworks/, PlugIns/, MacOS/, ...), also in shallow bundles.
+// must be signed: directories with a dot in their name and Mach-O files
+// in the places where macOS bundles have nested code (Frameworks/,
+// PlugIns/, MacOS/, ...), also in shallow bundles.
 bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
                     std::string &error);
 

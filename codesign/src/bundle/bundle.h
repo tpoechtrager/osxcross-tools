@@ -55,10 +55,6 @@ struct Bundle {
   std::string getCodeResourcesPath() const;
 };
 
-// Bundle extensions: a directory with one of them is nested code when it
-// is inside another bundle.
-bool hasBundleExtension(const std::string &name);
-
 // Reads the layout of the bundle at 'path', whatever its extension.
 // 'version' selects the version of a versioned bundle (default:
 // Versions/Current). Fails with the

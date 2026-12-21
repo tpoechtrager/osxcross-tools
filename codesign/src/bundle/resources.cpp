@@ -190,7 +190,11 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
     }
 
     if (util::isDirectory(fullPath)) {
-      if (nestedAware && rule && rule->nested && hasBundleExtension(name)) {
+      // Apple's codesign takes any directory with a dot in its name as a
+      // nested bundle (ResourceBuilder::scan()), such as Xcode's
+      // .dvtplugin and .xrplugin bundles.
+      if (nestedAware && rule && rule->nested &&
+          name.find('.') != std::string::npos) {
         out.push_back({NESTED_ENTRY, path, fullPath, rule});
         continue;
       }
