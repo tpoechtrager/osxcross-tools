@@ -21,6 +21,7 @@
 #endif
 
 #include <algorithm>
+#include <iterator>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -625,6 +626,50 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
   root.set("rules2", rulesToPlist(rules.rules2));
   data = util::toBytes(plist::writeXML(root));
   return true;
+}
+
+bool hasWeakRules(const util::Bytes &data, const std::string &resources,
+                  bool &version1) {
+  plist::Value stored;
+  version1 = false;
+
+  if (!plist::parse(util::toString(data), stored) || !stored.isDict())
+    return false;
+
+  const plist::Value &rules = stored["rules2"];
+
+  if (!rules.isDict()) {
+    version1 = stored["rules"].isDict();
+    return false;
+  }
+
+  // BundleDiskRep::allowedResourceOmissions().
+  const std::string allowed[] = {"^(.*/)?\\.DS_Store$", "^Info\\.plist$",
+                                 "^PkgInfo$",
+                                 "^" + resources +
+                                     ".*\\.lproj/locversion.plist$"};
+  bool coversAll = false;
+
+  for (size_t i = 0; i < rules.keys.size(); ++i) {
+    const std::string &pattern = rules.keys[i];
+    const plist::Value &value = rules.values[i];
+
+    if (pattern == "^.*" && value.type == plist::Value::BOOLEAN &&
+        value.boolean) {
+      coversAll = true;
+      continue;
+    }
+
+    const bool omit = value.type == plist::Value::BOOLEAN
+                          ? !value.boolean
+                          : value["omit"].boolean;
+
+    if (omit && std::find(std::begin(allowed), std::end(allowed),
+                          pattern) == std::end(allowed))
+      return true;
+  }
+
+  return !coversAll;
 }
 
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,

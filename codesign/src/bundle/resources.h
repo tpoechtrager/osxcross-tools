@@ -105,6 +105,15 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 
+// Whether the CodeResources 'data' of a bundle has only version 1 rules
+// ('version1') or weak rules (SecStaticCode::hasWeakResourceRules() of
+// Apple's libsecurity_codesigning): rules2 without "^.*" = true, or an omit
+// rule other than those of .DS_Store, Info.plist, PkgInfo and
+// locversion.plist in the resource directory 'resources'
+// (Bundle::resources).
+bool hasWeakRules(const util::Bytes &data, const std::string &resources,
+                  bool &version1);
+
 // The content directory (real path) and the rules of files2 of a bundle
 // whose resources are being checked.
 struct ResourceScope {

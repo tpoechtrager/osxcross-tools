@@ -478,6 +478,32 @@ TEST("a shallow bundle with a Resources directory") {
   CHECK_EQ(harness::runCodesign({"-v", lib}).exitCode, 0);
 }
 
+TEST("weak resource rules are refused unless --no-strict") {
+  // As IOKit.framework of the iOS simulator runtime of Xcode 12.5.1: a
+  // signature with the rules of a shallow bundle, in a versioned
+  // framework. Apple's codesign on macOS 26.0 refused it with -v and every
+  // --strict option, and accepted it with --no-strict.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  const std::string shallow = ut::tmpDir() + "/A";
+  harness::writeInfoPlist(shallow + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (shallow + "/Kit").c_str()));
+  REQUIRE(harness::runCodesign({"-s", "-", shallow}).exitCode == 0);
+  REQUIRE(ut::makeDirs(lib + "/Versions"));
+  REQUIRE(!rename(shallow.c_str(), (lib + "/Versions/A").c_str()));
+  REQUIRE(ut::makeSymlink("A", lib + "/Versions/Current"));
+
+  for (const char *flag : {"-v", "--strict", "--strict=symlinks"}) {
+    ut::Context context(flag);
+    ut::RunResult result = harness::runCodesign({"-v", flag, lib});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, lib + ": resource envelope is obsolete (custom omit "
+                               "rules)\n");
+  }
+
+  CHECK_EQ(harness::runCodesign({"-v", "--no-strict", lib}).exitCode, 0);
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);

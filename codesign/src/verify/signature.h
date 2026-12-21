@@ -31,7 +31,7 @@ struct Options {
   Options()
       : external(nullptr), hasInfoPlist(false), hasResources(false),
         quick(false), ignoreResources(false), strictSymlinks(false),
-        strictSideband(false) {}
+        strictSideband(false), strict(true) {}
 
   const signature::DetachedSignature *external; // -D, main code only
 
@@ -54,6 +54,9 @@ struct Options {
   bool ignoreResources;
   bool strictSymlinks;
   bool strictSideband;
+  // Unless --no-strict: Apple's codesign refuses resource rules that omit
+  // more than it allows (kSecCSStrictValidate).
+  bool strict;
 
   // Checks the CMS signature of a signature that is not ad hoc; sets the
   // message and returns false if it is not valid. Without it, such
@@ -71,6 +74,10 @@ enum Status {
   INVALID_RESOURCE_DIRECTORY,
   // A bundle whose signature does not seal its resources.
   NO_RESOURCES,
+  // Resource rules that omit files that Apple's codesign does not allow
+  // to omit, or only version 1 rules.
+  WEAK_RESOURCE_RULES,
+  WEAK_RESOURCE_ENVELOPE,
   UNSUITABLE,  // not a Mach-O file, or a damaged one
   NO_ARCHITECTURE, // the file does not have Options::architecture
 };

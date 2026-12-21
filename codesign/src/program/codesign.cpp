@@ -860,6 +860,7 @@ int verifyFile(const Options &options, const std::string &path) {
   verifyOptions.ignoreResources = options.ignoreResources;
   verifyOptions.strictSymlinks = options.strictSymlinks;
   verifyOptions.strictSideband = options.strictSideband;
+  verifyOptions.strict = !options.noStrict;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
   signature::EmbeddedSignature generic;
@@ -935,6 +936,12 @@ int verifyFile(const Options &options, const std::string &path) {
   case verify::INVALID_RESOURCE_DIRECTORY:
     message = "invalid resource directory (directory or signature have "
               "been modified)";
+    break;
+  case verify::WEAK_RESOURCE_RULES:
+    message = "resource envelope is obsolete (custom omit rules)";
+    break;
+  case verify::WEAK_RESOURCE_ENVELOPE:
+    message = "resource envelope is obsolete (version 1 signature)";
     break;
   case verify::NO_RESOURCES:
     message = "code has no resources but signature indicates they must be "

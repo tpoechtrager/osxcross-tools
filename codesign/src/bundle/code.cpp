@@ -383,6 +383,17 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    const util::Bytes &resources,
                    std::vector<ResourceScope> &scopes, VerifyResult &result,
                    std::string &error) {
+  // Apple's codesign checks the rules before the files
+  // (SecStaticCode::validateResources()).
+  bool version1 = false;
+
+  if (codeOptions.strict &&
+      (hasWeakRules(resources, bundle.resources, version1) || version1)) {
+    result.code.status = version1 ? verify::WEAK_RESOURCE_ENVELOPE
+                                  : verify::WEAK_RESOURCE_RULES;
+    return true;
+  }
+
   const std::map<std::string, std::string> sealed =
       getSealedCDHashes(resources);
   bool failed = false;
