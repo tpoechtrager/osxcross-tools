@@ -50,8 +50,8 @@ remove it.
 
 ## Signing and verifying apps
 
-Pass the app directory or its main executable to sign the entire app, including its resources.  
-Signing a helper in the same directory affects only that helper.
+Pass the app directory or its main executable to sign, verify or display the entire app, including  
+its resources. Signing a helper in the same directory affects only that helper.
 
 `codesign` uses `CFBundleExecutable` in `Info.plist` to identify the main executable. If the key  
 is missing or empty, it looks for a file named after the app. For example, it recognizes  

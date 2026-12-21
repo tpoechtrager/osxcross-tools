@@ -338,6 +338,42 @@ TEST("strict symlinks into nested code and into the outer bundle") {
                            "/Resources/outer-info\n");
 }
 
+TEST("the main executable stands for its bundle") {
+  // Apple's codesign on macOS 26 verifies and shows the main executable
+  // of a bundle as the bundle (DiskRep::bestGuess() in
+  // libsecurity_codesigning): Contents/MacOS/<name>, Versions/A/<name>
+  // and the executable of a shallow bundle. Other code in the bundle stays
+  // a Mach-O file.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string main = app + "/Contents/MacOS/App";
+  const std::string lib =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/Lib";
+
+  for (const std::string &path : {main, lib}) {
+    ut::Context context(path);
+    ut::RunResult result = harness::runCodesign({"-vv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                             ": satisfies its Designated Requirement\n");
+    result = harness::runCodesign({"-dvvv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, "bundle with Mach-O thin (arm64)\n");
+    CHECK_CONTAINS(result.err, "Sealed Resources version=2 rules=13");
+  }
+
+  const std::string helper = app + "/Contents/MacOS/helper";
+  ut::RunResult result = harness::runCodesign({"-dvvv", helper});
+  CHECK_CONTAINS(result.err, "Format=Mach-O thin (x86_64)\n");
+
+  const std::string mobile = harness::makeShallowApp();
+  REQUIRE(harness::runCodesign({"-s", "-", mobile}).exitCode == 0);
+  result = harness::runCodesign({"-v", mobile + "/Mobile"});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-dvvv", mobile + "/Mobile"});
+  CHECK_CONTAINS(result.err, "bundle with Mach-O thin (arm64)\n");
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);

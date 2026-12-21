@@ -497,6 +497,25 @@ bool findExecutableBundle(const std::string &path, const std::string &version,
   return false;
 }
 
+// Apple's codesign takes the main executable of a bundle as the bundle
+// when it verifies or displays it (DiskRep::bestGuess()): Format=bundle,
+// the bundle's Info.plist and resources. 'root' and 'version' are those
+// of the bundle. Not for -D, whose signature is of the file.
+bool findOwningBundle(const Options &options, const std::string &path,
+                      std::string &root, std::string &version) {
+  bundle::Bundle opened;
+  std::string ignored;
+
+  if (options.external || util::isDirectory(path) ||
+      !findExecutableBundle(path, options.bundleVersion, opened, ignored))
+    return false;
+
+  root = opened.root;
+  version = opened.versioned ? util::getBaseName(opened.contentDir)
+                             : std::string();
+  return true;
+}
+
 // --file-list describes the outer signature, even with --deep.
 void listSignatureFiles(const std::string &path, const std::string &version,
                         std::vector<std::string> &paths) {
@@ -848,12 +867,15 @@ int verifyFile(const Options &options, const std::string &path) {
   verify::Result result;
   bundle::VerifyResult bundleResult;
   util::Bytes data;
+  std::string target = path, version = options.bundleVersion;
+  const bool isBundle = util::isDirectory(path) ||
+                        findOwningBundle(options, path, target, version);
 
-  if (util::isDirectory(path)) {
+  if (isBundle) {
     std::string error;
 
-    if (!bundle::verifyBundle(path, options.deep, options.bundleVersion,
-                              verifyOptions, bundleResult, error))
+    if (!bundle::verifyBundle(target, options.deep, version, verifyOptions,
+                              bundleResult, error))
       return fail(path, error);
 
     result = bundleResult.code;
@@ -948,12 +970,12 @@ int verifyFile(const Options &options, const std::string &path) {
   if (plain)
     return checkRequirements(options, path, generic, macho::Image(), nullptr);
 
-  if (util::isDirectory(path)) {
+  if (isBundle) {
     bundle::Bundle opened;
     signature::EmbeddedSignature embedded;
     std::string error;
 
-    if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+    if (!bundle::openBundle(target, version, opened, error))
       return fail(path, error);
 
     if (opened.detached) {
@@ -1261,6 +1283,7 @@ int displayFile(const Options &options, const std::string &path) {
   util::Bytes data;
   bundle::Bundle opened;
   std::string codePath = path;
+  std::string root, version;
 
   if (util::isDirectory(path)) {
     std::string error;
@@ -1272,6 +1295,11 @@ int displayFile(const Options &options, const std::string &path) {
       return displayDetachedBundle(options, path, opened);
 
     codePath = opened.executablePath;
+  } else if (findOwningBundle(options, path, root, version)) {
+    std::string error;
+
+    if (!bundle::openBundle(root, version, opened, error))
+      return fail(path, error);
   }
 
   if (int status = readCode(codePath, data, options.external != nullptr))
