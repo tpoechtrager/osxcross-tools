@@ -12,8 +12,6 @@
     errno = ENOSYS;                                                                                \
     return -1;                                                                                     \
   }
-UNAVAILABLE(getpriority)
-UNAVAILABLE(setpriority)
 UNAVAILABLE(copyfile)
 /* dladdr and the other dyld functions are in dyld/dlfcn.c and dyld/dyld-images.c. */
 

@@ -797,7 +797,7 @@ Real implementations of the functions that are easy to miss:
 
 - Files: `open` and `openat` (with the flags of Darwin and its errno values), `read`, `write`, `readv`,  
   `writev`, `pread`, `pwrite`, `lseek`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `fchdir`, `mkstemp`,  
-  `mkdtemp`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
+  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
   `dup2`, `pipe`, `fsync`, `flock`, `realpath`, `access`.  
   `stat`, `lstat`, `fstat` and `fstatat` fill every field of `struct stat` of the SDK, including the  
   nanoseconds and the birth time (the modification time on a host without it). `statfs`, `fstatfs`,  
@@ -821,6 +821,10 @@ Real implementations of the functions that are easy to miss:
   `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
   numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
   (with `--native` only the time of the loader, not of the helper that runs the program).  
+  `setuid`, `seteuid`, `setreuid` and the `gid` calls succeed for the current ids and fail with `EPERM`  
+  otherwise, as for a user without privileges. `getpriority` and `setpriority` keep the nice value of the  
+  process in the C library, without effect on the host; other processes report 0. `getdtablesize`  
+  is `RLIMIT_NOFILE`.  
 - Directories: `opendir`, `fdopendir`, `readdir`, `readdir_r`, `rewinddir`, `telldir`, `seekdir`, `closedir`, `dirfd`
   with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
@@ -837,7 +841,7 @@ Real implementations of the functions that are easy to miss:
   `strerror`, `strerror_r`, `perror`, `strsignal`, `sys_errlist` and `sys_siglist` have the texts of macOS 26.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
-  and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
+  and the other integer conversions, `strtonum`, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
