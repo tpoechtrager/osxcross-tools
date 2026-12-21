@@ -62,49 +62,6 @@ long pathconf(const char* path, int name) {
   return -1;
 }
 
-/* frexp: x = m * 2^e with 0.5 <= |m| < 1. long double is double on these targets. */
-double frexp(double x, int* e) {
-  union {
-    double d;
-    uint64_t u;
-  } v = {x};
-
-  int ex = (int)((v.u >> 52) & 0x7ff);
-  *e = 0;
-  if (ex == 0x7ff || x == 0)
-    return x;
-  if (ex == 0) {
-    v.d = x * 18014398509481984.0; /* 2^54 */
-    ex = (int)((v.u >> 52) & 0x7ff) - 54;
-  }
-  *e = ex - 1022;
-  v.u = (v.u & ~(0x7ffULL << 52)) | (1022ULL << 52);
-  return v.d;
-}
-
-float frexpf(float x, int* e) {
-  union {
-    float f;
-    uint32_t u;
-  } v = {x};
-
-  int ex = (int)((v.u >> 23) & 0xff);
-  *e = 0;
-  if (ex == 0xff || x == 0)
-    return x;
-  if (ex == 0) {
-    v.f = x * 16777216.0f; /* 2^24 */
-    ex = (int)((v.u >> 23) & 0xff) - 24;
-  }
-  *e = ex - 126;
-  v.u = (v.u & ~(0xffu << 23)) | (126u << 23);
-  return v.f;
-}
-
-long double frexpl(long double x, int* e) {
-  return frexp((double)x, e);
-}
-
 /* One thread: nothing to wait for. */
 
 struct emu_utimbuf {

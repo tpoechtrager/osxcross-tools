@@ -119,6 +119,23 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libsyste
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/vformat.c" -o "$O/obj/vformat.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strtod.c" -o "$O/obj/strtod.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/scanf.c" -o "$O/obj/scanf.o"
+# libm: musl's math and complex functions (libc/libm/musl, with the assembler files of musl replaced by C), the
+# floating-point environment and the functions that only Darwin has. Not compiled with -include emulibc.h:
+# the functions compute only and may be preempted.
+LM=$B/src/macho-runtime/libc/libm
+LMF="$CF -ffreestanding -fno-builtin -ffp-model=strict -fno-math-errno -I$LM/shim -I$LM/musl"
+case $EMU_ARCH in
+  arm64 | arm64_32) LM_ARCH=aarch64 ;;
+  x86_64) LM_ARCH=x86_64 ;;
+  *) LM_ARCH=none ;;
+esac
+for f in "$LM"/musl/*.c; do
+  b=$(basename "$f" .c)
+  [ -f "$LM/musl/$LM_ARCH/$b.c" ] && f=$LM/musl/$LM_ARCH/$b.c
+  par clang $LMF -w -include "$LM/shim/libm-defs.h" -c "$f" -o "$O/obj/libm-$b.o"
+done
+par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
+par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
 fi

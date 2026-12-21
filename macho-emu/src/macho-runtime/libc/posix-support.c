@@ -21,19 +21,6 @@ char* strdup(const char* s) {
   return p ? memcpy(p, s, n) : NULL;
 }
 
-double log2(double x) {
-  return log(x) * 1.4426950408889634;
-}
-
-double log10(double x) {
-  return log(x) * 0.4342944819032518;
-}
-
-double modf(double x, double* i) {
-  *i = trunc(x);
-  return *i == x ? copysign(0., x) : x - *i;
-}
-
 /* Mac Catalyst programs import it; LLVM's timer then reports 0. */
 int proc_pid_rusage(int pid, int flavor, void* buffer) {
   (void)pid;

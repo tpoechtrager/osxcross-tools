@@ -721,7 +721,7 @@ Real implementations of the functions that are easy to miss:
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
-  `arc4random` comes from the host.  
+  `arc4random` comes from the host. The math functions are in [Math library](#math-library).  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
@@ -760,10 +760,42 @@ A child that `fork` made and that exits without `exec` works with Unicorn and wi
 `--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
 threads `fork` fails with `ENOTSUP`.
 
+### Math library
+
+The `<math.h>`, `<complex.h>` and `<fenv.h>` functions are musl's, built into `libc.a` and into the
+`libsystem` image (sources in [src/macho-runtime/libc/libm/](src/macho-runtime/libc/libm/), license in
+`COPYRIGHT-musl` there). They compute in the emulated CPU, so results do not depend on the host.
+`libc/libm/darwin.c` and `libc/libm/fenv.c` add what Darwin has and musl lacks. The library has:
+
+- float, double and long double variants (long double is the x87 type on x86_64, else double);
+- the Darwin names `__sinpi`, `__cospi`, `__tanpi` (and the `f` variants), `__exp10`, `__sincos_stret` and its
+  relatives, `__fpclassify*`, `__isnan*` and the like, `__math_errhandling`, `lgamma_r`, `signgam`, `j0` to `yn`;
+- `fenv_t` and the constants of the SDK, with `feclearexcept`, `fetestexcept`, `feraiseexcept`, `fegetround`,
+  `fesetround`, `fegetenv`, `fesetenv`, `feholdexcept`, `feupdateenv`, `fegetexceptflag`, `fesetexceptflag`,
+  `FE_DFL_ENV` and, on arm64, `FE_DFL_DISABLE_DENORMS_ENV`.
+
+Behavior to know:
+
+- Like Darwin, the functions raise exceptions and never set `errno` (`math_errhandling` is `MATH_ERREXCEPT`).
+  glibc sets `errno` too.
+- The library is built with `-ffp-model=strict`: the compiler neither moves floating-point operations across
+  flag tests nor evaluates both branches of a condition, so the flags are those of the algorithm. musl's
+  algorithms assume round to nearest; `libm-fenv.c` checks only that the common functions give nearly the
+  same results in the directed modes.
+- Errors against glibc (the largest of 3000 random inputs per function): up to 1 ulp for most functions, up to
+  2 for the hyperbolic functions, `erfc`, `expm1` and `hypot`. Near their zeros `lgamma` is off by up to 147 ulps
+  (`lgammaf` 15) and `y0` by 96. `tgamma` is off by up to 5.5 ulps, and `powl` by up to 416 ulps for large
+  results on x86_64.
+- Unicorn does not set the exception flags of x86_64 (SSE and x87): `fetestexcept` always returns 0 there. With
+  `--native` and on arm64 and 32-bit ARM the flags work.
+- `lrint` and `lround` of a value outside the range follow the CPU (arm64: saturation, x86_64: the most negative
+  number), as on Darwin.
+- The SIMD functions of libsystem_m (`__sin_d2`, `_simd_*`) and the half-precision functions are missing.
+
 ## Known limits
 
-- The C library covers the functions needed by the tests and Clang. Math support is partial. For the  
-  limits of signals, see [Signals](#signals).
+- The C library covers the functions needed by the tests and Clang. For the limits of  
+  signals, see [Signals](#signals).
 - Unicorn can miss unaligned accesses on ARM and unaligned `movaps` on x86_64.  
   `--check-align` covers selected 32-bit ARM instructions only.
 - Native 32-bit ARM needs a CPU that runs AArch32 and a kernel built with `CONFIG_COMPAT`. Where only  

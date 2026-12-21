@@ -456,43 +456,7 @@ int mach_timebase_info(struct mach_timebase_info_data* info) {
   return 0;
 }
 
-/* ---- math ---- */
 
-extern double pow(double, double);
-
-double exp2(double x) {
-  return pow(2.0, x);
-}
-
-double ldexp(double x, int n) {
-  /* x * 2^n in steps, so that neither the factor nor the intermediate result overflows or loses bits twice. */
-  union {
-    double d;
-    uint64_t u;
-  } f;
-
-  if (x == 0 || x != x || x - x != 0)
-    return x;
-
-  while (n > 1023) {
-    x *= 0x1p1023;
-    n -= 1023;
-
-    if (x - x != 0)
-      return x;
-  }
-
-  while (n < -1022) {
-    x *= 0x1p-1022 * 0x1p53;
-    n += 1022 - 53;
-
-    if (x == 0)
-      return x;
-  }
-
-  f.u = (uint64_t)(0x3ff + n) << 52;
-  return x * f.d;
-}
 
 intmax_t imaxabs(intmax_t j) {
   return j < 0 ? -j : j;
@@ -680,25 +644,3 @@ void srandomdev(void) {
   srandom(arc4random());
 }
 
-/* ---- float variants of rounding: exact through double, as every float is a double ---- */
-extern double ceil(double), floor(double), trunc(double), round(double), rint(double);
-
-float ceilf(float x) {
-  return (float)ceil(x);
-}
-
-float floorf(float x) {
-  return (float)floor(x);
-}
-
-float truncf(float x) {
-  return (float)trunc(x);
-}
-
-float roundf(float x) {
-  return (float)round(x);
-}
-
-float rintf(float x) {
-  return (float)rint(x);
-}

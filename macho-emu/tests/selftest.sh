@@ -228,6 +228,11 @@ signals-fault signals 0 -- --timeout 60 --env MODE=fault
 signals-altstack signals 0 -- --timeout 60 --env MODE=altstack
 signals-host signals 0 -- --timeout 60 --env MODE=host
 signals-term signals 143 -- --timeout 60 --env MODE=term"
+# The math library (libc/libm) and the floating-point environment
+TABLE="$TABLE
+libm-math libm-math 0
+libm-fenv libm-fenv 0
+libm-complex libm-complex 0"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
@@ -307,6 +312,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
   [ "$name" = thr-dispatch ] && cflags=-fblocks
+  [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
   "${tenv[@]}" "$CLANG_REF" -O2 $modeflags $cflags -c "$src" -o "$OUT/$id$mode.o" 2> "$OUT/$id$mode.cc.log" \
     && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" 2> "$OUT/$id$mode.ld.log"
