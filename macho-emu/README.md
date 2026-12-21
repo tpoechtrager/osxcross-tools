@@ -701,17 +701,18 @@ sudo systemctl restart systemd-binfmt
 The interpreter path in the entries is the absolute path of `emu-binfmt`, so register again after  
 you move the directory. `-i PATH` selects another interpreter.
 
-**Entries.** The three entries match the first 8 bytes of a file:
+**Entries.** The four entries match the first 8 bytes of a file:
 
 | Entry | Matches |
 |---|---|
 | `macho-emu-64` | thin x86_64 and arm64 (`MH_MAGIC_64`, CPU type 0x01000007 or 0x0100000c) |
 | `macho-emu-32` | thin 32-bit ARM and arm64_32 (`MH_MAGIC`, CPU type 0x0c or 0x0200000c) |
+| `macho-emu-i386` | thin i386 (`MH_MAGIC`, CPU type 7) |
 | `macho-emu-fat` | universal files (`0xcafebabe` or `0xcafebabf`) with at most 31 architectures |
 
 A Java class file starts with the same bytes as a universal file: `0xcafebabe`, then a version.  
 The mask requires the last byte of the architecture count to be below 32, and the major version of a  
-class file is at least 45, so no class file matches. Thin i386 files do not match. [binfmt-magic.sh](tests/binfmt-magic.sh) applies the masks to generated headers  
+class file is at least 45, so no class file matches. [binfmt-magic.sh](tests/binfmt-magic.sh) applies the masks to generated headers  
 and to files that you name.
 
 **Flags.** The entries use `P` and `O`:
@@ -730,7 +731,7 @@ and to files that you name.
 **Behavior.** A program started this way runs like a host program, not like under `emu-run`:  
 it gets the environment of the calling process (`emu-run` starts with an empty one), and there is  
 no time limit (`emu-run` stops after 10 seconds). The loader uses native mode if the file has a  
-slice for the host (x86_64 on x86_64; arm64, arm64_32 and 32-bit ARM on aarch64) and Unicorn  
+slice for the host (x86_64 or i386 on x86_64; arm64, arm64_32 and 32-bit ARM on aarch64) and Unicorn  
 otherwise. Set `EMU_BINFMT_UNICORN=1` to use Unicorn anyway, for example on a CPU that lacks  
 instructions the program needs. There is no way to pass `--arch`, `--cpu` or `--env`. Use `emu-run`  
 for that. Programs that the guest starts run through `emu-run` as before.

@@ -41,6 +41,7 @@ cmd=$1
 # contents, not the byte order of the host):
 #   cffaedfe ?? 000001   MH_MAGIC_64, cputype x86_64 (0x01000007) or arm64 (0x0100000c)
 #   cefaedfe 0c 0000 ??  MH_MAGIC, cputype arm (0x0c) or arm64_32 (0x0200000c)
+#   cefaedfe 07000000    MH_MAGIC, cputype i386 (7)
 #   cafebabe|f 000000 NN FAT_MAGIC or FAT_MAGIC_64 with at most 31 architectures. A Java class file
 #                        also starts with cafebabe, then a minor and a major version (at least 45 =
 #                        0x2d), so the mask on the last byte of the architecture count (0xe0) leaves out
@@ -50,6 +51,7 @@ entries() {
   cat <<ENTRIES
 macho-emu-64:\xcf\xfa\xed\xfe\x00\x00\x00\x01:\xff\xff\xff\xff\x00\xff\xff\xff
 macho-emu-32:\xce\xfa\xed\xfe\x0c\x00\x00\x00:\xff\xff\xff\xff\xff\xff\xff\x00
+macho-emu-i386:\xce\xfa\xed\xfe\x07\x00\x00\x00:\xff\xff\xff\xff\xff\xff\xff\xff
 macho-emu-fat:\xca\xfe\xba\xbe\x00\x00\x00\x00:\xff\xff\xff\xfe\xff\xff\xff\xe0
 ENTRIES
 }

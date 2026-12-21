@@ -38,7 +38,8 @@ check "x86_64"                 "cf fa ed fe 07 00 00 01" macho-emu-64
 check "arm64"                  "cf fa ed fe 0c 00 00 01" macho-emu-64
 check "arm"                    "ce fa ed fe 0c 00 00 00" macho-emu-32
 check "arm64_32"               "ce fa ed fe 0c 00 00 02" macho-emu-32
-check "i386"                   "ce fa ed fe 07 00 00 00" none
+check "i386"                   "ce fa ed fe 07 00 00 00" macho-emu-i386
+check "i386, other high byte"  "ce fa ed fe 07 00 00 01" none
 check "ppc (big endian)"       "fe ed fa ce 00 00 00 12" none
 check "fat, 1 architecture"    "ca fe ba be 00 00 00 01" macho-emu-fat
 check "fat, 2 architectures"   "ca fe ba be 00 00 00 02" macho-emu-fat

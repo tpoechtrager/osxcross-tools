@@ -890,7 +890,7 @@ bool hasHostSlice(const std::string& path) {
   }
 
 #ifdef __x86_64__
-  auto runs = [](uint32_t ct) { return ct == CPU_TYPE_X86_64; };
+  auto runs = [](uint32_t ct) { return ct == CPU_TYPE_X86_64 || ct == CPU_TYPE_I386; };
 #else
   auto runs = [](uint32_t ct) { return ct == CPU_TYPE_ARM64 || ct == CPU_TYPE_ARM64_32 || ct == CPU_TYPE_ARM; };
 #endif
