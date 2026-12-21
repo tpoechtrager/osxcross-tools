@@ -212,6 +212,11 @@ if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
 number-parse number-parse 0
 printf-scanf printf-scanf 0"
 fi
+# MAP_JIT memory and the JIT write-protection functions (GCC's heap trampolines for nested functions).
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+  TABLE="$TABLE
+jit-write jit-write 0"
+fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
 arc4random arc4random 0

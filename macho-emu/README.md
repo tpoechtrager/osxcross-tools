@@ -619,7 +619,8 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
   zeros instead of raising SIGBUS. `MAP_FIXED` works inside the address range of `mmap` (where it  
   replaces what is mapped) and fails with `ENOMEM` elsewhere. The address hint is ignored.
 - `mprotect` and `vm_protect` change the protection of any mapped page. W^X is not enforced, as for a  
-  process without the hardened runtime, and `MAP_JIT` is ignored. `__clear_cache` and  
+  process without the hardened runtime, and `MAP_JIT` is ignored. `pthread_jit_write_protect_np` does  
+  nothing and `pthread_jit_write_protect_supported_np` returns 0, as on an Intel Mac. `__clear_cache` and  
   `sys_icache_invalidate` flush the instruction cache of the host for code that the program wrote.
 - An unaligned address in `munmap`, `mprotect`, `msync` or `madvise` gives `EINVAL`, as in Darwin's kernel.  
   `mlock` and `minherit` round the address down. A range that is not mapped gives `ENOMEM`.
