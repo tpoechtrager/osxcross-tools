@@ -10,6 +10,12 @@ EMU_RUN=${EMU_RUN:-emu-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; es
 NATIVE_OPT=; NSUF=; [ "${EMU_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${EMU_NATIVE:-0}" = 1 ] && [ "${EMU_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$EMU_ARCH$NSUF}; mkdir -p "$OUT"
+# A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
+# runs link them above it (EMU_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
+PAGEZERO=
+if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH = i386 ] && [ "$(cat /proc/sys/vm/mmap_min_addr 2>/dev/null || echo 0)" -gt 4096 ]; then
+  PAGEZERO=-Wl,-pagezero_size,0x10000; export EMU_LDFLAGS="${EMU_LDFLAGS--pagezero_size 0x10000}"
+fi
 # EMU_PREBUILT=1: the test programs in $OUT were built on another host (a Linux run of this script, copied over, for
 # example to a Mac, where there are no SDKs and no ld64). Nothing is compiled or linked; every build command is a no-op.
 CLANG_REF=$B/tests/clang-ref; LINK_STATIC=$B/tests/link-static
@@ -187,6 +193,10 @@ i386-cpu i386-cpu 0
 i386-cpu-coreduo i386-cpu 0 -- --cpu coreduo --env CPU=coreduo
 libc-posix-misc libc-posix-misc 0
 '
+  # Natively the host CPU runs the program: a misaligned movaps faults (SIGSEGV), and --cpu does not change cpuid.
+  if [ -n "$NATIVE_OPT" ]; then
+    TABLE=$(echo "$TABLE" | sed -E 's/^(spawn-self [^ ]+) [0-9]+/\1 112/; s/^(movaps x86-movaps) 121~0$/\1 112/' | grep -v '^i386-cpu-coreduo ')
+  fi
 fi
 if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ]; then
   TABLE="$TABLE
@@ -362,6 +372,8 @@ fi
 # ARM and x86_64; net and sigchld use handlers too), the 80-bit long double of strtold and of libm-math (strtod.c needs a
 # 128-bit integer for it), and mem-protect fails with an unmapped read.
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
+# fork with --native and real threads works as vfork for 64-bit programs only.
+case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
@@ -716,7 +728,7 @@ done
 fi
 if [ $EMU_ARCH = i386 ]; then
 # A universal binary with i386 and x86_64 (the exit code names the slice that ran): without options the emulator
-# takes x86_64, --arch i386 and an i386 processor (--cpu) take i386.
+# takes x86_64, --arch i386 and an i386 processor (--cpu) take i386. One with only i386 runs its i386 slice.
 [ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
 for a in x86_64 i386; do
   env -u EMU_TARGET -u EMU_VERSION_MIN -u EMU_PLATFORM EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
@@ -725,21 +737,22 @@ for a in x86_64 i386; do
     "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
 done
 "$LIPO" -create "$OUT/fatarch-x86_64" "$OUT/fatarch-i386" -output "$OUT/fatarch" 2> "$OUT/fatarch.lipo.log"
-for t in -:64 i386:86 x86_64:64 cpu-coreduo:86; do
-  a=${t%:*}; want=${t#*:}; opts=
-  case $a in -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
-  "$EMU_RUN" $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
-  [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
+"$LIPO" -create "$OUT/fatarch-i386" -output "$OUT/fatarch-i386only" 2>> "$OUT/fatarch.lipo.log"
+for t in -:64 i386:86 x86_64:64 cpu-coreduo:86 only-:86; do
+  a=${t%:*}; want=${t#*:}; opts=; f=fatarch
+  case $a in only-) f=fatarch-i386only;; -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
+  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  [ $rc = $want ] || { echo "FAIL $f ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 # Programs for macOS 10.4 to 10.6, linked by the Clang driver: LC_UNIXTHREAD and crt1.o of the SDK, and before 10.6
 # no LC_DYLD_INFO (the indirect symbol table and the relocations bind them).
 CC386="$CLANG_DIR/clang"; [ "${EMU_PREBUILT:-0}" = 1 ] && CC386=true
 for v in 10.4 10.5 10.6; do
   out=$OUT/dyn-print-$v
-  "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
+  "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" $PAGEZERO "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $v: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  "$EMU_RUN" $NATIVE_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-print $v: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
   diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $v: output differs"; fail=$((fail+1)); }
 done
@@ -749,12 +762,19 @@ cl() { "$CC386" -target i386-apple-macos10.5 -isysroot "$SDK" -O2 -fuse-ld="$LD"
 rm -f "$OUT/classic/ld.log"
 cl -c -DDATA "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/data.o" && cl -c -DCODE "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/code.o" \
   && cl -dynamiclib -install_name @executable_path/libclassic.dylib "$OUT/classic/data.o" "$OUT/classic/code.o" -o "$OUT/classic/libclassic.dylib" \
-  && cl -DMAIN "$B/tests/selftest/classic-dylib.c" "$OUT/classic/libclassic.dylib" -o "$OUT/classic/classic-main"
+  && cl -DMAIN $PAGEZERO "$B/tests/selftest/classic-dylib.c" "$OUT/classic/libclassic.dylib" -o "$OUT/classic/classic-main"
 n=$((n+1))
 if [ ! -x "$OUT/classic/classic-main" ]; then echo "FAIL classic-dylib: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
+  "$EMU_RUN" $NATIVE_OPT "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL classic-dylib: exit $rc: $(tail -1 "$OUT/classic/out")"; fail=$((fail+1)); }
+fi
+# Natively, a program that starts below vm.mmap_min_addr is refused with a message (a PIE program moves up).
+if [ -n "$PAGEZERO" ]; then
+  EMU_LDFLAGS= "$LINK_STATIC" -o "$OUT/lowtext" "$OUT/printnone.o" 2> "$OUT/lowtext.ld.log"
+  "$EMU_RUN" $NATIVE_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
+  [ $rc = 118 ] && grep -q "below vm.mmap_min_addr" "$OUT/lowtext.err" \
+    || { echo "FAIL lowtext: exit $rc, expected 118: $(tail -1 "$OUT/lowtext.err")"; fail=$((fail+1)); }
 fi
 fi
 case $EMU_ARCH in armv6|armv7|armv7s|armv7k)

@@ -122,6 +122,8 @@ extern std::string g_rt_dir;  // its build/macho-runtime/
 
 // Map a static image and return its entry point. BITS is 32 or 64.
 uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bits);
+// Fails when segment SEG at ADDR lies below what the host lets the runner map (Memory::lowestAddress).
+void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std::string& seg);
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path);
 
 // Advance once per command, even when the caller ignores its payload.

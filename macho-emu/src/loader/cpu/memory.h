@@ -42,6 +42,11 @@ public:
   // if the runner can. False when part of the range is not mapped.
   virtual bool discard(uint64_t addr, uint64_t size);
 
+  // The lowest address that can be mapped (the native runner: vm.mmap_min_addr of the host).
+  virtual uint64_t lowestAddress() const {
+    return 0;
+  }
+
   // The same, but an error is an internal error of the loader.
   void mmapOrDie(uint64_t addr, uint64_t size, int prot);
   void mustRead(uint64_t addr, void* buf, size_t n);

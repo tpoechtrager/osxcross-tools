@@ -298,7 +298,11 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
         uint64_t top = (b[3] + b[4]) & ~15ull;
         uint64_t sp = top;
 
-        if (ai.x86) {
+        if (ai.kind == ARCH_I386) { // the cdecl frame of startThread
+          uint32_t frame[4] = {0, (uint32_t)b[1], (uint32_t)b[2], 0};
+          m.mem().mustWrite(top - 20, frame, sizeof frame);
+          sp = top - 20;
+        } else if (ai.x86) {
           m.mem().writeWord(top - 8, 0, 8); // as after a call: the (zero) return address is at [rsp]
           sp = top - 8;
         }

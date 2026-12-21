@@ -50,27 +50,28 @@ programs with your privileges. This applies in both modes.
                    ▼                                       ▼
  ┌───────────── Unicorn ─────────────┐   ┌───────────── native ──────────────┐
  │ Emulates the CPU. Runs on any     │   │ Linux only, on the host's own     │
- │ host (Linux or macOS) and runs    │   │ architecture: x86_64 on x86_64;   │
- │ every guest architecture above.   │   │ arm64, arm64_32 and 32-bit ARM on │
- │                                   │   │ aarch64.                          │
+ │ host (Linux or macOS) and runs    │   │ architecture: x86_64 and i386 on  │
+ │ every guest architecture above.   │   │ x86_64; arm64, arm64_32 and       │
+ │                                   │   │ 32-bit ARM on aarch64.            │
  │ CPU models: 1176, a8, a15, a7,    │   │                                   │
  │ max, haswell and others.          │   │ A helper process (helper32,       │
- │ --check-align checks alignment.   │   │ helper64, helper-x86_64) maps the │
- │                                   │   │ program from shared memfds and    │
- │ Threads take turns on one CPU:    │   │ runs it on the host CPU. seccomp  │
- │ each runs N instructions          │   │ turns each system call into       │
- │ (--slice), then the next one. A   │   │ SIGSYS, and the handler sends the │
- │ switch never happens inside the C │   │ registers to the loader.          │
- │ library. Waits advance the clock. │   │                                   │
- │ If all threads wait, the program  │   │ By default every guest thread     │
- │ ends with exit 122.               │   │ runs on its own host thread, so   │
+ │ --check-align checks alignment.   │   │ helper64, helper-x86_64,          │
+ │                                   │   │ helper-i386) maps the program     │
+ │ Threads take turns on one CPU:    │   │ from shared memfds and runs it on │
+ │ each runs N instructions          │   │ the host CPU. seccomp turns each  │
+ │ (--slice), then the next one. A   │   │ system call into SIGSYS, and the  │
+ │ switch never happens inside the C │   │ handler sends the registers to    │
+ │ library. Waits advance the clock. │   │ the loader.                       │
+ │ If all threads wait, the program  │   │                                   │
+ │ ends with exit 122.               │   │ By default every guest thread     │
+ │                                   │   │ runs on its own host thread, so   │
  │                                   │   │ all threads run in parallel on    │
  │                                   │   │ several CPUs. With                │
  │                                   │   │ --green-threads they take turns   │
  │                                   │   │ on one CPU instead, switched by a │
  │                                   │   │ timer.                            │
  └─────────────────┬─────────────────┘   └─────────────────┬─────────────────┘
-                   │ svc, syscall                          │ SIGSYS
+                   │ svc, syscall, int $0x80               │ SIGSYS
                    └───────────────────┬───────────────────┘
                                        ▼ Darwin system calls and Mach traps
  ┌────────────────────────── emu-run: system calls ──────────────────────────┐
@@ -197,7 +198,7 @@ directory containing just that SDK. Use `CLANG_DIR=<dir>` to select the LLVM bin
 | `i386` | macOS | `MacOSX10.12.sdk` | `penryn` |
 
 For armv6 you need an iPhoneOS SDK older than 6.0. For armv7 and armv7s use one older than 16.0.  
-For i386 you need a MacOSX SDK of 10.13 or older. i386 runs for macOS only and under Unicorn only.  
+For i386 you need a MacOSX SDK of 10.13 or older. i386 runs for macOS only.  
 `arm64_32` runs AArch64 instructions with 32-bit pointers. The loader keeps its mappings below 4 GB.
 
 On arm64 and x86_64, set `EMU_PLATFORM` to build for another platform. x86_64 supports the  
@@ -230,7 +231,7 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 | Command | What it builds |
 |---|---|
 | `make loader` | `build/loader/emu-run` and the symlinks `emu-run` and `emu-run-native`. Use `make CXX=clang++ loader` to build with Clang. |
-| `make helpers` | The three Linux helpers in `build/native-runner/`. |
+| `make helpers` | The four Linux helpers in `build/native-runner/`. |
 | `make rt` | Missing runtimes and those whose sources or `env.sh` changed. See `tmp/<variant>.log` for the compiler and linker commands. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
 | `make rt LIBCXX=0 ZLIB=0` | The runtimes without libc++ and zlib. Both are built by default (see [Dynamic linking](#dynamic-linking)) and take about 10 s per runtime longer (36% on iPhoneOS 11.4: 1:01 min without, 1:23 min with, for armv7, armv7s and arm64). Use `make rt-all` to add them to runtimes that already exist. |
@@ -422,7 +423,8 @@ See [XCODE-TOOLS.md](XCODE-TOOLS.md) for setup, commands and timings.
 ### Universal binaries
 
 Without options, the loader runs the 32-bit ARM slice of a universal binary, then arm64,  
-arm64_32, x86_64 and i386. `--cpu` prefers the slice of its CPU, `--native` the slice of the host.  
+arm64_32, x86_64 and i386. `--cpu` prefers the slice of its CPU, `--native` the slice of the host  
+(on x86_64: x86_64, then i386).  
 `--arch NAME` runs exactly that slice and fails with status 118 if the file has none.
 
 Dylibs follow the program as with dyld: the slice of the same CPU type, and on 32-bit ARM the  
@@ -634,10 +636,11 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
 `./emu-run ./program` and `./emu-run --unicorn ./program` both use Unicorn.  
 The two mode flags are mutually exclusive.
 
-On x86_64 Linux, use `--native` for x86_64 binaries. On aarch64 Linux you can run arm64 and  
-arm64_32 binaries. For 32-bit ARM code you also need a CPU with AArch32 and a kernel built with  
-`CONFIG_COMPAT`. On older ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to  
-avoid instructions that Clang emits for its default Apple M1 target.
+On x86_64 Linux, use `--native` for x86_64 and i386 binaries. i386 needs a kernel that runs 32-bit  
+programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64 and arm64_32 binaries. For  
+32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
+ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
+emits for its default Apple M1 target.
 
 arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
 as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
@@ -650,10 +653,12 @@ use the same system call handlers and C library. Each guest thread is a thread o
 a channel of its own to a thread of the loader.
 
 The kernel refuses a mapping below `vm.mmap_min_addr`. A static armv7, armv7k or arm64_32 program  
-starts at 0x1000 or 0x4000. On a host with a higher limit (Android sets 32768) the helper then ends  
-with status 121. Lower the limit as root (`sysctl vm.mmap_min_addr=4096`), or link the program with  
-`-pagezero_size 0x10000`. `EMU_LDFLAGS="-pagezero_size 0x10000" tests/selftest.sh` builds the static  
-test programs that way.
+starts at 0x1000 or 0x4000, and every i386 program at 0x1000. Many hosts have a higher limit (Android  
+sets 32768, Arch Linux and Ubuntu 65536). The loader moves a PIE program above the limit, as dyld  
+would slide it. It refuses other programs with status 118. Lower the limit as root  
+(`sysctl vm.mmap_min_addr=4096`), or link the program with `-pagezero_size 0x10000`.  
+`EMU_LDFLAGS="-pagezero_size 0x10000" tests/selftest.sh` builds the static test programs that way.  
+`EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh` does this by itself when the limit is above 4096.
 
 Native mode runs [threads](#threads), up to 64 as under Unicorn. It ignores `--max-insns` and  
 `--check-align`. Use `--timeout` to stop a runaway test. The host CPU determines which  
@@ -967,8 +972,10 @@ implemented. `uselocale` sets a locale per thread.
   `--check-align` covers selected 32-bit ARM instructions only.
 - Native 32-bit ARM needs a CPU that runs AArch32 and a kernel built with `CONFIG_COMPAT`. Where only  
   some cores run AArch32 (the Dimensity 9000), the kernel moves the program to them itself  
-  (`allow_mismatched_32bit_el0`). The low addresses of 32-bit programs need a low `vm.mmap_min_addr`  
-  (see [Native mode](#native-mode)).
+  (`allow_mismatched_32bit_el0`).
+- Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](#native-mode)).
+- i386 programs find no thread data at `%gs`, where Darwin keeps it. Code that reads `%gs` directly (Apple's  
+  libraries do, compiled programs normally don't) faults with 112.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
   from 1 GB of address space that the heap shares, so they get about 900.  
   There's no `sem_*` support.  
@@ -977,7 +984,7 @@ implemented. `uselocale` sets a locale per thread.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  
   initializers, thread-local storage and unwinding can fail. See [dlopen and the image list](#dlopen-and-the-image-list)  
   for what `dlopen` supports.
-- The loader doesn't support arm64e. i386 runs under Unicorn only. For an x86_64h executable, use `--native` on an  
+- The loader doesn't support arm64e. For an x86_64h executable, use `--native` on an  
   x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
 
 ## Working on the emulator

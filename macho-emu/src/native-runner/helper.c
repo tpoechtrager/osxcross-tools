@@ -1,7 +1,7 @@
 
-/* Helper for emu-run --native: one source for 32-bit ARM (helper32), aarch64 (helper64) and x86_64
- * (helper-x86_64). A static Linux program without libc. The loader (src/loader/cpu/native/) starts it with
- * a socket (descriptor 3, SOCK_SEQPACKET). The loader sends the memory of the Mach-O program as memfds (one per mapping, passed with
+/* Helper for emu-run --native: one source for 32-bit ARM (helper32), aarch64 (helper64), x86_64
+ * (helper-x86_64) and i386 (helper-i386). A static Linux program without libc. The loader
+ * (src/loader/cpu/native/) starts it with a socket (descriptor 3, SOCK_SEQPACKET). The loader sends the memory of the Mach-O program as memfds (one per mapping, passed with
  * SCM_RIGHTS); the helper maps them at the addresses of the program, installs a seccomp filter and jumps into
  * the program. A system call of the program (anything outside this image) does not run: the filter returns
  * SECCOMP_RET_TRAP, the kernel sends SIGSYS, and the handler passes the registers to the loader and puts the
@@ -31,7 +31,8 @@
  * loader keeps the contexts of the threads that do not run; the helper keeps one slot for each.
  * The time slice is a one-shot timer (SIGALRM) that the helper arms each time it continues the program.
  * The register block has REGS slots: r0-r12, sp, lr, pc (32-bit words) on ARM; x0-x30, sp, pc on aarch64;
- * rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, -, rbp on x86_64 (64-bit words). */
+ * rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, -, rbp on x86_64 (64-bit words); eax, ecx, edx, ebx,
+ * esi, edi, ebp, esp, eip on i386 (32-bit words, the registers of macho-runtime/syscalls/sys-i386.S). */
 #if defined(__arm__)
 typedef unsigned int reg_t;
 #define REGS 16
@@ -125,6 +126,37 @@ typedef unsigned long reg_t;
 #define S_PC 10
 #define S_SP 7
 #define S_RET 0
+#elif defined(__i386__)
+typedef unsigned int reg_t;
+#define REGS 9
+#define AUDIT_ARCH 0x40000003u
+#define NR_read 3
+#define NR_write 4
+#define NR_close 6
+#define NR_munmap 91
+#define NR_mprotect 125
+#define NR_mmap 192 /* mmap2: offset in pages */
+#define NR_prctl 172
+#define NR_sigaction 174
+#define NR_sigaltstack 186
+#define NR_recvmsg 372
+#define NR_seccomp 354
+#define NR_exit_group 252
+#define NR_setitimer 104
+#define NR_sigtimedwait 177
+#define NR_getpid 20
+#define NR_kill 37
+#define NR_futex 240
+#define NR_sigprocmask 175
+#define NR_exit 1
+#define NR_sched_yield 158
+#define NR_sched_getaffinity 242
+#define NR_clock_gettime 265
+#define S_NUM 0
+#define S_A0 1
+#define S_PC 8
+#define S_SP 7
+#define S_RET 0
 #else
 #error "unsupported architecture"
 #endif
@@ -172,6 +204,8 @@ static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
 
   return x0;
 }
+#elif defined(__i386__)
+extern long sc(long n, long a, long b, long c, long d, long e, long f); /* helper-i386.S */
 #else
 static inline long sc(long n, long a, long b, long c, long d, long e, long f) {
   register long r10 __asm__("r10") = d;
@@ -398,7 +432,7 @@ static int getmsg(struct hthr* t) {
 
       if (!fd)
         die(121);
-#if defined(__arm__)
+#if defined(__arm__) || defined(__i386__)
       r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, flags, *fd, (long)(op[3] >> 8)); /* mmap2: pages */
 #else
       r = sc(NR_mmap, op[1], op[2], op[3] & 0xff, flags, *fd, (long)(op[3] >> 8) * 4096);
@@ -436,6 +470,7 @@ static int getmsg(struct hthr* t) {
 #define UC_REGS(uc) ((reg_t*)((char*)(uc) + 32)) /* uc_mcontext.arm_r0 ... arm_pc, arm_cpsr: 17 words */
 #define CTX_REGS 17
 #define CTX_FLAGS 16
+#define CTX_KEEP(i) 0
 #define CTX_FP 304 /* the VFP record of uc_regspace, without its header */
 #define TFLAG 0x20u
 
@@ -479,6 +514,7 @@ static reg_t start_flags(reg_t f) {
 #define UC_REGS(uc) ((reg_t*)((char*)(uc) + 0xb8)) /* x0-x30, sp, pc, pstate */
 #define CTX_REGS 34
 #define CTX_FLAGS 33
+#define CTX_KEEP(i) 0
 #define CTX_FP 528 /* fpsr, fpcr and v0-v31 of the fpsimd_context, without its header */
 
 static void from_uc(reg_t* R, void* uc) {
@@ -513,15 +549,32 @@ static char* fp_area(void* uc, u32* size) {
 static reg_t start_flags(reg_t f) {
   return f & ~0xf0000000ul; /* N, Z, C, V cleared */
 }
-#else
+#elif defined(__x86_64__)
 #define UC_REGS(uc) ((reg_t*)((char*)(uc) + 40)) /* uc_mcontext.gregs up to REG_EFL: 18 words */
 #define CTX_REGS 18
 #define CTX_FLAGS 17
+#define CTX_KEEP(i) 0
 #define CTX_FP 16384 /* the xsave area of the signal frame (with AMX about 11 KB) */
+#define FP_LEGACY 0  /* bytes in front of the fxsave area */
+#define SI_SYSCALL 24
 
 /* gregs of x86_64 (R8 = 0, R9, R10, R11, R12-R15, RDI = 8, RSI, RBP, RBX, RDX, RAX = 13, RCX, RSP, RIP = 16) for the slots */
 static const signed char gi[REGS] = {13, 8, 9, 12, 2, 0, 1, 15, 14, 3, 16, -1, 10, -1, -1, -1};
+#else
+/* uc_mcontext.gregs of i386: GS = 0, FS, ES, DS, EDI = 4, ESI, EBP, ESP, EBX, EDX, ECX, EAX = 11, TRAPNO, ERR,
+ * EIP = 14, CS, EFL = 16, UESP, SS. A context keeps the segment registers of a new thread (the start state). */
+#define UC_REGS(uc) ((reg_t*)((char*)(uc) + 20))
+#define CTX_REGS 19
+#define CTX_FLAGS 16
+#define CTX_KEEP(i) ((i) < 4 || (i) == 15 || (i) == 18)
+#define CTX_FP 16384
+#define FP_LEGACY 112 /* struct _fpstate_32: the fsave header in front of the fxsave area */
+#define SI_SYSCALL 16
 
+static const signed char gi[REGS] = {11, 10, 9, 8, 5, 4, 6, 7, 14};
+#endif
+
+#if defined(__x86_64__) || defined(__i386__)
 static void from_uc(reg_t* R, void* uc) {
   const reg_t* g = UC_REGS(uc);
 
@@ -537,16 +590,19 @@ static void to_uc(reg_t* R, void* uc) {
       g[(int)gi[i]] = R[i];
 }
 
-/* The xsave area that uc_mcontext.fpregs points to; its software bytes (at offset 464) give the size. */
+/* The xsave area that uc_mcontext.fpregs points to (after the 23 gregs of x86_64, the 19 of i386); its software
+ * bytes (at offset 464 of the fxsave area) give the size. */
 static char* fp_area(void* uc, u32* size) {
-  char* p = *(char**)((char*)uc + 224);
+  char* p = *(char**)((char*)UC_REGS(uc) + (sizeof(reg_t) == 8 ? 23 * 8 : 19 * 4));
 
   if (!p) {
     *size = 0;
     return 0;
   }
 
-  *size = *(u32*)(p + 464) == 0x46505853u ? *(u32*)(p + 480) : 512;
+  char* fx = p + FP_LEGACY;
+
+  *size = FP_LEGACY + (*(u32*)(fx + 464) == 0x46505853u ? *(u32*)(fx + 480) : 512);
   return p;
 }
 
@@ -603,7 +659,7 @@ static void ctx_start(void* uc) {
   ctx_save(uc, 0);
   c->r[CTX_FLAGS] = start_flags(c->r[CTX_FLAGS]);
   for (int i = 0; i < CTX_REGS; i++)
-    if (i != CTX_FLAGS)
+    if (i != CTX_FLAGS && !CTX_KEEP(i))
       c->r[i] = 0;
 }
 
@@ -702,9 +758,9 @@ static int local_call(struct hthr* t, reg_t* r) {
 static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
   t->cur_uc = uc;
   from_uc(t->out.r, uc);
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__i386__)
   if (kind == 0)
-    t->out.r[0] = *(unsigned int*)((char*)info + 24); /* si_syscall: the kernel has put -ENOSYS into rax */
+    t->out.r[0] = *(unsigned int*)((char*)info + SI_SYSCALL); /* the kernel has put -ENOSYS into rax/eax */
 #else
   (void)info;
 #endif
@@ -919,7 +975,7 @@ void helper_main(void) {
     for (long i = 0; i < k; i++)
       for (int b = 0; b < 8; b++)
         cpus += set[i] >> b & 1;
-#if defined(__x86_64__) /* see spinTries in loader/cpu/native/native.cpp */
+#if defined(__x86_64__) || defined(__i386__) /* see spinTries in loader/cpu/native/native.cpp */
     spin_tries = cpus > 1 ? 200 : 0;
 #endif
     (void)cpus;

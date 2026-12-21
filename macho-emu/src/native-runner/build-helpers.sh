@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the helpers of emu-run --native into build/native-runner/: helper32 (32-bit ARM Linux), helper64
-# (aarch64) and helper-x86_64. Static, no libc. Needs Clang with these targets and ld.lld; run it on any host
-# (override CC and LD if needed). The addresses must match AREA32 and AREA64 in src/loader/cpu/native/native.cpp.
+# (aarch64), helper-x86_64 and helper-i386. Static, no libc. Needs Clang with these targets and ld.lld; run it on
+# any host (override CC and LD if needed). The addresses must match AREA32 and AREA64 in src/loader/cpu/native/native.cpp.
 set -e
 D=$(cd "$(dirname "$0")" && pwd)
 OUT=$D/../../build/native-runner
@@ -24,3 +24,4 @@ $CC -target aarch64-linux-gnu -mno-outline-atomics -Werror -x c -c /dev/null -o 
   A64="$A64 -mno-outline-atomics"
 build helper64 aarch64-linux-gnu 0x4000000000 helper-aarch64.S "$A64"
 build helper-x86_64 x86_64-linux-gnu 0x4000000000 helper-x86_64.S "-mno-sse -mno-red-zone -fpie"
+build helper-i386 i386-linux-gnu 0xe0000000 helper-i386.S "-mno-sse -mno-mmx -fno-pic"

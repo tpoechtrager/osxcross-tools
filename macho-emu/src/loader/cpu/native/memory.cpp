@@ -2,6 +2,7 @@
 #include "native.h"
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <stdio.h>
 
 #ifdef MAP_POPULATE
 #define POPULATE MAP_POPULATE
@@ -10,6 +11,24 @@
 #endif
 
 namespace native {
+uint64_t NativeCpu::lowestAddress() const {
+  static const uint64_t lowest = [] {
+    unsigned long long v = 0;
+    FILE* f = fopen("/proc/sys/vm/mmap_min_addr", "r");
+
+    if (f) {
+      if (fscanf(f, "%llu", &v) != 1) {
+        v = 0;
+      }
+
+      fclose(f);
+    }
+
+    return (uint64_t)v;
+  }();
+  return lowest;
+}
+
 bool NativeCpu::map(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0);
 }

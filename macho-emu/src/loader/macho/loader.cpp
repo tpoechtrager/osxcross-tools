@@ -352,6 +352,8 @@ void DynLoader::map(Image* img) {
                  img->path + ": segment " + s.name + " overlaps the heap or the stack");
     }
 
+    checkLowest(mem, addr, img->path, s.name);
+
     if (!mem.mapFile(addr, roundup(s.vmsize, page), MEM_ALL, img->d, s.fileoff, s.filesize,
                      (s.initprot & 2) != 0)) {
       throw Fail(EXIT_BAD_IMAGE, fmt("%s: segment %s at 0x%llx overlaps another image",
@@ -564,6 +566,20 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
 
   if (!mainimg->has_entryoff && !(mainimg->unixthread && has_main)) {
     throw Fail(EXIT_BAD_IMAGE, path + ": no LC_MAIN");
+  }
+
+  // The host refuses the low pages that a 32-bit program starts in (vm.mmap_min_addr; 0x1000 for i386, 0x4000 for
+  // armv7). A PIE program moves up, as dyld would slide it anyway.
+  uint64_t lo = ~0ull, lowest = mem.lowestAddress();
+
+  for (auto& s : mainimg->segs) {
+    if (s.name != "__PAGEZERO" && s.vmsize) {
+      lo = std::min(lo, s.vmaddr);
+    }
+  }
+
+  if ((mainimg->flags & MH_PIE) && lo < lowest) {
+    mainimg->slide = roundup(lowest, 0x10000) - lo;
   }
 
   images.push_back(mainimg);

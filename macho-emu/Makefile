@@ -4,12 +4,12 @@
 #   make loader    build/loader/emu-run (the first build fetches and builds Unicorn into tmp/), with the
 #                  symlinks emu-run, emu-run-native (= emu-run --native) and emu-binfmt (the interpreter of
 #                  tools/binfmt.sh) next to this Makefile
-#   make helpers   build/native-runner/helper32, helper64 and helper-x86_64
+#   make helpers   build/native-runner/helper32, helper64, helper-x86_64 and helper-i386
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
 #                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
 #   make rt-all    every runtime again
-#   make check     self tests: arm64, armv7 and x86_64 in Unicorn (skipped without an SDK), then
-#                  native: x86_64 on an x86_64 Linux host, arm64, arm64_32 and armv7 on an aarch64 Linux host
+#   make check     self tests: arm64, armv7, x86_64 and i386 in Unicorn (skipped without an SDK), then
+#                  native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and armv7 on an aarch64 Linux host
 #                  (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
 # CXX selects the compiler of the loader (make CXX=clang++). V=1 shows the commands of the runtime build
@@ -56,9 +56,11 @@ check: loader
 	EMU_NATIVE=0 EMU_ARCH=arm64 tests/selftest.sh
 	EMU_NATIVE=0 EMU_ARCH=armv7 tests/selftest.sh
 	EMU_NATIVE=0 EMU_ARCH=x86_64 tests/selftest.sh
+	EMU_NATIVE=0 EMU_ARCH=i386 tests/selftest.sh
 	tests/binfmt-magic.sh
 ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=x86_64 tests/selftest.sh
+	EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh
 endif
 ifeq ($(HOST_ARCH)-$(HOST_OS),aarch64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=arm64 tests/selftest.sh

@@ -73,6 +73,8 @@ public:
   bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen);
   bool discard(uint64_t addr, uint64_t size) override;
 
+  uint64_t lowestAddress() const override;
+
   bool read(uint64_t addr, void* buf, size_t n) override;
 
   bool write(uint64_t addr, const void* buf, size_t n) override;
@@ -146,7 +148,8 @@ private:
   }; // owned: the descriptor is ours to close
 
   CpuHandler* handler;
-  bool x86;
+  bool x86;  // x86_64
+  bool i386;
   const Slots* slots;
   const char* helper;
   Area area;
@@ -224,6 +227,7 @@ private:
   void promote(uint64_t addr, uint64_t n);
 
   void launch();
+  void trapped();
   void pushName();
 
   // The pending mapping changes, then the registers: the helper continues the program.

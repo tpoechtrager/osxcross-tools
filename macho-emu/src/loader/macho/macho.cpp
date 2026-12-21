@@ -369,8 +369,8 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i3
     };
     Bytes none;
 
-    if (x86) {
-      return sx;
+    if (x86) { // the host's slice for --native on x86_64: x86_64, else i386
+      return sx.empty() ? s386 : sx;
     }
 
     if (i386) {
@@ -704,6 +704,16 @@ int segmentProtection(int initprot) {
   return (initprot & 1 ? MEM_R : 0) | (initprot & 2 ? MEM_W : 0) | (initprot & 4 ? MEM_X : 0);
 }
 
+void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std::string& seg) {
+  if (addr < mem.lowestAddress()) {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: segment %s at 0x%llx lies below vm.mmap_min_addr of the host (%llu): link with "
+                   "-pagezero_size 0x10000, lower vm.mmap_min_addr or use Unicorn",
+                   path.c_str(), seg.c_str(), (unsigned long long)addr,
+                   (unsigned long long)mem.lowestAddress()));
+  }
+}
+
 uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bits) {
   if (d.size() < 28) {
     throw Fail(EXIT_BAD_IMAGE, path + ": too short for a Mach-O file");
@@ -847,6 +857,7 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
     }
 
     uint64_t size = roundup(s.vmsize);
+    checkLowest(mem, s.vmaddr, path, s.name);
 
     // Write while the pages are writable, then apply the segment's protection.
     mem.mmapOrDie(s.vmaddr, size, MEM_ALL);

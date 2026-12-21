@@ -37,6 +37,9 @@ const Slots SLOTS_A64 = {33, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
 // pointer.
 const Slots SLOTS_X86 = {16, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
 
+// i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip (the registers of macho-runtime/syscalls/sys-i386.S).
+const Slots SLOTS_I386 = {9, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
+
 static double nowS() {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -72,7 +75,7 @@ thread_local NativeCpu::Chan* NativeCpu::tc = nullptr;
 thread_local std::unique_lock<std::mutex>* NativeCpu::tlk = nullptr;
 
 NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h, bool realThreads)
-    : handler(h), x86(arch == ARCH_X86_64), real(realThreads), guestArgv(argv) {
+    : handler(h), x86(arch == ARCH_X86_64), i386(arch == ARCH_I386), real(realThreads), guestArgv(argv) {
 #ifdef __linux__
   if (!real) {
     affinity.reset(new RunnerAffinity);
@@ -83,6 +86,10 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
     slots = &SLOTS_X86;
     helper = "helper-x86_64";
     area = AREA64;
+  } else if (arch == ARCH_I386) {
+    slots = &SLOTS_I386;
+    helper = "helper-i386";
+    area = AREA32;
   } else if (arch == ARCH_ARM32) {
     slots = &SLOTS_A32;
     helper = "helper32";
@@ -293,11 +300,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
         return false; // the helper waits for the registers of a signal handler
       }
 
-      if (x86) {
-        handler->syscallInsn(); // the trapped `syscall` instruction
-      } else {
-        handler->interrupt(2); // svc
-      }
+      trapped();
 
       if (stopped) {
         return true; // the helper waits for the next block; the destructor ends it
@@ -353,6 +356,17 @@ void NativeCpu::contextFree(Context ctx) {
   }
 
   delete c;
+}
+
+// The instruction that the helper trapped: syscall, int $0x80 or svc.
+void NativeCpu::trapped() {
+  if (x86) {
+    handler->syscallInsn();
+  } else if (i386) {
+    handler->interrupt(0x80);
+  } else {
+    handler->interrupt(2);
+  }
 }
 
 int NativeCpu::slotOf(Reg r) const {
@@ -801,11 +815,7 @@ void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l
       } else if (kind == TrapSliceEnd) { // the loader interrupted the thread for a signal
         handler->trapPoint(false);
       } else {
-        if (x86) {
-          handler->syscallInsn();
-        } else {
-          handler->interrupt(2);
-        }
+        trapped();
 
         if (!ended) {
           handler->trapPoint(true);
@@ -908,16 +918,12 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>
   utsname u;
   uname(&u);
   std::string host = u.machine;
-  bool x86 = arch == ARCH_X86_64;
-
-  if (arch == ARCH_I386) {
-    throw Fail(EXIT_BAD_IMAGE, program + ": --native does not run i386 programs, use Unicorn");
-  }
+  bool x86 = arch == ARCH_X86_64 || arch == ARCH_I386;
 
   if (host != (x86 ? "x86_64" : "aarch64")) {
-    throw Fail(EXIT_BAD_IMAGE, program + ": --native runs " + (x86 ? "x86_64" : "ARM") +
-                                   " programs on " + (x86 ? "x86_64" : "aarch64") +
-                                   " hosts only, this one is " + host);
+    const char* kind = arch == ARCH_I386 ? "i386" : x86 ? "x86_64" : "ARM";
+    throw Fail(EXIT_BAD_IMAGE, program + ": --native runs " + kind + " programs on " +
+                                   (x86 ? "x86_64" : "aarch64") + " hosts only, this one is " + host);
   }
 
   return std::unique_ptr<Cpu>(new native::NativeCpu(arch, argv, h, real));
