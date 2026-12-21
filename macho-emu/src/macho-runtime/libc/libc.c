@@ -5,6 +5,7 @@
    functions of the SDK (ctype, FILE, jmp_buf) match what is defined here. */
 #include <stdarg.h>
 #include <stddef.h>
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -624,6 +625,27 @@ long long llabs(long long x) {
   return x < 0 ? -x : x;
 }
 
+/* The structures of Darwin's stdlib.h and inttypes.h: quotient first. Division truncates toward zero. */
+div_t div(int a, int b) {
+  div_t r = {a / b, a % b};
+  return r;
+}
+
+ldiv_t ldiv(long a, long b) {
+  ldiv_t r = {a / b, a % b};
+  return r;
+}
+
+lldiv_t lldiv(long long a, long long b) {
+  lldiv_t r = {a / b, a % b};
+  return r;
+}
+
+imaxdiv_t imaxdiv(intmax_t a, intmax_t b) {
+  imaxdiv_t r = {a / b, a % b};
+  return r;
+}
+
 /* The common part of strtol and strtoul. maxv is the largest value of the type; the result is returned as the bit
    pattern of the (possibly negative) value, with maxv or the minimum value on overflow and ERANGE in errno. */
 static unsigned long long strto_core(const char* s, char** e, int base, unsigned long long maxv, int issigned) {
@@ -674,6 +696,9 @@ static unsigned long long strto_core(const char* s, char** e, int base, unsigned
 
   if (e)
     *e = (char*)(any ? p : s);
+
+  if (!any) /* Darwin reports "no conversion" in errno, which glibc does not */
+    errno = EINVAL;
 
   if (over) {
     errno = ERANGE;

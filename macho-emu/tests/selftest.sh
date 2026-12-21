@@ -162,6 +162,11 @@ chkstk chkstk 0
 chkstk-plain chkstk 0 -- --env MODE=plain
 chkstk-hole chkstk 112 -- --env MODE=hole"
 fi
+# Output compared with what macOS 26 printed (number-parse.expected). The program prints long values of 64 bits.
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+  TABLE="$TABLE
+number-parse number-parse 0"
+fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
 arc4random arc4random 0

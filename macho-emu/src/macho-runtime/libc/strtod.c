@@ -261,7 +261,7 @@ static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi,
     if (*t == '(') {
       const char* u = t + 1;
 
-      while ((*u >= '0' && *u <= '9') || (*u >= 'a' && *u <= 'z') || (*u >= 'A' && *u <= 'Z') || *u == '_')
+      while (*u && *u != ')') /* Darwin accepts any characters, "nan(a b)" is 8 long; glibc only alphanumerics */
         u++;
       if (*u == ')')
         t = u + 1;
