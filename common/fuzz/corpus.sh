@@ -78,6 +78,38 @@ if "gzip" in targets:
             with open(os.path.join(out, "gzip", name), "wb") as f:
                 f.write(b"\x20\x00" + bytes([level, blocks, flags]) + text)
 
+if "streams" in targets:
+    # The first byte selects the decoder (0 zlib, 1 bzip2, 2 xz, 3 .lzma) and
+    # the size of the pieces. The streams come from Python's encoders and
+    # from the xz and zlib cases of the tests.
+    import bz2
+    import lzma
+    import zlib
+
+    def stream(name, codec, raw, pieces_list=(0, 7)):
+        for pieces in pieces_list:
+            with open(os.path.join(out, "streams", "%s-%d" % (name, pieces)),
+                      "wb") as f:
+                f.write(bytes([codec | pieces << 2]) + raw)
+
+    text = b"The quick brown fox jumps over the lazy dog. " * 60
+    for level in (1, 9):
+        stream("zlib-%d" % level, 0, zlib.compress(text, level))
+        stream("bzip2-%d" % level, 1, bz2.compress(text, level))
+        stream("xz-%d" % level, 2, lzma.compress(text, preset=level))
+        stream("lzma-%d" % level, 3,
+               lzma.compress(text, format=lzma.FORMAT_ALONE, preset=level))
+    stream("bzip2-two", 1, bz2.compress(b"a" * 100) + bz2.compress(text))
+    stream("bzip2-junk", 1, bz2.compress(text) + b"junk")
+    stream("xz-padded", 2, lzma.compress(b"") + bytes(4) + lzma.compress(text))
+    stream("xz-sha256", 2, lzma.compress(text, check=lzma.CHECK_SHA256))
+    stream("zlib-empty", 0, zlib.compress(b""))
+    for name, fmt, raw in cases("inflate", 3000):
+        if fmt == "zlib":
+            stream(name, 0, raw, (7,))
+    for name, fmt, raw in cases("xz", 3000):
+        stream(name, 2, raw, (7,))
+
 if "hfsplus" in targets:
     # The small volumes (the HFSX one and the one without permissions).
     for name, fmt, raw in cases("hfsplus", 300000):
