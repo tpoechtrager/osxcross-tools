@@ -711,6 +711,8 @@ TEST("written binary dates have the seconds of CoreFoundation") {
       {"99999-01-01T00:00:00Z", 3092518137600.0},
       // The date of the fuzz finding, with two digits in each field.
       {"777777777776-02-01T02:00:00Z", 1.22660357400936e16},
+      // A second fuzz finding (days * 86400 overflowed).
+      {"3333333333333-01-01T00:00:00Z", 1.38443389252128e16},
       {"2147483648-01-01T00:00:00Z", 6.77679752552256e16},
       {"-2147483648-01-01T00:00:00Z", 6.77679752552256e16},
       {"-2147481647-01-01T00:00:00Z", -6.7768038400752e16},
