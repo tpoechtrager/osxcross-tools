@@ -12,7 +12,6 @@
  ***********************************************************************/
 
 #include "identity/identity.h"
-#include "identity/keychain.h"
 
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/macho-fixtures.h"
@@ -79,7 +78,8 @@ TEST("the team ID is only compared for Apple's developer certificates") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   x509::Identity found;
   std::string error;
-  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  REQUIRE(identity::findIdentity(pki.identityPEM, {},
+                                identity::getLookupPolicy(), found, error));
   const OtherTeamSigner signer(found, 0);
   sign::Options options;
   options.signer = &signer;
@@ -100,7 +100,8 @@ TEST("no team ID from certificates outside of Apple's PKI") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   x509::Identity found;
   std::string error;
-  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  REQUIRE(identity::findIdentity(pki.identityPEM, {},
+                                identity::getLookupPolicy(), found, error));
   REQUIRE(found.chain.front().subject.at("OU") == "TEAM123456");
   CHECK_EQ(identity::CertificateSigner(found, 0).getTeamID(), "");
 }
@@ -111,7 +112,8 @@ TEST("identifiers with a certificate have no UUID") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   x509::Identity found;
   std::string error;
-  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  REQUIRE(identity::findIdentity(pki.identityPEM, {},
+                                identity::getLookupPolicy(), found, error));
   const identity::CertificateSigner signer(found, 0);
   sign::Options options;
   options.signer = &signer;

@@ -28,7 +28,6 @@
 #include "common/tests/harness/macho-fixtures.h"
 #include "common/tests/harness/mutate.h"
 #include "identity/identity.h"
-#include "identity/keychain.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
 #include "common/codesign/requirements/requirements.h"
@@ -170,7 +169,8 @@ TEST("damaged signatures with a certificate") {
   const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
   x509::Identity found;
   std::string error;
-  REQUIRE(identity::findIdentity(pki.identityPEM, {}, found, error));
+  REQUIRE(identity::findIdentity(pki.identityPEM, {},
+                                identity::getLookupPolicy(), found, error));
   const identity::CertificateSigner signer(found, 0);
   sign::Options options;
   options.signer = &signer;

@@ -1,5 +1,5 @@
 /***********************************************************************
- *  OSXCross codesign                                                  *
+ *  OSXCross tools                                                     *
  *  Copyright (C) 2026 by Thomas Poechtrager                           *
  *  t.poechtrager@gmail.com                                            *
  *                                                                     *
@@ -8,10 +8,10 @@
  *  This program is free software; you can redistribute it and/or      *
  *  modify it under the terms of the GNU General Public License        *
  *  version 2 as published by the Free Software Foundation, with an    *
- *  exception for OpenSSL; see codesign/COPYING.                       *
+ *  exception for OpenSSL; see common/COPYING.                       *
  ***********************************************************************/
 
-#include "identity/keychain.h"
+#include "common/crypto/identity/lookup.h"
 
 #include <cctype>
 #include <cstdlib>
@@ -111,10 +111,11 @@ bool readKeychains(keychain::Reader &reader,
   return true;
 }
 
-// Opens the files with a password: the password of
-// OSXCROSS_CODESIGN_PASSWORD_FILE or OSXCROSS_CODESIGN_PASSWORD (one try per
-// file), or else asked at the terminal for each file (three tries).
-bool unlock(keychain::Reader &reader, std::string &error) {
+// Opens the files with a password: the password of the file variable or of the
+// password variable of the policy (one try per file), or else asked at the
+// terminal for each file (three tries).
+bool unlock(keychain::Reader &reader, const LookupPolicy &policy,
+            std::string &error) {
   bool anyLocked = false;
 
   for (const keychain::File &file : reader.files())
@@ -125,13 +126,13 @@ bool unlock(keychain::Reader &reader, std::string &error) {
 
   std::string password, path;
   const bool fromFile =
-      platform::getEnvironment("OSXCROSS_CODESIGN_PASSWORD_FILE", path);
+      platform::getEnvironment(policy.passwordFileVariable, path);
   const bool fromEnv =
-      platform::getEnvironment("OSXCROSS_CODESIGN_PASSWORD", password);
+      platform::getEnvironment(policy.passwordVariable, password);
 
   if (fromFile && fromEnv) {
-    error = "set only one of OSXCROSS_CODESIGN_PASSWORD and "
-            "OSXCROSS_CODESIGN_PASSWORD_FILE";
+    error = "set only one of " + policy.passwordVariable + " and " +
+            policy.passwordFileVariable;
     return false;
   }
 
@@ -139,7 +140,7 @@ bool unlock(keychain::Reader &reader, std::string &error) {
     util::Bytes data;
 
     if (!util::readFile(platform::normalizePath(path), data)) {
-      error = "cannot read OSXCROSS_CODESIGN_PASSWORD_FILE";
+      error = "cannot read " + policy.passwordFileVariable;
       return false;
     }
 
@@ -163,9 +164,8 @@ bool unlock(keychain::Reader &reader, std::string &error) {
       continue;
 
     if (prompt && (!platform::isTerminal(0) || !platform::isTerminal(2))) {
-      error = file +
-              ": the PKCS#12 file has a password; set "
-              "OSXCROSS_CODESIGN_PASSWORD_FILE or use a terminal";
+      error = file + ": the PKCS#12 file has a password; set " +
+              policy.passwordFileVariable + " or use a terminal";
       return false;
     }
 
@@ -192,15 +192,20 @@ bool unlock(keychain::Reader &reader, std::string &error) {
   return true;
 }
 
-// The identities that -s 'name' selects among 'entries'.
+// The identities that 'name' selects among 'entries'.
 std::vector<keychain::Entry> select(
-    const std::vector<keychain::Entry> &entries, const std::string &name) {
+    const std::vector<keychain::Entry> &entries, const std::string &name,
+    const LookupPolicy &policy) {
   const int64_t now = static_cast<int64_t>(time(nullptr));
   const std::string lowerName = lowercaseForIdentityMatch(name);
   std::vector<keychain::Entry> found;
 
   for (const keychain::Entry &entry : entries) {
     const x509::Certificate &leaf = entry.identity.chain.front();
+
+    if (policy.isEligible && !policy.isEligible(leaf))
+      continue;
+
     const bool matches =
         isSHA1(name)
             ? lowercaseForIdentityMatch(x509::getFingerprint(leaf)) ==
@@ -224,7 +229,8 @@ std::string getDefaultKeychain() {
 
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
-                  x509::Identity &identity, std::string &error) {
+                  const LookupPolicy &policy, x509::Identity &identity,
+                  std::string &error) {
   const std::string file = platform::normalizePath(name);
 
   if (util::isRegularFile(file)) {
@@ -232,7 +238,7 @@ bool findIdentity(const std::string &name,
 
     if (!readKeychains(reader, std::vector<std::string>(1, file),
                        /*requireKeychains=*/true, error) ||
-        !unlock(reader, error))
+        !unlock(reader, policy, error))
       return false;
 
     const std::vector<keychain::Entry> all = reader.getIdentities();
@@ -240,6 +246,12 @@ bool findIdentity(const std::string &name,
     if (all.size() != 1) {
       error = file + ": the file has " + std::to_string(all.size()) +
               " identities instead of one";
+      return false;
+    }
+
+    if (policy.isEligible &&
+        !policy.isEligible(all.front().identity.chain.front())) {
+      error = file + ": " + policy.ineligibleMessage;
       return false;
     }
 
@@ -258,14 +270,15 @@ bool findIdentity(const std::string &name,
                      error))
     return false;
 
-  std::vector<keychain::Entry> found = select(reader.getIdentities(), name);
+  std::vector<keychain::Entry> found =
+      select(reader.getIdentities(), name, policy);
 
   // Files with a password are opened only if the others have no match.
   if (found.empty()) {
-    if (!unlock(reader, error))
+    if (!unlock(reader, policy, error))
       return false;
 
-    found = select(reader.getIdentities(), name);
+    found = select(reader.getIdentities(), name, policy);
   }
 
   if (found.empty()) {

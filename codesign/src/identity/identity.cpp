@@ -81,6 +81,13 @@ bool isAppleDeveloperChain(const std::vector<x509::Certificate> &chain) {
 
 } // unnamed namespace
 
+LookupPolicy getLookupPolicy() {
+  LookupPolicy policy;
+  policy.passwordVariable = "OSXCROSS_CODESIGN_PASSWORD";
+  policy.passwordFileVariable = "OSXCROSS_CODESIGN_PASSWORD_FILE";
+  return policy;
+}
+
 std::string makeDesignatedRequirement(
     const std::string &identifier,
     const std::vector<x509::Certificate> &chain) {

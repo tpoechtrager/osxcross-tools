@@ -4,7 +4,6 @@
 LIB_SRCS = \
   dmg/dmg.cpp \
   identity/identity.cpp \
-  identity/keychain.cpp \
   policy/directory.cpp \
   policy/names.cpp \
   sign/exec-segment.cpp \

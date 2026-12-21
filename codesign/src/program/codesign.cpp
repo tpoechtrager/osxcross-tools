@@ -30,7 +30,6 @@
 #include "dmg/dmg.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
-#include "identity/keychain.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -266,8 +265,8 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
     x509::Identity found;
     std::string error;
 
-    if (!identity::findIdentity(options.identity, options.keychains, found,
-                                error)) {
+    if (!identity::findIdentity(options.identity, options.keychains,
+                                identity::getLookupPolicy(), found, error)) {
       std::cerr << error << "\n";
       return 1;
     }
