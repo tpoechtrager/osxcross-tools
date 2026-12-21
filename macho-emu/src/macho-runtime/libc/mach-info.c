@@ -61,8 +61,15 @@ kern_t host_info(port_t host, int flavor, int* info, unsigned int* count) {
     h->physical_cpu = h->physical_cpu_max = (int)s.physical;
     h->memory_size = (natural_t)clamp32(s.memsize); /* Darwin caps it at 2 GB */
     h->max_mem = s.memsize;
+    /* The slice that runs: Apple's tools (otool, nm, size, lipo) choose the slice of a universal file by it. An Intel
+       Mac reports CPU_TYPE_X86 with the subtype of x86_64h (checked on macOS 26). */
+#if defined(__x86_64__)
+    h->cpu_type = CPU_TYPE_X86;
+    h->cpu_subtype = CPU_SUBTYPE_X86_64_H;
+#else
     h->cpu_type = emu_cpu_type();
     h->cpu_subtype = emu_cpu_subtype();
+#endif
     *count = HOST_BASIC_INFO_COUNT;
     return KERN_OK;
   }

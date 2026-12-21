@@ -189,6 +189,7 @@ mach-host mach-host 0
 libc-malloc libc-malloc 0
 mincore mincore 0
 libc-conf libc-conf 0
+host-cpu-type host-cpu-type 0
 stubs stubs 0
 net net 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60
