@@ -30,6 +30,7 @@
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/known-archives.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/udif.h"
@@ -552,6 +553,34 @@ bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
                                   plan, options, created, error);
 }
 
+// Whether the file at 'path' is in the table of known archives (of a MacBinary
+// file, whose image is the data fork, the fork is looked up). 'error' is empty
+// if it is not, and says why if the file cannot be read. The file is hashed
+// before anything is written.
+bool checkKnownArchiveFile(const std::string &path, Reporter &report,
+                           std::string &text, std::string &error) {
+  archive::FileSource whole;
+  error.clear();
+
+  if (!whole.open(path, error))
+    return false;
+
+  PhaseNotice notice(report, "Checking against the known archives",
+                     archive::bytesReadFromNow(whole), whole.size());
+
+  switch (archive::checkKnownDiskImage(whole, /*verdict=*/true, text, error)) {
+  case archive::KNOWN_ARCHIVE_MATCH:
+    return true;
+  case archive::KNOWN_ARCHIVE_FAILED:
+    return false;
+  case archive::KNOWN_ARCHIVE_NO_MATCH:
+    break;
+  }
+
+  error.clear();
+  return false;
+}
+
 } // unnamed namespace
 
 bool isDiskImage(const archive::Source &file) {
@@ -600,8 +629,19 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
     image.seal.reset(new DmgSeal);
 
     if (!image.seal->open(image.hfs.volume(), signature, error)) {
-      error = path + ": " + error;
-      return false;
+      // An Xcode disk image without a signature of its own passes if it is
+      // the file that Apple released (see KnownArchive). Any other failure
+      // keeps its message.
+      std::string known;
+      const std::string sealError = error;
+
+      if (!checkKnownArchiveFile(path, report, known, error)) {
+        error = path + ": " + (error.empty() ? sealError : error);
+        return false;
+      }
+
+      image.seal.reset();
+      report.line(NORMAL, known);
     }
   }
 

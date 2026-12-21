@@ -18,6 +18,7 @@
 #include "common/base/util/file.h"
 #include "common/crypto/builtin/sha.h"
 #include "common/tests/harness/fixtures.h"
+#include "common/tests/harness/known-archives.h"
 #include "harness/tarcheck.h"
 #include "harness/tool.h"
 #include "test-framework/files.h"
@@ -93,6 +94,69 @@ TEST("an Xcode in a disk image gives the same tarballs as the .xip") {
     CHECK_CONTAINS(result.err, "Reading ");
     checkTarballs(name, dir);
   }
+}
+
+// The fixtures are not signed. With the table of known archives replaced by
+// one that has the file, the option passes it and the tarballs are as without
+// it.
+TEST("--verify-signature passes a disk image that is a known archive") {
+  const char *const line =
+      "Known archive: ok (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by "
+      "xcodereleases)";
+  const char *const forkLine =
+      "Known archive: ok (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by "
+      "xcodereleases; data fork of a MacBinary file)";
+
+  // Of a MacBinary file the data fork is looked up, not the file.
+  for (const char *name : {"dmg-tree", "dmg-macbinary"}) {
+    ut::Context context(name);
+    const bool fork = std::string(name) == "dmg-macbinary";
+    const std::string dir = freshDirectory(std::string("known-") + name);
+    harness::KnownArchiveFixture known(image(name), /*right=*/true, fork);
+    harness::Result result =
+        runTool({"--verify-signature", "-p", "all", "-o", dir, image(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_CONTAINS(result.err, fork ? forkLine : line);
+    checkTarballs("dmg-tree", dir);
+
+    // Without the option the table is not looked at.
+    const std::string plain = freshDirectory(std::string("plain-") + name);
+    result = runTool({"-p", "all", "-o", plain, image(name)});
+    CHECK_EQ(result.status, 0);
+    CHECK_NOT_CONTAINS(result.err, "Known archive");
+  }
+
+  // Another hash of the same size, and a size that is not in the table, keep
+  // the refusal and write nothing.
+  for (const char *name : {"dmg-tree", "dmg-macbinary"}) {
+    ut::Context context(name);
+    const bool fork = std::string(name) == "dmg-macbinary";
+    const std::string dir = freshDirectory(std::string("unknown-") + name);
+    {
+      harness::KnownArchiveFixture other(image(name), /*right=*/false, fork);
+      harness::Result result =
+          runTool({"--verify-signature", "-o", dir, image(name)});
+      CHECK_EQ(result.status, 1);
+      CHECK_CONTAINS(result.err, "missing Xcode.app signature inputs");
+      CHECK_NOT_CONTAINS(result.err, "Known archive");
+      CHECK(filesIn(dir).empty());
+    }
+
+    harness::KnownArchiveFixture elsewhere(image("dmg-names"));
+    harness::Result result =
+        runTool({"--verify-signature", "-o", dir, image(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.err, "missing Xcode.app signature inputs");
+    CHECK(filesIn(dir).empty());
+  }
+
+  // The hash of the MacBinary file as a whole is not the hash of its fork.
+  const std::string dir = freshDirectory("known-whole-macbinary");
+  harness::KnownArchiveFixture whole(image("dmg-macbinary"));
+  harness::Result result = runTool({"--verify-signature", "-o", dir,
+                                    image("dmg-macbinary")});
+  CHECK_EQ(result.status, 1);
+  CHECK_NOT_CONTAINS(result.err, "Known archive");
 }
 
 TEST("a disk image in a MacBinary file is read from its data fork") {

@@ -282,7 +282,25 @@ fails the command and removes started tarballs.
 
 The check excludes executable pages, the rest of the disk image, directory metadata, modes and  
 owners. Keep the input unchanged during extraction. Xcode 4.3 to 5.1.1 omit the SDKs from their  
-signed resources and are refused. The checks were tested on 6.0.1, 6.4, 7 and 7.3.1.
+signed resources, so the signature does not cover them. The checks were tested on 6.0.1, 6.4, 7  
+and 7.3.1.
+
+#### Known Xcode archives
+
+Xcode 1 to 3.2.x and Xcode 4 to 5.1.1 have no signature that covers their SDKs. If the signature  
+check of a disk image fails, `--verify-signature` still passes the file when it is a known Xcode  
+archive: its size and hash are in a table built into the program from  
+[known-archives](../common/formats/known-archives/README.md). The tool hashes the whole file  
+with the one algorithm of the entry before it writes anything, and prints
+
+```
+Known archive: ok (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by xcodereleases)
+```
+
+For a MacBinary file (`.dmg.bin`) the data fork is looked up, and the line ends with `; data fork  
+of a MacBinary file`. The hash says that the file is the one Apple released, as far as the list is  
+right. It does not authenticate the contents beyond that and is no Apple signature. Any other  
+image keeps the error of the signature check. Keep the input unchanged during extraction.
 
 ## How SDKs are packaged
 
