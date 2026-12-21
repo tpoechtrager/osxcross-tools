@@ -17,5 +17,10 @@ build() { # name target base asm flags
   $LD --defsym BASE="$3" -T "$D/helper.ld" -z max-page-size=4096 -z norelro -o "$OUT/$1" "$T/s.o" "$T/c.o"
 }
 build helper32 armv7a-linux-gnueabihf 0xe0000000 helper-arm.S "-marm -mfpu=none -mfloat-abi=soft -fno-pic"
-build helper64 aarch64-linux-gnu 0x4000000000 helper-aarch64.S "-mgeneral-regs-only"
+# A compiler that defaults to outline atomics (Clang on Arch Linux ARM) calls __aarch64_swp4_acq and the like,
+# which live in libgcc or compiler-rt and are not linked here.
+A64=-mgeneral-regs-only
+$CC -target aarch64-linux-gnu -mno-outline-atomics -Werror -x c -c /dev/null -o "$T/probe.o" 2>/dev/null &&
+  A64="$A64 -mno-outline-atomics"
+build helper64 aarch64-linux-gnu 0x4000000000 helper-aarch64.S "$A64"
 build helper-x86_64 x86_64-linux-gnu 0x4000000000 helper-x86_64.S "-mno-sse -mno-red-zone -fpie"
