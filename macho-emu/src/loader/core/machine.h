@@ -7,6 +7,7 @@
 #include "macho/loader.h"
 #include "core/scheduler.h"
 #include "driver/options.h"
+#include "core/gdbstub.h"
 
 class Machine : public CpuHandler {
 public:
@@ -74,10 +75,14 @@ public:
   FILE* traceOut = nullptr;
   void openTrace();
 
+  // The debugger (--gdb), or null.
+  std::unique_ptr<GdbStub> gdb;
+
 private:
   friend class Syscalls;
   friend class Scheduler;
   friend class Signals;
+  friend class GdbStub;
   Options args;
   const ArchInfo* ai = nullptr;
   std::unique_ptr<Cpu> cpu_;
@@ -86,6 +91,11 @@ private:
   Signals sigs; // after cpu_: its thread uses the CPU until it ends
   std::unique_ptr<DynLoader> dyld; // dyld-linked programs: dlopen and friends at run time
   double watchdogAt = 0; // wall clock time (seconds) at which the host timer ends the process
+  // For the debugger: the C library image of a dyld-linked program, the image of a static one (path, mach header),
+  // and the CPU type and subtype of the program.
+  std::string libPath;
+  uint64_t libHeader = 0;
+  uint32_t progCpu = 0, progSub = 0;
 
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);
   int execute(uint64_t entry);

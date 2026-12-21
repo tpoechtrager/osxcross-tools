@@ -41,6 +41,11 @@ public:
   // symbol address. False when no image holds ADDR.
   bool dladdr(uint64_t addr, uint64_t out[4]);
 
+  // The program and the dylibs, in load order, also those that dlclose has unloaded (Image::loaded).
+  const std::vector<Image*>& imageList() const {
+    return images;
+  }
+
 private:
   Memory& mem;
   SymMap syms;

@@ -155,6 +155,35 @@ public:
   }
 
   virtual void contextFree(Context) {}
+
+  // The debugger (--gdb, core/gdbstub.cpp). A run stops before the instruction at a breakpoint executes; ADDR has
+  // no Thumb bit. False when the runner has no breakpoints.
+  virtual bool setBreakpoint(uint64_t addr, bool on) {
+    (void)addr;
+    (void)on;
+    return false;
+  }
+
+  // The next run does not stop at the breakpoint at ADDR if that is its first instruction (the thread resumes
+  // there after the debugger stopped it).
+  virtual void skipBreakpointOnce(uint64_t addr) {
+    (void)addr;
+  }
+
+  // The breakpoint that ended the last run, or ~0: none.
+  virtual uint64_t breakpointHit() {
+    return ~0ull;
+  }
+
+  // The register NAME of the debugger's target description (x0, cpsr, rip, st0, xmm3, d7 ...) of the current
+  // thread: N bytes, little endian. False when the runner does not know it.
+  virtual bool debugReg(const std::string& name, void* buf, size_t n, bool write) {
+    (void)name;
+    (void)buf;
+    (void)n;
+    (void)write;
+    return false;
+  }
 };
 
 // Creates the Unicorn runner (unicorn/unicorn.cpp). Fails with EXIT_BAD_IMAGE when ARCH is not

@@ -116,6 +116,10 @@ int Machine::execute(uint64_t entry) {
       timeout = (uint64_t)left;
     }
 
+    if (gdb) {
+      gdb->beforeRun(start, count, timeout);
+    }
+
     sched.clearFlags();
     extend = false;
     Fault f;
@@ -125,6 +129,11 @@ int Machine::execute(uint64_t entry) {
 
       if (cpu_->takeRestart(pc)) {
         start = pc;
+        continue;
+      }
+
+      if (gdb && gdb->fault(f)) { // the debugger discards the signal
+        start = reg(R_PC);
         continue;
       }
 
@@ -138,6 +147,11 @@ int Machine::execute(uint64_t entry) {
 
     if (exitStatus >= 0) {
       break;
+    }
+
+    if (gdb && gdb->afterRun()) { // a stop for the debugger, in the thread that ran
+      start = reg(R_PC);
+      continue;
     }
 
     // A sigreturn and the signals of the thread that ran, before the scheduler may switch to another one.

@@ -442,6 +442,7 @@ Put loader options before the executable. Everything after it goes into the prog
 | `--host-env` | Pass the environment of the calling process. A variable set with `--env` replaces the one of the process. `emu-run-native` and `emu-binfmt` do this without the option. The selftests use `emu-run --native` and keep the empty environment. |
 | `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
+| `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. Without `--timeout` there is no time limit. |
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 4). |
 | `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
 | `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
@@ -469,6 +470,43 @@ stderr for the `emu-run:` diagnostic as well as the status. A test can return th
 | 120 | Unsupported system call |
 | 121 | Other CPU exception, e.g. `bkpt` |
 | 122 | Deadlock |
+
+### Debug with LLDB or GDB
+
+`emu-run --gdb PORT` serves the GDB remote protocol on 127.0.0.1:PORT. The program stops before its first  
+instruction, in the startup code of the runtime, until a debugger connects and continues it. Compile with `-g` and  
+keep the object files (or run `dsymutil`): the debugger reads the DWARF of the program from them.
+
+```sh
+./emu-run --gdb 1234 tmp/prog arg &
+lldb -o "gdb-remote 1234" -o "b main" -o c tmp/prog
+```
+
+LLDB gets the images (the program, its dylibs and the C library image of the runtime) with their addresses and  
+finds their symbols. LLDB must be built with libxml2: the stub describes the registers in XML. GDB needs a build for the  
+architecture (such as `gdb-multiarch`) with Mach-O support; `set osabi none` before `target remote` makes it take the  
+dylibs from the stub, otherwise it only knows the program. Tested with LLDB 21.1 and GDB 18.1.
+
+```sh
+gdb -ex "set osabi none" -ex "target remote 127.0.0.1:1234" -ex "b main" -ex c tmp/prog
+```
+
+The stub has registers (the general ones and those of the FPU and SIMD unit), memory, breakpoints (hooks of  
+Unicorn, the code stays unchanged), single steps, interrupts (Ctrl-C), the threads of the scheduler with their own  
+registers, and stops for the signals of faults, `__builtin_trap` and `brk`. Continuing with a signal (`signal SIGSEGV`  
+in GDB) passes the signal of the fault to the program, whatever number the debugger names; continuing without one  
+runs the instruction again. Detaching lets the program run on without a debugger, and killing ends the loader with  
+137. See [gdbstub_check in selftest.sh](tests/selftest.sh) for the tested commands.
+
+Limits:
+
+- Unicorn only: `--native` rejects `--gdb`.
+- No watchpoints.
+- A stepped thread may block in a system call; the step then stops in the thread that runs next.
+- Images that `dlopen` loads are known at the next stop, not when they are loaded. A child of `fork` runs without  
+  the debugger, and `exec` ends the session.
+- LLDB never reads inside `__PAGEZERO`. Because macho-emu keeps stacks below 4 GB, the stub reports the  
+  `__PAGEZERO` of a 64-bit program as ending at 0x20000000.
 
 ### Threads
 

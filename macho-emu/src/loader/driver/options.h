@@ -24,6 +24,7 @@ struct Options {
   bool nativeFallback = false;
   bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
   bool greenThreads = false; // --native: threads take turns on one CPU (otherwise each runs on a host thread)
+  int gdbPort = -1;          // --gdb PORT: wait for a debugger (0: a free port)
   std::string program;
   std::string argv0; // argv[0] of the guest: the program, or the name that a binfmt_misc start was given
   int execFd = -1;   // binfmt_misc flag O: the kernel has opened the program (it may not be readable by path)

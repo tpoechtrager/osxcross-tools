@@ -7,6 +7,7 @@
 // architecture neutral interface of Cpu (register roles, context_*).
 #pragma once
 #include "syscalls/abi.h"
+#include <functional>
 #include <map>
 #include <vector>
 #include "cpu/cpu.h"
@@ -57,6 +58,19 @@ public:
   double virtualSkew() const {
     return skew;
   }
+
+  // The debugger (core/gdbstub.cpp). A system call of the last run asks for a thread switch or a new run.
+  bool pendingSwitch() const {
+    return switch_ || rearm;
+  }
+
+  std::vector<uint64_t> threadIds() const; // the live threads, the main thread first
+
+  // Run FN with the registers of thread ID in the CPU; what FN writes stays with the thread. False: no such thread.
+  bool withThread(uint64_t id, const std::function<void()>& fn);
+
+  // Make the ready thread ID the current one (it runs next). False: no such thread, or it waits.
+  bool selectThread(uint64_t id);
 
 private:
   enum State { READY, BLOCKED, DONE };

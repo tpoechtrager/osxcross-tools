@@ -393,3 +393,69 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t& start, bool& extend) {
 
   return rearm; // a thread was created: run again; otherwise the limit of a single thread
 }
+
+std::vector<uint64_t> Scheduler::threadIds() const {
+  std::vector<uint64_t> v;
+
+  for (auto& t : order) {
+    if (t->state != DONE) {
+      v.push_back(t->id);
+    }
+  }
+
+  if (v.empty()) {
+    v.push_back(1);
+  }
+
+  return v;
+}
+
+bool Scheduler::withThread(uint64_t id, const std::function<void()>& fn) {
+  if (!cur || cur->id == id) {
+    fn();
+    return true;
+  }
+
+  Thread* th = nullptr;
+
+  for (auto& t : order) {
+    if (t->id == id && t->state != DONE) {
+      th = t.get();
+    }
+  }
+
+  if (!th) {
+    return false;
+  }
+
+  Cpu& c = m.cpu();
+  Cpu::Context mine = c.contextSave();
+
+  if (th->ctx) {
+    c.contextRestore(th->ctx);
+    c.contextFree(th->ctx);
+  } else {
+    startThread(th);
+  }
+
+  fn();
+  th->ctx = c.contextSave();
+  c.contextRestore(mine);
+  c.contextFree(mine);
+  return true;
+}
+
+bool Scheduler::selectThread(uint64_t id) {
+  if (!cur || cur->id == id) {
+    return true;
+  }
+
+  for (auto& t : order) {
+    if (t->id == id && t->state == READY) {
+      switchTo(t.get());
+      return true;
+    }
+  }
+
+  return false;
+}

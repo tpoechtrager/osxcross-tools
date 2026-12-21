@@ -62,7 +62,10 @@ void Machine::interrupt(int intno) {
       throw Fail(f.code, what + ", " + where());
     }
 
-    sigs.faultLater(f); // the hook cannot change the registers: the run stops and the loop delivers it
+    if (!gdb || !gdb->faultLater(f)) {
+      sigs.faultLater(f); // the hook cannot change the registers: the run stops and the loop delivers it
+    }
+
     return;
   }
 
@@ -72,7 +75,11 @@ void Machine::interrupt(int intno) {
     f.sig = intno == Breakpoint ? 5 : 4;
     f.sigCode = 1;
     f.addr = reg(R_PC) & ~1ull;
-    sigs.faultLater(f);
+
+    if (!gdb || !gdb->faultLater(f)) {
+      sigs.faultLater(f);
+    }
+
     return;
   }
 

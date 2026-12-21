@@ -372,6 +372,10 @@ void Syscalls::dispatchCall() {
       if (pid == 0) {
         machine.armWatchdog();
         children.clear();
+
+        if (machine.gdb) {
+          machine.gdb->forked();
+        }
       } else if (pid > 0) {
         children.insert(pid);
       }

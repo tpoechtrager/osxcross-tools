@@ -21,6 +21,13 @@ Unicorn statically (own build) or loads the system library at the first use (see
    Otherwise the machine adds the register values before throwing `Fail`.  
    `main.cpp` prints the diagnostic and returns the exit code.
 
+With `--gdb`, `core/gdbstub.cpp` serves the debugger between two runs of the CPU (`beforeRun`, `afterRun`,
+`fault`). Breakpoints are Unicorn code hooks that stop a run before the instruction (`Cpu::setBreakpoint`), and a
+single step is a run of one instruction. A stop skips the scheduler and the signal points of the loop, so the
+thread that stopped runs next; a run whose system call blocked the thread goes through the scheduler first.
+Registers come by the names of the target description (`Cpu::debugReg`), those of another thread through
+`Scheduler::withThread`.
+
 Check `core/arch.h` before using a register value as an address. On arm64_32, registers are  
 64 bits wide but pointers and Mach-O headers use the 32-bit layout. The CPU still executes  
 AArch64 instructions. `takeRestart` handles instruction fetches above 4 GB when the low 32 bits  

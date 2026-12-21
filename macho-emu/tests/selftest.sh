@@ -568,6 +568,69 @@ if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)";
 "$EMU_RUN" $NATIVE_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
 }
+# The debugger stub (emu-run --gdb, Unicorn only): LLDB and GDB connect to a -g program (selftest/gdbstub.c), stop at
+# breakpoints in two threads, step, show the frames and the variables, see a SIGSEGV and let the program end. Skipped
+# without lldb (LLDB=<path>, else lldb in PATH or in CLANG_DIR); the GDB part needs a gdb with the architecture.
+gdbstub_check() {
+  local P=$OUT/gdbstub L=$OUT/gdbstub.log lldb=${LLDB:-$(command -v lldb || command -v "$CLANG_DIR/lldb")} mode= w
+  [ -n "$lldb" ] && [ -x "$lldb" ] || { echo "selftest: gdbstub skipped, no lldb"; return; }
+  [ "$MODES" = none ] || mode=-mthumb
+  if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+    rm -f "$P"
+    "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub.c" -o "$P.o" > "$L" 2>&1 \
+      && "$CLANG_REF" -fuse-ld="$LD" "$P.o" -o "$P" >> "$L" 2>&1
+  fi
+  n=$((n+1))
+  [ -x "$P" ] || { echo "FAIL gdbstub: does not build (see $L)"; fail=$((fail+1)); return; }
+  # gdbstub_run NAME DEBUGGER-COMMAND... (the port is @PORT@) -- PROGRAM-ARGS: the program's output and exit status go
+  # to $P.NAME.prog, the debugger's to $P.NAME.out.
+  gdbstub_run() {
+    local name=$1 port= i cmd=(); shift
+    while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
+    rm -f "$P.$name.err" "$P.$name.out" "$P.$name.prog"
+    ( "$EMU_RUN" --gdb 0 "$P" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
+    for i in $(seq 100); do
+      port=$(sed -n 's/.*waiting for a debugger on 127.0.0.1:\([0-9]*\)$/\1/p' "$P.$name.err" 2> /dev/null)
+      [ -n "$port" ] && break; sleep 0.1
+    done
+    if [ -z "$port" ]; then
+      kill $! 2> /dev/null; wait
+      echo "FAIL gdbstub $name: the loader does not wait for a debugger: $(tail -1 "$P.$name.err")"; fail=$((fail+1))
+      return 1
+    fi
+    timeout 120 "${cmd[@]//@PORT@/$port}" < /dev/null > "$P.$name.out" 2>&1
+    wait
+  }
+  gdbstub_match() { # NAME PATTERN...: every pattern matches a line of $P.NAME.out, in this order
+    local name=$1 pat ln skip=0; shift
+    for pat in "$@"; do
+      ln=$(tail -n +$((skip+1)) "$P.$name.out" | grep -n -E -m1 -- "$pat" | cut -d: -f1)
+      [ -n "$ln" ] || { echo "FAIL gdbstub $name: no line (in this order) matches $pat, see $P.$name.out"; fail=$((fail+1)); return 1; }
+      skip=$((skip+ln))
+    done
+  }
+  gdbstub_run lldb "$lldb" -b -o "gdb-remote @PORT@" -o "b square" -o c -o bt -o "frame variable" -o "thread step-inst" \
+    -o n -o "frame variable y" -o "br modify -i 2 1" -o c -o "thread list" -o bt -o "br del 1" -o c -- a &&
+  gdbstub_match lldb 'stop reason = signal SIGTRAP' 'stop reason = breakpoint 1\.1' 'frame #0: .*`square\(x=1\) at gdbstub\.c:8' \
+    'frame #1: .*`main\(argc=2, argv=0x[0-9a-f]+\) at gdbstub\.c:22' '^\(int\) x = 1$' 'stop reason = instruction step into' \
+    'stop reason = step over' '^\(int\) y = 1$' 'stop reason = breakpoint 1\.1' 'thread #1: tid = 0x0001' \
+    '^\* thread #2: tid = 0x0002, .*`square\(x=4\) at gdbstub\.c:8' 'frame #1: .*`worker\(arg=0x0*4\) at gdbstub\.c:13' \
+    'exited with status = 0' &&
+    { grep -q '^total=14 counter=16$' "$P.lldb.prog" || { echo "FAIL gdbstub lldb: program: $(tr '\n' ' ' < "$P.lldb.prog")"; fail=$((fail+1)); }; }
+  n=$((n+1))
+  gdbstub_run lldb-segv "$lldb" -b -o "gdb-remote @PORT@" -o c -- a b &&
+    gdbstub_match lldb-segv 'stop reason = signal SIGSEGV' 'gdbstub\.c:31'
+  # GDB: "set osabi none" makes it take the dylibs from qXfer:libraries (its Darwin support looks for dyld instead).
+  w=$(case $EMU_ARCH in arm64) echo aarch64;; armv*) echo arm;; x86_64) echo i386:x86-64;; i386) echo i386;; esac)
+  if command -v gdb > /dev/null && [ -n "$w" ] && gdb -nx -batch -ex "set architecture $w" > /dev/null 2>&1; then
+    n=$((n+1))
+    gdbstub_run gdb gdb -nx -batch -ex "set osabi none" -ex "target remote 127.0.0.1:@PORT@" -ex "info sharedlibrary" \
+      -ex "b square" -ex c -ex bt -ex "info locals" -ex next -ex "info locals" -ex finish -ex "delete" -ex detach "$P" -- a &&
+      gdbstub_match gdb '/libsystem$' 'Breakpoint 1, square \(x=1\) at .*gdbstub\.c:8' 'in main \(argc=2, argv=0x[0-9a-f]+\) at .*gdbstub\.c:22' \
+      '^9[[:space:]]+return y;' '^y = 1$' 'Value returned is \$1 = 1' 'Inferior 1 .* detached' &&
+      { grep -q '^exit 0$' "$P.gdb.prog" || { echo "FAIL gdbstub gdb: program: $(tr '\n' ' ' < "$P.gdb.prog")"; fail=$((fail+1)); }; }
+  fi
+}
 # The buffering of stdout: fully buffered for a pipe, line buffered for a terminal (when script exists), stderr not
 # buffered (see selftest/stdio-tty.c).
 stdio_tty_check() {
@@ -610,6 +673,7 @@ else
   fi
 fi
 stdio_tty_check
+[ -z "$NATIVE_OPT" ] && [ -z "$EMU_ONLY" ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
