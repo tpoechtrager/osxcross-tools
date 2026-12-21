@@ -174,14 +174,13 @@ int Machine::run() {
 
   const ArchKind kind = selectArchitecture(image, *model);
 
-  if (args.native && args.nativeFallback && fixedLowest(image) < hostLowestAddress()) {
-    const char* v = getenv("EMU_VERBOSE");
+  const uint64_t lowest = fixedLowest(image);
 
-    if (v && !strcmp(v, "1")) {
-      fprintf(stderr, "emu-run: %s starts below vm.mmap_min_addr of the host, running it under Unicorn\n",
-              args.program.c_str());
-    }
-
+  if (args.native && args.nativeFallback && lowest < hostLowestAddress()) {
+    fprintf(stderr,
+            "macho-emu: warning: %s: segment at 0x%llx is below vm.mmap_min_addr (%llu); running under Unicorn "
+            "(slower). Set vm.mmap_min_addr=4096 or link with -pagezero_size 0x10000 to run natively.\n",
+            args.program.c_str(), (unsigned long long)lowest, (unsigned long long)hostLowestAddress());
     args.native = false;
   }
 
