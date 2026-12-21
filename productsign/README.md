@@ -17,6 +17,8 @@ The build needs a C++11 compiler, GNU make and a C compiler (for libdeflate). Se
 [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables of the
 libraries.
 
+The MinGW build compiles (checked) and is not run; it should work, as it needs no directory functions.
+
 ## Command line
 
 ```

@@ -6,6 +6,12 @@ text) need a Mac and exit with status 2 and a message. Of the file commands only
 `--payload-files`, `--bom`, `--expand` and `--expand-full` are implemented so far; `--flatten` exits with
 status 2 and says that it is not implemented.
 
+## Platforms
+
+Linux, macOS and the BSDs. The MinGW build compiles (checked), but on Windows `--expand`, `--expand-full` and
+`--bom` fail, because the directory functions of the platform layer are not implemented there; `--check-signature`
+and `--payload-files` should work (not run on Windows).
+
 ## Build
 
 ```sh

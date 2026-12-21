@@ -6,10 +6,11 @@ Code that the tools share:
 |---|---|
 | `base/plist/` | Property lists: reading XML and binary, writing XML and binary; the OpenStep format (`openstep.*`). |
 | `base/json/` | JSON reader and writer. |
-| `base/xml/` | XML: a scanner (`scanner.h`: tokens, entities and character references) and a tree reader (`element.h`: elements, attributes and text, with limits and a few rules set by `Settings`). The property list reader is built on the scanner. |
+| `base/xml/` | XML: a scanner (`scanner.h`: tokens, entities and character references) a tree reader (`element.h`: elements, attributes and text, with limits and a few rules set by `Settings`) and a writer (`writer.h`: the layout of libxml2's formatted output). The property list reader is built on the scanner. |
 | `base/http/` | HTTP POST requests (time-stamp authorities). |
 | `base/util/bytes.*` | Byte buffers, byte order, hexadecimal text. |
-| `base/util/text.*` | Base64, UTF-8, and string primitives: prefix and suffix tests, trimming, ASCII lower case. |
+| `base/util/text.*` | Base64, UTF-8, and string primitives: prefix and suffix tests, trimming, ASCII lower case, escaping of control characters. |
+| `base/util/output-file.*`, `signing-time.*` | `OutputFile`: a file that appears at its destination only when it is complete (temporary file, checked close, rename; the input is never the destination). `getSigningTime()`: SOURCE_DATE_EPOCH or now. |
 | `base/util/file.*` | Reading and writing files, paths, directory trees, links, modification times, modes. |
 | `base/util/format.*` | Sizes, durations and plurals as short text for messages. |
 | `base/util/glob.*` | Shell patterns for file names. |
@@ -22,6 +23,7 @@ Code that the tools share:
 | `codesign/` | Apple's code signature format: `blob/` (the indexed blob that signatures and requirement sets are, with its magic numbers, reader and writer), `signature/` (embedded and detached signatures, CodeDirectory, entitlements, launch constraints) and `requirements/` (compiling, decompiling and evaluating code requirements). It holds the format and its parsing only: which of several valid results codesign prefers, the option spellings and the signing flow are in the tool. |
 | `formats/compress/` | Decoders and encoders: zlib, gzip (the decoder streams, with a window of 32 KiB), xz, ADC; the output interface `Sink`. |
 | `formats/archive/` | The Apple root certificates built in from `third_party/apple-roots/` (`apple-roots.h`) and the check of Apple's RSA and CMS signatures of XAR archives (the chain at the time of the time-stamp, or with expired certificates when there is none) and of the archived member data against the table (`xar-signature.h`); readers of XAR, pbzx, AEA, Apple Archive, cpio (also inside a gzip stream) and the MacBinary header, and a tar writer; `decodeChunks()`, which decodes independent chunks (pbzx, AEA segments) on several threads and hands them on in order; `HashingSource`, a `Source` that hashes what is read; the input interface `Source` and `FileSource`, a `Source` on a file (or a part of it). |
+| `formats/archive/` (packages) | `pkg.h` finds the `Payload` members of a component or product archive and reads their cpio archives (plain, gzip, xz, bzip2, pbzx); `xar-member.h` has the checks of the members against the table and the lookups of hard links; `xar-sign.h` signs a XAR archive as Apple's productsign does (`signXar()`); `xar-signature.h` can also inspect a signature in detail (`inspectXarSignature()`) and has the policies of the installer signers (`getInstallerTrust()`). |
 | `formats/extract/` | `unpack::Extractor`, which writes the entries of an archive into a directory, one name at a time through `platform::Directory`, with the checks of names, existing entries, links and limits (`extractor.h`, `names.h`). It knows nothing of the formats. |
 | `formats/image/` | Disk images: UDIF (.dmg), partition tables, HFS+ and HFSX volumes, and `HfsDisk`, which opens the first HFS volume of a disk. |
 | `base/hmap/` | Header maps (`.hmap`): writing and reading, as Clang reads them. |
