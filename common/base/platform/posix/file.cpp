@@ -12,12 +12,14 @@
  ***********************************************************************/
 
 #include "common/base/platform/platform.h"
+#include "common/base/platform/posix/native.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -71,15 +73,9 @@ bool getFileInfo(const std::string &path, bool followLinks, FileInfo &info) {
   if (followLinks ? stat(path.c_str(), &st) : lstat(path.c_str(), &st))
     return false;
 
-#ifdef __APPLE__
-  const struct timespec &modified = st.st_mtimespec;
-#else
-  const struct timespec &modified = st.st_mtim;
-#endif
   info.type = getType(st.st_mode);
   info.size = static_cast<uint64_t>(st.st_size);
-  info.modificationTime = static_cast<int64_t>(modified.tv_sec) * 1000000000 +
-                          modified.tv_nsec;
+  info.modificationTime = posix::getModificationTime(st);
   info.mode = st.st_mode & 07777;
   info.device = static_cast<uint64_t>(st.st_dev);
   info.file = static_cast<uint64_t>(st.st_ino);
@@ -374,5 +370,32 @@ std::string getAbsolutePath(const std::string &path) {
 
   return result.empty() ? "/" : result;
 }
+
+namespace posix {
+
+int64_t getModificationTime(const struct stat &st) {
+#ifdef __APPLE__
+  const struct timespec &modified = st.st_mtimespec;
+#else
+  const struct timespec &modified = st.st_mtim;
+#endif
+  const int64_t perSecond = 1000000000;
+  const int64_t max = std::numeric_limits<int64_t>::max();
+  const int64_t min = std::numeric_limits<int64_t>::min();
+  const int64_t seconds = static_cast<int64_t>(modified.tv_sec);
+  const int64_t nanoseconds = static_cast<int64_t>(modified.tv_nsec);
+
+  if (seconds > max / perSecond)
+    return max;
+
+  if (seconds < min / perSecond)
+    return min;
+
+  // tv_nsec is below one second, so only the sum can pass the maximum.
+  const int64_t whole = seconds * perSecond;
+  return whole > max - nanoseconds ? max : whole + nanoseconds;
+}
+
+} // namespace posix
 
 } // namespace platform

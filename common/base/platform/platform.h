@@ -69,7 +69,8 @@ enum FileType {
 struct FileInfo {
   FileType type;
   uint64_t size;
-  int64_t modificationTime; // nanoseconds since 1970-01-01
+  int64_t modificationTime; // nanoseconds since 1970-01-01, clamped to
+                            // the years 1677 to 2262
   unsigned mode;            // the permission bits, as in chmod()
   uint64_t device;          // with 'file', tells whether two paths are the
   uint64_t file;            // same file (device and inode, or volume serial

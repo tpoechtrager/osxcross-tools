@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <limits>
 #include <set>
 #include <vector>
 
@@ -106,8 +107,17 @@ unsigned getMode(DWORD attributes, const std::string &name) {
 int64_t getUnixTime(const FILETIME &time) {
   const uint64_t ticks = (static_cast<uint64_t>(time.dwHighDateTime) << 32) |
                          time.dwLowDateTime;
-  // 100 ns since 1601-01-01 to ns since 1970-01-01.
-  return (static_cast<int64_t>(ticks) - 116444736000000000LL) * 100;
+  // 100 ns since 1601-01-01 to ns since 1970-01-01, clamped to the range of
+  // int64_t (the years 1677 to 2262).
+  const int64_t offset = 116444736000000000LL;
+  const int64_t max = std::numeric_limits<int64_t>::max();
+  const int64_t min = std::numeric_limits<int64_t>::min();
+
+  if (ticks > static_cast<uint64_t>(offset + max / 100))
+    return max;
+
+  const int64_t since1970 = static_cast<int64_t>(ticks) - offset;
+  return since1970 < min / 100 ? min : since1970 * 100;
 }
 
 class Handle {
