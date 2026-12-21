@@ -95,6 +95,7 @@ const UcApi* loadUnicorn() {
   SYM(emu_start);
   SYM(emu_stop);
   SYM(hook_add);
+  SYM(hook_del);
   SYM(context_alloc);
   SYM(context_save);
   SYM(context_restore);
@@ -110,8 +111,8 @@ const UcApi* loadUnicorn() {
   static const UcApi api = {
       uc_open,        uc_close,       uc_strerror,    uc_ctl,         uc_reg_read,       uc_reg_write,
       uc_mem_read,    uc_mem_write,   uc_mem_map,     uc_mem_map_ptr, uc_mem_unmap,      uc_mem_protect,
-      uc_emu_start,   uc_emu_stop,    uc_hook_add,    uc_context_alloc, uc_context_save, uc_context_restore,
-      uc_context_free};
+      uc_emu_start,   uc_emu_stop,    uc_hook_add,    uc_hook_del,      uc_context_alloc,  uc_context_save,
+      uc_context_restore, uc_context_free};
 
   return &api;
 }

@@ -257,6 +257,7 @@ thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60
 thr-cancel thr-cancel 0 -- --timeout 60
 thr-stress thr-stress 0 -- --timeout 120
+thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@

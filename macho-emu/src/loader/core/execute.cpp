@@ -83,6 +83,12 @@ int Machine::execute(uint64_t entry) {
     throw Fail(EXIT_TIMEOUT, fmt("time limit reached after %.1fs", nowS() - t0));
   }
 
+  // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns, which has to
+  // end the run inside it too.
+  if (!a.maxInsns && sched.libcStart() < sched.libcEnd()) {
+    cpu_->keepRunningIn(sched.libcStart(), sched.libcEnd());
+  }
+
   for (;;) {
     // Single-threaded runs avoid Unicorn's instruction counter. When a slice
     // ends in non-reentrant libc code, poll again after a short extension.

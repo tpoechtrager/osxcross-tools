@@ -96,6 +96,13 @@ public:
   virtual bool run(uint64_t start, uint64_t until, uint64_t timeout_us, uint64_t count,
                    Fault& f) = 0;
 
+  // Code in [LO, HI) is not to be interrupted by the end of COUNT: a run that reaches COUNT there goes on to the first
+  // instruction outside (the part of the C library that the scheduler never preempts). LO == HI: no such range. A
+  // backend that returns false leaves it to the caller, which then runs again in short steps.
+  virtual bool keepRunningIn(uint64_t, uint64_t) {
+    return false;
+  }
+
   // arm64_32: the run stopped on a fetch from an address above 4 GB that has a mapped low half.
   virtual bool takeRestart(uint64_t& pc) {
     (void)pc;
