@@ -17,6 +17,7 @@
 #include <cstring>
 #include <memory>
 
+#include "common/base/util/civil-time.h"
 #include "common/base/util/text.h"
 #include "common/crypto/cms/cms.h"
 #include "common/crypto/crypto.h"
@@ -226,27 +227,10 @@ std::vector<x509::Certificate> buildChain(
 }
 
 std::string formatDate(int64_t seconds) {
-  // Civil date from days since 1970 (H. Hinnant's algorithm).
-  int64_t days = seconds / 86400;
-
-  if (seconds % 86400 < 0)
-    --days;
-
-  days += 719468;
-  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-  const int64_t dayOfEra = days - era * 146097;
-  const int64_t yearOfEra =
-      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) /
-      365;
-  const int64_t dayOfYear =
-      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  const int64_t mp = (5 * dayOfYear + 2) / 153;
-  const int day = static_cast<int>(dayOfYear - (153 * mp + 2) / 5 + 1);
-  const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
-  const int64_t year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  const util::CivilTime time = util::toCivilTime(seconds);
   char buffer[64];
   snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02d",
-           static_cast<long long>(year), month, day);
+           static_cast<long long>(time.year), time.month, time.day);
   return buffer;
 }
 

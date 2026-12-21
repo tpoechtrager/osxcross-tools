@@ -76,6 +76,7 @@ MODULE_SRCS_base = \
   base/plist/plist.cpp \
   base/udif/trailer.cpp \
   base/util/bytes.cpp \
+  base/util/civil-time.cpp \
   base/util/file.cpp \
   base/util/format.cpp \
   base/util/output-file.cpp \
