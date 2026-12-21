@@ -308,7 +308,7 @@ void Signals::watch() {
   std::unique_lock<std::mutex> l(tmu);
 
   while (!quit) {
-    bool kick = retry || hostPending.load() != 0;
+    bool kick = retry || hostPending.load() != 0 || !kickIds.empty();
     retry = false;
 
     if (timerAt > 0 && now() >= timerAt) {
@@ -319,7 +319,15 @@ void Signals::watch() {
 
     if (kick) {
       stopped = true;
-      m.cpu().kick();
+
+      if (kickIds.empty() || hostPending.load()) {
+        m.cpu().kick();
+      }
+
+      for (uint64_t id : kickIds) {
+        m.cpu().kickThread(id);
+      }
+
       tcv.notify_all();
     }
 
@@ -465,6 +473,7 @@ bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
     if (async && !asyncOk(pc)) {
       std::lock_guard<std::mutex> l(tmu);
       retry = true;
+      kickIds.insert(curId());
       startWatcher();
       wake();
       return false;
@@ -650,6 +659,14 @@ void Signals::faultLater(const Fault& f) {
   m.cpu().stop();
 }
 
+// The current thread has no signal left that it could take now: no more interruptions for it.
+void Signals::settle(Thread& t) {
+  if (!((procPending | t.pending) & ~t.mask)) {
+    std::lock_guard<std::mutex> l(tmu);
+    kickIds.erase(curId());
+  }
+}
+
 // A thread other than the current one has a signal that it could take: interrupt the program again soon, until
 // the loader gets that thread.
 void Signals::checkOthers() {
@@ -660,6 +677,7 @@ void Signals::checkOthers() {
       std::lock_guard<std::mutex> l(tmu);
       startWatcher();
       retry = true;
+      kickIds.insert(kv.first);
       wake();
       return;
     }
@@ -701,6 +719,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
     t.hasSaved = false;
   }
 
+  settle(t);
   checkOthers();
   return was;
 }
@@ -724,6 +743,7 @@ void Signals::threadPoint(bool afterCall) {
     t.hasSaved = false;
   }
 
+  settle(t);
   checkOthers();
 }
 
@@ -952,6 +972,7 @@ void Signals::syscall(uint64_t num) {
           std::lock_guard<std::mutex> l(tmu);
           startWatcher();
           retry = true;
+          kickIds.insert(r0);
           wake();
         }
       }
@@ -1116,5 +1137,8 @@ void Signals::threadCall(uint64_t num, uint64_t r0) {
 
       threads.erase(it);
     }
+
+    std::lock_guard<std::mutex> l(tmu);
+    kickIds.erase(curId());
   }
 }

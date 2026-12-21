@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <vector>
 #include "cpu/cpu.h"
@@ -111,6 +112,7 @@ private:
   std::condition_variable tcv;
   double timerAt = 0, timerInterval = 0;
   bool retry = false; // a pending signal waits for the thread to leave the C library
+  std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
   bool quit = false;
   std::thread watcher;
   int watcherPid = 0;
@@ -134,5 +136,6 @@ private:
   bool asyncOk(uint64_t pc);
   uint64_t returnAddress();
   void checkOthers();
+  void settle(Thread& t);
   void sysSigsuspend(Thread& t, uint32_t mask);
 };

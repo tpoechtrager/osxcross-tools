@@ -8,6 +8,7 @@
      host      signals of the host: SIGUSR1 and SIGTERM from another process, SIGPIPE, SIGCHLD, and the status of a
                child that a signal ended
      term      raise(SIGTERM) without a handler ends the program by the signal
+     threadkill pthread_kill to a new thread that waits in usleep, 20 times
    A failed check prints a line and the program ends with its number. */
 #include <errno.h>
 #include <pthread.h>
@@ -209,6 +210,24 @@ static void basics(void) {
   sigprocmask(SIG_BLOCK, 0, &s);
   CHECK(34, !sigismember(&s, SIGUSR1));
   CHECK(35, pthread_sigmask(9, &s, 0) == EINVAL);
+}
+
+/* With --native, usleep waits in the helper without the loader: the loader must interrupt that thread itself. */
+static void threadkill(void) {
+  signal(SIGUSR1, on_thread);
+  for (int round = 0; round < 20; round++) {
+    pthread_t t;
+
+    thread_hits = 0;
+    waiting = 1;
+    CHECK(36, pthread_create(&t, 0, waiter, 0) == 0);
+    CHECK(37, pthread_kill(t, SIGUSR1) == 0);
+    for (int i = 0; i < 2000 && !thread_hits; i++)
+      usleep(1000);
+    waiting = 0;
+    pthread_join(t, 0);
+    CHECK(38, thread_hits == 1);
+  }
 }
 
 /* ---- alarm ---- */
@@ -521,6 +540,8 @@ int main(void) {
     altstack();
   else if (!strcmp(mode, "host"))
     host();
+  else if (!strcmp(mode, "threadkill"))
+    threadkill();
   else if (!strcmp(mode, "term")) {
     raise(SIGTERM);
     return 1;

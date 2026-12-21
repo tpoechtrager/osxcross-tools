@@ -92,6 +92,8 @@ public:
 
   void kick() override;
 
+  void kickThread(uint64_t id) override;
+
   std::vector<uint64_t> threadState() override;
 
   void setThreadState(const std::vector<uint64_t>& v) override;
@@ -165,6 +167,10 @@ private:
     bool started = false;  // the helper thread has sent a message
     uint64_t fault[3] = {}; // TrapFault: Linux signal, si_code, si_addr
   };
+
+  // The thread ids in the host of the guest threads, for kickThread (which runs without the lock of the loader).
+  std::mutex tidMu;
+  std::map<uint64_t, int> tids;
 
   Chan mainChan; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Chan>> workers;

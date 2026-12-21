@@ -18,7 +18,8 @@
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
- *                     2: the thread ends, 3: a fault) and three u64: the signal, si_code and si_addr of a fault.
+ *                     2: the thread ends, 3: a fault), three u64: the signal, si_code and si_addr of a fault, and
+ *                     the u64 thread id of the sending thread in the host.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
@@ -53,6 +54,7 @@ typedef unsigned int reg_t;
 #define NR_sigtimedwait 177
 #define NR_getpid 20
 #define NR_kill 37
+#define NR_gettid 224
 #define NR_futex 240
 #define NR_sigprocmask 175
 #define NR_exit 1
@@ -84,6 +86,7 @@ typedef unsigned long reg_t;
 #define NR_sigtimedwait 137
 #define NR_getpid 172
 #define NR_kill 129
+#define NR_gettid 178
 #define NR_futex 98
 #define NR_sigprocmask 135
 #define NR_exit 93
@@ -115,6 +118,7 @@ typedef unsigned long reg_t;
 #define NR_sigtimedwait 128
 #define NR_getpid 39
 #define NR_kill 62
+#define NR_gettid 186
 #define NR_futex 202
 #define NR_sigprocmask 14
 #define NR_exit 60
@@ -146,6 +150,7 @@ typedef unsigned int reg_t;
 #define NR_sigtimedwait 177
 #define NR_getpid 20
 #define NR_kill 37
+#define NR_gettid 224
 #define NR_futex 240
 #define NR_sigprocmask 175
 #define NR_exit 1
@@ -247,6 +252,7 @@ struct hthr {
     reg_t r[REGS];
     u64 kind;
     u64 fsig, fcode, faddr;
+    u64 tid; /* of the thread in the host: the loader interrupts this thread for its signals */
   } out;
   char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
   char ctl[MAXOPS * 4 + 64] __attribute__((aligned(8)));
@@ -949,6 +955,7 @@ static void ctx_jump_child(void* arg) {
   /* The thread inherits the signal mask of the thread that started it, which is inside the handler of SIGSYS. */
   if (sc(NR_sigaltstack, (long)&st, 0, 0, 0, 0, 0) || sc(NR_sigprocmask, 2, (long)&none, 0, 8, 0, 0))
     die(124);
+  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
 #if defined(__aarch64__)
   __asm__ volatile("msr s3_3_c4_c4_0, xzr\n\tmsr s3_3_c4_c4_1, xzr" ::: "memory");
 #elif defined(__arm__)
@@ -980,6 +987,7 @@ void helper_main(void) {
 
   t->sock = FD_SOCK;
   t->claimed = 1;
+  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
   if (sc(NR_sigaltstack, (long)&st, 0, 0, 0, 0, 0) ||
       sc(NR_sigaction, SIGSYS, (long)&sa, 0, 8, 0, 0) ||
       sc(NR_sigaction, SIGALRM, (long)&al, 0, 8, 0, 0))
