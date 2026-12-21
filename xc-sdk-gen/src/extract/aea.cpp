@@ -61,14 +61,14 @@ public:
         time(time), verify(verify), stats(), readBefore(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     ExtractOptions extractOptions = options;
     extractOptions.decoder = &decoder;
     extractOptions.appleArchive = true;
     extractOptions.entryTime = time;
     began = std::chrono::steady_clock::now();
     readBefore = file.getBytesRead();
-    return extractSdks(file, index, plan, extractOptions, stats, created,
+    return extractSdks(file, index, plan, extractOptions, stats, outputs,
                        error);
   }
 

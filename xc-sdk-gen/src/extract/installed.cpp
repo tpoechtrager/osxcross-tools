@@ -388,7 +388,7 @@ public:
       : layout(layout), index(index), files(0), bytes(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     if (!util::makeDirectories(options.outputDir)) {
       error = "cannot make the directory " + options.outputDir;
       return false;
@@ -402,7 +402,7 @@ public:
           Feeder feeder(layout, budget, pool, index, plan);
           return platform::walkTree(layout.root, feeder, walkError);
         },
-        created, files, bytes, error);
+        outputs, files, bytes, error);
   }
 
   void report(Reporter &reporter) override {

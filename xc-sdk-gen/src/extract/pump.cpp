@@ -65,7 +65,7 @@ void PumpJob::run() {
 bool writeWalkedTarballs(const Index &index, const Plan &plan,
                          const ExtractOptions &options,
                          const WalkFunction &walk,
-                         std::vector<std::string> &created, uint64_t &files,
+                         PendingFiles &outputs, uint64_t &files,
                          uint64_t &bytes, std::string &error) {
   // -j is the number of threads that read files, decode or compress.
   const unsigned slots = std::max(1u, options.jobs);
@@ -78,7 +78,6 @@ bool writeWalkedTarballs(const Index &index, const Plan &plan,
   }
 
   TarballSet tarballs(index, plan, options, blocks);
-  const size_t first = created.size();
 
   struct AbortOnFailure {
     explicit AbortOnFailure(util::WorkerPool &pool) : pool(pool), ok(false) {}
@@ -91,7 +90,7 @@ bool writeWalkedTarballs(const Index &index, const Plan &plan,
     bool ok;
   } guard(blocks);
 
-  if (!tarballs.open(created, error))
+  if (!tarballs.open(outputs, error))
     return false;
 
   tarballs.describe(budget);
@@ -223,7 +222,7 @@ bool writeWalkedTarballs(const Index &index, const Plan &plan,
     return false;
   }
 
-  if (!tarballs.finish(created, first, error))
+  if (!tarballs.finish(outputs, error))
     return false;
 
   guard.ok = true;

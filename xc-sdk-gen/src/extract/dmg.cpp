@@ -415,7 +415,7 @@ public:
         bundleOf(bundleOf), files(0), bytes(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override;
+             PendingFiles &outputs, std::string &error) override;
 
   void report(Reporter &reporter) override {
     reporter.line(VERBOSE,
@@ -426,9 +426,9 @@ public:
 
 private:
   bool writeTarballs(const Plan &plan, const ExtractOptions &options,
-                     std::vector<std::string> &created, std::string &error);
+                     PendingFiles &outputs, std::string &error);
   bool copyPackages(const Plan &plan, const ExtractOptions &options,
-                    std::vector<std::string> &created, std::string &error);
+                    PendingFiles &outputs, std::string &error);
 
   DiskImage &image;
   const Index &index;
@@ -444,8 +444,7 @@ private:
 };
 
 bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
-                              std::vector<std::string> &created,
-                              std::string &error) {
+                              PendingFiles &outputs, std::string &error) {
   for (const OutputPlan &output : plan.outputs) {
     if (!output.package)
       continue;
@@ -465,13 +464,14 @@ bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
     const std::string path =
         util::joinPath(options.outputDir, output.fileName);
     platform::FileWriter writer;
+    std::string partial;
 
-    if (!writer.open(path)) {
-      error = "cannot create " + path;
+    if (!outputs.create(
+            output.fileName,
+            [&writer](const std::string &name) { return writer.create(name); },
+            partial, error))
       return false;
-    }
 
-    created.push_back(path);
     std::vector<uint8_t> buffer(1u << 20);
 
     for (uint64_t pos = 0; pos < entry->size;) {
@@ -482,7 +482,7 @@ bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
                                        error) ||
           !writer.write(buffer.data(), part)) {
         if (error.empty())
-          error = "cannot write " + path;
+          error = "cannot write " + partial;
 
         return false;
       }
@@ -491,25 +491,22 @@ bool DiskWriter::copyPackages(const Plan &plan, const ExtractOptions &options,
     }
 
     if (!writer.close()) {
-      error = "cannot write " + path;
+      error = "cannot write " + partial;
       return false;
     }
 
     bytes += entry->size;
     files++;
-
-    if (options.reporter != nullptr)
-      options.reporter->line(NORMAL, "Wrote " + path + " (" +
-                                         util::formatBytes(entry->size) +
-                                         ", copied as it is)");
+    outputs.note(NORMAL, "Wrote " + path + " (" +
+                             util::formatBytes(entry->size) +
+                             ", copied as it is)");
   }
 
   return true;
 }
 
 bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
-                               std::vector<std::string> &created,
-                               std::string &error) {
+                               PendingFiles &outputs, std::string &error) {
   bool any = false;
 
   for (const OutputPlan &output : plan.outputs)
@@ -526,11 +523,11 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
         Feeder feeder(volume, budget, pool, index, plan, image.seal.get());
         return volume.walk(feeder, walkError);
       },
-      created, files, bytes, error);
+      outputs, files, bytes, error);
 }
 
 bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
-                       std::vector<std::string> &created, std::string &error) {
+                       PendingFiles &outputs, std::string &error) {
   if (!util::makeDirectories(options.outputDir)) {
     error = "cannot make the directory " + options.outputDir;
     return false;
@@ -538,11 +535,11 @@ bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
 
   began = std::chrono::steady_clock::now();
 
-  if (!copyPackages(plan, options, created, error))
+  if (!copyPackages(plan, options, outputs, error))
     return false;
 
   if (bundles.empty())
-    return writeTarballs(plan, options, created, error);
+    return writeTarballs(plan, options, outputs, error);
 
   bool any = false;
 
@@ -550,7 +547,7 @@ bool DiskWriter::write(const Plan &plan, const ExtractOptions &options,
     any = any || !output.package;
 
   return !any || writePaxTarballs(image.hfs.volume(), bundles, bundleOf, index,
-                                  plan, options, created, error);
+                                  plan, options, outputs, error);
 }
 
 // Whether the file at 'path' is in the table of known archives (of a MacBinary

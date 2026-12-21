@@ -51,6 +51,11 @@ struct RunOptions {
 bool processInput(const std::string &path, const RunOptions &options,
                   std::ostream &out, Reporter &report, std::string &error);
 
+// For tests of an interrupted run: 'hook' is called when the tarballs of an
+// .xip are written and the SHA-1 of the Content is still to be waited for
+// (-j 2 or more). nullptr removes it. Not thread safe.
+void setChecksumHookForTesting(void (*hook)());
+
 } // namespace extract
 
 #endif // XC_SDK_GEN_EXTRACT_RUN_H

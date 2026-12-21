@@ -342,18 +342,22 @@ bool runPlan(const std::string &path, const Index &index,
     }
   }
 
-  std::vector<std::string> created;
+  // A failure deletes the temporary files when 'outputs' goes away.
+  PendingFiles outputs(options.extract.outputDir, options.force);
 
-  if (!writer.write(plan, extractOptions, created, error)) {
-    // A damaged input may still give files: they are deleted.
-    for (const std::string &createdPath : created)
-      util::removeTree(createdPath);
-
+  if (!writer.write(plan, extractOptions, outputs, error)) {
     error = path + ": " + error;
     return false;
   }
 
   writer.report(report);
+
+  if (!outputs.publish(&report, error)) {
+    error = path + ": " + error;
+    return false;
+  }
+
+  const std::vector<std::string> created = outputs.paths();
   uint64_t totalSize = 0;
 
   for (const std::string &name : created)

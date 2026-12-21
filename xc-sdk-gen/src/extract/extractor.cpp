@@ -140,7 +140,7 @@ private:
 bool extractAll(const archive::Source &content, const Index &index,
                 const Plan &plan, const ExtractOptions &options,
                 util::ThreadBudget &budget, util::WorkerPool &pool,
-                archive::ChunkStats &stats, std::vector<std::string> &created,
+                archive::ChunkStats &stats, PendingFiles &outputs,
                 std::string &error) {
   TarballSet tarballs(index, plan, options, pool);
 
@@ -155,9 +155,7 @@ bool extractAll(const archive::Source &content, const Index &index,
     bool ok;
   } guard(pool);
 
-  const size_t first = created.size();
-
-  if (!tarballs.open(created, error))
+  if (!tarballs.open(outputs, error))
     return false;
 
   const uint64_t wanted = tarballs.directoryMask();
@@ -219,7 +217,7 @@ bool extractAll(const archive::Source &content, const Index &index,
                              stats, error, &budget, options.decoder))
     return false;
 
-  if (!tarballs.finish(created, first, error))
+  if (!tarballs.finish(outputs, error))
     return false;
 
   guard.ok = true;
@@ -230,7 +228,7 @@ bool extractAll(const archive::Source &content, const Index &index,
 
 bool extractSdks(const archive::Source &content, const Index &index,
                  const Plan &plan, const ExtractOptions &options,
-                 archive::ChunkStats &stats, std::vector<std::string> &created,
+                 archive::ChunkStats &stats, PendingFiles &outputs,
                  std::string &error) {
   if (!util::makeDirectories(options.outputDir)) {
     error = "cannot make the directory " + options.outputDir;
@@ -260,7 +258,7 @@ bool extractSdks(const archive::Source &content, const Index &index,
   }
 
   return extractAll(content, index, plan, options, budget, pool, stats,
-                    created, error);
+                    outputs, error);
 }
 
 } // namespace extract

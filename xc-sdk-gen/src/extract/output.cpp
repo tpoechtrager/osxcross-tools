@@ -94,9 +94,21 @@ OutputFile::OutputFile(util::WorkerPool &pool, int level, size_t blockSize,
 OutputFile::~OutputFile() { abandon(); }
 
 bool OutputFile::open(const std::string &path, std::string &error) {
+  return start(path, false, error);
+}
+
+bool OutputFile::create(const std::string &path, std::string &error) {
+  return start(path, true, error);
+}
+
+bool OutputFile::start(const std::string &path, bool exclusive,
+                       std::string &error) {
   filePath = path;
-  if (!file.open(path)) {
-    error = path + ": " + strerror(errno);
+
+  if (!(exclusive ? file.create(path) : file.open(path))) {
+    const int number = errno;
+    error = path + ": " + strerror(number);
+    errno = number;
     return false;
   }
 

@@ -55,13 +55,13 @@ bool indexPaxPackages(const image::HfsVolume &volume,
                       const std::vector<PaxPackage> &packages, Index &index,
                       std::vector<size_t> &packageOf, std::string &error);
 
-// Writes the tarballs of the plan from the archives. 'created' receives the
-// paths of the files that were opened, also after an error.
+// Writes the tarballs of the plan from the archives, under the temporary
+// names of 'outputs'.
 bool writePaxTarballs(const image::HfsVolume &volume,
                       const std::vector<PaxPackage> &packages,
                       const std::vector<size_t> &packageOf, const Index &index,
                       const Plan &plan, const ExtractOptions &options,
-                      std::vector<std::string> &created, std::string &error);
+                      PendingFiles &outputs, std::string &error);
 
 } // namespace extract
 

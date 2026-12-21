@@ -59,8 +59,11 @@ public:
   OutputFile(const OutputFile &) = delete;
   OutputFile &operator=(const OutputFile &) = delete;
 
-  // Creates the file and writes the header of the stream.
+  // Creates the file and writes the header of the stream. open() truncates
+  // an existing file; create() needs a new one and fails with errno EEXIST
+  // if the path is taken (see platform::FileWriter::create()).
   bool open(const std::string &path, std::string &error);
+  bool create(const std::string &path, std::string &error);
 
   archive::TarWriter &tar() { return *writer; }
   const archive::TarWriter &tar() const { return *writer; }
@@ -126,6 +129,7 @@ private:
 
   class Job;
 
+  bool start(const std::string &path, bool exclusive, std::string &error);
   bool submit(std::unique_ptr<uint8_t[]> data, size_t size);
   void complete(size_t sequence, Result &result);
   void waitForJobs();

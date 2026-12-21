@@ -27,6 +27,7 @@
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
 #include "extract/extractor.h"
+#include "extract/pending-files.h"
 #include "extract/router.h"
 
 namespace extract {
@@ -40,9 +41,9 @@ public:
   TarballSet(const TarballSet &) = delete;
   TarballSet &operator=(const TarballSet &) = delete;
 
-  // Creates the files and adds their paths to 'created' (also the ones that
-  // were made before an error, so that the caller can delete them).
-  bool open(std::vector<std::string> &created, std::string &error);
+  // Creates the files under temporary names in 'outputs', which deletes them
+  // if the run fails.
+  bool open(PendingFiles &outputs, std::string &error);
 
   Router &router() { return *entries; }
   size_t size() const { return targets.size(); }
@@ -63,10 +64,9 @@ public:
   void show(const std::string &total);
 
   // Adds what the toolchain gives, ends the archives, waits for the blocks
-  // and closes the files; says what was written (the paths are those that
-  // open() added to 'created' at 'first').
-  bool finish(const std::vector<std::string> &created, size_t first,
-              std::string &error);
+  // and closes the files. What was written is said by 'outputs' when the
+  // files get their final names.
+  bool finish(PendingFiles &outputs, std::string &error);
 
 private:
   // "1.2 GB of 3.4 GB compressed, 24 blocks running": the input of all

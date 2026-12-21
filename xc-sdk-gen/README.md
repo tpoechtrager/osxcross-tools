@@ -119,8 +119,9 @@ On macOS, you can omit the input. The tool checks `DEVELOPER_DIR`, the selection
 order. On other systems, specify at least one input.
 
 The same options apply to each input. Processing stops at the first error.  
-Existing output files are protected unless you pass `-f`. If extraction fails, the tool removes  
-files it started writing for that input.
+Existing output files are protected unless you pass `-f`. Files are written under temporary  
+names and get their final names after all checks have passed. If extraction fails, the tool  
+removes the files it started writing for that input (see [Output files](#output-files-and--f)).
 
 | Option | Effect |
 |---|---|
@@ -225,11 +226,11 @@ They do not authenticate the publisher.
 
 ### Signature check
 
-`--verify-signature` authenticates an `.xip`, or the packages of a Command Line Tools `.dmg`,  
-before anything is written. It checks the RSA signature of the XAR table of contents (and a CMS  
-signature, if the package has one), and that the signer chains to an Apple root built into the  
-program (see [apple-roots](../common/formats/third_party/apple-roots/README.md)) and is Apple's  
-software update signer. The README of [xc-unpack](../xc-unpack/README.md#signatures) lists the  
+`--verify-signature` authenticates an `.xip`, or the packages of a Command Line Tools `.dmg`.  
+It checks the RSA signature of the XAR table of contents (and a CMS signature, if the package  
+has one), and that the signer chains to an Apple root built into the program (see  
+[apple-roots](../common/formats/third_party/apple-roots/README.md)) and is Apple's software  
+update signer. The README of [xc-unpack](../xc-unpack/README.md#signatures) lists the  
 accepted signers and how the time of the check is chosen. The output says what was found:
 
 ```
@@ -242,12 +243,14 @@ If the CA has expired as well, the text says so (`..., expired 2019-10-24, CA ex
 Without a time-stamp, an expired certificate shows only that Apple issued it, not when the file  
 was signed.
 
-- **XIP:** the table holds the SHA-1 of `Content`, which the default check compares, so the option  
-  requires that check. As with a damaged download, a mismatch found after the tarballs were  
-  started deletes them.
+- **XIP:** the signature and the table are checked before anything is written. The table holds  
+  the SHA-1 of `Content`, which the default check compares, so the option requires that check.  
+  With `-j` 1 it is done before writing. With more threads it runs beside the extraction and can  
+  end after the tarballs are written. They keep their temporary names until the SHA-1 matches,  
+  and a mismatch deletes them.
 - **Command Line Tools:** every package of the image must be signed, and the archived data of  
-  every member of every package must match the table; an unsigned package is an error. The  
-  disk image itself is not signed.
+  every member of every package must match the table; an unsigned package is an error. This  
+  is checked before anything is written. The disk image itself is not signed.
 - **AEA** requires a profile 0 archive signed by the observed Apple platform signing group. Before  
   writing, the tool checks the certificate chain to Apple Root CA - G3, the ECDSA signature and the  
   message authentication codes (MACs) of the root and all cluster headers. It checks each stored  
@@ -279,8 +282,9 @@ for the libc++ headers and manual pages of the toolchain that the tool adds to t
 sealed one must be present and match, also if no SDK needs it. Optional entries are required.  
 Omission rules grant no exceptions. Nested code in an SDK is unsupported. Listing checks this  
 inventory. Extraction also checks each file it writes against SHA-256 (`hash2`) or,  
-when absent, SHA-1, before applying SDK changes. The four tested images use SHA-1. A mismatch  
-fails the command and removes started tarballs.
+when absent, SHA-1, before applying SDK changes. The four tested images use SHA-1. A file of more  
+than 4 MiB is hashed in pieces as it goes into the tarball. A mismatch fails the command and  
+deletes the tarballs, which still have their temporary names.
 
 The check excludes executable pages, the rest of the disk image, directory metadata, modes and  
 owners. Keep the input unchanged during extraction. Xcode 4.3 to 5.1.1 omit the SDKs from their  
@@ -420,7 +424,7 @@ Other inputs have separate reference scripts for [AEA](tests/scripts/reference-a
 ## Details and limits
 
 <details>
-<summary>SDK contents, overwriting, resource limits, diagnostics and version-specific behavior</summary>
+<summary>SDK contents, output files, resource limits, diagnostics and version-specific behavior</summary>
 
 ### SDK paths and links
 
@@ -435,22 +439,28 @@ Unlike `gen_sdk_package.sh`, the tool creates `usr/include/c++` only when adding
 It keeps an existing directory. If neither the SDK nor the toolchain provides the headers,  
 the tool creates no empty directory.
 
-### Overwriting files with `-f`
+### Output files and `-f`
 
-**Tarballs and packages copied from Xcode 3 disk images** overwrite the destination directly.  
-The old contents are lost as soon as writing starts. If the run fails, the tool deletes the  
-output file. There is no rollback.
+The tool writes every output file (tarballs and copied packages) under a temporary name in the  
+output directory, such as `.MacOSX15.5.sdk.tar.xz.part`. If that name is taken, it tries  
+`.MacOSX15.5.sdk.tar.xz.1.part` and so on, and never opens or deletes the existing file.
 
-**Xcode 4.1 and 4.2 installers for Lion** use temporary files instead.
+When all files are written and every check that covers their bytes has passed, the tool renames  
+them to their final names and prints the `Wrote` lines. The checks include the SHA-1 of the  
+`Content` of an `.xip`, the SHA-1 of the payload of an Xcode 4.1 or 4.2 installer for Lion (an  
+error if it is missing, unless you pass `--no-verify`) and, with `--verify-signature`, the  
+signed hashes of the SDK files of an Xcode 6 or 7 disk image.
 
-1. The tool writes each package to a temporary file in the output directory.
-2. It waits for the payload stream to end and verifies its SHA-1 against the package table.  
-   A missing or incorrect SHA-1 is an error unless you pass `--no-verify`.
-3. It renames each temporary file to its final name. This replaces any existing file or  
-   symbolic link without opening it or deleting it first.
+- Without `-f`, an existing file at a final name is an error, checked before writing and again  
+  at the rename.
+- With `-f`, the rename replaces an existing file or symbolic link in one step. The old file is  
+  never opened, followed or deleted first.
 
-If a later package fails, earlier replacements stay in place. The tool removes only outputs  
-that did not exist before the run.
+If the run fails before the renames, the tool deletes the temporary files and existing files stay  
+unchanged. If a rename fails, the tool deletes the files it already renamed that did not exist  
+before. Files that it replaced keep the new content. If the run is killed (Ctrl-C, `SIGTERM`, a  
+crash), the temporary files stay in the output directory. Delete the `.part` files by hand. A  
+file gets its final name only after its checks have passed.
 
 ### Memory and threads
 
@@ -499,7 +509,8 @@ The tool rejects an input as soon as it encounters a value above one of these li
 
 On terminals that support ANSI escape sequences, including Windows 10 and later, the tool  
 updates the status of each SDK in place. Otherwise it prints one `Wrote ...` line per tarball.  
-If writing finishes before the checksum check, it prints `Verifying the checksum of the input`.  
+If writing finishes before the checksum check, it prints `Verifying the checksum of the input`  
+and prints the `Wrote` lines after the check.  
 These display settings do not affect the tarball contents.
 
 ### Compression
