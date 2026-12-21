@@ -134,6 +134,9 @@ TEST("Directory validates the name in every call") {
     CHECK_EQ(errno, EINVAL);
     CHECK(!directory.getInfo(name, info));
     CHECK_EQ(errno, EINVAL);
+    std::string target;
+    CHECK(!directory.readSymlink(name, target));
+    CHECK_EQ(errno, EINVAL);
     CHECK(!directory.removeFile(name));
     CHECK_EQ(errno, EINVAL);
     CHECK(!directory.setSymlinkModificationTime(name, 1));
@@ -376,7 +379,7 @@ TEST("Directory reads files it created and refuses links and directories") {
   CHECK_EQ(errno, ENOENT);
 }
 
-TEST("Directory describes entries without following links, deletes them") {
+TEST("Directory describes entries and link targets, deletes them") {
   const std::string root = makeRoot("dir-info");
   REQUIRE(ut::writeFile(root + "/f", "hello"));
   REQUIRE(ut::makeSymlink("f", root + "/link"));
@@ -389,6 +392,13 @@ TEST("Directory describes entries without following links, deletes them") {
   CHECK_EQ(info.type, platform::FILE_REGULAR);
   CHECK_EQ(info.size, 5u);
   CHECK(!directory.getInfo("absent", info));
+  CHECK_EQ(errno, ENOENT);
+  std::string target;
+  REQUIRE(directory.readSymlink("link", target));
+  CHECK_EQ(target, "f");
+  CHECK(!directory.readSymlink("f", target));
+  CHECK_EQ(errno, EINVAL);
+  CHECK(!directory.readSymlink("absent", target));
   CHECK_EQ(errno, ENOENT);
   CHECK(directory.removeFile("link"));
   CHECK(directory.removeFile("f"));

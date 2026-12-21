@@ -79,6 +79,9 @@ bool Directory::makeSymlink(const std::string &, const std::string &) {
 bool Directory::getInfo(const std::string &, FileInfo &) const {
   return unsupported();
 }
+bool Directory::readSymlink(const std::string &, std::string &) const {
+  return unsupported();
+}
 bool Directory::removeFile(const std::string &) { return unsupported(); }
 bool Directory::isEmpty(bool &) const { return unsupported(); }
 bool Directory::setMode(unsigned) { return unsupported(); }
