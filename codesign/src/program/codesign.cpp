@@ -1249,6 +1249,19 @@ int displayDiskImage(const Options &options, const std::string &path,
 
 // A bundle whose code is its Info.plist or a main executable that is not
 // Mach-O.
+// The path of 'file' in the bundle as Apple's codesign shows it: the
+// bundle's real path, then the path in the bundle as it is, so that a
+// framework shows Versions/Current/<name>.
+std::string getShownPath(const bundle::Bundle &opened,
+                         const std::string &file) {
+  const std::string prefix = opened.root + "/";
+
+  if (opened.root.empty() || file.compare(0, prefix.size(), prefix))
+    return util::getRealPath(file);
+
+  return util::getRealPath(opened.root) + file.substr(opened.root.size());
+}
+
 int displayDetachedBundle(const Options &options, const std::string &path,
                           const bundle::Bundle &opened) {
   signature::EmbeddedSignature embedded;
@@ -1260,9 +1273,9 @@ int displayDetachedBundle(const Options &options, const std::string &path,
     return fail(path, error);
 
   display::Description description;
-  description.executable = opened.executablePath.empty()
-                               ? util::getRealPath(opened.infoPlistPath)
-                               : util::getRealPath(opened.executablePath);
+  description.executable = getShownPath(
+      opened, opened.executablePath.empty() ? opened.infoPlistPath
+                                            : opened.executablePath);
   description.format = getBundleFormat(opened);
   description.hasInfoPlist = true;
   description.infoPlistData = opened.infoPlistData;
@@ -1369,7 +1382,7 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
 
     display::Description description;
-    description.executable = util::getRealPath(codePath);
+    description.executable = getShownPath(opened, codePath);
     description.format = display::getFormat(container);
 
     if (options.external && !options.architecture.empty())

@@ -396,6 +396,28 @@ TEST("a main executable copied out of its bundle") {
   CHECK_CONTAINS(result.err, "Sealed Resources=none\n");
 }
 
+TEST("a framework shows its executable in Versions/Current") {
+  // As Apple's codesign on macOS 26 shows the frameworks of Xcode 27.3.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string lib = app + "/Contents/Frameworks/Lib.framework";
+  const std::string real = util::getRealPath(lib);
+
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>({"-dvvv", lib}),
+        std::vector<std::string>({"-d", "-r-", lib})}) {
+    ut::Context context(args[0] + " " + args[1]);
+    ut::RunResult result = harness::runCodesign(args);
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err,
+                   "Executable=" + real + "/Versions/Current/Lib\n");
+  }
+
+  ut::RunResult result =
+      harness::runCodesign({"-dv", "--bundle-version", "A", lib});
+  CHECK_CONTAINS(result.err, "Executable=" + real + "/Versions/A/Lib\n");
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);
