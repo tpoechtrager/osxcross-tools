@@ -37,8 +37,8 @@ handler::Status checkSignature(const archive::FileSource &file,
                                io::Output &output, std::string &error) {
   if (format != detect::XIP && format != detect::XAR &&
       format != detect::PKG) {
-    error = std::string("--verify-signature supports only .xip and .pkg "
-                        "files (XAR archives), not a ") +
+    error = std::string("--verify-signature supports only .aea, .xip and .pkg "
+                        "files, not a ") +
             detect::formatTitle(format);
     return handler::UNSUPPORTED;
   }
@@ -234,8 +234,8 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     return handler::UNKNOWN;
   }
 
-  // Before the command writes anything, so that a failure leaves no output.
-  if (options.request.verifySignature) {
+  // The AEA handler checks each segment as it reads it.
+  if (options.request.verifySignature && format != detect::AEA) {
     const handler::Status checked =
         checkSignature(file, format, options.verbose, output, error);
 

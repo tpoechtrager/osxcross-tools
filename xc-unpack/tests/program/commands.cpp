@@ -737,6 +737,11 @@ TEST("--verify-signature refuses unsigned archives and other formats") {
 
   for (const char *command : commands) {
     ut::Context context(command);
+    Result aea = runTool({"--verify-signature", command, in("aea")});
+    CHECK_EQ(aea.status, 1);
+    CHECK(aea.out.empty());
+    CHECK(!aea.err.empty());
+
     Result notSigned = runTool({"--verify-signature", command, in("xar")});
     CHECK_EQ(notSigned.status, 1);
     CHECK(notSigned.out.empty());
@@ -752,11 +757,15 @@ TEST("--verify-signature refuses unsigned archives and other formats") {
   Result cpio = runTool({"--verify-signature", "ls", in("cpio-odc")});
   CHECK_EQ(cpio.status, 4);
   CHECK(cpio.out.empty());
-  CHECK_CONTAINS(cpio.err, "--verify-signature supports only .xip and .pkg "
-                           "files");
+  CHECK_CONTAINS(cpio.err, "--verify-signature supports only .aea, .xip "
+                           "and .pkg files");
 
   // x fails before it creates the target.
   const std::string target = ut::tmpDir() + "/verify-target";
+  Result aea = runTool({"--verify-signature", "x", in("aea"), "-C", target});
+  CHECK_EQ(aea.status, 1);
+  CHECK(!ut::pathExists(target));
+
   Result x = runTool({"--verify-signature", "x", in("xar"), "-C", target});
   CHECK_EQ(x.status, 1);
   CHECK(!ut::pathExists(target));
