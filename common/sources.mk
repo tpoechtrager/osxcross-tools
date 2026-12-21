@@ -27,6 +27,7 @@ MODULE_SRCS_formats = \
   formats/archive/stream-cpio.cpp \
   formats/archive/tar.cpp \
   formats/archive/xar-member.cpp \
+  formats/archive/xar-sign.cpp \
   formats/archive/xar.cpp \
   formats/archive/xar-signature.cpp \
   formats/compress/adc.cpp \
