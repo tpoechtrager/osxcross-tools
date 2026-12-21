@@ -212,10 +212,11 @@ std::string relativeTo(const std::string &path, const std::string &dir) {
   return out.empty() ? "." : out;
 }
 
-// Values with cycles are not cached in Table::evaluated, and settings that
-// refer to themselves through several $(inherited) take exponential time.
-// Not measured with Apple's xcodebuild, which takes exponential time as
-// well (33 s for 15 levels of "P = $(inherited)$(inherited)$(P)").
+// Values that refer to a setting that is being expanded are not cached in
+// Table::evaluated, and settings that refer to themselves through several
+// $(inherited) take exponential time. The limit is not Apple's; Apple's
+// xcodebuild takes exponential time for them (33 s for 15 levels of
+// "P = $(inherited)$(inherited)$(P)").
 const size_t MaxSteps = 100000;
 
 } // unnamed namespace
@@ -383,20 +384,6 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
       return known->second.value;
     }
 
-    for (const Frame &frame : stack) {
-      if (frame.name == name && frame.index == index) {
-        ++cutoffs;
-        warn("the value of " + name + " refers to itself");
-
-        // A setting that uses its own name is only empty; a cycle through
-        // other settings makes the value invalid.
-        if (&frame != &stack.back())
-          ++problems;
-
-        return std::string();
-      }
-    }
-
     Frame frame;
     frame.name = name;
     frame.index = index;
@@ -412,8 +399,8 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
         expandText(assignments[index].value, name, index, stack);
     stack.pop_back();
 
-    // A value with a cycle or a cut nesting depends on the settings that
-    // are being evaluated.
+    // A value with a reference to a setting that is being expanded, or with
+    // a cut nesting, depends on the settings that are being evaluated.
     if (cutoffs == cutoffsBefore) {
       Evaluated &entry = evaluated[key];
       entry.value = value;
@@ -473,7 +460,7 @@ std::string Table::expandText(const std::string &text,
       }
 
       out += expandReference(text.substr(dollar + 2, close - dollar - 2),
-                             name, index, stack);
+                             /*bare=*/false, name, index, stack);
       pos = close + 1;
     } else if (isNameCharacter(next) && !isDigit(next)) {
       size_t end = dollar + 1;
@@ -481,8 +468,8 @@ std::string Table::expandText(const std::string &text,
       while (end < text.size() && isNameCharacter(text[end]))
         ++end;
 
-      out += expandReference(text.substr(dollar + 1, end - dollar - 1), name,
-                             index, stack);
+      out += expandReference(text.substr(dollar + 1, end - dollar - 1),
+                             /*bare=*/true, name, index, stack);
       pos = end;
     } else {
       out += '$';
@@ -494,7 +481,7 @@ std::string Table::expandText(const std::string &text,
   return out;
 }
 
-std::string Table::expandReference(const std::string &inner,
+std::string Table::expandReference(const std::string &inner, bool bare,
                                    const std::string &name, size_t index,
                                    std::vector<Frame> &stack) const {
   // References in the name and in the arguments of modifiers are expanded
@@ -516,10 +503,26 @@ std::string Table::expandReference(const std::string &inner,
     return std::string();
   }
 
-  if (reference == "inherited")
+  size_t outer = stack.size();
+
+  while (outer > 0 && stack[outer - 1].name != reference)
+    --outer;
+
+  if (reference == "inherited") {
     value = name.empty() ? std::string() : evaluate(name, index, stack);
-  else
+  } else if (outer == 0) {
     value = evaluate(reference, assignments.size(), stack);
+  } else {
+    // The setting is being expanded: the chain below its innermost
+    // assignment on the stack (see table.h).
+    const size_t below = stack[outer - 1].index;
+    ++cutoffs;
+
+    if (isDefinedBelow(reference, below))
+      value = evaluate(reference, below, stack);
+    else if (bare)
+      return "$" + inner;
+  }
 
   size_t start = colon;
 
@@ -536,6 +539,21 @@ std::string Table::expandReference(const std::string &inner,
   }
 
   return value;
+}
+
+bool Table::isDefinedBelow(const std::string &name, size_t below) const {
+  auto it = byName.find(name);
+
+  if (it == byName.end())
+    return false;
+
+  for (size_t index : it->second) {
+    if (index < below &&
+        matchConditions(assignments[index].conditions, conditions))
+      return true;
+  }
+
+  return false;
 }
 
 void Table::clearRepeated() const {

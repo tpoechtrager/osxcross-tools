@@ -29,14 +29,23 @@
 // separated by colons, and are applied from left to right:
 // $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
 // "$$" is a dollar sign. A reference to a setting without an assignment is
-// empty. A reference that refers back to itself is empty and reported.
+// empty.
+//
+// A reference to a setting that is being expanded, in its own value or
+// through other settings, stands for the chain below the assignment of it
+// that is expanded last, as $(inherited) in that assignment would: with
+// "V = v" and "V = $(V) w", V is "v w". Without a matching assignment
+// below, $(NAME) and ${NAME} are empty and $NAME stays as it is ("S = $S s"
+// gives "$S s"). Measured with Apple's xcodebuild (Xcode 26.6,
+// -showBuildSettings with -xcconfig), also for settings of lower levels and
+// for cycles through several settings, which are no error.
 //
 // A value with a reference that cannot be resolved makes its setting
-// invalid: an unterminated "$(", a name with characters other than letters,
-// digits and underscores, or a cycle through several settings. Apple's
-// -showBuildSettings does not list such a setting, and neither does
-// getNames(). get() still returns the value, with the reference empty and,
-// for an unterminated one, without the rest of the text.
+// invalid: an unterminated "$(" or a name with characters other than
+// letters, digits and underscores. Apple's -showBuildSettings does not
+// list such a setting, and neither does getNames(). get() still returns
+// the value, with the reference empty and, for an unterminated one,
+// without the rest of the text.
 
 #include <map>
 #include <set>
@@ -84,8 +93,8 @@ public:
   // by name, without the empty ones of markProjectLevels().
   std::vector<std::string> getNames() const;
 
-  // Reference cycles, references nested too deeply and unknown modifiers
-  // found so far, each once.
+  // Invalid and unterminated references, references nested too deeply,
+  // too many steps and unknown modifiers found so far, each once.
   const std::vector<std::string> &getWarnings() const { return warnings; }
 
 private:
@@ -120,13 +129,17 @@ private:
   // evaluate() without the use of repeated.
   std::string evaluateChain(const std::string &name, size_t below,
                             std::vector<Frame> &stack) const;
-  void clearRepeated() const;
   // Expands text as the value of the assignment at 'index' of 'name'.
   std::string expandText(const std::string &text, const std::string &name,
                          size_t index, std::vector<Frame> &stack) const;
-  std::string expandReference(const std::string &inner,
+  // bare: a reference $NAME without parentheses or braces.
+  std::string expandReference(const std::string &inner, bool bare,
                               const std::string &name, size_t index,
                               std::vector<Frame> &stack) const;
+  // True if an assignment of the setting below 'below' matches the
+  // conditions.
+  bool isDefinedBelow(const std::string &name, size_t below) const;
+  void clearRepeated() const;
   void warn(const std::string &message) const;
 
   std::vector<Assignment> assignments;
