@@ -65,10 +65,12 @@ for target in ("xar", "pbzx", "udif"):
                 f.write(raw)
 
 # The cases of the tests of other readers that take the same input: XAR
-# members in every encoding, odd tables and the metadata of signatures;
-# disks with an HFS volume.
+# members in every encoding, odd tables and the metadata of signatures; pbz
+# streams of the other compressions; AEA files with LZFSE; disks with an HFS
+# volume.
 for directory, target in (("xardata", "xar"), ("xarodd", "xar"),
-                          ("xarmeta", "xar"), ("hfsdisk", "udif")):
+                          ("xarmeta", "xar"), ("pbzkinds", "pbzx"),
+                          ("aealzfse", "aea"), ("hfsdisk", "udif")):
     if target in targets:
         for name, fmt, raw in cases(directory, 400000):
             with open(os.path.join(out, target, directory + "-" + name),
@@ -147,7 +149,9 @@ if "hfsplus" in targets:
 
 if "cpio" in targets:
     # The first byte is the size of the pieces (odd: start at 0).
-    for name, fmt, raw in cases("cpio", 20000):
+    for name, fmt, raw in (cases("cpio", 20000) +
+                           [("links-" + n, f, r)
+                            for n, f, r in cases("cpiolinks", 20000)]):
         for first in (1, 0x81, 0x10):
             with open(os.path.join(out, "cpio", "%s-%d" % (name, first)),
                       "wb") as f:
