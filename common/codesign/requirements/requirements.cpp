@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -112,6 +113,16 @@ public:
 
     value = util::readBE32(data + pos);
     pos += 4;
+    return true;
+  }
+
+  bool readWord64(uint64_t &value) {
+    uint32_t high = 0, low = 0;
+
+    if (!readWord(high) || !readWord(low))
+      return false;
+
+    value = static_cast<uint64_t>(high) << 32 | low;
     return true;
   }
 
@@ -371,6 +382,63 @@ uint32_t toInt32(const std::string &digits) {
   return static_cast<uint32_t>(value);
 }
 
+// The seconds since 2001-01-01 00:00:00 UTC of a GeneralizedTime,
+// YYYYMMDDhhmmssZ or YYYYMMDDhhmmss+hhmm, as
+// SecAbsoluteTimeFromDateContent() in Security's SecCertificate.c reads it
+// for "timestamp": 0 for any other text, a time zone is not checked, and
+// the 60th second is allowed.
+int64_t parseTimestamp(const std::string &text) {
+  const size_t length = text.size();
+  const bool zone = length == 19;
+
+  if (length != 15 && !zone)
+    return 0;
+
+  for (size_t i = 0; i < length; ++i) {
+    const char c = text[i];
+
+    if (!isDigit(c) && !(zone && i == length - 5 && (c == '+' || c == '-')) &&
+        !(!zone && i == length - 1 && c == 'Z'))
+      return 0;
+  }
+
+  const auto pair = [&](size_t i) {
+    return (text[i] - '0') * 10 + (text[i + 1] - '0');
+  };
+  const int year = pair(0) * 100 + pair(2);
+  const int month = pair(4);
+  int day = pair(6);
+  const int hour = pair(8), minute = pair(10), second = pair(12);
+  static const int Days[13] = {0,   31,  59,  90,  120, 151, 181,
+                               212, 243, 273, 304, 334, 365};
+  const int leap =
+      year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 1 : 0;
+
+  if (month < 1 || month > 12 || day < 1 || day > 31 || hour > 23 ||
+      minute > 59 || second > 60 ||
+      day > Days[month] - Days[month - 1] + (month == 2 ? leap : 0))
+    return 0;
+
+  int years = year - 2001;
+
+  if (years < 0) {
+    years += 1;
+    day -= 1;
+  }
+
+  day += (year - 2001) * 365 + years / 4 - years / 100 + years / 400 +
+         Days[month - 1] - 1 + (month > 2 ? leap : 0);
+  int64_t seconds =
+      ((static_cast<int64_t>(day) * 24 + hour) * 60 + minute) * 60 + second;
+
+  if (zone) {
+    const int64_t offset = (pair(15) * 60 + pair(17)) * 60;
+    seconds += text[14] == '+' ? -offset : offset;
+  }
+
+  return seconds;
+}
+
 class Parser {
 public:
   explicit Parser(const std::vector<Token> &tokens)
@@ -602,6 +670,25 @@ private:
     }
 
     ++pos;
+
+    if (match != MATCH_CONTAINS && isWord("timestamp")) {
+      ++pos;
+
+      if (tokens[pos].kind != STRING) {
+        error = "expected a date in quotes after 'timestamp'";
+        return false;
+      }
+
+      // The match on a date that corresponds to each operator.
+      util::appendBE32(out, match == MATCH_EQUAL       ? MATCH_ON
+                            : match == MATCH_LESS_THAN ? MATCH_BEFORE
+                            : match == MATCH_GREATER_THAN ? MATCH_AFTER
+                            : match == MATCH_LESS_EQUAL   ? MATCH_ON_OR_BEFORE
+                                                          : MATCH_ON_OR_AFTER);
+      util::appendBE64(out, static_cast<uint64_t>(
+                                parseTimestamp(tokens[pos++].text)));
+      return true;
+    }
 
     // = *a ends with, = a* begins with, = *a* contains. A '*' in quotes is
     // a character.
@@ -925,6 +1012,57 @@ std::string slotName(int32_t slot) {
 
 enum Precedence { TOP, IN_OR, IN_AND, IN_NOT };
 
+// A time in seconds since 2001-01-01 00:00:00 UTC as the description of a
+// CFDate on macOS 26: "<2020-01-01 00:00:00 +0000>". The calendar is the
+// Julian one before 1582-10-15, years before 1 are 0, -1, ..., and "<>"
+// stands for a time out of the range of ICU (its MIN_MILLIS and
+// MAX_MILLIS).
+std::string formatTimestamp(int64_t seconds) {
+  const int64_t minimum = -184303902528000LL - 978307200;
+  const int64_t maximum = 183882168921600LL - 978307200;
+
+  if (seconds < minimum || seconds > maximum)
+    return "<>";
+
+  int64_t days = seconds / 86400, time = seconds % 86400;
+
+  if (time < 0) {
+    time += 86400;
+    days -= 1;
+  }
+
+  // Days since 0000-03-01, in 4-year cycles of the Julian calendar or
+  // 400-year cycles of the Gregorian one; 2451911 is the Julian day number
+  // of 2001-01-01 and 2299161 that of 1582-10-15.
+  const int64_t dayNumber = days + 2451911;
+  const bool julian = dayNumber < 2299161;
+  const int64_t cycle = julian ? 1461 : 146097;
+  const int64_t z = dayNumber - (julian ? 1721118 : 1721120);
+  const int64_t era = (z >= 0 ? z : z - cycle + 1) / cycle;
+  const int64_t dayOfEra = z - era * cycle;
+  const int64_t yearOfEra =
+      julian ? (dayOfEra - dayOfEra / 1460) / 365
+             : (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 -
+                dayOfEra / 146096) /
+                   365;
+  const int64_t dayOfYear =
+      dayOfEra - 365 * yearOfEra - yearOfEra / 4 +
+      (julian ? 0 : yearOfEra / 100 - yearOfEra / 400);
+  const int64_t monthIndex = (5 * dayOfYear + 2) / 153;
+  const int64_t day = dayOfYear - (153 * monthIndex + 2) / 5 + 1;
+  const int64_t month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
+  const int64_t year =
+      yearOfEra + era * (julian ? 4 : 400) + (month <= 2 ? 1 : 0);
+
+  char text[64];
+  snprintf(text, sizeof(text), "<%s%04lld-%02d-%02d %02d:%02d:%02d +0000>",
+           year < 0 ? "-" : "", static_cast<long long>(year < 0 ? -year : year),
+           static_cast<int>(month), static_cast<int>(day),
+           static_cast<int>(time / 3600), static_cast<int>(time / 60 % 60),
+           static_cast<int>(time % 60));
+  return text;
+}
+
 bool decompileMatch(Reader &reader, std::string &out) {
   uint32_t match = 0;
   util::Bytes value;
@@ -939,6 +1077,19 @@ bool decompileMatch(Reader &reader, std::string &out) {
 
   if (match == MATCH_ABSENT) {
     out += " absent";
+    return true;
+  }
+
+  if (match >= MATCH_ON && match <= MATCH_ON_OR_AFTER) {
+    static const char *const Operators[] = {" = ", " < ", " > ", " <= ",
+                                            " >= "};
+    uint64_t seconds = 0;
+
+    if (!reader.readWord64(seconds))
+      return false;
+
+    out += Operators[match - MATCH_ON] +
+           formatTimestamp(static_cast<int64_t>(seconds));
     return true;
   }
 
@@ -1180,9 +1331,17 @@ const Certificate *getCertificate(const Context &context, int32_t slot) {
   return index >= 0 && index < count ? &context.certificates[index] : nullptr;
 }
 
+// The value of a match on a date is not read: it never matches, since
+// dates in property lists and certificates are not known to the
+// evaluation.
 bool readMatch(Reader &reader, uint32_t &match, util::Bytes &value) {
+  uint64_t seconds = 0;
+
   if (!reader.readWord(match))
     return false;
+
+  if (match >= MATCH_ON && match <= MATCH_ON_OR_AFTER)
+    return reader.readWord64(seconds);
 
   return match == MATCH_EXISTS || match == MATCH_ABSENT ||
          reader.readData(value);

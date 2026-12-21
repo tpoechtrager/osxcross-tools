@@ -322,6 +322,91 @@ TEST("the fields of a certificate") {
   }
 }
 
+// Matches on dates: "timestamp" and a GeneralizedTime, in seconds since
+// 2001 as a 64-bit number. The texts and bytes are those of csreq on macOS
+// 26; a text that is no valid time gives 0, as there.
+TEST("timestamps") {
+  CHECK_EQ(util::toHex(
+               compileOrFail("info[k] = timestamp \"20200101000000Z\"")),
+           "fade0c00" "00000024" "00000001"
+           "0000000a" "00000001" "6b000000" // info[k]
+           "00000009" "0000000023bc1880");  // on 2020-01-01
+
+  const char *const pairs[][2] = {
+      {"info[k] = timestamp \"20200101000000Z\"",
+       "info[k] = <2020-01-01 00:00:00 +0000>"},
+      {"info[k] == timestamp \"20200101000000+0100\"",
+       "info[k] = <2019-12-31 23:00:00 +0000>"},
+      {"info[k] < timestamp \"20200101000000-0130\"",
+       "info[k] < <2020-01-01 01:30:00 +0000>"},
+      {"info[k] > timestamp \"19991231235959Z\"",
+       "info[k] > <1999-12-31 23:59:59 +0000>"},
+      {"info[k] <= timestamp \"20200101000060Z\"",
+       "info[k] <= <2020-01-01 00:01:00 +0000>"},
+      {"info[k] >= timestamp \"20200101000000+2400\"",
+       "info[k] >= <2019-12-31 00:00:00 +0000>"},
+      {"certificate leaf[timestamp.1.2.3] = timestamp \"20200101000000Z\"",
+       "certificate leaf[timestamp.1.2.3] = <2020-01-01 00:00:00 +0000>"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *date : {"20200101000000", "2020-01-01", "20200230000000Z",
+                           "20200101240000Z", "20200101000000.5Z",
+                           "200101000000Z", ""}) {
+    ut::Context context(date);
+    CHECK_EQ(roundTrip(std::string("info[k] = timestamp \"") + date + "\""),
+             "info[k] = <2001-01-01 00:00:00 +0000>");
+  }
+
+  for (const char *text :
+       {"info[k] ~ timestamp \"20200101000000Z\"", "info[k] = timestamp x",
+        "info[k] = * timestamp \"20200101000000Z\"", "info[k] = timestamp"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+  }
+
+  // The text of other times, from requirements that csreq -t printed.
+  const struct {
+    int64_t seconds;
+    const char *text;
+  } times[] = {
+      {-1, "<2000-12-31 23:59:59 +0000>"},
+      {-63113904000, "<0001-01-03 00:00:00 +0000>"},
+      {-63145612800, "<0000-01-02 00:00:00 +0000>"},
+      {-75736684800, "<-0399-01-06 00:00:00 +0000>"},
+      {-100000000000, "<-1168-02-27 14:13:20 +0000>"},
+      {-13197686400, "<1582-10-04 00:00:00 +0000>"},
+      {-13197600000, "<1582-10-15 00:00:00 +0000>"},
+      {252423993600, "<10000-01-01 00:00:00 +0000>"},
+      {100000000000000, "<3170874-11-07 09:46:40 +0000>"},
+      {-100000000000000, "<-3166808-03-08 14:13:20 +0000>"},
+      {1000000000000000, "<>"},
+      {-1000000000000000, "<>"},
+  };
+
+  for (const auto &time : times) {
+    ut::Context context(time.text);
+    util::Bytes blob;
+    util::appendBE32(blob, 0xfade0c00);
+    util::appendBE32(blob, 36);
+    util::appendBE32(blob, 1);
+    util::appendBE32(blob, 10); // info[k]
+    util::appendBE32(blob, 1);
+    util::appendBE32(blob, 0x6b000000);
+    util::appendBE32(blob, 9); // on
+    util::appendBE64(blob, static_cast<uint64_t>(time.seconds));
+    std::string text, error;
+    REQUIRE(requirements::decompile(blob, text, error));
+    CHECK_EQ(text, std::string("info[k] = ") + time.text);
+  }
+}
+
 TEST("text that does not compile") {
   const char *texts[] = {
       "",         "identifier",        "anchor apple and",
