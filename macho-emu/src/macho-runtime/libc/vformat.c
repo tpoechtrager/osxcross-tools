@@ -58,6 +58,7 @@ struct fpv {
   int cls; /* 0 finite, 1 infinity, 2 NaN */
   unsigned long long m;
   int e;
+  int x87; /* 80-bit long double: %a prints the first hex digit of the 64-bit mantissa, as Darwin does */
 };
 
 static void fpv_double(struct fpv* v, double d) {
@@ -66,6 +67,7 @@ static void fpv_double(struct fpv* v, double d) {
 
   memcpy(&b, &d, sizeof b);
   v->neg = (int)(b >> 63);
+  v->x87 = 0;
   ex = (int)((b >> 52) & 0x7ff);
   b &= (1ULL << 52) - 1;
   v->cls = 0;
@@ -91,6 +93,7 @@ static void fpv_ldouble(struct fpv* v, long double d) {
   memcpy(&v->m, &d, 8);
   memcpy(&se, (char*)&d + 8, 2);
   v->neg = se >> 15;
+  v->x87 = 1;
   ex = se & 0x7fff;
   v->cls = 0;
   v->e = ex ? ex - 16383 - 63 : 1 - 16383 - 63;
@@ -413,13 +416,15 @@ static void fmt_decimal(struct out* o, const struct fpv* v, char conv, int width
     emit_fill(o, ' ', sp);
 }
 
-/* %a and %A: normalized, with a leading digit of 1 (0 for zero), as in the BSD libc. */
+/* %a and %A: normalized, with a leading digit of 1 (0 for zero), as in the BSD libc. For an 80-bit long double the
+   BSD libc does not shift the mantissa: the digit before the point is its top nibble (8 to f) and the exponent is
+   3 less, as in 0xcp-2 for 3.0L. */
 static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, int prec, int flags) {
   int upper = conv == 'A';
   const char* dg = upper ? "0123456789ABCDEF" : "0123456789abcdef";
   const char* sign;
   unsigned long long m = v->m, frac = 0;
-  int lead = 0, e2 = 0, nd, i, explen = 0, ae;
+  int lead = 0, e2 = 0, nd, i, explen = 0, ae, maxd = v->x87 ? 15 : 16;
   char hex[20], expb[8];
   long len, sp, zeros = 0;
 
@@ -435,18 +440,24 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
 
     m <<= sh;
     e2 = v->e + 63 - sh;
-    lead = 1;
-    frac = m << 1;
+    if (v->x87) {
+      lead = (int)(m >> 60);
+      frac = m << 4;
+      e2 -= 3;
+    } else {
+      lead = 1;
+      frac = m << 1;
+    }
   }
 
   if (prec < 0) {
-    nd = 16;
+    nd = maxd;
     while (nd > 0 && ((frac >> (64 - 4 * nd)) & 15) == 0)
       nd--;
   } else {
     nd = prec;
 
-    if (m && prec < 16) {
+    if (m && prec < maxd) {
       unsigned long long rem, half, q;
       int shift = 64 - 4 * prec, odd, up;
 
@@ -471,13 +482,15 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
         }
       }
 
-      if (lead == 2)
+      if (lead == 16)
+        lead = 1, e2 += 4;
+      else if (lead == 2 && !v->x87)
         lead = 1, e2++;
       frac = shift == 64 ? 0 : q << shift;
     }
   }
 
-  for (i = 0; i < 16 && i < nd; i++)
+  for (i = 0; i < maxd && i < nd; i++)
     hex[i] = dg[(frac >> (60 - 4 * i)) & 15];
 
   ae = e2 < 0 ? -e2 : e2;
@@ -510,14 +523,13 @@ static void fmt_hex(struct out* o, const struct fpv* v, char conv, int width, in
   emit(o, upper ? "0X" : "0x", 2);
   emit_fill(o, '0', zeros);
   {
-    char c = (char)('0' + lead);
-    emit(o, &c, 1);
+    emit(o, &dg[lead], 1);
   }
 
   if (nd > 0 || (flags & F_ALT))
     emit(o, ".", 1);
-  emit(o, hex, (size_t)(nd < 16 ? nd : 16));
-  emit_fill(o, '0', nd - 16);
+  emit(o, hex, (size_t)(nd < maxd ? nd : maxd));
+  emit_fill(o, '0', nd - maxd);
   emit(o, expb, (size_t)explen);
   if (flags & F_MINUS)
     emit_fill(o, ' ', sp);

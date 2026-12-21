@@ -209,11 +209,41 @@ static void test_printf_misc(void) {
 #define LD_X87 0
 #endif
 
+#if LD_X87 && defined(__APPLE__)
+// Darwin's %La for the 80-bit format has the top nibble of the mantissa before the point (0xcp-2 for 3.0L), not a
+// normalized 1. The table is the output of macOS 26 for these values and formats.
+static const long double ld_vals[] = {0.0L, -0.0L, 1.0L, 3.0L, 0.5L, 0.1L, 1.5L, 255.0L, 1e100L, 1e-100L, 1e4000L,
+                                      1e-4940L, 3.6451995318824746e-4951L, 0x1p-16445L, 0x1.fffffffffffffffep16383L,
+                                      INFINITY, -INFINITY, NAN, 123456789.0L, 7.0L, 15.0L, 16.0L, 0x1.8p0L};
+
+static const struct {
+  const char* fmt;
+  int idx;
+  const char* want;
+} ld_cases[] = {
+#include "fmt-ldouble-table.h"
+};
+
+static void test_printf_ldouble_hex(void) {
+  size_t i;
+
+  for (i = 0; i < sizeof ld_cases / sizeof *ld_cases; i++) {
+    char b[200];
+
+    snprintf(b, sizeof b, ld_cases[i].fmt, ld_vals[ld_cases[i].idx]);
+    check_str(__LINE__, ld_cases[i].fmt, b, ld_cases[i].want);
+  }
+}
+#endif
+
 static void test_printf_long_double(void) {
+#if LD_X87 && defined(__APPLE__)
+  test_printf_ldouble_hex();
+#endif
   SP("%Lf|%Lg|%Le", "0.100000|0.1|1.000000e-01", (long double)0.1, (long double)0.1, (long double)0.1);
   SP("%.20Lf", "0.10000000000000000555", (long double)0.1);
   SP("%Lg|%5.1Lf", "-2.5|  3.0", -2.5L, 2.99L);
-#ifdef __APPLE__
+#if defined(__APPLE__) && !LD_X87
   SP("%La|%La", "0x1.8p+1|0x1p+0", 3.0L, 1.0L);
 #endif
   SP("%Lf|%Lf", "inf|-inf", (long double)INFINITY, -(long double)INFINITY);
@@ -222,9 +252,6 @@ static void test_printf_long_double(void) {
   SP("%.30Lf", "0.333333333333333333342368351437", 1.0L / 3);
   SP("%Le", "1.000000e-4000", 1e-4000L);
   SP("%.25Le", "9.9999999999999999999654639e+3999", 1e4000L);
-#ifdef __APPLE__
-  SP("%La", "0x1.fffffffffffffffep+16380", 0x1.fffffffffffffffep+16380L);
-#endif
   SP("%.3Lf", "1.000", 1.0L);
   SP("%Lg", "3.6452e-4951", 0x1p-16445L);
   SP("%.0Lf", "18446744073709551616", 18446744073709551616.0L);
