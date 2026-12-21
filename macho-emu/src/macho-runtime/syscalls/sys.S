@@ -43,6 +43,7 @@
   SYSL      _emu_clock, 0x1016
   SYSL      _emu_host_info, 0x1017
   SYSL      _emu_terminal_info, 0x1018
+  SYSL      _emu_extras, 0x1160
   SYSL      _emu_process, 0x1030
   SYSL      _emu_net, 0x1019
   SYSL      _emu_dyld, 0x1031

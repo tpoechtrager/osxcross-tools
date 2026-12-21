@@ -114,6 +114,8 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/file-fs.
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c" -o "$O/obj/blocks-rt.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c" -o "$O/obj/signals.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-support.c" -o "$O/obj/posix-support.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/xattr.c" -o "$O/obj/xattr.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/pty.c" -o "$O/obj/pty.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/backtrace.c" -o "$O/obj/backtrace.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process.c" -o "$O/obj/process.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/time-zone.c" -o "$O/obj/time-zone.o"

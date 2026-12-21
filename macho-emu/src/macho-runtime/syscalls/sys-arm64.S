@@ -48,6 +48,7 @@
   SYS       _emu_clock, 0x1016
   SYS       _emu_host_info, 0x1017
   SYS       _emu_terminal_info, 0x1018
+  SYS       _emu_extras, 0x1160
   SYS       _emu_process, 0x1030
   SYS       _emu_net, 0x1019
   SYS       _emu_dyld, 0x1031

@@ -415,6 +415,25 @@ programs that read a password often check only it and would otherwise show the p
 Programs that choose escape sequences by `isatty(2)` and `TERM` need the environment of the host:  
 use `emu-run --host-env` or `emu-run-native`.
 
+Pseudo terminals work: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname`, `ptsname_r`, `openpty`, `login_tty`  
+and `forkpty`. `tcgetattr`, `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `TIOCSWINSZ`, `tcflush`, `tcdrain`, `tcflow`,  
+`tcsendbreak` and `cfmakeraw` work on the pseudo terminals that the program opened, with the flag values and  
+`c_cc` indices of Darwin converted to the host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo  
+terminal is always 8 bits without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and  
+`forkpty` set up the descriptors of the child but start no session and give it no controlling terminal.  
+`forkpty` needs a fork that copies the process and fails with `ENOTSUP` with `--native` and real threads (see  
+[Starting other programs](#starting-other-programs)). Tests: [pty.c](tests/selftest/pty.c),  
+[pty-fork.c](tests/selftest/pty-fork.c) (Unicorn only).  
+
+### Extended attributes
+
+`getxattr`, `setxattr`, `listxattr`, `removexattr` and their `f` variants use the attributes of the host in the  
+namespace `user.` under the names that the program gives (a Linux `user.com.example.a` is `com.example.a`).  
+The names, the `XATTR_CREATE`/`XATTR_REPLACE` rules and the errno values (`ENOATTR` 93, `ENAMETOOLONG` for  
+names of 128 bytes or more) are those of macOS 26 ([xattr.c](tests/selftest/xattr.c)). A file system without  
+user attributes gives `ENOTSUP`. Linux keeps no `user.` attributes on symbolic links, so `XATTR_NOFOLLOW` on  
+a link finds none and cannot set one.  
+
 ### Xcode's clang and ld
 
 macho-emu runs the `clang` and `ld` of Xcode and of the Command Line Tools, natively or under Unicorn.  

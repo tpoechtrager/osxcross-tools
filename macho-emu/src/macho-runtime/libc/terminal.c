@@ -1,10 +1,13 @@
 /* Terminals: a descriptor is a terminal when the loader says that the host descriptor is one
-   (src/loader/syscalls/terminal.cpp). The settings of a terminal can be neither read nor set. */
+   (src/loader/syscalls/terminal.cpp). The attributes can be read and set for the pseudo terminals that the program
+   opened (extras.cpp), not for the terminal of the user. */
 #include <errno.h>
 #include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <emunet.h>
+#include <emu-extras.h>
+#include <stdlib.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -32,24 +35,109 @@ static int get_winsize(int fd, struct winsize* ws) {
   return 0;
 }
 
-/* tcgetattr fails on a terminal too, since tcsetattr cannot change the host terminal: a program that switches
-   off echo for a password checks tcgetattr, often not tcsetattr, and would show the password. */
+/* The attributes of a pseudo terminal that the program opened. The standard descriptors may be the terminal of the
+   user, whose settings the program cannot change (tcgetattr fails there too: a program that switches off echo for a
+   password checks tcgetattr, often not tcsetattr, and would show the password). */
+static long term_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
+  uint64_t block[8] = {a0, a1, a2, 0, 0, 0, 0, 0};
+  long r = emu_extras(op, block);
+
+  if (r < 0) {
+    errno = (int)-r;
+    return -1;
+  }
+
+  return r;
+}
+
 int tcgetattr(int fd, struct termios* t) {
-  (void)fd;
-  (void)t;
-  errno = ENOTTY;
-  return -1;
+  struct emu_termios e;
+
+  if (term_call(EXTRAS_TERM_GET, (uint64_t)(int64_t)fd, (uint64_t)(uintptr_t)&e, 0) < 0)
+    return -1;
+
+  t->c_iflag = (tcflag_t)e.iflag;
+  t->c_oflag = (tcflag_t)e.oflag;
+  t->c_cflag = (tcflag_t)e.cflag;
+  t->c_lflag = (tcflag_t)e.lflag;
+  memcpy(t->c_cc, e.cc, sizeof t->c_cc);
+  t->c_ispeed = (speed_t)e.ispeed;
+  t->c_ospeed = (speed_t)e.ospeed;
+  return 0;
 }
 
 int tcsetattr(int fd, int actions, const struct termios* t) {
-  (void)fd;
-  (void)actions;
-  (void)t;
-  errno = ENOTTY;
-  return -1;
+  struct emu_termios e;
+
+  actions &= ~TCSASOFT;
+
+  if (actions != TCSANOW && actions != TCSADRAIN && actions != TCSAFLUSH) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  memset(&e, 0, sizeof e);
+  e.iflag = t->c_iflag;
+  e.oflag = t->c_oflag;
+  e.cflag = t->c_cflag;
+  e.lflag = t->c_lflag;
+  memcpy(e.cc, t->c_cc, sizeof e.cc);
+  e.ispeed = t->c_ispeed;
+  e.ospeed = t->c_ospeed;
+  return (int)term_call(EXTRAS_TERM_SET, (uint64_t)(int64_t)fd, (uint64_t)actions, (uint64_t)(uintptr_t)&e);
 }
 
-/* TIOCGWINSZ, FIONBIO and FIONREAD; TIOCGETA fails like tcgetattr. */
+int tcflush(int fd, int queue) {
+  return (int)term_call(EXTRAS_TERM_CTL, (uint64_t)(int64_t)fd, EXTRAS_TC_FLUSH, (uint64_t)queue);
+}
+
+int tcdrain(int fd) {
+  return (int)term_call(EXTRAS_TERM_CTL, (uint64_t)(int64_t)fd, EXTRAS_TC_DRAIN, 0);
+}
+
+int tcflow(int fd, int action) {
+  return (int)term_call(EXTRAS_TERM_CTL, (uint64_t)(int64_t)fd, EXTRAS_TC_FLOW, (uint64_t)action);
+}
+
+int tcsendbreak(int fd, int duration) {
+  return (int)term_call(EXTRAS_TERM_CTL, (uint64_t)(int64_t)fd, EXTRAS_TC_BREAK, (uint64_t)duration);
+}
+
+speed_t cfgetispeed(const struct termios* t) {
+  return t->c_ispeed;
+}
+
+speed_t cfgetospeed(const struct termios* t) {
+  return t->c_ospeed;
+}
+
+int cfsetispeed(struct termios* t, speed_t speed) {
+  t->c_ispeed = speed;
+  return 0;
+}
+
+int cfsetospeed(struct termios* t, speed_t speed) {
+  t->c_ospeed = speed;
+  return 0;
+}
+
+int cfsetspeed(struct termios* t, speed_t speed) {
+  t->c_ispeed = t->c_ospeed = speed;
+  return 0;
+}
+
+void cfmakeraw(struct termios* t) {
+  t->c_iflag &= ~(IMAXBEL | IXOFF | INPCK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON | IGNPAR);
+  t->c_iflag |= IGNBRK;
+  t->c_oflag &= ~OPOST;
+  t->c_lflag &= ~(ECHO | ECHOE | ECHOK | ECHONL | ICANON | ISIG | IEXTEN | NOFLSH | TOSTOP | PENDIN);
+  t->c_cflag &= ~(CSIZE | PARENB);
+  t->c_cflag |= CS8 | CREAD;
+  t->c_cc[VMIN] = 1;
+  t->c_cc[VTIME] = 0;
+}
+
+/* The window size, FIONBIO and FIONREAD, and the attributes and the setup of a pseudo terminal. */
 int ioctl(int fd, unsigned long req, ...) {
   va_list ap;
   void* arg;
@@ -58,10 +146,33 @@ int ioctl(int fd, unsigned long req, ...) {
   arg = va_arg(ap, void*);
   va_end(ap);
 
-  if (req == TIOCGWINSZ)
-    return get_winsize(fd, (struct winsize*)arg);
+  if (req == TIOCGWINSZ) {
+    if (get_winsize(fd, (struct winsize*)arg) == 0)
+      return 0;
+    return -1;
+  }
+
   if (req == TIOCGETA)
     return tcgetattr(fd, (struct termios*)arg);
+  if (req == TIOCSETA)
+    return tcsetattr(fd, TCSANOW, (const struct termios*)arg);
+  if (req == TIOCSETAW)
+    return tcsetattr(fd, TCSADRAIN, (const struct termios*)arg);
+  if (req == TIOCSETAF)
+    return tcsetattr(fd, TCSAFLUSH, (const struct termios*)arg);
+
+  if (req == TIOCSWINSZ) {
+    const struct winsize* ws = arg;
+
+    return (int)term_call(EXTRAS_WINSIZE_SET, (uint64_t)(int64_t)fd, ws->ws_row, ws->ws_col);
+  }
+
+  if (req == TIOCPTYGRANT)
+    return grantpt(fd);
+  if (req == TIOCPTYUNLK)
+    return unlockpt(fd);
+  if (req == TIOCPTYGNAME)
+    return ptsname_r(fd, (char*)arg, 128);
 
   if (req == FIONBIO || req == FIONREAD) {
     uint64_t a[8] = {(uint64_t)fd, req == FIONBIO ? 0 : 1, (uint64_t)(uintptr_t)arg};

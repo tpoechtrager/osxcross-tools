@@ -349,6 +349,10 @@ void Syscalls::dispatchCall() {
       sysSysInfo(r0, r1, r2);
       return;
 
+    case guest::Call::Extras:
+      sysExtras(r0, r1);
+      return;
+
     case guest::Call::Dyld:
       sysDyld(r0);
       return;

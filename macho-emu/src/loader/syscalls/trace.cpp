@@ -87,6 +87,7 @@ const CallInfo CALLS[] = {
     {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
     {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
+    {guest::Call::Extras, "Extras", Result::NegErrno, true},
     {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
 };
 
@@ -512,6 +513,7 @@ void Syscalls::dispatchTraced() {
       args = dec(r0);
       break;
 
+    case guest::Call::Extras: // operation (extras.cpp), block of arguments
     case guest::Call::Net: // operation (net.cpp), block of arguments
       args = dec(r0) + ", " + ptr(r1);
       break;
