@@ -1401,7 +1401,7 @@ int getchar(void) {
 
 /* ---- files: the loader passes open, close, read, write and lseek to the host ---- */
 
-extern int __armv7run_open(const char*, int, int);
+extern int open(const char*, int, ...);
 
 FILE* fopen(const char* path, const char* mode) {
   int fl = mode[0] == 'r'   ? 0
@@ -1414,7 +1414,7 @@ FILE* fopen(const char* path, const char* mode) {
     return 0;
   if (strchr(mode, '+'))
     fl = (fl & ~3) | 2;
-  fd = __armv7run_open(path, fl, 0666);
+  fd = open(path, fl, 0666); /* sets errno */
 
   if (fd < 0)
     return 0;

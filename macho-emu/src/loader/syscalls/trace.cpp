@@ -28,11 +28,11 @@ struct CallInfo {
 
 const CallInfo CALLS[] = {
     {guest::Call::Exit, "Exit", Result::Plain, false},
-    {guest::Call::Read, "Read", Result::Minus1, true},
-    {guest::Call::Write, "Write", Result::Minus1, true},
+    {guest::Call::Read, "Read", Result::NegErrno, true},
+    {guest::Call::Write, "Write", Result::NegErrno, true},
     {guest::Call::Open, "Open", Result::Minus1, true},
-    {guest::Call::Close, "Close", Result::Minus1, true},
-    {guest::Call::Unlink, "Unlink", Result::Minus1, true},
+    {guest::Call::Close, "Close", Result::NegErrno, true},
+    {guest::Call::Unlink, "Unlink", Result::NegErrno, true},
     {guest::Call::GetPid, "GetPid", Result::Plain, true},
     {guest::Call::GetPpid, "GetPpid", Result::Plain, true},
     {guest::Call::Mmap, "Mmap", Result::Address, true},
@@ -188,6 +188,11 @@ const char* const INFO_NAMES[] = {"Stat",    "Lstat",          "Fstat",         
 const char* const OP_NAMES[] = {"Pread",    "Pwrite", "Ftruncate", "Rename",   "Chmod",
                                 "Fchmod",   "Truncate", "Utimensat", "Rmdir"};
 
+// The operations from 32 on are those of files-at.cpp.
+const char* const AT_NAMES[] = {"Openat",   "Mkdirat", "Unlinkat", "Renameat", "Symlinkat", "Readlinkat",
+                                "Linkat",   "Fchmodat", "Fchownat", "Utimensat", "Faccessat", "Fcntl",
+                                "Flock",    "Fsync",   "Statfs",   "Fchdir",   "Umask"};
+
 template <size_t N>
 std::string selector(const char* const (&names)[N], uint64_t v) {
   return v < N ? names[v] : hex(v);
@@ -304,6 +309,10 @@ void Syscalls::dispatchTraced() {
           args += ", " + dec(r0);
           break;
 
+        case 32: // StatAt: block of dirfd, path and flags
+          args = "StatAt, " + ptr(r0) + ", " + ptr(r1);
+          break;
+
         default: // GetCwd, ExecutablePath, Gmtime
           args += ", " + ptr(r0) + ", " + ptr(r1);
           break;
@@ -317,6 +326,12 @@ void Syscalls::dispatchTraced() {
 
       if (!m.read(r0, b, 48)) {
         args = ptr(r0);
+        break;
+      }
+
+      if (b[0] >= 32) {
+        args = selector(AT_NAMES, (uint64_t)b[0] - 32) + ", " + dec(b[1]) + ", " + hex(b[2]) + ", " + hex(b[3]) +
+               ", " + hex(b[4]) + ", " + hex(b[5]);
         break;
       }
 

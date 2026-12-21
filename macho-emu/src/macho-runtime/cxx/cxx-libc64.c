@@ -713,10 +713,3 @@ wint putwc(wchar c, void* f) {
   (void)f;
   return -1;
 }
-
-long writev(int f, const void* v, int n) {
-  (void)f;
-  (void)v;
-  (void)n;
-  return -1;
-}

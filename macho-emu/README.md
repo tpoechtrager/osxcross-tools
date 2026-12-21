@@ -591,13 +591,31 @@ tests and the Clang and GCC drivers need, and the ones that the tools of OSXCros
 
 Real implementations of the functions that are easy to miss:  
 
-- Files: `open` (with the errno values of Darwin), `read`, `write`, `pread`, `pwrite`, `lseek`,  
-  `stat`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `mkstemp`, `chmod`, `truncate`, `dup2`, `pipe`.  
+- Files: `open` and `openat` (with the flags of Darwin and its errno values), `read`, `write`, `readv`,  
+  `writev`, `pread`, `pwrite`, `lseek`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `fchdir`, `mkstemp`,  
+  `mkdtemp`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
+  `dup2`, `pipe`, `fsync`, `flock`, `realpath`, `access`.  
+  `stat`, `lstat`, `fstat` and `fstatat` fill every field of `struct stat` of the SDK, including the  
+  nanoseconds and the birth time (the modification time on a host without it). `statfs`, `fstatfs`,  
+  `statvfs` and `fstatvfs` report the file system of the host (`f_type` is the number of the host,  
+  `f_fssubtype` is 0).  
+  The `*at` calls (`mkdirat`, `unlinkat`, `renameat`, `symlinkat`, `readlinkat`, `linkat`, `fchmodat`,  
+  `fchownat`, `utimensat`, `faccessat`) take `AT_FDCWD` or a directory descriptor, and the flags  
+  `AT_SYMLINK_NOFOLLOW`, `AT_SYMLINK_FOLLOW`, `AT_REMOVEDIR` and `AT_EACCESS`; other flags give `EINVAL`.  
+  `fcntl` handles `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`, `F_SETFD`, `F_GETFL`, `F_SETFL` (`O_APPEND`,  
+  `O_NONBLOCK`, `O_ASYNC`), `F_GETOWN`, `F_SETOWN`, `F_GETLK`, `F_SETLK`, `F_SETLKW`, the `F_OFD_` locks,  
+  `F_GETPATH`, `F_FULLFSYNC` and `F_BARRIERFSYNC`. `F_NOCACHE`, `F_RDAHEAD`, `F_NODIRECT`,  
+  `F_GLOBAL_NOCACHE` and `F_FLUSH_DATA` succeed without effect. Other commands give `EINVAL`. Record  
+  locks belong to the emulator process, so two guest processes conflict as two host processes.  
+  `open` accepts `O_NONBLOCK`, `O_APPEND`, `O_SYNC`, `O_DSYNC`, `O_NOFOLLOW`, `O_NOFOLLOW_ANY` (as  
+  `O_NOFOLLOW`), `O_DIRECTORY`, `O_NOCTTY`, `O_ASYNC`, `O_CLOEXEC`, `O_SHLOCK`, `O_EXLOCK`, `O_EVTONLY`  
+  and `O_SYMLINK` (Linux hosts).  
 - Processes: `fork`, `execve`, `execv`, `execvp`, `posix_spawn`, `posix_spawnp`, `waitpid`.  
   `execvp` searches `PATH` of the current environment (default `/usr/bin:/bin`).  
 - Directories: `opendir`, `fdopendir`, `readdir`, `readdir_r`, `rewinddir`, `telldir`, `seekdir`, `closedir`, `dirfd`
-  with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened), and
-  `symlink`, `readlink`, `link`.  
+  with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
+  `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
+  missing.  
 - Environment: `getenv`, `setenv`, `unsetenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64 and 32-bit ARM), `host_statistics64` with `HOST_VM_INFO64` (only `free_count`, from  
@@ -622,10 +640,14 @@ Stubs that fail like a system without the feature (no abort, the errno values of
 | `getxattr`, `setxattr`, `removexattr`                          | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 
-Guest file descriptors are host descriptors. `open` and `pipe` create them with `O_CLOEXEC` on  
-the host. A program that is started with `posix_spawn` or `execve` therefore sees only the  
-descriptors that the caller put on 0, 1 and 2 with `dup2` (or with `posix_spawn` file actions).  
-Descriptors above 2 do not reach it, and `fcntl(F_SETFD)` does not change that.  
+Guest file descriptors are host descriptors. `open`, `pipe` and `fcntl(F_DUPFD)` create them with  
+`O_CLOEXEC` on the host. A program that is started with `posix_spawn` or `execve` therefore sees only  
+the descriptors that the caller put on 0, 1 and 2 with `dup2` (or with `posix_spawn` file actions).  
+Descriptors above 2 do not reach it. `fcntl(F_GETFD)` and `F_SETFD` keep a flag per descriptor that  
+the program sees (set by `O_CLOEXEC` and `F_DUPFD_CLOEXEC`), but it does not change that.  
+The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
+`EOVERFLOW`, `ENOTSUP`, the socket errors and others) are translated on Linux hosts. `unlink` of a  
+directory gives `EPERM`, as on Darwin.  
 A child that `fork` made and that exits without `exec` works with Unicorn and with  
 `--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
 threads `fork` fails with `ENOTSUP`.

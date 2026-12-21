@@ -78,7 +78,7 @@ void Syscalls::dispatchCall() {
     case guest::Call::Write: { // write(fd, buf, len): stdout, stderr and the files the program
                                // opened
       if (r0 != 1 && r0 != 2 && !files.count((int)r0)) {
-        machine.setRet(-1);
+        machine.setRet(-darwin::BadDescriptor);
         return;
       }
 
@@ -91,13 +91,13 @@ void Syscalls::dispatchCall() {
         n = write((int)r0, data.data(), data.size());
       }
 
-      machine.setRet(n);
+      machine.setRet(n < 0 ? -fileError(errno) : n);
       return;
     }
 
     case guest::Call::Read: { // read(fd, buf, len): stdin and the files the program opened
       if (r0 != 0 && !files.count((int)r0)) {
-        machine.setRet(-1);
+        machine.setRet(-darwin::BadDescriptor);
         return;
       }
 
@@ -110,7 +110,7 @@ void Syscalls::dispatchCall() {
       }
 
       if (n < 0) {
-        machine.setRet(-1);
+        machine.setRet(-fileError(errno));
         return;
       }
 
@@ -126,14 +126,13 @@ void Syscalls::dispatchCall() {
     case guest::Call::OpenWithErrno: { // open(path, flags, mode): Darwin flag values, host file
                                        // system
       std::string path = m.cstring(r0);
-      int fd = open(path.c_str(), hostOpenFlags(r1) | O_CLOEXEC, (mode_t)(r2 & 0777));
+      int fd = openHost(AT_FDCWD, path.c_str(), r1, r2);
 
       if (fd < 0) {
-        machine.setRet(num == guest::Call::OpenWithErrno ? -fileError(errno) : -1);
+        machine.setRet(num == guest::Call::OpenWithErrno ? -fileError(-fd) : -1);
         return;
       }
 
-      files.insert(fd);
       machine.setRet(fd);
       return;
     }
@@ -141,15 +140,22 @@ void Syscalls::dispatchCall() {
     case guest::Call::Close: // close(fd)
       if (files.count((int)r0)) {
         files.erase((int)r0);
-        close((int)r0);
-        machine.setRet(0);
+        cloexec.erase((int)r0);
+
+        // The descriptor is gone whatever close reports, but an error such as EIO reaches the guest.
+        machine.setRet(close((int)r0) == 0 ? 0 : -fileError(errno));
       } else {
-        machine.setRet(-1);
+        machine.setRet(-darwin::BadDescriptor);
       }
 
       return;
     case guest::Call::Unlink: // unlink(path)
-      machine.setRet(unlink(m.cstring(r0).c_str()) == 0 ? 0 : -1);
+      if (unlink(m.cstring(r0).c_str()) == 0) {
+        machine.setRet(0);
+      } else {
+        machine.setRet(-fileError(errno == EISDIR ? EPERM : errno)); // Darwin: EPERM for a directory
+      }
+
       return;
 
     case guest::Call::GetPid:
@@ -177,7 +183,7 @@ void Syscalls::dispatchCall() {
 
     case guest::Call::Seek: { // lseek(fd, offset, whence)
       if (!files.count((int)r0)) {
-        machine.setRet(-1);
+        machine.setRet(-darwin::BadDescriptor);
 
         if (!machine.arch().reg64) {
           machine.cpu().setReg(R_A1, 0xffffffff);
@@ -198,6 +204,11 @@ void Syscalls::dispatchCall() {
       } // the runtime normalizes off_t to r2:r3 and whence to r1
 
       off_t pos = lseek((int)r0, off, (int)whence);
+
+      if (pos < 0) {
+        pos = -fileError(errno);
+      }
+
       machine.setRet(pos);
 
       if (!machine.arch().reg64) {
@@ -228,6 +239,7 @@ void Syscalls::dispatchCall() {
 
       if (r1 > 2) {
         files.insert((int)r1);
+        cloexec.erase((int)r1);
       }
 
       machine.setRet(r1);
@@ -261,6 +273,8 @@ void Syscalls::dispatchCall() {
 
       files.insert(fds[0]);
       files.insert(fds[1]);
+      cloexec.erase(fds[0]);
+      cloexec.erase(fds[1]);
       machine.setRet(0);
       return;
     }

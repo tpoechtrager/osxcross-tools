@@ -1,5 +1,5 @@
 /* What dylibs of GCC's runtime (libstdc++) import from libSystem and the C library of the emulator did not
-   have. Small and honest: where the emulator has no directory or file system calls, the function fails with ENOSYS. */
+   have. Small and honest: where the emulator cannot do a call, the function fails with ENOSYS. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -28,15 +28,6 @@ static int extra(int op, int fd, const void* buf, uint64_t count, int64_t offset
   return 0;
 }
 
-/* A path relative to a directory descriptor needs the path of the descriptor, which the emulator does not keep:
-   only the working directory and absolute paths work. */
-static int dirpath(int fd, const char* path) {
-  if (path && (path[0] == '/' || fd == AT_FDCWD))
-    return 0;
-  errno = ENOSYS;
-  return -1;
-}
-
 int chmod(const char* path, mode_t mode) {
   return extra(4, 0, path, 0, mode);
 }
@@ -45,61 +36,8 @@ int fchmod(int fd, mode_t mode) {
   return extra(5, fd, 0, 0, mode);
 }
 
-int fchmodat(int fd, const char* path, mode_t mode, int flag) {
-  (void)flag;
-  return dirpath(fd, path) ? -1 : chmod(path, mode);
-}
-
 int truncate(const char* path, off_t length) {
   return extra(6, 0, path, 0, length);
-}
-
-/* Times in nanoseconds for the loader; -1 is "now", -2 leaves the time as it is. UTIME_NOW and UTIME_OMIT
-   of Darwin (sys/stat.h) are -1 and -2; old SDKs such as iPhoneOS 4.2 do not define them. */
-static int64_t ns(const struct timespec* t) {
-  if (!t)
-    return -1;
-  if (t->tv_nsec == -1) /* UTIME_NOW */
-    return -1;
-  if (t->tv_nsec == -2) /* UTIME_OMIT */
-    return -2;
-
-  return (int64_t)t->tv_sec * 1000000000 + t->tv_nsec;
-}
-
-int utimensat(int fd, const char* path, const struct timespec times[2], int flag) {
-  (void)flag;
-
-  if (dirpath(fd, path))
-    return -1;
-  return extra(7, 0, path, ns(times ? times : 0), times ? ns(times + 1) : -1);
-}
-
-int openat(int fd, const char* path, int flags, ...) {
-  mode_t mode = 0;
-
-  if (flags & O_CREAT) {
-    __builtin_va_list ap;
-    __builtin_va_start(ap, flags);
-    mode = __builtin_va_arg(ap, int);
-    __builtin_va_end(ap);
-  }
-
-  return dirpath(fd, path) ? -1 : open(path, flags, mode);
-}
-
-int unlinkat(int fd, const char* path, int flag) {
-  if (dirpath(fd, path))
-    return -1;
-
-  return flag & AT_REMOVEDIR ? extra(8, 0, path, 0, 0) : unlink(path);
-}
-
-int statvfs(const char* path, void* buf) {
-  (void)path;
-  (void)buf;
-  errno = ENOSYS;
-  return -1;
 }
 
 long pathconf(const char* path, int name) {

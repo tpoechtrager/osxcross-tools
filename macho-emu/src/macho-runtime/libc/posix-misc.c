@@ -560,13 +560,6 @@ int fsctl(const char* path, unsigned long request, void* data, unsigned options)
   return -1;
 }
 
-/* No other process shares a file with a guest process, so a lock is always granted. */
-int flock(int fd, int op) {
-  (void)fd;
-  (void)op;
-  return 0;
-}
-
 /* The checked variant of FD_SET: every descriptor is valid here. */
 int __darwin_check_fd_set_overflow(int fd, const void* set, int unlimited) {
   (void)fd;
@@ -714,12 +707,6 @@ size_t __strlcpy_chk(char* dst, const char* src, size_t size, size_t os) {
 size_t __strlcat_chk(char* dst, const char* src, size_t size, size_t os) {
   (void)os;
   return strlcat(dst, src, size);
-}
-
-/* Writes reach the host file at once, so there is nothing to flush. */
-int fsync(int fd) {
-  (void)fd;
-  return 0;
 }
 
 static void to_timespec(const struct timeval* tv, struct timespec* ts) {

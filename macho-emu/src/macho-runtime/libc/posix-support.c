@@ -137,26 +137,6 @@ int task_set_exception_ports(void) {
 #include <sys/mman.h>
 extern int emu_info(uintptr_t, void*, unsigned);
 
-int fcntl(int fd, int cmd, ...) {
-  if (cmd == F_GETPATH) {
-    va_list ap;
-    va_start(ap, cmd);
-    char* path = va_arg(ap, char*);
-    va_end(ap);
-    int err = emu_info(fd, path, 8);
-
-    if (!err)
-      return 0;
-    errno = err;
-    return -1;
-  }
-
-  if (cmd == F_SETFD || cmd == F_GETFD)
-    return 0;
-  errno = EINVAL;
-  return -1;
-}
-
 int posix_madvise(void* p, size_t n, int advice) {
   (void)p;
   (void)n;

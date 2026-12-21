@@ -23,8 +23,8 @@
   .ltorg
   .endm
   SYS       ___armv7run_exit, 1
-  SYS       _read, 3
-  SYS       _write, 4
+  SYS       _emu_read, 3
+  SYS       _emu_write, 4
   SYS       ___armv7run_open, 5
   SYSL      _emu_open, 0x1006
   SYSL      _emu_spawn, 0x1007
@@ -45,13 +45,13 @@
   SYSL      _emu_terminal_info, 0x1018
   SYSL      _emu_munmap, 73
   SYSL      _emu_madvise, 75
-  SYS       _close, 6
-  SYS       _unlink, 10
+  SYS       _emu_close, 6
+  SYS       _emu_unlink, 10
   SYS       _getpid, 20
   SYS       _getppid, 39
 @ Normalize Darwin's ARM and watchOS calling conventions for the loader.
-  .globl    _lseek
-_lseek:
+  .globl    _emu_lseek
+_emu_lseek:
 #ifdef __ARM_ARCH_7K__
   ldr       r1, [sp]
 #else

@@ -12,16 +12,6 @@
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
-#ifdef __APPLE__
-#define ST_ATIME(st) (st).st_atimespec.tv_sec
-#define ST_MTIME(st) (st).st_mtimespec.tv_sec
-#define ST_CTIME(st) (st).st_ctimespec.tv_sec
-#else
-#define ST_ATIME(st) (st).st_atim.tv_sec
-#define ST_MTIME(st) (st).st_mtim.tv_sec
-#define ST_CTIME(st) (st).st_ctim.tv_sec
-#endif
-
 // macho-runtime/libc/file-info.c: stat, access, realpath, getcwd, math functions, gmtime, pread.
 // Returns a Darwin errno.
 // Operation selectors passed by the runtime in the request block or third argument.
@@ -38,6 +28,7 @@ enum class FileInfo : uint64_t {
   DescriptorPath = 8,
   Math = 9,
   Gmtime = 10,
+  StatAt = 32, // fstatat: block of dirfd, path and flags in r0
 };
 
 enum class MathOp : uint64_t {
@@ -125,45 +116,48 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
   switch (query) {
     case FileInfo::Stat:
     case FileInfo::Lstat:
-    case FileInfo::Fstat: {
-      struct stat st;
-      int rc;
+    case FileInfo::Fstat:
+    case FileInfo::StatAt: {
+      int64_t v[20];
+      int64_t a[3] = {darwin::AtFdCwd, 0, 0};
+      int dirfd = AT_FDCWD, e;
 
-      if (query == FileInfo::Fstat) {
+      if (query == FileInfo::StatAt) {
+        m.mustRead(r0, a, 24);
+
+        uint8_t first = 0;
+        bool absolute = m.read(a[1], &first, 1) && first == '/';
+
+        if ((!absolute && !hostFd(a[0], dirfd)) || (a[2] & ~(int64_t)darwin::SymlinkNoFollow)) {
+          machine.setRet(a[2] & ~(int64_t)darwin::SymlinkNoFollow ? darwin::InvalidArgument
+                                                                  : darwin::BadDescriptor);
+          return;
+        }
+
+        e = hostStat(absolute ? AT_FDCWD : dirfd, m.cstring(a[1]).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
+      } else if (query == FileInfo::Fstat) {
         if (!files.count((int)r0) && r0 > 2) {
           machine.setRet(darwin::BadDescriptor);
           return;
         }
 
-        rc = fstat((int)r0, &st);
+        e = hostStat((int)r0, nullptr, false, v);
       } else {
-        rc = (query == FileInfo::Stat ? stat : lstat)(m.cstring(r0).c_str(), &st);
+        e = hostStat(AT_FDCWD, m.cstring(r0).c_str(), query == FileInfo::Lstat, v);
       }
 
-      if (rc < 0) {
-        fail(errno);
+      if (e) {
+        machine.setRet(fileError(e));
         return;
       }
 
-      int64_t v[10] = {(int64_t)st.st_dev,   (int64_t)st.st_ino,    (int64_t)st.st_mode,
-                       (int64_t)st.st_nlink, (int64_t)st.st_uid,    (int64_t)st.st_gid,
-                       (int64_t)st.st_size,  (int64_t)ST_ATIME(st), (int64_t)ST_MTIME(st),
-                       (int64_t)ST_CTIME(st)};
       m.mustWrite(r1, v, sizeof v);
       break;
     }
 
-    case FileInfo::Access: {
-      std::string path = m.cstring(r0);
-      struct stat st;
-
-      if (stat(path.c_str(), &st) < 0) {
+    case FileInfo::Access: { // access(path, mode)
+      if (access(m.cstring(r0).c_str(), (int)(r1 & 7)) < 0) {
         fail(errno);
-        return;
-      }
-
-      if (access(path.c_str(), (int)(r1 & 7)) < 0) {
-        machine.setRet(darwin::PermissionDenied);
         return;
       }
 
@@ -181,26 +175,13 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
           machine.setRet(darwin::BadDescriptor);
           return;
         }
-#ifdef __APPLE__
-        char buf[PATH_MAX];
 
-        if (fcntl((int)r0, F_GETPATH, buf) < 0) {
-          fail(errno);
+        int e = hostDescriptorPath((int)r0, path);
+
+        if (e) {
+          fail(e);
           return;
         }
-
-        path = buf;
-#else
-        char buf[4096];
-        ssize_t n = readlink(fmt("/proc/self/fd/%d", (int)r0).c_str(), buf, sizeof buf - 1);
-
-        if (n < 0) {
-          fail(errno);
-          return;
-        }
-
-        path.assign(buf, n);
-#endif
       } else if (query == FileInfo::GetCwd) {
         char buf[4096];
 
@@ -353,6 +334,11 @@ void Syscalls::sysFileops(uint64_t r0) {
   m.mustRead(r0, b, 48);
   int64_t op = b[0], fd = b[1], buf = b[2], count = b[3], off = b[4];
   const auto operation = static_cast<FileOp>(op);
+
+  if (op >= 32) { // the calls of files-at.cpp
+    sysFileAt(r0, b);
+    return;
+  }
 
   if ((operation == FileOp::Pread || operation == FileOp::Pwrite ||
        operation == FileOp::Ftruncate || operation == FileOp::Fchmod || operation == FileOp::ListDir) &&

@@ -168,6 +168,10 @@ readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 mkstemp mkstemp 0
 chdir chdir 0
+fs-stat fs-stat 0
+fs-at fs-at 0
+fs-fcntl fs-fcntl 0
+fs-dir fs-dir 0
 mach-host mach-host 0
 stubs stubs 0
 thr-mutex thr-mutex 0 -- --timeout 60

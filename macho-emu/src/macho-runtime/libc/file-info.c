@@ -21,10 +21,10 @@ static int check(int e) {
   return -1;
 }
 
-static int info(uintptr_t key, struct stat* s, unsigned op) {
-  int64_t v[10];
-
-  if (check(emu_info(key, v, op)))
+/* The loader returns 20 words: dev, ino, mode, nlink, uid, gid, rdev, size, atime, mtime, ctime and birthtime
+   (seconds, nanoseconds), blksize, blocks, flags, gen. */
+static int fill(int e, const int64_t* v, struct stat* s) {
+  if (check(e))
     return -1;
   memset(s, 0, sizeof *s);
   s->st_dev = v[0];
@@ -33,13 +33,29 @@ static int info(uintptr_t key, struct stat* s, unsigned op) {
   s->st_nlink = v[3];
   s->st_uid = v[4];
   s->st_gid = v[5];
-  s->st_size = v[6];
-  s->st_atimespec.tv_sec = v[7];
-  s->st_mtimespec.tv_sec = v[8];
-  s->st_ctimespec.tv_sec = v[9];
-  s->st_blksize = 4096;
-  s->st_blocks = (v[6] + 511) / 512;
+  s->st_rdev = v[6];
+  s->st_size = v[7];
+  s->st_atimespec.tv_sec = v[8];
+  s->st_atimespec.tv_nsec = v[9];
+  s->st_mtimespec.tv_sec = v[10];
+  s->st_mtimespec.tv_nsec = v[11];
+  s->st_ctimespec.tv_sec = v[12];
+  s->st_ctimespec.tv_nsec = v[13];
+#if __DARWIN_64_BIT_INO_T
+  s->st_birthtimespec.tv_sec = v[14];
+  s->st_birthtimespec.tv_nsec = v[15];
+#endif
+  s->st_blksize = v[16];
+  s->st_blocks = v[17];
+  s->st_flags = v[18];
+  s->st_gen = v[19];
   return 0;
+}
+
+static int info(uintptr_t key, struct stat* s, unsigned op) {
+  int64_t v[20];
+
+  return fill(emu_info(key, v, op), v, s);
 }
 
 int stat(const char* p, struct stat* s) {
@@ -54,9 +70,8 @@ int fstat(int fd, struct stat* s) {
   return info(fd, s, 2);
 }
 
-/* Only relative to the current directory (or with an absolute path): the loader has no directory descriptors. */
-#include <fcntl.h>
 /* The iPhoneOS 4.2 SDK (armv6) predates the *at functions; values from later SDKs. */
+#include <fcntl.h>
 #ifndef AT_FDCWD
 #define AT_FDCWD -2
 #endif
@@ -64,16 +79,10 @@ int fstat(int fd, struct stat* s) {
 #define AT_SYMLINK_NOFOLLOW 0x0020
 #endif
 int fstatat(int fd, const char* p, struct stat* s, int flag) {
-  if (fd != AT_FDCWD && p[0] != '/') {
-    errno = ENOTSUP;
-    return -1;
-  }
+  int64_t req[3] = {fd, (int64_t)(uintptr_t)p, flag};
+  int64_t v[20];
 
-  return info((uintptr_t)p, s, (flag & AT_SYMLINK_NOFOLLOW) != 0);
-}
-
-int access(const char* p, int mode) {
-  return check(emu_info((uintptr_t)p, (void*)(uintptr_t)mode, 3));
+  return fill(emu_info((uintptr_t)req, v, 32), v, s);
 }
 
 static char* path(const char* p, char* out, size_t size) {

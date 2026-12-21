@@ -18,8 +18,8 @@
   SYS       \name, \num
   .endm
   SYS       ___armv7run_exit, 1
-  SYS       _read, 3
-  SYS       _write, 4
+  SYS       _emu_read, 3
+  SYS       _emu_write, 4
   SYS       _emu_map, 197
   SYS       _emu_info, 0x1004
   SYS       _emu_file_extra, 0x1005
@@ -28,11 +28,11 @@
   SYS       ___armv7run_vm_deallocate, 0x1002
   SYS       ___armv7run_vm_remap, 0x1003
   SYS       ___armv7run_open, 5
-  SYS       _close, 6
-  SYS       _unlink, 10
+  SYS       _emu_close, 6
+  SYS       _emu_unlink, 10
   SYS       _getpid, 20
   SYS       _getppid, 39
-  SYSW      _lseek, 199
+  SYSW      _emu_lseek, 199
 
   SYS       _emu_open, 0x1006
   SYS       _emu_spawn, 0x1007

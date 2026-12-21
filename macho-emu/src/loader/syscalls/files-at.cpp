@@ -1,0 +1,828 @@
+// File system calls with a directory descriptor, fcntl, locks, statfs and the full struct stat. The guest
+// descriptors are host descriptors, so a directory descriptor goes to the host as it is. Flags, record layouts
+// and errno values are those of Darwin; the C library of the runtime (macho-runtime/libc/file-fs.c) builds the
+// structs of the SDK.
+#include "core/machine.h"
+#include "host.h"
+#include <cerrno>
+#include <climits>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
+#else
+#include <sys/vfs.h>
+#endif
+
+namespace {
+// The operations of FileOp (files.cpp) from 32 on: request block {op, fd, a, b, c, extra}, the result goes
+// into the last word.
+enum class AtOp : int64_t {
+  Openat = 32,
+  Mkdirat = 33,
+  Unlinkat = 34,
+  Renameat = 35,
+  Symlinkat = 36,
+  Readlinkat = 37,
+  Linkat = 38,
+  Fchmodat = 39,
+  Fchownat = 40,
+  Utimensat = 41,
+  Faccessat = 42,
+  Fcntl = 43,
+  Flock = 44,
+  Fsync = 45,
+  Statfs = 46,
+  Fchdir = 47,
+  Umask = 48,
+};
+
+enum DarwinFcntl {
+  FDupFd = 0,
+  FGetFd = 1,
+  FSetFd = 2,
+  FGetFl = 3,
+  FSetFl = 4,
+  FGetOwn = 5,
+  FSetOwn = 6,
+  FGetLk = 7,
+  FSetLk = 8,
+  FSetLkW = 9,
+  FFlushData = 40,
+  FRdAhead = 45,
+  FNoCache = 48,
+  FGetPath = 50,
+  FFullFsync = 51,
+  FGlobalNoCache = 55,
+  FNoDirect = 62,
+  FDupFdCloexec = 67,
+  FBarrierFsync = 85,
+  FOfdSetLk = 90,
+  FOfdSetLkW = 91,
+  FOfdGetLk = 92,
+  FGetPathNoFirmlink = 102,
+};
+
+// Darwin's struct flock: off_t start, off_t len, pid_t pid, short type, short whence.
+struct DarwinFlock {
+  int64_t start;
+  int64_t len;
+  int32_t pid;
+  int16_t type;
+  int16_t whence;
+};
+
+int hostLockType(int t) {
+  return t == 1 ? F_RDLCK : t == 3 ? F_WRLCK : F_UNLCK;
+}
+
+int darwinLockType(int t) {
+  return t == F_RDLCK ? 1 : t == F_WRLCK ? 3 : 2;
+}
+
+int hostAtFlags(int flags) {
+  int hf = 0;
+
+  if (flags & darwin::SymlinkNoFollow) {
+    hf |= AT_SYMLINK_NOFOLLOW;
+  }
+
+#ifdef AT_SYMLINK_FOLLOW
+  if (flags & darwin::SymlinkFollow) {
+    hf |= AT_SYMLINK_FOLLOW;
+  }
+#endif
+
+  if (flags & darwin::RemoveDir) {
+    hf |= AT_REMOVEDIR;
+  }
+
+#ifdef AT_EACCESS
+  if (flags & darwin::Eaccess) {
+    hf |= AT_EACCESS;
+  }
+#endif
+
+  return hf;
+}
+
+#ifdef __linux__
+// The mount that holds PATH: the longest mount point that is a prefix of it.
+void mountOf(const std::string& path, char* from, char* on, char* type) {
+  FILE* f = fopen("/proc/self/mounts", "r");
+  size_t best = 0;
+
+  if (!f) {
+    return;
+  }
+
+  char line[4096];
+
+  while (fgets(line, sizeof line, f)) {
+    char dev[1024], dir[1024], fs[64];
+
+    if (sscanf(line, "%1023s %1023s %63s", dev, dir, fs) != 3) {
+      continue;
+    }
+
+    std::string d = dir;
+    size_t n = d.size();
+
+    if (path.compare(0, n, d) == 0 && (n == 1 || path.size() == n || path[n] == '/') && n >= best) {
+      best = n;
+      snprintf(from, 1024, "%s", dev);
+      snprintf(on, 1024, "%s", dir);
+      snprintf(type, 16, "%.15s", fs);
+    }
+  }
+
+  fclose(f);
+}
+#endif
+
+} // namespace
+
+int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
+#ifdef __linux__
+  struct statx sx;
+  int f = nofollow ? AT_SYMLINK_NOFOLLOW : 0;
+
+  if (!path) {
+    path = "";
+    f |= AT_EMPTY_PATH;
+  }
+
+  if (statx(dirfd, path, f, STATX_BASIC_STATS | STATX_BTIME, &sx) < 0) {
+    return errno;
+  }
+
+  bool birth = sx.stx_mask & STATX_BTIME;
+  const struct statx_timestamp& b = birth ? sx.stx_btime : sx.stx_mtime;
+  int64_t r[20] = {darwinDevice(makedev(sx.stx_dev_major, sx.stx_dev_minor)),
+                   (int64_t)sx.stx_ino,
+                   (int64_t)sx.stx_mode,
+                   (int64_t)sx.stx_nlink,
+                   (int64_t)sx.stx_uid,
+                   (int64_t)sx.stx_gid,
+                   darwinDevice(makedev(sx.stx_rdev_major, sx.stx_rdev_minor)),
+                   (int64_t)sx.stx_size,
+                   sx.stx_atime.tv_sec,
+                   sx.stx_atime.tv_nsec,
+                   sx.stx_mtime.tv_sec,
+                   sx.stx_mtime.tv_nsec,
+                   sx.stx_ctime.tv_sec,
+                   sx.stx_ctime.tv_nsec,
+                   b.tv_sec,
+                   b.tv_nsec,
+                   (int64_t)sx.stx_blksize,
+                   (int64_t)sx.stx_blocks,
+                   0,
+                   0};
+#else
+  struct stat st;
+  int rc = path ? fstatat(dirfd, path, &st, nofollow ? AT_SYMLINK_NOFOLLOW : 0) : fstat(dirfd, &st);
+
+  if (rc < 0) {
+    return errno;
+  }
+
+#ifdef __APPLE__
+  const struct timespec& at = st.st_atimespec;
+  const struct timespec& mt = st.st_mtimespec;
+  const struct timespec& ct = st.st_ctimespec;
+  const struct timespec& bt = st.st_birthtimespec;
+  int64_t fl = st.st_flags, gen = st.st_gen;
+#else
+  const struct timespec& at = st.st_atim;
+  const struct timespec& mt = st.st_mtim;
+  const struct timespec& ct = st.st_ctim;
+#ifdef __FreeBSD__
+  const struct timespec& bt = st.st_birthtim;
+  int64_t fl = st.st_flags, gen = st.st_gen;
+#else
+  const struct timespec& bt = st.st_mtim;
+  int64_t fl = 0, gen = 0;
+#endif
+#endif
+  int64_t r[20] = {darwinDevice(st.st_dev), (int64_t)st.st_ino,   (int64_t)st.st_mode, (int64_t)st.st_nlink,
+                   (int64_t)st.st_uid,      (int64_t)st.st_gid,   darwinDevice(st.st_rdev),
+                   (int64_t)st.st_size,     at.tv_sec,            at.tv_nsec,
+                   mt.tv_sec,               mt.tv_nsec,           ct.tv_sec,
+                   ct.tv_nsec,              bt.tv_sec,            bt.tv_nsec,
+                   (int64_t)st.st_blksize,  (int64_t)st.st_blocks, fl, gen};
+#endif
+  memcpy(v, r, sizeof r);
+  return 0;
+}
+
+int hostDescriptorPath(int fd, std::string& path) {
+#ifdef __APPLE__
+  char buf[PATH_MAX];
+
+  if (fcntl(fd, F_GETPATH, buf) < 0) {
+    return errno;
+  }
+
+  path = buf;
+#else
+  char buf[4096];
+  ssize_t n = readlink(fmt("/proc/self/fd/%d", fd).c_str(), buf, sizeof buf - 1);
+
+  if (n < 0) {
+    return errno;
+  }
+
+  path.assign(buf, n);
+#endif
+  return 0;
+}
+
+bool Syscalls::hostFd(int64_t fd, int& out) {
+  if (fd == darwin::AtFdCwd) {
+    out = AT_FDCWD;
+    return true;
+  }
+
+  if (fd < 0 || fd >= 0x80000000ll || (fd > 2 && !files.count((int)fd))) {
+    return false;
+  }
+
+  out = (int)fd;
+  return true;
+}
+
+int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mode) {
+  int hf = hostOpenFlags(flags);
+#ifdef __linux__
+  if (flags & darwin::Symlink) { // the link itself
+    hf = O_PATH | O_NOFOLLOW;
+  }
+#endif
+  int fd = openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777));
+
+  if (fd < 0) {
+    return -errno;
+  }
+
+  if (flags & (darwin::SharedLock | darwin::ExclusiveLock)) { // O_SHLOCK, O_EXLOCK: locked at once
+    int op = (flags & darwin::ExclusiveLock) ? LOCK_EX : LOCK_SH;
+
+    if (flock(fd, op | ((flags & darwin::NonBlock) ? LOCK_NB : 0)) < 0) {
+      int e = errno;
+      close(fd);
+      return -e;
+    }
+  }
+
+  files.insert(fd);
+
+  if (flags & darwin::CloseOnExec) {
+    cloexec.insert(fd);
+  } else {
+    cloexec.erase(fd);
+  }
+
+  return fd;
+}
+
+void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
+  Memory& m = machine.mem();
+  const auto op = static_cast<AtOp>(b[0]);
+  const int64_t fdArg = b[1], buf = b[2], count = b[3], off = b[4], extra = b[5];
+  int dirfd = AT_FDCWD, dirfd2 = AT_FDCWD;
+  int64_t result = 0;
+  bool ok = true;
+  auto badFd = [&] { machine.setRet(darwin::BadDescriptor); };
+
+  // A directory descriptor does not matter for an absolute path.
+  auto dirFor = [&](int64_t fd, int64_t pathAddr, int& out) {
+    uint8_t c = 0;
+
+    if (pathAddr && m.read(pathAddr, &c, 1) && c == '/') {
+      out = AT_FDCWD;
+      return true;
+    }
+
+    return hostFd(fd, out);
+  };
+
+  switch (op) {
+    case AtOp::Openat: {
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      int fd = openHost(dirfd, m.cstring(buf).c_str(), (uint64_t)count, (uint64_t)off);
+
+      if (fd < 0) {
+        errno = -fd;
+        ok = false;
+      } else {
+        result = fd;
+      }
+
+      break;
+    }
+
+    case AtOp::Mkdirat:
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      ok = mkdirat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      break;
+
+    case AtOp::Unlinkat:
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      if (count & ~(int64_t)darwin::RemoveDir) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = unlinkat(dirfd, m.cstring(buf).c_str(), hostAtFlags((int)count)) == 0;
+
+        if (!ok && errno == EISDIR && !(count & darwin::RemoveDir)) {
+          errno = EPERM; // Darwin refuses to unlink a directory with EPERM
+        }
+      }
+
+      break;
+
+    case AtOp::Renameat:
+      if (!dirFor(fdArg, buf, dirfd) || !dirFor(off, count, dirfd2)) {
+        return badFd();
+      }
+
+      ok = renameat(dirfd, m.cstring(buf).c_str(), dirfd2, m.cstring(count).c_str()) == 0;
+      break;
+
+    case AtOp::Symlinkat: // symlinkat(target = buf, dirfd, linkpath = count)
+      if (!dirFor(fdArg, count, dirfd)) {
+        return badFd();
+      }
+
+      ok = symlinkat(m.cstring(buf).c_str(), dirfd, m.cstring(count).c_str()) == 0;
+      break;
+
+    case AtOp::Readlinkat: { // readlinkat(dirfd, path, out = count, size = off); no NUL
+      if (off < 0 || off > (1 << 20)) {
+        machine.setRet(darwin::InvalidArgument);
+        return;
+      }
+
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      std::vector<char> out((size_t)off + 1);
+      ssize_t n = readlinkat(dirfd, m.cstring(buf).c_str(), out.data(), (size_t)off);
+
+      if (n < 0) {
+        ok = false;
+        break;
+      }
+
+      if (n) {
+        m.mustWrite(count, out.data(), (size_t)n);
+      }
+
+      result = n;
+      break;
+    }
+
+    case AtOp::Linkat:
+      if (!dirFor(fdArg, buf, dirfd) || !dirFor(off, count, dirfd2)) {
+        return badFd();
+      }
+
+      if (extra & ~(int64_t)darwin::SymlinkFollow) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = linkat(dirfd, m.cstring(buf).c_str(), dirfd2, m.cstring(count).c_str(),
+                    hostAtFlags((int)extra)) == 0;
+      }
+
+      break;
+
+    case AtOp::Fchmodat: // mode = off, flags = count; no path: fchmod
+      if (!buf) {
+        ok = fchmod((int)fdArg, (mode_t)(off & 07777)) == 0;
+      } else if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      } else if (count & ~(int64_t)darwin::SymlinkNoFollow) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = fchmodat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777), hostAtFlags((int)count)) == 0;
+      }
+
+      break;
+
+    case AtOp::Fchownat: // uid = count, gid = off, flags = extra; no path: fchown
+      if (!buf) {
+        ok = fchown((int)fdArg, (uid_t)count, (gid_t)off) == 0;
+      } else if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      } else if (extra & ~(int64_t)darwin::SymlinkNoFollow) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = fchownat(dirfd, m.cstring(buf).c_str(), (uid_t)count, (gid_t)off, hostAtFlags((int)extra)) == 0;
+      }
+
+      break;
+
+    case AtOp::Utimensat: { // access and modification time in ns, -1 now, -2 unchanged; no path: futimens
+      struct timespec ts[2];
+      int64_t v[2] = {count, off};
+
+      for (int i = 0; i < 2; i++) {
+        if (v[i] == -1) {
+          ts[i].tv_sec = 0;
+          ts[i].tv_nsec = UTIME_NOW;
+        } else if (v[i] == -2) {
+          ts[i].tv_sec = 0;
+          ts[i].tv_nsec = UTIME_OMIT;
+        } else {
+          ts[i].tv_sec = v[i] / 1000000000;
+          ts[i].tv_nsec = v[i] % 1000000000;
+
+          if (ts[i].tv_nsec < 0) {
+            ts[i].tv_sec--;
+            ts[i].tv_nsec += 1000000000;
+          }
+        }
+      }
+
+      if (!buf) {
+        ok = futimens((int)fdArg, ts) == 0;
+      } else if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      } else if (extra & ~(int64_t)darwin::SymlinkNoFollow) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = utimensat(dirfd, m.cstring(buf).c_str(), ts, hostAtFlags((int)extra)) == 0;
+      }
+
+      break;
+    }
+
+    case AtOp::Faccessat: // mode = count, flags = off
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      if (count & ~7ll || (off & ~(int64_t)(darwin::Eaccess | darwin::SymlinkNoFollow))) {
+        errno = EINVAL;
+        ok = false;
+      } else {
+        ok = faccessat(dirfd, m.cstring(buf).c_str(), (int)count, hostAtFlags((int)off)) == 0;
+      }
+
+      break;
+
+    case AtOp::Fcntl:
+      fcntlCall((int)fdArg, (int)count, off, result, ok);
+      break;
+
+    case AtOp::Flock: { // flock(fd, operation) with the values of Darwin (the same as on Linux)
+      int fd = (int)fdArg;
+
+      if (fd < 0 || (fd > 2 && !files.count(fd))) {
+        return badFd();
+      }
+
+      Machine::HostWait unlocked(machine);
+      ok = flock(fd, (int)count) == 0;
+      break;
+    }
+
+    case AtOp::Fsync: { // count: 0 fsync, 1 fdatasync, 2 fsync that asks the drive to flush
+      int fd = (int)fdArg;
+
+      if (fd < 0 || (fd > 2 && !files.count(fd))) {
+        return badFd();
+      }
+
+#ifdef __APPLE__
+      ok = (count == 2 ? fcntl(fd, F_FULLFSYNC) : fsync(fd)) == 0;
+#else
+      ok = (count == 1 ? fdatasync(fd) : fsync(fd)) == 0;
+#endif
+      break;
+    }
+
+    case AtOp::Statfs: { // fd or (fd -1) the path in buf; the record goes to the address in off
+      struct statfs sf;
+      std::string where;
+      int rc;
+
+      if (fdArg >= 0) {
+        if (fdArg > 2 && !files.count((int)fdArg)) {
+          return badFd();
+        }
+
+        rc = fstatfs((int)fdArg, &sf);
+
+        if (rc == 0 && hostDescriptorPath((int)fdArg, where)) {
+          where = "/";
+        }
+      } else {
+        where = m.cstring(buf);
+        rc = statfs(where.c_str(), &sf);
+
+        if (rc == 0) {
+          char real[PATH_MAX];
+          where = realpath(where.c_str(), real) ? real : "/";
+        }
+      }
+
+      if (rc < 0) {
+        ok = false;
+        break;
+      }
+
+      // 13 words, then fstypename[16], mntonname[1024] and mntfromname[1024] (the record of file-fs.c)
+      uint8_t rec[13 * 8 + 16 + 1024 + 1024] = {0};
+      int64_t w[13] = {0};
+#ifdef __linux__
+      w[0] = sf.f_bsize;
+      w[1] = sf.f_bsize;
+      w[7] = sf.f_fsid.__val[0];
+      w[8] = sf.f_fsid.__val[1];
+      w[10] = sf.f_type;
+      // ST_RDONLY 1, ST_NOSUID 2, ST_NODEV 4, ST_NOEXEC 8, ST_SYNCHRONOUS 16 become MNT_RDONLY 1,
+      // MNT_NOSUID 8, MNT_NODEV 0x10, MNT_NOEXEC 4, MNT_SYNCHRONOUS 2.
+      w[11] = ((sf.f_flags & 1) ? 1 : 0) | ((sf.f_flags & 2) ? 8 : 0) | ((sf.f_flags & 4) ? 0x10 : 0) |
+              ((sf.f_flags & 8) ? 4 : 0) | ((sf.f_flags & 16) ? 2 : 0);
+      mountOf(where, (char*)rec + 13 * 8 + 16 + 1024, (char*)rec + 13 * 8 + 16, (char*)rec + 13 * 8);
+#else // the flags and names of a BSD host are those of Darwin
+      w[0] = sf.f_bsize;
+      w[1] = sf.f_iosize;
+      w[7] = sf.f_fsid.val[0];
+      w[8] = sf.f_fsid.val[1];
+      w[9] = sf.f_owner;
+      w[11] = sf.f_flags;
+#ifdef __APPLE__
+      w[10] = sf.f_type;
+      w[12] = sf.f_fssubtype;
+#endif
+      snprintf((char*)rec + 13 * 8, 16, "%s", sf.f_fstypename);
+      snprintf((char*)rec + 13 * 8 + 16, 1024, "%s", sf.f_mntonname);
+      snprintf((char*)rec + 13 * 8 + 16 + 1024, 1024, "%s", sf.f_mntfromname);
+#endif
+      w[2] = (int64_t)sf.f_blocks;
+      w[3] = (int64_t)sf.f_bfree;
+      w[4] = (int64_t)sf.f_bavail;
+      w[5] = (int64_t)sf.f_files;
+      w[6] = (int64_t)sf.f_ffree;
+      memcpy(rec, w, sizeof w);
+      m.mustWrite(off, rec, sizeof rec);
+      break;
+    }
+
+    case AtOp::Fchdir: {
+      int fd = (int)fdArg;
+
+      if (fd < 0 || (fd > 2 && !files.count(fd))) {
+        return badFd();
+      }
+
+      ok = fchdir(fd) == 0;
+      break;
+    }
+
+    case AtOp::Umask:
+      result = umask((mode_t)(off & 0777));
+      break;
+
+    default:
+      machine.setRet(darwin::InvalidArgument);
+      return;
+  }
+
+  if (!ok) {
+    machine.setRet(fileError(errno));
+    return;
+  }
+
+  m.mustWrite(r0 + 40, &result, 8);
+  machine.setRet(0);
+}
+
+// fcntl with the commands and flag values of Darwin. ARG is an integer or the address of a guest structure.
+void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok) {
+  Memory& m = machine.mem();
+  auto fail = [&](int e) {
+    errno = e;
+    ok = false;
+  };
+
+  if (fd < 0 || (fd > 2 && !files.count(fd))) {
+    return fail(EBADF);
+  }
+
+  switch (cmd) {
+    case FDupFd:
+    case FDupFdCloexec: { // the host descriptor always has close-on-exec; the guest sees its own flag
+      int n = fcntl(fd, F_DUPFD_CLOEXEC, (int)arg);
+
+      if (n < 0) {
+        return fail(errno);
+      }
+
+      files.insert(n);
+
+      if (cmd == FDupFdCloexec) {
+        cloexec.insert(n);
+      } else {
+        cloexec.erase(n);
+      }
+
+      result = n;
+      return;
+    }
+
+    case FGetFd:
+      result = cloexec.count(fd) ? 1 : 0;
+      return;
+
+    case FSetFd:
+      if (arg & 1) {
+        cloexec.insert(fd);
+      } else {
+        cloexec.erase(fd);
+      }
+
+      return;
+
+    case FGetFl: {
+      int f = fcntl(fd, F_GETFL);
+
+      if (f < 0) {
+        return fail(errno);
+      }
+
+      result = darwinStatusFlags(f);
+      return;
+    }
+
+    case FSetFl: {
+      int f = fcntl(fd, F_GETFL);
+
+      if (f < 0) {
+        return fail(errno);
+      }
+
+      f = (f & ~(O_APPEND | O_NONBLOCK | O_ASYNC)) | hostStatusFlags((int)arg);
+
+      if (fcntl(fd, F_SETFL, f) < 0) {
+        return fail(errno);
+      }
+
+      return;
+    }
+
+    case FGetOwn:
+      result = fcntl(fd, F_GETOWN);
+
+      if (result < 0) {
+        return fail(errno);
+      }
+
+      return;
+
+    case FSetOwn:
+      if (fcntl(fd, F_SETOWN, (int)arg) < 0) {
+        return fail(errno);
+      }
+
+      return;
+
+    case FGetLk:
+    case FSetLk:
+    case FSetLkW:
+#ifdef F_OFD_SETLK
+    case FOfdGetLk:
+    case FOfdSetLk:
+    case FOfdSetLkW:
+#endif
+    {
+      DarwinFlock d;
+      m.mustRead(arg, &d, sizeof d);
+
+      if (d.type < 1 || d.type > 3 || d.whence < 0 || d.whence > 2) {
+        return fail(EINVAL);
+      }
+
+      struct flock fl;
+      memset(&fl, 0, sizeof fl);
+      fl.l_type = hostLockType(d.type);
+      fl.l_whence = d.whence;
+      fl.l_start = d.start;
+      fl.l_len = d.len;
+      int hc;
+
+      switch (cmd) {
+        case FGetLk:
+          hc = F_GETLK;
+          break;
+
+        case FSetLk:
+          hc = F_SETLK;
+          break;
+
+        case FSetLkW:
+          hc = F_SETLKW;
+          break;
+
+#ifdef F_OFD_SETLK
+        case FOfdGetLk:
+          hc = F_OFD_GETLK;
+          break;
+
+        case FOfdSetLk:
+          hc = F_OFD_SETLK;
+          break;
+
+        default:
+          hc = F_OFD_SETLKW;
+          break;
+#endif
+      }
+
+      int rc;
+
+      {
+        Machine::HostWait unlocked(machine);
+        rc = fcntl(fd, hc, &fl);
+      }
+
+      if (rc < 0) {
+        return fail(errno);
+      }
+
+      if (cmd == FGetLk
+#ifdef F_OFD_SETLK
+          || cmd == FOfdGetLk
+#endif
+      ) {
+        d.type = (int16_t)darwinLockType(fl.l_type);
+        d.whence = (int16_t)fl.l_whence;
+        d.start = fl.l_start;
+        d.len = fl.l_len;
+        d.pid = fl.l_type == F_UNLCK ? 0 : fl.l_pid;
+        m.mustWrite(arg, &d, sizeof d);
+      }
+
+      return;
+    }
+
+    case FGetPath:
+    case FGetPathNoFirmlink: {
+      std::string path;
+      int e = hostDescriptorPath(fd, path);
+
+      if (e) {
+        return fail(e);
+      }
+
+      if (path.size() + 1 > 1024) {
+        return fail(ENAMETOOLONG);
+      }
+
+      m.mustWrite(arg, path.c_str(), path.size() + 1);
+      return;
+    }
+
+    case FFullFsync:
+    case FBarrierFsync:
+#ifdef __APPLE__
+      if (fcntl(fd, F_FULLFSYNC) < 0) {
+#else
+      if (fsync(fd) < 0) {
+#endif
+        return fail(errno);
+      }
+
+      return;
+
+    case FFlushData: // hints that do not change the result
+    case FRdAhead:
+    case FNoCache:
+    case FGlobalNoCache:
+    case FNoDirect:
+      return;
+
+    default:
+      return fail(EINVAL);
+  }
+}

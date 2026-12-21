@@ -100,6 +100,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/host-inf
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/terminal.c" -o "$O/obj/terminal.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/obj/file-info.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/file-fs.c" -o "$O/obj/file-fs.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c" -o "$O/obj/blocks-rt.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c" -o "$O/obj/signals.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-support.c" -o "$O/obj/posix-support.o"

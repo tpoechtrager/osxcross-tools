@@ -101,6 +101,10 @@ through `emu-run` again (`isMachO`; on a macOS host only the program of the run)
 the host's `posix_spawn` or `execve`, with the guest's environment and file actions. Directory listing is  
 `FileOp::ListDir` in `syscalls/files.cpp`: the loader reads the whole directory and the C library keeps  
 the list in its `DIR` (`libc/file-extra.c`).  
+The operations with a directory descriptor, `fcntl`, locks, `statfs` and the full `struct stat` are  
+`FileOp` operations from 32 on and `FileInfo::StatAt` (`syscalls/files-at.cpp`, `libc/file-fs.c`). The  
+stubs of `read`, `write`, `close`, `unlink` and `lseek` return the negative Darwin errno, which  
+`libc/file-fs.c` turns into `errno`.  
 
 Wait and wake are one pair of calls, `emu_fwait(address, value, microseconds)` and  
 `emu_fwake(address, n)`, with the meaning of `futex(2)`: the scheduler blocks a thread only if the  

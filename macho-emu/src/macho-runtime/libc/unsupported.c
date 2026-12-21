@@ -16,7 +16,6 @@ UNAVAILABLE(getsid)
 UNAVAILABLE(getpriority)
 UNAVAILABLE(setpriority)
 UNAVAILABLE(copyfile)
-UNAVAILABLE(statfs)
 UNAVAILABLE(setsid)
 UNAVAILABLE(kill)
 /* The emulator loads one unslid executable next to libSystem.  The loader
