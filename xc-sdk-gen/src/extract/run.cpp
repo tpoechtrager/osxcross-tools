@@ -24,6 +24,7 @@
 #include "common/formats/archive/file-source.h"
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
+#include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "extract/aea.h"
 #include "extract/clt.h"
@@ -123,6 +124,31 @@ bool processXip(archive::FileSource &file, const std::string &path,
     return false;
   }
 
+  if (options.verifySignature) {
+    const int64_t now =
+        std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::system_clock::now().time_since_epoch())
+            .count();
+    archive::XarSignatureResult result;
+    std::string reason;
+    const archive::XarSignatureStatus status = archive::verifyXarSignature(
+        xar, archive::getAppleSoftwareUpdateTrust(now), result, reason);
+
+    if (status != archive::XAR_SIGNATURE_VALID) {
+      error = path + ": " +
+              (status == archive::XAR_SIGNATURE_MISSING
+                   ? "not signed: "
+                   : status == archive::XAR_SIGNATURE_UNTRUSTED
+                         ? ""
+                         : "invalid or unsupported signature: ") +
+              reason;
+      return false;
+    }
+
+    report.line(NORMAL, "Signature of the input: ok (\"" + result.signer +
+                            "\", chain to the built-in Apple root)");
+  }
+
   const archive::XarFile *contentFile = xar.find("Content");
 
   if (contentFile == nullptr || !contentFile->hasData) {
@@ -166,6 +192,12 @@ bool processXip(archive::FileSource &file, const std::string &path,
   const bool hashing = options.verify &&
                        contentFile->archivedChecksumStyle == "sha1" &&
                        contentFile->archivedChecksum.size() == 40;
+
+  // The signature covers Content only through this checksum.
+  if (options.verifySignature && !hashing) {
+    error = path + ": the signed table has no SHA-1 of the Content";
+    return false;
+  }
   archive::FileSource hashFile;
 
   if (hashing) {
@@ -285,6 +317,11 @@ bool processInput(const std::string &path, const RunOptions &options,
   const std::chrono::steady_clock::time_point started =
       std::chrono::steady_clock::now();
   const std::string fileName = displayBaseName(path);
+  if (options.verifySignature && util::isDirectory(path)) {
+    error = path + ": --verify-signature supports only .xip files";
+    return false;
+  }
+
   // An installed Xcode or the Command Line Tools.
   if (util::isDirectory(path))
     return processInstalled(path, options, out, report, started, error);
@@ -296,7 +333,7 @@ bool processInput(const std::string &path, const RunOptions &options,
 
   // An old download of a disk image is a MacBinary file: the image is its
   // data fork. From here on the file is that fork.
-  uint64_t forkOffset, forkLength;
+  uint64_t forkOffset = 0, forkLength = 0;
 
   if (archive::findMacBinaryDataFork(file, forkOffset, forkLength)) {
     if (!file.setWindow(forkOffset, forkLength, error)) {
@@ -306,6 +343,12 @@ bool processInput(const std::string &path, const RunOptions &options,
 
     report.line(VERBOSE, "  MacBinary file: the data fork of " +
                              util::formatBytes(forkLength) + " is read");
+  }
+
+  if (options.verifySignature &&
+      (forkLength != 0 || isAeaFile(file) || isDiskImage(file))) {
+    error = path + ": --verify-signature supports only .xip files";
+    return false;
   }
 
   if (isAeaFile(file))

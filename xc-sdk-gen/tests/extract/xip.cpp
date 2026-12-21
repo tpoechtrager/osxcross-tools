@@ -901,3 +901,29 @@ TEST("the size of the xz blocks is shown in the unit that fits") {
   CHECK_CONTAINS(level0.err, "xz blocks of 768 KiB");
   CHECK_NOT_CONTAINS(level0.err, "0 MiB");
 }
+
+// An archive that the built-in Apple root accepts cannot be made here;
+// common/tests/formats/archive/xar-signature.cpp checks signed archives
+// with a test root.
+TEST("--verify-signature refuses unsigned .xip files and other inputs") {
+  const std::string dir = freshDir("verify-signature");
+  Result result =
+      runTool({"--verify-signature", "-o", dir, xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "not signed: the archive has no RSA signature");
+  CHECK(harness::filesIn(dir).empty());
+
+  result = runTool({"--verify-signature", "-l", xip("sorted")});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+
+  result = runTool({"--verify-signature", "-o", dir,
+                    ut::dataDir() + "/aeaxcode/aea-sorted.in"});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "--verify-signature supports only .xip files");
+  CHECK(harness::filesIn(dir).empty());
+
+  // Without the option the same .xip is read.
+  result = runTool({"-l", xip("sorted")});
+  CHECK_EQ(result.status, 0);
+}

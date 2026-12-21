@@ -221,3 +221,16 @@ TEST("no input is allowed where the program searches for an installation") {
   CHECK(!program::parseOptions({"-p", "linux"}, options, error, true));
   CHECK_CONTAINS(error, "unknown platform 'linux'");
 }
+
+TEST("--verify-signature cannot be used with --no-verify") {
+  program::Options options;
+  std::string error;
+  REQUIRE(parse({"--verify-signature", "a.xip"}, options, error));
+  CHECK(options.run.verifySignature);
+  REQUIRE(parse({"a.xip"}, options, error));
+  CHECK(!options.run.verifySignature);
+  CHECK(!parse({"--verify-signature", "--no-verify", "a.xip"}, options,
+               error));
+  CHECK_CONTAINS(error, "--verify-signature and --no-verify cannot be used "
+                        "together");
+}

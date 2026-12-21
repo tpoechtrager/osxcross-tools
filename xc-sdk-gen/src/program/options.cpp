@@ -135,6 +135,10 @@ std::string usage() {
          "                          (SHA-1 of an .xip, SHA-256 of each\n"
          "                          segment of an .aea); faster, but\n"
          "                          a damaged download is not noticed\n"
+         "      --verify-signature  require an .xip signed by Apple's\n"
+         "                          software update signer (checked before\n"
+         "                          anything is written; other inputs are\n"
+         "                          refused)\n"
          "      --full-index        for an .aea: read all segments in the\n"
          "                          first pass, not only those with the SDKs\n"
          "                          (the result is the same)\n"
@@ -271,6 +275,8 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     } else if (arg == "--no-verify") {
       options.run.verify = false;
       options.run.extract.verifySegments = false;
+    } else if (arg == "--verify-signature") {
+      options.run.verifySignature = true;
     } else if (arg == "--full-index") {
       options.run.extract.fullIndex = true;
     } else if (arg == "-f" || arg == "--force") {
@@ -291,6 +297,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
 
   if (options.help || options.version)
     return true;
+
+  if (options.run.verifySignature && !options.run.verify) {
+    error = "--verify-signature and --no-verify cannot be used together";
+    return false;
+  }
 
   if (quiet && verbose > 0) {
     error = "-q and -v cannot be used together";

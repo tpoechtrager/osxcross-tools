@@ -135,6 +135,7 @@ files it started writing for that input.
 | `--full-index` | Read every segment of an `.aea` during indexing. |
 | `--full-scan` | Decode the entire archive during extraction, including chunks outside the selected SDKs. |
 | `--no-verify` | Skip the [payload checksums](#input-checks) for faster extraction. |
+| `--verify-signature` | Require an `.xip` with [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
 | `-v`, `--verbose` | Show memory estimates, thread counts and SDK contents. Use `-vv` for details about decoded chunks. |
 | `-q`, `--quiet` | Suppress progress messages and warnings. |
 | `-h`, `--help` | Show command-line help. |
@@ -221,6 +222,17 @@ They do not authenticate the publisher.
 - **AEA** checks the SHA-256 of each segment it decodes unless you pass `--no-verify`.  
   The tool does not verify the archive signature or message authentication codes.
 - **Command Line Tools** checks the SHA-1 of each package it reads unless you pass `--no-verify`.
+
+### Signature check
+
+`--verify-signature` authenticates an `.xip` before anything is written. It checks the RSA  
+signature of the XAR table of contents, and that the signer chains to an Apple root built into  
+the program (see [apple-roots](../common/formats/third_party/apple-roots/README.md)) and is  
+Apple's software update signer (extended key usage 1.2.840.113635.100.4.1). The table holds the  
+SHA-1 of `Content`, which the default check compares, so the option requires that check. As  
+with a damaged download, a mismatch found after the tarballs were started deletes them.  
+Revocation is not checked, and Apple signs SHA-1 digests. AEA files, disk images and installed  
+trees are refused with this option.
 
 ## How SDKs are packaged
 

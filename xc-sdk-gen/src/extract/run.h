@@ -28,8 +28,8 @@ namespace extract {
 
 struct RunOptions {
   RunOptions()
-      : list(false), force(false), verify(true), jobsAuto(false),
-        verbosity(NORMAL) {}
+      : list(false), force(false), verify(true), verifySignature(false),
+        jobsAuto(false), verbosity(NORMAL) {}
 
   ExtractOptions extract;
   std::vector<std::string> platforms; // directory names ("MacOSX")
@@ -37,6 +37,9 @@ struct RunOptions {
   bool force;
   // Check the SHA-1 of the input (--no-verify turns it off).
   bool verify;
+  // --verify-signature: only an .xip, with Apple's signature checked before
+  // anything is written (and the SHA-1 of Content, as 'verify').
+  bool verifySignature;
   // -j was not given: extract.jobs is the number of processors, and is lowered
   // if the memory would not be enough (extract/threads.h).
   bool jobsAuto;
