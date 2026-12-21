@@ -26,10 +26,6 @@
 
 namespace handler {
 
-// The entry of the extractor for a cpio entry (defined with the cpio
-// handler).
-unpack::Entry cpioToExtractEntry(const archive::CpioEntry &entry);
-
 // Feeds the cpio archive of the Content to 'handler' until its trailer or
 // until the handler stops. 'complete' is true if the trailer was read.
 bool runXipCpio(Context &context, archive::CpioHandler &handler,

@@ -24,111 +24,13 @@
 #include "common/formats/archive/pkg.h"
 #include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar.h"
+#include "common/formats/extract/cpio-extraction.h"
 #include "common/formats/extract/extractor.h"
 #include "common/formats/extract/names.h"
 
 namespace files {
 
 namespace {
-
-// Writes the entries of a cpio archive below 'prefix' with the extractor.
-class PartWriter : public archive::CpioHandler {
-public:
-  PartWriter(unpack::Extractor &extractor, const std::string &prefix)
-      : hasRoot(false), inFile(false), failed(false), extractor(extractor),
-        prefix(prefix) {}
-
-  Action entry(const archive::CpioEntry &entry) override {
-    current = unpack::Entry();
-    current.hasMode = true;
-    current.mode = entry.mode & 07777;
-    current.hasMtime = true;
-    current.mtime = static_cast<int64_t>(entry.mtime);
-    current.size = entry.size;
-    target.clear();
-    std::string name = entry.name;
-
-    while (name.compare(0, 2, "./") == 0)
-      name.erase(0, 2);
-
-    const bool root = name == "." || name.empty();
-    current.path = root ? prefix : prefix + "/" + name;
-
-    if (entry.isDirectory()) {
-      current.type = unpack::Entry::DIRECTORY;
-      hasRoot = hasRoot || root;
-    } else if (entry.isRegular()) {
-      current.type = unpack::Entry::FILE;
-    } else if (entry.isSymlink()) {
-      current.type = unpack::Entry::SYMLINK;
-    } else {
-      current.type = unpack::Entry::OTHER;
-      current.kind = "a special file";
-    }
-
-    bool selected = false;
-
-    if (!extractor.scan(current, selected, error))
-      return fail();
-
-    if (current.type == unpack::Entry::DIRECTORY) {
-      if (!extractor.makeDirectory(current, error))
-        return fail();
-
-      return SKIP_DATA;
-    }
-
-    if (current.type == unpack::Entry::FILE) {
-      if (!extractor.beginFile(current, true, std::vector<unpack::Entry>(),
-                               error))
-        return fail();
-
-      inFile = true;
-    }
-
-    return READ_DATA;
-  }
-
-  bool data(const archive::CpioEntry &, const uint8_t *bytes,
-            size_t size) override {
-    if (current.type == unpack::Entry::SYMLINK) {
-      target.append(reinterpret_cast<const char *>(bytes), size);
-      return true;
-    }
-
-    return extractor.write(bytes, size, error);
-  }
-
-  bool entryEnd(const archive::CpioEntry &) override {
-    if (current.type == unpack::Entry::FILE && inFile) {
-      inFile = false;
-      return extractor.endFile(error);
-    }
-
-    if (current.type == unpack::Entry::SYMLINK) {
-      current.link = target;
-      return extractor.makeSymlink(current, error);
-    }
-
-    return true;
-  }
-
-  bool hasRoot;
-  bool inFile;
-  bool failed;
-  std::string error;
-
-private:
-  Action fail() {
-    failed = true;
-    return STOP;
-  }
-
-  unpack::Extractor &extractor;
-  std::string prefix;
-  unpack::Entry current;
-  std::string target;
-};
 
 class ExtractSink : public compress::Sink {
 public:
@@ -194,36 +96,25 @@ int expandPackage(const std::string &path, const std::string &directory,
     return 1;
   }
 
-  if (!platform::makeDirectory(target, 0777)) {
-    err << "Error encountered while creating " << directory << ". Error "
-        << errno << ": " << platform::getErrorMessage(errno) << "\n";
-    return 1;
-  }
-
+  // The first pass checks the whole package before the directory is made;
+  // the extractor takes the directory when it is open.
   platform::Directory root;
-
-  if (!root.openRoot(target)) {
-    err << "Error encountered while creating " << directory << ". Error "
-        << errno << ": " << platform::getErrorMessage(errno) << "\n";
-    return 1;
-  }
-
   unpack::Extractor extractor(root, unpack::Limits(),
                               std::vector<std::string>());
-
-  if (!extractor.rootReady(error)) {
-    err << "pkgutil: " << error << "\n";
-    return 1;
-  }
-
   const std::vector<const archive::XarFile *> scripts =
       archive::findComponentMembers(reader, "Scripts");
   const std::vector<const archive::XarFile *> payloads =
       archive::findPayloads(reader);
   archive::MemberChecks checks;
-  std::vector<unpack::Entry> pending;
+  const std::vector<archive::XarFile> &files = reader.files();
+  std::vector<unpack::Entry> entries(files.size());
+  std::vector<const archive::XarFile *> data(files.size(), nullptr);
+  std::vector<std::unique_ptr<unpack::CpioExtraction> > extractions;
+  std::vector<char> isPartMember(files.size(), 0);
 
-  for (const archive::XarFile &member : reader.files()) {
+  for (size_t i = 0; i < files.size(); ++i) {
+    const archive::XarFile &member = files[i];
+
     if (member.hasData && isPart(member, full, scripts, payloads) &&
         member.encoding == archive::XarFile::STORED &&
         archive::probePayload(archive::SliceSource(
@@ -234,37 +125,33 @@ int expandPackage(const std::string &path, const std::string &directory,
         return 1;
       }
 
-      PartWriter writer(extractor, member.path);
+      isPartMember[i] = 1;
+      const archive::XarFile *part = &member;
+      extractions.push_back(std::unique_ptr<unpack::CpioExtraction>(
+          new unpack::CpioExtraction(
+              extractor,
+              [&reader, part](archive::CpioHandler &handler,
+                              std::string &reason) {
+                return archive::readPayload(reader, *part, handler, reason);
+              },
+              member.path, member.hasMtime ? static_cast<uint64_t>(member.mtime)
+                                           : 0)));
 
-      if (!archive::readPayload(reader, member, writer, error) ||
-          writer.failed) {
-        err << "pkgutil: " << (writer.failed ? writer.error : error) << "\n";
+      if (!extractions.back()->scan(error)) {
+        err << "pkgutil: " << error << "\n";
         return 1;
-      }
-
-      if (!writer.hasRoot) {
-        unpack::Entry dir;
-        dir.path = member.path;
-        dir.type = unpack::Entry::DIRECTORY;
-        dir.hasMode = true;
-        dir.mode = 0755;
-
-        if (!extractor.makeDirectory(dir, error)) {
-          err << "pkgutil: " << error << "\n";
-          return 1;
-        }
       }
 
       continue;
     }
 
-    unpack::Entry entry;
+    unpack::Entry &entry = entries[i];
     entry.path = member.path;
     entry.hasMode = member.hasMode;
     entry.mode = member.mode;
     entry.hasMtime = member.hasMtime;
     entry.mtime = member.mtime;
-    const archive::XarFile *holder = nullptr;
+    bool isFile = false;
 
     if (member.type == "directory") {
       entry.type = unpack::Entry::DIRECTORY;
@@ -273,39 +160,86 @@ int expandPackage(const std::string &path, const std::string &directory,
       entry.link = member.linkTarget;
     } else if (member.type == "file" || member.type == "hardlink") {
       entry.type = unpack::Entry::FILE;
-      holder = archive::findStrictLinkData(reader, member, error);
-
-      if (holder == nullptr) {
-        err << "pkgutil: " << error << "\n";
-        return 1;
-      }
-
-      entry.size = holder->hasData ? holder->size : 0;
+      isFile = true;
     } else {
       entry.type = unpack::Entry::OTHER;
       entry.kind = "an entry of the type '" + member.type + "'";
     }
 
     bool selected = false;
-    bool ok = extractor.scan(entry, selected, error);
 
-    if (ok && entry.type == unpack::Entry::DIRECTORY)
-      ok = extractor.makeDirectory(entry, error);
-    else if (ok && entry.type == unpack::Entry::SYMLINK)
-      ok = extractor.makeSymlink(entry, error);
-    else if (ok && entry.type == unpack::Entry::FILE) {
-      ok = extractor.beginFile(entry, true, std::vector<unpack::Entry>(),
-                               error);
+    if (!extractor.scan(entry, selected, error) ||
+        !extractor.checkDestination(entry, error) ||
+        !extractor.planPath(entry, error) ||
+        (entry.type == unpack::Entry::SYMLINK &&
+         !extractor.planTarget(entry, error))) {
+      err << "pkgutil: " << error << "\n";
+      return 1;
+    }
 
-      if (ok && holder->hasData) {
-        ExtractSink sink(extractor);
-        ok = archive::readMember(reader, *holder, sink, checks, error);
+    if (!isFile)
+      continue;
 
-        if (!ok && !sink.error.empty())
-          error = sink.error;
+    const archive::XarFile *holder =
+        archive::findStrictLinkData(reader, member, error);
+
+    if (holder == nullptr) {
+      err << "pkgutil: " << error << "\n";
+      return 1;
+    }
+
+    data[i] = holder;
+    entry.size = holder->hasData ? holder->size : 0;
+
+    if (!extractor.planBytes(entry, 1, error) ||
+        (holder->hasData &&
+         !archive::checkMember(reader, source, *holder, checks, error))) {
+      err << "pkgutil: " << error << "\n";
+      return 1;
+    }
+  }
+
+  if (!extractor.checkSelection(error)) {
+    err << "pkgutil: " << error << "\n";
+    return 1;
+  }
+
+  if (!platform::makeDirectory(target, 0777) || !root.openRoot(target) ||
+      !extractor.rootReady(error)) {
+    err << "Error encountered while creating " << directory << ". Error "
+        << errno << ": " << platform::getErrorMessage(errno) << "\n";
+    return 1;
+  }
+
+  extractor.startSecondPass();
+  size_t nextExtraction = 0;
+
+  for (size_t i = 0; i < files.size(); ++i) {
+    bool ok = true;
+
+    if (isPartMember[i]) {
+      ok = extractions[nextExtraction++]->write(error);
+    } else {
+      const unpack::Entry &entry = entries[i];
+
+      if (entry.type == unpack::Entry::DIRECTORY) {
+        ok = extractor.makeDirectory(entry, error);
+      } else if (entry.type == unpack::Entry::SYMLINK) {
+        ok = extractor.makeSymlink(entry, error);
+      } else {
+        ok = extractor.beginFile(entry, true, std::vector<unpack::Entry>(),
+                                 error);
+
+        if (ok && data[i]->hasData) {
+          ExtractSink sink(extractor);
+          ok = archive::readMember(reader, *data[i], sink, checks, error);
+
+          if (!ok && !sink.error.empty())
+            error = sink.error;
+        }
+
+        ok = ok && extractor.endFile(error);
       }
-
-      ok = ok && extractor.endFile(error);
     }
 
     if (!ok) {

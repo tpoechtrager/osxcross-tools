@@ -18,6 +18,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/archive/pkg.h"
 #include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar.h"
 
@@ -36,23 +37,6 @@ public:
 private:
   platform::FileWriter &writer;
 };
-
-// The members called Bom, at the top level or directly in a directory with
-// the name of a component.
-bool isBom(const archive::XarFile &file) {
-  if (file.type != "file" || !file.hasData)
-    return false;
-
-  const size_t slash = file.path.rfind('/');
-  const std::string name =
-      slash == std::string::npos ? file.path : file.path.substr(slash + 1);
-  const std::string parent =
-      slash == std::string::npos ? std::string() : file.path.substr(0, slash);
-  return name == "Bom" &&
-         (parent.empty() ||
-          (parent.find('/') == std::string::npos && parent.size() > 4 &&
-           parent.compare(parent.size() - 4, 4, ".pkg") == 0));
-}
 
 // A directory below /tmp with an unused name, mode 0700.
 bool makeTemporaryDirectory(const std::string &name, std::string &path) {
@@ -105,7 +89,7 @@ int extractBoms(const std::string &path, std::ostream &out,
   archive::MemberChecks checks;
 
   for (const archive::XarFile &member : reader.files()) {
-    if (!isBom(member))
+    if (!archive::isComponentMember(member, "Bom"))
       continue;
 
     if (directory.empty() &&

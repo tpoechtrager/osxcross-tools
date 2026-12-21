@@ -38,6 +38,10 @@ namespace archive {
 // what to do with it.
 std::vector<const XarFile *> findPayloads(const XarReader &reader);
 
+// Whether 'file' is a regular file with data called 'name' at the top level
+// or directly in a directory whose name ends with ".pkg".
+bool isComponentMember(const XarFile &file, const std::string &name);
+
 // The same for another member name of a component, such as "Scripts" or
 // "Bom".
 std::vector<const XarFile *> findComponentMembers(const XarReader &reader,

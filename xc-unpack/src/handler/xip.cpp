@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
+#include "common/formats/extract/cpio-extraction.h"
 #include "handler/xip.h"
 
 #include <algorithm>
@@ -95,7 +96,7 @@ public:
         known(false) {}
 
   Action entry(const archive::CpioEntry &e) override {
-    current = cpioToExtractEntry(e);
+    current = unpack::cpioToEntry(e);
     mode = NONE;
     target.clear();
     head.clear();

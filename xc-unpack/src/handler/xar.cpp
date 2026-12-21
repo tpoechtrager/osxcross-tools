@@ -18,6 +18,7 @@
 
 #include "common/base/util/bytes.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/pkg.h"
 #include "common/formats/archive/range.h"
 #include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar.h"
@@ -160,24 +161,9 @@ typedef std::vector<std::unique_ptr<PackagePart> > PackageParts;
 // with the same members). Payload and Scripts that are stored and hold a
 // cpio archive become parts; everything else stays a file.
 bool isPartName(const archive::XarFile &file) {
-  static const char *const Names[] = {"Payload", "Scripts"};
-
-  if (file.type != "file" || !file.hasData ||
-      file.encoding != archive::XarFile::STORED)
-    return false;
-
-  const size_t slash = file.path.rfind('/');
-  const std::string name =
-      slash == std::string::npos ? file.path : file.path.substr(slash + 1);
-  const std::string parent =
-      slash == std::string::npos ? std::string() : file.path.substr(0, slash);
-
-  if (name != Names[0] && name != Names[1])
-    return false;
-
-  return parent.empty() ||
-         (parent.find('/') == std::string::npos && parent.size() > 4 &&
-          parent.compare(parent.size() - 4, 4, ".pkg") == 0);
+  return file.encoding == archive::XarFile::STORED &&
+         (archive::isComponentMember(file, "Payload") ||
+          archive::isComponentMember(file, "Scripts"));
 }
 
 // Finds the parts of the package. A member that cannot be read as a cpio

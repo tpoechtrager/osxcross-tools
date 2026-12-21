@@ -87,27 +87,30 @@ std::vector<const XarFile *> findPayloads(const XarReader &reader) {
   return findComponentMembers(reader, "Payload");
 }
 
+bool isComponentMember(const XarFile &file, const std::string &member) {
+  if (file.type != "file" || !file.hasData)
+    return false;
+
+  const size_t slash = file.path.rfind('/');
+  const std::string name =
+      slash == std::string::npos ? file.path : file.path.substr(slash + 1);
+  const std::string parent =
+      slash == std::string::npos ? std::string() : file.path.substr(0, slash);
+
+  if (name != member)
+    return false;
+
+  return parent.empty() ||
+         (parent.find('/') == std::string::npos && parent.size() > 4 &&
+          parent.compare(parent.size() - 4, 4, ".pkg") == 0);
+}
+
 std::vector<const XarFile *> findComponentMembers(const XarReader &reader,
                                                   const std::string &member) {
   std::vector<const XarFile *> found;
 
   for (const XarFile &file : reader.files()) {
-    if (file.type != "file" || !file.hasData)
-      continue;
-
-    const size_t slash = file.path.rfind('/');
-    const std::string name =
-        slash == std::string::npos ? file.path : file.path.substr(slash + 1);
-    const std::string parent = slash == std::string::npos
-                                   ? std::string()
-                                   : file.path.substr(0, slash);
-
-    if (name != member)
-      continue;
-
-    if (parent.empty() ||
-        (parent.find('/') == std::string::npos && parent.size() > 4 &&
-         parent.compare(parent.size() - 4, 4, ".pkg") == 0))
+    if (isComponentMember(file, member))
       found.push_back(&file);
   }
 

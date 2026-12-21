@@ -24,6 +24,7 @@
 #include "common/formats/archive/cpio.h"
 #include "common/formats/archive/cpio-links.h"
 #include "common/formats/archive/stream-cpio.h"
+#include "common/formats/extract/cpio-extraction.h"
 #include "common/formats/extract/names.h"
 #include "handler/cpio.h"
 #include "handler/extract-session.h"
@@ -37,13 +38,9 @@ namespace handler {
 namespace {
 
 // The most hard-linked files that "ls" remembers, to name the first link.
-const size_t MaxLinkGroups = 1000000;
-// The data of a link that only stands for the first link of its file (see
-// ExtractScanner).
-const char PlaceholderText[] = "NULLcanary";
-const size_t PlaceholderSize = sizeof(PlaceholderText) - 1;
+const size_t MaxLinkGroups = unpack::MaxCpioLinkGroups;
 // The longest symbolic link target that is read.
-const size_t MaxTargetSize = 65536;
+const size_t MaxTargetSize = unpack::MaxCpioTargetSize;
 
 // Feeds a plain cpio file, a gzip, xz or bzip2 stream of one or the Content
 // of an Xcode .xip to the handler.
@@ -460,328 +457,6 @@ public:
   uint64_t bytes;
 };
 
-// "x", first pass: checks all names and the selection, and notes the hard
-// links. Nothing is written.
-//
-// In the cpio archives of an Xcode .xip only the first link of a file has the
-// data. The other links have the size of the file, but their data is the
-// bytes "NULLcanary" and zeros, which "cpio -i" of Apple replaces by a link.
-// Such a link is noted as a link without data, so that it gets the data of
-// the first one. The data of every other link is its own, as in other odc
-// archives.
-class ExtractScanner : public archive::CpioHandler {
-public:
-  ExtractScanner(unpack::Extractor &extractor, archive::CpioLinks &links,
-                 bool package)
-      : extractor(extractor), links(links), failed(false), probing(false),
-        package(package), selected(false), probeOffset(0),
-        probeMatches(true) {}
-
-  Action entry(const archive::CpioEntry &e) override {
-    selected = false;
-    probing = false;
-    failed = true;
-
-    if (!extractor.scan(convert(e), selected, error))
-      return STOP;
-
-    // What exists in the target must not stop the extraction half way.
-    if (selected && !extractor.checkDestination(convert(e), error))
-      return STOP;
-
-    if (selected && e.isSymlink() && e.size > MaxTargetSize) {
-      error = "'" + util::escape(e.name) +
-              "': the symbolic link target is too long";
-      return STOP;
-    }
-
-    if (package) {
-      if (selected && !extractor.planPath(convert(e), error))
-        return STOP;
-
-      if (selected && e.isSymlink()) {
-        target.clear();
-        failed = false;
-        return READ_DATA;
-      }
-
-      if (e.isRegular() && e.nlink > 1 &&
-          !extractor.planLink(e.name, error))
-        return STOP;
-    }
-
-    // Is it a later link whose data is the placeholder?
-    if (e.isRegular() && e.nlink > 1 && e.size >= PlaceholderSize &&
-        !groups.insert(std::make_pair(e.dev, e.ino)).second) {
-      probing = true;
-      probeOffset = 0;
-      probeMatches = true;
-      failed = false;
-      return READ_DATA;
-    }
-
-    if (!note(e))
-      return STOP;
-
-    failed = false;
-    return SKIP_DATA;
-  }
-
-  bool data(const archive::CpioEntry &, const uint8_t *bytes,
-            size_t size) override {
-    if (!probing) {
-      target.append(reinterpret_cast<const char *>(bytes), size);
-      return true;
-    }
-
-    for (size_t i = 0; i < size && probeMatches; i++) {
-      const uint64_t at = probeOffset + i;
-      probeMatches = bytes[i] ==
-                     (at < PlaceholderSize
-                          ? static_cast<uint8_t>(PlaceholderText[at])
-                          : 0);
-    }
-
-    probeOffset += size;
-    return true;
-  }
-
-  bool entryEnd(const archive::CpioEntry &e) override {
-    if (package && selected && e.isSymlink()) {
-      unpack::Entry entry = convert(e);
-      entry.link = target;
-      failed = !extractor.planTarget(entry, error);
-      return !failed;
-    }
-
-    if (!probing)
-      return true;
-
-    probing = false;
-    archive::CpioEntry noted = e;
-
-    if (probeMatches)
-      noted.size = 0;
-
-    failed = !note(noted);
-    return !failed;
-  }
-
-  bool note(const archive::CpioEntry &e) {
-    if (package && selected && e.isRegular() &&
-        !extractor.planBytes(convert(e), 1, error))
-      return false;
-
-    return links.note(e, selected, error);
-  }
-
-  static unpack::Entry convert(const archive::CpioEntry &e) {
-    return cpioToExtractEntry(e);
-  }
-
-  unpack::Extractor &extractor;
-  archive::CpioLinks &links;
-  bool failed;
-  std::string error;
-
-private:
-  bool probing;
-  bool package;
-  std::string target;
-  bool selected;
-  uint64_t probeOffset;
-  bool probeMatches;
-  // The (device, inode) of the files that have a link already.
-  std::set<std::pair<uint64_t, uint64_t> > groups;
-};
-
-// "x", second pass: writes the entries. A link without data gets its data
-// when the link that has it is read.
-class ExtractWriter : public archive::CpioHandler {
-public:
-  ExtractWriter(unpack::Extractor &extractor, const archive::CpioLinks &links)
-      : extractor(extractor), links(links), failed(false), inFile(false),
-        isLink(false) {}
-
-  Action entry(const archive::CpioEntry &e) override {
-    current = ExtractScanner::convert(e);
-    inFile = isLink = false;
-    target.clear();
-    bool selected = false;
-
-    if (!extractor.scan(current, selected, error))
-      return stop();
-
-    if (e.isRegular()) {
-      const archive::CpioLinkAction action = links.action(e, selected);
-
-      if (action.defer || !action.readData)
-        return SKIP_DATA;
-
-      std::vector<unpack::Entry> copies;
-
-      if (action.group != nullptr) {
-        for (size_t i = 0; i < action.group->names.size(); i++) {
-          unpack::Entry copy = current;
-          copy.path = action.group->names[i];
-          copy.mode = action.group->modes[i] & 07777;
-          copy.mtime = static_cast<int64_t>(action.group->mtimes[i]);
-          copy.size = action.group->size;
-          copies.push_back(copy);
-        }
-      }
-
-      if (!extractor.beginFile(current, action.writeHere, copies, error))
-        return stop();
-
-      inFile = true;
-      return e.size > 0 ? READ_DATA : SKIP_DATA;
-    }
-
-    if (!selected)
-      return SKIP_DATA;
-
-    if (e.isDirectory()) {
-      if (!extractor.makeDirectory(current, error))
-        return stop();
-
-      return SKIP_DATA;
-    }
-
-    if (e.isSymlink()) {
-      isLink = true;
-      return READ_DATA;
-    }
-
-    return SKIP_DATA;
-  }
-
-  bool data(const archive::CpioEntry &, const uint8_t *bytes,
-            size_t size) override {
-    if (isLink) {
-      target.append(reinterpret_cast<const char *>(bytes), size);
-      return true;
-    }
-
-    return extractor.write(bytes, size, error) || (failed = true, false);
-  }
-
-  bool entryEnd(const archive::CpioEntry &) override {
-    if (inFile) {
-      inFile = false;
-
-      if (!extractor.endFile(error))
-        return (failed = true, false);
-    }
-
-    if (isLink) {
-      isLink = false;
-      current.link = target;
-
-      if (!extractor.makeSymlink(current, error))
-        return (failed = true, false);
-    }
-
-    return true;
-  }
-
-  unpack::Extractor &extractor;
-  const archive::CpioLinks &links;
-  bool failed;
-  std::string error;
-
-private:
-  Action stop() {
-    failed = true;
-    return STOP;
-  }
-
-  unpack::Entry current;
-  bool inFile;
-  bool isLink;
-  std::string target;
-};
-
-// The entries of a cpio archive that is a directory of a larger tree, for
-// the inner handler: the names are prefixed with the path of the directory.
-// The entry "." is the directory itself. If the archive has none, a
-// directory entry is made up (mode 0755 and the time of the part) at the end.
-class PrefixHandler : public archive::CpioHandler {
-public:
-  PrefixHandler(archive::CpioHandler &inner, const std::string &prefix,
-                uint64_t mtime, std::string &error)
-      : inner(inner), prefix(prefix), mtime(mtime), error(error),
-        hasRoot(false),
-        stopped(false) {}
-
-  Action entry(const archive::CpioEntry &e) override {
-    std::vector<std::string> components;
-
-    if (!unpack::splitName(e.name, components, error) ||
-        (components.empty() && !e.isDirectory())) {
-      if (error.empty())
-        error = "the name is empty";
-
-      error = "'" + util::escape(e.name) + "': " + error;
-      return STOP;
-    }
-
-    const std::string name = unpack::joinName(components, components.size());
-    const bool root = name.empty();
-    hasRoot = hasRoot || root;
-    mapped = e;
-    mapped.name = root ? prefix : prefix + "/" + name;
-    const Action action = inner.entry(mapped);
-    stopped = action == STOP;
-    return action;
-  }
-
-  bool data(const archive::CpioEntry &, const uint8_t *bytes,
-            size_t size) override {
-    return inner.data(mapped, bytes, size);
-  }
-
-  bool entryEnd(const archive::CpioEntry &) override {
-    return inner.entryEnd(mapped);
-  }
-
-  // After the last entry: the directory of an archive without a root.
-  void finish() {
-    if (!hasRoot && !stopped)
-      makeRoot();
-  }
-
-private:
-  Action makeRoot() {
-    archive::CpioEntry root;
-    root.name = prefix;
-    root.mode = 040755;
-    root.nlink = 2;
-    root.mtime = mtime;
-    const Action action = inner.entry(root);
-
-    if (action == STOP) {
-      stopped = true;
-      return STOP;
-    }
-
-    if (!inner.entryEnd(root)) {
-      stopped = true;
-      return STOP;
-    }
-
-    return action;
-  }
-
-  archive::CpioHandler &inner;
-  std::string prefix;
-  uint64_t mtime;
-  std::string &error;
-  bool hasRoot;
-  bool stopped;
-  archive::CpioEntry mapped;
-};
-
 // Feeds the cpio archive of 'part' to the handler.
 bool runPart(Context &context, const CpioPart &part,
              archive::CpioHandler &handler) {
@@ -789,7 +464,8 @@ bool runPart(Context &context, const CpioPart &part,
     return runCpio(context, part.kind, handler);
 
   std::string error;
-  PrefixHandler prefixed(handler, part.prefix, part.mtime, error);
+  unpack::CpioPrefixHandler prefixed(handler, part.prefix, part.mtime,
+                                     error);
 
   if (!runCpio(context, part.kind, prefixed))
     return false;
@@ -1091,15 +767,24 @@ Status catCpio(Context &parent, const archive::Source &source,
 struct CpioExtraction::Impl {
   Impl(Context &parent, const archive::Source &source, const CpioPart &part,
        unpack::Extractor &extractor)
-      : context(source, parent.request, parent.output), part(part),
-        extractor(extractor), links(MaxLinkGroups, MaxLinkGroups) {
+      : context(source, parent.request, parent.output), part(part) {
     context.progress = parent.progress;
+    // The feed reads the archive again for each pass.
+    engine.reset(new unpack::CpioExtraction(
+        extractor,
+        [this](archive::CpioHandler &handler, std::string &error) {
+          if (runCpio(context, this->part.kind, handler))
+            return true;
+
+          error = context.error;
+          return false;
+        },
+        part.prefix, part.mtime));
   }
 
   Context context;
   CpioPart part;
-  unpack::Extractor &extractor;
-  archive::CpioLinks links;
+  std::unique_ptr<unpack::CpioExtraction> engine;
 };
 
 CpioExtraction::CpioExtraction(Context &parent, const archive::Source &source,
@@ -1110,72 +795,11 @@ CpioExtraction::CpioExtraction(Context &parent, const archive::Source &source,
 CpioExtraction::~CpioExtraction() {}
 
 bool CpioExtraction::scan(std::string &error) {
-  const bool package = !impl->part.prefix.empty();
-  ExtractScanner scanner(impl->extractor, impl->links, package);
-
-  if (!runPart(impl->context, impl->part, scanner) || scanner.failed) {
-    error = scanner.failed ? scanner.error : impl->context.error;
-    return false;
-  }
-
-  if (!impl->links.finish(error))
-    return false;
-
-  if (package) {
-    for (const archive::CpioLinkGroup &group : impl->links.groups()) {
-      unpack::Entry copy;
-      copy.path = group.names.front();
-      copy.size = group.size;
-
-      if (!impl->extractor.planBytes(copy, group.names.size(), error))
-        return false;
-    }
-  }
-
-  return true;
+  return impl->engine->scan(error);
 }
 
 bool CpioExtraction::write(std::string &error) {
-  ExtractWriter writer(impl->extractor, impl->links);
-
-  if (!runPart(impl->context, impl->part, writer) || writer.failed) {
-    error = writer.failed ? writer.error : impl->context.error;
-    return false;
-  }
-
-  return true;
-}
-
-unpack::Entry cpioToExtractEntry(const archive::CpioEntry &e) {
-  unpack::Entry entry;
-  entry.path = e.name;
-  entry.hasMode = entry.hasMtime = true;
-  entry.mode = e.mode & 07777;
-  entry.mtime = static_cast<int64_t>(e.mtime);
-  entry.size = e.size;
-
-  switch (e.mode & 0170000) {
-  case 0040000:
-    entry.type = unpack::Entry::DIRECTORY;
-    break;
-  case 0100000:
-    entry.type = unpack::Entry::FILE;
-    break;
-  case 0120000:
-    entry.type = unpack::Entry::SYMLINK;
-    break;
-  default:
-    entry.type = unpack::Entry::OTHER;
-    entry.kind = (e.mode & 0170000) == 0010000   ? "a FIFO"
-                 : (e.mode & 0170000) == 0020000 ? "a character device"
-                 : (e.mode & 0170000) == 0060000 ? "a block device"
-                 : (e.mode & 0170000) == 0140000 ? "a socket"
-                                                 : "an entry of an "
-                                                   "unknown type";
-    break;
-  }
-
-  return entry;
+  return impl->engine->write(error);
 }
 
 std::unique_ptr<Handler> createCpioHandler(CpioKind kind) {
