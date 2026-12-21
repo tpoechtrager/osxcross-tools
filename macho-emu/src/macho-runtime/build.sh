@@ -122,6 +122,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsuppor
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sockets.c" -o "$O/obj/sockets.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/kqueue.c" -o "$O/obj/kqueue.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/netdb.c" -o "$O/obj/netdb.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/errno-strings.c" -o "$O/obj/errno-strings.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/string-extra.c" -o "$O/obj/string-extra.o"

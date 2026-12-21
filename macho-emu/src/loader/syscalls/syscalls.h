@@ -5,6 +5,7 @@
 #include <vector>
 #include <cstdint>
 #include "syscalls/ranges.h"
+#include "syscalls/kqueue.h"
 
 class Machine;
 struct rusage;
@@ -31,6 +32,7 @@ public:
   void yieldRetry();        // switch threads and return -NetRetry
 
 private:
+  friend class Kqueues;
   Machine& machine;
   std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
@@ -47,6 +49,7 @@ private:
   std::set<int> children;     // processes that the guest started and did not reap yet
   std::set<int> sockets;      // the ones of them that are sockets
   std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
+  Kqueues kqueues{machine, *this};
 
   enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 

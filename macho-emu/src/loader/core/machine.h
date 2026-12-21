@@ -78,6 +78,7 @@ private:
   friend class Syscalls;
   friend class Scheduler;
   friend class Signals;
+  friend class Kqueues;
   Options args;
   const ArchInfo* ai = nullptr;
   std::unique_ptr<Cpu> cpu_;

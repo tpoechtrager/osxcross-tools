@@ -263,6 +263,7 @@ void Signals::hostArrived(int sig, const siginfo_t* si) {
   h.uid = si->si_uid;
   h.status = status;
   hostPending.fetch_or(bit(sig));
+  Kqueues::noteSignal(sig);
   wake();
 }
 
@@ -311,8 +312,12 @@ void Signals::watch() {
     bool kick = retry || hostPending.load() != 0;
     retry = false;
 
+    Kqueues::notifyNoted();
+
     if (timerAt > 0 && now() >= timerAt) {
       hostPending.fetch_or(bit(D_ALRM));
+      Kqueues::noteSignal(D_ALRM);
+      Kqueues::notifyNoted();
       timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
       kick = true;
     }
@@ -358,7 +363,16 @@ void Signals::setHostAction(int sig) {
   sigfillset(&sa.sa_mask);
   sa.sa_flags = SA_RESTART | SA_SIGINFO;
 
-  if (sig == D_PIPE) {
+  // An ignored signal, or one whose default is to ignore it, still counts for a kqueue (watchSignal); collectHost
+  // drops it again.
+  bool counted = kqWatched & bit(sig) && sig != D_PIPE &&
+                 (act[sig].handler == 1 ||
+                  (act[sig].handler == 0 && (sig == D_URG || sig == D_CHLD || sig == D_IO || sig == D_WINCH)));
+
+  if (counted) {
+    startWatcher();
+    sa.sa_sigaction = onHostSignal;
+  } else if (sig == D_PIPE) {
     sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
   } else if (act[sig].handler == 0) {
     sa.sa_handler = SIG_DFL;
@@ -370,6 +384,13 @@ void Signals::setHostAction(int sig) {
   }
 
   sigaction(hs, &sa, nullptr);
+}
+
+void Signals::watchSignal(int sig) {
+  if (sig > 0 && sig < NSIG_D && !(kqWatched & bit(sig))) {
+    kqWatched |= bit(sig);
+    setHostAction(sig);
+  }
 }
 
 void Signals::collectHost() {
@@ -388,6 +409,9 @@ void Signals::collectHost() {
 }
 
 void Signals::raiseProc(int sig, const Info& i) {
+  Kqueues::noteSignal(sig); // Darwin counts signals sent to the process, even blocked or ignored ones
+  Kqueues::notify();
+
   if (act[sig].handler == 1 && sig != D_KILL && sig != D_STOP) {
     return; // ignored signals are discarded
   }

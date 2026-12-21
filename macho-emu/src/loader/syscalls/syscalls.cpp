@@ -168,6 +168,7 @@ void Syscalls::dispatchCall() {
 
     case guest::Call::Close: // close(fd)
       if (files.count((int)r0)) {
+        kqueues.closed((int)r0);
         files.erase((int)r0);
         cloexec.erase((int)r0);
         sockets.erase((int)r0);
@@ -268,6 +269,10 @@ void Syscalls::dispatchCall() {
         return;
       }
 
+      if (r0 != r1) {
+        kqueues.closed((int)r1);
+      }
+
       if (r1 > 2) {
         files.insert((int)r1);
         fcntl((int)r1, F_SETFD, FD_CLOEXEC); // the guest's flag is applied at exec and spawn
@@ -341,6 +346,10 @@ void Syscalls::dispatchCall() {
       sysNet(r0, r1);
       return;
 
+    case guest::Call::Kqueue:
+      machine.setRet(kqueues.call(r0, r1));
+      return;
+
     case guest::Call::ThreadPointer: // the native helper does it itself
       machine.setRet(machine.cpu().setThreadPointer(r0) ? 0 : -ENOSYS);
       return;
@@ -372,6 +381,7 @@ void Syscalls::dispatchCall() {
       if (pid == 0) {
         machine.armWatchdog();
         children.clear();
+        kqueues.forkChild();
       } else if (pid > 0) {
         children.insert(pid);
       }

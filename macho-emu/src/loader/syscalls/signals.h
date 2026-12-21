@@ -53,6 +53,9 @@ public:
   // A signal from the host (handler of the loader: only atomics and a write).
   void hostArrived(int sig, const siginfo_t* si);
 
+  // An EVFILT_SIGNAL knote counts signal SIG: it must arrive from the host even when the program ignores it.
+  void watchSignal(int sig);
+
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
   static int toHost(int sig);   // 0: no such signal on the host
@@ -104,6 +107,7 @@ private:
     std::atomic<int> code{0}, pid{0}, uid{0}, status{0};
   } hostInfo[NSIG_D]; // the siginfo of the last signal from the host
   std::atomic<bool> stopped{false}; // a run was stopped for a signal
+  uint32_t kqWatched = 0;            // signals that a kqueue counts (watchSignal)
 
   // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the thread that fires it and interrupts the
   // CPU for signals from the host.

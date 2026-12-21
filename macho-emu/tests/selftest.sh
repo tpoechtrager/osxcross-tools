@@ -238,6 +238,7 @@ qsort-order qsort-order 0
 host-cpu-type host-cpu-type 0
 stubs stubs 0
 net net 0 -- --timeout 60
+kqueue kqueue 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60
 libc-pthread libc-pthread 0 -- --timeout 60
 thr-cond thr-cond 0 -- --timeout 60

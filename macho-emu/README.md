@@ -856,7 +856,21 @@ Real implementations of the functions that are easy to miss:
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
   A write to a closed connection fails with `EPIPE` and sends `SIGPIPE`, unless the socket has `SO_NOSIGPIPE` or
   `send` has `MSG_NOSIGNAL`.
-  There is no `kqueue`, `getifaddrs` or `sendfile`.
+  There is no `getifaddrs` or `sendfile`.
+- `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
+  `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
+  `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  
+  `EVFILT_SIGNAL` (signals sent to the process with `kill`, a timer or from the host, also when blocked or  
+  ignored; `raise` and `pthread_kill` don't count, as on Darwin), `EVFILT_PROC` with `NOTE_EXIT` and  
+  `NOTE_EXITSTATUS`, `EVFILT_VNODE` (Linux: inotify, `NOTE_DELETE`, `NOTE_WRITE`, `NOTE_EXTEND`, `NOTE_ATTRIB`,  
+  `NOTE_LINK`, `NOTE_RENAME`) and `EVFILT_USER`, and the flags `EV_ADD`, `EV_DELETE`, `EV_ENABLE`, `EV_DISABLE`,  
+  `EV_ONESHOT`, `EV_CLEAR`, `EV_DISPATCH` and `EV_RECEIPT`. Failed changes come back as `EV_ERROR` events, as on  
+  Darwin. As there, a kqueue takes either `kevent` or `kevent64` (the other fails with `EINVAL`), and it is not  
+  inherited by `fork`. Missing: the other filters (`EINVAL`), `NOTE_FORK`, `NOTE_EXEC`  
+  and `NOTE_SIGNAL` of `EVFILT_PROC` (accepted, never reported), `kevent_qos`, and `poll` or `select` on a kqueue  
+  descriptor (never ready). `EV_CLEAR` on a pipe or socket reports again when the byte count changes, so data  
+  that arrives after a read of the same amount is missed. A listening socket reports 1 in `data`, not the number of  
+  connections that wait.
 - Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
   [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  
   per stream, fully buffered for files and pipes, line buffered for a terminal, unbuffered for `stderr`.  
