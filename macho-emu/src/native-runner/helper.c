@@ -137,6 +137,7 @@ typedef unsigned long uptr;
 #define MAXOPS 128
 #define SIGSYS 31
 #define SIGALRM 14
+#define SIGSEGV 11
 #define NSLOTS 4112 /* contexts: one for the start of the program, one for each thread that does not run */
 
 #if defined(__arm__)
@@ -306,6 +307,8 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1) {
   return r < 0;
 }
 
+static void addr32_install(void);
+
 /* One message of the loader: map, protect and unmap what it says; with run set, take its registers. */
 static int getmsg(struct hthr* t) {
   char* buf = t->buf;
@@ -366,6 +369,11 @@ static int getmsg(struct hthr* t) {
 
     if (op[0] == 10) { /* PR_SET_NAME: the process takes the name of the program */
       sc(NR_prctl, 15, (long)&op[1], 0, 0, 0, 0);
+      continue;
+    }
+
+    if (op[0] == 11) {
+      addr32_install();
       continue;
     }
 
@@ -768,6 +776,35 @@ struct stack {
   int flags;
   uptr size;
 };
+
+/* arm64_32 (op 11): the processors of the watches take 32-bit addresses, and code such as Clang's for an indirect
+ * goto branches to a register with garbage in its upper half. Here the fetch from that address faults: continue at
+ * the lower half, where all of the program is. Every other fault gets the default action, which ends the process
+ * when the instruction faults again. */
+#if defined(__aarch64__)
+static void on_segv(int sig, void* info, void* uc) {
+  reg_t* r = UC_REGS(uc);
+  u64 pc = r[32], addr = *(u64*)((char*)info + 16), tbi = 0x00ffffffffffffffull; /* si_addr; the top byte may be cleared */
+  struct ksigaction dfl = {0, 0, 0, {0}};
+
+  (void)sig;
+  if (pc >> 32 && (addr & tbi) == (pc & tbi) && (pc < (uptr)__base || pc >= (uptr)__end)) {
+    r[32] = pc & 0xffffffffull;
+    return;
+  }
+  sc(NR_sigaction, SIGSEGV, (long)&dfl, 0, 8, 0, 0);
+}
+
+static void addr32_install(void) {
+  struct ksigaction sa = {(uptr)on_segv, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {1ul << (SIGALRM - 1)}};
+
+  if (sc(NR_sigaction, SIGSEGV, (long)&sa, 0, 8, 0, 0))
+    die(124);
+}
+#else
+static void addr32_install(void) {
+}
+#endif
 
 struct sock_filter {
   unsigned short code;

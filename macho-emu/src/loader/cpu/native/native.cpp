@@ -96,6 +96,10 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
   mainChan.regs.assign(slots->nregs, 0);
   wmask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
 
+  if (arch == ARCH_ARM64_32) {
+    ops.push_back({Addr32, 0, 0, 0, -1, false});
+  }
+
   try {
     launch();
   } catch (Fail&) {

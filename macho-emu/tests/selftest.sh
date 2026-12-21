@@ -273,9 +273,6 @@ fi
 if [ -n "$NATIVE_OPT" ] && [ $EMU_ARCH != x86_64 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext) [^ ]+) [0-9]+/\1 112/; s/ 116~0/ 112 0/; s/ 116( |$)/ 112\1/')
 fi
-# highfetch needs a processor that ignores the upper half of a branch target, as the ones of arm64_32 do. An aarch64
-# Linux host branches to the full 64-bit address and faults.
-[ -n "$NATIVE_OPT" ] && [ $EMU_ARCH = arm64_32 ] && TABLE=$(echo "$TABLE" | grep -v '^highfetch ')
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/')

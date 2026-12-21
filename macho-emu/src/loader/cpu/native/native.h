@@ -23,7 +23,8 @@ struct Slots { // slots of the register block per role
 // CtxSave and CtxRestore (address = slot) and SetSlice (address = microseconds) take no descriptor.
 // With real threads: Spawn (address = pc, size = sp) takes the descriptor
 // of the new thread's channel, SpawnArgs follows it (address and size = the two arguments), RealThreads
-// (address = size of a guest word) switches the helper to this mode.
+// (address = size of a guest word) switches the helper to this mode. Addr32 (arm64_32): the program takes 32-bit
+// addresses, and the helper continues a branch to an address above 4 GB at its lower half.
 enum MappingOp : uint64_t {
   MapShared = 0,
   Protect = 1,
@@ -35,7 +36,8 @@ enum MappingOp : uint64_t {
   Spawn = 7,
   SpawnArgs = 8,
   RealThreads = 9,
-  SetName = 10 // address, size, prot hold the 24 bytes of the name
+  SetName = 10, // address, size, prot hold the 24 bytes of the name
+  Addr32 = 11
 };
 
 // The kind of a message of the helper after the register block.
