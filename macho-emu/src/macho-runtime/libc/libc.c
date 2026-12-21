@@ -85,7 +85,6 @@ extern unsigned heap_blocks;
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
 extern void (*atexit_fn[MAXATEXIT])(void);
 extern int atexit_n;
-extern unsigned long rand_state;
 extern char** environ_p;
 extern char** environ;
 int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgraph(int),
@@ -756,41 +755,6 @@ long long atoll(const char* s) {
   return strtoll(s, 0, 10);
 }
 
-void srand(unsigned s) {
-  rand_state = s;
-}
-
-int rand(void) {
-  rand_state = rand_state * 1103515245 + 12345;
-  return (int)((rand_state >> 1) & 0x7fffffff);
-}
-
-long random(void) {
-  return rand();
-}
-
-void srandom(unsigned s) {
-  srand(s);
-}
-
-static void swap_bytes(char* a, char* b, size_t n) {
-  while (n--) {
-    char t = *a;
-    *a++ = *b;
-    *b++ = t;
-  }
-}
-
-void qsort(void* base, size_t n, size_t sz, int (*cmp)(const void*, const void*)) {
-  char* b = base;
-  size_t gap, i, j;
-
-  for (gap = n / 2; gap; gap /= 2)
-    for (i = gap; i < n; i++)
-      for (j = i; j >= gap && cmp(b + (j - gap) * sz, b + j * sz) > 0; j -= gap)
-        swap_bytes(b + (j - gap) * sz, b + j * sz, sz);
-}
-
 void* bsearch(const void* key, const void* base, size_t n, size_t sz,
               int (*cmp)(const void*, const void*)) {
   size_t lo = 0, hi = n;
@@ -1324,7 +1288,6 @@ size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;
 unsigned heap_blocks;
 void (*atexit_fn[MAXATEXIT])(void);
 int atexit_n;
-unsigned long rand_state = 1;
 char** environ_p;
 char** environ;
 _RuneLocale _DefaultRuneLocale;

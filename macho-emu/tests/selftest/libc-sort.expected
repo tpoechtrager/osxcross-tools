@@ -1,0 +1,257 @@
+qsort n=0 range=1 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=1 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=1 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=2 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=2 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=2 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=5 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=5 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=5 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=100 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=100 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=100 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=1000000 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=0 range=1000000 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 811c9dc5
+qsort n=1 range=1 pattern=0: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=1 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=1 pattern=2: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=2 pattern=0: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=2 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=2 pattern=2: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=5 pattern=0: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=5 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=5 pattern=2: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=100 pattern=0: sorted 1 keysum 32 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=100 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=100 pattern=2: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=1000000 pattern=0: sorted 1 keysum 877352 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 0 calls 0 hash 050c5d1f
+qsort n=1 range=1000000 pattern=2: sorted 1 keysum 1 seqsum 0 calls 0 hash 050c5d1f
+qsort n=2 range=1 pattern=0: sorted 1 keysum 0 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=1 pattern=1: sorted 1 keysum 1 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=1 pattern=2: sorted 1 keysum 0 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=2 pattern=0: sorted 1 keysum 0 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=2 pattern=1: sorted 1 keysum 2 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=2 pattern=2: sorted 1 keysum 1 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=5 pattern=0: sorted 1 keysum 5 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=5 pattern=1: sorted 1 keysum 5 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=5 pattern=2: sorted 1 keysum 3 seqsum 1 calls 1 hash eb741d64
+qsort n=2 range=100 pattern=0: sorted 1 keysum 66 seqsum 1 calls 1 hash eb741d64
+qsort n=2 range=100 pattern=1: sorted 1 keysum 100 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=100 pattern=2: sorted 1 keysum 3 seqsum 1 calls 1 hash eb741d64
+qsort n=2 range=1000000 pattern=0: sorted 1 keysum 845737 seqsum 1 calls 1 hash eb741d64
+qsort n=2 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 1 calls 1 hash 1076963a
+qsort n=2 range=1000000 pattern=2: sorted 1 keysum 3 seqsum 1 calls 1 hash eb741d64
+qsort n=3 range=1 pattern=0: sorted 1 keysum 0 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=1 pattern=1: sorted 1 keysum 3 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=1 pattern=2: sorted 1 keysum 0 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=2 pattern=0: sorted 1 keysum 2 seqsum 3 calls 2 hash 0dca4792
+qsort n=3 range=2 pattern=1: sorted 1 keysum 6 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=2 pattern=2: sorted 1 keysum 2 seqsum 3 calls 2 hash 0dca4792
+qsort n=3 range=5 pattern=0: sorted 1 keysum 6 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=5 pattern=1: sorted 1 keysum 15 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=5 pattern=2: sorted 1 keysum 6 seqsum 3 calls 3 hash a27be3e4
+qsort n=3 range=100 pattern=0: sorted 1 keysum 186 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=100 pattern=1: sorted 1 keysum 300 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=100 pattern=2: sorted 1 keysum 6 seqsum 3 calls 3 hash a27be3e4
+qsort n=3 range=1000000 pattern=0: sorted 1 keysum 794631 seqsum 3 calls 3 hash c77e5cba
+qsort n=3 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 3 calls 2 hash 22ae7a28
+qsort n=3 range=1000000 pattern=2: sorted 1 keysum 6 seqsum 3 calls 3 hash a27be3e4
+qsort n=6 range=1 pattern=0: sorted 1 keysum 0 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=1 pattern=1: sorted 1 keysum 15 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=1 pattern=2: sorted 1 keysum 0 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=2 pattern=0: sorted 1 keysum 1 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=2 pattern=1: sorted 1 keysum 30 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=2 pattern=2: sorted 1 keysum 3 seqsum 15 calls 8 hash e798bc7c
+qsort n=6 range=5 pattern=0: sorted 1 keysum 14 seqsum 15 calls 8 hash 8fbac77c
+qsort n=6 range=5 pattern=1: sorted 1 keysum 75 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=5 pattern=2: sorted 1 keysum 11 seqsum 15 calls 11 hash b23a16e0
+qsort n=6 range=100 pattern=0: sorted 1 keysum 323 seqsum 15 calls 13 hash 074a8e1c
+qsort n=6 range=100 pattern=1: sorted 1 keysum 1500 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=100 pattern=2: sorted 1 keysum 21 seqsum 15 calls 15 hash f4b6782c
+qsort n=6 range=1000000 pattern=0: sorted 1 keysum 3208495 seqsum 15 calls 12 hash cc7d20f4
+qsort n=6 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 15 calls 5 hash e835bd5e
+qsort n=6 range=1000000 pattern=2: sorted 1 keysum 21 seqsum 15 calls 15 hash f4b6782c
+qsort n=7 range=1 pattern=0: sorted 1 keysum 0 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=1 pattern=1: sorted 1 keysum 21 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=1 pattern=2: sorted 1 keysum 0 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=2 pattern=0: sorted 1 keysum 3 seqsum 21 calls 12 hash 327e13a8
+qsort n=7 range=2 pattern=1: sorted 1 keysum 42 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=2 pattern=2: sorted 1 keysum 4 seqsum 21 calls 11 hash 855613c8
+qsort n=7 range=5 pattern=0: sorted 1 keysum 15 seqsum 21 calls 12 hash ea62e9e8
+qsort n=7 range=5 pattern=1: sorted 1 keysum 105 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=5 pattern=2: sorted 1 keysum 13 seqsum 21 calls 14 hash c4a840b8
+qsort n=7 range=100 pattern=0: sorted 1 keysum 373 seqsum 21 calls 18 hash fde22774
+qsort n=7 range=100 pattern=1: sorted 1 keysum 2100 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=100 pattern=2: sorted 1 keysum 28 seqsum 21 calls 21 hash 00343470
+qsort n=7 range=1000000 pattern=0: sorted 1 keysum 4135511 seqsum 21 calls 13 hash 8944715c
+qsort n=7 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 21 calls 6 hash e4991188
+qsort n=7 range=1000000 pattern=2: sorted 1 keysum 28 seqsum 21 calls 21 hash 00343470
+qsort n=8 range=1 pattern=0: sorted 1 keysum 0 seqsum 28
+qsort n=8 range=1 pattern=1: sorted 1 keysum 28 seqsum 28
+qsort n=8 range=1 pattern=2: sorted 1 keysum 0 seqsum 28
+qsort n=8 range=2 pattern=0: sorted 1 keysum 0 seqsum 28
+qsort n=8 range=2 pattern=1: sorted 1 keysum 56 seqsum 28
+qsort n=8 range=2 pattern=2: sorted 1 keysum 4 seqsum 28
+qsort n=8 range=5 pattern=0: sorted 1 keysum 18 seqsum 28
+qsort n=8 range=5 pattern=1: sorted 1 keysum 140 seqsum 28
+qsort n=8 range=5 pattern=2: sorted 1 keysum 16 seqsum 28
+qsort n=8 range=100 pattern=0: sorted 1 keysum 493 seqsum 28
+qsort n=8 range=100 pattern=1: sorted 1 keysum 2800 seqsum 28
+qsort n=8 range=100 pattern=2: sorted 1 keysum 36 seqsum 28
+qsort n=8 range=1000000 pattern=0: sorted 1 keysum 2608047 seqsum 28
+qsort n=8 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 28
+qsort n=8 range=1000000 pattern=2: sorted 1 keysum 36 seqsum 28
+qsort n=9 range=1 pattern=0: sorted 1 keysum 0 seqsum 36
+qsort n=9 range=1 pattern=1: sorted 1 keysum 36 seqsum 36
+qsort n=9 range=1 pattern=2: sorted 1 keysum 0 seqsum 36
+qsort n=9 range=2 pattern=0: sorted 1 keysum 4 seqsum 36
+qsort n=9 range=2 pattern=1: sorted 1 keysum 72 seqsum 36
+qsort n=9 range=2 pattern=2: sorted 1 keysum 5 seqsum 36
+qsort n=9 range=5 pattern=0: sorted 1 keysum 23 seqsum 36
+qsort n=9 range=5 pattern=1: sorted 1 keysum 180 seqsum 36
+qsort n=9 range=5 pattern=2: sorted 1 keysum 20 seqsum 36
+qsort n=9 range=100 pattern=0: sorted 1 keysum 468 seqsum 36
+qsort n=9 range=100 pattern=1: sorted 1 keysum 3600 seqsum 36
+qsort n=9 range=100 pattern=2: sorted 1 keysum 45 seqsum 36
+qsort n=9 range=1000000 pattern=0: sorted 1 keysum 4884666 seqsum 36
+qsort n=9 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 36
+qsort n=9 range=1000000 pattern=2: sorted 1 keysum 45 seqsum 36
+qsort n=20 range=1 pattern=0: sorted 1 keysum 0 seqsum 190
+qsort n=20 range=1 pattern=1: sorted 1 keysum 190 seqsum 190
+qsort n=20 range=1 pattern=2: sorted 1 keysum 0 seqsum 190
+qsort n=20 range=2 pattern=0: sorted 1 keysum 10 seqsum 190
+qsort n=20 range=2 pattern=1: sorted 1 keysum 380 seqsum 190
+qsort n=20 range=2 pattern=2: sorted 1 keysum 10 seqsum 190
+qsort n=20 range=5 pattern=0: sorted 1 keysum 33 seqsum 190
+qsort n=20 range=5 pattern=1: sorted 1 keysum 950 seqsum 190
+qsort n=20 range=5 pattern=2: sorted 1 keysum 40 seqsum 190
+qsort n=20 range=100 pattern=0: sorted 1 keysum 924 seqsum 190
+qsort n=20 range=100 pattern=1: sorted 1 keysum 9000 seqsum 190
+qsort n=20 range=100 pattern=2: sorted 1 keysum 210 seqsum 190
+qsort n=20 range=1000000 pattern=0: sorted 1 keysum 7272368 seqsum 190
+qsort n=20 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 190
+qsort n=20 range=1000000 pattern=2: sorted 1 keysum 210 seqsum 190
+qsort n=40 range=1 pattern=0: sorted 1 keysum 0 seqsum 780
+qsort n=40 range=1 pattern=1: sorted 1 keysum 780 seqsum 780
+qsort n=40 range=1 pattern=2: sorted 1 keysum 0 seqsum 780
+qsort n=40 range=2 pattern=0: sorted 1 keysum 25 seqsum 780
+qsort n=40 range=2 pattern=1: sorted 1 keysum 1560 seqsum 780
+qsort n=40 range=2 pattern=2: sorted 1 keysum 20 seqsum 780
+qsort n=40 range=5 pattern=0: sorted 1 keysum 89 seqsum 780
+qsort n=40 range=5 pattern=1: sorted 1 keysum 3900 seqsum 780
+qsort n=40 range=5 pattern=2: sorted 1 keysum 80 seqsum 780
+qsort n=40 range=100 pattern=0: sorted 1 keysum 1940 seqsum 780
+qsort n=40 range=100 pattern=1: sorted 1 keysum 18000 seqsum 780
+qsort n=40 range=100 pattern=2: sorted 1 keysum 820 seqsum 780
+qsort n=40 range=1000000 pattern=0: sorted 1 keysum 20699242 seqsum 780
+qsort n=40 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 780
+qsort n=40 range=1000000 pattern=2: sorted 1 keysum 820 seqsum 780
+qsort n=41 range=1 pattern=0: sorted 1 keysum 0 seqsum 820
+qsort n=41 range=1 pattern=1: sorted 1 keysum 820 seqsum 820
+qsort n=41 range=1 pattern=2: sorted 1 keysum 0 seqsum 820
+qsort n=41 range=2 pattern=0: sorted 1 keysum 20 seqsum 820
+qsort n=41 range=2 pattern=1: sorted 1 keysum 1640 seqsum 820
+qsort n=41 range=2 pattern=2: sorted 1 keysum 21 seqsum 820
+qsort n=41 range=5 pattern=0: sorted 1 keysum 67 seqsum 820
+qsort n=41 range=5 pattern=1: sorted 1 keysum 4100 seqsum 820
+qsort n=41 range=5 pattern=2: sorted 1 keysum 81 seqsum 820
+qsort n=41 range=100 pattern=0: sorted 1 keysum 1969 seqsum 820
+qsort n=41 range=100 pattern=1: sorted 1 keysum 18000 seqsum 820
+qsort n=41 range=100 pattern=2: sorted 1 keysum 861 seqsum 820
+qsort n=41 range=1000000 pattern=0: sorted 1 keysum 20052770 seqsum 820
+qsort n=41 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 820
+qsort n=41 range=1000000 pattern=2: sorted 1 keysum 861 seqsum 820
+qsort n=100 range=1 pattern=0: sorted 1 keysum 0 seqsum 4950
+qsort n=100 range=1 pattern=1: sorted 1 keysum 4950 seqsum 4950
+qsort n=100 range=1 pattern=2: sorted 1 keysum 0 seqsum 4950
+qsort n=100 range=2 pattern=0: sorted 1 keysum 48 seqsum 4950
+qsort n=100 range=2 pattern=1: sorted 1 keysum 9900 seqsum 4950
+qsort n=100 range=2 pattern=2: sorted 1 keysum 50 seqsum 4950
+qsort n=100 range=5 pattern=0: sorted 1 keysum 208 seqsum 4950
+qsort n=100 range=5 pattern=1: sorted 1 keysum 24750 seqsum 4950
+qsort n=100 range=5 pattern=2: sorted 1 keysum 200 seqsum 4950
+qsort n=100 range=100 pattern=0: sorted 1 keysum 4967 seqsum 4950
+qsort n=100 range=100 pattern=1: sorted 1 keysum 45000 seqsum 4950
+qsort n=100 range=100 pattern=2: sorted 1 keysum 4950 seqsum 4950
+qsort n=100 range=1000000 pattern=0: sorted 1 keysum 48173607 seqsum 4950
+qsort n=100 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 4950
+qsort n=100 range=1000000 pattern=2: sorted 1 keysum 5050 seqsum 4950
+qsort n=333 range=1 pattern=0: sorted 1 keysum 0 seqsum 55278
+qsort n=333 range=1 pattern=1: sorted 1 keysum 55278 seqsum 55278
+qsort n=333 range=1 pattern=2: sorted 1 keysum 0 seqsum 55278
+qsort n=333 range=2 pattern=0: sorted 1 keysum 151 seqsum 55278
+qsort n=333 range=2 pattern=1: sorted 1 keysum 110556 seqsum 55278
+qsort n=333 range=2 pattern=2: sorted 1 keysum 167 seqsum 55278
+qsort n=333 range=5 pattern=0: sorted 1 keysum 648 seqsum 55278
+qsort n=333 range=5 pattern=1: sorted 1 keysum 143390 seqsum 55278
+qsort n=333 range=5 pattern=2: sorted 1 keysum 666 seqsum 55278
+qsort n=333 range=100 pattern=0: sorted 1 keysum 15857 seqsum 55278
+qsort n=333 range=100 pattern=1: sorted 1 keysum 148800 seqsum 55278
+qsort n=333 range=100 pattern=2: sorted 1 keysum 15411 seqsum 55278
+qsort n=333 range=1000000 pattern=0: sorted 1 keysum 170615253 seqsum 55278
+qsort n=333 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 55278
+qsort n=333 range=1000000 pattern=2: sorted 1 keysum 55611 seqsum 55278
+qsort n=1000 range=1 pattern=0: sorted 1 keysum 0 seqsum 499500
+qsort n=1000 range=1 pattern=1: sorted 1 keysum 499500 seqsum 499500
+qsort n=1000 range=1 pattern=2: sorted 1 keysum 0 seqsum 499500
+qsort n=1000 range=2 pattern=0: sorted 1 keysum 502 seqsum 499500
+qsort n=1000 range=2 pattern=1: sorted 1 keysum 499000 seqsum 499500
+qsort n=1000 range=2 pattern=2: sorted 1 keysum 500 seqsum 499500
+qsort n=1000 range=5 pattern=0: sorted 1 keysum 1961 seqsum 499500
+qsort n=1000 range=5 pattern=1: sorted 1 keysum 497500 seqsum 499500
+qsort n=1000 range=5 pattern=2: sorted 1 keysum 2000 seqsum 499500
+qsort n=1000 range=100 pattern=0: sorted 1 keysum 50939 seqsum 499500
+qsort n=1000 range=100 pattern=1: sorted 1 keysum 450000 seqsum 499500
+qsort n=1000 range=100 pattern=2: sorted 1 keysum 49500 seqsum 499500
+qsort n=1000 range=1000000 pattern=0: sorted 1 keysum 496491525 seqsum 499500
+qsort n=1000 range=1000000 pattern=1: sorted 1 keysum 0 seqsum 499500
+qsort n=1000 range=1000000 pattern=2: sorted 1 keysum 500500 seqsum 499500
+qsort n=5000 range=1 pattern=0: sorted 1 keysum 0 seqsum 12497500
+qsort n=5000 range=1 pattern=1: sorted 1 keysum 2497500 seqsum 12497500
+qsort n=5000 range=1 pattern=2: sorted 1 keysum 0 seqsum 12497500
+qsort n=5000 range=2 pattern=0: sorted 1 keysum 2491 seqsum 12497500
+qsort n=5000 range=2 pattern=1: sorted 1 keysum 2495000 seqsum 12497500
+qsort n=5000 range=2 pattern=2: sorted 1 keysum 2500 seqsum 12497500
+qsort n=5000 range=5 pattern=0: sorted 1 keysum 9890 seqsum 12497500
+qsort n=5000 range=5 pattern=1: sorted 1 keysum 2487500 seqsum 12497500
+qsort n=5000 range=5 pattern=2: sorted 1 keysum 10000 seqsum 12497500
+qsort n=5000 range=100 pattern=0: sorted 1 keysum 247488 seqsum 12497500
+qsort n=5000 range=100 pattern=1: sorted 1 keysum 2250000 seqsum 12497500
+qsort n=5000 range=100 pattern=2: sorted 1 keysum 247500 seqsum 12497500
+qsort n=5000 range=1000000 pattern=0: sorted 1 keysum 2481475026 seqsum 12497500
+qsort n=5000 range=1000000 pattern=1: sorted 1 keysum -139192 seqsum 12497500
+qsort n=5000 range=1000000 pattern=2: sorted 1 keysum 12502500 seqsum 12497500
+qsort n=20000 range=1 pattern=0: sorted 1 keysum 0 seqsum 199990000
+qsort n=20000 range=1 pattern=1: sorted 1 keysum 9990000 seqsum 199990000
+qsort n=20000 range=1 pattern=2: sorted 1 keysum 0 seqsum 199990000
+qsort n=20000 range=2 pattern=0: sorted 1 keysum 10000 seqsum 199990000
+qsort n=20000 range=2 pattern=1: sorted 1 keysum 9980000 seqsum 199990000
+qsort n=20000 range=2 pattern=2: sorted 1 keysum 10000 seqsum 199990000
+qsort n=20000 range=5 pattern=0: sorted 1 keysum 39920 seqsum 199990000
+qsort n=20000 range=5 pattern=1: sorted 1 keysum 9950000 seqsum 199990000
+qsort n=20000 range=5 pattern=2: sorted 1 keysum 40000 seqsum 199990000
+qsort n=20000 range=100 pattern=0: sorted 1 keysum 992337 seqsum 199990000
+qsort n=20000 range=100 pattern=1: sorted 1 keysum 9000000 seqsum 199990000
+qsort n=20000 range=100 pattern=2: sorted 1 keysum 990000 seqsum 199990000
+qsort n=20000 range=1000000 pattern=0: sorted 1 keysum 9918320687 seqsum 199990000
+qsort n=20000 range=1000000 pattern=1: sorted 1 keysum -148760 seqsum 199990000
+qsort n=20000 range=1000000 pattern=2: sorted 1 keysum 200010000 seqsum 199990000
+qsort_r: calls>0 1 descending 1 first key 9 last key 0
+bsearch -1 -> -1
+bsearch 0 -> 0
+bsearch 1 -> 1
+bsearch 2 -> 3
+bsearch 3 -> 4
+bsearch 4 -> 5
+bsearch 5 -> 6
+bsearch 6 -> 7
+bsearch 7 -> 8
+bsearch 8 -> 9
+bsearch 9 -> 10
+bsearch 10 -> -1
+bsearch n=0 -> 1
+heapsort -> 0: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+mergesort -> 0: 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15
+mergesort of records -> 0 stable 1

@@ -120,6 +120,10 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/errno-st
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/string-extra.c" -o "$O/obj/string-extra.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdio.c" -o "$O/obj/stdio.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdio-extra.c" -o "$O/obj/stdio-extra.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-random.c" -o "$O/obj/stdlib-random.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-rand48.c" -o "$O/obj/stdlib-rand48.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-sort.c" -o "$O/obj/stdlib-sort.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-misc.c" -o "$O/obj/stdlib-misc.o"
 # libdispatch, digests and the other libSystem services of Xcode's ld
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"

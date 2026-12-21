@@ -266,84 +266,12 @@ int dyld_shared_cache_for_each_file(void* cache, void* block) {
   return 0;
 }
 
-/* ---- cc_clear, qsort_b ---- */
+/* ---- cc_clear ---- */
 void cc_clear(size_t n, void* p) {
   volatile unsigned char* b = p;
 
   while (n--)
     *b++ = 0;
-}
-
-struct block_layout {
-  void* isa;
-  int flags;
-  int reserved;
-  int (*invoke)(void* block, const void* a, const void* b);
-};
-
-static int block_compare(void* block, const void* a, const void* b) {
-  return ((struct block_layout*)block)->invoke(block, a, b);
-}
-
-/* A merge sort (stable, like Darwin's qsort_b is not required to be); falls back to insertion sort without memory. */
-/* The SDK declares qsort_b with a block type; this file is not built with -fblocks. */
-void emu_qsort_b(void* base, size_t n, size_t size, void* block) __asm__("_qsort_b");
-
-void emu_qsort_b(void* base, size_t n, size_t size, void* block) {
-  char* a = base;
-  char* tmp;
-
-  if (n < 2 || !size)
-    return;
-
-  tmp = malloc(n * size);
-
-  if (!tmp) {
-    char* t = malloc(size);
-
-    if (!t)
-      return;
-
-    for (size_t i = 1; i < n; i++) {
-      size_t j = i;
-
-      memcpy(t, a + i * size, size);
-
-      while (j > 0 && block_compare(block, a + (j - 1) * size, t) > 0) {
-        memcpy(a + j * size, a + (j - 1) * size, size);
-        j--;
-      }
-
-      memcpy(a + j * size, t, size);
-    }
-
-    free(t);
-    return;
-  }
-
-  for (size_t width = 1; width < n; width *= 2) {
-    for (size_t lo = 0; lo < n; lo += 2 * width) {
-      size_t mid = lo + width < n ? lo + width : n, hi = lo + 2 * width < n ? lo + 2 * width : n;
-      size_t i = lo, j = mid, k = lo;
-
-      while (i < mid && j < hi) {
-        if (block_compare(block, a + j * size, a + i * size) < 0)
-          memcpy(tmp + k++ * size, a + j++ * size, size);
-        else
-          memcpy(tmp + k++ * size, a + i++ * size, size);
-      }
-
-      while (i < mid)
-        memcpy(tmp + k++ * size, a + i++ * size, size);
-
-      while (j < hi)
-        memcpy(tmp + k++ * size, a + j++ * size, size);
-    }
-
-    memcpy(a, tmp, n * size);
-  }
-
-  free(tmp);
 }
 
 /* ---- libmacho: architecture table ---- */
