@@ -746,9 +746,19 @@ Real implementations of the functions that are easy to miss:
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
   The loader ignores SIGPIPE: a write to a closed connection fails with `EPIPE`, whether or not `SO_NOSIGPIPE` is set.
   There is no `kqueue`, `getifaddrs` or `sendfile`.
-- Standard I/O on files (64-bit variants): `fread`, `fgets`, `fseek`, `ftell`, `ungetc` and the like,  
-  unbuffered, so the file offset is the stream position. `mach_absolute_time`,  
-  `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
+- Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
+  [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  
+  per stream, fully buffered for files and pipes, line buffered for a terminal, unbuffered for `stderr`.  
+  `exit` and a return from `main` write out the buffers, `_exit` and `abort` don't. The inline `getc`  
+  and `putc` of `<stdio.h>` work on the same structure. A stream locks itself; `flockfile`,  
+  `ftrylockfile` and `funlockfile` are recursive, so threads get whole lines from `fprintf`.  
+  Besides `fopen` (modes `r`, `w`, `a`, `+`, `b`, `x`, `e`), `fdopen`, `freopen`, `fclose`, `fflush` (also  
+  `fflush(NULL)` and on input), `setvbuf`, the character, line and block functions, `ungetc` (any number of  
+  characters), `fseek`, `fseeko`, `ftell`, `ftello`, `fgetpos`, `fsetpos` and `rewind`, there are  
+  `getline`, `getdelim`, `fgetln`, `tmpfile`, `popen` and `pclose` (the command runs with `/bin/sh -c` of the  
+  host), `fmemopen`, `open_memstream`, `funopen` (and `fropen`, `fwopen`), `dprintf` and `fpurge`.  
+  Not there: the wide character functions (`fwprintf`, `fgetws` and the like).  
+- `mach_absolute_time`, `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

@@ -217,7 +217,11 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 # libdispatch (libc/dispatch.c) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
-ld-libc ld-libc 0"
+ld-libc ld-libc 0
+stdio-file stdio-file 0 -- --timeout 60
+stdio-pipe stdio-pipe 0 -- --timeout 60
+stdio-exit stdio-exit 0 -- --timeout 60
+stdio-thread stdio-thread 0 -- --timeout 120"
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
 TABLE="$TABLE
 proc-fds proc-fds 0 -- --timeout 60
@@ -439,6 +443,23 @@ if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)";
 "$EMU_RUN" $NATIVE_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
 }
+# The buffering of stdout: fully buffered for a pipe, line buffered for a terminal (when script exists), stderr not
+# buffered (see selftest/stdio-tty.c).
+stdio_tty_check() {
+  local tm=${MODES%% *} got
+  [ "$tm" = none ] && tm=
+  "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/stdio-tty.c" -o "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.cc.log" \
+    && "$LINK_STATIC" -o "$OUT/stdio-tty" "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.ld.log"
+  n=$((n+1))
+  if [ ! -x "$OUT/stdio-tty" ]; then echo "FAIL stdio-tty: does not build"; fail=$((fail+1)); return; fi
+  got=$("$EMU_RUN" $NATIVE_OPT "$OUT/stdio-tty" 2>&1 < /dev/null | cat)
+  [ "$got" = "$(printf '12E3one two\nthree45P')" ] || { echo "FAIL stdio-tty: pipe: got '$got'"; fail=$((fail+1)); }
+  if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
+    n=$((n+1))
+    got=$(script -q -e -E never -c "$EMU_RUN $NATIVE_OPT --timeout 20 $OUT/stdio-tty" /dev/null 2>&1 < /dev/null | tr -d '\r')
+    [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
+  fi
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -463,6 +484,7 @@ else
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi
 fi
+stdio_tty_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
@@ -710,5 +732,6 @@ else
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi
 fi
+stdio_tty_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]

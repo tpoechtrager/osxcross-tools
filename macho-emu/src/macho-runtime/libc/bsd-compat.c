@@ -1,6 +1,6 @@
 /* BSD functions that the command-line tools of Apple's toolchains (ar, lipo, otool, strip, size, ...) import
    from libSystem and that the C library of the emulator did not have: err and warn, getopt, the program name,
-   strmode, open_memstream, mach_error_string, the architecture table of libmacho, and stand-ins for the dyld shared
+   strmode, mach_error_string, the architecture table of libmacho, and stand-ins for the dyld shared
    cache (the emulator has none). */
 #include <errno.h>
 #include <fcntl.h>
@@ -242,101 +242,6 @@ int getopt(int argc, char* const argv[], const char* optstring) {
   }
 
   return optopt;
-}
-
-/* ---- open_memstream ---- */
-/* The stdio of the emulator is unbuffered and works on file descriptors, so the stream writes into an unlinked
-   temporary file. fflush and fclose copy the contents into the caller's buffer (emu_memstream_sync, called from
-   them), which is what a memory stream does: the buffer and its size are valid after those two only. */
-struct memstream {
-  char** bufp;
-  size_t* sizep;
-  int fd;
-};
-
-void emu_memstream_sync(void* cookie) {
-  struct memstream* m = cookie;
-  off_t end = lseek(m->fd, 0, SEEK_END);
-  off_t pos = lseek(m->fd, 0, SEEK_CUR);
-  char* buf = realloc(*m->bufp, (size_t)end + 1);
-
-  if (!buf)
-    return;
-
-  *m->bufp = buf;
-  lseek(m->fd, 0, SEEK_SET);
-
-  size_t got = 0;
-
-  while (got < (size_t)end) {
-    ssize_t n = read(m->fd, buf + got, (size_t)end - got);
-
-    if (n <= 0)
-      break;
-    got += (size_t)n;
-  }
-
-  buf[got] = 0;
-  *m->sizep = got;
-  lseek(m->fd, pos, SEEK_SET);
-}
-
-int emu_memstream_close(void* cookie) {
-  struct memstream* m = cookie;
-  int r;
-
-  emu_memstream_sync(m);
-  r = close(m->fd);
-  free(m);
-  return r;
-}
-
-FILE* open_memstream(char** bufp, size_t* sizep) {
-  struct memstream* m = malloc(sizeof *m);
-  const char* dir = getenv("TMPDIR");
-  char* path;
-  FILE* fp;
-
-  if (!m)
-    return 0;
-
-  path = malloc((dir ? strlen(dir) : 0) + 32);
-
-  if (!path) {
-    free(m);
-    return 0;
-  }
-
-  strcpy(path, dir && *dir ? dir : "/tmp");
-  strcat(path, "/.emu-memstream-XXXXXX");
-  m->fd = mkstemp(path);
-
-  if (m->fd >= 0)
-    unlink(path);
-
-  free(path);
-
-  if (m->fd < 0) {
-    free(m);
-    return 0;
-  }
-
-  m->bufp = bufp;
-  m->sizep = sizep;
-  *bufp = calloc(1, 1);
-  *sizep = 0;
-
-  if (!*bufp || !(fp = fdopen(m->fd, "w+"))) {
-    free(*bufp);
-    *bufp = 0;
-    close(m->fd);
-    free(m);
-    return 0;
-  }
-
-  fp->_cookie = m;
-  fp->_close = emu_memstream_close;
-  return fp;
 }
 
 /* ---- Mach error strings ---- */

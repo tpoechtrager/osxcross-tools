@@ -36,6 +36,8 @@ static inline int __isctype(int c, unsigned long f) {
 extern void __armv7run_exit(int) __attribute__((noreturn));
 /* The destructors of the thread-local variables of the main thread run first (pthread-stubs.c). */
 extern void emu_tlv_run_dtors(void);
+/* Writes out the buffers of all streams (libc/stdio.c). */
+extern void emu_stdio_exit(void);
 /* Threads started by pthread_create that have not ended (pthread-stubs.c). */
 extern volatile unsigned emu_threads;
 extern void __armv7run_abort(void) __attribute__((noreturn));
@@ -67,9 +69,9 @@ struct blk {
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
 struct sink {
-  char* buf;        /* NULL: write to fd, or count only if fd < 0 */
+  char* buf;        /* NULL: write to fp, or count only if fp is NULL */
   size_t size, pos; /* buffer capacity and characters wanted so far */
-  int fd;
+  FILE* fp;
   char tmp[256];
   int ntmp;
 };
@@ -90,9 +92,9 @@ int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgrap
 int isprint(int), ispunct(int), isspace(int), isupper(int), isxdigit(int), toupper(int),
     tolower(int);
 extern int the_errno;
-/* The locks of the C library (emu_lock): the heap, the atexit list, the environment, and the output of one
-   printf or puts (so that the lines of two threads do not mix). */
-extern volatile int heap_lock, atexit_lock, env_lock, stdio_lock;
+/* The locks of the C library (emu_lock): the heap, the atexit list and the environment. The streams of stdio
+   have a lock of their own (libc/stdio.c). */
+extern volatile int heap_lock, atexit_lock, env_lock;
 
 //@@code
 /* ---- string.h ---- */
@@ -589,6 +591,7 @@ void exit(int status) {
     f();
   }
 
+  emu_stdio_exit();
   _exit(status);
 }
 
@@ -938,11 +941,11 @@ int __tolower(int c) {
 
 /* ---- stdio ---- */
 
-/* The output of the printf family: a buffer, or a file descriptor (buf == NULL, fd >= 0), or only a count
-   (buf == NULL, fd < 0). */
+/* The output of the printf family: a buffer, or a stream (buf == NULL, fp != NULL), or only a count
+   (buf == NULL, fp == NULL). */
 static void sink_flush(struct sink* s) {
-  if (!s->buf && s->fd >= 0 && s->ntmp)
-    write(s->fd, s->tmp, s->ntmp);
+  if (!s->buf && s->fp && s->ntmp)
+    fwrite(s->tmp, 1, (size_t)s->ntmp, s->fp);
   s->ntmp = 0;
 }
 
@@ -950,7 +953,7 @@ static void sink_put(void* ctx, const char* p, size_t n) {
   struct sink* s = ctx;
   size_t i;
 
-  if (!s->buf && s->fd < 0) {
+  if (!s->buf && !s->fp) {
     s->pos += n;
     return;
   }
@@ -976,42 +979,17 @@ static int vformat(struct sink* s, const char* f, va_list ap) {
   return __emu_vformat(sink_put, s, f, ap);
 }
 
-static int fd_of(FILE* fp) {
-  return fp->_file;
-}
-
 int vfprintf(FILE* fp, const char* f, va_list ap) {
   struct sink s;
   int r;
   s.buf = 0;
   s.size = s.pos = 0;
   s.ntmp = 0;
-  s.fd = fd_of(fp);
-  emu_lock(&stdio_lock);
+  s.fp = fp;
+  flockfile(fp); /* the output of one call stays together */
   r = vformat(&s, f, ap);
   sink_flush(&s);
-  emu_unlock(&stdio_lock);
-  return r;
-}
-
-int vdprintf(int fd, const char* f, va_list ap) {
-  struct sink s;
-  int r;
-  s.buf = 0;
-  s.size = s.pos = 0;
-  s.ntmp = 0;
-  s.fd = fd;
-  r = vformat(&s, f, ap);
-  sink_flush(&s);
-  return r;
-}
-
-int dprintf(int fd, const char* f, ...) {
-  va_list ap;
-  int r;
-  va_start(ap, f);
-  r = vdprintf(fd, f, ap);
-  va_end(ap);
+  funlockfile(fp);
   return r;
 }
 
@@ -1026,7 +1004,7 @@ int vsnprintf(char* b, size_t n, const char* f, va_list ap) {
   s.size = n;
   s.pos = 0;
   s.ntmp = 0;
-  s.fd = -1;
+  s.fp = NULL;
   r = vformat(&s, f, ap);
 
   if (n && b)
@@ -1074,145 +1052,13 @@ int snprintf(char* b, size_t n, const char* f, ...) {
   return r;
 }
 
-int fputc(int c, FILE* fp) {
-  char ch = (char)c;
-  write(fd_of(fp), &ch, 1);
-  return (unsigned char)c;
-}
-
-int putc(int c, FILE* fp) {
-  return fputc(c, fp);
-}
-
-int putchar(int c) {
-  return fputc(c, stdout);
-}
-
-int fputs(const char* s, FILE* fp) {
-  write(fd_of(fp), s, strlen(s));
-  return 0;
-}
-
-int puts(const char* s) {
-  emu_lock(&stdio_lock);
-  fputs(s, stdout);
-  fputc('\n', stdout);
-  emu_unlock(&stdio_lock);
-  return 0;
-}
-
-size_t fwrite(const void* p, size_t sz, size_t n, FILE* fp) {
-  write(fd_of(fp), p, sz * n);
-  return n;
-}
-
-extern int emu_memstream_close(void*);
-extern void emu_memstream_sync(void*);
 extern void emu_set_progname(const char*);
-
-int fflush(FILE* fp) {
-  if (fp && fp->_close == emu_memstream_close)
-    emu_memstream_sync(fp->_cookie);
-  return 0;
-}
-
-#define SEOF 0x20 /* the flags that the SDK's feof and ferror macros test */
-#define SERR 0x40
-
-int fgetc(FILE* fp) {
-  unsigned char c;
-  ssize_t n;
-
-  if (fp->_ur > 0) /* pushed back by ungetc (libc/posix-misc.c) */
-    return fp->_ubuf[--fp->_ur];
-  n = read(fp->_file, &c, 1);
-
-  if (n == 1)
-    return c;
-  fp->_flags |= n == 0 ? SEOF : SERR;
-  return EOF;
-}
-
-int feof(FILE* fp) {
-  return (fp->_flags & SEOF) != 0;
-}
-
-int ferror(FILE* fp) {
-  return (fp->_flags & SERR) != 0;
-}
-
-int getc(FILE* fp) {
-  return fgetc(fp);
-}
 
 int getchar(void) {
   return fgetc(stdin);
 }
 
 /* ---- files: the loader passes open, close, read, write and lseek to the host ---- */
-
-extern int open(const char*, int, ...);
-
-FILE* fopen(const char* path, const char* mode) {
-  int fl = mode[0] == 'r'   ? 0
-           : mode[0] == 'w' ? 0x601
-                            : 0x209; /* O_CREAT|O_TRUNC|O_WRONLY, O_CREAT|O_APPEND|O_WRONLY */
-  int fd;
-  FILE* fp;
-
-  if (mode[0] != 'r' && mode[0] != 'w' && mode[0] != 'a')
-    return 0;
-  if (strchr(mode, '+'))
-    fl = (fl & ~3) | 2;
-  fd = open(path, fl, 0666); /* sets errno */
-
-  if (fd < 0)
-    return 0;
-  fp = malloc(sizeof(FILE));
-
-  if (!fp) {
-    close(fd);
-    return 0;
-  }
-
-  memset(fp, 0, sizeof(FILE));
-  fp->_file = fd;
-  return fp;
-}
-
-FILE* fdopen(int fd, const char* mode) {
-  FILE* fp = malloc(sizeof(FILE));
-  (void)mode;
-
-  if (!fp)
-    return 0;
-  memset(fp, 0, sizeof(FILE));
-  fp->_file = fd;
-  return fp;
-}
-
-int fclose(FILE* fp) {
-  int r = fp->_close ? fp->_close(fp->_cookie) : close(fp->_file); /* _close: open_memstream (libc/bsd-compat.c) */
-
-  if (fp != stdin && fp != stdout && fp != stderr)
-    free(fp);
-  return r;
-}
-
-FILE* freopen(const char* path, const char* mode, FILE* fp) {
-  FILE* n = fopen(path, mode);
-
-  if (!n)
-    return 0;
-  close(fp->_file);
-  fp->_file = n->_file;
-  free(n);
-  return fp;
-}
-
-int remove(const char* path) {
-  return unlink(path);
-}
 
 char* tmpnam(char* s) {
   static char buf[64];
@@ -1464,7 +1310,7 @@ void __libc_init(void* sp) {
 }
 
 //@@data
-volatile int heap_lock, atexit_lock, env_lock, stdio_lock;
+volatile int heap_lock, atexit_lock, env_lock;
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
 size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;
@@ -1475,9 +1321,5 @@ unsigned long rand_state = 1;
 char** environ_p;
 char** environ;
 _RuneLocale _DefaultRuneLocale;
-static FILE files[3] = {{._file = 0}, {._file = 1}, {._file = 2}};
-FILE* __stdinp = &files[0];
-FILE* __stdoutp = &files[1];
-FILE* __stderrp = &files[2];
 int the_errno;
 uintptr_t __stack_chk_guard = 0x2a3b4c00;
