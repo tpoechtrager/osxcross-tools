@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "common/formats/compress/lzfse.h"
+#include "common/tests/harness/known-archives.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -773,4 +774,84 @@ TEST("--verify-signature refuses unsigned archives and other formats") {
   // Without the option, the same archive is read as before.
   Result plain = runTool({"ls", in("xar")});
   CHECK_EQ(plain.status, 0);
+}
+
+// The Apple-signed formats never go through the table of known archives, and
+// a disk image goes through it before anything is read or written.
+TEST("--verify-signature accepts a disk image that is a known archive") {
+  const std::string line =
+      "Known archive (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by "
+      "xcodereleases)";
+
+  for (const char *name : {"udif", "macbinary"}) {
+    ut::Context context(name);
+    // Of a MacBinary file the data fork is looked up, not the file.
+    const bool fork = std::string(name) == "macbinary";
+    const Result plain = runTool({"ls", in(name)});
+    REQUIRE(plain.status == 0);
+
+    {
+      harness::KnownArchiveFixture known(in(name), /*right=*/true, fork);
+      Result info = runTool({"--verify-signature", "info", in(name)});
+      CHECK_EQ(info.status, 0);
+      CHECK_CONTAINS(info.out,
+                     "checked: " + (fork ? line.substr(0, line.size() - 1) +
+                                               "; data fork of a MacBinary "
+                                               "file)"
+                                         : line));
+      if (fork)
+        CHECK_CONTAINS(info.out, "the MacBinary header and the resource "
+                                 "fork");
+      CHECK_CONTAINS(info.out, "not checked: a signature of the archive "
+                               "(Apple did not sign it)");
+
+      Result listing = runTool({"--verify-signature", "ls", in(name)});
+      CHECK_EQ(listing.status, 0);
+      CHECK_EQ(listing.out, plain.out);
+
+      const std::string target = ut::tmpDir() + "/known-" + name;
+      Result x = runTool({"--verify-signature", "x", in(name), "-C", target});
+      CHECK_EQ(x.status, 0);
+      CHECK(ut::pathExists(target));
+    }
+
+    // The same size with another hash, and no entry of that size, keep the
+    // refusal; with the option off the entry is not looked at.
+    {
+      harness::KnownArchiveFixture other(in(name), /*right=*/false, fork);
+      Result refused = runTool({"--verify-signature", "ls", in(name)});
+      CHECK_EQ(refused.status, 4);
+      CHECK(refused.out.empty());
+      CHECK_CONTAINS(refused.err, "--verify-signature supports only .aea, "
+                                  ".xip and .pkg files");
+    }
+
+    Result none = runTool({"--verify-signature", "ls", in(name)});
+    CHECK_EQ(none.status, 4);
+    CHECK(none.out.empty());
+
+    const std::string target = ut::tmpDir() + "/known-refused-" + name;
+    harness::KnownArchiveFixture other(in(name), /*right=*/false, fork);
+    Result x = runTool({"--verify-signature", "x", in(name), "-C", target});
+    CHECK_EQ(x.status, 4);
+    CHECK(!ut::pathExists(target));
+  }
+
+  // The whole MacBinary file in the table is not its data fork.
+  {
+    harness::KnownArchiveFixture whole(in("macbinary"));
+    Result result = runTool({"--verify-signature", "ls", in("macbinary")});
+    CHECK_EQ(result.status, 4);
+  }
+
+  // A XAR archive and an AEA file that are in the table are still checked for
+  // their signature.
+  for (const char *name : {"xar", "aea", "xip"}) {
+    ut::Context context(name);
+    harness::KnownArchiveFixture known(in(name));
+    Result result = runTool({"--verify-signature", "ls", in(name)});
+    CHECK_EQ(result.status, 1);
+    CHECK(result.out.empty());
+    CHECK_NOT_CONTAINS(result.err, "Known archive");
+  }
 }

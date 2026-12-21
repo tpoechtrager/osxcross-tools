@@ -42,7 +42,7 @@ xc-unpack [options] <command> <file> [arguments]
 |---|---|
 | `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary` and `udif`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
-| `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.aea`, `.xip` or `.pkg`: require Apple's signature before the command writes anything (see [Signatures](#signatures)). Not with `--no-verify`. |
+| `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.aea`, `.xip` or `.pkg`: require Apple's signature before the command writes anything. For a `.dmg` or `.dmg.bin`: require a [known Xcode archive](../common/formats/known-archives/README.md) (see [Signatures](#signatures)). Not with `--no-verify`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
@@ -390,6 +390,23 @@ says whether the RSA signature or the RSA and CMS signatures were checked.
 A missing signature, an untrusted signer, a signature that does not match and a damaged member  
 exit with status 1, a signature style that is not supported and every format but `.aea`, `.xip` and  
 `.pkg` with status 4. Nothing is written then; `x` does not create the target.
+
+A disk image (UDIF, or a MacBinary file with one in its data fork) has no signature that this  
+program checks. With `--verify-signature` it passes if it is a known Xcode archive: the Xcode 1  
+to 3.2.x and Xcode 4 to 5.1.1 downloads that Apple did not sign in a way that can be checked.  
+The program looks for the size of the file in a table built in from  
+[known-archives](../common/formats/known-archives/README.md). Only if an entry has the size does  
+it hash the whole file, with the one algorithm of the entry (SHA-256 or SHA-1), before the command  
+runs. For a MacBinary file it looks up the data fork alone. A match prints
+
+```
+checked: Known archive (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by xcodereleases)
+```
+
+It says that the file is the one that Apple released, as far as the hash list is right, and nothing  
+else about its contents. It is not an Apple signature. Any other disk image keeps the exit status 4  
+and the message above. A signed archive never goes through the table. The file must not change  
+while the command runs; the command reads it again after the check.
 
 Not checked: revocation (it needs the network), a file that changes between the signature check  
 and the command (the command reads the file again), and packages inside a disk image. Apple  
