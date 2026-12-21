@@ -894,7 +894,9 @@ int verifyFile(const Options &options, const std::string &path) {
 
   switch (result.status) {
   case verify::VALID:
-    if (!bundleResult.problems.empty())
+    if (bundleResult.invalidSymlink)
+      message = "invalid destination for symbolic link in bundle";
+    else if (!bundleResult.problems.empty())
       message = bundleResult.nestedCodeModified
                     ? "nested code is modified or invalid"
                     : "a sealed resource is missing or invalid";

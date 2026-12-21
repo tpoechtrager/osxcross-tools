@@ -103,14 +103,29 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 
+// The content directory (real path) and the rules of files2 of a bundle
+// whose resources are being checked.
+struct ResourceScope {
+  std::string root;
+  std::vector<Rule> rules;
+};
+
 // Compares the bundle with its CodeResources, with the rules stored in
 // them. Each problem is a line as Apple's codesign prints it: "file
 // modified: <path>", "file added: <path>" or "file missing: <path>".
+// With 'strictSymlinks', a symbolic link must resolve to /System/ or
+// /Library/ (absolute links), or to a path that the rules of this bundle
+// or of one of 'scopes', the bundles that contain it, include; else it is
+// "file modified". 'invalidSymlink' tells whether the first problem is
+// such a link. The scope of this bundle is on 'scopes' while 'nested' is
+// called.
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
                         std::string &error, bool strictSymlinks = false,
-                        bool strictSideband = false);
+                        bool strictSideband = false,
+                        std::vector<ResourceScope> *scopes = nullptr,
+                        bool *invalidSymlink = nullptr);
 
 } // namespace bundle
 

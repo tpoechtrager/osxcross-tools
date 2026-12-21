@@ -113,8 +113,10 @@ only the outer signature. A dry run can still write this list.
 ### Checking bundle resources
 
 Use `--strict=symlinks` to check where symbolic links point. This rejects broken links, loops  
-and links to unsealed files. Relative links must resolve inside the bundle's content directory.  
-Absolute links must resolve to an existing path under `/System/` on the host.
+and links to files that the resource rules leave out, such as `Info.plist`. Relative links must  
+resolve inside the bundle's content directory, for example to a file of a nested framework. With  
+`--deep`, links of nested code may also resolve into the bundles that contain it. Absolute links  
+must resolve to an existing path under `/System/` or `/Library/` on the host.
 
 ```sh
 ./codesign -vv --deep --strict=symlinks Example.app

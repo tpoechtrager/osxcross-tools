@@ -287,6 +287,57 @@ TEST("strict symlinks resolves chains and checks the sealed destination") {
   }
 }
 
+TEST("strict symlinks into nested code and into the outer bundle") {
+  // Measured with Apple's codesign on macOS 26.0: links to files of
+  // nested code are valid; a link of nested code into the bundle that
+  // contains it is valid with --deep from that bundle, if its rules
+  // include the destination. Xcode.app has such links in
+  // Contents/Developer/usr/bin and Instruments.app.
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/Resources/";
+  REQUIRE(ut::makeSymlink("../Frameworks/Lib.framework/Resources/Info.plist",
+                          dir + "nested"));
+  REQUIRE(ut::makeSymlink("../Frameworks/Lib.framework/Lib",
+                          dir + "nested-code"));
+  const std::string inner = app + "/Contents/Helpers/Inner.app/Contents";
+  harness::writeInfoPlist(inner + "/Info.plist", "com.example.inner",
+                          "Inner");
+  const std::string fixture = harness::copyMachO("arm64-exe");
+  REQUIRE(ut::makeDirs(inner + "/MacOS"));
+  REQUIRE(!rename(fixture.c_str(), (inner + "/MacOS/Inner").c_str()));
+  REQUIRE(ut::makeDirs(inner + "/Resources"));
+  REQUIRE(ut::makeSymlink("../../../../Resources/a.txt",
+                          inner + "/Resources/outer"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  ut::RunResult result =
+      harness::runCodesign({"-v", "--deep", "--strict", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  // Alone, the inner app has a link out of the bundle.
+  const std::string innerApp = app + "/Contents/Helpers/Inner.app";
+  result = harness::runCodesign({"-vv", "--strict", innerApp});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           innerApp + ": invalid destination for symbolic link in bundle\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(inner) +
+                           "/Resources/outer\n");
+
+  // The outer Info.plist is omitted by the rules of the outer bundle.
+  REQUIRE(ut::makeSymlink("../../../../Info.plist",
+                          inner + "/Resources/outer-info"));
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "--deep", app}).exitCode ==
+          0);
+  result = harness::runCodesign({"-vv", "--deep", "--strict", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": invalid destination for symbolic link in "
+                             "bundle\nIn subcomponent: " +
+                           util::getRealPath(innerApp) + "\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(inner) +
+                           "/Resources/outer-info\n");
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);

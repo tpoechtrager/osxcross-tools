@@ -380,7 +380,8 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
 // and result.subcomponent.
 bool checkContents(const Bundle &bundle, const std::string &shownContent,
                    bool deep, const verify::Options &codeOptions,
-                   const util::Bytes &resources, VerifyResult &result,
+                   const util::Bytes &resources,
+                   std::vector<ResourceScope> &scopes, VerifyResult &result,
                    std::string &error) {
   const std::map<std::string, std::string> sealed =
       getSealedCDHashes(resources);
@@ -454,7 +455,8 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
       if (!checkContents(innerBundle,
                          getShownContentDir(innerBundle, shown,
                                             std::string()),
-                         deep, codeOptions, innerResources, inner, message))
+                         deep, codeOptions, innerResources, scopes, inner,
+                         message))
         return false;
 
       result.progress.insert(result.progress.end(), inner.progress.begin(),
@@ -466,6 +468,7 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
           result.code = inner.code;
           result.problems = inner.problems;
           result.nestedCodeModified = inner.nestedCodeModified;
+          result.invalidSymlink = inner.invalidSymlink;
           result.subcomponent =
               inner.subcomponent.empty() ? shown : inner.subcomponent;
         }
@@ -479,10 +482,12 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
   };
 
   std::vector<std::string> problems;
+  bool invalidSymlink = false;
 
   if (!checkCodeResources(bundle, resources, nested, problems, error,
                           codeOptions.strictSymlinks,
-                          codeOptions.strictSideband))
+                          codeOptions.strictSideband, &scopes,
+                          &invalidSymlink))
     return false;
 
   if (failed)
@@ -492,8 +497,10 @@ bool checkContents(const Bundle &bundle, const std::string &shownContent,
     const size_t colon = problem.find(": ");
     const std::string relative = problem.substr(colon + 2);
 
-    if (result.problems.empty())
+    if (result.problems.empty()) {
       result.nestedCodeModified = sealed.count(relative) != 0;
+      result.invalidSymlink = invalidSymlink;
+    }
 
     result.problems.push_back(problem.substr(0, colon + 2) +
                               util::joinPath(shownContent, relative));
@@ -518,8 +525,9 @@ bool checkBundle(const std::string &path, const std::string &shownRoot,
 
   verify::Options nested = codeOptions;
   nested.external = nullptr;
+  std::vector<ResourceScope> scopes;
   return checkContents(bundle, getShownContentDir(bundle, shownRoot, version),
-                       deep, nested, resources, result, error);
+                       deep, nested, resources, scopes, result, error);
 }
 
 // The parent must seal the new signatures while the old files are

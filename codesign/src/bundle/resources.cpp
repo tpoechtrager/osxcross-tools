@@ -410,40 +410,57 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
   return true;
 }
 
-// getRealPath returns its input on failure. A resolved link cannot
-// name itself, so this also rejects broken links and cycles.
-bool validDestination(
-    const Bundle &bundle, const std::string &path, const std::string &target,
-    const std::map<std::string, const plist::Value *> &sealed) {
+// SecStaticCode::validateSymlinkResource() of Apple's
+// libsecurity_codesigning: an absolute link must resolve into /System/ or
+// /Library/; a relative one into the innermost bundle of 'scopes' (the
+// last one first) whose content directory contains the destination, to a
+// path that its rules include (ResourceBuilder::includes()). Apple's
+// codesign on macOS 26 accepts links to files of nested code and, with
+// --deep, links of nested code into the bundle that contains it.
+// getRealPath returns its input on failure. A resolved link cannot name
+// itself, so this also rejects broken links and cycles.
+bool validDestination(const Bundle &bundle, const std::string &path,
+                      const std::string &target,
+                      const std::vector<ResourceScope> &scopes) {
   const std::string link = util::joinPath(bundle.contentDir, path);
   const std::string destination = util::getRealPath(link);
 
   if (destination == link)
     return false;
 
-  if (platform::isAbsolutePath(target))
-    return destination.find("/System/") == 0;
+  if (platform::isAbsolutePath(target)) {
+    for (const char *allowed : {"/System/", "/Library/"}) {
+      const std::string prefix = allowed;
 
-  const std::string root = util::getRealPath(bundle.contentDir);
+      if (destination.size() > prefix.size() &&
+          destination.compare(0, prefix.size(), prefix) == 0)
+        return true;
+    }
 
-  if (destination == root)
-    return true;
-
-  if (destination.find(root + "/") != 0)
     return false;
+  }
 
-  const std::string relative = destination.substr(root.size() + 1);
+  for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
+    if (destination == scope->root)
+      return true;
 
-  if (relative == "_CodeSignature" || relative.find("_CodeSignature/") == 0 ||
-      relative == "_MASReceipt" || relative.find("_MASReceipt/") == 0)
-    return false;
+    if (destination.compare(0, scope->root.size() + 1, scope->root + "/"))
+      continue;
 
-  if (util::isDirectory(destination) || sealed.count(relative))
-    return true;
+    // The exclusions of BundleDiskRep::adjustResources().
+    const std::string relative = destination.substr(scope->root.size() + 1);
 
-  // The main executable is signed separately and absent from files2.
-  return !bundle.executablePath.empty() &&
-         destination == util::getRealPath(bundle.executablePath);
+    if (relative == "_CodeSignature" ||
+        relative.compare(0, 15, "_CodeSignature/") == 0 ||
+        relative == "CodeResources" || relative == "_MASReceipt" ||
+        relative.compare(0, 12, "_MASReceipt/") == 0)
+      return false;
+
+    const Rule *rule = matchRule(scope->rules, relative);
+    return rule && !rule->omit;
+  }
+
+  return false;
 }
 
 } // unnamed namespace
@@ -614,7 +631,9 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
                         std::string &error, bool strictSymlinks,
-                        bool strictSideband) {
+                        bool strictSideband,
+                        std::vector<ResourceScope> *scopes,
+                        bool *invalidSymlink) {
   plist::Value stored;
 
   if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
@@ -627,6 +646,15 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
 
   if (!rulesFromPlist(stored["rules2"], rules, error))
     return false;
+
+  // This bundle is the innermost scope while its nested code is checked.
+  std::vector<ResourceScope> ownScopes;
+  std::vector<ResourceScope> &stack = scopes ? *scopes : ownScopes;
+  stack.push_back({util::getRealPath(bundle.contentDir), rules});
+  struct Pop {
+    std::vector<ResourceScope> &stack;
+    ~Pop() { stack.pop_back(); }
+  } pop{stack};
 
   const plist::Value &storedFiles = stored["files2"];
   bool sha1 = false;
@@ -661,6 +689,11 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
   for (size_t i = 0; i < actual.keys.size(); ++i)
     found[actual.keys[i]] = &actual.values[i];
 
+  const size_t first = problems.size();
+
+  if (invalidSymlink)
+    *invalidSymlink = false;
+
   for (const auto &entry : expected) {
     const auto other = found.find(entry.first);
 
@@ -683,9 +716,11 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
       problems.push_back("file modified: " + entry.first);
     } else if (strictSymlinks && b["symlink"].isString() &&
                !validDestination(bundle, entry.first, b["symlink"].string,
-                                 expected)) {
-      error = "invalid destination for symbolic link in bundle";
-      return false;
+                                 stack)) {
+      if (invalidSymlink && problems.size() == first)
+        *invalidSymlink = true;
+
+      problems.push_back("file modified: " + entry.first);
     }
   }
 
