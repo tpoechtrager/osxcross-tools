@@ -91,18 +91,31 @@ util::Bytes makeCDHashesPlist(const std::vector<CodeDirectoryHash> &hashes) {
   return util::toBytes(plist::writeXML(root));
 }
 
-bool signDigest(const x509::PrivateKey &key, const util::Bytes &digest,
-                util::Bytes &signature, std::string &error) {
+// The algorithms of one kind of signature. The digest of the content, of
+// the signed attributes and of the signature all use 'hash'.
+struct Profile {
+  crypto::HashAlgorithm hash;
+  const char *hashOID;
+  const char *rsaSignatureOID;
+  const char *ecdsaSignatureOID;
+};
+
+const Profile CodeProfile = {crypto::SHA256, OIDSHA256, OIDRSAWithSHA256,
+                             OIDECDSAWithSHA256};
+
+bool signDigest(const Profile &profile, const x509::PrivateKey &key,
+                const util::Bytes &digest, util::Bytes &signature,
+                std::string &error) {
   const crypto::Backend &backend = crypto::getBackend();
 
   if (key.type == x509::RSA_KEY)
-    return backend.signRSA(key.rsa, crypto::SHA256, digest.data(),
+    return backend.signRSA(key.rsa, profile.hash, digest.data(),
                            digest.size(), signature, error);
 
   util::Bytes raw;
 
-  if (!backend.signECDSA(key.ec, crypto::SHA256, digest.data(),
-                         digest.size(), raw, error))
+  if (!backend.signECDSA(key.ec, profile.hash, digest.data(), digest.size(),
+                         raw, error))
     return false;
 
   const size_t half = raw.size() / 2;
@@ -618,44 +631,20 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
   return true;
 }
 
-} // unnamed namespace
-
-bool sign(const x509::Identity &identity, const util::Bytes &content,
-          const std::vector<CodeDirectoryHash> &hashes, int64_t signingTime,
-          util::Bytes &der, std::string &error,
-          const Timestamper &timestamper) {
-  if (identity.chain.empty())
-    return fail("the identity has no certificate", error);
-
+// Signs the SET of signed attributes and builds the SignerInfo around the
+// signature: the version, the issuer and serial of the leaf, the digest
+// algorithm, the attributes as [0] IMPLICIT, the signature algorithm and
+// value, and with 'timestamper' the token as the unsigned attribute.
+bool makeSignerInfo(const Profile &profile, const x509::Identity &identity,
+                    const util::Bytes &signedAttributes,
+                    const Timestamper &timestamper, util::Bytes &signerInfo,
+                    std::string &error) {
   const x509::Certificate &leaf = identity.chain.front();
-  std::vector<util::Bytes> hashes2;
-
-  for (const CodeDirectoryHash &entry : hashes) {
-    const char *oid = getHashOID(entry.hashType);
-
-    if (!oid || entry.hash.size() < 20)
-      return fail("unsupported CodeDirectory hash", error);
-
-    hashes2.push_back(der::sequence({der::oid(oid),
-                                     der::octetString(entry.hash)}));
-  }
-
-  const util::Bytes sha256 =
-      der::sequence({der::oid(OIDSHA256), der::null()});
-  const util::Bytes signedAttributes = der::setOf({
-      attribute(OIDContentType, der::oid(OIDData)),
-      attribute(OIDSigningTime, der::time(signingTime)),
-      attribute(OIDMessageDigest,
-                der::octetString(crypto::hash(crypto::SHA256, content))),
-      attribute(OIDCDHashes, der::octetString(makeCDHashesPlist(hashes))),
-      attribute(OIDCDHashes2, hashes2),
-  });
-
   util::Bytes signature;
 
-  if (!signDigest(identity.key, crypto::hash(crypto::SHA256,
-                                             signedAttributes),
-                  signature, error))
+  if (!signDigest(profile, identity.key,
+                  crypto::hash(profile.hash, signedAttributes), signature,
+                  error))
     return false;
 
   // The signed attributes are [0] IMPLICIT in the SignerInfo; the
@@ -665,13 +654,13 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
 
   const util::Bytes signatureAlgorithm =
       identity.key.type == x509::RSA_KEY
-          ? der::sequence({der::oid(OIDRSAWithSHA256), der::null()})
-          : der::sequence({der::oid(OIDECDSAWithSHA256)});
+          ? der::sequence({der::oid(profile.rsaSignatureOID), der::null()})
+          : der::sequence({der::oid(profile.ecdsaSignatureOID)});
   std::vector<util::Bytes> signerFields = {
       der::integer(1),
       der::sequence({util::Bytes(leaf.issuer),
                      der::encode(der::TagInteger, leaf.serial)}),
-      sha256,
+      der::sequence({der::oid(profile.hashOID), der::null()}),
       implicitAttributes,
       signatureAlgorithm,
       der::octetString(signature),
@@ -688,11 +677,16 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
                     attribute(OIDTimestampToken, token)));
   }
 
-  const util::Bytes signerInfo = der::sequence(signerFields);
+  signerInfo = der::sequence(signerFields);
+  return true;
+}
 
-  // The layout of Apple's codesign: the certificates as a SET OF in DER
-  // order and indefinite lengths for ContentInfo, its [0], SignedData and
-  // the empty encapsulated content.
+// The layout of Apple's tools: the certificates as a SET OF in DER order
+// and indefinite lengths for ContentInfo, its [0], SignedData and the empty
+// encapsulated content.
+util::Bytes makeContentInfo(const Profile &profile,
+                            const x509::Identity &identity,
+                            const util::Bytes &signerInfo) {
   std::vector<util::Bytes> chain;
 
   for (const x509::Certificate &certificate : identity.chain)
@@ -702,7 +696,10 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
   certificates[0] = der::contextTag(0, /*constructed=*/true);
 
   util::Bytes signedData = der::integer(1);
-  util::append(signedData, der::encode(der::TagSet, sha256));
+  util::append(signedData,
+               der::encode(der::TagSet,
+                           der::sequence({der::oid(profile.hashOID),
+                                          der::null()})));
   util::append(signedData, indefinite(der::TagSequence, der::oid(OIDData)));
   util::append(signedData, certificates);
   util::append(signedData, der::encode(der::TagSet, signerInfo));
@@ -711,7 +708,45 @@ bool sign(const x509::Identity &identity, const util::Bytes &content,
   util::append(contentInfo,
                indefinite(der::contextTag(0, true),
                           indefinite(der::TagSequence, signedData)));
-  der = indefinite(der::TagSequence, contentInfo);
+  return indefinite(der::TagSequence, contentInfo);
+}
+
+} // unnamed namespace
+
+bool sign(const x509::Identity &identity, const util::Bytes &content,
+          const std::vector<CodeDirectoryHash> &hashes, int64_t signingTime,
+          util::Bytes &der, std::string &error,
+          const Timestamper &timestamper) {
+  if (identity.chain.empty())
+    return fail("the identity has no certificate", error);
+
+  std::vector<util::Bytes> hashes2;
+
+  for (const CodeDirectoryHash &entry : hashes) {
+    const char *oid = getHashOID(entry.hashType);
+
+    if (!oid || entry.hash.size() < 20)
+      return fail("unsupported CodeDirectory hash", error);
+
+    hashes2.push_back(der::sequence({der::oid(oid),
+                                     der::octetString(entry.hash)}));
+  }
+
+  const util::Bytes signedAttributes = der::setOf({
+      attribute(OIDContentType, der::oid(OIDData)),
+      attribute(OIDSigningTime, der::time(signingTime)),
+      attribute(OIDMessageDigest,
+                der::octetString(crypto::hash(CodeProfile.hash, content))),
+      attribute(OIDCDHashes, der::octetString(makeCDHashesPlist(hashes))),
+      attribute(OIDCDHashes2, hashes2),
+  });
+  util::Bytes signerInfo;
+
+  if (!makeSignerInfo(CodeProfile, identity, signedAttributes, timestamper,
+                      signerInfo, error))
+    return false;
+
+  der = makeContentInfo(CodeProfile, identity, signerInfo);
   return true;
 }
 
