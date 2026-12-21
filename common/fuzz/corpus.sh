@@ -133,6 +133,44 @@ if "partitions" in targets:
     for name, fmt, raw in cases("partitions", 1 << 30):
         with open(os.path.join(out, "partitions", name), "wb") as f:
             f.write(raw[:70000])
+
+# CodeResources lists (resources.cpp, through the target "plist").
+if "plist" in targets:
+    sha1 = "AAECAwQFBgcICQoLDA0ODxAREhM="
+    sha256 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+    head = ('<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">'
+            "<dict>")
+    rules = ("<key>rules2</key><dict><key>^Resources/</key><true/>"
+             "<key>^.*</key><dict><key>weight</key><real>10</real></dict>"
+             "</dict>")
+    cases_text = {
+        "resources-files2": "<key>files2</key><dict>"
+        "<key>SDKs/a</key><data>%s</data>"
+        "<key>SDKs/b</key><dict><key>hash2</key><data>%s</data>"
+        "<key>hash</key><data>%s</data><key>optional</key><true/></dict>"
+        "<key>SDKs/c</key><dict><key>symlink</key><string>../A&amp;B"
+        "</string></dict>"
+        "<key>Frameworks/F.framework</key><dict><key>cdhash</key>"
+        "<data>%s</data><key>requirement</key><string>anchor apple"
+        "</string></dict></dict>" % (sha1, sha256, sha1, sha1),
+        "resources-legacy": "<key>files</key><dict><key>a</key>"
+        "<data>%s</data></dict><key>files2</key><dict><key>a</key>"
+        "<dict><key>hash2</key><data>%s</data></dict></dict>" % (sha1,
+                                                                 sha256),
+        "resources-duplicate": "<key>files2</key><dict><key>a</key>"
+        "<data>%s</data><key>a</key><data>%s</data></dict>" % (sha1, sha1),
+        "resources-bad-path": "<key>files2</key><dict><key>a/../b</key>"
+        "<data>%s</data></dict>" % sha1,
+        "resources-ambiguous": "<key>files2</key><dict><key>a</key><dict>"
+        "<key>hash2</key><data>%s</data><key>symlink</key><string>x"
+        "</string></dict></dict>" % sha256,
+        "resources-empty": "<key>files2</key><dict/>",
+        "resources-short-digest": "<key>files2</key><dict><key>a</key>"
+        "<data>AAEC</data></dict>",
+    }
+    for name, body in cases_text.items():
+        with open(os.path.join(out, "plist", name + ".plist"), "w") as f:
+            f.write(head + body + rules + "</dict></plist>\n")
 PYTHON
 
 if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then

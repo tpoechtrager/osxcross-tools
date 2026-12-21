@@ -542,7 +542,48 @@ FUZZ_UNUSED void fuzzOpenStep(const util::Bytes &data) {
 FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
   signature::ResourceSeals seals;
   std::string error;
-  signature::parseResourceSeals(data, seals, error);
+
+  if (!signature::parseResourceSeals(data, seals, error)) {
+    if (!seals.empty() || error.empty())
+      __builtin_trap();
+
+    return;
+  }
+
+  if (seals.empty())
+    __builtin_trap();
+
+  for (const auto &entry : seals) {
+    const std::string &path = entry.first;
+    const signature::ResourceSeal &seal = entry.second;
+    size_t start = 0;
+
+    for (;;) {
+      const size_t end = path.find('/', start);
+      const std::string part = path.substr(
+          start, end == std::string::npos ? end : end - start);
+
+      if (part.empty() || part == "." || part == "..")
+        __builtin_trap();
+
+      if (end == std::string::npos)
+        break;
+
+      start = end + 1;
+    }
+
+    if (path.find('\0') != std::string::npos ||
+        (seal.symlink && (!seal.digest.empty() || seal.target.empty() ||
+                          seal.target.find('\0') != std::string::npos)) ||
+        (!seal.symlink && !seal.target.empty()) ||
+        (!seal.digest.empty() && seal.digest.size() != 20 &&
+         seal.digest.size() != 32))
+      __builtin_trap();
+  }
+}
+
+FUZZ_UNUSED void fuzzPlist(const util::Bytes &data) {
+  checkResourceSeals(data);
   plist::Value value;
 
   if (plist::parse(std::string(data.begin(), data.end()), value)) {
