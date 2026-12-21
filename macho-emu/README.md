@@ -932,6 +932,33 @@ Behavior to know:
 - `lrint` and `lround` of a value outside the range follow the CPU (arm64: saturation, x86_64: the most negative
   number), as on Darwin.
 - The SIMD functions of libsystem_m (`__sin_d2`, `_simd_*`) and the half-precision functions are missing.
+### libdispatch
+
+libdispatch (Grand Central Dispatch) is swift-corelibs-libdispatch (swift-6.4.4-RELEASE), built into `libc.a`
+and into the `libsystem` image (sources in [src/macho-runtime/dispatch/libdispatch/](src/macho-runtime/dispatch/libdispatch/),
+Apache License 2.0 with the Runtime Library Exception, `LICENSE` there). It is compiled with Darwin's headers as
+for a generic Unix ([dispatch/emu-platform.h](src/macho-runtime/dispatch/emu-platform.h)): its own pool of worker
+threads, a manager thread for timers and sources, and the futex calls of the loader. The changes for macho-emu are
+marked with `DISPATCH_EMU`. Programs use the SDK's headers and get queues (serial, concurrent, the global and the
+main queue with `dispatch_main`), barriers, target queues, suspension, queue-specific data, groups, semaphores,
+`dispatch_once`, `dispatch_apply`, `dispatch_after`, the block objects (`dispatch_block_create` and the like),
+`dispatch_data`, `dispatch_read` and `dispatch_write`.
+
+- Sources: timers, `DATA_ADD`, `DATA_OR`, and `READ` and `WRITE` on descriptors work. The C library
+  has no kqueue yet; [dispatch/kevent-local.c](src/macho-runtime/dispatch/kevent-local.c) stands in for the filters
+  that these need. A `SIGNAL`, `PROC` or `VNODE` source is created but never fires (with
+  `LIBDISPATCH_LOG=stderr`, libdispatch reports `kevent add: "Operation not supported"`). `dispatch_mach_create`
+  returns `NULL`.
+- `dispatch_io` and `dispatch_write` do not set `F_SETNOSIGPIPE` on a pipe as libdispatch does on macOS (the C
+  library lacks it), so a write to a pipe without a reader sends `SIGPIPE`.
+- When a worker blocks in a wait of libdispatch (a semaphore, a group, `dispatch_sync`) while work waits, another
+  worker starts, as Darwin's kernel does, up to 255. A worker that blocks elsewhere (a mutex, `sleep`, `read`) does
+  not start one.
+- A descriptor that a read or write source watches is polled every millisecond, because a `poll` with a timeout
+  does not end at the timeout under Unicorn and with `--green-threads`.
+- Messages that libdispatch logs before it crashes a program (`BUG IN CLIENT OF LIBDISPATCH`) go nowhere, as on a
+  terminal of macOS; `--env LIBDISPATCH_LOG=stderr` shows them.
+
 ### Locales and wide characters
 
 Programs start in the C locale. As on Darwin, its code set is `US-ASCII`, but every byte is a character  
@@ -1011,7 +1038,10 @@ Copyright (C) 2026 Thomas Pöchtrager
 - macho-emu is under the GNU General Public License, version 2 or later ([COPYING](COPYING)).  
   The `emu-run` executable links Unicorn (GPLv2) or loads it at run time.
 - The runtime in [src/macho-runtime/](src/macho-runtime/), which programs link, is under the  
-  MIT license ([LICENSE](src/macho-runtime/LICENSE)).
+  MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
+  It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`) and  
+  swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
+  [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 
 I designed macho-emu and reviewed the results. Most of the code was written by AI models  
 (Claude, Codex).

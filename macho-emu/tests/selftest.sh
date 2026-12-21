@@ -278,9 +278,10 @@ thr-atomic thr-atomic 0 -- --timeout 120
 thr-tlsmany thr-tlsmany 0 -- --timeout 120
 thr-live thr-live 0 -- --timeout 300 --env N=@LIVE@ @LIMIT@
 dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
-# libdispatch (libc/dispatch.c) and the libSystem functions of Xcode's ld
+# libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
+dispatch-queues dispatch-queues 0 -- --timeout 120
 ld-libc ld-libc 0
 errno-strings errno-strings 0
 string-funcs string-funcs 0
@@ -288,6 +289,8 @@ stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
 stdio-thread stdio-thread 0 -- --timeout 120"
+# The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
+[ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
 TABLE="$TABLE
 proc-fds proc-fds 0 -- --timeout 60
@@ -431,7 +434,7 @@ check() { # id mode
   want=${line#$id $name }; opts=
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  [ "$name" = thr-dispatch ] && cflags=-fblocks
+  [ "$name" = thr-dispatch ] || [ "$name" = dispatch-queues ] && cflags=-fblocks
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
   # A program of an earlier run must not run when this source no longer builds.

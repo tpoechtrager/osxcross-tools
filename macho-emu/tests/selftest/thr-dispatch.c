@@ -1,4 +1,4 @@
-// libdispatch of the C library (libc/dispatch.c): dispatch_once, dispatch_apply, groups, serial and concurrent
+// libdispatch of the C library (dispatch/libdispatch): dispatch_once, dispatch_apply, groups, serial and concurrent
 // queues, semaphores and timeouts, with many pool threads. Exit code 0 when all checks pass, else the number of the
 // first failed check. Needs -fblocks.
 #include <dispatch/dispatch.h>

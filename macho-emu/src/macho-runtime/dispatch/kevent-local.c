@@ -1,0 +1,340 @@
+/* The kqueue of libdispatch, in the process: the C library has no kevent system call. It knows the filters that
+   libdispatch needs for its manager thread and for the simple sources: EVFILT_USER (the wake-up of the manager),
+   EVFILT_TIMER (the timers of dispatch_after and of timer sources, with the clock flags of Darwin), EVFILT_READ
+   and EVFILT_WRITE (descriptors, through poll). Other filters fail with ENOTSUP. One kqueue per process:
+   libdispatch creates one.
+
+   A wait sleeps on a futex word that every change and trigger of another thread changes, with the timeout of the
+   next timer: the loader then advances the clock of green threads and Unicorn to it. A poll with a timeout does
+   not (it waits for the descriptors only), so descriptors are polled without one, every millisecond while there
+   are any. */
+#include <errno.h>
+#include <limits.h>
+#include <fcntl.h>
+#include <mach/mach_time.h>
+#include <poll.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/event.h>
+#include <sys/ioctl.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include "darwin-compat.h"
+
+extern void emu_lock(volatile int* lock);
+extern void emu_unlock(volatile int* lock);
+
+struct knote {
+  struct knote* next;
+  int16_t filter;
+  uintptr_t ident;
+  uint16_t flags;   /* EV_ONESHOT, EV_CLEAR, EV_DISPATCH as given */
+  uint32_t fflags;
+  int64_t data;
+  void* udata;
+  int enabled;
+  int triggered;    /* EVFILT_USER */
+  uint32_t ufflags; /* EVFILT_USER: the fflags that the triggers set */
+  uint64_t due;     /* EVFILT_TIMER: the deadline in ns of now_ns() */
+  uint64_t period;  /* EVFILT_TIMER: ns, 0 for an absolute or one-shot timer */
+};
+
+static volatile int kq_lock;
+static struct knote* knotes;
+static int kq_fd = -1;
+static volatile unsigned seq; /* the futex word of the waits */
+
+static uint64_t mach_ns(uint64_t t) {
+  static mach_timebase_info_data_t tb;
+  if (!tb.denom)
+    mach_timebase_info(&tb);
+  return tb.numer == tb.denom ? t : t / tb.denom * tb.numer + t % tb.denom * tb.numer / tb.denom;
+}
+
+static uint64_t now_ns(void) { /* the clock of the deadlines: mach_continuous_time in ns */
+  return mach_ns(mach_continuous_time());
+}
+
+static uint64_t wall_ns(void) {
+  struct timeval tv;
+  gettimeofday(&tv, 0);
+  return (uint64_t)tv.tv_sec * 1000000000ULL + (uint64_t)tv.tv_usec * 1000;
+}
+
+/* The deadline of a timer in now_ns() (Darwin's rules for the unit and the clock of the fflags). */
+static void timer_set(struct knote* kn) {
+  uint32_t ff = kn->fflags;
+  int64_t d = kn->data < 0 ? 0 : kn->data;
+  uint64_t now = now_ns();
+
+  if (ff & NOTE_ABSOLUTE) {
+    uint64_t left;
+    kn->period = 0;
+    if (ff & NOTE_MACHTIME) {
+      uint64_t t = (ff & NOTE_MACH_CONTINUOUS_TIME) ? mach_continuous_time() : mach_absolute_time();
+      left = (uint64_t)d > t ? mach_ns((uint64_t)d - t) : 0;
+    } else {
+      uint64_t mul = (ff & NOTE_SECONDS) ? 1000000000ULL : (ff & NOTE_USECONDS) ? 1000 : (ff & NOTE_NSECONDS) ? 1 : 1000000;
+      uint64_t t = (uint64_t)d * mul, w = wall_ns();
+      left = t > w ? t - w : 0;
+    }
+    kn->due = now + left;
+    return;
+  }
+  uint64_t ns;
+  if (ff & NOTE_MACHTIME)
+    ns = mach_ns((uint64_t)d);
+  else
+    ns = (uint64_t)d * ((ff & NOTE_SECONDS) ? 1000000000ULL : (ff & NOTE_USECONDS) ? 1000 : (ff & NOTE_NSECONDS) ? 1 : 1000000);
+  kn->period = ns ? ns : 1;
+  kn->due = now + ns;
+}
+
+static struct knote* find(int16_t filter, uintptr_t ident, struct knote*** link) {
+  struct knote** p;
+  for (p = &knotes; *p; p = &(*p)->next)
+    if ((*p)->filter == filter && (*p)->ident == ident)
+      break;
+  if (link)
+    *link = p;
+  return *p;
+}
+
+extern int emu_fwait(volatile void* addr, unsigned val, unsigned long us);
+extern int emu_fwake(volatile void* addr, long n);
+
+static void wake(void) {
+  __atomic_add_fetch(&seq, 1, __ATOMIC_SEQ_CST);
+  emu_fwake(&seq, -1);
+}
+
+int _dispatch_emu_kqueue(void) {
+  /* A descriptor for libdispatch to keep; the events do not go through it. */
+  emu_lock(&kq_lock);
+  if (kq_fd < 0)
+    kq_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+  emu_unlock(&kq_lock);
+  return kq_fd;
+}
+
+/* Apply one change. Returns 0 or an errno value. */
+static int change(const struct kevent* ke) {
+  struct knote** link;
+  struct knote* kn = find(ke->filter, ke->ident, &link);
+
+  switch (ke->filter) {
+    case EVFILT_USER:
+    case EVFILT_TIMER:
+    case EVFILT_READ:
+    case EVFILT_WRITE:
+      break;
+    default:
+      return ENOTSUP;
+  }
+  if (ke->flags & EV_DELETE) {
+    if (!kn)
+      return ENOENT;
+    *link = kn->next;
+    free(kn);
+    return 0;
+  }
+  if (ke->flags & EV_ADD) {
+    if (!kn) {
+      if (!(kn = calloc(1, sizeof(*kn))))
+        return ENOMEM;
+      kn->filter = ke->filter;
+      kn->ident = ke->ident;
+      kn->next = knotes;
+      knotes = kn;
+    }
+    kn->flags = ke->flags & (EV_ONESHOT | EV_CLEAR | EV_DISPATCH);
+    kn->udata = ke->udata;
+    kn->enabled = 1;
+    if (ke->filter != EVFILT_USER) {
+      kn->fflags = ke->fflags;
+      kn->data = ke->data;
+    }
+    if (ke->filter == EVFILT_TIMER)
+      timer_set(kn);
+  } else if (!kn) {
+    return ENOENT;
+  }
+  if (ke->flags & EV_ENABLE)
+    kn->enabled = 1;
+  if (ke->flags & EV_DISABLE)
+    kn->enabled = 0;
+  if (ke->filter == EVFILT_USER) {
+    uint32_t v = ke->fflags & NOTE_FFLAGSMASK;
+    switch (ke->fflags & NOTE_FFCTRLMASK) {
+      case NOTE_FFAND:
+        kn->ufflags &= v;
+        break;
+      case NOTE_FFOR:
+        kn->ufflags |= v;
+        break;
+      case NOTE_FFCOPY:
+        kn->ufflags = v;
+        break;
+    }
+    if (ke->fflags & NOTE_TRIGGER)
+      kn->triggered = 1;
+  }
+  return 0;
+}
+
+static void after_delivery(struct knote* kn) {
+  if (kn->flags & EV_ONESHOT) {
+    struct knote** link;
+    find(kn->filter, kn->ident, &link);
+    *link = kn->next;
+    free(kn);
+    return;
+  }
+  if (kn->flags & EV_DISPATCH)
+    kn->enabled = 0;
+}
+
+/* Collect the events that are ready. With poll: the descriptors of EVFILT_READ and EVFILT_WRITE that poll
+   reported in pfd (the same order as the list). Returns the number of events written to out. */
+static int collect(struct kevent* out, int n_out, struct pollfd* pfd, int npfd) {
+  int n = 0, i = 0;
+  uint64_t now = now_ns();
+  struct knote *kn, *next;
+
+  for (kn = knotes; kn && n < n_out; kn = next) {
+    next = kn->next;
+    int ready = 0;
+    int64_t data = 0;
+    uint16_t fl = 0;
+    uint32_t ff = 0;
+
+    if (kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) {
+      struct pollfd* p = 0;
+      short ev = kn->filter == EVFILT_READ ? POLLIN : POLLOUT;
+      for (i = 0; kn->enabled && i < npfd; i++)
+        if (pfd[i].fd == (int)kn->ident && pfd[i].events == ev) {
+          p = &pfd[i];
+          break;
+        }
+      if (p && p->revents) {
+        ready = 1;
+        if (p->revents & (POLLHUP | POLLERR))
+          fl |= EV_EOF;
+        if (kn->filter == EVFILT_READ) {
+          int avail = 0;
+          if (ioctl((int)kn->ident, FIONREAD, &avail) == 0)
+            data = avail;
+          if (!data && !(fl & EV_EOF))
+            data = 1;
+        } else {
+          data = PIPE_BUF;
+        }
+      }
+    } else if (!kn->enabled) {
+      continue;
+    } else if (kn->filter == EVFILT_USER) {
+      if (kn->triggered) {
+        ready = 1;
+        ff = kn->ufflags;
+        if (kn->flags & EV_CLEAR) {
+          kn->triggered = 0;
+          kn->ufflags = 0;
+        }
+      }
+    } else if (kn->filter == EVFILT_TIMER) {
+      if (kn->due <= now) {
+        ready = 1;
+        data = 1;
+        if (kn->period) {
+          uint64_t late = (now - kn->due) / kn->period;
+          data += (int64_t)late;
+          kn->due += (late + 1) * kn->period;
+        }
+      }
+    }
+    if (!ready)
+      continue;
+    out[n] = (struct kevent){.ident = kn->ident, .filter = kn->filter, .flags = (uint16_t)(kn->flags | fl), .fflags = ff,
+                             .data = (intptr_t)data, .udata = kn->udata};
+    n++;
+    after_delivery(kn);
+  }
+  return n;
+}
+
+int _dispatch_emu_kevent(int kq, const struct kevent* changes, int n_changes, struct kevent* out, int n_out,
+                         const struct timespec* timeout) {
+  int n = 0, woke = 0;
+
+  if (kq != kq_fd || kq < 0) {
+    errno = EBADF;
+    return -1;
+  }
+  emu_lock(&kq_lock);
+  for (int i = 0; i < n_changes; i++) {
+    int err = change(&changes[i]);
+    woke = 1; /* a wait of another thread looks at the list again */
+    if (err || (changes[i].flags & EV_RECEIPT)) {
+      if (n >= n_out) {
+        emu_unlock(&kq_lock);
+        errno = err;
+        return -1;
+      }
+      out[n] = changes[i];
+      out[n].flags = EV_ERROR;
+      out[n].data = err;
+      n++;
+    }
+  }
+  emu_unlock(&kq_lock);
+  if (woke)
+    wake();
+  if (n || !n_out)
+    return n;
+
+  uint64_t limit = (uint64_t)-1;
+  if (timeout)
+    limit = now_ns() + (uint64_t)timeout->tv_sec * 1000000000ULL + (uint64_t)timeout->tv_nsec;
+  for (;;) {
+    struct pollfd pfd[64];
+    int npfd = 0;
+    uint64_t due = limit;
+
+    emu_lock(&kq_lock);
+    unsigned s = seq;
+    for (struct knote* kn = knotes; kn; kn = kn->next) {
+      if ((kn->filter == EVFILT_READ || kn->filter == EVFILT_WRITE) && kn->enabled && npfd < 64)
+        pfd[npfd++] = (struct pollfd){.fd = (int)kn->ident, .events = kn->filter == EVFILT_READ ? POLLIN : POLLOUT};
+      if (kn->filter == EVFILT_TIMER && kn->enabled && kn->due < due)
+        due = kn->due;
+    }
+    n = collect(out, n_out, 0, 0);
+    emu_unlock(&kq_lock);
+    if (n)
+      return n;
+    if (npfd) {
+      int r = poll(pfd, (nfds_t)npfd, 0);
+      if (r > 0) {
+        emu_lock(&kq_lock);
+        n = collect(out, n_out, pfd, npfd);
+        emu_unlock(&kq_lock);
+        if (n)
+          return n;
+      }
+    }
+
+    uint64_t now = now_ns();
+    if (limit != (uint64_t)-1 && now >= limit)
+      return 0;
+    unsigned long us = (unsigned long)-1;
+    if (due != (uint64_t)-1)
+      us = due <= now ? 0 : (due - now + 999) / 1000 > 0x7ffffff0UL ? 0x7ffffff0UL : (unsigned long)((due - now + 999) / 1000);
+    if (npfd && us > 1000)
+      us = 1000;
+    if (us) {
+      emu_fwait(&seq, s, us);
+    }
+  }
+}
