@@ -176,6 +176,31 @@ TEST("the tokens of Apple's lexer") {
   }
 }
 
+// '=', '==' or nothing before the value of identifier, cdhash and
+// platform, and '==' for '=' in a match, as csreq on macOS 26 compiles
+// them.
+TEST("the spellings of equality") {
+  const std::string hash = "0123456789abcdef0123456789abcdef01234567";
+  const char *const pairs[][2] = {
+      {"identifier == foo", "identifier foo"},
+      {"identifier = foo", "identifier foo"},
+      {"platform 1", "platform = 1"},
+      {"platform == 13", "platform = 13"},
+      {"info[k] == *a*", "info[k] ~ a"},
+      {"info[k] == a*", "info[k] = a*"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  CHECK_EQ(roundTrip("cdhash = H\"" + hash + "\""),
+           "cdhash H\"" + hash + "\"");
+  CHECK_EQ(roundTrip("cdhash == H\"" + hash + "\""),
+           "cdhash H\"" + hash + "\"");
+}
+
 TEST("text that does not compile") {
   const char *texts[] = {
       "",         "identifier",        "anchor apple and",

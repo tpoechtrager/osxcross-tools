@@ -452,6 +452,12 @@ private:
     return true;
   }
 
+  // '=', '==' or nothing (eql in the grammar).
+  void skipEquals() {
+    if (isSymbol("=") || isSymbol("=="))
+      ++pos;
+  }
+
   bool expectSymbol(const char *symbol, std::string &error) {
     if (!isSymbol(symbol)) {
       error = std::string("expected '") + symbol + "' instead of '" +
@@ -548,7 +554,7 @@ private:
 
     Match match = UNKNOWN_MATCH;
 
-    if (isSymbol("="))
+    if (isSymbol("=") || isSymbol("=="))
       match = MATCH_EQUAL;
     else if (isSymbol("~"))
       match = MATCH_CONTAINS;
@@ -691,9 +697,7 @@ private:
     } else if (word == "never" || word == "false") {
       util::appendBE32(out, OP_FALSE);
     } else if (word == "identifier") {
-      if (isSymbol("="))
-        ++pos;
-
+      skipEquals();
       std::string value;
 
       if (!readString(value, error))
@@ -702,6 +706,7 @@ private:
       util::appendBE32(out, OP_IDENT);
       appendString(out, value);
     } else if (word == "cdhash") {
+      skipEquals();
       util::Bytes hash;
 
       if (!readHash(hash, error))
@@ -755,8 +760,7 @@ private:
       appendString(out, key);
       return parseMatch(out, error);
     } else if (word == "platform") {
-      if (!expectSymbol("=", error))
-        return false;
+      skipEquals();
 
       if (tokens[pos].kind != INTEGER) {
         error = "expected a number instead of '" + tokens[pos].text + "'";
