@@ -945,6 +945,15 @@ update and final are those of macOS 26 ([commoncrypto-digest.c](tests/selftest/c
 not check the padding bytes, only a last byte between 1 and the block size is removed; `CCCryptorCreateFromData`  
 allocates the cryptor itself and ignores the memory it gets.  
 
+### Backtraces
+
+`backtrace` walks the frame pointer chain (r7 on 32-bit ARM, as Darwin has it) and ends at the first frame  
+pointer that is zero. `backtrace_symbols` and `backtrace_symbols_fd` print the lines of macOS 26 (`0   prog  
+0x0000000100003f40 main + 32`, with the symbol from `dladdr`). A static program has no image list, so  
+`dladdr` fails there and every line shows `???`; a program that links libSystem dynamically gets the names. The last  
+frame is the `start` function of the runtime's startup code, where macOS shows `start` in dyld.  
+Test: [backtrace.c](tests/selftest/backtrace.c), 64-bit only (32-bit lines have 8 hex digits).  
+
 ### Locales and wide characters
 
 Programs start in the C locale. As on Darwin, its code set is `US-ASCII`, but every byte is a character  

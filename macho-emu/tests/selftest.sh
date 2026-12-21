@@ -523,6 +523,24 @@ if [ -f "$RT/libc++.1.dylib" ]; then
   fi
 fi
 }
+# backtrace_symbols names the frames with dladdr, which a static program does not have: a program that links libSystem
+# dynamically. The expected output is that of macOS 26 (the 64-bit format of the lines).
+backtrace_check() {
+[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+local rc
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/backtrace-dyn"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/backtrace.c" -o "$OUT/backtrace-dyn" > "$OUT/backtrace-dyn.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/backtrace-dyn" ]; then echo "FAIL backtrace: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
+if [ $rc != 0 ]; then echo "FAIL backtrace: exit $rc: $(tail -1 "$OUT/backtrace-dyn.out")"; fail=$((fail+1))
+elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
+  echo "FAIL backtrace: output differs from backtrace.expected:"
+  diff "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
+fi
+}
 dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
 # selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
@@ -594,6 +612,7 @@ done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
+if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -893,6 +912,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
+[ -z "$EMU_ONLY" ] && backtrace_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

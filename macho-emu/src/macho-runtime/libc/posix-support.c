@@ -30,12 +30,6 @@ int proc_pid_rusage(int pid, int flavor, void* buffer) {
   return -1;
 }
 
-int backtrace(void** p, int n) {
-  (void)p;
-  (void)n;
-  return 0;
-}
-
 int task_get_exception_ports(void) {
   return 5;
 }
