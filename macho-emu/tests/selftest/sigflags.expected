@@ -1,0 +1,46 @@
+flags USR1 0x53, mask 0x1
+flags CHLD 0x7b
+flags CHLD SIG_DFL 0x7b
+flags unknown: 0 errno 0, kept 0x0
+handler mask: self 1, sa_mask HUP 1, other 0; after: self 0 HUP 0
+SA_NODEFER: self 0, sa_mask HUP 1
+SA_RESETHAND: self 1, then SIG_DFL, flags 0x0
+SA_RESETHAND|SA_SIGINFO: self 1, then SIG_DFL, flags 0x0
+full mask 0xfffefeff
+unblocked together: USR2(d1,b1111) USR1(d1,b1110) INT(d1,b1100) HUP(d1,b1000)
+raise in handler: <USR1 <USR2 USR2> USR1> <USR1 USR1>
+pending blocked: USR1 (SIG_IGN) 0, CHLD 0, URG 0, WINCH 0
+pending after SIG_IGN of CHLD: 0
+pending after SIG_DFL of URG: 0
+pending after unblock: 0x0
+sigwait: 0 sig USR1, handler 0, pending 0
+sigwait from thread: 0 sig USR2
+sigwait(NULL): 22
+sigsuspend: -1 errno 4; in handler self 1 HUP 0 USR2 1; after USR1 1 HUP 1 USR2 0
+sigtimedwait no, sigwaitinfo no, sigqueue no
+siginfo kill: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc value 0
+siginfo raise: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc value 0
+siginfo pthread_kill: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc value 0
+siginfo setitimer: signo ALRM code 0 pid 0 uid 0 errno 0 status 14 addr pc value 0
+ucontext: onstack 0 link 0 mcsize 1 mask USR2 1 self 0 ss_flags 0 ss_sp 2 ss_size 0 sp 1
+sigaltstack at start: flags 4 size 0
+ucontext on the alternate stack: handler on it 1, onstack 0 ss_flags 0 ss_sp 2 ss_size SIGSTKSZ
+sigaltstack after the handler: flags 0
+disable: 0
+sigaltstack after disable: flags 4
+SS_ONSTACK as flag: -1 errno 22
+redirect: landed 1, USR1 blocked 0
+sigaction KILL SIG_DFL: -1 errno 22
+sigaction STOP SIG_IGN: -1 errno 22
+sigaction KILL query: -1 errno 22
+sigaction 32 query: -1 errno 22
+signal KILL: SIG_ERR 1 errno 22
+kill self 0: 0
+kill no such pid: -1 errno 3
+kill 32: -1 errno 22
+kill -1: -1 errno 22
+pthread_kill 0: 0
+pthread_kill 32: 22
+sigprocmask bad how, no set: 0 errno 0
+pthread_sigmask bad how, no set: 0
+done

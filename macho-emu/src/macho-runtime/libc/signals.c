@@ -14,6 +14,7 @@ extern int emu_sigaltstack(const stack_t* ss, stack_t* old);
 extern int emu_setitimer(int which, const struct itimerval* v, struct itimerval* old);
 extern int emu_getitimer(int which, struct itimerval* v);
 extern int emu_sigsuspend(sigset_t mask);
+extern int emu_sigwait(sigset_t set);
 extern int emu_kill(int pid, int sig);
 extern int emu_pthread_kill(unsigned long thread, int sig);
 extern void emu_sigtramp(void);
@@ -132,6 +133,20 @@ int sigsuspend(const sigset_t* mask) {
   while ((r = emu_sigsuspend(*mask)) == 1)
     emu_tyield();
   return result(r);
+}
+
+/* The loader answers 0 while no signal of SET is pending. */
+int sigwait(const sigset_t* set, int* sig) {
+  int r;
+
+  if (!set)
+    return EINVAL;
+  while ((r = emu_sigwait(*set)) == 0)
+    emu_tyield();
+  if (r < 0)
+    return -r;
+  *sig = r;
+  return 0;
 }
 
 int pause(void) {

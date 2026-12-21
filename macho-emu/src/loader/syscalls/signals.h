@@ -71,6 +71,7 @@ private:
   struct Info {
     int code = 0, pid = 0, uid = 0, status = 0;
     uint64_t addr = 0, value = 0;
+    bool fault = false; // from the CPU: si_addr is the address of the fault, si_status 0
   };
 
   struct Frame { // a delivered signal whose handler has not returned
@@ -96,6 +97,7 @@ private:
   Action act[NSIG_D];
   uint64_t tramp = 0; // emu_sigtramp of the runtime
   uint32_t procPending = 0;
+  uint32_t chldFlags = 0; // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
   Info procInfo[NSIG_D];
   std::map<uint64_t, Thread> threads;
 
@@ -126,6 +128,7 @@ private:
   void wake();
   void setHostAction(int sig);
   void collectHost();
+  bool discarded(int sig);
   void raiseProc(int sig, const Info& i);
   void raiseThread(Thread& t, int sig, const Info& i);
   bool deliverPending(Thread& t, bool async, uint64_t pc);
@@ -138,4 +141,5 @@ private:
   void checkOthers();
   void settle(Thread& t);
   void sysSigsuspend(Thread& t, uint32_t mask);
+  void sysSigwait(Thread& t, uint32_t set);
 };

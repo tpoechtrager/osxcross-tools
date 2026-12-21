@@ -575,11 +575,19 @@ work with real and green threads; a wait that nothing ends is a deadlock for the
 ### Signals
 
 `sigaction`, `signal`, `sigprocmask`, `pthread_sigmask`, `raise`, `kill`, `pthread_kill`, `sigpending`,  
-`sigsuspend`, `pause`, `sigaltstack`, `alarm`, `ualarm` and `setitimer` work in both modes, with Darwin's signal  
-numbers and flags. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
+`sigsuspend`, `sigwait`, `pause`, `sigaltstack`, `alarm`, `ualarm` and `setitimer` work in both modes, with Darwin's  
+signal numbers and flags. As on Darwin, there is no `sigtimedwait`, `sigwaitinfo` or `sigqueue`. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
 `ucontext_t`, and `uc_mcontext` holds the general registers and the pc. A handler can change them; sigreturn  
 takes them from there. `setjmp`, `sigsetjmp(env, 1)` and `siglongjmp` save and restore the signal mask, so a  
-handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) for the tests.
+handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) and [sigflags.c](tests/selftest/sigflags.c)  
+for the tests; sigflags.c compares with the output of macOS 26.
+
+- The rules of xnu apply: signals that become deliverable at once all get a frame, and the handler of the highest  
+  number runs first. A signal that is ignored, by `SIG_IGN` or by its default action, is dropped even while it is  
+  blocked (except `SIGCONT`). `sigaction` reports the flags as xnu does (no `SA_RESETHAND`; `SA_NOCLDSTOP` and  
+  `SA_NOCLDWAIT` only for `SIGCHLD`, where `SIG_IGN` implies `SA_NOCLDWAIT`), and `SA_RESETHAND` does not reset  
+  `SIGILL` and `SIGTRAP`. `uc_onstack`, `uc_stack` and `si_addr` (the pc for a signal that is no fault) and  
+  `si_status` (the signal number for `kill`, `raise`, `pthread_kill` and the timer) have the values of xnu.
 
 - Faults go to a handler with `si_addr`, `si_code` and the pc of the faulting instruction: `SIGSEGV` for an  
   unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
@@ -588,8 +596,8 @@ handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) f
 - Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
   number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
-  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED` or `CLD_KILLED`, `si_pid`, and `si_status`  
-  (the exit status, or the Darwin number of the signal).
+  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED` or `CLD_KILLED`, `si_pid`,  
+  and `si_status` (the exit status, or the Darwin number of the signal).
 - A write to a pipe or socket without a reader fails with `EPIPE` and sends `SIGPIPE` to the thread, as on  
   Darwin: a program without a handler ends by `SIGPIPE`. `send` with `MSG_NOSIGNAL` and a socket with  
   `SO_NOSIGPIPE` give only the error.

@@ -303,6 +303,7 @@ signals-altstack signals 0 -- --timeout 60 --env MODE=altstack
 signals-host signals 0 -- --timeout 60 --env MODE=host
 signals-term signals 143 -- --timeout 60 --env MODE=term
 signals-threadkill signals 0 -- --timeout 120 --env MODE=threadkill
+sigflags sigflags 0 -- --timeout 60
 sigchld sigchld 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"

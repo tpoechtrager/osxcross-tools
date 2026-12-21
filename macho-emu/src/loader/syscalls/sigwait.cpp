@@ -1,0 +1,58 @@
+// sigwait: takes a pending signal of a set without running its handler, see syscalls/signals.h.
+#include "core/machine.h"
+#include "syscalls/signals.h"
+
+namespace {
+const uint32_t UNBLOCKABLE = 1u << (9 - 1) | 1u << (17 - 1); // SIGKILL, SIGSTOP
+} // namespace
+
+// sigwait(set): the number of a pending signal of SET, which is then no longer pending; 0: none yet, ask again. As
+// sysSigsuspend, the loader waits a while itself when no other thread of the guest can send one.
+void Signals::sysSigwait(Thread& t, uint32_t set) {
+  set &= ~UNBLOCKABLE;
+
+  auto take = [&]() {
+    collectHost();
+    uint32_t p = (procPending | t.pending) & set;
+
+    if (!p) {
+      return 0;
+    }
+
+    int sig = __builtin_ctz(p) + 1;
+
+    if (t.pending & 1u << (sig - 1)) {
+      t.pending &= ~(1u << (sig - 1));
+    } else {
+      procPending &= ~(1u << (sig - 1));
+    }
+
+    return sig;
+  };
+
+  int sig = take();
+
+  if (!sig && (!m.sched.multi() || m.cpu().realThreads())) {
+    if (!m.cpu().realThreads() && timerAt <= 0 && !watcher.joinable()) {
+      throw Fail(EXIT_DEADLOCK, "sigwait waits for a signal that nothing can send, " + m.where());
+    }
+
+    Machine::HostWait unlocked(m);
+    std::unique_lock<std::mutex> l(tmu);
+    double wait = 0.05;
+
+    if (timerAt > 0) {
+      wait = std::min(wait, timerAt - now());
+    }
+
+    if (wait > 0 && !hostPending.load()) {
+      tcv.wait_for(l, std::chrono::duration<double>(wait));
+    }
+  }
+
+  if (!sig) {
+    sig = take();
+  }
+
+  m.setRet(sig);
+}

@@ -82,6 +82,7 @@ const CallInfo CALLS[] = {
     {guest::Call::SetITimer, "SetITimer", Result::NegErrno, true},
     {guest::Call::GetITimer, "GetITimer", Result::NegErrno, true},
     {guest::Call::SigSuspend, "SigSuspend", Result::NegErrno, true},
+    {guest::Call::SigWait, "SigWait", Result::NegErrno, true},
     {guest::Call::SigReturn, "SigReturn", Result::Plain, false},
     {guest::Call::PthreadKill, "PthreadKill", Result::NegErrno, true},
     {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},

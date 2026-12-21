@@ -20,7 +20,8 @@ enum DarwinSignal {
   D_WINCH, D_INFO, D_USR1, D_USR2
 };
 
-enum { D_SA_ONSTACK = 1, D_SA_RESETHAND = 4, D_SA_NODEFER = 16, D_SA_SIGINFO = 64 };
+enum { D_SA_ONSTACK = 1, D_SA_RESTART = 2, D_SA_RESETHAND = 4, D_SA_NOCLDSTOP = 8, D_SA_NODEFER = 16,
+       D_SA_NOCLDWAIT = 32, D_SA_SIGINFO = 64 };
 enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
 enum { D_EPERM = 1, D_ESRCH = 3, D_EINTR = 4, D_ENOMEM = 12, D_EFAULT = 14, D_EINVAL = 22 };
 
@@ -149,6 +150,7 @@ bool Signals::isCall(uint64_t num) {
     case guest::Call::SigReturn:
     case guest::Call::PthreadKill:
     case guest::Call::PthreadSigMask:
+    case guest::Call::SigWait:
       return true;
   }
 
@@ -398,7 +400,7 @@ void Signals::collectHost() {
   uint32_t b = hostPending.exchange(0);
 
   for (int s = 1; s < NSIG_D; s++) {
-    if (b & bit(s) && act[s].handler != 1) {
+    if (b & bit(s) && !discarded(s)) {
       procPending |= bit(s);
       procInfo[s] = Info();
       procInfo[s].code = hostInfo[s].code;
@@ -409,9 +411,24 @@ void Signals::collectHost() {
   }
 }
 
+// Darwin drops a signal that is ignored, by SIG_IGN or by a default action that ignores it, also when it is blocked;
+// SIGCONT is kept (p_sigignore in xnu's setsigvec).
+bool Signals::discarded(int sig) {
+  if (sig == D_KILL || sig == D_STOP) {
+    return false;
+  }
+
+  switch (sig) {
+    case D_URG: case D_CHLD: case D_IO: case D_WINCH: case D_INFO:
+      return act[sig].handler <= 1;
+  }
+
+  return act[sig].handler == 1;
+}
+
 void Signals::raiseProc(int sig, const Info& i) {
-  if (act[sig].handler == 1 && sig != D_KILL && sig != D_STOP) {
-    return; // ignored signals are discarded
+  if (discarded(sig)) {
+    return;
   }
 
   procPending |= bit(sig);
@@ -430,7 +447,7 @@ void Signals::sigpipe() {
 }
 
 void Signals::raiseThread(Thread& t, int sig, const Info& i) {
-  if (act[sig].handler == 1 && sig != D_KILL && sig != D_STOP) {
+  if (discarded(sig)) {
     return;
   }
 
@@ -453,6 +470,7 @@ void Signals::defaultAction(int sig) {
       m.exitStatus = EXIT_ABORT;
       m.cpu().stop();
       return;
+
   }
 
   // The loader ends by the signal itself, so that a waiting parent sees it. No core file of the loader.
@@ -477,11 +495,13 @@ void Signals::defaultAction(int sig) {
 // Delivers the first pending signal that the thread does not block. ASYNC: the thread was interrupted from
 // outside; at a PC where asyncOk refuses, the signal waits (retry) and the thread is interrupted again later.
 bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
+  bool delivered = false;
+
   for (;;) {
     uint32_t ready = (procPending | t.pending) & ~t.mask;
 
     if (!ready) {
-      return false;
+      return delivered;
     }
 
     if (async && !asyncOk(pc)) {
@@ -490,7 +510,7 @@ bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
       kickIds.insert(curId());
       startWatcher();
       wake();
-      return false;
+      return delivered;
     }
 
     int sig = __builtin_ctz(ready) + 1;
@@ -508,7 +528,7 @@ bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
       defaultAction(sig);
 
       if (m.exitStatus >= 0) {
-        return false;
+        return delivered;
       }
 
       continue;
@@ -518,7 +538,11 @@ bool Signals::deliverPending(Thread& t, bool async, uint64_t pc) {
       continue;
     }
 
-    return deliver(t, sig, i);
+    // As xnu's bsd_ast, every signal that can be taken now gets its frame, each on top of the one before: the last
+    // handler runs first, and its sigreturn starts the handler below it.
+    deliver(t, sig, i);
+    delivered = true;
+    async = false;
   }
 }
 
@@ -533,12 +557,13 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   std::vector<uint64_t> st = c.threadState();
   uint64_t sp = c.reg(R_SP) & ai.mask;
   bool altOn = t.altSize && !(t.altFlags & D_SS_DISABLE);
-  bool onAlt = altOn && sp - t.altSp < t.altSize;
+  const bool wasOnAlt = altOn && sp - t.altSp < t.altSize;
+  bool onAlt = wasOnAlt, switched = false;
   uint64_t top = sp - 128; // the red zone of x86_64 and arm64
 
   if ((a.flags & D_SA_ONSTACK) && altOn && !onAlt) {
     top = t.altSp + t.altSize;
-    onAlt = true;
+    onAlt = switched = true;
   }
 
   uint64_t mc = (top - L.mcSize) & ~15ull;
@@ -546,21 +571,35 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   uint64_t info = (uc - L.infoSize) & ~15ull;
   std::vector<uint8_t> bi(L.infoSize), bu(L.ucSize), bm(L.mcSize);
 
+  // xnu's sendsig: si_addr is the pc for a signal that is not a fault, and si_status the signal number for one that
+  // kill, raise or a timer sent (W_EXITCODE(signum, 0) in its kill path).
+  uint64_t pc = c.reg(R_PC) & ai.mask & (ai.a64 || ai.x86 ? ~0ull : ~1ull);
+  int status = i.status;
+
+  if (!i.fault && sig != D_CHLD && sig != D_PIPE) {
+    status = sig;
+  }
+
   put(bi, 0, sig, 4);
   put(bi, 8, i.code, 4);
   put(bi, 12, i.pid, 4);
   put(bi, 16, i.uid, 4);
-  put(bi, 20, i.status, 4);
-  put(bi, L.infoAddr, i.addr, ws);
+  put(bi, 20, status, 4);
+  put(bi, L.infoAddr, i.fault ? i.addr : pc, ws);
   put(bi, L.infoValue, i.value, ws);
 
+  // The handler runs with the current mask (that of sigsuspend) and the handler's; uc_sigmask is the one to return to.
+  const uint32_t current = t.mask;
   uint32_t saved = t.hasSaved ? t.savedMask : t.mask;
   t.hasSaved = false;
-  put(bu, 0, onAlt, 4);
+
+  // uc_onstack and SS_ONSTACK: whether the interrupted code ran on the alternate stack; uc_stack: the stack pointer of
+  // the frame and the size of the alternate stack when the signal switched to it (sendsig_fill_uctx of xnu).
+  put(bu, 0, wasOnAlt, 4);
   put(bu, 4, saved, 4);
-  put(bu, L.ucStack, t.altSp, ws);
-  put(bu, L.ucStack + ws, t.altSize, ws);
-  put(bu, L.ucStack + 2 * ws, t.altFlags | (onAlt ? D_SS_ONSTACK : 0), 4);
+  put(bu, L.ucStack, info, ws);
+  put(bu, L.ucStack + ws, switched ? t.altSize : 0, ws);
+  put(bu, L.ucStack + 2 * ws, wasOnAlt ? D_SS_ONSTACK : 0, 4);
   put(bu, L.ucMcsize, L.mcSize, ws);
   put(bu, L.ucMcontext, mc, ws);
 
@@ -589,10 +628,13 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
     t.frames.erase(t.frames.begin());
   }
 
-  t.mask = (saved | a.mask | (a.flags & D_SA_NODEFER ? 0 : bit(sig))) & ~UNBLOCKABLE;
+  t.mask = (current | a.mask | (a.flags & D_SA_NODEFER ? 0 : bit(sig))) & ~UNBLOCKABLE;
 
-  if (a.flags & D_SA_RESETHAND) {
-    act[sig] = Action();
+  // SA_RESETHAND: the handler becomes SIG_DFL and SA_SIGINFO and SA_NODEFER go; the mask, SA_ONSTACK and SA_RESTART
+  // stay. xnu's postsig does not reset SIGILL and SIGTRAP.
+  if ((a.flags & D_SA_RESETHAND) && sig != D_ILL && sig != D_TRAP) {
+    act[sig].handler = 0;
+    act[sig].flags &= ~(uint32_t)(D_SA_SIGINFO | D_SA_NODEFER);
     setHostAction(sig);
   }
 
@@ -657,6 +699,7 @@ bool Signals::fault(const Fault& f) {
   Info i;
   i.code = f.sigCode;
   i.addr = f.addr;
+  i.fault = true;
   return deliver(t, f.sig, i);
 }
 
@@ -830,7 +873,7 @@ void Signals::syscall(uint64_t num) {
     case guest::Call::SigAction: { // sigaction(sig, act, oact, trampoline): struct sigaction of Darwin
       int sig = (int)r0;
 
-      if (sig <= 0 || sig >= NSIG_D || (r1 && (sig == D_KILL || sig == D_STOP))) {
+      if (sig <= 0 || sig >= NSIG_D || sig == D_KILL || sig == D_STOP) { // also a query, as xnu
         m.setRet(-D_EINVAL);
         return;
       }
@@ -838,9 +881,17 @@ void Signals::syscall(uint64_t num) {
       uint8_t b[16] = {};
 
       if (r2) {
+        // The flags as xnu reports them: not SA_RESETHAND, and SA_NOCLDSTOP and SA_NOCLDWAIT of the process for
+        // SIGCHLD only.
+        uint32_t fl = act[sig].flags & (D_SA_ONSTACK | D_SA_RESTART | D_SA_NODEFER | D_SA_SIGINFO);
+
+        if (sig == D_CHLD) {
+          fl |= chldFlags;
+        }
+
         memcpy(b, &act[sig].handler, ws);
         memcpy(b + ws, &act[sig].mask, 4);
-        memcpy(b + ws + 4, &act[sig].flags, 4);
+        memcpy(b + ws + 4, &fl, 4);
 
         if (!mem.write(r2, b, ws + 8)) {
           m.setRet(-D_EFAULT);
@@ -865,7 +916,11 @@ void Signals::syscall(uint64_t num) {
           tramp = m.reg(R_A3) & ai.mask;
         }
 
-        if (a.handler == 1) { // discards what is pending
+        if (sig == D_CHLD) { // SIG_IGN implies SA_NOCLDWAIT
+          chldFlags = (a.flags & D_SA_NOCLDSTOP) | (a.flags & D_SA_NOCLDWAIT || a.handler == 1 ? D_SA_NOCLDWAIT : 0);
+        }
+
+        if (discarded(sig) || (sig == D_CONT && a.handler == 0)) { // discards what is pending
           procPending &= ~bit(sig);
 
           for (auto& kv : threads) {
@@ -1123,6 +1178,10 @@ void Signals::syscall(uint64_t num) {
 
     case guest::Call::SigSuspend: // sigsuspend(mask): -EINTR after a handler, 1: nothing arrived, ask again
       sysSigsuspend(t, (uint32_t)r0);
+      return;
+
+    case guest::Call::SigWait:
+      sysSigwait(t, (uint32_t)r0);
       return;
   }
 }
