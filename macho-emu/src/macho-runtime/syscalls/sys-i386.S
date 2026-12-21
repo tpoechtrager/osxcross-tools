@@ -85,9 +85,19 @@
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041
 
-// The loader delivers signals to handlers on arm64, 32-bit ARM and x86_64 only: it never starts this.
+// The loader starts a signal handler here, with esp 16 byte aligned: ecx handler, edx signal, ebx siginfo_t, esi
+// ucontext_t. The handler gets them on the stack (cdecl). When it returns, sigreturn restores the registers of the
+// ucontext_t.
   .globl    _emu_sigtramp
 _emu_sigtramp:
+  subl      $4, %esp
+  pushl     %esi
+  pushl     %ebx
+  pushl     %edx
+  calll     *%ecx
+  movl      %esi, %ecx
+  movl      $184, %eax
+  int       $0x80
   ud2
 
 // off_t lseek(int fd, off_t offset, int whence): the loader takes the 32-bit layout of sys.S, fd in the first
@@ -106,12 +116,34 @@ _emu_lseek:
   popl      %ebx
   ret
 
-// int setjmp(jmp_buf): ebx, esi, edi, ebp, esp and the return address (24 bytes of the 72 of jmp_buf).
+// int setjmp(jmp_buf): ebx, esi, edi, ebp, esp and the return address (24 bytes of the 72 of jmp_buf), then at 24
+// whether the signal mask was saved and at 28 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
+// sigprocmask (48) takes how in ecx, set in edx and the old mask in ebx.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
-__setjmp:
+  movl      4(%esp), %eax
+  movl      $1, 24(%eax)
+  jmp       2f
 _sigsetjmp:
   movl      4(%esp), %eax
+  movl      8(%esp), %ecx
+  movl      %ecx, 24(%eax)
+  testl     %ecx, %ecx
+  jz        1f
+2:
+  pushl     %ebx
+  leal      28(%eax), %ebx
+  xorl      %edx, %edx
+  movl      $1, %ecx
+  movl      $48, %eax
+  int       $0x80
+  popl      %ebx
+  movl      4(%esp), %eax
+  jmp       1f
+__setjmp:
+  movl      4(%esp), %eax
+  movl      $0, 24(%eax)
+1:
   movl      %ebx, 0(%eax)
   movl      %esi, 4(%eax)
   movl      %edi, 8(%eax)
@@ -125,8 +157,18 @@ _sigsetjmp:
 
   .globl    _longjmp, __longjmp, _siglongjmp
 _longjmp:
-__longjmp:
 _siglongjmp:
+  movl      4(%esp), %ecx
+  cmpl      $0, 24(%ecx)
+  je        __longjmp
+  pushl     %ebx
+  leal      28(%ecx), %edx
+  xorl      %ebx, %ebx
+  movl      $3, %ecx
+  movl      $48, %eax
+  int       $0x80
+  popl      %ebx
+__longjmp:
   movl      4(%esp), %ecx
   movl      8(%esp), %eax
   testl     %eax, %eax

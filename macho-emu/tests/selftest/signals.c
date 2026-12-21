@@ -2,7 +2,7 @@
      (none)    sigaction, signal, raise, kill, masks, pending signals, SA_SIGINFO, SA_RESETHAND, SA_NODEFER,
                SIG_IGN, sigsetjmp, abort with a handler, pthread_kill and the masks of threads
      alarm     alarm, setitimer with an interval, pause, sigsuspend; the registers of an interrupted loop
-     fault     SIGSEGV, SIGBUS, SIGILL (SIGFPE on x86_64) to a handler: siginfo_t, the pc in the ucontext_t,
+     fault     SIGSEGV, SIGBUS, SIGILL (SIGFPE on x86) to a handler: siginfo_t, the pc in the ucontext_t,
                siglongjmp out of the handler, a handler that repairs the fault and returns, a PROT_NONE page
      altstack  a stack overflow handled on the alternate stack
      host      signals of the host: SIGUSR1 and SIGTERM from another process, SIGPIPE, SIGCHLD, and the status of a
@@ -48,6 +48,8 @@ static uintptr_t pc_of(void* ucv) {
   ucontext_t* uc = ucv;
 #if defined(__x86_64__)
   return uc->uc_mcontext->__ss.__rip;
+#elif defined(__i386__)
+  return uc->uc_mcontext->__ss.__eip;
 #elif defined(__arm64__) || defined(__aarch64__)
   return (uintptr_t)uc->uc_mcontext->__ss.__pc;
 #else
@@ -309,6 +311,8 @@ static void repair(int sig, siginfo_t* si, void* ucv) {
   with_info(sig, si, ucv);
 #if defined(__x86_64__)
   uc->uc_mcontext->__ss.__rdi = (uintptr_t)target;
+#elif defined(__i386__) /* write_at loads its argument from the stack into eax */
+  uc->uc_mcontext->__ss.__eax = (uintptr_t)target;
 #elif defined(__arm64__) || defined(__aarch64__)
   uc->uc_mcontext->__ss.__x[0] = (uintptr_t)target;
 #else
@@ -329,7 +333,7 @@ __attribute__((noinline)) static void write_at(volatile char* p) {
 }
 
 __attribute__((noinline)) static void undefined(void) {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__i386__)
   __asm__ volatile("ud2");
 #elif defined(__arm64__) || defined(__aarch64__)
   __asm__ volatile(".inst 0x00000000"); /* udf #0 */
@@ -408,7 +412,7 @@ static void faults(void) {
     munmap((void*)p, (size_t)pg);
   }
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__i386__)
   {
     volatile int zero = 0;
     if (!sigsetjmp(jb, 1)) {

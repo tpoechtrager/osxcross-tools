@@ -192,9 +192,14 @@ void NativeCpu::kickThread(uint64_t id) {
 
 // The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
 // block (the helper keeps it in the context).
-static int stateSlot(bool x86, bool a32, int i) {
+static int stateSlot(bool x86, bool i386, bool a32, int i) {
   if (x86) {
     static const int s[21] = {0, -1, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, -1, -1, -1, -1, 10, -1, -1, -1, -1};
+    return s[i];
+  }
+
+  if (i386) { // eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs, gs
+    static const int s[16] = {0, 3, 1, 2, 5, 4, 6, 7, -1, -1, 8, -1, -1, -1, -1, -1};
     return s[i];
   }
 
@@ -202,11 +207,11 @@ static int stateSlot(bool x86, bool a32, int i) {
 }
 
 std::vector<uint64_t> NativeCpu::threadState() {
-  bool a32 = slots->wsize == 4;
-  std::vector<uint64_t> v(x86 ? 21 : a32 ? 17 : 34);
+  bool a32 = slots->wsize == 4 && !i386;
+  std::vector<uint64_t> v(x86 ? 21 : i386 ? 16 : a32 ? 17 : 34);
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, a32, (int)i);
+    int s = stateSlot(x86, i386, a32, (int)i);
     v[i] = s < 0 ? 0 : C().regs[s];
   }
 
@@ -219,10 +224,10 @@ std::vector<uint64_t> NativeCpu::threadState() {
 }
 
 void NativeCpu::setThreadState(const std::vector<uint64_t>& v) {
-  bool a32 = slots->wsize == 4;
+  bool a32 = slots->wsize == 4 && !i386;
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, a32, (int)i);
+    int s = stateSlot(x86, i386, a32, (int)i);
 
     if (s >= 0) {
       C().regs[s] = v[i] & wmask;

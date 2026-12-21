@@ -68,7 +68,13 @@ const Layout& layout(const ArchInfo& ai) {
   static const Layout a64_32 = {64, 24, 28, 32, 8, 20, 24, 28, 816, 16, 34};
   static const Layout x64 = {104, 24, 32, 56, 8, 32, 40, 48, 712, 16, 21};
   static const Layout a32 = {64, 24, 28, 32, 8, 20, 24, 28, 340, 12, 17};
-  return ai.x86 ? x64 : ai.a64 ? (ai.ws == 8 ? a64 : a64_32) : a32;
+  static const Layout x86_32 = {64, 24, 28, 32, 8, 20, 24, 28, 600, 12, 16};
+  return ai.x86 ? (ai.ws == 8 ? x64 : x86_32) : ai.a64 ? (ai.ws == 8 ? a64 : a64_32) : a32;
+}
+
+// The width of a register in the thread state of the mcontext (arm64 and arm64_32: 8, cpsr 4).
+int regWidth(const ArchInfo& ai) {
+  return ai.a64 || (ai.x86 && ai.ws == 8) ? 8 : 4;
 }
 
 void put(std::vector<uint8_t>& b, uint64_t off, uint64_t v, int n) {
@@ -213,7 +219,15 @@ bool Signals::asyncOk(uint64_t pc) {
     return true;
   }
 
-  if (ai.x86) { // movl $num, %eax; movq %rcx, %r10; syscall
+  if (ai.x86 && ai.ws == 4) { // movl $num, %eax; int $0x80
+    uint8_t b[7];
+
+    if (!m.mem().read(pc - 7, b, 7) || b[0] != 0xb8 || b[5] != 0xcd || b[6] != 0x80) {
+      return false;
+    }
+
+    num = b[1] | b[2] << 8 | b[3] << 16 | (uint64_t)b[4] << 24;
+  } else if (ai.x86) { // movl $num, %eax; movq %rcx, %r10; syscall
     uint8_t b[10];
 
     if (!m.mem().read(pc - 10, b, 10) || b[0] != 0xb8 || b[8] != 0x0f || b[9] != 0x05) {
@@ -550,17 +564,15 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   put(bu, L.ucMcsize, L.mcSize, ws);
   put(bu, L.ucMcontext, mc, ws);
 
-  // The exception state: the fault address in far (arm64: __far at 0; ARM: __far at 8; x86_64: __faultvaddr at 8).
+  // The exception state: the fault address in far (arm64: __far at 0; ARM: __far at 8; x86: __faultvaddr at 8).
+  const int rw = regWidth(ai);
+
   if (sig == D_SEGV || sig == D_BUS) {
-    put(bm, ai.a64 ? 0 : 8, i.addr, ai.a64 || ai.x86 ? 8 : 4);
+    put(bm, ai.a64 ? 0 : 8, i.addr, rw);
   }
 
-  for (int r = 0; r < L.nregs; r++) {
-    if (ai.a64) {
-      put(bm, L.ssOff + 8 * r, st[r], r == 33 ? 4 : 8); // cpsr is 4 bytes
-    } else {
-      put(bm, L.ssOff + (ai.x86 ? 8 : 4) * r, st[r], ai.x86 ? 8 : 4);
-    }
+  for (int r = 0; r < L.nregs && r < (int)st.size(); r++) {
+    put(bm, L.ssOff + rw * r, st[r], ai.a64 && r == 33 ? 4 : rw); // cpsr is 4 bytes
   }
 
   if (!c.write(info, bi.data(), bi.size()) || !c.write(uc, bu.data(), bu.size()) ||
@@ -620,13 +632,10 @@ void Signals::sigreturn(Thread& t) {
   }
 
   std::vector<uint64_t> st(L.nregs);
+  const int rw = regWidth(ai);
 
   for (int r = 0; r < L.nregs; r++) {
-    if (ai.a64) {
-      st[r] = get(bm, L.ssOff + 8 * r, r == 33 ? 4 : 8);
-    } else {
-      st[r] = get(bm, L.ssOff + (ai.x86 ? 8 : 4) * r, ai.x86 ? 8 : 4);
-    }
+    st[r] = get(bm, L.ssOff + rw * r, ai.a64 && r == 33 ? 4 : rw);
   }
 
   c.setThreadState(st);

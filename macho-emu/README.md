@@ -603,8 +603,9 @@ Limits:
   interrupted: the handler runs when the call returns.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
   program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
-  no `rbx` and `r12` to `r15`), the others read as 0. They are restored all the same. The FP and SIMD  
-  registers are not in `uc_mcontext` in either mode, but they are restored.
+  no `rbx` and `r12` to `r15`; on i386: no `eflags` and segment registers), the others read as 0. They are  
+  restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
+  restored. A handler cannot change the segment registers of i386.
 - `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
   the program itself. `SIGSTOP` and the other stop signals stop the loader.
 
