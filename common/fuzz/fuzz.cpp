@@ -45,6 +45,7 @@
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
+#include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/lzvn.h"
@@ -183,6 +184,14 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
       window.read(0, &byte, length != 0 ? 1 : 0, error);
     }
   }
+
+  // A prefix of a real Apple archive that holds the table and the
+  // signatures is validly signed, so the result is not checked here.
+  archive::XarSignatureResult result;
+  archive::verifyXarSignature(
+      reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
+      error);
+  archive::verifyXarMembers(reader, error);
 }
 
 FUZZ_UNUSED void fuzzPbzx(const uint8_t *data, size_t size) {
