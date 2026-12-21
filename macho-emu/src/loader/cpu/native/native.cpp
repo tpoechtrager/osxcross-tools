@@ -95,6 +95,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
 
   mainChan.regs.assign(slots->nregs, 0);
   wmask = slots->wsize == 8 ? ~0ull : 0xffffffffull;
+  guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
   if (arch == ARCH_ARM64_32) {
     ops.push_back({Addr32, 0, 0, 0, -1, false});
@@ -843,7 +844,7 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
 
   mainChan.regs[slots->pc] = start & wmask;
   pushName();
-  ops.push_back({RealThreads, (uint64_t)slots->wsize, 0, 0, -1, false});
+  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, -1, false});
   sendBlock(mainChan);
   serve(mainChan, deadline, l);
 
