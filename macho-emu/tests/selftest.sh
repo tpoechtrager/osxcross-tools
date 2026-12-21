@@ -901,8 +901,9 @@ if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
   fi
 fi
-# The Objective-C runtime (objc/, marked by the file objc-runtime in the runtime directory): a program linked against
-# the SDK's libobjc, whose output must be what macOS 26 printed.
+# The Objective-C runtime (objc/, marked by the file objc-runtime in the runtime directory) and CoreFoundation
+# (corefoundation/, marked by corefoundation-runtime): programs linked against the SDK's libobjc and CoreFoundation,
+# whose output must be what macOS 26 printed.
 objc_cf_check() {
   local name=$1 src=$2 want=$3; shift 3
   n=$((n+1))
@@ -917,6 +918,10 @@ objc_cf_check() {
 if [ -f "$RT/objc-runtime" ]; then
   objc_cf_check objc-basic "$B/tests/selftest/objc-basic.m" "$B/tests/selftest/objc-basic.expected" \
     -fobjc-arc -fobjc-exceptions -lobjc
+fi
+if [ -f "$RT/corefoundation-runtime" ]; then
+  objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \
+    -framework CoreFoundation
 fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
 # Unicorn run and, with EMU_NATIVE=1, in the --native run. The lines must come in this order.

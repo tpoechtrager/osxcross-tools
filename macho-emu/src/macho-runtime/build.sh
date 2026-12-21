@@ -425,9 +425,12 @@ if [ $A64 = 1 ]; then
 fi
 [ "${ZLIB:-1}" = 1 ] && . "$B/src/macho-runtime/usrlib/build-zlib.sh"
 [ "${LIBCXX:-1}" = 1 ] && . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
-# The Objective-C runtime (with libc++abi for its exceptions) replaces the stand-in on the 64-bit variants; OBJC=0
-# keeps the stand-in.
+# The Objective-C runtime (with libc++abi for its exceptions) of the 64-bit variants and CoreFoundation of macOS
+# replace the stand-ins: OBJC=0 and COREFOUNDATION=0 keep the stand-ins.
 if [ $A64 = 1 ] && [ "${OBJC:-1}" = 1 ] && [ -f "$O/libc++abi.dylib" ]; then
   . "$B/src/macho-runtime/objc/build-objc.sh"
+fi
+if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]; then
+  . "$B/src/macho-runtime/corefoundation/build-corefoundation.sh"
 fi
 echo "Done: $O"

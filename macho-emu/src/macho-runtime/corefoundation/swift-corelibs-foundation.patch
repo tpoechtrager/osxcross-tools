@@ -1,0 +1,50 @@
+diff --git a/CFRuntime.c b/CFRuntime.c
+index 5a5ee09..2256253 100644
+--- a/CFRuntime.c
++++ b/CFRuntime.c
+@@ -1160,7 +1160,7 @@ _CFThreadRef _CF_pthread_main_thread_np(void) {
+ 
+ 
+ 
+-#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI
++#if TARGET_OS_LINUX || TARGET_OS_BSD || TARGET_OS_WASI || EMU_CF
+ static void __CFInitialize(void) __attribute__ ((constructor));
+ #endif
+ #if TARGET_OS_WIN32
+@@ -1716,7 +1716,7 @@ static void _CFRelease(CFTypeRef CF_RELEASES_ARGUMENT cf) {
+             allocator = CFGetAllocator(cf);
+             usesSystemDefaultAllocator = _CFAllocatorIsSystemDefault(allocator);
+ 
+-            if (__kCFAllocatorTypeID_CONST != __CFGenericTypeID_inline(cf)) {
++            if (_kCFRuntimeIDCFAllocator != __CFGenericTypeID_inline(cf)) {
+                 allocatorToRelease = (CFAllocatorRef _Nonnull)__CFGetAllocator(cf);
+             }
+ 	}
+diff --git a/CFUtilities.c b/CFUtilities.c
+index eed25f1..d71946e 100644
+--- a/CFUtilities.c
++++ b/CFUtilities.c
+@@ -113,6 +113,10 @@ CF_PRIVATE os_log_t _CFMethodSignatureROMLog(void) {
+     return logger;
+ }
+ 
++// The name comes from a private header that the SDK lacks; it only labels log messages.
++#ifndef OS_LOG_SUBSYSTEM_RUNTIME_ISSUES
++#define OS_LOG_SUBSYSTEM_RUNTIME_ISSUES "com.apple.runtime-issues"
++#endif
+ CF_PRIVATE os_log_t _CFRuntimeIssuesLog(void) {
+     static os_log_t logger;
+     static dispatch_once_t onceToken;
+diff --git a/internalInclude/CFInternal.h b/internalInclude/CFInternal.h
+index a348793..ea22198 100644
+--- a/internalInclude/CFInternal.h
++++ b/internalInclude/CFInternal.h
+@@ -163,7 +163,7 @@ typedef struct os_log_s *os_log_t;
+ #endif
+ 
+ #include "ForFoundationOnly.h"
+-#if DEPLOYMENT_RUNTIME_SWIFT
++#if DEPLOYMENT_RUNTIME_SWIFT || EMU_CF
+ #include "ForSwiftFoundationOnly.h"
+ #include "CFString.h"
+ #endif
