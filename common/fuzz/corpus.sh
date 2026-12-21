@@ -215,6 +215,84 @@ if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
     -outform der > "$out/cms/openssl-detached.der" 2> /dev/null || true
 fi
 
+# The crypto target (see fuzz-crypto.cpp): RSA and ECDSA signatures that
+# verify, made with the openssl tool, and inputs of the ciphers and hashes,
+# which need none.
+if [ -d "$out/crypto" ]; then
+  "$python" -I - "$work/crypto" "$out/crypto" <<'PYTHON'
+import hashlib
+import os
+import subprocess
+import sys
+
+work, out = sys.argv[1], sys.argv[2]
+os.makedirs(work, exist_ok=True)
+
+
+def seed(name, data):
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(data)
+
+
+def openssl(*args):
+    return subprocess.run(("openssl",) + args, check=True,
+                          stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL).stdout
+
+
+def integer(der):
+    """The value of a DER INTEGER at the start of 'der', and the rest."""
+    size = der[1]
+    return der[2:2 + size].lstrip(b"\0"), der[2 + size:]
+
+
+message = os.path.join(work, "message")
+with open(message, "wb") as f:
+    f.write(b"fuzz")
+
+try:
+    for algorithm, (selector, name) in enumerate(((0, "sha1"),
+                                                  (1, "sha256"),
+                                                  (2, "sha384"))):
+        digest = hashlib.new(name, b"fuzz").digest()
+        for bits in (1024, 2048):
+            key = os.path.join(work, "rsa%d.key" % bits)
+            if not os.path.exists(key):
+                openssl("genpkey", "-algorithm", "RSA", "-pkeyopt",
+                        "rsa_keygen_bits:%d" % bits, "-out", key)
+            modulus = bytes.fromhex(openssl(
+                "rsa", "-in", key, "-noout", "-modulus").decode()
+                .strip().split("=")[1])
+            signature = openssl("dgst", "-" + name, "-sign", key, message)
+            seed("rsa%d-%s" % (bits, name),
+                 bytes([0, selector]) + len(modulus).to_bytes(2, "big") +
+                 modulus + b"\3\1\0\1" + digest + signature)
+        key = os.path.join(work, "ec.key")
+        if not os.path.exists(key):
+            openssl("genpkey", "-algorithm", "EC", "-pkeyopt",
+                    "ec_paramgen_curve:P-256", "-out", key)
+        point = openssl("pkey", "-in", key, "-pubout", "-outform",
+                        "DER")[-64:]
+        der = openssl("dgst", "-" + name, "-sign", key, message)
+        r, rest = integer(der[2:])
+        s, _ = integer(rest)
+        seed("ecdsa-" + name, bytes([1, selector]) + point + digest +
+             r.rjust(32, b"\0") + s.rjust(32, b"\0"))
+except (OSError, subprocess.CalledProcessError):
+    print("openssl failed: no RSA and ECDSA seeds", file=sys.stderr)
+
+# CBC: AES with each key size, 3DES, RC2 with a 5-byte key.
+for name, selector, key, block in (("aes128", 0, 16, 16),
+                                   ("aes256", 3, 32, 16),
+                                   ("3des", 1, 24, 8),
+                                   ("rc2", 2, 5, 8)):
+    seed("cbc-" + name, bytes([2, selector, key]) + bytes(range(key)) +
+         bytes(block) + hashlib.sha256(name.encode()).digest() * 3)
+seed("hash-empty", bytes([3, 0]))
+seed("hash-blocks", bytes([3, 63]) + bytes(range(256)) * 3)
+PYTHON
+fi
+
 # Small files for the targets that need no tool: a time-stamp response (a
 # status without a token), URLs, requirements and patterns of the rules of
 # CodeResources, each with a text to search.
