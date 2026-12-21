@@ -2,8 +2,8 @@
 
 The functions of Apple's `pkgutil` that work on package files (`.pkg`, XAR archives). The commands of
 the receipt database of an installed macOS (`--pkgs`, `--files`, `--forget` and the others of its usage
-text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature` and
-`--payload-files` are implemented so far; `--expand`, `--expand-full`, `--flatten` and `--bom` exit with
+text) need a Mac and exit with status 2 and a message. Of the file commands only `--check-signature`,
+`--payload-files` and `--bom` are implemented so far; `--expand`, `--expand-full` and `--flatten` exit with
 status 2 and say that they are not implemented.
 
 ## Build
@@ -25,6 +25,14 @@ first. A package without a payload gives no output. The Payload may be a plain c
 format), or a gzip, xz, bzip2 or pbzx stream of one. The list comes from the cpio archive, not from the
 Bom (Apple's tool was only measured with packages whose Bom and cpio archive agree). A file that is not
 a package, or a damaged payload, gives `Could not open package to list files: <path>` and status 1.
+
+## `--bom <package>`
+
+Writes the `Bom` members (at the top level of a component package, and in each `<name>.pkg` directory of a
+product archive) into a new directory `/tmp/<package file name>.boms.<6 random characters>` with the
+directory structure of the package (mode 0700 for the directories, 0644 for the files) and prints the path of
+each file, as Apple's pkgutil does. The files are not parsed. A file that is not a package gives `Could not
+open package to extract Bom: <path>` and status 1. The times of the files are not set to those of the members.
 
 ## `--check-signature <package>`
 

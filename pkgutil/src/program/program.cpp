@@ -13,6 +13,7 @@
 
 #include "program/program.h"
 
+#include "files/bom.h"
 #include "files/payload.h"
 #include "program/options.h"
 #include "signature/signature.h"
@@ -46,6 +47,9 @@ int run(const std::vector<std::string> &args, std::ostream &out,
 
   if (options.command == "check-signature")
     return signature::checkSignature(options.operands[0], out, err);
+
+  if (options.command == "bom")
+    return files::extractBoms(options.operands[0], out, err);
 
   if (options.command == "payload-files")
     return files::listPayloadFiles(options.operands[0], out, err);

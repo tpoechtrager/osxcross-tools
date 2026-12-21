@@ -1,6 +1,7 @@
 # Shared by Makefile and tests/Makefile: the sources of pkgutil without
 # main.cpp, relative to src/.
 LIB_SRCS = \
+  files/bom.cpp \
   files/payload.cpp \
   program/options.cpp \
   program/program.cpp \
