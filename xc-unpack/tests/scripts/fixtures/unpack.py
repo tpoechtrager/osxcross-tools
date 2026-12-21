@@ -442,6 +442,43 @@ def pbzx_cases(directory):
         plain_c, lss_c, cat_lines(entries, ""), raw=payload)
 
 
+    # The first chunks are shorter than the magic, which spans two or
+    # three chunks: raw and compressed ones, cpio and Apple Archive.
+    def xz(piece):
+        return lzma.compress(piece, format=lzma.FORMAT_XZ,
+                             check=lzma.CHECK_NONE)
+
+    def pack(data, sizes, encode, raw_head, letter=b"x"):
+        chunks = []
+        start = 0
+        for index, size in enumerate(sizes + [len(data) - sum(sizes)]):
+            piece = data[start:start + size]
+            start += size
+            if index < len(sizes) and raw_head:
+                chunks.append((len(piece), piece, True))
+            else:
+                chunks.append((len(piece), encode(piece), False))
+        return pbzx.stream(chunks, 4 << 20, b"pbz" + letter)
+
+    cases = (("pbzx-split-odc-raw", odc, [1, 2], xz, True, b"x", True),
+             ("pbzx-split-odc-xz", odc, [3], xz, False, b"x", True),
+             ("pbzx-split-newc-xz", payload, [1, 1, 1, 1], xz, False, b"x",
+              True),
+             ("pbzz-split-odc", odc, [2, 2], zlib.compress, False, b"z",
+              True),
+             ("pbzx-split-aar-raw", archive, [1, 1], xz, True, b"x", False),
+             ("pbzz-split-aar", archive, [2], zlib.compress, False, b"z",
+              False),
+             ("pbze-split-aar", archive, [1, 2], lzfse.encode, False, b"e",
+              False))
+
+    for name, data, sizes, encode, raw_head, letter, is_cpio in cases:
+        add(directory, name, pack(data, sizes, encode, raw_head, letter),
+            plain_c if is_cpio else plain_aar,
+            lss_c if is_cpio else lss_aar,
+            cat_lines(entries, "") if is_cpio else cat_aar, raw=data)
+
+
 # gzip, xz, bzip2
 
 def stream_cases(directory):

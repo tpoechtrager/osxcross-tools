@@ -265,6 +265,14 @@ def model_cases(case):
     case.add("x-pbzz-aar-select", unpack.pbzx.stream(chunks, 4 << 20,
                                                       b"pbzz"),
              args=["d/a.txt"], lines=expected(entries, ["d/a.txt"]))
+    # Streams whose first chunks are shorter than the magic.
+    case.add("x-pbzx-split-newc", unpack.pbzx.stream(
+        [(1, b"0", True), (1, b"7", True),
+         (len(nc) - 2, lzma.compress(nc[2:]), False)]), lines=tree)
+    case.add("x-pbzz-split-aar", unpack.pbzx.stream(
+        [(2, zlib.compress(archive[:2]), False),
+         (len(archive) - 2, zlib.compress(archive[2:]), False)],
+        4 << 20, b"pbzz"), lines=tree)
     # An Xcode .xip: the Content is a pbzx stream of an odc cpio archive.
     odc_all = unpack.cpio_odc(items)
     case.add("x-xip", unpack.xip_archive(odc_all), lines=tree)

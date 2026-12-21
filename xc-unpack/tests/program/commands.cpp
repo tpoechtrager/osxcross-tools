@@ -33,6 +33,8 @@ const char *const Listed[] = {
     "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
     "xz-cpio",         "bzip2-cpio",    "xz-cpio-odc",
     "pbzx",            "pbzx-odc",      "pbzx-raw",       "pbzx-one-chunk",
+    "pbzx-split-odc-raw", "pbzx-split-odc-xz", "pbzx-split-newc-xz",
+    "pbzz-split-odc",  "pbzx-split-aar-raw", "pbzz-split-aar",
     "cpio-odc-links",  "cpio-newc-links", "gzip-cpio-links",
     "xz-cpio-links",   "bzip2-cpio-links",
     "pkg-flat",        "pkg-flat-xz-plain", "pkg-flat-pbzx-bzip2",
@@ -238,7 +240,10 @@ TEST("cat without a path writes the decoded stream or the data fork") {
                               "xz-cpio-odc", "xz", "bzip2", "xz-multi",
                               "bzip2-multi", "pbzx-odc", "pbzx-raw",
                               "pbzx-one-chunk", "pbzx-links", "pbzx-text",
-                              "pbzx-empty"};
+                              "pbzx-empty", "pbzx-split-odc-raw",
+                              "pbzx-split-odc-xz", "pbzx-split-newc-xz",
+                              "pbzz-split-odc", "pbzx-split-aar-raw",
+                              "pbzz-split-aar"};
 
   for (const char *name : raws) {
     ut::Context context(name);

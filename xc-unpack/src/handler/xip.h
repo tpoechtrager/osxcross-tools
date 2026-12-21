@@ -41,8 +41,9 @@ bool runPbzxCpio(Context &context, const archive::Source &pbzx,
                  archive::CpioHandler &handler, bool &complete);
 
 // The first bytes of the decoded pbzx stream (at most 'size'); 'count' is
-// how many there are. Fails if the chunk table cannot be read or the first
-// chunk does not decode that far. Sets 'unsupported' for a missing codec.
+// how many there are. Reads as many chunks as it needs. Fails if the chunk
+// table cannot be read or a chunk does not decode that far. Sets
+// 'unsupported' for a missing codec.
 bool pbzxHead(const archive::Source &pbzx, uint8_t *head, size_t size,
               size_t &count, std::string &error, bool &unsupported);
 
