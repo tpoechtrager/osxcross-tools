@@ -29,9 +29,11 @@
 #include "common/base/util/text.h"
 #include "common/base/util/thread-budget.h"
 #include "common/base/util/worker-pool.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/udif.h"
+#include "extract/dmg-signature.h"
 #include "extract/index.h"
 #include "extract/lion.h"
 #include "extract/pax-packages.h"
@@ -63,6 +65,7 @@ struct DiskImage {
     }
   }
 
+  std::unique_ptr<DmgSeal> seal;
   image::UdifImage udif;
   image::HfsDisk hfs;
 };
@@ -73,9 +76,9 @@ struct DiskImage {
 class Indexer : public image::HfsVisitor {
 public:
   Indexer(const image::HfsVolume &volume, Index &index,
-          std::vector<image::HfsEntry> &packages)
+          std::vector<image::HfsEntry> &packages, DmgSeal *seal)
       : failed(false), entries(0), volume(volume), index(index),
-        packages(packages) {}
+        packages(packages), seal(seal) {}
 
   Action entry(const image::HfsEntry &e) override;
 
@@ -98,6 +101,7 @@ private:
   const image::HfsVolume &volume;
   Index &index;
   std::vector<image::HfsEntry> &packages;
+  DmgSeal *seal;
   std::map<std::string, size_t> directoryIndex;
 };
 
@@ -108,6 +112,11 @@ std::string directoryKey(const sdk::Location &location) {
 image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
   entries++;
   const std::string &path = e.path;
+
+  if (seal && !seal->observe(e, error)) {
+    failed = true;
+    return STOP;
+  }
 
   if (e.type == image::HfsEntry::DIRECTORY) {
     if (!sdk::mayContainSdk(path))
@@ -184,6 +193,15 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
   std::string error;
 
   if (location.kind == sdk::Location::SDK_ENTRY) {
+    if (seal && e.type == image::HfsEntry::SYMLINK &&
+        !location.rest.empty()) {
+      std::string target;
+
+      if (!volume.readLink(e, target, error) ||
+          !seal->checkLink(path, target, error))
+        return stop(error);
+    }
+
     if (location.rest.empty()) {
       // A symbolic link in the SDKs directory is an alias of an SDK.
       if (e.type == image::HfsEntry::SYMLINK) {
@@ -194,6 +212,9 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
 
         if (!volume.readLink(e, link.target, error))
           return stop(path + ": " + error);
+
+        if (seal && !seal->checkLink(path, link.target, error))
+          return stop(error);
 
         index.links.push_back(link);
       }
@@ -249,6 +270,11 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
         return stop(path + ": " + error);
     }
 
+    if (seal && !(e.type == image::HfsEntry::SYMLINK
+                      ? seal->checkLink(path, t.link, error)
+                      : seal->checkFile(path, t.data, error)))
+      return stop(error);
+
     index.toolchain.push_back(item);
   }
 
@@ -259,8 +285,8 @@ image::HfsVisitor::Action Indexer::entry(const image::HfsEntry &e) {
 class EntryJob : public PumpJob {
 public:
   EntryJob(const image::HfsVolume &volume, util::ThreadBudget &budget,
-           const image::HfsEntry &e, uint64_t id)
-      : PumpJob(budget, id), hfs(e), volume(volume) {
+           const image::HfsEntry &e, uint64_t id, const DmgSeal *seal)
+      : PumpJob(budget, id), hfs(e), volume(volume), seal(seal) {
     entry.name = e.path;
     entry.mode = e.mode;
     entry.uid = e.uid;
@@ -271,17 +297,54 @@ public:
   }
 
   bool readLinkTarget(std::string &target, std::string &message) override {
-    return volume.readLink(hfs, target, message);
+    return volume.readLink(hfs, target, message) &&
+           (!seal || seal->checkLink(hfs.path, target, message));
   }
 
   bool readFileAt(uint64_t offset, uint8_t *buffer, size_t size,
                   std::string &message) override {
-    return volume.readFile(hfs, offset, buffer, size, message);
+    if (!volume.readFile(hfs, offset, buffer, size, message))
+      return false;
+
+    if (!seal)
+      return true;
+
+    const auto *resource = seal->find(hfs.path);
+
+    if (!resource || (resource->digest.size() != 20 &&
+                      resource->digest.size() != 32)) {
+      message = "no file digest in CodeResources";
+      return false;
+    }
+
+    // Large files reach the pump in pieces. Hash the buffers that go to
+    // the router so no second read can substitute different file bytes.
+    if (!hash)
+      hash = crypto::getBackend().createHasher(
+          resource->digest.size() == 32 ? crypto::SHA256 : crypto::SHA1);
+
+    hash->update(buffer, size);
+
+    if (offset + size == hfs.size) {
+      util::Bytes digest(resource->digest.size());
+      hash->finish(digest.data());
+
+      if (util::toString(digest) != resource->digest) {
+        message = "file does not match CodeResources";
+        if (offset != 0)
+          message = hfs.path + ": " + message;
+        return false;
+      }
+    }
+
+    return true;
   }
 
 private:
   image::HfsEntry hfs;
   const image::HfsVolume &volume;
+  const DmgSeal *seal;
+  std::unique_ptr<crypto::Hasher> hash;
 };
 
 // The second walk: gives the entries of the SDKs that are written to the
@@ -289,8 +352,10 @@ private:
 class Feeder : public image::HfsVisitor {
 public:
   Feeder(const image::HfsVolume &volume, util::ThreadBudget &budget,
-         util::OrderedPool &pool, const Index &index, const Plan &plan)
-      : next(0), volume(volume), budget(budget), pool(pool), app(plan.app) {
+         util::OrderedPool &pool, const Index &index, const Plan &plan,
+         const DmgSeal *seal)
+      : next(0), volume(volume), budget(budget), pool(pool), app(plan.app),
+        seal(seal) {
     for (const OutputPlan &output : plan.outputs) {
       if (!output.package)
         routes.insert(output.platform + '\0' +
@@ -320,7 +385,7 @@ public:
                  : CONTINUE;
 
     std::unique_ptr<util::OrderedJob> job(
-        new EntryJob(volume, budget, e, next++));
+        new EntryJob(volume, budget, e, next++, seal));
 
     // The pool refuses jobs after an error of the consumer.
     return pool.submit(std::move(job)) ? CONTINUE : STOP;
@@ -333,6 +398,7 @@ private:
   util::ThreadBudget &budget;
   util::OrderedPool &pool;
   std::string app;
+  const DmgSeal *seal;
   std::set<std::string> routes;
 };
 
@@ -456,7 +522,7 @@ bool DiskWriter::writeTarballs(const Plan &plan, const ExtractOptions &options,
       index, plan, options,
       [&](util::ThreadBudget &budget, util::OrderedPool &pool,
           std::string &walkError) {
-        Feeder feeder(volume, budget, pool, index, plan);
+        Feeder feeder(volume, budget, pool, index, plan, image.seal.get());
         return volume.walk(feeder, walkError);
       },
       created, files, bytes, error);
@@ -528,9 +594,20 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
                   ", partitions: " + image.hfs.partition().scheme +
                   ", HFS+ volume '" + image.hfs.volume().volumeName() + "'");
 
+  std::string signature;
+
+  if (options.verifySignature) {
+    image.seal.reset(new DmgSeal);
+
+    if (!image.seal->open(image.hfs.volume(), signature, error)) {
+      error = path + ": " + error;
+      return false;
+    }
+  }
+
   Index index;
   std::vector<image::HfsEntry> packages;
-  Indexer indexer(image.hfs.volume(), index, packages);
+  Indexer indexer(image.hfs.volume(), index, packages, image.seal.get());
   const std::chrono::steady_clock::time_point begin =
       std::chrono::steady_clock::now();
   std::string walkError;
@@ -548,6 +625,23 @@ bool processDiskImage(const archive::FileSource &file, const std::string &path,
       VERBOSE,
       "  Catalog walk: " + util::plural(indexer.entries, "entry", "entries") +
           " seen, " + util::formatSeconds(secondsSince(begin)));
+  if (image.seal) {
+    if (index.apps.size() != 1 || index.apps.front() != "Xcode.app" ||
+        index.directories.empty() || !packages.empty() ||
+        !indexer.bundles.empty() || !indexer.installers.empty()) {
+      error = path + ": expected only SDKs from the signed Xcode.app";
+      return false;
+    }
+
+    if (!image.seal->complete(error))
+      return false;
+
+    report.line(NORMAL, signature);
+    report.line(NORMAL, "SDK paths and links match CodeResources");
+    if (options.list)
+      report.line(NORMAL, "SDK file contents are not checked when listing");
+  }
+
   // An image without Xcode and SDK packages may be the installer for Lion.
   if (index.apps.empty() && index.packages.empty() &&
       !indexer.installers.empty()) {

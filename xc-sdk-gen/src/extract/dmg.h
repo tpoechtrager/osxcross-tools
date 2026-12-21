@@ -15,8 +15,9 @@
 #define XC_SDK_GEN_EXTRACT_DMG_H
 
 // The input from a disk image (.dmg) of an Xcode: a UDIF container with an
-// HFS+ volume in it. The volume is walked twice: the first time to find the
-// SDKs and the toolchain files that go into them, the second time to write
+// HFS+ volume in it. Signature checking adds a preliminary walk for the
+// executable, Info.plist and CodeResources. The next two walks find the
+// SDKs and the toolchain files that go into them and then write
 // the tarballs (the files are read by several threads at once).
 //
 // Old images (Xcode 3 and earlier) have no Platforms directory; their SDKs are

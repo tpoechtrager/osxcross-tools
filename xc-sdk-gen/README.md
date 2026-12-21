@@ -135,7 +135,7 @@ files it started writing for that input.
 | `--full-index` | Read every segment of an `.aea` during indexing. |
 | `--full-scan` | Decode the entire archive during extraction, including chunks outside the selected SDKs. |
 | `--no-verify` | Skip the [payload checksums](#input-checks) for faster extraction. |
-| `--verify-signature` | Require an `.xip`, an `.aea`, or a Command Line Tools `.dmg` whose packages have [Apple's signature](#signature-check). Other inputs are refused. Not with `--no-verify`. |
+| `--verify-signature` | Require [Apple's signature](#signature-check) for an XIP, AEA, Xcode 6 or 7 SDKs or Command Line Tools packages. Not with `--no-verify`. |
 | `-v`, `--verbose` | Show memory estimates, thread counts and SDK contents. Use `-vv` for details about decoded chunks. |
 | `-q`, `--quiet` | Suppress progress messages and warnings. |
 | `-h`, `--help` | Show command-line help. |
@@ -248,7 +248,6 @@ was signed.
 - **Command Line Tools:** every package of the image must be signed, and the archived data of  
   every member of every package must match the table; an unsigned package is an error. The  
   disk image itself is not signed.
-
 - **AEA** requires a profile 0 archive signed by the observed Apple platform signing group. Before  
   writing, the tool checks the certificate chain to Apple Root CA - G3, the ECDSA signature and the  
   message authentication codes (MACs) of the root and all cluster headers. It checks each stored  
@@ -256,7 +255,34 @@ was signed.
   There is no time-stamp. The leaf and intermediate may have expired. The root must be valid now.
 
 Revocation is not checked. XAR uses SHA-1 and assumes the file stays unchanged between passes.  
-Xcode disk images and installed trees are refused with this option.
+Installed trees are refused with this option.
+
+#### Xcode 6 and 7 disk images
+
+```sh
+xc-sdk-gen --verify-signature -p macos -o sdks Xcode_6.4.dmg
+```
+
+The tool checks the direct CMS signature of the first architecture's CodeDirectory in  
+`Xcode.app/Contents/MacOS/Xcode`. It requires Apple's Software Signing certificate with code signing  
+usage and marker `1.2.840.113635.100.6.22` under the pinned Apple Code Signing CA and Apple Root CA.  
+The signer and intermediate have expired. There is no trusted signing time. The root must be valid  
+now. The signed hashes of Info.plist and CodeResources bind the displayed version and the resource  
+list to Xcode. For example, the command above reports
+
+```
+Apple signature: ok, but the certificates have expired (certificate "Software Signing", Apple Code Signing CA, expired 2021-04-12, CA expired 2026-10-24), Xcode 6.4
+```
+
+The SDK paths and literal symlink targets must match `files2` in both directions. Optional entries  
+are required. Omission rules grant no exceptions. Nested code in an SDK is unsupported. Listing  
+checks this inventory. Extraction also checks each file it writes against SHA-256 (`hash2`) or,  
+when absent, SHA-1, before applying SDK changes. The four tested images use SHA-1. A mismatch  
+fails the command and removes started tarballs.
+
+The check excludes executable pages, the rest of the disk image, directory metadata, modes and  
+owners. Keep the input unchanged during extraction. Xcode 4.3 to 5.1.1 omit the SDKs from their  
+signed resources and are refused. The checks were tested on 6.0.1, 6.4, 7 and 7.3.1.
 
 ## How SDKs are packaged
 
