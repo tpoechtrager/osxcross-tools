@@ -795,11 +795,18 @@ Real implementations of the functions that are easy to miss:
   4 KiB on x86_64 and 32-bit ARM), the host and task queries and the semaphores of  
   [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
   `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
+- Strings: `string.h` and `strings.h` as on macOS 26, including `strlcpy`, `strlcat`, `strsep`, `strnstr`,  
+  `strcasestr`, `strndup`, `stpcpy`, `memmem` (NULL for an empty needle, as on Darwin), `memccpy`, `memset_s`,  
+  `fls` and `swab`. `strcmp`, `memcmp` and their relatives return the difference of the first differing  
+  bytes (as unsigned values), not -1 and 1; Clang folds calls with constant arguments to -1 and 1.  
+  `strerror`, `strerror_r`, `perror`, `strsignal`, `sys_errlist` and `sys_siglist` have the texts of macOS 26.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
   `arc4random` comes from the host. The math functions are in [Math library](#math-library).  
+  On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
+  for 3.0L), as Darwin does.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`

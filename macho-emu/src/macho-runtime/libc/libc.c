@@ -203,8 +203,8 @@ int strcmp(const char* a, const char* b) {
   while (*a && *a == *b)
     a++, b++;
 
-  /* -1, 0 or 1: strcmp("a", "c") is -1 on macOS 26. */
-  return (*(const unsigned char*)a > *(const unsigned char*)b) - (*(const unsigned char*)a < *(const unsigned char*)b);
+  /* The difference of the bytes, as on macOS 26 (Clang folds calls with constant arguments to -1, 0 or 1). */
+  return *(const unsigned char*)a - *(const unsigned char*)b;
 }
 
 int strncmp(const char* a, const char* b, size_t n) {

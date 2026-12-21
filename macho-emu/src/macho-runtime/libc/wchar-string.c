@@ -81,13 +81,13 @@ int wcscmp(const wchar* a, const wchar* b) {
   for (; *a == *b; a++, b++)
     if (!*a)
       return 0;
-  return *a < *b ? -1 : 1;
+  return (int)((unsigned)*a - (unsigned)*b); /* the difference, as the BSD libc of Darwin */
 }
 
 int wcsncmp(const wchar* a, const wchar* b, size_t n) {
   for (; n; n--, a++, b++) {
     if (*a != *b)
-      return *a < *b ? -1 : 1;
+      return (int)((unsigned)*a - (unsigned)*b);
     if (!*a)
       break;
   }

@@ -222,6 +222,7 @@ TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
 ld-libc ld-libc 0
 errno-strings errno-strings 0
+string-funcs string-funcs 0
 stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
@@ -384,8 +385,10 @@ check() { # id mode
       ok=0; echo "  output of $id is not $want whole lines"
     fi
   fi
-  if [ $ok = 1 ] && [ -f "$B/tests/selftest/$name.expected" ]; then   # the output of the program on a Mac
-    if ! diff -q "$B/tests/selftest/$name.expected" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/$id$mode.out" | head; fi
+  local exp=$B/tests/selftest/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
+  case $EMU_ARCH in armv6|armv7|armv7s|armv7k|arm64_32) [ -f "$exp"32 ] && exp=$exp"32";; esac
+  if [ $ok = 1 ] && [ -f "$exp" ]; then
+    if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
   fi
   if [ $ok = 1 ] && [ $id = locale-wide ]; then
     if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then

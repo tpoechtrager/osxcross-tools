@@ -32,14 +32,6 @@ void setprogname(const char* name) {
 }
 
 /* ---- strings ---- */
-char* index(const char* s, int c) {
-  return strchr(s, c);
-}
-
-char* rindex(const char* s, int c) {
-  return strrchr(s, c);
-}
-
 void* reallocf(void* p, size_t size) {
   void* n = realloc(p, size);
 
