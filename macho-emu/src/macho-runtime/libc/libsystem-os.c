@@ -119,6 +119,18 @@ char* dirname_r(const char* path, char* dname) {
   return dname;
 }
 
+/* dirname of <libgen.h>: the result is in a buffer of the library (not thread safe, as on Darwin). */
+char* dirname(char* path) {
+  static char buf[1024];
+
+  if (!path || !*path)
+    return (char*)".";
+
+  char* r = dirname_r(path, buf);
+
+  return r ? r : (char*)".";
+}
+
 /* ---- files ---- */
 char* mkdtemp(char* tmpl) {
   static const char chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -281,6 +293,10 @@ char os_lock_type_unfair[32] __asm__("__os_lock_type_unfair");
 
 void os_lock_lock(void* lock) {
   emu_lock((volatile int*)((char*)lock + sizeof(void*)));
+}
+
+void os_lock_unlock(void* lock) {
+  emu_unlock((volatile int*)((char*)lock + sizeof(void*)));
 }
 
 /* ---- _simple_*: the string buffers of libsystem_platform (the error messages of ld's mach_o::Error) ---- */

@@ -2,6 +2,7 @@
 // getopt (with optreset), err and warn (their output goes to stderr, so only the exit status of err is checked),
 // open_memstream, the program name and the architecture table of libmacho.
 #include <errno.h>
+#include <libgen.h>
 #include <mach/mach.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -14,6 +15,14 @@
 struct arch_info { const char* name; int cputype; int cpusubtype; int byteorder; const char* description; };
 extern const struct arch_info* NXGetArchInfoFromName(const char*);
 extern const struct arch_info* NXGetArchInfoFromCpuType(int, int);
+
+extern void os_lock_lock(void*);
+extern void os_lock_unlock(void*);
+
+static int qsort_r_cmp(void* thunk, const void* a, const void* b) {
+  int d = *(const int*)a - *(const int*)b;
+  return *(int*)thunk ? -d : d;
+}
 
 int main(int argc, char** argv) {
   const char* s = "hello/world";
@@ -109,6 +118,30 @@ int main(int argc, char** argv) {
   size_t cache_len = 1;
   const char* cache = _dyld_get_shared_cache_range(&cache_len);
   if (!cache || cache_len != 0 || strncmp(cache, "dyld_v1", 7)) return 23;
+
+  // ld-classic: strndup, dirname, qsort_r (the argument comes first), host_statistics and os_lock_unlock
+  char* dup = strndup("abcdef", 3);
+  if (!dup || strcmp(dup, "abc")) return 24;
+  free(dup);
+  dup = strndup("ab", 10);
+  if (!dup || strcmp(dup, "ab")) return 25;
+  free(dup);
+  char dpath[] = "/usr/lib/libx.dylib";
+  if (strcmp(dirname(dpath), "/usr/lib")) return 26;
+  char dplain[] = "libx.dylib";
+  if (strcmp(dirname(dplain), ".")) return 27;
+  int order[5] = {3, 1, 4, 5, 2};
+  int descending = 1;
+  qsort_r(order, 5, sizeof(int), &descending, qsort_r_cmp);
+  if (order[0] != 5 || order[4] != 1) return 28;
+  vm_statistics_data_t vms;
+  mach_msg_type_number_t vcount = HOST_VM_INFO_COUNT;
+  if (host_statistics(mach_host_self(), HOST_VM_INFO, (host_info_t)&vms, &vcount) != KERN_SUCCESS || vms.free_count == 0) return 29;
+  struct { void* type; int word; } lock = {0, 0};
+  os_lock_lock(&lock);
+  if (!lock.word) return 30;
+  os_lock_unlock(&lock);
+  if (lock.word) return 31;
 
   puts("bsd-compat: ok");
   return 0;
