@@ -89,7 +89,12 @@ programs with your privileges. This applies in both modes.
 ## Run a first test on Linux
 
 Start in the directory containing this README. For this example, put an unpacked iPhoneOS SDK  
-with arm64 support in `sdks/`. A symlink such as `sdks/iPhoneOS27.3.sdk` works too.
+with arm64 support in `sdks/`. A symlink such as `sdks/iPhoneOS27.3.sdk` works too.  
+An SDK archive in `sdks/` (`.tar.xz`, `.tar.gz`, `.tar.bz2`, `.tar.zst`, `.tar` or `.zip`, such as the  
+packages of OSXCross) works as well: `make`, `make rt` and `make check` unpack it first with  
+`tools/unpack-sdks.sh`, into the directory named in the archive. They skip an archive that is already  
+unpacked and unpack it again when the archive changed. A directory or link that you put there yourself is  
+never replaced.
 
 You'll need Bash with `wait -n`, Git, Make, CMake, Python 3, a C++14 compiler and a recent LLVM  
 release with `clang`, `clang++` and `llvm-ar` in `PATH`. With its own Unicorn build, the loader also  

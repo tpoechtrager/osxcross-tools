@@ -1,5 +1,6 @@
 # macho-emu: build the C++ loader, the helpers of --native and the runtimes.
-#   make           all three; a runtime only for the architectures and platforms whose SDK is in sdks/
+#   make           unpack the SDK archives in sdks/ (tools/unpack-sdks.sh), then all three; a runtime
+#                  only for the architectures and platforms whose SDK is in sdks/
 #   make loader    build/loader/emu-run (the first build fetches and builds Unicorn into tmp/), with the
 #                  symlinks emu-run, emu-run-native (= emu-run --native) and emu-binfmt (the interpreter of
 #                  tools/binfmt.sh) next to this Makefile
@@ -17,6 +18,12 @@ HOST_ARCH := $(shell uname -m)
 HOST_OS := $(shell uname -s)
 
 all: loader helpers rt
+
+# Every SDK archive in EMU_SDK_DIR (default sdks/) is unpacked before an SDK is looked for.
+unpack-sdks:
+	tools/unpack-sdks.sh "$${EMU_SDK_DIR:-sdks}"
+
+rt rt-all check: unpack-sdks
 
 # Symlinks, not scripts: a shell in front of every run of a test program costs as much time as the run.
 loader:
@@ -61,4 +68,4 @@ endif
 clean:
 	rm -rf build emu-run emu-run-native emu-binfmt
 
-.PHONY: all loader helpers rt rt-all check clean
+.PHONY: all unpack-sdks loader helpers rt rt-all check clean
