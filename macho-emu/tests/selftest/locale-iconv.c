@@ -94,13 +94,13 @@ int main(void) {
     char* op = out;
     size_t il = 1, ol = sizeof out;
 
-    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 4 && !memcmp(out, "\xff\xfe" "a\0", 4));
+    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 4 && !memcmp(out, "\xfe\xff" "\0a", 4));
     il = 1;
-    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 6 && !memcmp(out + 4, "b\0", 2));
+    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 6 && !memcmp(out + 4, "\0b", 2));
     CHECK(iconv(cd, NULL, NULL, NULL, NULL) == 0); // reset
     ip = "c";
     il = 1;
-    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 10 && !memcmp(out + 6, "\xff\xfe" "c\0", 4));
+    CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 10 && !memcmp(out + 6, "\xfe\xff" "\0c", 4));
     iconv_close(cd);
   }
   // The byte order of input with a mark, then the next call keeps it.
@@ -116,10 +116,38 @@ int main(void) {
     CHECK(iconv(cd, &ip, &il, &op, &ol) == 0 && op == out + 2 && out[1] == 'b');
     iconv_close(cd);
   }
-  // Without a mark: little endian. UTF-16LE keeps U+FEFF as a character.
+  // Without a mark: big endian (macOS 26). UTF-16LE keeps U+FEFF as a character.
   len = sizeof out;
-  r = run("UTF-8", "UTF-16", "a\0", 2, out, &len, &left);
+  r = run("UTF-8", "UTF-16", "\0a", 2, out, &len, &left);
   CHECK(r == 0 && len == 1 && out[0] == 'a');
+  len = sizeof out;
+  r = run("UTF-8", "UTF-16", "A\0", 2, out, &len, &left);
+  CHECK(r == 0 && len == 3 && !memcmp(out, "\xe4\x84\x80", 3));
+  // The output of "UTF-16" and "UTF-32": a mark, then big endian. UCS-2 and UCS-4: big endian, no mark.
+  len = sizeof out;
+  r = run("UTF-16", "UTF-8", "A", 1, out, &len, &left);
+  CHECK(r == 0 && len == 4 && !memcmp(out, "\xfe\xff\0A", 4));
+  len = sizeof out;
+  r = run("UTF-32", "UTF-8", "A", 1, out, &len, &left);
+  CHECK(r == 0 && len == 8 && !memcmp(out, "\0\0\xfe\xff\0\0\0A", 8));
+  len = sizeof out;
+  r = run("UCS-2", "UTF-8", "A", 1, out, &len, &left);
+  CHECK(r == 0 && len == 2 && !memcmp(out, "\0A", 2));
+  len = sizeof out;
+  r = run("UCS-4", "UTF-8", "A", 1, out, &len, &left);
+  CHECK(r == 0 && len == 4 && !memcmp(out, "\0\0\0A", 4));
+  len = sizeof out;
+  r = run("WCHAR_T", "UTF-8", "A", 1, out, &len, &left);
+  CHECK(r == 0 && len == 4 && !memcmp(out, "A\0\0\0", 4));
+  // //TRANSLIT of an umlaut: macOS 26 writes a quotation mark and the letter.
+  len = sizeof out;
+  r = run("ASCII//TRANSLIT", "UTF-8", "\xc3\xa4", 2, out, &len, &left);
+  CHECK(len == 2 && !memcmp(out, "\"a", 2));
+  // A character that the target lacks, without a suffix: error and no output.
+  len = sizeof out;
+  errno = 0;
+  r = run("ISO-8859-1", "UTF-8", "\xe2\x82\xac", 3, out, &len, &left);
+  CHECK(r == (size_t)-1 && errno == EILSEQ && len == 0);
   len = sizeof out;
   r = run("UTF-8", "UTF-16LE", "\xff\xfe", 2, out, &len, &left);
   CHECK(r == 0 && len == 3 && !memcmp(out, "\xef\xbb\xbf", 3));

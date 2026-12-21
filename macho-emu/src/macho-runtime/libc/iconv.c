@@ -1,9 +1,9 @@
 /* A small iconv for UTF-8, UTF-16, UTF-32, ISO-8859-1 and ASCII, with the libiconv interface of Darwin
    (iconv_open, iconv, iconv_close, and the libiconv_* names of the GNU library that libstdc++ links). The
    names are not case sensitive. A suffix //TRANSLIT replaces a character that the target cannot hold with
-   '?', and //IGNORE skips invalid input and unencodable characters. "UTF-16" and "UTF-32" write a byte order
-   mark and little endian; they read a byte order mark and assume little endian without one. WCHAR_T is
-   UTF-32LE. */
+   a similar one (see translit) or '?', and //IGNORE skips invalid input and unencodable characters.
+   As on macOS 26, "UTF-16" and "UTF-32" write a byte order mark and big endian, read a byte order mark and
+   assume big endian without one; "UCS-2" and "UCS-4" are big endian without a mark. WCHAR_T is UTF-32LE. */
 #include <errno.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -17,9 +17,9 @@ static const struct {
   const char* name;
   int enc;
 } names[] = {{"UTF-8", UTF8},          {"UTF8", UTF8},          {"UTF-16", UTF16},
-             {"UTF16", UTF16},         {"UCS-2", UTF16},        {"UTF-16LE", UTF16LE},
+             {"UTF16", UTF16},         {"UCS-2", UTF16BE},        {"UTF-16LE", UTF16LE},
              {"UTF-16BE", UTF16BE},    {"UCS-2LE", UTF16LE},    {"UCS-2BE", UTF16BE},
-             {"UTF-32", UTF32},        {"UTF32", UTF32},        {"UCS-4", UTF32},
+             {"UTF-32", UTF32},        {"UTF32", UTF32},        {"UCS-4", UTF32BE},
              {"UTF-32LE", UTF32LE},    {"UTF-32BE", UTF32BE},   {"UCS-4LE", UTF32LE},
              {"UCS-4BE", UTF32BE},     {"WCHAR_T", UTF32LE},    {"ISO-8859-1", LATIN1},
              {"ISO_8859-1", LATIN1},   {"ISO8859-1", LATIN1},   {"LATIN1", LATIN1},
@@ -167,7 +167,7 @@ static int dec_utf8(const unsigned char* p, size_t n, unsigned* cp, size_t* used
 }
 
 static int dec_utf16(struct cd* cd, int enc, const unsigned char* p, size_t n, unsigned* cp, size_t* used) {
-  int be = enc == UTF16BE || (enc == UTF16 && cd->from_order == 2);
+  int be = enc == UTF16BE || (enc == UTF16 && cd->from_order != 1);
   unsigned u;
 
   if (n < 2)
@@ -175,11 +175,11 @@ static int dec_utf16(struct cd* cd, int enc, const unsigned char* p, size_t n, u
   u = rd16(p, be);
   if (enc == UTF16 && !cd->from_order) {
     if (u == 0xfeff || u == 0xfffe) {
-      cd->from_order = u == 0xfeff ? 1 : 2;
+      cd->from_order = u == 0xfeff ? 2 : 1;
       *used = 2;
       return SKIP;
     }
-    cd->from_order = 1;
+    cd->from_order = 2;
   }
   *used = 2;
   if (u >= 0xdc00 && u <= 0xdfff)
@@ -201,7 +201,7 @@ static int dec_utf16(struct cd* cd, int enc, const unsigned char* p, size_t n, u
 }
 
 static int dec_utf32(struct cd* cd, int enc, const unsigned char* p, size_t n, unsigned* cp, size_t* used) {
-  int be = enc == UTF32BE || (enc == UTF32 && cd->from_order == 2);
+  int be = enc == UTF32BE || (enc == UTF32 && cd->from_order != 1);
   unsigned u;
 
   if (n < 4)
@@ -209,11 +209,11 @@ static int dec_utf32(struct cd* cd, int enc, const unsigned char* p, size_t n, u
   u = rd32(p, be);
   if (enc == UTF32 && !cd->from_order) {
     if (u == 0xfeff || u == 0xfffe0000u) {
-      cd->from_order = u == 0xfeff ? 1 : 2;
+      cd->from_order = u == 0xfeff ? 2 : 1;
       *used = 4;
       return SKIP;
     }
-    cd->from_order = 1;
+    cd->from_order = 2;
   }
   *used = 4;
   if (u > 0x10ffff || (u >= 0xd800 && u <= 0xdfff))
@@ -258,7 +258,7 @@ static void wr32(unsigned char* o, unsigned v, int be) {
 /* The bytes of cp in o (at most 4); the length, or 0 if the target has no such character. */
 static size_t encode(int enc, unsigned cp, unsigned char* o) {
   size_t n = 0;
-  int be = enc == UTF16BE || enc == UTF32BE;
+  int be = enc == UTF16BE || enc == UTF32BE || enc == UTF16 || enc == UTF32;
 
   switch (enc) {
     case UTF8:
@@ -317,6 +317,26 @@ static size_t encode(int enc, unsigned cp, unsigned char* o) {
   }
 }
 
+/* What //TRANSLIT writes for a character that the target lacks. macOS 26 writes "a for U+00E4; the other
+   letters with a diaeresis follow that, ss is the usual one for U+00DF. */
+static const char* translit(unsigned cp) {
+  switch (cp) {
+    case 0xc4: return "\"A";
+    case 0xcb: return "\"E";
+    case 0xcf: return "\"I";
+    case 0xd6: return "\"O";
+    case 0xdc: return "\"U";
+    case 0xdf: return "ss";
+    case 0xe4: return "\"a";
+    case 0xeb: return "\"e";
+    case 0xef: return "\"i";
+    case 0xf6: return "\"o";
+    case 0xfc: return "\"u";
+    case 0xff: return "\"y";
+  }
+  return "?";
+}
+
 size_t libiconv(void* h, char** in, size_t* inleft, char** out, size_t* outleft) {
   struct cd* cd = h;
   size_t irreversible = 0;
@@ -365,7 +385,11 @@ size_t libiconv(void* h, char** in, size_t* inleft, char** out, size_t* outleft)
     n = encode(cd->to, cp, buf);
     if (!n) {
       if (cd->translit) {
-        n = encode(cd->to, '?', buf);
+        const char* t = translit(cp);
+
+        n = 0;
+        for (; *t; t++)
+          n += encode(cd->to, (unsigned char)*t, buf + n);
         irreversible++;
       } else if (cd->ignore) {
         *in += used;
