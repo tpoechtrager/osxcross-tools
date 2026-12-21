@@ -81,6 +81,7 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 
   const char* uni = getenv("EMU_BINFMT_UNICORN");
   o.native = !(uni && !strcmp(uni, "1")) && hasHostSlice(o.program);
+  o.nativeFallback = o.native;
   o.cpu = defaultCpu(o.program, o.native);
   return o;
 #else
@@ -107,6 +108,7 @@ Options parseOptions(int argc, char** argv) {
     usageError("emu-run-native: not supported on macOS (the native mode needs a Linux host)");
 #endif
     o.native = true;
+    o.nativeFallback = true;
     hostEnv = true;
   }
 
@@ -227,6 +229,7 @@ Options parseOptions(int argc, char** argv) {
       usageError("argument --native: not supported on macOS (the native mode needs a Linux host)");
 #endif
       o.native = true;
+      o.nativeFallback = false;
     } else {
       usageError("unrecognized arguments: " + a);
     }

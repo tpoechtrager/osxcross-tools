@@ -655,7 +655,8 @@ a channel of its own to a thread of the loader.
 The kernel refuses a mapping below `vm.mmap_min_addr`. A static armv7, armv7k or arm64_32 program  
 starts at 0x1000 or 0x4000, and every i386 program at 0x1000. Many hosts have a higher limit (Android  
 sets 32768, Arch Linux and Ubuntu 65536). The loader moves a PIE program above the limit, as dyld  
-would slide it. It refuses other programs with status 118. Lower the limit as root  
+would slide it. `--native` refuses other programs with status 118; `emu-run-native` and `emu-binfmt`  
+run them under Unicorn instead (`EMU_VERBOSE=1` prints a line when they do). Lower the limit as root  
 (`sysctl vm.mmap_min_addr=4096`), or link the program with `-pagezero_size 0x10000`.  
 `EMU_LDFLAGS="-pagezero_size 0x10000" tests/selftest.sh` builds the static test programs that way.  
 `EMU_NATIVE=1 EMU_ARCH=i386 tests/selftest.sh` does this by itself when the limit is above 4096.

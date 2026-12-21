@@ -160,3 +160,6 @@ std::unique_ptr<Cpu> makeUnicornCpu(ArchKind arch, const CpuOptions& o, CpuHandl
 // its process name. The program is in the message when the host does not fit the architecture.
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h,
                                    bool realThreads);
+
+// The lowest address that the native runner can map: vm.mmap_min_addr of the host (0 on macOS).
+uint64_t hostLowestAddress();

@@ -19,6 +19,9 @@ struct Options {
   bool trace = false;
   std::string traceFile; // --trace=FILE: the log goes to this file instead of stderr
   bool native = false;
+  // emu-run-native and emu-binfmt without --native: a program that the host cannot map (below
+  // vm.mmap_min_addr) runs under Unicorn instead.
+  bool nativeFallback = false;
   bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
   bool greenThreads = false; // --native: threads take turns on one CPU (otherwise each runs on a host thread)
   std::string program;

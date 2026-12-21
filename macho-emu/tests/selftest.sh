@@ -775,6 +775,10 @@ if [ -n "$PAGEZERO" ]; then
   "$EMU_RUN" $NATIVE_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
   [ $rc = 118 ] && grep -q "below vm.mmap_min_addr" "$OUT/lowtext.err" \
     || { echo "FAIL lowtext: exit $rc, expected 118: $(tail -1 "$OUT/lowtext.err")"; fail=$((fail+1)); }
+  # Without an explicit --native (emu-run-native, emu-binfmt) it runs under Unicorn; EMU_VERBOSE=1 says so.
+  EMU_VERBOSE=1 "$B/emu-run-native" "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext-fallback.err"; rc=$?; n=$((n+1))
+  [ $rc = 0 ] && grep -q "running it under Unicorn" "$OUT/lowtext-fallback.err" \
+    || { echo "FAIL lowtext fallback: exit $rc, expected 0: $(tail -1 "$OUT/lowtext-fallback.err")"; fail=$((fail+1)); }
 fi
 fi
 case $EMU_ARCH in armv6|armv7|armv7s|armv7k)

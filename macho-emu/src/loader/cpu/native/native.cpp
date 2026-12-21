@@ -5,6 +5,7 @@
 // that is running.
 #ifndef __APPLE__
 #include <errno.h>
+#include <stdio.h>
 #include <sched.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -912,6 +913,24 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
 }
 } // namespace
 
+uint64_t hostLowestAddress() {
+  static const uint64_t lowest = [] {
+    unsigned long long v = 0;
+    FILE* f = fopen("/proc/sys/vm/mmap_min_addr", "r");
+
+    if (f) {
+      if (fscanf(f, "%llu", &v) != 1) {
+        v = 0;
+      }
+
+      fclose(f);
+    }
+
+    return (uint64_t)v;
+  }();
+  return lowest;
+}
+
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHandler* h,
                                    bool real) {
   const std::string& program = argv[0];
@@ -934,6 +953,10 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>
 
 #include "cpu/cpu.h"
 #include "support/bytes.h"
+
+uint64_t hostLowestAddress() {
+  return 0;
+}
 
 std::unique_ptr<Cpu> makeNativeCpu(ArchKind, const std::vector<std::string>&, CpuHandler*, bool) {
   throw Fail(EXIT_BAD_IMAGE, "--native is not supported on macOS");

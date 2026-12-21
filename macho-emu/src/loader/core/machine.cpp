@@ -1,5 +1,7 @@
 #include "core/machine.h"
 #include <cerrno>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <unistd.h>
@@ -170,7 +172,20 @@ int Machine::run() {
     close(args.execFd);
   }
 
-  setupArch(selectArchitecture(image, *model));
+  const ArchKind kind = selectArchitecture(image, *model);
+
+  if (args.native && args.nativeFallback && fixedLowest(image) < hostLowestAddress()) {
+    const char* v = getenv("EMU_VERBOSE");
+
+    if (v && !strcmp(v, "1")) {
+      fprintf(stderr, "emu-run: %s starts below vm.mmap_min_addr of the host, running it under Unicorn\n",
+              args.program.c_str());
+    }
+
+    args.native = false;
+  }
+
+  setupArch(kind);
   const uint64_t entry = prepareProgram(image, *model);
 
   return execute(entry);

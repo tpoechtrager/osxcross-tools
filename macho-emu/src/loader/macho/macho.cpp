@@ -524,6 +524,23 @@ static std::string name16(const Bytes& d, uint64_t o) {
   return std::string((const char*)d.data() + o, strnlen((const char*)d.data() + o, 16));
 }
 
+uint64_t fixedLowest(const Bytes& d) {
+  if (get<uint32_t>(d, 12) == MH_EXECUTE && (get<uint32_t>(d, 24) & (MH_PIE | MH_DYLDLINK)) ==
+                                                                (MH_PIE | MH_DYLDLINK)) {
+    return ~0ull;
+  }
+
+  uint64_t lo = ~0ull;
+
+  for (auto& s : machoSegments(d)) {
+    if (s.name != "__PAGEZERO" && s.vmsize) {
+      lo = std::min(lo, s.vmaddr);
+    }
+  }
+
+  return lo;
+}
+
 std::vector<SegInfo> machoSegments(const Bytes& d) {
   bool a32 = get<uint32_t>(d, 0) == MH_MAGIC;
 
