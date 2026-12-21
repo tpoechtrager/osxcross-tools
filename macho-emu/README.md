@@ -501,8 +501,8 @@ Unicorn: no switch inside the C library, the virtual clock and exit 122.
 `pthread_cond_wait` and `pthread_cond_timedwait`, `pthread_join`, `sleep`, `usleep` and `nanosleep`. A thread  
 blocked in one of them is woken. The cleanup handlers and the key destructors run, and `pthread_join` returns  
 `PTHREAD_CANCELED`. `PTHREAD_CANCEL_ASYNCHRONOUS` is accepted but behaves like the deferred type, and a blocking  
-system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists,  
-and a signal to the calling thread is `raise`; a signal to another thread fails with `ENOSYS`.  
+system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists;  
+a signal reaches the thread it names (see [Signals](#signals)).  
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
 (`PTHREAD_KEYS_MAX`).
 
