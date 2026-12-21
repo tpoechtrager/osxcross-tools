@@ -214,7 +214,7 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Seek: { // lseek(fd, offset, whence)
-      if (!files.count((int)r0)) {
+      if (r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
 
         if (!machine.arch().reg64) {
