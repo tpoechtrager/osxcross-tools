@@ -1,0 +1,361 @@
+/* Conversion between multibyte characters and wchar_t. The C locale is Darwin's "NONE" encoding: every byte
+   is a character of the value 0 to 255, and wcrtomb refuses everything above. A UTF-8 locale (locale.c)
+   follows the rules of Unicode: no overlong forms, no surrogates, nothing above U+10FFFF (the lead bytes
+   C0, C1 and F5 to FF are invalid). An invalid sequence fails with EILSEQ, and a sequence that ends early
+   returns (size_t)-2 and keeps its state. mbstate_t (128 bytes and a long long) holds struct mbs. */
+#include <errno.h>
+#include <stddef.h>
+#include "emu-locale.h"
+
+typedef int wchar;
+typedef struct {
+  char opaque[128];
+  long long align;
+} mbstate_t_;
+
+struct mbs {
+  int need;             /* continuation bytes still to come */
+  unsigned cp;          /* the code point so far */
+  unsigned char lo, hi; /* the range of the next continuation byte */
+};
+
+int __mb_cur_max = 1;
+
+int ___mb_cur_max_l(void* l) {
+  return emu_utf8_locale(l) ? 6 : 1;
+}
+
+int ___mb_cur_max(void) {
+  return ___mb_cur_max_l(EMU_CURRENT_LOCALE);
+}
+
+#define EMU_WEOF (-1)
+#define INVALID ((size_t)-1)
+#define INCOMPLETE ((size_t)-2)
+
+static struct mbs* state(mbstate_t_* ps, struct mbs* fallback) {
+  return ps ? (struct mbs*)ps : fallback;
+}
+
+static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int utf8) {
+  size_t i;
+
+  if (!utf8) {
+    if (!n)
+      return INCOMPLETE;
+    if (pwc)
+      *pwc = (unsigned char)*s;
+    return *s != 0;
+  }
+  for (i = 0; i < n; i++) {
+    unsigned char b = (unsigned char)s[i];
+
+    if (!st->need) {
+      if (b < 0x80) {
+        if (pwc)
+          *pwc = b;
+        return b != 0;
+      }
+      st->lo = 0x80;
+      st->hi = 0xbf;
+      if (b >= 0xc2 && b <= 0xdf) {
+        st->need = 1;
+        st->cp = b & 0x1f;
+      } else if (b >= 0xe0 && b <= 0xef) {
+        st->need = 2;
+        st->cp = b & 0x0f;
+        if (b == 0xe0)
+          st->lo = 0xa0;
+        if (b == 0xed)
+          st->hi = 0x9f;
+      } else if (b >= 0xf0 && b <= 0xf4) {
+        st->need = 3;
+        st->cp = b & 0x07;
+        if (b == 0xf0)
+          st->lo = 0x90;
+        if (b == 0xf4)
+          st->hi = 0x8f;
+      } else {
+        errno = EILSEQ;
+        return INVALID;
+      }
+      continue;
+    }
+    if (b < st->lo || b > st->hi) {
+      st->need = 0;
+      errno = EILSEQ;
+      return INVALID;
+    }
+    st->cp = st->cp << 6 | (b & 0x3f);
+    st->lo = 0x80;
+    st->hi = 0xbf;
+    if (!--st->need) {
+      if (pwc)
+        *pwc = (wchar)st->cp;
+      return i + 1;
+    }
+  }
+  return INCOMPLETE;
+}
+
+/* The bytes of c in buf (at most 4), or INVALID. */
+static size_t encode(char* buf, wchar c, int utf8) {
+  if (!utf8) {
+    if (c < 0 || c > 255) {
+      errno = EILSEQ;
+      return INVALID;
+    }
+    buf[0] = (char)c;
+    return 1;
+  }
+  if (c < 0 || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) {
+    errno = EILSEQ;
+    return INVALID;
+  }
+  if (c < 0x80) {
+    buf[0] = (char)c;
+    return 1;
+  }
+  if (c < 0x800) {
+    buf[0] = (char)(0xc0 | c >> 6);
+    buf[1] = (char)(0x80 | (c & 0x3f));
+    return 2;
+  }
+  if (c < 0x10000) {
+    buf[0] = (char)(0xe0 | c >> 12);
+    buf[1] = (char)(0x80 | (c >> 6 & 0x3f));
+    buf[2] = (char)(0x80 | (c & 0x3f));
+    return 3;
+  }
+  buf[0] = (char)(0xf0 | c >> 18);
+  buf[1] = (char)(0x80 | (c >> 12 & 0x3f));
+  buf[2] = (char)(0x80 | (c >> 6 & 0x3f));
+  buf[3] = (char)(0x80 | (c & 0x3f));
+  return 4;
+}
+
+size_t mbrtowc_l(wchar* pwc, const char* s, size_t n, mbstate_t_* ps, void* l) {
+  static struct mbs own;
+  struct mbs* st = state(ps, &own);
+
+  if (!s) {
+    st->need = 0;
+    return 0;
+  }
+  return decode(pwc, s, n, st, emu_utf8_locale(l));
+}
+
+size_t mbrtowc(wchar* pwc, const char* s, size_t n, mbstate_t_* ps) {
+  return mbrtowc_l(pwc, s, n, ps, EMU_CURRENT_LOCALE);
+}
+
+size_t mbrlen_l(const char* s, size_t n, mbstate_t_* ps, void* l) {
+  static struct mbs own;
+
+  return mbrtowc_l(0, s, n, ps ? ps : (mbstate_t_*)&own, l);
+}
+
+size_t mbrlen(const char* s, size_t n, mbstate_t_* ps) {
+  return mbrlen_l(s, n, ps, EMU_CURRENT_LOCALE);
+}
+
+int mbsinit(const mbstate_t_* ps) {
+  return !ps || !((const struct mbs*)ps)->need;
+}
+
+int mbtowc_l(wchar* pwc, const char* s, size_t n, void* l) {
+  struct mbs st = {0, 0, 0, 0};
+  size_t r;
+
+  if (!s)
+    return 0;
+  r = decode(pwc, s, n, &st, emu_utf8_locale(l));
+  if (r == INCOMPLETE) {
+    errno = EILSEQ;
+    return -1;
+  }
+  return (int)r;
+}
+
+int mbtowc(wchar* pwc, const char* s, size_t n) {
+  return mbtowc_l(pwc, s, n, EMU_CURRENT_LOCALE);
+}
+
+int mblen_l(const char* s, size_t n, void* l) {
+  return mbtowc_l(0, s, n, l);
+}
+
+int mblen(const char* s, size_t n) {
+  return mbtowc_l(0, s, n, EMU_CURRENT_LOCALE);
+}
+
+size_t wcrtomb_l(char* s, wchar c, mbstate_t_* ps, void* l) {
+  char buf[4];
+  size_t k;
+
+  (void)ps;
+  if (!s)
+    return 1;
+  k = encode(buf, c, emu_utf8_locale(l));
+  for (size_t i = 0; i < k && k != INVALID; i++)
+    s[i] = buf[i];
+  return k;
+}
+
+size_t wcrtomb(char* s, wchar c, mbstate_t_* ps) {
+  return wcrtomb_l(s, c, ps, EMU_CURRENT_LOCALE);
+}
+
+int wctomb_l(char* s, wchar c, void* l) {
+  size_t k;
+
+  if (!s)
+    return 0;
+  k = wcrtomb_l(s, c, 0, l);
+  return k == INVALID ? -1 : (int)k;
+}
+
+int wctomb(char* s, wchar c) {
+  return wctomb_l(s, c, EMU_CURRENT_LOCALE);
+}
+
+int btowc_l(int c, void* l) {
+  if (c == -1)
+    return EMU_WEOF;
+  if (emu_utf8_locale(l))
+    return c >= 0 && c < 0x80 ? c : EMU_WEOF;
+  return c >= 0 && c < 256 ? c : EMU_WEOF;
+}
+
+int btowc(int c) {
+  return btowc_l(c, EMU_CURRENT_LOCALE);
+}
+
+int wctob_l(int c, void* l) {
+  if (c < 0)
+    return -1;
+  return c < (emu_utf8_locale(l) ? 0x80 : 256) ? c : -1;
+}
+
+int wctob(int c) {
+  return wctob_l(c, EMU_CURRENT_LOCALE);
+}
+
+/* At most nms bytes of *src into at most len wide characters. A NUL ends the conversion; it is stored and *src
+   becomes NULL. With dst NULL only the length is computed. On an error *src points at the bad sequence. */
+size_t mbsnrtowcs_l(wchar* dst, const char** src, size_t nms, size_t len, mbstate_t_* ps, void* l) {
+  static struct mbs own;
+  struct mbs* st = state(ps, &own);
+  const char* s = *src;
+  int utf8 = emu_utf8_locale(l);
+  size_t out = 0;
+
+  while (!dst || out < len) {
+    wchar wc;
+    size_t r;
+
+    if (!nms)
+      break;
+    r = decode(&wc, s, nms, st, utf8);
+    if (r == INVALID) {
+      if (dst)
+        *src = s;
+      return INVALID;
+    }
+    if (r == INCOMPLETE) {
+      s += nms;
+      break;
+    }
+    if (!wc) {
+      if (dst) {
+        dst[out] = 0;
+        *src = 0;
+      }
+      return out;
+    }
+    if (dst)
+      dst[out] = wc;
+    out++;
+    s += r;
+    nms -= r;
+  }
+  if (dst)
+    *src = s;
+  return out;
+}
+
+size_t mbsnrtowcs(wchar* dst, const char** src, size_t nms, size_t len, mbstate_t_* ps) {
+  return mbsnrtowcs_l(dst, src, nms, len, ps, EMU_CURRENT_LOCALE);
+}
+
+size_t mbsrtowcs_l(wchar* dst, const char** src, size_t len, mbstate_t_* ps, void* l) {
+  return mbsnrtowcs_l(dst, src, (size_t)-1, len, ps, l);
+}
+
+size_t mbsrtowcs(wchar* dst, const char** src, size_t len, mbstate_t_* ps) {
+  return mbsnrtowcs_l(dst, src, (size_t)-1, len, ps, EMU_CURRENT_LOCALE);
+}
+
+size_t mbstowcs_l(wchar* dst, const char* s, size_t len, void* l) {
+  struct mbs st = {0, 0, 0, 0};
+
+  return mbsnrtowcs_l(dst, &s, (size_t)-1, len, (mbstate_t_*)&st, l);
+}
+
+size_t mbstowcs(wchar* dst, const char* s, size_t len) {
+  return mbstowcs_l(dst, s, len, EMU_CURRENT_LOCALE);
+}
+
+/* The wide string *src (at most nwc characters) into at most len bytes, without a character that does not fit
+   whole. */
+size_t wcsnrtombs_l(char* dst, const wchar** src, size_t nwc, size_t len, mbstate_t_* ps, void* l) {
+  const wchar* s = *src;
+  int utf8 = emu_utf8_locale(l);
+  size_t out = 0;
+
+  (void)ps;
+  for (; nwc; nwc--, s++) {
+    char buf[4];
+    size_t k = encode(buf, *s, utf8);
+
+    if (k == INVALID) {
+      if (dst)
+        *src = s;
+      return INVALID;
+    }
+    if (dst && out + k > len)
+      break;
+    if (dst)
+      for (size_t i = 0; i < k; i++)
+        dst[out + i] = buf[i];
+    if (!*s) {
+      if (dst)
+        *src = 0;
+      return out;
+    }
+    out += k;
+  }
+  if (dst)
+    *src = s;
+  return out;
+}
+
+size_t wcsnrtombs(char* dst, const wchar** src, size_t nwc, size_t len, mbstate_t_* ps) {
+  return wcsnrtombs_l(dst, src, nwc, len, ps, EMU_CURRENT_LOCALE);
+}
+
+size_t wcsrtombs_l(char* dst, const wchar** src, size_t len, mbstate_t_* ps, void* l) {
+  return wcsnrtombs_l(dst, src, (size_t)-1, len, ps, l);
+}
+
+size_t wcsrtombs(char* dst, const wchar** src, size_t len, mbstate_t_* ps) {
+  return wcsnrtombs_l(dst, src, (size_t)-1, len, ps, EMU_CURRENT_LOCALE);
+}
+
+size_t wcstombs_l(char* dst, const wchar* s, size_t len, void* l) {
+  return wcsnrtombs_l(dst, &s, (size_t)-1, len, 0, l);
+}
+
+size_t wcstombs(char* dst, const wchar* s, size_t len) {
+  return wcstombs_l(dst, s, len, EMU_CURRENT_LOCALE);
+}

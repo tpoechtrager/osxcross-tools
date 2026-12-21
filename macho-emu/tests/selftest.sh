@@ -252,10 +252,19 @@ mem-guard-write mem-guard 115 -- --env MODE=write
 mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
-# iconv (libc/iconv.c)
+# Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
+# compared with the output of the same program on the host.
 if [ $EMU_ARCH != armv6 ]; then
   TABLE="$TABLE
-locale-iconv locale-iconv 0"
+locale-api locale-api 0
+locale-env-lang locale-env 0 -- --env MODE=lang --env LANG=en_US.UTF-8 --env LC_CTYPE=C
+locale-env-all locale-env 0 -- --env MODE=all --env LC_ALL=C.UTF-8 --env LANG=de_DE.UTF-8 --env LC_CTYPE=C
+locale-env-bad locale-env 0 -- --env MODE=bad --env LANG=xx_YY.ISO8859-1
+locale-env-empty locale-env 0 -- --env MODE=empty --env LANG=
+locale-env-category locale-env 0 -- --env MODE=category --env LANG=en_US.UTF-8
+locale-mb locale-mb 0
+locale-iconv locale-iconv 0
+locale-wide locale-wide 0"
 fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
@@ -360,6 +369,11 @@ check() { # id mode
       ok=0; echo "  output of $id is not $want whole lines"
     fi
   fi
+  if [ $ok = 1 ] && [ $id = locale-wide ]; then
+    if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then
+      if ! diff -q "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from the host:"; diff "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" | head; fi
+    else echo "limit $id $mode: not compared, the host has no en_US.UTF-8 locale"; fi
+  fi
   if [ $ok = 1 ] && [ $id = print ]; then
     if ! diff -q "$OUT/print.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs:"; diff "$OUT/print.host.out" "$OUT/$id$mode.out" | head; fi
   fi
@@ -370,6 +384,8 @@ check() { # id mode
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
+# Reference output of locale-wide.c from the host's C library (empty without a host compiler or locale).
+${HOSTCC:-cc} -w -o "$OUT/locale-wide.host" "$B/tests/selftest/locale-wide.c" 2>/dev/null && env -i "$OUT/locale-wide.host" > "$OUT/locale-wide.host.out" 2>/dev/null
 # Real threads run at the same time: 4 busy threads take about as long as 1 (not 4 times as long). Only with --native
 # without --green-threads, and with at least 4 CPUs.
 parallel_check() {

@@ -927,18 +927,6 @@ static void init_ctype(void) {
   }
 }
 
-int __maskrune(int c, unsigned long f) {
-  return (c >= 0 && c < 256) ? (int)(_DefaultRuneLocale.__runetype[c] & f) : 0;
-}
-
-int __toupper(int c) {
-  return (c >= 0 && c < 256) ? (int)_DefaultRuneLocale.__mapupper[c] : c;
-}
-
-int __tolower(int c) {
-  return (c >= 0 && c < 256) ? (int)_DefaultRuneLocale.__maplower[c] : c;
-}
-
 /* ---- stdio ---- */
 
 /* The output of the printf family: a buffer, or a stream (buf == NULL, fp != NULL), or only a count

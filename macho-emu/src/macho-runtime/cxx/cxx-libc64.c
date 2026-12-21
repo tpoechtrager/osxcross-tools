@@ -1,6 +1,6 @@
 
-/* The C library functions that the C++ libraries (libstdc++, libc++) of arm64 programs refer to, for
-   the C locale and one byte characters. Files do not exist. The locale arguments are ignored. */
+/* The C library functions that the C++ libraries (libstdc++, libc++) of arm64 programs refer to and that
+   no other file has. Files do not exist. */
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -17,8 +17,6 @@ extern long double strtold(const char*, char**);
 extern int atexit(void (*)(void));
 extern unsigned long long strtoull(const char*, char**, int);
 extern long long strtoll(const char*, char**, int);
-extern int __maskrune(int, unsigned long);
-extern int __tolower(int), __toupper(int);
 
 #if !defined(__arm__) /* the 32-bit ARM variants get these from cxx.c and unsupported.c */
 void* __dso_handle;
@@ -54,232 +52,6 @@ int posix_memalign(void** p, size_t align, size_t size) {
 }
 
 #endif
-static int dummy_locale;
-
-void* newlocale(int mask, const char* name, void* base) {
-  (void)mask;
-  (void)base;
-
-  if (name && strcmp(name, "C") && strcmp(name, "POSIX") && *name)
-    return 0;
-  return &dummy_locale;
-}
-
-void freelocale(void* l) {
-  (void)l;
-}
-
-void* uselocale(void* l) {
-  (void)l;
-  return &dummy_locale;
-}
-
-char* setlocale(int c, const char* l) {
-  (void)c;
-  return !l || !*l || !strcmp(l, "C") || !strcmp(l, "POSIX") ? "C" : 0;
-}
-
-/* struct lconv of Darwin: ten strings, then fourteen char fields. */
-struct lconv {
-  char *decimal_point, *thousands_sep, *grouping, *int_curr_symbol, *currency_symbol,
-      *mon_decimal_point, *mon_thousands_sep, *mon_grouping, *positive_sign, *negative_sign;
-  char f[14];
-};
-static struct lconv lc = {".",
-                          "",
-                          "",
-                          "",
-                          "",
-                          "",
-                          "",
-                          "",
-                          "",
-                          "",
-                          {127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127}};
-
-struct lconv* localeconv(void) {
-  return &lc;
-}
-
-struct lconv* localeconv_l(void* l) {
-  (void)l;
-  return &lc;
-}
-
-int ___mb_cur_max_l(void* l) {
-  (void)l;
-  return 1;
-}
-
-int __maskrune_l(int c, unsigned long f, void* l) {
-  (void)l;
-  return __maskrune(c, f);
-}
-
-int ___tolower_l(int c, void* l) {
-  (void)l;
-  return __tolower(c);
-}
-
-int ___toupper_l(int c, void* l) {
-  (void)l;
-  return __toupper(c);
-}
-
-wint btowc(int c) {
-  return c >= 0 && c < 128 ? c : -1;
-}
-
-wint btowc_l(int c, void* l) {
-  (void)l;
-  return btowc(c);
-}
-
-int wctob(wint c) {
-  return c >= 0 && c < 128 ? c : -1;
-}
-
-int wctob_l(wint c, void* l) {
-  (void)l;
-  return wctob(c);
-}
-
-size_t mbrtowc(wchar* w, const char* s, size_t n, void* st) {
-  (void)st;
-
-  if (!s)
-    return 0;
-  if (!n)
-    return (size_t)-2;
-  if (*(signed char*)s < 0)
-    return (size_t)-1;
-  if (w)
-    *w = *s;
-  return *s != 0;
-}
-
-size_t mbrtowc_l(wchar* w, const char* s, size_t n, void* st, void* l) {
-  (void)l;
-  return mbrtowc(w, s, n, st);
-}
-
-size_t mbrlen_l(const char* s, size_t n, void* st, void* l) {
-  (void)l;
-  return mbrtowc(0, s, n, st);
-}
-
-int mbtowc_l(wchar* w, const char* s, size_t n, void* l) {
-  (void)l;
-  return s ? (int)mbrtowc(w, s, n, 0) : 0;
-}
-
-size_t wcrtomb(char* s, wchar c, void* st) {
-  (void)st;
-
-  if (!s)
-    return 1;
-  if (c < 0 || c > 127)
-    return (size_t)-1;
-  *s = c;
-  return 1;
-}
-
-size_t wcrtomb_l(char* s, wchar c, void* st, void* l) {
-  (void)l;
-  return wcrtomb(s, c, st);
-}
-
-size_t mbsnrtowcs_l(wchar* d, const char** s, size_t nms, size_t len, void* st, void* l) {
-  size_t i = 0;
-  (void)st;
-  (void)l;
-
-  for (; i < nms && (!d || i < len); i++) {
-    unsigned char c = (*s)[i];
-
-    if (c > 127) {
-      *s += i;
-      return (size_t)-1;
-    }
-
-    if (d)
-      d[i] = c;
-    if (!c) {
-      if (d)
-        *s = 0;
-      return i;
-    }
-  }
-  *s += i;
-  return i;
-}
-
-size_t mbsrtowcs_l(wchar* d, const char** s, size_t len, void* st, void* l) {
-  return mbsnrtowcs_l(d, s, (size_t)-1, len, st, l);
-}
-
-size_t wcsnrtombs_l(char* d, const wchar** s, size_t nwc, size_t len, void* st, void* l) {
-  size_t i = 0;
-  (void)st;
-  (void)l;
-
-  for (; i < nwc && (!d || i < len); i++) {
-    wchar c = (*s)[i];
-
-    if (c < 0 || c > 127) {
-      *s += i;
-      return (size_t)-1;
-    }
-
-    if (d)
-      d[i] = c;
-    if (!c) {
-      if (d)
-        *s = 0;
-      return i;
-    }
-  }
-  *s += i;
-  return i;
-}
-
-size_t wcslen(const wchar* s) {
-  size_t n = 0;
-
-  while (s[n])
-    n++;
-  return n;
-}
-
-int wcscoll(const wchar* a, const wchar* b) {
-  while (*a && *a == *b)
-    a++, b++;
-
-  return *a - *b;
-}
-
-int wcscoll_l(const wchar* a, const wchar* b, void* l) {
-  (void)l;
-  return wcscoll(a, b);
-}
-
-size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
-  size_t l = wcslen(s);
-
-  if (n) {
-    size_t k = l < n ? l : n - 1;
-    memcpy(d, s, k * 4);
-    d[k] = 0;
-  }
-
-  return l;
-}
-
-size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
-  (void)l;
-  return wcsxfrm(d, s, n);
-}
-
 wchar* wmemchr(const wchar* s, wchar c, size_t n) {
   for (; n; n--, s++)
     if (*s == c)
@@ -311,32 +83,6 @@ wchar* wmemset(wchar* d, wchar c, size_t n) {
   return d;
 }
 
-int strcoll_l(const char* a, const char* b, void* l) {
-  (void)l;
-  return strcmp(a, b);
-}
-
-int strcoll(const char* a, const char* b) {
-  return strcmp(a, b);
-}
-
-size_t strxfrm(char* d, const char* s, size_t n) {
-  size_t l = strlen(s);
-
-  if (n) {
-    size_t k = l < n ? l : n - 1;
-    memcpy(d, s, k);
-    d[k] = 0;
-  }
-
-  return l;
-}
-
-size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
-  (void)l;
-  return strxfrm(d, s, n);
-}
-
 extern size_t strftime(char* b, size_t n, const char* f, const void* t); /* libc/strftime.c */
 
 size_t strftime_l(char* b, size_t n, const char* f, const void* t, void* l) {
@@ -361,13 +107,6 @@ int strerror_r(int e, char* b, size_t n) {
 char* strerror(int e) {
   (void)e;
   return "error";
-}
-
-/* libc++'s text_encoding: the C locale has the ASCII code set. */
-char* nl_langinfo_l(int item, void* l) {
-  (void)item;
-  (void)l;
-  return "US-ASCII";
 }
 
 /* Wide to narrow: the digits of a number are ASCII. */
@@ -519,16 +258,6 @@ int clock_getres(int clk, long* ts) {
   }
   return 0;
 }
-
-#if defined(__x86_64__)
-/* The "C" locale: only CODESET (0) has a value. */
-char* nl_langinfo(int item) {
-  return (char*)(item == 0 ? "US-ASCII" : "");
-}
-#endif
-
-/* Files do not exist for libstdc++'s stream code. */
-int __mb_cur_max = 1;
 
 wint putwc(wchar c, void* f) {
   (void)c;
