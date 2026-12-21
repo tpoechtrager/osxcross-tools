@@ -70,7 +70,11 @@ enum Darwin {
   EFault = 14,
   EInval = 22,
   EMsgSize = 40,
+  EProtoType = 41,
   EProtoNoSupport = 43,
+  ENotConn = 57,
+  EIsConn = 56,
+  EOpNotSupp = 102,
   EAfNoSupport = 47,
   ENoProtoOpt = 42,
 };
@@ -600,11 +604,36 @@ private:
   Memory& mem;
   const int ws;
 
-  // The send failed with EPIPE: SIGPIPE, unless the call has MSG_NOSIGNAL (0x80000) or the socket SO_NOSIGPIPE.
-  void brokenPipe(int fd, int guestFlags) {
+  // Whether an internet socket has no peer (getpeername fails with ENOTCONN). A socket of AF_UNIX loses its peer when
+  // that closes, and is not asked.
+  static bool unconnected(int fd) {
+    sockaddr_storage ps;
+    socklen_t pl = sizeof ps;
+
+    if (getsockname(fd, (sockaddr*)&ps, &pl) != 0 || (ps.ss_family != AF_INET && ps.ss_family != AF_INET6)) {
+      return false;
+    }
+
+    pl = sizeof ps;
+    return getpeername(fd, (sockaddr*)&ps, &pl) != 0 && errno == ENOTCONN;
+  }
+
+  // The send failed with EPIPE. A socket that was never connected is ENOTCONN on Darwin. Else SIGPIPE, unless the call
+  // has MSG_NOSIGNAL (0x80000) or the socket SO_NOSIGPIPE.
+  int64_t brokenPipe(int fd, int guestFlags) {
+    int e = errno;
+
+    if (unconnected(fd)) {
+      return -ENotConn;
+    }
+
+    errno = e;
+
     if (!(guestFlags & 0x80000)) {
       calls.brokenPipe(fd);
     }
+
+    return 0;
   }
 
   static int64_t fail(int hostErrno) {
@@ -712,6 +741,19 @@ int64_t NetCall::run(NetOp op) {
     case NetOp::Bind: {
       sockaddr_storage ss;
       socklen_t hl;
+      uint8_t fam = 0;
+
+#ifdef SO_DOMAIN
+      // The family of the address has to be the one of the socket, whatever its length.
+      int domain = 0;
+      socklen_t dl = sizeof domain;
+
+      if (a[2] >= 2 && mem.read(a[1] + 1, &fam, 1) && getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &dl) == 0 &&
+          hostFamily(fam) != domain) {
+        return -EAfNoSupport;
+      }
+#endif
+
       int64_t r = loadAddr(a[1], a[2], ss, hl);
 
       if (r < 0) {
@@ -740,6 +782,12 @@ int64_t NetCall::run(NetOp op) {
 
       if (how < 0 || how > 2) {
         return -EInval;
+      }
+
+      // Linux accepts the shutdown of an unconnected TCP socket in part (ENOTCONN, but later reads see the end of the
+      // stream).
+      if (unconnected(fd)) {
+        return -ENotConn;
       }
 
       return shutdown(fd, how) == 0 ? 0 : fail(errno);
@@ -782,11 +830,24 @@ int64_t NetCall::doSocket() {
     return -EAfNoSupport;
   }
 
+  int proto = (int)(int32_t)a[2];
+
   if (type < 1 || type > 5) {
-    return -EInval;
+    return -EProtoNoSupport;
   }
 
-  int fd = hostSocket(family, type, (int)(int32_t)a[2]);
+  // Darwin has no sequenced packets or reliable datagrams on AF_UNIX and no protocol numbers there, and tells apart
+  // a protocol that does not fit the type (EPROTOTYPE) from one it does not know.
+  if (family == AF_UNIX && (type > 3 || proto)) {
+    return -EProtoNoSupport;
+  }
+
+  if ((family == AF_INET || family == AF_INET6) &&
+      ((type == SOCK_DGRAM && proto == IPPROTO_TCP) || (type == SOCK_STREAM && proto == IPPROTO_UDP))) {
+    return -EProtoType;
+  }
+
+  int fd = hostSocket(family, type, proto);
 
   if (fd < 0) {
     return fail(errno);
@@ -801,7 +862,7 @@ int64_t NetCall::doSocketPair() {
   int type = (int)(int32_t)a[1];
 
   if (family != AF_UNIX) { // the only family Darwin has a socket pair for
-    return -EAfNoSupport;
+    return -EOpNotSupp;
   }
 
   if (type < 1 || type > 5) {
@@ -917,6 +978,18 @@ int64_t NetCall::doSendTo() {
     return -EFault;
   }
 
+  if (a[4]) { // a datagram socket with a peer does not take another address
+    int type = 0;
+    socklen_t tl = sizeof type;
+    sockaddr_storage ps;
+    socklen_t pl = sizeof ps;
+
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_DGRAM &&
+        getpeername(fd, (sockaddr*)&ps, &pl) == 0) {
+      return -EIsConn;
+    }
+  }
+
   if (!(flags & MSG_DONTWAIT) && !calls.socketReady(fd, true)) {
     return -NetRetry;
   }
@@ -929,7 +1002,11 @@ int64_t NetCall::doSendTo() {
   }
 
   if (n < 0 && errno == EPIPE) {
-    brokenPipe(fd, (int)(int32_t)a[3]);
+    int64_t r = brokenPipe(fd, (int)(int32_t)a[3]);
+
+    if (r) {
+      return r;
+    }
   }
 
   return n < 0 ? fail(errno) : n;
@@ -1150,7 +1227,11 @@ int64_t NetCall::doSendMsg() {
   }
 
   if (n < 0 && errno == EPIPE) {
-    brokenPipe(fd, (int)(int32_t)a[2]);
+    int64_t r = brokenPipe(fd, (int)(int32_t)a[2]);
+
+    if (r) {
+      return r;
+    }
   }
 
   return n < 0 ? fail(errno) : n;
@@ -1320,6 +1401,20 @@ int64_t NetCall::doRecvMsg() {
   return n;
 }
 
+// An option that is not known: ENOPROTOOPT at a level that Darwin has, else EINVAL (no such protocol).
+static int64_t badOption(int level) {
+  switch (level) {
+    case SolSocket:
+    case 0:  // IPPROTO_IP
+    case 6:  // IPPROTO_TCP
+    case 17: // IPPROTO_UDP
+    case 41: // IPPROTO_IPV6
+      return -ENoProtoOpt;
+  }
+
+  return -EInval;
+}
+
 int64_t NetCall::doName(bool peer) {
   sockaddr_storage ss;
   socklen_t len = sizeof ss;
@@ -1348,7 +1443,7 @@ int64_t NetCall::doSetOpt() {
   }
 
   if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
-    return -ENoProtoOpt;
+    return badOption((int)(int32_t)a[1]);
   }
 
   int rc;
@@ -1371,7 +1466,7 @@ int64_t NetCall::doSetOpt() {
     }
 
     case OptKind::Int: {
-      if (len < 1 || len > 4) {
+      if (len < 1 || len > 4 || (o.level == SOL_SOCKET && len < 4)) {
         return -EInval;
       }
 
@@ -1443,7 +1538,7 @@ int64_t NetCall::doGetOpt() {
   }
 
   if (!mapOption((int)(int32_t)a[1], (int)(int32_t)a[2], o)) {
-    return -ENoProtoOpt;
+    return badOption((int)(int32_t)a[1]);
   }
 
   uint8_t out[128];
@@ -1677,6 +1772,10 @@ int64_t NetCall::doGetAddrInfo() {
 
     if (fam < 0) {
       return 5; // EAI_FAMILY
+    }
+
+    if (h[2] > 3) {
+      return 12; // EAI_BADHINTS: Darwin knows stream, datagram and raw
     }
 
     hints.ai_family = fam;
