@@ -14,7 +14,6 @@
   }
 UNAVAILABLE(getpriority)
 UNAVAILABLE(setpriority)
-UNAVAILABLE(copyfile)
 /* dladdr and the other dyld functions are in dyld/dlfcn.c and dyld/dyld-images.c. */
 
 static int name16(const char* a, const char* b) {

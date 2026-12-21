@@ -457,6 +457,13 @@ for a guest started by the emulator is the command line of `emu-run`. With the m
 process, so it includes descriptors that belong to the loader. Tests: [proc-sysctl.c](tests/selftest/proc-sysctl.c),  
 [libproc.c](tests/selftest/libproc.c) (macOS SDK only).  
 
+### copyfile and mounted file systems
+
+`copyfile` and `fcopyfile` copy regular files with `COPYFILE_DATA`, `COPYFILE_STAT` (mode, owner, times) and  
+`COPYFILE_XATTR` (the extended attributes above); `COPYFILE_ACL` does nothing, and directories  
+(`COPYFILE_RECURSIVE`) fail with `ENOTSUP`. `getfsstat` and `getmntinfo` list the mounts of `/proc/mounts` with  
+`statfs` of each mount point. Test: [copyfile-fsstat.c](tests/selftest/copyfile-fsstat.c).  
+
 ### Xcode's clang and ld
 
 macho-emu runs the `clang` and `ld` of Xcode and of the Command Line Tools, natively or under Unicorn.  

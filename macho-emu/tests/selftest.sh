@@ -267,6 +267,7 @@ commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
 xattr xattr 0 -- --timeout 60
 proc-sysctl proc-sysctl 0 -- --timeout 60
+copyfile-fsstat copyfile-fsstat 0 -- --timeout 60
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
 sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
