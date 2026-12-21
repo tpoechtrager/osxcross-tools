@@ -137,17 +137,17 @@ std::string formatTime(int64_t seconds) {
   return buffer;
 }
 
-// Base64 with a line feed after every 76 characters, as in <X509Certificate>
+// Base64 with a line feed after every 72 characters, as in <X509Certificate>
 // of Apple's tables.
 std::string wrapBase64(const util::Bytes &der) {
   const std::string text = util::encodeBase64(util::toString(der));
   std::string out;
 
-  for (size_t at = 0; at < text.size(); at += 76) {
+  for (size_t at = 0; at < text.size(); at += 72) {
     if (at != 0)
       out += '\n';
 
-    out += text.substr(at, 76);
+    out += text.substr(at, 72);
   }
 
   return out;

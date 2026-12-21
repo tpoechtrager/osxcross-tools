@@ -23,6 +23,7 @@
 #include "common/tests/harness/python.h"
 #include "common/tests/harness/sinks.h"
 #include "common/tests/harness/timestamps.h"
+#include "common/tests/harness/xar-fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -30,83 +31,6 @@
 // script that parses the header, the table and the heap on its own.
 
 namespace {
-
-std::string storeZlib(const std::string &data) {
-  std::string out("\x78\x01", 2);
-  REQUIRE(data.size() < 65535);
-  out += '\x01';
-  out += static_cast<char>(data.size() & 0xff);
-  out += static_cast<char>(data.size() >> 8);
-  out += static_cast<char>(~data.size() & 0xff);
-  out += static_cast<char>((~data.size() >> 8) & 0xff);
-  out += data;
-  uint32_t a = 1, b = 0;
-
-  for (unsigned char c : data) {
-    a = (a + c) % 65521;
-    b = (b + a) % 65521;
-  }
-
-  const uint32_t adler = (b << 16) | a;
-
-  for (int shift = 24; shift >= 0; shift -= 8)
-    out += static_cast<char>((adler >> shift) & 0xff);
-
-  return out;
-}
-
-std::string sha1Hex(const std::string &data) {
-  return util::toHex(crypto::hash(crypto::SHA1, util::toBytes(data)));
-}
-
-// An unsigned archive: two members (the second after a gap), an extended
-// attribute, a directory, an unknown element and attribute. 'table' is
-// the text between <toc> and </toc>.
-std::string makeArchive(const std::string &table, const std::string &heap) {
-  const std::string toc =
-      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xar><toc>" + table +
-      "</toc></xar>";
-  const std::string compressed = storeZlib(toc);
-  std::string out("xar!\x00\x1c\x00\x01", 8);
-
-  for (uint64_t value : {static_cast<uint64_t>(compressed.size()),
-                         static_cast<uint64_t>(toc.size())})
-    for (int shift = 56; shift >= 0; shift -= 8)
-      out += static_cast<char>((value >> shift) & 0xff);
-
-  out += std::string(4, '\0');
-  return out + compressed + heap;
-}
-
-const std::string Payload = "payload of the package";
-const std::string Script = "#!/bin/sh\nexit 0\n";
-
-std::string fileElement(const std::string &id, const std::string &name,
-                        size_t offset, const std::string &content) {
-  return "<file id=\"" + id + "\"><name>" + name +
-         "</name><type>file</type><unknown-thing kind=\"x\">&amp;ok"
-         "</unknown-thing><data><length>" +
-         std::to_string(content.size()) + "</length><offset>" +
-         std::to_string(offset) + "</offset><size>" +
-         std::to_string(content.size()) +
-         "</size><encoding style=\"application/octet-stream\"/>"
-         "<archived-checksum style=\"sha1\">" + sha1Hex(content) +
-         "</archived-checksum><extracted-checksum style=\"sha1\">" +
-         sha1Hex(content) + "</extracted-checksum></data></file>";
-}
-
-// Heap: 5 bytes of junk, Payload, 3 bytes of gap, Script.
-std::string unsignedArchive() {
-  const std::string heap =
-      "JUNK!" + Payload + "gap" + Script;
-  return makeArchive("<creation-time>2020-01-01T00:00:00</creation-time>" +
-                         fileElement("1", "Payload", 5, Payload) +
-                         "<file id=\"2\"><name>dir</name><type>directory"
-                         "</type></file>" +
-                         fileElement("3", "Scripts", 5 + Payload.size() + 3,
-                                     Script),
-                     heap);
-}
 
 x509::Identity readIdentity(const std::string &path) {
   std::string data, error;
@@ -169,7 +93,7 @@ TEST("a package is signed with the layout of productsign") {
   const std::string pki = harness::makeApplePKI();
   const x509::Identity identity =
       readIdentity(pki + "/developer-id-installer-identity.pem");
-  const std::string input = unsignedArchive();
+  const std::string input = harness::makeUnsignedPackage();
   std::string output, error;
   REQUIRE(sign(input, identity, cms::Timestamper(), output, error));
 
@@ -194,8 +118,8 @@ TEST("a package is signed with the layout of productsign") {
 
   // An independent reading of the layout.
   REQUIRE(ut::writeFile(ut::tmpDir() + "/signed.pkg", output));
-  REQUIRE(ut::writeFile(ut::tmpDir() + "/payload", Payload));
-  REQUIRE(ut::writeFile(ut::tmpDir() + "/script", Script));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/payload", harness::PackagePayload));
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/script", harness::PackageScript));
   harness::runPython(R"(
 import struct, zlib, hashlib, re
 import xml.etree.ElementTree as E
@@ -271,7 +195,8 @@ TEST("re-signing replaces the signature and keeps the members") {
   const x509::Identity second =
       readIdentity(pki + "/mac-installer-identity.pem");
   std::string once, twice, error;
-  REQUIRE(sign(unsignedArchive(), first, cms::Timestamper(), once, error));
+  REQUIRE(sign(harness::makeUnsignedPackage(), first, cms::Timestamper(),
+               once, error));
   REQUIRE(sign(once, second, cms::Timestamper(), twice, error));
 
   archive::XarSignatureDetail detail;
@@ -294,7 +219,7 @@ TEST("a time-stamp token goes into a slot of 9216 bytes") {
   const std::string tsa = harness::makeTestTSA();
   util::Bytes stamped;
   std::string output, error;
-  REQUIRE(sign(unsignedArchive(), identity,
+  REQUIRE(sign(harness::makeUnsignedPackage(), identity,
                [&](const util::Bytes &value, util::Bytes &token,
                    std::string &) {
                  token = harness::makeTimestampToken(tsa, value, "sha1");
@@ -312,7 +237,7 @@ TEST("a time-stamp token goes into a slot of 9216 bytes") {
 
   // Too large a token does not fit: an error, and no output.
   util::Bytes big(9000, 1);
-  const util::Bytes input = util::toBytes(unsignedArchive());
+  const util::Bytes input = util::toBytes(harness::makeUnsignedPackage());
   archive::MemorySource inputSource(input);
   archive::XarSignSettings settings;
   settings.identity = &identity;
@@ -343,39 +268,41 @@ TEST("tables that cannot be rewritten are refused") {
   const std::string heap = "0123456789";
 
   // Two members that share a range, or overlap.
-  CHECK(!sign(makeArchive(fileElement("1", "a", 0, "01234") +
-                              fileElement("2", "b", 0, "01234"),
-                          heap),
-              identity, cms::Timestamper(), output, error));
+  const std::string a = harness::makeFileElement("1", "a", 0, "01234");
+  const std::string same = harness::makeFileElement("2", "b", 0, "01234");
+  const std::string overlap = harness::makeFileElement("2", "b", 3, "34567");
+  const std::string outside = harness::makeFileElement("1", "a", 8, "01234");
+  const cms::Timestamper none;
+  CHECK(!sign(harness::makeXar(a + same, heap), identity, none, output,
+              error));
   CHECK_CONTAINS(error, "share or overlap");
-  CHECK(!sign(makeArchive(fileElement("1", "a", 0, "01234") +
-                              fileElement("2", "b", 3, "34567"),
-                          heap),
-              identity, cms::Timestamper(), output, error));
+  CHECK(!sign(harness::makeXar(a + overlap, heap), identity, none, output,
+              error));
   CHECK_CONTAINS(error, "share or overlap");
 
   // A range outside of the archive.
-  CHECK(!sign(makeArchive(fileElement("1", "a", 8, "01234"), heap), identity,
-              cms::Timestamper(), output, error));
+  CHECK(!sign(harness::makeXar(outside, heap), identity, none, output,
+              error));
   CHECK_CONTAINS(error, "outside of the archive");
 
   // A heap reference of an element that is not <data> or <ea>.
-  CHECK(!sign(makeArchive("<file id=\"1\"><name>a</name><odd><offset>0"
-                          "</offset><length>1</length></odd></file>",
-                          heap),
-              identity, cms::Timestamper(), output, error));
+  CHECK(!sign(harness::makeXar("<file id=\"1\"><name>a</name><odd><offset>0"
+                               "</offset><length>1</length></odd></file>",
+                               heap),
+              identity, none, output, error));
   CHECK_CONTAINS(error, "cannot be rewritten");
 
   // An element with children and text.
-  CHECK(!sign(makeArchive("<file id=\"1\">text<name>a</name></file>", heap),
-              identity, cms::Timestamper(), output, error));
+  CHECK(!sign(harness::makeXar("<file id=\"1\">text<name>a</name></file>",
+                               heap),
+              identity, none, output, error));
   CHECK_CONTAINS(error, "children and text");
 
   // An EC key, and no identity.
   const x509::Identity ec = readIdentity(pki + "/development-ec-identity.pem");
-  CHECK(!sign(unsignedArchive(), ec, cms::Timestamper(), output, error));
+  const std::string package = harness::makeUnsignedPackage();
+  CHECK(!sign(package, ec, none, output, error));
   CHECK_EQ(error, "package signatures need an RSA key");
-  CHECK(!sign(unsignedArchive(), x509::Identity(), cms::Timestamper(), output,
-              error));
+  CHECK(!sign(package, x509::Identity(), none, output, error));
   CHECK_EQ(error, "no signing identity");
 }

@@ -230,7 +230,7 @@ std::string getDefaultKeychain() {
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   const LookupPolicy &policy, x509::Identity &identity,
-                  std::string &error) {
+                  std::string &error, std::string *source) {
   const std::string file = platform::normalizePath(name);
 
   if (util::isRegularFile(file)) {
@@ -256,6 +256,10 @@ bool findIdentity(const std::string &name,
     }
 
     identity = all.front().identity;
+
+    if (source)
+      *source = file;
+
     return true;
   }
 
@@ -295,6 +299,10 @@ bool findIdentity(const std::string &name,
   }
 
   identity = found.front().identity;
+
+  if (source)
+    *source = found.front().keychain;
+
   return true;
 }
 

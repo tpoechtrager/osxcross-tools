@@ -66,13 +66,16 @@ std::string getDefaultKeychain();
 // combined, so that a key, its certificate and the issuers may be in
 // separate files. 'keychains' empty means the default keychain.
 //
+// 'source', if given, gets the keychain that has the identity (the file for
+// a direct file), as it was named.
+//
 // PKCS#12 files with a password are opened only if the other files have
 // no match. The password comes from the file or the environment variable
 // of the policy, or is asked at the terminal.
 bool findIdentity(const std::string &name,
                   const std::vector<std::string> &keychains,
                   const LookupPolicy &policy, x509::Identity &identity,
-                  std::string &error);
+                  std::string &error, std::string *source = nullptr);
 
 } // namespace identity
 
