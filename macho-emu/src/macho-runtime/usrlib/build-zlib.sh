@@ -1,7 +1,7 @@
-# Sourced by build.sh when ZLIB=1: build zlib as /usr/lib/libz.1.dylib. The sources are the zlib/ directory of
+# Sourced by build.sh unless ZLIB=0: build zlib as /usr/lib/libz.1.dylib. The sources are the zlib/ directory of
 # the GCC tree (G) when it exists, else zlib 1.3.1 from the fossils of zlib.net, checked against its SHA-256.
 # It uses the variables and functions of build.sh: O, CF, G, TMPDIR, par, wait_jobs, dylib_link, run.
-step "zlib (ZLIB=1)"
+step "zlib"
 ZV=1.3.1
 ZSUM=9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
 if [ -f "$G/zlib/zlib.h" ] && grep -q "ZLIB_VERSION \"$ZV\"" "$G/zlib/zlib.h"; then

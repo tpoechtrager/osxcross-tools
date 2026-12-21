@@ -18,7 +18,7 @@ X64=0
   exit 1
 }
 # The compiler helpers come from compiler-rt, the unwinder from libunwind, of the version of Clang.
-LLVM_SRC=$(llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-0}" = 1 ] && echo libcxx libcxxabi libc))
+LLVM_SRC=$(llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc))
 CR=$LLVM_SRC/compiler-rt/lib/builtins
 export PATH=$CLANG_DIR:$PATH
 [ -x "$LD" ] || ld64_build
@@ -380,6 +380,6 @@ if [ $A64 = 1 ]; then
   run clang $CF -ffreestanding -fvisibility=hidden -c "$U/coreanalytics.c" -o "$O/usrlib/coreanalytics.o"
   dylib_link_as CoreAnalytics /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics "$O/usrlib/coreanalytics.o"
 fi
-[ "${ZLIB:-0}" = 1 ] && . "$B/src/macho-runtime/usrlib/build-zlib.sh"
-[ "${LIBCXX:-0}" = 1 ] && . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
+[ "${ZLIB:-1}" = 1 ] && . "$B/src/macho-runtime/usrlib/build-zlib.sh"
+[ "${LIBCXX:-1}" = 1 ] && . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
 echo "Done: $O"

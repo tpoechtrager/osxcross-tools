@@ -36,7 +36,7 @@ Follow the [README](README.md) to build the emulator. Include libc++ and zlib in
 
 ```sh
 make loader helpers
-make rt LIBCXX=1 ZLIB=1
+make rt
 TC=/path/to/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr
 SDK=sdks/MacOSX27.3.sdk
 ```

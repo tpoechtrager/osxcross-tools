@@ -40,7 +40,7 @@ can search all images. The loader binds lazy imports at startup.
 
 `DynLoader::candidates` also tries `<runtime directory>/<file name>` for a dylib below `/usr/lib` or  
 `/System/Library`. `build.sh` puts `libresolv.9.dylib` there, and `libc++.1.dylib`, `libc++abi.dylib` and  
-`libz.1.dylib` with `LIBCXX=1` and `ZLIB=1`. It also builds `libobjc.A.dylib` and, for the 64-bit architectures, `Foundation`,  
+`libz.1.dylib` unless `LIBCXX=0` or `ZLIB=0`. It also builds `libobjc.A.dylib` and, for the 64-bit architectures, `Foundation`,  
 `CoreFoundation` and `CoreAnalytics`, the stand-ins that Xcode's ld imports (`usrlib/objc.c`,  
 `foundation.c`, `coreanalytics.c`). When none is found, `loadDeps` names the directory and  
 the build option. `LC_CODE_SIGNATURE` is ignored in every image. Xcode's clang is such a dynamic  

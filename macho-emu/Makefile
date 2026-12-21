@@ -5,7 +5,8 @@
 #                  symlinks emu-run, emu-run-native (= emu-run --native) and emu-binfmt (the interpreter of
 #                  tools/binfmt.sh) next to this Makefile
 #   make helpers   build/native-runner/helper32, helper64 and helper-x86_64
-#   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed
+#   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed;
+#                  with libc++ and zlib (/usr/lib dylibs of the runtime) unless LIBCXX=0 or ZLIB=0
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, armv7 and x86_64 in Unicorn (skipped without an SDK), then
 #                  native: x86_64 on an x86_64 Linux host, arm64, arm64_32 and armv7 on an aarch64 Linux host

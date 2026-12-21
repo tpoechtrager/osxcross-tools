@@ -231,7 +231,7 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 | `make helpers` | The three Linux helpers in `build/native-runner/`. |
 | `make rt` | Missing runtimes and those whose sources or `env.sh` changed. See `tmp/<variant>.log` for the compiler and linker commands. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
-| `make rt LIBCXX=1 ZLIB=1` | The runtimes with the optional dylibs of `/usr/lib` (see [Dynamic linking](#dynamic-linking)). Use `make rt-all` to add them to runtimes that already exist. |
+| `make rt LIBCXX=0 ZLIB=0` | The runtimes without libc++ and zlib. Both are built by default (see [Dynamic linking](#dynamic-linking)) and take about 10 s per runtime longer (36% on iPhoneOS 11.4: 1:01 min without, 1:23 min with, for armv7, armv7s and arm64). Use `make rt-all` to add them to runtimes that already exist. |
 | `make clean` | Removes `build/` and keeps the downloads and tools in `tmp/`. |
 
 On Linux with just one SDK, run the self-tests for your target directly.
@@ -328,12 +328,12 @@ from the runtime directory by its file name. `build.sh` builds these:
 | File | Built | Contents |
 |---|---|---|
 | `libresolv.9.dylib` | always | `res_9_ninit` (fails), `res_9_getservers` and `res_9_ndestroy` (do nothing). |
-| `libc++.1.dylib`, `libc++abi.dylib` | `LIBCXX=1`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
-| `libz.1.dylib` | `ZLIB=1`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
+| `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
+| `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | always; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. |
 
-`LIBCXX=1` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build.  
-Without the option a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
+`make` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build (not with `LIBCXX=0`).  
+With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
 message that names the option. [libcxx.cpp](tests/selftest/libcxx.cpp) and  
 [zlib.c](tests/selftest/zlib.c) run in `selftest.sh` when the runtime has the dylibs.  
 
@@ -343,7 +343,7 @@ Choose one way to provide the C++ standard library for your program.
 
 - Link GCC's libstdc++ statically.
 - Provide `libstdc++.6.dylib` and its dependencies at runtime.
-- Build the emulator's runtime with `LIBCXX=1` and link against its libc++.
+- Link against the libc++ of the emulator's runtime (built unless `LIBCXX=0`).
 
 | Architecture | Exception handling | Compiler flags |
 |---|---|---|

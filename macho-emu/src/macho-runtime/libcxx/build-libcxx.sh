@@ -1,8 +1,8 @@
-# Sourced by build.sh when LIBCXX=1: build libc++ and libc++abi of llvm-project (the version of Clang) against the C
+# Sourced by build.sh unless LIBCXX=0: build libc++ and libc++abi of llvm-project (the version of Clang) against the C
 # library of the emulator, as /usr/lib/libc++abi.dylib and /usr/lib/libc++.1.dylib (which re-exports libc++abi, as
 # on Apple platforms). It uses the variables and functions of build.sh: O, CF, LLVM_SRC, LU, par, wait_jobs,
 # dylib_link, run, clang++.
-step "libc++ and libc++abi (LIBCXX=1)"
+step "libc++ and libc++abi"
 LC=$LLVM_SRC/libcxx
 LA=$LLVM_SRC/libcxxabi
 CX=$O/libcxx
@@ -59,8 +59,8 @@ CXXF="$CXXF -include $CX/config/emu-compat.h -isystem $CX/config -isystem $LC/in
 # libSystem has them.
 if [ "$EMU_ARCH" = armv6 ]; then
   HSDK=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$EMU_SDK_DIR" iPhoneOS armv7) || {
-    echo "build.sh: libc++ for armv6 needs an iPhoneOS SDK with armv7 for its C headers" >&2
-    exit 1
+    echo "build.sh: no libc++ for armv6: it needs an iPhoneOS SDK with armv7 for its C headers (LIBCXX=0 hides this note)" >&2
+    return 0
   }
   CXXF="$CXXF -isysroot ${HSDK%%$'\t'*}"
   export DYLIB_LD_EXTRA="-undefined suppress -flat_namespace"
