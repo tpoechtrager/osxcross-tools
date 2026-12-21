@@ -1254,8 +1254,6 @@ int displayDiskImage(const Options &options, const std::string &path,
   return 0;
 }
 
-// A bundle whose code is its Info.plist or a main executable that is not
-// Mach-O.
 // The path of 'file' in the bundle as Apple's codesign shows it: the
 // bundle's real path, then the path in the bundle as it is, so that a
 // framework shows Versions/Current/<name>.
@@ -1269,6 +1267,8 @@ std::string getShownPath(const bundle::Bundle &opened,
   return util::getRealPath(opened.root) + file.substr(opened.root.size());
 }
 
+// A bundle whose code is its Info.plist or a main executable that is not
+// Mach-O.
 int displayDetachedBundle(const Options &options, const std::string &path,
                           const bundle::Bundle &opened) {
   signature::EmbeddedSignature embedded;
