@@ -87,7 +87,7 @@ constexpr int32_t SlotLeaf = 0;
 constexpr int32_t SlotRoot = -1;
 
 // Nesting deeper than this is rejected in all three directions.
-constexpr int MaxDepth = 64;
+constexpr int MaxDepth = 1024;
 
 //
 // The compiled form
@@ -455,12 +455,21 @@ public:
     if (!parseTerm(left, error))
       return false;
 
+    int height = treeHeight;
+
     while (isWord("or")) {
       ++pos;
       util::Bytes right;
 
       if (!parseTerm(right, error))
         return false;
+
+      height = std::max(height, treeHeight) + 1;
+
+      if (height > MaxDepth) {
+        error = "the requirement is nested too deeply";
+        return false;
+      }
 
       util::Bytes combined;
       util::appendBE32(combined, OP_OR);
@@ -469,6 +478,7 @@ public:
       left.swap(combined);
     }
 
+    treeHeight = height;
     --depth;
     out = left;
     return true;
@@ -503,12 +513,21 @@ private:
     if (!parsePrimary(left, error))
       return false;
 
+    int height = treeHeight;
+
     while (isWord("and")) {
       ++pos;
       util::Bytes right;
 
       if (!parsePrimary(right, error))
         return false;
+
+      height = std::max(height, treeHeight) + 1;
+
+      if (height > MaxDepth) {
+        error = "the requirement is nested too deeply";
+        return false;
+      }
 
       util::Bytes combined;
       util::appendBE32(combined, OP_AND);
@@ -517,6 +536,7 @@ private:
       left.swap(combined);
     }
 
+    treeHeight = height;
     out = left;
     return true;
   }
@@ -791,10 +811,29 @@ private:
   bool parsePrimary(util::Bytes &out, std::string &error) {
     const Token &token = tokens[pos];
 
+    treeHeight = 0;
+
     if (isSymbol("!")) {
       ++pos;
       util::appendBE32(out, OP_NOT);
-      return parsePrimary(out, error);
+
+      // Each '!' nests like a parenthesis.
+      if (++depth > MaxDepth) {
+        error = "the requirement is nested too deeply";
+        return false;
+      }
+
+      if (!parsePrimary(out, error))
+        return false;
+
+      --depth;
+
+      if (++treeHeight > MaxDepth) {
+        error = "the requirement is nested too deeply";
+        return false;
+      }
+
+      return true;
     }
 
     // A name in parentheses is a reference to named code (opNamedCode).
@@ -930,6 +969,9 @@ private:
   const std::vector<Token> &tokens;
   size_t pos;
   int depth;
+  // Height of the operator tree that the last parse function produced. The
+  // decompiler limits the depth to MaxDepth, so the parser must too.
+  int treeHeight = 0;
 };
 
 util::Bytes wrapExpression(const util::Bytes &expression) {

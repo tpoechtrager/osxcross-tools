@@ -481,6 +481,43 @@ TEST("the text of the decompiler") {
            util::toHex(compileOrFail("certificate root trusted")));
 }
 
+// Apple's csreq accepts at least 5000 levels. The limit here is lower so
+// that the recursion of the parser, the decompiler and the evaluation stays
+// small. Each of '(', '!', 'and' and 'or' counts as a level.
+TEST("nesting") {
+  const auto repeat = [](const std::string &text, int count) {
+    std::string result;
+
+    for (int i = 0; i < count; ++i)
+      result += text;
+
+    return result;
+  };
+  const std::string chain = "always" + repeat(" and always", 1000);
+  CHECK_EQ(roundTrip(chain), chain);
+  const std::string nots = repeat("! ", 1000) + "always";
+  CHECK_EQ(roundTrip(nots), nots);
+  CHECK_EQ(roundTrip(repeat("(", 1000) + "always" + repeat(")", 1000)),
+           "always");
+
+  const std::string texts[] = {
+      "always" + repeat(" and always", 1100),
+      "always" + repeat(" or never", 1100),
+      repeat("! ", 1100) + "always",
+      repeat("(", 1100) + "always" + repeat(")", 1100),
+      repeat("(", 600) + "always" + repeat(" or never)", 600) +
+          repeat(" and always", 600),
+  };
+
+  for (const std::string &text : texts) {
+    ut::Context context(text.substr(0, 20));
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK_EQ(error, "the requirement is nested too deeply");
+  }
+}
+
 TEST("evaluation") {
   requirements::Context context;
   context.identifier = "com.example.tool";
