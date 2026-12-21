@@ -72,6 +72,7 @@ MODULE_SRCS_base = \
   base/util/file.cpp \
   base/util/format.cpp \
   base/util/regex.cpp \
+  base/util/signing-time.cpp \
   base/util/text.cpp \
   base/xml/element.cpp \
   base/xml/scanner.cpp

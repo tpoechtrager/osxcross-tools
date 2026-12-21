@@ -25,6 +25,7 @@
 #include "common/crypto/cms/cms.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
@@ -276,7 +277,7 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
 
     const bool timestamp = !noTimestamp && !timestampURL.host.empty();
     signer.reset(new identity::CertificateSigner(
-        found, identity::getSigningTime(),
+        found, util::getSigningTime(),
         timestamp ? &timestampURL : nullptr));
     signOptions.signer = signer.get();
   }

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "common/base/util/bytes.h"
+#include "common/crypto/crypto.h"
 #include "common/crypto/x509/x509.h"
 
 namespace cms {
@@ -101,10 +102,12 @@ enum TimestampStatus {
 };
 
 // A TimeStampReq (RFC 3161, 2.4.1) as Apple's codesign sends it: the
-// SHA-256 of 'signature' as the message imprint, the policy 1.2.3.4.5.6,
-// 'nonce' and a request for the authority's certificate.
+// hash of 'signature' as the message imprint (SHA-256, or SHA-1 as
+// Apple's productsign uses), the policy 1.2.3.4.5.6, 'nonce' and a request
+// for the authority's certificate. 'imprint' is SHA-1 or SHA-256.
 util::Bytes makeTimestampRequest(const util::Bytes &signature,
-                                 const util::Bytes &nonce);
+                                 const util::Bytes &nonce,
+                                 crypto::HashAlgorithm imprint = crypto::SHA256);
 
 // The PKIStatus of a TimeStampResp (RFC 3161, 2.4.2) and its token, empty
 // if there is none. False if the response cannot be read.

@@ -82,9 +82,6 @@ private:
   http::URL timestampURL;
 };
 
-// The time to sign with: SOURCE_DATE_EPOCH if it is set, otherwise now.
-int64_t getSigningTime();
-
 // Checks the CMS signature of a signature that is not ad hoc: the
 // signature over the first CodeDirectory, the CDHashes of all of them, the
 // chain, and the team ID. For verify::Options::verifyCMS.

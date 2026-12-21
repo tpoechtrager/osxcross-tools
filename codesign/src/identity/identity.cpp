@@ -13,12 +13,9 @@
 
 #include "identity/identity.h"
 
-#include <cstdlib>
-#include <ctime>
-
 #include "common/codesign/blob/blob.h"
 #include "common/crypto/cms/cms.h"
-#include "common/base/platform/platform.h"
+#include "common/crypto/cms/timestamp-client.h"
 #include "common/crypto/crypto.h"
 #include "common/codesign/signature/code-directory.h"
 
@@ -164,87 +161,50 @@ bool getTimestampToken(const http::URL &url, const util::Bytes &signature,
       "The timestamp service is not available.";
   static const char *const Rejected = "A timestamp transaction was rejected.";
   static const char *const NotValid = "The timestamp was not valid.";
-
-  util::Bytes nonce(8);
-
-  if (!platform::getRandomBytes(nonce.data(), nonce.size())) {
-    error = "cannot get random numbers";
-    return false;
-  }
-
-  http::Response response;
   std::string detail;
 
-  switch (http::post(url, "application/timestamp-query",
-                     cms::makeTimestampRequest(signature, nonce),
-                     timeoutSeconds, response, detail)) {
-  case http::POST_OK:
-    break;
-  case http::POST_TIMED_OUT: // measured
+  switch (cms::requestTimestamp(url, crypto::SHA256, signature,
+                                timeoutSeconds, token, detail)) {
+  case cms::TIMESTAMP_OK:
+    return true;
+  case cms::TIMESTAMP_NO_RANDOM:
+    error = "cannot get random numbers";
+    return false;
+  case cms::TIMESTAMP_TIMED_OUT: // measured
     error = "A timestamp was expected but was not found.";
     return false;
-  case http::POST_FAILED: // measured: unknown host, refused, closed
+  // Measured: unknown host, refused, closed, HTTP 404 and 500, an HTML
+  // page and garbage with 200.
+  case cms::TIMESTAMP_UNAVAILABLE:
+  case cms::TIMESTAMP_UNKNOWN_STATUS:
+  case cms::TIMESTAMP_TOKEN_MALFORMED:
+  case cms::TIMESTAMP_TOKEN_BAD_SIGNATURE: // measured
     error = NotAvailable;
     return false;
-  }
-
-  int64_t status = 0;
-
-  // Measured: HTTP 404 and 500, an HTML page and garbage with 200.
-  if (response.status != 200 ||
-      !cms::parseTimestampResponse(response.body, status, token)) {
-    error = NotAvailable;
-    return false;
-  }
-
-  // PKIStatus (RFC 3161, 2.4.2): 0 granted, 1 grantedWithMods.
-  switch (status) {
-  case 0:
-  case 1:
-    break;
-  case 2: // measured
+  case cms::TIMESTAMP_REJECTED: // measured
+  case cms::TIMESTAMP_TOKEN_WRONG_NONCE: // measured
     error = Rejected;
     return false;
-  case 3: // measured
+  case cms::TIMESTAMP_WAITING: // measured
     error = "A timestamp transaction is waiting.";
     return false;
-  case 4:
+  case cms::TIMESTAMP_REVOCATION_WARNING:
     error = "A timestamp authority revocation warning was issued.";
     return false;
-  case 5:
+  case cms::TIMESTAMP_REVOCATION_NOTIFICATION:
     error = "A timestamp authority revocation notification was issued.";
     return false;
-  default:
-    error = NotAvailable;
-    return false;
-  }
-
-  if (token.empty()) { // measured
+  case cms::TIMESTAMP_NO_TOKEN: // measured
     error = "The timestamp data submitted has the wrong format.";
-    return false;
-  }
-
-  cms::TimestampToken checked;
-
-  switch (cms::verifyTimestampToken(token, signature, nonce, checked,
-                                    detail)) {
-  case cms::TIMESTAMP_VALID:
-    return true;
-  case cms::TIMESTAMP_MALFORMED:
-  case cms::TIMESTAMP_BAD_SIGNATURE: // measured
-    error = NotAvailable;
     return false;
   // Measured with a root that macOS does not trust; codesign does not
   // check the trust of roots.
-  case cms::TIMESTAMP_UNTRUSTED:
+  case cms::TIMESTAMP_TOKEN_UNTRUSTED:
     error = "The timestamp was not trusted.";
     return false;
-  case cms::TIMESTAMP_WRONG_NONCE: // measured
-    error = Rejected;
-    return false;
-  case cms::TIMESTAMP_BAD_TIME:
-  case cms::TIMESTAMP_BAD_ALGORITHM:
-  case cms::TIMESTAMP_WRONG_IMPRINT: // measured
+  case cms::TIMESTAMP_TOKEN_BAD_TIME:
+  case cms::TIMESTAMP_TOKEN_BAD_ALGORITHM:
+  case cms::TIMESTAMP_TOKEN_WRONG_IMPRINT: // measured
     error = NotValid;
     return false;
   }
@@ -308,20 +268,6 @@ bool CertificateSigner::sign(const std::vector<util::Bytes> &codeDirectories,
                                               TimestampTimeoutSeconds, token,
                                               message);
                    });
-}
-
-int64_t getSigningTime() {
-  std::string epoch;
-
-  if (platform::getEnvironment("SOURCE_DATE_EPOCH", epoch)) {
-    char *end = nullptr;
-    const long long value = strtoll(epoch.c_str(), &end, 10);
-
-    if (!epoch.empty() && !*end)
-      return value;
-  }
-
-  return static_cast<int64_t>(time(nullptr));
 }
 
 bool verifyCMS(const signature::EmbeddedSignature &embedded,

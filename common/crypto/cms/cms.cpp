@@ -759,12 +759,18 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
 }
 
 util::Bytes makeTimestampRequest(const util::Bytes &signature,
-                                 const util::Bytes &nonce) {
+                                 const util::Bytes &nonce,
+                                 crypto::HashAlgorithm imprint) {
   return der::sequence({
       der::integer(1),
-      der::sequence({der::sequence({der::oid(OIDSHA256), der::null()}),
-                     der::octetString(crypto::hash(crypto::SHA256,
-                                                   signature))}),
+      der::sequence({der::sequence({der::oid(imprint == crypto::SHA1
+                                                 ? OIDSHA1
+                                                 : OIDSHA256),
+                                    der::null()}),
+                     der::octetString(crypto::hash(
+                         imprint == crypto::SHA1 ? crypto::SHA1
+                                                 : crypto::SHA256,
+                         signature))}),
       der::oid(OIDTimestampPolicy),
       der::unsignedInteger(nonce),
       der::boolean(true),
