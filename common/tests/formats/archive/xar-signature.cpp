@@ -15,11 +15,15 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ctime>
 
 #include "common/base/util/text.h"
+#include "common/crypto/cms/cms.h"
+#include "common/crypto/crypto.h"
 #include "common/formats/archive/source.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
+#include "common/tests/harness/timestamps.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -102,7 +106,56 @@ struct Archive {
   std::string style;
   bool signature, cms, checksum, memberChecksum;
   std::string cmsSigner = "signer";
+  // The directory of a time-stamp authority: the CMS signature is made by
+  // cms::sign() with a token of the authority, instead of by openssl.
+  std::string tsa;
+  // The data that the token stamps; empty for the CMS signature.
+  std::string stampedData;
 };
+
+x509::Identity readIdentity(const std::string &name) {
+  std::string data, error;
+
+  for (const char *file : {".key", ".pem"})
+    data += readTmp(name + file);
+
+  data += readTmp("int.pem");
+  x509::KeyFile contents;
+  REQUIRE(x509::readKeyFile(util::toBytes(data), "", contents, error) ==
+          x509::PKCS12_OK);
+  const std::vector<x509::Identity> identities =
+      x509::buildIdentities(contents);
+  REQUIRE(identities.size() == 1);
+  return identities.front();
+}
+
+// The CMS signature with a time-stamp token, from cms::sign().
+std::string signStamped(const Archive &spec, const std::string &digest) {
+  const util::Bytes content = util::toBytes(digest);
+  cms::CodeDirectoryHash hash;
+  hash.hashType = 2;
+  hash.hash = crypto::hash(crypto::SHA256, content);
+  const std::string tsa = spec.tsa;
+  const std::string other = spec.stampedData;
+  util::Bytes der;
+  std::string error;
+  REQUIRE(cms::sign(
+      readIdentity(spec.cmsSigner), content, {hash}, 1700000000, der, error,
+      [tsa, other](const util::Bytes &signature, util::Bytes &token,
+                   std::string &) {
+        token = harness::makeTimestampToken(
+            tsa, other.empty() ? signature : util::toBytes(other));
+        return true;
+      }));
+  // cms::sign() writes indefinite lengths; Apple's CMS signatures in
+  // packages have definite ones, which openssl writes.
+  const std::string d = ut::tmpDir() + "/";
+  REQUIRE(ut::writeFile(d + "stamped.ber", util::toString(der)));
+  harness::runOpenSSL({"cms", "-cmsout", "-inform", "DER", "-in",
+                       d + "stamped.ber", "-outform", "DER", "-out",
+                       d + "stamped.der"});
+  return readTmp("stamped.der");
+}
 
 // The archive as bytes: header, table, heap (table digest at 0, RSA
 // signature at 20, the member Content at 276, then the CMS signature in a
@@ -174,7 +227,11 @@ std::string makeArchive(const Archive &spec) {
   header += std::string("\x00\x00\x00\x01", 4); // SHA-1
   std::string cms;
 
-  if (spec.cms) {
+  if (spec.cms && !spec.tsa.empty()) {
+    cms = signStamped(spec, digest);
+    REQUIRE(cms.size() + 16 <= cmsSlot);
+    cms.resize(cmsSlot, '\0');
+  } else if (spec.cms) {
     // A signer identified by key identifier (-keyid), as in Apple's.
     harness::runOpenSSL({"cms", "-sign", "-binary", "-nosmimecap", "-keyid",
                          "-md", "sha256", "-in", d + "toc.sha1", "-signer",
@@ -203,7 +260,7 @@ archive::XarTrust makeTrust(const std::string &root = "root") {
   std::string error;
   REQUIRE(x509::parseCertificate(util::toBytes(readTmp("signer.der")), signer,
                                  error));
-  trust.policy.time = signer.notBefore + 60;
+  trust.time = signer.notBefore + 60;
   return trust;
 }
 
@@ -343,7 +400,7 @@ TEST("XAR signers that are not trusted") {
   CHECK_CONTAINS(error, "untrusted signer");
 
   archive::XarTrust trust = makeTrust();
-  trust.policy.time += 20 * 365 * 86400LL;
+  trust.time += 20 * 365 * 86400LL;
   CHECK(check(bytes, trust, result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
   CHECK_CONTAINS(error, "has expired");
@@ -392,4 +449,352 @@ TEST("XAR archives without a usable signature") {
   spec.memberChecksum = false;
   CHECK(!checkMembers(makeArchive(spec), error));
   CHECK_CONTAINS(error, "no SHA-1 or SHA-256 checksum of the archived data");
+}
+
+namespace {
+
+x509::Certificate readCertificate(const std::string &name) {
+  x509::Certificate certificate;
+  std::string error;
+  REQUIRE(x509::parseCertificate(util::toBytes(readTmp(name + ".der")),
+                                 certificate, error));
+  return certificate;
+}
+
+// The date as strftime writes it, not as the library does.
+std::string dateOf(int64_t seconds) {
+  const time_t time = static_cast<time_t>(seconds);
+  struct tm parts;
+  REQUIRE(gmtime_r(&time, &parts) != nullptr);
+  char buffer[32];
+  REQUIRE(strftime(buffer, sizeof(buffer), "%Y-%m-%d", &parts) == 10);
+  return buffer;
+}
+
+// A PKI whose root outlives the others, so that the signer can expire
+// while the anchor is valid. The intermediate lives 1000 days, the signer
+// 3650.
+void makeLongPKI() {
+  harness::makeCertificate("root", "", RootExt, "9000");
+  harness::makeCertificate("int", "root", IntermediateExt, "1000");
+  harness::makeCertificate("signer", "int", SignerExt);
+}
+
+bool hasNotBefore() {
+  return harness::runOpenSSL({"req", "-help"}).err.find("-not_before") !=
+         std::string::npos;
+}
+
+} // unnamed namespace
+
+TEST("the text for a signature with a valid certificate") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  archive::XarSignatureResult result;
+  std::string error;
+  const x509::Certificate signer = readCertificate("signer");
+
+  CHECK(check(makeArchive(Archive()), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(result.issuer, "Test int");
+  CHECK_EQ(result.signedAt, 0);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok (certificate \"Test signer\", Test int, "
+           "valid until " +
+               dateOf(signer.notAfter) + ")");
+}
+
+TEST("expired certificates without a time-stamp") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  archive::XarSignatureResult result;
+  std::string error;
+  const std::string bytes = makeArchive(Archive());
+  const x509::Certificate signer = readCertificate("signer");
+  const x509::Certificate intermediate = readCertificate("int");
+
+  // The intermediate has expired, the signer has not.
+  archive::XarTrust trust = makeTrust();
+  trust.time = intermediate.notAfter + 86400;
+  REQUIRE(trust.time < signer.notAfter);
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok, but the CA certificate has expired "
+           "(certificate \"Test signer\", Test int, valid until " +
+               dateOf(signer.notAfter) + ", CA expired " +
+               dateOf(intermediate.notAfter) + ")");
+
+  // Both have.
+  trust.time = signer.notAfter + 86400;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok, but the certificates have expired "
+           "(certificate \"Test signer\", Test int, expired " +
+               dateOf(signer.notAfter) + ", CA expired " +
+               dateOf(intermediate.notAfter) + ")");
+  CHECK_EQ(archive::describeXarSignature(result, false),
+           "Apple signature, but the certificates have expired "
+           "(certificate \"Test signer\", Test int, expired " +
+               dateOf(signer.notAfter) + ", CA expired " +
+               dateOf(intermediate.notAfter) + ")");
+
+  // The signer only: an intermediate that lives as long.
+  harness::makeCertificate("int", "root", IntermediateExt, "5000");
+  harness::makeCertificate("signer", "int", SignerExt);
+  const x509::Certificate shortSigner = readCertificate("signer");
+  trust.time = shortSigner.notAfter + 86400;
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok, but the certificate has expired "
+           "(certificate \"Test signer\", Test int, expired " +
+               dateOf(shortSigner.notAfter) + ")");
+
+  // Not yet valid is an error, and so is an expired anchor.
+  trust.time = shortSigner.notBefore - 86400;
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "is not valid yet");
+  trust.time = readCertificate("root").notAfter + 86400;
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "\"Test root\" has expired");
+
+  // A signer issued after its intermediate expired.
+  if (!hasNotBefore())
+    SKIP("openssl req has no -not_before");
+
+  harness::makeCertificate("int", "root", IntermediateExt, "1");
+  harness::makeCertificate("signer", "int", SignerExt, "3650",
+                           {"-not_before", "20400101000000Z", "-not_after",
+                            "20450101000000Z"});
+  trust.time = readCertificate("signer").notBefore + 86400;
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "was issued outside the validity of");
+}
+
+namespace {
+
+// A time-stamp authority with a certificate from an intermediate that has
+// the extension of Apple's time-stamp CA, under the root of the PKI.
+std::string makeAppleTSA(const std::string &name, const std::string &ca,
+                         const std::string &extension =
+                             "1.2.840.113635.100.6.2.9=ASN1:NULL\n") {
+  harness::makeCertificate(name + "ca", ca,
+                           "basicConstraints=critical,CA:TRUE\n"
+                           "keyUsage=critical,keyCertSign,cRLSign\n" +
+                               extension);
+  const std::string tsa = harness::makeTestTSA(name);
+  const std::string d = ut::tmpDir() + "/";
+  harness::runOpenSSL({"req", "-new", "-key", tsa + "/tsa.key", "-out",
+                       tsa + "/tsa.csr", "-subj", "/CN=Test TSA/O=Test"});
+  REQUIRE(ut::writeFile(tsa + "/tsa.ext",
+                        "basicConstraints=critical,CA:FALSE\n"
+                        "keyUsage=critical,digitalSignature\n"
+                        "extendedKeyUsage=critical,timeStamping\n"));
+  harness::runOpenSSL({"x509", "-req", "-in", tsa + "/tsa.csr", "-CA",
+                       d + name + "ca.pem", "-CAkey", d + name + "ca.key",
+                       "-set_serial", "9", "-days", "3650", "-extfile",
+                       tsa + "/tsa.ext", "-out", tsa + "/tsa.pem"});
+  std::string config;
+  REQUIRE(ut::readFile(tsa + "/tsa.cnf", config));
+  REQUIRE(ut::writeFile(tsa + "/tsa.cnf",
+                        config + "certs = " + d + name + "ca.pem\n"));
+  return tsa;
+}
+
+} // unnamed namespace
+
+TEST("a time-stamp makes an expired signer valid") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  const std::string tsa = makeAppleTSA("tsa", "root");
+  archive::XarSignatureResult result;
+  std::string error;
+  Archive spec;
+  spec.cms = true;
+  spec.tsa = tsa;
+  const std::string bytes = makeArchive(spec);
+  const x509::Certificate signer = readCertificate("signer");
+  const x509::Certificate intermediate = readCertificate("int");
+
+  // Now: both the signer and the intermediate are valid.
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK(result.checkedCms);
+  CHECK(result.signedAt != 0);
+  CHECK(result.signedAt >= trust.time - 120 &&
+        result.signedAt <= trust.time + 120);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok (certificate \"Test signer\", Test int, "
+           "valid until " +
+               dateOf(signer.notAfter) + ")");
+
+  // Later: the signer and the intermediate have expired, and the token
+  // shows that the signature is older.
+  trust.time = signer.notAfter + 86400;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK(result.signedAt != 0);
+  CHECK_EQ(archive::describeXarSignature(result, true),
+           "Apple signature: ok, valid when signed on " +
+               dateOf(result.signedAt) +
+               " (certificate \"Test signer\", Test int, expired " +
+               dateOf(signer.notAfter) + ", CA expired " +
+               dateOf(intermediate.notAfter) + ")");
+
+  // The anchor is checked at the time of the token as well.
+  trust.time = readCertificate("root").notAfter + 86400;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+
+  // A clock far behind the time-stamp.
+  trust.time = static_cast<int64_t>(time(nullptr)) - 3 * 86400;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the time-stamp is in the future");
+}
+
+TEST("time-stamps that are not accepted") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  makePKI("other-");
+  archive::XarSignatureResult result;
+  std::string error;
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+
+  // An authority under another root.
+  Archive spec;
+  spec.cms = true;
+  spec.tsa = makeAppleTSA("othertsa", "other-root");
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted time-stamp authority");
+
+  // An authority whose intermediate lacks the marker of the time-stamp CA.
+  spec.tsa = makeAppleTSA("plaintsa", "root", "");
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "lacks the extension 1.2.840.113635.100.6.2.9");
+
+  // A token of other data is no error of the chains but of the token.
+  spec.tsa = makeAppleTSA("tsa", "root");
+  spec.stampedData = "not the signature";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "invalid time-stamp token");
+
+  // A signer that was not valid yet when it was stamped. The test
+  // authority stamps the current time.
+  if (!hasNotBefore())
+    SKIP("openssl req has no -not_before");
+
+  harness::makeCertificate("signer", "int", SignerExt, "3650",
+                           {"-not_before", "20400101000000Z", "-not_after",
+                            "20450101000000Z"});
+  spec.stampedData.clear();
+  trust.time = readCertificate("signer").notBefore + 86400;
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "is not valid yet");
+}
+
+TEST("the RSA signer uses the time-stamp only when it made the CMS signature") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  harness::makeCertificate("signer2", "int", SignerExt);
+  Archive spec;
+  spec.cms = true;
+  spec.tsa = makeAppleTSA("tsa", "root");
+  archive::XarSignatureResult result;
+  std::string error;
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK(result.signedAt != 0);
+
+  spec.cmsSigner = "signer2";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(result.signedAt, 0);
+}
+
+namespace {
+
+// The 2007 to 2012 kind of chain: no marker extensions, a signer with a
+// sub-purpose, and an intermediate with the purpose.
+void makeLegacyPKI(const char *signerPurpose) {
+  harness::makeCertificate("root", "", RootExt);
+  harness::makeCertificate("int", "root",
+                           "basicConstraints=critical,CA:TRUE\n"
+                           "keyUsage=critical,digitalSignature,keyCertSign,"
+                           "cRLSign\n"
+                           "extendedKeyUsage=critical,"
+                           "1.2.840.113635.100.4.1\n");
+  harness::makeCertificate("signer", "int",
+                           "basicConstraints=critical,CA:FALSE\n"
+                           "keyUsage=critical,digitalSignature\n"
+                           "extendedKeyUsage=critical," +
+                               std::string(signerPurpose) + "\n");
+}
+
+archive::XarTrust makeLegacyTrust() {
+  archive::XarTrust trust = makeTrust();
+  const std::string pin =
+      util::toHex(crypto::hash(crypto::SHA256, readCertificate("int").der));
+  REQUIRE(trust.signers.size() == 3);
+
+  for (size_t i = 1; i < trust.signers.size(); ++i)
+    trust.signers[i].intermediateFingerprints = {pin};
+
+  return trust;
+}
+
+} // unnamed namespace
+
+TEST("signers of 2007 to 2012 without marker extensions") {
+  harness::requireOpenSSL();
+  archive::XarSignatureResult result;
+  std::string error;
+
+  // The built-in pin is a SHA-256.
+  const archive::XarTrust builtin = archive::getAppleSoftwareUpdateTrust(0);
+  REQUIRE(builtin.signers.size() == 3);
+  REQUIRE(builtin.signers[1].intermediateFingerprints.size() == 1);
+  CHECK_EQ(builtin.signers[1].intermediateFingerprints[0].size(), 64u);
+
+  for (const char *purpose :
+       {"1.2.840.113635.100.4.1.1", "1.2.840.113635.100.4.1"}) {
+    ut::Context context(purpose);
+    makeLegacyPKI(purpose);
+    CHECK(check(makeArchive(Archive()), makeLegacyTrust(), result, error) ==
+          archive::XAR_SIGNATURE_VALID);
+    CHECK_EQ(result.signer, "Test signer");
+
+    // The intermediate is not the pinned one.
+    CHECK(check(makeArchive(Archive()), makeTrust(), result, error) ==
+          archive::XAR_SIGNATURE_UNTRUSTED);
+  }
+
+  // A signer for another purpose.
+  makeLegacyPKI("codeSigning");
+  CHECK(check(makeArchive(Archive()), makeLegacyTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "is not valid for the purpose");
+
+  // An intermediate without the purpose of its signers' policy.
+  makeLegacyPKI("1.2.840.113635.100.4.1.1");
+  harness::makeCertificate("int", "root",
+                           "basicConstraints=critical,CA:TRUE\n"
+                           "keyUsage=critical,keyCertSign\n"
+                           "extendedKeyUsage=codeSigning\n");
+  harness::makeCertificate("signer", "int",
+                           "basicConstraints=critical,CA:FALSE\n"
+                           "keyUsage=critical,digitalSignature\n"
+                           "extendedKeyUsage=critical,"
+                           "1.2.840.113635.100.4.1.1\n");
+  CHECK(check(makeArchive(Archive()), makeLegacyTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
 }

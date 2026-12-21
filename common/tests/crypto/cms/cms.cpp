@@ -419,8 +419,13 @@ TEST("CMS signatures with a time-stamp token") {
   cms::SignedData data;
   REQUIRE(cms::verify(ber, content, data, error));
   CHECK_EQ(data.timestamp, 0);
+  CHECK(data.timestampChain.empty());
   REQUIRE(cms::verify(stamped, content, data, error));
   CHECK_EQ(data.timestamp, getTokenTime(tsa, token));
+  // The authority's own certificate, which the test authority puts in the
+  // token alone.
+  REQUIRE(data.timestampChain.size() == 1);
+  CHECK_EQ(data.timestampChain[0].commonName, "Test TSA");
   CHECK_EQ(data.signingTime, 1700000000);
   REQUIRE(cms::parse(stamped, data, error));
   CHECK_EQ(data.timestamp, getTokenTime(tsa, token));

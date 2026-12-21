@@ -32,6 +32,16 @@
 // signature, if there is one, must verify the same way (cms::verify(),
 // including its time-stamp token) with a signer that passes the same
 // chain check. Other styles fail.
+//
+// Time: with a CMS signature that has a time-stamp token, the token must
+// verify (its authority chains to an anchor, has the extended key usage
+// timeStamping and was valid at the time of the token) and the signer's
+// chain is checked at the time of the token, as it was valid then. The RSA
+// signature uses that time only if its signer is the CMS signer. Without a
+// token, the chain is checked at the current time, except that the signer
+// and the intermediates may have expired (trust::Policy::allowExpired).
+// Apple's signatures of 2012 and earlier have no token and expired
+// certificates, and the result tells the caller.
 
 #include <cstdint>
 #include <string>
@@ -52,23 +62,56 @@ enum XarSignatureStatus {
 };
 
 struct XarTrust {
+  XarTrust() : time(0) {}
+
   std::vector<util::Bytes> anchors;
-  trust::Policy policy;
+  int64_t time; // now, in seconds since 1970
+  // The kinds of signer that are accepted; a signer must pass one of them.
+  // Their 'time' and 'allowExpired' are set by verifyXarSignature().
+  std::vector<trust::Policy> signers;
+  // The policy of the time-stamp authority.
+  trust::Policy timestamp;
 };
 
-// The built-in Apple roots (apple-roots.h) with the policy of Apple's
-// software update signer: extended key usage 1.2.840.113635.100.4.1, the
-// signer extension 1.2.840.113635.100.6.1.29.2 and the intermediate
-// extension 1.2.840.113635.100.6.2.19, checked at 'time' (seconds since
-// 1970). No revocation check.
+// The built-in Apple roots (apple-roots.h) with the policies of Apple's
+// software update signer, with 'time' as the current time (seconds since
+// 1970):
+//   - since 2019: extended key usage 1.2.840.113635.100.4.1, the signer
+//     extension 1.2.840.113635.100.6.1.29.2 and the intermediate extension
+//     1.2.840.113635.100.6.2.19;
+//   - 2007 to 2012 (Xcode 3 and 4): signers with the extended key usage
+//     1.2.840.113635.100.4.1.1 or 100.4.1 and no marker extensions, under
+//     the one intermediate of that time, which is identified by its
+//     SHA-256 and has the extended key usage 100.4.1.
+// The time-stamp authority has the extended key usage timeStamping and its
+// intermediate the extension 1.2.840.113635.100.6.2.9. No revocation check.
 XarTrust getAppleSoftwareUpdateTrust(int64_t time);
 
 struct XarSignatureResult {
-  XarSignatureResult() : checkedCms(false) {}
+  XarSignatureResult()
+      : checkedCms(false), signedAt(0), now(0), signerNotAfter(0),
+        issuerNotAfter(0) {}
 
   std::string signer; // the common name of the RSA signer
+  std::string issuer; // the common name of its issuer
   bool checkedCms;    // the archive had a CMS signature, and it passed
+  // The time of the time-stamp token under which the chain was checked;
+  // 0 if there was none, or the RSA signer is another one than the CMS
+  // signer.
+  int64_t signedAt;
+  int64_t now;            // XarTrust::time
+  int64_t signerNotAfter; // the end of the validity of the signer
+  int64_t issuerNotAfter; // and of its issuer
 };
+
+// The text for the user: "Apple signature: ok (certificate "Software
+// Update", Apple Software Update CA, valid until 2029-04-14)", or with an
+// expired certificate "ok, but the certificate has expired (...)" and with
+// a time-stamp "ok, valid when signed on 2019-10-04 (...)". Dates are in
+// UTC. Without 'verdict' the ": ok" is left out, for a list of the checks
+// that passed: "Apple signature, but the certificate has expired (...)".
+std::string describeXarSignature(const XarSignatureResult &result,
+                                 bool verdict);
 
 // Checks the signatures of an opened archive as described above.
 XarSignatureStatus verifyXarSignature(const XarReader &reader,

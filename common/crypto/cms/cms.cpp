@@ -751,6 +751,7 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
     }
 
     result.timestamp = token.time;
+    result.timestampChain = token.chain;
   }
 
   data = result;

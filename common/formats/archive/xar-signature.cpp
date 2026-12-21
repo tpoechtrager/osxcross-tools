@@ -13,6 +13,7 @@
 
 #include "common/formats/archive/xar-signature.h"
 
+#include <cstdio>
 #include <cstring>
 #include <memory>
 
@@ -30,6 +31,21 @@ namespace {
 const char *const OIDSoftwareUpdateSigning = "1.2.840.113635.100.4.1";
 const char *const OIDSoftwareUpdateSigner = "1.2.840.113635.100.6.1.29.2";
 const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
+// The purpose of the signers of 2007 to 2012 (Xcode 3.2.6 has
+// "Development Update" with it).
+const char *const OIDSoftwareUpdateSubPurpose = "1.2.840.113635.100.4.1.1";
+const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
+const char *const OIDTimestampCA = "1.2.840.113635.100.6.2.9";
+
+// The SHA-256 of the DER encoding of "Apple Software Update Certification
+// Authority" of 2007 to 2015 (signed by Apple Root CA, with the extended
+// key usage 1.2.840.113635.100.4.1 and no marker extension). It issued the
+// signers of Xcode 3.2.6 and 4.2.
+const char *const LegacyIntermediate =
+    "420a0c9f7c837835113a0e7f62e6fd5975912ab2200259a8ffae98c6d4a3b1a7";
+
+// How far a time-stamp may be ahead of the clock, in seconds.
+const int64_t MaxTimestampAhead = 86400;
 
 // The largest RSA signature (8192 bits) and the piece of member data that
 // is hashed at a time.
@@ -46,10 +62,11 @@ XarSignatureStatus fail(XarSignatureStatus status, const std::string &message,
 
 // The CMS signature of a package: detached SignedData over the same digest
 // bytes as the RSA signature, padded with zeros to the size of its slot.
-XarSignatureStatus verifyCms(const XarReader &reader,
-                             const XarSignature &signature,
-                             const util::Bytes &digest, const XarTrust &trust,
-                             std::string &error) {
+// Checks the signature and the time-stamp token, not the chains.
+XarSignatureStatus readCms(const XarReader &reader,
+                           const XarSignature &signature,
+                           const util::Bytes &digest, cms::SignedData &data,
+                           std::string &error) {
   const archive::Source &source = reader.getSource();
   const uint64_t heap = reader.heapOffset();
 
@@ -81,21 +98,115 @@ XarSignatureStatus verifyCms(const XarReader &reader,
                   "data after the CMS signature in its slot", error);
   }
 
-  cms::SignedData data;
   std::string reason;
 
   if (!cms::verify(element.getEncoding(), digest, data, reason))
     return fail(XAR_SIGNATURE_INVALID, "the CMS signature: " + reason,
                 error);
 
-  std::vector<x509::Certificate> path;
+  return XAR_SIGNATURE_VALID;
+}
 
-  if (!trust::verifyChain(data.chain.front(), data.certificates,
-                          trust.anchors, trust.policy, path, reason))
+// Checks that the authority of the time-stamp token of 'data' chains to an
+// anchor and was valid at the time of the token. The signature of the
+// token was checked by cms::verify().
+XarSignatureStatus checkTimestamp(const XarTrust &trust,
+                                  const cms::SignedData &data,
+                                  std::string &error) {
+  if (data.timestamp > trust.time + MaxTimestampAhead)
+    return fail(XAR_SIGNATURE_INVALID, "the time-stamp is in the future",
+                error);
+
+  if (data.timestampChain.empty())
+    return fail(XAR_SIGNATURE_INVALID,
+                "the time-stamp token has no certificate", error);
+
+  trust::Policy policy = trust.timestamp;
+  policy.time = data.timestamp;
+  policy.allowExpired = false;
+  std::vector<x509::Certificate> path;
+  std::string reason;
+
+  if (!trust::verifyChain(data.timestampChain.front(), data.timestampChain,
+                          trust.anchors, policy, path, reason))
     return fail(XAR_SIGNATURE_UNTRUSTED,
-                "untrusted signer of the CMS signature: " + reason, error);
+                "untrusted time-stamp authority: " + reason, error);
 
   return XAR_SIGNATURE_VALID;
+}
+
+// Checks 'signer' against the policies of 'trust' at the time of the
+// time-stamp, or without one ('signedAt' 0) at the current time with
+// expired certificates allowed. The error is that of the first policy
+// whose purpose the signer has, or else of the first.
+bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
+                  const std::vector<x509::Certificate> &untrusted,
+                  int64_t signedAt, std::vector<x509::Certificate> &path,
+                  std::string &error) {
+  size_t shown = 0;
+  bool shownMatches = false;
+  std::vector<std::string> errors;
+
+  for (size_t i = 0; i < trust.signers.size(); ++i) {
+    trust::Policy policy = trust.signers[i];
+    policy.time = signedAt != 0 ? signedAt : trust.time;
+    policy.allowExpired = signedAt == 0;
+    std::string reason;
+
+    if (trust::verifyChain(signer, untrusted, trust.anchors, policy, path,
+                           reason))
+      return true;
+
+    const bool matches = signer.extendedKeyUsages.count(
+                             policy.extendedKeyUsage) != 0;
+
+    if (i == 0 || (matches && !shownMatches)) {
+      shown = i;
+      shownMatches = matches;
+    }
+
+    errors.push_back(reason);
+  }
+
+  error = errors.empty() ? "no policy for the signer" : errors[shown];
+  return false;
+}
+
+std::string formatDate(int64_t seconds) {
+  // Civil date from days since 1970 (H. Hinnant's algorithm).
+  int64_t days = seconds / 86400;
+
+  if (seconds % 86400 < 0)
+    --days;
+
+  days += 719468;
+  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
+  const int64_t dayOfEra = days - era * 146097;
+  const int64_t yearOfEra =
+      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) /
+      365;
+  const int64_t dayOfYear =
+      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
+  const int64_t mp = (5 * dayOfYear + 2) / 153;
+  const int day = static_cast<int>(dayOfYear - (153 * mp + 2) / 5 + 1);
+  const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
+  const int64_t year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  char buffer[64];
+  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02d",
+           static_cast<long long>(year), month, day);
+  return buffer;
+}
+
+// "Apple Software Update Certification Authority" as "Apple Software
+// Update CA".
+std::string shortenName(std::string name) {
+  const std::string full = "Certification Authority";
+  const size_t at = name.find(full);
+
+  if (at != std::string::npos)
+    name.replace(at, full.size(), "CA");
+
+  return name;
 }
 
 } // unnamed namespace
@@ -106,11 +217,58 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   for (const AppleRootCertificate &root : getAppleRootCertificates())
     trust.anchors.push_back(root.der);
 
-  trust.policy.time = time;
-  trust.policy.extendedKeyUsage = OIDSoftwareUpdateSigning;
-  trust.policy.signerExtensions.push_back(OIDSoftwareUpdateSigner);
-  trust.policy.intermediateExtensions.push_back(OIDSoftwareUpdateCA);
+  trust.time = time;
+
+  trust::Policy current;
+  current.extendedKeyUsage = OIDSoftwareUpdateSigning;
+  current.signerExtensions.push_back(OIDSoftwareUpdateSigner);
+  current.intermediateExtensions.push_back(OIDSoftwareUpdateCA);
+  trust.signers.push_back(current);
+
+  // The signers of 2007 to 2012 have no marker extension, nor has their
+  // intermediate, which is why it is identified by its hash.
+  trust::Policy legacy;
+  legacy.extendedKeyUsage = OIDSoftwareUpdateSubPurpose;
+  legacy.issuerExtendedKeyUsage = OIDSoftwareUpdateSigning;
+  legacy.intermediateFingerprints.push_back(LegacyIntermediate);
+  trust.signers.push_back(legacy);
+  legacy.extendedKeyUsage = OIDSoftwareUpdateSigning;
+  trust.signers.push_back(legacy);
+
+  trust.timestamp.extendedKeyUsage = OIDTimeStamping;
+  trust.timestamp.intermediateExtensions.push_back(OIDTimestampCA);
   return trust;
+}
+
+std::string describeXarSignature(const XarSignatureResult &result,
+                                 bool verdict) {
+  const bool signerExpired = result.signerNotAfter < result.now;
+  const bool issuerExpired = result.issuerNotAfter < result.now;
+  std::string text = verdict ? "Apple signature: ok" : "Apple signature";
+  std::string details = "certificate \"" + result.signer + "\", " +
+                        shortenName(result.issuer) + ", ";
+
+  if (!signerExpired && !issuerExpired)
+    return text + " (" + details + "valid until " +
+           formatDate(result.signerNotAfter) + ")";
+
+  if (result.signedAt != 0)
+    text += ", valid when signed on " + formatDate(result.signedAt);
+  else if (signerExpired && issuerExpired)
+    text += ", but the certificates have expired";
+  else if (signerExpired)
+    text += ", but the certificate has expired";
+  else
+    text += ", but the CA certificate has expired";
+
+  details += signerExpired
+                 ? "expired " + formatDate(result.signerNotAfter)
+                 : "valid until " + formatDate(result.signerNotAfter);
+
+  if (issuerExpired)
+    details += ", CA expired " + formatDate(result.issuerNotAfter);
+
+  return text + " (" + details + ")";
 }
 
 XarSignatureStatus verifyXarSignature(const XarReader &reader,
@@ -204,26 +362,53 @@ XarSignatureStatus verifyXarSignature(const XarReader &reader,
                 "the RSA signature does not match the table of contents",
                 error);
 
+  cms::SignedData cmsData;
+  int64_t signedAt = 0;
+
+  if (cmsSignature != nullptr) {
+    XarSignatureStatus status =
+        readCms(reader, *cmsSignature, digest, cmsData, error);
+
+    if (status == XAR_SIGNATURE_VALID && cmsData.timestamp != 0) {
+      status = checkTimestamp(trust, cmsData, error);
+      signedAt = cmsData.timestamp;
+    }
+
+    if (status != XAR_SIGNATURE_VALID)
+      return status;
+  }
+
+  // The time-stamp covers the CMS signature, so the RSA signature gets
+  // its time only if the same certificate made it.
+  const bool sameSigner = cmsSignature != nullptr &&
+                          cmsData.chain.front().der == signer.der;
   std::vector<x509::Certificate> untrusted(certificates.begin() + 1,
                                            certificates.end());
   std::vector<x509::Certificate> path;
 
-  if (!trust::verifyChain(signer, untrusted, trust.anchors, trust.policy,
-                          path, reason))
+  if (!verifySigner(trust, signer, untrusted, sameSigner ? signedAt : 0,
+                    path, reason))
     return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
                 error);
 
   if (cmsSignature != nullptr) {
-    const XarSignatureStatus status =
-        verifyCms(reader, *cmsSignature, digest, trust, error);
+    std::vector<x509::Certificate> cmsPath;
 
-    if (status != XAR_SIGNATURE_VALID)
-      return status;
+    if (!verifySigner(trust, cmsData.chain.front(), cmsData.certificates,
+                      signedAt, cmsPath, reason))
+      return fail(XAR_SIGNATURE_UNTRUSTED,
+                  "untrusted signer of the CMS signature: " + reason,
+                  error);
 
     result.checkedCms = true;
   }
 
   result.signer = signer.commonName;
+  result.issuer = path[1].commonName;
+  result.signedAt = sameSigner ? signedAt : 0;
+  result.now = trust.time;
+  result.signerNotAfter = signer.notAfter;
+  result.issuerNotAfter = path[1].notAfter;
   return XAR_SIGNATURE_VALID;
 }
 

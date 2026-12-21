@@ -61,6 +61,11 @@ struct SignedData {
   // The time of the time-stamp token in the unsigned attributes of the
   // signer, 0 if there is none. Only verify() checks the token.
   int64_t timestamp;
+  // The authority of the time-stamp token and the issuers in the token, as
+  // far as it has them; only verify() sets it. The token's signature and
+  // the links of this chain are checked, not that it ends at a trusted
+  // root.
+  std::vector<x509::Certificate> timestampChain;
   std::vector<util::Bytes> cdHashes;    // of the property list attribute
 };
 
