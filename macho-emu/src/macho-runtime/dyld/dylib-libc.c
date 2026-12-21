@@ -40,28 +40,6 @@ int truncate(const char* path, off_t length) {
   return extra(6, 0, path, 0, length);
 }
 
-long pathconf(const char* path, int name) {
-  (void)path;
-
-  switch (name) {
-    case 1:
-      return 32767; /* _PC_LINK_MAX */
-    case 4:
-      return 255; /* _PC_NAME_MAX */
-    case 5:
-      return 1024; /* _PC_PATH_MAX */
-    case 6:
-      return 512; /* _PC_PIPE_BUF */
-    case 7:
-      return 1; /* _PC_CHOWN_RESTRICTED */
-    case 8:
-      return 1; /* _PC_NO_TRUNC */
-  }
-
-  errno = EINVAL;
-  return -1;
-}
-
 /* One thread: nothing to wait for. */
 
 struct emu_utimbuf {

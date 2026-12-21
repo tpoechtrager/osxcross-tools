@@ -106,9 +106,3 @@ int emu_host_snapshot(struct emu_sysinfo_host* h) {
   strcpy(h->hostname, "localhost");
   return -1;
 }
-
-/* _SC_NPROCESSORS_CONF (57) and _SC_NPROCESSORS_ONLN (58) count the CPUs. The other names have the value 1 as
-   before. */
-long sysconf(int n) {
-  return n == 57 || n == 58 ? emu_cpu_count() : 1;
-}

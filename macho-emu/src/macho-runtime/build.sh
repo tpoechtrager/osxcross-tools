@@ -124,6 +124,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-r
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-rand48.c" -o "$O/obj/stdlib-rand48.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-sort.c" -o "$O/obj/stdlib-sort.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-misc.c" -o "$O/obj/stdlib-misc.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/conf.c" -o "$O/obj/conf.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-extra.c" -o "$O/obj/malloc-extra.o"
 # libdispatch, digests and the other libSystem services of Xcode's ld
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
