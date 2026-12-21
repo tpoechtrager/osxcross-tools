@@ -856,6 +856,7 @@ fi
 if [ -f "$RT/libobjc.A.dylib" ]; then
   XS_LIBS="$RT/libobjc.A.dylib $RT/Foundation $RT/CoreFoundation $RT/CoreAnalytics"; XS_DEF=
   if [ ! -f "$RT/Foundation" ]; then XS_LIBS=$RT/libobjc.A.dylib; XS_DEF=-DLIBOBJC_ONLY; fi
+  [ -f "$RT/objc-runtime" ] && XS_DEF="$XS_DEF -DREAL_OBJC"
   if [ "${EMU_PREBUILT:-0}" != 1 ]; then
     "$CLANG_REF" -O2 $XS_DEF -fuse-ld="$LD" "$B/tests/selftest/usrlib-stubs.c" $XS_LIBS -o "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.ld.log" 2>&1
   fi
@@ -899,6 +900,23 @@ if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
     "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
   fi
+fi
+# The Objective-C runtime (objc/, marked by the file objc-runtime in the runtime directory): a program linked against
+# the SDK's libobjc, whose output must be what macOS 26 printed.
+objc_cf_check() {
+  local name=$1 src=$2 want=$3; shift 3
+  n=$((n+1))
+  [ "${EMU_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
+  if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
+  "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/$name" > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
+  elif ! diff -q "$want" "$OUT/$name.out" > /dev/null; then
+    echo "FAIL $name: output differs from ${want##*/}:"; diff "$want" "$OUT/$name.out" | head; fail=$((fail+1))
+  fi
+}
+if [ -f "$RT/objc-runtime" ]; then
+  objc_cf_check objc-basic "$B/tests/selftest/objc-basic.m" "$B/tests/selftest/objc-basic.expected" \
+    -fobjc-arc -fobjc-exceptions -lobjc
 fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
 # Unicorn run and, with EMU_NATIVE=1, in the --native run. The lines must come in this order.

@@ -1,6 +1,7 @@
 // A program that imports what Xcode's ld takes from Objective-C, Foundation, CoreFoundation and CoreAnalytics: the
 // stand-ins that build.sh puts into the runtime directory (usrlib/objc.c, foundation.c, coreanalytics.c). With
-// -DLIBOBJC_ONLY (32-bit ARM, which has libobjc only) it checks the Objective-C calls on their own.
+// -DLIBOBJC_ONLY (32-bit ARM, which has libobjc only) it checks the Objective-C calls on their own. With
+// -DREAL_OBJC (the runtime of objc/ in place of usrlib/objc.c) the classes are not messaged: they are blocks of zeros.
 #ifndef LIBOBJC_ONLY
 extern char OBJC_CLASS_NSString[] __asm__("_OBJC_CLASS_$_NSString");
 extern char OBJC_CLASS_NSJSONSerialization[] __asm__("_OBJC_CLASS_$_NSJSONSerialization");
@@ -40,6 +41,7 @@ int main(void) {
       if (classes[i] == classes[j])
         return 1; // every class is an object of its own
 
+#ifndef REAL_OBJC
   if (objc_msgSend(classes[0], "stringWithUTF8String:", "x") != 0)
     return 2;
   void* pool = objc_autoreleasePoolPush();
@@ -55,6 +57,7 @@ int main(void) {
   objc_autoreleasePoolPop(pool);
   if (objc_opt_class(classes[0]) != 0 || objc_opt_isKindOfClass(classes[0], classes[1]))
     return 4;
+#endif
 #ifndef LIBOBJC_ONLY
   analytics_send_event_lazy("com.apple.example", 0);
 #endif

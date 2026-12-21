@@ -339,7 +339,8 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
-| `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | always; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. |
+| `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c). |
+| `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | `libobjc.A.dylib` where the one above is not built; the others on 64-bit variants | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. |
 
 `make` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build (not with `LIBCXX=0`).  
 With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
@@ -371,6 +372,28 @@ the DWARF entries that libunwind needs.
   missing from the 4.2 libSystem stub resolve by name in the runtime's libsystem.
 - **armv6 and armv7:** Neither SDK provides a usable libc++. The self-test compiles with  
   headers from llvm-project and links against the dylibs in the runtime directory.
+
+### Objective-C
+
+On arm64, arm64_32 and x86_64, `make rt` builds an Objective-C runtime into the runtime directory. A program built  
+with Apple's Clang and linked against the SDK's `libobjc` runs with it. [objc-basic.m](tests/selftest/objc-basic.m)  
+prints the same as on macOS 26.
+
+The Objective-C runtime ([src/macho-runtime/objc/](src/macho-runtime/objc/)) is written for macho-emu. It  
+reads the metadata that Clang emits for Apple's modern runtime (`__objc_classlist`, `__objc_catlist`,  
+`__objc_selrefs`, relative method lists) from each image that the loader maps.
+
+- Classes, metaclasses, categories, protocols, `+load`, `+initialize`, `super`, `respondsToSelector:`,  
+  `+resolveInstanceMethod:`, `-forwardingTargetForSelector:`.
+- ARC, `__weak`, `@autoreleasepool`, the hand-over of returned objects without the pool (as objc4 does it),  
+  properties, associated objects, `@synchronized`.
+- Blocks are objects of the classes `__NSStackBlock__`, `__NSMallocBlock__` and `__NSGlobalBlock__`.
+- `@try`, `@catch`, `@finally` and `@throw` are C++ exceptions of `libc++abi.dylib`, as on Darwin, so they need  
+  `LIBCXX=1`.
+- Not there: `NSInvocation` forwarding (`-forwardInvocation:`), `imp_implementationWithBlock`, tagged pointers,  
+  `class_copyPropertyList` and the other property and instance variable queries. An unknown selector ends the  
+  program with status 134 and objc4's message `unrecognized selector sent to instance ... (no message forward  
+  handler is installed)`. On macOS, CoreFoundation raises an `NSInvalidArgumentException` instead.
 
 ### Starting other programs
 
