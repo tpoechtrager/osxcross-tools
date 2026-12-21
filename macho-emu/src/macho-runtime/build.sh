@@ -13,6 +13,9 @@ X64=0
   X64=1
   A64=1
 }
+# I386: i386 for macOS (ILP32 like 32-bit ARM, but the 64-bit parts of the C library and libunwind like x86_64).
+I386=0
+[ "$EMU_ARCH" = i386 ] && I386=1
 [ -d "$SDK" ] || {
   echo "build.sh: put an SDK of $SDKP with $EMU_ARCH into $EMU_SDK_DIR" >&2
   exit 1
@@ -72,7 +75,7 @@ CF="-target ${EMU_ARCH}-apple-${EMU_OS}${EMU_RT_IOS:-$EMU_VER}${EMU_TSUF} $EMU_C
 case $EMU_ARCH in
   armv7k) CF="$CF -funwind-tables -femit-dwarf-unwind=always" ;;
   arm64 | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
-  x86_64) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
+  x86_64 | i386) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
 esac
 # The C of the C library goes into the section that a thread is never preempted in (macho-runtime/include/emulibc.h).
 CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emulibc.h"
@@ -91,6 +94,10 @@ if [ "$EMU_ARCH" = arm64_32 ]; then
   CRT=crt1-arm64_32.S
   SYS=sys-arm64.S
 fi # sys-arm64.S: the same calls, registers and setjmp
+if [ $I386 = 1 ]; then
+  CRT=crt1-i386.S
+  SYS=sys-i386.S
+fi
 par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
 par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
 par clang $CF -c "$B/src/macho-runtime/syscalls/$SYS" -o "$O/obj/sys.o"
@@ -161,15 +168,17 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/iconv.c"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
 fi
-if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ]; then # SDK of macOS
+if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
   par clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c" -o "$O/obj/macos-x86_64.o"
 fi
-if [ $A64 = 0 ]; then # the C++ runtime is for the 32-bit ARM programs only
+if [ $A64 = 0 ] && [ $I386 = 0 ]; then # the C++ runtime is for the 32-bit ARM programs only
   par clang $CL -ffreestanding -c "$B/src/macho-runtime/cxx/cxx.c" -o "$O/obj/cxx.o"
 fi
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/tls/tlv.c" -o "$O/obj/tlv.o"
 par clang $CL -w -ffreestanding -fno-builtin -c "$B/src/macho-runtime/cxx/cxx-libc64.c" -o "$O/obj/cxx-libc64.o"
-if [ $A64 = 1 ]; then
+if [ $I386 = 1 ]; then
+  par clang $CF -c "$B/src/macho-runtime/tls/tlv-i386.S" -o "$O/obj/tlv-asm.o"
+elif [ $A64 = 1 ]; then
   if [ $X64 = 1 ]; then
     par clang $CF -c "$B/src/macho-runtime/tls/tlv-x86_64.S" -o "$O/obj/tlv-asm.o"
   else
@@ -215,8 +224,8 @@ PY
   par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind.c" -o "$O/obj/dyld-unwind.o"
   par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c" -o "$O/obj/unwind-stubs.o"
   par clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include" -o "$O/obj/gcc-personality.o"
-elif [ $A64 = 1 ]; then
-  # arm64, arm64_32: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
+elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
+  # arm64, arm64_32, x86_64, i386: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
   mkdir -p "$O/unw"
   LU_SRC=$LU/src
   if [ "$EMU_ARCH" = arm64_32 ]; then
@@ -255,6 +264,12 @@ for u in $units; do
   par clang $CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF -c "$O/src/$u.c" -o "$O/obj/$u.o"
 done
 wait_jobs
+if [ $I386 = 1 ]; then
+  # The variant names of the functions ($UNIX2003 and the like) that the C library does not define itself.
+  llvm-nm -m -g "$O"/obj/*.o >"$O/variants.nm"
+  run python3 "$B/src/macho-runtime/tools/symbol-variants.py" "$SDK" i386 "$O/variants.nm" "$O/src/variants.S"
+  run clang $CF -c "$O/src/variants.S" -o "$O/obj/variants.o"
+fi
 echo "llvm-ar rcs $O/libc.a $O/obj/*.o"
 rm -f "$O/libc.a"
 llvm-ar rcs "$O/libc.a" "$O"/obj/*.o
@@ -275,7 +290,7 @@ for f in "$CR"/*.c; do
   case "$b" in *tf* | *ppc* | *x86* | *f80* | *xf* | *ti3* | *float128*)
     # x86_64 has long double (x87) and __int128: their helpers are generic C files. arm64 has __int128 too
     # (__divti3 and the like, which libc++ and Xcode's clang import).
-    if [ $X64 = 1 ]; then
+    if [ $X64 = 1 ] || [ $I386 = 1 ]; then
       case "$b" in
         *tf* | *ppc* | *float128* | *f80*) continue ;;
       esac
@@ -335,6 +350,15 @@ if [ "$EMU_ARCH" = arm64_32 ]; then
   wait_jobs
   run "$LD" -arch arm64_32 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
+fi
+# i386: the same, with the entry code of dyld-start-i386.S.
+if [ $I386 = 1 ]; then
+  par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-i386.S" -o "$O/dyld-start.o"
+  export SDKROOT=$SDK
+  wait_jobs
+  run "$LD" -arch i386 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # 32-bit ARM: the same for dyld-linked 32-bit programs.

@@ -6,6 +6,8 @@ int main(void) {
   return 32;
 #elif defined(__aarch64__)
   return 8;
+#elif defined(__i386__)
+  return 86;
 #elif defined(__ARM_ARCH_7S__)
   return 11;
 #else

@@ -162,7 +162,7 @@ Options parseOptions(int argc, char** argv) {
     if (a == "--arch") {
       if (!archCpuModel(val)) {
         usageError("argument --arch: invalid choice: '" + val +
-                   "' (armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, x86_64h)");
+                   "' (armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, x86_64h, i386)");
       }
 
       o.arch = val;

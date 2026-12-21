@@ -26,8 +26,8 @@ programs with your privileges. This applies in both modes.
 
 ```text
  Mach-O program: thin or universal, static or dyld-linked
- armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64; iOS, watchOS, tvOS,
- visionOS, their simulators, Mac Catalyst, macOS
+ armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, i386; iOS, watchOS,
+ tvOS, visionOS, their simulators, Mac Catalyst, macOS
 
  $ emu-run [--arch A] [--cpu C] [--native] program [args]
                                        │
@@ -194,8 +194,10 @@ directory containing just that SDK. Use `CLANG_DIR=<dir>` to select the LLVM bin
 | `arm64_32` | watchOS | `WatchOS27.3.sdk` | `max` |
 | `arm64` | iOS and iPadOS | `iPhoneOS27.3.sdk` | `max` |
 | `x86_64` | iOS Simulator | `iPhoneSimulator27.2.sdk` | `haswell` |
+| `i386` | macOS | `MacOSX10.12.sdk` | `penryn` |
 
 For armv6 you need an iPhoneOS SDK older than 6.0. For armv7 and armv7s use one older than 16.0.  
+For i386 you need a MacOSX SDK of 10.13 or older. i386 runs for macOS only and under Unicorn only.  
 `arm64_32` runs AArch64 instructions with 32-bit pointers. The loader keeps its mappings below 4 GB.
 
 On arm64 and x86_64, set `EMU_PLATFORM` to build for another platform. x86_64 supports the  
@@ -260,7 +262,7 @@ types and structure layouts match the target. You don't need the SDK to run the 
 For arm64 and x86_64, the loader checks `LC_BUILD_VERSION` for the platform. For example, an  
 arm64 macOS executable uses `arm64-macos/libsystem` if present. If the platform image is missing,  
 the loader falls back to `arm64/libsystem` or `x86_64/libsystem`. If a macOS symbol is missing,  
-check that you built the macOS runtime first.
+check that you built the macOS runtime first. i386 programs use `i386-macos/libsystem`.
 
 The loader follows the install name, expanding `@executable_path`, `@loader_path` and `@rpath`.  
 Use `--lib-dir` to supply extra search directories. You can try this with the arm64 self-test  
@@ -415,7 +417,7 @@ See [XCODE-TOOLS.md](XCODE-TOOLS.md) for setup, commands and timings.
 ### Universal binaries
 
 Without options, the loader runs the 32-bit ARM slice of a universal binary, then arm64,  
-arm64_32 and x86_64. `--cpu` prefers the slice of its CPU, `--native` the slice of the host.  
+arm64_32, x86_64 and i386. `--cpu` prefers the slice of its CPU, `--native` the slice of the host.  
 `--arch NAME` runs exactly that slice and fails with status 118 if the file has none.
 
 Dylibs follow the program as with dyld: the slice of the same CPU type, and on 32-bit ARM the  
@@ -434,8 +436,8 @@ Put loader options before the executable. Everything after it goes into the prog
 | `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 4). |
-| `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64` or `x86_64h`. |
-| `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`. |
+| `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
+| `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
 | `--check-align` | Check alignment on 32-bit ARM for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
 | `--slice N` | Give each runnable thread N instructions per turn (default 20000). |
 | `--slice-us US` | With `--native --green-threads`, give each runnable thread US microseconds per turn (default 1000). |
@@ -699,8 +701,7 @@ you move the directory. `-i PATH` selects another interpreter.
 
 A Java class file starts with the same bytes as a universal file: `0xcafebabe`, then a version.  
 The mask requires the last byte of the architecture count to be below 32, and the major version of a  
-class file is at least 45, so no class file matches. Thin i386 files do not match (the emulator does  
-not run them). [binfmt-magic.sh](tests/binfmt-magic.sh) applies the masks to generated headers  
+class file is at least 45, so no class file matches. Thin i386 files do not match. [binfmt-magic.sh](tests/binfmt-magic.sh) applies the masks to generated headers  
 and to files that you name.
 
 **Flags.** The entries use `P` and `O`:
@@ -805,7 +806,7 @@ Real implementations of the functions that are easy to miss:
   missing.  
 - Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
-  4 KiB on x86_64 and 32-bit ARM), the host and task queries and the semaphores of  
+  4 KiB on x86_64, i386 and 32-bit ARM), the host and task queries and the semaphores of  
   [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
   `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
 - Strings: `string.h` and `strings.h` as on macOS 26, including `strlcpy`, `strlcat`, `strsep`, `strnstr`,  
@@ -971,7 +972,7 @@ implemented. `uselocale` sets a locale per thread.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  
   initializers, thread-local storage and unwinding can fail. See [dlopen and the image list](#dlopen-and-the-image-list)  
   for what `dlopen` supports.
-- The loader doesn't support arm64e or i386. For an x86_64h executable, use `--native` on an  
+- The loader doesn't support arm64e. i386 runs under Unicorn only. For an x86_64h executable, use `--native` on an  
   x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
 
 ## Working on the emulator

@@ -155,6 +155,39 @@ movaps x86-movaps 121~0 112
     TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext|spawn-self) [^ ]+) [0-9]+/\1 112/')
   fi
 fi
+if [ $EMU_ARCH = i386 ]; then
+  # i386 (macOS): the x86_64 tests without __int128, the comm page and ___chkstk_darwin (Clang calls no stack
+  # probe on i386).
+  TABLE='
+exit0 exit0 0
+exit3 exit3 3
+retmain retmain 5
+abort abort 134
+undef x86-undef 111
+bkpt x86-bkpt 121
+div0 x86-div0 121
+nullread nullread 112
+nullwrite nullwrite 113
+jump0 jump0 114
+writetext writetext 115
+loop loop 117 -- --timeout 1
+stackoverflow stackoverflow 112 113
+guards guards 112
+print print 0
+vm x86-vm 0
+sse x86-sse 0
+setjmp a64-setjmp 0
+varargs a64-varargs 0
+fp a64-fp 0
+tls x86-tls 0
+spawn-self spawn-self 113
+movaps x86-movaps 121~0
+i386-stack i386-stack 0
+i386-cpu i386-cpu 0
+i386-cpu-coreduo i386-cpu 0 -- --cpu coreduo --env CPU=coreduo
+libc-posix-misc libc-posix-misc 0
+'
+fi
 if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ]; then
   TABLE="$TABLE
 libc-posix-misc libc-posix-misc 0
@@ -303,7 +336,7 @@ pipe pipe 0 -- --timeout 60
 net-fork net-fork 0 -- --timeout 60
 exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest"
 fi
-if [ $EMU_ARCH = x86_64 ]; then   # no ldxr: lock cmpxchg
+if [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then   # no ldxr: lock cmpxchg
   TABLE=$(echo "$TABLE" | grep -v '^thr-excl ')
   TABLE="$TABLE
 thr-lock x86-lock 0 -- --timeout 60"
@@ -325,6 +358,10 @@ fi
 if [ -n "$NATIVE_OPT" ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-preempt thr-preempt 0 -- --timeout 60) .*/\1 --env ROUNDS=20000 --slice-us 100/; s/^(thr-many thr-many 0 -- --timeout 60)$/\1 --env ROUNDS=2000 --slice-us 200/')
 fi
+# i386 does not have what these tests need yet: signal frames for handlers (signals.cpp writes those of arm64, 32-bit
+# ARM and x86_64; net and sigchld use handlers too), the 80-bit long double of strtold and of libm-math (strtod.c needs a
+# 128-bit integer for it), and mem-protect fails with an unmapped read.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
@@ -371,7 +408,7 @@ stress() { # id mode want opts
 }
 fail=0; n=0
 MODES='-marm -mthumb'; [ $EMU_ARCH = armv6 ] && MODES=-marm
-[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] && MODES=none
+[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ] && MODES=none
 check() { # id mode
   local id=$1 mode=$2 want opts line name src modeflags=$2
   [ "$mode" = none ] && modeflags=
@@ -407,7 +444,7 @@ check() { # id mode
     fi
   fi
   local exp=$B/tests/selftest/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
-  case $EMU_ARCH in armv6|armv7|armv7s|armv7k|arm64_32) [ -f "$exp"32 ] && exp=$exp"32";; esac
+  case $EMU_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
   if [ $ok = 1 ] && [ -f "$exp" ]; then
     if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
   fi
@@ -602,7 +639,7 @@ if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$
     echo "FAIL hang-read: exit $rc after ${t1}s, expected 117 after about 1s: $(tail -1 "$OUT/hang-read.err")"; fail=$((fail+1))
   fi
 fi
-if [ $EMU_ARCH != armv6 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != arm64_32 ] && [ $EMU_ARCH != x86_64 ]; then
+if [ $EMU_ARCH != armv6 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != arm64_32 ] && [ $EMU_ARCH != x86_64 ] && [ $EMU_ARCH != i386 ]; then
 # Thumb entry point, without the runtime.
 raw_link() { "$LD" -arch $EMU_ARCH -static -e start $EMU_LD_MIN $EMU_VER -o "$@" 2>&1 | grep -v "directory not found"; }
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
@@ -614,10 +651,10 @@ raw_link "$OUT/pie" -pie "$OUT/pie.o" >/dev/null 2>&1
 if [ -x "$OUT/pie" ]; then "$EMU_RUN" $NATIVE_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
   [ $rc = 118 ] || { echo "FAIL pie: exit $rc, expected 118"; fail=$((fail+1)); }; fi
 fi
-if [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then
 # A dyld-linked image (stubs, lazy and non-lazy pointers, bound by the loader to the C library image) and a
 # thread-local variable in one.
-TLS=a32-tls; [ $EMU_ARCH = x86_64 ] && TLS=x86-tls
+TLS=a32-tls; [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ] && TLS=x86-tls
 for name in print $TLS; do
   "$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
     && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
@@ -675,6 +712,24 @@ for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
   "$EMU_RUN" $NATIVE_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatwatch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatwatch.err")"; fail=$((fail+1)); }
+done
+fi
+if [ $EMU_ARCH = i386 ]; then
+# A universal binary with i386 and x86_64 (the exit code names the slice that ran): without options the emulator
+# takes x86_64, --arch i386 and an i386 processor (--cpu) take i386.
+[ "${EMU_PREBUILT:-0}" = 1 ] && LIPO=true
+for a in x86_64 i386; do
+  env -u EMU_TARGET -u EMU_VERSION_MIN -u EMU_PLATFORM EMU_ARCH=$a "$CLANG_REF" -O2 -c "$B/tests/selftest/fatarch.c" \
+    -o "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.cc.log" \
+    && env -u EMU_TARGET -u EMU_VERSION_MIN -u EMU_PLATFORM EMU_ARCH=$a "$LINK_STATIC" -o "$OUT/fatarch-$a" \
+    "$OUT/fatarch-$a.o" 2> "$OUT/fatarch.ld.log"
+done
+"$LIPO" -create "$OUT/fatarch-x86_64" "$OUT/fatarch-i386" -output "$OUT/fatarch" 2> "$OUT/fatarch.lipo.log"
+for t in -:64 i386:86 x86_64:64 cpu-coreduo:86; do
+  a=${t%:*}; want=${t#*:}; opts=
+  case $a in -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
+  "$EMU_RUN" $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 fi
 case $EMU_ARCH in armv6|armv7|armv7s|armv7k)

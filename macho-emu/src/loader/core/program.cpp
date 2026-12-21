@@ -13,6 +13,10 @@ static std::string runtimeVariant(const Bytes& image, const ArchInfo& arch) {
     return arch.name;
   }
 
+  if (arch.kind == ARCH_I386) { // macOS is the only platform of i386
+    return "i386-macos";
+  }
+
   // ARM32 encodes the ABI in the low 24 bits of cpusubtype.
   switch (get<uint32_t>(image, 8) & 0xffffff) {
     case ARM_V6:
@@ -71,7 +75,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     }
 
     entry = loadMacho(m, ld, lib, ai->wide ? 64 : 32);
-    syms = ai->reg64 ? machoSymbols(ld) : machoSymbols32(ld);
+    syms = ai->reg64 || ai->x86 ? machoSymbols(ld) : machoSymbols32(ld);
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);
@@ -90,13 +94,13 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
       }
     } else if (contains(d, "_fork", 6) || contains(d, "_emu_tls_info", 14)) {
       // 32-bit static images: the stubs of the ARM32 port; the thread-local variables
-      syms = machoSymbols32(d);
+      syms = ai->x86 ? machoSymbols(d) : machoSymbols32(d);
 
       if (contains(d, "_emu_tls_info", 14)) {
         setTls(m, d, syms);
       }
 
-      if (contains(d, "_fork", 6)) {
+      if (!ai->x86 && contains(d, "_fork", 6)) {
         installProcessStubs(syms);
       }
     }
@@ -106,7 +110,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   std::vector<std::string> argv = {a.argv0};
   argv.insert(argv.end(), a.args.begin(), a.args.end());
 
-  if (ai->x86) {
+  if (ai->x86 && ai->wide) {
     mapCommPage(m);
   }
 

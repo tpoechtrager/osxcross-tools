@@ -16,7 +16,8 @@ case $EMU_ARCH in
   arm64_32) EMU_VER=5.0;;
   arm64|x86_64) EMU_VER=15.0;;
   armv7|armv7s) EMU_VER=6.0;;
-  *) echo "env.sh: unknown EMU_ARCH '$EMU_ARCH' (armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64)" >&2
+  i386) EMU_VER=10.12;;
+  *) echo "env.sh: unknown EMU_ARCH '$EMU_ARCH' (armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, i386)" >&2
      return 1 2>/dev/null || exit 1;;
 esac
 export EMU_VERSION_MIN=${EMU_VERSION_MIN:-$EMU_VER}
@@ -32,9 +33,14 @@ EMU_LD_SDK=; EMU_TSUF=; LDP=; EMU_CPU=
 [ "$EMU_ARCH" = arm64_32 ] && EMU_CPU=-mcpu=generic
 # x86_64 exists for the simulators, Mac Catalyst and macOS only: its default is ios-sim.
 if [ "$EMU_ARCH" = x86_64 ]; then EMU_PLATFORM=${EMU_PLATFORM:-ios-sim}; else EMU_PLATFORM=${EMU_PLATFORM:-ios}; fi
+# i386 runs for macOS only (the macOS SDKs up to 10.13 have its libraries).
+if [ "$EMU_ARCH" = i386 ]; then
+  [ "$EMU_PLATFORM" = ios ] && EMU_PLATFORM=macos
+  [ "$EMU_PLATFORM" = macos ] || { echo "env.sh: i386 runs for EMU_PLATFORM=macos only, not $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2; }
+fi
 case $EMU_ARCH in x86_64) case $EMU_PLATFORM in ios-sim|tvos-sim|watchos-sim|xros-sim|macabi|macos) ;;
   *) echo "env.sh: x86_64 runs for EMU_PLATFORM=ios-sim, tvos-sim, watchos-sim, xros-sim, macabi or macos, not $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2;; esac;; esac
-if { [ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ]; } || [ "$EMU_ARCH" = x86_64 ]; then
+if { [ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ]; } || [ "$EMU_ARCH" = x86_64 ] || [ "$EMU_ARCH" = i386 ]; then
   TSUF=
   case $EMU_PLATFORM in
     ios-sim)     SDKP=iPhoneSimulator;  EMU_OS=ios;     EMU_VER=15.0; LDP=ios-simulator; TSUF=-simulator;;
@@ -45,7 +51,8 @@ if { [ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ]; } || [ "$EMU_ARCH" =
     xros)        SDKP=XROS;             EMU_OS=xros;    EMU_VER=1.0;  LDP=xros;;
     xros-sim)    SDKP=XRSimulator;      EMU_OS=xros;    EMU_VER=1.0;  LDP=xros-simulator; TSUF=-simulator;;
     macos)       SDKP=MacOSX;           EMU_OS=macos;   EMU_VER=12.0; LDP=macos;
-                 [ "$EMU_ARCH" = arm64 ] && EMU_CPU=-mcpu=generic;;   # not apple-m1: the C library must run on ARMv8.0 (--native)
+                 [ "$EMU_ARCH" = arm64 ] && EMU_CPU=-mcpu=generic   # not apple-m1: the C library must run on ARMv8.0 (--native)
+                 [ "$EMU_ARCH" = i386 ] && EMU_VER=10.12;;
     macabi)      SDKP=MacOSX;           EMU_OS=ios;     EMU_VER=15.0; LDP=mac-catalyst; TSUF=-macabi;;
     *) echo "env.sh: unknown EMU_PLATFORM $EMU_PLATFORM" >&2; return 2 2>/dev/null || exit 2;;
   esac
@@ -65,6 +72,7 @@ export EMU_OS EMU_LD_MIN EMU_LD_SDK EMU_PLATFORM EMU_TSUF
 RT=$B/build/macho-runtime/$EMU_ARCH
 [ "$EMU_ARCH" = arm64 ] && [ "$EMU_PLATFORM" != ios ] && RT=$B/build/macho-runtime/arm64-$EMU_PLATFORM
 [ "$EMU_ARCH" = x86_64 ] && [ "$EMU_PLATFORM" != ios-sim ] && RT=$B/build/macho-runtime/x86_64-$EMU_PLATFORM
+[ "$EMU_ARCH" = i386 ] && RT=$B/build/macho-runtime/i386-macos
 if [ "$EMU_ARCH" != armv7 ]; then
   export EMU_TARGET=${EMU_TARGET:-$EMU_ARCH-apple-$EMU_OS$EMU_VER}
 fi

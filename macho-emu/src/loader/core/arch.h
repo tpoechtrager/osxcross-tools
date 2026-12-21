@@ -27,7 +27,7 @@ inline bool inHeap(uint64_t a) {
   return (HEAP_BASE <= a && a < HEAP_LIMIT) || (HEAP64_BASE <= a && a < HEAP64_LIMIT);
 }
 
-enum ArchKind { ARCH_ARM32, ARCH_ARM64, ARCH_ARM64_32, ARCH_X86_64 };
+enum ArchKind { ARCH_ARM32, ARCH_ARM64, ARCH_ARM64_32, ARCH_X86_64, ARCH_I386 };
 
 struct ArchInfo {
   ArchKind kind;
@@ -47,6 +47,7 @@ inline const ArchInfo& archInfo(ArchKind k) {
       {ARCH_ARM64, "arm64", true, true, false, true, 8, PAGE64, ~0ull},
       {ARCH_ARM64_32, "arm64_32", false, true, false, true, 4, PAGE64, ~0ull},
       {ARCH_X86_64, "x86_64", true, false, true, true, 8, PAGE, ~0ull},
+      {ARCH_I386, "i386", false, false, true, false, 4, PAGE, 0xffffffffull},
   };
   return t[k];
 }

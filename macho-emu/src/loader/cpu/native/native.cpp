@@ -910,6 +910,10 @@ std::unique_ptr<Cpu> makeNativeCpu(ArchKind arch, const std::vector<std::string>
   std::string host = u.machine;
   bool x86 = arch == ARCH_X86_64;
 
+  if (arch == ARCH_I386) {
+    throw Fail(EXIT_BAD_IMAGE, program + ": --native does not run i386 programs, use Unicorn");
+  }
+
   if (host != (x86 ? "x86_64" : "aarch64")) {
     throw Fail(EXIT_BAD_IMAGE, program + ": --native runs " + (x86 ? "x86_64" : "ARM") +
                                    " programs on " + (x86 ? "x86_64" : "aarch64") +

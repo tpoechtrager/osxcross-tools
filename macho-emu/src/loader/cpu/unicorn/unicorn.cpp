@@ -78,6 +78,10 @@ public:
         e = ucf->open(UC_ARCH_ARM, UC_MODE_ARM, &uc);
         break;
 
+      case ARCH_I386:
+        e = ucf->open(UC_ARCH_X86, UC_MODE_32, &uc);
+        break;
+
       default:
         e = ucf->open(UC_ARCH_X86, UC_MODE_64, &uc);
         break;
@@ -243,9 +247,22 @@ public:
   }
 
   void initState() override {
-    switch (arch) { // VFP and NEON for ARM32 (CPACR, FPEXC), nothing for x86_64
+    switch (arch) { // VFP and NEON for ARM32 (CPACR, FPEXC), SSE for i386, nothing for x86_64
       case ARCH_X86_64:
         break;
+      case ARCH_I386: {
+        // Unicorn's 32-bit mode starts with SSE disabled (#UD). Enable it as an OS does: CR0.EM clear,
+        // CR0.MP set, and OSFXSR (bit 9) and OSXMMEXCPT (bit 10) in CR4. Every Intel Mac has SSE3.
+        uint64_t v = 0;
+        ucf->reg_read(uc, UC_X86_REG_CR0, &v);
+        v = (v & ~4ull) | 2;
+        ucf->reg_write(uc, UC_X86_REG_CR0, &v);
+        v = 0;
+        ucf->reg_read(uc, UC_X86_REG_CR4, &v);
+        v |= 3 << 9;
+        ucf->reg_write(uc, UC_X86_REG_CR4, &v);
+        break;
+      }
       case ARCH_ARM32: {
         uint32_t v = 0;
         ucf->reg_read(uc, UC_ARM_REG_C1_C0_2, &v);
@@ -502,6 +519,35 @@ private:
         }
 
         break;
+      case ARCH_I386: // the registers of macho-runtime/syscalls/sys-i386.S
+        switch (r) {
+          case R_PC:
+            return UC_X86_REG_EIP;
+          case R_LR:
+          case R_SP:
+            return UC_X86_REG_ESP;
+          case R_FP:
+            return UC_X86_REG_EBP;
+          case R_NUM:
+          case R_RET:
+            return UC_X86_REG_EAX;
+          case R_A0:
+            return UC_X86_REG_ECX;
+          case R_A1:
+            return UC_X86_REG_EDX;
+          case R_A2:
+            return UC_X86_REG_EBX;
+          case R_A3:
+            return UC_X86_REG_ESI;
+          case R_A4:
+            return UC_X86_REG_EDI;
+          case R_A5:
+            return UC_X86_REG_EBP;
+          default:
+            break;
+        }
+
+        break;
       default:
         switch (r) {
           case R_PC:
@@ -549,6 +595,14 @@ private:
         model = UC_CPU_ARM_1176;
       } else if (m == "a15") {
         model = UC_CPU_ARM_CORTEX_A15;
+      }
+    } else if (arch == ARCH_I386) {
+      if (m == "coreduo") {
+        model = UC_CPU_X86_COREDUO;
+      } else if (m == "core2duo") {
+        model = UC_CPU_X86_CORE2DUO;
+      } else if (m == "penryn") {
+        model = UC_CPU_X86_PENRYN;
       }
     } else if (arch == ARCH_X86_64) {
       if (m == "haswell") {

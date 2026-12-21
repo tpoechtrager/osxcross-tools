@@ -17,8 +17,11 @@ void DynLoader::rebase(Image* img, uint64_t off, uint64_t size) {
   uint64_t i = off, end = off + size, w = img->w, segi = 0, a = 0;
   uint64_t mask = img->w == 8 ? ~0ull : 0xffffffffull;
   int typ = PointerFixup;
+  // i386 has text relocations: the stubs of a dylib load the lazy pointer with an absolute address
+  // (REBASE_TYPE_TEXT_ABSOLUTE32), which is rebased like a pointer.
+  const int TextAbsolute32 = 2;
   auto rebasePointer = [&]() {
-    if (typ != PointerFixup) {
+    if (typ != PointerFixup && !(typ == TextAbsolute32 && w == 4)) {
       throw Fail(EXIT_BAD_IMAGE, fmt("%s: unsupported rebase type %d", img->path.c_str(), typ));
     }
 

@@ -142,7 +142,7 @@ int feupdateenv(const fenv_t* e) {
   return 0;
 }
 
-#elif defined(__x86_64__)
+#elif defined(__x86_64__) || defined(__i386__) /* the same fenv_t (x87 and SSE) */
 
 /* The x87 flags and the SSE flags (mxcsr) are one set to the user: the flags are the union, and a change
    goes to both. The rounding mode is set in both units. */

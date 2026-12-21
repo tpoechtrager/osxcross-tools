@@ -35,7 +35,7 @@ uint64_t Machine::buildStack(const std::vector<std::string>& argv,
   int w = ai->wide ? 8 : 4;
   uint64_t sp;
 
-  if (ai->wide || ai->a64) {
+  if (ai->wide || ai->a64 || ai->x86) { // i386 too: Darwin starts it with a 16 byte aligned esp
     p &= ~15ull;
     sp = (p - (uint64_t)w * words.size()) & ~15ull;
   } else {

@@ -43,6 +43,24 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
   const Options& a = args;
   const bool arm64 = model.kind == ARCH_ARM64;
   const bool want_x86 = model.kind == ARCH_X86_64;
+  const bool i386 = imageIsI386(d);
+
+  if (i386 || model.kind == ARCH_I386) {
+    if (i386 && model.kind != ARCH_I386) {
+      if (a.cpuGiven) {
+        throw Fail(EXIT_BAD_IMAGE,
+                   a.program + ": i386 image, --cpu " + a.cpu + " is not an i386 processor");
+      }
+
+      args.cpu = "penryn";
+    }
+
+    if (!i386) {
+      throw Fail(EXIT_BAD_IMAGE, a.program + ": --cpu " + a.cpu + " needs an i386 image");
+    }
+
+    return ARCH_I386;
+  }
 
   // Universal binaries can select a fallback slice. Only infer a new CPU
   // when the user left the model unspecified.
@@ -136,7 +154,7 @@ int Machine::run() {
       !args.arch.empty()
           ? readArchImage(args.program, args.arch)
           : readImage(args.program, model->subtype, model->kind == ARCH_ARM64,
-                      model->kind == ARCH_X86_64);
+                      model->kind == ARCH_X86_64, model->kind == ARCH_I386);
 
   if (image.empty()) {
     const std::string what = args.cpuGiven ? "for --cpu " + args.cpu

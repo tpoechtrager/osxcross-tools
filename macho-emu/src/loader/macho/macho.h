@@ -6,9 +6,9 @@
 const uint32_t MH_MAGIC = 0xfeedface, MH_MAGIC_64 = 0xfeedfacf;
 const uint32_t MH_EXECUTE = 2, MH_DYLIB = 6, MH_BUNDLE = 8, MH_PIE = 0x200000, MH_DYLDLINK = 0x4;
 const uint32_t CPU_TYPE_ARM = 12, CPU_TYPE_ARM64 = 0x0100000c, CPU_TYPE_ARM64_32 = 0x0200000c,
-               CPU_TYPE_X86_64 = 0x01000007;
-const uint32_t X86_THREAD_STATE64 = 4, ARM_THREAD_STATE64 = 6, CPU_SUBTYPE_ARM64E = 2,
-               CPU_SUBTYPE_X86_64_H = 8;
+               CPU_TYPE_X86_64 = 0x01000007, CPU_TYPE_I386 = 7;
+const uint32_t X86_THREAD_STATE32 = 1, X86_THREAD_STATE64 = 4, ARM_THREAD_STATE64 = 6,
+               CPU_SUBTYPE_ARM64E = 2, CPU_SUBTYPE_X86_64_H = 8;
 
 enum LoadCommand : uint32_t {
   LC_SEGMENT = 0x1,
@@ -80,10 +80,10 @@ struct TlsRange {
   uint64_t vars_lo, vars_hi, lo, init, total, align;
 };
 
-// The bytes of the image of PATH. A fat file gives its x86_64 slice if X86 is set, its arm64 slice
-// if ARM64 is set, else its 32-bit slice (WANT is the preferred ARM subtype). Empty if the file has
-// no suitable slice.
-Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false);
+// The bytes of the image of PATH. A fat file gives its x86_64 slice if X86 is set, its i386 slice if
+// I386 is set, its arm64 slice if ARM64 is set, else its 32-bit slice (WANT is the preferred ARM
+// subtype); the i386 slice comes last in every other choice. Empty if the file has no suitable slice.
+Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false, bool i386 = false);
 // The slice NAME (armv7, arm64, x86_64h, ...) of PATH; fails if the file has none.
 Bytes readArchImage(const std::string& path, const std::string& name);
 const char* archCpuModel(const std::string& name); // nullptr if NAME is no architecture
@@ -95,6 +95,7 @@ Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int wa
 bool imageIs64(const Bytes& d);  // thin arm64
 bool imageIsX86(const Bytes& d); // thin x86_64
 bool imageIsA32(const Bytes& d); // thin arm64_32
+bool imageIsI386(const Bytes& d); // thin i386
 bool isDynamic(const Bytes& d);
 
 // The processor name for the program PATH (the CPU subtype of a thin file): "max" for arm64, else

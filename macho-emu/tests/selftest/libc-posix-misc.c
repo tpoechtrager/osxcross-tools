@@ -76,9 +76,13 @@ int main(void) {
   CHECK(ldexp(1.5, 4) == 24.0 && ldexp(1.0, -1074) > 0 && ldexp(1.0, 1024) == INFINITY && ldexp(3.0, 0) == 3.0);
   CHECK(exp2(10.0) == 1024.0 && imaxabs(-5) == 5);
 
+#ifdef __SIZEOF_INT128__
   volatile unsigned __int128 big = ((unsigned __int128)1 << 100) + 12345;
   volatile unsigned __int128 div = 1000;
   CHECK((uint64_t)(big / div) == (uint64_t)(((unsigned __int128)1 << 100) / 1000 + 12) );
+#else
+  check_no++; /* i386 has no __int128 */
+#endif
 
   unsigned char uu[16] = {0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 1, 2, 3, 4, 5, 6, 7, 8};
   char text[37];

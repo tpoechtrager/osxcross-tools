@@ -43,8 +43,10 @@ cat >"$CX/config/__config_site" <<'SITE'
 SITE
 cp "$LC/vendor/llvm/default_assertion_handler.in" "$CX/config/__assertion_handler"
 # The SDKs of old deployment targets do not declare aligned_alloc, which the runtime's C library has (libc++ uses it
-# for aligned operator new).
+# for aligned operator new). The MacOSX10.12 SDK's sys/_types/_mbstate_t.h, which libc++ includes first, needs
+# __darwin_mbstate_t from sys/_types.h.
 cat >"$CX/config/emu-compat.h" <<'COMPAT'
+#include <sys/_types.h>
 #ifdef __cplusplus
 #include <stddef.h>
 extern "C" void* aligned_alloc(size_t, size_t);

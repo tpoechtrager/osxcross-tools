@@ -200,6 +200,7 @@ static const ArchName ARCH_NAMES[] = {
     {"armv7s", CPU_TYPE_ARM, ARM_V7S, "a15"},  {"armv7k", CPU_TYPE_ARM, ARM_V7K, "a7"},
     {"arm64", CPU_TYPE_ARM64, 0, "max"},       {"arm64_32", CPU_TYPE_ARM64_32, 1, "max"},
     {"x86_64", CPU_TYPE_X86_64, 3, "haswell"}, {"x86_64h", CPU_TYPE_X86_64, 8, "haswell"},
+    {"i386", CPU_TYPE_I386, 3, "penryn"},
 };
 
 const char* archCpuModel(const std::string& name) {
@@ -325,12 +326,12 @@ Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int wa
                                  imageArchs(path) + ")");
 }
 
-Bytes readImage(const std::string& path, int want, bool arm64, bool x86) {
+Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i386) {
   Bytes d = readFile(path);
 
   if (isFat(d)) {
     std::unordered_map<uint32_t, Bytes> slices; // ARM32 by subtype
-    Bytes s64, s32, sx;
+    Bytes s64, s32, sx, s386;
     bool h64 = false, h32 = false, hx = false, sxh = false;
 
     forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes& sl) {
@@ -350,6 +351,8 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86) {
         sx = sl;
         hx = true;
         sxh = (st & 0xffffff) == CPU_SUBTYPE_X86_64_H;
+      } else if (ct == CPU_TYPE_I386 && s386.empty()) {
+        s386 = sl;
       }
     });
 
@@ -370,6 +373,10 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86) {
       return sx;
     }
 
+    if (i386) {
+      return s386;
+    }
+
     if (arm64) {
       if (!s64.empty()) {
         return s64;
@@ -383,7 +390,7 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86) {
         return *a;
       }
 
-      return sx;
+      return sx.empty() ? s386 : sx;
     }
 
     if (Bytes* a = arm()) {
@@ -398,7 +405,7 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86) {
       return s32;
     }
 
-    return sx;
+    return sx.empty() ? s386 : sx;
   }
 
   return d;
@@ -429,6 +436,11 @@ bool imageIsA32(const Bytes& d) {
   return header2(d, m, c) && m == MH_MAGIC && c == CPU_TYPE_ARM64_32;
 }
 
+bool imageIsI386(const Bytes& d) {
+  uint32_t m, c;
+  return header2(d, m, c) && m == MH_MAGIC && c == CPU_TYPE_I386;
+}
+
 bool isDynamic(const Bytes& d) {
   if (imageIs64(d) || imageIsX86(d)) {
     return get<uint32_t>(d, 24) & MH_DYLDLINK;
@@ -436,7 +448,7 @@ bool isDynamic(const Bytes& d) {
 
   uint32_t m, c;
   if (d.size() < 28 || !header2(d, m, c) || m != MH_MAGIC ||
-      (c != CPU_TYPE_ARM && c != CPU_TYPE_ARM64_32)) {
+      (c != CPU_TYPE_ARM && c != CPU_TYPE_ARM64_32 && c != CPU_TYPE_I386)) {
     return false;
   }
 
@@ -482,6 +494,10 @@ std::string defaultCpu(const std::string& path, bool native) {
 
   if (magic == MH_MAGIC && cpu == CPU_TYPE_ARM64_32) {
     return "max";
+  }
+
+  if (magic == MH_MAGIC && cpu == CPU_TYPE_I386) {
+    return "penryn";
   }
 
   if (magic != MH_MAGIC || cpu != CPU_TYPE_ARM) {
@@ -704,8 +720,9 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
       throw Fail(EXIT_BAD_IMAGE,
                  path + ": arm64e images are not supported (pointer authentication)");
     }
-  } else if (magic != MH_MAGIC || (cpu != CPU_TYPE_ARM && cpu != CPU_TYPE_ARM64_32)) {
-    throw Fail(EXIT_BAD_IMAGE, path + ": not a 32-bit ARM, arm64 or arm64_32 Mach-O file");
+  } else if (magic != MH_MAGIC ||
+             (cpu != CPU_TYPE_ARM && cpu != CPU_TYPE_ARM64_32 && cpu != CPU_TYPE_I386)) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": not a 32-bit ARM, arm64_32 or i386 Mach-O file");
   }
 
   bool a32 = bits == 32 && cpu == CPU_TYPE_ARM64_32;
@@ -774,6 +791,16 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
       }
 
       entry = get<uint64_t>(d, o + 16 + 8 * 32);
+      have_entry = true;
+    } else if (cmd == LC_UNIXTHREAD && cpu == CPU_TYPE_I386) {
+      uint32_t flavor = get<uint32_t>(d, o + 8), count = get<uint32_t>(d, o + 12);
+
+      if (flavor != X86_THREAD_STATE32 || count < 16) {
+        throw Fail(EXIT_BAD_IMAGE,
+                   fmt("%s: unexpected thread state flavor %d", path.c_str(), flavor));
+      }
+
+      entry = get<uint32_t>(d, o + 16 + 4 * 10); // eip of i386_thread_state_t
       have_entry = true;
     } else if (cmd == LC_UNIXTHREAD) {
       uint32_t flavor = get<uint32_t>(d, o + 8), count = get<uint32_t>(d, o + 12);

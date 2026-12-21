@@ -10,13 +10,15 @@
 #if defined(__ARM_NEON__) || defined(__ARM_NEON)
 #define HAVE_NEON 1
 #endif
-#if defined(__arm__)
+#if defined(__arm__) || defined(__i386__)
 typedef unsigned gw;
 #else
 typedef unsigned long long gw;
 #endif
 #if defined(__x86_64__)
 #define NFP 32 /* xmm0-xmm15 */
+#elif defined(__i386__)
+#define NFP 16 /* xmm0-xmm7 */
 #elif defined(__aarch64__)
 #define NFP 64 /* v0-v31 */
 #else
@@ -93,6 +95,43 @@ static void block(struct state *s)
       :
       : [g] "r"(s->g), [f] "r"(s->fp)
       : "rax", "rbx", "r12", "r13", "r14", "r15", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "xmm8", "xmm9", "xmm10", "xmm11", "xmm12", "xmm13", "xmm14", "xmm15", "cc", "memory");
+#elif defined(__i386__)
+  /* Three registers in the chain: ecx and esi hold the pointers, and ebx and ebp are the PIC base and the frame. */
+  __asm__ volatile(
+      "movdqu 0(%[f]), %%xmm0\n"
+      "movdqu 16(%[f]), %%xmm1\n"
+      "movdqu 32(%[f]), %%xmm2\n"
+      "movdqu 48(%[f]), %%xmm3\n"
+      "movdqu 64(%[f]), %%xmm4\n"
+      "movdqu 80(%[f]), %%xmm5\n"
+      "movdqu 96(%[f]), %%xmm6\n"
+      "movdqu 112(%[f]), %%xmm7\n"
+      "movl 0(%[g]), %%eax\n movl 4(%[g]), %%edx\n movl 8(%[g]), %%edi\n"
+      "btl $0, 20(%[g])\n"
+      ".rept 150\n"
+      "adcl %%edx, %%eax\n adcl %%edi, %%edx\n adcl %%eax, %%edi\n"
+      "paddq %%xmm1, %%xmm0\n"
+      "paddq %%xmm2, %%xmm1\n"
+      "paddq %%xmm3, %%xmm2\n"
+      "paddq %%xmm4, %%xmm3\n"
+      "paddq %%xmm5, %%xmm4\n"
+      "paddq %%xmm6, %%xmm5\n"
+      "paddq %%xmm7, %%xmm6\n"
+      "paddq %%xmm0, %%xmm7\n"
+      ".endr\n"
+      "movl %%eax, 0(%[g])\n movl %%edx, 4(%[g])\n movl %%edi, 8(%[g])\n"
+      "setc %%al\n movzbl %%al, %%eax\n movl %%eax, 20(%[g])\n"
+      "movdqu %%xmm0, 0(%[f])\n"
+      "movdqu %%xmm1, 16(%[f])\n"
+      "movdqu %%xmm2, 32(%[f])\n"
+      "movdqu %%xmm3, 48(%[f])\n"
+      "movdqu %%xmm4, 64(%[f])\n"
+      "movdqu %%xmm5, 80(%[f])\n"
+      "movdqu %%xmm6, 96(%[f])\n"
+      "movdqu %%xmm7, 112(%[f])\n"
+      :
+      : [g] "c"(s->g), [f] "S"(s->fp)
+      : "eax", "edx", "edi", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7", "cc", "memory");
 #elif defined(__aarch64__)
   unsigned long long g = (unsigned long long) (__UINTPTR_TYPE__) s->g, f = (unsigned long long) (__UINTPTR_TYPE__) s->fp;
   __asm__ volatile(

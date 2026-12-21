@@ -216,6 +216,16 @@ void Scheduler::startThread(Thread* th) {
   const ArchInfo& ai = m.arch();
   c.contextRestore(initial);
   uint64_t top = (th->stack + th->size) & ~15ull;
+
+  // i386 (cdecl): a zero return address, then the arguments; esp + 4 is 16 byte aligned, as after a call.
+  if (ai.kind == ARCH_I386) {
+    uint32_t frame[4] = {0, (uint32_t)th->fn, (uint32_t)th->arg, 0};
+    m.mem().mustWrite(top - 20, frame, sizeof frame);
+    c.setReg(R_SP, top - 20);
+    c.setReg(R_PC, th->entry);
+    return;
+  }
+
   c.setReg(R_A0, th->fn);
   c.setReg(R_A1, th->arg);
 

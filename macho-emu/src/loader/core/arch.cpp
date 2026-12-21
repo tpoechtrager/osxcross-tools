@@ -8,7 +8,8 @@ const CpuModel* findCpuModel(const std::string& name) {
       {"a15", ARCH_ARM32, ARM_V7S}, {"a7", ARCH_ARM32, ARM_V7K}, {"max", ARCH_ARM64},
       {"a72", ARCH_ARM64},          {"a57", ARCH_ARM64},         {"a53", ARCH_ARM64},
       {"haswell", ARCH_X86_64},     {"skylake", ARCH_X86_64},    {"nehalem", ARCH_X86_64},
-      {"qemu64", ARCH_X86_64},
+      {"qemu64", ARCH_X86_64},      {"coreduo", ARCH_I386},      {"core2duo", ARCH_I386},
+      {"penryn", ARCH_I386},
   };
 
   for (const auto& model : models) {

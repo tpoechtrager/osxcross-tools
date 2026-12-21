@@ -12,6 +12,8 @@
 #include <time.h>
 #include <unistd.h>
 
+FILE* open_memstream(char**, size_t*); // the MacOSX 10.12 SDK does not declare it
+
 struct arch_info { const char* name; int cputype; int cpusubtype; int byteorder; const char* description; };
 extern const struct arch_info* NXGetArchInfoFromName(const char*);
 extern const struct arch_info* NXGetArchInfoFromCpuType(int, int);

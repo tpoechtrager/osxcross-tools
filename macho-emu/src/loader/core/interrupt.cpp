@@ -14,6 +14,11 @@ enum X86Vector {
 };
 
 void Machine::interrupt(int intno) {
+  if (ai->kind == ARCH_I386 && intno == 0x80) { // int $0x80 of macho-runtime/syscalls/sys-i386.S
+    calls.dispatch();
+    return;
+  }
+
   if (ai->x86) { // the vector number is INTNO
 
     static const struct {
