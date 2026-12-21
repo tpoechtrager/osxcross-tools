@@ -104,9 +104,14 @@ bool openBundle(const std::string &path, const std::string &version,
     result.shallow = true;
     result.infoPlistPath = util::joinPath(path, "Info.plist");
 
-    if (!util::isRegularFile(result.infoPlistPath) &&
-        util::isRegularFile(util::joinPath(path, "Resources/Info.plist")))
+    // With a Resources/ directory, CFBundle reads Resources/Info.plist,
+    // not Info.plist, and Apple's codesign on macOS 26 uses the rules of a
+    // macOS bundle, as for PhoneNumberResolver.framework in the iOS
+    // simulator runtime of Xcode 12.5.1, whose Info.plist is not bound.
+    if (util::isDirectory(util::joinPath(path, "Resources"))) {
       result.infoPlistPath = util::joinPath(path, "Resources/Info.plist");
+      result.resources = "Resources/";
+    }
   }
 
   const bool hasInfo =

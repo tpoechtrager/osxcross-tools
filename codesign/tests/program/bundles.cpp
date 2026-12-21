@@ -457,6 +457,27 @@ TEST("a versioned framework with Info.plist in the version directory") {
   CHECK_CONTAINS(result.err, "Info.plist entries=2\n");
 }
 
+TEST("a shallow bundle with a Resources directory") {
+  // CFBundle reads such a bundle as one with Resources/Info.plist, and
+  // Apple's codesign on macOS 26.0 signed it with the rules of a macOS
+  // bundle and without binding the Info.plist at the top.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  harness::writeInfoPlist(lib + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (lib + "/Kit").c_str()));
+  REQUIRE(ut::writeFile(lib + "/Resources/r.txt", "r"));
+  REQUIRE(harness::runCodesign({"-s", "-", lib}).exitCode == 0);
+
+  std::string resources;
+  REQUIRE(ut::readFile(lib + "/_CodeSignature/CodeResources", resources));
+  CHECK_CONTAINS(resources, "<key>^Resources/.*\\.lproj/</key>");
+  CHECK_CONTAINS(resources, "<key>^[^/]+$</key>");
+  ut::RunResult result = harness::runCodesign({"-dvvv", lib});
+  CHECK_CONTAINS(result.err, "Info.plist=not bound\n");
+  CHECK_CONTAINS(result.err, "Sealed Resources version=2 rules=13 files=1\n");
+  CHECK_EQ(harness::runCodesign({"-v", lib}).exitCode, 0);
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);
