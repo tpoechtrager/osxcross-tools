@@ -35,10 +35,11 @@ const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
 // "Development Update" with it).
 const char *const OIDSoftwareUpdateSubPurpose = "1.2.840.113635.100.4.1.1";
 const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
-// The installer identities of the developer program: the extended key usages
-// are not confirmed against a certificate of Apple (no such certificate
-// was available); the marker extensions are those of Apple's certificate
-// policy.
+// The installer identities of the developer program. 100.4.13 is the extended
+// key usage of Installer Package Signing in Apple's Developer ID
+// Certification Practice Statement (v3.3); 100.4.9 (Mac App Store installer)
+// is only attested by third-party documentation. The marker extensions are
+// those of Apple's certificate policy.
 const char *const OIDInstallerSigningDeveloperID = "1.2.840.113635.100.4.13";
 const char *const OIDInstallerSigningMac = "1.2.840.113635.100.4.9";
 const char *const OIDDeveloperIDInstaller = "1.2.840.113635.100.6.1.14";
