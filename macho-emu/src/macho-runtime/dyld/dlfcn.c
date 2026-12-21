@@ -30,6 +30,9 @@ extern void emu_finalize_range(uintptr_t lo, uintptr_t hi); /* include/cxa-atexi
 extern void emu_image_added(const void* mh);                /* dyld-images.c */
 extern void emu_image_removed(const void* mh, intptr_t slide);
 
+#ifndef PTHREAD_RECURSIVE_MUTEX_INITIALIZER /* the iPhoneOS 4.2 SDK lacks it; the signature of later SDKs */
+#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER {0x32AAABA2, {0}}
+#endif
 static pthread_mutex_t lock = PTHREAD_RECURSIVE_MUTEX_INITIALIZER;
 
 /* The message of the last failure of each thread (4096 is MAXT of pthread-stubs.c), NULL once dlerror has

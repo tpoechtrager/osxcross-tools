@@ -8,6 +8,7 @@
 #include <string.h>
 
 extern int tolower(int);
+extern size_t strnlen(const char*, size_t); /* the iPhoneOS 4.2 SDK does not declare it */
 extern int strcasecmp(const char*, const char*);
 extern int strncasecmp(const char*, const char*, size_t);
 

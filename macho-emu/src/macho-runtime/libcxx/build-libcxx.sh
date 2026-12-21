@@ -54,15 +54,21 @@ COMPAT
 CXXF="$CF -w -std=c++26 -nostdinc++ -fexceptions -frtti -fvisibility=hidden -fvisibility-inlines-hidden -fsized-deallocation -faligned-allocation"
 [ "$EMU_ARCH" = armv7k ] && CXXF="$CXXF -femit-dwarf-unwind=dwarf-only" # libunwind of armv7k has no compact unwind
 CXXF="$CXXF -include $CX/config/emu-compat.h -isystem $CX/config -isystem $LC/include -I$LA/include -I$LU/include -I$LC/src -I$LA/src -I$LLVM_SRC/libc -DLIBC_NAMESPACE=__llvm_libc_common_utils"
-# The iOS 4.2 SDK of armv6 is too old for the C headers of libc++ (clock_gettime, openat, O_CLOEXEC). The headers of a newer
-# SDK serve; the functions that the 4.2 libSystem stub lacks are looked up by name when the dylib is loaded (flat namespace): the runtime's own
-# libSystem has them.
+# libc++ needs clock_gettime, openat and O_CLOEXEC in the C headers, which old iPhoneOS SDKs such as 4.2 lack. The armv6
+# SDK (iOS 4.2) never has them: the headers of a newer SDK with armv7 serve, and the functions that the
+# 4.2 libSystem stub lacks are looked up by name when the dylib is loaded (flat namespace): the runtime's own libSystem
+# has them. Without a suitable SDK there is no libc++; libc++.skipped tells build-all.sh not to try again.
+HSYS=$SDK
 if [ "$EMU_ARCH" = armv6 ]; then
-  HSDK=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$EMU_SDK_DIR" iPhoneOS armv7) || {
-    echo "build.sh: no libc++ for armv6: it needs an iPhoneOS SDK with armv7 for its C headers (LIBCXX=0 hides this note)" >&2
-    return 0
-  }
-  CXXF="$CXXF -isysroot ${HSDK%%$'\t'*}"
+  HSDK=$(python3 "$B/src/macho-runtime/tools/find-sdk.py" "$EMU_SDK_DIR" iPhoneOS armv7) && HSYS=${HSDK%%$'\t'*}
+fi
+if ! grep -qs CLOCK_REALTIME "$HSYS/usr/include/time.h" "$HSYS/usr/include/_time.h"; then # _time.h: SDKs 26 and later
+  echo "build.sh: no libc++ for $EMU_ARCH: the C headers of $(basename "$HSYS") are too old for it, add a newer iPhoneOS SDK (LIBCXX=0 hides this note)" >&2
+  : > "$O/libc++.skipped"
+  return 0
+fi
+if [ "$EMU_ARCH" = armv6 ]; then
+  CXXF="$CXXF -isysroot $HSYS"
   export DYLIB_LD_EXTRA="-undefined suppress -flat_namespace"
 fi
 CXXF="$CXXF -D_LIBCPP_BUILDING_LIBRARY -D_LIBCPP_REMOVE_TRANSITIVE_INCLUDES -D_LIBCPP_HAS_THREAD_API_PTHREAD=1"
