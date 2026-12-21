@@ -30,11 +30,6 @@ int proc_pid_rusage(int pid, int flavor, void* buffer) {
   return -1;
 }
 
-char* strsignal(int n) {
-  (void)n;
-  return "signal";
-}
-
 int backtrace(void** p, int n) {
   (void)p;
   (void)n;

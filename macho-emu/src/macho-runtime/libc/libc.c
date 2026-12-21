@@ -1073,15 +1073,6 @@ char* tmpnam(char* s) {
   return s ? s : buf;
 }
 
-void perror(const char* s) {
-  if (s && *s) {
-    write(2, s, strlen(s));
-    write(2, ": ", 2);
-  }
-
-  write(2, "error\n", 6);
-}
-
 /* ---- misc ---- */
 
 /* The SDK headers turn memcpy and friends into these checked variants when

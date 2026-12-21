@@ -104,10 +104,8 @@ void freeaddrinfo(struct addrinfo* ai) {
 
 const char* gai_strerror(int code) {
   switch (code) {
-    case 0:
-      return "Success";
     case EAI_ADDRFAMILY:
-      return "Address family for hostname not supported";
+      return "Address family for nodename not supported";
     case EAI_AGAIN:
       return "Temporary failure in name resolution";
     case EAI_BADFLAGS:
@@ -119,7 +117,7 @@ const char* gai_strerror(int code) {
     case EAI_MEMORY:
       return "Memory allocation failure";
     case EAI_NODATA:
-      return "No address associated with hostname";
+      return "No address associated with nodename";
     case EAI_NONAME:
       return "nodename nor servname provided, or not known";
     case EAI_SERVICE:
@@ -127,13 +125,13 @@ const char* gai_strerror(int code) {
     case EAI_SOCKTYPE:
       return "ai_socktype not supported";
     case EAI_SYSTEM:
-      return "System error returned in errno";
+      return "System error";
     case EAI_BADHINTS:
-      return "Invalid value for hints";
+      return "Bad hints";
     case EAI_PROTOCOL:
-      return "Resolved protocol is unknown";
+      return "ai_protocol not supported";
     case EAI_OVERFLOW:
-      return "Argument buffer overflow";
+      return "argument buffer overflow";
   }
 
   return "Unknown error";

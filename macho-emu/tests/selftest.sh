@@ -221,6 +221,7 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
 ld-libc ld-libc 0
+errno-strings errno-strings 0
 stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60

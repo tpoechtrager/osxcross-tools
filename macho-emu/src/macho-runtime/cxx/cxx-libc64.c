@@ -98,17 +98,6 @@ size_t wcsftime(wchar* b, size_t n, const wchar* f, const void* t) {
   return 0;
 }
 
-int strerror_r(int e, char* b, size_t n) {
-  (void)e;
-  strncpy(b, "error", n);
-  return 0;
-}
-
-char* strerror(int e) {
-  (void)e;
-  return "error";
-}
-
 /* Wide to narrow: the digits of a number are ASCII. */
 static size_t narrow(const wchar* s, char* b, size_t n) {
   size_t i = 0;
