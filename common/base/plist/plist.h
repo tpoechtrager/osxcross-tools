@@ -88,7 +88,9 @@ Value makeDict();
 // XML integers accept decimal and 0x hexadecimal notation. In both formats
 // the supported range is -2^63 through 2^64 - 1. XML data is decoded from
 // base64, with whitespace and optional final padding. XML real and date
-// values are kept as trimmed text and must be nonempty.
+// values are kept as trimmed text. A real must be nonempty; a date must
+// have the form that CoreFoundation reads, "[-]<year>-MM-DDTHH:MM:SSZ"
+// with exactly two digits for each field after the year.
 //
 // Binary input supports null, booleans, integers, reals, dates, data,
 // ASCII and UTF-16BE strings, UIDs, arrays, dictionaries and sets.
@@ -106,7 +108,8 @@ std::string writeXML(const Value &value);
 // Writes the value as a binary property list (bplist00). Equal values are
 // not shared, and dictionary members are in file order; parse() reads it
 // back to the same value. Integers, reals, dates and UIDs are converted
-// from their text.
+// from their text; a date that parse() would reject is written as
+// 2001-01-01 00:00:00 UTC.
 std::string writeBinary(const Value &value);
 
 } // namespace plist

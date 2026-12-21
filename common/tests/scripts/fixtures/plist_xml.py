@@ -215,13 +215,42 @@ def define_xml_cases():
             ('plist-infinity', '+infinity', REAL('+infinity'))]:
         xcase('real-' + name, '<real>' + text + '</real>', tree, check=False)
 
-    # Only non-empty text is required of a real and of a date; plistlib
-    # checks the number and the date (documented in plist.h)
+    # Only non-empty text is required of a real; plistlib checks the number
+    # (documented in plist.h)
     xcase('real-not-a-number', '<real>abc</real>', REAL('abc'), check=False)
-    xcase('date-not-a-date', '<date>yesterday</date>', DATE('yesterday'),
-          check=False)
     xcase('date', '<date>2026-11-19T12:00:00Z</date>',
           DATE('2026-11-19T12:00:00Z'), check=False)
+
+    # Dates in the form that CoreFoundation reads, and text it rejects
+    # (plutil on macOS 26). Fields out of range and years of any length are
+    # read; the text is kept as written.
+    for name, text in [
+            ('month-13', '2026-13-01T00:00:00Z'),
+            ('fields-99', '2026-99-99T99:99:99Z'),
+            ('year-5-digits', '99999-01-01T00:00:00Z'),
+            ('year-12-digits', '777777777776-02-01T02:00:00Z'),
+            ('year-20-digits', '12345678901234567890-01-01T00:00:00Z'),
+            ('year-negative', '-1-01-01T00:00:00Z'),
+            ('year-minus-zero', '-0-01-01T00:00:00Z')]:
+        xcase('date-' + name, '<date>' + text + '</date>', DATE(text),
+              check=False)
+
+    for name, text in [
+            ('not-a-date', 'yesterday'),
+            ('fuzz-one-digit-fields', '777777777776-2-1T2:0:00'),
+            ('one-digit-month', '2026-1-01T00:00:00Z'),
+            ('three-digit-day', '2026-01-001T00:00:00Z'),
+            ('no-zone', '2026-11-19T12:00:00'),
+            ('no-time', '2026-01-01'),
+            ('fraction', '2026-01-01T00:00:00.5Z'),
+            ('plus-sign', '+2026-01-01T00:00:00Z'),
+            ('no-year', '-01-01T00:00:00Z'),
+            ('two-signs', '--1-01-01T00:00:00Z'),
+            ('lower-case', '2026-01-01t00:00:00z'),
+            ('space-in-text', '2026-01-01 00:00:00Z'),
+            ('trailing-text', '2026-01-01T00:00:00ZX')]:
+        xbad_body('date-' + name, '<date>' + text + '</date>', check=False)
+
     xcase('date-trim', '<date>\n 2001-01-01T00:00:00Z \n</date>',
           DATE('2001-01-01T00:00:00Z'), check=False)
     xbad_body('real-empty', '<real></real>')

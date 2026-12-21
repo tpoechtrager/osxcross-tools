@@ -195,9 +195,24 @@ def define_binary_cases():
               (datetime.datetime(9999, 12, 31, 23, 59, 59) - base)
               .total_seconds())
     date_case('year-1', (datetime.datetime(1, 1, 1) - base).total_seconds())
-    # Years the reader cannot write; plistlib has no such dates either
-    pcase('invalid-bin-date-year-10000', assemble([bp_date(252455616000.0)]),
-          'reject', check=False)
+    # Years that plistlib has no dates for, with the text of plutil on
+    # macOS 26
+    for name, seconds, text in [
+            ('year-10000', 252423993600.0, '10000-01-01T00:00:00Z'),
+            ('year-12141', 320000000000.0, '12141-05-25T16:53:20Z'),
+            ('year-minus-8140', -320000000000.0, '-8140-08-09T07:06:40Z'),
+            ('year-minus-28', -64000000000.0, '-028-12-03T06:13:20Z'),
+            ('year-minus-1', -63145526401.0, '-001-12-31T23:59:59Z'),
+            ('year-int32-max', 6.77679752236896e16,
+             '2147483647-01-01T00:00:00Z'),
+            ('year-large', 6.7e16, '2123147480-12-15T23:06:40Z'),
+            ('year-large-negative', -6.7e16, '-2123143479-01-17T00:53:20Z')]:
+        pcase('bin-date-' + name, assemble([bp_date(seconds)]), DATE(text),
+              check=False)
+
+    # Years beyond 32 bits, for which CoreFoundation writes a wrong date
+    pcase('invalid-bin-date-year-2147483648',
+          assemble([bp_date(6.78e16)]), 'reject', check=False)
     pcase('invalid-bin-date-huge', assemble([bp_date(1e300)]), 'reject',
           check=False)
     pcase('invalid-bin-date-nan', assemble([bp_date(float('nan'))]),

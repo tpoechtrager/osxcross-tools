@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -90,10 +91,12 @@ CivilDate civilFromDays(int64_t days) {
 
 // A date of a binary property list, given in seconds since 2001-01-01
 // 00:00:00 UTC, in ISO 8601 as XML property lists write it:
-// "2026-11-19T12:00:00Z". Fractions of a second are dropped. False if the
-// date is outside the years -9999 to 9999 (about +-3e11 seconds).
+// "2026-11-19T12:00:00Z", "-028-12-03T06:13:20Z". Fractions of a second
+// are dropped. False if the year does not fit in 32 bits (about +-6.8e16
+// seconds); CoreFoundation writes a wrong date for such a value (measured
+// with plutil on macOS 26), and the same text for the other years.
 bool formatDate(double seconds, std::string &text) {
-  if (std::isnan(seconds) || std::fabs(seconds) > 3.2e11)
+  if (std::isnan(seconds) || std::fabs(seconds) > 6.8e16)
     return false;
 
   // Whole seconds since the Unix epoch, split into days and the time of
@@ -110,7 +113,8 @@ bool formatDate(double seconds, std::string &text) {
 
   const CivilDate date = civilFromDays(days);
 
-  if (date.year < -9999 || date.year > 9999)
+  if (date.year < std::numeric_limits<int32_t>::min() ||
+      date.year > std::numeric_limits<int32_t>::max())
     return false;
 
   // Large enough for any long long, so that GCC does not warn about
@@ -130,6 +134,84 @@ bool formatDate(double seconds, std::string &text) {
 //
 // XML property lists
 //
+
+// The day count since 1970-01-01 of a date, after Howard Hinnant's
+// days_from_civil(), the inverse of civilFromDays().
+int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
+  year -= month <= 2;
+  const int64_t era = (year >= 0 ? year : year - 399) / 400;
+  const int64_t yearOfEra = year - era * 400;
+  const int64_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) /
+                                5 +
+                            day - 1;
+  const int64_t dayOfEra =
+      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
+  return era * 146097 + dayOfEra - 719468;
+}
+
+// The date of an XML <date> in seconds since 2001-01-01 00:00:00 UTC, as
+// CoreFoundation reads it (measured with plutil on macOS 26). The text is
+// "[-]<year>-MM-DDTHH:MM:SSZ": any number of year digits and exactly two
+// for each other field. The year and its distance from 2001 wrap to 32
+// bits. Month 0 is January, 13 is January of the next year, and 14 to 99
+// add no days. Days, hours, minutes and seconds beyond their range carry
+// over. False for other text.
+bool parseDate(const std::string &text, double &seconds) {
+  size_t pos = 0;
+  const bool negative = !text.empty() && text[0] == '-';
+  pos += negative;
+  const size_t digits = pos;
+  uint32_t year = 0;
+
+  while (pos < text.size() && text[pos] >= '0' && text[pos] <= '9')
+    year = year * 10u + static_cast<uint32_t>(text[pos++] - '0');
+
+  if (pos == digits)
+    return false;
+
+  // Month, day, hour, minute, second.
+  static const char Separators[] = "--T::";
+  int64_t field[5];
+
+  for (size_t i = 0; i < 5; ++i) {
+    if (text.size() - pos < 3 || text[pos] != Separators[i] ||
+        text[pos + 1] < '0' || text[pos + 1] > '9' || text[pos + 2] < '0' ||
+        text[pos + 2] > '9')
+      return false;
+
+    field[i] = (text[pos + 1] - '0') * 10 + (text[pos + 2] - '0');
+    pos += 3;
+  }
+
+  if (text.size() - pos != 1 || text[pos] != 'Z')
+    return false;
+
+  if (negative)
+    year = 0u - year;
+
+  const uint32_t distance = year - 2001u;
+  const int64_t fullYear =
+      2001 + (distance >= 0x80000000u
+                  ? static_cast<int64_t>(distance) - 0x100000000LL
+                  : static_cast<int64_t>(distance));
+  static const int64_t DaysBeforeMonth[] = {0,   0,   31,  59,  90,
+                                            120, 151, 181, 212, 243,
+                                            273, 304, 334, 365};
+  const int64_t month = field[0];
+  int64_t days = daysFromCivil(fullYear, 1, 1);
+
+  if (month <= 13) {
+    const bool leap = fullYear % 4 == 0 &&
+                      (fullYear % 100 != 0 || fullYear % 400 == 0);
+    days += DaysBeforeMonth[month] + (month >= 3 && leap);
+  }
+
+  days += field[1] - 1;
+  // At most about 7.9e11 days, far from an overflow.
+  seconds = static_cast<double>(days * SecondsPerDay + field[2] * 3600 +
+                                field[3] * 60 + field[4] - AppleEpochOffset);
+  return true;
+}
 
 // text without leading and trailing whitespace.
 // True if text is UTF-8: no truncated or stray bytes, no overlong forms,
@@ -393,9 +475,11 @@ struct XMLParser {
       value.string = util::trimSpace(content);
       return !value.string.empty();
     } else if (name == "date") {
+      // Unlike CoreFoundation, this accepts whitespace around the date.
       value.type = Value::DATE;
       value.string = util::trimSpace(content);
-      return !value.string.empty();
+      double seconds;
+      return parseDate(value.string, seconds);
     } else if (name == "data") {
       value.type = Value::DATA;
       return util::decodeBase64(content, value.string);
@@ -1036,40 +1120,6 @@ void writeValue(const Value &value, size_t level, std::string &out) {
 // Binary property lists
 //
 
-// The day count since 1970-01-01 of a date, after Howard Hinnant's
-// days_from_civil(), the inverse of civilFromDays().
-int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
-  year -= month <= 2;
-  const int64_t era = (year >= 0 ? year : year - 399) / 400;
-  const int64_t yearOfEra = year - era * 400;
-  const int64_t dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) /
-                                5 +
-                            day - 1;
-  const int64_t dayOfEra =
-      yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear;
-  return era * 146097 + dayOfEra - 719468;
-}
-
-// Seconds since 2001-01-01 00:00:00 UTC of a date in the form that
-// formatDate() writes; 0 for other text.
-double parseDate(const std::string &text) {
-  long long year = 0;
-  int month = 0;
-  int day = 0;
-  int hour = 0;
-  int minute = 0;
-  int second = 0;
-
-  if (sscanf(text.c_str(), "%lld-%d-%dT%d:%d:%d", &year, &month, &day, &hour,
-             &minute, &second) != 6)
-    return 0;
-
-  return static_cast<double>(daysFromCivil(year, month, day) *
-                                 SecondsPerDay +
-                             hour * 3600 + minute * 60 + second -
-                             AppleEpochOffset);
-}
-
 // UTF-16 code units of UTF-8 text; the text is valid UTF-8.
 std::vector<uint16_t> toUTF16(const std::string &text) {
   std::vector<uint16_t> units;
@@ -1258,9 +1308,12 @@ struct BinaryWriter {
     case Value::REAL:
       writeDouble(out, 0x23, strtod(value.string.c_str(), nullptr));
       break;
-    case Value::DATE:
-      writeDouble(out, 0x33, parseDate(value.string));
+    case Value::DATE: {
+      double seconds = 0;
+      parseDate(value.string, seconds);
+      writeDouble(out, 0x33, seconds);
       break;
+    }
     case Value::BOOLEAN:
       out += value.boolean ? '\x09' : '\x08';
       break;
