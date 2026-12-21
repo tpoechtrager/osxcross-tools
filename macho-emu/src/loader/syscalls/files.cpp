@@ -510,7 +510,12 @@ void Syscalls::sysFileops(uint64_t r0) {
       }
 
       std::vector<char> out((size_t)off + 1);
-      ssize_t n = readlink(m.cstring(buf).c_str(), out.data(), (size_t)off);
+      // Darwin accepts a buffer of size 0 and returns 0; Linux fails with EINVAL.
+      ssize_t n = readlink(m.cstring(buf).c_str(), out.data(), off ? (size_t)off : 1);
+
+      if (n > 0 && !off) {
+        n = 0;
+      }
 
       if (n < 0) {
         ok = false;

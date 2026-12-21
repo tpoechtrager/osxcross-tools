@@ -184,6 +184,7 @@ fs-stat fs-stat 0
 fs-at fs-at 0
 fs-fcntl fs-fcntl 0
 fs-dir fs-dir 0
+fs-errno fs-errno 0
 mach-host mach-host 0
 libc-malloc libc-malloc 0
 mincore mincore 0

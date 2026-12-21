@@ -114,6 +114,11 @@ char* realpath(const char* p, char* out) {
 }
 
 char* getcwd(char* out, size_t size) {
+  if (out && !size) {
+    errno = EINVAL;
+    return NULL;
+  }
+
   return path(NULL, out, size);
 }
 
