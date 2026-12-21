@@ -22,11 +22,23 @@ int main(void) {
   if (write(fa, "x", 1) != 1) return 5;   // opened for writing
   close(fa);
   close(fb);
-  // a template without the six X, or too short
+  // Darwin replaces every trailing X, however many there are, and opens a template without one as it is.
   snprintf(bad, sizeof(bad), "%s/fileXXXXX", dir);
-  if (mkstemp(bad) != -1 || errno != EINVAL) return 6;
-  strcpy(bad, "XXX");
-  if (mkstemp(bad) != -1 || errno != EINVAL) return 7;
+  int fx = mkstemp(bad);
+  if (fx < 0 || strlen(bad) != strlen(prefix) + 5 || strncmp(bad, prefix, strlen(prefix)) || !strcmp(bad + strlen(prefix), "XXXXX")) return 6;
+  close(fx);
+  unlink(bad);
+  snprintf(bad, sizeof(bad), "%s/aXbXXXXXXXXXX", dir);
+  fx = mkstemp(bad);
+  if (fx < 0 || strlen(bad) != strlen(dir) + 14 || strncmp(bad + strlen(dir), "/aXb", 4) || !strcmp(bad + strlen(dir) + 4, "XXXXXXXXXX")) return 7;
+  close(fx);
+  unlink(bad);
+  snprintf(bad, sizeof(bad), "%s/noxs", dir);
+  fx = mkstemp(bad);
+  if (fx < 0 || strcmp(bad + strlen(dir), "/noxs")) return 15;
+  close(fx);
+  if (mkstemp(bad) != -1 || errno != EEXIST) return 16;
+  unlink(bad);
   // a directory that does not exist gives the error of open
   strcpy(bad, "/tmp/macho-emu-no-such-dir/fileXXXXXX");
   if (mkstemp(bad) != -1 || errno != ENOENT) return 8;

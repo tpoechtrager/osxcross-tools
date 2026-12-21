@@ -62,27 +62,27 @@ int rmdir(const char* path) {
   return call(8, 0, path, 0, 0);
 }
 
-/* The name comes from arc4random, and a name that exists is tried again. */
+/* The name comes from arc4random, and a name that exists is tried again. Like Darwin, every trailing X is replaced
+   (there may be fewer or more than six), and a template without one is opened as it is. */
 int mkstemp(char* tmpl) {
   static const char chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  size_t len = strlen(tmpl);
-  char* x = tmpl + len - 6;
-  int i, k;
+  char* end = tmpl + strlen(tmpl);
+  char* x = end;
+  int i;
 
-  if (len < 6 || strcmp(x, "XXXXXX")) {
-    errno = EINVAL;
-    return -1;
-  }
+  while (x > tmpl && x[-1] == 'X')
+    x--;
 
   for (i = 0; i < 100; i++) {
     int fd;
+    char* p;
 
-    for (k = 0; k < 6; k++)
-      x[k] = chars[arc4random() % 62];
+    for (p = x; p < end; p++)
+      *p = chars[arc4random() % 62];
 
     fd = open(tmpl, O_RDWR | O_CREAT | O_EXCL, 0600);
 
-    if (fd >= 0 || errno != EEXIST)
+    if (fd >= 0 || errno != EEXIST || x == end)
       return fd;
   }
 
