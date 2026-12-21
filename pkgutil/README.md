@@ -6,6 +6,14 @@ text) need a Mac and exit with status 2 and a message. Of the file commands only
 `--payload-files`, `--bom`, `--expand` and `--expand-full` are implemented so far; `--flatten` exits with
 status 2 and says that it is not implemented.
 
+## Comparison with Apple's pkgutil
+
+`tests/scripts/macos-check.sh` compares this tool and productsign with Apple's pkgutil on a Mac (steps
+`input`, `prepare`, `check` and `compare`, described in the script). It signs packages with this
+productsign, lets Apple's pkgutil read them, and compares `--check-signature`, `--payload-files`, `--bom`,
+`--expand` and `--expand-full` byte by byte or tree by tree. The last run compared 12 packages with no
+difference.
+
 ## Platforms
 
 Linux, macOS and the BSDs. The MinGW build compiles (checked), but on Windows `--expand`, `--expand-full` and

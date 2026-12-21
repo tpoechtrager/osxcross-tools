@@ -1,6 +1,6 @@
 # Coding style
 
-These rules cover C++ in `common/` and the four tools, including tests and fuzz targets. They  
+These rules cover C++ in `common/` and the tools (codesign, xcodebuild, xc-sdk-gen, xc-unpack, productsign and pkgutil), including tests and fuzz targets. They  
 follow the OSXCross compiler wrapper's style.
 
 ## Language and platforms
@@ -9,7 +9,7 @@ Use only C++11 language and library features (`-std=c++11`). Every part must bui
 warnings under current GCC and Clang, GCC 9.5, GCC 4.9.4 and Clang 10. GCC 4.9.4 builds and runs  
 the tests only without sanitizers (`SANITIZE=`), since it lacks `-fno-sanitize-recover=all`. Keep  
 the tools working on Linux, macOS, FreeBSD and OpenBSD. Keep the MinGW builds of codesign,  
-xc-sdk-gen and xc-unpack working too.
+xc-sdk-gen, xc-unpack, productsign and pkgutil working too.
 
 Use `common/base/platform/platform.h` for operating system services. Put implementations in  
 `posix/` and `win32/` under `common/base/platform/`. Guard system-specific code within an  
@@ -80,6 +80,11 @@ Group new functions, members and variables with related declarations. Put small 
 the block that uses them. Order definitions in a `.cpp` file like the declarations in its header.
 
 ## Layers and includes
+
+The directory `common/formats/extract/` is the exception to the rule that a
+directory and its namespace have the same name: its code is in the namespace
+`unpack`, because xc-sdk-gen has a namespace `extract` of its own. It may use
+`compress` and `archive` and nothing of a tool.
 
 Give each tool's source directories one job each. A layer may use its own code and the layers  
 below it. See the source layouts for [codesign](codesign/README.md#source-layout),  
@@ -154,10 +159,10 @@ headers. A clean run is silent and exits with status 0.
 
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xcodebuild check fuzz targets. xcodebuild skips `tests/projects/`. The codesign,  
-xc-sdk-gen and xc-unpack formatting checks cover `src/` and `tests/`. xc-sdk-gen also checks for  
+xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`. xc-sdk-gen also checks for  
 direct includes of compression libraries in those directories and `fuzz/`, and xc-unpack in those  
 directories.
 
 For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`,  
-`[xc-sdk-gen]` or `[xc-unpack]`, followed by `<area>: <Imperative summary>`, as in  
+`[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by `<area>: <Imperative summary>`, as in  
 `[common] Refactor: Move the base library into common/base`.

@@ -73,7 +73,7 @@ Use plain English in comments, documentation, logs, commits, pull requests and c
 
 Change [shared code](common/README.md) in place. Never maintain a copy in a tool. Run  
 `make -C common check` from the root for the shared libraries. After changing them, run the full  
-suite to cover all four tools.
+suite to cover all the tools.
 
 Keep format readers, compression, their tests and fuzz targets in `common/`. Read input by offset  
 and size through `archive::Source` without passing file handles. Stream output through  

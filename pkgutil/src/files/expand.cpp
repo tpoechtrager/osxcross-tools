@@ -155,6 +155,14 @@ int expandPackage(const std::string &path, const std::string &directory,
 
     if (member.type == "directory") {
       entry.type = unpack::Entry::DIRECTORY;
+
+      // Measured with Apple's pkgutil: the component directories of a
+      // product archive are 0700 as stored by --expand and 0755 with
+      // --expand-full.
+      if (full) {
+        entry.hasMode = true;
+        entry.mode = 0755;
+      }
     } else if (member.type == "symlink") {
       entry.type = unpack::Entry::SYMLINK;
       entry.link = member.linkTarget;
