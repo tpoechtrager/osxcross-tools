@@ -57,6 +57,8 @@
   SYSL      _emu_minherit, 250
   SYSL      _emu_icache, 0x1041
   SYSL      _emu_discard, 0x1110
+  SYSL      _emu_sem_open, 0x1111
+  SYSL      _emu_sem, 0x1112
   SYS       _emu_close, 6
   SYS       _emu_unlink, 10
   SYS       _getpid, 20

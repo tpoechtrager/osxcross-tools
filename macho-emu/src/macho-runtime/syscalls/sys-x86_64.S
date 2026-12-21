@@ -75,6 +75,8 @@
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041
   SYS       _emu_discard, 0x1110
+  SYS       _emu_sem_open, 0x1111
+  SYS       _emu_sem, 0x1112
 
 // The loader starts a signal handler here, with rsp 16 byte aligned: rdi handler, rsi signal, rdx siginfo_t,
 // r10 ucontext_t. When the handler returns, sigreturn restores the registers of the ucontext_t.

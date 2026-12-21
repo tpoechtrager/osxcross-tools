@@ -85,6 +85,8 @@
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041
   SYS       _emu_discard, 0x1110
+  SYS       _emu_sem_open, 0x1111
+  SYS       _emu_sem, 0x1112
 
 // The loader delivers signals to handlers on arm64, 32-bit ARM and x86_64 only: it never starts this.
   .globl    _emu_sigtramp

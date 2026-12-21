@@ -506,6 +506,12 @@ and a signal to the calling thread is `raise`; a signal to another thread fails 
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
 (`PTHREAD_KEYS_MAX`).
 
+POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and  
+`sem_trywait` use a named semaphore of the host, so other guest processes share it. `sem_init`, `sem_getvalue`  
+and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 characters, a value up to 32767. A signal  
+does not interrupt `sem_wait` with `EINTR`. `pthread_setschedparam` and `pthread_getschedparam` store the policy  
+and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
+
 ### Time and CPUs
 
 `time`, `gettimeofday`, `clock_gettime`, `mach_absolute_time` and the timed waits (`pthread_cond_timedwait`,  
@@ -983,7 +989,6 @@ implemented. `uselocale` sets a locale per thread.
   address of `errno`. The other slots hold other data, and the values of `pthread_getspecific` are not there.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
   from 1 GB of address space that the heap shares, so they get about 900.  
-  There's no `sem_*` support.  
   `pthread_cancel` is deferred only (see [Threads](#threads)).  
   armv6, armv7 and armv7s lack `__thread`.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  

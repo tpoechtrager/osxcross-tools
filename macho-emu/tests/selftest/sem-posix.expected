@@ -1,0 +1,74 @@
+sem_init: -1 errno 78
+sem_getvalue: -1 errno 78
+  value -5
+sem_destroy: -1 errno 78
+sem_open O_CREAT | O_EXCL: ok errno 0
+sem_getvalue of a named one: -1 errno 78
+sem_open O_CREAT | O_EXCL again: failed errno 17
+sem_open of the existing one: ok errno 0
+  same pointer 0
+sem_trywait: 0 errno 0
+sem_trywait through the second: 0 errno 0
+sem_trywait at 0: -1 errno 35
+sem_post: 0 errno 0
+sem_wait: 0 errno 0
+posix_spawn: 0
+sem_wait for the child: 0 errno 0
+sem_wait for the child again: 0 errno 0
+child status 0
+sem_trywait after the child: -1 errno 35
+sem_wait for a thread: 0 errno 0
+sem_post to a waiting thread: 0 errno 0
+  waiter done 1
+sem_close of the second: 0 errno 0
+sem_close of the second again: -1 errno 9
+sem_unlink: 0 errno 0
+sem_unlink again: -1 errno 2
+sem_post after sem_unlink: 0 errno 0
+sem_trywait after sem_unlink: 0 errno 0
+sem_close: 0 errno 0
+sem_open of a removed one: failed errno 2
+sem_open with a value above SEM_VALUE_MAX: failed errno 22
+SEM_VALUE_MAX 32767
+sem_open with SEM_VALUE_MAX: ok errno 0
+sem_post at SEM_VALUE_MAX: 0 errno 0
+name of 29 characters: sem_open: ok errno 0
+name of 30 characters: sem_open: ok errno 0
+name of 31 characters: sem_open: failed errno 63
+name of 32 characters: sem_open: failed errno 63
+sem_open without /: ok errno 0
+sem_unlink with /: -1 errno 2
+sem_unlink without /: 0 errno 0
+sem_open with two /: ok errno 0
+sem_unlink with two /: 0 errno 0
+sem_close of other memory: -1 errno 9
+sem_post of other memory: -1 errno 9
+SCHED_OTHER 1 SCHED_RR 2 SCHED_FIFO 4
+policy 0: min 15 max 47
+policy 1: min 15 max 47
+policy 2: min 15 max 47
+policy 3: min 15 max 47
+policy 4: min 15 max 47
+policy 5: min 15 max 47
+sched_yield: 0 errno 0
+pthread_getschedparam: 0 policy 1 priority 31
+pthread_setschedparam 1 47: 0, then 0 policy 1 priority 47
+pthread_setschedparam 1 100: 0, then 0 policy 1 priority 100
+pthread_setschedparam 1 0: 0, then 0 policy 1 priority 0
+pthread_setschedparam 2 31: 0, then 0 policy 2 priority 31
+pthread_setschedparam 4 20: 0, then 0 policy 4 priority 20
+pthread_setschedparam 0 31: 22, then 0 policy 4 priority 20
+pthread_setschedparam 3 31: 22, then 0 policy 4 priority 20
+pthread_setschedparam 7 31: 22, then 0 policy 4 priority 20
+thread default: 0 policy 1 priority 31
+pthread_attr_setschedpolicy 0: 22
+pthread_attr_setschedpolicy 1: 0
+pthread_attr_setschedpolicy 2: 0
+pthread_attr_setschedpolicy 3: 22
+pthread_attr_setschedpolicy 4: 0
+pthread_attr_setschedpolicy 5: 22
+attributes: policy 1 priority 31
+thread default attributes: 0 policy 1 priority 31
+thread SCHED_FIFO 20: 0 policy 4 priority 20
+thread SCHED_FIFO 20 explicit: 0 policy 4 priority 20
+thread priority 100: 0 policy 1 priority 100

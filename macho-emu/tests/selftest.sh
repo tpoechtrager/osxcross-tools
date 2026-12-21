@@ -266,6 +266,7 @@ sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
 mach-info mach-info 0 -- --timeout 120 --env CPUS=@CPUS@
 sysctl-lookup sysctl-lookup 0 -- --timeout 120 --max-insns 100000000
 mach-sem mach-sem 0 -- --timeout 60
+sem-posix sem-posix 0 -- --timeout 60
 thr-exit-fault thr-exit 112 -- --timeout 60 --env MODE=fault
 thr-exit-abort thr-exit 134 -- --timeout 60 --env MODE=abort
 thr-exit-exit thr-exit 3 -- --timeout 60 --env MODE=exit

@@ -209,17 +209,6 @@ int pthread_condattr_destroy(void* attr) {
   return 0;
 }
 
-struct sched_param_ {
-  int sched_priority;
-};
-
-int pthread_getschedparam(void* thread, int* policy, struct sched_param_* param) {
-  (void)thread;
-  *policy = 1; /* SCHED_OTHER */
-  param->sched_priority = 31;
-  return 0;
-}
-
 /* ---- strings, files and time stamps, as programs that Clang compiles (SQLite, for one) use them ---- */
 #include <sys/stat.h>
 #include <sys/time.h>

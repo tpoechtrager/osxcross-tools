@@ -108,6 +108,7 @@ struct thr {
   int err;             /* errno of the thread */
   void* keys[MAXKEYS]; /* pthread_getspecific values */
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
+  int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
 #ifdef __i386__
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
@@ -117,7 +118,7 @@ struct thr {
   unsigned long stack_size;
 };
 /* The slots are allocated when a thread first uses them (thr_slot), 4096 of them would be 2 MB. */
-static struct thr main_thr = {.sig = SIG_THREAD, .id = 1, .state = 1, .tid = 1};
+static struct thr main_thr = {.sig = SIG_THREAD, .id = 1, .state = 1, .tid = 1, .policy = 1, .priority = 31};
 static struct thr* T[MAXT + 1] = {[1] = &main_thr};
 static int tmax = 1; /* the highest slot that has a struct */
 volatile unsigned emu_threads; /* started by pthread_create and not ended; free scales the pages it keeps by it */
@@ -326,8 +327,11 @@ int pthread_attr_getschedpolicy(const void* a, int* v) {
   return 0;
 }
 
+/* SCHED_OTHER 1, SCHED_RR 2, SCHED_FIFO 4 */
+#define POLICY_OK(v) ((v) == 1 || (v) == 2 || (v) == 4)
+
 int pthread_attr_setschedpolicy(void* a, int v) {
-  if (!ATTR_OK(a) || v < 1 || v > 4) /* SCHED_OTHER, SCHED_FIFO, SCHED_RR */
+  if (!ATTR_OK(a) || !POLICY_OK(v))
     return EINVAL;
   ATTR(a)->policy = v;
   return 0;
@@ -496,6 +500,9 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->name[0] = 0;
   memset(th->keys, 0, sizeof th->keys);
   th->sjlj = NULL;
+  /* Darwin takes them from the attributes, whatever their inherit flag says (macOS 26). */
+  th->policy = a && a->sig == SIG_ATTR ? a->policy : 1;
+  th->priority = a && a->sig == SIG_ATTR ? a->priority : 31;
   __atomic_add_fetch(&emu_threads, 1, SEQ);
   e = emu_tnew(block);
 
@@ -1261,10 +1268,27 @@ int pthread_setconcurrency(int n) {
   return n < 0 ? EINVAL : 0;
 }
 
+/* Any priority is taken, as on macOS 26. */
 int pthread_setschedparam(unsigned long t, int policy, const int* param) {
-  (void)policy;
-  (void)param;
-  return tptr(t) ? 0 : ESRCH;
+  struct thr* th = tptr(t);
+
+  if (!th)
+    return ESRCH;
+  if (!POLICY_OK(policy))
+    return EINVAL;
+  th->policy = policy;
+  th->priority = *param;
+  return 0;
+}
+
+int pthread_getschedparam(unsigned long t, int* policy, int* param) {
+  struct thr* th = tptr(t);
+
+  if (!th)
+    return ESRCH;
+  *policy = th->policy;
+  *param = th->priority;
+  return 0;
 }
 
 /* The stack of a thread, the high address and the size. The main thread has the stack of the loader: its size is the
