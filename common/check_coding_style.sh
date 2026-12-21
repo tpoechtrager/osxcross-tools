@@ -118,10 +118,16 @@ if [ ! -f "$BZ_DIR/bzlib.h" ]; then
     "$BZ_DIR" 1>&2 || status=1
 fi
 
+# The certificates of formats/archive/apple-roots.cpp.
+if [ ! -f obj/apple-roots/apple-roots.inc ]; then
+  sh formats/third_party/apple-roots/fetch-roots.sh \
+    formats/third_party/apple-roots/download obj/apple-roots 1>&2 || status=1
+fi
+
 # The flags that the Makefiles pass; their values do not matter here.
 # The defines that the Makefiles pass for the crypto backends; their values do
 # not matter here.
-FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR"
+FLAGS=(-std=c++11 -I.. -I"$XZ_API" -I"$LD_DIR" -I"$BZ_DIR" -Iobj
        -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 -DOSXCROSS_TOOLS_CRYPTO_BUILTIN=1
        -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"')
 TEST_FLAGS=("${FLAGS[@]}" -DUT_COMMON_DIR='"x"' -DUT_SOURCE_DIR='"x"' -DUT_DATA_DIR='"x"')
@@ -270,7 +276,9 @@ check_layer codesign/requirements \
 check_layer codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
-check_layer formats/archive "$BASE|$CRYPTO|common/formats/(compress|archive)"
+# apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh.
+check_layer formats/archive \
+  "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
 check_layer base/macho "$BASE_LOW|common/base/macho"

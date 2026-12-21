@@ -12,6 +12,7 @@ COMMON_SOURCES_MK = 1
 # compression of the tools; formats/external.mk has the libraries they use.
 MODULE_SRCS_formats = \
   formats/archive/aar.cpp \
+  formats/archive/apple-roots.cpp \
   formats/archive/aea.cpp \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \

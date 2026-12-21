@@ -26,9 +26,10 @@ include $(FORMATS_DIR)/third_party/xz/xz.mk
 include $(FORMATS_DIR)/third_party/libdeflate/libdeflate.mk
 include $(FORMATS_DIR)/third_party/bzip2/bzip2.mk
 include $(FORMATS_DIR)/third_party/lzfse/lzfse.mk
+include $(FORMATS_DIR)/third_party/apple-roots/apple-roots.mk
 
 FORMATS_CPPFLAGS := $(XZ_CPPFLAGS) $(LIBDEFLATE_CPPFLAGS) $(BZIP2_CPPFLAGS) \
-                    $(LZFSE_CPPFLAGS)
+                    $(LZFSE_CPPFLAGS) $(APPLE_ROOTS_CPPFLAGS)
 FORMATS_LIBS := $(XZ_LIBS) $(LIBDEFLATE_LIBS) $(BZIP2_LIBS) $(LZFSE_LIBS)
 FORMATS_OBJS = $(XZ_OBJS) $(LIBDEFLATE_OBJS) $(BZIP2_OBJS) $(LZFSE_OBJS)
 FORMATS_CONFIG := $(CC)|$(XZ_CFLAGS)|$(LIBDEFLATE_CFLAGS)|$(BZIP2_CFLAGS)|$(LZFSE_CONFIG)|$(LZFSE_CFLAGS)|$(words $(FORMATS_OBJS))

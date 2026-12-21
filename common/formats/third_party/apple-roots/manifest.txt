@@ -1,0 +1,6 @@
+# The Apple root certificates that xc-sdk-gen and xc-unpack trust for the
+# signatures of XIP and package archives (see README.md). Read by
+# fetch-roots.sh. One certificate per line, four fields separated by tabs:
+# file name, official Apple HTTPS URL, SHA-256 of the DER file, and the time
+# in UTC of the last manual comparison with the file that Apple publishes.
+AppleIncRootCertificate.cer	https://www.apple.com/appleca/AppleIncRootCertificate.cer	b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024	2026-12-21T14:22:38Z
