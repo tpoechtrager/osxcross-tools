@@ -269,6 +269,13 @@ TEST("files that are not signed or not Mach-O") {
   result = harness::runCodesign({"-d", path});
   CHECK_EQ(result.err, path + ": code object is not signed at all\n");
 
+  // Apple's codesign on macOS 26 names no architecture for object files,
+  // such as crt1.o of the macOS SDK in Xcode 27.3.
+  const std::string object = harness::copyMachO("arm64-object", "object.o");
+  result = harness::runCodesign({"-v", object});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, object + ": code object is not signed at all\n");
+
   REQUIRE(ut::writeFile(ut::tmpDir() + "/script", "#!/bin/sh\n"));
   result = harness::runCodesign({"-s", "-", ut::tmpDir() + "/script"});
   CHECK_EQ(result.exitCode, 1);
