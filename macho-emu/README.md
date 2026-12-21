@@ -551,7 +551,9 @@ from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_I
 the calling thread only. `task_threads` is missing.  
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
-that unit. The other clocks stay in nanoseconds.  
+that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  
+`semaphore_signal`, `semaphore_signal_all`, `semaphore_wait`, `semaphore_timedwait`, `semaphore_wait_signal`)  
+work with real and green threads; a wait that nothing ends is a deadlock for the scheduler like any other.  
 
 ### Signals
 
@@ -790,8 +792,8 @@ Real implementations of the functions that are easy to miss:
   missing.  
 - Environment: `getenv`, `setenv`, `unsetenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
-  4 KiB on x86_64 and 32-bit ARM), the host and task queries of [System queries](#system-queries),  
-  `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
+  4 KiB on x86_64 and 32-bit ARM), the host and task queries and the semaphores of  
+  [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
   `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
