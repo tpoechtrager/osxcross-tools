@@ -190,6 +190,7 @@ libc-conf libc-conf 0
 stubs stubs 0
 net net 0 -- --timeout 60
 thr-mutex thr-mutex 0 -- --timeout 60
+libc-pthread libc-pthread 0 -- --timeout 60
 thr-cond thr-cond 0 -- --timeout 60
 thr-barrier thr-barrier 0 -- --timeout 60
 thr-cas thr-cas 0 -- --timeout 60

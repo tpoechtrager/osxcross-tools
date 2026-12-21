@@ -207,7 +207,7 @@ int pthread_setspecific(key_t_ key, const void* v) {
 }
 
 void* pthread_getspecific(key_t_ key) {
-  return key < MAXKEYS ? CUR->keys[key] : NULL;
+  return key < MAXKEYS && key_used[key] ? CUR->keys[key] : NULL;
 }
 
 /* --- threads --- */
@@ -1027,6 +1027,8 @@ int pthread_cond_wait(void* c, void* m) {
 }
 
 int pthread_cond_timedwait(void* c, void* m, const struct timespec* t) {
+  if (t->tv_nsec < 0 || t->tv_nsec >= 1000000000)
+    return EINVAL;
   return cond_wait(c, m, rel_us(t));
 }
 
@@ -1086,7 +1088,7 @@ int pthread_rwlock_tryrdlock(void* l) {
   while (s >= 0)
     if (__atomic_compare_exchange_n(&p->state, &s, s + 1, 0, ACQ, __ATOMIC_RELAXED))
       return 0;
-  return EBUSY;
+  return p->writer == emu_tself() ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
 }
 
 int pthread_rwlock_trywrlock(void* l) {
@@ -1094,7 +1096,7 @@ int pthread_rwlock_trywrlock(void* l) {
   int s = 0;
 
   if (!__atomic_compare_exchange_n(&p->state, &s, -1, 0, ACQ, __ATOMIC_RELAXED))
-    return EBUSY;
+    return s < 0 && p->writer == emu_tself() ? EDEADLK : EBUSY; /* macOS: EDEADLK when the caller is the writer */
   p->writer = emu_tself();
   return 0;
 }
@@ -1144,7 +1146,7 @@ int pthread_rwlock_unlock(void* l) {
     if (s > 1)
       return 0;
   } else {
-    return EPERM;
+    return 0; /* macOS accepts the unlock of a lock that nobody holds */
   }
 
   emu_fwake(&p->state, -1);

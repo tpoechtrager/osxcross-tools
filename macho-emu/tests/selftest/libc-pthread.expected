@@ -1,0 +1,79 @@
+pthread_mutexattr_gettype(&at, &t)                             -> 0
+default type 0 (NORMAL=0)
+PTHREAD_MUTEX_ERRORCHECK=1 RECURSIVE=2 DEFAULT=0
+pthread_mutexattr_settype(&at, 99)                             -> 22
+pthread_mutexattr_settype(&at, PTHREAD_MUTEX_ERRORCHECK)       -> 0
+pthread_mutex_lock(&m)                                         -> 0
+pthread_mutex_lock(&m)                                         -> 11
+pthread_mutex_trylock(&m)                                      -> 16
+pthread_mutex_unlock(&m)                                       -> 0
+pthread_mutex_unlock(&m)                                       -> 1
+pthread_mutex_destroy(&m)                                      -> 0
+pthread_mutexattr_settype(&at, PTHREAD_MUTEX_RECURSIVE)        -> 0
+pthread_mutex_lock(&m)                                         -> 0
+pthread_mutex_lock(&m)                                         -> 0
+pthread_mutex_trylock(&m)                                      -> 0
+pthread_mutex_unlock(&m)                                       -> 0
+pthread_mutex_unlock(&m)                                       -> 0
+pthread_mutex_unlock(&m)                                       -> 0
+pthread_mutex_unlock(&m)                                       -> 1
+pthread_mutex_destroy(&m)                                      -> 0
+pthread_mutex_trylock(&m)                                      -> 0
+pthread_mutex_trylock(&m)                                      -> 16
+pthread_mutex_unlock(&m)                                       -> 0
+pthread_mutex_destroy(&m)                                      -> 0
+pthread_mutex_lock(&sm)                                        -> 0
+pthread_mutex_unlock(&sm)                                      -> 0
+pthread_cond_timedwait(&c, &m, &ts)                            -> 60
+ETIMEDOUT=60
+pthread_cond_timedwait(&c, &m, &bad)                           -> 60
+pthread_cond_timedwait(&c, &m, &bad2)                          -> 22
+pthread_cond_signal(&c)                                        -> 0
+pthread_cond_broadcast(&c)                                     -> 0
+pthread_rwlock_rdlock(&rw)                                     -> 0
+pthread_rwlock_rdlock(&rw)                                     -> 0
+pthread_rwlock_trywrlock(&rw)                                  -> 16
+pthread_rwlock_unlock(&rw)                                     -> 0
+pthread_rwlock_unlock(&rw)                                     -> 0
+pthread_rwlock_wrlock(&rw)                                     -> 0
+pthread_rwlock_tryrdlock(&rw)                                  -> 11
+pthread_rwlock_trywrlock(&rw)                                  -> 11
+pthread_rwlock_unlock(&rw)                                     -> 0
+pthread_rwlock_unlock(&rw)                                     -> 0
+pthread_key_create(&k, 0)                                      -> 0
+pthread_setspecific(k, (void*)5)                               -> 0
+getspecific 5
+pthread_key_delete(k)                                          -> 0
+pthread_setspecific(k, (void*)1)                               -> 22
+getspecific after delete 0
+pthread_key_delete(9999)                                       -> 22
+pthread_setspecific(9999, 0)                                   -> 22
+pthread_create(&th, 0, thr, (void*)7)                          -> 0
+pthread_join(th, &rv)                                          -> 0
+joined 7
+pthread_join(th, &rv)                                          -> 3
+pthread_join(pthread_self(), &rv)                              -> 11
+pthread_create(&th, 0, thr, 0)                                 -> 0
+pthread_detach(th)                                             -> 0
+pthread_attr_getstacksize(&pa, &ss)                            -> 0
+pthread_attr_setstacksize(&pa, 100)                            -> 22
+pthread_attr_setstacksize(&pa, 1 << 20)                        -> 0
+pthread_attr_getstacksize(&pa, &ss)                            -> 0
+stack now 1048576
+pthread_attr_getdetachstate(&pa, &ds)                          -> 0
+detachstate 1 JOINABLE=1 DETACHED=2
+pthread_attr_setdetachstate(&pa, 7)                            -> 22
+pthread_getschedparam(pthread_self(), &pol, &sp)               -> 0
+policy 1 (OTHER=1 FIFO=4 RR=2)
+equal 1 self!=0 1
+pthread_getname_np(pthread_self(), name, sizeof name)          -> 0
+main name ''
+pthread_setname_np("worker")                                   -> 0
+pthread_getname_np(pthread_self(), name, sizeof name)          -> 0
+name 'worker'
+main thread 1
+main stacksize>0 1
+pthread_once(&once, inc)                                       -> 0
+pthread_once(&once, inc)                                       -> 0
+once count 1
+sched_yield 0

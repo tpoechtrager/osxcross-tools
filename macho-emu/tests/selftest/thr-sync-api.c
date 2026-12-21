@@ -272,8 +272,8 @@ static void rwlocks(void)
   EQ(pthread_rwlock_unlock(&l), 0);
   EQ(pthread_rwlock_unlock(&l), 0);
   EQ(pthread_rwlock_trywrlock(&l), 0);
-  EQ(pthread_rwlock_tryrdlock(&l), EBUSY);
-  EQ(pthread_rwlock_trywrlock(&l), EBUSY);
+  EQ(pthread_rwlock_tryrdlock(&l), EDEADLK); /* the caller holds the write lock: macOS 26 returns EDEADLK, not EBUSY */
+  EQ(pthread_rwlock_trywrlock(&l), EDEADLK);
   EQ(in_thread(rw_try, &l), EBUSY * 1000 + EBUSY);
   EQ(pthread_rwlock_unlock(&l), 0);
   EQ(pthread_rwlock_destroy(&l), 0);
