@@ -795,7 +795,7 @@ Real implementations of the functions that are easy to miss:
   with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
   missing.  
-- Environment: `getenv`, `setenv`, `unsetenv` (they change `environ` of the program only).  
+- Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64 and 32-bit ARM), the host and task queries and the semaphores of  
   [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
@@ -809,9 +809,16 @@ Real implementations of the functions that are easy to miss:
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
-  `arc4random` comes from the host. The math functions are in [Math library](#math-library).  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
+  `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  
+  `rand`, `rand_r`, `random`, `initstate`, `setstate` and the `*rand48` functions give the same numbers as macOS for a seed. `qsort`, `qsort_r`,
+  `qsort_b`, `heapsort` and `mergesort` sort like macOS; for more than 7 elements the order of equal elements of
+  `qsort` and `heapsort` and the number of calls of the comparison function can differ.  
+- Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.  
+- Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
+  `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
+  `malloc_zone_*` calls (one zone) exist. `mincore` reports all pages as resident.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
