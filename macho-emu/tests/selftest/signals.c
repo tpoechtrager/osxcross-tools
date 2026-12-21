@@ -34,7 +34,7 @@ static int failures;
   } while (0)
 
 static volatile sig_atomic_t hits, lastsig, depth, maxdepth, calls;
-static volatile int info_signo, info_code, info_pid;
+static volatile int info_signo, info_code, info_pid, info_uid;
 static volatile uintptr_t info_addr, uc_pc;
 static sigjmp_buf jb;
 
@@ -59,6 +59,7 @@ static void with_info(int sig, siginfo_t* si, void* uc) {
   lastsig = sig;
   info_signo = si->si_signo;
   info_code = si->si_code;
+  info_uid = si->si_uid;
   info_pid = si->si_pid;
   info_addr = (uintptr_t)si->si_addr;
   uc_pc = pc_of(uc);
@@ -131,7 +132,7 @@ static void basics(void) {
   sa.sa_flags = SA_SIGINFO;
   CHECK(12, sigaction(SIGUSR2, &sa, 0) == 0);
   kill(getpid(), SIGUSR2);
-  CHECK(13, lastsig == SIGUSR2 && info_signo == SIGUSR2 && info_code == SI_USER && info_pid == getpid());
+  CHECK(13, lastsig == SIGUSR2 && info_signo == SIGUSR2 && info_code == 0 && info_pid == getpid() && info_uid == getuid()); /* Darwin: si_code 0, not SI_USER */
   CHECK(14, sigaction(SIGUSR2, 0, &old) == 0 && old.sa_sigaction == with_info && (old.sa_flags & SA_SIGINFO));
 
   /* SA_RESETHAND: the second signal finds SIG_DFL; SIGCHLD's default is to ignore it. */
@@ -181,7 +182,7 @@ static void basics(void) {
   CHECK(24, sigaction(SIGKILL, &sa, 0) == -1 && errno == EINVAL);
   CHECK(25, sigaction(0, &sa, 0) == -1 && errno == EINVAL);
   CHECK(26, kill(getpid(), 99) == -1 && errno == EINVAL);
-  CHECK(27, (sigaddset)(&s, 0) == -1 && errno == EINVAL); /* the function; the macro of <signal.h> does not check */
+  CHECK(27, (sigaddset)(&s, -1) == -1 && errno == EINVAL && (sigdelset)(&s, 99) == -1 && errno == EINVAL); /* the function; the macro of <signal.h> does not check (Darwin accepts 0 and 32) */
   CHECK(28, sigprocmask(7, &s, 0) == -1 && errno == EINVAL);
 
   /* abort() runs a handler of SIGABRT; this one leaves with siglongjmp. */
@@ -258,7 +259,8 @@ static void timers(void) {
   memset(&v, 0, sizeof v);
   setitimer(ITIMER_REAL, &v, 0);
   CHECK(45, got == want);
-  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == -1 && errno == ENOTSUP);
+  /* The emulator has no virtual-time timer. */
+  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0 || errno == ENOTSUP);
 
   /* pause and sigsuspend return after a handler. */
   alarms = 0;
@@ -296,6 +298,8 @@ static void repair(int sig, siginfo_t* si, void* ucv) {
 }
 
 static const char ro[64] = "read-only"; /* __TEXT */
+/* Apple's clang specializes write_at for a constant argument; a pointer from a variable keeps the argument in a register. */
+static char* volatile ro_ptr = (char*)ro;
 
 __attribute__((noinline)) static int read_at(volatile int* p) {
   return *p;
@@ -347,7 +351,7 @@ static void faults(void) {
 
   /* A write to a read-only page is SIGBUS on Darwin. */
   if (!sigsetjmp(jb, 1)) {
-    write_at((char*)ro + 8);
+    write_at(ro_ptr + 8);
     CHECK(55, 0);
   }
   CHECK(56, lastsig == SIGBUS && info_code == BUS_ADRERR && info_addr == (uintptr_t)(ro + 8));
@@ -357,7 +361,7 @@ static void faults(void) {
   sa.sa_sigaction = repair;
   sigaction(SIGBUS, &sa, 0);
   hits = 0;
-  write_at((char*)ro + 9);
+  write_at(ro_ptr + 9);
   CHECK(58, hits == 1 && target[0] == 1);
 
   if (!sigsetjmp(jb, 1)) {

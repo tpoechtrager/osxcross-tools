@@ -600,6 +600,13 @@ private:
   Memory& mem;
   const int ws;
 
+  // The send failed with EPIPE: SIGPIPE, unless the call has MSG_NOSIGNAL (0x80000) or the socket SO_NOSIGPIPE.
+  void brokenPipe(int fd, int guestFlags) {
+    if (!(guestFlags & 0x80000)) {
+      calls.brokenPipe(fd);
+    }
+  }
+
   static int64_t fail(int hostErrno) {
     return -hostToDarwinError(hostErrno);
   }
@@ -921,6 +928,10 @@ int64_t NetCall::doSendTo() {
     n = sendto(fd, data.data(), len, flags, a[4] ? (sockaddr*)&ss : nullptr, hl);
   }
 
+  if (n < 0 && errno == EPIPE) {
+    brokenPipe(fd, (int)(int32_t)a[3]);
+  }
+
   return n < 0 ? fail(errno) : n;
 }
 
@@ -1136,6 +1147,10 @@ int64_t NetCall::doSendMsg() {
   {
     Machine::HostWait unlocked(machine);
     n = sendmsg(fd, &hm, flags);
+  }
+
+  if (n < 0 && errno == EPIPE) {
+    brokenPipe(fd, (int)(int32_t)a[2]);
   }
 
   return n < 0 ? fail(errno) : n;

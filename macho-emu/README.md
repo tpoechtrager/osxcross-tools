@@ -573,9 +573,14 @@ handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) f
   unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
   division by zero on x86_64. Without a handler the program ends with the [exit status](#debug-a-failing-test)  
   of the fault.
-- Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1`, `SIGPIPE` and `SIGCHLD`, reach a  
+- Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
-  number of the signal that ended a child.
+  number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
+  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED` or `CLD_KILLED`, `si_pid`, and `si_status`  
+  (the exit status, or the Darwin number of the signal).
+- A write to a pipe or socket without a reader fails with `EPIPE` and sends `SIGPIPE` to the thread, as on  
+  Darwin: a program without a handler ends by `SIGPIPE`. `send` with `MSG_NOSIGNAL` and a socket with  
+  `SO_NOSIGPIPE` give only the error.
 - A signal whose default action ends the program ends the loader by the same signal of the host (a shell  
   shows 128 plus the Linux number). `SIGABRT` gives 134, as `abort()`.
 
@@ -589,8 +594,8 @@ Limits:
   no `rbx` and `r12` to `r15`), the others read as 0. They are restored all the same. The FP and SIMD  
   registers are not in `uc_mcontext` in either mode, but they are restored.
 - `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
-  the program itself. `SIGSTOP` and the other stop signals stop the loader. Without a handler, `SIGPIPE` does  
-  not end the program: the write fails with `EPIPE`.
+  the program itself. `SIGSTOP` and the other stop signals stop the loader.
+
 ### Memory
 
 `mmap` gives 64-bit programs up to 188 GB of address space and 32-bit programs 1 GB. The memory of a freed  
@@ -832,7 +837,8 @@ Real implementations of the functions that are easy to miss:
   and IPv6 TTL, TOS and multicast options. Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
   with real threads (`--native`), so only its thread waits. With Unicorn and `--green-threads` the thread gives its turn
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
-  The loader ignores SIGPIPE: a write to a closed connection fails with `EPIPE`, whether or not `SO_NOSIGPIPE` is set.
+  A write to a closed connection fails with `EPIPE` and sends `SIGPIPE`, unless the socket has `SO_NOSIGPIPE` or
+  `send` has `MSG_NOSIGNAL`.
   There is no `kqueue`, `getifaddrs` or `sendfile`.
 - Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
   [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  

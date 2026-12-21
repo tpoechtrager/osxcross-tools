@@ -21,7 +21,14 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#ifndef MSG_NOSIGNAL /* the iPhoneOS 11.4 SDK lacks it; the value of later SDKs */
+#define MSG_NOSIGNAL 0x80000
+#endif
+
 #define CHECK(c) do { if (!(c)) { printf("net: line %d: %s (errno %d)\n", __LINE__, #c, errno); return __LINE__; } } while (0)
+
+static volatile int pipes;
+static void on_pipe(int sig) { pipes++; }
 
 /* The echo server: accepts one connection, reads a request, waits a moment and answers, then closes. */
 struct server { int ls; int sleep_us; };
@@ -85,15 +92,17 @@ static int check_errors(void)
   CHECK(bind(s1, (struct sockaddr *) &a, sizeof a) == 0);
   socklen_t len = sizeof a;
   CHECK(getsockname(s1, (struct sockaddr *) &a, &len) == 0 && a.sin_port != 0);
-  /* The port is bound, not listening: a connect is refused. */
-  int s2 = socket(AF_INET, SOCK_STREAM, 0);
-  errno = 0;
-  CHECK(connect(s2, (struct sockaddr *) &a, sizeof a) == -1 && errno == ECONNREFUSED && ECONNREFUSED == 61);
   /* The same address twice. */
   int s3 = socket(AF_INET, SOCK_STREAM, 0);
   errno = 0;
   CHECK(bind(s3, (struct sockaddr *) &a, sizeof a) == -1 && errno == EADDRINUSE && EADDRINUSE == 48);
   CHECK(getsockopt(s3, SOL_SOCKET, SO_ERROR, &err, &elen) == 0 && err == 0);
+  /* Nothing listens on the port: a connect is refused. macOS does not refuse while a socket is bound to the port
+     (the SYN is dropped and connect waits for minutes), so the bound socket goes first. */
+  close(s1);
+  int s2 = socket(AF_INET, SOCK_STREAM, 0);
+  errno = 0;
+  CHECK(connect(s2, (struct sockaddr *) &a, sizeof a) == -1 && errno == ECONNREFUSED && ECONNREFUSED == 61);
   /* Not a socket, not a descriptor. */
   CHECK(pipe(fds) == 0);
   errno = 0;
@@ -103,8 +112,8 @@ static int check_errors(void)
   errno = 0;
   CHECK(socket(99, SOCK_STREAM, 0) == -1 && errno == EAFNOSUPPORT && EAFNOSUPPORT == 47);
   errno = 0;
-  CHECK(setsockopt(s1, SOL_SOCKET, 0x7777, &err, sizeof err) == -1 && errno == ENOPROTOOPT);
-  close(s1); close(s2); close(s3); close(fds[0]); close(fds[1]);
+  CHECK(setsockopt(s3, SOL_SOCKET, 0x7777, &err, sizeof err) == -1 && errno == ENOPROTOOPT);
+  close(s2); close(s3); close(fds[0]); close(fds[1]);
   return 0;
 }
 
@@ -202,12 +211,21 @@ static int check_unix(void)
   CHECK(read(sv[1], buf, sizeof buf) == -1 && errno == EAGAIN);
   CHECK(fcntl(sv[1], F_SETFL, fcntl(sv[1], F_GETFL) & ~O_NONBLOCK) == 0);
   CHECK((fcntl(sv[1], F_GETFL) & O_NONBLOCK) == 0);
-  /* The peer closes: EOF, and a send to the closed end is EPIPE (SIGPIPE is not delivered). */
+  /* The peer closes: EOF, and a send to the closed end is EPIPE (see below). */
   close(sv[0]);
   close(d);
   CHECK(read(sv[1], buf, sizeof buf) == 0);
+  /* A send to the closed end is EPIPE and raises SIGPIPE, except with MSG_NOSIGNAL or SO_NOSIGPIPE. */
+  signal(SIGPIPE, on_pipe);
   errno = 0;
-  CHECK(send(sv[1], "x", 1, 0) == -1 && errno == EPIPE);
+  CHECK(send(sv[1], "x", 1, MSG_NOSIGNAL) == -1 && errno == EPIPE && pipes == 0);
+  errno = 0;
+  CHECK(send(sv[1], "x", 1, 0) == -1 && errno == EPIPE && pipes == 1);
+  int on = 1;
+  CHECK(setsockopt(sv[1], SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on) == 0);
+  errno = 0;
+  CHECK(send(sv[1], "x", 1, 0) == -1 && errno == EPIPE && pipes == 1);
+  signal(SIGPIPE, SIG_DFL);
   close(sv[1]);
 
   /* A named socket: bind, listen, accept, connect. */

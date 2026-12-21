@@ -8,6 +8,12 @@
 #include <system_error>
 #include <unistd.h>
 
+void Syscalls::brokenPipe(int fd) {
+  if (!noSigpipe.count(fd)) {
+    machine.sigs.sigpipe();
+  }
+}
+
 // With --trace the same call runs inside dispatchTraced (syscalls/trace.cpp).
 void Syscalls::dispatch() {
   if (machine.traceOut) {
@@ -102,6 +108,10 @@ void Syscalls::dispatchCall() {
       {
         Machine::HostWait unlocked(machine); // a write to a full pipe blocks
         n = write((int)r0, data.data(), data.size());
+      }
+
+      if (n < 0 && errno == EPIPE) {
+        brokenPipe((int)r0);
       }
 
       machine.setRet(n < 0 ? -(socket ? socketError(errno) : fileError(errno)) : n); // sockets: EOPNOTSUPP is 102

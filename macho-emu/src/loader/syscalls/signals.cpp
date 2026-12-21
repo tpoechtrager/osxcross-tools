@@ -22,7 +22,6 @@ enum DarwinSignal {
 
 enum { D_SA_ONSTACK = 1, D_SA_RESETHAND = 4, D_SA_NODEFER = 16, D_SA_SIGINFO = 64 };
 enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
-enum { D_SI_USER = 0x10001 };
 enum { D_EPERM = 1, D_ESRCH = 3, D_EINTR = 4, D_ENOMEM = 12, D_EFAULT = 14, D_EINVAL = 22 };
 
 #ifndef SIGEMT // Linux has neither SIGEMT nor SIGINFO
@@ -82,12 +81,12 @@ uint64_t get(const std::vector<uint8_t>& b, uint64_t off, int n) {
   return v;
 }
 
-void onHostSignal(int hs) {
+void onHostSignal(int hs, siginfo_t* si, void*) {
   int saved = errno;
   int sig = Signals::fromHost(hs);
 
   if (sig && instance) {
-    instance->hostArrived(sig);
+    instance->hostArrived(sig, si);
   }
 
   errno = saved;
@@ -248,7 +247,21 @@ uint64_t Signals::returnAddress() {
 
 // ---- The thread that fires the timer and interrupts the CPU ----
 
-void Signals::hostArrived(int sig) {
+// Darwin gives si_code 0 for kill, and for SIGCHLD the CLD_ codes (the same numbers as on Linux) with the status of the
+// child: the exit status, or the signal number of Darwin.
+void Signals::hostArrived(int sig, const siginfo_t* si) {
+  HostInfo& h = hostInfo[sig];
+  int status = si->si_status;
+
+  if (sig == D_CHLD && si->si_code != CLD_EXITED) {
+    int d = fromHost(status);
+    status = d ? d : status;
+  }
+
+  h.code = sig == D_CHLD ? si->si_code : 0;
+  h.pid = si->si_pid;
+  h.uid = si->si_uid;
+  h.status = status;
   hostPending.fetch_or(bit(sig));
   wake();
 }
@@ -343,15 +356,17 @@ void Signals::setHostAction(int sig) {
   struct sigaction sa;
   memset(&sa, 0, sizeof sa);
   sigfillset(&sa.sa_mask);
-  sa.sa_flags = SA_RESTART;
+  sa.sa_flags = SA_RESTART | SA_SIGINFO;
 
-  if (act[sig].handler == 0) {
-    sa.sa_handler = sig == D_PIPE ? SIG_IGN : SIG_DFL; // main(): a write to a closed pipe fails with EPIPE
+  if (sig == D_PIPE) {
+    sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
+  } else if (act[sig].handler == 0) {
+    sa.sa_handler = SIG_DFL;
   } else if (act[sig].handler == 1) {
     sa.sa_handler = SIG_IGN;
   } else {
     startWatcher();
-    sa.sa_handler = onHostSignal;
+    sa.sa_sigaction = onHostSignal;
   }
 
   sigaction(hs, &sa, nullptr);
@@ -364,7 +379,10 @@ void Signals::collectHost() {
     if (b & bit(s) && act[s].handler != 1) {
       procPending |= bit(s);
       procInfo[s] = Info();
-      procInfo[s].code = s == D_ALRM ? 0 : D_SI_USER;
+      procInfo[s].code = hostInfo[s].code;
+      procInfo[s].pid = hostInfo[s].pid;
+      procInfo[s].uid = hostInfo[s].uid;
+      procInfo[s].status = hostInfo[s].status;
     }
   }
 }
@@ -376,6 +394,17 @@ void Signals::raiseProc(int sig, const Info& i) {
 
   procPending |= bit(sig);
   procInfo[sig] = i;
+}
+
+// A write to a pipe or socket that nothing reads: the loader ignores SIGPIPE itself, so the calls fail with EPIPE
+// and this sends the signal that Darwin's kernel sends.
+void Signals::sigpipe() {
+  Thread& t = cur();
+  Info i;
+  i.pid = getpid();
+  i.uid = getuid();
+  raiseThread(t, D_PIPE, i);
+  t.sync = true;
 }
 
 void Signals::raiseThread(Thread& t, int sig, const Info& i) {
@@ -497,6 +526,7 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   put(bi, 0, sig, 4);
   put(bi, 8, i.code, 4);
   put(bi, 12, i.pid, 4);
+  put(bi, 16, i.uid, 4);
   put(bi, 20, i.status, 4);
   put(bi, L.infoAddr, i.addr, ws);
   put(bi, L.infoValue, i.value, ws);
@@ -880,8 +910,8 @@ void Signals::syscall(uint64_t num) {
       if (pid == getpid() || pid == 0 || pid == -1) {
         if (sig) {
           Info i;
-          i.code = D_SI_USER;
           i.pid = getpid();
+          i.uid = getuid();
           raiseProc(sig, i);
           t.sync = true;
         }
@@ -911,8 +941,8 @@ void Signals::syscall(uint64_t num) {
 
       if (sig) {
         Info i;
-        i.code = D_SI_USER;
         i.pid = getpid();
+        i.uid = getuid();
         Thread& to = threads[r0];
         raiseThread(to, sig, i);
 

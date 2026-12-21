@@ -25,6 +25,8 @@ public:
   };
   // Whether a call on the socket FD may run now (net.cpp). If not, the thread has yielded and the result is -NetRetry.
   bool socketReady(int fd, bool forWrite);
+  // A write failed with EPIPE: SIGPIPE for the thread, unless the socket FD has SO_NOSIGPIPE.
+  void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads
   void yieldRetry();        // switch threads and return -NetRetry
 

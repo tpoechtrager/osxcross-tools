@@ -4,6 +4,7 @@
 // (emu_sigtramp), which calls the handler and then sigreturn. Signal numbers, flags and layouts are Darwin's.
 #pragma once
 #include <atomic>
+#include <csignal>
 #include <condition_variable>
 #include <cstdint>
 #include <map>
@@ -46,8 +47,11 @@ public:
   // Before ThreadCreate and ThreadExit (R0 is their argument).
   void threadCall(uint64_t num, uint64_t r0);
 
+  // The current thread wrote to a pipe or socket without a reader: SIGPIPE.
+  void sigpipe();
+
   // A signal from the host (handler of the loader: only atomics and a write).
-  void hostArrived(int sig);
+  void hostArrived(int sig, const siginfo_t* si);
 
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
@@ -64,7 +68,7 @@ private:
   };
 
   struct Info {
-    int code = 0, pid = 0, status = 0;
+    int code = 0, pid = 0, uid = 0, status = 0;
     uint64_t addr = 0, value = 0;
   };
 
@@ -96,6 +100,9 @@ private:
 
   // Set from host signal handlers and the timer thread.
   std::atomic<uint32_t> hostPending{0};
+  struct HostInfo {
+    std::atomic<int> code{0}, pid{0}, uid{0}, status{0};
+  } hostInfo[NSIG_D]; // the siginfo of the last signal from the host
   std::atomic<bool> stopped{false}; // a run was stopped for a signal
 
   // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the thread that fires it and interrupts the
