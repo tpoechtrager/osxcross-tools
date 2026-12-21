@@ -784,6 +784,9 @@ Real implementations of the functions that are easy to miss:
   host), `fmemopen`, `open_memstream`, `funopen` (and `fropen`, `fwopen`), `dprintf` and `fpurge`.  
   Not there: the wide character functions (`fwprintf`, `fgetws` and the like).  
 - `mach_absolute_time`, `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
+- `iconv`: UTF-8, UTF-16, UTF-32 (with `LE` and `BE`), ISO-8859-1 and ASCII, with `//TRANSLIT` and  
+  `//IGNORE`. `UTF-16` and `UTF-32` write a byte order mark and little endian, and read a mark, else  
+  little endian. The `libiconv_*` names exist too.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

@@ -252,6 +252,11 @@ mem-guard-write mem-guard 115 -- --env MODE=write
 mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
+# iconv (libc/iconv.c)
+if [ $EMU_ARCH != armv6 ]; then
+  TABLE="$TABLE
+locale-iconv locale-iconv 0"
+fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then

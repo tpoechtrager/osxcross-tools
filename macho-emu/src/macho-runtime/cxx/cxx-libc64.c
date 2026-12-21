@@ -527,47 +527,6 @@ char* nl_langinfo(int item) {
 }
 #endif
 
-/* libstdc++ (GCC) links iconv for its locale code. No conversion exists: iconv_open fails. */
-void* iconv_open(const char* t, const char* f) {
-  (void)t;
-  (void)f;
-  return (void*)-1;
-}
-
-void* libiconv_open(const char* t, const char* f) {
-  (void)t;
-  (void)f;
-  return (void*)-1;
-}
-
-size_t iconv(void* c, char** i, size_t* il, char** o, size_t* ol) {
-  (void)c;
-  (void)i;
-  (void)il;
-  (void)o;
-  (void)ol;
-  return (size_t)-1;
-}
-
-size_t libiconv(void* c, char** i, size_t* il, char** o, size_t* ol) {
-  (void)c;
-  (void)i;
-  (void)il;
-  (void)o;
-  (void)ol;
-  return (size_t)-1;
-}
-
-int iconv_close(void* c) {
-  (void)c;
-  return 0;
-}
-
-int libiconv_close(void* c) {
-  (void)c;
-  return 0;
-}
-
 /* Files do not exist for libstdc++'s stream code. */
 int __mb_cur_max = 1;
 
