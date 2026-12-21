@@ -736,6 +736,14 @@ else
   "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-resolv" > "$OUT/dyn-resolv.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-resolv: exit $rc: $(tail -1 "$OUT/dyn-resolv.out")"; fail=$((fail+1)); }
 fi
+# libxar of the runtime directory (the stand-in that ld-classic of the Command Line Tools links).
+"$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/dyn-xar.c" "$RT/libxar.1.dylib" -o "$OUT/dyn-xar" > "$OUT/dyn-xar.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/dyn-xar" ]; then echo "FAIL dyn-xar: does not build"; fail=$((fail+1))
+else
+  "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-xar" > "$OUT/dyn-xar.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL dyn-xar: exit $rc: $(tail -1 "$OUT/dyn-xar.out")"; fail=$((fail+1)); }
+fi
 # The stand-ins for the libraries that Xcode's ld imports (Objective-C runtime, Foundation, CoreFoundation, CoreAnalytics):
 # a program that links the dylibs of the runtime directory by path.
 # 32-bit ARM has libobjc only.

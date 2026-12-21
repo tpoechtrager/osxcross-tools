@@ -328,6 +328,7 @@ from the runtime directory by its file name. `build.sh` builds these:
 | File | Built | Contents |
 |---|---|---|
 | `libresolv.9.dylib` | always | `res_9_ninit` (fails), `res_9_getservers` and `res_9_ndestroy` (do nothing). |
+| `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | always; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. |
