@@ -231,6 +231,7 @@ fs-at fs-at 0
 fs-fcntl fs-fcntl 0
 fs-close-std fs-close-std 0
 fs-std-seek fs-std-seek 0
+libc-passwd-zone libc-passwd-zone 0
 fs-dir fs-dir 0
 fs-errno fs-errno 0
 mach-host mach-host 0

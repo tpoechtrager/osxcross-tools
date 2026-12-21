@@ -62,3 +62,19 @@ void malloc_zone_free(void* zone, void* p) {
 void* malloc_zone_from_ptr(const void* p) {
   return malloc_size(p) ? default_zone : 0;
 }
+
+/* Zones that a program creates (SQLite does) share the one heap, so they only need an identity. */
+void* malloc_create_zone(size_t start_size, unsigned flags) {
+  (void)start_size;
+  (void)flags;
+  return calloc(1, sizeof default_zone);
+}
+
+void malloc_set_zone_name(void* zone, const char* name) {
+  (void)zone;
+  (void)name;
+}
+
+void malloc_destroy_zone(void* zone) {
+  free(zone);
+}
