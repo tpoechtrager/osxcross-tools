@@ -374,6 +374,28 @@ TEST("the main executable stands for its bundle") {
   CHECK_CONTAINS(result.err, "bundle with Mach-O thin (arm64)\n");
 }
 
+TEST("a main executable copied out of its bundle") {
+  // Apple's codesign on macOS 26, for framework executables of Xcode 27.3
+  // copied without their bundle: the bound Info.plist is missing, and
+  // there are no resources to show.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string data;
+  REQUIRE(ut::readFile(app + "/Contents/MacOS/App", data));
+  const std::string path = ut::tmpDir() + "/App";
+  REQUIRE(ut::writeFile(path, data, 0755));
+
+  ut::RunResult result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": invalid Info.plist (plist or signature "
+                              "have been modified)\nIn architecture: arm64\n");
+  result = harness::runCodesign({"-dvvv", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "Format=Mach-O thin (arm64)\n");
+  CHECK_CONTAINS(result.err, "Info.plist=not bound\n");
+  CHECK_CONTAINS(result.err, "Sealed Resources=none\n");
+}
+
 TEST("unknown strict options are rejected") {
   const auto result = harness::runCodesign({"-v", "--strict=unknown", "x"});
   CHECK_EQ(result.exitCode, 1);

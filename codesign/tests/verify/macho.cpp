@@ -72,9 +72,12 @@ TEST("Info.plist and CodeResources of a bundle") {
   const util::Bytes data = signedFixture("arm64-exe", options);
 
   verify::Options verifyOptions;
+  // Apple's codesign on macOS 26 reports the framework executables of
+  // Xcode 27.3, copied without their Info.plist, as "invalid Info.plist".
   verify::Result result = verify::verifyMachO(data, verifyOptions);
-  CHECK_EQ(result.status, verify::INVALID);
+  CHECK_EQ(result.status, verify::INVALID_INFO_PLIST);
   CHECK_EQ(result.detail, "Info.plist is bound but missing");
+  CHECK_EQ(result.architecture, "arm64");
 
   verifyOptions.hasInfoPlist = true;
   verifyOptions.infoPlist = options.infoPlist;
