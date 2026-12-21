@@ -46,6 +46,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Minherit, "Minherit", Result::NegErrno, true},
     {guest::Call::MmapBlock, "MmapBlock", Result::AddressNegErrno, true},
     {guest::Call::CacheFlush, "CacheFlush", Result::Plain, true},
+    {guest::Call::Discard, "Discard", Result::NegErrno, true},
     {guest::Call::MmapLow, "MmapLow", Result::Address, true},
     {guest::Call::Seek, "Seek", Result::Minus1, true},
     {guest::Call::Abort, "Abort", Result::Plain, false},
@@ -290,6 +291,7 @@ void Syscalls::dispatchTraced() {
     case guest::Call::Mlock:
     case guest::Call::Munlock:
     case guest::Call::CacheFlush:
+    case guest::Call::Discard:
       args = ptr(r0) + ", " + size(r1);
       break;
 

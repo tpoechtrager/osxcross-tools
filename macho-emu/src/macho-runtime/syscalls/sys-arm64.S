@@ -71,6 +71,7 @@
   SYS       _emu_munlock, 204
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041
+  SYS       _emu_discard, 0x1110
 
 // The loader starts a signal handler here: x0 handler, x1 signal, x2 siginfo_t, x3 ucontext_t. When the handler
 // returns, sigreturn restores the registers of the ucontext_t.

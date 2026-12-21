@@ -621,13 +621,16 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
 - `mprotect` and `vm_protect` change the protection of any mapped page. W^X is not enforced, as for a  
   process without the hardened runtime, and `MAP_JIT` is ignored. `__clear_cache` and  
   `sys_icache_invalidate` flush the instruction cache of the host for code that the program wrote.
-- An unaligned address in `munmap`, `mprotect`, `msync` or `madvise` gives `EINVAL`, as in Darwin's kernel.  
-  `mlock` and `minherit` round the address down. A range that is not mapped gives `ENOMEM`.
+- An unaligned address in `munmap`, `mprotect` or `msync` gives `EINVAL`, as in Darwin's kernel.  
+  `mlock`, `minherit` and `madvise` round the address down. A range that is not mapped gives `ENOMEM`  
+  (`EINVAL` for `madvise`).
 - An access that the protection forbids goes to a handler of `SIGBUS` (`BUS_ADRERR`), as on Darwin. Without  
   one, the program ends with 115 under Unicorn and with 112 (SIGSEGV) with `--native`.
 - `msync` writes shared file mappings back. `mlock` and `munlock` lock nothing. `minherit` changes  
-  nothing: `fork` copies all memory. `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE` free  
-  anonymous pages, which then read zeros.
+  nothing: `fork` copies all memory. As on macOS 26, `madvise` keeps the contents of the pages, also  
+  with `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE`. `MADV_ZERO` zeroes whole pages,  
+  `MADV_PAGEOUT` fails with `ENOTSUP`. Read-only memory and private file mappings do not give the  
+  `EPERM` and `ENOTSUP` of macOS for some advice.
 - System calls of the loader write into read-only pages instead of failing with `EFAULT`.
 
 ### Native mode

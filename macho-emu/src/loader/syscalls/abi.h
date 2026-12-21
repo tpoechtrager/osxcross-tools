@@ -64,6 +64,7 @@ enum Call : uint64_t {
   Dyld = 0x1031, // dlopen and friends (macho/dlfcn.cpp, syscalls/dyld.cpp)
   MmapBlock = 0x1040, // mmap with its six arguments in a block (the sixth is on the stack on 32-bit ARM)
   CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
+  Discard = 0x1110, // emu_discard(addr, len): free pages of the heap, they read zeros afterwards
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386, the base of %gs of the calling thread
 };

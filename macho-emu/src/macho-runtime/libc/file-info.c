@@ -146,8 +146,8 @@ int munmap(void* p, size_t n) {
   return merr(emu_munmap(p, n));
 }
 
-/* MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE free the pages of anonymous memory: the range reads zeros
-   afterwards. */
+/* As on macOS, the pages keep their contents, also with MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE; MADV_ZERO
+   zeroes them (see the loader's Madvise). */
 int madvise(void* p, size_t n, int advice) {
   return merr(emu_madvise(p, n, advice));
 }

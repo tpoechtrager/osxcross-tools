@@ -43,6 +43,7 @@ extern void emu_stdio_exit(void);
 extern volatile unsigned emu_threads;
 extern void __armv7run_abort(void) __attribute__((noreturn));
 extern void emu_abort_signal(void); /* signals.c: a handler of SIGABRT */
+extern long emu_discard(void*, size_t); /* frees the pages: madvise keeps their contents, as on Darwin */
 
 /* Header before each block, 16 bytes on all targets.  size is the usable
    size (a multiple of 16) plus the BLK_* flags; next links free blocks.  */
@@ -55,7 +56,7 @@ struct blk {
 #define BLK_ALIGNED 2 /* emu_aligned result, next is the real block */
 /* A block in use has its address, xor this constant, in next (see heap_mark). */
 #define BLK_MAGIC ((uintptr_t)0x6d616c6c6f634d4bULL)
-#define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages madvise has released */
+#define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages emu_discard has released */
 #define BLK_FLAGS 15
 #define HEAP_SMALL 1024  /* 16 byte classes up to here */
 #define HEAP_CARVE 0x20000 /* power of two classes up to here are cut from chunks */
@@ -301,7 +302,7 @@ void bcopy(const void* s, void* d, size_t n) {
    mapped on their free list for reuse (up to HEAP_CACHE_MAX bytes): a fresh
    mapping costs a page fault per page and a memfd in the loader.  Free blocks
    keep their pages up to HEAP_DIRTY_MAX bytes in total, plus HEAP_DIRTY_THREAD
-   per running thread; further ones give them back with madvise (BLK_PURGED)
+   per running thread; further ones give them back with emu_discard (BLK_PURGED)
    and stay mapped.  Blocks above HEAP_BIG are mapped and unmapped for each
    call.  heap_lock protects the lists and the counters.  */
 
@@ -460,12 +461,12 @@ void free(void* p) {
       uintptr_t lo = ((uintptr_t)b + sizeof *b + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
       uintptr_t hi = ((uintptr_t)b + sizeof *b + sz) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
 
-      /* The block is on no list until it is purged.  With --native, madvise
-         is a call of the loader (about 1 ms for 1 to 16 MB); under the lock
-         it made the other threads wait.  */
+      /* The block is on no list until it is purged.  With --native, the
+         purge is a call of the loader (about 1 ms for 1 to 16 MB); under the
+         lock it made the other threads wait.  */
       emu_unlock(&heap_lock);
       if (hi > lo)
-        madvise((void*)lo, hi - lo, 4 /* MADV_DONTNEED of Darwin */);
+        emu_discard((void*)lo, hi - lo);
       emu_lock(&heap_lock);
       b->size |= BLK_PURGED;
       /* At the end, so that malloc takes the blocks that have pages first. */
