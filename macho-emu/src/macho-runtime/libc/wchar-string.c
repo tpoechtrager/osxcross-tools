@@ -1,6 +1,6 @@
-/* The string functions of <wchar.h> and the collation functions. wchar_t is int on Darwin. The C and UTF-8
-   locales collate by code point, which is the byte order of UTF-8, so strcoll and wcscoll are strcmp and
-   wcscmp. */
+/* The string functions of <wchar.h> and the collation functions. wchar_t is int on Darwin. The C locale
+   collates by byte value. The other locales do too: the collation tables of macOS (LC_COLLATE) are not
+   implemented, so a locale such as en_US.UTF-8 sorts by code point, where macOS sorts a, A, ä, b, B. */
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,19 +76,18 @@ size_t wcslcat(wchar* d, const wchar* s, size_t n) {
   return dl + wcslcpy(d + dl, s, n - dl);
 }
 
-/* As in the BSD C library: the difference of the values as unsigned numbers, for the values of Unicode the
-   plain difference. */
+/* -1, 0 or 1; wchar_t is signed, so L"\x80000000" is less than L"a" (as measured on macOS 26). */
 int wcscmp(const wchar* a, const wchar* b) {
   for (; *a == *b; a++, b++)
     if (!*a)
       return 0;
-  return (int)((unsigned)*a - (unsigned)*b);
+  return *a < *b ? -1 : 1;
 }
 
 int wcsncmp(const wchar* a, const wchar* b, size_t n) {
   for (; n; n--, a++, b++) {
     if (*a != *b)
-      return (int)((unsigned)*a - (unsigned)*b);
+      return *a < *b ? -1 : 1;
     if (!*a)
       break;
   }
@@ -198,13 +197,16 @@ size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
   return wcsxfrm(d, s, n);
 }
 
+/* The difference of the first bytes that differ, as unsigned characters (macOS 26: strcoll("a", "B") is 31). */
 int strcoll(const char* a, const char* b) {
-  return strcmp(a, b);
+  for (; *a && *a == *b; a++, b++)
+    ;
+  return (unsigned char)*a - (unsigned char)*b;
 }
 
 int strcoll_l(const char* a, const char* b, void* l) {
   (void)l;
-  return strcmp(a, b);
+  return strcoll(a, b);
 }
 
 size_t strxfrm(char* d, const char* s, size_t n) {

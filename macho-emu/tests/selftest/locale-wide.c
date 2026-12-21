@@ -1,5 +1,6 @@
 // Wide characters of the en_US.UTF-8 locale. The program prints what it finds, and selftest.sh runs it on the
-// host as well (glibc) and compares the two outputs. The code points are samples from the scripts and the
+// host as well (glibc) and compares the two outputs. What macOS does differently from glibc (UTF-16 without a
+// mark, the collation of en_US, the longest UTF-8 character) is not in it, see locale-mb and locale-iconv. The code points are samples from the scripts and the
 // special cases whose classes do not change from one Unicode version to the next; the whole range is
 // compared with FULL=1 (not part of the test: it depends on the version of the host's library).
 #ifndef __APPLE__
@@ -204,7 +205,7 @@ static void conv(const char* to, const char* from, const char* in, size_t inlen,
 static void iconvs(void) {
   static const char u8[] = "a\xc3\xa9\xe2\x82\xac\xf0\x9f\x98\x80";
   static const char l1[] = "a\xe9z";
-  static const char* const to[] = {"UTF-16LE", "UTF-16BE", "UTF-32LE", "UTF-32BE", "UTF-16", "UTF-32", "UTF-8", "ISO-8859-1", "ASCII", "latin1", "utf8"};
+  static const char* const to[] = {"UTF-16LE", "UTF-16BE", "UTF-32LE", "UTF-32BE", "UTF-8", "ISO-8859-1", "ASCII", "latin1", "utf8"};
 
   for (unsigned i = 0; i < sizeof to / sizeof *to; i++) {
     conv(to[i], "UTF-8", u8, sizeof u8 - 1, 40);
@@ -213,7 +214,7 @@ static void iconvs(void) {
   conv("UTF-8", "ISO-8859-1", l1, 3, 20);
   conv("UTF-8", "UTF-16LE", "a\0\xac\x20\x3d\xd8\x00\xde", 8, 20);
   conv("UTF-8", "UTF-16BE", "\0a\x20\xac\xd8\x3d\xde\x00", 8, 20);
-  conv("UTF-8", "UTF-16", "\xff\xfe" "a\0\xac\x20", 6, 20);
+  conv("UTF-8", "UTF-16", "\xff\xfe" "a\0\xac\x20", 6, 20);      // with a byte order mark
   conv("UTF-8", "UTF-16", "\xfe\xff\0a\x20\xac", 6, 20);
   conv("UTF-8", "UTF-32", "\xff\xfe\0\0" "a\0\0\0", 8, 20);
   conv("UTF-8", "UTF-32BE", "\0\x01\xf6\x00", 4, 20);
@@ -234,7 +235,6 @@ int main(void) {
     printf("no en_US.UTF-8\n");
     return 2;
   }
-  printf("MB_CUR_MAX %d\n", (int)MB_CUR_MAX);
   classes();
   widths();
   multibyte();

@@ -1,9 +1,11 @@
 /* Locales: setlocale, the POSIX 2008 locale objects, localeconv, nl_langinfo and the Unicode data of the UTF-8
-   locales. Names that exist: "C" and "POSIX" (ASCII; Darwin's C locale passes every byte through as one
-   character), "UTF-8" and "C.UTF-8", and <language>[_<TERRITORY>][@<modifier>].UTF-8. Everything else is
-   unknown, and setlocale returns NULL for it. The categories have no other data than the code set and the
-   numeric and monetary data of the English locales: a locale of another language formats numbers and dates
-   as the C locale does. */
+   locales. The names are those of /usr/share/locale of macOS ("en_US.UTF-8", "de_DE", "fr_FR.ISO8859-15",
+   ...) and "C", "POSIX" and "C.UTF-8". A name is valid for a category if macOS has that category's file for
+   it: locale-data.h (tools/gen-locale-data.py) holds the numeric, monetary, time and message data of
+   every name. "UTF-8" has LC_CTYPE only. The characters follow the code set of the name: UTF-8 (also a name
+   without a code set), US-ASCII, the single-byte ISO8859-x, KOI8 and CP125x sets, and bytes as characters for
+   the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have valid names, but their
+   characters are bytes. */
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,20 +19,23 @@ extern void* pthread_getspecific(unsigned long);
 #define NCAT 6
 /* The index of a category in struct xloc is its LC_* value minus 1: collate, ctype, monetary, numeric, time,
    messages. */
+#define CAT_COLLATE 0
 #define CAT_CTYPE 1
 #define CAT_MONETARY 2
 #define CAT_NUMERIC 3
+#define CAT_TIME 4
+#define CAT_MESSAGES 5
 #define NAMELEN 40
 #define GLOBAL_LOCALE ((void*)-1)
 
-/* A locale: the name of every category and what it means (0: C, 1: UTF-8, 2: UTF-8 of English). */
+/* A locale: the name of every category as given, and the entry of ldefs that it means (-1: C or POSIX). */
 struct xloc {
   char name[NCAT][NAMELEN];
-  unsigned char kind[NCAT];
+  short def[NCAT];
 };
 
-static const struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {0}};
-static struct xloc global_locale = {{"C", "C", "C", "C", "C", "C"}, {0}};
+static const struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
+static struct xloc global_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static volatile int state_lock;
 static unsigned long thread_key;
 static volatile int thread_key_made;
@@ -50,6 +55,7 @@ struct ucd_case {
   int delta;
 };
 #include "unicode-data.h"
+#include "locale-data.h"
 
 static unsigned ucd_flags(int c) {
   unsigned lo = 0, hi = UCD_NRUN;
@@ -98,6 +104,7 @@ static int ucd_lower(int c) {
   return ucd_map(ucd_lo, UCD_NLO, c);
 }
 
+
 /* ---- locale objects ---- */
 
 static const struct xloc* thread_locale(void) {
@@ -116,46 +123,130 @@ static const struct xloc* resolve(const void* l) {
   return l;
 }
 
-static int utf8_of(const void* l) {
-  return resolve(l)->kind[CAT_CTYPE] != 0;
+/* ---- locale data ---- */
+
+#define CT_NONE 0
+#define CT_UTF8 1
+#define CT_ASCII 2
+#define CT_SB 3
+#define SWM 0xe0000000u
+
+static const char* str(unsigned id) {
+  return lpool + lstr[id];
 }
 
-static const struct emu_locale_ops ops = {utf8_of, ucd_flags, ucd_upper, ucd_lower};
+static int def_cmp(const char* name, int i) {
+  return strcmp(name, str(ldefs[i].name));
+}
 
-/* The kind of a locale name, or -1 if it does not exist. */
-static int parse_name(const char* n) {
-  size_t len = strlen(n), i = 0;
-  int english;
+/* The entry of ldefs for a name, or -1. */
+static int find_def(const char* name) {
+  int lo = 0, hi = LNDEFS;
 
-  if (len >= NAMELEN)
-    return -1;
-  if (!strcmp(n, "C") || !strcmp(n, "POSIX"))
+  while (lo < hi) {
+    int mid = (lo + hi) / 2, c = def_cmp(name, mid);
+
+    if (!c)
+      return mid;
+    if (c < 0)
+      hi = mid;
+    else
+      lo = mid + 1;
+  }
+  return -1;
+}
+
+/* How the characters of the LC_CTYPE category of a locale work: CT_* in the low byte, and for CT_SB the table
+   of the code set in the next. */
+static int ctype_of(const void* loc) {
+  int d = resolve(loc)->def[CAT_CTYPE];
+  const unsigned char* k;
+
+  if (d < 0)
+    return CT_NONE;
+  k = lkind[ldefs[d].codeset];
+  switch (k[0]) {
+    case 1:
+      return CT_UTF8;
+    case 2:
+      return CT_ASCII;
+    case 3:
+      return CT_SB | k[1] << 8;
+  }
+  return CT_NONE;
+}
+
+static unsigned sb_flags(int kind, int c) {
+  unsigned u;
+
+  if (c < 128 || c > 255)
     return 0;
-  if (!strcmp(n, "UTF-8") || !strcmp(n, "C.UTF-8"))
-    return 1;
-  if (len < 9 || strcmp(n + len - 6, ".UTF-8"))
-    return -1;
-  while (i < len && n[i] >= 'a' && n[i] <= 'z')
-    i++;
-  if (i < 2 || i > 3)
-    return -1;
-  english = i == 2 && n[0] == 'e' && n[1] == 'n';
-  if (n[i] == '_') {
-    if (!(n[i + 1] >= 'A' && n[i + 1] <= 'Z' && n[i + 2] >= 'A' && n[i + 2] <= 'Z'))
-      return -1;
-    i += 3;
-  }
-  if (n[i] == '@') {
-    size_t j = ++i;
+  u = lsb[kind >> 8][c - 128];
+  return u == 0xffff ? 0 : ucd_flags((int)u) & ~SWM;
+}
 
-    while (n[i] >= 'a' && n[i] <= 'z')
-      i++;
-    if (i == j)
-      return -1;
-  }
-  if (i != len - 6)
+/* The upper or lower case of a byte of a single-byte code set: the byte of the mapped character. */
+static int sb_map(int kind, int c, int upper) {
+  const unsigned short* t = lsb[kind >> 8];
+  unsigned u, m;
+
+  if (c < 128 || c > 255 || (u = t[c - 128]) == 0xffff)
+    return c;
+  m = (unsigned)(upper ? ucd_upper((int)u) : ucd_lower((int)u));
+  if (m < 128)
+    return (int)m;
+  for (int b = 0; b < 128; b++)
+    if (t[b] == m)
+      return 128 + b;
+  return c;
+}
+
+static unsigned flags_of(const void* loc, int c) {
+  int kind = ctype_of(loc);
+
+  if ((kind & 255) == CT_UTF8)
+    return ucd_flags(c);
+  if ((kind & 255) == CT_SB)
+    return sb_flags(kind, c);
+  return 0;
+}
+
+static int upper_of(const void* loc, int c) {
+  int kind = ctype_of(loc);
+
+  if ((kind & 255) == CT_UTF8)
+    return ucd_upper(c);
+  return (kind & 255) == CT_SB ? sb_map(kind, c, 1) : c;
+}
+
+static int lower_of(const void* loc, int c) {
+  int kind = ctype_of(loc);
+
+  if ((kind & 255) == CT_UTF8)
+    return ucd_lower(c);
+  return (kind & 255) == CT_SB ? sb_map(kind, c, 0) : c;
+}
+
+static int collation_of(const void* loc);
+static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, collation_of};
+
+/* The entry of ldefs that a name means for a category, -1 for C and POSIX, -2 if there is none. "C.UTF-8" has the
+   characters of UTF-8 and the data of C. */
+static int lookup_cat(int cat, const char* name) {
+  int d;
+
+  if (strlen(name) >= NAMELEN)
+    return -2;
+  if (!strcmp(name, "C") || !strcmp(name, "POSIX"))
     return -1;
-  return english ? 2 : 1;
+  d = find_def(name);
+  if (d < 0)
+    return -2;
+  if (ldefs[d].have >> cat & 1)
+    return d;
+  if (!strcmp(name, "C.UTF-8"))
+    return -1;
+  return -2;
 }
 
 /* The name that the environment gives a category: LC_ALL, the variable of the category, LANG. */
@@ -173,21 +264,21 @@ static void install(void) {
   emu_locale_ops = &ops;
 }
 
-static void set_cat(struct xloc* l, int cat, const char* name, int kind) {
-  strcpy(l->name[cat], strcmp(name, "POSIX") ? name : "C");
-  l->kind[cat] = (unsigned char)kind;
+static void set_cat(struct xloc* l, int cat, const char* name, int def) {
+  strcpy(l->name[cat], name);
+  l->def[cat] = (short)def;
 }
 
-/* Name and kind of a category for the argument of setlocale or newlocale; "" is the environment. */
+/* The name and entry of a category for the argument of setlocale or newlocale; "" is the environment. */
 static int lookup(int cat, const char* name, const char** out) {
   if (!*name)
     name = env_locale(cat);
   *out = name;
-  return parse_name(name);
+  return lookup_cat(cat, name);
 }
 
 static void update_mb_cur_max(void) {
-  __mb_cur_max = global_locale.kind[CAT_CTYPE] ? 6 : 1;
+  __mb_cur_max = (ctype_of(&global_locale) & 255) == CT_UTF8 ? 4 : 1;
 }
 
 static const char* query_all(void) {
@@ -209,7 +300,7 @@ static const char* query_all(void) {
 
 char* setlocale(int category, const char* name) {
   const char* nm[NCAT];
-  int kind[NCAT], from, to;
+  int def[NCAT], from, to;
 
   if (category < 0 || category > NCAT) {
     errno = EINVAL;
@@ -235,22 +326,22 @@ char* setlocale(int category, const char* name) {
       if (e)
         *e = 0;
       nm[i] = p;
-      kind[i] = parse_name(p);
-      if (kind[i] < 0 || (i == NCAT - 1 && strchr(p, '/')))
+      def[i] = lookup_cat(i, p);
+      if (def[i] == -2 || (i == NCAT - 1 && strchr(p, '/')))
         return 0;
       p = e + 1;
     }
   } else {
     for (int i = from; i < to; i++)
-      if ((kind[i] = lookup(i, name, &nm[i])) < 0) {
+      if ((def[i] = lookup(i, name, &nm[i])) == -2) {
         errno = ENOENT;
         return 0;
       }
   }
   emu_lock(&state_lock);
   for (int i = from; i < to; i++) {
-    set_cat(&global_locale, i, nm[i], kind[i]);
-    if (kind[i])
+    set_cat(&global_locale, i, nm[i], def[i]);
+    if (def[i] >= 0)
       install();
   }
   update_mb_cur_max();
@@ -269,16 +360,16 @@ void* newlocale(int mask, const char* name, void* base) {
   t = *resolve(base);
   for (int b = 0; b < NCAT; b++) {
     const char* nm;
-    int k;
+    int d;
 
     if (!(mask >> b & 1))
       continue;
-    if ((k = lookup(mask_cat[b], name, &nm)) < 0) {
+    if ((d = lookup(mask_cat[b], name, &nm)) == -2) {
       errno = ENOENT;
       return 0;
     }
-    set_cat(&t, mask_cat[b], nm, k);
-    if (k)
+    set_cat(&t, mask_cat[b], nm, d);
+    if (d >= 0)
       install();
   }
   if (base && base != GLOBAL_LOCALE) {
@@ -324,8 +415,7 @@ void* uselocale(void* l) {
       return 0;
     }
   }
-  if (l != GLOBAL_LOCALE && resolve(l)->kind[CAT_CTYPE])
-    install();
+  install();
   pthread_setspecific(thread_key, l == GLOBAL_LOCALE ? 0 : l);
   return prev;
 }
@@ -336,6 +426,12 @@ const char* querylocale(int mask, void* l) {
     if (mask == 1 << b)
       return resolve(l)->name[mask_cat[b]];
   errno = EINVAL;
+  return 0;
+}
+
+/* The collation of a locale, for strcoll (wchar-string.c): 0 compares the bytes. */
+static int collation_of(const void* loc) {
+  (void)loc;
   return 0;
 }
 
@@ -353,28 +449,35 @@ struct lconv {
 struct lconv* localeconv_l(void* loc) {
   static struct lconv lc;
   const struct xloc* l = resolve(loc);
-  int num_en = l->kind[CAT_NUMERIC] == 2, mon_en = l->kind[CAT_MONETARY] == 2;
+  int nd = l->def[CAT_NUMERIC], md = l->def[CAT_MONETARY];
   struct lconv c = {".", "", "", "", "", "", "", "", "", "", 127, 127, 127, 127, 127, 127, 127, 127,
                     127, 127, 127, 127, 127, 127};
 
-  if (num_en) {
-    c.thousands_sep = ",";
-    c.grouping = "\3\3";
+  if (nd >= 0) {
+    const struct lnum* n = &lnum[ldefs[nd].num];
+
+    c.decimal_point = (char*)str(n->dp);
+    c.thousands_sep = (char*)str(n->ts);
+    c.grouping = (char*)str(n->grp);
   }
-  if (mon_en) {
-    c.int_curr_symbol = "USD ";
-    c.currency_symbol = "$";
-    c.mon_decimal_point = ".";
-    c.mon_thousands_sep = ",";
-    c.mon_grouping = "\3\3";
-    c.negative_sign = "-";
-    c.int_frac_digits = c.frac_digits = 2;
-    c.p_cs_precedes = c.n_cs_precedes = 1;
-    c.p_sep_by_space = c.n_sep_by_space = 0;
-    c.p_sign_posn = c.n_sign_posn = 1;
-    c.int_p_cs_precedes = c.int_n_cs_precedes = 1;
-    c.int_p_sep_by_space = c.int_n_sep_by_space = 1;
-    c.int_p_sign_posn = c.int_n_sign_posn = 1;
+  if (md >= 0) {
+    const struct lmon* m = &lmon[ldefs[md].mon];
+
+    c.int_curr_symbol = (char*)str(m->ics);
+    c.currency_symbol = (char*)str(m->cs);
+    c.mon_decimal_point = (char*)str(m->mdp);
+    c.mon_thousands_sep = (char*)str(m->mts);
+    c.mon_grouping = (char*)str(m->mgrp);
+    c.positive_sign = (char*)str(m->ps);
+    c.negative_sign = (char*)str(m->ns);
+    c.int_frac_digits = m->n[0];
+    c.frac_digits = m->n[1];
+    c.p_cs_precedes = c.int_p_cs_precedes = m->n[2];
+    c.p_sep_by_space = c.int_p_sep_by_space = m->n[3];
+    c.n_cs_precedes = c.int_n_cs_precedes = m->n[4];
+    c.n_sep_by_space = c.int_n_sep_by_space = m->n[5];
+    c.p_sign_posn = c.int_p_sign_posn = m->n[6];
+    c.n_sign_posn = c.int_n_sign_posn = m->n[7];
   }
   lc = c;
   return &lc;
@@ -395,17 +498,70 @@ static const char* const langinfo[] = {
     "", "", "", "", "",
     ".", "", "^[yY]", "^[nN]", "", "", "", "md"};
 
+/* The line of an LC_TIME file (ltime) for an item; -1 if the item is not in it. */
+static int time_index(int item) {
+  switch (item) {
+    case 1: return 40;  /* D_T_FMT */
+    case 2: return 39;  /* D_FMT */
+    case 3: return 38;  /* T_FMT */
+    case 4: return 44;  /* T_FMT_AMPM */
+    case 5: return 41;  /* AM_STR */
+    case 6: return 42;  /* PM_STR */
+    case 57: return 43; /* D_MD_ORDER */
+  }
+  if (item >= 7 && item <= 13)
+    return 31 + item - 7; /* DAY_n */
+  if (item >= 14 && item <= 20)
+    return 24 + item - 14; /* ABDAY_n */
+  if (item >= 21 && item <= 32)
+    return 12 + item - 21; /* MON_n */
+  if (item >= 33 && item <= 44)
+    return item - 33; /* ABMON_n */
+  return -1;
+}
+
 char* nl_langinfo_l(int item, void* loc) {
+  static char crncy[64];
   const struct xloc* l = resolve(loc);
+  int d;
 
   if (item < 0 || item >= (int)(sizeof langinfo / sizeof *langinfo))
     return (char*)"";
-  if (item == 0 && l->kind[CAT_CTYPE])
-    return (char*)"UTF-8";
-  if (item == 51 && l->kind[CAT_NUMERIC] == 2) /* THOUSEP */
-    return (char*)",";
-  if (item == 56 && l->kind[CAT_MONETARY] == 2) /* CRNCYSTR */
-    return (char*)"-$";
+  if (item == 0) { /* CODESET */
+    d = l->def[CAT_CTYPE];
+    return (char*)(d >= 0 ? str(ldefs[d].suffix) : langinfo[0]);
+  }
+  if (time_index(item) >= 0) {
+    d = l->def[CAT_TIME];
+    return (char*)(d >= 0 ? str(ltime[ldefs[d].time][time_index(item)]) : langinfo[item]);
+  }
+  if (item == 50 || item == 51) { /* RADIXCHAR, THOUSEP */
+    d = l->def[CAT_NUMERIC];
+    if (d < 0)
+      return (char*)langinfo[item];
+    return (char*)str(item == 50 ? lnum[ldefs[d].num].dp : lnum[ldefs[d].num].ts);
+  }
+  if (item >= 52 && item <= 55) { /* YESEXPR, NOEXPR, YESSTR, NOSTR */
+    d = l->def[CAT_MESSAGES];
+    return (char*)(d >= 0 ? str(lmsg[ldefs[d].msg][item - 52]) : langinfo[item]);
+  }
+  if (item == 56) { /* CRNCYSTR: the sign for the position of the symbol, then the symbol */
+    const struct lmon* m;
+    const char* cs;
+    char pos;
+
+    d = l->def[CAT_MONETARY];
+    if (d < 0)
+      return (char*)"";
+    m = &lmon[ldefs[d].mon];
+    cs = str(m->cs);
+    pos = m->n[2];
+    if (!*cs || pos != m->n[4] || strlen(cs) > sizeof crncy - 2)
+      return (char*)cs;
+    crncy[0] = pos == 1 ? '-' : pos == 0 ? '+' : !strcmp(cs, str(m->mdp)) ? '.' : '-';
+    strcpy(crncy + 1, cs);
+    return crncy;
+  }
   return (char*)langinfo[item];
 }
 

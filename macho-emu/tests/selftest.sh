@@ -253,7 +253,7 @@ mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
-# compared with the output of the same program on the host.
+# compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
 if [ $EMU_ARCH != armv6 ]; then
   TABLE="$TABLE
 locale-api locale-api 0
@@ -263,6 +263,8 @@ locale-env-bad locale-env 0 -- --env MODE=bad --env LANG=xx_YY.ISO8859-1
 locale-env-empty locale-env 0 -- --env MODE=empty --env LANG=
 locale-env-category locale-env 0 -- --env MODE=category --env LANG=en_US.UTF-8
 locale-mb locale-mb 0
+locale-mac1 locale-mac1 0
+locale-mac2 locale-mac2 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0"
 fi
@@ -368,6 +370,9 @@ check() { # id mode
     if [ "$(grep -cE '^thread [1-8] line [0-9]+ ok$' "$OUT/$id$mode.out")" != $want ] || [ "$(wc -l < "$OUT/$id$mode.out")" != $want ]; then
       ok=0; echo "  output of $id is not $want whole lines"
     fi
+  fi
+  if [ $ok = 1 ] && [ -f "$B/tests/selftest/$name.expected" ]; then   # the output of the program on a Mac
+    if ! diff -q "$B/tests/selftest/$name.expected" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/$id$mode.out" | head; fi
   fi
   if [ $ok = 1 ] && [ $id = locale-wide ]; then
     if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then

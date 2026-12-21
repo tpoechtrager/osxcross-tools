@@ -68,7 +68,7 @@ static void utf8_valid(void) {
   const char* p;
   const wchar_t* wp;
 
-  CHECK(MB_CUR_MAX == 6);
+  CHECK(MB_CUR_MAX == 4);
   CHECK(one("a", 1, &wc) == 1 && wc == 'a');
   CHECK(one("", 1, &wc) == 0);
   CHECK(one("\xc3\xa9", 2, &wc) == 2 && wc == 0xe9);
@@ -173,8 +173,36 @@ static void utf8_valid(void) {
   CHECK(wcsnrtombs(b, &(const wchar_t*){L"abcdef"}, 2, 8, &st) == 2);
 }
 
+// Code sets that are not UTF-8: a byte is a character of the same value; its class comes from the code set.
+static void single_byte(void) {
+  wchar_t wc = 0;
+  char b[4];
+
+  CHECK(setlocale(LC_ALL, "de_DE.ISO8859-1"));
+  CHECK(MB_CUR_MAX == 1 && one("\xe4", 1, &wc) == 1 && wc == 0xe4);
+  CHECK(isalpha(0xe4) && islower(0xe4) && !isupper(0xe4) && toupper(0xe4) == 0xc4 && tolower(0xc4) == 0xe4);
+  CHECK(iswalpha(0xe4) && towupper(0xe4) == 0xc4 && !isalpha(0xd7) && ispunct(0xd7) && !isalpha(0xa0));
+  CHECK(wcrtomb(b, 0xe4, NULL) == 1 && (unsigned char)b[0] == 0xe4 && wcrtomb(b, 0x100, NULL) == (size_t)-1);
+  CHECK(setlocale(LC_ALL, "fr_FR.ISO8859-15"));
+  CHECK(isalpha(0xa6) && isupper(0xa6) && tolower(0xa6) == 0xa8); // U+0160 and U+0161 instead of the ISO-8859-1 signs
+  CHECK(setlocale(LC_ALL, "pl_PL.ISO8859-2"));
+  CHECK(isalpha(0xb1) && islower(0xb1) && toupper(0xb1) == 0xa1 && isupper(0xa1));
+  CHECK(setlocale(LC_ALL, "ru_RU.KOI8-R"));
+  CHECK(isalpha(0xc1) && islower(0xc1) && toupper(0xc1) == 0xe1);
+  CHECK(setlocale(LC_ALL, "ru_RU.CP1251"));
+  CHECK(isalpha(0xe0) && islower(0xe0) && toupper(0xe0) == 0xc0);
+  // US-ASCII: bytes above 127 are invalid.
+  CHECK(setlocale(LC_ALL, "en_US.US-ASCII"));
+  CHECK(MB_CUR_MAX == 1 && one("a", 1, &wc) == 1 && one("\xe4", 1, &wc) == (size_t)-1 && errno == EILSEQ);
+  CHECK(!isalpha(0xe4) && wcrtomb(b, 0xe4, NULL) == (size_t)-1);
+  // Back in the C locale nothing is left over.
+  CHECK(setlocale(LC_ALL, "C"));
+  CHECK(!isalpha(0xe4) && toupper(0xe4) == 0xe4);
+}
+
 int main(void) {
   c_locale();
+  single_byte();
   CHECK(setlocale(LC_ALL, "en_US.UTF-8"));
   utf8_valid();
   // The _l variants take their own locale, whatever the global one is.

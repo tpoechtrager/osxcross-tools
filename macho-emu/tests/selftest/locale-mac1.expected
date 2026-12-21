@@ -1,0 +1,136 @@
+iconv UTF-16<-UTF-8: feff0041
+iconv UTF-32<-UTF-8: 0000feff00000041
+iconv UTF-8<-UTF-16: e48480
+iconv UTF-8<-UTF-16: 41
+iconv UTF-8<-UTF-32: 41
+iconv UTF-8<-UTF-16: 41
+iconv UTF-8<-UTF-16: 41
+iconv UCS-2<-UTF-8: 0041
+iconv UCS-4<-UTF-8: 00000041
+iconv WCHAR_T<-UTF-8: 41000000
+iconv ASCII//TRANSLIT<-UTF-8: 2261
+iconv ISO-8859-1<-UTF-8: err 
+setlocale(C)=C MB_CUR_MAX=1
+setlocale(POSIX)=POSIX MB_CUR_MAX=1
+setlocale()=C MB_CUR_MAX=1
+setlocale(UTF-8)=NULL MB_CUR_MAX=-1
+setlocale(C.UTF-8)=C.UTF-8 MB_CUR_MAX=4
+setlocale(C.utf8)=NULL MB_CUR_MAX=-1
+setlocale(en_US.UTF-8)=en_US.UTF-8 MB_CUR_MAX=4
+setlocale(en_US.utf8)=NULL MB_CUR_MAX=-1
+setlocale(en_US)=en_US MB_CUR_MAX=4
+setlocale(de_DE.UTF-8)=de_DE.UTF-8 MB_CUR_MAX=4
+setlocale(de_AT.UTF-8)=de_AT.UTF-8 MB_CUR_MAX=4
+setlocale(xx_YY.UTF-8)=NULL MB_CUR_MAX=-1
+setlocale(en_US.UTF-8@euro)=NULL MB_CUR_MAX=-1
+setlocale(en_GB.UTF-8)=en_GB.UTF-8 MB_CUR_MAX=4
+setlocale(fr_FR.ISO8859-1)=fr_FR.ISO8859-1 MB_CUR_MAX=1
+== C
+  dp=. 2e ts=  grp=  ics=  cs=  mdp=  mts=  mgrp=  ps=  ns= 
+  ifd=127 fd=127 pcsp=127 psbs=127 ncsp=127 nsbs=127 pssp=127 nssp=127 icsp=127 isbs=127 incsp=127 insbs=127 ipssp=127 inssp=127
+  CODESET=[US-ASCII]
+  D_T_FMT=[%a %b %e %H:%M:%S %Y]
+  D_FMT=[%m/%d/%y]
+  T_FMT=[%H:%M:%S]
+  T_FMT_AMPM=[%I:%M:%S %p]
+  AM=[AM]
+  PM=[PM]
+  DAY_1=[Sunday]
+  ABDAY_1=[Sun]
+  MON_1=[January]
+  ABMON_1=[Jan]
+  ERA=[]
+  ERA_D_FMT=[]
+  ALT_DIGITS=[]
+  ERA_D_T_FMT=[]
+  ERA_T_FMT=[]
+  RADIX=[.]
+  THOUSEP=[]
+  YESEXPR=[^[yY]]
+  NOEXPR=[^[nN]]
+  CRNCYSTR=[]
+  D_MD_ORDER=[md]
+== en_US.UTF-8
+  dp=. 2e ts=, 2c grp= 03 ics=USD  55534420 cs=$ 24 mdp=. 2e mts=, 2c mgrp= 03 ps=  ns=- 2d
+  ifd=2 fd=2 pcsp=1 psbs=0 ncsp=1 nsbs=0 pssp=1 nssp=1 icsp=1 isbs=0 incsp=1 insbs=0 ipssp=1 inssp=1
+  CODESET=[UTF-8]
+  D_T_FMT=[%a %b %e %X %Y]
+  D_FMT=[%m/%d/%Y]
+  T_FMT=[%H:%M:%S]
+  T_FMT_AMPM=[%I:%M:%S %p]
+  AM=[AM]
+  PM=[PM]
+  DAY_1=[Sunday]
+  ABDAY_1=[Sun]
+  MON_1=[January]
+  ABMON_1=[Jan]
+  ERA=[]
+  ERA_D_FMT=[]
+  ALT_DIGITS=[]
+  ERA_D_T_FMT=[]
+  ERA_T_FMT=[]
+  RADIX=[.]
+  THOUSEP=[,]
+  YESEXPR=[^(([yY]([eE][sS])?)|([yY]))]
+  NOEXPR=[^(([nN]([oO])?)|([nN]))]
+  CRNCYSTR=[-$]
+  D_MD_ORDER=[md]
+== de_DE.UTF-8
+  dp=, 2c ts=. 2e grp= 03 ics=EUR  45555220 cs=€ e282ac mdp=, 2c mts=. 2e mgrp= 03 ps=  ns=- 2d
+  ifd=2 fd=2 pcsp=0 psbs=1 ncsp=0 nsbs=1 pssp=1 nssp=1 icsp=0 isbs=1 incsp=0 insbs=1 ipssp=1 inssp=1
+  CODESET=[UTF-8]
+  D_T_FMT=[%a %e %b %X %Y]
+  D_FMT=[%d.%m.%Y]
+  T_FMT=[%H:%M:%S]
+  T_FMT_AMPM=[%I:%M:%S %p]
+  AM=[am]
+  PM=[pm]
+  DAY_1=[Sonntag]
+  ABDAY_1=[So]
+  MON_1=[Januar]
+  ABMON_1=[Jan]
+  ERA=[]
+  ERA_D_FMT=[]
+  ALT_DIGITS=[]
+  ERA_D_T_FMT=[]
+  ERA_T_FMT=[]
+  RADIX=[,]
+  THOUSEP=[.]
+  YESEXPR=[^(([jJ]([aA])?)|([jJ])|([yY]([eE][sS])?)|([yY]))]
+  NOEXPR=[^(([nN]([eE][iI][nN])?)|([nN])|([nN]([oO])?)|([nN]))]
+  CRNCYSTR=[+€]
+  D_MD_ORDER=[dm]
+== en_GB.UTF-8
+  dp=. 2e ts=, 2c grp= 03 ics=GBP  47425020 cs=£ c2a3 mdp=. 2e mts=, 2c mgrp= 03 ps=  ns=- 2d
+  ifd=2 fd=2 pcsp=1 psbs=0 ncsp=1 nsbs=0 pssp=1 nssp=1 icsp=1 isbs=0 incsp=1 insbs=0 ipssp=1 inssp=1
+  CODESET=[UTF-8]
+  D_T_FMT=[%a %e %b %X %Y]
+  D_FMT=[%d/%m/%Y]
+  T_FMT=[%H:%M:%S]
+  T_FMT_AMPM=[%I:%M:%S %p]
+  AM=[a.m.]
+  PM=[p.m.]
+  DAY_1=[Sunday]
+  ABDAY_1=[Sun]
+  MON_1=[January]
+  ABMON_1=[Jan]
+  ERA=[]
+  ERA_D_FMT=[]
+  ALT_DIGITS=[]
+  ERA_D_T_FMT=[]
+  ERA_T_FMT=[]
+  RADIX=[.]
+  THOUSEP=[,]
+  YESEXPR=[^(([yY]([eE][sS])?)|([yY]))]
+  NOEXPR=[^(([nN]([oO])?)|([nN]))]
+  CRNCYSTR=[-£]
+  D_MD_ORDER=[dm]
+C LC_ALL mixed: C/C/C/de_DE.UTF-8/C/C
+mbrtowc[0]=-1 w=0
+mbrtowc[1]=-1 w=0
+mbrtowc[2]=-1 w=0
+mbrtowc[3]=-1 w=0
+mbrtowc[4]=4 w=10ffff
+wcrtomb(110000)=-1
+wcscmp=-1 -1
+C mbrtowc(e4)=1 w=e4 MB_CUR_MAX=1

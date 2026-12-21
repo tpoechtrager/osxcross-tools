@@ -203,7 +203,8 @@ int strcmp(const char* a, const char* b) {
   while (*a && *a == *b)
     a++, b++;
 
-  return *(const unsigned char*)a - *(const unsigned char*)b;
+  /* -1, 0 or 1: strcmp("a", "c") is -1 on macOS 26. */
+  return (*(const unsigned char*)a > *(const unsigned char*)b) - (*(const unsigned char*)a < *(const unsigned char*)b);
 }
 
 int strncmp(const char* a, const char* b, size_t n) {

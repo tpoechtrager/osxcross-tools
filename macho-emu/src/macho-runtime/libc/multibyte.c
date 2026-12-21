@@ -1,7 +1,8 @@
 /* Conversion between multibyte characters and wchar_t. The C locale is Darwin's "NONE" encoding: every byte
-   is a character of the value 0 to 255, and wcrtomb refuses everything above. A UTF-8 locale (locale.c)
-   follows the rules of Unicode: no overlong forms, no surrogates, nothing above U+10FFFF (the lead bytes
-   C0, C1 and F5 to FF are invalid). An invalid sequence fails with EILSEQ, and a sequence that ends early
+   is a character of the value 0 to 255, and wcrtomb refuses everything above (single-byte code sets work the
+   same way). A US-ASCII locale refuses the bytes above 127. A UTF-8 locale (locale.c) follows the rules of
+   Unicode: no overlong forms, no surrogates, nothing above U+10FFFF (the lead bytes C0, C1 and F5 to FF are
+   invalid), at most 4 bytes. An invalid sequence fails with EILSEQ, and a sequence that ends early
    returns (size_t)-2 and keeps its state. mbstate_t (128 bytes and a long long) holds struct mbs. */
 #include <errno.h>
 #include <stddef.h>
@@ -22,7 +23,7 @@ struct mbs {
 int __mb_cur_max = 1;
 
 int ___mb_cur_max_l(void* l) {
-  return emu_utf8_locale(l) ? 6 : 1;
+  return emu_utf8_locale(l) ? 4 : 1;
 }
 
 int ___mb_cur_max(void) {
@@ -37,12 +38,17 @@ static struct mbs* state(mbstate_t_* ps, struct mbs* fallback) {
   return ps ? (struct mbs*)ps : fallback;
 }
 
-static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int utf8) {
+static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int kind) {
   size_t i;
+  int utf8 = kind == EMU_CT_UTF8;
 
   if (!utf8) {
     if (!n)
       return INCOMPLETE;
+    if (kind == EMU_CT_ASCII && *s < 0) {
+      errno = EILSEQ;
+      return INVALID;
+    }
     if (pwc)
       *pwc = (unsigned char)*s;
     return *s != 0;
@@ -99,9 +105,11 @@ static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int ut
 }
 
 /* The bytes of c in buf (at most 4), or INVALID. */
-static size_t encode(char* buf, wchar c, int utf8) {
+static size_t encode(char* buf, wchar c, int kind) {
+  int utf8 = kind == EMU_CT_UTF8;
+
   if (!utf8) {
-    if (c < 0 || c > 255) {
+    if (c < 0 || c > (kind == EMU_CT_ASCII ? 127 : 255)) {
       errno = EILSEQ;
       return INVALID;
     }
@@ -142,7 +150,7 @@ size_t mbrtowc_l(wchar* pwc, const char* s, size_t n, mbstate_t_* ps, void* l) {
     st->need = 0;
     return 0;
   }
-  return decode(pwc, s, n, st, emu_utf8_locale(l));
+  return decode(pwc, s, n, st, emu_locale_ctype(l));
 }
 
 size_t mbrtowc(wchar* pwc, const char* s, size_t n, mbstate_t_* ps) {
@@ -169,7 +177,7 @@ int mbtowc_l(wchar* pwc, const char* s, size_t n, void* l) {
 
   if (!s)
     return 0;
-  r = decode(pwc, s, n, &st, emu_utf8_locale(l));
+  r = decode(pwc, s, n, &st, emu_locale_ctype(l));
   if (r == INCOMPLETE) {
     errno = EILSEQ;
     return -1;
@@ -196,7 +204,7 @@ size_t wcrtomb_l(char* s, wchar c, mbstate_t_* ps, void* l) {
   (void)ps;
   if (!s)
     return 1;
-  k = encode(buf, c, emu_utf8_locale(l));
+  k = encode(buf, c, emu_locale_ctype(l));
   for (size_t i = 0; i < k && k != INVALID; i++)
     s[i] = buf[i];
   return k;
@@ -222,7 +230,7 @@ int wctomb(char* s, wchar c) {
 int btowc_l(int c, void* l) {
   if (c == -1)
     return EMU_WEOF;
-  if (emu_utf8_locale(l))
+  if (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII)
     return c >= 0 && c < 0x80 ? c : EMU_WEOF;
   return c >= 0 && c < 256 ? c : EMU_WEOF;
 }
@@ -234,7 +242,7 @@ int btowc(int c) {
 int wctob_l(int c, void* l) {
   if (c < 0)
     return -1;
-  return c < (emu_utf8_locale(l) ? 0x80 : 256) ? c : -1;
+  return c < (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII ? 0x80 : 256) ? c : -1;
 }
 
 int wctob(int c) {
@@ -247,7 +255,7 @@ size_t mbsnrtowcs_l(wchar* dst, const char** src, size_t nms, size_t len, mbstat
   static struct mbs own;
   struct mbs* st = state(ps, &own);
   const char* s = *src;
-  int utf8 = emu_utf8_locale(l);
+  int kind = emu_locale_ctype(l);
   size_t out = 0;
 
   while (!dst || out < len) {
@@ -256,7 +264,7 @@ size_t mbsnrtowcs_l(wchar* dst, const char** src, size_t nms, size_t len, mbstat
 
     if (!nms)
       break;
-    r = decode(&wc, s, nms, st, utf8);
+    r = decode(&wc, s, nms, st, kind);
     if (r == INVALID) {
       if (dst)
         *src = s;
@@ -310,13 +318,13 @@ size_t mbstowcs(wchar* dst, const char* s, size_t len) {
    whole. */
 size_t wcsnrtombs_l(char* dst, const wchar** src, size_t nwc, size_t len, mbstate_t_* ps, void* l) {
   const wchar* s = *src;
-  int utf8 = emu_utf8_locale(l);
+  int kind = emu_locale_ctype(l);
   size_t out = 0;
 
   (void)ps;
   for (; nwc; nwc--, s++) {
     char buf[4];
-    size_t k = encode(buf, *s, utf8);
+    size_t k = encode(buf, *s, kind);
 
     if (k == INVALID) {
       if (dst)

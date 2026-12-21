@@ -22,7 +22,7 @@ int main(void) {
     CHECK(MB_CUR_MAX == 1);
   } else if (!strcmp(mode, "all")) { // LC_ALL=C.UTF-8, LANG=de_DE.UTF-8, LC_CTYPE=C
     CHECK(!strcmp(setlocale(LC_ALL, ""), "C.UTF-8"));
-    CHECK(MB_CUR_MAX == 6);
+    CHECK(MB_CUR_MAX == 4);
   } else if (!strcmp(mode, "bad")) { // LANG=xx_YY.ISO8859-1: unknown, nothing changes
     CHECK(!setlocale(LC_ALL, ""));
     CHECK(!strcmp(setlocale(LC_ALL, NULL), "C"));
