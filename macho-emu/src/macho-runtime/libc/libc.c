@@ -14,6 +14,8 @@ size_t strnlen(const char*, size_t);
 #include <runetype.h>
 #include <setjmp.h>
 #include <errno.h>
+#include <limits.h>
+#include <inttypes.h>
 #include <unistd.h>
 #include <sys/mman.h>
 #include <math.h>
@@ -65,18 +67,12 @@ struct blk {
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
 struct sink {
-  char* buf;        /* NULL: write to fd */
+  char* buf;        /* NULL: write to fd, or count only if fd < 0 */
   size_t size, pos; /* buffer capacity and characters wanted so far */
   int fd;
   char tmp[256];
   int ntmp;
 };
-
-#define F_MINUS 1
-#define F_PLUS 2
-#define F_SPACE 4
-#define F_ALT 8
-#define F_ZERO 16
 
 #define MAXATEXIT 64
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
@@ -624,51 +620,95 @@ long long llabs(long long x) {
   return x < 0 ? -x : x;
 }
 
-unsigned long long strtoull(const char* s, char** e, int base) {
-  unsigned long long r = 0;
-  int neg = 0, any = 0;
+/* The common part of strtol and strtoul. maxv is the largest value of the type; the result is returned as the bit
+   pattern of the (possibly negative) value, with maxv or the minimum value on overflow and ERANGE in errno. */
+static unsigned long long strto_core(const char* s, char** e, int base, unsigned long long maxv, int issigned) {
+  const char* p = s;
+  unsigned long long r = 0, limit, cutoff;
+  int neg = 0, any = 0, over = 0, cutlim;
 
-  while (isspace((unsigned char)*s))
-    s++;
-  if (*s == '-' || *s == '+')
-    neg = *s++ == '-';
-  if ((base == 0 || base == 16) && s[0] == '0' && (s[1] == 'x' || s[1] == 'X'))
-    s += 2, base = 16;
+  if (base < 0 || base == 1 || base > 36) {
+    errno = EINVAL;
+    if (e)
+      *e = (char*)s;
+    return 0;
+  }
+
+  while (isspace((unsigned char)*p))
+    p++;
+  if (*p == '-' || *p == '+')
+    neg = *p++ == '-';
+  if ((base == 0 || base == 16) && p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && isxdigit((unsigned char)p[2]))
+    p += 2, base = 16;
   else if (base == 0)
-    base = s[0] == '0' ? 8 : 10;
-  for (;; s++) {
+    base = p[0] == '0' ? 8 : 10;
+
+  limit = issigned && neg ? maxv + 1 : maxv;
+  cutoff = limit / base;
+  cutlim = (int)(limit % base);
+
+  for (;; p++) {
     int d;
 
-    if (*s >= '0' && *s <= '9')
-      d = *s - '0';
-    else if (*s >= 'a' && *s <= 'z')
-      d = *s - 'a' + 10;
-    else if (*s >= 'A' && *s <= 'Z')
-      d = *s - 'A' + 10;
+    if (*p >= '0' && *p <= '9')
+      d = *p - '0';
+    else if (*p >= 'a' && *p <= 'z')
+      d = *p - 'a' + 10;
+    else if (*p >= 'A' && *p <= 'Z')
+      d = *p - 'A' + 10;
     else
       break;
     if (d >= base)
       break;
-    r = r * base + d;
     any = 1;
+
+    if (over || r > cutoff || (r == cutoff && d > cutlim))
+      over = 1;
+    else
+      r = r * base + d;
   }
 
   if (e)
-    *e = (char*)s;
-  (void)any;
-  return neg ? -r : r;
+    *e = (char*)(any ? p : s);
+
+  if (over) {
+    errno = ERANGE;
+    return issigned && neg ? 0 - (maxv + 1) : maxv;
+  }
+
+  return neg ? 0 - r : r;
+}
+
+unsigned long long strtoull(const char* s, char** e, int b) {
+  return strto_core(s, e, b, ~0ULL, 0);
 }
 
 long long strtoll(const char* s, char** e, int b) {
-  return (long long)strtoull(s, e, b);
+  return (long long)strto_core(s, e, b, 0x7fffffffffffffffULL, 1);
 }
 
 unsigned long strtoul(const char* s, char** e, int b) {
-  return (unsigned long)strtoull(s, e, b);
+  return (unsigned long)strto_core(s, e, b, ~0UL, 0);
 }
 
 long strtol(const char* s, char** e, int b) {
-  return (long)strtoull(s, e, b);
+  return (long)strto_core(s, e, b, (unsigned long)LONG_MAX, 1);
+}
+
+intmax_t strtoimax(const char* s, char** e, int b) {
+  return (intmax_t)strto_core(s, e, b, 0x7fffffffffffffffULL, 1);
+}
+
+uintmax_t strtoumax(const char* s, char** e, int b) {
+  return (uintmax_t)strto_core(s, e, b, ~0ULL, 0);
+}
+
+long long strtoq(const char* s, char** e, int b) {
+  return strtoll(s, e, b);
+}
+
+unsigned long long strtouq(const char* s, char** e, int b) {
+  return strtoull(s, e, b);
 }
 
 double atof(const char* s) {
@@ -898,14 +938,22 @@ int __tolower(int c) {
 
 /* ---- stdio ---- */
 
+/* The output of the printf family: a buffer, or a file descriptor (buf == NULL, fd >= 0), or only a count
+   (buf == NULL, fd < 0). */
 static void sink_flush(struct sink* s) {
-  if (!s->buf && s->ntmp)
+  if (!s->buf && s->fd >= 0 && s->ntmp)
     write(s->fd, s->tmp, s->ntmp);
   s->ntmp = 0;
 }
 
-static void sink_put(struct sink* s, const char* p, size_t n) {
+static void sink_put(void* ctx, const char* p, size_t n) {
+  struct sink* s = ctx;
   size_t i;
+
+  if (!s->buf && s->fd < 0) {
+    s->pos += n;
+    return;
+  }
 
   for (i = 0; i < n; i++) {
     if (s->buf) {
@@ -921,358 +969,11 @@ static void sink_put(struct sink* s, const char* p, size_t n) {
   }
 }
 
-static void pad(struct sink* s, char c, int n) {
-  while (n-- > 0)
-    sink_put(s, &c, 1);
-}
-
-static void emit_num(struct sink* s, const char* sign, const char* prefix, const char* digits,
-                     int ndig, int width, int prec, int flags) {
-  int zeros = prec > ndig ? prec - ndig : 0;
-  int len = (int)strlen(sign) + (int)strlen(prefix) + zeros + ndig;
-  int sp = width > len ? width - len : 0;
-
-  if (flags & F_ZERO && !(flags & F_MINUS) && prec < 0) {
-    zeros += sp;
-    sp = 0;
-  }
-
-  if (!(flags & F_MINUS))
-    pad(s, ' ', sp);
-  sink_put(s, sign, strlen(sign));
-  sink_put(s, prefix, strlen(prefix));
-  pad(s, '0', zeros);
-  sink_put(s, digits, ndig);
-
-  if (flags & F_MINUS)
-    pad(s, ' ', sp);
-}
-
-static int utoa(char* end, unsigned long long v, int base, int upper) {
-  const char* dg = upper ? "0123456789ABCDEF" : "0123456789abcdef";
-  int n = 0;
-
-  if (!v)
-    *--end = '0', n = 1;
-  while (v) {
-    *--end = dg[v % base];
-    v /= base;
-    n++;
-  }
-
-  return n;
-}
-
-static void emit_double(struct sink* s, double v, char conv, int width, int prec, int flags) {
-  char lc = conv | 32;
-  int upper = conv != lc;
-  const char* sign = "";
-  char digits[400];
-  int nd = 0, neg = 0, e10 = 0, i;
-
-  if (v != v) {
-    emit_num(s, "", "", upper ? "NAN" : "nan", 3, width, -1, flags & ~F_ZERO);
-    return;
-  }
-
-  if (v < 0 || (v == 0 && 1 / v < 0))
-    neg = 1, v = -v;
-  sign = neg ? "-" : (flags & F_PLUS) ? "+" : (flags & F_SPACE) ? " " : "";
-
-  if (v > 1.7976931348623157e308) {
-    emit_num(s, sign, "", upper ? "INF" : "inf", 3, width, -1, flags & ~F_ZERO);
-    return;
-  }
-
-  if (prec < 0)
-    prec = 6;
-  if (lc == 'g' && prec == 0)
-    prec = 1;
-  if (lc == 'g') {
-    double x = v;
-    int ex = 0;
-    double r = 0.5;
-
-    while (x >= 10)
-      x /= 10, ex++;
-    while (x != 0 && x < 1)
-      x *= 10, ex--;
-    for (i = 1; i < prec; i++)
-      r /= 10;
-    if (x + r >= 10)
-      ex++;
-    lc = (ex < -4 || ex >= prec) ? 'e' : 'f';
-    prec = lc == 'e' ? prec - 1 : prec - 1 - ex;
-
-    if (prec < 0)
-      prec = 0;
-    conv = (char)(upper ? lc - 32 : lc);
-
-    /* %g strips trailing zeros unless '#'. */
-    flags |= 0x100;
-  }
-
-  if (lc == 'e' && v != 0) {
-    while (v >= 10)
-      v /= 10, e10++;
-    while (v < 1)
-      v *= 10, e10--;
-  }
-
-  {
-    /* v now holds the value to print as I.FFFF (for 'f' the full value). */
-    double ip = v, scale = 1;
-    unsigned long long iv;
-    char ibuf[24], fbuf[64];
-    int ni, nf = prec > 60 ? 60 : prec;
-    double frac;
-    double half = 0.5;
-
-    for (i = 0; i < nf; i++)
-      half /= 10;
-    v += half; /* round half up at the last digit */
-    if (lc == 'e' && v >= 10)
-      v /= 10, e10++;
-    ip = v;
-
-    if (ip >= 18446744073709551615.0) {
-      /* Out of range of the integer path: print the leading digits. */
-      ni = 0;
-
-      while (ip >= 1e19)
-        ip /= 10, scale *= 10, ni++;
-      iv = (unsigned long long)ip;
-      nd = utoa(ibuf + 24, iv, 10, 0);
-      memcpy(digits, ibuf + 24 - nd, nd);
-
-      for (i = 0; i < ni; i++)
-        digits[nd++] = '0';
-      frac = 0;
-    } else {
-      iv = (unsigned long long)ip;
-      frac = ip - (double)iv;
-      nd = utoa(ibuf + 24, iv, 10, 0);
-      memcpy(digits, ibuf + 24 - nd, nd);
-    }
-
-    ni = nd;
-
-    for (i = 0; i < nf; i++) {
-      int d;
-      frac *= 10;
-      d = (int)frac;
-      frac -= d;
-      fbuf[i] = (char)('0' + d);
-    }
-
-    {
-      int fl = nf;
-
-      if (flags & 0x100 && !(flags & F_ALT))
-        while (fl > 0 && fbuf[fl - 1] == '0')
-          fl--;
-      if (fl || (flags & F_ALT))
-        digits[nd++] = '.';
-      memcpy(digits + nd, fbuf, fl);
-      nd += fl;
-    }
-
-    if (lc == 'e') {
-      int ae = e10 < 0 ? -e10 : e10;
-      digits[nd++] = upper ? 'E' : 'e';
-      digits[nd++] = e10 < 0 ? '-' : '+';
-
-      if (ae >= 100)
-        digits[nd++] = (char)('0' + ae / 100);
-      digits[nd++] = (char)('0' + ae / 10 % 10);
-      digits[nd++] = (char)('0' + ae % 10);
-    }
-
-    (void)ni;
-  }
-
-  emit_num(s, sign, "", digits, nd, width, -1, flags);
-}
+/* libc/vformat.c */
+extern int __emu_vformat(void (*)(void*, const char*, size_t), void*, const char*, va_list);
 
 static int vformat(struct sink* s, const char* f, va_list ap) {
-  for (; *f; f++) {
-    int flags = 0, width = 0, prec = -1, lng = 0;
-    char c, nb[40];
-
-    if (*f != '%') {
-      sink_put(s, f, 1);
-      continue;
-    }
-
-    f++;
-
-    for (;; f++) {
-      if (*f == '-')
-        flags |= F_MINUS;
-      else if (*f == '+')
-        flags |= F_PLUS;
-      else if (*f == ' ')
-        flags |= F_SPACE;
-      else if (*f == '#')
-        flags |= F_ALT;
-      else if (*f == '0')
-        flags |= F_ZERO;
-      else
-        break;
-    }
-
-    if (*f == '*') {
-      width = va_arg(ap, int);
-
-      if (width < 0)
-        flags |= F_MINUS, width = -width;
-      f++;
-    } else
-      while (*f >= '0' && *f <= '9')
-        width = width * 10 + *f++ - '0';
-    if (*f == '.') {
-      f++;
-      prec = 0;
-
-      if (*f == '*') {
-        prec = va_arg(ap, int);
-        f++;
-      } else
-        while (*f >= '0' && *f <= '9')
-          prec = prec * 10 + *f++ - '0';
-    }
-
-    for (;; f++) {
-      if (*f == 'l')
-        lng += *(f + 1) == 'l' ? (f++, 2) : 1;
-      else if (*f == 'h')
-        lng -= 1;
-      else if (*f == 'z' || *f == 't')
-        lng = 1;
-      else if (*f == 'j' || *f == 'q')
-        lng = 2; /* Darwin q: long long */
-      else if (*f == 'L')
-        lng = 2;
-      else
-        break;
-    }
-
-    c = *f;
-    if (!c)
-      break;
-    switch (c) {
-      case '%':
-        sink_put(s, "%", 1);
-        break;
-
-      case 'c': {
-        char ch = (char)va_arg(ap, int);
-
-        if (!(flags & F_MINUS))
-          pad(s, ' ', width - 1);
-        sink_put(s, &ch, 1);
-
-        if (flags & F_MINUS)
-          pad(s, ' ', width - 1);
-      } break;
-      case 's': {
-        const char* str = va_arg(ap, const char*);
-        int n;
-
-        if (!str)
-          str = "(null)";
-        n = prec >= 0 ? (int)strnlen(str, prec) : (int)strlen(str);
-
-        if (!(flags & F_MINUS))
-          pad(s, ' ', width - n);
-        sink_put(s, str, n);
-
-        if (flags & F_MINUS)
-          pad(s, ' ', width - n);
-      } break;
-      case 'd':
-      case 'i': {
-        long long v;
-        unsigned long long u;
-        int n;
-        const char* sign;
-
-        if (lng >= 2)
-          v = va_arg(ap, long long);
-        else if (lng == 1)
-          v = va_arg(ap, long);
-        else {
-          v = va_arg(ap, int);
-
-          if (lng == -1)
-            v = (short)v;
-          else if (lng <= -2)
-            v = (signed char)v;
-        }
-
-        u = v < 0 ? 0 - (unsigned long long)v : (unsigned long long)v;
-        sign = v < 0 ? "-" : (flags & F_PLUS) ? "+" : (flags & F_SPACE) ? " " : "";
-        n = utoa(nb + 40, u, 10, 0);
-
-        if (prec == 0 && v == 0)
-          n = 0;
-        emit_num(s, sign, "", nb + 40 - n, n, width, prec, flags);
-      } break;
-      case 'u':
-      case 'x':
-      case 'X':
-      case 'o': {
-        unsigned long long u;
-        int n, base = c == 'o' ? 8 : c == 'u' ? 10 : 16;
-        const char* prefix = "";
-
-        if (lng >= 2)
-          u = va_arg(ap, unsigned long long);
-        else if (lng == 1)
-          u = va_arg(ap, unsigned long);
-        else {
-          u = va_arg(ap, unsigned);
-
-          if (lng == -1)
-            u = (unsigned short)u;
-          else if (lng <= -2)
-            u = (unsigned char)u;
-        }
-
-        n = utoa(nb + 40, u, base, c == 'X');
-        if (prec == 0 && u == 0)
-          n = 0;
-        if (flags & F_ALT && u)
-          prefix = c == 'x' ? "0x" : c == 'X' ? "0X" : "";
-        if (flags & F_ALT && c == 'o' && prec <= n && u)
-          prec = n + 1;
-        emit_num(s, "", prefix, nb + 40 - n, n, width, prec, flags);
-      } break;
-      case 'p': {
-        unsigned long long u = (uintptr_t)va_arg(ap, void*);
-        int n = utoa(nb + 40, u, 16, 0);
-        emit_num(s, "", "0x", nb + 40 - n, n, width, prec, flags);
-      } break;
-      case 'f':
-      case 'F':
-      case 'e':
-      case 'E':
-      case 'g':
-      case 'G':
-        emit_double(s, va_arg(ap, double), c, width, prec, flags);
-        break;
-
-      case 'n':
-        *va_arg(ap, int*) = (int)s->pos;
-        break;
-
-      default:
-        sink_put(s, "%", 1);
-        sink_put(s, &c, 1);
-    }
-  }
-
-  return (int)s->pos;
+  return __emu_vformat(sink_put, s, f, ap);
 }
 
 static int fd_of(FILE* fp) {
@@ -1293,6 +994,27 @@ int vfprintf(FILE* fp, const char* f, va_list ap) {
   return r;
 }
 
+int vdprintf(int fd, const char* f, va_list ap) {
+  struct sink s;
+  int r;
+  s.buf = 0;
+  s.size = s.pos = 0;
+  s.ntmp = 0;
+  s.fd = fd;
+  r = vformat(&s, f, ap);
+  sink_flush(&s);
+  return r;
+}
+
+int dprintf(int fd, const char* f, ...) {
+  va_list ap;
+  int r;
+  va_start(ap, f);
+  r = vdprintf(fd, f, ap);
+  va_end(ap);
+  return r;
+}
+
 int vprintf(const char* f, va_list ap) {
   return vfprintf(stdout, f, ap);
 }
@@ -1304,9 +1026,10 @@ int vsnprintf(char* b, size_t n, const char* f, va_list ap) {
   s.size = n;
   s.pos = 0;
   s.ntmp = 0;
+  s.fd = -1;
   r = vformat(&s, f, ap);
 
-  if (n)
+  if (n && b)
     b[s.pos < n ? s.pos : n - 1] = 0;
   return r;
 }
@@ -1517,52 +1240,6 @@ void perror(const char* s) {
   }
 
   write(2, "error\n", 6);
-}
-
-/* Only %s, %d and whitespace in the format; enough for "%s" of the GCC tests. */
-int fscanf(FILE* fp, const char* f, ...) {
-  va_list ap;
-  int n = 0, c;
-  va_start(ap, f);
-
-  for (; *f; f++) {
-    if (*f == '%' && (f[1] == 's' || f[1] == 'd')) {
-      char* d = va_arg(ap, char*);
-      int neg = 0, v = 0, got = 0;
-
-      while ((c = fgetc(fp)) == ' ' || c == '\t' || c == '\n')
-        ;
-      if (f[1] == 's') {
-        while (c != EOF && c != ' ' && c != '\t' && c != '\n') {
-          *d++ = (char)c;
-          got = 1;
-          c = fgetc(fp);
-        }
-        *d = 0;
-      } else {
-        if (c == '-') {
-          neg = 1;
-          c = fgetc(fp);
-        }
-        while (c >= '0' && c <= '9') {
-          v = v * 10 + (c - '0');
-          got = 1;
-          c = fgetc(fp);
-        }
-        *(int*)d = neg ? -v : v;
-      }
-
-      if (c != EOF)
-        lseek(fp->_file, -1, 1);
-      if (!got)
-        break;
-      n++;
-      f++;
-    }
-  }
-
-  va_end(ap);
-  return n;
 }
 
 /* ---- misc ---- */

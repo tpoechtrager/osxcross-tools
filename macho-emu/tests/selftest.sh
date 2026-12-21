@@ -164,6 +164,7 @@ fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
 arc4random arc4random 0
+fmt fmt 0 -- --timeout 300
 readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 mkstemp mkstemp 0

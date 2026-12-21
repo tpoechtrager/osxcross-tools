@@ -717,7 +717,11 @@ Real implementations of the functions that are easy to miss:
   the memory that the host has available), `vm_allocate`, `vm_deallocate`, `vm_remap`. `mmap` (anonymous) and `munmap` give 64-bit programs  
   up to 188 GB of address space, and the memory of a freed block goes back to the host with `--native`;  
   32-bit programs get 1 GB.  
-- Numbers: `atof`, `strtod`, `arc4random` (from the host).  
+- Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
+  included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
+  and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
+  rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
+  `arc4random` comes from the host.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`

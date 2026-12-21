@@ -116,6 +116,9 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/netdb.c"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libsystem-os.c" -o "$O/obj/libsystem-os.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/vformat.c" -o "$O/obj/vformat.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strtod.c" -o "$O/obj/strtod.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/scanf.c" -o "$O/obj/scanf.o"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
 fi

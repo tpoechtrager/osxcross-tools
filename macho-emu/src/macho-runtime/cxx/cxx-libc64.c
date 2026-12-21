@@ -11,6 +11,9 @@ typedef int wchar;
 typedef int wint;
 typedef void* locale_t_;
 extern int vsnprintf(char*, size_t, const char*, va_list);
+extern double strtod(const char*, char**);
+extern float strtof(const char*, char**);
+extern long double strtold(const char*, char**);
 extern int atexit(void (*)(void));
 extern unsigned long long strtoull(const char*, char**, int);
 extern long long strtoll(const char*, char**, int);
@@ -373,68 +376,6 @@ char* nl_langinfo_l(int item, void* l) {
   return "US-ASCII";
 }
 
-double strtod(const char* s, char** e) {
-  const char* p = s;
-  int neg = 0, any = 0, ex = 0;
-  double v = 0;
-
-  while (*p == ' ')
-    p++;
-  if (*p == '-' || *p == '+')
-    neg = *p++ == '-';
-  for (; *p >= '0' && *p <= '9'; p++, any = 1)
-    v = v * 10 + (*p - '0');
-  if (*p == '.')
-    for (p++; *p >= '0' && *p <= '9'; p++, any = 1) {
-      v = v * 10 + (*p - '0');
-      ex--;
-    }
-  if (any && (*p == 'e' || *p == 'E')) {
-    const char* q = p + 1;
-    int n = 0, g = 0;
-
-    if (*q == '-' || *q == '+')
-      n = *q++ == '-';
-    if (*q >= '0' && *q <= '9') {
-      while (*q >= '0' && *q <= '9')
-        g = g * 10 + (*q++ - '0');
-      ex += n ? -g : g;
-      p = q;
-    }
-  }
-
-  for (; ex > 0; ex--)
-    v *= 10;
-  for (; ex < 0; ex++)
-    v /= 10;
-  if (e)
-    *e = (char*)(any ? p : s);
-  return neg ? -v : v;
-}
-
-float strtof(const char* s, char** e) {
-  return strtod(s, e);
-}
-
-long double strtold(const char* s, char** e) {
-  return strtod(s, e);
-}
-
-double strtod_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtod(s, e);
-}
-
-float strtof_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtod(s, e);
-}
-
-long double strtold_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtod(s, e);
-}
-
 /* Wide to narrow: the digits of a number are ASCII. */
 static size_t narrow(const wchar* s, char* b, size_t n) {
   size_t i = 0;
@@ -463,19 +404,19 @@ WCS(wcstol, long, (long)strtoll(b, &end, base))
 WCS(wcstoul, unsigned long, (unsigned long)strtoull(b, &end, base))
 WCS(wcstoll, long long, strtoll(b, &end, base))
 WCS(wcstoull, unsigned long long, strtoull(b, &end, base))
-#define WCSF(name, type)                                                                           \
+#define WCSF(name, type, conv)                                                                           \
   type name(const wchar* s, wchar** e) {                                                           \
     char b[128];                                                                                   \
     char* end;                                                                                     \
     narrow(s, b, sizeof b);                                                                        \
-    type v = strtod(b, &end);                                                                      \
+    type v = conv(b, &end);                                                                      \
     if (e)                                                                                         \
       *e = (wchar*)s + (end - b);                                                                  \
     return v;                                                                                      \
   }
-WCSF(wcstod, double)
-WCSF(wcstof, float)
-WCSF(wcstold, long double)
+WCSF(wcstod, double, strtod)
+WCSF(wcstof, float, strtof)
+WCSF(wcstold, long double, strtold)
 
 int snprintf_l(char* b, size_t n, void* l, const char* f, ...) {
   va_list ap;
@@ -507,30 +448,6 @@ int swprintf(wchar* b, size_t n, const wchar* f, ...) {
   (void)n;
   (void)f;
   return -1;
-}
-
-/* libc++ reads only pointers ("%p") with sscanf. */
-int sscanf(const char* s, const char* f, ...) {
-  va_list ap;
-  unsigned long long v;
-  char* end;
-  va_start(ap, f);
-
-  if (f[0] == '%' && f[1] == 'p') {
-    void** p = va_arg(ap, void**);
-    v = strtoull(s, &end, 16);
-
-    if (end == s) {
-      va_end(ap);
-      return 0;
-    }
-    *p = (void*)(size_t)v;
-    va_end(ap);
-    return 1;
-  }
-
-  va_end(ap);
-  return 0;
 }
 
 int catopen(const char* n, int f) {
