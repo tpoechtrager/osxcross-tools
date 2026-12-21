@@ -264,6 +264,11 @@ arm64 macOS executable uses `arm64-macos/libsystem` if present. If the platform 
 the loader falls back to `arm64/libsystem` or `x86_64/libsystem`. If a macOS symbol is missing,  
 check that you built the macOS runtime first. i386 programs use `i386-macos/libsystem`.
 
+Programs and dylibs for macOS 10.4 and 10.5 have no `LC_DYLD_INFO`. The loader binds them through the  
+indirect symbol table and the external relocations, and rebases a dylib through its local relocations.  
+A program for macOS before 10.8 starts in `crt1.o` of the SDK (`LC_UNIXTHREAD`). The loader calls its  
+`main` directly, as for armv6.
+
 The loader follows the install name, expanding `@executable_path`, `@loader_path` and `@rpath`.  
 Use `--lib-dir` to supply extra search directories. You can try this with the arm64 self-test  
 that copies an executable away from its dylib.  

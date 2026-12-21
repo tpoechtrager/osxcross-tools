@@ -731,6 +731,31 @@ for t in -:64 i386:86 x86_64:64 cpu-coreduo:86; do
   "$EMU_RUN" $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
+# Programs for macOS 10.4 to 10.6, linked by the Clang driver: LC_UNIXTHREAD and crt1.o of the SDK, and before 10.6
+# no LC_DYLD_INFO (the indirect symbol table and the relocations bind them).
+CC386="$CLANG_DIR/clang"; [ "${EMU_PREBUILT:-0}" = 1 ] && CC386=true
+for v in 10.4 10.5 10.6; do
+  out=$OUT/dyn-print-$v
+  "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
+  n=$((n+1))
+  if [ ! -x "$out" ]; then echo "FAIL dyn-print $v: does not build"; fail=$((fail+1)); continue; fi
+  "$EMU_RUN" "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  [ $rc = 0 ] || { echo "FAIL dyn-print $v: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
+  diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $v: output differs"; fail=$((fail+1)); }
+done
+# A dylib of that format, which the loader slides.
+mkdir -p "$OUT/classic"
+cl() { "$CC386" -target i386-apple-macos10.5 -isysroot "$SDK" -O2 -fuse-ld="$LD" "$@" >> "$OUT/classic/ld.log" 2>&1; }
+rm -f "$OUT/classic/ld.log"
+cl -c -DDATA "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/data.o" && cl -c -DCODE "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/code.o" \
+  && cl -dynamiclib -install_name @executable_path/libclassic.dylib "$OUT/classic/data.o" "$OUT/classic/code.o" -o "$OUT/classic/libclassic.dylib" \
+  && cl -DMAIN "$B/tests/selftest/classic-dylib.c" "$OUT/classic/libclassic.dylib" -o "$OUT/classic/classic-main"
+n=$((n+1))
+if [ ! -x "$OUT/classic/classic-main" ]; then echo "FAIL classic-dylib: does not build"; fail=$((fail+1))
+else
+  "$EMU_RUN" "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL classic-dylib: exit $rc: $(tail -1 "$OUT/classic/out")"; fail=$((fail+1)); }
+fi
 fi
 case $EMU_ARCH in armv6|armv7|armv7s|armv7k)
 # A program linked by the Clang driver as for a device (PIE, libSystem; on armv6 crt1.o of the SDK and

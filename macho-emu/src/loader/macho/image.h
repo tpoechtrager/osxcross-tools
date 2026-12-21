@@ -77,6 +77,8 @@ public:
   bool unixthread = false;
   bool has_symtab = false;
   uint32_t symtab[4] = {0};
+  bool has_dysymtab = false;
+  uint32_t dysymtab[18] = {0}; // LC_DYSYMTAB: indirect symbols at 12 and 13, relocations from 14
   Image* loader = nullptr; // the image that loaded this one
   bool depsLoaded = false;
 

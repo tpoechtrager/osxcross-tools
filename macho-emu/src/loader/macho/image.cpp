@@ -83,6 +83,12 @@ Image::Image(const std::string& p, Bytes data, bool wide_)
       }
 
       has_symtab = true;
+    } else if (cmd == LC_DYSYMTAB) {
+      for (int k = 0; k < 18; k++) {
+        dysymtab[k] = get<uint32_t>(d, o + 8 + 4 * k);
+      }
+
+      has_dysymtab = true;
     } else if (cmd == LC_LOAD_DYLIB || cmd == LC_LOAD_WEAK_DYLIB || cmd == LC_REEXPORT_DYLIB ||
                cmd == LC_LOAD_UPWARD_DYLIB || cmd == LC_ID_DYLIB) {
       uint32_t nameoff = get<uint32_t>(d, o + 8);

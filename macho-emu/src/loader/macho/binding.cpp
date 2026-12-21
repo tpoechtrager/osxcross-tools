@@ -21,6 +21,8 @@ void DynLoader::fix(Image* img) {
     chainedFixups(img);
   } else if (img->has_info) {
     classicFixups(img);
+  } else if (img->has_dysymtab) {
+    relocationFixups(img);
   }
 }
 

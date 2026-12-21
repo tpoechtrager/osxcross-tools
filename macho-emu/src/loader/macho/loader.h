@@ -85,6 +85,7 @@ private:
   void fix(Image* img);
   void chainedFixups(Image* img);
   void classicFixups(Image* img);
+  void relocationFixups(Image* img);
   void rebase(Image* img, uint64_t off, uint64_t size);
   void undefined(Image* img, const std::vector<std::string>& missing);
   uint64_t rd(Image* img, uint64_t addr, int n);
