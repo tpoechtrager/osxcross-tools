@@ -7,7 +7,7 @@
 #   make rt        build/macho-runtime/*, built again when a file of src/macho-runtime/ or env.sh changed
 #   make rt-all    every runtime again
 #   make check     self tests: arm64, armv7 and x86_64 in Unicorn (skipped without an SDK), then
-#                  native: x86_64 on an x86_64 Linux host, arm64 and armv7 on an aarch64 Linux host
+#                  native: x86_64 on an x86_64 Linux host, arm64, arm64_32 and armv7 on an aarch64 Linux host
 #                  (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
 # CXX selects the compiler of the loader (make CXX=clang++). V=1 shows the commands of the runtime build
@@ -54,6 +54,7 @@ ifeq ($(HOST_ARCH)-$(HOST_OS),x86_64-Linux)
 endif
 ifeq ($(HOST_ARCH)-$(HOST_OS),aarch64-Linux)
 	EMU_NATIVE=1 EMU_ARCH=arm64 tests/selftest.sh
+	EMU_NATIVE=1 EMU_ARCH=arm64_32 tests/selftest.sh
 	EMU_NATIVE=1 EMU_ARCH=armv7 tests/selftest.sh
 endif
 

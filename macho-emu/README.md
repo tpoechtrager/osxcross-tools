@@ -236,7 +236,7 @@ EMU_RUN=emu-run EMU_ARCH=arm64 tests/selftest.sh -v
 ```
 
 `make check` runs arm64, armv7 and x86_64 under Unicorn. On x86_64 Linux it also runs x86_64  
-natively, on aarch64 Linux arm64 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
+natively, on aarch64 Linux arm64, arm64_32 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
 It builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
 skipped. On a Mac, use the [prebuilt tests](#running-on-macos).
 
@@ -574,6 +574,11 @@ On x86_64 Linux, use `--native` for x86_64 binaries. On aarch64 Linux you can ru
 arm64_32 binaries. For 32-bit ARM code you also need a CPU with AArch32 and a kernel built with  
 `CONFIG_COMPAT`. On older ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to  
 avoid instructions that Clang emits for its default Apple M1 target.
+
+arm64_32 programs run in the same helper as arm64 programs. The loader keeps all of their memory below 4 GB,  
+as under Unicorn. A branch to an address with garbage in the upper half, which Clang emits for an  
+indirect `goto`, continues at the lower half, as on the processor of a watch. On a universal watchOS  
+binary, `--native` picks the arm64_32 slice over armv7k.
 
 A helper process maps the program into memory shared with the loader. When the program makes  
 a system call, seccomp traps it and the helper passes the registers to the loader. Both modes  
