@@ -92,27 +92,27 @@ PrimeCurve::PrimeCurve(const char *prime, const char *orderHex, const char *b,
 }
 
 PrimeCurve::Element PrimeCurve::toElement(const BigNum &value) const {
-  Element e = {};
+  Element e = {{0}};
   field.toMontgomery(e.v, value);
   return e;
 }
 
 PrimeCurve::Element PrimeCurve::multiply(const Element &a,
                                        const Element &b) const {
-  Element r = {};
+  Element r = {{0}};
   field.multiply(r.v, a.v, b.v);
   return r;
 }
 
 PrimeCurve::Element PrimeCurve::add(const Element &a, const Element &b) const {
-  Element r = {};
+  Element r = {{0}};
   field.add(r.v, a.v, b.v);
   return r;
 }
 
 PrimeCurve::Element PrimeCurve::subtract(const Element &a,
                                        const Element &b) const {
-  Element r = {};
+  Element r = {{0}};
   field.subtract(r.v, a.v, b.v);
   return r;
 }
