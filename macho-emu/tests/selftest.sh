@@ -176,6 +176,7 @@ libc-rand libc-rand 0
 libc-sort libc-sort 0
 readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
+fork-exec fork-exec 0 -- --timeout 60
 mkstemp mkstemp 0
 bsd-compat bsd-compat 0
 strftime strftime 0

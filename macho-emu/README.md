@@ -366,7 +366,8 @@ the DWARF entries that libunwind needs.
 ### Starting other programs
 
 A guest can start a program with `posix_spawn`, `posix_spawnp`, `execve` or `execvp` in both  
-Unicorn and native mode. Only Unicorn supports `fork`.
+Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native` and  
+real threads, `fork` works as `vfork`: see the end of this section.
 
 | Program started by the guest | How it runs |
 |---|---|
@@ -475,7 +476,8 @@ same time: atomics, memory ordering and contention are real. `--timeout` is then
 for a program that deadlocks (exit 117; the loader cannot see that all threads wait), and  
 `sleep` and timed waits take their real time. The C library and the pthread functions use locks and  
 atomic operations for this, so a program that is correct on a real Mac is correct here.  
-`fork` returns `ENOTSUP` in this mode.
+`fork` of 64-bit programs works as `vfork` in this mode (see [Starting other programs](#starting-other-programs));  
+32-bit programs get `ENOTSUP`.
 
 `--native --green-threads` keeps the behavior of Unicorn on the host CPU. The threads take turns  
 on one CPU. A timer ends each turn instead of an instruction count, so the threads interleave  
@@ -875,7 +877,14 @@ The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, 
 directory gives `EPERM`, as on Darwin.  
 A child that `fork` made and that exits without `exec` works with Unicorn and with  
 `--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
-threads `fork` fails with `ENOTSUP`.
+threads, a 64-bit program cannot copy the process. `fork` then returns 0 in a child that runs in  
+the parent, on its stack, until it calls `execve` (or `execv`, `execvp`, ...) or `_exit`, as after  
+`vfork`. The `dup2` and `close` calls of the child are recorded and applied to the new program, so  
+the descriptors of the parent do not change. `execve` starts the program as `posix_spawn` does, and  
+`_exit` starts a shell that exits with the status. The parent then continues in `fork` with the  
+pid of that process, and `waitpid` works as for any spawned program. Everything else that the  
+child changes (memory, the working directory, signal handlers) it changes for the parent too.  
+32-bit programs get `ENOTSUP`.
 
 ### Math library
 

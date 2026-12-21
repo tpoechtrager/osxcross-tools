@@ -153,7 +153,8 @@ its channel), found from the stack pointer in the signal handler.
   wakes the first one, which throws it from `runThreads`. `main.cpp` does not delete the machine, so that  
   threads of the loader that are still running do not use freed objects.
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
-  when the loader ends. `fork` fails with `ENOTSUP`, and `exec` ends the helper before it replaces  
+  when the loader ends. `fork` fails with `ENOTSUP` (the runtime of 64-bit programs turns that into a  
+  `vfork`-like child, see libc/process.c), and `exec` ends the helper before it replaces  
   the loader.
 - A deadlock cannot be detected: `--timeout` ends the run with 117.
 

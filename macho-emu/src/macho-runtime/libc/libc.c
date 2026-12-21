@@ -620,7 +620,10 @@ void exit(int status) {
   _exit(status);
 }
 
+extern void emu_vfork_exit(int status); /* process.c: the child of fork in --native mode ends here */
+
 void _exit(int status) {
+  emu_vfork_exit(status);
   __armv7run_exit(status);
 }
 

@@ -178,6 +178,9 @@ if [ $A64 = 1 ]; then
 else
   par clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S" -o "$O/obj/tlv-asm.o"
 fi
+if [ $A64 = 1 ] && [ "$EMU_ARCH" != arm64_32 ]; then # fork of the 64-bit programs
+  par clang $CF -c "$B/src/macho-runtime/libc/fork.S" -o "$O/obj/fork.o"
+fi
 if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
   par clang $CF -c "$B/src/macho-runtime/libc/chkstk-x86_64.S" -o "$O/obj/chkstk.o"
 fi
