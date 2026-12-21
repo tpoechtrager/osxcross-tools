@@ -19,6 +19,8 @@
 #include "common/formats/compress/gzip.h"
 
 #include "common/tests/harness/fixtures.h"
+#include "common/tests/harness/python.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -399,4 +401,50 @@ TEST("decoding zlib reports a failing input") {
   std::string error;
   CHECK(!compress::decodeZlibStream(input, sink, error));
   CHECK_EQ(error, "disk on fire");
+}
+
+
+// encodeZlib() is checked with Python's zlib, which decodes the stream and
+// compares the data.
+TEST("encodeZlib makes streams that Python's zlib decodes") {
+  harness::requirePython();
+  const std::string dir = ut::tmpDir() + "/";
+  std::string text;
+
+  for (int i = 0; i < 5000; ++i)
+    text += "<file id=\"" + std::to_string(i) + "\"/>\n";
+
+  const std::vector<Bytes> inputs = {Bytes(), bytes("a"), bytes(text),
+                                     Bytes(100000, 0x55)};
+
+  for (size_t i = 0; i < inputs.size(); ++i) {
+    for (int level : {1, 9, 12}) {
+      ut::Context context(std::to_string(i) + "/" + std::to_string(level));
+      Bytes encoded;
+      std::string error;
+      REQUIRE(compress::encodeZlib(level, inputs[i].data(), inputs[i].size(),
+                                   encoded, error));
+      CHECK_EQ(encoded[0], 0x78);
+      CHECK_EQ(encoded[1], 0xda);
+      REQUIRE(ut::writeFile(dir + "z.bin",
+                            std::string(encoded.begin(), encoded.end())));
+      REQUIRE(ut::writeFile(dir + "plain.bin",
+                            std::string(inputs[i].begin(), inputs[i].end())));
+      harness::runPython("import sys, zlib\n"
+                         "d = zlib.decompressobj()\n"
+                         "out = d.decompress(open('z.bin','rb').read())\n"
+                         "assert d.eof and not d.unused_data\n"
+                         "assert out == open('plain.bin','rb').read()\n");
+
+      Bytes decoded;
+      CHECK(decode(encoded, inputs[i].size(), decoded, error) ==
+            compress::ZLIB_OK);
+      CHECK(decoded == inputs[i]);
+    }
+  }
+
+  Bytes encoded;
+  std::string error;
+  CHECK(!compress::encodeZlib(0, nullptr, 0, encoded, error));
+  CHECK(!compress::encodeZlib(13, nullptr, 0, encoded, error));
 }
