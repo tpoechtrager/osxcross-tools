@@ -380,7 +380,7 @@ fi
 }
 dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
-# selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH.
+# selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
 local D=$OUT/dl L=$OUT/dl.ld.log S=$B/tests/selftest tlv= rc
 case $EMU_ARCH in armv6|armv7|armv7s) tlv=-DNO_TLV;; esac
 dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$L" 2>&1; }
@@ -399,15 +399,19 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   dlcc -dynamiclib -install_name @rpath/libdlmissing.dylib "$S/dlfcn-weak.c" -o "$D/link/libdlmissing.dylib"
   dlcc -dynamiclib -install_name @rpath/libdlbroken.dylib "$S/dlfcn-broken.c" "$D/link/libdlmissing.dylib" \
     -o "$D/sub/libdlbroken.dylib"
+  dlcc -dynamiclib -install_name @rpath/libdlinterpose.dylib "$S/dlfcn-interpose-lib.c" -o "$D/sub/libdlinterpose.dylib"
+  dlcc "$S/dlfcn-interpose.c" "$D/sub/libdlinterpose.dylib" -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-interpose"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
-n=$((n+2))
-if [ ! -x "$D/dlfcn-main" ]; then echo "FAIL dlfcn: does not build (see $L)"; fail=$((fail+2)); return; fi
+n=$((n+3))
+if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dlfcn: does not build (see $L)"; fail=$((fail+3)); return; fi
 "$EMU_RUN" $NATIVE_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn: exit $rc: $(cat "$OUT/dlfcn.out")$(tail -1 "$OUT/dlfcn.err")"; fail=$((fail+1)); }
 "$EMU_RUN" $NATIVE_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
+"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dlfcn-interpose: check $rc failed: $(tail -1 "$OUT/dlfcn-interpose.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then

@@ -308,8 +308,12 @@ its mach header and the nearest symbol (from the symbol table, also local ones).
 one; those of `_dyld_register_func_for_remove_image` run at `dlclose`. The C library image is listed  
 as `/usr/lib/libSystem.B.dylib`.
 
+Dylibs loaded at launch can replace functions with a `__DATA,__interpose` section, as with dyld. The  
+replacement applies to the imports of all other images, including those of `dlopen`, but not to calls  
+inside the C library image. `dlsym` is not affected.
+
 Not supported: symbols with a resolver function (`EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER`), which are  
-reported as not found; interposing (`__DATA,__interpose`) and `DYLD_INSERT_LIBRARIES`. The table for  
+reported as not found; interposing by the program itself and `DYLD_INSERT_LIBRARIES`. The table for  
 thread-local variables has 256 entries for the whole run: entries of unloaded images are not reused.
 
 A dylib below `/usr/lib` that the loader does not find at its path or in `--lib-dir` is taken  

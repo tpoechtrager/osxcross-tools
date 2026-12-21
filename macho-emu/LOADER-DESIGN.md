@@ -51,7 +51,8 @@ program (chained fixups, `LC_RPATH`, TLV descriptors).
 loads and binds with the same `find`, `loadDeps` and `fix`, undoes a failed `dlopen`, and writes new  
 entries into `emu_images` and `emu_tls_info`. The initializers and terminators run in the guest: the  
 loader returns their ranges. `dlclose` is two calls, so that the image stays mapped while its  
-terminators run.
+terminators run. Dylibs with `__interpose` are fixed up first; `lookup` then replaces the functions  
+they name for all other images.
 
 `macho/rebase.cpp` handles classic rebase opcodes. Chained fixups interleave rebases and binds,  
 so both operations share a walk in `macho/binding.cpp`. Once addresses are final,  

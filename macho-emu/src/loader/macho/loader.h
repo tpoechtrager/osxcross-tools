@@ -63,6 +63,10 @@ private:
   int tlsNext = 0;
   std::vector<std::pair<uint64_t, uint64_t>> freeRanges; // address ranges of unloaded dylibs
   std::vector<Image*> pending;                            // unloaded by dlclose, still mapped
+  // __DATA,__interpose of the dylibs loaded at launch: the address of a function -> that of its
+  // replacement, for the binds of every other image.
+  std::unordered_map<uint64_t, uint64_t> interposed;
+  std::unordered_set<Image*> interposers;
   bool openingBundle = false; // dlopen looks for its image: a bundle is fine (not as a dependency)
 
   std::string expand(const std::string& p, Image* img);
@@ -75,6 +79,8 @@ private:
   bool search(Image* k, const std::string& name, uint64_t& addr, bool& weak,
               std::unordered_set<Image*>* seen = nullptr);
   bool lookup(Image* img, int64_t ordinal, const std::string& name, uint64_t& out);
+  bool lookupDefinition(Image* img, int64_t ordinal, const std::string& name, uint64_t& out);
+  void readInterposing(Image* img);
   bool missingDylib(Image* img, int64_t ordinal);
   void fix(Image* img);
   void chainedFixups(Image* img);

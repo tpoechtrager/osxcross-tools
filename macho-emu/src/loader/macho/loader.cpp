@@ -461,9 +461,28 @@ bool DynLoader::search(Image* k, const std::string& name, uint64_t& addr, bool& 
   return false;
 }
 
+// The definition of the import, or the replacement that a dylib with __DATA,__interpose gives
+// for it. The binds of that dylib itself keep the definition.
+bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uint64_t& out) {
+  if (!lookupDefinition(img, ordinal, name, out)) {
+    return false;
+  }
+
+  if (!interposed.empty() && !interposers.count(img)) {
+    auto it = interposed.find(out);
+
+    if (it != interposed.end()) {
+      out = it->second;
+    }
+  }
+
+  return true;
+}
+
 // Flat lookup stops at the first definition. Weak lookup keeps searching
 // for a strong definition, falling back to the first weak one in load order.
-bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uint64_t& out) {
+bool DynLoader::lookupDefinition(Image* img, int64_t ordinal, const std::string& name,
+                                 uint64_t& out) {
   uint64_t a;
   bool weak;
 
@@ -557,8 +576,16 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
     img->pinned = true; // dyld never unloads the images of the launch
   }
 
+  // Interposing: the dylibs with __interpose first, so that their tuples hold addresses when the
+  // others are bound. As with dyld, only dylibs of the launch interpose.
+  for (size_t i = 1; i < images.size(); i++) {
+    readInterposing(images[i]);
+  }
+
   for (size_t i = 0; i < images.size(); i++) {
-    fix(images[i]); // images are not added by fix
+    if (!interposers.count(images[i])) {
+      fix(images[i]); // images are not added by fix
+    }
   }
 
   for (Image* img : images) {
@@ -613,4 +640,30 @@ std::vector<Image*> DynLoader::initOrder() {
   }
 
   return out;
+}
+
+// The tuples (replacement, function) of the section __interpose (S_INTERPOSING) of the dylib IMG,
+// which is fixed up for that.
+void DynLoader::readInterposing(Image* img) {
+  for (auto& seg : machoSegments(img->d)) {
+    for (auto& s : seg.secs) {
+      if (s.type != 0xd && s.name != "__interpose") {
+        continue;
+      }
+
+      if (!interposers.count(img)) {
+        fix(img);
+        interposers.insert(img);
+      }
+
+      for (uint64_t o = 0; o + 2 * img->w <= s.size; o += 2 * img->w) {
+        uint64_t repl = rd(img, s.addr + img->slide + o, img->w),
+                 orig = rd(img, s.addr + img->slide + o + img->w, img->w);
+
+        if (repl && orig) {
+          interposed[orig] = repl;
+        }
+      }
+    }
+  }
 }
