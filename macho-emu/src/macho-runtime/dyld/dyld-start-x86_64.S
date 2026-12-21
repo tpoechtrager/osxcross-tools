@@ -6,6 +6,10 @@
   .p2align  4
   .globl    start_dyn
 start_dyn:
+  fninit
+  pushq     $0x1f80
+  ldmxcsr   (%rsp)
+  addq      $8, %rsp
   movq      %rdi, %rbx
   movq      %rsi, %r12
   andq      $-16, %rdi

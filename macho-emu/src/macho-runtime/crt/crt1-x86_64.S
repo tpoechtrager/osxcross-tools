@@ -5,6 +5,11 @@
   .p2align  4
   .globl    start
 start:
+  // Unicorn starts with the x87 control word and mxcsr 0 (exceptions unmasked, x87 in single precision).
+  fninit
+  pushq     $0x1f80
+  ldmxcsr   (%rsp)
+  addq      $8, %rsp
   movq      %rsp, %rbx
   andq      $-16, %rsp
   movq      %rbx, %rdi

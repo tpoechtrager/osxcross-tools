@@ -359,6 +359,12 @@ int pthread_attr_setscope(void* a, int s) {
 
 static void thread_main(void* (*fn)(void*), void* arg) {
   extern void pthread_exit(void*) __attribute__((noreturn));
+#ifdef __x86_64__
+  /* Unicorn starts a thread with the x87 control word and mxcsr 0. */
+  static const unsigned mxcsr = 0x1f80;
+
+  __asm__ volatile("fninit\n\tldmxcsr %0" : : "m"(mxcsr));
+#endif
   pthread_exit(fn(arg));
 }
 

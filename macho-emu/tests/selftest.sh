@@ -145,6 +145,7 @@ int128 x86-int128 0
 setjmp a64-setjmp 0
 varargs a64-varargs 0
 fp a64-fp 0
+x87 x86-x87 0
 tls x86-tls 0
 spawn-self spawn-self 113
 commpage x86-commpage 0
