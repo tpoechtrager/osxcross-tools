@@ -2,6 +2,7 @@
 #include "core/machine.h"
 #include "host.h"
 #include "support/path.h"
+#include "syscalls/mach-session.h"
 #include "syscalls/signals.h"
 #include <cerrno>
 #include <climits>
@@ -254,6 +255,13 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   for (auto& s : env) {
     ev.push_back(const_cast<char*>(s.c_str()));
+  }
+
+  // A child emu-run joins the Mach IPC directory of this run (syscalls/mach.cpp).
+  std::string machEnv = "EMU_MACH_SESSION=" + machSessionDir();
+
+  if (loader) {
+    ev.push_back(const_cast<char*>(machEnv.c_str()));
   }
 
   ev.push_back(nullptr);

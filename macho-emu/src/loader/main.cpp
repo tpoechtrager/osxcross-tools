@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <unistd.h>
 #include "core/machine.h"
+#include "syscalls/mach-session.h"
 
 // End the helper (it must not outlive the loader) and leave without running destructors.
 [[noreturn]] static void finish(Machine* machine, int code) {
@@ -11,6 +12,7 @@
   }
 
   fflush(NULL);
+  machSessionCleanup();
   _exit(code);
 }
 
@@ -34,6 +36,7 @@ int main(int argc, char** argv) {
     int rc = machine->run();
 
     fflush(NULL);
+    machSessionCleanup();
 
     // Each run owns a process. Let the OS reclaim guest mappings on success.
     // After fork(), running host exit handlers here would run them twice.

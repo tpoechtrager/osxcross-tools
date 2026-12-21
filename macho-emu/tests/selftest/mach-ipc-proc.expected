@@ -1,0 +1,18 @@
+check_in: 0
+child started: 1
+request: 0 id=2000 bits=0x80001112 size_ok=1 reply=1 count=2 port disposition=17 ool size=200000 equal=1 text=request from the child from child=1
+reply: 0
+send to the child's port: 0
+message from the child: 0 id=2003 local=1
+child: look_up: 0
+child: send request: 0
+child: reply: 0 id=2001 bits=0x80001200 disposition=17
+child: message on own port: 0 id=2002 text=hello child from parent=1
+child: register: 0
+child: check_in of the parent's name: 1100
+look_up of the child's name: 0 same as the child's port=1
+send to end the child: 0
+child: exited=1 status=0
+send after the child ended: 0x10000003
+the child's port: type=0x100000
+look_up of the child's name after it ended: 1102

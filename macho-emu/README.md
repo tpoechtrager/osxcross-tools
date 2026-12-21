@@ -572,6 +572,39 @@ that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_cre
 `semaphore_signal`, `semaphore_signal_all`, `semaphore_wait`, `semaphore_timedwait`, `semaphore_wait_signal`)  
 work with real and green threads; a wait that nothing ends is a deadlock for the scheduler like any other.  
 
+### Mach messages
+
+The C library has Mach IPC within one process and between the processes of one run (the first `emu-run`,  
+its children and their children). It covers port rights and their reference counts  
+(`mach_port_allocate`, `mach_port_allocate_name`, `mach_port_construct`, `mach_port_destruct`,  
+`mach_port_insert_right`, `mach_port_extract_right`, `mach_port_mod_refs`, `mach_port_deallocate`,  
+`mach_port_destroy`, `mach_port_get_refs`, `mach_port_type`, `mach_port_names`, `mach_reply_port`) and  
+`mach_msg` and `mach_msg_overwrite` with timeouts, queue limits, `MACH_RCV_LARGE` and the trailers up to  
+the audit token. Messages can carry port rights, out-of-line memory and port arrays. Port sets, dead names,  
+the send-once, no-senders and dead-name notifications, `mach_msg_destroy` and the MIG reply port  
+(`mig_get_reply_port`) work too. The return codes and reference counts match macOS 26  
+([mach-ipc.c](tests/selftest/mach-ipc.c)).  
+
+`bootstrap_port`, `task_get_special_port` and `bootstrap_check_in`, `bootstrap_register` and  
+`bootstrap_look_up` form a name service for the processes of the run, so that a program can talk to itself  
+or to its children ([mach-ipc-proc.c](tests/selftest/mach-ipc-proc.c)). There are no system services: a name  
+that no process of the run has registered is unknown. A child that `fork` creates has no rights of the parent,  
+as on Darwin, and keeps the bootstrap port.  
+
+Between processes, each process that takes part has a socket in the directory `$TMPDIR/macho-emu-mach-<pid>`  
+(`/tmp/macho-emu-mach-<pid>` if the path is too long for a socket address), where `<pid>` is the first  
+`emu-run`. A registered name is a file there. The first `emu-run` removes the directory when it ends, unless  
+it is killed. Limits:  
+
+- Receive rights cannot be sent to another process (`MACH_SEND_INVALID_RIGHT`).  
+- A process notices that another one has ended when it sends to it: the send fails with  
+  `MACH_SEND_INVALID_DEST` and the name becomes a dead name. Dead-name notifications for ports of another  
+  process come only then, and no-senders notifications do not count the rights that other processes hold.  
+- The queue limit does not hold up a sender in another process.  
+- A port is in at most one port set: `mach_port_insert_member` into a second set moves it.  
+- The port-destroyed notification is accepted and never sent. Vouchers and guarded port descriptors are not  
+  supported.  
+
 ### Signals
 
 `sigaction`, `signal`, `sigprocmask`, `pthread_sigmask`, `raise`, `kill`, `pthread_kill`, `sigpending`,  
@@ -819,8 +852,8 @@ Real implementations of the functions that are easy to miss:
 - Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64, i386 and 32-bit ARM), the host and task queries and the semaphores of  
-  [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
-  `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
+  [System queries](#system-queries), [Mach messages](#mach-messages), `vm_allocate`, `vm_deallocate`,  
+  `vm_remap`, `vm_protect` and the `mach_vm_*` variants of the first three. See [Memory](#memory) for `mmap` and the other memory calls.  
 - Strings: `string.h` and `strings.h` as on macOS 26, including `strlcpy`, `strlcat`, `strsep`, `strnstr`,  
   `strcasestr`, `strndup`, `stpcpy`, `memmem` (NULL for an empty needle, as on Darwin), `memccpy`, `memset_s`,  
   `fls` and `swab`. `strcmp`, `memcmp` and their relatives return the difference of the first differing  

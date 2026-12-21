@@ -9,12 +9,6 @@ unsigned mach_thread_self(void) {
   return (unsigned)emu_tself();
 }
 
-int mach_port_deallocate(unsigned task, unsigned port) {
-  (void)task;
-  (void)port;
-  return 0;
-}
-
 
 int pthread_set_qos_class_self_np(int qos, int prio) {
   (void)qos;

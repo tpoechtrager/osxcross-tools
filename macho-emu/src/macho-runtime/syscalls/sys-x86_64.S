@@ -55,6 +55,7 @@
   SYS       _emu_net, 0x1019
   SYS       _emu_dyld, 0x1031
   SYS       _emu_sysinfo, 0x1090
+  SYS       _emu_mach_session, 0x1180
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
   SYS       _emu_kill, 37
