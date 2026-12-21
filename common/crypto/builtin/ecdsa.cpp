@@ -17,7 +17,7 @@
 #include "common/crypto/builtin/backend.h"
 
 #include "common/crypto/builtin/hmac.h"
-#include "common/crypto/builtin/p256.h"
+#include "common/crypto/builtin/prime-curve.h"
 
 #include <algorithm>
 #include <string>
@@ -26,6 +26,8 @@ namespace crypto {
 namespace builtin {
 
 namespace {
+
+const size_t P256Size = 32;
 
 bool checkCurve(Curve curve, std::string &error) {
   if (curve != P256) {
@@ -39,12 +41,12 @@ bool checkCurve(Curve curve, std::string &error) {
 // bits2int (RFC 6979, 2.3.2) for the order of P-256: the leftmost 256 bits.
 // Both sizes are whole bytes, so no bit shift is needed.
 BigNum bitsToInt(const uint8_t *data, size_t size) {
-  return BigNum::fromBytes(data, std::min(size, P256Curve::FieldSize));
+  return BigNum::fromBytes(data, std::min(size, P256Size));
 }
 
 // int2octets (RFC 6979, 2.3.3).
 Bytes intToOctets(const BigNum &value) {
-  Bytes bytes(P256Curve::FieldSize);
+  Bytes bytes(P256Size);
   value.toBytes(bytes.data(), bytes.size());
   return bytes;
 }
@@ -57,7 +59,7 @@ bool getPrivateScalar(const ECPrivateKey &key, BigNum &d,
 
   d = BigNum::fromBytes(key.scalar.data(), key.scalar.size());
 
-  if (d.isZero() || !(d < P256Curve::get().getOrder())) {
+  if (d.isZero() || !(d < PrimeCurve::p256().getOrder())) {
     error = "invalid EC private key: the scalar is out of range";
     return false;
   }
@@ -88,7 +90,7 @@ NonceGenerator::NonceGenerator(HashAlgorithm algorithm,
                                const BigNum &privateKey,
                                const uint8_t *digest, size_t digestSize)
     : macAlgorithm(algorithm), started(false) {
-  const BigNum &order = P256Curve::get().getOrder();
+  const BigNum &order = PrimeCurve::p256().getOrder();
   // bits2octets (2.3.4): bits2int, reduced modulo n once.
   BigNum h = bitsToInt(digest, digestSize);
 
@@ -109,7 +111,7 @@ NonceGenerator::NonceGenerator(HashAlgorithm algorithm,
 }
 
 BigNum NonceGenerator::next() {
-  const BigNum &order = P256Curve::get().getOrder();
+  const BigNum &order = PrimeCurve::p256().getOrder();
 
   for (;;) {
     if (started) {
@@ -120,7 +122,7 @@ BigNum NonceGenerator::next() {
     started = true;
     Bytes t;
 
-    while (t.size() < P256Curve::FieldSize) {
+    while (t.size() < P256Size) {
       v = mac(k, -1);
       t.insert(t.end(), v.begin(), v.end());
     }
@@ -157,7 +159,7 @@ bool BuiltinBackend::signECDSA(const ECPrivateKey &key,
       !getPrivateScalar(key, d, error))
     return false;
 
-  const P256Curve &curve = P256Curve::get();
+  const PrimeCurve &curve = PrimeCurve::p256();
   const Montgomery &modN = curve.getOrderArithmetic();
   const BigNum e = bitsToInt(digest, digestSize);
   NonceGenerator nonces(algorithm, d, digest, digestSize);
@@ -189,10 +191,12 @@ bool BuiltinBackend::verifyECDSA(const ECPublicKey &key,
                                  const Bytes &signature,
                                  std::string &error) const {
   if (!checkDigest(algorithm, digestSize, error) ||
-      !checkCurve(key.curve, error))
+      (key.curve != P384 && !checkCurve(key.curve, error)))
     return false;
 
-  const P256Curve &curve = P256Curve::get();
+  const size_t size = getCurveFieldSize(key.curve);
+  const PrimeCurve &curve =
+      key.curve == P384 ? PrimeCurve::p384() : PrimeCurve::p256();
   const BigNum &n = curve.getOrder();
   BigNum qx = BigNum::fromBytes(key.x.data(), key.x.size());
   BigNum qy = BigNum::fromBytes(key.y.data(), key.y.size());
@@ -202,16 +206,15 @@ bool BuiltinBackend::verifyECDSA(const ECPublicKey &key,
     return false;
   }
 
-  if (signature.size() != 2 * P256Curve::FieldSize) {
+  if (signature.size() != 2 * size) {
     error = "invalid ECDSA signature: it has " +
             std::to_string(signature.size()) + " bytes instead of " +
-            std::to_string(2 * P256Curve::FieldSize);
+            std::to_string(2 * size);
     return false;
   }
 
-  BigNum r = BigNum::fromBytes(signature.data(), P256Curve::FieldSize);
-  BigNum s = BigNum::fromBytes(signature.data() + P256Curve::FieldSize,
-                               P256Curve::FieldSize);
+  BigNum r = BigNum::fromBytes(signature.data(), size);
+  BigNum s = BigNum::fromBytes(signature.data() + size, size);
 
   if (r.isZero() || !(r < n) || s.isZero() || !(s < n)) {
     error = "invalid ECDSA signature: r or s is out of range";
@@ -221,7 +224,8 @@ bool BuiltinBackend::verifyECDSA(const ECPublicKey &key,
   // FIPS 186-5, 6.4.2.
   const Montgomery &modN = curve.getOrderArithmetic();
   BigNum w = modN.inversePrime(s);
-  BigNum u1 = modN.multiply(bitsToInt(digest, digestSize), w);
+  BigNum z = BigNum::fromBytes(digest, std::min(digestSize, size));
+  BigNum u1 = modN.multiply(z, w);
   BigNum u2 = modN.multiply(r, w);
   BigNum x, y;
 
@@ -243,7 +247,7 @@ bool BuiltinBackend::deriveECPublicKey(const ECPrivateKey &key,
     return false;
 
   // d < n, so d * G is never the point at infinity.
-  P256Curve::get().multiplyBase(d, x, y);
+  PrimeCurve::p256().multiplyBase(d, x, y);
   publicKey.curve = P256;
   publicKey.x = intToOctets(x);
   publicKey.y = intToOctets(y);

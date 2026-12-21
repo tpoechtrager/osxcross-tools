@@ -25,6 +25,7 @@ namespace {
 const char *const OIDRSA = "1.2.840.113549.1.1.1";
 const char *const OIDECPublicKey = "1.2.840.10045.2.1";
 const char *const OIDP256 = "1.2.840.10045.3.1.7";
+const char *const OIDP384 = "1.3.132.0.34";
 const char *const OIDCertificatePolicies = "2.5.29.32";
 const char *const OIDExtendedKeyUsage = "2.5.29.37";
 const char *const OIDBasicConstraints = "2.5.29.19";
@@ -131,14 +132,21 @@ bool parsePublicKey(const der::Element &spki, Certificate &certificate) {
   }
 
   if (oid == OIDECPublicKey) {
-    if (!der::parseOID(parameters, curve) || curve != OIDP256 ||
-        key.size() != 65 || key[0] != 4)
-      return true; // an unsupported curve: the key type stays unknown
+    if (!der::parseOID(parameters, curve))
+      return true;
+
+    const crypto::Curve id = curve == OIDP256 ? crypto::P256 :
+                             curve == OIDP384 ? crypto::P384 :
+                                                crypto::UNKNOWN_CURVE;
+    const size_t size = crypto::getCurveFieldSize(id);
+
+    if (!size || key.size() != 1 + 2 * size || key[0] != 4)
+      return true;
 
     certificate.keyType = EC_KEY;
-    certificate.ecKey.curve = crypto::P256;
-    certificate.ecKey.x.assign(key.begin() + 1, key.begin() + 33);
-    certificate.ecKey.y.assign(key.begin() + 33, key.end());
+    certificate.ecKey.curve = id;
+    certificate.ecKey.x.assign(key.begin() + 1, key.begin() + 1 + size);
+    certificate.ecKey.y.assign(key.begin() + 1 + size, key.end());
   }
 
   return true;
@@ -319,29 +327,6 @@ crypto::HashAlgorithm getSignatureHash(const std::string &oid, bool &rsa) {
   return crypto::UNKNOWN_HASH_ALGORITHM;
 }
 
-// An ECDSA-Sig-Value (SEQUENCE { r, s }) as r || s of 32 bytes each.
-bool decodeECDSASignature(const util::Bytes &der, util::Bytes &signature) {
-  der::Reader reader(der);
-  der::Element sequence, r, s;
-  util::Bytes rBytes, sBytes;
-
-  if (!reader.read(der::TagSequence, sequence))
-    return false;
-
-  der::Reader values(sequence);
-
-  if (!values.read(der::TagInteger, r) || !values.read(der::TagInteger, s) ||
-      !der::parseUnsigned(r, rBytes) || !der::parseUnsigned(s, sBytes) ||
-      rBytes.size() > 32 || sBytes.size() > 32)
-    return false;
-
-  signature.assign(32 - rBytes.size(), 0);
-  util::append(signature, rBytes);
-  signature.insert(signature.end(), 32 - sBytes.size(), 0);
-  util::append(signature, sBytes);
-  return true;
-}
-
 bool parsePKCS1(const der::Element &sequence, PrivateKey &key) {
   der::Reader reader(sequence);
   der::Element version;
@@ -460,6 +445,30 @@ bool parseCertificate(const util::Bytes &data, Certificate &certificate,
   return true;
 }
 
+bool decodeECDSASignature(const util::Bytes &der, crypto::Curve curve,
+                          util::Bytes &signature) {
+  const size_t size = crypto::getCurveFieldSize(curve);
+  der::Reader reader(der);
+  der::Element sequence, r, s;
+  util::Bytes rBytes, sBytes;
+
+  if (!size || !reader.read(der::TagSequence, sequence) || !reader.atEnd())
+    return false;
+
+  der::Reader values(sequence);
+
+  if (!values.read(der::TagInteger, r) || !values.read(der::TagInteger, s) ||
+      !der::parseUnsigned(r, rBytes) || !der::parseUnsigned(s, sBytes) ||
+      !values.atEnd() || rBytes.size() > size || sBytes.size() > size)
+    return false;
+
+  signature.assign(size - rBytes.size(), 0);
+  util::append(signature, rBytes);
+  signature.insert(signature.end(), size - sBytes.size(), 0);
+  util::append(signature, sBytes);
+  return true;
+}
+
 bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
                 std::string &error) {
   bool rsa = false;
@@ -488,8 +497,9 @@ bool isSignedBy(const Certificate &certificate, const Certificate &issuer,
   util::Bytes signature;
 
   if (issuer.keyType != EC_KEY ||
-      !decodeECDSASignature(certificate.signature, signature))
-    return fail("the issuer has no P-256 key", error);
+      !decodeECDSASignature(certificate.signature, issuer.ecKey.curve,
+                            signature))
+    return fail("invalid ECDSA signature or unsupported issuer key", error);
 
   return backend.verifyECDSA(issuer.ecKey, hash, digest.data(), digest.size(),
                              signature, error);

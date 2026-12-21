@@ -77,6 +77,12 @@ struct Certificate {
 bool parseCertificate(const util::Bytes &der, Certificate &certificate,
                       std::string &error);
 
+// Converts a DER ECDSA-Sig-Value to r || s for verifyECDSA. Rejects
+// trailing bytes and integers that do not fit the curve's field size.
+// The backend checks that both integers are in range.
+bool decodeECDSASignature(const util::Bytes &der, crypto::Curve curve,
+                          util::Bytes &signature);
+
 // True if 'issuer' signed 'certificate' (RSA PKCS#1 v1.5 or ECDSA with
 // SHA-1, SHA-256 or SHA-384).
 bool isSignedBy(const Certificate &certificate, const Certificate &issuer,

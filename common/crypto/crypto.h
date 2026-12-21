@@ -102,10 +102,11 @@ struct RSAPrivateKey {
 
 enum Curve {
   P256,  // NIST P-256, secp256r1, prime256v1
+  P384,  // NIST P-384, secp384r1 (verification only)
   UNKNOWN_CURVE
 };
 
-// 32 for P256; 0 for UNKNOWN_CURVE.
+// 32 for P256, 48 for P384, 0 for UNKNOWN_CURVE.
 size_t getCurveFieldSize(Curve curve);
 
 // An affine point that is not the point at infinity. 'x' and 'y' have

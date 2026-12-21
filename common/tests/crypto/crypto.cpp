@@ -350,6 +350,39 @@ TEST("ECDSA signatures match RFC 6979") {
   }
 }
 
+// RFC 6979, A.2.6, "sample" with SHA-384.
+TEST("ECDSA verifies a P-384 signature") {
+  crypto::ECPublicKey key;
+  key.curve = crypto::P384;
+  key.x = hex("ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e"
+              "06aae5286b300c64def8f0ea9055866064a254515480bc13");
+  key.y = hex("8015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9"
+              "f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720");
+  const util::Bytes signature = hex(
+      "94edbb92a5ecb8aad4736e56c691916b3f88140666ce9fa73d64c4ea95ad133c"
+      "81a648152e44acf96e36dd1e80fabe46"
+      "99ef4aeb15f178cea1fe40db2603138f130e740a19624526203b6351d0a3a94f"
+      "a329c145786e679e7b82c71a38628ac8");
+  const util::Bytes digest = crypto::hash(crypto::SHA384,
+                                          util::toBytes("sample"));
+  CHECK_EQ(crypto::getCurveFieldSize(key.curve), 48u);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    std::string error;
+    CHECK(backend->verifyECDSA(key, crypto::SHA384, digest.data(),
+                               digest.size(), signature, error));
+    util::Bytes changed = signature;
+    changed.back() ^= 1;
+    CHECK(!backend->verifyECDSA(key, crypto::SHA384, digest.data(),
+                                digest.size(), changed, error));
+    crypto::ECPublicKey invalid = key;
+    invalid.y.back() ^= 1;
+    CHECK(!backend->verifyECDSA(invalid, crypto::SHA384, digest.data(),
+                                digest.size(), signature, error));
+  }
+}
+
 TEST("ECDSA verification rejects wrong signatures and points") {
   const util::Bytes digest = crypto::hash(crypto::SHA256, "sample", 6);
 
