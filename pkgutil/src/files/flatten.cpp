@@ -23,6 +23,7 @@
 #include "common/base/platform/directory.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
+#include "common/base/util/civil-time.h"
 #include "common/base/util/file.h"
 #include "common/base/util/output-file.h"
 #include "common/base/util/signing-time.h"
@@ -75,32 +76,11 @@ bool openThrough(const std::string &root, const std::vector<std::string> &parts,
 }
 
 std::string formatTime(int64_t nanoseconds) {
-  int64_t seconds = nanoseconds / 1000000000;
-  int64_t days = seconds / 86400;
-  int64_t rest = seconds % 86400;
-
-  if (rest < 0) {
-    rest += 86400;
-    --days;
-  }
-
-  days += 719468;
-  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-  const int64_t dayOfEra = days - era * 146097;
-  const int64_t yearOfEra =
-      (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 - dayOfEra / 146096) /
-      365;
-  const int64_t dayOfYear =
-      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  const int64_t mp = (5 * dayOfYear + 2) / 153;
-  const int day = static_cast<int>(dayOfYear - (153 * mp + 2) / 5 + 1);
-  const int month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9);
-  const int64_t year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0);
+  const util::CivilTime time = util::toCivilTime(nanoseconds / 1000000000);
   char buffer[64];
   snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02dZ",
-           static_cast<long long>(year), month, day,
-           static_cast<int>(rest / 3600), static_cast<int>(rest / 60 % 60),
-           static_cast<int>(rest % 60));
+           static_cast<long long>(time.year), time.month, time.day,
+           time.hour, time.minute, time.second);
   return buffer;
 }
 
