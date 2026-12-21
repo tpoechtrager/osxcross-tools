@@ -118,6 +118,7 @@ MODULE_SRCS_crypto = \
   crypto/kdf.cpp \
   crypto/keychain/reader.cpp \
   crypto/md5.cpp \
+  crypto/trust/chain.cpp \
   crypto/x509/pkcs12.cpp \
   crypto/x509/x509.cpp
 CRYPTO_FLAGS =

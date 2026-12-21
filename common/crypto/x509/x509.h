@@ -32,8 +32,15 @@ namespace x509 {
 
 enum KeyType { RSA_KEY, EC_KEY, UNKNOWN_KEY_TYPE };
 
+// Bits of the keyUsage extension (RFC 5280, 4.2.1.3).
+const uint16_t KeyUsageDigitalSignature = 1 << 0;
+const uint16_t KeyUsageKeyCertSign = 1 << 5;
+
 struct Certificate {
-  Certificate() : notBefore(0), notAfter(0), keyType(UNKNOWN_KEY_TYPE) {}
+  Certificate()
+      : notBefore(0), notAfter(0), keyType(UNKNOWN_KEY_TYPE),
+        hasBasicConstraints(false), isCA(false), pathLength(-1),
+        hasKeyUsage(false), keyUsage(0), hasDuplicateExtension(false) {}
 
   util::Bytes der;
   util::Bytes tbs;         // the signed part, for checking the signature
@@ -52,6 +59,15 @@ struct Certificate {
   std::set<std::string> extensions; // OIDs
   std::set<std::string> policies;   // certificatePolicies OIDs
   std::set<std::string> extendedKeyUsages; // OIDs
+  std::set<std::string> criticalExtensions; // OIDs
+  // basicConstraints: cA, and pathLenConstraint or -1 without one.
+  bool hasBasicConstraints;
+  bool isCA;
+  int pathLength;
+  // keyUsage: bit n of the BIT STRING as 1 << n (KeyUsage* above).
+  bool hasKeyUsage;
+  uint16_t keyUsage;
+  bool hasDuplicateExtension;
   std::string signatureAlgorithm;   // OID
   util::Bytes signature;
 };

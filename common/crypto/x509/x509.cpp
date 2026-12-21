@@ -27,6 +27,8 @@ const char *const OIDECPublicKey = "1.2.840.10045.2.1";
 const char *const OIDP256 = "1.2.840.10045.3.1.7";
 const char *const OIDCertificatePolicies = "2.5.29.32";
 const char *const OIDExtendedKeyUsage = "2.5.29.37";
+const char *const OIDBasicConstraints = "2.5.29.19";
+const char *const OIDKeyUsage = "2.5.29.15";
 
 bool fail(const std::string &message, std::string &error) {
   error = message;
@@ -165,9 +167,74 @@ bool parseExtensions(const der::Element &wrapper, Certificate &certificate) {
         !fields.read(der::TagOctetString, value))
       return false;
 
-    certificate.extensions.insert(oid);
+    // RFC 5280, 4.2 forbids this; the parser accepts it for codesign -d
+    // and trust::verifyChain() rejects it.
+    if (!certificate.extensions.insert(oid).second)
+      certificate.hasDuplicateExtension = true;
 
-    if (oid == OIDCertificatePolicies) {
+    if (present) {
+      if (critical.size != 1 ||
+          (critical.content[0] != 0 && critical.content[0] != 0xff))
+        return false;
+
+      if (critical.content[0] == 0xff)
+        certificate.criticalExtensions.insert(oid);
+    }
+
+    if (oid == OIDBasicConstraints) {
+      der::Reader constraintList(value.content, value.size);
+      der::Element constraints, element;
+      bool hasElement = false;
+
+      if (!constraintList.read(der::TagSequence, constraints) ||
+          !constraintList.atEnd())
+        return false;
+
+      der::Reader constraintReader(constraints);
+
+      if (!constraintReader.readOptional(der::TagBoolean, element,
+                                         hasElement))
+        return false;
+
+      if (hasElement)
+        certificate.isCA = element.size == 1 && element.content[0] == 0xff;
+
+      if (!constraintReader.readOptional(der::TagInteger, element,
+                                         hasElement))
+        return false;
+
+      if (hasElement) {
+        int64_t length = 0;
+
+        if (!der::parseInteger(element, length) || length < 0 ||
+            length > 255)
+          return false;
+
+        certificate.pathLength = static_cast<int>(length);
+      }
+
+      if (!constraintReader.atEnd())
+        return false;
+
+      certificate.hasBasicConstraints = true;
+    } else if (oid == OIDKeyUsage) {
+      der::Reader usageList(value.content, value.size);
+      der::Element bits;
+
+      if (!usageList.read(der::TagBitString, bits) || !usageList.atEnd() ||
+          bits.size < 1 || bits.content[0] > 7)
+        return false;
+
+      for (size_t i = 1; i < bits.size && i <= 2; ++i) {
+        for (int bit = 0; bit < 8; ++bit) {
+          if (bits.content[i] & (0x80 >> bit))
+            certificate.keyUsage |=
+                static_cast<uint16_t>(1 << ((i - 1) * 8 + bit));
+        }
+      }
+
+      certificate.hasKeyUsage = true;
+    } else if (oid == OIDCertificatePolicies) {
       der::Reader policyList(value.content, value.size);
       der::Element policies;
 
