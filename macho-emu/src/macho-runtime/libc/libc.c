@@ -1343,6 +1343,10 @@ void __libc_init(void* sp) {
   if (argc > 0)
     emu_set_progname(((char**)(w + 1))[0]);
   init_ctype();
+#ifdef __i386__
+  extern void emu_tsd_main(void);
+  emu_tsd_main();
+#endif
 }
 
 //@@data

@@ -341,6 +341,10 @@ void Syscalls::dispatchCall() {
       sysNet(r0, r1);
       return;
 
+    case guest::Call::ThreadPointer: // the native helper does it itself
+      machine.setRet(machine.cpu().setThreadPointer(r0) ? 0 : -ENOSYS);
+      return;
+
     case guest::Call::SysInfo:
       sysSysInfo(r0, r1, r2);
       return;

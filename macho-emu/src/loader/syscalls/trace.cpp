@@ -87,6 +87,7 @@ const CallInfo CALLS[] = {
     {guest::Call::PthreadSigMask, "PthreadSigMask", Result::NegErrno, true},
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
     {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
+    {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
 };
 
 const CallInfo* findCall(uint64_t num) {

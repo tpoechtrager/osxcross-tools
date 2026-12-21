@@ -192,6 +192,7 @@ i386-stack i386-stack 0
 i386-cpu i386-cpu 0
 i386-cpu-coreduo i386-cpu 0 -- --cpu coreduo --env CPU=coreduo
 libc-posix-misc libc-posix-misc 0
+i386-tsd i386-tsd 0 -- --timeout 60
 '
   # Natively the host CPU runs the program: a misaligned movaps faults (SIGSEGV), and --cpu does not change cpuid.
   if [ -n "$NATIVE_OPT" ]; then

@@ -73,6 +73,12 @@ public:
   }
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
+
+  // i386: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
+  virtual bool setThreadPointer(uint64_t base) {
+    (void)base;
+    return false;
+  }
   virtual void stop() = 0;      // end the current run() (from a handler)
 
   // From another thread of the loader: interrupt the program soon, so that the loader can deliver a signal.

@@ -753,6 +753,22 @@ static int local_call(struct hthr* t, reg_t* r) {
   return 0;
 }
 
+#if defined(__i386__)
+/* emu_set_tp(base, slot): %gs of the thread points at BASE (Darwin's thread data). Every slot of the runtime's thread
+ * table has a descriptor of its own in the LDT, which all threads share: the selector in %gs is the thread's, so it
+ * follows the thread when the green threads take turns. */
+static void set_tp(reg_t* r, void* uc) {
+  struct {
+    u32 entry, base, limit, flags;
+  } d = {r[S_A0 + 1], r[S_A0], 0xfffff, 1 | 0x10 | 0x40}; /* seg_32bit, limit_in_pages, useable */
+  long k = d.entry < 8192 ? sc(123, 0x11, (long)&d, sizeof d, 0, 0, 0) : -22; /* modify_ldt, write */
+
+  if (k == 0)
+    UC_REGS(uc)[0] = d.entry << 3 | 7; /* the LDT, privilege 3 */
+  r[S_RET] = (reg_t)k;
+}
+#endif
+
 /* The program is interrupted in UC (by a system call or the end of the slice): tell the loader, and wait for
  * what it wants to be done. */
 static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
@@ -763,6 +779,13 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
     t->out.r[0] = *(unsigned int*)((char*)info + SI_SYSCALL); /* the kernel has put -ENOSYS into rax/eax */
 #else
   (void)info;
+#endif
+#if defined(__i386__)
+  if (kind == 0 && t->out.r[S_NUM] == 0x1070) {
+    set_tp(t->out.r, uc);
+    to_uc(t->out.r, uc);
+    return;
+  }
 #endif
   if (real && kind == 0 && local_call(t, t->out.r)) {
     to_uc(t->out.r, uc);

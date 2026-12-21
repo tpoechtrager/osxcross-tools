@@ -976,8 +976,8 @@ implemented. `uselocale` sets a locale per thread.
   some cores run AArch32 (the Dimensity 9000), the kernel moves the program to them itself  
   (`allow_mismatched_32bit_el0`).
 - Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](#native-mode)).
-- i386 programs find no thread data at `%gs`, where Darwin keeps it. Code that reads `%gs` directly (Apple's  
-  libraries do, compiled programs normally don't) faults with 112.
+- i386 threads find only two of Darwin's thread data slots at `%gs`: `%gs:0` is the `pthread_t`, `%gs:4` the  
+  address of `errno`. The other slots hold other data, and the values of `pthread_getspecific` are not there.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
   from 1 GB of address space that the heap shares, so they get about 900.  
   There's no `sem_*` support.  
