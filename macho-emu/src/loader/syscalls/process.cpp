@@ -367,6 +367,13 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
           break;
 
         case Action::Close:
+          // Darwin fails with EBADF for a descriptor that is not open; glibc ignores it.
+          if (!(a.fd >= 0 && (a.fd <= 2 || files.count(a.fd) || named.count(a.fd)))) {
+            posix_spawn_file_actions_destroy(&fa);
+            posix_spawnattr_destroy(&sa);
+            throw std::system_error(EBADF, std::generic_category());
+          }
+
           posix_spawn_file_actions_addclose(&fa, a.fd);
           named.erase(a.fd);
           break;
@@ -463,6 +470,8 @@ void Syscalls::applyActions(const std::vector<SpawnAction>& actions, const Spawn
           close(a.fd);
           files.erase(a.fd);
           cloexec.erase(a.fd);
+        } else if (!named.count(a.fd)) {
+          fail(EBADF);
         }
 
         named.erase(a.fd);
