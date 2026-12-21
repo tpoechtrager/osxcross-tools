@@ -276,9 +276,10 @@ check_layer codesign/requirements \
 check_layer codesign/signature \
   "$BASE|$CRYPTO|common/codesign/(blob|requirements|signature)"
 check_layer formats/compress "$BASE|$CRYPTO|common/formats/compress"
-# apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh.
+# apple-roots/apple-roots.inc is made by apple-roots/fetch-roots.sh,
+# known-archives/known-archives.inc by known-archives/make-table.sh.
 check_layer formats/archive \
-  "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots"
+  "$BASE|$CRYPTO|common/formats/(compress|archive)|apple-roots|known-archives"
 check_layer formats/image \
   "$BASE|$CRYPTO|common/formats/(compress|archive|image)"
 check_layer base/macho "$BASE_LOW|common/base/macho"

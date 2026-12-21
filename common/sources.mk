@@ -21,6 +21,7 @@ MODULE_SRCS_formats = \
   formats/archive/file-source.cpp \
   formats/archive/gzip-cpio.cpp \
   formats/archive/hashing-source.cpp \
+  formats/archive/known-archives.cpp \
   formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
   formats/archive/source.cpp \
