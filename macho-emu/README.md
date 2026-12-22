@@ -907,6 +907,8 @@ EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NA
 EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
 ```
 
+LeakSanitizer is part of this runtime. It is off by default, as on macOS: `ASAN_OPTIONS=detect_leaks=1` turns it on.
+
 `selftest.sh` runs them for x86_64 and arm64, under Unicorn and with `--native`, and skips them when  
 the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
 (a host program, started with `posix_spawn`) or, without it, with `dladdr`. `tests/asan/run.sh` passes the host's  
