@@ -14,6 +14,7 @@
 
 #include "build/settings.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -216,6 +217,10 @@ bool pushProjectLevels(const project::Project &project,
   return true;
 }
 
+bool contains(const std::vector<std::string> &names, const std::string &name) {
+  return std::find(names.begin(), names.end(), name) != names.end();
+}
+
 settings::ConditionValues getConditions(const std::string &configuration,
                                         const std::string &sdkName) {
   settings::ConditionValues values;
@@ -227,26 +232,53 @@ settings::ConditionValues getConditions(const std::string &configuration,
   return values;
 }
 
-// ARCHS keeps only the architectures that VALID_ARCHS lists. If none is
-// left, ARCHS and ARCHS_BASE are not defined (-arch nope, or -arch x86_64
-// for an iOS device).
+// The settings that others decide, whatever the project sets.
+void pushDerivedSettings(settings::Table &table) {
+  if (table.isYes("ENABLE_TESTABILITY")) {
+    table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
+    table.push("LD_EXPORT_GLOBAL_SYMBOLS", "YES");
+  }
+
+  if (table.isYes("ENABLE_TESTABILITY") || table.isYes("MAKE_MERGEABLE"))
+    table.push("STRIP_INSTALLED_PRODUCT", "NO");
+
+  if (table.isYes("ENABLE_POINTER_AUTHENTICATION"))
+    table.push("ARCHS_STANDARD", "$(inherited) arm64e");
+
+  std::string sanitizers;
+
+  if (table.isYes("ENABLE_ADDRESS_SANITIZER"))
+    sanitizers += "-asan";
+
+  if (table.isYes("ENABLE_THREAD_SANITIZER"))
+    sanitizers += "-tsan";
+
+  if (table.isYes("ENABLE_UNDEFINED_BEHAVIOR_SANITIZER"))
+    sanitizers += "-ubsan";
+
+  if (!sanitizers.empty())
+    table.push("OBJECT_FILE_DIR_normal",
+               "$(OBJECT_FILE_DIR)-normal" + sanitizers);
+}
+
+// ARCHS keeps only the architectures that VALID_ARCHS lists and
+// EXCLUDED_ARCHS does not. If none is left, ARCHS and ARCHS_BASE are not
+// defined (-arch nope, or -arch x86_64 for an iOS device).
 void filterArchs(settings::Table &table) {
   if (!table.isDefined("VALID_ARCHS"))
     return;
 
   const std::vector<std::string> valid =
       settings::splitList(table.get("VALID_ARCHS"));
+  const std::vector<std::string> excluded =
+      settings::splitList(table.get("EXCLUDED_ARCHS"));
   const std::vector<std::string> archs =
       settings::splitList(table.get("ARCHS"));
   std::vector<std::string> kept;
 
   for (const std::string &arch : archs) {
-    for (const std::string &name : valid) {
-      if (arch == name) {
-        kept.push_back(arch);
-        break;
-      }
-    }
+    if (contains(valid, arch) && !contains(excluded, arch))
+      kept.push_back(arch);
   }
 
   if (kept.empty()) {
@@ -371,6 +403,8 @@ bool makeSettings(const project::Project &project,
       result.configuration,
       result.haveSDK ? result.sdk.canonicalName : sdkName));
 
+  pushDerivedSettings(table);
+
   // A scheme of a device platform builds for any device of the platform,
   // like Xcode for "Any iOS Device", which has no active architecture.
   const bool runsHere = std::string(platform->name) == "macosx" ||
@@ -380,7 +414,7 @@ bool makeSettings(const project::Project &project,
     table.push("ONLY_ACTIVE_ARCH", "NO");
 
   if (request.activeArchOnly && runsHere &&
-      table.get("ONLY_ACTIVE_ARCH") == "YES")
+      table.isYes("ONLY_ACTIVE_ARCH"))
     table.push("ARCHS", request.nativeArch);
 
   filterArchs(table);

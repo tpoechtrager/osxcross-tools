@@ -302,7 +302,7 @@ getProducts(const project::Project &project, const build::Request &request) {
       continue;
 
     product.productName = settings.table.get("PRODUCT_NAME");
-    product.definesModule = settings.table.get("DEFINES_MODULE") == "YES";
+    product.definesModule = settings.table.isYes("DEFINES_MODULE");
     product.productHeaders =
         plan::getProductHeaders(project, *target, settings.table);
   }

@@ -308,6 +308,10 @@ std::string Table::get(const std::string &name) const {
   return value;
 }
 
+bool Table::isYes(const std::string &name) const {
+  return settings::isYes(get(name));
+}
+
 bool Table::isDefined(const std::string &name) const {
   auto it = byName.find(name);
 
@@ -840,6 +844,10 @@ bool applyModifier(const std::string &modifier, std::string &value) {
   return true;
 }
 
+bool isYes(const std::string &value) {
+  return !value.empty() && strchr("yYtT123456789", value[0]);
+}
+
 std::string joinList(const std::vector<std::string> &items) {
   std::string out;
 
@@ -886,6 +894,18 @@ std::vector<std::string> splitList(const std::string &value) {
 
   if (haveItem)
     items.push_back(item);
+
+  return items;
+}
+
+std::vector<std::string> expandLists(const Table &table,
+                                     const std::string &references) {
+  std::vector<std::string> items;
+
+  for (const std::string &reference : splitList(references)) {
+    const std::vector<std::string> list = splitList(table.expand(reference));
+    items.insert(items.end(), list.begin(), list.end());
+  }
 
   return items;
 }

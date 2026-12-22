@@ -63,10 +63,12 @@ TEST("libraries") {
   CHECK(!table.isDefined("GCC_INLINES_ARE_PRIVATE_EXTERN"));
   CHECK(!table.isDefined("GCC_SYMBOLS_PRIVATE_EXTERN"));
 
+  // Xcode's templates set EXECUTABLE_PREFIX = lib in the project; it is no
+  // default as for static libraries.
   table = makeTable("com.apple.product-type.library.dynamic", "macosx");
-  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "libThing.dylib");
+  CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.dylib");
   CHECK_EQ(table.get("LD_DYLIB_INSTALL_NAME"),
-           "/usr/local/lib/libThing.dylib");
+           "/usr/local/lib/Thing.dylib");
   CHECK_EQ(table.get("MACH_O_TYPE"), "mh_dylib");
 }
 

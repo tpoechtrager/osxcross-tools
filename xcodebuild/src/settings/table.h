@@ -90,6 +90,8 @@ public:
   std::string get(const std::string &name) const;
   // True if an assignment of the setting matches the conditions.
   bool isDefined(const std::string &name) const;
+  // The value as a boolean, see isYes().
+  bool isYes(const std::string &name) const;
   // Expands the references in text; $(inherited) is empty in it.
   std::string expand(const std::string &text) const;
   // The settings that have a matching assignment, sorted by name, without
@@ -245,6 +247,10 @@ private:
 // is.
 bool applyModifier(const std::string &modifier, std::string &value);
 
+// A value as a boolean, as Xcode reads it: true if it starts with y, Y, t, T
+// or a digit other than 0, so also for "YES_ERROR" and "true".
+bool isYes(const std::string &value);
+
 // Joins the elements of a setting that project.pbxproj gives as an array
 // with spaces. Quotes and spaces inside an element stay as they are, so
 // that an element "b c" becomes two list items, as in Xcode.
@@ -253,6 +259,12 @@ std::string joinList(const std::vector<std::string> &items);
 // Splits a value into the items of a list as Xcode does: at spaces and
 // tabs, where quotes group and a backslash escapes the next character.
 std::vector<std::string> splitList(const std::string &value);
+
+// The items of references to lists that spaces separate, such as
+// "$(LD_FLAGS) $(OTHER_LDFLAGS)". A quote that one list does not close ends
+// with that list.
+std::vector<std::string> expandLists(const Table &table,
+                                     const std::string &references);
 
 } // namespace settings
 

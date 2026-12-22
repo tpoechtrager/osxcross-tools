@@ -321,7 +321,7 @@ bool processInfoPlist(const std::vector<std::string> &args,
   if (expandSettings)
     expand(dict, table);
 
-  if (table.get("GENERATE_INFOPLIST_FILE") == "YES")
+  if (table.isYes("GENERATE_INFOPLIST_FILE"))
     addGeneratedInfoPlistKeys(dict, table, productType);
 
   addInfoPlistKeys(dict, table, platform, requiredArchs);

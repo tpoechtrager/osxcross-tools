@@ -25,7 +25,7 @@ struct Default {
 };
 
 const Default Defaults[] = {
-    {"ALWAYS_SEARCH_USER_PATHS", "NO"},
+    {"ALWAYS_SEARCH_USER_PATHS", "YES"},
     {"ARCHS", "$(ARCHS_STANDARD)"},
     {"ARCHS_BASE", "$(ARCHS)"},
     {"BUILD_DIR", "$(SYMROOT)"},
@@ -53,7 +53,10 @@ const Default Defaults[] = {
     {"DWARF_DSYM_FILE_NAME", "$(FULL_PRODUCT_NAME).dSYM"},
     {"DWARF_DSYM_FOLDER_PATH", "$(CONFIGURATION_BUILD_DIR)"},
     {"DYNAMIC_LIBRARY_EXTENSION", "dylib"},
+    {"ENABLE_DEFAULT_HEADER_SEARCH_PATHS", "YES"},
+    {"ENABLE_ENHANCED_SECURITY", "NO"},
     {"ENABLE_HEADER_DEPENDENCIES", "YES"},
+    {"ENABLE_POINTER_AUTHENTICATION", "$(ENABLE_ENHANCED_SECURITY)"},
     {"EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES",
      "*.nib *.lproj *.framework *.gch *.xcode* *.xcassets *.icon (*) "
      ".DS_Store CVS .svn .git .hg *.pbproj *.pbxproj"},
@@ -238,7 +241,6 @@ const Default DynamicLibraryDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_dylib"},
     {"PACKAGE_TYPE", "com.apple.package-type.mach-o-dylib"},
-    {"EXECUTABLE_PREFIX", "lib"},
     {"EXECUTABLE_SUFFIX", ".dylib"},
     {"EXECUTABLE_EXTENSION", "dylib"},
     {"INSTALL_PATH", "/usr/local/lib"},
@@ -456,6 +458,9 @@ void pushPlatformDefaults(const sdk::Platform &platform,
 }
 
 void pushImplicitSettings(settings::Table &table) {
+  if (!table.isYes("ENABLE_DEFAULT_HEADER_SEARCH_PATHS"))
+    return;
+
   // Xcode puts the directory of the products and its include directory in
   // front of whatever a project sets, also when it does not use
   // $(inherited) (measured with searchpaths), and keeps the space after it

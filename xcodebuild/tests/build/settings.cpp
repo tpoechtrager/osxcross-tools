@@ -312,3 +312,51 @@ TEST("a configuration that does not exist") {
   CHECK_EQ(error, "The project 'tool' does not contain a configuration "
                   "named 'Profile'.");
 }
+
+// The effect of settings that decide others, as in Apple's
+// -showBuildSettings of generated projects.
+TEST("settings that decide other settings") {
+  ut::ScopedEnv path("PATH", (harness::makeFakeSDKs() + ":/usr/bin:/bin")
+                                 .c_str());
+  const project::Project project = readTestProject("tool", "tool.xcodeproj");
+  const auto make =
+      [&](const std::vector<std::pair<std::string, std::string>> &overrides) {
+        build::Request request = makeRequest();
+        request.overrides = overrides;
+        build::TargetSettings result;
+        std::string error;
+        REQUIRE(build::makeSettings(project, *project.findTarget("tool"),
+                                    request, result, error));
+        return result.table;
+      };
+
+  settings::Table table = make({{"ENABLE_TESTABILITY", "YES"},
+                                {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
+                                {"STRIP_INSTALLED_PRODUCT", "YES"}});
+  CHECK_EQ(table.get("GCC_SYMBOLS_PRIVATE_EXTERN"), "NO");
+  CHECK_EQ(table.get("STRIP_INSTALLED_PRODUCT"), "NO");
+  CHECK_EQ(table.get("LD_EXPORT_GLOBAL_SYMBOLS"), "YES");
+
+  table = make({{"ENABLE_UNDEFINED_BEHAVIOR_SANITIZER", "YES"},
+                {"ENABLE_ADDRESS_SANITIZER", "YES"}});
+  CHECK_CONTAINS(table.get("PER_ARCH_OBJECT_FILE_DIR"),
+                 "/tool.build/Objects-normal-asan-ubsan/undefined_arch");
+
+  table = make({{"ENABLE_ENHANCED_SECURITY", "YES"}});
+  CHECK_EQ(table.get("ARCHS"), "arm64 x86_64 arm64e");
+  table = make({{"ENABLE_ENHANCED_SECURITY", "YES"},
+                {"ENABLE_POINTER_AUTHENTICATION", "NO"}});
+  CHECK_EQ(table.get("ARCHS"), "arm64 x86_64");
+
+  // The names are no patterns.
+  table = make({{"EXCLUDED_ARCHS", "x86_64 arm64*"}});
+  CHECK_EQ(table.get("ARCHS"), "arm64");
+  table = make({{"EXCLUDED_ARCHS", "x86_64 arm64"}});
+  CHECK(!table.isDefined("ARCHS"));
+
+  table = make({{"ENABLE_DEFAULT_HEADER_SEARCH_PATHS", "NO"}});
+  CHECK_EQ(table.get("HEADER_SEARCH_PATHS") +
+               table.get("FRAMEWORK_SEARCH_PATHS") +
+               table.get("LIBRARY_SEARCH_PATHS"),
+           "");
+}
