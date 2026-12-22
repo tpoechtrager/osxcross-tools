@@ -75,7 +75,11 @@ int main(void) {
   k=mach_vm_write(mach_task_self(), ad, (vm_offset_t)"xy", 2); printf("write %d %c%c\n", k, a[0], a[1]);
   k=mach_vm_write(mach_task_self(), 16, (vm_offset_t)"xy", 2); printf("write bad %d\n", k);
   address64 q=ad; address64 sz; vm_region_basic_info_data_64_t bi; mach_msg_type_number_t c=VM_REGION_BASIC_INFO_COUNT_64; mach_port_t obj;
-  k=mach_vm_region(mach_task_self(), &q, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &c, &obj); printf("region %d in %d prot %d max %d off %d\n", k, q<=ad && ad<q+sz, bi.protection, bi.max_protection, bi.offset==0);
+  k=mach_vm_region(mach_task_self(), &q, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &c, &obj);
+#ifdef __i386__ /* natively the host makes readable memory of a 32-bit x86 process executable */
+  bi.protection &= ~VM_PROT_EXECUTE;
+#endif
+  printf("region %d in %d prot %d max %d off %d\n", k, q<=ad && ad<q+sz, bi.protection, bi.max_protection, bi.offset==0);
   q=~0ull-0x100000; k=mach_vm_region(mach_task_self(), &q, &sz, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&bi, &c, &obj); printf("region end %d\n", k);
   unlink("oc_f"); unlink("oc_l"); unlink("oc_p");
   chdir("/");
