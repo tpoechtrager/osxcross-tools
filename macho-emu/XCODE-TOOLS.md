@@ -45,12 +45,14 @@ For the Command Line Tools, set `TC` to `/path/to/CommandLineTools/usr` and link
 26.5 SDK. The libtapi in the Command Line Tools cannot read the `.tbd` files in the 27.3 SDKs  
 ("unknown architecture arm64e.x1").
 
+Older versions of Xcode need the [optional libraries](README.md#optional-libraries). The `clang` of  
+Xcode 12.2, for example, is linked against `libncurses`: build the runtimes with `make rt OPTLIBS=ncurses`.
+
 Keep the directory layout under `$TC` intact. `clang` needs `lib/clang/<version>`. `ld` loads  
 `lib/libtapi.dylib`, `lib/libcodedirectory.dylib` and `lib/libLTO.dylib` relative to its own  
 location.
 
-Use `emu-run-native` to run the tools natively. `emu-run` uses Unicorn and stops the program after  
-10 seconds. For real work, add `--timeout 0`.
+Use `emu-run-native` to run the tools natively. `emu-run` uses Unicorn.
 
 ## Compile and link
 
