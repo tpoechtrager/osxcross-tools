@@ -1233,8 +1233,18 @@ The linker takes whole members of `libc.a`, so a program that defines its own `s
 get a second one. [tools/split-libc.py](src/macho-runtime/tools/split-libc.py) therefore cuts the  
 files that `build.sh` lists for it (`string/string.c`, `malloc/malloc.c` and others) into one unit per  
 global function, each with [libc/libc-shared.h](src/macho-runtime/libc/libc-shared.h); the variables  
-that they share are in [libc/libc-data.c](src/macho-runtime/libc/libc-data.c). `memcpy`, `memmove`,  
-`memset`, `memcmp`, `memchr`, `strlen`, `strcmp` and `strchr` have a file each in `libc/string/`.  
+that they share are in [libc/libc-data.c](src/macho-runtime/libc/libc-data.c).  
+
+The functions of `<string.h>` that programs call most have a file each in  
+[libc/string/](src/macho-runtime/libc/string/): `memcpy`, `memmove`, `memset`, `memcmp`, `bcmp`,  
+`memchr`, `memmem`, `memset_pattern4`, `8` and `16`, `strlen`, `strnlen`, `strcpy`, `stpcpy`,  
+`strncpy`, `strcmp`, `strncmp`, `strchr`, `strrchr` and `strstr`. They work on vectors (up to SSSE3  
+on x86_64, SSE3 on i386, NEON on ARM; ARMv6 has none). On x86_64 they use AVX2 when the CPU has it and the system saves the  
+YMM registers, which [cpu-x86_64.c](src/macho-runtime/libc/string/cpu-x86_64.c) checks at the first  
+call. Unicorn has no AVX2, so the baseline runs there.  
+
+- `memcpy` copies like `memmove`: overlapping areas are copied correctly, as on macOS.  
+- The functions for strings read past the NUL, at most to the end of its page.  
 
 Real implementations of the functions that are easy to miss:  
 

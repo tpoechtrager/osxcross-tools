@@ -340,10 +340,16 @@ units=$(python3 "$B/src/macho-runtime/tools/split-libc.py" "$O/src" "$LIBC/libc-
 for u in $units; do
   cc_obj "$u.o" clang $UNIT_CL -c "$O/src/$u.c"
 done
-# The functions of <string.h> with a file of their own.
-for f in memcpy memmove memset memcmp memchr strlen strcmp strchr; do
-  cc_obj "$f.o" clang $UNIT_CL -c "$LIBC/string/$f.c"
+# The functions of <string.h> with a file of their own (libc/string/). They use vectors: up to SSSE3 on x86_64 (every
+# Intel Mac has it) and SSE3 on i386, AVX2 only after a check of the CPU on x86_64, NEON on ARM. No stack protector:
+# fork, signal and thread start code calls memcpy and memmove.
+STR_CL="$UNIT_CL -O3 -fno-stack-protector"
+if [ $X64 = 1 ] || [ $I386 = 1 ]; then STR_CL="$STR_CL -mno-avx"; fi
+for f in emu_memmove memcpy memmove memset memcmp bcmp memchr memmem memset_pattern4 memset_pattern8 memset_pattern16 \
+  strlen strnlen strcpy strncpy stpcpy strcmp strncmp strchr strrchr strstr; do
+  cc_obj "$f.o" clang $STR_CL -c "$LIBC/string/$f.c"
 done
+[ $X64 = 1 ] && cc_obj "cpu-x86_64.o" clang $STR_CL -c "$LIBC/string/cpu-x86_64.c"
 [ $I386 = 1 ] && reserve_obj variants.o
 step "Compiling crt1.o and the objects of libc.a"
 compile_objects

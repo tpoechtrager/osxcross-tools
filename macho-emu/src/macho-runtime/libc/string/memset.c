@@ -1,11 +1,8 @@
-/* memset, in a file of its own: a program that defines its own must not get a second one from libc.a. build.sh compiles
-   it directly, without tools/split-libc.py. */
+/* memset. */
 #include "../libc-shared.h"
+#include "set.h"
 
 void* memset(void* d, int c, size_t n) {
-  unsigned char* a = d;
-
-  while (n--)
-    *a++ = (unsigned char)c;
+  fill_bytes(d, (byte)c, n);
   return d;
 }

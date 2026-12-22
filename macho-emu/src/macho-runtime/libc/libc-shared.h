@@ -118,8 +118,8 @@ struct sink {
   int ntmp;
 };
 
-/* The string functions compare a word of the size of a register at a time. All targets are little endian: the first
-   byte in memory is the lowest one. */
+/* For the string functions of ARMv6, which has no vectors and handles a word of the size of a register at a time. All
+   targets are little endian: the first byte in memory is the lowest one. */
 typedef uintptr_t __attribute__((may_alias)) word;
 #define WORD_ONES (~(word)0 / 255)
 #define WORD_HIGH (WORD_ONES << 7)

@@ -12,12 +12,6 @@ extern size_t strnlen(const char*, size_t); /* the iPhoneOS 4.2 SDK does not dec
 extern int strcasecmp(const char*, const char*);
 extern int strncasecmp(const char*, const char*, size_t);
 
-char* stpcpy(char* d, const char* s) {
-  while ((*d = *s++))
-    d++;
-  return d;
-}
-
 char* stpncpy(char* d, const char* s, size_t n) {
   size_t len = strnlen(s, n);
 
@@ -56,20 +50,6 @@ void* memccpy(void* d, const void* s, int c, size_t n) {
       return a;
   }
 
-  return NULL;
-}
-
-void* memmem(const void* h, size_t hl, const void* n, size_t nl) {
-  const unsigned char *a = h, *b = n;
-  size_t i;
-
-  if (!nl) /* Darwin: NULL, not the haystack */
-    return NULL;
-  if (hl < nl)
-    return NULL;
-  for (i = 0; i <= hl - nl; i++)
-    if (a[i] == b[0] && !memcmp(a + i, b, nl))
-      return (void*)(a + i);
   return NULL;
 }
 
@@ -120,11 +100,6 @@ char* strsep(char** sp, const char* delim) {
 
   *sp = NULL;
   return s;
-}
-
-/* The same result as memcmp, as on Darwin: the difference of the first differing bytes. */
-int bcmp(const void* x, const void* y, size_t n) {
-  return memcmp(x, y, n);
 }
 
 char* index(const char* s, int c) {
