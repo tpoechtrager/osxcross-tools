@@ -391,7 +391,8 @@ sig-eintr-threads sig-eintr 0 -- --timeout 120 --env THREADS=1"
 TABLE="$TABLE
 libm-math libm-math 0
 libm-fenv libm-fenv 0
-libm-complex libm-complex 0"
+libm-complex libm-complex 0
+libm-macos libm-macos 0"
 # Memory (syscalls/memory.cpp): mprotect, file mappings, MAP_FIXED, and accesses that the protection forbids. Unicorn
 # reports them as protection faults (115), --native as SIGSEGV (112).
 TABLE="$TABLE
