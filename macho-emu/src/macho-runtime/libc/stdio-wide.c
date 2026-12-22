@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "emustdio.h"
+#include "emu-locale.h"
 #include "emu-xloc.h"
 
 typedef int wchar;
@@ -17,8 +18,8 @@ typedef int wchar;
 extern size_t mbrtowc(wchar*, const char*, size_t, void*);
 extern size_t wcrtomb(char*, wchar, void*);
 extern int __emu_vwformat(void (*)(void*, const wchar*, size_t), void*, const wchar*, va_list);
-extern int __emu_vswscanf(const wchar*, const wchar*, va_list);
-extern int __emu_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*));
+extern int __emu_vswscanf(const wchar*, const wchar*, va_list, char radix);
+extern int __emu_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*), char radix);
 
 /* ---- orientation ---- */
 
@@ -357,14 +358,23 @@ int swprintf(wchar* s, size_t n, const wchar* f, ...) {
 
 /* ---- formatted input ---- */
 
-int vfwscanf(FILE* fp, const wchar* f, va_list ap) {
+/* As on Darwin, the _l variants accept the decimal point of the current locale and convert with that of theirs. */
+static char current_radix(void) {
+  return emu_radix(EMU_CURRENT_LOCALE)[0];
+}
+
+static int scan_stream(FILE* fp, const wchar* f, va_list ap, char radix) {
   int r;
 
   flockfile(fp);
   EMU_ORIENT(fp, 1);
-  r = __emu_vfwscanf(fp, f, ap, fgetwc, ungetwc);
+  r = __emu_vfwscanf(fp, f, ap, fgetwc, ungetwc, radix);
   funlockfile(fp);
   return r;
+}
+
+int vfwscanf(FILE* fp, const wchar* f, va_list ap) {
+  return scan_stream(fp, f, ap, current_radix());
 }
 
 int vwscanf(const wchar* f, va_list ap) {
@@ -372,7 +382,7 @@ int vwscanf(const wchar* f, va_list ap) {
 }
 
 /* Darwin converts the whole input to multibyte characters first: a character that the locale cannot encode fails. */
-int vswscanf(const wchar* s, const wchar* f, va_list ap) {
+static int scan_string(const wchar* s, const wchar* f, va_list ap, char radix) {
   const wchar* p;
   char buf[8];
 
@@ -381,7 +391,11 @@ int vswscanf(const wchar* s, const wchar* f, va_list ap) {
       return EOF;
   }
 
-  return __emu_vswscanf(s, f, ap);
+  return __emu_vswscanf(s, f, ap, radix);
+}
+
+int vswscanf(const wchar* s, const wchar* f, va_list ap) {
+  return scan_string(s, f, ap, current_radix());
 }
 
 int fwscanf(FILE* fp, const wchar* f, ...) {
@@ -580,15 +594,18 @@ int swprintf_l(wchar* s, size_t n, void* loc, const wchar* f, ...) {
 }
 
 int vfwscanf_l(FILE* fp, void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vfwscanf(fp, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_stream(fp, f, ap, radix));
 }
 
 int vwscanf_l(void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vfwscanf(stdin, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_stream(stdin, f, ap, radix));
 }
 
 int vswscanf_l(const wchar* s, void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vswscanf(s, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_string(s, f, ap, radix));
 }
 
 int fwscanf_l(FILE* fp, void* loc, const wchar* f, ...) {

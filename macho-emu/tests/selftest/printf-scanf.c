@@ -330,6 +330,12 @@ int main(void) {
     SC(" \n 5", "%d", &a);
     SC("abcdefghijklmnopqrstuvwxyz0123456789", "%31s", s);
     printf("  [%s]\n", s);
+    SC("abc-b]x", "%[c-a]", s);
+    printf("  [%s]\n", s);
+    SC("abcde-x", "%[a-c-e]", s);
+    printf("  [%s]\n", s);
+    SC("-./0a", "%[--0]", s);
+    printf("  [%s]\n", s);
   }
   // fscanf and %n on streams
   {
