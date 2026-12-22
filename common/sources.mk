@@ -13,6 +13,7 @@ COMMON_SOURCES_MK = 1
 MODULE_SRCS_formats = \
   formats/archive/aar.cpp \
   formats/archive/apple-roots.cpp \
+  formats/archive/aea-signature.cpp \
   formats/archive/aea.cpp \
   formats/archive/chunks.cpp \
   formats/archive/cpio.cpp \
@@ -20,6 +21,7 @@ MODULE_SRCS_formats = \
   formats/archive/file-source.cpp \
   formats/archive/gzip-cpio.cpp \
   formats/archive/hashing-source.cpp \
+  formats/archive/known-archives.cpp \
   formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
   formats/archive/source.cpp \
@@ -50,6 +52,8 @@ MODULE_SRCS_codesign = \
   codesign/signature/constraints.cpp \
   codesign/signature/detached.cpp \
   codesign/signature/embedded.cpp \
+  codesign/signature/resources.cpp \
+  codesign/signature/xcode.cpp \
   codesign/signature/entitlements.cpp
 
 # Module "crypto": libosxcross-tools-crypto.a; its sources are chosen by

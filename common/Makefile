@@ -155,6 +155,7 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)
 
 check: all
+	PYTHON='$(PYTHON)' sh $(ROOT)/formats/known-archives/check-known-archives.sh
 	$(TEST_BIN)
 
 clean:

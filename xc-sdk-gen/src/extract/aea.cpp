@@ -61,14 +61,14 @@ public:
         time(time), verify(verify), stats(), readBefore(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     ExtractOptions extractOptions = options;
     extractOptions.decoder = &decoder;
     extractOptions.appleArchive = true;
     extractOptions.entryTime = time;
     began = std::chrono::steady_clock::now();
     readBefore = file.getBytesRead();
-    return extractSdks(file, index, plan, extractOptions, stats, created,
+    return extractSdks(file, index, plan, extractOptions, stats, outputs,
                        error);
   }
 
@@ -115,17 +115,23 @@ bool processAea(const archive::FileSource &file, const std::string &path,
   report.line(NORMAL, "Reading " + fileName + " (" +
                           util::formatBytes(file.size()) + ")");
   bool listed;
+  std::string signature;
 
   {
     PhaseNotice notice(report, "Reading the segment tables",
                        archive::bytesReadFromNow(file), file.size());
-    listed = archive::listAeaSegments(file, info, segments, error);
+    listed = archive::listAeaSegments(
+        file, info, segments, error,
+        options.verifySignature ? &signature : nullptr);
   }
 
   if (!listed) {
     error = path + ": " + error;
     return false;
   }
+
+  if (options.verifySignature)
+    report.line(NORMAL, signature);
 
   // The Apple Archive has no times. The entries get the time of this run,
   // taken once, as extracting the archive would give them.

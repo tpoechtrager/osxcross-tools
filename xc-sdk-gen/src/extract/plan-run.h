@@ -26,6 +26,7 @@
 
 #include "extract/extractor.h"
 #include "extract/index.h"
+#include "extract/pending-files.h"
 #include "extract/plan.h"
 #include "extract/report.h"
 #include "extract/run.h"
@@ -37,18 +38,20 @@ class SdkWriter {
 public:
   virtual ~SdkWriter() {}
 
-  // Writes the files of the plan into options.outputDir and adds their paths
-  // to 'created', also if it fails.
+  // Writes the files of the plan into options.outputDir under the temporary
+  // names of 'outputs'. Every check that covers their bytes must be done
+  // when it returns: then the files get their final names.
   virtual bool write(const Plan &plan, const ExtractOptions &options,
-                     std::vector<std::string> &created,
-                     std::string &error) = 0;
+                     PendingFiles &outputs, std::string &error) = 0;
 
-  // Called after write() succeeded: says what the input needs to say.
+  // Called after write() succeeded, before the files get their final names:
+  // says what the input needs to say.
   virtual void report(Reporter &report) = 0;
 };
 
 // Plans, lists or writes. With options.list, the SDKs go to 'out' and nothing
-// is written. If writing fails, the files that were started are deleted.
+// is written. If writing fails, the files that were started are deleted, and
+// no file gets its final name.
 bool runPlan(const std::string &path, const Index &index,
              const RunOptions &options, std::ostream &out, Reporter &report,
              std::chrono::steady_clock::time_point started,

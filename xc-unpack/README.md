@@ -42,7 +42,7 @@ xc-unpack [options] <command> <file> [arguments]
 |---|---|
 | `--format <name>` | Do not detect the format. The names are `xar`, `xip`, `pbzx`, `aea`, `aar`, `cpio`, `gzip`, `gzip-cpio`, `xz`, `xz-cpio`, `bzip2`, `bzip2-cpio`, `pkg`, `macbinary` and `udif`. |
 | `--no-verify` | Skip the optional checks of the data: the SHA-256 of AEA segments, and the checksums of a XAR member in `cat` and `x`. |
-| `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.xip` or `.pkg` (XAR): require Apple's signature before the command writes anything (see [Signatures](#signatures)). Not with `--no-verify`. |
+| `--verify-signature` | `info`, `ls`, `cat`, `x` of a `.aea`, `.xip` or `.pkg`: require Apple's signature before the command writes anything. For a `.dmg` or `.dmg.bin`: require a [known Xcode archive](../common/formats/known-archives/README.md) (see [Signatures](#signatures)). Not with `--no-verify`. |
 | `--raw` | `ls`: write paths and link targets as they are, without escapes. |
 | `-C <dir>` | `x`: the target directory. Default: the current directory. It is created if it does not exist, and it may have content. |
 | `-f` | `x`: replace an existing file or symbolic link of the target. Without it, an existing name is an error. |
@@ -329,7 +329,7 @@ Windows: `x` is refused as a whole (status 4). The tool builds.
 | XAR | The checksum of the table of contents (SHA-1 or SHA-256). `cat` and `x` check the checksum of the stored bytes of a member before they write anything, and the checksum of the decoded content of a compressed member after its last byte, unless `--no-verify`. A decoded size that is not the size in the table is an error. | The signature, other checksum kinds, members in `ls`. |
 | Installer package | As XAR. `ls`, `cat` and `x` read the cpio archives of `Payload` and `Scripts` as a cpio archive of their kind. | The contents of the entries, the signature. |
 | pbzx, pbze, pbzz | The integrity check of the compression of a chunk (xz: the check of the stream if it has one; zlib: the Adler-32), when the chunk is decoded. LZFSE has none. | |
-| AEA | Raw segments and xz, zlib or LZFSE (`LZFSE=1`) streams. The headers and tables of all clusters. `ls` and `cat` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature (they need keys). |
+| AEA | Raw segments and xz, zlib or LZFSE (`LZFSE=1`) streams. The headers and tables of all clusters. `ls`, `cat` and `x` check the SHA-256 of each segment they decode, unless `--no-verify`; that finds damage but does not authenticate. | The MACs and the signature unless you use `--verify-signature`. |
 | Apple Archive | The structure of the records. | The contents (the format has no checksums). |
 | cpio | The structure up to the trailer. | The checksums of the crc variant (`070702`). |
 | gzip | The CRC-32 and the length of each member. | |
@@ -346,7 +346,17 @@ first file is written; the other streams can leave completed files (see [`x`](#x
 
 ### Signatures
 
-With `--verify-signature`, xc-unpack checks before the command:
+For a profile 0 `.aea`, `--verify-signature` checks the signing certificate chain to  
+Apple Root CA - G3, the ECDSA signature on the prologue and the message authentication codes (MACs)  
+of the root and every cluster header before writing output. The signed prologue anchors the chain  
+of MACs. The keys are public in this profile. There is no time-stamp. The signer and intermediate may  
+have expired, but the root must be valid now.
+
+`info` reads no segment data. The other commands check each segment's MAC before decoding it  
+and its SHA-256 after decoding. A request for one entry can finish without checking later  
+segments. If a segment fails, the command exits with status 1 and earlier output remains.
+
+For a `.xip` or `.pkg`, `--verify-signature` checks the following before the command runs.
 
 - that the table of contents has an RSA signature over its SHA-1 or SHA-256 digest, made with the  
   key of the first certificate in the table;
@@ -378,8 +388,25 @@ With an expired certificate and no time-stamp, nothing shows when the file was s
 says whether the RSA signature or the RSA and CMS signatures were checked.
 
 A missing signature, an untrusted signer, a signature that does not match and a damaged member  
-exit with status 1, a signature style that is not supported and every format but `.xip` and  
+exit with status 1, a signature style that is not supported and every format but `.aea`, `.xip` and  
 `.pkg` with status 4. Nothing is written then; `x` does not create the target.
+
+A disk image (UDIF, or a MacBinary file with one in its data fork) has no signature that this  
+program checks. With `--verify-signature` it passes if it is a known Xcode archive: the Xcode 1  
+to 3.2.x and Xcode 4 to 5.1.1 downloads that Apple did not sign in a way that can be checked.  
+The program looks for the size of the file in a table built in from  
+[known-archives](../common/formats/known-archives/README.md). Only if an entry has the size does  
+it hash the whole file, with the one algorithm of the entry (SHA-256 or SHA-1), before the command  
+runs. For a MacBinary file it looks up the data fork alone. A match prints
+
+```
+checked: Known archive (Xcode 3.1, 9M2199; SHA-256 matches, confirmed by xcodereleases)
+```
+
+It says that the file is the one that Apple released, as far as the hash list is right, and nothing  
+else about its contents. It is not an Apple signature. Any other disk image keeps the exit status 4  
+and the message above. A signed archive never goes through the table. The file must not change  
+while the command runs; the command reads it again after the check.
 
 Not checked: revocation (it needs the network), a file that changes between the signature check  
 and the command (the command reads the file again), and packages inside a disk image. Apple  

@@ -373,9 +373,13 @@ bool makeECPrivateKey(const ECPrivateKey &ec, PKey &key, std::string &error) {
 #endif
 }
 
+int curveID(Curve curve) {
+  return curve == P384 ? NID_secp384r1 : NID_X9_62_prime256v1;
+}
+
 bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
 #ifdef CODESIGN_LIBRESSL
-  ECKey result(EC_KEY_new_by_curve_name(NID_X9_62_prime256v1));
+  ECKey result(EC_KEY_new_by_curve_name(curveID(ec.curve)));
   PKey pkey(EVP_PKEY_new());
   BigNum x = toBigNum(ec.x);
   BigNum y = toBigNum(ec.y);
@@ -391,6 +395,7 @@ bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
   key = std::move(pkey);
   return true;
 #else
+  const char *name = ec.curve == P384 ? "secp384r1" : CurveNameP256;
   Bytes point;
 
   if (!encodePoint(ec, point, error))
@@ -401,7 +406,7 @@ bool makeECPublicKey(const ECPublicKey &ec, PKey &key, std::string &error) {
   if (!builder ||
       !OSSL_PARAM_BLD_push_utf8_string(builder.get(),
                                        OSSL_PKEY_PARAM_GROUP_NAME,
-                                       CurveNameP256, 0) ||
+                                       name, 0) ||
       !OSSL_PARAM_BLD_push_octet_string(builder.get(),
                                         OSSL_PKEY_PARAM_PUB_KEY, point.data(),
                                         point.size()))
@@ -609,7 +614,7 @@ public:
                    const uint8_t *digest, size_t digestSize,
                    const Bytes &signature, std::string &error) const override {
     if (!checkDigest(algorithm, digestSize, error) ||
-        !checkCurve(ec.curve, error))
+        (ec.curve != P384 && !checkCurve(ec.curve, error)))
       return false;
 
     if (!isOnCurve(ec)) {
@@ -756,7 +761,7 @@ public:
 
 private:
   static bool isOnCurve(const ECPublicKey &ec) {
-    ECGroup group(EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1));
+    ECGroup group(EC_GROUP_new_by_curve_name(curveID(ec.curve)));
     BigNumContext context(BN_CTX_new());
     BigNum x = toBigNum(ec.x);
     BigNum y = toBigNum(ec.y);

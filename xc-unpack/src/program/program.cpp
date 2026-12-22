@@ -20,6 +20,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/format.h"
 #include "common/formats/archive/file-source.h"
+#include "common/formats/archive/known-archives.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "extract/extractor.h"
@@ -31,14 +32,37 @@ namespace program {
 namespace {
 
 // --verify-signature: Apple's signature of a .xip or .pkg and the archived
-// data of every member, checked before the command runs.
+// data of every member, checked before the command runs. A disk image has no
+// signature that is checked here; it passes if it is a known Xcode archive
+// (see common/formats/known-archives/README.md).
 handler::Status checkSignature(const archive::FileSource &file,
                                detect::Format format, bool verbose,
                                io::Output &output, std::string &error) {
+  if (format == detect::UDIF || format == detect::MACBINARY) {
+    std::string text;
+
+    switch (archive::checkKnownDiskImage(file, /*verdict=*/false, text,
+                                         error)) {
+    case archive::KNOWN_ARCHIVE_MATCH:
+      output.checked(text);
+      output.notChecked("a signature of the archive (Apple did not sign it)");
+
+      if (format == detect::MACBINARY)
+        output.notChecked("the MacBinary header and the resource fork");
+
+      return handler::OK;
+    case archive::KNOWN_ARCHIVE_FAILED:
+      error = "cannot read the file: " + error;
+      return handler::FAILED;
+    case archive::KNOWN_ARCHIVE_NO_MATCH:
+      break;
+    }
+  }
+
   if (format != detect::XIP && format != detect::XAR &&
       format != detect::PKG) {
-    error = std::string("--verify-signature supports only .xip and .pkg "
-                        "files (XAR archives), not a ") +
+    error = std::string("--verify-signature supports .aea, .xip and .pkg "
+                        "files and known Xcode disk images, not a ") +
             detect::formatTitle(format);
     return handler::UNSUPPORTED;
   }
@@ -234,8 +258,8 @@ int run(const std::vector<std::string> &args, io::Output &output) {
     return handler::UNKNOWN;
   }
 
-  // Before the command writes anything, so that a failure leaves no output.
-  if (options.request.verifySignature) {
+  // The AEA handler checks each segment as it reads it.
+  if (options.request.verifySignature && format != detect::AEA) {
     const handler::Status checked =
         checkSignature(file, format, options.verbose, output, error);
 

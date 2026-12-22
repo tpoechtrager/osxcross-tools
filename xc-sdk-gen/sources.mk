@@ -4,6 +4,7 @@ LIB_SRCS = \
   extract/aea-index.cpp \
   extract/aea.cpp \
   extract/clt.cpp \
+  extract/dmg-signature.cpp \
   extract/dmg.cpp \
   extract/entry-reader.cpp \
   extract/extractor.cpp \
@@ -13,6 +14,7 @@ LIB_SRCS = \
   extract/lion.cpp \
   extract/output.cpp \
   extract/pax-packages.cpp \
+  extract/pending-files.cpp \
   extract/plan-run.cpp \
   extract/plan.cpp \
   extract/pump.cpp \

@@ -331,7 +331,7 @@ bool writePaxTarballs(const image::HfsVolume &volume,
                       const std::vector<PaxPackage> &packages,
                       const std::vector<size_t> &packageOf, const Index &index,
                       const Plan &plan, const ExtractOptions &options,
-                      std::vector<std::string> &created, std::string &error) {
+                      PendingFiles &outputs, std::string &error) {
   // -j is the number of threads that compress.
   const unsigned slots = std::max(1u, options.jobs);
   util::ThreadBudget budget(slots);
@@ -343,7 +343,6 @@ bool writePaxTarballs(const image::HfsVolume &volume,
   }
 
   TarballSet tarballs(index, plan, options, blocks);
-  const size_t first = created.size();
 
   struct AbortOnFailure {
     explicit AbortOnFailure(util::WorkerPool &pool) : pool(pool), ok(false) {}
@@ -356,7 +355,7 @@ bool writePaxTarballs(const image::HfsVolume &volume,
     bool ok;
   } guard(blocks);
 
-  if (!tarballs.open(created, error))
+  if (!tarballs.open(outputs, error))
     return false;
 
   tarballs.describe(budget);
@@ -396,7 +395,7 @@ bool writePaxTarballs(const image::HfsVolume &volume,
     }
   }
 
-  if (!tarballs.finish(created, first, error))
+  if (!tarballs.finish(outputs, error))
     return false;
 
   guard.ok = true;

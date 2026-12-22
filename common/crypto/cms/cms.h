@@ -80,6 +80,13 @@ bool parse(const util::Bytes &der, SignedData &data, std::string &error);
 bool verify(const util::Bytes &der, const util::Bytes &content,
             SignedData &data, std::string &error);
 
+// Old code signatures (Xcode 6 and 7) use detached id-data without
+// signed attributes. Checks the first signer's signature over 'content'
+// directly. Rejects attributes and encapsulated data. The caller must
+// validate the signer's certificate (data.chain.front()) and its chain.
+bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
+                  SignedData &data, std::string &error);
+
 // The result of checking a time-stamp token. Apple's codesign reports
 // most of them with a message of their own when it signs.
 enum TimestampStatus {

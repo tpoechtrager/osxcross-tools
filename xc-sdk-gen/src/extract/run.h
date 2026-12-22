@@ -37,9 +37,7 @@ struct RunOptions {
   bool force;
   // Check the SHA-1 of the input (--no-verify turns it off).
   bool verify;
-  // --verify-signature: only an .xip, or a Command Line Tools image whose
-  // packages are signed, with Apple's signature checked before anything is
-  // written (and the SHA-1 of Content, or of the packages, as 'verify').
+  // Check the Apple signature before writing and each AEA segment on read.
   bool verifySignature;
   // -j was not given: extract.jobs is the number of processors, and is lowered
   // if the memory would not be enough (extract/threads.h).
@@ -52,6 +50,11 @@ struct RunOptions {
 // reason is in 'error'.
 bool processInput(const std::string &path, const RunOptions &options,
                   std::ostream &out, Reporter &report, std::string &error);
+
+// For tests of an interrupted run: 'hook' is called when the tarballs of an
+// .xip are written and the SHA-1 of the Content is still to be waited for
+// (-j 2 or more). nullptr removes it. Not thread safe.
+void setChecksumHookForTesting(void (*hook)());
 
 } // namespace extract
 

@@ -15,7 +15,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cerrno>
 #include <cstring>
 #include <memory>
 
@@ -41,8 +40,6 @@ const char *const PackagesPath =
     "Applications/Install Xcode.app/Contents/Resources/Packages/";
 // How many entries are looked at to tell an installer from other packages.
 const size_t ProbeEntries = 16;
-// How many names are tried for the temporary file of a package.
-const unsigned MaxPartialAttempts = 100;
 
 // A package that was found in the payload.
 struct FoundPackage {
@@ -54,9 +51,9 @@ struct FoundPackage {
 };
 
 // The files that were written while the payload was read, under names that
-// the plan has not seen yet. A file is renamed to its final name by the
-// writer; what is left is deleted, so that an error or a plan without the
-// package leaves nothing in the output directory.
+// the plan has not seen yet. The writer hands the files of the plan to the
+// PendingFiles of the run; what is left is deleted, so that an error or a
+// plan without the package leaves nothing in the output directory.
 class PartialFiles {
 public:
   PartialFiles() {}
@@ -173,23 +170,16 @@ private:
   // file of the same name (or a symbolic link) in the directory is never
   // truncated, followed or removed.
   bool createPartial(const std::string &name, std::string &path) {
-    for (unsigned attempt = 0; attempt < MaxPartialAttempts; attempt++) {
-      const std::string suffix =
-          attempt == 0 ? std::string() : "." + std::to_string(attempt);
-      const std::string candidate =
-          util::joinPath(outputDir, "." + name + suffix + ".part");
+    if (!PendingFiles::createPartial(
+            outputDir, name,
+            [this](const std::string &candidate) {
+              return writer.create(candidate);
+            },
+            path))
+      return false;
 
-      if (writer.create(candidate)) {
-        partials.add(candidate);
-        path = candidate;
-        return true;
-      }
-
-      if (errno != EEXIST)
-        return false;
-    }
-
-    return false;
+    partials.add(path);
+    return true;
   }
 
   std::string outputDir;
@@ -205,18 +195,18 @@ std::string lowerCase(std::string text) {
   return text;
 }
 
-// Puts the packages that the plan has under their names.
+// Hands the packages that the plan has to the PendingFiles of the run, which
+// gives them their names.
 class LionWriter : public SdkWriter {
 public:
   LionWriter(const std::vector<FoundPackage> &packages, PartialFiles &partials,
-             bool force, const std::string &checked)
-      : packages(packages), partials(partials), force(force),
-        checked(checked), files(0), bytes(0) {}
+             const std::string &checked)
+      : packages(packages), partials(partials), checked(checked), files(0),
+        bytes(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     began = std::chrono::steady_clock::now();
-    std::vector<std::string> replaced;
 
     for (const OutputPlan &output : plan.outputs) {
       const FoundPackage *package = nullptr;
@@ -233,23 +223,15 @@ public:
 
       const std::string path =
           util::joinPath(options.outputDir, output.fileName);
-
-      if (!publish(package->partial, path, created, replaced, error))
-        return false;
-
+      outputs.add(package->partial, output.fileName);
       partials.release(package->partial);
       bytes += package->size;
       files++;
-
-      if (options.reporter != nullptr)
-        options.reporter->line(NORMAL,
-                               "Wrote " + path + " (" +
-                                   util::formatBytes(package->size) +
-                                   ", copied as it is)");
+      outputs.note(NORMAL, "Wrote " + path + " (" +
+                               util::formatBytes(package->size) +
+                               ", copied as it is)");
     }
 
-    // Files that replaced others are not deleted if the run fails later.
-    created.insert(created.end(), replaced.begin(), replaced.end());
     return true;
   }
 
@@ -265,48 +247,8 @@ public:
   }
 
 private:
-  // Gives 'partial' the name 'path'. Without -f the name is taken first, by
-  // creating an empty file, which fails if anything is there (runPlan()
-  // checked before, but the directory may have changed since); with -f the
-  // file is replaced by a rename, so the old one is never missing. A file
-  // that did not exist before goes into 'created', which a failed run
-  // deletes, a replaced one into 'replaced', which it keeps: its old content
-  // is gone, and the new file is complete and verified.
-  bool publish(const std::string &partial, const std::string &path,
-               std::vector<std::string> &created,
-               std::vector<std::string> &replaced, std::string &error) {
-    bool existed = true;
-
-    if (!force) {
-      platform::FileWriter reserve;
-
-      if (!reserve.create(path) || !reserve.close()) {
-        error = errno == EEXIST ? path + " exists (use -f to overwrite it)"
-                                : "cannot create " + path;
-        return false;
-      }
-
-      existed = false;
-      created.push_back(path);
-    } else if (!util::pathExists(path)) {
-      existed = false;
-      created.push_back(path);
-    }
-
-    if (!platform::renameFileOver(partial, path)) {
-      error = "cannot create " + path;
-      return false;
-    }
-
-    if (existed)
-      replaced.push_back(path);
-
-    return true;
-  }
-
   const std::vector<FoundPackage> &packages;
   PartialFiles &partials;
-  bool force;
   std::string checked;
   uint64_t files;
   uint64_t bytes;
@@ -433,7 +375,7 @@ bool processLionInstaller(const image::HfsVolume &volume,
       index.packages.push_back(entry);
     }
 
-    LionWriter writer(scan.packages, partials, options.force, checked);
+    LionWriter writer(scan.packages, partials, checked);
     return runPlan(path, index, options, out, report, started, writer, error);
   }
 

@@ -40,6 +40,29 @@ x509::Certificate readCertificate(const std::string &pem) {
 
 } // unnamed namespace
 
+TEST("a P-384 certificate signed with SHA-384 by openssl") {
+  harness::runOpenSSL({"req", "-new", "-x509", "-newkey", "ec", "-pkeyopt",
+                       "ec_paramgen_curve:secp384r1", "-sha384", "-nodes",
+                       "-subj", "/CN=Test", "-keyout", "key.pem", "-out",
+                       "cert.pem"});
+  x509::Certificate cert = readCertificate("cert.pem");
+  REQUIRE(cert.ecKey.curve == crypto::P384);
+  std::string error;
+  CHECK(x509::isSignedBy(cert, cert, error));
+  util::Bytes signature;
+  REQUIRE(x509::decodeECDSASignature(cert.signature, crypto::P384, signature));
+  const util::Bytes digest = crypto::hash(crypto::SHA384, cert.tbs);
+
+  for (const crypto::Backend *backend : crypto::getBackends()) {
+    ut::Context context(backend->getName());
+    CHECK(backend->verifyECDSA(cert.ecKey, crypto::SHA384, digest.data(),
+                               digest.size(), signature, error));
+  }
+
+  cert.signature.push_back(0);
+  CHECK(!x509::isSignedBy(cert, cert, error));
+}
+
 TEST("the fields of certificates") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const x509::Certificate leaf = readCertificate(pki.leafPEM);

@@ -11,7 +11,9 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#include "common/crypto/builtin/p256.h"
+#include "common/crypto/builtin/prime-curve.h"
+
+#include "common/base/util/bytes.h"
 
 #include <algorithm>
 #include <cstring>
@@ -21,46 +23,41 @@ namespace builtin {
 
 namespace {
 
-// The parameters of SP 800-186, 3.2.1.3, big-endian.
-const char *const PrimeHex =
-    "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
-const char *const BHex =
-    "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b";
-const char *const OrderHex =
-    "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
-const char *const GxHex =
-    "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296";
-const char *const GyHex =
-    "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5";
-
 BigNum fromHex(const char *hex) {
-  uint8_t bytes[P256Curve::FieldSize];
-
-  for (size_t i = 0; i < sizeof(bytes); ++i) {
-    unsigned value = 0;
-
-    for (int j = 0; j < 2; ++j) {
-      char c = hex[2 * i + j];
-      value = value * 16 +
-              unsigned(c <= '9' ? c - '0' : c - 'a' + 10);
-    }
-
-    bytes[i] = uint8_t(value);
-  }
-
-  return BigNum::fromBytes(bytes, sizeof(bytes));
+  util::Bytes bytes;
+  util::fromHex(hex, bytes);
+  return BigNum::fromBytes(bytes.data(), bytes.size());
 }
 
 } // unnamed namespace
 
-const size_t P256Curve::FieldSize;
-
-const P256Curve &P256Curve::get() {
-  static const P256Curve Instance;
+// Prime, order, b and coordinates of G (SP 800-186, 3.2.1.3 and 3.2.1.4).
+const PrimeCurve &PrimeCurve::p256() {
+  static const PrimeCurve Instance(
+      "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff",
+      "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+      "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b",
+      "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296",
+      "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
   return Instance;
 }
 
-bool P256Curve::isOnCurve(const BigNum &x, const BigNum &y) const {
+const PrimeCurve &PrimeCurve::p384() {
+  static const PrimeCurve Instance(
+      "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe"
+      "ffffffff0000000000000000ffffffff",
+      "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf"
+      "581a0db248b0a77aecec196accc52973",
+      "b3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875a"
+      "c656398d8a2ed19d2a85c8edd3ec2aef",
+      "aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a38"
+      "5502f25dbf55296c3a545e3872760ab7",
+      "3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c0"
+      "0a60b1ce1d7e819d7a431d7c90ea0e5f");
+  return Instance;
+}
+
+bool PrimeCurve::isOnCurve(const BigNum &x, const BigNum &y) const {
   if (!(x < field.getModulus()) || !(y < field.getModulus()))
     return false;
 
@@ -72,12 +69,12 @@ bool P256Curve::isOnCurve(const BigNum &x, const BigNum &y) const {
   return isEqual(left, right);
 }
 
-bool P256Curve::multiplyBase(const BigNum &k, BigNum &x, BigNum &y) const {
+bool PrimeCurve::multiplyBase(const BigNum &k, BigNum &x, BigNum &y) const {
   return toAffine(multiplyTables(k, generatorTable, BigNum(), generatorTable),
                   x, y);
 }
 
-bool P256Curve::multiplyAdd(const BigNum &u1, const BigNum &u2,
+bool PrimeCurve::multiplyAdd(const BigNum &u1, const BigNum &u2,
                             const BigNum &qx, const BigNum &qy, BigNum &x,
                             BigNum &y) const {
   Point table[16];
@@ -85,41 +82,42 @@ bool P256Curve::multiplyAdd(const BigNum &u1, const BigNum &u2,
   return toAffine(multiplyTables(u1, generatorTable, u2, table), x, y);
 }
 
-P256Curve::P256Curve()
-    : field(fromHex(PrimeHex)), order(fromHex(OrderHex)),
+PrimeCurve::PrimeCurve(const char *prime, const char *orderHex, const char *b,
+                       const char *gx, const char *gy)
+    : field(fromHex(prime)), order(fromHex(orderHex)),
       orderArithmetic(order) {
-  curveB = toElement(fromHex(BHex));
+  curveB = toElement(fromHex(b));
   std::memset(&infinity, 0, sizeof(infinity));
-  makeTable(generatorTable, fromAffine(fromHex(GxHex), fromHex(GyHex)));
+  makeTable(generatorTable, fromAffine(fromHex(gx), fromHex(gy)));
 }
 
-P256Curve::Element P256Curve::toElement(const BigNum &value) const {
-  Element e;
+PrimeCurve::Element PrimeCurve::toElement(const BigNum &value) const {
+  Element e = {{0}};
   field.toMontgomery(e.v, value);
   return e;
 }
 
-P256Curve::Element P256Curve::multiply(const Element &a,
+PrimeCurve::Element PrimeCurve::multiply(const Element &a,
                                        const Element &b) const {
-  Element r;
+  Element r = {{0}};
   field.multiply(r.v, a.v, b.v);
   return r;
 }
 
-P256Curve::Element P256Curve::add(const Element &a, const Element &b) const {
-  Element r;
+PrimeCurve::Element PrimeCurve::add(const Element &a, const Element &b) const {
+  Element r = {{0}};
   field.add(r.v, a.v, b.v);
   return r;
 }
 
-P256Curve::Element P256Curve::subtract(const Element &a,
+PrimeCurve::Element PrimeCurve::subtract(const Element &a,
                                        const Element &b) const {
-  Element r;
+  Element r = {{0}};
   field.subtract(r.v, a.v, b.v);
   return r;
 }
 
-bool P256Curve::isZero(const Element &a) {
+bool PrimeCurve::isZero(const Element &a) {
   for (size_t i = 0; i < Limbs; ++i) {
     if (a.v[i])
       return false;
@@ -128,11 +126,12 @@ bool P256Curve::isZero(const Element &a) {
   return true;
 }
 
-bool P256Curve::isEqual(const Element &a, const Element &b) {
+bool PrimeCurve::isEqual(const Element &a, const Element &b) {
   return std::memcmp(a.v, b.v, sizeof(a.v)) == 0;
 }
 
-P256Curve::Point P256Curve::fromAffine(const BigNum &x, const BigNum &y) const {
+PrimeCurve::Point
+PrimeCurve::fromAffine(const BigNum &x, const BigNum &y) const {
   Point p;
   p.x = toElement(x);
   p.y = toElement(y);
@@ -140,7 +139,7 @@ P256Curve::Point P256Curve::fromAffine(const BigNum &x, const BigNum &y) const {
   return p;
 }
 
-bool P256Curve::toAffine(const Point &point, BigNum &x, BigNum &y) const {
+bool PrimeCurve::toAffine(const Point &point, BigNum &x, BigNum &y) const {
   if (isZero(point.z))
     return false;
 
@@ -156,7 +155,7 @@ bool P256Curve::toAffine(const Point &point, BigNum &x, BigNum &y) const {
   return true;
 }
 
-P256Curve::Point P256Curve::doublePoint(const Point &p) const {
+PrimeCurve::Point PrimeCurve::doublePoint(const Point &p) const {
   if (isZero(p.z) || isZero(p.y))
     return infinity;
 
@@ -186,7 +185,7 @@ P256Curve::Point P256Curve::doublePoint(const Point &p) const {
   return r;
 }
 
-P256Curve::Point P256Curve::addPoints(const Point &p, const Point &q) const {
+PrimeCurve::Point PrimeCurve::addPoints(const Point &p, const Point &q) const {
   if (isZero(p.z))
     return q;
 
@@ -219,7 +218,7 @@ P256Curve::Point P256Curve::addPoints(const Point &p, const Point &q) const {
   return result;
 }
 
-void P256Curve::makeTable(Point (&table)[16], const Point &p) const {
+void PrimeCurve::makeTable(Point (&table)[16], const Point &p) const {
   table[0] = infinity;
   table[1] = p;
 
@@ -227,8 +226,8 @@ void P256Curve::makeTable(Point (&table)[16], const Point &p) const {
     table[i] = i % 2 ? addPoints(table[i - 1], p) : doublePoint(table[i / 2]);
 }
 
-P256Curve::Point
-P256Curve::multiplyTables(const BigNum &k1, const Point (&table1)[16],
+PrimeCurve::Point
+PrimeCurve::multiplyTables(const BigNum &k1, const Point (&table1)[16],
                           const BigNum &k2, const Point (&table2)[16]) const {
   size_t bits = std::max(k1.bitLength(), k2.bitLength());
   Point acc = infinity;

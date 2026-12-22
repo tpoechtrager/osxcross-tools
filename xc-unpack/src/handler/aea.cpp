@@ -86,9 +86,6 @@ public:
   Status extract(Context &context) override {
     ExtractSession extraction(context);
 
-    if (!extraction.open())
-      return FAILED;
-
     return run(context, EXTRACT, &extraction);
   }
 
@@ -99,6 +96,25 @@ private:
                     ExtractSession *extraction = nullptr);
 };
 
+// Keep the segment table checked here for the decoder.
+Status readHeaders(Context &context, archive::AeaInfo &info,
+                   std::vector<archive::AeaSegment> &segments) {
+  std::string signature;
+  const bool check = context.request.verifySignature;
+
+  if (!archive::listAeaSegments(*context.source, info, segments,
+                                context.error, check ? &signature : nullptr))
+    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
+
+  if (check) {
+    context.output.checked(signature);
+    context.output.checked("the root and cluster header MACs");
+    context.output.notChecked("revocation of the signer");
+  }
+
+  return OK;
+}
+
 // Decodes the segments in order and gives them to the Apple Archive reader
 // (or to the output for the payload) until the reader is done.
 Status AeaHandler::run(Context &context, Mode mode,
@@ -106,9 +122,13 @@ Status AeaHandler::run(Context &context, Mode mode,
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
 
-  if (!archive::listAeaSegments(*context.source, info, segments,
-                                context.error))
-    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
+  const Status status = readHeaders(context, info, segments);
+
+  if (status != OK)
+    return status;
+
+  if (extraction && !extraction->open())
+    return FAILED;
 
   std::unique_ptr<AarSession> session;
 
@@ -147,13 +167,17 @@ Status AeaHandler::run(Context &context, Mode mode,
   if (!decoded)
     return FAILED;
 
-  if (context.request.verify)
+  if (context.request.verifySignature)
+    context.output.checked("MAC and SHA-256 of each decoded segment");
+  else if (context.request.verify)
     context.output.checked("SHA-256 of each segment that was decoded (it "
                            "finds damage but does not authenticate)");
   else
     context.output.notChecked("SHA-256 of the segments (--no-verify)");
 
-  context.output.notChecked("the MACs and the signature (they need keys)");
+  if (!context.request.verifySignature)
+    context.output.notChecked("the MACs and the signature");
+
   return session ? session->finish() : OK;
 }
 
@@ -162,9 +186,10 @@ Status AeaHandler::bench(Context &context) {
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
 
-  if (!archive::listAeaSegments(*context.source, info, segments,
-                                context.error))
-    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
+  const Status status = readHeaders(context, info, segments);
+
+  if (status != OK)
+    return status;
 
   const SegmentDecoder decoder(segments, context.request.verify);
   return benchChunks(context, *context.source, segmentChunks(segments),
@@ -175,9 +200,10 @@ Status AeaHandler::info(Context &context) {
   archive::AeaInfo info;
   std::vector<archive::AeaSegment> segments;
 
-  if (!archive::listAeaSegments(*context.source, info, segments,
-                                context.error))
-    return info.unsupportedCompression ? UNSUPPORTED : FAILED;
+  const Status status = readHeaders(context, info, segments);
+
+  if (status != OK)
+    return status;
 
   size_t raw = 0;
   uint64_t stored = 0;
@@ -201,11 +227,15 @@ Status AeaHandler::info(Context &context) {
             static_cast<unsigned long long>(info.payloadSize),
             static_cast<unsigned long long>(stored),
             static_cast<unsigned long long>(info.containerSize));
-  out.print("signature: present, not verified\n");
+  if (!context.request.verifySignature)
+    out.print("signature: present, not verified\n");
+
   out.checked("the structure of the headers and tables of all clusters");
-  out.notChecked("SHA-256 of the segments (checked when ls or cat decodes "
-                 "them)");
-  out.notChecked("the MACs and the signature (they need keys)");
+  out.notChecked("the MACs and SHA-256 of the segments");
+
+  if (!context.request.verifySignature)
+    out.notChecked("the header MACs and the signature");
+
   return OK;
 }
 

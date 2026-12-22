@@ -29,6 +29,9 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   std::vector<archive::AeaSegment> segments;
   std::string error;
 
+  std::string signature;
+  archive::listAeaSegments(source, info, segments, error, &signature);
+
   if (!archive::listAeaSegments(source, info, segments, error))
     return 0;
 

@@ -51,20 +51,21 @@ uint64_t TarballSet::directoryMask() const {
   return mask;
 }
 
-bool TarballSet::open(std::vector<std::string> &created, std::string &error) {
+bool TarballSet::open(PendingFiles &outputs, std::string &error) {
   for (std::unique_ptr<Target> &target : targets) {
     // Blocks that are sent and not written: those that run (-j), the two
     // that the pool queues, and the ones that wait for an earlier block.
     target->file.reset(new OutputFile(pool, options.level, blockSize,
                                       options.format,
                                       std::max(1u, options.jobs) * 2 + 2));
-    const std::string path =
-        util::joinPath(options.outputDir, target->plan->fileName);
+    OutputFile &file = *target->file;
+    std::string partial;
 
-    if (!target->file->open(path, error))
+    if (!outputs.create(
+            target->plan->fileName,
+            [&](const std::string &path) { return file.create(path, error); },
+            partial, error))
       return false;
-
-    created.push_back(path);
   }
 
   rates.assign(targets.size(), Rate());
@@ -219,8 +220,7 @@ void TarballSet::describe(const util::ThreadBudget &budget) const {
                      std::to_string(budget.slots()) + " of the threads");
 }
 
-bool TarballSet::finish(const std::vector<std::string> &created,
-                        size_t first, std::string &error) {
+bool TarballSet::finish(PendingFiles &outputs, std::string &error) {
   for (std::unique_ptr<Target> &target : targets) {
     if (!entries->finishTarget(*target)) {
       error = entries->message();
@@ -312,10 +312,11 @@ bool TarballSet::finish(const std::vector<std::string> &created,
   for (size_t i = 0; i < targets.size(); i++) {
     const OutputFile &file = *targets[i]->file;
     const uint64_t before = file.tar().bytesWritten();
-    reporter->line(
+    outputs.note(
         wroteLevel,
-        "Wrote " + created[first + i] + " (" +
-            util::formatBytes(file.fileBytes()) + ", " +
+        "Wrote " +
+            util::joinPath(options.outputDir, targets[i]->plan->fileName) +
+            " (" + util::formatBytes(file.fileBytes()) + ", " +
             std::to_string(file.tar().entryCount()) + " entries" +
             (speed[i] > 0
                  ? ", " + util::formatBytes(static_cast<uint64_t>(speed[i])) +
@@ -325,15 +326,15 @@ bool TarballSet::finish(const std::vector<std::string> &created,
     char ratio[32];
     snprintf(ratio, sizeof(ratio), "%.1f%%",
              before == 0 ? 0.0 : 100.0 * file.fileBytes() / before);
-    reporter->line(VERBOSE, "  " + targets[i]->plan->fileName + ": " +
-                                util::formatBytes(before) +
-                                " of tar data, compressed to " +
-                                util::formatBytes(file.fileBytes()) + " (" +
-                                ratio + ")");
+    outputs.note(VERBOSE, "  " + targets[i]->plan->fileName + ": " +
+                              util::formatBytes(before) +
+                              " of tar data, compressed to " +
+                              util::formatBytes(file.fileBytes()) + " (" +
+                              ratio + ")");
   }
 
   if (live)
-    reporter->line(NORMAL, "Wrote to " + options.outputDir);
+    outputs.note(NORMAL, "Wrote to " + options.outputDir);
 
   return true;
 }

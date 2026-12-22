@@ -72,7 +72,9 @@ size_t getHashBlockSize(HashAlgorithm algorithm) {
   return 0;
 }
 
-size_t getCurveFieldSize(Curve curve) { return curve == P256 ? 32 : 0; }
+size_t getCurveFieldSize(Curve curve) {
+  return curve == P256 ? 32 : curve == P384 ? 48 : 0;
+}
 
 size_t getBlockSize(BlockCipher cipher) {
   switch (cipher) {

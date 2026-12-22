@@ -110,8 +110,14 @@ struct XarSignatureResult {
 // a time-stamp "ok, valid when signed on 2019-10-04 (...)". Dates are in
 // UTC. Without 'verdict' the ": ok" is left out, for a list of the checks
 // that passed: "Apple signature, but the certificate has expired (...)".
-std::string describeXarSignature(const XarSignatureResult &result,
-                                 bool verdict);
+// An empty signer omits the certificate name for opaque identifiers.
+std::string describeAppleSignature(const XarSignatureResult &result,
+                                   bool verdict);
+
+inline std::string describeXarSignature(const XarSignatureResult &result,
+                                        bool verdict) {
+  return describeAppleSignature(result, verdict);
+}
 
 // Checks the signatures of an opened archive as described above.
 XarSignatureStatus verifyXarSignature(const XarReader &reader,

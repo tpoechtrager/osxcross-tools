@@ -30,12 +30,14 @@
 
 #ifndef _WIN32
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 
 #include "common/base/util/file.h"
 #include "common/tests/harness/fixtures.h"
 #include "common/tests/harness/python.h"
+#include "extract/run.h"
 #include "harness/tarcheck.h"
 #include "harness/tool.h"
 #include "program/program.h"
@@ -575,22 +577,59 @@ TEST("damaged Xcode files are refused with a message and leave no output") {
 }
 
 #ifndef _WIN32
-TEST("a disk that is full is reported with the name of the file") {
-  // The tarball is a link to /dev/full, where every write fails; -f lets the
-  // tool write to it.
+TEST("-f renames a tarball over a link and does not write through it") {
+  // The link points to /dev/full, where every write fails: the tarball is
+  // written under a temporary name, which then replaces the link.
   const std::string dir = freshDir("full");
   const std::string link = dir + "/MacOSX27.3.sdk.tar.gz";
   REQUIRE(mkdir(dir.c_str(), 0755) == 0);
 
   for (unsigned jobs : {1u, 4u}) {
     ut::Context context(std::to_string(jobs) + " jobs");
-    // A failed run removes the link, so it is made again.
     unlink(link.c_str());
     REQUIRE(symlink("/dev/full", link.c_str()) == 0);
     Result result = runTool({"-f", "--format", "gz", "--level", "1", "-j",
                              std::to_string(jobs), "-o", dir, xip("big")});
-    CHECK_EQ(result.status, 1);
-    CHECK_CONTAINS(result.err, "MacOSX27.3.sdk.tar.gz: cannot write the file");
+    CHECK_EQ(result.status, 0);
+    struct stat info;
+    REQUIRE(lstat(link.c_str(), &info) == 0);
+    CHECK(S_ISREG(info.st_mode));
+    CHECK(bytesOf(link).size() > 1000000u);
+    CHECK_EQ(files(dir).size(), 4u);
+  }
+}
+
+TEST("a run that ends before the checksum of the input leaves no tarball "
+     "under its name") {
+  // The Content does not match its SHA-1. The child ends the way a kill
+  // would, without any cleanup, when the tarballs are written and the
+  // checksum is still to be waited for.
+  for (const char *jobs : {"2", "4"}) {
+    ut::Context context(std::string("-j") + jobs);
+    const std::string dir = freshDir(std::string("killed-j") + jobs);
+    const pid_t pid = fork();
+    REQUIRE(pid >= 0);
+
+    if (pid == 0) {
+      extract::setChecksumHookForTesting([]() { _exit(9); });
+      runTool({"-j", jobs, "-p", "all", "-o", dir, xip("checksum-wrong")});
+      _exit(0);
+    }
+
+    int status = 0;
+    REQUIRE(waitpid(pid, &status, 0) == pid);
+    CHECK(WIFEXITED(status));
+    CHECK_EQ(WEXITSTATUS(status), 9);
+
+    // The tarballs are there under their temporary names only.
+    const std::vector<std::string> names = files(dir);
+    CHECK(!names.empty());
+
+    for (const std::string &name : names) {
+      ut::Context file(name);
+      CHECK_EQ(name[0], '.');
+      CHECK(name.size() > 5 && name.compare(name.size() - 5, 5, ".part") == 0);
+    }
   }
 }
 #endif
@@ -791,8 +830,10 @@ TEST("a terminal gets a progress line that is rewritten and removed") {
 TEST("a terminal with escape sequences gets a table that is rewritten") {
   const std::string plain = freshDir("table-plain");
   const std::string live = freshDir("table-live");
-  Result a = runTool({"-p", "all", "-o", plain, xip("tree")});
-  Result b = runTool({"-p", "all", "-o", live, xip("tree")}, true, true);
+  // With -j 4 the checksum of the input is finished after the tarballs.
+  Result a = runTool({"-j", "4", "-p", "all", "-o", plain, xip("tree")});
+  Result b = runTool({"-j", "4", "-p", "all", "-o", live, xip("tree")}, true,
+                     true);
   CHECK_EQ(a.status, 0);
   CHECK_EQ(b.status, 0);
 
@@ -813,9 +854,12 @@ TEST("a terminal with escape sequences gets a table that is rewritten") {
   CHECK_CONTAINS(b.err, "Extracting: ");
 
   // The end state of the table is the last thing before the next text, which
-  // starts on the line of the progress.
-  const size_t wrote = b.err.find("\x1b[2KWrote ");
-  CHECK(wrote != std::string::npos);
+  // starts on the line of the progress. The tarballs get their names after
+  // the checksum.
+  const size_t checked =
+      b.err.find("\x1b[2KChecksum of the input (SHA-1): ok\n");
+  CHECK(checked != std::string::npos);
+  CHECK(b.err.find("Wrote to " + live + "\n", checked) != std::string::npos);
 
   // The same tarballs.
   CHECK(files(plain) == files(live));
@@ -920,8 +964,7 @@ TEST("--verify-signature refuses unsigned .xip files and other inputs") {
   result = runTool({"--verify-signature", "-o", dir,
                     ut::dataDir() + "/aeaxcode/aea-sorted.in"});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "--verify-signature supports only .xip files and "
-                           "Command Line Tools disk images");
+  CHECK_CONTAINS(result.err, "invalid AEA certificate chain");
   CHECK(harness::filesIn(dir).empty());
 
   // Without the option the same .xip is read.

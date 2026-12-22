@@ -373,12 +373,12 @@ public:
         readBefore(0) {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     ExtractOptions extractOptions = options;
     extractOptions.mapper = &mapper;
     began = std::chrono::steady_clock::now();
     readBefore = file.getBytesRead();
-    return extractSdks(pkg, index, plan, extractOptions, stats, created,
+    return extractSdks(pkg, index, plan, extractOptions, stats, outputs,
                        error);
   }
 

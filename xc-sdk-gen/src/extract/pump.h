@@ -77,14 +77,13 @@ typedef std::function<bool(util::ThreadBudget &budget,
     WalkFunction;
 
 // Opens the tarballs of the plan, runs 'walk' on a thread of its own and
-// writes what it submits. The paths of the files are added to 'created', also
-// if it fails. 'files' and 'bytes' count the entries and the file data that
-// were written.
+// writes what it submits, under the temporary names of 'outputs'. 'files' and
+// 'bytes' count the entries and the file data that were written.
 bool writeWalkedTarballs(const Index &index, const Plan &plan,
                          const ExtractOptions &options,
-                         const WalkFunction &walk,
-                         std::vector<std::string> &created, uint64_t &files,
-                         uint64_t &bytes, std::string &error);
+                         const WalkFunction &walk, PendingFiles &outputs,
+                         uint64_t &files, uint64_t &bytes,
+                         std::string &error);
 
 } // namespace extract
 

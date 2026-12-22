@@ -330,7 +330,8 @@ bool parseSignerInfo(const der::Element &info, SignerInfo &signer) {
 struct ParsedSignedData {
   std::vector<x509::Certificate> certificates;
   std::string contentType;
-  util::Bytes content; // empty for detached content
+  util::Bytes content;
+  bool detached;
   SignerInfo signer;
 };
 
@@ -377,6 +378,8 @@ bool parseContentInfo(const util::Bytes &ber, ParsedSignedData &result,
       !encapsulatedReader.readOptional(der::contextTag(0, true),
                                        explicitContent, present))
     return fail("invalid CMS signature", error);
+
+  result.detached = !present && encapsulatedReader.atEnd();
 
   if (present) {
     der::Reader octetReader(explicitContent);
@@ -754,6 +757,34 @@ bool verify(const util::Bytes &der, const util::Bytes &content,
     result.timestampChain = token.chain;
   }
 
+  data = result;
+  return true;
+}
+
+bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
+                  SignedData &data, std::string &error) {
+  ParsedSignedData parsed;
+
+  if (!parseContentInfo(der, parsed, error))
+    return false;
+
+  if (!parsed.detached || parsed.contentType != OIDData ||
+      !parsed.signer.signedAttributes.empty() ||
+      parsed.signer.hasOtherUnsignedAttributes ||
+      parsed.signer.hasTimestampToken)
+    return fail("expected a detached CMS signature without attributes",
+                error);
+
+  SignedData result;
+  result.chain = findChain(parsed);
+
+  if (result.chain.empty())
+    return fail("missing signer certificate in the CMS signature", error);
+
+  if (!checkSignature(parsed.signer, result.chain.front(), content, error))
+    return false;
+
+  result.certificates = parsed.certificates;
   data = result;
   return true;
 }

@@ -605,3 +605,33 @@ TEST("signers identified by their subject key identifier") {
                      content, data, error));
   CHECK_EQ(error, "invalid signer in the CMS signature");
 }
+
+TEST("a direct CMS signature covers the detached content without attributes") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string text = "the CodeDirectory";
+  const util::Bytes content = util::toBytes(text);
+  std::vector<std::string> command = {
+      "cms", "-sign", "-binary", "-outform", "DER", "-signer", pki.leafPEM,
+      "-inkey", pki.leafKey, "-certfile", pki.intermediatePEM};
+
+  cms::SignedData data;
+  std::string error;
+  const util::Bytes attributes =
+      util::toBytes(harness::runOpenSSL(command, text).out);
+  CHECK(!cms::verifyDirect(attributes, content, data, error));
+
+  command.push_back("-noattr");
+  const util::Bytes direct =
+      util::toBytes(harness::runOpenSSL(command, text).out);
+  REQUIRE(cms::verifyDirect(direct, content, data, error));
+  REQUIRE(data.chain.size() == 2u);
+  CHECK_EQ(data.chain.front().commonName,
+           "Developer ID Application: Test (TEAM123456)");
+  CHECK(!cms::verifyDirect(direct, util::toBytes("other"), data, error));
+  CHECK(!cms::verify(direct, content, data, error));
+
+  command.push_back("-nodetach");
+  const util::Bytes attached =
+      util::toBytes(harness::runOpenSSL(command, text).out);
+  CHECK(!cms::verifyDirect(attached, content, data, error));
+}

@@ -11,11 +11,11 @@
  *  exception for OpenSSL; see common/COPYING.                         *
  ***********************************************************************/
 
-#ifndef OSXCROSS_COMMON_CRYPTO_BUILTIN_P256_H
-#define OSXCROSS_COMMON_CRYPTO_BUILTIN_P256_H
+#ifndef OSXCROSS_COMMON_CRYPTO_BUILTIN_PRIME_CURVE_H
+#define OSXCROSS_COMMON_CRYPTO_BUILTIN_PRIME_CURVE_H
 
-// The curve P-256 (FIPS 186-5, SP 800-186, 3.2.1.3): y^2 = x^3 - 3x + b
-// over the prime field of p = 2^256 - 2^224 + 2^192 + 2^96 - 1. Points
+// P-256 and P-384 (SP 800-186, 3.2.1.3 and 3.2.1.4) share the equation
+// y^2 = x^3 - 3x + b over different prime fields. Points
 // are computed in Jacobian coordinates with the formulas of Hankerson,
 // Menezes and Vanstone, "Guide to Elliptic Curve Cryptography", 3.2.2.
 // Nothing here runs in constant time (see backend.h).
@@ -25,11 +25,10 @@
 namespace crypto {
 namespace builtin {
 
-class P256Curve {
+class PrimeCurve {
 public:
-  static const size_t FieldSize = 32;
-
-  static const P256Curve &get();
+  static const PrimeCurve &p256();
+  static const PrimeCurve &p384();
 
   // The order n of the base point G (the cofactor is 1).
   const BigNum &getOrder() const { return order; }
@@ -46,7 +45,7 @@ public:
                    const BigNum &qy, BigNum &x, BigNum &y) const;
 
 private:
-  static const size_t Limbs = FieldSize / sizeof(Limb);
+  static const size_t Limbs = 48 / sizeof(Limb);
 
   // A field element in Montgomery form.
   struct Element {
@@ -59,7 +58,8 @@ private:
     Element x, y, z;
   };
 
-  P256Curve();
+  PrimeCurve(const char *prime, const char *orderHex, const char *b,
+             const char *gx, const char *gy);
 
   Element toElement(const BigNum &value) const;
   Element multiply(const Element &a, const Element &b) const;
@@ -90,4 +90,4 @@ private:
 } // namespace builtin
 } // namespace crypto
 
-#endif // OSXCROSS_COMMON_CRYPTO_BUILTIN_P256_H
+#endif // OSXCROSS_COMMON_CRYPTO_BUILTIN_PRIME_CURVE_H

@@ -15,7 +15,7 @@
 // cases of point addition that ECDSA verification can reach. The expected
 // coordinates were computed with affine formulas in Python.
 
-#include "common/crypto/builtin/p256.h"
+#include "common/crypto/builtin/prime-curve.h"
 
 #include <string>
 
@@ -23,7 +23,7 @@
 #include "test-framework/test.h"
 
 using crypto::builtin::BigNum;
-using crypto::builtin::P256Curve;
+using crypto::builtin::PrimeCurve;
 
 namespace {
 
@@ -67,7 +67,7 @@ TEST("multiples of the base point") {
        "b01cbd1c01e58065711814b583f061e9d431cca994cea1313449bf97c840ae0a"},
   };
 
-  const P256Curve &curve = P256Curve::get();
+  const PrimeCurve &curve = PrimeCurve::p256();
 
   for (const Multiple &multiple : multiples) {
     ut::Context context(multiple.k);
@@ -80,7 +80,7 @@ TEST("multiples of the base point") {
 }
 
 TEST("n times G and k G + (n - k) G are the point at infinity") {
-  const P256Curve &curve = P256Curve::get();
+  const PrimeCurve &curve = PrimeCurve::p256();
   const BigNum &n = curve.getOrder();
   BigNum x, y;
   CHECK(!curve.multiplyBase(n, x, y));
@@ -95,7 +95,7 @@ TEST("n times G and k G + (n - k) G are the point at infinity") {
 // With both scalars and both points equal, the first window adds a point
 // to itself, which the addition formulas hand over to doubling.
 TEST("k G + k G is 2k G") {
-  const P256Curve &curve = P256Curve::get();
+  const PrimeCurve &curve = PrimeCurve::p256();
   const BigNum k = big("fedcba9876543210fedcba9876543210");
   BigNum x, y, expectedX, expectedY;
   REQUIRE(curve.multiplyAdd(k, k, big(Gx), big(Gy), x, y));
@@ -105,7 +105,7 @@ TEST("k G + k G is 2k G") {
 }
 
 TEST("points that are not on the curve") {
-  const P256Curve &curve = P256Curve::get();
+  const PrimeCurve &curve = PrimeCurve::p256();
   const BigNum p =
       big("ffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
   CHECK(curve.isOnCurve(big(Gx), big(Gy)));

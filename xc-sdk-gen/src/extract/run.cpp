@@ -41,13 +41,16 @@ namespace extract {
 namespace {
 
 const char *const SignatureInputs =
-    "--verify-signature supports only .xip files and Command Line Tools "
-    "disk images";
+    "--verify-signature requires an .xip, .aea, Xcode 6 or 7 disk image "
+    "or Command Line Tools disk image";
+
+void (*checksumHook)() = nullptr;
 
 // Writes the SDKs from the chunks of an .xip. The SHA-1 of the Content is
 // checked on a thread of its own that was started before the index pass; if it
 // is still running when the second pass starts, it is one of the threads of
 // -j, and what is left of it is waited for after the tarballs are written.
+// Until then they have their temporary names.
 class XipWriter : public SdkWriter {
 public:
   XipWriter(const archive::FileSource &file, const archive::Source &content,
@@ -57,13 +60,13 @@ public:
         verifier(verifier), verifying(verifying), stats() {}
 
   bool write(const Plan &plan, const ExtractOptions &options,
-             std::vector<std::string> &created, std::string &error) override {
+             PendingFiles &outputs, std::string &error) override {
     ExtractOptions extractOptions = options;
     began = std::chrono::steady_clock::now();
     readBefore = file.getBytesRead();
     extractOptions.hashing = verifier.running();
     const bool extracted =
-        extractSdks(content, index, plan, extractOptions, stats, created,
+        extractSdks(content, index, plan, extractOptions, stats, outputs,
                     error);
 
     if (!extracted) {
@@ -73,6 +76,9 @@ public:
 
     if (!verifying)
       return true;
+
+    if (checksumHook != nullptr)
+      checksumHook();
 
     // What is left of the checksum.
     if (options.reporter != nullptr) {
@@ -300,6 +306,8 @@ bool processXip(archive::FileSource &file, const std::string &path,
 
 } // unnamed namespace
 
+void setChecksumHookForTesting(void (*hook)()) { checksumHook = hook; }
+
 bool processInput(const std::string &path, const RunOptions &options,
                   std::ostream &out, Reporter &report, std::string &error) {
   const std::chrono::steady_clock::time_point started =
@@ -333,11 +341,7 @@ bool processInput(const std::string &path, const RunOptions &options,
                              util::formatBytes(forkLength) + " is read");
   }
 
-  // The signature of a Command Line Tools image is that of its packages.
-  if (options.verifySignature &&
-      (isAeaFile(file) ||
-       (isDiskImage(file) ? !isCommandLineToolsImage(file)
-                          : forkLength != 0))) {
+  if (options.verifySignature && forkLength != 0 && !isDiskImage(file)) {
     error = path + ": " + SignatureInputs;
     return false;
   }

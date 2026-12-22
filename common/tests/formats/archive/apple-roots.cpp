@@ -17,6 +17,7 @@
 
 #include "common/crypto/crypto.h"
 #include "common/crypto/x509/x509.h"
+#include "common/formats/archive/xar-signature.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -77,4 +78,11 @@ TEST("the built-in Apple roots are those of the manifest") {
     CHECK(certificate.subjectName == certificate.issuer);
     CHECK(x509::isSignedBy(certificate, certificate, error));
   }
+}
+
+TEST("the AEA root is not an anchor for software updates") {
+  const archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(0);
+  REQUIRE(trust.anchors.size() == 1);
+  CHECK_EQ(util::toHex(crypto::hash(crypto::SHA256, trust.anchors[0])),
+           "b0b1730ecbc7ff4505142c49f1295e6eda6bcaed7e2c68c5be91b5a11001f024");
 }

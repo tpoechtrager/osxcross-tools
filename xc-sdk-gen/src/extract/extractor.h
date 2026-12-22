@@ -27,6 +27,7 @@
 #include "common/formats/archive/chunks.h"
 #include "extract/entry-reader.h"
 #include "extract/index.h"
+#include "extract/pending-files.h"
 #include "extract/plan.h"
 #include "extract/report.h"
 
@@ -76,12 +77,11 @@ struct ExtractOptions {
 // not set: 2000-01-01 00:00:00 UTC.
 const int64_t ReproducibleTime = 946684800;
 
-// Writes the tarballs of the plan into options.outputDir. 'created' receives
-// the paths of the files that were opened, also after an error, so that the
-// caller can delete them.
+// Writes the tarballs of the plan into options.outputDir, under the
+// temporary names of 'outputs'.
 bool extractSdks(const archive::Source &content, const Index &index,
                  const Plan &plan, const ExtractOptions &options,
-                 archive::ChunkStats &stats, std::vector<std::string> &created,
+                 archive::ChunkStats &stats, PendingFiles &outputs,
                  std::string &error);
 
 } // namespace extract

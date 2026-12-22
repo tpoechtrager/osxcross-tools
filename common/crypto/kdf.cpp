@@ -29,6 +29,11 @@ Bytes digest(Hasher &hasher) {
 
 Bytes hmac(const Backend &backend, HashAlgorithm algorithm, const Bytes &key,
            const Bytes &data) {
+  return hmac(backend, algorithm, key, data.data(), data.size(), nullptr, 0);
+}
+
+Bytes hmac(const Backend &backend, HashAlgorithm algorithm, const Bytes &key,
+           const void *data, size_t size, const void *tail, size_t tailSize) {
   std::unique_ptr<Hasher> hasher = backend.createHasher(algorithm);
 
   if (!hasher)
@@ -49,7 +54,11 @@ Bytes hmac(const Backend &backend, HashAlgorithm algorithm, const Bytes &key,
     pad[i] = static_cast<uint8_t>(block[i] ^ 0x36);
 
   hasher->update(pad.data(), pad.size());
-  hasher->update(data.data(), data.size());
+  hasher->update(data, size);
+
+  if (tailSize != 0)
+    hasher->update(tail, tailSize);
+
   const Bytes inner = digest(*hasher);
 
   for (size_t i = 0; i < blockSize; ++i)

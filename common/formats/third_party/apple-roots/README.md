@@ -1,6 +1,6 @@
 # Apple root certificates
 
-xc-sdk-gen and xc-unpack check the signatures of XIP and package archives against Apple root  
+xc-sdk-gen and xc-unpack check the signatures of AEA, XIP and package archives against Apple root  
 certificates that are built into the programs. The repository holds no Apple certificate. It  
 holds [manifest.txt](manifest.txt), one line per certificate with four fields separated by tabs:
 
@@ -52,8 +52,7 @@ revocation and does not change programs that were built before.
 | File | Needed for | Evidence |
 |---|---|---|
 | `AppleIncRootCertificate.cer` (Apple Root CA, 2006 to 2035) | XIP and package signatures | The chains of Xcode 12.5.1 and 27.3 XIPs and of the Command Line Tools 10.12, 10.13 and 10.14 packages end at it: signer "Software Update" (extended key usage 1.2.840.113635.100.4.1), issued by "Apple Software Update Certification Authority", issued by this root. |
-
-Apple Root CA G2 and G3 are not needed by any sample that was examined.
+| `AppleRootCA-G3.cer` (Apple Root CA - G3, 2014 to 2039) | Profile 0 AEA signatures | The Xcode 27.3 AEA signer chains through Apple Platform Signing ECC CA 1 - G1 to this root. The embedded root matches the file from Apple. |
 
 ## Rotation
 
