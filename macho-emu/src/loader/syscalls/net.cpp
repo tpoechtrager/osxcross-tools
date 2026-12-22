@@ -1073,6 +1073,10 @@ int64_t NetCall::doSendTo() {
     return g;
   }
 
+  if (n < 0 && unixStreamReset(fd)) {
+    errno = EPIPE;
+  }
+
   if (n < 0 && errno == EPIPE) {
     int64_t r = brokenPipe(fd, (int)(int32_t)a[3]);
 
@@ -1101,6 +1105,11 @@ int64_t NetCall::doRecvFrom() {
 
   if (int64_t g = machine.blockingCall(true, n, [&] { return recvfrom(fd, data.data(), len, flags, (sockaddr*)&ss, &hl); })) {
     return g;
+  }
+
+  if (n < 0 && unixStreamReset(fd)) {
+    n = 0;
+    hl = 0;
   }
 
   if (n < 0) {
@@ -1296,6 +1305,10 @@ int64_t NetCall::doSendMsg() {
     return g;
   }
 
+  if (n < 0 && unixStreamReset(fd)) {
+    errno = EPIPE;
+  }
+
   if (n < 0 && errno == EPIPE) {
     int64_t r = brokenPipe(fd, (int)(int32_t)a[2]);
 
@@ -1362,6 +1375,13 @@ int64_t NetCall::doRecvMsg() {
 
   if (int64_t g = machine.blockingCall(true, n, [&] { return recvmsg(fd, &hm, flags); })) {
     return g;
+  }
+
+  if (n < 0 && unixStreamReset(fd)) {
+    n = 0;
+    hm.msg_namelen = 0;
+    hm.msg_controllen = 0;
+    hm.msg_flags = 0;
   }
 
   if (n < 0) {
@@ -1996,6 +2016,21 @@ int64_t NetCall::doGetNameInfo() {
 
 int socketError(int error) {
   return hostToDarwinError(error);
+}
+
+bool unixStreamReset(int fd) {
+  if (errno != ECONNRESET) {
+    return false;
+  }
+
+  sockaddr_storage ss;
+  socklen_t sl = sizeof ss;
+  int type = 0;
+  socklen_t tl = sizeof type;
+  bool reset = getsockname(fd, (sockaddr*)&ss, &sl) == 0 && ss.ss_family == AF_UNIX &&
+               getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_STREAM;
+  errno = ECONNRESET;
+  return reset;
 }
 
 // A call on the descriptor FD (a socket, pipe or terminal) may block. With the green threads, wait for the descriptor

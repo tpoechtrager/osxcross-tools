@@ -6,6 +6,7 @@
 #include "syscalls/mach-session.h"
 #include "syscalls/signals.h"
 #include <algorithm>
+#include <sys/stat.h>
 #include <cerrno>
 #include <climits>
 #include <csignal>
@@ -151,6 +152,15 @@ void Syscalls::adoptInherited() {
 
     for (int fd = 3; fd < (max > 0 && max < 65536 ? max : 65536); fd++) {
       fds.push_back(fd);
+    }
+  }
+
+  // A standard descriptor can be a socket too, such as the channel to a parent.
+  for (int fd = 0; fd <= 2; fd++) {
+    struct stat st;
+
+    if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode)) {
+      sockets.insert(fd);
     }
   }
 
