@@ -34,6 +34,10 @@ namespace files {
 int flattenDirectory(const std::string &directory, const std::string &package,
                      std::ostream &out, std::ostream &err);
 
+// Whether 'path' is the directory 'root' or below it. Both are absolute, with
+// symbolic links resolved and '/' as the separator.
+bool isInTree(const std::string &path, const std::string &root);
+
 } // namespace files
 
 #endif // PKGUTIL_FILES_FLATTEN_H

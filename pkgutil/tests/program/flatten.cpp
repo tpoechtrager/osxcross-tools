@@ -15,6 +15,7 @@
 #include <unistd.h>
 
 #include "common/tests/harness/python.h"
+#include "files/flatten.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
@@ -121,6 +122,17 @@ TEST("symbolic links are not followed, the output is replaced and refused "
   result =
       harness::runTool({"--flatten", dir, ut::tmpDir() + "/no/such/x.pkg"});
   CHECK_EQ(result.status, 1);
+}
+
+TEST("a path inside the tree, also of the root directory") {
+  CHECK(files::isInTree("/a/b", "/a/b"));
+  CHECK(files::isInTree("/a/b/c.pkg", "/a/b"));
+  CHECK(!files::isInTree("/a/bc.pkg", "/a/b"));
+  CHECK(!files::isInTree("/a", "/a/b"));
+  // Only the function: flattening "/" would walk the whole file system.
+  CHECK(files::isInTree("/", "/"));
+  CHECK(files::isInTree("/x.pkg", "/"));
+  CHECK(files::isInTree("/a/b/x.pkg", "/"));
 }
 
 TEST("a tree whose directories have many entries keeps every path") {

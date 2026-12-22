@@ -170,6 +170,13 @@ bool walk(platform::Directory &dir, size_t parent,
 
 } // unnamed namespace
 
+bool isInTree(const std::string &path, const std::string &root) {
+  // A root of a file system ends with the separator already.
+  const std::string prefix =
+      !root.empty() && root.back() == '/' ? root : root + "/";
+  return path == root || path.compare(0, prefix.size(), prefix) == 0;
+}
+
 int flattenDirectory(const std::string &directory, const std::string &package,
                      std::ostream &, std::ostream &err) {
   const std::string fail = "Could not open package for creation: " + package;
@@ -188,8 +195,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
       util::getRealPath(util::getDirName(platform::normalizePath(package))),
       util::getBaseName(package));
 
-  if (realOut == realRoot ||
-      realOut.compare(0, realRoot.size() + 1, realRoot + "/") == 0) {
+  if (isInTree(realOut, realRoot)) {
     err << fail << "\n";
     return 1;
   }
