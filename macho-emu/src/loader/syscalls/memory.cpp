@@ -53,6 +53,9 @@ bool Syscalls::fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly) {
 }
 
 void Syscalls::forgetFileMaps(uint64_t a, uint64_t e) {
+  shmMaps.erase(shmMaps.lower_bound(a), shmMaps.lower_bound(e));
+  shmIds.erase(shmIds.lower_bound(a), shmIds.lower_bound(e));
+
   auto it = fileMaps.upper_bound(a);
 
   if (it != fileMaps.begin()) {
@@ -109,6 +112,14 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
   }
 }
 
+void Syscalls::initMaps() {
+  if (!mapsReady) {
+    lowMap.init(HEAP_BASE, HEAP_LIMIT);
+    highMap.init(deviceLayout ? DEVICE_HEAP64_BASE : HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
+    mapsReady = true;
+  }
+}
+
 // mmap(addr, len, prot, flags, fd, off) with the flags of Darwin. Returns the address or -errno. LOW: below
 // 4 GB (the thread stacks of 64-bit programs).
 int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low) {
@@ -116,11 +127,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
   uint64_t page = machine.arch().page, size = roundup(len, page);
   bool anon = flags & MapAnon, shared = flags & MapShared, fixed = flags & MapFixed;
 
-  if (!mapsReady) {
-    lowMap.init(HEAP_BASE, HEAP_LIMIT);
-    highMap.init(deviceLayout ? DEVICE_HEAP64_BASE : HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
-    mapsReady = true;
-  }
+  initMaps();
 
   // The checks of Darwin's mmap: libsyscall refuses a length of 0 and flags without MAP_SHARED or MAP_PRIVATE,
   // the kernel an unaligned offset or MAP_FIXED address.

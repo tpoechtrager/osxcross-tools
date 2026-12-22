@@ -14,5 +14,6 @@ for line in sys.stdin.read().splitlines():
     line = re.sub(r'^(SUMMARY: AddressSanitizer: \S+).*', r'\1', line)   # the Mac symbolizes the location, the emulator has no atos
     line = re.sub(r'\+0xADDR', '', line)
     line = re.sub(r'(pc|bp|sp) 0xADDR', r'\1 ADDR', line)
+    line = re.sub(r"defined in '[^']*/([^/':]+)(:[^']*)?'", r"defined in '\1\2'", line)   # the directory of the sources
     out.append(line)
 print('\n'.join(out))

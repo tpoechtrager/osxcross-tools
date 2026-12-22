@@ -62,6 +62,7 @@
   SYS       _emu_vm_query, 0x10a0
   SYS       _emu_set_tp, 0x1070
   SYS       _emu_mach_session, 0x1180
+  SYS       _emu_sysvipc, 0x1130
   SYS       _emu_munmap, 73
   SYS       _emu_madvise, 75
   SYS       _emu_kill, 37

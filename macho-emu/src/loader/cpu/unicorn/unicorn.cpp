@@ -5,6 +5,7 @@
 #include <mutex>
 #include <thread>
 #include <unistd.h>
+#include <sys/shm.h>
 #include <map>
 #include <memory>
 #include <unicorn/unicorn.h>
@@ -367,6 +368,41 @@ public:
     }
 
     if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+      munmap(p, size);
+      return false;
+    }
+
+    blocks[addr] = {(uint8_t*)p, size};
+    return true;
+  }
+
+  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override {
+    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE);
+
+    if (!size || addr % hp || size % hp || roundup(shmbytes, hp) > size) {
+      return false;
+    }
+
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+    if (p == MAP_FAILED) {
+      return false;
+    }
+
+    // Attached writable when permitted, even for a read-only attachment: the guest's protection is Unicorn's.
+#ifdef SHM_REMAP
+    int flags = SHM_REMAP;
+#else
+    munmap(p, roundup(shmbytes, hp)); // macOS: shmat does not replace a mapping
+    int flags = 0;
+#endif
+    void* q = shmat(shmid, p, flags);
+
+    if (q == (void*)-1 && readOnly) {
+      q = shmat(shmid, p, flags | SHM_RDONLY);
+    }
+
+    if (q != p || ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
       munmap(p, size);
       return false;
     }

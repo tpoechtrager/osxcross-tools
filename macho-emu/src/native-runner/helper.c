@@ -44,6 +44,7 @@ typedef unsigned int reg_t;
 #define NR_close 6
 #define NR_munmap 91
 #define NR_mprotect 125
+#define NR_shmat 305
 #define NR_mmap 192 /* mmap2: offset in pages */
 #define NR_prctl 172
 #define NR_sigaction 174
@@ -76,6 +77,7 @@ typedef unsigned long reg_t;
 #define NR_close 57
 #define NR_munmap 215
 #define NR_mprotect 226
+#define NR_shmat 196
 #define NR_mmap 222
 #define NR_prctl 167
 #define NR_sigaction 134
@@ -108,6 +110,7 @@ typedef unsigned long reg_t;
 #define NR_close 3
 #define NR_munmap 11
 #define NR_mprotect 10
+#define NR_shmat 30
 #define NR_mmap 9
 #define NR_prctl 157
 #define NR_sigaction 13
@@ -141,6 +144,7 @@ typedef unsigned int reg_t;
 #define NR_close 6
 #define NR_munmap 91
 #define NR_mprotect 125
+#define NR_shmat 397
 #define NR_mmap 192 /* mmap2: offset in pages */
 #define NR_prctl 172
 #define NR_sigaction 174
@@ -416,6 +420,15 @@ static int getmsg(struct hthr* t) {
 
     if (op[0] == 11) {
       addr32_install();
+      continue;
+    }
+
+    if (op[0] == 12) { /* shmat with SHM_REMAP; SHM_RDONLY without PROT_WRITE, SHM_EXEC with PROT_EXEC */
+      long flags = 040000 | (op[3] & 2 ? 0 : 010000) | (op[3] & 4 ? 0100000 : 0);
+
+      r = sc(NR_shmat, (long)(op[3] >> 8), op[1], flags, 0, 0, 0);
+      if (r < 0 && r > -4096)
+        die(121);
       continue;
     }
 

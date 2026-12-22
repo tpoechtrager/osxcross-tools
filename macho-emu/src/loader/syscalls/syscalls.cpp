@@ -387,6 +387,10 @@ void Syscalls::dispatchCall() {
       sysMachSession(r0, r1);
       return;
 
+    case guest::Call::SysvIpc:
+      sysIpc(r0, r1);
+      return;
+
     case guest::Call::Wait:
       sysWait(r0, r1, r2);
       return;

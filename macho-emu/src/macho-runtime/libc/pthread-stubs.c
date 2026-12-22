@@ -1337,6 +1337,24 @@ int pthread_yield_np(void) {
   return 0;
 }
 
+/* MAP_JIT memory stays writable and executable for every thread, as on Intel Macs (macOS 26 returns 0 from
+   pthread_jit_write_protect_supported_np there), so the switches between writing and executing do nothing. GCC's
+   heap trampolines for nested functions call pthread_jit_write_protect_np. */
+void pthread_jit_write_protect_np(int enabled) {
+  (void)enabled;
+}
+
+int pthread_jit_write_protect_supported_np(void) {
+  return 0;
+}
+
+int pthread_jit_write_with_callback_np(int (*callback)(void*), void* ctx) {
+  return callback(ctx);
+}
+
+void pthread_jit_write_freeze_callbacks_np(void) {
+}
+
 int pthread_is_threaded_np(void) {
   return emu_threads != 0;
 }

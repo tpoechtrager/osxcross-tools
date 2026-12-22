@@ -2,6 +2,7 @@
 #include "native.h"
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/shm.h>
 
 #ifdef MAP_POPULATE
 #define POPULATE MAP_POPULATE
@@ -231,6 +232,16 @@ bool NativeCpu::discard(uint64_t addr, uint64_t size) {
 
 bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
                             bool writable) {
+  return mapBacked(addr, size, prot, fd, off, filebytes, writable, false);
+}
+
+bool NativeCpu::mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) {
+  return mapBacked(addr, size, prot, shmid, 0, shmbytes, !readOnly, true);
+}
+
+// FD: the file, or with SHM the id of a System V segment.
+bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
+                          bool writable, bool shm) {
   uint64_t end = addr + size, fb = std::min(size, (filebytes + PAGE - 1) & ~(PAGE - 1));
 
   if (addr % PAGE || size % PAGE || size == 0 || off % PAGE || end < addr || end > (1ull << 47)) {
@@ -258,9 +269,15 @@ bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint
   // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
   // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
   uint8_t* p = (uint8_t*)m;
-  int ffd = fb ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : -1, tfd = -1;
-  bool ok = !fb || (ffd >= 0 && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED,
-                                     fd, (off_t)off) != MAP_FAILED);
+  int ffd = fb && !shm ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : -1, tfd = -1;
+  bool ok;
+
+  if (shm) { // attached writable here when permitted, so that a system call that fills a buffer cannot fault
+    ok = shmat(fd, p, SHM_REMAP) == p || (!writable && shmat(fd, p, SHM_REMAP | SHM_RDONLY) == p);
+  } else {
+    ok = !fb || (ffd >= 0 && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED,
+                                  fd, (off_t)off) != MAP_FAILED);
+  }
 
   if (ok && size > fb) { // the pages after the end of the file: a memfd
     tfd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
@@ -291,7 +308,11 @@ bool NativeCpu::mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint
     r.file = true;
     r.view = std::make_shared<uint64_t>(fb);
     regions[addr] = r;
-    ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true});
+    if (shm) {
+      ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false});
+    } else {
+      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true});
+    }
   }
 
   if (size > fb) {

@@ -95,6 +95,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
     {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
     {guest::Call::Extras, "Extras", Result::NegErrno, true},
+    {guest::Call::SysvIpc, "SysvIpc", Result::NegErrno, true},
     {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
     {guest::Call::ThreadControl, "ThreadControl", Result::Plain, true},
     {guest::Call::VmQuery, "VmQuery", Result::Plain, true},
@@ -527,6 +528,7 @@ void Syscalls::dispatchTraced() {
     case guest::Call::Extras: // operation (extras.cpp), block of arguments
     case guest::Call::Net: // operation (net.cpp), block of arguments
     case guest::Call::Kqueue: // operation (kqueue.cpp), block of arguments
+    case guest::Call::SysvIpc: // operation (ipc.cpp), block of arguments
       args = dec(r0) + ", " + ptr(r1);
       break;
 

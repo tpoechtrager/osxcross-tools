@@ -57,6 +57,8 @@ private:
   };
 
   std::map<uint64_t, FileMap> fileMaps; // the MAP_SHARED mappings of files, by start
+  std::map<uint64_t, uint64_t> shmMaps; // the sizes of the attached System V segments, by address
+  std::map<uint64_t, int> shmIds;       // and their ids
   std::set<int> files;        // host descriptors the program opened
   std::set<int> cloexec;      // guest descriptors with FD_CLOEXEC; on the host every descriptor above 2 has it
   std::set<int> children;     // processes that the guest started and did not reap yet
@@ -80,6 +82,9 @@ private:
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);
   int64_t mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int fd, uint64_t off, bool low);
   void unmapRange(uint64_t a, uint64_t e);
+  void initMaps();
+  int64_t shmAttach(int id, uint64_t addr, int flags);
+  void sysIpc(uint64_t op, uint64_t block);
   void forgetFileMaps(uint64_t a, uint64_t e);
   bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
   bool mapped(uint64_t a, uint64_t e);

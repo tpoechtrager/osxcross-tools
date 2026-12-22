@@ -762,7 +762,8 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
   zeros instead of raising SIGBUS. `MAP_FIXED` works inside the address range of `mmap` (where it  
   replaces what is mapped) and fails with `ENOMEM` elsewhere. The address hint is ignored.
 - `mprotect` and `vm_protect` change the protection of any mapped page. W^X is not enforced, as for a  
-  process without the hardened runtime, and `MAP_JIT` is ignored. `__clear_cache` and  
+  process without the hardened runtime, and `MAP_JIT` is ignored. `pthread_jit_write_protect_np` does  
+  nothing and `pthread_jit_write_protect_supported_np` returns 0, as on an Intel Mac. `__clear_cache` and  
   `sys_icache_invalidate` flush the instruction cache of the host for code that the program wrote.
 - An unaligned address in `munmap`, `mprotect` or `msync` gives `EINVAL`, as in Darwin's kernel.  
   `mlock`, `minherit` and `madvise` round the address down. A range that is not mapped gives `ENOMEM`  
@@ -1054,6 +1055,9 @@ Real implementations of the functions that are easy to miss:
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
   missing.  
 - Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
+- System V IPC: `ftok`, `semget`, `semop`, `semctl`, `shmget`, `shmat`, `shmdt`, `shmctl`, `msgget`, `msgsnd`,  
+  `msgrcv` and `msgctl`. The semaphore sets, segments and queues are those of the host (see `ipcs`), with its  
+  limits, and they stay there until the program removes them.  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64, i386 and 32-bit ARM), the host and task queries and the semaphores of  
   [System queries](#system-queries), [Mach messages](#mach-messages), `vm_allocate`, `vm_deallocate`,  
