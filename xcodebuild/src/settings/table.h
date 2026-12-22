@@ -29,18 +29,28 @@
 // separated by colons, and are applied from left to right:
 // $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
 // "$$" is a dollar sign. A reference to a setting without an assignment is
-// empty. A reference that refers back to itself is empty and reported.
+// empty.
+//
+// A reference to a setting that is being expanded, in its own value or
+// through other settings, stands for the chain below the assignment of it
+// that is expanded last, as $(inherited) in that assignment would: with
+// "V = v" and "V = $(V) w", V is "v w". Without a matching assignment
+// below, $(NAME) and ${NAME} are empty and $NAME stays as it is ("S = $S s"
+// gives "$S s"). Measured with Apple's xcodebuild (Xcode 26.6,
+// -showBuildSettings with -xcconfig), also for settings of lower levels and
+// for cycles through several settings, which are no error.
 //
 // A value with a reference that cannot be resolved makes its setting
-// invalid: an unterminated "$(", a name with characters other than letters,
-// digits and underscores, or a cycle through several settings. Apple's
-// -showBuildSettings does not list such a setting, and neither does
-// getNames(). get() still returns the value, with the reference empty and,
-// for an unterminated one, without the rest of the text.
+// invalid: an unterminated "$(" or a name with characters other than
+// letters, digits and underscores. Apple's -showBuildSettings does not
+// list such a setting, and neither does getNames(). get() still returns
+// the value, with the reference empty and, for an unterminated one,
+// without the rest of the text.
 
 #include <map>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -83,14 +93,15 @@ public:
   // by name, without the empty ones of markProjectLevels().
   std::vector<std::string> getNames() const;
 
-  // Reference cycles, references nested too deeply and unknown modifiers
-  // found so far, each once.
+  // Invalid and unterminated references, references nested too deeply,
+  // too many steps and unknown modifiers found so far, each once.
   const std::vector<std::string> &getWarnings() const { return warnings; }
 
 private:
   struct Frame {
     std::string name;
     size_t index;
+    size_t state; // the id of the stack up to this frame (see states)
   };
 
   struct Evaluated {
@@ -98,17 +109,37 @@ private:
     size_t problems; // found while the value was expanded
   };
 
+  // A value with a cutoff, which depends on the frames on the stack, and
+  // what its evaluation added to the counters.
+  struct Repeated {
+    Repeated() : seen(0), steps(0), problems(0), cutoffs(0) {}
+
+    unsigned seen; // evaluations so far; the second one is kept
+    std::string value;
+    size_t steps;
+    size_t problems;
+    size_t cutoffs;
+  };
+
   // The value of the chain of a setting below the assignment at 'below'
   // (an index into assignments, or assignments.size() for the whole
   // chain).
   std::string evaluate(const std::string &name, size_t below,
                        std::vector<Frame> &stack) const;
+  // evaluate() without the use of repeated.
+  std::string evaluateChain(const std::string &name, size_t below,
+                            std::vector<Frame> &stack) const;
   // Expands text as the value of the assignment at 'index' of 'name'.
   std::string expandText(const std::string &text, const std::string &name,
                          size_t index, std::vector<Frame> &stack) const;
-  std::string expandReference(const std::string &inner,
+  // bare: a reference $NAME without parentheses or braces.
+  std::string expandReference(const std::string &inner, bool bare,
                               const std::string &name, size_t index,
                               std::vector<Frame> &stack) const;
+  // True if an assignment of the setting below 'below' matches the
+  // conditions.
+  bool isDefinedBelow(const std::string &name, size_t below) const;
+  void clearRepeated() const;
   void warn(const std::string &message) const;
 
   std::vector<Assignment> assignments;
@@ -130,6 +161,14 @@ private:
   mutable size_t depth;   // of the expansion in progress
   mutable size_t tooDeep; // the times the depth reached its limit
   mutable size_t steps;   // of the expansion in progress
+  // The ids of the states of the stack during an expansion: a state is the
+  // state below it and a frame (name, index). The empty stack is 0.
+  mutable std::map<std::pair<size_t, std::pair<std::string, size_t>>, size_t>
+      states;
+  // Values with a cutoff, by the state of the stack, the name, 'below' and
+  // the depth, during an expansion.
+  mutable std::map<std::tuple<size_t, std::string, size_t, size_t>, Repeated>
+      repeated;
 };
 
 // Applies a modifier to a value:

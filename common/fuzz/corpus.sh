@@ -30,13 +30,15 @@ done
 "$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
   > /dev/null
 
-"$python" -I - "$work/data" "$out" "${targets[@]}" <<'PYTHON'
+"$python" -I - "$work/data" "$out" "$root/tests/scripts" "${targets[@]}" \
+  <<'PYTHON'
 import os
 import struct
 import sys
 
 data, out = sys.argv[1], sys.argv[2]
-targets = sys.argv[3:]
+sys.path.insert(0, sys.argv[3])
+targets = sys.argv[4:]
 
 
 def cases(directory, limit):
@@ -63,6 +65,19 @@ for target in ("xar", "pbzx", "udif"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+# The cases of the tests of other readers that take the same input: XAR
+# members in every encoding, odd tables and the metadata of signatures; pbz
+# streams of the other compressions; AEA files with LZFSE; disks with an HFS
+# volume.
+for directory, target in (("xardata", "xar"), ("xarodd", "xar"),
+                          ("xarmeta", "xar"), ("pbzkinds", "pbzx"),
+                          ("aealzfse", "aea"), ("hfsdisk", "udif")):
+    if target in targets:
+        for name, fmt, raw in cases(directory, 400000):
+            with open(os.path.join(out, target, directory + "-" + name),
+                      "wb") as f:
+                f.write(raw)
+
 if "gzip" in targets:
     # The first byte is the size of the pieces.
     for name, fmt, raw in cases("inflate", 3000):
@@ -79,15 +94,65 @@ if "gzip" in targets:
             with open(os.path.join(out, "gzip", name), "wb") as f:
                 f.write(b"\x20\x00" + bytes([level, blocks, flags]) + text)
 
+if "streams" in targets:
+    # The first byte selects the decoder (0 zlib, 1 bzip2, 2 xz, 3 .lzma) and
+    # the size of the pieces. The streams come from Python's encoders and
+    # from the xz and zlib cases of the tests.
+    import bz2
+    import lzma
+    import zlib
+
+    def stream(name, codec, raw, pieces_list=(0, 7)):
+        for pieces in pieces_list:
+            with open(os.path.join(out, "streams", "%s-%d" % (name, pieces)),
+                      "wb") as f:
+                f.write(bytes([codec | pieces << 2]) + raw)
+
+    text = b"The quick brown fox jumps over the lazy dog. " * 60
+    for level in (1, 9):
+        stream("zlib-%d" % level, 0, zlib.compress(text, level))
+        stream("bzip2-%d" % level, 1, bz2.compress(text, level))
+        stream("xz-%d" % level, 2, lzma.compress(text, preset=level))
+        stream("lzma-%d" % level, 3,
+               lzma.compress(text, format=lzma.FORMAT_ALONE, preset=level))
+    stream("bzip2-two", 1, bz2.compress(b"a" * 100) + bz2.compress(text))
+    stream("bzip2-junk", 1, bz2.compress(text) + b"junk")
+    stream("xz-padded", 2, lzma.compress(b"") + bytes(4) + lzma.compress(text))
+    stream("xz-sha256", 2, lzma.compress(text, check=lzma.CHECK_SHA256))
+    stream("zlib-empty", 0, zlib.compress(b""))
+    for name, fmt, raw in cases("inflate", 3000):
+        if fmt == "zlib":
+            stream(name, 0, raw, (7,))
+    for name, fmt, raw in cases("xz", 3000):
+        stream(name, 2, raw, (7,))
+
 if "hfsplus" in targets:
     # The small volumes (the HFSX one and the one without permissions).
     for name, fmt, raw in cases("hfsplus", 300000):
         with open(os.path.join(out, "hfsplus", name), "wb") as f:
             f.write(raw)
+    # The volume of the tests is too large; a small one with a file of each
+    # kind of HFS compression (decmpfs types 3, 4, 7, 8, 11, 12 and 9), the
+    # files in the resource fork with two blocks.
+    from fixtures import common, hfsplus
+    b = hfsplus.Builder()
+    for kind in hfsplus.ATTR_KINDS + hfsplus.RSRC_KINDS:
+        if kind in hfsplus.RSRC_KINDS:
+            content = common.text_bytes(kind, 70000)
+        elif kind.endswith("-stored"):
+            content = common.random_bytes(kind, 300)
+        else:
+            content = common.text_bytes(kind, 3000)
+        b.add(kind, "file", content=content, compress=kind)
+    b.add("link", "symlink", target="attr")
+    with open(os.path.join(out, "hfsplus", "compressed"), "wb") as f:
+        f.write(b.build())
 
 if "cpio" in targets:
     # The first byte is the size of the pieces (odd: start at 0).
-    for name, fmt, raw in cases("cpio", 20000):
+    for name, fmt, raw in (cases("cpio", 20000) +
+                           [("links-" + n, f, r)
+                            for n, f, r in cases("cpiolinks", 20000)]):
         for first in (1, 0x81, 0x10):
             with open(os.path.join(out, "cpio", "%s-%d" % (name, first)),
                       "wb") as f:
@@ -290,6 +355,13 @@ if "$root/tests/scripts/mkpki.sh" "$work/pki" > /dev/null 2>&1; then
   "$python" -I "$root/fuzz/xcode-seeds.py" "$work/pki" "$out/xcode" \
     "$(command -v openssl)" > /dev/null 2>&1 || true
 
+  # XAR archives signed by a made-up PKI; the xar target takes their
+  # certificates as the anchors.
+  if [ -d "$out/xar" ]; then
+    "$python" -I "$root/fuzz/signed-xar.py" "$out/xar" "$work/signed-xar" ||
+      echo "signed-xar.py failed: the xar corpus has no signed archives" 1>&2
+  fi
+
   printf 'fuzz' > "$work/content"
   openssl cms -sign -binary -in "$work/content" \
     -signer "$work/pki/development.pem" -inkey "$work/pki/development.key" \
@@ -321,6 +393,84 @@ if [[ " ${targets[*]} " == *" pkg "* || " ${targets[*]} " == *" xar "* ]]; then
       [ -d "$out/$target" ] && cp "$pkg" "$out/$target/"
     done
   done
+fi
+
+# The crypto target (see fuzz-crypto.cpp): RSA and ECDSA signatures that
+# verify, made with the openssl tool, and inputs of the ciphers and hashes,
+# which need none.
+if [ -d "$out/crypto" ]; then
+  "$python" -I - "$work/crypto" "$out/crypto" <<'PYTHON'
+import hashlib
+import os
+import subprocess
+import sys
+
+work, out = sys.argv[1], sys.argv[2]
+os.makedirs(work, exist_ok=True)
+
+
+def seed(name, data):
+    with open(os.path.join(out, name), "wb") as f:
+        f.write(data)
+
+
+def openssl(*args):
+    return subprocess.run(("openssl",) + args, check=True,
+                          stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL).stdout
+
+
+def integer(der):
+    """The value of a DER INTEGER at the start of 'der', and the rest."""
+    size = der[1]
+    return der[2:2 + size].lstrip(b"\0"), der[2 + size:]
+
+
+message = os.path.join(work, "message")
+with open(message, "wb") as f:
+    f.write(b"fuzz")
+
+try:
+    for algorithm, (selector, name) in enumerate(((0, "sha1"),
+                                                  (1, "sha256"),
+                                                  (2, "sha384"))):
+        digest = hashlib.new(name, b"fuzz").digest()
+        for bits in (1024, 2048):
+            key = os.path.join(work, "rsa%d.key" % bits)
+            if not os.path.exists(key):
+                openssl("genpkey", "-algorithm", "RSA", "-pkeyopt",
+                        "rsa_keygen_bits:%d" % bits, "-out", key)
+            modulus = bytes.fromhex(openssl(
+                "rsa", "-in", key, "-noout", "-modulus").decode()
+                .strip().split("=")[1])
+            signature = openssl("dgst", "-" + name, "-sign", key, message)
+            seed("rsa%d-%s" % (bits, name),
+                 bytes([0, selector]) + len(modulus).to_bytes(2, "big") +
+                 modulus + b"\3\1\0\1" + digest + signature)
+        key = os.path.join(work, "ec.key")
+        if not os.path.exists(key):
+            openssl("genpkey", "-algorithm", "EC", "-pkeyopt",
+                    "ec_paramgen_curve:P-256", "-out", key)
+        point = openssl("pkey", "-in", key, "-pubout", "-outform",
+                        "DER")[-64:]
+        der = openssl("dgst", "-" + name, "-sign", key, message)
+        r, rest = integer(der[2:])
+        s, _ = integer(rest)
+        seed("ecdsa-" + name, bytes([1, selector]) + point + digest +
+             r.rjust(32, b"\0") + s.rjust(32, b"\0"))
+except (OSError, subprocess.CalledProcessError):
+    print("openssl failed: no RSA and ECDSA seeds", file=sys.stderr)
+
+# CBC: AES with each key size, 3DES, RC2 with a 5-byte key.
+for name, selector, key, block in (("aes128", 0, 16, 16),
+                                   ("aes256", 3, 32, 16),
+                                   ("3des", 1, 24, 8),
+                                   ("rc2", 2, 5, 8)):
+    seed("cbc-" + name, bytes([2, selector, key]) + bytes(range(key)) +
+         bytes(block) + hashlib.sha256(name.encode()).digest() * 3)
+seed("hash-empty", bytes([3, 0]))
+seed("hash-blocks", bytes([3, 63]) + bytes(range(256)) * 3)
+PYTHON
 fi
 
 # Small files for the targets that need no tool: a time-stamp response (a

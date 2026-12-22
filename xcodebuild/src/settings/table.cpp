@@ -212,6 +212,13 @@ std::string relativeTo(const std::string &path, const std::string &dir) {
   return out.empty() ? "." : out;
 }
 
+// Values that refer to a setting that is being expanded are not cached in
+// Table::evaluated, and settings that refer to themselves through several
+// $(inherited) take exponential time. The limit is not Apple's; Apple's
+// xcodebuild takes exponential time for them (33 s for 15 levels of
+// "P = $(inherited)$(inherited)$(P)").
+const size_t MaxSteps = 100000;
+
 } // unnamed namespace
 
 void Table::push(const Assignment &assignment) {
@@ -251,6 +258,7 @@ std::string Table::get(const std::string &name) const {
 
   std::vector<Frame> stack;
   steps = 0;
+  clearRepeated();
   const size_t before = problems;
   const std::string value = evaluate(name, assignments.size(), stack);
   cache[name] = value;
@@ -278,6 +286,7 @@ bool Table::isDefined(const std::string &name) const {
 std::string Table::expand(const std::string &text) const {
   std::vector<Frame> stack;
   steps = 0;
+  clearRepeated();
   return expandText(text, std::string(), 0, stack);
 }
 
@@ -300,8 +309,52 @@ std::vector<std::string> Table::getNames() const {
   return names;
 }
 
+// A value with a cutoff depends only on the frames on the stack and the
+// depth, unless the steps ran out or the nesting was cut. Its evaluation is
+// repeated for each reference to it, an exponential number of times for
+// settings that refer to themselves through several $(inherited). The
+// value and the changes of the counters are kept and given again for the
+// same stack and depth. The steps are those of the second evaluation: the
+// first one also filled 'evaluated', so later ones take fewer steps. A
+// value is evaluated again if its steps would pass the limit, so that the
+// result is the same as without it.
 std::string Table::evaluate(const std::string &name, size_t below,
                             std::vector<Frame> &stack) const {
+  const std::tuple<size_t, std::string, size_t, size_t> key(
+      stack.empty() ? 0 : stack.back().state, name, below, depth);
+  auto known = repeated.find(key);
+
+  if (known != repeated.end() && known->second.seen == 2 &&
+      steps + known->second.steps <= MaxSteps) {
+    steps += known->second.steps;
+    problems += known->second.problems;
+    cutoffs += known->second.cutoffs;
+    return known->second.value;
+  }
+
+  const size_t stepsBefore = steps;
+  const size_t problemsBefore = problems;
+  const size_t cutoffsBefore = cutoffs;
+  const size_t tooDeepBefore = tooDeep;
+  const std::string value = evaluateChain(name, below, stack);
+
+  if (cutoffs == cutoffsBefore || steps > MaxSteps || tooDeep != tooDeepBefore)
+    return value;
+
+  Repeated &entry = repeated[key];
+
+  if (++entry.seen == 2) {
+    entry.value = value;
+    entry.steps = steps - stepsBefore;
+    entry.problems = problems - problemsBefore;
+    entry.cutoffs = cutoffs - cutoffsBefore;
+  }
+
+  return value;
+}
+
+std::string Table::evaluateChain(const std::string &name, size_t below,
+                                 std::vector<Frame> &stack) const {
   auto it = byName.find(name);
 
   if (it == byName.end())
@@ -316,11 +369,7 @@ std::string Table::evaluate(const std::string &name, size_t below,
         !matchConditions(assignments[index].conditions, conditions))
       continue;
 
-    // Values with cycles are not cached, and settings that refer to
-    // themselves through several $(inherited) take exponential time.
-    const size_t maxSteps = 100000;
-
-    if (++steps > maxSteps) {
+    if (++steps > MaxSteps) {
       warn("the value of " + name + " needs too many steps");
       ++problems;
       ++cutoffs;
@@ -335,23 +384,14 @@ std::string Table::evaluate(const std::string &name, size_t below,
       return known->second.value;
     }
 
-    for (const Frame &frame : stack) {
-      if (frame.name == name && frame.index == index) {
-        ++cutoffs;
-        warn("the value of " + name + " refers to itself");
-
-        // A setting that uses its own name is only empty; a cycle through
-        // other settings makes the value invalid.
-        if (&frame != &stack.back())
-          ++problems;
-
-        return std::string();
-      }
-    }
-
     Frame frame;
     frame.name = name;
     frame.index = index;
+    const size_t parent = stack.empty() ? 0 : stack.back().state;
+    const auto state = states.insert(
+        std::make_pair(std::make_pair(parent, std::make_pair(name, index)),
+                       states.size() + 1));
+    frame.state = state.first->second;
     const size_t problemsBefore = problems;
     const size_t cutoffsBefore = cutoffs;
     stack.push_back(frame);
@@ -359,8 +399,8 @@ std::string Table::evaluate(const std::string &name, size_t below,
         expandText(assignments[index].value, name, index, stack);
     stack.pop_back();
 
-    // A value with a cycle or a cut nesting depends on the settings that
-    // are being evaluated.
+    // A value with a reference to a setting that is being expanded, or with
+    // a cut nesting, depends on the settings that are being evaluated.
     if (cutoffs == cutoffsBefore) {
       Evaluated &entry = evaluated[key];
       entry.value = value;
@@ -420,7 +460,7 @@ std::string Table::expandText(const std::string &text,
       }
 
       out += expandReference(text.substr(dollar + 2, close - dollar - 2),
-                             name, index, stack);
+                             /*bare=*/false, name, index, stack);
       pos = close + 1;
     } else if (isNameCharacter(next) && !isDigit(next)) {
       size_t end = dollar + 1;
@@ -428,8 +468,8 @@ std::string Table::expandText(const std::string &text,
       while (end < text.size() && isNameCharacter(text[end]))
         ++end;
 
-      out += expandReference(text.substr(dollar + 1, end - dollar - 1), name,
-                             index, stack);
+      out += expandReference(text.substr(dollar + 1, end - dollar - 1),
+                             /*bare=*/true, name, index, stack);
       pos = end;
     } else {
       out += '$';
@@ -441,7 +481,7 @@ std::string Table::expandText(const std::string &text,
   return out;
 }
 
-std::string Table::expandReference(const std::string &inner,
+std::string Table::expandReference(const std::string &inner, bool bare,
                                    const std::string &name, size_t index,
                                    std::vector<Frame> &stack) const {
   // References in the name and in the arguments of modifiers are expanded
@@ -463,10 +503,26 @@ std::string Table::expandReference(const std::string &inner,
     return std::string();
   }
 
-  if (reference == "inherited")
+  size_t outer = stack.size();
+
+  while (outer > 0 && stack[outer - 1].name != reference)
+    --outer;
+
+  if (reference == "inherited") {
     value = name.empty() ? std::string() : evaluate(name, index, stack);
-  else
+  } else if (outer == 0) {
     value = evaluate(reference, assignments.size(), stack);
+  } else {
+    // The setting is being expanded: the chain below its innermost
+    // assignment on the stack (see table.h).
+    const size_t below = stack[outer - 1].index;
+    ++cutoffs;
+
+    if (isDefinedBelow(reference, below))
+      value = evaluate(reference, below, stack);
+    else if (bare)
+      return "$" + inner;
+  }
 
   size_t start = colon;
 
@@ -483,6 +539,26 @@ std::string Table::expandReference(const std::string &inner,
   }
 
   return value;
+}
+
+bool Table::isDefinedBelow(const std::string &name, size_t below) const {
+  auto it = byName.find(name);
+
+  if (it == byName.end())
+    return false;
+
+  for (size_t index : it->second) {
+    if (index < below &&
+        matchConditions(assignments[index].conditions, conditions))
+      return true;
+  }
+
+  return false;
+}
+
+void Table::clearRepeated() const {
+  states.clear();
+  repeated.clear();
 }
 
 void Table::warn(const std::string &message) const {

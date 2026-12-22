@@ -31,7 +31,7 @@ Code that the tools share:
 | `base/macho/` | Reading and editing Mach-O files (thin and universal): load commands, room for a code signature. |
 | `formats/third_party/` | liblzma, libdeflate and libbz2: versions, make fragments, the test of a system library, `fetch.sh`; the manifest of the Apple root certificates (`apple-roots/`) ([README](formats/third_party/README.md)). |
 | `formats/known-archives/` | The manifest of known Xcode archives, the scripts that write it and the table for the build ([README](formats/known-archives/README.md)). |
-| `fuzz/` | libFuzzer targets of the parsers: formats, DER, certificates, PKCS#12, CMS, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, installer packages, property lists and XML (`make -C fuzz`, needs Clang). |
+| `fuzz/` | libFuzzer targets of the parsers: formats, the stream decoders, DER, certificates, PKCS#12, CMS, the crypto backends against each other, requirements, regular expressions, URLs, the formats of the signature, Mach-O files, installer packages, property lists and XML (`make -C fuzz`, needs Clang; see [fuzz/README.md](fuzz/README.md)). |
 
 The base directories (`plist/`, `json/`, `xml/`, `http/`, `util/`, `platform/`, `hmap/`, `udif/` and
 `macho/`) are in `base/`. The namespaces are `plist`, `xml`, `platform`, `util`, `compress`, `archive`, `image`, `crypto`, `macho`, `hmap`, `udif`, `keychain`, `identity`, `blob`, `signature`, `requirements` and others (see the headers). The tools include

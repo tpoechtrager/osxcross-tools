@@ -15,7 +15,9 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -592,6 +594,51 @@ TEST("Directory does not leak descriptors") {
   }
 
   CHECK_EQ(openDescriptors(), baseline);
+}
+
+TEST("Directory and getFileInfo clamp times beyond the nanosecond range") {
+  const int64_t max = std::numeric_limits<int64_t>::max();
+  const int64_t min = std::numeric_limits<int64_t>::min();
+  struct Case {
+    int64_t seconds;
+    uint32_t nanoseconds;
+    int64_t expected;
+  };
+  // The year 2446 is what an archive set in a fuzz run (ext4 holds it).
+  const Case cases[] = {{-1, 500000000, -500000000},
+                        {9223372036, 854775807, max},
+                        {9223372036, 854775808, max},
+                        {15032385535, 0, max},
+                        {-9223372037, 0, min}};
+  const std::string root = makeRoot("dir-time-range");
+  platform::Directory directory;
+  REQUIRE(directory.openRoot(root));
+  int tested = 0;
+
+  for (const Case &c : cases) {
+    const std::string name = std::to_string(c.seconds) + "." +
+                             std::to_string(c.nanoseconds);
+    platform::FileWriter writer;
+    REQUIRE(directory.createFile(name, writer));
+    const bool set =
+        platform::setFileModificationTime(writer, c.seconds, c.nanoseconds);
+    CHECK(writer.close());
+
+    // Skip a time that the file system or time_t cannot hold.
+    if (!set || static_cast<int64_t>(statOf(root + "/" + name).st_mtime) !=
+                    c.seconds)
+      continue;
+
+    platform::FileInfo info;
+    REQUIRE(directory.getInfo(name, info));
+    CHECK_EQ(info.modificationTime, c.expected);
+    REQUIRE(platform::getFileInfo(root + "/" + name, false, info));
+    CHECK_EQ(info.modificationTime, c.expected);
+    tested++;
+  }
+
+  // At least the time before 1970 fits everywhere.
+  CHECK(tested >= 1);
 }
 
 TEST("Directory sets times that the system cannot take as an error") {

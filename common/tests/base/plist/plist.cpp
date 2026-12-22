@@ -15,6 +15,7 @@
 // the reader come from the OSXCross compiler wrapper.
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -687,6 +688,55 @@ TEST("written binary reads back with plistlib") {
   REQUIRE(plist::parse(plist::writeBinary(value), read));
   CHECK_EQ(read["date"].string, "2026-11-19T12:00:00Z");
   CHECK_EQ(read["many"][19].string, "\xf0\x9f\x98\x80");
+}
+
+// The seconds that plutil -convert binary1 of macOS 26 wrote for each
+// <date>, so that the fields out of range and the years that wrap to 32
+// bits are read as CoreFoundation reads them.
+TEST("written binary dates have the seconds of CoreFoundation") {
+  const struct {
+    const char *text;
+    double seconds;
+  } cases[] = {
+      {"2026-11-19T12:00:00Z", 816782400.0},
+      {"2026-00-00T00:00:00Z", 788832000.0},
+      {"2026-13-01T00:00:00Z", 820454400.0},
+      {"2026-99-99T00:00:00Z", 797385600.0},
+      {"2026-02-30T00:00:00Z", 794102400.0},
+      {"2026-01-01T99:99:99Z", 789280839.0},
+      {"0000000002026-01-01T00:00:00Z", 788918400.0},
+      {"-0-01-01T00:00:00Z", -63145526400.0},
+      {"-1-02-29T00:00:00Z", -63171964800.0},
+      {"-401-13-01T00:00:00Z", -75768307200.0},
+      {"99999-01-01T00:00:00Z", 3092518137600.0},
+      // The date of the fuzz finding, with two digits in each field.
+      {"777777777776-02-01T02:00:00Z", 1.22660357400936e16},
+      // A second fuzz finding (days * 86400 overflowed).
+      {"3333333333333-01-01T00:00:00Z", 1.38443389252128e16},
+      {"2147483648-01-01T00:00:00Z", 6.77679752552256e16},
+      {"-2147483648-01-01T00:00:00Z", 6.77679752552256e16},
+      {"-2147481647-01-01T00:00:00Z", -6.7768038400752e16},
+      {"4294967296-01-01T00:00:00Z", -63145526400.0},
+      {"12345678901234567890-01-01T00:00:00Z", -1.10540579242176e16},
+      // Not a date; parse() rejects it.
+      {"777777777776-2-1T2:0:00", 0.0}};
+
+  for (const auto &entry : cases) {
+    plist::Value value;
+    value.type = plist::Value::DATE;
+    value.string = entry.text;
+    const std::string binary = plist::writeBinary(value);
+    REQUIRE(binary.size() > 17);
+    CHECK_EQ(static_cast<unsigned char>(binary[8]), 0x33u);
+    uint64_t bits = 0;
+
+    for (size_t i = 9; i < 17; ++i)
+      bits = bits << 8 | static_cast<unsigned char>(binary[i]);
+
+    double seconds;
+    memcpy(&seconds, &bits, sizeof(seconds));
+    CHECK_EQ(seconds, entry.seconds);
+  }
 }
 
 // The format of Apple's binary property lists (CFBinaryPList.c of

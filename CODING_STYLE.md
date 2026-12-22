@@ -159,9 +159,9 @@ headers. A clean run is silent and exits with status 0.
 
 The common checker also checks include layers. Add rules for new directories it does not cover.  
 Both common and xcodebuild check fuzz targets. xcodebuild skips `tests/projects/`. The codesign,  
-xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`.  
-xc-sdk-gen also checks for direct includes of compression libraries in those directories and  
-`fuzz/`, and xc-unpack in those directories.
+xc-sdk-gen, xc-unpack, productsign and pkgutil formatting checks cover `src/` and `tests/`, those  
+of xc-unpack and pkgutil also `fuzz/`. xc-sdk-gen, xc-unpack, productsign and pkgutil also check  
+for direct includes of compression libraries in those directories and `fuzz/`.
 
 For changes to one part, prefix the commit subject with `[common]`, `[codesign]`, `[xcodebuild]`,  
 `[xc-sdk-gen]`, `[xc-unpack]`, `[productsign]` or `[pkgutil]`, followed by  

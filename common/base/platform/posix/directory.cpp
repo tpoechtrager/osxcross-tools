@@ -14,6 +14,7 @@
 // Directory for POSIX systems.
 
 #include "common/base/platform/directory.h"
+#include "common/base/platform/posix/native.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -410,14 +411,7 @@ bool Directory::getInfo(const std::string &name, FileInfo &info) const {
   info.device = static_cast<uint64_t>(st.st_dev);
   info.file = static_cast<uint64_t>(st.st_ino);
   info.linkCount = static_cast<unsigned>(st.st_nlink);
-  info.modificationTime = 0;
-#if defined(__APPLE__)
-  info.modificationTime = static_cast<int64_t>(st.st_mtimespec.tv_sec) *
-                              1000000000 + st.st_mtimespec.tv_nsec;
-#else
-  info.modificationTime = static_cast<int64_t>(st.st_mtim.tv_sec) *
-                              1000000000 + st.st_mtim.tv_nsec;
-#endif
+  info.modificationTime = posix::getModificationTime(st);
   return true;
 }
 

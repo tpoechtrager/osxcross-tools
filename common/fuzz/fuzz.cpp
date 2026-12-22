@@ -52,7 +52,9 @@
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
 #include "common/formats/compress/lzvn.h"
+#include "common/formats/compress/sink.h"
 #include "common/formats/compress/xz.h"
+#include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
 #include "common/formats/image/partitions.h"
 #include "common/formats/image/udif.h"
@@ -103,40 +105,10 @@ FUZZ_UNUSED void fuzzLzvn(const uint8_t *data, size_t size) {
   }
 }
 
-FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
-  archive::MemorySource source(data, size);
-  image::UdifImage udif(1u << 20);
-  std::string error;
-
-  if (!udif.open(source, error))
-    return;
-
-  // Reads at the start, the end and in the middle of the disk, and the
-  // partition table.
-  const uint64_t disk = udif.size();
-  std::vector<uint8_t> buffer(70000);
-
-  for (uint64_t offset : {uint64_t(0), disk / 3, disk > buffer.size()
-                                                    ? disk - buffer.size()
-                                                    : uint64_t(0)}) {
-    size_t count = static_cast<size_t>(
-        std::min<uint64_t>(buffer.size(), disk - offset));
-    udif.read(offset, buffer.data(), count, error);
-  }
-
-  std::vector<image::Partition> partitions;
-  image::readPartitions(udif, partitions, error);
-}
-
-FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
-  archive::MemorySource source(data, size);
-  image::HfsVolume volume;
-  std::string error;
-
-  if (!volume.open(source, error))
-    return;
-
-  // Lists the entries and reads the start of each file.
+// Lists the entries of a volume and reads each file at its start, in the
+// middle and at its end (so that the later blocks of a compressed file are
+// decoded too), and the target of each link.
+FUZZ_UNUSED void walkVolume(image::HfsVolume &volume) {
   struct Reader : public image::HfsVisitor {
     explicit Reader(const image::HfsVolume &volume) : volume(volume) {}
 
@@ -148,12 +120,18 @@ FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
       if (++count > 20000)
         return STOP;
 
-      if (e.type == image::HfsEntry::FILE && e.size > 0)
-        volume.readFile(e, 0, buffer,
-                        static_cast<size_t>(std::min<uint64_t>(
-                            sizeof(buffer), e.size)), error);
-      else if (e.type == image::HfsEntry::SYMLINK)
+      if (e.type == image::HfsEntry::FILE && e.size > 0) {
+        const size_t piece = static_cast<size_t>(
+            std::min<uint64_t>(sizeof(buffer), e.size));
+
+        for (uint64_t offset : {uint64_t(0), e.size / 2, e.size - piece}) {
+          const size_t length = static_cast<size_t>(
+              std::min<uint64_t>(piece, e.size - offset));
+          volume.readFile(e, offset, buffer, length, error);
+        }
+      } else if (e.type == image::HfsEntry::SYMLINK) {
         volume.readLink(e, target, error);
+      }
 
       return CONTINUE;
     }
@@ -162,7 +140,103 @@ FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
     int count = 0;
   } reader(volume);
 
+  std::string error;
   volume.walk(reader, error);
+}
+
+// A UDIF image, or a raw disk if the input is none: reads at the start, the
+// end and in the middle of the disk, the partition table, and the HFS volume
+// of the disk.
+FUZZ_UNUSED void fuzzUdif(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::UdifImage udif(1u << 20);
+  std::string error;
+  const archive::Source *disk = &source;
+
+  if (udif.open(source, error)) {
+    const uint64_t diskSize = udif.size();
+    std::vector<uint8_t> buffer(70000);
+
+    for (uint64_t offset :
+         {uint64_t(0), diskSize / 3,
+          diskSize > buffer.size() ? diskSize - buffer.size() : uint64_t(0)}) {
+      size_t count = static_cast<size_t>(
+          std::min<uint64_t>(buffer.size(), diskSize - offset));
+      udif.read(offset, buffer.data(), count, error);
+    }
+
+    disk = &udif;
+  }
+
+  std::vector<image::Partition> partitions;
+  image::readPartitions(*disk, partitions, error);
+  image::HfsDisk hfs;
+
+  if (hfs.open(*disk, error) == image::HfsDisk::OPENED)
+    walkVolume(hfs.volume());
+}
+
+FUZZ_UNUSED void fuzzHfsplus(const uint8_t *data, size_t size) {
+  archive::MemorySource source(data, size);
+  image::HfsVolume volume;
+  std::string error;
+
+  if (volume.open(source, error))
+    walkVolume(volume);
+}
+
+// Counts the bytes of a XAR member and refuses more than 'limit'.
+class CountingSink : public compress::Sink {
+public:
+  explicit CountingSink(uint64_t limit) : count(0), limit(limit) {}
+
+  bool write(const uint8_t *, size_t size) override {
+    if (size > limit - count)
+      return false;
+
+    count += size;
+    return true;
+  }
+
+  uint64_t count;
+
+private:
+  uint64_t limit;
+};
+
+// The trust of Apple's software update signatures with the certificates of
+// the input as the anchors, so that inputs signed by a made-up PKI (see
+// signed-xar.py) reach the chain checks and the time-stamp token: every
+// certificate of a <KeyInfo> but the first (the signer) is an anchor. The
+// time is the latest start of validity of these certificates, or with
+// 'expired' a second after the latest end, when a signature without a
+// time-stamp token passes only with expired certificates allowed.
+archive::XarTrust trustOfInput(const archive::XarReader &reader,
+                               bool expired) {
+  archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(0);
+  trust.anchors.clear();
+
+  for (const archive::XarSignature &signature : reader.signatureElements()) {
+    for (size_t i = 0; i < signature.certificates.size(); i++) {
+      const util::Bytes &der = signature.certificates[i];
+      x509::Certificate certificate;
+      std::string error;
+
+      if (!x509::parseCertificate(der, certificate, error))
+        continue;
+
+      const int64_t notAfter = certificate.notAfter;
+      trust.time = std::max(
+          trust.time,
+          !expired ? certificate.notBefore
+                   : notAfter + (notAfter < INT64_MAX ? 1 : 0));
+
+      if (i > 0)
+        trust.anchors.push_back(der);
+    }
+  }
+
+  return trust;
 }
 
 FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
@@ -172,6 +246,11 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
 
   if (!reader.open(source, error))
     return;
+
+  // At most 16 MiB of the members are decoded, so that a member that
+  // expands a lot ends early.
+  uint64_t decoded = 0;
+  const uint64_t decodeLimit = 16u << 20;
 
   for (const archive::XarFile &file : reader.files()) {
     uint64_t offset, length;
@@ -187,14 +266,37 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
       uint8_t byte;
       window.read(0, &byte, length != 0 ? 1 : 0, error);
     }
+
+    // readData() stops at the <size> of the table and fails with a reason.
+    CountingSink sink(decodeLimit - decoded);
+    error.clear();
+    const bool ok = reader.readData(file, sink, error);
+
+    if (sink.count > file.size || (ok && sink.count != file.size) ||
+        (!ok && error.empty()))
+      __builtin_trap();
+
+    decoded += sink.count;
   }
 
   // A prefix of a real Apple archive that holds the table and the
   // signatures is validly signed, so the result is not checked here.
   archive::XarSignatureResult result;
-  archive::verifyXarSignature(
-      reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
-      error);
+
+  if (archive::verifyXarSignature(
+          reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
+          error) == archive::XAR_SIGNATURE_VALID)
+    archive::describeXarSignature(result, /*verdict=*/true);
+
+  for (bool expired : {false, true}) {
+    if (archive::verifyXarSignature(reader, trustOfInput(reader, expired),
+                                    result, error) ==
+        archive::XAR_SIGNATURE_VALID) {
+      archive::describeXarSignature(result, /*verdict=*/true);
+      archive::describeXarSignature(result, /*verdict=*/false);
+    }
+  }
+
   archive::verifyXarMembers(reader, error);
 
   // The detailed result and the installer policies, and the Payload members

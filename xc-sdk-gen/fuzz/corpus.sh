@@ -18,11 +18,13 @@ mkdir -p "$work" "$out/sdk" "$out/tool"
 "$python" -I "$root/tests/scripts/gen-fixtures.py" --out "$work/data" \
   > /dev/null
 
-"$python" -I - "$work/data" "$out" <<'PYTHON'
+"$python" -I - "$work/data" "$out" "$root/tests/scripts" <<'PYTHON'
+import gzip
 import os
 import sys
 
 data, out = sys.argv[1], sys.argv[2]
+sys.path.insert(0, sys.argv[3])
 
 seeds = [
     "Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/"
@@ -37,9 +39,10 @@ for i, text in enumerate(seeds):
     with open(os.path.join(out, "sdk", "seed%d" % i), "w") as f:
         f.write(text)
 
-# Whole files of every kind: a .xip, a .dmg, an .aea and the Command Line
-# Tools. Only the small ones.
-for directory in ("xip", "dmg", "aeaxcode", "clt"):
+# Whole files of every kind: a .xip, a .dmg, an .aea, the Command Line
+# Tools, Xcode 1 and 2 with SDK packages in pax archives and the Lion
+# installer. Only the small ones.
+for directory in ("xip", "dmg", "aeaxcode", "clt", "oldxcode", "installer"):
     base = os.path.join(data, directory)
     for line in open(os.path.join(base, "manifest.txt")):
         name = line.split("\t")[0]
@@ -54,4 +57,17 @@ for directory in ("xip", "dmg", "aeaxcode", "clt"):
                 with open(os.path.join(out, "tool", name + "-odd"),
                           "wb") as f:
                     f.write(raw + b"\0")
+
+# The Lion installer of the tests has a payload of 3 MB; this one has the
+# same layout with small packages. Its size is odd, so the target writes the
+# tarballs (a byte added to a disk image would hide its trailer).
+from fixtures import clt, common, installer, xip  # noqa: E402
+
+entries = clt.directory_chain(installer.PACKAGES.rstrip("/"))
+for number, name in enumerate(("MacOSX10.6.pkg", "MacOSX10.7.pkg",
+                               "iPhoneSDK4_3.pkg", "Other.pkg")):
+    entries.append((installer.PACKAGES + name, xip.FILE, 0o644,
+                    common.random_bytes(name, 3000), "", 10 + number, 1))
+with open(os.path.join(out, "tool", "lion-small"), "wb") as f:
+    f.write(installer.installer_image(gzip.compress(clt.odc(entries), 6)))
 PYTHON

@@ -2,5 +2,6 @@
 /xc-unpack
 /xc-unpack.exe
 /tests/obj/
+/fuzz/obj/
 __pycache__/
 /obj-coverage/

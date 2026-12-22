@@ -1,0 +1,68 @@
+# Fuzz targets of common
+
+libFuzzer targets for the parsers of `common/`. They need Clang with libFuzzer and are built with  
+ASan and UBSan by default (`SANITIZE=`). The targets of the tools are in  
+[../../xc-unpack/fuzz/](../../xc-unpack/fuzz/) (the whole of xc-unpack),  
+[../../xc-sdk-gen/fuzz/](../../xc-sdk-gen/fuzz/), [../../codesign/fuzz/](../../codesign/fuzz/) and  
+[../../xcodebuild/fuzz/](../../xcodebuild/fuzz/).
+
+```sh
+make -C common/fuzz -j8            # common/fuzz/obj/fuzz-<target>
+make -C common/fuzz corpus         # common/fuzz/obj/corpus/<target>/
+common/fuzz/obj/fuzz-xar -timeout=10 -rss_limit_mb=2048 -max_total_time=300 \
+  /tmp/xar-corpus common/fuzz/obj/corpus/xar
+```
+
+The first corpus directory gets the new inputs; keep it outside the repository. `make corpus` writes  
+the start corpora from the fixtures of the tests (`tests/scripts/gen-fixtures.py`) and, with the  
+`openssl` tool, from the test PKI and from [signed-xar.py](signed-xar.py). `make corpus` in  
+`codesign/fuzz` and `xcodebuild/fuzz` writes more seeds for some of these targets into their  
+`obj/corpus/for-common/`; copy them into the corpus of the same target.
+
+## Targets
+
+`fuzz.cpp` builds the targets in `TARGETS` of the [Makefile](Makefile), each with its own macro;  
+the others have a file `fuzz-<target>.cpp` with a comment at the start that describes the input.
+
+| Target | Input |
+|---|---|
+| `xz`, `adc`, `lzvn` | a stream of the compression |
+| `gzip` | a gzip stream, compared with libdeflate; a mode byte first |
+| `streams` | a zlib, bzip2, xz or .lzma stream for the stream decoders that XAR members use, compared with the decoders of whole buffers; a mode byte first |
+| `xar` | a XAR archive: the table, the data of every member, the signatures against the Apple roots and against anchors taken from the input |
+| `pbzx` | a pbzx stream (also pbze, pbzz, pbz4, pbzb) |
+| `aea`, `aar` | an Apple Encrypted Archive; an Apple Archive stream (a mode byte first) |
+| `cpio` | a cpio archive (odc, newc, crc); a mode byte first |
+| `macbinary` | a MacBinary file |
+| `udif` | a UDIF image or a raw disk: the blocks, the partition table and the files of the HFS volume |
+| `hfsplus`, `partitions` | an HFS+ or HFSX volume; a disk with a partition table |
+| `der`, `x509`, `pkcs12`, `cms` | DER; certificates, keys and PEM; PKCS#12 files; CMS signatures and time-stamp tokens |
+| `crypto` | RSA and ECDSA verification, CBC decryption and hashes on every crypto backend, compared; a header first |
+| `requirements`, `blob`, `signature`, `macho` | code requirements; super blobs; the parts of a code signature; Mach-O files |
+| `regex`, `http`, `openstep`, `plist`, `xml` | patterns and text; URLs; OpenStep and other property lists; XML |
+
+The crypto backend of the other targets is the default one (OpenSSL if it is built in). To fuzz  
+the builtin backend there, run a second instance with `OSXCROSS_TOOLS_CRYPTO=builtin`.
+
+`make LZFSE=1` builds the targets with the LZFSE library, so that the LZFSE data of the corpora  
+(`pbze`, AEA, ULFO blocks, decmpfs types 11 and 12) is decoded; without it that data ends with  
+"not supported".
+
+## Seeds from Apple's files
+
+Files of Apple must not go into the repository, but parts of them can seed a local run. Write  
+them into the corpus directory of the run, not into `obj/corpus/`, which `make corpus`  
+replaces:
+
+```sh
+# The first megabyte of a .xip holds the header, the table of contents and
+# the signatures.
+head -c 1000000 Xcode_26.xip > /tmp/xar-corpus/xcode-prefix
+# An installer package of a few hundred kilobytes, whole.
+cp small.pkg /tmp/xar-corpus/
+```
+
+A prefix of a real archive keeps its valid signature, because the signatures cover the table,  
+not the data. For the xc-unpack target, put its header in front (see  
+[fuzz-tool.cpp](../../xc-unpack/fuzz/fuzz-tool.cpp)), for example `printf '\001\000\000'` for  
+`ls -s`.

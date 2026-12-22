@@ -72,15 +72,22 @@ std::string getConfigDirectory() {
 }
 
 bool getLocalTime(int64_t seconds, LocalTime &time) {
-  // FILETIME counts 100 ns from 1601-01-01.
-  const uint64_t ticks =
-      (static_cast<uint64_t>(seconds) + 11644473600ULL) * 10000000ULL;
+  // FILETIME counts 100 ns from 1601-01-01. FileTimeToSystemTime() refuses
+  // 2^63 and above; the check comes first so the product cannot wrap.
+  const uint64_t offset = 11644473600ULL;
+  const uint64_t perSecond = 10000000ULL;
+
+  if (seconds < 0 || static_cast<uint64_t>(seconds) >
+                         0x8000000000000000ULL / perSecond - offset)
+    return false;
+
+  const uint64_t ticks = (static_cast<uint64_t>(seconds) + offset) * perSecond;
   FILETIME fileTime;
   fileTime.dwLowDateTime = static_cast<DWORD>(ticks & 0xffffffffu);
   fileTime.dwHighDateTime = static_cast<DWORD>(ticks >> 32);
   SYSTEMTIME utc, local;
 
-  if (seconds < 0 || !FileTimeToSystemTime(&fileTime, &utc) ||
+  if (!FileTimeToSystemTime(&fileTime, &utc) ||
       !SystemTimeToTzSpecificLocalTime(nullptr, &utc, &local))
     return false;
 

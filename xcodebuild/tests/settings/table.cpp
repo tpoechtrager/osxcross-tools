@@ -14,6 +14,7 @@
 
 // Build settings and the expansion of references (src/settings/table.h).
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,39 @@ void push(settings::Table &table, const std::string &key,
   REQUIRE(settings::parseKey(key, assignment));
   assignment.value = value;
   table.push(assignment);
+}
+
+// The values of the settings of an xcconfig, one "NAME = value" per line,
+// as "NAME=value|...", sorted by name.
+std::string values(const std::vector<std::string> &lines) {
+  settings::Table table;
+
+  for (const std::string &line : lines) {
+    const size_t equals = line.find(" = ");
+    REQUIRE(equals != std::string::npos);
+    push(table, line.substr(0, equals), line.substr(equals + 3));
+  }
+
+  settings::ConditionValues conditions;
+  conditions.set("config", "Release");
+  table.setConditionValues(conditions);
+  std::vector<std::string> names;
+
+  for (const std::string &line : lines) {
+    const std::string name = line.substr(0, line.find_first_of(" ["));
+
+    if (std::find(names.begin(), names.end(), name) == names.end())
+      names.push_back(name);
+  }
+
+  std::sort(names.begin(), names.end());
+  std::string text;
+
+  for (const std::string &name : names)
+    text += (text.empty() ? "" : "|") + name + "=" + table.get(name);
+
+  CHECK_EQ(join(table.getWarnings()), "");
+  return text;
 }
 
 std::string modified(const std::string &modifier, std::string value) {
@@ -90,10 +124,13 @@ TEST("$$ is a dollar sign") {
 }
 
 TEST("settings with unresolvable references are not listed") {
-  // Measured: G2 = $(G3) with G3 = $(G2), J2 = $( and
-  // BASENAME = $(SRCROOT/foo.txt:base) are missing in -showBuildSettings,
-  // G1 = $(G1) self is listed as " self".
+  // Measured: J2 = $( and BASENAME = $(SRCROOT/foo.txt:base) are missing
+  // in -showBuildSettings, G1 = $(G1) self is listed as " self", and so
+  // is R3 = $(G2)r as "r" with G2 = $(G3) and G3 = $(G2), which are empty.
   settings::Table table;
+  table.push("FINE", "fine");
+  // Empty values of the project levels are not listed.
+  table.markProjectLevels();
   table.push("G1", "$(G1) self");
   table.push("G2", "$(G3)");
   table.push("G3", "$(G2)");
@@ -101,8 +138,7 @@ TEST("settings with unresolvable references are not listed") {
   table.push("BASENAME", "$(SRCROOT/foo.txt:base)");
   table.push("EMPTY_NAME", "$()");
   table.push("USES_G2", "x $(G2)");
-  table.push("FINE", "fine");
-  CHECK_EQ(join(table.getNames()), "FINE|G1");
+  CHECK_EQ(join(table.getNames()), "FINE|G1|USES_G2");
   CHECK_EQ(table.get("G1"), " self");
   CHECK_EQ(table.get("G2"), "");
   CHECK_EQ(table.get("J2"), "");
@@ -201,25 +237,61 @@ TEST("$(inherited) in a conditional assignment") {
   CHECK_EQ(table.get("D"), "base x86");
 }
 
-TEST("references that refer to themselves are empty and reported") {
-  settings::Table table;
-  table.push("G1", "$(G1) self");
-  table.push("G2", "$(G3)");
-  table.push("G3", "$(G2)");
-  CHECK_EQ(table.get("G1"), " self");
-  CHECK_EQ(table.get("G2"), "");
-  CHECK_EQ(join(table.getWarnings()),
-           "the value of G1 refers to itself|"
-           "the value of G2 refers to itself");
+// All measured with Apple's xcodebuild (Xcode 26.6) in an xcconfig given
+// with -xcconfig to -showBuildSettings; the release configuration.
+TEST("a reference to a setting being expanded is the value below") {
+  CHECK_EQ(values({"PATH_LIST = /usr/bin",
+                   "PATH_LIST = /opt/bin:$(PATH_LIST)"}),
+           "PATH_LIST=/opt/bin:/usr/bin");
+  CHECK_EQ(values({"V = v", "V = $V w"}), "V=v w");
+  CHECK_EQ(values({"W = w", "W = $(inherited) $W w2"}), "W=w w w2");
+  CHECK_EQ(values({"A = 1", "A = $A 2", "A = $A 3"}), "A=1 2 3");
+  CHECK_EQ(values({"C = 1", "C = $(C) $C 2"}), "C=1 1 2");
+  CHECK_EQ(values({"I = $(I)x", "I = $I y"}), "I=x y");
+  CHECK_EQ(values({"O = o", "O = $O$O", "O = $O-$O"}), "O=oo-oo");
+  CHECK_EQ(values({"Q = q", "Q = $(Q:upper) $Q"}), "Q=Q q");
+  CHECK_EQ(values({"T = t", "T = $T $(inherited)", "T = $T $(inherited)"}),
+           "T=t t t t");
+  CHECK_EQ(values({"U = u", "U = x$U"}), "U=xu");
+  CHECK_EQ(values({"W = w", "W = $(inherited)$(W)", "R7 = $(W)x"}),
+           "R7=wwx|W=ww");
+  CHECK_EQ(values({"J = j", "J = $J k", "K = $J", "K2 = ${J}"}),
+           "J=j k|K=j k|K2=j k");
+  CHECK_EQ(values({"H = h", "H[config=Debug] = $H d",
+                   "H[config=Release] = $H r"}),
+           "H=h r");
+  CHECK_EQ(values({"F = 1", "F = $F_x 2", "F_x = fx"}), "F=fx 2|F_x=fx");
 }
 
-TEST("a reference to its own setting is empty, not the value below") {
-  settings::Table table;
-  table.push("PATH_LIST", "/usr/bin");
-  table.push("PATH_LIST", "/opt/bin:$(PATH_LIST)");
-  CHECK_EQ(table.get("PATH_LIST"), "/opt/bin:");
-  CHECK_EQ(join(table.getWarnings()),
-           "the value of PATH_LIST refers to itself");
+TEST("a reference to a setting being expanded without a value below") {
+  // $NAME stays as it is, $(NAME) and ${NAME} are empty.
+  CHECK_EQ(values({"S = $S s"}), "S=$S s");
+  CHECK_EQ(values({"N = $N"}), "N=$N");
+  CHECK_EQ(values({"T = ${T} t"}), "T= t");
+  CHECK_EQ(values({"U = $(U) u"}), "U= u");
+  CHECK_EQ(values({"G = $G g0", "G = $(inherited) g1"}), "G=$G g0 g1");
+  CHECK_EQ(values({"E = $(E)", "R = $(E)r", "E2 = $E", "R2 = $(E2)r"}),
+           "E=|E2=|R=r|R2=r");
+  CHECK_EQ(values({"S2 = $S2 s", "R5 = $(S2)"}), "R5=$S2 s|S2=$S2 s");
+}
+
+TEST("cycles through several settings use the value below") {
+  // The innermost assignment of the setting on the stack counts.
+  CHECK_EQ(values({"D = $E d", "E = $D e"}), "D=$D e d|E=$E d e");
+  CHECK_EQ(values({"V1 = $V2", "V2 = $V1 v2", "V1 = $V1 top"}),
+           "V1=$V1 v2 top|V2=$V2 top v2");
+  CHECK_EQ(values({"G2 = $(G3) x", "G3 = $(G2) y", "R3 = $(G2)r"}),
+           "G2= y x|G3= x y|R3= y xr");
+  CHECK_EQ(values({"G2 = ${G3} x", "G3 = ${G2} y", "R3 = ${G2}r"}),
+           "G2= y x|G3= x y|R3= y xr");
+  CHECK_EQ(values({"X = $(Y) x0", "Y = $(X) y", "X = $(inherited) top",
+                   "R = $(X)r"}),
+           "R= y x0 topr|X= y x0 top|Y= x0 top y");
+  CHECK_EQ(values({"A = a", "A = $(B) a1", "B = $(A) b", "R = $(B)r"}),
+           "A=a b a1|B= a1 b|R= a1 br");
+  CHECK_EQ(values({"G2 = $(G3)", "G3 = $(G2)", "R3 = $(G2)r",
+                   "G4 = $(G4) self", "R4 = $(G4)r"}),
+           "G2=|G3=|G4= self|R3=r|R4= selfr");
 }
 
 TEST("settings that refer to one setting many times") {
@@ -237,13 +309,14 @@ TEST("settings that refer to one setting many times") {
   table.push("C2", "$(C1)");
   CHECK_EQ(table.get("D0"), "");
   CHECK_EQ(table.get("C1"), "");
-  CHECK_EQ(join(table.getWarnings()), "the value of C1 refers to itself");
-  CHECK_EQ(join(table.getNames()).find("C1"), std::string::npos);
+  CHECK_EQ(join(table.getWarnings()), "");
 }
 
 TEST("$(inherited) many times in settings that refer to themselves") {
-  // Found by fuzzing: each assignment uses $(inherited) twice and, in a
-  // cycle, its own name, so the values are not cached.
+  // Found by fuzzing: each assignment uses the one below three times, and
+  // its own name makes the values depend on the stack, so they are not
+  // cached. Measured: Apple's xcodebuild needs 33 s for 15 levels; with 10
+  // levels, P is empty and R = $(P)r is "r".
   settings::Table table;
 
   for (int i = 0; i < 40; ++i)
@@ -252,10 +325,37 @@ TEST("$(inherited) many times in settings that refer to themselves") {
   table.push("Q", "q");
   CHECK_EQ(table.get("P"), "");
   CHECK_EQ(table.get("Q"), "q");
-  CHECK_EQ(join(table.getWarnings()),
-           "the value of P refers to itself|"
-           "the value of P needs too many steps");
+  CHECK_EQ(join(table.getWarnings()), "the value of P needs too many steps");
   CHECK_EQ(join(table.getNames()), "Q");
+  CHECK_EQ(values({"P = $(inherited)$(inherited)$(P)",
+                   "P = $(inherited)$(inherited)$(P)",
+                   "P = $(inherited)$(inherited)$(P)", "R = $(P)r",
+                   "R2 = $P r2"}),
+           "P=|R=r|R2= r2");
+}
+
+TEST("a value that depends on the stack at many levels, to the step limit") {
+  // Each level uses the one below three times, once through its own name,
+  // so no level is cached. A level costs one step: 10 levels take
+  // (3^11 - 1) / 2 = 88573 steps and give 3^10 "a". With 11 levels the
+  // steps run out at 100000; counting the steps in the same order (depth
+  // first, left to right) gives the 66663 "a" before.
+  for (int levels = 10; levels <= 11; ++levels) {
+    settings::Table table;
+    table.push("X", "a");
+
+    for (int i = 0; i < levels; ++i)
+      table.push("X", "$(inherited)$(inherited)$(X)");
+
+    table.push("Y", "y");
+    const std::string expected(levels == 10 ? 59049 : 66663, 'a');
+    CHECK_EQ(table.get("X"), expected);
+    // A new expansion counts its steps from 0 again.
+    CHECK_EQ(table.expand("$(X)"), expected);
+    CHECK_EQ(join(table.getNames()), levels == 10 ? "X|Y" : "Y");
+    CHECK_EQ(join(table.getWarnings()),
+             levels == 10 ? "" : "the value of X needs too many steps");
+  }
 }
 
 TEST("references nested too deeply are empty and reported") {
