@@ -7,6 +7,7 @@
 #include "syscalls/signals.h"
 #include <algorithm>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <cerrno>
 #include <climits>
 #include <csignal>
@@ -871,6 +872,33 @@ bool Syscalls::childRunning() const {
   return false;
 }
 
+// Adds the user and system time of PID, from /proc/<pid>/stat (clock ticks), to RU.
+static void addProcessTimes(int pid, struct rusage& ru) {
+#ifdef __linux__
+  char path[64], buf[1024];
+  snprintf(path, sizeof path, "/proc/%d/stat", pid);
+  LoaderFdLimit raised;
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+
+  if (fd >= 0) {
+    close(fd);
+  }
+
+  const char* p = n > 0 ? (buf[n] = 0, strrchr(buf, ')')) : nullptr;
+  unsigned long long utime = 0, stime = 0;
+  const long tick = sysconf(_SC_CLK_TCK);
+
+  // After the name: state, then fields 4 to 13, then utime and stime (fields 14 and 15).
+  if (p && tick > 0 && sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &utime, &stime) == 2) {
+    const struct timeval user = {(time_t)(utime / tick), (suseconds_t)(utime % tick * 1000000 / tick)};
+    const struct timeval sys = {(time_t)(stime / tick), (suseconds_t)(stime % tick * 1000000 / tick)};
+    timeradd(&ru.ru_utime, &user, &ru.ru_utime);
+    timeradd(&ru.ru_stime, &sys, &ru.ru_stime);
+  }
+#endif
+}
+
 // waitpid() that leaves the child waitable (waitid with WNOWAIT), with the status word of the host.
 static pid_t peekChild(pid_t pid, int* status, int options) {
   siginfo_t si;
@@ -1191,6 +1219,11 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
       if (getrusage(who, &ru) != 0) {
         ret(-1);
         return;
+      }
+
+      // With --native the program runs in the helper: add its times to those of the loader, which works for it.
+      if (who == RUSAGE_SELF && machine.cpu().hostPid() > 0) {
+        addProcessTimes(machine.cpu().hostPid(), ru);
       }
 
       writeUsage(b, ru);

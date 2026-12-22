@@ -262,6 +262,7 @@ sockatmark sockatmark 0
 mach-wait mach-wait 0
 flock-signal flock-signal 0
 exec-shebang exec-shebang 0
+cpu-time cpu-time 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0
