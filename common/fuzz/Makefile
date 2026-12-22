@@ -43,7 +43,8 @@ LDFLAGS =
 TARGETS = xz adc lzvn udif hfsplus xar pbzx cpio macbinary \
           der x509 pkcs12 cms requirements regex http \
           blob signature macho openstep plist
-OWN_TARGETS = aea aar xml partitions gzip known xcode pkg streams crypto
+OWN_TARGETS = aea aar xml partitions gzip known xcode pkg streams crypto \
+              xmlwrite xarsign
 
 V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
@@ -80,6 +81,16 @@ $(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(COMMON_LIBS)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(COMMON_LIB_LIBS) \
 	  $(PLATFORM_LIBS)
+
+# The signer of the target xarsign: a test PKI with new keys (needs the
+# openssl tool).
+PKI = $(OBJ_ROOT)/pki/developer-id-installer-identity.pem
+
+$(OBJ_ROOT)/fuzz-xarsign: | $(PKI)
+
+$(PKI): $(COMMON)/tests/scripts/mkpki.sh
+	$(call show,PKI $(notdir $(@D)))
+	$(Q)$< $(@D) > /dev/null
 
 corpus:
 	@PYTHON='$(PYTHON)' '$(HERE)corpus.sh' '$(OBJ_ROOT)' '$(COMMON)' $(TARGETS) $(OWN_TARGETS)

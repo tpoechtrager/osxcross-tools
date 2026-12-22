@@ -165,6 +165,11 @@ for target in ("aea", "xml"):
             with open(os.path.join(out, target, name), "wb") as f:
                 f.write(raw)
 
+if "xmlwrite" in targets:
+    for name, fmt, raw in cases("xml", 20000):
+        with open(os.path.join(out, "xmlwrite", name), "wb") as f:
+            f.write(raw)
+
 if "plist" in targets:
     # The property lists of the tests that the sizes allow.
     cases_dir = os.path.join(data, "plist", "cases")
@@ -384,7 +389,8 @@ fi
 
 # Installer packages, unsigned and signed with the test PKI (pkg-seeds.sh), for
 # the targets that read them.
-if [[ " ${targets[*]} " == *" pkg "* || " ${targets[*]} " == *" xar "* ]]; then
+if [[ " ${targets[*]} " == *" pkg "* || " ${targets[*]} " == *" xar "* ||
+      " ${targets[*]} " == *" xarsign "* ]]; then
   "$root/fuzz/pkg-seeds.sh" "$work/pkgs" "$work/pkgs-src" > /dev/null 2>&1 ||
     true
   for pkg in "$work"/pkgs/*.pkg; do
@@ -393,6 +399,38 @@ if [[ " ${targets[*]} " == *" pkg "* || " ${targets[*]} " == *" xar "* ]]; then
       [ -d "$out/$target" ] && cp "$pkg" "$out/$target/"
     done
   done
+fi
+
+# The packages as they are and as the parts that the target "xarsign" takes
+# (see fuzz-xarsign.cpp); their tables as seeds of "xmlwrite".
+if [ -d "$out/xarsign" ]; then
+  "$python" -I - "$out" "$work/pkgs" <<'PYTHON'
+import glob
+import os
+import struct
+import sys
+import zlib
+
+out, pkgs = sys.argv[1], sys.argv[2]
+
+for path in sorted(glob.glob(os.path.join(pkgs, "*.pkg"))):
+    name = os.path.basename(path)[:-4]
+    raw = open(path, "rb").read()
+    size, _, stored = struct.unpack(">HHQ", raw[4:16])
+    toc = zlib.decompress(raw[size:size + stored])
+    heap = raw[size + stored:]
+    seeds = {"xarsign/" + name: b"\0" + raw,
+             "xarsign/stamped-" + name: b"\2" + raw}
+    if len(toc) < 65536:
+        seeds["xarsign/parts-" + name] = (b"\1" +
+                                          struct.pack(">H", len(toc)) + toc +
+                                          heap)
+    if os.path.isdir(os.path.join(out, "xmlwrite")):
+        seeds["xmlwrite/" + name] = toc
+    for target, content in seeds.items():
+        with open(os.path.join(out, target), "wb") as f:
+            f.write(content)
+PYTHON
 fi
 
 # The crypto target (see fuzz-crypto.cpp): RSA and ECDSA signatures that
