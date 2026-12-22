@@ -51,6 +51,13 @@ struct emu_source {
   uint64_t deadline;      // 0: not armed
   int resumed, cancelled;
   dispatch_block_t handler, cancel_handler;
+#ifdef EMU_CF_DARLING
+  int extra_refs;
+  void* context;
+  dispatch_function_t handler_f, cancel_handler_f;
+  int running;        // handler calls in progress, under port_lock
+  int cancel_pending; // cancelled while running: finished by the last handler call
+#endif
 };
 
 static struct emu_port ports[NPORTS];
@@ -158,6 +165,27 @@ kern_return_t emu_cf_mach_port_type(ipc_space_t task, mach_port_name_t name, mac
   return p ? KERN_SUCCESS : KERN_INVALID_NAME;
 }
 
+#ifdef EMU_CF_DARLING
+// The other port calls of Darling's CFRunLoop.c. A receive port has its send right and takes one message.
+kern_return_t emu_cf_mach_port_insert_right(ipc_space_t task, mach_port_name_t name, mach_port_t poly,
+                                            mach_msg_type_name_t type) {
+  return port_get(name) ? KERN_SUCCESS : KERN_INVALID_NAME;
+}
+
+kern_return_t emu_cf_mach_port_set_attributes(ipc_space_t task, mach_port_name_t name, mach_port_flavor_t flavor,
+                                              mach_port_info_t info, mach_msg_type_number_t count) {
+  return KERN_SUCCESS;
+}
+
+kern_return_t emu_cf_mach_port_destroy(ipc_space_t task, mach_port_name_t name) {
+  return port_free(name);
+}
+
+kern_return_t emu_cf_mach_port_deallocate(ipc_space_t task, mach_port_name_t name) {
+  return KERN_SUCCESS;
+}
+#endif
+
 mach_port_name_t emu_cf_mk_timer_create(void) {
   mach_port_name_t name = MACH_PORT_NULL;
   port_new(PORT_TIMER, &name);
@@ -231,6 +259,23 @@ static uint64_t ns_to_abs(uint64_t ns) {
 
 // Runs the handlers of the dispatch timer sources whose deadline has passed. Called with port_lock held; drops it
 // while a handler runs.
+#ifdef EMU_CF_DARLING
+void emu_cf_dispatch_release(dispatch_object_t object);
+
+// What follows the cancellation of a source. As in libdispatch, only after its handler has returned: the cancel
+// handler frees the context that the handler uses.
+static void source_finish(struct emu_source* s) {
+  if (s->handler)
+    Block_release(s->handler);
+  if (s->cancel_handler) {
+    s->cancel_handler();
+    Block_release(s->cancel_handler);
+  }
+  if (s->cancel_handler_f)
+    s->cancel_handler_f(s->context); // may release the source
+}
+#endif
+
 static void run_sources(uint64_t now, uint64_t* next) {
   for (;;) {
     struct emu_source* s;
@@ -246,10 +291,30 @@ static void run_sources(uint64_t now, uint64_t* next) {
       return;
     s->deadline = 0; // the run loop's sources fire once (interval DISPATCH_TIME_FOREVER)
     dispatch_block_t h = s->handler;
+#ifdef EMU_CF_DARLING
+    // The source can be that of another thread's run loop, which may cancel and release it meanwhile.
+    dispatch_function_t f = s->handler_f;
+    void* context = s->context;
+    s->running++;
+    __atomic_fetch_add(&s->extra_refs, 1, __ATOMIC_ACQ_REL);
+    pthread_mutex_unlock(&port_lock);
+    if (h)
+      h();
+    if (f)
+      f(context);
+    pthread_mutex_lock(&port_lock);
+    int finish = !--s->running && s->cancel_pending;
+    pthread_mutex_unlock(&port_lock);
+    if (finish)
+      source_finish(s);
+    emu_cf_dispatch_release((dispatch_object_t){._ds = (void*)s});
+    pthread_mutex_lock(&port_lock);
+#else
     pthread_mutex_unlock(&port_lock);
     if (h)
       h();
     pthread_mutex_lock(&port_lock);
+#endif
   }
 }
 
@@ -406,6 +471,13 @@ void emu_cf_dispatch_source_cancel(dispatch_source_t source) {
       *pp = s->next;
       break;
     }
+#ifdef EMU_CF_DARLING
+  int running = s->running;
+  s->cancel_pending = running != 0;
+  pthread_mutex_unlock(&port_lock);
+  if (!running)
+    source_finish(s);
+#else
   pthread_mutex_unlock(&port_lock);
   if (s->cancel_handler) {
     s->cancel_handler();
@@ -413,14 +485,40 @@ void emu_cf_dispatch_source_cancel(dispatch_source_t source) {
   }
   if (s->handler)
     Block_release(s->handler);
+#endif
 }
 
 void emu_cf_dispatch_release(dispatch_object_t object) {
+#ifdef EMU_CF_DARLING
+  struct emu_source* s = (struct emu_source*)(void*)object._ds;
+  if (__atomic_fetch_sub(&s->extra_refs, 1, __ATOMIC_ACQ_REL) > 0)
+    return;
+#endif
   free(object._ds);
 }
 
+#ifdef EMU_CF_DARLING
+// The other calls of Darling's CFRunLoop.c on its timeout source.
+void emu_cf_dispatch_retain(dispatch_object_t object) {
+  __atomic_fetch_add(&((struct emu_source*)(void*)object._ds)->extra_refs, 1, __ATOMIC_ACQ_REL);
+}
+
+void emu_cf_dispatch_set_context(dispatch_object_t object, void* context) {
+  ((struct emu_source*)(void*)object._ds)->context = context;
+}
+
+void emu_cf_dispatch_source_set_event_handler_f(dispatch_source_t source, dispatch_function_t handler) {
+  ((struct emu_source*)(void*)source)->handler_f = handler;
+}
+
+void emu_cf_dispatch_source_set_cancel_handler_f(dispatch_source_t source, dispatch_function_t handler) {
+  ((struct emu_source*)(void*)source)->cancel_handler_f = handler;
+}
+#endif
+
 // --- CFMachPort ------------------------------------------------------------------------------------------------------
 // CFMachPort.c is not part of swift-corelibs-foundation. The runtime table names its class; there are no instances.
+#ifndef EMU_CF_DARLING
 static CFStringRef emu_machport_copy_description(CFTypeRef cf) {
   (void)cf;
   return NULL;
@@ -429,6 +527,7 @@ static CFStringRef emu_machport_copy_description(CFTypeRef cf) {
 const CFRuntimeClass __CFMachPortClass = {
     0, "CFMachPort", NULL, NULL, NULL, NULL, NULL, NULL, emu_machport_copy_description,
 };
+#endif
 
 EXPORT void __CFMachMessageCheckForAndDestroyUnsentMessage(kern_return_t kr, mach_msg_header_t* msg) {
   (void)kr;
@@ -436,9 +535,11 @@ EXPORT void __CFMachMessageCheckForAndDestroyUnsentMessage(kern_return_t kr, mac
 }
 
 // --- Functions of the Swift build that CoreFoundation for Darwin uses -------------------------------------------
+#ifndef EMU_CF_DARLING
 Boolean _CFGetCurrentDirectory(char* path, int maxlen) {
   return getcwd(path, maxlen) != NULL;
 }
+#endif
 
 EXPORT int _CFThreadSetName(pthread_t thread, const char* name) {
   if (pthread_equal(pthread_self(), thread))

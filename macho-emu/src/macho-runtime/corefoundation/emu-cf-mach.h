@@ -37,10 +37,34 @@ void emu_cf_dispatch_release(dispatch_object_t);
 #define mach_port_mod_refs emu_cf_mach_port_mod_refs
 #define mach_port_type emu_cf_mach_port_type
 #define mach_msg emu_cf_mach_msg
+#ifdef EMU_CF_DARLING
+kern_return_t emu_cf_mach_port_insert_right(ipc_space_t, mach_port_name_t, mach_port_t, mach_msg_type_name_t);
+kern_return_t emu_cf_mach_port_set_attributes(ipc_space_t, mach_port_name_t, mach_port_flavor_t, mach_port_info_t,
+                                              mach_msg_type_number_t);
+kern_return_t emu_cf_mach_port_destroy(ipc_space_t, mach_port_name_t);
+kern_return_t emu_cf_mach_port_deallocate(ipc_space_t, mach_port_name_t);
+void emu_cf_dispatch_retain(dispatch_object_t);
+void emu_cf_dispatch_set_context(dispatch_object_t, void*);
+void emu_cf_dispatch_source_set_event_handler_f(dispatch_source_t, dispatch_function_t);
+void emu_cf_dispatch_source_set_cancel_handler_f(dispatch_source_t, dispatch_function_t);
+#define dispatch_retain emu_cf_dispatch_retain
+#define dispatch_set_context emu_cf_dispatch_set_context
+#define dispatch_source_set_event_handler_f emu_cf_dispatch_source_set_event_handler_f
+#define dispatch_source_set_cancel_handler_f emu_cf_dispatch_source_set_cancel_handler_f
+#define mach_port_insert_right emu_cf_mach_port_insert_right
+#define mach_port_set_attributes emu_cf_mach_port_set_attributes
+#define mach_port_destroy emu_cf_mach_port_destroy
+#define mach_port_deallocate emu_cf_mach_port_deallocate
+#endif
+
+// Darling's CFRunLoop.c declares the mk_timer functions itself, with another type for the time: its build
+// (optlibs/foundation/) has functions of these names that call the ones above.
+#ifndef EMU_CF_DARLING
 #define mk_timer_create emu_cf_mk_timer_create
 #define mk_timer_destroy emu_cf_mk_timer_destroy
 #define mk_timer_arm emu_cf_mk_timer_arm
 #define mk_timer_cancel emu_cf_mk_timer_cancel
+#endif
 #define voucher_mach_msg_adopt emu_cf_voucher_mach_msg_adopt
 #define voucher_mach_msg_revert emu_cf_voucher_mach_msg_revert
 #define _dispatch_get_main_queue_port_4CF emu_cf_dispatch_get_main_queue_port_4CF
