@@ -342,6 +342,32 @@ else
   echo "ok   quotes in CXXFLAGS"
 fi
 
+# The test data is written again if a Python module of its generator changes,
+# also one of common/. A script that only records the call replaces Python.
+printf '#!/bin/sh\nmkdir -p "$4" && echo generate >> "%s/log"\n' "$work" \
+  > "$work/python" && chmod +x "$work/python" || exit 1
+for part in codesign common xc-sdk-gen xc-unpack; do
+  case $part in
+  common) dir=$src/common ;;
+  *) dir=$src/$part/tests ;;
+  esac
+  generate() {
+    runFake -C "$dir" PYTHON="$work/python" "$dir/obj/data/.generated"
+  }
+  generate
+  change
+  generate
+  expectNothing "$part: no change of the test data"
+  change
+  touch "$src/common/tests/scripts/fixtures/common.py"
+  generate
+  if grep -qx generate "$log"; then
+    echo "ok   $part: test data after a change of common/'s fixtures"
+  else
+    fail "$part: test data not written after a change of common/'s fixtures"
+  fi
+done
+
 # make -n in a tree without the libraries and the precompiled header. runMake
 # stops the script if make fails.
 runFake -C "$src" -n PCH=1 COMMON_LIB_OBJ="$work/dry-obj"
