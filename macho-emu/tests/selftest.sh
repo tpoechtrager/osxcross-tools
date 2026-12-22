@@ -258,6 +258,7 @@ exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
 loader-fds loader-fds 0 -- --timeout 60
 interfaces interfaces 0
+thread-policy thread-policy 0
 spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
@@ -414,7 +415,7 @@ TABLE="$TABLE
 mach-threads mach-threads 0
 thread-suspend thread-suspend 0 -- --timeout 120"
 # The watchOS SDK marks these calls unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend) ');; esac
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"

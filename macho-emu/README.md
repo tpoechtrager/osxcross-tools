@@ -730,7 +730,9 @@ a thread that is suspended in a system call has the registers of the call, the c
 and a signal for a suspended thread runs its handler after the last `thread_resume`. With `--native`, registers that  
 `thread_set_state` gives to a thread in a wait or a system call take effect when that call ends, and the segment  
 registers read as 0. If all threads are suspended, a run with `--native` and real threads hangs until `--timeout`;  
-the other modes report a deadlock.  
+the other modes report a deadlock.    
+`thread_policy_set` and `thread_policy_get` keep the policies of a thread and give them back as macOS 26 does; they  
+change nothing about how the host schedules it.
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  

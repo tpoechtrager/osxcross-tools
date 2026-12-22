@@ -106,6 +106,7 @@ par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach.c" -o "$O/obj/ma
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/host-info.c" -o "$O/obj/host-info.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysctl.c" -o "$O/obj/sysctl.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-info.c" -o "$O/obj/mach-info.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-policy.c" -o "$O/obj/thread-policy.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-semaphore.c" -o "$O/obj/mach-semaphore.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-semaphore.c" -o "$O/obj/posix-semaphore.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale-variants.c" -o "$O/obj/locale-variants.o"
