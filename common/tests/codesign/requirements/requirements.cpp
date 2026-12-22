@@ -14,6 +14,7 @@
 #include "common/codesign/requirements/requirements.h"
 
 #include "common/crypto/crypto.h"
+#include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace {
@@ -66,11 +67,11 @@ TEST("the compiled form") {
            "0000000a" "2a864886f763640602060000" // the OID without tag
            "00000000");                       // exists
 
-  const util::Bytes set = compileOrFail("designated => cdhash H\"0102\"");
-  CHECK_EQ(util::toHex(set), "fade0c01" "0000002c" "00000001"
+  const util::Bytes set = compileOrFail("designated => always");
+  CHECK_EQ(util::toHex(set), "fade0c01" "00000024" "00000001"
                              "00000003" "00000014"
-                             "fade0c00" "00000018" "00000001"
-                             "00000008" "00000002" "01020000");
+                             "fade0c00" "00000010" "00000001"
+                             "00000001");
 }
 
 TEST("decompiled text reads back the same") {
@@ -94,7 +95,7 @@ TEST("decompiled text reads back the same") {
       "\"1a\" and identifier \"\"",
       "certificate leaf trusted and anchor trusted and platform = 1 and "
       "notarized and legacy",
-      "certificate 2[policy.1.2.3] absent",
+      "certificate 2[policy.1.2.3] absent ",
   };
 
   // The quotes are those of Apple's codesign on macOS 26 (identifier
@@ -107,13 +108,344 @@ TEST("decompiled text reads back the same") {
     CHECK_EQ(roundTrip(text), text);
   }
 
-  CHECK_EQ(roundTrip("designated => identifier a host => anchor apple"),
-           "designated => identifier a\nhost => anchor apple\n");
+  CHECK_EQ(roundTrip("host => anchor apple designated => identifier a"),
+           "host => anchor apple\ndesignated => identifier a\n");
   // Equivalent spellings.
-  CHECK_EQ(roundTrip("identifier = a and anchor = H\"00\" and cert leaf "
-                     "[subject.CN] exists"),
-           "identifier a and certificate root = H\"00\" and "
-           "certificate leaf[subject.CN] /* exists */");
+  CHECK_EQ(roundTrip("identifier = a and anchor = H\"" + std::string(40, '0') +
+                     "\" and cert leaf [subject.CN] exists"),
+           "identifier a and certificate root = H\"" + std::string(40, '0') +
+               "\" and certificate leaf[subject.CN] /* exists */");
+}
+
+// The tokens of Apple's lexer (requirements.grammar in
+// libsecurity_codesigning). The texts are those of csreq -t on macOS 26
+// for the compiled form of each input.
+TEST("the tokens of Apple's lexer") {
+  const char *const accepted[][2] = {
+      {"identifier a.1.b", "identifier \"a.1.b\""},
+      {"identifier H", "identifier H"},
+      {"identifier\"a\"and anchor apple", "identifier a and anchor apple"},
+      {"identifier \"a\\\"b\\\"\"", "identifier \"a\\\"b\\\"\""},
+      {"identifier \"a\nb\"", "identifier \"a\nb\""},
+      {"info[k] = 0x41", "info[k] = A"},
+      {"info[k] = 0xAbCd", "info[k] = 0xabcd"},
+      {"info[k] = 0x0000", "info[k] = 0x0000"},
+      {"info[k] = a.1", "info[k] = \"a.1\""},
+      {"info[k] = \"a\" * ", "info[k] = a*"},
+      {"info[k] = * \"a\" *", "info[k] ~ a"},
+      {"info[k] = \"*a\"", "info[k] = \"*a\""},
+      {"always # x\nand never", "always and never"},
+      {"always // x\nand never", "always and never"},
+      {"/* * / */ always", "always"},
+      {"always /*/ */", "always"},
+      {"always ;;", "always"},
+  };
+
+  for (const auto &entry : accepted) {
+    ut::Context context(entry[0]);
+    CHECK_EQ(roundTrip(entry[0]), entry[1]);
+  }
+
+  CHECK_EQ(roundTrip("designated => always;"), "designated => always\n");
+
+  const char *const rejected[] = {
+      // Words of the language, numbers and other characters are no values.
+      "identifier true", "identifier 1a", "identifier a-b", "identifier a_b",
+      "identifier .a", "identifier a.", "identifier a1.2b", "identifier x/y",
+      "identifier 0x41", "info[k] = 1", "info[k] = -1", "platform = 0x10",
+      "platform = \"1\"",
+      // The only escape is \".
+      "identifier \"a\\\\b\"", "identifier \"a\\nb\"",
+      "identifier \"a\\\"",
+      // An even number of hex digits.
+      "info[k] = 0x1", "info[k] = 0x0",
+      // Only spaces, tabs and newlines between tokens.
+      "anchor\r\napple", "always\x0b and never",
+      // A '*' in a comment takes the next character.
+      "/***/ always", "/* **/ always", "/*/always",
+      // '*' only around the value of '='.
+      "info[k] ~ *a", "info[k] ~ a*", "info[k] = **a",
+      "always ; and never", "; always", "always , never",
+  };
+
+  for (const char *text : rejected) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK(!error.empty());
+  }
+}
+
+// '=', '==' or nothing before the value of identifier, cdhash and
+// platform, and '==' for '=' in a match, as csreq on macOS 26 compiles
+// them.
+TEST("the spellings of equality") {
+  const std::string hash = "0123456789abcdef0123456789abcdef01234567";
+  const char *const pairs[][2] = {
+      {"identifier == foo", "identifier foo"},
+      {"identifier = foo", "identifier foo"},
+      {"platform 1", "platform = 1"},
+      {"platform == 13", "platform = 13"},
+      {"info[k] == *a*", "info[k] ~ a"},
+      {"info[k] == a*", "info[k] = a*"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  CHECK_EQ(roundTrip("cdhash = H\"" + hash + "\""),
+           "cdhash H\"" + hash + "\"");
+  CHECK_EQ(roundTrip("cdhash == H\"" + hash + "\""),
+           "cdhash H\"" + hash + "\"");
+}
+
+// The anchors and certificates of Apple's grammar, as csreq on macOS 26
+// compiles them.
+TEST("anchors and certificates") {
+  const std::string hash = "0123456789abcdef0123456789abcdef01234567";
+  const char *const pairs[][2] = {
+      {"anchor apple \"name\"", "anchor apple name"},
+      {"anchor apple x.y", "anchor apple \"x.y\""},
+      {"anchor apple \"\"", "anchor apple \"\""},
+      {"anchor generic apple", "anchor apple generic"},
+      {"certificate trusted", "anchor trusted"},
+      {"anchor [subject.CN] = x", "certificate root[subject.CN] = x"},
+      {"anchor[field.1.2.3]", "certificate root[field.1.2.3] /* exists */"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  CHECK_EQ(util::toHex(compileOrFail("anchor apple \"name\"")),
+           "fade0c00" "00000018" "00000001"
+           "00000012" "00000004" "6e616d65");
+  // "- 1" is the root, as -1.
+  CHECK_EQ(util::toHex(compileOrFail("certificate - 1 trusted")),
+           "fade0c00" "00000014" "00000001" "0000000c" "ffffffff");
+  CHECK_EQ(roundTrip("anchor H\"" + hash + "\""),
+           "certificate root = H\"" + hash + "\"");
+
+  // A path instead of H"..." stands for the SHA-1 of the file, whatever
+  // it has in it (sha1sum of the text).
+  const std::string path = ut::tmpDir() + "/not a cert";
+  REQUIRE(ut::writeFile(path, "not a cert"));
+  const std::string sha1 = "ad0628751291423fa9447e1f61b5a35047a9dbc1";
+  CHECK_EQ(roundTrip("anchor = \"" + path + "\""),
+           "certificate root = H\"" + sha1 + "\"");
+  CHECK_EQ(roundTrip("certificate leaf \"" + path + "\""),
+           "certificate leaf = H\"" + sha1 + "\"");
+
+  const std::string rejected[] = {
+      "cdhash H\"00\"", "anchor = H\"00\"", "cdhash H\"" + hash + "00\"",
+      "cdhash \"" + path + "\"", "anchor = \"" + path + "-missing\"",
+      "anchor generic", "anchor apple 1a", "anchor apple leaf",
+      "certificate anchor = H\"" + hash + "\"", "cert anchor trusted",
+      "certificate leaf",
+  };
+
+  for (const std::string &text : rejected) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK(!error.empty());
+  }
+}
+
+// A name in parentheses refers to named code, as csreq on macOS 26
+// compiles it.
+TEST("named code") {
+  CHECK_EQ(util::toHex(compileOrFail("(foo)")),
+           "fade0c00" "00000018" "00000001"
+           "00000013" "00000003" "666f6f00");
+
+  const char *const pairs[][2] = {
+      {"(foo) and (bar)", "(foo) and (bar)"},
+      {"! (foo)", "! (foo)"},
+      {"((foo))", "(foo)"},
+      {"(\"a b\")", "(\"a b\")"},
+      {"(a.b)", "(\"a.b\")"},
+      {"(\"leaf\")", "(\"leaf\")"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *text : {"(foo or bar)", "(leaf)", "(1)", "()"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+  }
+}
+
+// The fields of a certificate: subject.<name>, field.<OID> or
+// extension.<OID>, policy.<OID> and timestamp.<OID>, as csreq on macOS 26
+// compiles them.
+TEST("the fields of a certificate") {
+  CHECK_EQ(util::toHex(compileOrFail("certificate leaf[timestamp.1.2.3]")),
+           "fade0c00" "00000020" "00000001"
+           "00000016" "00000000" "00000002" "2a030000" // timestamp.1.2.3
+           "00000000");                                // exists
+  CHECK_EQ(util::toHex(compileOrFail("certificate leaf[extension.1.2.3]")),
+           util::toHex(compileOrFail("certificate leaf[field.1.2.3]")));
+
+  const char *const pairs[][2] = {
+      {"certificate leaf[timestamp.1.2.3]",
+       "certificate leaf[timestamp.1.2.3] /* exists */"},
+      {"certificate 1[timestamp.1.2.3] = \"a b\"",
+       "certificate 1[timestamp.1.2.3] = \"a b\""},
+      {"certificate leaf[extension.1.2.3] = x",
+       "certificate leaf[field.1.2.3] = x"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *field : {"issuer.CN", "CN", "subject", "SHA1", "serial",
+                            "unknown.x"}) {
+    const std::string text = std::string("certificate leaf[") + field + "]";
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK_EQ(error, std::string(field) + ": unrecognized certificate field");
+  }
+}
+
+// Matches on dates: "timestamp" and a GeneralizedTime, in seconds since
+// 2001 as a 64-bit number. The texts and bytes are those of csreq on macOS
+// 26; a text that is no valid time gives 0, as there.
+TEST("timestamps") {
+  CHECK_EQ(util::toHex(
+               compileOrFail("info[k] = timestamp \"20200101000000Z\"")),
+           "fade0c00" "00000024" "00000001"
+           "0000000a" "00000001" "6b000000" // info[k]
+           "00000009" "0000000023bc1880");  // on 2020-01-01
+
+  const char *const pairs[][2] = {
+      {"info[k] = timestamp \"20200101000000Z\"",
+       "info[k] = <2020-01-01 00:00:00 +0000>"},
+      {"info[k] == timestamp \"20200101000000+0100\"",
+       "info[k] = <2019-12-31 23:00:00 +0000>"},
+      {"info[k] < timestamp \"20200101000000-0130\"",
+       "info[k] < <2020-01-01 01:30:00 +0000>"},
+      {"info[k] > timestamp \"19991231235959Z\"",
+       "info[k] > <1999-12-31 23:59:59 +0000>"},
+      {"info[k] <= timestamp \"20200101000060Z\"",
+       "info[k] <= <2020-01-01 00:01:00 +0000>"},
+      {"info[k] >= timestamp \"20200101000000+2400\"",
+       "info[k] >= <2019-12-31 00:00:00 +0000>"},
+      {"certificate leaf[timestamp.1.2.3] = timestamp \"20200101000000Z\"",
+       "certificate leaf[timestamp.1.2.3] = <2020-01-01 00:00:00 +0000>"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *date : {"20200101000000", "2020-01-01", "20200230000000Z",
+                           "20200101240000Z", "20200101000000.5Z",
+                           "200101000000Z", ""}) {
+    ut::Context context(date);
+    CHECK_EQ(roundTrip(std::string("info[k] = timestamp \"") + date + "\""),
+             "info[k] = <2001-01-01 00:00:00 +0000>");
+  }
+
+  for (const char *text :
+       {"info[k] ~ timestamp \"20200101000000Z\"", "info[k] = timestamp x",
+        "info[k] = * timestamp \"20200101000000Z\"", "info[k] = timestamp"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+  }
+
+  // The text of other times, from requirements that csreq -t printed.
+  const struct {
+    int64_t seconds;
+    const char *text;
+  } times[] = {
+      {-1, "<2000-12-31 23:59:59 +0000>"},
+      {-63113904000, "<0001-01-03 00:00:00 +0000>"},
+      {-63145612800, "<0000-01-02 00:00:00 +0000>"},
+      {-75736684800, "<-0399-01-06 00:00:00 +0000>"},
+      {-100000000000, "<-1168-02-27 14:13:20 +0000>"},
+      {-13197686400, "<1582-10-04 00:00:00 +0000>"},
+      {-13197600000, "<1582-10-15 00:00:00 +0000>"},
+      {252423993600, "<10000-01-01 00:00:00 +0000>"},
+      {100000000000000, "<3170874-11-07 09:46:40 +0000>"},
+      {-100000000000000, "<-3166808-03-08 14:13:20 +0000>"},
+      {1000000000000000, "<>"},
+      {-1000000000000000, "<>"},
+  };
+
+  for (const auto &time : times) {
+    ut::Context context(time.text);
+    util::Bytes blob;
+    util::appendBE32(blob, 0xfade0c00);
+    util::appendBE32(blob, 36);
+    util::appendBE32(blob, 1);
+    util::appendBE32(blob, 10); // info[k]
+    util::appendBE32(blob, 1);
+    util::appendBE32(blob, 0x6b000000);
+    util::appendBE32(blob, 9); // on
+    util::appendBE64(blob, static_cast<uint64_t>(time.seconds));
+    std::string text, error;
+    REQUIRE(requirements::decompile(blob, text, error));
+    CHECK_EQ(text, std::string("info[k] = ") + time.text);
+  }
+}
+
+// Requirement sets as csreq on macOS 26 compiles them: ordered by type,
+// a later requirement of a type replaces an earlier one, and a number is a
+// type too.
+TEST("requirement sets") {
+  CHECK_EQ(util::toHex(compileOrFail(
+               "designated => identifier a host => anchor apple")),
+           "fade0c01" "00000044" "00000002"
+           "00000001" "0000001c" "00000003" "0000002c"
+           "fade0c00" "00000010" "00000001" "00000003"
+           "fade0c00" "00000018" "00000001" "00000002" "00000001"
+           "61000000");
+
+  const char *const pairs[][2] = {
+      {"designated => always designated => never designated => identifier a",
+       "designated => identifier a\n"},
+      {"plugin => always library => never designated => identifier a "
+       "guest => always host => never",
+       "host => never\nguest => always\ndesignated => identifier a\n"
+       "library => never\nplugin => always\n"},
+      {"5 => always 1 => never", "host => never\nplugin => always\n"},
+      {"0 => always", "invalid => always\n"},
+      {"6 => always", "/*unknown type*/ 6 => always\n"},
+      {"4294967295 => always", "/*unknown type*/ -1 => always\n"},
+      {"/*unknown type*/ 6 => always", "/*unknown type*/ 6 => always\n"},
+  };
+
+  for (const auto &pair : pairs) {
+    ut::Context context(pair[0]);
+    CHECK_EQ(roundTrip(pair[0]), pair[1]);
+  }
+
+  for (const char *text : {"-1 => always", "invalid => always",
+                           "0x3 => always", "designated =>",
+                           "designated => always host =>"}) {
+    ut::Context context(text);
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+  }
 }
 
 TEST("text that does not compile") {
@@ -131,6 +463,58 @@ TEST("text that does not compile") {
     std::string error;
     CHECK(!requirements::compile(text, blob, error));
     CHECK(!error.empty());
+  }
+}
+
+// Apple's decompiler prints "absent " with a trailing space and the platform
+// as a signed number (csreq -t on macOS 26). Apple prints the trusted root
+// as "certificate roottrusted" (no space); this prints "certificate root
+// trusted", which compiles to the same operation.
+TEST("the text of the decompiler") {
+  CHECK_EQ(roundTrip("info[x] absent and always"),
+           "info[x] absent  and always");
+  CHECK_EQ(roundTrip("platform = 4294967295"), "platform = -1");
+  CHECK_EQ(roundTrip("certificate root trusted"), "certificate root trusted");
+  CHECK_EQ(roundTrip("certificate -1 trusted"), "certificate root trusted");
+  CHECK_EQ(roundTrip("anchor trusted"), "anchor trusted");
+  CHECK_EQ(util::toHex(compileOrFail(roundTrip("certificate root trusted"))),
+           util::toHex(compileOrFail("certificate root trusted")));
+}
+
+// Apple's csreq accepts at least 5000 levels. The limit here is lower so
+// that the recursion of the parser, the decompiler and the evaluation stays
+// small. Each of '(', '!', 'and' and 'or' counts as a level.
+TEST("nesting") {
+  const auto repeat = [](const std::string &text, int count) {
+    std::string result;
+
+    for (int i = 0; i < count; ++i)
+      result += text;
+
+    return result;
+  };
+  const std::string chain = "always" + repeat(" and always", 1000);
+  CHECK_EQ(roundTrip(chain), chain);
+  const std::string nots = repeat("! ", 1000) + "always";
+  CHECK_EQ(roundTrip(nots), nots);
+  CHECK_EQ(roundTrip(repeat("(", 1000) + "always" + repeat(")", 1000)),
+           "always");
+
+  const std::string texts[] = {
+      "always" + repeat(" and always", 1100),
+      "always" + repeat(" or never", 1100),
+      repeat("! ", 1100) + "always",
+      repeat("(", 1100) + "always" + repeat(")", 1100),
+      repeat("(", 600) + "always" + repeat(" or never)", 600) +
+          repeat(" and always", 600),
+  };
+
+  for (const std::string &text : texts) {
+    ut::Context context(text.substr(0, 20));
+    util::Bytes blob;
+    std::string error;
+    CHECK(!requirements::compile(text, blob, error));
+    CHECK_EQ(error, "the requirement is nested too deeply");
   }
 }
 
@@ -169,6 +553,11 @@ TEST("evaluation") {
                   context));
   CHECK(!satisfies("certificate leaf[field.1.2.840.113635.100.6.2.6]",
                    context));
+  // The values of extensions are not known: a date field only exists.
+  CHECK(satisfies("certificate leaf[timestamp.1.2.840.113635.100.6.1.13]",
+                  context));
+  CHECK(!satisfies("certificate 1[timestamp.1.2.840.113635.100.6.1.13]",
+                   context));
   // In Apple's grammar, '*' is a token of its own; in quotes it is a
   // character.
   CHECK(satisfies("certificate leaf[subject.CN] = \"Developer ID\"*",
@@ -183,9 +572,9 @@ TEST("evaluation") {
                       "\"",
                   context));
   CHECK(!satisfies("anchor apple generic", context));
-  CHECK(satisfies("info[CFBundleVersion] = 12 and "
+  CHECK(satisfies("info[CFBundleVersion] = \"12\" and "
                   "entitlement[\"com.apple.security.get-task-allow\"] = "
-                  "true and platform = 1",
+                  "\"true\" and platform = 1",
                   context));
   CHECK(satisfies("info[Missing] absent and ! notarized", context));
   CHECK(!satisfies("certificate 5[subject.CN] exists", context));

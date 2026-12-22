@@ -1,0 +1,1464 @@
+# Texts of the code requirement language with the results of Apple's csreq on
+# macOS 26 (csreq -r <text> -b, and csreq -t on the binary form). The texts
+# come from a generator written for the comparison. Only texts that csreq
+# compiles to the bytes and text below, or rejects, are listed.
+#
+# Records are separated by blank lines. "in" is the text (escapes: \n, \t,
+# \r, \xHH, \\), "bin" the compiled requirement in hex, "text" its decompiled
+# form; a rejected text has "reject" instead of both.
+
+in 
+reject
+
+in  
+reject
+
+in !
+reject
+
+in (
+reject
+
+in =
+reject
+
+in a
+reject
+
+in ! 
+reject
+
+in ((
+reject
+
+in ()
+reject
+
+in (c
+reject
+
+in .a
+reject
+
+in 13
+reject
+
+in # x
+reject
+
+in (1)
+reject
+
+in = 1
+reject
+
+in "#x"
+reject
+
+in ("")
+bin fade0c0000000014000000010000001300000000
+text ("")
+
+in (fo)
+bin fade0c0000000018000000010000001300000002666f0000
+text (fo)
+
+in cert
+reject
+
+in info
+reject
+
+in true
+bin fade0c00000000100000000100000001
+text always
+
+in ! and
+reject
+
+in (a.b)
+bin fade0c0000000018000000010000001300000003612e6200
+text ("a.b")
+
+in /* */
+reject
+
+in 7 => 
+reject
+
+in == $x
+reject
+
+in false
+bin fade0c00000000100000000100000000
+text never
+
+in info[
+reject
+
+in never
+bin fade0c00000000100000000100000000
+text never
+
+in ~ 123
+reject
+
+in ! (fo)
+bin fade0c000000001c00000001000000090000001300000002666f0000
+text ! (fo)
+
+in ! true
+bin fade0c0000000014000000010000000900000001
+text ! always
+
+in !false
+bin fade0c0000000014000000010000000900000000
+text ! never
+
+in ( foo)
+bin fade0c0000000018000000010000001300000003666f6f00
+text (foo)
+
+in ((fo))
+bin fade0c0000000018000000010000001300000002666f0000
+text (fo)
+
+in (f<oo)
+reject
+
+in (fo\\o)
+reject
+
+in (leaf)
+reject
+
+in < a..b
+reject
+
+in = *and
+reject
+
+in H(foo)
+reject
+
+in absent
+reject
+
+in always
+bin fade0c00000000100000000100000001
+text always
+
+in anchor
+reject
+
+in cdhash
+reject
+
+in cert a
+reject
+
+in exists
+reject
+
+in info x
+reject
+
+in info["
+reject
+
+in info[]
+reject
+
+in info[k
+reject
+
+in legacy
+bin fade0c00000000100000000100000017
+text legacy
+
+in ~ leaf
+reject
+
+in ! false
+bin fade0c0000000014000000010000000900000000
+text ! never
+
+in ! never
+bin fade0c0000000014000000010000000900000000
+text ! never
+
+in (always
+reject
+
+in (anchor
+reject
+
+in (false)
+bin fade0c00000000100000000100000000
+text never
+
+in < "a b"
+reject
+
+in = "1a"*
+reject
+
+in = *a-b*
+reject
+
+in = *true
+reject
+
+in = H"00"
+reject
+
+in always\r
+reject
+
+in always)
+reject
+
+in always,
+reject
+
+in always.
+reject
+
+in always;
+bin fade0c00000000100000000100000001
+text always
+
+in info[k]
+bin fade0c000000001c000000010000000a000000016b00000000000000
+text info[k] /* exists */
+
+in ~ true*
+reject
+
+in \nalways\n
+bin fade0c00000000100000000100000001
+text always
+
+in ! (fo/o)
+reject
+
+in ! info[a
+reject
+
+in !!always
+bin fade0c000000001800000001000000090000000900000001
+text ! ! always
+
+in ((foo!))
+reject
+
+in (legacy)
+bin fade0c00000000100000000100000017
+text legacy
+
+in ; always
+reject
+
+in <= "1.0"
+reject
+
+in >= "1.0"
+reject
+
+in guest =>
+reject
+
+in info[""]
+bin fade0c0000000018000000010000000a0000000000000000
+text info[""] /* exists */
+
+in info["a 
+reject
+
+in info["\xc3\xbc
+reject
+
+in info[1a]
+reject
+
+in info[k] 
+bin fade0c000000001c000000010000000a000000016b00000000000000
+text info[k] /* exists */
+
+in platform
+reject
+
+in trusted)
+reject
+
+in ~ *"1.0"
+reject
+
+in \xc2\xa0always
+reject
+
+in ! anchor 
+reject
+
+in !(always)
+bin fade0c0000000014000000010000000900000001
+text ! always
+
+in (! (foo))
+bin fade0c000000001c00000001000000090000001300000003666f6f00
+text ! (foo)
+
+in (always;)
+reject
+
+in (info["CF
+reject
+
+in /*/always
+reject
+
+in 1 trusted
+reject
+
+in = "1.0" *
+reject
+
+in always ;;
+bin fade0c00000000100000000100000001
+text always
+
+in always or
+reject
+
+in cdhash /a
+reject
+
+in cert -2 =
+reject
+
+in info["a\\"
+reject
+
+in info[and]
+reject
+
+in info[k] >
+reject
+
+in info[k] ~
+reject
+
+in info[k]=*
+reject
+
+in info[k]=v
+bin fade0c0000000024000000010000000a000000016b000000000000010000000176000000
+text info[k] = v
+
+in info[k]~v
+bin fade0c0000000024000000010000000a000000016b000000000000020000000176000000
+text info[k] ~ v
+
+in info[true
+reject
+
+in info][""]
+reject
+
+in notarized
+bin fade0c00000000100000000100000015
+text notarized
+
+in or always
+reject
+
+in or(false)
+reject
+
+in ! ! always
+bin fade0c000000001800000001000000090000000900000001
+text ! ! always
+
+in /**/always
+bin fade0c00000000100000000100000001
+text always
+
+in = * true *
+reject
+
+in always # c
+bin fade0c00000000100000000100000001
+text always
+
+in always # \xff
+bin fade0c00000000100000000100000001
+text always
+
+in and always
+reject
+
+in designated
+reject
+
+in identifier
+reject
+
+in info[k]<=v
+bin fade0c0000000024000000010000000a000000016b000000000000070000000176000000
+text info[k] <= v
+
+in info[true]
+reject
+
+in platform 0
+bin fade0c0000000014000000010000001400000000
+text platform = 0
+
+in platform=1
+bin fade0c0000000014000000010000001400000001
+text platform = 1
+
+in ! notarized
+bin fade0c0000000014000000010000000900000015
+text ! notarized
+
+in (notarized)
+bin fade0c00000000100000000100000015
+text notarized
+
+in (platform =
+reject
+
+in anchor root
+reject
+
+in cdhash H"00
+reject
+
+in cert leaf =
+reject
+
+in certificate
+reject
+
+in entitlement
+reject
+
+in exists true
+reject
+
+in host always
+reject
+
+in identifier 
+reject
+
+in inffo["\xc3\xbc"]
+reject
+
+in info[] ~ .a
+reject
+
+in info[k] < H
+bin fade0c0000000024000000010000000a000000016b000000000000050000000148000000
+text info[k] < H
+
+in info[k]="v"
+bin fade0c0000000024000000010000000a000000016b000000000000010000000176000000
+text info[k] = v
+
+in info[k]> =v
+reject
+
+in ! identifier
+reject
+
+in /***/ always
+reject
+
+in 0 H=> always
+reject
+
+in 1 =!> always
+reject
+
+in 1 => >always
+reject
+
+in 2 = platform
+reject
+
+in anchor apple
+bin fade0c00000000100000000100000003
+text anchor apple
+
+in anchor h"00"
+reject
+
+in anchor=H"00"
+reject
+
+in b"] = "1.0"*
+reject
+
+in cdhash H'00'
+reject
+
+in certificate 
+reject
+
+in entitlement[
+reject
+
+in identifier=a
+bin fade0c000000001800000001000000020000000161000000
+text identifier a
+
+in info [k] = v
+bin fade0c0000000024000000010000000a000000016b000000000000010000000176000000
+text info[k] = v
+
+in info[a-b] !=
+reject
+
+in info[k] < \xc3\xbc
+reject
+
+in info[k] = *H
+bin fade0c0000000024000000010000000a000000016b000000000000040000000148000000
+text info[k] = *H
+
+in info[k] = H*
+bin fade0c0000000024000000010000000a000000016b000000000000030000000148000000
+text info[k] = H*
+
+in ! (foo) or (f
+reject
+
+in (! or legacy)
+reject
+
+in (identifier "
+reject
+
+in a+b = info[k]
+reject
+
+in always !never
+reject
+
+in cdhash H "00"
+reject
+
+in designated =>
+reject
+
+in identifier"a"
+bin fade0c000000001800000001000000020000000161000000
+text identifier a
+
+in info[ k ] = v
+bin fade0c0000000024000000010000000a000000016b000000000000010000000176000000
+text info[k] = v
+
+in info[k] < 'x'
+reject
+
+in info[k] < a,b
+reject
+
+in info[k] < a@b
+reject
+
+in info[k] = *$x
+reject
+
+in info[k] = *-x
+reject
+
+in info[k] = *.a
+reject
+
+in info[k] = *1a
+reject
+
+in info[k] = *\xc3\xbc
+reject
+
+in info[k] = a.*
+reject
+
+in info[k] = \xc3\xbc*
+reject
+
+in info[k]exists
+bin fade0c000000001c000000010000000a000000016b00000000000000
+text info[k] /* exists */
+
+in library => al
+reject
+
+in platfor>m = 1
+reject
+
+in platform> = 2
+reject
+
+in ! ! (\\((foo)))
+reject
+
+in ! cdhash H"00"
+reject
+
+in 'x' >= info[k]
+reject
+
+in (anchor apple)
+bin fade0c00000000100000000100000003
+text anchor apple
+
+in (cdhash H"00")
+reject
+
+in = timestamp 1a
+reject
+
+in =info[k] = a+b
+reject
+
+in always , never
+reject
+
+in anchor generic
+reject
+
+in designated=>al
+reject
+
+in ide=ntifier 1a
+reject
+
+in identifier H.x
+bin fade0c0000000018000000010000000200000003482e7800
+text identifier "H.x"
+
+in identifier a;b
+reject
+
+in identifier ~""
+reject
+
+in identifier* _a
+reject
+
+in info["a exists
+reject
+
+in info[com.apple
+reject
+
+in info[k] < a+"b
+reject
+
+in info[k] = "and
+reject
+
+in info[k] = 'x'*
+reject
+
+in info[k] = *'x'
+reject
+
+in info[k] = 123*
+reject
+
+in info[k] = and*
+reject
+
+in platform = - 1
+reject
+
+in (info[a-b] = *)
+reject
+
+in (platform = 7\n)
+bin fade0c0000000014000000010000001400000007
+text platform = 7
+
+in (platform =] 2)
+reject
+
+in 0x=>3 => always
+reject
+
+in 1 =>leaf always
+reject
+
+in 6leaf => always
+reject
+
+in => guest always
+reject
+
+in always && never
+reject
+
+in always || never
+reject
+
+in anchor apple ""
+bin fade0c0000000014000000010000001200000000
+text anchor apple ""
+
+in anchor apple"x"
+bin fade0c000000001800000001000000120000000178000000
+text anchor apple x
+
+in cdhash cert.der
+reject
+
+in id!entifier 123
+reject
+
+in id]entifier foo
+reject
+
+in in(fo["a b"] = 
+reject
+
+in info[""] absent
+bin fade0c0000000018000000010000000a000000000000000e
+text info[""] absent 
+
+in info[k#] = a,b*
+reject
+
+in info[k(] >= "\x01"
+reject
+
+in info[k] < and-x
+reject
+
+in info[k] = *leaf
+reject
+
+in info[k] = leaf*
+reject
+
+in info[k~] = a,b*
+reject
+
+in legacy or (foo)
+bin fade0c00000000200000000100000007000000170000001300000003666f6f00
+text legacy or (foo)
+
+in nchor trusted x
+reject
+
+in nfo[k] = *apple
+reject
+
+in (always) (never)
+reject
+
+in always => plugin
+reject
+
+in guest *=> always
+reject
+
+in identifier ""#x"
+bin fade0c0000000014000000010000000200000000
+text identifier ""
+
+in identifier "\\\\""
+reject
+
+in identifier == "\\
+reject
+
+in info[""]H EXISTS
+reject
+
+in info["a]b"(] = *
+reject
+
+in info[=>k] = a..b
+reject
+
+in info[>k] = *foo*
+reject
+
+in info[a.1] exists
+bin fade0c000000001c000000010000000a00000003612e310000000000
+text info[a.1] /* exists */
+
+in info[k] < leaf$x
+reject
+
+in info[k] = apple*
+reject
+
+in info[k] = or"\\\\"
+reject
+
+in info[k]] = *a-b*
+reject
+
+in leaf[CN] = *foo*
+reject
+
+in "info[k] >= A.B.C
+reject
+
+in ((foo)identifier)
+reject
+
+in (identifier true)
+reject
+
+in >cert -2 = "0011"
+reject
+
+in cdhash H"00"H"00"
+reject
+
+in certificate 1[fie
+reject
+
+in identifier ~~ a-b
+reject
+
+in identifier> == -x
+reject
+
+in info"[k] = "foo"*
+reject
+
+in info[""] =< "1.0"
+reject
+
+in info[com.apple.x]
+bin fade0c0000000024000000010000000a0000000b636f6d2e6170706c652e780000000000
+text info[com.apple.x] /* exists */
+
+in info[k/] = "foo"*
+reject
+
+in info[k] !~ "a\\nb"
+reject
+
+in info[k] = (*"//x"
+reject
+
+in info[k] = *exists
+reject
+
+in info[k] = exists*
+reject
+
+in info[k]or = "a b"
+reject
+
+in ~identifier "a b"
+reject
+
+in identifier ~. "\\""
+reject
+
+in info[k] = *generic
+reject
+
+in info[k] = generic*
+reject
+
+in info[k] exists~ _a
+reject
+
+in info[k]anchor < -x
+reject
+
+in platform =and= "1"
+reject
+
+in absent info["a\\"b"]
+reject
+
+in anchor[field.1.2.3]
+bin fade0c0000000020000000010000000effffffff000000022a03000000000000
+text certificate root[field.1.2.3] /* exists */
+
+in cdhash leaf= "0011"
+reject
+
+in info!["a b"] exists
+reject
+
+in info<[a-b] == "1.0"
+reject
+
+in info[and=>] = "1.0"
+reject
+
+in info[and] <=. "1.0"
+reject
+
+in info[k] =anchor *H*
+reject
+
+in info[timestamp] = x
+reject
+
+in platform 4294967295
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in platform 4294967296
+bin fade0c0000000014000000010000001400000000
+text platform = 0
+
+in (info["a b"] absent)
+bin fade0c000000001c000000010000000a00000003612062000000000e
+text info["a b"] absent 
+
+in 1[subject.ST] = "\xc3\xbc"
+reject
+
+in anchor generic apple
+bin fade0c0000000010000000010000000f
+text anchor apple generic
+
+in cert +1[field.1.2.3]
+reject
+
+in certificate root foo
+reject
+
+in entitlement[a--b] = 
+reject
+
+in info["a\\"b"] #absent
+bin fade0c000000001c000000010000000a000000036122620000000000
+text info["a\\"b"] /* exists */
+
+in info["a\\"b"] [absent
+reject
+
+in info[#"a]b"] < "1.0"
+reject
+
+in info[1a] !and= "1.0"
+reject
+
+in info[k] = *exists\xc3\xbc*
+reject
+
+in ! certificate trusted
+bin fade0c000000001400000001000000090000000d
+text ! anchor trusted
+
+in ! info[["a\\"b"] = ""*
+reject
+
+in *! info["a\\"b"] = ""*
+reject
+
+in always\n => designated
+reject
+
+in ancho)r apple generic
+reject
+
+in cdhash H"111111111111
+reject
+
+in cert "1"[field.1.2.3]
+reject
+
+in designated => host =>
+reject
+
+in false or anchor apple
+bin fade0c000000001800000001000000070000000000000003
+text never or anchor apple
+
+in info[true>] = *"1.0"*
+reject
+
+in platform = 2147483647
+bin fade0c000000001400000001000000147fffffff
+text platform = 2147483647
+
+in platform = 2147483648
+bin fade0c0000000014000000010000001480000000
+text platform = -2147483648
+
+in *identifier == "/*x*/"
+reject
+
+in cert root[field.1.2.3]
+bin fade0c0000000020000000010000000effffffff000000022a03000000000000
+text certificate root[field.1.2.3] /* exists */
+
+in certificate) 1 trusted
+reject
+
+in designated. = > always
+reject
+
+in info[a<.b.c] = * "1.0"
+reject
+
+in never or identifier ""
+bin fade0c000000001c0000000100000007000000000000000200000000
+text never or identifier ""
+
+in platform = 99999999999
+bin fade0c000000001400000001000000144876e7ff
+text platform = 1215752191
+
+in platform =( 4294967296
+reject
+
+in ! (anchorapple generic)
+reject
+
+in 1[timestamp.1.2.3] = 1a
+reject
+
+in 4294967295[field.1.2.3]
+reject
+
+in entitlement[\xc3\xbc"] > true
+reject
+
+in ! cert*ificate 1 trusted
+reject
+
+in (certificate 1 truusted)
+reject
+
+in (entitlement[a-b] <= 1a)
+reject
+
+in = entitlement[1a] true**
+reject
+
+in always/*x*/and/*y*/never
+bin fade0c000000001800000001000000060000000100000000
+text always and never
+
+in anchor apple[subject.CN]
+reject
+
+in cdhash H"0123456789abcde
+reject
+
+in certificate 1[field.] 1a
+reject
+
+in certificate leaf["field.
+reject
+
+in certificate leaf[policy.
+reject
+
+in entitlement["a]b"] =true
+reject
+
+in entitlement["\xc3\xbc] ~ *true
+reject
+
+in identifier exists= apple
+reject
+
+in info["a\\"b"] ~ *and"1.0"
+reject
+
+in #cert anchor[field.1.2.3]
+reject
+
+in #certificate leaf trusted
+reject
+
+in certificate leaf[subject]
+reject
+
+in certificate( leaf trusted
+reject
+
+in entitlement[""!] = *true*
+reject
+
+in entitlement[""] = *true!*
+reject
+
+in entitlement[-a-b] = true*
+reject
+
+in entitlement[and]! = *true
+reject
+
+in certificate -root = H "00"
+reject
+
+in entitlement[or"\xc3\xbc"] absent
+reject
+
+in ! true# and identifier "\xc3\xbc"
+bin fade0c0000000014000000010000000900000001
+text ! always
+
+in certificate 1[<serial] = ""
+reject
+
+in entitlement["a]b"] or= true
+reject
+
+in info["a b"anchor] = "1.0"**
+reject
+
+in cert 2147483647[field.1.2.3]
+bin fade0c0000000020000000010000000e7fffffff000000022a03000000000000
+text certificate 2147483647[field.1.2.3] /* exists */
+
+in cert 2147483648[field.1.2.3]
+bin fade0c0000000020000000010000000e80000000000000022a03000000000000
+text certificate -2147483648[field.1.2.3] /* exists */
+
+in certificate leaf[CN] ~ *>foo
+reject
+
+in certificate leaf[CN] ~/ *foo
+reject
+
+in entitlement[and] .= * true *
+reject
+
+in entitlement[and] = *\\ true *
+reject
+
+in entitlement[and] = \\* true *
+reject
+
+in ! identifier com!.example.app
+reject
+
+in cert -2147483648[field.1.2.3]
+bin fade0c0000000020000000010000000e80000000000000022a03000000000000
+text certificate -2147483648[field.1.2.3] /* exists */
+
+in cert 4294967295[field.1!.2.3]
+reject
+
+in info[CFBundleVersion] *absent
+reject
+
+in platform 99999999999999999999
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in certificate 1[!subject.C] = ""
+reject
+
+in certificate 1[SHA1] = *)"x y"*
+reject
+
+in certificate 1[subject.!C] = ""
+reject
+
+in certificate leaf[subject."CN"]
+reject
+
+in platform = 9223372036854775807
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in platform = 9223372036854775808
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in platform =99999999999999999999
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in cdhash H"3333333333333333333333
+reject
+
+in certificate leaf[field.3.1]- = 
+reject
+
+in entitlement["a]b"]* exists true
+reject
+
+in platform 99999999999999999999 =
+reject
+
+in platform = 18446744073709551617
+bin fade0c00000000140000000100000014ffffffff
+text platform = -1
+
+in cert~ificate 1[subject] = "a\\"b"
+reject
+
+in platform = 000000000000000000001
+bin fade0c0000000014000000010000001400000001
+text platform = 1
+
+in certificate 1[subject."CN"] =) ""
+reject
+
+in certificate leaf[extension.1.2.3]
+bin fade0c0000000020000000010000000e00000000000000022a03000000000000
+text certificate leaf[field.1.2.3] /* exists */
+
+in certificate[ -1[subject.CN] = foo
+reject
+
+in certificate\\ leaf[serial] = foo**
+reject
+
+in entitlement["a b"exists] = * true
+reject
+
+in entitlement[com.apple.x] = *~true
+reject
+
+in info["CFBundleVersion"]) = *"1.0"
+reject
+
+in leaf[field.1.2.4294967296] absent
+reject
+
+in "certificate 1[subject.L] = "true"
+reject
+
+in .certificate leaf[subject.C] < foo
+reject
+
+in certificate leaf[subject .O] ~ foo
+reject
+
+in <certificate leaf[field.3.1] = foo*
+reject
+
+in certificate leaf [ subject.CN ] = x
+bin fade0c0000000030000000010000000b000000000000000a7375626a6563742e434e0000000000010000000178000000
+text certificate leaf[subject.CN] = x
+
+in certificate leaf>[subject.X] == foo
+reject
+
+in info[CFBundleVersion] exists<= "\xc3\xbc"
+reject
+
+in certificate 1*[field.1.2.x] = "a\\"b"
+reject
+
+in certificate 1[field.1]..2] = *"x y"*
+reject
+
+in certificate leaf"field.1.2.3"] < foo
+reject
+
+in certificate leaf[field".3.1] = foo**
+reject
+
+in certificate leaf[field.1\\.40] = *foo
+reject
+
+in certificate leaf[unknown-.x] = foo**
+reject
+
+in certificate leaf[unknown.x] = !H"00"
+reject
+
+in certificate< 1[field.1..2] = *"x y"*
+reject
+
+in designated => (designated => always)
+reject
+
+in designated => always, host =># never
+reject
+
+in exists! platform = 7 or platform = 1
+reject
+
+in certificate 1[policy~.1.2.3] = "true"
+reject
+
+in certificate leaf[field.1.02] = or*foo
+reject
+
+in certificate" leaf[subject.ST] = * foo
+reject
+
+in designated => ](designated => always)
+reject
+
+in entitlement[)CFBundleVersion] != true
+reject
+
+in (certificat leaf[policy.1.2.3] exists)
+reject
+
+in cdhash H"00" and anchor (apple generic
+reject
+
+in certificate leaf)["subject.CN"] =< foo
+reject
+
+in certificate leaf[field.1.40] =<and foo
+reject
+
+in certificate leaf[subject.UID] = foo*(*
+reject
+
+in entitlement["CFBundleVersion"] >~ true
+reject
+
+in notarized or certificcate root trusted
+reject
+
+in cert#ificate leaf[field.2.999.3] = * foo
+reject
+
+in certificate 1[field.0.39]identifier = 1a
+reject
+
+in certificate leaf["field.1.2.3"] \\= foo**
+reject
+
+in certificate leaf[subject.1.#2.3] = * foo
+reject
+
+in ! certificate 1[subjectOU] = *"" or (foo)
+reject
+
+in ! certificate root[subject.CN] = timestam
+bin fade0c000000003800000001000000090000000bffffffff0000000a7375626a6563742e434e0000000000010000000874696d657374616d
+text ! certificate root[subject.CN] = timestam
+
+in certificate leaf[field.1.2.x]leaf = * foo
+reject
+
+in certificate leaf[field.1exists.02] EXISTS
+reject
+
+in certificate> leaf[field.1.2.x] exists foo
+reject
+
+in cdhash H"1111111111111111111111111111111111
+reject
+
+in certificate 1-[subject.SERIALNUMBER] = "\xc3\xbc"
+reject
+
+in certificate leaf=[field.2.999.3] exists foo
+reject
+
+in certificate leaf[field.1.2.\\4294967296] > foo
+reject
+
+in certificate leaf[timestamp.1leaf.2.3] = foo *
+reject
+
+in certificate leaf[subject.emailAddress] = )* foo *
+reject
+
+in certificate 1[field.1.2.18446744073709551616] = 1a
+reject
+
+in certificate leaf[field.1.2#.840.113635.100.6.1.13]
+reject
+
+in certificate 1[policy.1.2.840.113635.!100.5.1] = "\xc3\xbc"
+reject
+
+in entitlement=[CFBundleShortVersionString] exists true
+reject
+
+in cert -2 = H"111111111111111111111111111111111111111111
+reject
+
+in certificate leaf[subject] = timestamp "20200101000000Z
+reject
+
+in cert/ificate 1[field.1.2.18446744073709551616] = "a\\"b"
+reject
+
+in certificate 1[<field.1.2.18446744073709551616] = "a\\"b"
+reject
+
+in certificate 1[field.1.2.184467440(73709551616] = "a\\"b"
+reject
+
+in entitlement[CFBundleVersion] < timestamp "2020010100000
+reject
+
+in (cert leaf = H"0123456789abcdef0123456789bcdef01234567")
+reject
+
+in certificate leaf[policy.1.2.840.1136)35.100.5.1] = * foo
+reject
+
+in certificate leaf[subject.X] < timestamp 20200101000000Z"
+reject
+
+in certificate /leaf[subject.X] < timestamp "20200101000000Z"
+reject
+
+in certificate leaf[policy.1.2.840).113635.100.5.1] exists foo
+reject
+
+in certificate! leaf[field.01.2] < timestamp "20200101000000Z"
+reject
+
+in certificate leaf[field.1.2.840.113635.)100.6.1.13] = * foo *
+reject
+
+in cdhash H"1111111111111111111111111111111111111111111111111111
+reject
+
+in certificate leaf[policy.1.2.840anchor.113635.100.5.1] = * foo
+reject
+
+in certificate "1" = H)"0123456789abcdef0123456789abcdef01234567"
+reject
+
+in entitlement["a b"] = "a b"identifier* or certificate 1 trusted
+reject
+
+in /! (identifier "a\\"b") or (! certificate leaf[subject.CN] < "a\\"b")
+reject
+
+in ertificate 2147483647 = H"0123456789abcdef0123456789abcdef01234567"
+reject
+
+in certificate 2147483648 = H"0123456789abcdef0123456789abcdef01234567"
+bin fade0c000000002c000000010000000480000000000000140123456789abcdef0123456789abcdef01234567
+text certificate -2147483648 = H"0123456789abcdef0123456789abcdef01234567"
+
+in certificate 4294967295 = H"0123456789abcdef0123456789abcdef01234567"
+bin fade0c000000002c0000000100000004ffffffff000000140123456789abcdef0123456789abcdef01234567
+text certificate root = H"0123456789abcdef0123456789abcdef01234567"
+
+in ! (! never) or (true or (foo)) and ! (certificate 1[policy.1.2.3] >= foo)
+bin fade0c000000005400000001000000070000000900000009000000000000000600000007000000010000001300000003666f6f00000000090000001100000001000000022a0300000000000800000003666f6f00
+text ! ! never or (always or (foo)) and ! certificate 1[policy.1.2.3] >= foo
+
+in info[CFBundleVersion] = com.example.app * or entitlement[com.=>apple.x] absent
+reject
+
+in certificate leaf trusted or platform = 2 or (certificate leaf trusted) >or certificate root trusted
+reject
+
+in ! certificate -2[subject".CN] = * and identifier a-b or platform = 2 and info["CFBundleVersion"] != "a b"
+reject
+
+in ! ! info["a b"] = * or entitlement[com.apple.x] = *foo or cdhash H"1111111111111111111111111111111111111111111111111111111111111111" and cdhash H"0123456789abcdef0123456789abcdef01234567" or cdhash H"1111111111111111
+reject
+
+in ! certificate root trusted and anchor = H"0123456789abcdef0123456789abcdef01234567" and certificate leaf[field.1.2.840.113635.100.6.2.6] = "a\\"b"* or never and cdhash H"111111111111111111111111111111111111111111111111
+reject

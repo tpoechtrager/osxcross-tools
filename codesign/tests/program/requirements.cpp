@@ -29,7 +29,7 @@ TEST("explicit requirements, displayed and checked") {
 
   result = harness::runCodesign({"-d", "-r-", path});
   CHECK_EQ(result.out, "designated => identifier \"tool.id\" and info[x] "
-                       "absent\n");
+                       "absent \n");
 
   result = harness::runCodesign({"-vv", path});
   CHECK_EQ(result.exitCode, 0);
@@ -64,7 +64,8 @@ TEST("explicit requirements, displayed and checked") {
 
   util::Bytes blob;
   std::string error;
-  REQUIRE(requirements::compile("designated => cdhash H\"00\"", blob, error));
+  REQUIRE(requirements::compile(
+      "designated => cdhash H\"" + std::string(40, '0') + "\"", blob, error));
   REQUIRE(ut::writeFile(ut::tmpDir() + "/req.bin", util::toString(blob)));
   result = harness::runCodesign(
       {"-f", "-s", "-", "-r", ut::tmpDir() + "/req.bin", path});
