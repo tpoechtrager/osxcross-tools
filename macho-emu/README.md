@@ -988,8 +988,8 @@ Real implementations of the functions that are easy to miss:
   `qsort_b`, `heapsort` and `mergesort` sort like macOS. `qsort` leaves equal elements in the order of macOS 26 for
   the sizes that `qsort-order` checks (2 to 1000); `heapsort` and the number of calls of the comparison function can
   differ.  
-- Patterns and ids: `fnmatch` with Darwin's flags (single-byte characters; a `[` without its `]` is a literal  
-  character), `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),  
+- Patterns and ids: `fnmatch` with Darwin's flags (single-byte characters; a `[` without its `]` returns 2 once a  
+  character is left to match, as on macOS 26), `getdate` with `DATEMSK` and `getdate_err`, `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),  
   `uuid_parse`, `uuid_unparse` and its `_lower` and `_upper` forms, `uuid_compare`, `uuid_copy`, `uuid_clear`,  
   `uuid_is_null`. `regcomp` is missing.  
 - The `*_l` variants of the `printf` and `scanf` families, `strtol_l` and the other integer conversions,  

@@ -9,7 +9,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
-#ifndef O_CLOEXEC /* iPhoneOS4.2.sdk does not have it; the value is that of later SDKs */
+#ifndef O_CLOEXEC /* the iPhoneOS 4.2 SDK lacks it */
 #define O_CLOEXEC 0x01000000
 #endif
 extern int emu_file_extra(int64_t*);

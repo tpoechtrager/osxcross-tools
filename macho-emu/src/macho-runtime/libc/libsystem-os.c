@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -273,9 +274,9 @@ void uuid_generate(unsigned char uu[16]) {
 /* A version 1 UUID: the time in 100 ns steps since 1582-10-15, a random clock sequence and a random node with the
    multicast bit, as for a host without a usable MAC address. */
 void uuid_generate_time(unsigned char uu[16]) {
-  struct timespec ts;
-  clock_gettime(CLOCK_REALTIME, &ts);
-  uint64_t t = (uint64_t)ts.tv_sec * 10000000u + (uint64_t)ts.tv_nsec / 100 + 0x01b21dd213814000ull;
+  struct timeval tv;
+  gettimeofday(&tv, 0); /* the iPhoneOS 4.2 SDK has no clock_gettime */
+  uint64_t t = (uint64_t)tv.tv_sec * 10000000u + (uint64_t)tv.tv_usec * 10 + 0x01b21dd213814000ull;
 
   arc4random_buf(uu + 8, 8);
   uu[0] = (unsigned char)(t >> 24);

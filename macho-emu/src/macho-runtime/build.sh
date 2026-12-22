@@ -112,6 +112,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale-v
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fnmatch.c" -o "$O/obj/fnmatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-vm-region.c" -o "$O/obj/mach-vm-region.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mmap-direct.c" -o "$O/obj/mmap-direct.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getdate.c" -o "$O/obj/getdate.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/terminal.c" -o "$O/obj/terminal.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/obj/file-info.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
