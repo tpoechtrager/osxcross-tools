@@ -694,6 +694,11 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
 #endif
                         );
 
+        // The write end of a pipe without readers: Linux reports POLLERR for it.
+        if (k.kind == Kind::Pipe && (revents & POLLERR)) {
+          eof = true;
+        }
+
         if (k.kind == Kind::Listen) {
           data = on ? 1 : 0;
           eof = false;

@@ -17,6 +17,7 @@
 #ifdef __APPLE__
 #include <sys/mount.h>
 #else
+#include <linux/magic.h>
 #include <sys/vfs.h>
 #endif
 
@@ -173,6 +174,13 @@ int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
 
   if (statx(dirfd, path, f, STATX_BASIC_STATS | STATX_BTIME, &sx) < 0) {
     return errno;
+  }
+
+  // Darwin has no links to an anonymous pipe, which tells it from a FIFO in the file system.
+  struct statfs fs;
+
+  if (S_ISFIFO(sx.stx_mode) && (f & AT_EMPTY_PATH) && fstatfs(dirfd, &fs) == 0 && fs.f_type == PIPEFS_MAGIC) {
+    sx.stx_nlink = 0;
   }
 
   bool birth = sx.stx_mask & STATX_BTIME;
