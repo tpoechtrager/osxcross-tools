@@ -1,5 +1,5 @@
 /* vm_allocate, vm_remap (a copy of a page that is executable) and vm_deallocate, used by the
-   trampolines of libgcc. Pages are 4 KB on x86_64. Exit status 0 when everything works, 1 to 5 for
+   trampolines of libgcc. Pages are 4 KB on x86_64. Exit status 0 when everything works, 1 to 6 for
    the step that failed. */
 typedef unsigned int port_t;
 typedef unsigned long vmaddr;
@@ -31,6 +31,8 @@ int main(void)
   f = (int (*)(void)) target;
   if (f() != 42)
     return 4;
+  if (vm_remap(t, &target, 0x1000, 0, 0x4000, t, (vmaddr) page_src, 0, &cur, &max, 1) || f() != 42)
+    return 6;                                        /* VM_FLAGS_OVERWRITE replaces a mapped page */
   if (vm_deallocate(t, base, 0x2000))
     return 5;
   return 0;

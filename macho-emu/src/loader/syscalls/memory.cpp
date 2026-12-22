@@ -523,7 +523,10 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
                src = m.readWord(r0 + 2 * ws, ws), flags = m.readWord(r0 + 3 * ws, ws);
       uint64_t lo = target / page, hi = roundup(target + size, page) / page;
 
-      if (flags != 0 || target % page || src % page || size % page) {
+      const uint64_t VM_FLAGS_OVERWRITE = 0x4000;
+      bool overwrite = flags == VM_FLAGS_OVERWRITE;
+
+      if ((flags && !overwrite) || target % page || src % page || size % page) {
         machine.setRet(InvalidArgument);
         return;
       } // KERN_INVALID_ARGUMENT: only a fixed address
@@ -531,7 +534,7 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       bool bad = false;
 
       for (uint64_t p = lo; p < hi; p++) {
-        if (vmPages.count(p) || p * page < VM_BASE || p * page >= VM_LIMIT) {
+        if ((!overwrite && vmPages.count(p)) || p * page < VM_BASE || p * page >= VM_LIMIT) {
           bad = true;
         }
       }
@@ -539,9 +542,14 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       if (bad) {
         machine.setRet(NoSpace);
         return;
-      } // KERN_NO_SPACE: the target must be a free hole
+      } // KERN_NO_SPACE: without VM_FLAGS_OVERWRITE the target must be a free hole
 
       Bytes data = m.readBytes(src, size); // a copy: the emulator cannot share pages
+
+      if (overwrite) {
+        unmapRange(lo * page, hi * page);
+      }
+
       m.mmapOrDie(target, size, MEM_R | MEM_X);
       m.mustWrite(target, data.data(), data.size());
 

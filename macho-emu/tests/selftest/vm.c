@@ -1,5 +1,5 @@
 /* vm_allocate, vm_remap (a copy of a page that is executable) and vm_deallocate, used by the
-   trampolines of libgcc. Exit status 0 when everything works, 1 to 7 for the step that failed. */
+   trampolines of libgcc. Exit status 0 when everything works, 1 to 8 for the step that failed. */
 typedef unsigned int u32;
 int vm_allocate(u32 task, u32 *addr, u32 size, int flags);
 int vm_deallocate(u32 task, u32 addr, u32 size);
@@ -30,6 +30,8 @@ int main(void)
     return 4;
   if (vm_remap(t, &target, 0x4000, 0, 0, t, (u32) page_src, 0, &cur, &max, 1) == 0)
     return 5;                                        /* the target is mapped: no overwrite */
+  if (vm_remap(t, &target, 0x4000, 0, 0x4000, t, (u32) page_src, 0, &cur, &max, 1) || f() != 42)
+    return 8;                                        /* VM_FLAGS_OVERWRITE replaces it */
   vm_deallocate(t, base, 0x8000);
   for (i = 0; i < 100; i++)                          /* the space is reused */
     {
