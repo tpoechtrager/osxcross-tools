@@ -212,6 +212,8 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         path = buf;
       } else if (query == FileInfo::Realpath && isSystemVersionPath(m.cstring(r0).c_str())) {
         path = SYSTEM_VERSION_PATH;
+      } else if (query == FileInfo::ExecutablePath && !machine.executablePath.empty()) {
+        path = machine.executablePath;
       } else {
         char buf[4096];
 

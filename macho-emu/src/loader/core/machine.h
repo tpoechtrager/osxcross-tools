@@ -193,6 +193,8 @@ private:
   // For the debugger: the C library image of a dyld-linked program, the image of a static one (path, mach header),
   // and the CPU type and subtype of the program.
   std::string libPath;
+  // The program, resolved before it can change the working directory ("" when it cannot be resolved).
+  std::string executablePath;
   uint64_t libHeader = 0;
   uint32_t progCpu = 0, progSub = 0;
 
