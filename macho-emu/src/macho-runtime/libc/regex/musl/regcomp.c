@@ -909,6 +909,23 @@ static reg_errcode_t parse_atom(tre_parse_ctx_t *ctx, const char *s)
 		if (s + 1 >= ctx->end)
 			return REG_EESCAPE;
 		s++;
+		if (ctx->cflags & REG_ENHANCED) {
+			/* The shorthands are bracket expressions. The other escaped letters and
+			   word boundaries of REG_ENHANCED are not there. */
+			static const char *const classes[] = {
+				"[:digit:]]", "^[:digit:]]", "[:alnum:]_]", "^[:alnum:]_]", "[:space:]]", "^[:space:]]"};
+			const char *k = strchr("dDwWsS", *s);
+			if (k && *s) {
+				const char *end = ctx->end, *class = classes[k - "dDwWsS"];
+				ctx->end = class + strlen(class);
+				err = parse_bracket(ctx, class);
+				ctx->end = end;
+				ctx->s = s + 1;
+				return err;
+			}
+			if (isalpha((unsigned char)*s) || *s == '<' || *s == '>')
+				return REG_INVARG;
+		}
 		if (!ere && (unsigned)(*s-'1') < 9) {
 			/* back reference */
 			int val = *s - '0';
@@ -1026,6 +1043,8 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 {
 	tre_ast_node_t *nbranch=0, *nunion=0;
 	int ere = ctx->cflags & REG_EXTENDED;
+	/* REG_ENHANCED adds \|, \+ and \? to a BRE. */
+	int enhanced = ctx->cflags & REG_ENHANCED, bre_plus = !ere && enhanced;
 	const char *s = ctx->start;
 	int subid = 0;
 	int depth = 0;
@@ -1046,6 +1065,9 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 			s++;
 			if (!ere)
 				s++;
+			/* (?:...) and the other groups of REG_ENHANCED. */
+			if (enhanced && *s == '?')
+				return REG_INVARG;
 			depth++;
 			nbranch = nunion = 0;
 			ctx->start = s;
@@ -1054,7 +1076,8 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 		close = (!ere && *s == '\\' && s[1] == ')') ||
 		        (ere && *s == ')' && depth);
 		/* An empty expression or branch is an error, but () is not. */
-		if (!nbranch && ((s >= ctx->end && !depth) || (ere && *s == '|') || (close && depth && nunion)))
+		if (!nbranch && ((s >= ctx->end && !depth) || (ere && *s == '|') ||
+		    (bre_plus && *s == '\\' && s[1] == '|') || (close && depth && nunion)))
 			return REG_EMPTY;
 		if (close || s >= ctx->end) {
 			ctx->n = tre_ast_new_literal(ctx->mem, EMPTY, -1, -1);
@@ -1080,7 +1103,7 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 			if (ere) {
 				if (*s!='*' && *s!='+' && *s!='?' && !(*s=='{' && isdigit(s[1])))
 					break;
-			} else if (*s!='*' && !(*s=='\\' && s[1]=='{')) {
+			} else if (*s!='*' && !(*s=='\\' && (s[1]=='{' || (bre_plus && (s[1]=='+' || s[1]=='?'))))) {
 				break;
 			}
 			/* In a BRE '*' is an ordinary character behind a '^' at the start and behind [[:<:]]
@@ -1103,6 +1126,9 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 					max = 1;
 				s++;
 			}
+			/* A non-greedy repetition. */
+			if (enhanced && (*s == '?' || (!ere && *s == '\\' && s[1] == '?')))
+				return REG_INVARG;
 			if (repeated || anchor)
 				return REG_BADRPT;
 			repeated = 1;
@@ -1115,7 +1141,8 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 		}
 
 		nbranch = tre_ast_new_catenation(ctx->mem, nbranch, ctx->n);
-		if ((ere && *s == '|') ||
+		int bre_bar = bre_plus && *s == '\\' && s[1] == '|';
+		if ((ere && *s == '|') || bre_bar ||
 		    (ere && *s == ')' && depth) ||
 		    (!ere && *s == '\\' && s[1] == ')') ||
 		    s >= ctx->end) {
@@ -1123,8 +1150,8 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 			nunion = tre_ast_new_union(ctx->mem, nunion, nbranch);
 			nbranch = 0;
 
-			if (c == '|') {
-				s++;
+			if (c == '|' || bre_bar) {
+				s += bre_bar ? 2 : 1;
 				ctx->start = s;
 			} else {
 				int id;
@@ -2785,8 +2812,8 @@ __tre_compile(regex_t *preg, const char *regex, const char *end, int cflags, int
 
   preg->re_magic = 0;
   preg->TRE_REGEX_T_FIELD = NULL;
-  /* The additions of REG_ENHANCED (non-greedy repetition, \d, (?:...) and so on) are missing. */
-  if (cflags & REG_ENHANCED)
+  /* Of the additions of REG_ENHANCED, the non-greedy repetitions are missing. */
+  if (cflags & REG_ENHANCED && cflags & REG_MINIMAL)
     return REG_INVARG;
 
   /* Allocate a stack used throughout the compilation process for various

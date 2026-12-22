@@ -1346,8 +1346,9 @@ variants work.
 
 Known limits:
 
-- `REG_ENHANCED` is missing (non-greedy repetition, `\d`, `\w`, `(?:...)` and so on): `regcomp` returns
-  `REG_INVARG`. `REG_MINIMAL` changes nothing, as on macOS without `REG_ENHANCED`.
+- `REG_ENHANCED` is there in part: `\|`, `\+` and `\?` in basic expressions and `\d`, `\w`, `\s` with their
+  negations. Non-greedy repetition, `REG_MINIMAL`, `(?:...)`, word boundaries and the other escapes of the
+  enhanced syntax are missing: `regcomp` returns `REG_INVARG`.
 - Where a match can be divided among the groups in more than one way, the groups can report other offsets
   than on macOS, mostly with repeated or empty groups: `(a|ab)(c|bcd)(d*)` on `abcd` gives `a`, `bcd`
   and an empty third group, macOS gives `ab`, `c` and `d`. The offsets of the whole match are the same.

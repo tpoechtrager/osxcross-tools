@@ -17,6 +17,9 @@
 #ifndef REG_ENHANCED
 #define REG_ENHANCED 0400
 #endif
+#ifndef REG_MINIMAL
+#define REG_MINIMAL 0100
+#endif
 #ifndef REG_INVARG
 #define REG_EMPTY 14
 #define REG_ASSERT 15

@@ -276,7 +276,28 @@ static void extensions(void) {
   size_t n = regerror(REG_NOMATCH, 0, buf, 4);
   printf("truncated: %zu '%s' %zu\n", n, buf, regerror(REG_NOMATCH, 0, 0, 0));
 
-  /* macOS has these additions, the runtime refuses the flag. */
+  /* REG_ENHANCED: \|, \+ and \? in a BRE and the shorthands. */
+  static const struct {
+    const char* pattern;
+    int flags;
+    const char* text;
+    int start, end;
+  } enhanced[] = {
+      {"foo", 0, "a foo", 2, 5},           {"x\\|y", 0, "aay", 2, 3},
+      {"ab\\+c", 0, "abbbc", 0, 5},        {"ab\\?c", 0, "ac", 0, 2},
+      {"a+c", 0, "a+c", 0, 3},             {"a$\\|b", 0, "a$", 0, 2},
+      {"\\(a\\|b\\)\\+x", 0, "cabx", 1, 4}, {"a\\d\\w\\s", 0, "a1b c", 0, 4},
+      {"\\D\\W\\S", E, "1a-b", 1, 4},     {"a|b+", E, "cbbb", 1, 4},
+  };
+  for (size_t i = 0; i < sizeof enhanced / sizeof *enhanced; i++) {
+    regmatch_t at[1];
+    CHECK(regcomp(&r, enhanced[i].pattern, enhanced[i].flags | REG_ENHANCED) == 0);
+    CHECK(regexec(&r, enhanced[i].text, 1, at, 0) == 0);
+    CHECK(at[0].rm_so == enhanced[i].start && at[0].rm_eo == enhanced[i].end);
+    regfree(&r);
+  }
+
+  /* macOS has non-greedy repetitions, the runtime refuses them. */
   CHECK(regcomp(&r, "a\\d+?", E | REG_ENHANCED) == REG_INVARG);
   regfree(&r);
 }
