@@ -98,11 +98,14 @@ ut::RunResult compare(const std::string &from, const std::string &to,
                       bool haveSDK = true) {
   const std::string bin = harness::makeFakeSDKs();
   const std::string oracle = makeOracle(bin, from, to);
+  // macOS has an xcrun in /usr/bin that would find its SDK.
+  const std::string noSDK = ut::tmpDir() + "/no-sdk";
+  REQUIRE(ut::writeFile(noSDK + "/xcrun", "#!/bin/sh\nexit 1\n", 0755));
   return ut::runProcess(
       {harness::requirePython(), "-I",
        ut::sourceDir() + "/tests/scripts/oracle-compare.py", "--oracle",
        oracle, "--xcodebuild", harness::xcodebuildPath(), "tool"},
-      {std::string("PATH=") + (haveSDK ? bin + ":" : "") + "/usr/bin:/bin",
+      {std::string("PATH=") + (haveSDK ? bin : noSDK) + ":/usr/bin:/bin",
        "HOME=" + ut::tmpDir(), "USER=tester"});
 }
 

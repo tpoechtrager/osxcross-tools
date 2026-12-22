@@ -142,8 +142,15 @@ TEST("schemes are sorted without regard to case, lower case first") {
   REQUIRE(ut::writeFile(dir + "/tool/tool.xcodeproj/xcshareddata/xcschemes/"
                               "Zed.xcscheme", "<Scheme/>"));
 
-  for (const char *name : {"B", "a", "C2", "A", "b", "c1", "tool"})
+  for (const char *name : {"B", "a", "C2", "c1", "tool"})
     REQUIRE(ut::writeFile(dir + "/tool/tool.xcodeproj/xcshareddata/xcschemes/" +
+                              name + ".xcscheme", "<Scheme/>"));
+
+  // "A" and "b" are schemes of the user: the file system of macOS may not
+  // hold them beside "a" and "B".
+  for (const char *name : {"A", "b"})
+    REQUIRE(ut::writeFile(dir + "/tool/tool.xcodeproj/xcuserdata/"
+                                "tester.xcuserdatad/xcschemes/" +
                               name + ".xcscheme", "<Scheme/>"));
 
   project::Container container;
