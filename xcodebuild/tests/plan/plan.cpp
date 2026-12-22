@@ -1245,7 +1245,7 @@ TEST("the entitlements of an app for a simulator") {
   makePlan("ios-app", "ios-app",
            {{"SDKROOT", "iphonesimulator"},
             {"CODE_SIGNING_ALLOWED", "YES"},
-            {"CODE_SIGN_IDENTITY", "-"},
+            {"CODE_SIGN_IDENTITY", ""},
             {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.app"},
             {"CODE_SIGN_ENTITLEMENTS", file}},
            p);
@@ -1268,6 +1268,8 @@ TEST("the entitlements of an app for a simulator") {
                  "\t<key>com.apple.security.application-groups</key>\n"
                  "\t<string>g</string>\n\t<key>k</key>\n"
                  "\t<string>FAKETEAMID.k</string>\n</dict>");
+  CHECK_CONTAINS(join(findStep(p.steps, "CodeSign")->command),
+                 "codesign --force --sign - --entitlements ");
   const std::string path = join(simulated->outputs);
   const plan::Step *link = findStep(p.steps, "Ld");
   REQUIRE(link);

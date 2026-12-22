@@ -917,7 +917,7 @@ struct Planner {
     // simulator).
     if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED") &&
         isYes(archTable, "CODE_SIGNING_ALLOWED") &&
-        !archTable.get("CODE_SIGN_IDENTITY").empty() &&
+        !getIdentity().empty() &&
         machOType != "mh_object")
       append(c, {"-Xlinker", "-no_adhoc_codesign"});
 
@@ -1213,7 +1213,7 @@ struct Planner {
   // Signs a framework that was copied into the product. The signature is
   // that of the version folder of a macOS framework.
   void signCopy(const std::string &framework) {
-    const std::string identity = table.get("CODE_SIGN_IDENTITY");
+    const std::string identity = getIdentity();
 
     if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty())
       return;
@@ -1620,10 +1620,16 @@ struct Planner {
     return util::endsWith(table.get("PLATFORM_NAME"), "simulator");
   }
 
+  // A product for a simulator is always signed.
+  std::string getIdentity() {
+    const std::string identity = table.get("CODE_SIGN_IDENTITY");
+    return identity.empty() && isSimulator() ? "-" : identity;
+  }
+
   // True if the target links a product and signs it.
   bool willSign() {
     return isYes(table, "CODE_SIGNING_ALLOWED") &&
-           !table.get("CODE_SIGN_IDENTITY").empty() &&
+           !getIdentity().empty() &&
            !table.get("MACH_O_TYPE").empty() && !getSources().empty() &&
            !getArchs(table).empty();
   }
@@ -1816,7 +1822,7 @@ struct Planner {
   }
 
   void codeSign() {
-    const std::string identity = table.get("CODE_SIGN_IDENTITY");
+    const std::string identity = getIdentity();
 
     if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty() ||
         table.get("MACH_O_TYPE").empty())

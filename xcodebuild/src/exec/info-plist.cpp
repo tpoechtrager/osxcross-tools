@@ -267,7 +267,7 @@ void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
         list.append(plist::makeString(item));
 
       // An empty list keeps that of the source.
-      if (list.size() > 0)
+      if (list.size() > 0 || !dict[key.c_str()].isArray())
         dict.set(key, list);
     } else if (entry.type == FLAG) {
       dict.set(key, plist::makeBoolean(settings::isYes(value)));
