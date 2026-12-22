@@ -381,7 +381,7 @@ For a `.xip` or `.pkg`, `--verify-signature` checks the following before the com
   to 12.5 beta 3), or an older signer without markers under one of two intermediates that the  
   program knows by their SHA-256: that of 2007 to 2015 (Xcode 3.2.6 and 4.2) and that of 2011 to  
   2019 (Command Line Tools of 2013 to 2015, `.xip` files from Xcode 8 to the GM seeds of Xcode 11);
-- that the CMS signature of a package, if there is one, signs the same digest with a valid  
+- that the CMS signature, if there is one, signs the same digest with a valid  
   time-stamp token and a signer that passes the same chain check. The authority of the token must  
   chain to the same Apple root and have the extended key usage timeStamping. A package without an  
   RSA signature, such as the Command Line Tools for Xcode 27.3, passes only if its CMS signature  
@@ -389,11 +389,12 @@ For a `.xip` or `.pkg`, `--verify-signature` checks the following before the com
 - that the archived bytes of every member match the SHA-1 or SHA-256 of the table. This reads  
   the whole archive once more.
 
-The certificates are checked at the time of the time-stamp token if the package has one, so that  
-a signature stays valid after its certificate expired. Without a token (every `.xip`, packages  
-before 2019), the signer and the intermediate may have expired, if each was issued while its  
-issuer was valid; the Apple root must be valid now. A certificate that is not yet valid is an  
-error. The message says what was found:
+The certificates are checked at the time of the time-stamp token if the archive has one, so that  
+a signature stays valid after its certificate expired. Of the `.xip` files, only those of Xcode 10,  
+10.1, 10.2, 10.2.1, 10.3 and 11 have a token, not those of their beta versions. Without a token  
+(the other `.xip` files, packages before 2019), the signer and the intermediate may have expired,  
+if each was issued while its issuer was valid; the Apple root must be valid now. A certificate  
+that is not yet valid is an error. The message says what was found:
 
 ```
 checked: Apple signature (certificate "Software Update", Apple Software Update CA, valid until 2029-04-14)
