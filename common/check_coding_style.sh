@@ -232,7 +232,7 @@ report "\"*\" without a space in front of it" \
 # License header
 missing=""
 for f in "${FILES[@]}"; do
-  if ! head -20 "$f" | grep -q "SPDX-License-Identifier: GPL-2.0-only"; then
+  if ! head -20 "$f" | grep -qE "SPDX-License-Identifier: (GPL-2.0-only|MIT)"; then
     missing+="$f"$'\n'
   fi
 done
