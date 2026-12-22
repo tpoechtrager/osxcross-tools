@@ -4,6 +4,7 @@
 # Prints the exit status and the failures of both. Used to find the structure that fails.
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/../abi-env.sh"
+: "${G:?set G to the directory of the GCC sources}"
 DIR=$1; t=$2; a=$3; b=$4
 T=$G/gcc/testsuite/gcc.dg/compat
 O=$TMPDIR/abi/bis; rm -rf "$O"; mkdir -p "$O"; cp "$DIR/${t}"_* "$O/"

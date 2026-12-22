@@ -23,8 +23,9 @@ if [ -n "$INSTALLED" ]; then
   EHLIB="${ABI_EHLIB:-$LIBGCC/libemutls_w.a}"
   HELPERS="${ABI_HELPERS:-$LIBGCC/libgcc.a}"
 else
-  GCC="$GB/xg++ -B$GB/ -static -std=gnu++17 -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$HOME/dev/oc-implementations/features/gcc-apple-platforms/libstdc++-v3/libsupc++ -w -fpermissive -marm $GCC_EXTRA"
-  CLANG="$D/../clang-ref -x c++ -std=gnu++17 -stdlib=libc++ -nostdinc++ -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$HOME/dev/oc-implementations/features/gcc-apple-platforms/libstdc++-v3/libsupc++ -w -marm"
+  : "${G:?set G to the directory of the GCC sources}"
+  GCC="$GB/xg++ -B$GB/ -static -std=gnu++17 -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$G/libstdc++-v3/libsupc++ -w -fpermissive -marm $GCC_EXTRA"
+  CLANG="$D/../clang-ref -x c++ -std=gnu++17 -stdlib=libc++ -nostdinc++ -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$G/libstdc++-v3/libsupc++ -w -marm"
   EHLIB="$L/libgcc/libemutls_w.a"
   HELPERS="$L/libgcc/libgcc.a"
 fi

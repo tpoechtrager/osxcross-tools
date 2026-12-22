@@ -5,6 +5,7 @@
 # compiler for g++.dg/compat, with the option lists of COMPAT_OPTS.
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/abi-env.sh"
+: "${G:?set G to the directory of the GCC sources}"
 L=$GBT; S=$L/libstdc++-v3
 INC="-nostdinc++ -I$S/include/$(basename "$GBT") -I$S/include -I$G/libstdc++-v3/libsupc++"
 export TOOL=g++

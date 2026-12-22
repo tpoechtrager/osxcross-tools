@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # run-dejagnu.sh [-o <outdir>] <runtest args...>: run GCC's testsuite with the board
 # macho-emu without a make check. Needs a site.exp, which this script writes into
-# <outdir>. TESTSUITE_DIR replaces the testsuite directory of G (the emulator has a copy of
-# struct-layout-1.h). GCC_UNDER_TEST defaults to the shim (Clang). EXTRA_SITE_EXP is added
-# to site.exp, for example set ALT_CC_UNDER_TEST ... and COMPAT_OPTIONS.
+# <outdir>. G is the directory of the GCC sources. TESTSUITE_DIR replaces its testsuite
+# directory (the emulator has a copy of struct-layout-1.h). GCC_UNDER_TEST defaults to the
+# shim (Clang). EXTRA_SITE_EXP is added to site.exp, for example set ALT_CC_UNDER_TEST ...
+# and COMPAT_OPTIONS.
 # Example: run-dejagnu.sh -o /tmp/dg execute.exp=2000*
 . "$(dirname "$0")/../env.sh"
+TESTSUITE_DIR=${TESTSUITE_DIR:-${G:?set G to the directory of the GCC sources}/gcc/testsuite}
 TRIPLET=$EMU_ARCH-apple-darwin10
 [ "$EMU_ARCH" = arm64_32 ] && TRIPLET=arm64_32-apple-darwin27.3   # the triple of the GCC port, as for run-torture.py
 OUT=$TMPDIR/dejagnu
@@ -14,7 +16,7 @@ mkdir -p "$OUT"
 export DEJAGNU=$OUT/site.exp
 cat > "$OUT/site.exp" <<EOS
 set rootme "$OUT"
-set srcdir "${TESTSUITE_DIR:-$G/gcc/testsuite}"
+set srcdir "$TESTSUITE_DIR"
 set host_triplet x86_64-pc-linux-gnu
 set build_triplet x86_64-pc-linux-gnu
 set target_triplet $TRIPLET
@@ -35,5 +37,5 @@ set GXX_UNDER_TEST "${GXX_UNDER_TEST:-$B/tests/gcc-shim}"
 source "$B/tests/dejagnu/global.exp"
 ${EXTRA_SITE_EXP}
 EOS
-cd "$OUT" && runtest --tool "${TOOL:-gcc}" --srcdir "${TESTSUITE_DIR:-$G/gcc/testsuite}" --target_board macho-emu \
+cd "$OUT" && runtest --tool "${TOOL:-gcc}" --srcdir "$TESTSUITE_DIR" --target_board macho-emu \
   --objdir "$OUT" --outdir "$OUT" "$@"

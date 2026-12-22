@@ -11,6 +11,3 @@ __pycache__/
 /emu-run
 /emu-run-native
 /emu-binfmt
-
-# The .gitignore of GCC ignores patch files; macho-emu has some that belong to its sources.
-!*.patch

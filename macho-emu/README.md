@@ -354,7 +354,7 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libresolv.9.dylib` | always | `res_9_ninit` (fails), `res_9_getservers` and `res_9_ndestroy` (do nothing). |
 | `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
-| `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
+| `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from the pinned tarball of zlib.net. |
 | `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
 | `CoreFoundation` | arm64 and x86_64 macOS unless `COREFOUNDATION=0` | [CoreFoundation](#objective-c-and-corefoundation) of swift-corelibs-foundation. |
 | `SystemConfiguration` | with `CoreFoundation` | The `kSCPropNetProxies*` keys and `SCDynamicStoreCopyProxies`, which returns an empty dictionary: there are no system proxies. |
@@ -1126,11 +1126,12 @@ fail the same way, check the runtime and the test's assumptions before investiga
 generation. If only GCC fails, check whether switching from libgcc to compiler-rt changes  
 the result.
 
+The scripts that run GCC's own tests need its sources: set `G=<dir>`.
+
 - [run-torture.py](tests/run-torture.py) runs GCC's C torture tests. Its `compare` command  
   compares two result files.
 - [run-dejagnu.sh](tests/run-dejagnu.sh) and [run-dejagnu-cxx.sh](tests/run-dejagnu-cxx.sh)  
-  run GCC's DejaGnu tests with the `macho-emu` board. Set `G=<dir>` if the GCC sources are  
-  somewhere other than the parent directory.
+  run GCC's DejaGnu tests with the `macho-emu` board.
 - [abi/](tests/abi/) and [abi-cxx/](tests/abi-cxx/) mix GCC and Clang callers and callees  
   on 32-bit ARM. The C++ tests also pass exceptions across that boundary.
 - [run-helpers-test.sh](tests/libgcc/run-helpers-test.sh) compares libgcc with compiler-rt.  
@@ -1140,7 +1141,7 @@ For example, to run GCC's `execute.exp` for arm64_32, adjust the SDK and library
 Use `execute.exp=2000*` in single quotes to narrow the run to matching tests.
 
 ```sh
-EMU_RUN=emu-run EMU_ARCH=arm64_32 EMU_VERSION_MIN=10.2 \
+G=/path/to/gcc EMU_RUN=emu-run EMU_ARCH=arm64_32 EMU_VERSION_MIN=10.2 \
   GCC_UNDER_TEST="arm64_32-apple-darwin27.3-gcc -mwatchos-version-min=10.2 -isysroot $PWD/sdks/WatchOS27.3.sdk" \
   EMU_HELPERS="/path/to/libgcc.a /path/to/libemutls_w.a" \
   tests/run-dejagnu.sh -o "$PWD/tmp/dg" execute.exp

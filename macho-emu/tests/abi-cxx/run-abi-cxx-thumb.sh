@@ -9,9 +9,10 @@
 # variant, FAIL lines with the reason; the exit status is 1 if any variant fails.
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/../abi-env.sh"
+: "${G:?set G to the directory of the GCC sources}"
 L=$GBT
-GCC="$GB/xg++ -B$GB/ -static -std=gnu++17 -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$HOME/dev/oc-implementations/features/gcc-apple-platforms/libstdc++-v3/libsupc++ -w -fpermissive -mthumb $GCC_EXTRA"
-CLANG="$D/../clang-ref -x c++ -std=gnu++17 -stdlib=libc++ -nostdinc++ -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$HOME/dev/oc-implementations/features/gcc-apple-platforms/libstdc++-v3/libsupc++ -w -mthumb"
+GCC="$GB/xg++ -B$GB/ -static -std=gnu++17 -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$G/libstdc++-v3/libsupc++ -w -fpermissive -mthumb $GCC_EXTRA"
+CLANG="$D/../clang-ref -x c++ -std=gnu++17 -stdlib=libc++ -nostdinc++ -I$GBT/libstdc++-v3/include -I$GBT/libstdc++-v3/include/$(basename "$GBT") -I$G/libstdc++-v3/libsupc++ -w -mthumb"
 levels=(); tests=()
 while [ $# -gt 0 ]; do
   case "$1" in -O*) levels+=("$1");; *) tests+=("$1");; esac; shift

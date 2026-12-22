@@ -32,9 +32,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_SRC = os.path.join(os.environ.get(
-    'G', os.path.dirname(os.path.dirname(HERE))),
-    'gcc/testsuite/gcc.c-torture/execute')
+DEFAULT_SRC = os.path.join(os.environ['G'], 'gcc/testsuite/gcc.c-torture/execute') if os.environ.get('G') else None
 ARCH = os.environ.get('EMU_ARCH', 'armv6')
 TRIPLE = ('aarch64-apple-darwin27.3' if ARCH == 'arm64' else 'arm64_32-apple-darwin27.3' if ARCH == 'arm64_32'
           else 'x86_64-apple-darwin27.3' if ARCH == 'x86_64' else ARCH + '-apple-darwin10')
@@ -374,7 +372,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
     r = sub.add_parser('run')
-    r.add_argument('--src', default=DEFAULT_SRC, help='gcc.c-torture/execute directory')
+    r.add_argument('--src', default=DEFAULT_SRC, required=not DEFAULT_SRC,
+                   help='gcc.c-torture/execute directory (default: the one of the GCC sources in G)')
     r.add_argument('--cc', default=os.path.join(HERE, 'clang-ref'))
     r.add_argument('--ld', default=os.path.join(HERE, 'link-static'))
     r.add_argument('--run', default=os.environ.get('EMU_RUN', 'emu-run'),

@@ -5,6 +5,7 @@
 # structure n. Output: one line per failure.
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/../abi-env.sh"
+: "${G:?set G to the directory of the GCC sources}"
 DIR=$1; shift
 T=$G/gcc/testsuite/g++.dg/compat
 OUT=${ABI_OUT:-$TMPDIR/abi}/slcxx${SL_OPT:--O0}; mkdir -p "$OUT"

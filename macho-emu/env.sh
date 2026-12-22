@@ -3,9 +3,7 @@ B=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # CLANG_DIR is the directory of Clang and its LLVM tools, by default that of clang in PATH.
 CLANG_DIR=${CLANG_DIR:-$(dirname "$(command -v clang)")}
 
-# G is the GCC source, by default the repository that contains this directory. EMU_SDK_DIR holds
-# the unpacked SDKs.
-export G=${G:-$(cd "$B/.." && pwd)}
+# EMU_SDK_DIR holds the unpacked SDKs.
 EMU_SDK_DIR=${EMU_SDK_DIR:-$B/sdks}
 
 # The architecture (default armv7) and its default minimum version.
