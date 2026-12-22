@@ -43,6 +43,13 @@ struct Bundle {
   plist::Value infoPlist;
   bool shallow;              // no Contents/ directory
   bool versioned;            // Versions/<version>/, as in frameworks
+  // The resource directory in the content directory, as the default rules
+  // of Apple's codesign name it (BundleDiskRep::resourcesRelativePath()):
+  // "Resources/", empty for a shallow bundle without a Resources/
+  // directory, and "./" for a versioned bundle with its Info.plist in the
+  // version directory, as the frameworks of the iOS simulator runtimes of
+  // Xcode 12.5.1 have it.
+  std::string resources;
   // The code has the signature of detached.h: the Info.plist of a bundle
   // without a main executable, or a main executable that is not Mach-O,
   // such as the static archive of a static framework.
@@ -54,10 +61,6 @@ struct Bundle {
   std::string getIdentifier() const;
   std::string getCodeResourcesPath() const;
 };
-
-// Bundle extensions: a directory with one of them is nested code when it
-// is inside another bundle.
-bool hasBundleExtension(const std::string &name);
 
 // Reads the layout of the bundle at 'path', whatever its extension.
 // 'version' selects the version of a versioned bundle (default:

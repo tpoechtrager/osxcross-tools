@@ -497,6 +497,25 @@ bool findExecutableBundle(const std::string &path, const std::string &version,
   return false;
 }
 
+// Apple's codesign takes the main executable of a bundle as the bundle
+// when it verifies or displays it (DiskRep::bestGuess()): Format=bundle,
+// the bundle's Info.plist and resources. 'root' and 'version' are those
+// of the bundle. Not for -D, whose signature is of the file.
+bool findOwningBundle(const Options &options, const std::string &path,
+                      std::string &root, std::string &version) {
+  bundle::Bundle opened;
+  std::string ignored;
+
+  if (options.external || util::isDirectory(path) ||
+      !findExecutableBundle(path, options.bundleVersion, opened, ignored))
+    return false;
+
+  root = opened.root;
+  version = opened.versioned ? util::getBaseName(opened.contentDir)
+                             : std::string();
+  return true;
+}
+
 // --file-list describes the outer signature, even with --deep.
 void listSignatureFiles(const std::string &path, const std::string &version,
                         std::vector<std::string> &paths) {
@@ -819,8 +838,8 @@ int checkMachORequirements(const Options &options, const std::string &path,
     if (!infoPlist && image.infoPlistSize) {
       static plist::Value embeddedInfo;
 
-      if (plist::parse(
-              std::string(slice.begin() + static_cast<ptrdiff_t>(
+      if (sign::parseInfoPlistSection(
+              util::Bytes(slice.begin() + static_cast<ptrdiff_t>(
                                               image.infoPlistOffset),
                           slice.begin() + static_cast<ptrdiff_t>(
                                               image.infoPlistOffset +
@@ -841,6 +860,7 @@ int verifyFile(const Options &options, const std::string &path) {
   verifyOptions.ignoreResources = options.ignoreResources;
   verifyOptions.strictSymlinks = options.strictSymlinks;
   verifyOptions.strictSideband = options.strictSideband;
+  verifyOptions.strict = !options.noStrict;
   verifyOptions.architecture = options.architecture;
   verifyOptions.verifyCMS = identity::verifyCMS;
   signature::EmbeddedSignature generic;
@@ -848,12 +868,15 @@ int verifyFile(const Options &options, const std::string &path) {
   verify::Result result;
   bundle::VerifyResult bundleResult;
   util::Bytes data;
+  std::string target = path, version = options.bundleVersion;
+  const bool isBundle = util::isDirectory(path) ||
+                        findOwningBundle(options, path, target, version);
 
-  if (util::isDirectory(path)) {
+  if (isBundle) {
     std::string error;
 
-    if (!bundle::verifyBundle(path, options.deep, options.bundleVersion,
-                              verifyOptions, bundleResult, error))
+    if (!bundle::verifyBundle(target, options.deep, version, verifyOptions,
+                              bundleResult, error))
       return fail(path, error);
 
     result = bundleResult.code;
@@ -894,7 +917,9 @@ int verifyFile(const Options &options, const std::string &path) {
 
   switch (result.status) {
   case verify::VALID:
-    if (!bundleResult.problems.empty())
+    if (bundleResult.invalidSymlink)
+      message = "invalid destination for symbolic link in bundle";
+    else if (!bundleResult.problems.empty())
       message = bundleResult.nestedCodeModified
                     ? "nested code is modified or invalid"
                     : "a sealed resource is missing or invalid";
@@ -912,6 +937,12 @@ int verifyFile(const Options &options, const std::string &path) {
     message = "invalid resource directory (directory or signature have "
               "been modified)";
     break;
+  case verify::WEAK_RESOURCE_RULES:
+    message = "resource envelope is obsolete (custom omit rules)";
+    break;
+  case verify::WEAK_RESOURCE_ENVELOPE:
+    message = "resource envelope is obsolete (version 1 signature)";
+    break;
   case verify::NO_RESOURCES:
     message = "code has no resources but signature indicates they must be "
               "present";
@@ -923,7 +954,9 @@ int verifyFile(const Options &options, const std::string &path) {
                           " not found in the file");
   }
 
-  // In the order of Apple's codesign.
+  // In the order of Apple's codesign. Apple's codesign on macOS 26 lists
+  // the changed files only from -vv on, and on the standard output. It
+  // prints no details of the failed check, also not with -vvvvvv.
   if (message) {
     std::cerr << path << ": " << message << "\n";
 
@@ -933,10 +966,10 @@ int verifyFile(const Options &options, const std::string &path) {
     if (!result.architecture.empty())
       std::cerr << "In architecture: " << result.architecture << "\n";
 
-    // Apple's codesign on macOS 26 prints no details, also not with
-    // -vvvvvv.
-    for (const std::string &problem : bundleResult.problems)
-      std::cerr << problem << "\n";
+    if (options.verbosity >= 1) {
+      for (const std::string &problem : bundleResult.problems)
+        std::cout << problem << "\n";
+    }
 
     return 1;
   }
@@ -944,12 +977,12 @@ int verifyFile(const Options &options, const std::string &path) {
   if (plain)
     return checkRequirements(options, path, generic, macho::Image(), nullptr);
 
-  if (util::isDirectory(path)) {
+  if (isBundle) {
     bundle::Bundle opened;
     signature::EmbeddedSignature embedded;
     std::string error;
 
-    if (!bundle::openBundle(path, options.bundleVersion, opened, error))
+    if (!bundle::openBundle(target, version, opened, error))
       return fail(path, error);
 
     if (opened.detached) {
@@ -1221,6 +1254,19 @@ int displayDiskImage(const Options &options, const std::string &path,
   return 0;
 }
 
+// The path of 'file' in the bundle as Apple's codesign shows it: the
+// bundle's real path, then the path in the bundle as it is, so that a
+// framework shows Versions/Current/<name>.
+std::string getShownPath(const bundle::Bundle &opened,
+                         const std::string &file) {
+  const std::string prefix = opened.root + "/";
+
+  if (opened.root.empty() || file.compare(0, prefix.size(), prefix))
+    return util::getRealPath(file);
+
+  return util::getRealPath(opened.root) + file.substr(opened.root.size());
+}
+
 // A bundle whose code is its Info.plist or a main executable that is not
 // Mach-O.
 int displayDetachedBundle(const Options &options, const std::string &path,
@@ -1234,9 +1280,9 @@ int displayDetachedBundle(const Options &options, const std::string &path,
     return fail(path, error);
 
   display::Description description;
-  description.executable = opened.executablePath.empty()
-                               ? util::getRealPath(opened.infoPlistPath)
-                               : util::getRealPath(opened.executablePath);
+  description.executable = getShownPath(
+      opened, opened.executablePath.empty() ? opened.infoPlistPath
+                                            : opened.executablePath);
   description.format = getBundleFormat(opened);
   description.hasInfoPlist = true;
   description.infoPlistData = opened.infoPlistData;
@@ -1257,6 +1303,7 @@ int displayFile(const Options &options, const std::string &path) {
   util::Bytes data;
   bundle::Bundle opened;
   std::string codePath = path;
+  std::string root, version;
 
   if (util::isDirectory(path)) {
     std::string error;
@@ -1268,6 +1315,11 @@ int displayFile(const Options &options, const std::string &path) {
       return displayDetachedBundle(options, path, opened);
 
     codePath = opened.executablePath;
+  } else if (findOwningBundle(options, path, root, version)) {
+    std::string error;
+
+    if (!bundle::openBundle(root, version, opened, error))
+      return fail(path, error);
   }
 
   if (int status = readCode(codePath, data, options.external != nullptr))
@@ -1337,7 +1389,7 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
 
     display::Description description;
-    description.executable = util::getRealPath(codePath);
+    description.executable = getShownPath(opened, codePath);
     description.format = display::getFormat(container);
 
     if (options.external && !options.architecture.empty())
@@ -1358,9 +1410,8 @@ int displayFile(const Options &options, const std::string &path) {
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset),
           slice.begin() + static_cast<ptrdiff_t>(image.infoPlistOffset +
                                                  image.infoPlistSize));
-      description.hasInfoPlist =
-          plist::parse(util::toString(description.infoPlistData),
-                       description.infoPlist);
+      description.hasInfoPlist = sign::parseInfoPlistSection(
+          description.infoPlistData, description.infoPlist);
     }
 
     if (int status = describeSignature(options, description, image,

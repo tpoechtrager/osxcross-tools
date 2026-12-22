@@ -88,3 +88,45 @@ TEST("CodeResources rules with repetitions that real rules use") {
            "");
   CHECK_EQ(checkWithRule(bundle, "^a" + repeat("\\+", 40) + "$"), "");
 }
+
+TEST("weak resource rules") {
+  // SecStaticCode::hasWeakResourceRules() and
+  // BundleDiskRep::allowedResourceOmissions() of Apple's
+  // libsecurity_codesigning.
+  const auto weak = [](const std::string &rules2,
+                       const std::string &resources, bool &version1) {
+    const std::string data =
+        "<plist version=\"1.0\"><dict><key>files</key><dict/>"
+        "<key>rules</key><dict/>" +
+        (rules2.empty() ? std::string()
+                        : "<key>files2</key><dict/><key>rules2</key><dict>" +
+                              rules2 + "</dict>") +
+        "</dict></plist>";
+    return bundle::hasWeakRules(util::toBytes(data), resources, version1);
+  };
+  const std::string all = "<key>^.*</key><true/>";
+  const std::string omit = "<dict><key>omit</key><true/></dict>";
+  bool version1 = true;
+
+  CHECK(!weak(all, "Resources/", version1));
+  CHECK(!version1);
+  CHECK(!weak(all + "<key>^Info\\.plist$</key>" + omit +
+                  "<key>^PkgInfo$</key>" + omit +
+                  "<key>^(.*/)?\\.DS_Store$</key>" + omit +
+                  "<key>^Resources/.*\\.lproj/locversion.plist$</key>" +
+                  omit,
+              "Resources/", version1));
+  CHECK(weak(all + "<key>^.*\\.lproj/locversion.plist$</key>" + omit,
+             "Resources/", version1));
+  CHECK(!weak(all + "<key>^.*\\.lproj/locversion.plist$</key>" + omit, "",
+              version1));
+  // The rules of the shallow signature of IOKit.framework in the iOS
+  // simulator runtime of Xcode 12.5.1, now a versioned framework.
+  CHECK(weak(all + "<key>^.*\\.lproj/locversion.plist$</key>" + omit, "./",
+             version1));
+  CHECK(weak("<key>^x</key><false/>", "", version1));
+  CHECK(weak("<key>^.*</key><dict><key>weight</key><real>1</real></dict>",
+             "", version1));
+  CHECK(!weak("", "Resources/", version1));
+  CHECK(version1);
+}

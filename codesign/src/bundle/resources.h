@@ -51,9 +51,11 @@ struct Rules {
   std::vector<Rule> rules2; // "rules2" for "files2"
 };
 
-// The rules that Apple's codesign uses by default: those of a macOS bundle
-// with Contents/ or a versioned framework, or those of a shallow bundle.
-Rules getDefaultRules(bool shallow);
+// The rules that Apple's codesign uses by default for a bundle whose
+// resource directory is 'resources' (Bundle::resources): those of a macOS
+// bundle with Contents/ or a versioned framework, with 'resources' in
+// place of "Resources/", or those of a shallow bundle for "".
+Rules getDefaultRules(const std::string &resources);
 
 // The rule with the highest weight that matches the path; nullptr if none
 // matches.
@@ -67,9 +69,9 @@ typedef std::function<bool(const std::string &path, util::Bytes &cdHash,
     NestedCodeInfo;
 
 // The nested code of a bundle, deepest first, in the order in which it
-// must be signed: bundles with an extension of hasBundleExtension() and
-// Mach-O files in the places where macOS bundles have nested code
-// (Frameworks/, PlugIns/, MacOS/, ...), also in shallow bundles.
+// must be signed: directories with a dot in their name and Mach-O files
+// in the places where macOS bundles have nested code (Frameworks/,
+// PlugIns/, MacOS/, ...), also in shallow bundles.
 bool findNestedCode(const Bundle &bundle, std::vector<std::string> &paths,
                     std::string &error);
 
@@ -103,14 +105,38 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband mode = CHECK_XATTRS);
 
+// Whether the CodeResources 'data' of a bundle has only version 1 rules
+// ('version1') or weak rules (SecStaticCode::hasWeakResourceRules() of
+// Apple's libsecurity_codesigning): rules2 without "^.*" = true, or an omit
+// rule other than those of .DS_Store, Info.plist, PkgInfo and
+// locversion.plist in the resource directory 'resources'
+// (Bundle::resources).
+bool hasWeakRules(const util::Bytes &data, const std::string &resources,
+                  bool &version1);
+
+// The content directory (real path) and the rules of files2 of a bundle
+// whose resources are being checked.
+struct ResourceScope {
+  std::string root;
+  std::vector<Rule> rules;
+};
+
 // Compares the bundle with its CodeResources, with the rules stored in
 // them. Each problem is a line as Apple's codesign prints it: "file
 // modified: <path>", "file added: <path>" or "file missing: <path>".
+// With 'strictSymlinks', a symbolic link must resolve to /System/ or
+// /Library/ (absolute links), or to a path that the rules of this bundle
+// or of one of 'scopes', the bundles that contain it, include; else it is
+// "file modified". 'invalidSymlink' tells whether the first problem is
+// such a link. The scope of this bundle is on 'scopes' while 'nested' is
+// called.
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
                         std::string &error, bool strictSymlinks = false,
-                        bool strictSideband = false);
+                        bool strictSideband = false,
+                        std::vector<ResourceScope> *scopes = nullptr,
+                        bool *invalidSymlink = nullptr);
 
 } // namespace bundle
 

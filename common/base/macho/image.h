@@ -84,6 +84,10 @@ struct Image {
   bool hasUUID;
   uint8_t uuid[16];
 
+  // The LC_BUILD_VERSION commands first, then the LC_VERSION_MIN_* ones,
+  // each in file order: Apple's codesign reads the first LC_BUILD_VERSION
+  // even after an LC_VERSION_MIN_MACOSX (MachOBase::version() in
+  // libsecurity_utilities), and so does front().
   std::vector<BuildVersion> buildVersions;
 
   // __TEXT,__info_plist; size 0 if there is none.

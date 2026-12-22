@@ -53,12 +53,14 @@ bool signBundle(const std::string &path, const SignOptions &options,
                 std::string &error);
 
 struct VerifyResult {
-  VerifyResult() : nestedCodeModified(false) {}
+  VerifyResult() : nestedCodeModified(false), invalidSymlink(false) {}
 
   verify::Result code;               // the main code, or nested code
   std::vector<std::string> problems; // of the sealed resources
   // The first problem is nested code that does not match its seal.
   bool nestedCodeModified;
+  // The first problem is a symbolic link that --strict=symlinks rejects.
+  bool invalidSymlink;
   std::string subcomponent;          // nested code that failed
   // "--prepared:<path>" and "--validated:<path>" for each nested code
   // that was checked, as Apple's codesign prints them from -vvv on.

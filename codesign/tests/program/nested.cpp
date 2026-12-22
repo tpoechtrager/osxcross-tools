@@ -101,6 +101,38 @@ TEST("code nested in nested code") {
                      "--validated:" + shownLib + "\n");
 }
 
+TEST("nested bundles with any extension") {
+  // Apple's codesign takes every directory with a dot in its name in a
+  // nested place as a bundle (ResourceBuilder::scan() in
+  // libsecurity_codesigning). Xcode has such plug-ins (.dvtplugin,
+  // .xrplugin, .devicekitplugin); Apple's codesign on macOS 26 verifies
+  // them as nested code.
+  const std::string app = harness::makeMacApp();
+  const std::string plugin = app + "/Contents/PlugIns/Tool.dvtplugin";
+  harness::writeInfoPlist(plugin + "/Contents/Info.plist",
+                          "com.example.tool", "Tool");
+  const std::string fixture = harness::copyMachO("arm64-bundle");
+  REQUIRE(ut::makeDirs(plugin + "/Contents/MacOS"));
+  REQUIRE(!rename(fixture.c_str(), (plugin + "/Contents/MacOS/Tool").c_str()));
+  REQUIRE(ut::writeFile(app + "/Contents/PlugIns/data/a.txt", "a"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  // Sealed with its CDHash, not file by file; a directory without a dot
+  // stays a directory of files.
+  const harness::BundleCheck check =
+      harness::checkBundle(app + "/Contents", app + "/Contents/MacOS/App",
+                           app + "/Contents/Info.plist");
+  CHECK_EQ(check.errors, "");
+  CHECK_CONTAINS(check.files2 + ",", ",PlugIns/Tool.dvtplugin,");
+  CHECK_NOT_CONTAINS(check.files2, "PlugIns/Tool.dvtplugin/");
+  CHECK_CONTAINS(check.files2 + ",", ",PlugIns/data/a.txt,");
+
+  const std::string real = util::getRealPath(app);
+  ut::RunResult result = harness::runCodesign({"-vvv", "--deep", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, lines(real + "/Contents/PlugIns/Tool.dvtplugin"));
+}
+
 TEST("nested code that fails") {
   std::string real;
   std::string app = makeSignedApp(real);
@@ -123,11 +155,11 @@ TEST("nested code that fails") {
   REQUIRE(harness::runCodesign({"-f", "-s", "-", "-i", "other",
                                 app + "/Contents/PlugIns/Plugin.bundle"})
               .exitCode == 0);
-  result = harness::runCodesign({"-v", app});
+  result = harness::runCodesign({"-vv", app});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, app + ": nested code is modified or invalid\n"
-                             "file modified: " +
-                           real + "/Contents/PlugIns/Plugin.bundle\n");
+  CHECK_EQ(result.err, app + ": nested code is modified or invalid\n");
+  CHECK_EQ(result.out,
+           "file modified: " + real + "/Contents/PlugIns/Plugin.bundle\n");
 
   // A changed Info.plist of a framework, also without --deep.
   app = makeSignedApp(real);
@@ -163,8 +195,9 @@ TEST("resources of nested code with --deep") {
   CHECK(result.err.find("--validated:" + lib) == std::string::npos);
   CHECK_CONTAINS(result.err, app + ": a sealed resource is missing or "
                                    "invalid\nIn subcomponent: " +
-                                 lib + "\nfile added: " + lib +
-                                 "/Versions/Current/Resources/new.txt\n");
+                                 lib + "\n");
+  CHECK_EQ(result.out,
+           "file added: " + lib + "/Versions/Current/Resources/new.txt\n");
 }
 
 TEST("a missing CodeResources") {

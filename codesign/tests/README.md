@@ -54,6 +54,24 @@ images of `hdiutil`, and compares them byte by byte. Use `tar` to copy the direc
 symbolic links stay. The script lists the cases in which the result of Apple's codesign on macOS
 26.0 is expected to differ, with the reason.
 
+`prepare-real` replaces `prepare` with code that Apple signed, such as apps, frameworks, plug-ins  
+and Mach-O files copied from Xcode. Put them into one directory; they stay on your machines and  
+are never committed. `check` and `compare` then run as above.
+
+```sh
+tests/scripts/macos-check.sh prepare-real /tmp/real ~/bundles   # Linux
+```
+
+Each entry is signed again four times: ad hoc and with the Developer ID identity of  
+`scripts/mkpki.sh`, each with and without `--deep`, all with `--timestamp=none`. `check` and  
+`compare` also run `-d`, `-r-`, `--entitlements` and `-v` of both tools on the copies with the  
+signatures of Apple and compare the output. Spaces in names become `_`, and each case is named  
+after its kind (`real-deep-<name>`), so a bundle that has no `CFBundleExecutable` and relies on  
+its name loses its executable in both tools. With `--deep`, nested code can get other signing  
+times than the bundle, so the cases `cert-real-deep-*` can differ in those bytes. `compare` does  
+not sign a case again if Apple's file has no single signing time, for example an object file,  
+which Apple's codesign signs in extended attributes.
+
 ## Layout
 
 The test framework is in [`../../test-framework/`](../../test-framework/), shared with the other  

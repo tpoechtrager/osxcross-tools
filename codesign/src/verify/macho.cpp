@@ -27,6 +27,30 @@ bool fail(Result &result, Status status, const std::string &detail) {
   return false;
 }
 
+// MachORep::candidate() of Apple's libsecurity_codesigning: other files,
+// such as object files, are plain files for Apple's codesign, and it names
+// no architecture when they are not signed.
+bool isCode(const util::Bytes &slice) {
+  const uint32_t preload = 5; // MH_PRELOAD
+  macho::Image image;
+  std::string ignored;
+
+  if (!macho::parseImage(slice, image, ignored))
+    return false;
+
+  switch (image.fileType) {
+  case macho::FileTypeExecute:
+  case macho::FileTypeDylib:
+  case macho::FileTypeDylinker:
+  case macho::FileTypeBundle:
+  case macho::FileTypeKextBundle:
+  case preload:
+    return true;
+  default:
+    return false;
+  }
+}
+
 bool checkSlice(const util::Bytes &slice, const Options &options,
                 Result &result) {
   macho::Image image;
@@ -112,8 +136,8 @@ Result verifyMachO(const util::Bytes &data, const Options &options) {
     if (!checkSlice(slice, options, result)) {
       // Apple's codesign names the architecture of thin files, too, but
       // not for CodeResources.
-      if (result.status == NOT_SIGNED || result.status == INVALID ||
-          result.status == INVALID_INFO_PLIST)
+      if ((result.status == NOT_SIGNED && isCode(slice)) ||
+          result.status == INVALID || result.status == INVALID_INFO_PLIST)
         result.architecture = arch;
 
       return result;

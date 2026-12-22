@@ -55,8 +55,13 @@ bool checkDirectory(const uint8_t *code, uint64_t codeLimit,
       if (stored == zero)
         continue;
 
-      if (!components.hasInfoPlist)
-        return fail(result, "Info.plist is bound but missing");
+      // errSecCSInfoPlistFailed, as for a changed Info.plist
+      // (errorForSlot() in SecStaticCode).
+      if (!components.hasInfoPlist) {
+        fail(result, "Info.plist is bound but missing");
+        result.status = INVALID_INFO_PLIST;
+        return false;
+      }
 
       actual = signature::hashData(type, components.infoPlist.data(),
                                    components.infoPlist.size());

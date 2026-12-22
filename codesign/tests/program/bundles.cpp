@@ -57,11 +57,16 @@ TEST("sign, verify, display and unsign an app") {
   CHECK_EQ(result.err, app + ": is already signed\n");
 
   REQUIRE(ut::writeFile(app + "/Contents/Resources/a.txt", "x"));
+  // As Apple's codesign on macOS 26: the list of files from -vv on, on
+  // the standard output.
   result = harness::runCodesign({"-v", app});
   CHECK_EQ(result.exitCode, 1);
-  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n"
-                             "file modified: " +
-                           util::getRealPath(app) +
+  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "");
+  result = harness::runCodesign({"-vv", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": a sealed resource is missing or invalid\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(app) +
                            "/Contents/Resources/a.txt\n");
 
   result = harness::runCodesign({"--remove-signature", app});
@@ -280,6 +285,245 @@ TEST("strict symlinks resolves chains and checks the sealed destination") {
                  {"-v", "--strict", "--ignore-resources", app}).exitCode, 0);
     REQUIRE(std::remove(link.c_str()) == 0);
   }
+}
+
+TEST("strict symlinks into nested code and into the outer bundle") {
+  // Measured with Apple's codesign on macOS 26.0: links to files of
+  // nested code are valid; a link of nested code into the bundle that
+  // contains it is valid with --deep from that bundle, if its rules
+  // include the destination. Xcode.app has such links in
+  // Contents/Developer/usr/bin and Instruments.app.
+  const std::string app = harness::makeMacApp();
+  const std::string dir = app + "/Contents/Resources/";
+  REQUIRE(ut::makeSymlink("../Frameworks/Lib.framework/Resources/Info.plist",
+                          dir + "nested"));
+  REQUIRE(ut::makeSymlink("../Frameworks/Lib.framework/Lib",
+                          dir + "nested-code"));
+  const std::string inner = app + "/Contents/Helpers/Inner.app/Contents";
+  harness::writeInfoPlist(inner + "/Info.plist", "com.example.inner",
+                          "Inner");
+  const std::string fixture = harness::copyMachO("arm64-exe");
+  REQUIRE(ut::makeDirs(inner + "/MacOS"));
+  REQUIRE(!rename(fixture.c_str(), (inner + "/MacOS/Inner").c_str()));
+  REQUIRE(ut::makeDirs(inner + "/Resources"));
+  REQUIRE(ut::makeSymlink("../../../../Resources/a.txt",
+                          inner + "/Resources/outer"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  ut::RunResult result =
+      harness::runCodesign({"-v", "--deep", "--strict", app});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_EQ(result.err, "");
+
+  // Alone, the inner app has a link out of the bundle.
+  const std::string innerApp = app + "/Contents/Helpers/Inner.app";
+  result = harness::runCodesign({"-vv", "--strict", innerApp});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err,
+           innerApp + ": invalid destination for symbolic link in bundle\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(inner) +
+                           "/Resources/outer\n");
+
+  // The outer Info.plist is omitted by the rules of the outer bundle.
+  REQUIRE(ut::makeSymlink("../../../../Info.plist",
+                          inner + "/Resources/outer-info"));
+  REQUIRE(harness::runCodesign({"-f", "-s", "-", "--deep", app}).exitCode ==
+          0);
+  result = harness::runCodesign({"-vv", "--deep", "--strict", app});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, app + ": invalid destination for symbolic link in "
+                             "bundle\nIn subcomponent: " +
+                           util::getRealPath(innerApp) + "\n");
+  CHECK_EQ(result.out, "file modified: " + util::getRealPath(inner) +
+                           "/Resources/outer-info\n");
+}
+
+TEST("the main executable stands for its bundle") {
+  // Apple's codesign on macOS 26 verifies and shows the main executable
+  // of a bundle as the bundle (DiskRep::bestGuess() in
+  // libsecurity_codesigning): Contents/MacOS/<name>, Versions/A/<name>
+  // and the executable of a shallow bundle. Other code in the bundle stays
+  // a Mach-O file.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string main = app + "/Contents/MacOS/App";
+  const std::string lib =
+      app + "/Contents/Frameworks/Lib.framework/Versions/A/Lib";
+
+  for (const std::string &path : {main, lib}) {
+    ut::Context context(path);
+    ut::RunResult result = harness::runCodesign({"-vv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_EQ(result.err, path + ": valid on disk\n" + path +
+                             ": satisfies its Designated Requirement\n");
+    result = harness::runCodesign({"-dvvv", path});
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err, "bundle with Mach-O thin (arm64)\n");
+    CHECK_CONTAINS(result.err, "Sealed Resources version=2 rules=13");
+  }
+
+  const std::string helper = app + "/Contents/MacOS/helper";
+  ut::RunResult result = harness::runCodesign({"-dvvv", helper});
+  CHECK_CONTAINS(result.err, "Format=Mach-O thin (x86_64)\n");
+
+  const std::string mobile = harness::makeShallowApp();
+  REQUIRE(harness::runCodesign({"-s", "-", mobile}).exitCode == 0);
+  result = harness::runCodesign({"-v", mobile + "/Mobile"});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-dvvv", mobile + "/Mobile"});
+  CHECK_CONTAINS(result.err, "bundle with Mach-O thin (arm64)\n");
+}
+
+TEST("a main executable copied out of its bundle") {
+  // Apple's codesign on macOS 26, for framework executables of Xcode 27.3
+  // copied without their bundle: the bound Info.plist is missing, and
+  // there are no resources to show.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  std::string data;
+  REQUIRE(ut::readFile(app + "/Contents/MacOS/App", data));
+  const std::string path = ut::tmpDir() + "/App";
+  REQUIRE(ut::writeFile(path, data, 0755));
+
+  ut::RunResult result = harness::runCodesign({"-v", path});
+  CHECK_EQ(result.exitCode, 1);
+  CHECK_EQ(result.err, path + ": invalid Info.plist (plist or signature "
+                              "have been modified)\nIn architecture: arm64\n");
+  result = harness::runCodesign({"-dvvv", path});
+  CHECK_EQ(result.exitCode, 0);
+  CHECK_CONTAINS(result.err, "Format=Mach-O thin (arm64)\n");
+  CHECK_CONTAINS(result.err, "Info.plist=not bound\n");
+  CHECK_CONTAINS(result.err, "Sealed Resources=none\n");
+}
+
+TEST("a framework shows its executable in Versions/Current") {
+  // As Apple's codesign on macOS 26 shows the frameworks of Xcode 27.3.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+  const std::string lib = app + "/Contents/Frameworks/Lib.framework";
+  const std::string real = util::getRealPath(lib);
+
+  for (const std::vector<std::string> &args :
+       {std::vector<std::string>({"-dvvv", lib}),
+        std::vector<std::string>({"-d", "-r-", lib})}) {
+    ut::Context context(args[0] + " " + args[1]);
+    ut::RunResult result = harness::runCodesign(args);
+    CHECK_EQ(result.exitCode, 0);
+    CHECK_CONTAINS(result.err,
+                   "Executable=" + real + "/Versions/Current/Lib\n");
+  }
+
+  ut::RunResult result =
+      harness::runCodesign({"-dv", "--bundle-version", "A", lib});
+  CHECK_CONTAINS(result.err, "Executable=" + real + "/Versions/A/Lib\n");
+}
+
+TEST("a versioned framework with Info.plist in the version directory") {
+  // The layout of IOKit.framework in the iOS simulator runtime of Xcode
+  // 12.5.1: Versions/A/Info.plist, no Resources/. Apple's codesign on
+  // macOS 26.0 verified and signed it; its default rules then have "./"
+  // where they have "Resources/" for other frameworks.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  const std::string version = lib + "/Versions/A";
+  harness::writeInfoPlist(version + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (version + "/Kit").c_str()));
+  REQUIRE(ut::makeSymlink("A", lib + "/Versions/Current"));
+  REQUIRE(ut::makeSymlink("Versions/Current/Kit", lib + "/Kit"));
+  REQUIRE(ut::writeFile(version + "/data.txt", "data"));
+
+  ut::RunResult result = harness::runCodesign({"-s", "-", lib});
+  CHECK_EQ(result.exitCode, 0);
+  const harness::BundleCheck check = harness::checkBundle(
+      version, version + "/Kit", version + "/Info.plist");
+  CHECK_EQ(check.errors, "");
+  CHECK_EQ(check.files2, "data.txt");
+
+  std::string resources;
+  REQUIRE(ut::readFile(version + "/_CodeSignature/CodeResources",
+                       resources));
+  for (const char *rule :
+       {"<key>^./</key>", "<key>^./.*\\.lproj/</key>",
+        "<key>^./.*\\.lproj/locversion.plist$</key>",
+        "<key>^./Base\\.lproj/</key>"}) {
+    ut::Context context(rule);
+    CHECK_CONTAINS(resources, rule);
+  }
+  CHECK_NOT_CONTAINS(resources, "Resources/");
+
+  result = harness::runCodesign({"-v", "--strict", lib});
+  CHECK_EQ(result.exitCode, 0);
+  result = harness::runCodesign({"-dvvv", lib});
+  CHECK_CONTAINS(result.err, "Info.plist entries=2\n");
+}
+
+TEST("a shallow bundle with a Resources directory") {
+  // CFBundle reads such a bundle as one with Resources/Info.plist, and
+  // Apple's codesign on macOS 26.0 signed it with the rules of a macOS
+  // bundle and without binding the Info.plist at the top.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  harness::writeInfoPlist(lib + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (lib + "/Kit").c_str()));
+  REQUIRE(ut::writeFile(lib + "/Resources/r.txt", "r"));
+  REQUIRE(harness::runCodesign({"-s", "-", lib}).exitCode == 0);
+
+  std::string resources;
+  REQUIRE(ut::readFile(lib + "/_CodeSignature/CodeResources", resources));
+  CHECK_CONTAINS(resources, "<key>^Resources/.*\\.lproj/</key>");
+  CHECK_CONTAINS(resources, "<key>^[^/]+$</key>");
+  ut::RunResult result = harness::runCodesign({"-dvvv", lib});
+  CHECK_CONTAINS(result.err, "Info.plist=not bound\n");
+  CHECK_CONTAINS(result.err, "Sealed Resources version=2 rules=13 files=1\n");
+  CHECK_EQ(harness::runCodesign({"-v", lib}).exitCode, 0);
+}
+
+TEST("weak resource rules are refused unless --no-strict") {
+  // As IOKit.framework of the iOS simulator runtime of Xcode 12.5.1: a
+  // signature with the rules of a shallow bundle, in a versioned
+  // framework. Apple's codesign on macOS 26.0 refused it with -v and every
+  // --strict option, and accepted it with --no-strict.
+  const std::string lib = ut::tmpDir() + "/Kit.framework";
+  const std::string shallow = ut::tmpDir() + "/A";
+  harness::writeInfoPlist(shallow + "/Info.plist", "com.example.kit", "Kit");
+  const std::string fixture = harness::copyMachO("arm64-dylib");
+  REQUIRE(!rename(fixture.c_str(), (shallow + "/Kit").c_str()));
+  REQUIRE(harness::runCodesign({"-s", "-", shallow}).exitCode == 0);
+  REQUIRE(ut::makeDirs(lib + "/Versions"));
+  REQUIRE(!rename(shallow.c_str(), (lib + "/Versions/A").c_str()));
+  REQUIRE(ut::makeSymlink("A", lib + "/Versions/Current"));
+
+  for (const char *flag : {"-v", "--strict", "--strict=symlinks"}) {
+    ut::Context context(flag);
+    ut::RunResult result = harness::runCodesign({"-v", flag, lib});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, lib + ": resource envelope is obsolete (custom omit "
+                               "rules)\n");
+  }
+
+  CHECK_EQ(harness::runCodesign({"-v", "--no-strict", lib}).exitCode, 0);
+}
+
+TEST("a broken symbolic link with --strict=sideband") {
+  // Apple's codesign on macOS 26.0 reads the attributes of the
+  // destination, so a broken link ends the check; --strict=symlinks alone
+  // reports the destination, --no-strict nothing.
+  const std::string app = harness::makeMacApp();
+  REQUIRE(ut::makeSymlink("missing", app + "/Contents/Resources/broken"));
+  REQUIRE(harness::runCodesign({"-s", "-", "--deep", app}).exitCode == 0);
+
+  for (const char *flag : {"--strict", "--strict=sideband"}) {
+    ut::Context context(flag);
+    ut::RunResult result = harness::runCodesign({"-v", flag, app});
+    CHECK_EQ(result.exitCode, 1);
+    CHECK_EQ(result.err, app + ": No such file or directory\n");
+  }
+
+  ut::RunResult result =
+      harness::runCodesign({"-v", "--strict=symlinks", app});
+  CHECK_EQ(result.err,
+           app + ": invalid destination for symbolic link in bundle\n");
+  CHECK_EQ(harness::runCodesign({"-v", app}).exitCode, 0);
 }
 
 TEST("unknown strict options are rejected") {

@@ -21,6 +21,7 @@
 #endif
 
 #include <algorithm>
+#include <iterator>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -63,10 +64,10 @@ const char *const NestedDirs =
 
 } // unnamed namespace
 
-Rules getDefaultRules(bool shallow) {
+Rules getDefaultRules(const std::string &resources) {
   Rules result;
 
-  if (shallow) {
+  if (resources.empty()) {
     result.rules = {
         makeRule("^.*", 1, false, false, false),
         makeRule("^.*\\.lproj/", 1000, false, true, false),
@@ -90,11 +91,11 @@ Rules getDefaultRules(bool shallow) {
   }
 
   result.rules = {
-      makeRule("^Resources/", 1, false, false, false),
-      makeRule("^Resources/.*\\.lproj/", 1000, false, true, false),
-      makeRule("^Resources/.*\\.lproj/locversion.plist$", 1100, true, false,
-               false),
-      makeRule("^Resources/Base\\.lproj/", 1010, false, false, false),
+      makeRule("^" + resources, 1, false, false, false),
+      makeRule("^" + resources + ".*\\.lproj/", 1000, false, true, false),
+      makeRule("^" + resources + ".*\\.lproj/locversion.plist$", 1100, true,
+               false, false),
+      makeRule("^" + resources + "Base\\.lproj/", 1010, false, false, false),
       makeRule("^version.plist$", 1, false, false, false),
   };
   result.rules2 = {
@@ -104,11 +105,11 @@ Rules getDefaultRules(bool shallow) {
       makeRule("^.*", 1, false, false, false),
       makeRule("^Info\\.plist$", 20, true, false, false),
       makeRule("^PkgInfo$", 20, true, false, false),
-      makeRule("^Resources/", 20, false, false, false),
-      makeRule("^Resources/.*\\.lproj/", 1000, false, true, false),
-      makeRule("^Resources/.*\\.lproj/locversion.plist$", 1100, true, false,
-               false),
-      makeRule("^Resources/Base\\.lproj/", 1010, false, false, false),
+      makeRule("^" + resources, 20, false, false, false),
+      makeRule("^" + resources + ".*\\.lproj/", 1000, false, true, false),
+      makeRule("^" + resources + ".*\\.lproj/locversion.plist$", 1100, true,
+               false, false),
+      makeRule("^" + resources + "Base\\.lproj/", 1010, false, false, false),
       makeRule("^[^/]+$", 10, false, false, true),
       makeRule("^embedded\\.provisionprofile$", 20, false, false, false),
       makeRule("^version\\.plist$", 20, false, false, false),
@@ -190,7 +191,11 @@ bool walk(const Bundle &bundle, const std::vector<Rule> &rules,
     }
 
     if (util::isDirectory(fullPath)) {
-      if (nestedAware && rule && rule->nested && hasBundleExtension(name)) {
+      // Apple's codesign takes any directory with a dot in its name as a
+      // nested bundle (ResourceBuilder::scan()), such as Xcode's
+      // .dvtplugin and .xrplugin bundles.
+      if (nestedAware && rule && rule->nested &&
+          name.find('.') != std::string::npos) {
         out.push_back({NESTED_ENTRY, path, fullPath, rule});
         continue;
       }
@@ -373,7 +378,7 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
                    std::string &error) {
   // The rules of shallow bundles have no nested code: they seal it as
   // plain files, and Apple's codesign --deep does not sign it.
-  if (bundle.shallow)
+  if (bundle.resources.empty())
     return true;
 
   const std::vector<Rule> rules = {makeRule(NestedDirs, 10, false, false,
@@ -406,40 +411,57 @@ bool collectNested(const Bundle &bundle, std::vector<std::string> &paths,
   return true;
 }
 
-// getRealPath returns its input on failure. A resolved link cannot
-// name itself, so this also rejects broken links and cycles.
-bool validDestination(
-    const Bundle &bundle, const std::string &path, const std::string &target,
-    const std::map<std::string, const plist::Value *> &sealed) {
+// SecStaticCode::validateSymlinkResource() of Apple's
+// libsecurity_codesigning: an absolute link must resolve into /System/ or
+// /Library/; a relative one into the innermost bundle of 'scopes' (the
+// last one first) whose content directory contains the destination, to a
+// path that its rules include (ResourceBuilder::includes()). Apple's
+// codesign on macOS 26 accepts links to files of nested code and, with
+// --deep, links of nested code into the bundle that contains it.
+// getRealPath returns its input on failure. A resolved link cannot name
+// itself, so this also rejects broken links and cycles.
+bool validDestination(const Bundle &bundle, const std::string &path,
+                      const std::string &target,
+                      const std::vector<ResourceScope> &scopes) {
   const std::string link = util::joinPath(bundle.contentDir, path);
   const std::string destination = util::getRealPath(link);
 
   if (destination == link)
     return false;
 
-  if (platform::isAbsolutePath(target))
-    return destination.find("/System/") == 0;
+  if (platform::isAbsolutePath(target)) {
+    for (const char *allowed : {"/System/", "/Library/"}) {
+      const std::string prefix = allowed;
 
-  const std::string root = util::getRealPath(bundle.contentDir);
+      if (destination.size() > prefix.size() &&
+          destination.compare(0, prefix.size(), prefix) == 0)
+        return true;
+    }
 
-  if (destination == root)
-    return true;
-
-  if (destination.find(root + "/") != 0)
     return false;
+  }
 
-  const std::string relative = destination.substr(root.size() + 1);
+  for (auto scope = scopes.rbegin(); scope != scopes.rend(); ++scope) {
+    if (destination == scope->root)
+      return true;
 
-  if (relative == "_CodeSignature" || relative.find("_CodeSignature/") == 0 ||
-      relative == "_MASReceipt" || relative.find("_MASReceipt/") == 0)
-    return false;
+    if (destination.compare(0, scope->root.size() + 1, scope->root + "/"))
+      continue;
 
-  if (util::isDirectory(destination) || sealed.count(relative))
-    return true;
+    // The exclusions of BundleDiskRep::adjustResources().
+    const std::string relative = destination.substr(scope->root.size() + 1);
 
-  // The main executable is signed separately and absent from files2.
-  return !bundle.executablePath.empty() &&
-         destination == util::getRealPath(bundle.executablePath);
+    if (relative == "_CodeSignature" ||
+        relative.compare(0, 15, "_CodeSignature/") == 0 ||
+        relative == "CodeResources" || relative == "_MASReceipt" ||
+        relative.compare(0, 12, "_MASReceipt/") == 0)
+      return false;
+
+    const Rule *rule = matchRule(scope->rules, relative);
+    return rule && !rule->omit;
+  }
+
+  return false;
 }
 
 } // unnamed namespace
@@ -588,7 +610,7 @@ bool checkMainSideband(const Bundle &bundle, Sideband sideband,
 bool buildCodeResources(const Bundle &bundle, bool sha1,
                         const NestedCodeInfo &nested, util::Bytes &data,
                         std::string &error, Sideband sideband) {
-  const Rules rules = getDefaultRules(bundle.shallow);
+  const Rules rules = getDefaultRules(bundle.resources);
   plist::Value files, files2;
 
   if (!buildFiles(bundle, rules.rules, /*version2=*/false, sha1, nested,
@@ -606,11 +628,57 @@ bool buildCodeResources(const Bundle &bundle, bool sha1,
   return true;
 }
 
+bool hasWeakRules(const util::Bytes &data, const std::string &resources,
+                  bool &version1) {
+  plist::Value stored;
+  version1 = false;
+
+  if (!plist::parse(util::toString(data), stored) || !stored.isDict())
+    return false;
+
+  const plist::Value &rules = stored["rules2"];
+
+  if (!rules.isDict()) {
+    version1 = stored["rules"].isDict();
+    return false;
+  }
+
+  // BundleDiskRep::allowedResourceOmissions().
+  const std::string allowed[] = {"^(.*/)?\\.DS_Store$", "^Info\\.plist$",
+                                 "^PkgInfo$",
+                                 "^" + resources +
+                                     ".*\\.lproj/locversion.plist$"};
+  bool coversAll = false;
+
+  for (size_t i = 0; i < rules.keys.size(); ++i) {
+    const std::string &pattern = rules.keys[i];
+    const plist::Value &value = rules.values[i];
+
+    if (pattern == "^.*" && value.type == plist::Value::BOOLEAN &&
+        value.boolean) {
+      coversAll = true;
+      continue;
+    }
+
+    const bool omit = value.type == plist::Value::BOOLEAN
+                          ? !value.boolean
+                          : value["omit"].boolean;
+
+    if (omit && std::find(std::begin(allowed), std::end(allowed),
+                          pattern) == std::end(allowed))
+      return true;
+  }
+
+  return !coversAll;
+}
+
 bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                         const NestedCodeInfo &nested,
                         std::vector<std::string> &problems,
                         std::string &error, bool strictSymlinks,
-                        bool strictSideband) {
+                        bool strictSideband,
+                        std::vector<ResourceScope> *scopes,
+                        bool *invalidSymlink) {
   plist::Value stored;
 
   if (!plist::parse(util::toString(data), stored) || !stored.isDict() ||
@@ -623,6 +691,15 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
 
   if (!rulesFromPlist(stored["rules2"], rules, error))
     return false;
+
+  // This bundle is the innermost scope while its nested code is checked.
+  std::vector<ResourceScope> ownScopes;
+  std::vector<ResourceScope> &stack = scopes ? *scopes : ownScopes;
+  stack.push_back({util::getRealPath(bundle.contentDir), rules});
+  struct Pop {
+    std::vector<ResourceScope> &stack;
+    ~Pop() { stack.pop_back(); }
+  } pop{stack};
 
   const plist::Value &storedFiles = stored["files2"];
   bool sha1 = false;
@@ -649,6 +726,25 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
                   error, strictSideband ? CHECK_XATTRS : IGNORE_XATTRS))
     return false;
 
+  // Apple's codesign on macOS 26 reads the attributes of the destination
+  // of a symbolic link, and a broken link ends the check with "No such
+  // file or directory". Signing does not check links.
+  for (size_t i = 0; strictSideband && i < actual.keys.size(); ++i) {
+    if (!actual.values[i]["symlink"].isString())
+      continue;
+
+    const std::string link = util::joinPath(bundle.contentDir, actual.keys[i]);
+    platform::FileInfo info;
+
+    if (!platform::getFileInfo(link, /*followLinks=*/true, info)) {
+      error = platform::getErrorMessage(errno);
+      return false;
+    }
+
+    if (!checkSideband(util::getRealPath(link), CHECK_XATTRS, error))
+      return false;
+  }
+
   std::map<std::string, const plist::Value *> expected, found;
 
   for (size_t i = 0; i < storedFiles.keys.size(); ++i)
@@ -656,6 +752,11 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
 
   for (size_t i = 0; i < actual.keys.size(); ++i)
     found[actual.keys[i]] = &actual.values[i];
+
+  const size_t first = problems.size();
+
+  if (invalidSymlink)
+    *invalidSymlink = false;
 
   for (const auto &entry : expected) {
     const auto other = found.find(entry.first);
@@ -679,9 +780,11 @@ bool checkCodeResources(const Bundle &bundle, const util::Bytes &data,
       problems.push_back("file modified: " + entry.first);
     } else if (strictSymlinks && b["symlink"].isString() &&
                !validDestination(bundle, entry.first, b["symlink"].string,
-                                 expected)) {
-      error = "invalid destination for symbolic link in bundle";
-      return false;
+                                 stack)) {
+      if (invalidSymlink && problems.size() == first)
+        *invalidSymlink = true;
+
+      problems.push_back("file modified: " + entry.first);
     }
   }
 

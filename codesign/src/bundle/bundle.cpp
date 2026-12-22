@@ -65,24 +65,6 @@ std::string Bundle::getCodeResourcesPath() const {
   return util::joinPath(contentDir, "_CodeSignature/CodeResources");
 }
 
-bool hasBundleExtension(const std::string &name) {
-  static const char *const Extensions[] = {
-      ".app",    ".framework", ".appex",   ".xpc",
-      ".bundle", ".plugin",    ".kext",    ".systemextension",
-      ".dext",   ".qlgenerator", ".mdimporter", ".prefPane",
-      ".saver",  ".service",   ".wdgt",    ".ideplugin"};
-
-  for (const char *extension : Extensions) {
-    const std::string text = extension;
-
-    if (name.size() > text.size() &&
-        !name.compare(name.size() - text.size(), text.size(), text))
-      return true;
-  }
-
-  return false;
-}
-
 bool openBundle(const std::string &path, const std::string &version,
                 Bundle &bundle, std::string &error) {
   Bundle result;
@@ -96,11 +78,24 @@ bool openBundle(const std::string &path, const std::string &version,
   if (util::isDirectory(util::joinPath(path, "Contents"))) {
     result.contentDir = util::joinPath(path, "Contents");
     result.infoPlistPath = util::joinPath(result.contentDir, "Info.plist");
+    result.resources = "Resources/";
   } else if (util::isDirectory(versionDir)) {
     result.versioned = true;
     result.contentDir = versionDir;
     result.infoPlistPath =
         util::joinPath(result.contentDir, "Resources/Info.plist");
+    result.resources = "Resources/";
+
+    // Apple's codesign on macOS 26 reads and signs such a framework, and
+    // its default rules then start with "^./".
+    const std::string topInfo =
+        util::joinPath(result.contentDir, "Info.plist");
+
+    if (!util::isRegularFile(result.infoPlistPath) &&
+        util::isRegularFile(topInfo)) {
+      result.infoPlistPath = topInfo;
+      result.resources = "./";
+    }
   } else if (!version.empty()) {
     error = "bundle format unrecognized, invalid, or unsuitable";
     return false;
@@ -109,9 +104,14 @@ bool openBundle(const std::string &path, const std::string &version,
     result.shallow = true;
     result.infoPlistPath = util::joinPath(path, "Info.plist");
 
-    if (!util::isRegularFile(result.infoPlistPath) &&
-        util::isRegularFile(util::joinPath(path, "Resources/Info.plist")))
+    // With a Resources/ directory, CFBundle reads Resources/Info.plist,
+    // not Info.plist, and Apple's codesign on macOS 26 uses the rules of a
+    // macOS bundle, as for PhoneNumberResolver.framework in the iOS
+    // simulator runtime of Xcode 12.5.1, whose Info.plist is not bound.
+    if (util::isDirectory(util::joinPath(path, "Resources"))) {
       result.infoPlistPath = util::joinPath(path, "Resources/Info.plist");
+      result.resources = "Resources/";
+    }
   }
 
   const bool hasInfo =

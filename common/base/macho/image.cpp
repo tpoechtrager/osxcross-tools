@@ -13,6 +13,7 @@
 
 #include "common/base/macho/image.h"
 
+#include <cstddef>
 #include <cstring>
 
 #include "common/base/macho/macho.h"
@@ -140,6 +141,7 @@ bool parseImage(const util::Bytes &slice, Image &image, std::string &error) {
 bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
                 std::string &error) {
   Image result;
+  size_t buildVersionCount = 0;
 
   if (sliceSize < 28) {
     error = "the Mach-O header is truncated";
@@ -244,7 +246,10 @@ bool parseImage(const uint8_t *slice, size_t sliceSize, Image &image,
       version.platform = read32(p + 8, be);
       version.minOS = read32(p + 12, be);
       version.sdk = read32(p + 16, be);
-      result.buildVersions.push_back(version);
+      result.buildVersions.insert(
+          result.buildVersions.begin() +
+              static_cast<ptrdiff_t>(buildVersionCount++),
+          version);
     } else if ((cmd == LCVersionMinMacOSX || cmd == LCVersionMinIPhoneOS ||
                 cmd == LCVersionMinTVOS || cmd == LCVersionMinWatchOS) &&
                size >= 16) {

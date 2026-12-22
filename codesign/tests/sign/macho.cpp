@@ -444,3 +444,13 @@ TEST("SHA-1 for all architectures if one of them needs it") {
   CHECK(sign::getDefaultHashTypes(util::toBytes("#!/bin/sh\n")) ==
         std::vector<uint8_t>({signature::HashTypeSHA256}));
 }
+
+TEST("LC_BUILD_VERSION decides even after LC_VERSION_MIN_MACOSX") {
+  // libclang_rt.ubsan_osx_dynamic.dylib of Xcode 27.3: its x86_64 slices
+  // have LC_VERSION_MIN_MACOSX 10.10, then LC_BUILD_VERSION for Mac
+  // Catalyst 13.0. Apple's codesign on macOS 26 read the latter and
+  // signed with SHA-256 only (MachOBase::version()).
+  const util::Bytes data = harness::readMachO("x86_64-versionmin-catalyst");
+  CHECK(sign::getDefaultHashTypes(data) ==
+        std::vector<uint8_t>({signature::HashTypeSHA256}));
+}

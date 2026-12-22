@@ -206,7 +206,10 @@ std::string describe(const Description &description,
 
   plist::Value resources;
 
-  if (!isBound(directory, signature::SlotResources))
+  // Apple's codesign on macOS 26 also writes "none" for a Mach-O file
+  // outside its bundle whose signature binds a CodeResources.
+  if (!isBound(directory, signature::SlotResources) ||
+      description.resources.empty())
     out += "Sealed Resources=none\n";
   else if (plist::parse(util::toString(description.resources), resources) &&
            resources["rules2"].isDict())

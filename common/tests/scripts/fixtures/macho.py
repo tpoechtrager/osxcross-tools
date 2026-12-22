@@ -90,9 +90,12 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
           sdk="14.0", version_min=False, text_size=0x3000, data_size=0x800,
           linkedit_size=0x400, headerpad=0x100, info_plist=None,
           uuid=b"\x11" * 16, seed=1, zerofill_size=0, extra_platforms=(),
-          no_version=False, vmbase=None, room=None):
+          no_version=False, vmbase=None, room=None, build_versions=()):
     """Returns the bytes of a thin Mach-O file and a dict of its layout.
 
+    build_versions are (platform, minos, sdk) of LC_BUILD_VERSION commands
+    after the other version commands, as in zippered files with
+    LC_VERSION_MIN_MACOSX first.
     no_version leaves out the version command; vmbase is the address of
     __TEXT (default: 0, or 4 GiB behind __PAGEZERO for a 64-bit program).
     room is the exact number of bytes between the load commands and the first
@@ -122,6 +125,7 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
     commands_size += 24  # LC_UUID
     platforms = [] if no_version else [platform] + list(extra_platforms)
     commands_size += (16 if version_min else 24) * len(platforms)
+    commands_size += 24 * len(build_versions)
     commands_end = header_size + commands_size
     first_section = align(commands_end + headerpad, 16)
     sect_align = 16
@@ -218,9 +222,13 @@ def build(arch="arm64", filetype="exe", platform="macos", minos="11.0",
             commands += struct.pack(E + "IIIIII", LC_BUILD_VERSION, 24,
                                     PLATFORMS[p], pack_version(minos),
                                     pack_version(sdk), 0)
+    for p, bminos, bsdk in build_versions:
+        commands += struct.pack(E + "IIIIII", LC_BUILD_VERSION, 24,
+                                PLATFORMS[p], pack_version(bminos),
+                                pack_version(bsdk), 0)
 
     assert len(commands) == commands_size
-    ncmds = len(seg_commands) + 1 + len(platforms)
+    ncmds = len(seg_commands) + 1 + len(platforms) + len(build_versions)
     header = struct.pack(E + "IIIIII", MH_MAGIC_64 if is64 else MH_MAGIC,
                          cputype, cpusubtype, FILE_TYPES[filetype], ncmds,
                          commands_size)

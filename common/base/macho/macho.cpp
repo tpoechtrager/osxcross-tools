@@ -68,8 +68,10 @@ std::string getArchName(uint32_t cpuType, uint32_t cpuSubtype) {
   if (cpuType == CPUTypePPC64)
     return "ppc64";
 
-  return "cputype " + std::to_string(cpuType) + " subtype " +
-         std::to_string(subtype);
+  // NXGetArchInfoFromCpuType() knows no name: Apple's codesign on macOS
+  // 26 writes "(<cputype>:<subtype>)", such as "(16777228:12)" for the
+  // arm64 slices with subtype 0x8000000c in Xcode 27.3.
+  return "(" + std::to_string(cpuType) + ":" + std::to_string(subtype) + ")";
 }
 
 bool parseArchName(const std::string &name, uint32_t &cpuType,
