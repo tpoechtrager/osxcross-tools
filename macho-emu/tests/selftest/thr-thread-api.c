@@ -15,7 +15,7 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); failures++; } } while (0)
 #define EQ(a, b) do { long _a = (long) (a), _b = (long) (b); if (_a != _b) { printf("FAIL line %d: %s is %ld, want %ld\n", __LINE__, #a, _a, _b); failures++; } } while (0)
 
-static pthread_t child_self;
+static pthread_t child_self;   /* set last: the main thread waits for it */
 static uint64_t child_id;
 static char child_name[64];
 static volatile int child_go;
@@ -23,8 +23,8 @@ static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 
 static void *child(void *arg)
 {
-  child_self = pthread_self();
   pthread_threadid_np(0, &child_id);
+  __atomic_store_n(&child_self, pthread_self(), __ATOMIC_RELEASE);
   pthread_setname_np("worker");
   pthread_getname_np(pthread_self(), child_name, sizeof child_name);
   EQ(pthread_main_np(), 0);
@@ -109,7 +109,7 @@ int main(void)
   EQ(pthread_getname_np(me, name, sizeof name), 0);
   EQ(strlen(name), 0);
   EQ(pthread_create(&t, 0, child, (void *) 9L), 0);
-  while (!child_self) sched_yield();
+  while (!__atomic_load_n(&child_self, __ATOMIC_ACQUIRE)) sched_yield();
   CHECK(!pthread_equal(me, t));
   CHECK(pthread_equal(t, child_self));
   EQ(pthread_threadid_np(t, &id2), 0);
