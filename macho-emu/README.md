@@ -992,7 +992,8 @@ Real implementations of the functions that are easy to miss:
 - Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.  
 - Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
-  `malloc_zone_*` calls exist (see [Malloc zones](#malloc-zones)). `mincore` reports all pages as resident.  
+  `malloc_zone_*` calls exist (see [Malloc zones](#malloc-zones)). `mincore` never fails: a page is 0x87 (resident) when it has
+  been written, else 0x80 (a page that was only read looks like one that was not touched).  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`

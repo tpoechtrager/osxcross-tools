@@ -3,6 +3,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 // Mach VM calls return kern_return_t directly, unlike mmap.
 enum KernelResult { Success = 0, NoSpace = 3, InvalidArgument = 4 };
@@ -14,7 +15,10 @@ enum SyncFlag : uint64_t { MsAsync = 0x1, MsSync = 0x10, MsAll = 0x1f };
 enum { DarwinPageout = 10, DarwinZero = 11 }; // madvise
 enum { InheritNone = 2 };                                           // minherit: share 0, copy 1, none 2
 // The errno values of Darwin that these calls return (the same numbers as on Linux).
-enum Error { NotPermitted = 1, BadDescriptor = 9, NoMemory = 12, Access = 13, NoDevice = 19, Invalid = 22, NotSupported = 45 };
+enum Error {
+  NotPermitted = 1, BadDescriptor = 9, NoMemory = 12, Access = 13, BadAddress = 14, NoDevice = 19, Invalid = 22,
+  NotSupported = 45
+};
 } // namespace
 
 // Every page of [a, e) is mapped, whatever its protection.
@@ -292,6 +296,63 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
       machine.setRet(0);
       return;
+
+    case guest::Call::Mincore: { // mincore(addr, len, vec): never fails on Darwin; pages that are not mapped read as 0x80
+      uint64_t first = r0 - r0 % page;
+
+      if (r1 == 0 || r0 + r1 < r0) {
+        machine.setRet(0);
+        return;
+      }
+
+      uint64_t pages = (roundup(r0 + r1, page) - first) / page;
+      std::vector<uint8_t> vec(pages, 0x80);
+
+      for (uint64_t i = 0; i < pages; i++) {
+        uint64_t p = first + i * page;
+        uint8_t* h = m.hostPtr(p, page, false);
+
+        // Unicorn keeps the memory to itself: a page with a non-zero byte counts as resident.
+        if (!h) {
+          std::vector<uint8_t> pg(page);
+
+          if (m.read(p, pg.data(), pg.size())) {
+            for (uint8_t c : pg) {
+              if (c) {
+                vec[i] = fileMapped(p, p + page, false) ? 0x03 : 0x87;
+                break;
+              }
+            }
+          }
+        }
+
+        // The host pages that hold the page of the program. The page of the program is several host pages on arm64.
+        if (h) {
+          uintptr_t hp = (uintptr_t)sysconf(_SC_PAGESIZE);
+          uintptr_t lo = (uintptr_t)h & ~(hp - 1), hi = ((uintptr_t)h + page + hp - 1) & ~(hp - 1);
+          std::vector<unsigned char> res((hi - lo) / hp);
+#ifdef __APPLE__
+          char* rv = (char*)res.data();
+#else
+          unsigned char* rv = res.data();
+#endif
+          if (::mincore((void*)lo, hi - lo, rv) == 0) {
+            bool resident = false;
+
+            for (unsigned char c : res) {
+              resident |= (c & 1) != 0;
+            }
+
+            if (resident) {
+              vec[i] = fileMapped(p, p + page, false) ? 0x03 : 0x87;
+            }
+          }
+        }
+      }
+
+      machine.setRet(m.write(r2, vec.data(), vec.size()) ? 0 : -BadAddress);
+      return;
+    }
 
     case guest::Call::Mlock:      // mlock, munlock(addr, len): the address is rounded down; nothing is locked
     case guest::Call::Munlock:

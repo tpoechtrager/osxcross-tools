@@ -41,6 +41,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Madvise, "Madvise", Result::NegErrno, true},
     {guest::Call::Mprotect, "Mprotect", Result::NegErrno, true},
     {guest::Call::Msync, "Msync", Result::NegErrno, true},
+    {guest::Call::Mincore, "Mincore", Result::NegErrno, true},
     {guest::Call::Mlock, "Mlock", Result::NegErrno, true},
     {guest::Call::Munlock, "Munlock", Result::NegErrno, true},
     {guest::Call::Minherit, "Minherit", Result::NegErrno, true},

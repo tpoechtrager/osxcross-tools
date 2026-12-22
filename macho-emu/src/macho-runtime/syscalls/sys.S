@@ -55,6 +55,7 @@
   SYSL      _emu_mprotect, 74
   SYSL      _emu_msync, 65
   SYSL      _emu_mlock, 203
+  SYSL      _emu_mincore, 78
   SYSL      _emu_munlock, 204
   SYSL      _emu_minherit, 250
   SYSL      _emu_icache, 0x1041

@@ -71,6 +71,7 @@
   SYS       _emu_mprotect, 74
   SYS       _emu_msync, 65
   SYS       _emu_mlock, 203
+  SYS      _emu_mincore, 78
   SYS       _emu_munlock, 204
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041

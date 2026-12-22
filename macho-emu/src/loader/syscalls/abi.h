@@ -29,6 +29,7 @@ enum Call : uint64_t {
   Munmap = 73,
   Mprotect = 74,
   Madvise = 75,
+  Mincore = 78,
   Mmap = 197, // anonymous only: the mmap of older runtimes
   Seek = 199,
   Mlock = 203,

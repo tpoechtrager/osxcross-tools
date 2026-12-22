@@ -15,6 +15,7 @@ extern long emu_munmap(void*, size_t);
 extern long emu_madvise(void*, size_t, int);
 extern long emu_mprotect(void*, size_t, int);
 extern long emu_msync(void*, size_t, int);
+extern long emu_mincore(const void*, size_t, char*);
 extern long emu_mlock(const void*, size_t);
 extern long emu_munlock(const void*, size_t);
 extern long emu_minherit(void*, size_t, int);
@@ -168,12 +169,11 @@ int munlock(const void* p, size_t n) {
   return merr(emu_munlock(p, n));
 }
 
-/* Nothing is paged out: every page of the range is resident. */
+/* One byte per page, as Darwin: 0x80 for a page that is not resident or not mapped (mincore never fails there), 0x87
+   (resident, referenced, modified) for a resident page of anonymous memory, 0x03 for one of a file. The loader cannot
+   tell a page that was only read from one that was written. */
 int mincore(const void* p, size_t n, char* vec) {
-  unsigned long page = (unsigned long)getpagesize(), first = (unsigned long)p & ~(page - 1);
-
-  for (unsigned long k = (n + ((unsigned long)p - first) + page - 1) / page; k; k--)
-    *vec++ = 1; /* MINCORE_INCORE */
+  emu_mincore(p, n, vec);
   return 0;
 }
 
