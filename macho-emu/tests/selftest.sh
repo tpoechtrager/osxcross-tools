@@ -1019,7 +1019,17 @@ if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
-[ -n "$EMU_ONLY" ] && { # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
+[ -n "$EMU_ONLY" ] && { # Named semaphores on a host without /dev/shm (a chroot): the sem-posix test in a mount namespace of bubblewrap.
+sem_no_shm_check() {
+command -v bwrap > /dev/null && [ -x "$OUT/sem-posix${MODES%% *}" ] || return 0
+local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom)
+"${BW[@]}" true 2> /dev/null || return 0
+n=$((n+1))
+"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/sem-posix${MODES%% *}" > "$OUT/sem-no-shm.out" 2> "$OUT/sem-no-shm.err"
+diff "$B/tests/selftest/sem-posix.expected" "$OUT/sem-no-shm.out" > "$OUT/sem-no-shm.diff" \
+  || { echo "FAIL sem-posix without /dev/shm:"; head "$OUT/sem-no-shm.diff"; fail=$((fail+1)); }
+}
+# SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
 # All processes of the run are in a session of their own.
 fork_kill_check() {
 local P=$OUT/fork-kill hm=${MODES%% *} sid left=
@@ -1473,6 +1483,7 @@ else
   fi
 fi
 stdio_tty_check
+sem_no_shm_check
 fork_kill_check
 [ -z "$NATIVE_OPT" ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"

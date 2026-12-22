@@ -13,7 +13,12 @@
 #include <cerrno>
 #include <ctime>
 #include <fcntl.h>
+#include <cstdio>
+#include <cstdlib>
 #include <semaphore.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 enum SemOp { Close = 0, Post = 1, TryWait = 2, Wait = 3, Unlink = 4 };
@@ -52,6 +57,94 @@ std::string hostName(const std::string& name) {
   }
 
   return h;
+}
+
+// glibc keeps named semaphores as files in /dev/shm. A chroot or a container may not have it (sem_open then fails with
+// ENOENT). The loader puts the same files into this directory instead. Empty: the host has named semaphores.
+const std::string& fallbackDir() {
+#ifdef __linux__
+  static const std::string dir = [] {
+    const char* tmp = getenv("TMPDIR");
+
+    if (access("/dev/shm", W_OK | X_OK) == 0) {
+      return std::string();
+    }
+
+    // /tmp first: processes with another TMPDIR share the semaphores too.
+    return std::string(access("/tmp", W_OK | X_OK) != 0 && tmp && *tmp ? tmp : "/tmp");
+  }();
+#else
+  static const std::string dir;
+#endif
+  return dir;
+}
+
+// Creates FILE with a semaphore in it. The file gets its name when it is complete. False: errno.
+bool createSem(const std::string& file, mode_t mode, unsigned value) {
+  std::string temp = file + ".XXXXXX";
+  int fd = mkstemp(&temp[0]);
+  sem_t s;
+
+  if (fd < 0) {
+    return false;
+  }
+
+  const mode_t mask = umask(0);
+  umask(mask);
+
+  bool ok = sem_init(&s, 1, value) == 0 && write(fd, &s, sizeof s) == (ssize_t)sizeof s &&
+            fchmod(fd, mode & ~mask) == 0 && link(temp.c_str(), file.c_str()) == 0;
+  int e = errno;
+  close(fd);
+  unlink(temp.c_str());
+  errno = e;
+  return ok;
+}
+
+sem_t* openSem(const std::string& name, int flags, mode_t mode, unsigned value) {
+  if (fallbackDir().empty()) {
+    return sem_open(name.c_str(), flags, mode, value);
+  }
+
+  const std::string file = fallbackDir() + name;
+
+  for (;;) {
+    if ((flags & O_CREAT) && !createSem(file, mode, value) && (errno != EEXIST || (flags & O_EXCL))) {
+      return SEM_FAILED;
+    }
+
+    int fd = open(file.c_str(), O_RDWR | O_CLOEXEC | O_NOFOLLOW);
+
+    if (fd < 0) {
+      if (errno == ENOENT && (flags & O_CREAT)) {
+        continue; // unlinked meanwhile
+      }
+
+      return SEM_FAILED;
+    }
+
+    struct stat st;
+    void* p = MAP_FAILED;
+
+    if (fstat(fd, &st) == 0 && st.st_size == (off_t)sizeof(sem_t)) {
+      p = mmap(nullptr, sizeof(sem_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    } else {
+      errno = EINVAL;
+    }
+
+    int e = errno;
+    close(fd);
+    errno = e;
+    return p == MAP_FAILED ? SEM_FAILED : (sem_t*)p;
+  }
+}
+
+int closeSem(sem_t* s) {
+  return fallbackDir().empty() ? sem_close(s) : munmap(s, sizeof *s);
+}
+
+int unlinkSem(const std::string& name) {
+  return fallbackDir().empty() ? sem_unlink(name.c_str()) : unlink((fallbackDir() + name).c_str());
 }
 
 // The guest's name, or false when it is too long (ENAMETOOLONG) or unreadable.
@@ -95,7 +188,7 @@ void Syscalls::sysSemOpen(uint64_t nameAddr, uint64_t oflag, uint64_t mode, uint
     return;
   }
 
-  sem_t* s = sem_open(hostName(name).c_str(), flags, (mode_t)(mode & 07777), (unsigned)value);
+  sem_t* s = openSem(hostName(name), flags, (mode_t)(mode & 07777), (unsigned)value);
 
   if (s == SEM_FAILED) {
     machine.setRet(-semError(errno));
@@ -125,7 +218,7 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
     if (!guestName(machine.mem(), arg, name, error)) {
       machine.setRet(-error);
     } else {
-      machine.setRet(sem_unlink(hostName(name).c_str()) == 0 ? 0 : -semError(errno));
+      machine.setRet(unlinkSem(hostName(name)) == 0 ? 0 : -semError(errno));
     }
 
     return;
@@ -141,7 +234,7 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
 
   switch (op) {
     case Close:
-      sem_close(s);
+      closeSem(s);
       sems[arg] = nullptr;
       machine.setRet(0);
       return;
