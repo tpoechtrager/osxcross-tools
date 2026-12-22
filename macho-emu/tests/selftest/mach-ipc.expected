@@ -197,4 +197,18 @@ bootstrap_strerror(1103): Service is already active
 bootstrap_strerror(1104): Too many lookups were requested in one request
 bootstrap_strerror(1105): Out of memory
 bootstrap_strerror(1106): unknown error code
+== notifications
+request port-destroyed: 0 previous=0
+destroy receive right: 0
+port after destroy: type r=0 t=0x10000 refs send=1 once=0 recv=0 dead=0 set=0
+port-destroyed notification: 0 id=69 bits=0x80001200 size=40 count=1 disposition=16 same name=1
+port back: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+queued message kept: 0 id=1300
+request dead-name on a receive right: 0
+request dead-name on a send-once right: 0 previous=0
+dead-name notification: 0 id=72 bits=0x1200 size=36 name=1
+dead send-once name: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=2 set=0
+request no-senders: 0 previous=0
+deallocate the last send right: 0
+no-senders notification: 0 id=70 bits=0x1200 size=36 mscount=0
 == end

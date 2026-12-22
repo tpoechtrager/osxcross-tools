@@ -490,9 +490,34 @@ static void remove_from_set(struct port* p) {
 static void destroy_port(struct port* p) {
   struct kmsg* m;
   struct dnreq* d;
+  struct entry* e;
 
   if (p->dead)
     return;
+
+  /* With a port-destroyed request, the receive right goes to the notify port instead, queue and all. */
+  if (p->pdrequest.port && !p->remote_pid && (m = alloc_kmsg(1, 0)) != 0) {
+    m->dest = p->pdrequest;
+    p->pdrequest.port = 0;
+    m->id = NOTIFY_PORT_DESTROYED;
+    m->other_bits = BITS_COMPLEX;
+    m->desc[0].type = DESC_PORT;
+    m->desc[0].disp = MOVE_RECEIVE;
+    m->desc[0].r.port = p;
+    m->desc[0].r.type = 'R';
+    p->refs++;
+    p->mscount = 0;
+    remove_from_set(p);
+    wake_port(p);
+    if (m->dest.port->remote_pid) {
+      remote_send(m, 0, 0); /* takes care of the rights of M */
+      free_kmsg(m);
+    } else {
+      enqueue(m->dest.port, m);
+    }
+    return;
+  }
+
   p->dead = 1;
   p->has_receive = 0;
   remove_from_set(p);
@@ -518,6 +543,12 @@ static void destroy_port(struct port* p) {
     unsigned char b[12];
 
     p->dnrequests = d->next;
+    /* the name becomes a dead name now, with one more reference for the notification */
+    e = find(d->name);
+    if (e && e->port == p && (e->type & (T_SEND | T_SEND_ONCE)) && !(e->type & T_RECEIVE) && p->refs > 1) {
+      check_dead(e);
+      e->urefs++;
+    }
     ndr_body(b, d->name);
     notify(d->notify, NOTIFY_DEAD_NAME, b, sizeof b);
     free(d);
@@ -2220,6 +2251,7 @@ kern_t task_set_special_port(name_t task, int which, name_t port) {
 
 #define WIRE_MSG 0x4d454d51u  /* a message */
 #define WIRE_FILE 0x4d454d46u /* the message is in a file */
+#define WIRE_PING 0x4d454d50u /* checks that the receiving process still exists; ignored */
 #define WIRE_MAX 60000u
 
 struct wire {
@@ -2670,14 +2702,45 @@ static void deliver(const unsigned char* b, unsigned len) {
   enqueue(p, m);
 }
 
+/* A port of another process with dead-name requests dies when that process ends, as on Darwin, not only when a
+   send to it fails: every 50 ms a waiting thread checks that the socket of the process is still there. */
+static void check_peers(void) {
+  static unsigned long long last;
+  unsigned long long t = now_ns();
+  unsigned i;
+
+  if (t - last < 50000000ull)
+    return;
+  last = t;
+
+  for (i = 0; i < 64; i++) {
+    struct export* x;
+
+    for (x = exports[i]; x; x = x->next) {
+      struct port* p = x->port;
+      struct sockaddr_un a;
+      unsigned ping = WIRE_PING;
+
+      if (!p->remote_pid || p->dead || !p->dnrequests)
+        continue;
+      sock_path(&a, p->remote_pid);
+      if (sendto(net_fd, &ping, sizeof ping, MSG_DONTWAIT, (struct sockaddr*)&a, sizeof a) < 0 &&
+          (errno == ENOENT || errno == ECONNREFUSED))
+        destroy_port(p);
+    }
+  }
+}
+
 /* Reads what arrived on the socket into the queues. Called with the lock held. */
 static void net_drain(void) {
   for (;;) {
     ssize_t n = recv(net_fd, net_buf, WIRE_MAX + 512, MSG_DONTWAIT);
     unsigned magic;
 
-    if (n < (ssize_t)sizeof magic)
+    if (n < 0)
       break;
+    if (n < (ssize_t)sizeof magic)
+      continue;
     memcpy(&magic, net_buf, 4);
     if (magic == WIRE_MSG) {
       deliver(net_buf, (unsigned)n);
@@ -2698,6 +2761,7 @@ static void net_drain(void) {
         close(fd);
     }
   }
+  check_peers();
   unexport_dead();
 }
 

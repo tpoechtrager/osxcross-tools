@@ -598,13 +598,13 @@ it is killed. Limits:
 
 - A receive right sent to another process keeps its old process as a relay: messages from other processes  
   still go there and are forwarded, so they are lost when the old process ends.  
-- A process notices that another one has ended when it sends to it: the send fails with  
-  `MACH_SEND_INVALID_DEST` and the name becomes a dead name. Dead-name notifications for ports of another  
-  process come only then, and no-senders notifications do not count the rights that other processes hold.  
+- A process notices that another one has ended when it sends to it (the send fails with  
+  `MACH_SEND_INVALID_DEST` and the name becomes a dead name) or, for ports with a dead-name request, within  
+  about 50 ms while one of its threads waits in `mach_msg`. No-senders notifications do not count the rights  
+  that other processes hold.  
 - The queue limit does not hold up a sender in another process.  
 - A port is in at most one port set: `mach_port_insert_member` into a second set moves it.  
-- The port-destroyed notification is accepted and never sent. Vouchers and guarded port descriptors are not  
-  supported.  
+- Vouchers and guarded port descriptors are not supported.  
 
 ### Signals
 

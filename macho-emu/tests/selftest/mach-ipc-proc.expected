@@ -15,6 +15,9 @@ queue a message on the port to move: 0
 send the receive right to the child: 0
 the moved port here: type=0x10000
 child: exited=1 status=0
+request dead-name on the child's port: 0
+dead-name notification: 0 id=72 name=1
+the child's port before a send: type=0x100000
 send after the child ended: 0x10000003
 the child's port: type=0x100000
 send to the moved port after the child ended: 0x10000003

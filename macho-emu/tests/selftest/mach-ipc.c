@@ -654,6 +654,65 @@ static void bootstrap(void) {
     P("bootstrap_strerror(%d): %s", r, bootstrap_strerror(r));
 }
 
+/* Port-destroyed, dead-name and no-senders notifications within the task. */
+static void notifications(void) {
+  mach_port_t np = new_port(), p = new_port(), prev = 1;
+  struct {
+    mach_msg_header_t h;
+    mach_msg_body_t b;
+    mach_msg_port_descriptor_t d;
+    char spare[128];
+  } m;
+  kern_return_t r;
+
+  mach_port_insert_right(task, p, p, MACH_MSG_TYPE_MAKE_SEND);
+  send_simple(p, MACH_MSG_TYPE_COPY_SEND, 1300, "kept", 0, 0);
+  r = mach_port_request_notification(task, p, MACH_NOTIFY_PORT_DESTROYED, 0, np, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
+  P("request port-destroyed: %#x previous=%u", r, prev);
+  P("destroy receive right: %#x", mach_port_mod_refs(task, p, MACH_PORT_RIGHT_RECEIVE, -1));
+  show_port("port after destroy", p);
+  memset(&m, 0, sizeof m);
+  r = mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, np, 1000, MACH_PORT_NULL);
+  P("port-destroyed notification: %#x id=%d bits=%#x size=%u count=%u disposition=%u same name=%d", r, m.h.msgh_id,
+    m.h.msgh_bits, m.h.msgh_size, m.b.msgh_descriptor_count, m.d.disposition, m.d.name == p);
+  show_port("port back", m.d.name);
+  {
+    small_rcv q;
+
+    r = recv_simple(m.d.name, &q, MACH_RCV_TIMEOUT, sizeof q, 0);
+    P("queued message kept: %#x id=%d", r, q.h.msgh_id);
+  }
+
+  r = mach_port_request_notification(task, p, MACH_NOTIFY_DEAD_NAME, 0, np, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
+  P("request dead-name on a receive right: %#x", r);
+  {
+    mach_port_t q = new_port(), s;
+    mach_msg_type_name_t t;
+
+    mach_port_extract_right(task, q, MACH_MSG_TYPE_MAKE_SEND_ONCE, &s, &t);
+    r = mach_port_request_notification(task, s, MACH_NOTIFY_DEAD_NAME, 0, np, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
+    P("request dead-name on a send-once right: %#x previous=%u", r, prev);
+    mach_port_mod_refs(task, q, MACH_PORT_RIGHT_RECEIVE, -1);
+    memset(&m, 0, sizeof m);
+    r = mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, np, 1000, MACH_PORT_NULL);
+    P("dead-name notification: %#x id=%d bits=%#x size=%u name=%d", r, m.h.msgh_id, m.h.msgh_bits, m.h.msgh_size,
+      *(mach_port_t*)((char*)&m + 32) == s);
+    show_port("dead send-once name", s);
+    mach_port_deallocate(task, s);
+    mach_port_deallocate(task, s);
+  }
+
+  r = mach_port_request_notification(task, p, MACH_NOTIFY_NO_SENDERS, 0, np, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
+  P("request no-senders: %#x previous=%u", r, prev);
+  P("deallocate the last send right: %#x", mach_port_deallocate(task, p));
+  memset(&m, 0, sizeof m);
+  r = mach_msg(&m.h, MACH_RCV_MSG | MACH_RCV_TIMEOUT, 0, sizeof m, np, 1000, MACH_PORT_NULL);
+  P("no-senders notification: %#x id=%d bits=%#x size=%u mscount=%u", r, m.h.msgh_id, m.h.msgh_bits, m.h.msgh_size,
+    *(unsigned*)((char*)&m + 32));
+  mach_port_mod_refs(task, p, MACH_PORT_RIGHT_RECEIVE, -1);
+  mach_port_mod_refs(task, np, MACH_PORT_RIGHT_RECEIVE, -1);
+}
+
 int main(void) {
   task = mach_task_self();
   setvbuf(stdout, 0, _IOLBF, 0);
@@ -675,6 +734,8 @@ int main(void) {
   construct();
   P("== bootstrap");
   bootstrap();
+  P("== notifications");
+  notifications();
   P("== end");
   return 0;
 }

@@ -134,7 +134,8 @@ static int child(const char* name) {
 }
 
 int main(int argc, char** argv) {
-  mach_port_t task = mach_task_self(), srv = 0, pp, cport, found, mv;
+  mach_port_t task = mach_task_self(), srv = 0, pp, cport, found, mv, np, prev = 0;
+  kern_return_t r2;
   mach_port_type_t type = 0;
   char name[128], cname[160];
   const char* mode = getenv("MODE");
@@ -172,6 +173,8 @@ int main(int argc, char** argv) {
     for (i = 0; i < OOL_SIZE; i++)
       same &= got[i] == (unsigned char)(i % 251);
   cport = m.u.req.port.name;
+  mach_port_allocate(task, MACH_PORT_RIGHT_RECEIVE, &np);
+  r2 = mach_port_request_notification(task, cport, MACH_NOTIFY_DEAD_NAME, 0, np, MACH_MSG_TYPE_MAKE_SEND_ONCE, &prev);
   P("request: %#x id=%d bits=%#x size_ok=%d reply=%d count=%u port disposition=%u ool size=%u equal=%d text=%s "
     "from child=%d",
     r, m.u.req.h.msgh_id, m.u.req.h.msgh_bits, m.u.req.h.msgh_size == sizeof(request), m.u.req.h.msgh_remote_port != 0,
@@ -230,6 +233,14 @@ int main(int argc, char** argv) {
 
   waitpid(pid, &st, 0);
   P("child: exited=%d status=%d", WIFEXITED(st), WEXITSTATUS(st));
+
+  /* The dead-name notification comes without a send to the dead port. */
+  P("request dead-name on the child's port: %#x", r2);
+  r = rcv(np, &m, 0);
+  P("dead-name notification: %#x id=%d name=%d", r, m.u.txt.h.msgh_id,
+    *(mach_port_t*)((char*)&m + 32) == cport);
+  mach_port_type(task, cport, &type);
+  P("the child's port before a send: type=%#x", type);
 
   /* The child's port died with it. */
   t.h.msgh_remote_port = cport;
