@@ -135,6 +135,62 @@ TEST("a path inside the tree, also of the root directory") {
   CHECK(files::isInTree("/a/b/x.pkg", "/"));
 }
 
+TEST("names and link targets that XML cannot hold are refused") {
+  struct Case {
+    const char *name;   // of the entry in the directory "sub"
+    const char *target; // of a symbolic link; null for a file
+    const char *error;
+  };
+  const Case cases[] = {
+#ifndef __APPLE__
+      // The file systems of macOS refuse such names.
+      {"a\xff", nullptr, "the name of 'sub/a\\xff'"},
+      {"\xc0\xaf", nullptr, "the name of 'sub/\\xc0\\xaf'"},
+#endif
+      {"a\x01", nullptr, "the name of 'sub/a\\x01'"},
+      {"\xc3\xa9\x1b", nullptr, "the name of 'sub/\\xc3\\xa9\\x1b'"},
+      {"\xef\xbf\xbe", nullptr, "the name of 'sub/\\xef\\xbf\\xbe'"},
+      {"l", "x\xc0", "the target of the symbolic link 'sub/l'"},
+      {"l", "x\x02", "the target of the symbolic link 'sub/l'"}};
+
+  for (const Case &entry : cases) {
+    ut::Context context(entry.error);
+    const std::string dir = ut::tmpDir() + "/flat-bad";
+    const std::string pkg = ut::tmpDir() + "/flat-bad.pkg";
+    ut::removeAll(dir);
+    REQUIRE(ut::makeDirs(dir + "/sub"));
+    const std::string path = dir + "/sub/" + entry.name;
+
+    if (entry.target != nullptr)
+      REQUIRE(ut::makeSymlink(entry.target, path));
+    else
+      REQUIRE(ut::writeFile(path, "x"));
+
+    ut::removeAll(pkg);
+    const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.err, "pkgutil: " + std::string(entry.error) +
+                             " is not UTF-8 text that XML can hold\n");
+    CHECK(!ut::pathExists(pkg));
+  }
+}
+
+TEST("names with tabs, line ends and other UTF-8 are kept") {
+  const std::string dir = ut::tmpDir() + "/flat-text";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir));
+  const std::string name = "a\tb\nc\rd <&> \xc3\xa9\xf0\x9f\x98\x80\x7f";
+  REQUIRE(ut::writeFile(dir + "/" + name, "content"));
+  const std::string pkg = ut::tmpDir() + "/flat-text.pkg";
+  REQUIRE(harness::runTool({"--flatten", dir, pkg}).status == 0);
+  const std::string out = ut::tmpDir() + "/flat-text-out";
+  ut::removeAll(out);
+  REQUIRE(harness::runTool({"--expand", pkg, out}).status == 0);
+  std::string content;
+  REQUIRE(ut::readFile(out + "/" + name, content));
+  CHECK_EQ(content, "content");
+}
+
 TEST("a tree whose directories have many entries keeps every path") {
   // The list of entries grows during the walk of a directory; the paths of
   // the entries below it must still be right.

@@ -120,6 +120,11 @@ under a temporary name and replaces an existing one. A package inside the direct
 (`Could not open package for creation: <package>`), a path that is not a directory gives  
 `Could not open directory: <path>`.
 
+A file name or link target that is not UTF-8, or has a control character other than tab, line feed  
+and carriage return (or U+FFFE or U+FFFF), is refused with `pkgutil: ...` and its path, in which  
+such bytes are written as `\xNN`, and no package is written (status 1). Apple's behavior is not  
+measured.
+
 The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner,  
 group, ctime or atime (Apple's tool writes them, and also bytes of uninitialized memory in some  
 `FinderCreateTime` elements). Hard links are written as Apple's tool writes them  

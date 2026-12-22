@@ -27,6 +27,7 @@
 #include "common/base/util/file.h"
 #include "common/base/util/output-file.h"
 #include "common/base/util/signing-time.h"
+#include "common/base/util/text.h"
 #include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
 #include "common/formats/compress/output-sink.h"
@@ -91,12 +92,49 @@ xml::Element element(const std::string &name, const std::string &text = "") {
   return result;
 }
 
+// Whether a name or a link target can go into the table as it is: UTF-8
+// without the characters that XML 1.0 does not allow.
+bool isXmlText(const std::string &text) {
+  for (char c : text) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (byte < 0x20 && byte != '\t' && byte != '\n' && byte != '\r')
+      return false;
+  }
+
+  // U+FFFE and U+FFFF.
+  return util::isUTF8(text) && text.find("\xef\xbf\xbe") == std::string::npos &&
+         text.find("\xef\xbf\xbf") == std::string::npos;
+}
+
+// The path below the top directory for a message, on one line and in ASCII:
+// bytes of 0x80 and above are written as \xNN like the control characters.
+std::string printablePath(const std::vector<std::string> &parts) {
+  static const char Digits[] = "0123456789abcdef";
+  std::string path, out;
+
+  for (const std::string &part : parts)
+    path += (path.empty() ? "" : "/") + part;
+
+  for (char c : util::escape(path)) {
+    const unsigned char byte = static_cast<unsigned char>(c);
+
+    if (byte < 0x80)
+      out += c;
+    else
+      out += std::string("\\x") + Digits[byte >> 4] + Digits[byte & 15];
+  }
+
+  return out;
+}
+
 // Walks the directory 'dir' (below the top directory by 'parts') and adds
-// its entries, in the order of their names.
+// its entries, in the order of their names. 'refusal' is set for an entry
+// that cannot go into a package, and the walk fails.
 bool walk(platform::Directory &dir, size_t parent,
           const std::vector<std::string> &parts, std::vector<Item> &items,
           std::map<std::pair<uint64_t, uint64_t>, int> &firstLink,
-          std::string &error) {
+          std::string &refusal, std::string &error) {
   std::vector<std::string> names;
 
   if (!dir.listNames(names, 1ull << 30)) {
@@ -117,6 +155,12 @@ bool walk(platform::Directory &dir, size_t parent,
     item.parts.push_back(name);
     item.id = static_cast<int>(items.size() + 1);
 
+    if (!isXmlText(name)) {
+      refusal = "the name of '" + printablePath(item.parts) +
+                "' is not UTF-8 text that XML can hold";
+      return false;
+    }
+
     if (!dir.getInfo(name, item.info)) {
       error = "cannot examine '" + name + "'";
       return false;
@@ -134,7 +178,7 @@ bool walk(platform::Directory &dir, size_t parent,
       // The local copy of the path: the walk adds items, which may move
       // those of 'items'.
       if (!dir.openChild(name, child) ||
-          !walk(child, index, item.parts, items, firstLink, error)) {
+          !walk(child, index, item.parts, items, firstLink, refusal, error)) {
         if (error.empty())
           error = "cannot open '" + name + "'";
 
@@ -156,6 +200,13 @@ bool walk(platform::Directory &dir, size_t parent,
     } else if (items[index].info.type == platform::FILE_SYMLINK) {
       if (!dir.readSymlink(name, items[index].link)) {
         error = "cannot read the symbolic link '" + name + "'";
+        return false;
+      }
+
+      if (!isXmlText(items[index].link)) {
+        refusal = "the target of the symbolic link '" +
+                  printablePath(item.parts) +
+                  "' is not UTF-8 text that XML can hold";
         return false;
       }
     } else {
@@ -203,12 +254,16 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   platform::Directory top;
   std::vector<Item> items;
   std::map<std::pair<uint64_t, uint64_t>, int> firstLink;
-  std::string error;
+  std::string refusal, error;
 
   if (!top.openRoot(root) ||
       !walk(top, SIZE_MAX, std::vector<std::string>(), items, firstLink,
-            error)) {
-    err << "Could not open directory: " << directory << "\n";
+            refusal, error)) {
+    if (!refusal.empty())
+      err << "pkgutil: " << refusal << "\n";
+    else
+      err << "Could not open directory: " << directory << "\n";
+
     return 1;
   }
 
