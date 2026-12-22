@@ -49,6 +49,10 @@ std::string asciiLower(const std::string &text);
 // Appends the Unicode code point to out, encoded as UTF-8.
 void appendUTF8(std::string &out, unsigned code);
 
+// True if text is UTF-8: no truncated or stray bytes, no overlong forms,
+// surrogates or values above U+10FFFF.
+bool isUTF8(const std::string &text);
+
 // Base64 without line breaks.
 std::string encodeBase64(const std::string &data);
 

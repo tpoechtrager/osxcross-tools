@@ -56,6 +56,24 @@ TEST("UTF-8 of each length") {
   CHECK_EQ(out, "A\xc3\xa4\xe2\x82\xac\xf0\x9f\x98\x80");
 }
 
+TEST("isUTF8 takes the encodings of RFC 3629 only") {
+  CHECK(util::isUTF8(""));
+  CHECK(util::isUTF8(std::string("a\0b", 3)));
+  // The first and the last code point of each length, and those around the
+  // surrogates.
+  CHECK(util::isUTF8("\x7f\xc2\x80\xdf\xbf\xe0\xa0\x80\xef\xbf\xbf"));
+  CHECK(util::isUTF8("\xed\x9f\xbf\xee\x80\x80"));
+  CHECK(util::isUTF8("\xf0\x90\x80\x80\xf4\x8f\xbf\xbf"));
+
+  for (const char *text :
+       {"\x80", "\xc3", "\xc0\xaf", "\xc1\xbf", "\xe0\x9f\xbf",
+        "\xed\xa0\x80", "\xf0\x8f\xbf\xbf", "\xf4\x90\x80\x80",
+        "\xf5\x80\x80\x80", "\xe2\x82", "\xc3x", "\xff"}) {
+    ut::Context context(util::escape(text));
+    CHECK(!util::isUTF8(text));
+  }
+}
+
 TEST("startsWith and endsWith") {
   CHECK(util::startsWith("abc", "ab"));
   CHECK(util::startsWith("abc", "abc"));

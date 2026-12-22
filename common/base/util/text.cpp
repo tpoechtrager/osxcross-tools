@@ -75,6 +75,53 @@ std::string asciiLower(const std::string &text) {
   return out;
 }
 
+bool isUTF8(const std::string &text) {
+  for (size_t i = 0; i < text.size();) {
+    const unsigned char c = static_cast<unsigned char>(text[i]);
+
+    if (c < 0x80) {
+      ++i;
+      continue;
+    }
+
+    size_t length;
+    unsigned code;
+
+    if (c >= 0xC2 && c <= 0xDF) {
+      length = 2;
+      code = c & 0x1F;
+    } else if ((c & 0xF0) == 0xE0) {
+      length = 3;
+      code = c & 0x0F;
+    } else if (c >= 0xF0 && c <= 0xF4) {
+      length = 4;
+      code = c & 0x07;
+    } else {
+      return false;
+    }
+
+    if (i + length > text.size())
+      return false;
+
+    for (size_t j = 1; j < length; ++j) {
+      const unsigned char next = static_cast<unsigned char>(text[i + j]);
+
+      if ((next & 0xC0) != 0x80)
+        return false;
+
+      code = code << 6 | (next & 0x3F);
+    }
+
+    if ((length == 3 && code < 0x800) || (length == 4 && code < 0x10000) ||
+        code > 0x10FFFF || (code >= 0xD800 && code <= 0xDFFF))
+      return false;
+
+    i += length;
+  }
+
+  return true;
+}
+
 void appendUTF8(std::string &out, unsigned code) {
   if (code < 0x80) {
     out += static_cast<char>(code);
