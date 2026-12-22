@@ -391,8 +391,8 @@ the DWARF entries that libunwind needs.
 ### Starting other programs
 
 A guest can start a program with `posix_spawn`, `posix_spawnp`, `execve` or `execvp` in both  
-Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native` and  
-real threads, `fork` works as `vfork`: see the end of this section.
+Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native`  
+(also with `--green-threads`), `fork` works as `vfork`: see the end of this section.
 
 | Program started by the guest | How it runs |
 |---|---|
@@ -1058,9 +1058,9 @@ The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, 
 directory gives `EPERM`, as on Darwin.  
 `st_rdev` of `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/console`, `/dev/ptmx` and the pseudo
 terminals has the major and minor numbers of Darwin (`/dev/null` is 3, 2).  
-A child that `fork` made and that exits without `exec` works with Unicorn and with  
-`--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
-threads, a 64-bit program cannot copy the process. `fork` then returns 0 in a child that runs in  
+A child that `fork` made and that exits without `exec` works with Unicorn. With `--native` (real  
+threads or `--green-threads`), a 64-bit program cannot copy the process: the program runs in the helper,  
+which a fork of the loader does not copy. `fork` then returns 0 in a child that runs in  
 the parent, on its stack, until it calls `execve` (or `execv`, `execvp`, ...) or `_exit`, as after  
 `vfork`. The `dup2` and `close` calls of the child are recorded and applied to the new program, so  
 the descriptors of the parent do not change. `execve` starts the program as `posix_spawn` does, and  
@@ -1100,6 +1100,33 @@ Behavior to know:
 - `lrint` and `lround` of a value outside the range follow the CPU (arm64: saturation, x86_64: the most negative
   number), as on Darwin.
 - The SIMD functions of libsystem_m (`__sin_d2`, `_simd_*`) and the half-precision functions are missing.
+### libdispatch
+
+libdispatch (Grand Central Dispatch) is swift-corelibs-libdispatch (swift-6.4.4-RELEASE), built into `libc.a`
+and into the `libsystem` image (sources in [src/macho-runtime/dispatch/libdispatch/](src/macho-runtime/dispatch/libdispatch/),
+Apache License 2.0 with the Runtime Library Exception, `LICENSE` there). It is compiled with Darwin's headers as
+for a generic Unix ([dispatch/emu-platform.h](src/macho-runtime/dispatch/emu-platform.h)): its own pool of worker
+threads, a manager thread for timers and sources, and the futex calls of the loader. The changes for macho-emu are
+marked with `DISPATCH_EMU`. Programs use the SDK's headers and get queues (serial, concurrent, the global and the
+main queue with `dispatch_main`), barriers, target queues, suspension, queue-specific data, groups, semaphores,
+`dispatch_once`, `dispatch_apply`, `dispatch_after`, the block objects (`dispatch_block_create` and the like),
+`dispatch_data`, `dispatch_read` and `dispatch_write`.
+
+- Sources: timers, `DATA_ADD`, `DATA_OR`, and `READ` and `WRITE` on descriptors work. The C library
+  has no kqueue yet; [dispatch/kevent-local.c](src/macho-runtime/dispatch/kevent-local.c) stands in for the filters
+  that these need. A `SIGNAL`, `PROC` or `VNODE` source is created but never fires (with
+  `LIBDISPATCH_LOG=stderr`, libdispatch reports `kevent add: "Operation not supported"`). `dispatch_mach_create`
+  returns `NULL`.
+- `dispatch_io` and `dispatch_write` do not set `F_SETNOSIGPIPE` on a pipe as libdispatch does on macOS (the C
+  library lacks it), so a write to a pipe without a reader sends `SIGPIPE`.
+- When a worker blocks in a wait of libdispatch (a semaphore, a group, `dispatch_sync`) while work waits, another
+  worker starts, as Darwin's kernel does, up to 255. A worker that blocks elsewhere (a mutex, `sleep`, `read`) does
+  not start one.
+- A descriptor that a read or write source watches is polled every millisecond, so that a wait for it can end at the
+  next timer in the virtual clock of Unicorn and `--green-threads`.
+- Messages that libdispatch logs before it crashes a program (`BUG IN CLIENT OF LIBDISPATCH`) go nowhere, as on a
+  terminal of macOS; `--env LIBDISPATCH_LOG=stderr` shows them.
+
 ### Locales and wide characters
 
 Programs start in the C locale. As on Darwin, its code set is `US-ASCII`, but every byte is a character  
@@ -1157,12 +1184,6 @@ order of `malloc_zones` differs from macOS: there ASan's zone is the first one, 
 
 `os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
 stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  
-
-The subset of libdispatch in [libc/dispatch.c](src/macho-runtime/libc/dispatch.c) has `dispatch_after` and  
-`dispatch_after_f` (a thread of the pool waits for the time). `dispatch_barrier_async` is no barrier on a  
-concurrent queue; it runs the work like `dispatch_async`. There are no dispatch sources and no Mach channels:  
-`dispatch_source_set_event_handler` and `dispatch_source_set_cancel_handler` do nothing, and  
-`dispatch_mach_create` returns NULL.  
 
 The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
 `getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
@@ -1229,7 +1250,10 @@ Copyright (C) 2026 Thomas Pöchtrager
 - macho-emu is under the GNU General Public License, version 2 or later ([COPYING](COPYING)).  
   The `emu-run` executable links Unicorn (GPLv2) or loads it at run time.
 - The runtime in [src/macho-runtime/](src/macho-runtime/), which programs link, is under the  
-  MIT license ([LICENSE](src/macho-runtime/LICENSE)).
+  MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
+  It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`) and  
+  swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
+  [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 
 I designed macho-emu and reviewed the results. Most of the code was written by AI models  
 (Claude, Codex).

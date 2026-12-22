@@ -37,6 +37,10 @@ public:
   // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
   // (vm-region.cpp), and mmap stays below that.
   bool deviceLayout = false;
+  uint64_t threadId() const; // the number of the running guest thread
+  // The end of the timeout of a poll that yields and is called again (green threads), by thread, in ms of the
+  // host's monotonic clock.
+  std::map<uint64_t, uint64_t> pollDeadline;
 
 private:
   Machine& machine;

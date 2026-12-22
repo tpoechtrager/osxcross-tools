@@ -292,9 +292,11 @@ thr-atomic thr-atomic 0 -- --timeout 120
 thr-tlsmany thr-tlsmany 0 -- --timeout 120
 thr-live thr-live 0 -- --timeout 300 --env N=@LIVE@ @LIMIT@
 dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
-# libdispatch (libc/dispatch.c) and the libSystem functions of Xcode's ld
+# libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
+dispatch-queues dispatch-queues 0 -- --timeout 120
+poll-timeout poll-timeout 0 -- --timeout 30
 ld-libc ld-libc 0
 errno-strings errno-strings 0
 string-funcs string-funcs 0
@@ -302,6 +304,8 @@ stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
 stdio-thread stdio-thread 0 -- --timeout 120"
+# The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
+[ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
 TABLE="$TABLE
 proc-fds proc-fds 0 -- --timeout 60
@@ -439,10 +443,8 @@ fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of libm-math, and mem-protect fails with an
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
-# fork with --native and real threads works as vfork for 64-bit programs only.
-case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
-# i386 has no signal frames yet.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -v '^sig-eintr')
+# fork with --native works as vfork for 64-bit programs only.
+case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
@@ -503,8 +505,7 @@ check() { # id mode
   want=${line#$id $name }; opts=
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  [ "$name" = thr-dispatch ] && cflags=-fblocks
-  [ "$name" = dispatch-after ] && cflags=-fblocks
+  case $name in thr-dispatch | dispatch-queues | dispatch-after) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)

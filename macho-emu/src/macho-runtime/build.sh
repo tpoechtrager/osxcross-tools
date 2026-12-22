@@ -149,8 +149,18 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-s
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-misc.c" -o "$O/obj/stdlib-misc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/conf.c" -o "$O/obj/conf.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-extra.c" -o "$O/obj/malloc-extra.o"
-# libdispatch, digests and the other libSystem services of Xcode's ld
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/dispatch.c" -o "$O/obj/dispatch.o"
+# libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
+# Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
+LD_SRC=$B/src/macho-runtime/dispatch
+LDF="$CF -w -fblocks -fno-exceptions -include $LD_SRC/emu-platform.h -I$LD_SRC -I$LD_SRC/include -I$LD_SRC/libdispatch -I$LD_SRC/libdispatch/private -I$LD_SRC/libdispatch/src"
+for f in allocator apply benchmark data init introspection io object once queue semaphore source time transform voucher shims \
+  event/event event/event_kevent event/workqueue shims/lock shims/yield; do
+  par clang $LDF -c "$LD_SRC/libdispatch/src/$f.c" -o "$O/obj/dispatch-${f//\//-}.o"
+done
+par clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_SRC/libdispatch/src/block.cpp" -o "$O/obj/dispatch-block.o"
+par clang $CF -c "$LD_SRC/kevent-local.c" -o "$O/obj/dispatch-kevent-local.o"
+par clang $CF -c "$LD_SRC/mach-stubs.c" -o "$O/obj/dispatch-mach-stubs.o"
+# digests and the other libSystem services of Xcode's ld
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libsystem-os.c" -o "$O/obj/libsystem-os.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/vformat.c" -o "$O/obj/vformat.o"
