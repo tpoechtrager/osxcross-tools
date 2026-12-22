@@ -258,6 +258,7 @@ posix-fileproc posix-fileproc 0
 sock-reset sock-reset 0
 waitid-nowait waitid-nowait 0
 thr-id-fork thr-id-fork 0
+sockatmark sockatmark 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0

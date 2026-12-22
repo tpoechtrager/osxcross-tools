@@ -152,7 +152,7 @@ void cfmakeraw(struct termios* t) {
   t->c_cc[VTIME] = 0;
 }
 
-/* The window size, FIONBIO and FIONREAD, and the attributes and the setup of a pseudo terminal. */
+/* The window size, FIONBIO, FIONREAD and SIOCATMARK, and the attributes and the setup of a pseudo terminal. */
 int ioctl(int fd, unsigned long req, ...) {
   va_list ap;
   void* arg;
@@ -189,8 +189,8 @@ int ioctl(int fd, unsigned long req, ...) {
   if (req == TIOCPTYGNAME)
     return ptsname_r(fd, (char*)arg, 128);
 
-  if (req == FIONBIO || req == FIONREAD) {
-    uint64_t a[8] = {(uint64_t)fd, req == FIONBIO ? 0 : 1, (uint64_t)(uintptr_t)arg};
+  if (req == FIONBIO || req == FIONREAD || req == SIOCATMARK) {
+    uint64_t a[8] = {(uint64_t)fd, req == FIONBIO ? 0 : req == FIONREAD ? 1 : 2, (uint64_t)(uintptr_t)arg};
     long r = emu_net_call(NET_IOCTL, a);
 
     if (r < 0) {
@@ -203,4 +203,10 @@ int ioctl(int fd, unsigned long req, ...) {
 
   errno = ENOTTY;
   return -1;
+}
+
+int sockatmark(int fd) {
+  int at;
+
+  return ioctl(fd, SIOCATMARK, &at) < 0 ? -1 : at != 0;
 }

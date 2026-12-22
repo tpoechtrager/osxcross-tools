@@ -2010,7 +2010,7 @@ int64_t NetCall::doPoll() {
 
 // fcntl(fd, cmd, arg) for the commands that concern the host descriptor: F_DUPFD 0, F_DUPFD_CLOEXEC 67, F_GETFL 3,
 // F_SETFL 4.
-// ioctl(fd, request, argp): 0 FIONBIO (argp points to an int), 1 FIONREAD.
+// ioctl(fd, request, argp): 0 FIONBIO (argp points to an int), 1 FIONREAD, 2 SIOCATMARK.
 int64_t NetCall::doIoctl() {
   int fd = (int)(int32_t)a[0];
   int32_t v = 0;
@@ -2030,7 +2030,7 @@ int64_t NetCall::doIoctl() {
     return fcntl(fd, F_SETFL, fl) == 0 ? 0 : fail(errno);
   }
 
-  if (ioctl(fd, FIONREAD, &v) < 0) {
+  if (ioctl(fd, a[1] == 2 ? SIOCATMARK : FIONREAD, &v) < 0) {
     return fail(errno);
   }
 
