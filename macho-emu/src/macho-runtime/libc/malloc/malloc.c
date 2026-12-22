@@ -303,7 +303,8 @@ void* malloc(size_t n) {
   return p;
 }
 
-/* A second header before the aligned address points to the real block.  */
+/* A second header before the aligned address points to the real block.  Its size is the room from that address on, for
+   malloc_size and realloc.  */
 void* emu_aligned(size_t align, size_t size) {
   if (!align || (align & (align - 1)))
     return NULL;
@@ -318,7 +319,7 @@ void* emu_aligned(size_t align, size_t size) {
   struct blk* b = (struct blk*)p - 1;
   char* q = (char*)(((uintptr_t)p + align - 1) & -align);
   struct blk* r = (struct blk*)q - 1;
-  r->size = (blk_cap(b) - (q - p)) | BLK_ALIGNED;
+  r->size = (blk_usable(b) - (q - p)) | BLK_ALIGNED;
   r->next = b;
   return q;
 }
@@ -562,13 +563,13 @@ size_t emu_heap_size(const void* p) {
   if (!p || (a & 15) || a < lo + sizeof(struct blk) || a >= hi)
     return 0;
 
-  const struct blk* b = (const struct blk*)p - 1;
+  const struct blk *b = (const struct blk*)p - 1, *head = b;
 
   if (b->size & BLK_ALIGNED)
     b = b->next;
   if ((uintptr_t)b < lo || (uintptr_t)b >= hi || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
     return 0;
-  return blk_usable(b);
+  return blk_usable(head);
 }
 
 size_t malloc_good_size(size_t n) {

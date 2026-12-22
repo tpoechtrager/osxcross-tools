@@ -90,6 +90,46 @@ static void aligned(void) {
     }
 }
 
+/* malloc_size of an aligned block is the room from its address on: it can be filled without damage to the neighbors, and
+   realloc agrees. Above 32768 bytes, malloc_size of a plain block is less than its capacity on 64-bit targets. */
+static void aligned_room(void) {
+  static const size_t aligns[] = {32, 256, 4096, 16384};
+  static const size_t requests[] = {16, 100, 760, 1008, 1040, 5000, 40000, 200000};
+  enum { N = 16 };
+
+  for (unsigned a = 0; a < sizeof aligns / sizeof *aligns; a++)
+    for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
+      size_t n = requests[i], room[N];
+      void* p[N];
+
+      for (int k = 0; k < N; k++) {
+        if (k % 2)
+          p[k] = alloc(n);
+        else
+          CHECK(posix_memalign(&p[k], aligns[a], n) == 0);
+        room[k] = malloc_size(p[k]);
+        CHECK(p[k] && room[k] >= n && room[k] <= malloc_good_size(n + aligns[a]));
+      }
+      for (int k = 0; k < N; k++)
+        for (int j = 0; j < N; j++) /* the other block has a header of 16 bytes */
+          CHECK((uintptr_t)p[j] <= (uintptr_t)p[k] || (uintptr_t)p[k] + room[k] <= (uintptr_t)p[j] - 16);
+      for (int k = 0; k < N; k++)
+        fill(p[k], room[k], (unsigned)k);
+      for (int k = 0; k < N; k++)
+        CHECK(intact(p[k], room[k], (unsigned)k) && malloc_size(p[k]) == room[k]);
+      for (int k = 0; k < N; k++) {
+        unsigned char first = *(unsigned char*)p[k], last = ((unsigned char*)p[k])[room[k] - 1], *q;
+
+        CHECK(resize(p[k], room[k]) == p[k]);
+        q = resize(p[k], room[k] + 1);
+        CHECK(q && q != p[k] && malloc_size(q) > room[k] && q[0] == first && q[room[k] - 1] == last);
+        p[k] = q;
+      }
+      for (int k = 0; k < N; k++)
+        release(p[k]);
+    }
+}
+
 static void double_free(void) {
   static const size_t requests[] = {16, 64, 1008, 1024, 1040, 5000};
 
@@ -153,6 +193,7 @@ static void unseen_peak(void) {
 int main(void) {
   sizes();
   aligned();
+  aligned_room();
   double_free();
   statistics();
   unseen_peak();
