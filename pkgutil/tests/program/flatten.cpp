@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "common/base/platform/directory.h"
 #include "common/base/util/text.h"
 #include "common/formats/archive/xar.h"
 #include "common/tests/harness/python.h"
@@ -295,6 +296,70 @@ TEST("a tree whose table of contents would be too large to read is refused") {
                  " bytes, more than the 67108864 that can be read\n");
   CHECK(!ut::pathExists(pkg));
   ut::removeAll(dir);
+}
+
+TEST("a tree with more data than --expand writes is refused") {
+  const std::string dir = ut::tmpDir() + "/flat-data";
+  const std::string pkg = ut::tmpDir() + "/flat-data.pkg";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir));
+  REQUIRE(ut::writeFile(dir + "/a", ""));
+
+  // A sparse file; nothing of it is read.
+  if (truncate((dir + "/a").c_str(), off_t(32) << 30) != 0)
+    SKIP("the file system has no file of 32 GiB");
+
+  REQUIRE(link((dir + "/a").c_str(), (dir + "/b").c_str()) == 0);
+  REQUIRE(ut::writeFile(dir + "/c", "x"));
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "pkgutil: the files have more than the 68719476736 "
+                       "bytes that --expand writes\n");
+  CHECK(!ut::pathExists(pkg));
+  ut::removeAll(dir);
+}
+
+TEST("a tree with more bytes of paths than the reader takes is refused") {
+  const std::string dir = ut::tmpDir() + "/flat-paths";
+  const std::string pkg = ut::tmpDir() + "/flat-paths.pkg";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir));
+  // Each directory is made in the one before, as the whole path is longer than
+  // the system takes.
+  const std::string name(250, 'd');
+  const unsigned levels = archive::MaxXarDepth - 1;
+  platform::Directory at, next;
+  REQUIRE(at.openRoot(dir));
+
+  for (unsigned i = 0; i < levels; ++i) {
+    REQUIRE(at.makeChild(name, next));
+    at.swap(next);
+  }
+
+  const size_t length = levels * (name.size() + 1);
+
+  for (size_t i = 0; i <= archive::MaxXarPathBytes / length; ++i) {
+    platform::FileWriter writer;
+    REQUIRE(at.createFile(std::to_string(i), writer) && writer.close());
+  }
+
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+
+  // Take the upper directories away, so that the paths are short enough to
+  // remove the rest.
+  const std::string first = dir + "/" + name, up = dir + "/up";
+
+  for (unsigned i = 1; i < levels; ++i) {
+    REQUIRE(rename((first + "/" + name).c_str(), up.c_str()) == 0);
+    REQUIRE(rmdir(first.c_str()) == 0);
+    REQUIRE(rename(up.c_str(), first.c_str()) == 0);
+  }
+
+  CHECK_EQ(result.status, 1);
+  CHECK(util::startsWith(result.err, "pkgutil: the paths have "));
+  CHECK_CONTAINS(result.err, " bytes, more than the 268435456 that can be "
+                             "read\n");
+  CHECK(!ut::pathExists(pkg));
 }
 
 TEST("a tree whose directories have many entries keeps every path") {

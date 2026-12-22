@@ -144,9 +144,10 @@ writes control characters into the table as they are and cannot expand the packa
 the same with a link target that is not UTF-8. APFS takes no names that are not UTF-8, and HFS+  
 stores such a name with `%XX` escapes, which Apple's tool then writes.
 
-A tree that `--expand` could not open again is refused in the same way: one with an entry more than  
-253 levels below the directory, or one whose table of contents would be larger than 64 MiB (more than  
-about 100,000 files). 253 levels are also the most that Apple's pkgutil on macOS 26 expands. Apple's  
+A tree that `--expand` could not expand again is refused in the same way: one with an entry more  
+than 253 levels below the directory, one whose table of contents would be larger than 64 MiB (more  
+than about 100,000 files), one whose paths have more than 256 MiB in total, or one with more than  
+64 GiB of file data (each hard link counted). 253 levels are also the most that Apple's pkgutil on macOS 26 expands. Apple's  
 `--flatten` silently leaves out what is deeper than about 250 levels when it runs out of file  
 descriptors (the limit of macOS is 256 for a process); this tool then fails with `Could not open  
 directory: <path>`. Apple's tool also writes a package inside the directory into itself, and fails  

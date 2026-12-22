@@ -32,7 +32,9 @@ namespace files {
 // UTF-8 or has a character that XML 1.0 does not allow is refused with
 // "pkgutil: ..." and the path, and no package is written. So is a tree that
 // archive::XarReader could not open again: nested deeper than
-// archive::MaxXarDepth, or with a table larger than archive::MaxXarTocSize.
+// archive::MaxXarDepth, with a table larger than archive::MaxXarTocSize or
+// more than archive::MaxXarPathBytes of paths; or with more file data than
+// "pkgutil --expand" writes (unpack::Limits).
 // Other failures: "Could not open directory: <directory>" and "Could not open
 // package for creation: <package>". The status of every failure is 1.
 int flattenDirectory(const std::string &directory, const std::string &package,

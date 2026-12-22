@@ -33,6 +33,7 @@
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/output-sink.h"
 #include "common/formats/compress/zlib.h"
+#include "common/formats/extract/extractor.h"
 
 namespace files {
 
@@ -234,6 +235,42 @@ bool walk(platform::Directory &dir, size_t parent, unsigned level,
   return true;
 }
 
+// Whether --expand can open and write a package of these items, as far as the
+// paths and the data are concerned; else 'refusal' says why not.
+bool isInLimits(const std::vector<Item> &items, std::string &refusal) {
+  const uint64_t maxBytes = unpack::Limits().maxBytes;
+  std::vector<uint64_t> lengths(items.size());
+  uint64_t pathBytes = 0, dataBytes = 0;
+
+  // A directory comes before what is in it.
+  for (size_t i = 0; i < items.size(); ++i) {
+    const Item &item = items[i];
+    lengths[i] = item.name.size() + 1 +
+                 (item.parent != SIZE_MAX ? lengths[item.parent] : 0);
+    pathBytes += lengths[i];
+
+    // --expand counts each hard link of a file.
+    if (item.info.type == platform::FILE_REGULAR) {
+      if (item.info.size > maxBytes - dataBytes) {
+        refusal = "the files have more than the " + std::to_string(maxBytes) +
+                  " bytes that --expand writes";
+        return false;
+      }
+
+      dataBytes += item.info.size;
+    }
+  }
+
+  if (pathBytes > archive::MaxXarPathBytes) {
+    refusal = "the paths have " + std::to_string(pathBytes) +
+              " bytes, more than the " +
+              std::to_string(archive::MaxXarPathBytes) + " that can be read";
+    return false;
+  }
+
+  return true;
+}
+
 } // unnamed namespace
 
 bool isInTree(const std::string &path, const std::string &root) {
@@ -272,7 +309,8 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   std::string refusal, error;
 
   if (!top.openRoot(root) ||
-      !walk(top, SIZE_MAX, 1, items, firstLink, refusal, error)) {
+      !walk(top, SIZE_MAX, 1, items, firstLink, refusal, error) ||
+      !isInLimits(items, refusal)) {
     if (!refusal.empty())
       err << "pkgutil: " << refusal << "\n";
     else
