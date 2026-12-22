@@ -222,6 +222,7 @@ readdir readdir 0
 spawn-host spawn-host 0 -- --timeout 60
 fork-exec fork-exec 0 -- --timeout 60
 mkstemp mkstemp 0
+libc-posix-extra libc-posix-extra 0
 bsd-compat bsd-compat 0
 strftime strftime 0
 chdir chdir 0
@@ -257,6 +258,7 @@ thr-sync-api thr-sync-api 0 -- --timeout 60
 thr-thread-api thr-thread-api 0 -- --timeout 60
 thr-cancel thr-cancel 0 -- --timeout 60
 thr-stress thr-stress 0 -- --timeout 120
+thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
@@ -266,6 +268,7 @@ sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
 mach-info mach-info 0 -- --timeout 120 --env CPUS=@CPUS@
 sysctl-lookup sysctl-lookup 0 -- --timeout 120 --max-insns 100000000
 mach-sem mach-sem 0 -- --timeout 60
+sem-posix sem-posix 0 -- --timeout 60
 thr-exit-fault thr-exit 112 -- --timeout 60 --env MODE=fault
 thr-exit-abort thr-exit 134 -- --timeout 60 --env MODE=abort
 thr-exit-exit thr-exit 3 -- --timeout 60 --env MODE=exit

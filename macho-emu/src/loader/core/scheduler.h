@@ -48,6 +48,14 @@ public:
 
   uint64_t currentId() const; // the number of the running thread (1 for the main thread)
 
+  uint64_t libcStart() const {
+    return libcLo;
+  }
+
+  uint64_t libcEnd() const {
+    return libcHi;
+  }
+
   bool inLibc(uint64_t pc) const { // inside the part of the C library that is never preempted
     pc &= ~1ull;
     return libcLo <= pc && pc < libcHi;

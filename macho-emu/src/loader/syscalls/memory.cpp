@@ -11,10 +11,10 @@ namespace {
 // <sys/mman.h> of Darwin.
 enum MapFlag : uint64_t { MapShared = 0x1, MapPrivate = 0x2, MapFixed = 0x10, MapAnon = 0x1000 };
 enum SyncFlag : uint64_t { MsAsync = 0x1, MsSync = 0x10, MsAll = 0x1f };
-enum { DarwinDontneed = 4, DarwinFree = 5, DarwinFreeReusable = 7 }; // madvise
+enum { DarwinPageout = 10, DarwinZero = 11 }; // madvise
 enum { InheritNone = 2 };                                           // minherit: share 0, copy 1, none 2
 // The errno values of Darwin that these calls return (the same numbers as on Linux).
-enum Error { BadDescriptor = 9, NoMemory = 12, Access = 13, NoDevice = 19, Invalid = 22 };
+enum Error { NotPermitted = 1, BadDescriptor = 9, NoMemory = 12, Access = 13, NoDevice = 19, Invalid = 22, NotSupported = 45 };
 } // namespace
 
 // Every page of [a, e) is mapped, whatever its protection.
@@ -289,26 +289,50 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       return;
     }
 
-    case guest::Call::Madvise: { // madvise(addr, len, advice): the pages of anonymous memory that the program does not
-                                 // need are freed (shared file mappings keep theirs); the other advice is ignored
-      bool drop = r2 == DarwinDontneed || r2 == DarwinFree || r2 == DarwinFreeReusable;
-      bool ok = !badRange;
+    case guest::Call::Madvise: { // madvise(addr, len, advice) as on macOS 26: the pages keep their contents, also
+                                 // for MADV_DONTNEED, MADV_FREE and MADV_FREE_REUSABLE; MADV_ZERO zeroes them. The
+                                 // address is rounded down to a page.
+      uint64_t a = r0 & ~(page - 1), e = roundup(r0 + r1, page);
+      int advice = (int)r2;
 
-      if (ok && size && drop && !fileMapped(r0, r0 + size, false)) {
-        ok = m.discard(r0, size);
-      } else if (ok && size && drop) {
-        ok = mapped(r0, r0 + size);
+      if (advice == DarwinPageout) {
+        machine.setRet(-NotSupported);
+      } else if (advice < 0 || advice > DarwinZero) {
+        machine.setRet(-Invalid);
+      } else if (r1 == 0) {
+        machine.setRet(0);
+      } else if (r0 + r1 < r0 || e < a || !mapped(a, e)) {
+        machine.setRet(-Invalid);
+      } else if (advice != DarwinZero) {
+        machine.setRet(0);
+      } else if (fileMapped(a, e, false)) {
+        machine.setRet(-NotPermitted);
+      } else {
+        machine.setRet(m.discard(a, e - a) ? 0 : -Invalid);
+      }
 
-        for (uint64_t p = r0; ok && p < r0 + size; p += page) {
+      return;
+    }
+
+    case guest::Call::Discard: // emu_discard(addr, len): the heap gives free pages back; they read zeros. The pages of
+                               // a shared file mapping are skipped.
+      if (badRange || !mapped(r0, r0 + size)) {
+        machine.setRet(-Invalid);
+        return;
+      }
+
+      if (!fileMapped(r0, r0 + size, false)) {
+        m.discard(r0, size);
+      } else {
+        for (uint64_t p = r0; p < r0 + size; p += page) {
           if (!fileMapped(p, p + page, false)) {
             m.discard(p, page);
           }
         }
       }
 
-      machine.setRet(badRange ? -Invalid : ok ? 0 : -NoMemory);
+      machine.setRet(0);
       return;
-    }
 
     case guest::Call::CacheFlush: // sys_icache_invalidate(addr, len): code that the program wrote. With --native on
                                   // ARM the instruction cache does not see it otherwise; 32-bit ARM cannot flush it in

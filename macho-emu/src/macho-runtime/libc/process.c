@@ -728,3 +728,84 @@ int setrlimit(int what, const struct rlimit* r) {
 
   return proc(P_SETRLIMIT, what, (long)(uintptr_t)v) < 0 ? -1 : 0;
 }
+
+/* ---- user ids and priorities, as for a process without privileges on macOS 26 ----
+   The ids cannot change: the calls succeed for the current real or effective id and fail with EPERM otherwise (a
+   process of root changes nothing either). */
+static int id_ok(long id, long real, long eff) {
+  return id == real || id == eff || geteuid() == 0;
+}
+
+static int id_result(int ok) {
+  if (ok)
+    return 0;
+  errno = EPERM;
+  return -1;
+}
+
+int setuid(uid_t u) {
+  return id_result(id_ok(u, getuid(), geteuid()));
+}
+
+int seteuid(uid_t u) {
+  return id_result(id_ok(u, getuid(), geteuid()));
+}
+
+int setreuid(uid_t r, uid_t e) {
+  return id_result((r == (uid_t)-1 || id_ok(r, getuid(), geteuid())) && (e == (uid_t)-1 || id_ok(e, getuid(), geteuid())));
+}
+
+int setgid(gid_t g) {
+  return id_result(id_ok(g, getgid(), getegid()));
+}
+
+int setegid(gid_t g) {
+  return id_result(id_ok(g, getgid(), getegid()));
+}
+
+int setregid(gid_t r, gid_t e) {
+  return id_result((r == (gid_t)-1 || id_ok(r, getgid(), getegid())) && (e == (gid_t)-1 || id_ok(e, getgid(), getegid())));
+}
+
+/* The nice value of the process is kept here (without effect on the host) and starts at 0 in every process. Other
+   processes report 0. macOS clamps a value to -20..20 and refuses to lower it without privileges (EACCES). */
+static int nice_value;
+
+static int priority_target(int which, id_t who) {
+  if (which < PRIO_PROCESS || which > PRIO_USER) {
+    errno = EPERM; /* macOS 26 for which 7 */
+    return -1;
+  }
+  if (which == PRIO_PROCESS && who != 0 && (pid_t)who != getpid())
+    return kill((pid_t)who, 0) == 0 || errno == EPERM ? 1 : -1; /* ESRCH from kill */
+  return 0;
+}
+
+int getpriority(int which, id_t who) {
+  int t = priority_target(which, who);
+
+  if (t < 0)
+    return -1;
+  return t ? 0 : nice_value;
+}
+
+int setpriority(int which, id_t who, int value) {
+  int t = priority_target(which, who);
+
+  if (t < 0)
+    return -1;
+  value = value < -20 ? -20 : value > 20 ? 20 : value;
+  if (value < nice_value && geteuid() != 0) {
+    errno = EACCES;
+    return -1;
+  }
+  if (!t)
+    nice_value = value;
+  return 0;
+}
+
+int getdtablesize(void) {
+  struct rlimit rl;
+
+  return getrlimit(RLIMIT_NOFILE, &rl) ? -1 : rl.rlim_cur > 0x7fffffff ? 0x7fffffff : (int)rl.rlim_cur;
+}

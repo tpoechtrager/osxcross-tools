@@ -19,6 +19,7 @@ struct UcApi {
   uc_err (*emu_start)(uc_engine*, uint64_t, uint64_t, uint64_t, size_t);
   uc_err (*emu_stop)(uc_engine*);
   uc_err (*hook_add)(uc_engine*, uc_hook*, int, void*, void*, uint64_t, uint64_t, ...);
+  uc_err (*hook_del)(uc_engine*, uc_hook);
   uc_err (*context_alloc)(uc_engine*, uc_context**);
   uc_err (*context_save)(uc_engine*, uc_context*);
   uc_err (*context_restore)(uc_engine*, uc_context*);

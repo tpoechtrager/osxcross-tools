@@ -62,13 +62,21 @@ int rmdir(const char* path) {
   return call(8, 0, path, 0, 0);
 }
 
-/* The name comes from arc4random, and a name that exists is tried again. Like Darwin, every trailing X is replaced
-   (there may be fewer or more than six), and a template without one is opened as it is. */
-int mkstemp(char* tmpl) {
+/* The name comes from arc4random, and a name that exists is tried again. Like Darwin, every X before the suffix of
+   SUFFIXLEN characters is replaced (there may be fewer or more than six), and a template without one is opened as it
+   is. FLAGS: O_APPEND, O_SHLOCK, O_EXLOCK and O_CLOEXEC, others are EINVAL (mkostemps of macOS 26). */
+int mkostemps(char* tmpl, int suffixlen, int flags) {
   static const char chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  char* end = tmpl + strlen(tmpl);
-  char* x = end;
+  size_t len = strlen(tmpl);
   int i;
+
+  if (suffixlen < 0 || (size_t)suffixlen > len || (flags & ~(O_APPEND | O_SHLOCK | O_EXLOCK | O_CLOEXEC))) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  char* end = tmpl + len - suffixlen;
+  char* x = end;
 
   while (x > tmpl && x[-1] == 'X')
     x--;
@@ -80,13 +88,25 @@ int mkstemp(char* tmpl) {
     for (p = x; p < end; p++)
       *p = chars[arc4random() % 62];
 
-    fd = open(tmpl, O_RDWR | O_CREAT | O_EXCL, 0600);
+    fd = open(tmpl, O_RDWR | O_CREAT | O_EXCL | flags, 0600);
 
     if (fd >= 0 || errno != EEXIST || x == end)
       return fd;
   }
 
   return -1;
+}
+
+int mkstemp(char* tmpl) {
+  return mkostemps(tmpl, 0, 0);
+}
+
+int mkstemps(char* tmpl, int suffixlen) {
+  return mkostemps(tmpl, suffixlen, 0);
+}
+
+int mkostemp(char* tmpl, int flags) {
+  return mkostemps(tmpl, 0, flags);
 }
 
 /* Bytes of memory that the host has available (for host_statistics64 in mach.c). */

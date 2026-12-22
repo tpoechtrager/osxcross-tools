@@ -507,6 +507,12 @@ and a signal to the calling thread is `raise`; a signal to another thread fails 
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
 (`PTHREAD_KEYS_MAX`).
 
+POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and  
+`sem_trywait` use a named semaphore of the host, so other guest processes share it. `sem_init`, `sem_getvalue`  
+and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 characters, a value up to 32767. A signal  
+does not interrupt `sem_wait` with `EINTR`. `pthread_setschedparam` and `pthread_getschedparam` store the policy  
+and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
+
 ### Time and CPUs
 
 `time`, `gettimeofday`, `clock_gettime`, `mach_absolute_time` and the timed waits (`pthread_cond_timedwait`,  
@@ -624,13 +630,16 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
 - `mprotect` and `vm_protect` change the protection of any mapped page. W^X is not enforced, as for a  
   process without the hardened runtime, and `MAP_JIT` is ignored. `__clear_cache` and  
   `sys_icache_invalidate` flush the instruction cache of the host for code that the program wrote.
-- An unaligned address in `munmap`, `mprotect`, `msync` or `madvise` gives `EINVAL`, as in Darwin's kernel.  
-  `mlock` and `minherit` round the address down. A range that is not mapped gives `ENOMEM`.
+- An unaligned address in `munmap`, `mprotect` or `msync` gives `EINVAL`, as in Darwin's kernel.  
+  `mlock`, `minherit` and `madvise` round the address down. A range that is not mapped gives `ENOMEM`  
+  (`EINVAL` for `madvise`).
 - An access that the protection forbids goes to a handler of `SIGBUS` (`BUS_ADRERR`), as on Darwin. Without  
   one, the program ends with 115 under Unicorn and with 112 (SIGSEGV) with `--native`.
 - `msync` writes shared file mappings back. `mlock` and `munlock` lock nothing. `minherit` changes  
-  nothing: `fork` copies all memory. `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE` free  
-  anonymous pages, which then read zeros.
+  nothing: `fork` copies all memory. As on macOS 26, `madvise` keeps the contents of the pages, also  
+  with `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE`. `MADV_ZERO` zeroes whole pages,  
+  `MADV_PAGEOUT` fails with `ENOTSUP`. Read-only memory and private file mappings do not give the  
+  `EPERM` and `ENOTSUP` of macOS for some advice.
 - System calls of the loader write into read-only pages instead of failing with `EFAULT`.
 
 ### Native mode
@@ -791,7 +800,7 @@ Real implementations of the functions that are easy to miss:
 
 - Files: `open` and `openat` (with the flags of Darwin and its errno values), `read`, `write`, `readv`,  
   `writev`, `pread`, `pwrite`, `lseek`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `fchdir`, `mkstemp`,  
-  `mkdtemp`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
+  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
   `dup2`, `pipe`, `fsync`, `flock`, `realpath`, `access`.  
   `stat`, `lstat`, `fstat` and `fstatat` fill every field of `struct stat` of the SDK, including the  
   nanoseconds and the birth time (the modification time on a host without it). `statfs`, `fstatfs`,  
@@ -815,6 +824,10 @@ Real implementations of the functions that are easy to miss:
   `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
   numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
   (with `--native` only the time of the loader, not of the helper that runs the program).  
+  `setuid`, `seteuid`, `setreuid` and the `gid` calls succeed for the current ids and fail with `EPERM`  
+  otherwise, as for a user without privileges. `getpriority` and `setpriority` keep the nice value of the  
+  process in the C library, without effect on the host; other processes report 0. `getdtablesize`  
+  is `RLIMIT_NOFILE`.  
 - Directories: `opendir`, `fdopendir`, `readdir`, `readdir_r`, `rewinddir`, `telldir`, `seekdir`, `closedir`, `dirfd`
   with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
@@ -831,7 +844,7 @@ Real implementations of the functions that are easy to miss:
   `strerror`, `strerror_r`, `perror`, `strsignal`, `sys_errlist` and `sys_siglist` have the texts of macOS 26.  
 - Formatting and numbers: the `printf` family (`%a`, positional arguments, `%ls`, `%lc` and `long double`  
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
-  and the other integer conversions, `atof`, `atoi`. Output and input of floating point numbers are exact and  
+  and the other integer conversions, `strtonum`, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The C locale is the only one. `ecvt`, `fcvt` and `gcvt` don't exist.  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
@@ -983,7 +996,6 @@ implemented. `uselocale` sets a locale per thread.
   address of `errno`. The other slots hold other data, and the values of `pthread_getspecific` are not there.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
   from 1 GB of address space that the heap shares, so they get about 900.  
-  There's no `sem_*` support.  
   `pthread_cancel` is deferred only (see [Threads](#threads)).  
   armv6, armv7 and armv7s lack `__thread`.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  

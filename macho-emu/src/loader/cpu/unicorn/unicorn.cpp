@@ -96,6 +96,12 @@ public:
   }
 
   ~UnicornCpu() {
+    if (timerState && timerState->pid == getpid()) {
+      std::lock_guard<std::mutex> lk(timerState->mu);
+      timerState->quit = true;
+      timerState->cv.notify_one();
+    }
+
     ucf->close(uc);
   }
 
@@ -372,50 +378,54 @@ public:
     return true;
   }
 
+  bool keepRunningIn(uint64_t lo, uint64_t hi) override {
+    keepLo = lo;
+    keepHi = hi;
+    return true;
+  }
+
   bool run(uint64_t start, uint64_t until, uint64_t timeout_us, uint64_t count, Fault& f) override {
     pending.reset();
     restart = 0;
     badPc = 0;
 
-    // The time limit: one thread that sleeps until the deadline (Unicorn's own timer thread wakes
-    // up all the time).
-    struct Timer {
-      std::mutex mu;
-      std::condition_variable cv;
-      bool done = false;
-    };
+    // With a range to keep, the instructions are counted by onCount instead of Unicorn's counter: a run that ends
+    // inside the range then goes on in the same uc_emu_start, and not in many short runs of the caller.
+    bool own = count && keepLo < keepHi;
 
-    // A guest fork() in the middle of the run leaves the timer thread, and its wait on the condition
-    // variable, in the parent. The child can neither join the thread nor destroy the variable (that waits
-    // for the missing waiter), so it detaches the thread and leaks the Timer.
-    Timer* t = timeout_us ? new Timer : nullptr;
-    const pid_t owner = getpid();
-    std::thread timer;
+    if (own != (countHook != 0)) {
+      if (own) {
+        ucf->hook_add(uc, &countHook, UC_HOOK_CODE, (void*)onCount, this, 1, 0);
+      } else {
+        ucf->hook_del(uc, countHook);
+        countHook = 0;
+      }
 
-    if (t) {
-      timer = std::thread([t, timeout_us, uc = uc] {
-        std::unique_lock<std::mutex> lk(t->mu);
-
-        if (!t->cv.wait_for(lk, std::chrono::microseconds(timeout_us), [t] { return t->done; })) {
-          ucf->emu_stop(uc);
-        }
-      });
+      // The blocks translated before do not call the code hooks, or still call the one removed.
+      ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
     }
 
-    uc_err e = ucf->emu_start(uc, start, until, 0, count);
+    counted = 0;
+    budget = count;
+
+    Timer* t = nullptr;
+
+    if (timeout_us) {
+      t = timer();
+      std::lock_guard<std::mutex> lk(t->mu);
+      t->deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(timeout_us);
+      t->armed = true;
+      t->cv.notify_one();
+    }
+
+    uc_err e = ucf->emu_start(uc, start, until, 0, own ? 0 : count);
 
     if (t) {
-      if (getpid() == owner) {
-        {
-          std::lock_guard<std::mutex> lk(t->mu);
-          t->done = true;
-        }
-
-        t->cv.notify_one();
-        timer.join();
-        delete t;
+      if (t->pid == getpid()) {
+        std::lock_guard<std::mutex> lk(t->mu);
+        t->armed = false;
       } else {
-        timer.detach();
+        timerState = nullptr; // a guest fork() in the run: the thread is the parent's, the child starts its own
       }
     }
 
@@ -465,6 +475,61 @@ private:
   uint64_t badAddr = 0;          // the address of the last invalid memory access (si_addr)
   uint64_t badPc = 0;            // and the pc of the access, 0: none
   std::unique_ptr<Fail> pending; // a Fail raised in a hook: rethrown by run()
+  uint64_t keepLo = 0, keepHi = 0; // keepRunningIn
+  uc_hook countHook = 0;           // onCount, while a run has a count and a range to keep
+  uint64_t counted = 0, budget = 0;
+
+  // The time limit of a run: one thread for all runs that sleeps until the deadline of the current one (Unicorn's own
+  // timer would start a thread for every run, and runs of a few hundred instructions are common with threads). The
+  // thread is detached, and a guest fork() leaves it, with its mutex, to the parent: the child leaks the Timer and
+  // starts another one. The destructor tells the thread to end.
+  struct Timer {
+    std::mutex mu;
+    std::condition_variable cv;
+    std::chrono::steady_clock::time_point deadline;
+    bool armed = false;
+    bool quit = false; // the CPU is gone: the thread ends and frees the Timer
+    pid_t pid = 0;
+  };
+
+  Timer* timerState = nullptr;
+
+  Timer* timer() {
+    if (!timerState) {
+      Timer* t = new Timer;
+      t->pid = getpid();
+      std::thread([t, u = uc] {
+        std::unique_lock<std::mutex> lk(t->mu);
+
+        for (;;) {
+          if (t->quit) {
+            lk.unlock();
+            delete t;
+            return;
+          }
+
+          if (!t->armed) {
+            t->cv.wait(lk);
+          } else if (t->cv.wait_until(lk, t->deadline) == std::cv_status::timeout && t->armed &&
+                     std::chrono::steady_clock::now() >= t->deadline) {
+            t->armed = false;
+            ucf->emu_stop(u);
+          }
+        }
+      }).detach();
+      timerState = t;
+    }
+
+    return timerState;
+  }
+
+  static void onCount(uc_engine* u, uint64_t address, uint32_t, void* user) {
+    UnicornCpu* c = (UnicornCpu*)user;
+
+    if (++c->counted > c->budget && (address < c->keepLo || address >= c->keepHi)) {
+      ucf->emu_stop(u);
+    }
+  }
 
   static uint32_t up(int p) {
     return (p & MEM_R ? UC_PROT_READ : 0) | (p & MEM_W ? UC_PROT_WRITE : 0) |

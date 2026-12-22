@@ -96,4 +96,8 @@ private:
   void sysNet(uint64_t op, uint64_t block);
   void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);
+  void sysSemOpen(uint64_t name, uint64_t oflag, uint64_t mode, uint64_t value);
+  void sysSem(uint64_t op, uint64_t arg);
+
+  std::vector<void*> sems; // the host's sem_t of the guest's named semaphores, by number (null: closed)
 };

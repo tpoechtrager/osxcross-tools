@@ -3,6 +3,7 @@
    family, the _simple_ string buffers of libsystem_platform (ld of the Command Line Tools), and stubs for logging,
    signposts and XPC (they do nothing). */
 #include <errno.h>
+#include <limits.h>
 #include <mach/mach_types.h>
 #include <stdarg.h>
 #include <stdint.h>
@@ -89,6 +90,30 @@ char* basename(char* path) {
   char* slash = strrchr(path, '/');
 
   return slash ? slash + 1 : path;
+}
+
+/* basename into the buffer (PATH_MAX bytes); 0 and ENAMETOOLONG when it does not fit. */
+char* basename_r(const char* path, char* bname) {
+  size_t n = path ? strlen(path) : 0, start;
+
+  if (n >= 1024) {
+    errno = ENAMETOOLONG;
+    return 0;
+  }
+  if (!n) {
+    strcpy(bname, ".");
+    return bname;
+  }
+  while (n > 1 && path[n - 1] == '/')
+    n--;
+  start = n;
+  while (start > 0 && path[start - 1] != '/')
+    start--;
+  if (start == n) /* only slashes */
+    start = n - 1;
+  memcpy(bname, path + start, n - start);
+  bname[n - start] = 0;
+  return bname;
 }
 
 /* The part before the last component, in the buffer (PATH_MAX bytes); 0 and ENAMETOOLONG when it does not fit. */
@@ -546,3 +571,28 @@ void* xpc_string_create(const char* s) {
 void xpc_transaction_begin(void) {}
 
 void xpc_transaction_end(void) {}
+
+/* strtonum of OpenBSD, as in macOS 26: base 10, leading space allowed, nothing after the number. */
+long long strtonum(const char* s, long long min, long long max, const char** err) {
+  char* end;
+  long long v = 0;
+  int e = 0;
+  const char* msg = 0;
+
+  if (min > max)
+    e = EINVAL, msg = "invalid";
+  else {
+    errno = 0;
+    v = strtoll(s, &end, 10);
+    if (end == s || *end)
+      e = EINVAL, msg = "invalid";
+    else if ((v == LLONG_MIN && errno == ERANGE) || v < min)
+      e = ERANGE, msg = "too small";
+    else if ((v == LLONG_MAX && errno == ERANGE) || v > max)
+      e = ERANGE, msg = "too large";
+  }
+  if (err)
+    *err = msg;
+  errno = e;
+  return msg ? 0 : v;
+}

@@ -1,62 +1,90 @@
-/* madvise (MADV_DONTNEED, MADV_FREE): the freed pages of anonymous memory read zeros, the neighbors keep their
-   contents, and the memory can be written again. A range that is not mapped or not page aligned fails. */
+/* madvise as on macOS 26 (madvise.expected): MADV_DONTNEED, MADV_FREE, MADV_FREE_REUSABLE and the other advice keep
+   the contents of the pages, MADV_ZERO zeroes the whole pages of the range, MADV_PAGEOUT is ENOTSUP and unknown advice
+   EINVAL. The address is rounded down to a page; a range with a page that is not mapped is EINVAL. Not compared:
+   read-only memory and private file mappings (macOS: EPERM and ENOTSUP for some advice). */
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
-#define PG 16384
-#define N 64
-static int errors;
-static void fail(const char* what)
+#include <unistd.h>
+
+static size_t pg;
+
+static const char* state(const unsigned char* p, size_t n, unsigned char v)
 {
-  fprintf(stderr, "madvise: %s\n", what);
-  errors++;
-}
-static int all(const unsigned char* p, size_t n, unsigned char v)
-{
+  size_t same = 0, zero = 0;
+
   for (size_t i = 0; i < n; i++)
-    if (p[i] != v)
-      return 0;
-  return 1;
+    {
+      same += p[i] == v;
+      zero += p[i] == 0;
+    }
+  return same == n ? "kept" : zero == n ? "zero" : "mixed";
 }
+
+static void advise(const char* name, int advice, int flags)
+{
+  unsigned char* p = mmap(0, 8 * pg, PROT_READ | PROT_WRITE, flags | MAP_ANON, -1, 0);
+
+  memset(p, 0xa5, 8 * pg);
+  errno = 0;
+  int r = madvise(p + 2 * pg, 3 * pg, advice);
+  printf("%s %s: %d %d range %s before %s after %s", flags & MAP_SHARED ? "shared" : "private", name, r, errno,
+         state(p + 2 * pg, 3 * pg, 0xa5), state(p, 2 * pg, 0xa5), state(p + 5 * pg, 3 * pg, 0xa5));
+  memset(p + 2 * pg, 0x5a, 3 * pg);
+  printf(", written %s\n", state(p + 2 * pg, 3 * pg, 0x5a));
+  munmap(p, 8 * pg);
+}
+
+static void call(const char* what, unsigned char* p, size_t n, int advice)
+{
+  errno = 0;
+  int r = madvise(p, n, advice);
+  printf("%s: %d %d\n", what, r, errno);
+}
+
 int main(void)
 {
-  unsigned char* p = mmap(0, N * PG, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  static const struct { const char* name; int advice; } advice[] = {
+    {"MADV_NORMAL", MADV_NORMAL}, {"MADV_RANDOM", MADV_RANDOM}, {"MADV_SEQUENTIAL", MADV_SEQUENTIAL},
+    {"MADV_WILLNEED", MADV_WILLNEED}, {"MADV_DONTNEED", MADV_DONTNEED}, {"MADV_FREE", MADV_FREE},
+    {"MADV_ZERO_WIRED_PAGES", MADV_ZERO_WIRED_PAGES}, {"MADV_FREE_REUSABLE", MADV_FREE_REUSABLE},
+    {"MADV_FREE_REUSE", MADV_FREE_REUSE}, {"MADV_CAN_REUSE", MADV_CAN_REUSE}, {"MADV_PAGEOUT", 10},
+    {"MADV_ZERO", 11}, {"12", 12}, {"99", 99}, {"-1", -1}};
+  unsigned char* p;
 
-  if (p == MAP_FAILED)
-    return 2;
-  memset(p, 0xa5, N * PG);
-  if (madvise(p + 3 * PG, 5 * PG, MADV_DONTNEED))
-    fail("MADV_DONTNEED failed");
-  if (!all(p, 3 * PG, 0xa5) || !all(p + 8 * PG, (N - 8) * PG, 0xa5))
-    fail("MADV_DONTNEED changed the neighbors");
-  if (!all(p + 3 * PG, 5 * PG, 0))
-    fail("MADV_DONTNEED range is not zero");
-  memset(p + 3 * PG, 0x5a, 5 * PG);
-  if (!all(p + 3 * PG, 5 * PG, 0x5a))
-    fail("cannot write after MADV_DONTNEED");
-  if (madvise(p + 10 * PG, 4 * PG, MADV_FREE))
-    fail("MADV_FREE failed");
-  for (int i = 10; i < 14; i++)
-    if (!all(p + i * PG, PG, 0xa5) && !all(p + i * PG, PG, 0))
-      fail("MADV_FREE page is neither kept nor zero");
-  if (madvise(p, N * PG, MADV_WILLNEED) || !all(p, 3 * PG, 0xa5))
-    fail("MADV_WILLNEED must be ignored");
-  if (madvise(p + 1, PG, MADV_DONTNEED) == 0)
-    fail("an unaligned address must fail");
-  if (madvise(p + N * PG, PG, MADV_DONTNEED) == 0)
-    fail("an unmapped range must fail");
-  /* Memory of malloc: free and allocate again many times, with and without madvise. */
-  for (int round = 0; round < 4; round++)
-    {
-      memset(p, round, N * PG);
-      madvise(p, N * PG, MADV_DONTNEED);
-      if (!all(p, N * PG, 0))
-        fail("whole range is not zero");
-    }
-  munmap(p, N * PG);
-  if (errors)
-    return 1;
-  puts("madvise ok");
+  pg = (size_t)getpagesize();
+  for (size_t i = 0; i < sizeof advice / sizeof advice[0]; i++)
+    advise(advice[i].name, advice[i].advice, MAP_PRIVATE);
+  advise("MADV_DONTNEED", MADV_DONTNEED, MAP_SHARED);
+  advise("MADV_FREE_REUSABLE", MADV_FREE_REUSABLE, MAP_SHARED);
+  advise("MADV_ZERO", 11, MAP_SHARED);
+
+  p = mmap(0, 4 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+  memset(p, 0x11, 4 * pg);
+  errno = 0;
+  int r1 = madvise(p, 4 * pg, MADV_FREE_REUSABLE), r2 = madvise(p, 4 * pg, MADV_FREE_REUSE);
+  printf("MADV_FREE_REUSABLE, then MADV_FREE_REUSE: %d %d %d %s\n", r1, r2, errno, state(p, 4 * pg, 0x11));
+  call("unaligned MADV_DONTNEED", p + 1, pg, MADV_DONTNEED);
+  call("unaligned 99", p + 1, pg, 99);
+  call("length 0", p, 0, MADV_DONTNEED);
+  call("length 0, 99", p, 0, 99);
+  call("length 3", p, 3, MADV_DONTNEED);
+  printf("  first page %s\n", state(p, pg, 0x11));
+  call("unaligned MADV_ZERO, 10 bytes", p + 100, 10, 11);
+  printf("  first page %s, second page %s\n", state(p, pg, 0x11), state(p + pg, pg, 0x11));
+  memset(p, 0x11, 4 * pg);
+  call("MADV_ZERO, 1 page from offset 100 of page 1", p + pg + 100, pg, 11);
+  printf("  pages %s %s %s %s\n", state(p, pg, 0x11), state(p + pg, pg, 0x11), state(p + 2 * pg, pg, 0x11),
+         state(p + 3 * pg, pg, 0x11));
+  munmap(p + 2 * pg, 2 * pg);
+  call("partly mapped MADV_DONTNEED", p, 4 * pg, MADV_DONTNEED);
+  call("partly mapped MADV_ZERO", p, 4 * pg, 11);
+  printf("  mapped part %s\n", state(p, pg, 0x11));
+  munmap(p, 2 * pg);
+  call("unmapped MADV_DONTNEED", p, pg, MADV_DONTNEED);
+  call("unmapped MADV_NORMAL", p, pg, MADV_NORMAL);
+  call("unmapped MADV_ZERO", p, pg, 11);
+  call("unmapped 99", p, pg, 99);
   return 0;
 }
