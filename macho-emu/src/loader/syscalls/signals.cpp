@@ -1319,6 +1319,7 @@ void Signals::syscall(uint64_t num) {
         }
 
         wake();
+        t.sync = true; // the signal of a timer that fired before this call arrives before it returns
       }
 
       m.setRet(0);
