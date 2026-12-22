@@ -223,6 +223,7 @@ spawn-host spawn-host 0 -- --timeout 60
 fork-exec fork-exec 0 -- --timeout 60
 mkstemp mkstemp 0
 libc-posix-extra libc-posix-extra 0
+libc-match-uuid libc-match-uuid 0
 bsd-compat bsd-compat 0
 strftime strftime 0
 chdir chdir 0

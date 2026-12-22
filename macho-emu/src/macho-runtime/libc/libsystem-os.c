@@ -259,6 +259,76 @@ void uuid_unparse_upper(const unsigned char uu[16], char out[37]) {
   uuid_unparse(uu, out); /* uuid_unparse writes capitals */
 }
 
+void uuid_unparse_lower(const unsigned char uu[16], char out[37]) {
+  uuid_unparse(uu, out);
+  for (char* p = out; *p; p++)
+    if (*p >= 'A' && *p <= 'F')
+      *p += 'a' - 'A';
+}
+
+void uuid_generate(unsigned char uu[16]) {
+  uuid_generate_random(uu);
+}
+
+/* A version 1 UUID: the time in 100 ns steps since 1582-10-15, a random clock sequence and a random node with the
+   multicast bit, as for a host without a usable MAC address. */
+void uuid_generate_time(unsigned char uu[16]) {
+  struct timespec ts;
+  clock_gettime(CLOCK_REALTIME, &ts);
+  uint64_t t = (uint64_t)ts.tv_sec * 10000000u + (uint64_t)ts.tv_nsec / 100 + 0x01b21dd213814000ull;
+
+  arc4random_buf(uu + 8, 8);
+  uu[0] = (unsigned char)(t >> 24);
+  uu[1] = (unsigned char)(t >> 16);
+  uu[2] = (unsigned char)(t >> 8);
+  uu[3] = (unsigned char)t;
+  uu[4] = (unsigned char)(t >> 40);
+  uu[5] = (unsigned char)(t >> 32);
+  uu[6] = (unsigned char)(((t >> 56) & 0x0f) | 0x10);
+  uu[7] = (unsigned char)(t >> 48);
+  uu[8] = (unsigned char)((uu[8] & 0x3f) | 0x80);
+  uu[10] |= 1;
+}
+
+void uuid_copy(unsigned char dst[16], const unsigned char src[16]) {
+  memcpy(dst, src, 16);
+}
+
+int uuid_compare(const unsigned char a[16], const unsigned char b[16]) {
+  return memcmp(a, b, 16);
+}
+
+/* Only the form with hyphens, 36 characters and nothing after them; on an error UU is not changed. */
+int uuid_parse(const char* in, unsigned char uu[16]) {
+  unsigned char out[16];
+  int n = 0;
+
+  for (int i = 0; i < 36; i++) {
+    int c = (unsigned char)in[i], v;
+
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (c != '-')
+        return -1;
+      continue;
+    }
+    if (c >= '0' && c <= '9')
+      v = c - '0';
+    else if ((c | 32) >= 'a' && (c | 32) <= 'f')
+      v = (c | 32) - 'a' + 10;
+    else
+      return -1;
+    if (n & 1)
+      out[n / 2] = (unsigned char)(out[n / 2] << 4 | v);
+    else
+      out[n / 2] = (unsigned char)v;
+    n++;
+  }
+  if (in[36])
+    return -1;
+  memcpy(uu, out, 16);
+  return 0;
+}
+
 uint64_t clock_gettime_nsec_np(clockid_t clock) {
   struct timespec ts;
 

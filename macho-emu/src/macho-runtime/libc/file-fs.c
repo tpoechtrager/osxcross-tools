@@ -79,7 +79,8 @@ enum {
   OP_FSYNC,
   OP_STATFS,
   OP_FCHDIR,
-  OP_UMASK
+  OP_UMASK,
+  OP_MKFIFOAT
 };
 
 /* One request: 0 or -1 with errno. The value that the loader returns goes to RES. */
@@ -262,6 +263,14 @@ int openat(int fd, const char* path, int flags, ...) {
 
 int mkdirat(int fd, const char* path, mode_t mode) {
   return (int)call(OP_MKDIRAT, fd, path, 0, mode, 0);
+}
+
+int mkfifoat(int fd, const char* path, mode_t mode) {
+  return (int)call(OP_MKFIFOAT, fd, path, 0, mode, 0);
+}
+
+int mkfifo(const char* path, mode_t mode) {
+  return mkfifoat(AT_FDCWD, path, mode);
 }
 
 int unlinkat(int fd, const char* path, int flag) {

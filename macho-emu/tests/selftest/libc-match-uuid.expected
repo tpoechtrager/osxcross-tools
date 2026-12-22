@@ -1,0 +1,40 @@
+uuid_generate_time: version 1 variant 2
+uuid_generate: version 4 variant 2
+uuid_parse "6ba7b810-9dad-11d1-80b4-00c04fd430c8": 0 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+uuid_parse "6BA7B810-9DAD-11D1-80B4-00C04FD430C8": 0 6ba7b810-9dad-11d1-80b4-00c04fd430c8
+uuid_parse "6ba7b8109dad11d180b400c04fd430c8": -1 00000000-0000-0000-0000-000000000000
+uuid_parse "6ba7b810-9dad-11d1-80b4-00c04fd430c": -1 00000000-0000-0000-0000-000000000000
+uuid_parse "6ba7b810-9dad-11d1-80b4-00c04fd430c8x": -1 00000000-0000-0000-0000-000000000000
+uuid_parse "6ba7b810-9dad-11d1-80b4-00c04fd430cg": -1 00000000-0000-0000-0000-000000000000
+uuid_parse "": -1 00000000-0000-0000-0000-000000000000
+uuid_parse "6ba7b810_9dad-11d1-80b4-00c04fd430c8": -1 00000000-0000-0000-0000-000000000000
+uuid_compare: 1 1 0
+uuid_copy: 6BA7B810-9DAD-11D1-80B4-00C04FD430C8
+fnmatch "*.c" "a.c": 0 0 0 0 0 0 0
+fnmatch "*.c" ".a.c": 0 0 1 1 0 0 0
+fnmatch "a/*" "a/b": 0 0 0 0 0 0 0
+fnmatch "*" "a/b": 0 1 0 1 0 0 0
+fnmatch "a?c" "abc": 0 0 0 0 0 0 0
+fnmatch "a[b-d]e" "ace": 0 0 0 0 0 0 0
+fnmatch "a[!b]e" "abe": 1 1 1 1 1 1 1
+fnmatch "\*" "*": 0 0 0 0 1 0 0
+fnmatch "[]]" "]": 0 0 0 0 0 0 0
+fnmatch "a*b*c" "axxbyyc": 0 0 0 0 0 0 0
+fnmatch "*/b" "a/b": 0 0 0 0 0 0 0
+fnmatch ".*" ".": 0 0 0 0 0 0 0
+fnmatch "A*" "abc": 1 1 1 1 1 0 1
+fnmatch "a/*/c" "a/b/c": 0 0 0 0 0 0 0
+fnmatch "a*" "a/b": 0 1 0 1 0 0 0
+fnmatch "*b" ".b": 0 0 1 1 0 0 0
+fnmatch "a/.*" "a/.x": 0 0 0 0 0 0 0
+fnmatch "a/?x" "a/.x": 0 0 0 1 0 0 0
+fnmatch FNM_LEADING_DIR: 0 0
+mkfifo: 0, fifo 1 mode 644
+mkfifo again: -1 errno 17
+mkfifo in a missing directory: -1 errno 2
+mkfifoat: 0, fifo 1 mode 640
+sprintf_l: 3.25 42
+strtol_l: -17, strtoull_l: 255, atoi_l: 12, atof_l: 2.5
+  end "x"
+sscanf_l: 2 7 1.5
+toupper_l: Q, tolower_l: q

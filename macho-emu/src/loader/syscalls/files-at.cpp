@@ -39,6 +39,7 @@ enum class AtOp : int64_t {
   Statfs = 46,
   Fchdir = 47,
   Umask = 48,
+  Mkfifoat = 49,
 };
 
 enum DarwinFcntl {
@@ -334,6 +335,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       }
 
       ok = mkdirat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
+      break;
+
+    case AtOp::Mkfifoat:
+      if (!dirFor(fdArg, buf, dirfd)) {
+        return badFd();
+      }
+
+      ok = mkfifoat(dirfd, m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;
       break;
 
     case AtOp::Unlinkat:
