@@ -6,10 +6,6 @@
   .p2align  4
   .globl    start_dyn
 start_dyn:
-  fninit
-  pushq     $0x1f80
-  ldmxcsr   (%rsp)
-  addq      $8, %rsp
   movq      %rdi, %rbx
   movq      %rsi, %r12
   andq      $-16, %rdi
@@ -17,6 +13,11 @@ start_dyn:
   movq      %rbx, %rdi
   call      ___libc_init
   call      _run_mod_init
+  // After the initializers of this image: the program starts with the default floating point environment.
+  fninit
+  pushq     $0x1f80
+  ldmxcsr   (%rsp)
+  addq      $8, %rsp
   call      _run_mod_init_dyn
   movq      (%rbx), %rdi
   leaq      8(%rbx), %rsi

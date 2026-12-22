@@ -733,7 +733,9 @@ a thread that is suspended in a system call has the registers of the call, the c
 and a signal for a suspended thread runs its handler after the last `thread_resume`. With `--native`, registers that  
 `thread_set_state` gives to a thread in a wait or a system call take effect when that call ends, and the segment  
 registers read as 0. If all threads are suspended, a run with `--native` and real threads hangs until `--timeout`;  
-the other modes report a deadlock.  
+the other modes report a deadlock.    
+`thread_policy_set` and `thread_policy_get` keep the policies of a thread and give them back as macOS 26 does; they  
+change nothing about how the host schedules it.
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  
@@ -1197,7 +1199,8 @@ Real implementations of the functions that are easy to miss:
   `inet_addr` and `inet_ntoa`. The options are those of `SOL_SOCKET` that programs set (`SO_REUSEADDR`, `SO_REUSEPORT`,
   `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
   `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
-  and IPv6 TTL, TOS and multicast options. Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
+  and IPv6 TTL, TOS and multicast options (also  
+  source-specific ones and the `MCAST_*` options of RFC 3678). Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
   with real threads (`--native`), so only its thread waits. With Unicorn and `--green-threads` the thread gives its turn
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
   A write to a closed connection fails with `EPIPE` and sends `SIGPIPE`, unless the socket has `SO_NOSIGPIPE` or
@@ -1207,7 +1210,9 @@ Real implementations of the functions that are easy to miss:
   `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
   descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
   `EBADF` for one inside it.
-  There is no `getifaddrs`.
+  `getifaddrs`, `if_nametoindex`, `if_indextoname` and `if_nameindex` report the interfaces of the host (their names,  
+  such as `lo` and `eth0`, too) in the layouts of Darwin: `AF_LINK` with `if_data`, `AF_INET` and `AF_INET6` with the  
+  scope id of link-local addresses.
 - `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
   `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
   `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  
@@ -1247,11 +1252,12 @@ Stubs that fail like a system without the feature (no abort, the errno values of
 
 | Functions                                                      | Result                           |
 |----------------------------------------------------------------|----------------------------------|
-| `getifaddrs`, `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace` | -1, `ENOTSUP`                 |
-| `if_nametoindex`                                               | 0, `ENXIO`                       |
+| `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace`            | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 
-Guest file descriptors are host descriptors. On the host, descriptors above 2 always have  
+Guest file descriptors are host descriptors. The loader keeps its own at 32768 and above (half of  
+the host's hard limit when that is lower), which is also the hard limit that the program sees, so  
+that for the program they are closed. On the host, descriptors above 2 always have  
 `FD_CLOEXEC`. The loader keeps the flag of the guest (`O_CLOEXEC`, `fcntl` with `F_SETFD`,  
 `F_GETFD`, `F_DUPFD` and `F_DUPFD_CLOEXEC`, `dup`) and applies it when the guest starts a program.  
 The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
@@ -1362,7 +1368,9 @@ unless `--env` sets it; programs started with `emu-run-native` also see that of 
 to UTF-8.  
 
 Every valid name has the numeric, monetary, time and message data of macOS (`localeconv`, `nl_langinfo`):  
-`de_DE` has the decimal point `,`, `%d.%m.%Y` and German day names. The tables  
+`de_DE` has the decimal point `,`, `%d.%m.%Y` and German day names. `strftime`, `strptime`, `wcsftime` and their  
+`_l` variants use the names and formats of `LC_TIME`, too. The data lack the second set of month names (`%OB` is  
+`%B`) and the format of `%+`, which stays that of the C locale. The tables  
 ([libc/locale-data.h](src/macho-runtime/libc/locale-data.h)) are generated from a copy of that directory by  
 [tools/gen-locale-data.py](src/macho-runtime/tools/gen-locale-data.py).  
 

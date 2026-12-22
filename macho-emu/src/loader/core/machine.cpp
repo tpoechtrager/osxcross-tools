@@ -1,3 +1,4 @@
+#include "support/fds.h"
 #include "core/machine.h"
 #include <cerrno>
 #include <cstdio>
@@ -129,14 +130,7 @@ void Machine::openTrace() {
     throw Fail(2, "--trace: cannot open " + args.traceFile + ": " + strerror(errno));
   }
 
-  // Descriptors the guest names itself (dup2, spawn actions) are small numbers: move the log away.
-  int high = fcntl(fd, F_DUPFD_CLOEXEC, 512);
-
-  if (high >= 0) {
-    close(fd);
-    fd = high;
-  }
-
+  fd = loaderFd(fd);
   traceOut = fdopen(fd, "w");
 
   if (!traceOut) {
@@ -145,6 +139,7 @@ void Machine::openTrace() {
 }
 
 int Machine::run() {
+  std::unique_ptr<LoaderFdLimit> loading(new LoaderFdLimit);
   openTrace();
   const auto* model = findCpuModel(args.cpu);
 
@@ -188,11 +183,13 @@ int Machine::run() {
   const uint64_t entry = prepareProgram(image, *model);
 
   if (args.gdbPort < 0) {
+    loading.reset();
     return execute(entry);
   }
 
   gdb.reset(new GdbStub(*this, args.gdbPort));
   gdb->waitForDebugger();
+  loading.reset();
 
   try {
     int rc = execute(entry);

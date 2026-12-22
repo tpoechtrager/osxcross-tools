@@ -87,9 +87,9 @@ void Syscalls::dispatchCall() {
       return;
     }
 
-    case guest::Call::Write: { // write(fd, buf, len): stdout, stderr and the files the program
-                               // opened
-      if (r0 != 1 && r0 != 2 && !files.count((int)r0)) {
+    case guest::Call::Write: { // write(fd, buf, len): the standard descriptors and the files the
+                               // program opened
+      if (r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
@@ -110,6 +110,10 @@ void Syscalls::dispatchCall() {
         return;
       }
 
+      if (n < 0 && socket && unixStreamReset((int)r0)) {
+        errno = EPIPE;
+      }
+
       if (n < 0 && errno == EPIPE) {
         brokenPipe((int)r0);
       }
@@ -118,8 +122,8 @@ void Syscalls::dispatchCall() {
       return;
     }
 
-    case guest::Call::Read: { // read(fd, buf, len): stdin and the files the program opened
-      if (r0 != 0 && !files.count((int)r0)) {
+    case guest::Call::Read: { // read(fd, buf, len): the standard descriptors and the opened files
+      if (r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
@@ -138,6 +142,10 @@ void Syscalls::dispatchCall() {
           machine.setRet(g);
           return;
         }
+      }
+
+      if (n < 0 && socket && unixStreamReset((int)r0)) {
+        n = 0;
       }
 
       if (n < 0) {

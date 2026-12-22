@@ -93,21 +93,6 @@ wchar* wmemset(wchar* d, wchar c, size_t n) {
   return d;
 }
 
-extern size_t strftime(char* b, size_t n, const char* f, const void* t); /* libc/strftime.c */
-
-size_t strftime_l(char* b, size_t n, const char* f, const void* t, void* l) {
-  (void)l;
-  return strftime(b, n, f, t);
-}
-
-size_t wcsftime(wchar* b, size_t n, const wchar* f, const void* t) {
-  (void)b;
-  (void)n;
-  (void)f;
-  (void)t;
-  return 0;
-}
-
 /* Wide to narrow: the digits of a number are ASCII. The whole string, since a number may have thousands of digits:
    in BUF of N bytes when it fits, else in memory that the caller frees. Without memory it is cut. */
 static char* narrow(const wchar* s, char* buf, size_t n) {

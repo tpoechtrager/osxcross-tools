@@ -7,6 +7,21 @@
    locale_t of NULL is the C locale and LC_GLOBAL_LOCALE is (locale_t)-1, as on Darwin. */
 #define EMU_CURRENT_LOCALE ((void*)-2)
 
+/* The lines of an LC_TIME file that ops->time gives: the first of the 12 month names and of the 7 day names, short
+   and long, and the formats. */
+enum {
+  EMU_TIME_ABMON = 0,
+  EMU_TIME_MON = 12,
+  EMU_TIME_ABDAY = 24,
+  EMU_TIME_DAY = 31,
+  EMU_TIME_X = 38,     /* %X */
+  EMU_TIME_DATE = 39,  /* %x */
+  EMU_TIME_C = 40,     /* %c */
+  EMU_TIME_AM = 41,
+  EMU_TIME_PM = 42,
+  EMU_TIME_AMPM = 44   /* %r */
+};
+
 /* How the characters of a locale work (the low byte of ops->ctype). */
 #define EMU_CT_NONE 0  /* a byte is a character of the same value (the C locale, and code sets without support) */
 #define EMU_CT_UTF8 1
@@ -47,6 +62,8 @@ struct emu_locale_ops {
   int (*collate)(const void* loc, const void* a, const void* b, int wide, int* result);
   int (*transform)(const void* loc, const void* s, int wide, void* dst, size_t n, size_t* len);
   const char* (*radix)(const void* loc);         /* the decimal point of LC_NUMERIC */
+  /* The string EMU_TIME_* + i of LC_TIME; NULL in the C locale. */
+  const char* (*time)(const void* loc, int i);
 };
 extern const struct emu_locale_ops* emu_locale_ops;
 
@@ -62,6 +79,13 @@ static inline int emu_locale_ctype(const void* loc) {
 
 static inline int emu_utf8_locale(const void* loc) {
   return emu_locale_ctype(loc) == EMU_CT_UTF8;
+}
+
+/* The LC_TIME string of a locale, or FALLBACK (that of C). */
+static inline const char* emu_time_string(const void* loc, int i, const char* fallback) {
+  const char* s = emu_locale_ops ? emu_locale_ops->time(loc, i) : 0;
+
+  return s ? s : fallback;
 }
 
 /* The decimal point that printf, scanf and strtod use. */

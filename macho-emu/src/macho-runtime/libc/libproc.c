@@ -327,7 +327,8 @@ static int fd_count(int pid) {
     return 0;
 
   for (struct dirent* e; (e = readdir(d));)
-    if (e->d_name[0] >= '0' && e->d_name[0] <= '9')
+    if (e->d_name[0] >= '0' && e->d_name[0] <= '9' &&
+        !(pid == getpid() && (atoi(e->d_name) == dirfd(d) || fcntl(atoi(e->d_name), F_GETFD) < 0)))
       n++;
 
   closedir(d);
@@ -475,6 +476,10 @@ int proc_pidinfo(int pid, int flavor, uint64_t arg, void* buffer, int buffersize
         ssize_t n;
 
         if (e->d_name[0] < '0' || e->d_name[0] > '9')
+          continue;
+
+        // Of the own process only the descriptors of the program (not those of the loader, nor the one of D).
+        if (self(pid) && (atoi(e->d_name) == dirfd(d) || fcntl(atoi(e->d_name), F_GETFD) < 0))
           continue;
 
         total++;

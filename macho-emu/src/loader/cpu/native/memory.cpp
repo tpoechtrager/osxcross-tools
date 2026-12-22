@@ -1,4 +1,5 @@
 #ifndef __APPLE__
+#include "support/fds.h"
 #include "native.h"
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -11,6 +12,16 @@
 #endif
 
 namespace native {
+static int guestMemfd() {
+  LoaderFdLimit raised;
+  return loaderFd(memfd_create("macho-emu-guest", MFD_CLOEXEC));
+}
+
+static int dupHigh(int fd) {
+  LoaderFdLimit raised;
+  return fcntl(fd, F_DUPFD_CLOEXEC, fdBase());
+}
+
 uint64_t NativeCpu::lowestAddress() const {
   return hostLowestAddress();
 }
@@ -41,7 +52,7 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
     return false;
   }
 
-  int fd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
+  int fd = guestMemfd();
   if (fd < 0) {
     return false;
   }
@@ -150,7 +161,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
   }
 
   uint8_t* p = hostBlock(d, off, fp, size); // only the whole pages of the file
-  int ffd = p ? fcntl(d.fd(), F_DUPFD_CLOEXEC, 3)
+  int ffd = p ? dupHigh(d.fd())
               : -1; // our own: the image may be gone before the helper runs
   if (ffd < 0) {
     if (p) {
@@ -165,7 +176,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
   }
 
   if (size > fp) { // the partial page and the zeros: a memfd
-    int fd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
+    int fd = guestMemfd();
     void* q = MAP_FAILED;
 
     if (fd >= 0 && ftruncate(fd, (off_t)(size - fp)) == 0) {
@@ -269,7 +280,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
   // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
   // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
   uint8_t* p = (uint8_t*)m;
-  int ffd = fb && !shm ? fcntl(fd, F_DUPFD_CLOEXEC, 3) : -1, tfd = -1;
+  int ffd = fb && !shm ? dupHigh(fd) : -1, tfd = -1;
   bool ok;
 
   if (shm) { // attached writable here when permitted, so that a system call that fills a buffer cannot fault
@@ -280,7 +291,7 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
   }
 
   if (ok && size > fb) { // the pages after the end of the file: a memfd
-    tfd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
+    tfd = guestMemfd();
     ok = tfd >= 0 && ftruncate(tfd, (off_t)(size - fb)) == 0 &&
          mmap(p + fb, size - fb, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, tfd, 0) != MAP_FAILED;
   }
@@ -540,7 +551,7 @@ void NativeCpu::promote(uint64_t addr, uint64_t n) {
       Region* r = find(p);
       uint64_t k = std::min(h.second, r->end) - p;
       uint8_t* host = r->local + (p - r->start);
-      int fd = memfd_create("macho-emu-guest", MFD_CLOEXEC);
+      int fd = guestMemfd();
       void* t = MAP_FAILED;
 
       if (fd >= 0 && ftruncate(fd, (off_t)k) == 0) {

@@ -1,5 +1,6 @@
 /* Ethernet addresses (with /etc/ethers of the host), the services and protocols of /etc/services and /etc/protocols
-   of the host, the lists of gethostent and getservent, which are empty, and if_indextoname. The parsing follows the BSD libc of Darwin, as measured on macOS 26: ether_aton takes six
+   of the host, the lists of gethostent and getservent, which are empty. The parsing follows the BSD libc of
+   Darwin, as measured on macOS 26: ether_aton takes six
    hexadecimal numbers separated by ':' and keeps the low byte of each, after leading blanks and before anything else;
    ether_line returns 0 or 7 minus the number of fields it read. */
 #include <arpa/inet.h>
@@ -225,13 +226,5 @@ void endservent(void) {
 }
 
 struct servent* getservent(void) {
-  return NULL;
-}
-
-/* No interfaces, as if_nametoindex and getifaddrs report. */
-char* if_indextoname(unsigned index, char* name) {
-  (void)index;
-  (void)name;
-  errno = ENXIO;
   return NULL;
 }

@@ -312,8 +312,14 @@ static const char* radix_of(const void* loc) {
   return nd >= 0 ? str(lnum[ldefs[nd].num].dp) : ".";
 }
 
+static const char* time_of(const void* loc, int i) {
+  int d = resolve(loc)->def[CAT_TIME];
+
+  return d >= 0 ? str(ltime[ldefs[d].time][i]) : 0;
+}
+
 static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, emu_collate, emu_transform,
-                                           radix_of};
+                                           radix_of, time_of};
 
 /* The entry of ldefs that a name means for a category, -1 for C and POSIX, -2 if there is none. "C.UTF-8" has the
    characters of UTF-8 and the data of C. */

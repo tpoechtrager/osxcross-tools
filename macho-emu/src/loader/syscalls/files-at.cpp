@@ -2,6 +2,7 @@
 // descriptors are host descriptors, so a directory descriptor goes to the host as it is. Flags, record layouts
 // and errno values are those of Darwin; the C library of the runtime (macho-runtime/libc/file-fs.c) builds the
 // structs of the SDK.
+#include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>
@@ -114,6 +115,7 @@ int hostAtFlags(int flags) {
 #ifdef __linux__
 // The mount that holds PATH: the longest mount point that is a prefix of it.
 void mountOf(const std::string& path, char* from, char* on, char* type) {
+  LoaderFdLimit raised;
   FILE* f = fopen("/proc/self/mounts", "r");
   size_t best = 0;
 
@@ -148,6 +150,10 @@ void mountOf(const std::string& path, char* from, char* on, char* type) {
 } // namespace
 
 int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
+  if (path && isClosedFdPath(path)) {
+    return EBADF;
+  }
+
 #ifdef __linux__
   struct statx sx;
   int f = nofollow ? AT_SYMLINK_NOFOLLOW : 0;
@@ -268,6 +274,10 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     hf = O_PATH | O_NOFOLLOW;
   }
 #endif
+  if (isClosedFdPath(path)) {
+    return -EBADF;
+  }
+
   int fd = openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777));
 
   if (fd < 0) {
@@ -504,7 +514,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         ok = false;
       } else {
         // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
-        ok = faccessat(dirfd, m.cstring(buf).c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
+        std::string path = m.cstring(buf);
+
+        if (isClosedFdPath(path.c_str())) {
+          errno = EBADF;
+          ok = false;
+        } else {
+          ok = faccessat(dirfd, path.c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
+        }
       }
 
       break;

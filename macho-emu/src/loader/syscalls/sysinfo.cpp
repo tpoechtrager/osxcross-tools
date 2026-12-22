@@ -1,5 +1,6 @@
 // Call::SysInfo: what the host knows about itself, for the sysctl and Mach host calls of the C library. Linux
 // reads /proc and /sys; other hosts fill what POSIX offers and leave the rest 0.
+#include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
 #include "../../macho-runtime/include/emu-sysinfo.h"
@@ -26,6 +27,7 @@ namespace {
 #ifdef __linux__
 std::string readFile(const std::string& path) {
   std::string s;
+  LoaderFdLimit raised;
   FILE* f = fopen(path.c_str(), "r");
 
   if (!f) {

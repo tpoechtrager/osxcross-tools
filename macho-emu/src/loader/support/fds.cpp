@@ -1,0 +1,97 @@
+#include "fds.h"
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
+#include <mutex>
+#include <sys/resource.h>
+#include <unistd.h>
+
+static int g_base = 1 << 14;
+static std::mutex g_mutex;
+static int g_depth = 0;
+static rlim_t g_programLimit = 0;
+
+// The highest soft limit that the host accepts.
+static rlim_t ceiling(const rlimit& rl) {
+#ifdef __APPLE__ // kern.maxfilesperproc; RLIM_INFINITY is refused
+  return std::min<rlim_t>(rl.rlim_max, 10240);
+#else
+  return rl.rlim_max;
+#endif
+}
+
+void initFds() {
+  rlimit rl;
+
+  if (getrlimit(RLIMIT_NOFILE, &rl) != 0) {
+    return;
+  }
+
+  rlim_t top = ceiling(rl);
+  g_base = (int)std::min<rlim_t>(top / 2, 1 << 15);
+
+  if (rl.rlim_cur > (rlim_t)g_base) {
+    rl.rlim_cur = (rlim_t)g_base;
+    setrlimit(RLIMIT_NOFILE, &rl);
+  }
+}
+
+int fdBase() {
+  return g_base;
+}
+
+LoaderFdLimit::LoaderFdLimit() {
+  std::lock_guard<std::mutex> l(g_mutex);
+  rlimit rl;
+
+  if (g_depth++ == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+    g_programLimit = rl.rlim_cur;
+    rl.rlim_cur = ceiling(rl);
+    setrlimit(RLIMIT_NOFILE, &rl);
+  }
+}
+
+LoaderFdLimit::~LoaderFdLimit() {
+  int e = errno;
+  std::lock_guard<std::mutex> l(g_mutex);
+  rlimit rl;
+
+  if (--g_depth == 0 && getrlimit(RLIMIT_NOFILE, &rl) == 0) {
+    rl.rlim_cur = g_programLimit;
+    setrlimit(RLIMIT_NOFILE, &rl);
+  }
+
+  errno = e;
+}
+
+int loaderFd(int fd) {
+  if (fd < 0 || fd >= g_base) {
+    return fd;
+  }
+
+  LoaderFdLimit raised;
+  int high = fcntl(fd, F_DUPFD_CLOEXEC, g_base);
+
+  if (high < 0) {
+    return fd;
+  }
+
+  close(fd);
+  return high;
+}
+
+bool isClosedFdPath(const char* path) {
+  for (const char* dir : {"/dev/fd/", "/proc/self/fd/"}) {
+    size_t n = strlen(dir);
+
+    if (!strncmp(path, dir, n)) {
+      char* end;
+      long fd = strtol(path + n, &end, 10);
+      return end != path + n && !*end && (fd >= g_base || fcntl((int)fd, F_GETFD) < 0);
+    }
+  }
+
+  return false;
+}

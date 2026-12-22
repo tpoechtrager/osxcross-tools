@@ -10,6 +10,7 @@
 // The runtime converts struct kevent and struct kevent_qos_s to kevent64_s (KEvent) and back. With the green
 // threads a wait takes a millisecond at a time and returns -NetRetry in between, as poll does (net.cpp). A signal
 // that the thread takes ends a wait with EINTR (Machine::blockingCall).
+#include "support/fds.h"
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
 #include "host.h"
@@ -119,12 +120,15 @@ bool wakeReady() {
     return true;
   }
 
+  LoaderFdLimit raised;
+
   if (pipe(wakePipe) != 0) {
     wakePipe[0] = wakePipe[1] = -1;
     return false;
   }
 
-  for (int fd : wakePipe) {
+  for (int& fd : wakePipe) {
+    fd = loaderFd(fd);
     fcntl(fd, F_SETFD, FD_CLOEXEC);
     fcntl(fd, F_SETFL, O_NONBLOCK);
   }
@@ -142,7 +146,8 @@ double clockOf(clockid_t id) {
 #ifdef __linux__
 int pidfdOpen(int pid) {
 #ifdef SYS_pidfd_open
-  int fd = (int)syscall(SYS_pidfd_open, pid, 0);
+  LoaderFdLimit raised;
+  int fd = loaderFd((int)syscall(SYS_pidfd_open, pid, 0));
 
   if (fd >= 0) {
     fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -318,6 +323,7 @@ int64_t Kqueues::create() {
     fcntl(fd, F_SETFD, FD_CLOEXEC);
   }
 
+  p[1] = loaderFd(p[1]); // p[0] is the kqueue of the program
   std::unique_ptr<Queue> q(new Queue);
   q->fd = p[0];
   q->wfd = p[1];
@@ -393,7 +399,8 @@ int Kqueues::attach(Queue& q, Knote& k) {
       k.gid = st.st_gid;
 #ifdef __linux__
       if (q.inotifyFd < 0) {
-        q.inotifyFd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+        LoaderFdLimit raised;
+        q.inotifyFd = loaderFd(inotify_init1(IN_NONBLOCK | IN_CLOEXEC));
       }
 
       if (q.inotifyFd >= 0) {

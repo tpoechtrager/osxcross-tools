@@ -1,9 +1,12 @@
+#include "support/fds.h"
 #include "cpu/native/affinity.h"
 #include "core/machine.h"
 #include "host.h"
 #include "support/path.h"
 #include "syscalls/mach-session.h"
 #include "syscalls/signals.h"
+#include <algorithm>
+#include <sys/stat.h>
 #include <cerrno>
 #include <climits>
 #include <csignal>
@@ -57,6 +60,7 @@ std::vector<std::string> Syscalls::processEnv(uint64_t addr) {
 // Mach-O files, thin or universal, in either byte order.
 static bool isMachO(const std::string& path) {
   uint8_t m[4];
+  LoaderFdLimit raised;
   int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
 
   if (fd < 0) {
@@ -148,6 +152,15 @@ void Syscalls::adoptInherited() {
 
     for (int fd = 3; fd < (max > 0 && max < 65536 ? max : 65536); fd++) {
       fds.push_back(fd);
+    }
+  }
+
+  // A standard descriptor can be a socket too, such as the channel to a parent.
+  for (int fd = 0; fd <= 2; fd++) {
+    struct stat st;
+
+    if (fstat(fd, &st) == 0 && S_ISSOCK(st.st_mode)) {
+      sockets.insert(fd);
     }
   }
 
@@ -880,6 +893,8 @@ static int hostResource(uint64_t r) {
 }
 
 static const uint64_t DarwinRlimInfinity = (1ull << 63) - 1;
+// The hard limit of descriptors that the program set; fdBase() caps it.
+static uint64_t programHardFds = DarwinRlimInfinity;
 
 // Process ids and resource limits. The result is the value or a negative errno.
 void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
@@ -961,6 +976,10 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
         v[0] = rl.rlim_cur == RLIM_INFINITY || rl.rlim_cur > DarwinRlimInfinity ? DarwinRlimInfinity : rl.rlim_cur;
         v[1] = rl.rlim_max == RLIM_INFINITY || rl.rlim_max > DarwinRlimInfinity ? DarwinRlimInfinity : rl.rlim_max;
 
+        if (res == RLIMIT_NOFILE) { // the descriptors above are the loader's
+          v[1] = std::min({v[1], programHardFds, (uint64_t)fdBase()});
+        }
+
         if (res == RLIMIT_STACK) { // the stack of the main thread is --stack-mb, whatever the host allows
           v[0] = v[1] = g_stack_size;
         }
@@ -979,6 +998,26 @@ void Syscalls::sysProcess(uint64_t op, uint64_t a, uint64_t b) {
 
       if (res == RLIMIT_STACK) { // cannot change the stack of the running program
         machine.setRet(v[0] == g_stack_size && v[1] == g_stack_size ? 0 : -EPERM);
+        return;
+      }
+
+      if (res == RLIMIT_NOFILE) {
+        // The host keeps its hard limit, which the loader needs.
+        struct rlimit host;
+
+        if (v[1] > (uint64_t)fdBase()) {
+          machine.setRet(-EPERM);
+          return;
+        }
+
+        if (getrlimit(res, &host) != 0) {
+          ret(-1);
+          return;
+        }
+
+        host.rlim_cur = v[0];
+        programHardFds = v[1];
+        ret(setrlimit(res, &host));
         return;
       }
 

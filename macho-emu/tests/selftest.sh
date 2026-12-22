@@ -254,8 +254,13 @@ stack-min stack-min 0
 netdb-services netdb-services 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
+unix-reset unix-reset 0
+udp-options udp-options 0
 exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
+loader-fds loader-fds 0 -- --timeout 60
+interfaces interfaces 0
+thread-policy thread-policy 0
 spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
@@ -418,7 +423,7 @@ thread-calls thread-calls 0 -- --timeout 120"
 TABLE="$TABLE
 fork-timer fork-timer 0 -- --timeout 120"
 # The watchOS SDK marks these calls unavailable.
-case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend) ');; esac
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
@@ -446,6 +451,7 @@ locale-mb locale-mb 0
 locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
 locale-numeric locale-numeric 0
+locale-time locale-time 0 -- --env TZ=UTC
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0
 locale-coll locale-coll 0 -- --timeout 120
@@ -533,7 +539,9 @@ LIVE=200; LIMIT=
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
 TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
 # The ids and limits of the host for proc-ids.
-TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(ulimit -Sn)/; s/@NOFILE_MAX@/$(ulimit -Hn)/; s/@CPU@/$(ulimit -St)/")
+# The loader keeps the descriptors from 32768 on for itself.
+nofile() { local n; n=$(ulimit $1); if [ $n = unlimited ] || [ $n -gt 32768 ]; then n=32768; fi; echo $n; }
+TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(nofile -Sn)/; s/@NOFILE_MAX@/$(nofile -Hn)/; s/@CPU@/$(ulimit -St)/")
 # What the host has, for the sysinfo test: the memory and host name that sysctl reports, and with --native the CPU
 # features of /proc/cpuinfo.
 HOSTENV=
@@ -688,6 +696,19 @@ elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" >
   echo "FAIL backtrace: output differs from backtrace.expected:"
   diff "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
 fi
+}
+# The runtime's initializers run before the program's: the program starts without floating point exception flags.
+fp_start_check() {
+[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+local rc
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/fp-start-dyn"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/fp-start.c" -o "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
+[ $rc = 0 ] || { echo "FAIL fp-start: check $rc failed"; fail=$((fail+1)); }
 }
 personality_check() {
 # C++ exceptions through C frames with cleanups (___gcc_personality_v0), dynamically linked against the SDK. The C
@@ -933,6 +954,7 @@ if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
+if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
@@ -1266,6 +1288,7 @@ fi
 [ -z "$EMU_ONLY" ] && ubsan_check
 [ -z "$EMU_ONLY" ] && asan_gcc_check
 [ -z "$EMU_ONLY" ] && backtrace_check
+[ -z "$EMU_ONLY" ] && fp_start_check
 [ -z "$EMU_ONLY" ] && personality_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then

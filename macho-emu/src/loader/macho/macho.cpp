@@ -1,4 +1,5 @@
 #include <fcntl.h>
+#include "support/fds.h"
 #include "macho/macho.h"
 #include <cstdio>
 #include <set>
@@ -108,8 +109,9 @@ void useOpenedProgram(const std::string& path, int fd) {
 
 // A copy of the descriptor of the opened program (at offset 0), or the file itself.
 static int openRead(const std::string& path) {
+  LoaderFdLimit raised; // dlopen of the program
   if (g_openedFd >= 0 && path == g_openedPath) {
-    int fd = fcntl(g_openedFd, F_DUPFD_CLOEXEC, 0);
+    int fd = fcntl(g_openedFd, F_DUPFD_CLOEXEC, fdBase());
 
     if (fd >= 0 && lseek(fd, 0, SEEK_SET) == 0) {
       return fd;
@@ -120,7 +122,7 @@ static int openRead(const std::string& path) {
     }
   }
 
-  return open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  return loaderFd(open(path.c_str(), O_RDONLY | O_CLOEXEC));
 }
 
 static Bytes readFile(const std::string& path) {

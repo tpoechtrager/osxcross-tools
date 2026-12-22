@@ -140,6 +140,7 @@ struct thr {
   void* keys[MAXKEYS]; /* pthread_getspecific values */
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
   int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
+  unsigned starts;      /* threads that had this slot before the current one, see emu_thread_starts */
 #if defined(__i386__) || defined(__x86_64__)
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
@@ -185,6 +186,11 @@ int emu_thread_runs(unsigned id) {
   struct thr* th = id >= 1 && id <= MAXT ? __atomic_load_n(&T[id], ACQ) : NULL;
 
   return th && __atomic_load_n(&th->state, ACQ) == 1 && th->tid;
+}
+
+/* Distinguishes the threads that had number ID one after the other. ID must be one for which emu_thread_runs is true. */
+unsigned emu_thread_starts(unsigned id) {
+  return __atomic_load_n(&T[id], ACQ)->starts;
 }
 
 /* The numbers of the threads that run (the port that mach_thread_self returns), for task_threads. */
@@ -564,6 +570,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->cwait = 0;
   th->name[0] = 0;
   memset(th->keys, 0, sizeof th->keys);
+  th->starts++;
   th->sjlj = NULL;
   /* Darwin takes them from the attributes, whatever their inherit flag says (macOS 26). */
   th->policy = a && a->sig == SIG_ATTR ? a->policy : 1;

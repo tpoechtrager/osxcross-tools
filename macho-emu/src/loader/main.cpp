@@ -1,3 +1,4 @@
+#include "support/fds.h"
 #include "support/path.h"
 #include <csignal>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 
 int main(int argc, char** argv) {
   signal(SIGPIPE, SIG_IGN); // a write to a closed pipe is an error of the call
+  initFds();
 
   Options o = parseOptions(argc, argv);
   g_stack_size = (uint64_t)o.stackMb * 0x100000;

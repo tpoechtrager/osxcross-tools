@@ -1,3 +1,4 @@
+#include "support/fds.h"
 #include "core/gdbstub.h"
 #include <algorithm>
 #include <arpa/inet.h>
@@ -477,7 +478,7 @@ uint64_t GdbStub::imagesSignature() {
 
 void GdbStub::waitForDebugger() {
   // Not inherited by the programs that the guest starts (fcntl: macOS has no SOCK_CLOEXEC).
-  listenFd = socket(AF_INET, SOCK_STREAM, 0);
+  listenFd = loaderFd(socket(AF_INET, SOCK_STREAM, 0));
 
   if (listenFd < 0) {
     throw Fail(2, std::string("--gdb: socket: ") + strerror(errno));
@@ -506,6 +507,7 @@ void GdbStub::waitForDebugger() {
     fd = accept(listenFd, nullptr, nullptr);
   } while (fd < 0 && errno == EINTR);
 
+  fd = loaderFd(fd);
   close(listenFd);
   listenFd = -1;
 

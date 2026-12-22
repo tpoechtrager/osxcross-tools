@@ -12,6 +12,10 @@ start_dyn:
   mov       x0, x19
   bl        ___libc_init
   bl        _run_mod_init
+  // The initializers of this image compute with floating point (libdispatch): the program starts with the default floating point environment,
+  // no exception flag set.
+  msr       fpcr, xzr
+  msr       fpsr, xzr
   bl        _run_mod_init_dyn
   ldr       x0, [x19]
   add       x1, x19, #8

@@ -50,6 +50,10 @@ constexpr int AtFdCwd = -2;
 // The errno of Darwin for an error of a socket call of the host (net.cpp).
 int socketError(int error);
 
+// errno is ECONNRESET of a Unix stream socket: Linux reports it when the peer closed with unread data. Darwin has no
+// such error, a read gets the end of the stream and a write EPIPE (net.cpp).
+bool unixStreamReset(int fd);
+
 // The errno values of Darwin. A BSD host has them already. Linux numbers differ from 35 on (and EAGAIN is 11).
 inline int fileError(int error) {
 #if defined(__linux__)
