@@ -306,6 +306,7 @@ static int sflush(FILE* fp);
 int __srefill(FILE* fp) {
   int n;
 
+  EMU_ORIENT(fp, -1);
   fp->_r = 0;
 
   if (!(fp->_flags & __SRD)) {
@@ -405,6 +406,7 @@ int ungetc(int c, FILE* fp) {
   if (c == EOF)
     return EOF;
   flockfile(fp);
+  EMU_ORIENT(fp, -1);
 
   if (!(fp->_flags & __SRD)) {
     /* Only a stream that is open for update can switch to reading, and not one that has never been used. */
@@ -505,6 +507,7 @@ size_t fread(void* ptr, size_t size, size_t count, FILE* fp) {
 
   resid = total = size * count;
   flockfile(fp);
+  EMU_ORIENT(fp, -1);
 
   while (resid > 0) {
     int n = fp->_r;
@@ -559,6 +562,7 @@ char* fgets(char* s, int n, FILE* fp) {
   }
 
   flockfile(fp);
+  EMU_ORIENT(fp, -1);
   n--;
 
   while (n > 0) {
@@ -661,6 +665,7 @@ static int wsetup(FILE* fp) {
 int __swbuf(int c, FILE* fp) {
   int n;
 
+  EMU_ORIENT(fp, -1);
   fp->_w = fp->_lbfsize;
   if (wsetup(fp))
     return EOF;
@@ -794,6 +799,7 @@ size_t fwrite(const void* ptr, size_t size, size_t count, FILE* fp) {
 
   n = size * count;
   flockfile(fp);
+  EMU_ORIENT(fp, -1);
   done = sfwrite(fp, ptr, n);
   funlockfile(fp);
   return done / size;
@@ -828,6 +834,7 @@ int fputs(const char* s, FILE* fp) {
   size_t n = strlen(s), done;
 
   flockfile(fp);
+  EMU_ORIENT(fp, -1);
   done = sfwrite(fp, s, n);
   funlockfile(fp);
   return done == n ? (int)n : EOF; /* Darwin returns the length, not 0 */
@@ -1217,6 +1224,16 @@ FILE* fdopen(int fd, const char* mode) {
   return fp;
 }
 
+static void reset_wide(FILE* fp) {
+  struct emu_fx* x = EMU_FX(fp);
+
+  free(x->wline);
+  x->wline = NULL;
+  x->wline_size = 0;
+  x->orient = 0;
+  memset(x->mbs, 0, sizeof x->mbs);
+}
+
 /* Release the buffers of a stream; its lock is held. */
 static int release(FILE* fp) {
   int r = 0;
@@ -1231,6 +1248,7 @@ static int release(FILE* fp) {
   FREEUB(fp);
   free(fp->_lb._base);
   fp->_lb._base = NULL;
+  reset_wide(fp);
   fp->_flags = 0;
   fp->_file = -1;
   return r;
@@ -1283,6 +1301,7 @@ FILE* freopen(const char* path, const char* mode, FILE* fp) {
 
     freebuf(fp);
     FREEUB(fp);
+    reset_wide(fp);
     fp->_flags = (short)(s | keep);
     fp->_flags &= ~(__SEOF | __SERR);
     funlockfile(fp);
@@ -1322,6 +1341,7 @@ FILE* freopen(const char* path, const char* mode, FILE* fp) {
   FREEUB(fp);
   free(fp->_lb._base);
   fp->_lb._base = NULL;
+  reset_wide(fp);
   fp->_file = (short)fd;
   fp->_flags = (short)(s | keep);
   fp->_cookie = fp;

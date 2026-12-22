@@ -1214,7 +1214,9 @@ Real implementations of the functions that are easy to miss:
   characters), `fseek`, `fseeko`, `ftell`, `ftello`, `fgetpos`, `fsetpos` and `rewind`, there are  
   `getline`, `getdelim`, `fgetln`, `tmpfile`, `popen` and `pclose` (the command runs with `/bin/sh -c` of the  
   host), `fmemopen`, `open_memstream`, `funopen` (and `fropen`, `fwopen`), `dprintf` and `fpurge`.  
-  Not there: the wide character functions (`fwprintf`, `fgetws` and the like).  
+  The wide character functions of `<wchar.h>` are there as well, with their `_l` variants: `fwide`,  
+  `fgetwc`, `fputwc`, `ungetwc`, `fgetws`, `fputws`, `fgetwln`, the `wprintf` and `wscanf` families and  
+  `open_wmemstream`. A stream converts with the locale that is current at each call.  
 - `mach_absolute_time`, `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
 - `iconv`: UTF-8, UTF-16, UTF-32 (with `LE` and `BE`), UCS-2, UCS-4, WCHAR_T (little endian), ISO-8859-1 and  
   ASCII, with `//TRANSLIT` and `//IGNORE`. As on macOS, `UTF-16` and `UTF-32` write a byte order mark and big  

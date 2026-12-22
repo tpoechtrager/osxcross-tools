@@ -1,0 +1,42 @@
+== C
+open n=0 o=1 b0=0
+before flush n=0
+n=9  [hello 5 \e4\0]
+seek 0 tell 2 n=2
+n=3  [heXl]
+end 0 tell 9
+gap 0 tell 12
+n=9
+n=13  [heXlo 5 \e4\0\0\0Y\0]
+neg -1 e=22
+w100 ffffffff e=92 fl=0 err=1 n=13
+read ffffffff e=9
+bytes 4 0 n=17  [heXlo 5 \e4\0\0\0Yb\c3\a4z\0]
+close 0 n=17
+null 0 e=22
+big n=5000 61 68 0
+fmem 4 61 62
+== en_US.UTF-8
+open n=0 o=1 b0=0
+before flush n=0
+n=9  [hello 5 \e4\0]
+seek 0 tell 2 n=2
+n=3  [heXl]
+end 0 tell 9
+gap 0 tell 12
+n=9
+n=13  [heXlo 5 \e4\0\0\0Y\0]
+neg -1 e=22
+w100 100 e=0 fl=0 err=0 n=14
+read ffffffff e=9
+bytes 4 0 n=17  [heXlo 5 \e4\0\0\0Y\100b\e4z\0]
+close 0 n=17
+null 0 e=22
+big n=5000 61 68 0
+fmem 4 61 62
+wprintf 1 ä€ ö
+byte after wide
+P
+fputws line
+Q
+stdin 41 e4 r=2 v=12 word 20

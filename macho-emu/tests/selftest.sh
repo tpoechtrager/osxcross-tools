@@ -425,7 +425,13 @@ locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
 locale-numeric locale-numeric 0
 locale-iconv locale-iconv 0
-locale-wide locale-wide 0"
+locale-wide locale-wide 0
+wprintf wprintf 0
+wide-printf wide-printf 0
+wide-scanf wide-scanf 0
+wide-stream wide-stream 0
+wide-memstream wide-memstream 0
+wide-locale wide-locale 0"
 fi
 # The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.

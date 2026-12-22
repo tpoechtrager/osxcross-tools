@@ -1,0 +1,17 @@
+2 vswprintf_l [\20ac\e4]
+1 swprintf_l [\e4]
+2 swprintf_l C [ab]
+swscanf_l 2 3 4
+vswscanf 1 9
+fwprintf_l 6
+vfwprintf 2
+fwscanf_l 2 7  [\e4]
+vfwscanf 1
+fgetws_l [\e4 7 x\a]
+getwc_l e4
+ungetwc_l 20ac
+fgetwc_l 20ac
+fgetwln_l [\e4 7 x\a]
+fputws_l 0
+ pos=12 orient=1 bytes[\c3\a4 7 x\0a3\0a\e2\82\ac]
+wprintf_l €

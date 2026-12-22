@@ -1,6 +1,6 @@
 /* The scanf family: sscanf, vsscanf, fscanf, vfscanf, scanf and vscanf over one engine. The input is read one
    character at a time with a single character of lookahead, so the engine works on strings and on unbuffered
-   streams alike. */
+   streams alike. The wide functions (libc/stdio-wide.c) use it with wide characters as input. */
 #include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -8,18 +8,25 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "emu-wformat.h"
 
 #include "emu-locale.h"
 
 extern double strtod(const char*, char**);
 extern float strtof(const char*, char**);
 extern long double strtold(const char*, char**);
+extern size_t wcrtomb(char*, int, void*);
 
 struct src {
   int (*get)(struct src*);
   void (*unget)(struct src*, int);
-  const char* s; /* string input */
-  FILE* fp;      /* stream input */
+  const char* s;  /* string input */
+  const int* ws;  /* wide string input */
+  FILE* fp;       /* stream input */
+  const int* wf;  /* the wide format of the wide functions, which read wide characters; else NULL */
+  const char* f0; /* the start of the format that is parsed */
+  int (*wget)(FILE*); /* wide stream input: fgetwc and ungetwc */
+  int (*wunget)(int, FILE*);
   long nread;
 };
 
@@ -59,6 +66,25 @@ static int is_space(int c) {
   return c == ' ' || (c >= 9 && c <= 13);
 }
 
+static int is_input_space(const struct src* in, int c) {
+  return in->wf ? iswspace(c) : is_space(c);
+}
+
+/* The character of the format at f. */
+static int fmt_char(const struct src* in, const char* f) {
+  return in->wf ? in->wf[f - in->f0] : (unsigned char)*f;
+}
+
+/* The members of a %[ set of a wide format, n characters. As in the BSD libc, a wide format has no ranges: '-' is a
+   member like any other. */
+static int in_wide_set(const int* set, long n, int c) {
+  while (n--) {
+    if (*set++ == c)
+      return 1;
+  }
+
+  return 0;
+}
 static int digit_value(int c) {
   if (c >= '0' && c <= '9')
     return c - '0';
@@ -121,6 +147,29 @@ static int get_wide(struct src* in, int first, int* more) {
   return (int)cp;
 }
 
+/* Stores the input character c in the array of %s, %c or %[: wide (w) or bytes (d). k counts the elements written.
+   0, or -1 for a character that cannot be converted. */
+static int store_char(struct src* in, char* d, int* w, long* k, int c) {
+  if (in->wf && d && !w) {
+    size_t n = wcrtomb(d + *k, c, 0);
+
+    if (n == (size_t)-1)
+      return -1;
+    *k += (long)n;
+    return 0;
+  }
+
+  if (w && !in->wf && (c = get_wide(in, c, 0)) < 0)
+    return -1;
+
+  if (w)
+    w[*k] = c;
+  else if (d)
+    d[*k] = (char)c;
+  ++*k;
+  return 0;
+}
+
 #define ASSIGN_MAX 2048
 #define MAXPOS 32
 
@@ -159,7 +208,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
     char conv;
 
     if (is_space((unsigned char)*f)) {
-      while ((c = src_get(in)) != EOF && is_space(c))
+      while ((c = src_get(in)) != EOF && is_input_space(in, c))
         ;
       src_unget(in, c);
       continue;
@@ -170,7 +219,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
 
       if (c == EOF)
         goto input_failure;
-      if (c != (unsigned char)*f) {
+      if (c != fmt_char(in, f)) {
         src_unget(in, c);
         goto match_failure;
       }
@@ -227,7 +276,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
     }
 
     if (conv == '%') {
-      while ((c = src_get(in)) != EOF && is_space(c))
+      while ((c = src_get(in)) != EOF && is_input_space(in, c))
         ;
       if (c == EOF)
         goto input_failure;
@@ -246,7 +295,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
     }
 
     if (conv != 'c' && conv != '[') {
-      while ((c = src_get(in)) != EOF && is_space(c))
+      while ((c = src_get(in)) != EOF && is_input_space(in, c))
         ;
       src_unget(in, c);
     }
@@ -479,57 +528,51 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
       case 's': {
         char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
-        int limit = width ? width : 1 << 30, k = 0;
+        int limit = width ? width : 1 << 30, i = 0;
+        long k = 0;
 
         c = src_get(in);
         if (c == EOF)
           goto input_failure;
 
-        while (c != EOF && !is_space(c) && k < limit) {
-          if (w) {
-            int cp = get_wide(in, c, 0);
-
-            if (cp < 0)
-              goto match_failure;
-            w[k] = cp;
-          } else if (d) {
-            d[k] = (char)c;
+        while (c != EOF && !is_input_space(in, c) && i < limit) {
+          if (store_char(in, d, w, &k, c)) {
+            if (in->wf)
+              goto input_failure;
+            goto match_failure;
           }
-
-          k++;
+          i++;
           c = src_get(in);
         }
 
         src_unget(in, c);
-        if (d)
+
+        if (d) {
           w ? (void)(w[k] = 0) : (void)(d[k] = 0);
-        if (d)
           assigned++;
+        }
       } break;
 
       case 'c': {
         char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
-        int cnt = width ? width : 1, k;
+        int cnt = width ? width : 1, i;
+        long k = 0;
 
-        for (k = 0; k < cnt; k++) {
+        for (i = 0; i < cnt; i++) {
           c = src_get(in);
 
           if (c == EOF) {
             /* A short read is accepted, as in the BSD libc: only an empty read fails. */
-            if (k == 0)
+            if (i == 0)
               goto input_failure;
             break;
           }
 
-          if (w) {
-            int cp = get_wide(in, c, 0);
-
-            if (cp < 0)
-              goto match_failure;
-            w[k] = cp;
-          } else if (d) {
-            d[k] = (char)c;
+          if (store_char(in, d, w, &k, c)) {
+            if (in->wf)
+              goto input_failure;
+            goto match_failure;
           }
         }
 
@@ -539,7 +582,9 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
 
       case '[': {
         unsigned char set[256];
-        int neg = 0, i, k = 0, limit = width ? width : 1 << 30;
+        int neg = 0, i, limit = width ? width : 1 << 30, taken = 0;
+        long k = 0, nset;
+        const char* first;
         char* d = suppress ? 0 : NEXT(char*);
         int* w = len == 1 ? (int*)d : 0;
 
@@ -547,6 +592,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
         f++;
         if (*f == '^')
           neg = 1, f++;
+        first = f;
 
         /* A ']' first in the set belongs to it. */
         i = 0;
@@ -574,26 +620,23 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
           }
         }
 
+        nset = f - first;
         c = src_get(in);
 
-        while (c != EOF && k < limit && (set[(unsigned char)c] != neg)) {
-          if (w) {
-            int cp = get_wide(in, c, 0);
-
-            if (cp < 0)
-              goto match_failure;
-            w[k] = cp;
-          } else if (d) {
-            d[k] = (char)c;
+        while (c != EOF && taken < limit &&
+               (in->wf ? in_wide_set(in->wf + (first - in->f0), nset, c) : set[(unsigned char)c]) != neg) {
+          if (store_char(in, d, w, &k, c)) {
+            if (in->wf)
+              goto input_failure;
+            goto match_failure;
           }
-
-          k++;
+          taken++;
           c = src_get(in);
         }
 
         src_unget(in, c);
 
-        if (k == 0) {
+        if (taken == 0) {
           if (c == EOF)
             goto input_failure;
           goto match_failure;
@@ -621,12 +664,70 @@ match_failure:
   return assigned;
 }
 
+static int wstr_get(struct src* in) {
+  return *in->ws ? *in->ws++ : EOF;
+}
+
+static void wstr_unget(struct src* in, int c) {
+  (void)c;
+  in->ws--;
+}
+
+static int scan_wide(struct src* in, const int* wf, va_list ap) {
+  char local[256];
+  char* f = emu_narrow_format(wf, local, sizeof local, 1);
+  int r;
+
+  if (!f) {
+    errno = ENOMEM;
+    return EOF;
+  }
+
+  in->wf = wf;
+  in->f0 = f;
+  in->nread = 0;
+  r = __emu_vscanf(in, f, ap);
+  if (f != local)
+    free(f);
+  return r;
+}
+
+int __emu_vswscanf(const int* s, const int* wf, va_list ap) {
+  struct src in;
+
+  in.get = wstr_get;
+  in.unget = wstr_unget;
+  in.ws = s;
+  return scan_wide(&in, wf, ap);
+}
+
+static int wfile_get(struct src* in) {
+  return in->wget(in->fp);
+}
+
+static void wfile_unget(struct src* in, int c) {
+  in->wunget(c, in->fp);
+}
+
+/* get and unget are fgetwc and ungetwc, which libc/stdio-wide.c passes in: the narrow functions do not link them. */
+int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*)) {
+  struct src in;
+
+  in.wget = get;
+  in.wunget = unget;
+  in.get = wfile_get;
+  in.unget = wfile_unget;
+  in.fp = fp;
+  return scan_wide(&in, wf, ap);
+}
+
 int vsscanf(const char* s, const char* f, va_list ap) {
   struct src in;
 
   in.get = str_get;
   in.unget = str_unget;
   in.s = s;
+  in.wf = NULL;
   in.nread = 0;
   return __emu_vscanf(&in, f, ap);
 }
@@ -637,6 +738,7 @@ int vfscanf(FILE* fp, const char* f, va_list ap) {
   in.get = file_get;
   in.unget = file_unget;
   in.fp = fp;
+  in.wf = NULL;
   in.nread = 0;
   return __emu_vscanf(&in, f, ap);
 }
