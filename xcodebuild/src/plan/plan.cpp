@@ -238,7 +238,8 @@ struct Planner {
   std::set<std::string> madeDirs;
   // Folders of the product that something is copied into.
   std::set<std::string> usedDirs;
-  std::string moduleMap;
+  // The module maps in the directory of intermediate files.
+  std::vector<std::string> moduleMaps;
   // Frameworks that a Copy Files phase embeds.
   std::vector<std::string> embeddedFrameworks;
   // A Copy Files phase copies a framework.
@@ -1299,14 +1300,40 @@ struct Planner {
     return false;
   }
 
-  // The module map that Xcode writes for a framework that defines a
-  // module, and its copy into the product. Without the umbrella header
-  // <module>.h among the public headers, Xcode writes none (measured).
-  void writeModuleMap() {
+  // Copies a module map of the project to its name in the framework.
+  void renameModuleMap(const std::string &setting, const std::string &name) {
+    const std::string file = table.get(setting);
+
+    if (file.empty())
+      return;
+
+    const std::string source =
+        file[0] == '/' ? file : util::joinPath(table.get("SRCROOT"), file);
+    const std::string copy =
+        util::joinPath(table.get("TARGET_TEMP_DIR"), name);
+    Step &step =
+        addStep("Copy", getTitlePath(copy) + " " + getTitlePath(source));
+    step.command = getCopyCommand(source, copy, /*phase=*/false,
+                                  /*framework=*/false);
+    step.command.insert(step.command.end() - 2, "-rename");
+    step.inputs = {source};
+    step.outputs = {copy};
+    moduleMaps.push_back(copy);
+  }
+
+  // The module maps of a framework: those of the project (also without
+  // DEFINES_MODULE) or the one that Xcode writes with DEFINES_MODULE.
+  // Without the umbrella header <module>.h among the public headers, Xcode
+  // writes none (measured).
+  void writeModuleMaps() {
+    if (table.get("WRAPPER_EXTENSION") != "framework")
+      return;
+
+    renameModuleMap("MODULEMAP_FILE", "module.modulemap");
+    renameModuleMap("MODULEMAP_PRIVATE_FILE", "module.private.modulemap");
     const std::string name = table.get("PRODUCT_MODULE_NAME");
 
     if (!isYes(table, "DEFINES_MODULE") ||
-        table.get("WRAPPER_EXTENSION") != "framework" ||
         !table.get("MODULEMAP_FILE").empty())
       return;
 
@@ -1325,11 +1352,11 @@ struct Planner {
     step.content = "framework module " + name + " {\n  umbrella header \"" +
                    name + ".h\"\n\n  export *\n  module * { export * }\n}\n";
     step.outputs = {file};
-    moduleMap = file;
+    moduleMaps.push_back(file);
   }
 
-  void copyModuleMap() {
-    if (moduleMap.empty())
+  void copyModuleMaps() {
+    if (moduleMaps.empty())
       return;
 
     const std::string dir = util::joinPath(table.get("TARGET_BUILD_DIR"),
@@ -1339,7 +1366,9 @@ struct Planner {
                       : util::joinPath(table.get("TARGET_BUILD_DIR"),
                                        table.get("CONTENTS_FOLDER_PATH")));
     usedDirs.insert(dir);
-    addCopy("Copy", moduleMap, dir, /*phase=*/false, /*framework=*/false);
+
+    for (const std::string &file : moduleMaps)
+      addCopy("Copy", file, dir, /*phase=*/false, /*framework=*/false);
   }
 
   // The Info.plist of a bundle.
@@ -1676,10 +1705,11 @@ struct Planner {
     for (const Step &step : steps) {
       if (step.kind == "CpHeader" ||
           (step.kind == "WriteAuxiliaryFile" && !step.outputs.empty() &&
-           (getSuffix(step.outputs[0]) == "hmap" ||
-            step.outputs[0] == moduleMap)))
+           getSuffix(step.outputs[0]) == "hmap"))
         append(headers, step.outputs);
     }
+
+    append(headers, moduleMaps);
 
     // The overlay is written once for all targets, by the first.
     if (usesOverlay())
@@ -1694,7 +1724,7 @@ struct Planner {
   void plan() {
     writeOverlay();
     writeHeaderMaps();
-    writeModuleMap();
+    writeModuleMaps();
     writeVersionSource();
     processEntitlements();
 
@@ -1737,7 +1767,7 @@ struct Planner {
       }
     }
 
-    copyModuleMap();
+    copyModuleMaps();
     processInfoPlist();
 
     if (linked) {
@@ -1817,10 +1847,12 @@ getProductHeaders(const project::Project &project,
   // The copies go to Versions/A/Headers of a framework with versions;
   // the overlay has the path through the link Headers.
   for (const Step &step : planner.steps) {
-    if (step.outputs.empty() || step.inputs.empty() ||
-        (step.kind != "CpHeader" &&
-         (step.kind != "Copy" ||
-          util::getBaseName(step.outputs[0]) != "module.modulemap")))
+    const bool moduleMap =
+        step.kind == "Copy" && !step.inputs.empty() &&
+        std::count(planner.moduleMaps.begin(), planner.moduleMaps.end(),
+                   step.inputs[0]);
+
+    if (step.kind != "CpHeader" && !moduleMap)
       continue;
 
     const std::string folder =

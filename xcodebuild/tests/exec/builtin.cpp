@@ -166,6 +166,11 @@ TEST("a source that is a link is copied as the file it points to") {
               error));
   CHECK(util::isRegularFile(ut::tmpDir() + "/out/data.txt"));
   CHECK(!util::isSymlink(ut::tmpDir() + "/out/data.txt"));
+
+  REQUIRE(run(makeStep("Copy", {"builtin-copy", "-rename", link,
+                                ut::tmpDir() + "/out/new.txt"}),
+              error));
+  CHECK(util::isRegularFile(ut::tmpDir() + "/out/new.txt"));
 }
 
 // Apple's build turns the 19 bytes of the Localizable.strings of the app

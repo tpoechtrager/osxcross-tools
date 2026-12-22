@@ -1476,3 +1476,24 @@ TEST("the generated source of the apple-generic versioning system") {
   REQUIRE(source);
   CHECK_CONTAINS(source->content, "= (double)7.;");
 }
+
+TEST("the module maps of a project replace the generated one") {
+  Planned p;
+  makePlan("framework", "MyFW", {{"MODULEMAP_FILE", "my.modulemap"},
+                                 {"MODULEMAP_PRIVATE_FILE", "/x/p.modulemap"},
+                                 {"DEFINES_MODULE", "NO"}}, p);
+  const std::string dir = harness::projectDir("framework");
+  const std::string temp = p.settings.table.get("TARGET_TEMP_DIR");
+  const plan::Step *step =
+      findStep(p.steps, "Copy", temp + "/module.modulemap ");
+  REQUIRE(step);
+  CHECK_CONTAINS(join(step->command),
+                 " -resolve-src-symlinks -rename " + dir + "/my.modulemap " +
+                     temp + "/module.modulemap");
+  CHECK(findStep(p.steps, "Copy",
+                 temp + "/module.private.modulemap /x/p.modulemap"));
+  CHECK(findStep(p.steps, "Copy", "/Versions/A/Modules/module.modulemap " +
+                                      temp + "/module.modulemap"));
+  CHECK(findStep(p.steps, "Copy", "/Modules/module.private.modulemap "));
+  CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "modulemap"));
+}

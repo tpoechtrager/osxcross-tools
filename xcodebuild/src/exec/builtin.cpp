@@ -46,12 +46,14 @@ bool writeContent(const std::string &path, const std::string &content,
 // builtin-copy [options] <source>... <directory>: copies each source into
 // the directory, replacing what is there. -exclude names a pattern of
 // names to leave out; -resolve-src-symlinks copies what a source that is a
-// symbolic link points to. Stripping is not done: the binaries that a
+// symbolic link points to. With -rename, the last argument is the path of
+// the copy. Stripping is not done: the binaries that a
 // build copies are signed, and Xcode does not strip those either.
 bool runCopy(const std::vector<std::string> &args, std::string &error) {
   std::vector<std::string> excludes;
   std::vector<std::string> paths;
   bool resolve = false;
+  bool rename = false;
 
   for (size_t i = 1; i < args.size(); ++i) {
     const std::string &arg = args[i];
@@ -64,6 +66,8 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
       ++i;
     } else if (arg == "-resolve-src-symlinks") {
       resolve = true;
+    } else if (arg == "-rename") {
+      rename = true;
     } else if (!util::startsWith(arg, "-")) {
       paths.push_back(arg);
     }
@@ -74,7 +78,8 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
     return false;
   }
 
-  const std::string dir = paths.back();
+  const std::string last = paths.back();
+  const std::string dir = rename ? util::getDirName(last) : last;
   paths.pop_back();
 
   if (!util::makeDirectories(dir)) {
@@ -86,7 +91,7 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
     const std::string source =
         resolve && util::isSymlink(path) ? util::getRealPath(path) : path;
     const std::string destination =
-        util::joinPath(dir, util::getBaseName(path));
+        rename ? last : util::joinPath(dir, util::getBaseName(path));
 
     if (!util::pathExists(source)) {
       error = path + ": No such file or directory";
