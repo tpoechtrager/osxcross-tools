@@ -2,7 +2,7 @@
    locales. The names are those of /usr/share/locale of macOS ("en_US.UTF-8", "de_DE", "fr_FR.ISO8859-15",
    ...) and "C", "POSIX" and "C.UTF-8". A name is valid for a category if macOS has that category's file for
    it: locale-data.h (tools/gen-locale-data.py) holds the numeric, monetary, time and message data of
-   every name. "UTF-8" has LC_CTYPE only. The characters follow the code set of the name: UTF-8 (also a name
+   every name, from the locale sources of FreeBSD and CLDR. "UTF-8" has LC_CTYPE only. The characters follow the code set of the name: UTF-8 (also a name
    without a code set), US-ASCII, the single-byte ISO8859-x, KOI8 and CP125x sets, and bytes as characters for
    the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have valid names, but their
    characters are bytes. */

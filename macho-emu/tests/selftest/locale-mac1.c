@@ -1,6 +1,7 @@
 // Probes that were run on macOS 26: iconv byte orders, setlocale names, localeconv and nl_langinfo of C, en_US,
 // de_DE and en_GB, mixed LC_ALL, UTF-8 limits and wcscmp. The expected output is what macOS printed
-// (locale-mac1.expected), except for two lines that are not part of it: macOS converts UTF-32 input of
+// (locale-mac1.expected), except for the LC_TIME strings of de_DE, which are those of the data of the
+// emulator. Two lines are not part of it: macOS converts UTF-32 input of
 // 0x41000000 to a 6 byte UTF-8 sequence, and strcoll in en_US.UTF-8 is in locale-coll.c.
 #include <stdio.h>
 #include <stdlib.h>

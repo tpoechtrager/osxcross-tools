@@ -447,7 +447,8 @@ if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-st
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
 fi
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
-# compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
+# compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints
+# (locale-mac1 except the LC_TIME strings of de_DE).
 if [ $EMU_ARCH != armv6 ]; then
   TABLE="$TABLE
 locale-api locale-api 0

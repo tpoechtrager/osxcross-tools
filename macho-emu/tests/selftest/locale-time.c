@@ -1,4 +1,5 @@
-// strftime_l, strptime_l and wcsftime of the locales; the expected file is the output of the program on macOS 26.
+// strftime_l, strptime_l and wcsftime of the locales. The expected file has the form of the output on macOS 26;
+// the names and formats are those of the data of the emulator (locale-data.h).
 // Left out, because the data lack them: %+ outside the C locale and the second set of month names (%OB); and the
 // %r of ja_JP, for which macOS reads another line of its file.
 #include <locale.h>

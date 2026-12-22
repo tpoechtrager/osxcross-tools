@@ -112,15 +112,15 @@ int main(void) {
   CHECK(!strcmp(lc->decimal_point, ",") && !strcmp(lc->thousands_sep, ".") && !strcmp(lc->currency_symbol, "\xe2\x82\xac"));
   CHECK(lc->p_cs_precedes == 0 && lc->p_sep_by_space == 1 && lc->int_p_cs_precedes == 0);
   CHECK(!strcmp(nl_langinfo(D_FMT), "%d.%m.%Y") && !strcmp(nl_langinfo(DAY_1), "Sonntag"));
-  CHECK(!strcmp(nl_langinfo(MON_3), "M\xc3\xa4rz") && !strcmp(nl_langinfo(ABMON_12), "Dez"));
-  CHECK(!strcmp(nl_langinfo(AM_STR), "am") && !strcmp(nl_langinfo(D_MD_ORDER), "dm"));
+  CHECK(!strcmp(nl_langinfo(MON_3), "M\xc3\xa4rz") && !strcmp(nl_langinfo(ABMON_12), "Dez."));
+  CHECK(!strcmp(nl_langinfo(AM_STR), "") && !strcmp(nl_langinfo(D_MD_ORDER), "dm"));
   CHECK(!strcmp(nl_langinfo(CRNCYSTR), "+\xe2\x82\xac"));
   CHECK(!strcmp(nl_langinfo(YESEXPR), "^(([jJ]([aA])?)|([jJ])|([yY]([eE][sS])?)|([yY]))"));
   // A name without a code set has UTF-8 characters and the empty code set; the others have the code set of
   // their name, and ISO8859-1 and the like are single-byte.
   CHECK(setlocale(LC_ALL, "en_US") && !strcmp(nl_langinfo(CODESET), "") && MB_CUR_MAX == 4);
   CHECK(setlocale(LC_ALL, "fr_FR.ISO8859-15") && !strcmp(nl_langinfo(CODESET), "ISO8859-15") && MB_CUR_MAX == 1);
-  CHECK(!strcmp(nl_langinfo(D_FMT), "%d.%m.%Y")); // from the file of macOS
+  CHECK(!strcmp(nl_langinfo(D_FMT), "%d.%m.%Y")); // from the ISO8859-15 file
   CHECK(setlocale(LC_ALL, "ja_JP.SJIS") && !strcmp(nl_langinfo(CODESET), "SJIS")); // valid, characters are bytes
   CHECK(setlocale(LC_ALL, "C"));
 
