@@ -308,7 +308,19 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
   if (flags & (darwin::SharedLock | darwin::ExclusiveLock)) { // O_SHLOCK, O_EXLOCK: locked at once
     int op = (flags & darwin::ExclusiveLock) ? LOCK_EX : LOCK_SH;
 
-    if (machine.unlocked([&] { return flock(fd, op | ((flags & darwin::NonBlock) ? LOCK_NB : 0)); }) < 0) {
+    if (flags & darwin::NonBlock) {
+      op |= LOCK_NB;
+    }
+
+    // A signal can end the wait for the lock. With O_EXCL, a restarted call would fail because the file exists.
+    int rc;
+
+    if (int64_t g = machine.blockingCall(!(hf & O_EXCL), rc, [&] { return flock(fd, op); })) {
+      close(fd);
+      return (int)g;
+    }
+
+    if (rc < 0) {
       int e = errno;
       close(fd);
       return -e;
@@ -587,8 +599,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      Machine::HostWait unlocked(machine);
-      ok = flock(fd, op) == 0;
+      int rc;
+
+      if (int64_t g = machine.blockingCall(true, rc, [&] { return flock(fd, op); })) {
+        machine.setRet(-g);
+        return;
+      }
+
+      ok = rc == 0;
       break;
     }
 

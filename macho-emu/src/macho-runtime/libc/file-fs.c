@@ -401,7 +401,17 @@ int dup(int fd) {
 }
 
 int flock(int fd, int op) {
-  return (int)call(OP_FLOCK, fd, 0, op, 0, 0);
+  int e;
+
+  /* EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock. */
+  do {
+    fsop(OP_FLOCK, fd, 0, op, 0, 0, &e);
+  } while (e == EMU_NET_RETRY);
+  if (e) {
+    errno = e;
+    return -1;
+  }
+  return 0;
 }
 
 int fsync(int fd) {

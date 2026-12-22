@@ -183,6 +183,7 @@ int minherit(void* p, size_t n, int inherit) {
 
 #include <stdarg.h>
 #include <fcntl.h>
+#include <emunet.h>
 extern int emu_open(const char*, int, int);
 
 int open(const char* path, int flags, ...) {
@@ -195,7 +196,11 @@ int open(const char* path, int flags, ...) {
     va_end(ap);
   }
 
-  int fd = emu_open(path, flags, mode);
+  int fd;
+  /* -EMU_NET_RETRY: a handler with SA_RESTART interrupted the wait for the lock of O_SHLOCK or O_EXLOCK. */
+  do {
+    fd = emu_open(path, flags, mode);
+  } while (fd == -EMU_NET_RETRY);
   if (fd >= 0)
     return fd;
   errno = -fd;
