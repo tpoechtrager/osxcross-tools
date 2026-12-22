@@ -278,7 +278,7 @@ int darwinGaiError(int e) {
       return 14;
 #ifdef EAI_ADDRFAMILY
     case EAI_ADDRFAMILY:
-      return 1;
+      return 8; // glibc's answer for a numeric address of the other family; Darwin's is EAI_NONAME
 #endif
   }
 
@@ -2072,6 +2072,12 @@ int64_t NetCall::doGetAddrInfo() {
     hints.ai_socktype = (int)h[2];
     hints.ai_protocol = (int)h[3];
     hp = &hints;
+    in_addr v4;
+
+    // Darwin gives a numeric IPv4 address as a mapped one when AF_INET6 is asked for, without AI_ADDRCONFIG.
+    if (hasNode && fam == AF_INET6 && !(hints.ai_flags & AI_ADDRCONFIG) && inet_pton(AF_INET, node.c_str(), &v4) == 1) {
+      hints.ai_flags |= AI_V4MAPPED;
+    }
   }
 
   addrinfo* res = nullptr;

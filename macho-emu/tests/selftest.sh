@@ -465,6 +465,9 @@ udp-pktinfo udp-pktinfo 0"
 # connectx (libc/sockets.c).
 TABLE="$TABLE
 connectx connectx 0"
+# getaddrinfo of a numeric address of the other family (src/loader/syscalls/net.cpp).
+TABLE="$TABLE
+gai-numeric gai-numeric 0"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
