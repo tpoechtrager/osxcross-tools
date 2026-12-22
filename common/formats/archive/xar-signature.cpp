@@ -31,9 +31,11 @@ namespace {
 
 const char *const OIDSoftwareUpdateSigning = "1.2.840.113635.100.4.1";
 const char *const OIDSoftwareUpdateSigner = "1.2.840.113635.100.6.1.29.2";
+const char *const OIDDevelopmentUpdateSigner = "1.2.840.113635.100.6.1.29.1";
 const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
-// The purpose of some signers of the CA of 2007 (Xcode 3.2.6 has
-// "Development Update" with it).
+// The purpose of the signers with the name "Development Update": one of the
+// CA of 2007 (Xcode 3.2.6) and one of the CA of 2019 (Xcode 11.4 to 12.5
+// beta 3).
 const char *const OIDSoftwareUpdateSubPurpose = "1.2.840.113635.100.4.1.1";
 const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
 // The installer identities of the developer program. 100.4.13 is the extended
@@ -56,7 +58,8 @@ const char *const OIDTimestampCA = "1.2.840.113635.100.6.2.9";
 const char *const Intermediate2007 =
     "420a0c9f7c837835113a0e7f62e6fd5975912ab2200259a8ffae98c6d4a3b1a7";
 // Valid from 2011-10-24 to 2019-10-24; it issued the signer of Command Line
-// Tools packages of 2013 to 2015, such as those for Xcode 6.3.
+// Tools packages of 2013 to 2015, such as those for Xcode 6.3, and of .xip
+// files from Xcode 8 to the GM seeds of Xcode 11.
 const char *const Intermediate2011 =
     "ae4ba75765a2d91a9f866ee12ab153f8759bc1d129460e7db5ff45fc986f987a";
 
@@ -153,11 +156,60 @@ XarSignatureStatus checkTimestamp(const XarTrust &trust,
   return XAR_SIGNATURE_VALID;
 }
 
+// Whether a certificate of 'untrusted' that signed 'signer' is of the kind
+// that 'policy' requires of an intermediate: its marker extensions and, if
+// it lists any, one of its fingerprints.
+bool hasIssuerOfPolicy(const x509::Certificate &signer,
+                       const std::vector<x509::Certificate> &untrusted,
+                       const trust::Policy &policy) {
+  for (const x509::Certificate &issuer : untrusted) {
+    if (issuer.subjectName != signer.issuer)
+      continue;
+
+    bool fits = policy.intermediateFingerprints.empty();
+
+    if (!fits) {
+      const std::string fingerprint =
+          util::toHex(crypto::hash(crypto::SHA256, issuer.der));
+
+      for (const std::string &accepted : policy.intermediateFingerprints)
+        fits = fits || accepted == fingerprint;
+    }
+
+    for (const std::string &oid : policy.intermediateExtensions)
+      fits = fits && issuer.extensions.count(oid) != 0;
+
+    std::string reason;
+
+    if (fits && x509::isSignedBy(signer, issuer, reason))
+      return true;
+  }
+
+  return false;
+}
+
+// How well a signer that 'policy' refused fits it, to choose the error that
+// is shown: 0 without its purpose, else more for an issuer of the kind that
+// the policy requires than for the marker extensions of the signer.
+int rateFit(const x509::Certificate &signer,
+            const std::vector<x509::Certificate> &untrusted,
+            const trust::Policy &policy) {
+  if (!signer.extendedKeyUsages.count(policy.extendedKeyUsage))
+    return 0;
+
+  bool marked = true;
+
+  for (const std::string &oid : policy.signerExtensions)
+    marked = marked && signer.extensions.count(oid) != 0;
+
+  return 1 + (hasIssuerOfPolicy(signer, untrusted, policy) ? 2 : 0) +
+         (marked ? 1 : 0);
+}
+
 // Checks 'signer' against the policies of 'trust' at the time of the
 // time-stamp, or without one ('signedAt' 0) at the current time with
 // expired certificates allowed. The error is that of the policy that fits
-// the signer best: the first one whose purpose and marker extensions the
-// signer has, else the first one whose purpose it has, else the first.
+// the signer best (rateFit()), the first one of several.
 bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
                   const std::vector<x509::Certificate> &given,
                   int64_t signedAt, std::vector<x509::Certificate> &path,
@@ -189,16 +241,7 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
       return true;
     }
 
-    int fit = 0;
-
-    if (signer.extendedKeyUsages.count(policy.extendedKeyUsage) != 0) {
-      fit = 2;
-
-      for (const std::string &oid : policy.signerExtensions) {
-        if (!signer.extensions.count(oid))
-          fit = 1;
-      }
-    }
+    const int fit = rateFit(signer, untrusted, policy);
 
     if (fit > shownFit) {
       error = reason;
@@ -335,6 +378,16 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   current.intermediateExtensions.push_back(OIDSoftwareUpdateCA);
   trust.signers.push_back(current);
   trust.signerNames.push_back("software update");
+
+  // A policy of its own, so that the marker of one kind of signer does not
+  // go with the purpose of the other.
+  trust::Policy development;
+  development.extendedKeyUsage = OIDSoftwareUpdateSubPurpose;
+  development.issuerExtendedKeyUsage = OIDSoftwareUpdateSigning;
+  development.signerExtensions.push_back(OIDDevelopmentUpdateSigner);
+  development.intermediateExtensions.push_back(OIDSoftwareUpdateCA);
+  trust.signers.push_back(development);
+  trust.signerNames.push_back("software update (development)");
 
   // The older signers have no marker extension, nor have their
   // intermediates, which is why these are identified by their hashes.

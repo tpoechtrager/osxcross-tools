@@ -299,6 +299,17 @@ archive::XarSignatureStatus check(const std::string &bytes,
   return archive::verifyXarSignature(reader, trust, result, error);
 }
 
+archive::XarSignatureStatus inspect(const std::string &bytes,
+                                    const archive::XarTrust &trust,
+                                    archive::XarSignatureDetail &detail,
+                                    std::string &error) {
+  const util::Bytes data = util::toBytes(bytes);
+  archive::MemorySource source(data);
+  archive::XarReader reader;
+  REQUIRE(reader.open(source, error));
+  return archive::inspectXarSignature(reader, trust, detail, error);
+}
+
 bool checkMembers(const std::string &bytes, std::string &error) {
   const util::Bytes data = util::toBytes(bytes);
   archive::MemorySource source(data);
@@ -948,9 +959,9 @@ archive::XarTrust makeLegacyTrust() {
   archive::XarTrust trust = makeTrust();
   const std::string pin =
       util::toHex(crypto::hash(crypto::SHA256, readCertificate("int").der));
-  REQUIRE(trust.signers.size() == 3);
+  REQUIRE(trust.signers.size() == 4);
 
-  for (size_t i = 1; i < trust.signers.size(); ++i)
+  for (size_t i = 2; i < trust.signers.size(); ++i)
     trust.signers[i].intermediateFingerprints = {pin};
 
   return trust;
@@ -971,13 +982,14 @@ TEST("software update signers without marker extensions") {
   const std::string ca2011 =
       "ae4ba75765a2d91a9f866ee12ab153f8759bc1d129460e7db5ff45fc986f987a";
   const archive::XarTrust builtin = archive::getAppleSoftwareUpdateTrust(0);
-  REQUIRE(builtin.signers.size() == 3);
+  REQUIRE(builtin.signers.size() == 4);
   CHECK(builtin.signers[0].intermediateFingerprints.empty());
-  CHECK_EQ(builtin.signers[1].extendedKeyUsage, "1.2.840.113635.100.4.1.1");
-  CHECK(builtin.signers[1].intermediateFingerprints ==
-        std::vector<std::string>({ca2007}));
-  CHECK_EQ(builtin.signers[2].extendedKeyUsage, "1.2.840.113635.100.4.1");
+  CHECK(builtin.signers[1].intermediateFingerprints.empty());
+  CHECK_EQ(builtin.signers[2].extendedKeyUsage, "1.2.840.113635.100.4.1.1");
   CHECK(builtin.signers[2].intermediateFingerprints ==
+        std::vector<std::string>({ca2007}));
+  CHECK_EQ(builtin.signers[3].extendedKeyUsage, "1.2.840.113635.100.4.1");
+  CHECK(builtin.signers[3].intermediateFingerprints ==
         std::vector<std::string>({ca2007, ca2011}));
 
   for (const char *purpose :
@@ -1030,6 +1042,109 @@ TEST("software update signers without marker extensions") {
 
 namespace {
 
+// A signer of 'issuer' with the purpose 1.2.840.113635.100. + 'purpose' and,
+// unless it is empty, the marker 1.2.840.113635.100.6.1. + 'marker'.
+void makeUpdateSigner(const std::string &issuer, const std::string &purpose,
+                      const std::string &marker) {
+  harness::makeCertificate(
+      "signer", issuer,
+      "basicConstraints=critical,CA:FALSE\n"
+      "keyUsage=critical,digitalSignature\n"
+      "extendedKeyUsage=critical,1.2.840.113635.100." +
+          purpose + "\n" +
+          (marker.empty() ? std::string()
+                          : "1.2.840.113635.100.6.1." + marker +
+                                "=ASN1:NULL\n"));
+}
+
+} // unnamed namespace
+
+TEST("the development update signer of 2019") {
+  harness::requireOpenSSL();
+  makePKI();
+  makePKI("other-");
+  // Another certificate with the name and the marker of the intermediate,
+  // for the end of the test.
+  const std::string sameName = readTmp("int.der");
+  harness::makeCertificate("int", "root", IntermediateExt);
+  archive::XarSignatureDetail detail;
+  archive::XarSignatureResult result;
+  std::string error;
+
+  makeUpdateSigner("int", "4.1.1", "29.1");
+  const std::string bytes = makeArchive(Archive());
+  CHECK(inspect(bytes, makeTrust(), detail, error) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(error, "");
+  CHECK_EQ(detail.policy, "software update (development)");
+  CHECK(check(bytes, makeTrust("other-root"), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "\"Test int\"");
+
+  // The intermediate fits, so the message names what the signer lacks.
+  const struct {
+    const char *purpose, *marker, *error;
+  } refused[] = {
+      {"4.1.1", "29.2",
+       "untrusted signer: the signer \"Test signer\" lacks the extension "
+       "1.2.840.113635.100.6.1.29.1"},
+      {"4.1", "29.1",
+       "untrusted signer: the signer \"Test signer\" lacks the extension "
+       "1.2.840.113635.100.6.1.29.2"},
+      {"4.1.1", "",
+       "untrusted signer: the signer \"Test signer\" lacks the extension "
+       "1.2.840.113635.100.6.1.29.1"},
+      {"4.1.2", "29.1",
+       "untrusted signer: the signer \"Test signer\" is not valid for the "
+       "purpose 1.2.840.113635.100.4.1"}};
+
+  for (const auto &entry : refused) {
+    ut::Context context(std::string(entry.purpose) + " " + entry.marker);
+    makeUpdateSigner("int", entry.purpose, entry.marker);
+    CHECK(check(makeArchive(Archive()), makeTrust(), result, error) ==
+          archive::XAR_SIGNATURE_UNTRUSTED);
+    CHECK_EQ(error, entry.error);
+  }
+
+  // An intermediate without the marker, or without the purpose. The marker
+  // of the signer is of no use with a pin for the purpose 100.4.1 only.
+  const std::string ca = "basicConstraints=critical,CA:TRUE\n"
+                         "keyUsage=critical,keyCertSign,cRLSign\n";
+  harness::makeCertificate(
+      "int", "root", ca + "extendedKeyUsage=1.2.840.113635.100.4.1\n");
+  makeUpdateSigner("int", "4.1.1", "29.1");
+  archive::XarTrust trust = makeTrust();
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_EQ(error, "untrusted signer: \"Test int\" lacks the extension "
+                  "1.2.840.113635.100.6.2.19");
+  trust.signers[3].intermediateFingerprints.push_back(
+      util::toHex(crypto::hash(crypto::SHA256, readCertificate("int").der)));
+  CHECK(check(makeArchive(Archive()), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+
+  // A marked certificate that has only the name of the issuer does not
+  // help, and does not change the message.
+  makeUpdateSigner("int", "4.1.1", "");
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/same-name.der", sameName));
+  Archive spec;
+  spec.certificates = {"signer", "same-name", "int", "root"};
+  CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "\"Test int\" is not a certificate that is accepted");
+
+  harness::makeCertificate("int", "root",
+                           ca + "extendedKeyUsage=codeSigning\n"
+                                "1.2.840.113635.100.6.2.19=ASN1:NULL\n");
+  makeUpdateSigner("int", "4.1.1", "29.1");
+  CHECK(check(makeArchive(Archive()), makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_EQ(error, "untrusted signer: \"Test int\" is not valid for the "
+                  "purpose 1.2.840.113635.100.4.1");
+}
+
+namespace {
+
 const char *const InstallerIntermediateExt =
     "basicConstraints=critical,CA:TRUE\n"
     "keyUsage=critical,keyCertSign,cRLSign\n"
@@ -1072,17 +1187,6 @@ archive::XarTrust makeInstallerTrust(bool withRoot = true) {
                                  signer, error));
   trust.time = signer.notBefore + 60;
   return trust;
-}
-
-archive::XarSignatureStatus inspect(const std::string &bytes,
-                                    const archive::XarTrust &trust,
-                                    archive::XarSignatureDetail &detail,
-                                    std::string &error) {
-  const util::Bytes data = util::toBytes(bytes);
-  archive::MemorySource source(data);
-  archive::XarReader reader;
-  REQUIRE(reader.open(source, error));
-  return archive::inspectXarSignature(reader, trust, detail, error);
 }
 
 } // unnamed namespace
