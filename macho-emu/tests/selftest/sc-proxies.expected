@@ -1,0 +1,9 @@
+ExceptionsList
+ExcludeSimpleHostnames
+FTPEnable
+HTTPEnable
+HTTPPort
+HTTPProxy
+HTTPSProxy
+SOCKSProxy
+dictionary 1

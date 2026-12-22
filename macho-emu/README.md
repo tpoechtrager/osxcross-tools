@@ -357,6 +357,7 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
 | `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
 | `CoreFoundation` | arm64 and x86_64 macOS unless `COREFOUNDATION=0` | [CoreFoundation](#objective-c-and-corefoundation) of swift-corelibs-foundation. |
+| `SystemConfiguration` | with `CoreFoundation` | The `kSCPropNetProxies*` keys and `SCDynamicStoreCopyProxies`, which returns an empty dictionary: there are no system proxies. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | where the two above are not built; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. `Foundation` and `CoreAnalytics` are always stand-ins. |
 | `SystemConfiguration`, `CoreServices` | arm64 and x86_64 macOS | Stand-ins that programs link by default, such as curl: `SCDynamicStoreCopyProxies` returns no dictionary, `CoreServices` is empty. |
 

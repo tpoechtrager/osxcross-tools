@@ -1435,6 +1435,8 @@ fi
 if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \
     -framework CoreFoundation
+  objc_cf_check sc-proxies "$B/tests/selftest/sc-proxies.c" "$B/tests/selftest/sc-proxies.expected" \
+    -framework SystemConfiguration -framework CoreFoundation
 fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
 # Unicorn run and, with EMU_NATIVE=1, in the --native run. The lines must come in this order.

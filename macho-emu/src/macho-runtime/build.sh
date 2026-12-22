@@ -518,5 +518,10 @@ if [ $A64 = 1 ] && [ "${OBJC:-1}" = 1 ] && [ -f "$O/libc++abi.dylib" ]; then
 fi
 if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]; then
   . "$B/src/macho-runtime/corefoundation/build-corefoundation.sh"
+  run clang $CF -ffreestanding -fvisibility=hidden -fconstant-cfstrings \
+    -c "$B/src/macho-runtime/corefoundation/systemconfiguration.c" -o "$O/usrlib/systemconfiguration.o"
+  dylib_link_as SystemConfiguration \
+    /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration \
+    "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
 fi
 echo "Done: $O"
