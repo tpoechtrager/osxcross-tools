@@ -1,7 +1,7 @@
 /* macOS x86_64: the calls with the struct stat and struct statfs of 32-bit inode numbers, which the plain names
    (without $INODE64) have there. Programs built with _DARWIN_NO_64_BIT_INODE and AddressSanitizer call them. They
    convert the result of the calls with $INODE64. Built with -D_DARWIN_NO_64_BIT_INODE, so that the headers declare
-   the old structs and the plain names. realpath without $DARWIN_EXTSN behaves the same on macOS 26. */
+   the old structs and the plain names. */
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mount.h>
@@ -13,7 +13,6 @@ int fstat64_(int, struct stat64*) __asm("_fstat$INODE64");
 int statfs64_(const char*, struct statfs64*) __asm("_statfs$INODE64");
 int fstatfs64_(int, struct statfs64*) __asm("_fstatfs$INODE64");
 int getmntinfo64_(struct statfs64**, int) __asm("_getmntinfo$INODE64");
-char* realpath_extsn(const char*, char*) __asm("_realpath$DARWIN_EXTSN");
 
 static int from64(int r, const struct stat64* a, struct stat* s) {
   if (r)
@@ -105,10 +104,4 @@ int getmntinfo(struct statfs** out, int flags) {
   list = v;
   *out = v;
   return n;
-}
-
-char* realpath_plain(const char*, char*) __asm("_realpath");
-
-char* realpath_plain(const char* path, char* resolved) {
-  return realpath_extsn(path, resolved);
 }

@@ -31,3 +31,4 @@ getutxline none 1
 if_indextoname 9999 1 errno 6
 mlockall -1 errno 78
 munlockall -1 errno 78
+realpath without $DARWIN_EXTSN /usr/bin

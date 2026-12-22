@@ -1,5 +1,6 @@
 // Calls of libSystem that AddressSanitizer wraps and that a program rarely uses: tsearch, waitid, sigwait,
-// times, ftime, tempnam, ttyname, ctermid_r, the Ethernet address calls, utmpx, gethostent, if_indextoname, mlockall.
+// times, ftime, tempnam, ttyname, ctermid_r, the Ethernet address calls, utmpx, gethostent, if_indextoname, mlockall,
+// realpath without $DARWIN_EXTSN.
 // The expected output, libsystem-extra.expected, is from macOS 26 (x86_64).
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +22,8 @@
 #include <utmpx.h>
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+char* realpath_plain(const char*, char*) __asm("_realpath");
 
 static int cmp(const void* a, const void* b) {
   return strcmp(a, b);
@@ -141,5 +144,8 @@ int main(void) {
   errno = 0;
   r = munlockall();
   printf("munlockall %d errno %d\n", r, errno);
+  char path[1024];
+
+  printf("realpath without $DARWIN_EXTSN %s\n", realpath_plain("/usr/../usr/bin", path));
   return 0;
 }

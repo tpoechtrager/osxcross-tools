@@ -305,3 +305,12 @@ int waitid(idtype_t type, id_t id, siginfo_t* info, int options) {
   }
   return 0;
 }
+
+/* The headers of every SDK name realpath realpath$DARWIN_EXTSN; the plain name is the POSIX variant, which behaves
+   the same on macOS 26 (a NULL buffer is allocated). */
+char* realpath_extsn(const char*, char*) __asm("_realpath$DARWIN_EXTSN");
+char* realpath_plain(const char*, char*) __asm("_realpath");
+
+char* realpath_plain(const char* path, char* resolved) {
+  return realpath_extsn(path, resolved);
+}

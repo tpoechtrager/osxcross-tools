@@ -1014,7 +1014,7 @@ with `EPERM`, and `getusershell` reads `/etc/shells`.
 `getmntinfo` lists the mounts of the host (`/proc/self/mounts`, else only `/`) as `statfs` reports them. The  
 `getfsent` calls find nothing, as on a Mac without `/etc/fstab`. On macOS x86_64, `stat`, `lstat`, `fstat`,  
 `statfs`, `fstatfs` and `getmntinfo` also exist under their plain names, with the structs of 32-bit inode  
-numbers (`_DARWIN_NO_64_BIT_INODE`), and `realpath` also without `$DARWIN_EXTSN`.  
+numbers (`_DARWIN_NO_64_BIT_INODE`). `realpath` also exists without `$DARWIN_EXTSN` on every platform.  
 
 `wordexp` lets `/bin/sh` of the host expand the words, as Darwin runs its `/bin/sh`.  
 
