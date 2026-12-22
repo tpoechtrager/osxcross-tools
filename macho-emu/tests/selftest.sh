@@ -381,6 +381,7 @@ string-mem string-mem 0 -- --timeout 120@CPUFEATURES@
 string-str string-str 0 -- --timeout 120@CPUFEATURES@
 string-own-memmove string-own-memmove 0
 string-own-memcpy string-own-memcpy 0
+sha-blocks sha-blocks 0 -- --timeout 300@CPUFEATURES@
 stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
@@ -680,12 +681,13 @@ hn=$(hostname 2>/dev/null)
 [ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
 [ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
 TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
-# A native x86 run takes the AVX2 code when the host has the instructions: the tests require it then.
+# A native x86 run takes the AVX2 and SHA code when the host has the instructions: the tests require it then.
 CPUFEATURES=
 if [ -n "$NATIVE_OPT" ]; then
   case $EMU_ARCH in x86_64 | i386)
     CPUFEATURES=" --env NATIVE=1"
-    grep -qw avx2 /proc/cpuinfo 2>/dev/null && [ $EMU_ARCH = x86_64 ] && CPUFEATURES="$CPUFEATURES --env HOST_AVX2=1" ;;
+    grep -qw avx2 /proc/cpuinfo 2>/dev/null && [ $EMU_ARCH = x86_64 ] && CPUFEATURES="$CPUFEATURES --env HOST_AVX2=1"
+    grep -qw sha_ni /proc/cpuinfo 2>/dev/null && CPUFEATURES="$CPUFEATURES --env HOST_SHA=1" ;;
   esac
 fi
 if [ $EMU_ARCH = x86_64 ]; then

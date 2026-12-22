@@ -27,10 +27,8 @@ typedef struct {
   CC_LONG64 count[2], hash[8], wbuf[16];
 } CC_SHA512_CTX;
 
-extern void emu_sha1_compress(void* state, size_t nblocks, const void* data);
-extern void emu_sha256_compress(void* state, size_t nblocks, const void* data);
-
 #include "commoncrypto-tables.h"
+#include "sha.h"
 
 #define ROTL32(x, n) (((x) << (n)) | ((x) >> (32 - (n))))
 #define ROTR64(x, n) (((x) >> (n)) | ((x) << (64 - (n))))

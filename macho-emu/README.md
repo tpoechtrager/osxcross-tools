@@ -1595,6 +1595,9 @@ update and final are those of macOS 26 ([commoncrypto-digest.c](tests/selftest/c
 not check the padding bytes, only a last byte between 1 and the block size is removed; `CCCryptorCreateFromData`  
 allocates the cryptor itself and ignores the memory it gets.  
 
+SHA-1 and SHA-256, also those of corecrypto (`ccsha1_di`, `ccsha256_di`, `CCDigest`), use the SHA  
+extensions of x86 when the CPU has them ([sha.c](src/macho-runtime/libc/crypto/sha.c)).  
+
 ### Backtraces
 
 `backtrace` walks the frame pointer chain (r7 on 32-bit ARM, as Darwin has it) and ends at the first frame  

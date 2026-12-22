@@ -202,6 +202,7 @@ cc_obj "dispatch-kevent-local.o" clang $CF -c "$LD_SRC/kevent-local.c"
 cc_obj "dispatch-mach-stubs.o" clang $CF -c "$LD_SRC/mach-stubs.c"
 # CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
 cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncrypto.c"
+cc_obj "sha.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/sha.c"
 cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncryptor.c"
 # libm: musl's math and complex functions (libc/libm/musl, with the assembler files of musl replaced by C), the
 # floating-point environment and the functions that only Darwin has. Not compiled with -include emulibc.h:
