@@ -1,0 +1,44 @@
+mkdir 1
+write 1
+read content
+line2
+
+exists 1 list f.txt
+size 14
+cp 1 mv 1, content 1, source 1 0
+rm 1 0
+c.txt txt /a/b/d /a/b
+5 s 1
+{"k":[1,true,"x"]}
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>x</key>
+	<integer>1</integer>
+</dict>
+</plist>
+
+1
+foundation-more args 1
+args 4 ret i
+invoke 5
+kvo value 5
+tick
+ran
+thread 1
+op 2
+lock 400
+condition 42
+note N
+1970-01-01 00:00:00 +0000 -978307200
+http h.example 8 /p/q x=1
+h.example 1
+scan 12 X Y
+1,2
+5,9
+a,2
+36
+via handle
+1 A,b
+end

@@ -1704,7 +1704,7 @@ objc_cf_check() {
   n=$((n+1))
   [ "${EMU_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
   if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
-  "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/$name" > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/$name") > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
   if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
   elif ! diff -q "$want" "$OUT/$name.out" > /dev/null; then
     echo "FAIL $name: output differs from ${want##*/}:"; diff "$want" "$OUT/$name.out" | head; fail=$((fail+1))
@@ -1729,6 +1729,30 @@ if [ -f "$RT/corefoundation-runtime" ]; then
     -framework CoreFoundation
   objc_cf_check sc-proxies "$B/tests/selftest/sc-proxies.c" "$B/tests/selftest/sc-proxies.expected" \
     -framework SystemConfiguration -framework CoreFoundation
+fi
+# Foundation of OPTLIBS=foundation (optlibs/foundation.sh). A runtime that was built with it (see <runtime>.config)
+# must have it, unless the build said why it skipped it; a runtime that was built without it must not.
+# foundation-more writes into its current directory.
+if grep -qs '^OPTLIBS=.*foundation' "$RT.config" && [ "$EMU_PLATFORM" = macos ] && [ ! -f "$RT/foundation.skipped" ] &&
+  { [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = arm64 ]; }; then
+  n=$((n+1))
+  for f in foundation-runtime Foundation CoreFoundation licenses/foundation/APPLE_LICENSE \
+    licenses/foundation/darling-foundation-LICENSE licenses/foundation/darling-corefoundation-LICENSE; do
+    [ -f "$RT/$f" ] || { echo "FAIL foundation: built with OPTLIBS=foundation, but $f is missing"; fail=$((fail+1)); }
+  done
+elif [ -f "$RT/foundation-runtime" ] && ! grep -qs '^OPTLIBS=.*foundation' "$RT.config"; then
+  echo "FAIL foundation: the runtime has Foundation, but was not built with OPTLIBS=foundation"; fail=$((fail+1))
+fi
+if [ -f "$RT/foundation-runtime" ]; then
+  objc_cf_check foundation-basic "$B/tests/selftest/foundation-basic.m" "$B/tests/selftest/foundation-basic.expected" \
+    -fobjc-arc -fobjc-exceptions -framework Foundation
+  objc_cf_check foundation-more "$B/tests/selftest/foundation-more.m" "$B/tests/selftest/foundation-more.expected" \
+    -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \
+    -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  n=$((n+1))
+  grep -q 'foundation-basic\[.*\] done with NSLog 5' "$OUT/foundation-basic.err" || {
+    echo "FAIL foundation-basic: NSLog wrote no line to stderr"; fail=$((fail+1)); }
 fi
 # --trace=FILE: the system call log of a small program (Open, Write, Read, Unlink, an error, Exit), in the
 # Unicorn run and, with EMU_NATIVE=1, in the --native run. The lines must come in this order.

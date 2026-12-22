@@ -88,15 +88,17 @@ opt_dylib() {
   opt_check_imports "$n"
 }
 
+# opt_check_imports <file name> [directory of the file, default the runtime]
 opt_check_imports() {
-  local missing
-  "$CLANG_DIR/llvm-nm" -g --defined-only "$O/libc.a" "$O/libhelpers.a" "$O"/*.dylib 2>/dev/null |
+  local missing d=${2:-$O}
+  "$CLANG_DIR/llvm-nm" -g --defined-only "$O/libc.a" "$O/libhelpers.a" "$O"/*.dylib \
+    $([ -z "${2:-}" ] || echo "$d/CoreFoundation" "$d/Foundation") 2>/dev/null |
     awk 'NF == 3 { print $3 }' | sort -u >"$OPTB/defined"
-  missing=$("$CLANG_DIR/llvm-nm" -u "$O/$1" | awk '{ print $NF }' | sort -u | comm -23 - "$OPTB/defined" |
+  missing=$("$CLANG_DIR/llvm-nm" -u "$d/$1" | awk '{ print $NF }' | sort -u | comm -23 - "$OPTB/defined" |
     grep -vx -e dyld_stub_binder | tr '\n' ' ')
   [ -z "$missing" ] || {
     echo "build.sh: $1 imports symbols that the runtime does not have: $missing" >&2
-    rm -f "$O/$1"
+    rm -f "$d/$1"
     exit 1
   }
 }
@@ -110,15 +112,57 @@ opt_alias() {
 
 opt_has_stub() { [ -e "$SDK/usr/lib/$1.tbd" ] || [ -e "$SDK/usr/lib/$1.dylib" ]; }
 
+# The headers of the SDK that the Foundation sources and foundation/ include. Sets OPT_SKIP and fails if one is
+# missing; if OPTLIBS names foundation (not only "all"), the build stops.
+foundation_sdk_check() {
+  local h missing=
+  for h in bsm/audit.h dispatch/dispatch.h libkern/OSAtomic.h mach-o/dyld.h mach/mach_vm.h objc/runtime.h os/log.h \
+    os/object.h servers/bootstrap.h spawn.h vproc.h xpc/xpc.h; do
+    [ -e "$SDK/usr/include/$h" ] || missing="$missing $h"
+  done
+  for h in CFNetwork/Headers/CFNetwork.h CoreFoundation/Headers/CFBase.h CoreGraphics/Headers/CoreGraphics.h; do
+    [ -e "$SDK/System/Library/Frameworks/${h%%/*}.framework/${h#*/}" ] || missing="$missing ${h##*/}"
+  done
+  [ -z "$missing" ] && return 0
+  OPT_SKIP="the SDK lacks the headers$missing"
+  case " $(echo "$OPTLIBS" | tr ',' ' ') " in
+    *" foundation "*)
+      echo "build.sh: OPTLIBS=foundation: $OPT_SKIP ($SDK)" >&2
+      exit 1
+      ;;
+  esac
+  return 1
+}
+
+# opt_wanted <name>: whether the library is built for this runtime.
+opt_wanted() {
+  case $1 in
+    # The iOS SDKs have no libcurl; programs there link against the library of the runtime.
+    curl) return 0 ;;
+    # Foundation builds on CoreFoundation and the Objective-C runtime, for x86_64 and arm64 macOS.
+    foundation)
+      OPT_SKIP="it needs x86_64 or arm64 macOS with CoreFoundation and Objective-C"
+      case $EMU_ARCH in x86_64 | arm64) ;; *) return 1 ;; esac
+      [ "$EMU_PLATFORM" = macos ] && [ -f "$O/corefoundation-runtime" ] && [ -f "$O/objc-runtime" ] || return 1
+      foundation_sdk_check
+      ;;
+    *) opt_has_stub "$(optlib_stub "$1")" ;;
+  esac
+}
+
 for opt in $OPT_LIST; do
-  # The iOS SDKs have no libcurl; programs there link against the library of the runtime.
-  if opt_has_stub "$(optlib_stub "$opt")" || [ "$opt" = curl ]; then
+  if opt_wanted "$opt"; then
     step "Optional library $opt"
     opt_t0=$SECONDS
     . "$OPTD/$opt.sh"
     echo "  $opt: $((SECONDS - opt_t0)) s"
   else
-    echo "  optional library $opt: skipped, the SDK has no $(optlib_stub "$opt")"
+    if [ "$opt" = foundation ]; then
+      echo "  optional library $opt: skipped, $OPT_SKIP"
+      echo "$OPT_SKIP" >"$O/foundation.skipped"
+    else
+      echo "  optional library $opt: skipped, the SDK has no $(optlib_stub "$opt")"
+    fi
   fi
   : >"$O/optlib-$opt"
 done

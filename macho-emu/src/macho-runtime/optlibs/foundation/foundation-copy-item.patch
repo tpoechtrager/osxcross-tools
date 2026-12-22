@@ -1,0 +1,25 @@
+--- a/src/NSFileManager.m	2026-12-23 16:06:30.423139322 +0100
++++ b/src/NSFileManager.m	2026-12-23 16:06:30.430576802 +0100
+@@ -1439,7 +1439,8 @@
+         }
+         return NO;
+     }
+-    if (_NSFileManagerStat(dstPath, &st, NO) == 0)
++    struct stat dstSt;
++    if (_NSFileManagerStat(dstPath, &dstSt, NO) == 0)
+     {
+         if (error)
+         {
+@@ -1447,7 +1448,11 @@
+         }
+         return NO;
+     }
+-    copyfile_flags_t flags = COPYFILE_ALL | COPYFILE_RECURSIVE | COPYFILE_NOFOLLOW_SRC | COPYFILE_EXCL;
++    // Changed by macho-emu, 2026-12-23: the runtime's copyfile has no COPYFILE_RECURSIVE, so only a directory
++    // asks for it (and fails).
++    copyfile_flags_t flags = COPYFILE_ALL | COPYFILE_NOFOLLOW_SRC | COPYFILE_EXCL;
++    if (S_ISDIR(st.st_mode))
++        flags |= COPYFILE_RECURSIVE;
+     int err = copyfile([srcPath fileSystemRepresentation], [dstPath fileSystemRepresentation], NULL, flags);
+ 
+     if (err != 0)

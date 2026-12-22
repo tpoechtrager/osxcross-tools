@@ -1,5 +1,5 @@
 # The names of OPTLIBS (see build-optlibs.sh), in build order. Sourced by build-optlibs.sh and build-all.sh.
-OPT_ALL="iconv ncurses edit bz2 lzma expat ffi sqlite3 xml2 curl"
+OPT_ALL="iconv ncurses edit bz2 lzma expat ffi sqlite3 xml2 curl foundation"
 
 # optlib_list <value of OPTLIBS>: print the selected names in build order, with what they need.
 optlib_list() {
