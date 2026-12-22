@@ -165,7 +165,8 @@ TEST("colors do not make steps run again") {
   script.kind = "PhaseScriptExecution";
   exec::Target target = makeTarget("t", {compile, script});
   target.table.push("COLOR_DIAGNOSTICS", "YES");
-  CHECK_EQ(runSteps({target}), "compile\nscript\n");
+  // Nothing orders the two steps; -jobs 1 runs them in list order.
+  CHECK_EQ(runSteps({target}, 1), "compile\nscript\n");
 
   target.steps[0].command.back() = "-fno-color-diagnostics";
   target.table.push("COLOR_DIAGNOSTICS", "NO");
