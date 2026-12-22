@@ -63,8 +63,8 @@ int main(void) {
   ssize_t len = 0;
   char* text = acl_to_text(a, &len);
   CHECK(text && len == (ssize_t)strlen(text));
-  CHECK(!strcmp(text, "!#acl 1\nuser:FFFFEEEE-DDDD-CCCC-BBBB-AAAA000001F5::501:allow,file_inherit:read,delete\n") ||
-        strstr(text, ":501:allow,file_inherit:read,delete\n"));
+  /* name and id are filled in only if the host has a user 501 */
+  CHECK(strstr(text, "user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA000001F5:") && strstr(text, ":allow,file_inherit:read,delete\n"));
   char* text2 = b ? acl_to_text(b, NULL) : NULL;
   CHECK(text2 && !strcmp(text, text2));
   acl_t c = acl_from_text(text);
@@ -85,7 +85,7 @@ int main(void) {
   CHECK(acl_set_file("f", ACL_TYPE_EXTENDED, a) == -1 && errno == ENOTSUP);
   CHECK(acl_set_fd_np(fd, a, ACL_TYPE_EXTENDED) == -1 && errno == ENOTSUP);
   CHECK(acl_set_file("gone", ACL_TYPE_EXTENDED, a) == -1 && errno == ENOENT);
-  CHECK(acl_valid_file_np("f", ACL_TYPE_EXTENDED, a) == 0);
+  CHECK(acl_valid_file_np("f", ACL_TYPE_EXTENDED, a) == -1 && errno == ENOTSUP);
 
   // filesec_t
   filesec_t fsec = filesec_init(), dup;

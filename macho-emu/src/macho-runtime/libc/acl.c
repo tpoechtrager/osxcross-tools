@@ -2,8 +2,10 @@
    file without an ACL on macOS), setting an empty ACL succeeds and a non-empty one fails with ENOTSUP.
    The external form is the kauth_filesec of sys/kauth.h, big-endian from acl_copy_ext and in the host's order from
    acl_copy_ext_native. The text form is "!#acl 1" and a line per entry:
-   (user|group):UUID:name:id:(allow|deny)[,flag...]:permission[,permission...]
-   Names and ids are known for the UUIDs that stand for a user or group id (there is no directory service). */
+   (user|group):UUID:name:id:(allow|deny)[,flag...][:permission[,permission...]]
+   Name and id are known for the UUIDs that stand for a user or group of the host (there is no directory service);
+   for the others the line begins with "user" and leaves both empty.
+   Accepted values, errno and the text are those of macOS 26 (tests/selftest/fs-acl-print.c). */
 #include <errno.h>
 #include <grp.h>
 #include <pwd.h>
@@ -30,7 +32,6 @@
 #define DENY 2
 #define PERMISSIONS 0x103ffeull
 #define ENTRY_FLAGS 0x1f0u
-#define ACL_FLAGS (1u | 1u << 17)
 
 /* magic and flags lead both structures: acl_get_flagset_np takes either. */
 struct _acl_entry {
@@ -90,8 +91,6 @@ acl_t acl_dup(acl_t a) {
 
 /* ACLs, texts and qualifiers are all single blocks of the heap. */
 int acl_free(void* p) {
-  if (!p)
-    return error(EINVAL);
   free(p);
   return 0;
 }
@@ -207,8 +206,9 @@ int acl_clear_perms(acl_permset_t p) {
   return 0;
 }
 
+/* A permission argument may hold several permissions. */
 static int bad_perm(acl_permset_t p, uint64_t perm) {
-  return !p || !perm || (perm & (perm - 1)) || (perm & ~PERMISSIONS);
+  return !p || (perm & ~PERMISSIONS);
 }
 
 int acl_add_perm(acl_permset_t p, acl_perm_t perm) {
@@ -274,26 +274,23 @@ int acl_clear_flags_np(acl_flagset_t f) {
   return 0;
 }
 
-static int bad_flag(acl_flagset_t f, uint32_t flag) {
-  return !f || !flag || (flag & (flag - 1)) || (flag & ~(ENTRY_FLAGS | ACL_FLAGS));
-}
-
+/* The flag functions take any value. */
 int acl_add_flag_np(acl_flagset_t f, acl_flag_t flag) {
-  if (bad_flag(f, (uint32_t)flag))
+  if (!f)
     return error(EINVAL);
   *(uint32_t*)f |= (uint32_t)flag;
   return 0;
 }
 
 int acl_delete_flag_np(acl_flagset_t f, acl_flag_t flag) {
-  if (bad_flag(f, (uint32_t)flag))
+  if (!f)
     return error(EINVAL);
   *(uint32_t*)f &= ~(uint32_t)flag;
   return 0;
 }
 
 int acl_get_flag_np(acl_flagset_t f, acl_flag_t flag) {
-  if (bad_flag(f, (uint32_t)flag))
+  if (!f)
     return error(EINVAL);
   return (*(uint32_t*)f & (uint32_t)flag) != 0;
 }
@@ -303,7 +300,7 @@ int acl_valid(acl_t a) {
     return error(EINVAL);
 
   for (int i = 0; i < a->count; i++)
-    if (a->e[i].tag != ALLOW && a->e[i].tag != DENY)
+    if (a->e[i].tag && a->e[i].tag != ALLOW && a->e[i].tag != DENY) /* 0: not set yet */
       return error(EINVAL);
   return 0;
 }
@@ -350,7 +347,7 @@ static ssize_t copy_ext(void* buf, acl_t a, ssize_t size, int big) {
 
   for (int i = 0; i < a->count; i++, p += ENTRY_SIZE) {
     memcpy(p, a->e[i].qualifier, 16);
-    put32(p + 16, a->e[i].tag | a->e[i].flags, big);
+    put32(p + 16, a->e[i].tag | (a->e[i].flags & ~0xfu), big); /* the low bits hold the tag */
     put32(p + 20, (uint32_t)a->e[i].perms, big);
   }
 
@@ -366,9 +363,9 @@ static acl_t copy_int(const void* buf, int big) {
   uint32_t count = get32(p + 36, big);
 
   if (count == (uint32_t)-1) /* KAUTH_FILESEC_NOACL */
-    count = 0;
-  if (count > MAX_ENTRIES)
     return null_error(EINVAL);
+  if (count > MAX_ENTRIES)
+    return null_error(ENOMEM);
 
   struct _acl* a = acl_init((int)count);
 
@@ -385,7 +382,7 @@ static acl_t copy_int(const void* buf, int big) {
     e->magic = ENTRY_MAGIC;
     memcpy(e->qualifier, p, 16);
     e->tag = kind & 0xf;
-    e->flags = kind & ENTRY_FLAGS;
+    e->flags = kind & ~0xfu;
     e->perms = get32(p + 20, big);
   }
 
@@ -469,10 +466,10 @@ static void add_names(struct text* t, const struct name* names, uint32_t bits, i
 static void add_entry(struct text* t, const struct _acl_entry* e) {
   static const char hex[] = "0123456789ABCDEF";
   const unsigned char* q = e->qualifier;
-  int user = !memcmp(q, user_prefix, 12), group = !memcmp(q, group_prefix, 12);
   uint32_t id = (uint32_t)q[12] << 24 | (uint32_t)q[13] << 16 | (uint32_t)q[14] << 8 | q[15];
   char uuid[37], number[16];
-  int o = 0, first = 0;
+  const char* name = NULL;
+  int o = 0, first = 0, group = 0;
 
   for (int i = 0; i < 16; i++) {
     if (i == 4 || i == 6 || i == 8 || i == 10)
@@ -482,32 +479,38 @@ static void add_entry(struct text* t, const struct _acl_entry* e) {
   }
 
   uuid[o] = 0;
+
+  if (!memcmp(q, user_prefix, 12)) {
+    struct passwd* p = getpwuid(id);
+
+    name = p ? p->pw_name : NULL;
+  } else if (!memcmp(q, group_prefix, 12)) {
+    struct group* g = getgrgid(id);
+
+    name = g ? g->gr_name : NULL;
+    group = g != NULL;
+  }
+
   add(t, group ? "group:" : "user:");
   add(t, uuid);
   add(t, ":");
-
-  if (user) {
-    struct passwd* p = getpwuid(id);
-
-    add(t, p ? p->pw_name : "");
-  } else if (group) {
-    struct group* g = getgrgid(id);
-
-    add(t, g ? g->gr_name : "");
-  }
-
+  add(t, name ? name : "");
   add(t, ":");
 
-  if (user || group) {
+  if (name) {
     snprintf(number, sizeof number, "%u", (unsigned)id);
     add(t, number);
   }
 
   add(t, e->tag == DENY ? ":deny" : ":allow");
-  add_names(t, flag_names, e->flags, &first);
-  add(t, ":");
-  first = 1;
-  add_names(t, permission_names, (uint32_t)e->perms, &first);
+  add_names(t, flag_names, e->flags & ENTRY_FLAGS, &first);
+
+  if (e->perms) {
+    add(t, ":");
+    first = 1;
+    add_names(t, permission_names, (uint32_t)e->perms, &first);
+  }
+
   add(t, "\n");
 }
 
@@ -529,7 +532,8 @@ char* acl_to_text(acl_t a, ssize_t* len) {
   add(&t, "\n");
 
   for (int i = 0; i < a->count; i++)
-    add_entry(&t, &a->e[i]);
+    if (a->e[i].tag)
+      add_entry(&t, &a->e[i]);
 
   if (!t.s)
     return null_error(ENOMEM);
@@ -561,47 +565,58 @@ static int hex_digit(char c) {
   return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
 }
 
-static int parse_qualifier(unsigned char* q, int group, const char* uuid, const char* name, const char* id) {
-  if (*uuid) {
-    int n = 0;
+/* A UUID in its usual form; the zero UUID otherwise. */
+static void parse_uuid(unsigned char* q, const char* s) {
+  unsigned char u[16];
+  int n = 0;
 
-    for (const char* p = uuid; *p; p++) {
-      if (*p == '-')
-        continue;
+  if (strlen(s) != 36)
+    return;
 
-      int v = hex_digit(*p);
-
-      if (v < 0 || n == 32)
-        return -1;
-      if (n % 2)
-        q[n / 2] |= (unsigned char)v;
-      else
-        q[n / 2] = (unsigned char)(v << 4);
-      n++;
+  for (int i = 0; i < 36; i++) {
+    if (i == 8 || i == 13 || i == 18 || i == 23) {
+      if (s[i] != '-')
+        return;
+      continue;
     }
 
-    return n == 32 ? 0 : -1;
+    int v = hex_digit(s[i]);
+
+    if (v < 0)
+      return;
+    if (n % 2)
+      u[n / 2] |= (unsigned char)v;
+    else
+      u[n / 2] = (unsigned char)(v << 4);
+    n++;
   }
+
+  memcpy(q, u, 16);
+}
+
+/* The UUID counts first, then the name, then the id. An unknown user or group gives the zero UUID, which Q holds. */
+static int parse_qualifier(unsigned char* q, int group, const char* uuid, const char* name, const char* id) {
+  if (*uuid) {
+    parse_uuid(q, uuid);
+    return 0;
+  }
+
+  if (!*name && !*id)
+    return -1;
 
   uint32_t v;
 
-  if (*id) {
-    char* end;
-
-    v = (uint32_t)strtoul(id, &end, 10);
-    if (*end)
-      return -1;
-  } else if (group) {
-    struct group* g = getgrnam(name);
+  if (group) {
+    struct group* g = *name ? getgrnam(name) : getgrgid((gid_t)strtoul(id, NULL, 10));
 
     if (!g)
-      return -1;
+      return 0;
     v = g->gr_gid;
   } else {
-    struct passwd* p = getpwnam(name);
+    struct passwd* p = *name ? getpwnam(name) : getpwuid((uid_t)strtoul(id, NULL, 10));
 
     if (!p)
-      return -1;
+      return 0;
     v = p->pw_uid;
   }
 
@@ -614,12 +629,12 @@ static int parse_qualifier(unsigned char* q, int group, const char* uuid, const 
 }
 
 static int parse_entry(struct _acl* a, char* line) {
-  char* field[6];
+  char* field[6] = {0};
   int n = 0;
 
   while (n < 6 && (field[n] = strsep(&line, ":")))
     n++;
-  if (n != 6 || line)
+  if (n < 5) /* the permissions may be left out, further fields are ignored */
     return -1;
 
   int group = !strcmp(field[0], "group");
@@ -643,7 +658,8 @@ static int parse_entry(struct _acl* a, char* line) {
 
   uint32_t perms = 0;
 
-  if ((field[4] && parse_names(flag_names, field[4], &e->flags)) || parse_names(permission_names, field[5], &perms))
+  if ((field[4] && parse_names(flag_names, field[4], &e->flags)) ||
+      (field[5] && parse_names(permission_names, field[5], &perms)))
     return -1;
   e->perms = perms;
   return 0;
@@ -665,8 +681,7 @@ acl_t acl_from_text(const char* text) {
 
   line = strsep(&rest, "\n");
 
-  if (strncmp(line, "!#acl 1", 7) || (line[7] && line[7] != ' ') ||
-      (line[7] && parse_names(flag_names, line + 8, &a->flags)))
+  if (strncmp(line, "!#acl 1", 7) || (line[7] == ' ' && parse_names(flag_names, line + 8, &a->flags)))
     goto invalid;
 
   while ((line = strsep(&rest, "\n")))
@@ -712,9 +727,10 @@ acl_t acl_get_fd(int fd) {
   return acl_get_fd_np(fd, (acl_type_t)TYPE_EXTENDED);
 }
 
-/* R is the result of the stat call of the file, made before: an unknown file is reported first. */
-static int set_acl(int r, acl_type_t type, acl_t a) {
-  if ((int)type != TYPE_EXTENDED || !is_acl(a))
+/* The type does not matter here. R is the result of the stat call of the file, made before: an unknown file is
+   reported first. */
+static int set_acl(int r, acl_t a) {
+  if (!is_acl(a))
     return error(EINVAL);
   if (r)
     return -1;
@@ -724,47 +740,39 @@ static int set_acl(int r, acl_type_t type, acl_t a) {
 int acl_set_file(const char* path, acl_type_t type, acl_t a) {
   struct stat s;
 
-  return set_acl(stat(path, &s), type, a);
+  (void)type;
+  return set_acl(stat(path, &s), a);
 }
 
+/* A symbolic link itself cannot have an ACL. */
 int acl_set_link_np(const char* path, acl_type_t type, acl_t a) {
   struct stat s;
+  int r = lstat(path, &s);
 
-  return set_acl(lstat(path, &s), type, a);
+  (void)type;
+  return !r && S_ISLNK(s.st_mode) ? error(ENOTSUP) : set_acl(r, a);
 }
 
 int acl_set_fd_np(int fd, acl_t a, acl_type_t type) {
   struct stat s;
 
-  return set_acl(fstat(fd, &s), type, a);
+  (void)type;
+  return set_acl(fstat(fd, &s), a);
 }
 
 int acl_set_fd(int fd, acl_t a) {
   return acl_set_fd_np(fd, a, (acl_type_t)TYPE_EXTENDED);
 }
 
-static int valid_for(int r, acl_type_t type, acl_t a) {
-  if ((int)type != TYPE_EXTENDED)
-    return error(EINVAL);
-  return r ? -1 : acl_valid(a);
-}
-
+/* macOS has these two but does not implement them. */
 int acl_valid_file_np(const char* path, acl_type_t type, acl_t a) {
-  struct stat s;
-
-  return valid_for(stat(path, &s), type, a);
-}
-
-int acl_valid_link_np(const char* path, acl_type_t type, acl_t a) {
-  struct stat s;
-
-  return valid_for(lstat(path, &s), type, a);
+  (void)path, (void)type, (void)a;
+  return error(ENOTSUP);
 }
 
 int acl_valid_fd_np(int fd, acl_type_t type, acl_t a) {
-  struct stat s;
-
-  return valid_for(fstat(fd, &s), type, a);
+  (void)fd, (void)type, (void)a;
+  return error(ENOTSUP);
 }
 
 int acl_delete_def_file(const char* path) {

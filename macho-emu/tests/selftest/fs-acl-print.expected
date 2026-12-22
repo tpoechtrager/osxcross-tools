@@ -1,0 +1,427 @@
+empty: len 8
+!#acl 1
+|
+empty: size 44 copy 44
+012cc16d00000000000000000000000000000000000000000000000000000000
+000000000000000000000000
+copy_int ok
+ back: len 8
+!#acl 1
+|
+native 44
+6dc12c0100000000000000000000000000000000000000000000000000000000
+000000000000000000000000
+copy_int_native ok
+ back: len 8
+!#acl 1
+|
+acl_valid(empty)                                     0 errno 0
+acl_size(empty)                                      44 errno 0
+acl_get_entry(empty, ACL_FIRST_ENTRY, &e)            -1 errno 22
+acl_get_entry(empty, ACL_NEXT_ENTRY, &e)             -1 errno 22
+acl_get_entry(empty, ACL_LAST_ENTRY, &e)             -1 errno 22
+acl_create_entry(&a, &e)                             0 errno 0
+new entry: len 8
+!#acl 1
+|
+acl_valid(a)                                         0 errno 0
+acl_size(a)                                          68 errno 0
+acl_get_tag_type(e, &tag)                            0 errno 0
+tag 0
+acl_get_qualifier(e)                                 NULL errno 22
+acl_set_tag_type(e, ACL_EXTENDED_ALLOW)              0 errno 0
+acl_set_qualifier(e, q)                              0 errno 0
+acl_get_permset(e, &perms)                           0 errno 0
+all permissions: len 198
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write,execute,delete,append,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,synchronize
+|
+all permissions: size 68 copy 68
+012cc16d00000000000000000000000000000000000000000000000000000000
+000000000000000100000000ffffeeeeddddccccbbbbaaaa0000000000000001
+00103ffe
+copy_int ok
+ back: len 198
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write,execute,delete,append,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,synchronize
+|
+native 68
+6dc12c0100000000000000000000000000000000000000000000000000000000
+000000000100000000000000ffffeeeeddddccccbbbbaaaa0000000001000000
+fe3f1000
+copy_int_native ok
+ back: len 198
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write,execute,delete,append,delete_child,readattr,writeattr,readextattr,writeextattr,readsecurity,writesecurity,chown,synchronize
+|
+acl_clear_perms(perms)                               0 errno 0
+no permissions: len 63
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow
+|
+acl_add_perm(perms, 0)                               0 errno 0
+acl_add_perm(perms, 1)                               -1 errno 22
+acl_add_perm(perms, 3 << 1)                          0 errno 0
+acl_add_perm(perms, 1 << 14)                         -1 errno 22
+acl_add_perm(perms, 1 << 30)                         -1 errno 22
+acl_delete_perm(perms, 1 << 30)                      -1 errno 22
+acl_get_perm_np(perms, 1 << 30)                      -1 errno 22
+acl_get_perm_np(perms, ACL_READ_DATA)                1 errno 0
+acl_add_perm(perms, ACL_WRITE_DATA)                  0 errno 0
+acl_get_flagset_np(e, &flags)                        0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)entry_flags[i])   0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)entry_flags[i])   0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)entry_flags[i])   0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)entry_flags[i])   0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)entry_flags[i])   0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)0)                0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)1)                0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)(1 << 17))        0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)(1 << 3))         0 errno 0
+acl_add_flag_np(flags, (acl_flag_t)(1 << 20))        0 errno 0
+acl_get_flag_np(flags, (acl_flag_t)ACL_ENTRY_INHERITED) 1 errno 0
+entry flags: len 142
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow,inherited,file_inherit,directory_inherit,limit_inherit,only_inherit:read,write
+|
+entry flags: size 68 copy 68
+012cc16d00000000000000000000000000000000000000000000000000000000
+000000000000000100000000ffffeeeeddddccccbbbbaaaa00000000001201f1
+00000006
+copy_int ok
+ back: len 142
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow,inherited,file_inherit,directory_inherit,limit_inherit,only_inherit:read,write
+|
+native 68
+6dc12c0100000000000000000000000000000000000000000000000000000000
+000000000100000000000000ffffeeeeddddccccbbbbaaaa00000000f1011200
+06000000
+copy_int_native ok
+ back: len 142
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow,inherited,file_inherit,directory_inherit,limit_inherit,only_inherit:read,write
+|
+acl_clear_flags_np(flags)                            0 errno 0
+acl_get_flagset_np(a, &aflags)                       0 errno 0
+acl_add_flag_np(aflags, ACL_FLAG_DEFER_INHERIT)      0 errno 0
+acl_add_flag_np(aflags, ACL_FLAG_NO_INHERIT)         0 errno 0
+acl flags: len 99
+!#acl 1 defer_inherit,no_inherit
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+|
+acl flags: size 68 copy 68
+012cc16d00000000000000000000000000000000000000000000000000000000
+000000000000000100020001ffffeeeeddddccccbbbbaaaa0000000000000001
+00000006
+copy_int ok
+ back: len 99
+!#acl 1 defer_inherit,no_inherit
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+|
+native 68
+6dc12c0100000000000000000000000000000000000000000000000000000000
+000000000100000001000200ffffeeeeddddccccbbbbaaaa0000000001000000
+06000000
+copy_int_native ok
+ back: len 99
+!#acl 1 defer_inherit,no_inherit
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+|
+acl_clear_flags_np(aflags)                           0 errno 0
+acl_create_entry(&a, &e2)                            0 errno 0
+acl_set_tag_type(e2, ACL_EXTENDED_DENY)              0 errno 0
+acl_set_qualifier(e2, q)                             0 errno 0
+acl_get_permset(e2, &perms)                          0 errno 0
+acl_add_perm(perms, ACL_EXECUTE)                     0 errno 0
+acl_create_entry_np(&a, &e2, 1)                      0 errno 0
+acl_set_tag_type(e2, ACL_EXTENDED_DENY)              0 errno 0
+acl_set_qualifier(e2, q)                             0 errno 0
+unknown ids: len 180
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA0000D431:::deny
+user:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000D431:::deny:execute
+|
+acl_set_qualifier(e2, q)                             0 errno 0
+acl_get_permset(e2, &perms)                          0 errno 0
+random uuid: len 180
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+user:12121212-1212-1212-1212-121212121212:::deny
+user:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000D431:::deny:execute
+|
+acl_set_tag_type(e2, ACL_UNDEFINED_TAG)              -1 errno 22
+acl_set_tag_type(e2, (acl_tag_t)3)                   -1 errno 22
+acl_set_tag_type(e2, (acl_tag_t)99)                  -1 errno 22
+acl_valid(a)                                         0 errno 0
+acl_get_entry(a, ACL_FIRST_ENTRY, &e)                0 errno 0
+acl_get_entry(a, ACL_NEXT_ENTRY, &e)                 0 errno 0
+acl_get_entry(a, ACL_NEXT_ENTRY, &e)                 0 errno 0
+acl_get_entry(a, ACL_NEXT_ENTRY, &e)                 -1 errno 22
+acl_get_entry(a, ACL_NEXT_ENTRY, &e)                 -1 errno 22
+acl_get_entry(a, 1, &e)                              0 errno 0
+acl_get_entry(a, 3, &e)                              -1 errno 22
+acl_get_entry(a, 99, &e)                             -1 errno 22
+acl_get_entry(a, -3, &e)                             -1 errno 22
+acl_get_entry(a, ACL_LAST_ENTRY, &e)                 0 errno 0
+acl_delete_entry(a, e)                               0 errno 0
+acl_delete_entry(a, e)                               -1 errno 22
+acl_copy_entry(e2, e2)                               -1 errno 22
+acl_calc_mask(&a)                                    -1 errno 45
+acl_get_entry(b, ACL_FIRST_ENTRY, &e2)               0 errno 0
+acl_init(-1) != NULL                                 0 errno 0
+acl_init(129) != NULL                                0 errno 0
+acl_init(128) != NULL                                1 errno 0
+entries 128 errno 12, size 3116
+acl_free(NULL)                                       0 errno 0
+acl_copy_ext(buf, a, 0)                              -1 errno 34
+acl_copy_ext(buf, a, 43)                             -1 errno 34
+acl_copy_ext(buf, a, acl_size(a) - 1)                -1 errno 34
+acl_copy_ext(buf, a, -1)                             -1 errno 34
+acl_copy_ext_native(buf, a, 3)                       -1 errno 34
+acl_copy_int(buf)                                    NULL errno 22
+acl_copy_int_native(buf)                             NULL errno 22
+acl_copy_int(buf)                                    NULL errno 22
+acl_copy_int(buf)                                    NULL errno 12
+from_text "": NULL errno 22
+from_text "!#acl 1": ok errno 0
+  : len 8
+!#acl 1
+|
+from_text "!#acl 1\n": ok errno 0
+  : len 8
+!#acl 1
+|
+from_text "!#acl 2\n": NULL errno 22
+from_text "!#acl 1x\n": ok errno 0
+  : len 8
+!#acl 1
+|
+from_text "junk": NULL errno 22
+from_text "!#acl 1 no_inherit\n": ok errno 0
+  : len 19
+!#acl 1 no_inherit
+|
+from_text "!#acl 1 defer_inherit,no_inherit\n": ok errno 0
+  : len 33
+!#acl 1 defer_inherit,no_inherit
+|
+from_text "!#acl 1 bogus\n": NULL errno 22
+from_text "!#acl 1\n\n": ok errno 0
+  : len 8
+!#acl 1
+|
+from_text "!#acl 1\nuser:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read\n": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:::allow:read": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser::root::allow:read\n": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser:::0:allow:read\n": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser::nosuchuser::allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::allow:read
+|
+from_text "!#acl 1\nuser:::54321:allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::allow:read
+|
+from_text "!#acl 1\ngroup:::54321:deny:write\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::deny:write
+|
+from_text "!#acl 1\nuser:12121212-1212-1212-1212-121212121212:x:5:allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:12121212-1212-1212-1212-121212121212:::allow:read
+|
+from_text "!#acl 1\nuser:12121212121212121212121212121212:::allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::allow:read
+|
+from_text "!#acl 1\nuser:ffffeeee-ddddcccc-bbbbaaaa00000000:::allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::allow:read
+|
+from_text "!#acl 1\nuser:1212:::allow:read\n": ok errno 0
+  : len 63
+!#acl 1
+user:00000000-0000-0000-0000-000000000000:::allow:read
+|
+from_text "!#acl 1\nuser::::allow:read\n": NULL errno 22
+from_text "!#acl 1\nuser:::0:allow\n": ok errno 0
+  : len 63
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow
+|
+from_text "!#acl 1\nuser:::0:allow:\n": ok errno 0
+  : len 63
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow
+|
+from_text "!#acl 1\nuser:::0:allow:read,write,,read\n": ok errno 0
+  : len 74
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read,write
+|
+from_text "!#acl 1\nuser:::0:allow,file_inherit,directory_inherit:read\n": ok errno 0
+  : len 99
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow,file_inherit,directory_inherit:read
+|
+from_text "!#acl 1\nuser:::0:allow,bogus:read\n": NULL errno 22
+from_text "!#acl 1\nuser:::0:allow:bogus\n": NULL errno 22
+from_text "!#acl 1\nuser:::0:permit:read\n": NULL errno 22
+from_text "!#acl 1\nother:::0:allow:read\n": NULL errno 22
+from_text "!#acl 1\nuser:::0:allow:read:extra\n": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser:::0x:allow:read\n": ok errno 0
+  : len 68
+!#acl 1
+user:FFFFEEEE-DDDD-CCCC-BBBB-AAAA00000000:root:0:allow:read
+|
+from_text "!#acl 1\nuser:::0:allow:list,add_file,search,add_subdirectory\n": NULL errno 22
+type 0x100
+acl_get_file("f", types[i])                          NULL errno 2
+acl_get_file("d", types[i])                          NULL errno 2
+acl_get_file("gone", types[i])                       NULL errno 2
+acl_get_link_np("g", types[i])                       NULL errno 2
+acl_get_fd_np(fd, types[i])                          NULL errno 2
+acl_get_fd_np(1000, types[i])                        NULL errno 9
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x1
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x2
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x3
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x4
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x5
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+type 0x63
+acl_get_file("f", types[i])                          NULL errno 22
+acl_get_file("d", types[i])                          NULL errno 22
+acl_get_file("gone", types[i])                       NULL errno 22
+acl_get_link_np("g", types[i])                       NULL errno 22
+acl_get_fd_np(fd, types[i])                          NULL errno 22
+acl_get_fd_np(1000, types[i])                        NULL errno 22
+acl_set_file("f", types[i], empty)                   0 errno 0
+acl_set_fd_np(fd, empty, types[i])                   0 errno 0
+acl_set_file("gone", types[i], empty)                -1 errno 2
+acl_set_fd_np(1000, empty, types[i])                 -1 errno 9
+acl_valid_file_np("f", types[i], a)                  -1 errno 45
+acl_valid_file_np("gone", types[i], a)               -1 errno 45
+acl_get_file("l", ACL_TYPE_EXTENDED)                 NULL errno 2
+acl_get_file("g", ACL_TYPE_EXTENDED)                 NULL errno 2
+acl_get_link_np("l", ACL_TYPE_EXTENDED)              NULL errno 2
+acl_get_file("", ACL_TYPE_EXTENDED)                  NULL errno 2
+acl_get_file("f/x", ACL_TYPE_EXTENDED)               NULL errno 20
+acl_get_fd(fd)                                       NULL errno 2
+acl_get_fd(1000)                                     NULL errno 9
+acl_get_fd(-1)                                       NULL errno 9
+acl_set_file("f", ACL_TYPE_EXTENDED, empty)          0 errno 0
+acl_set_file("d", ACL_TYPE_EXTENDED, empty)          0 errno 0
+acl_set_link_np("l", ACL_TYPE_EXTENDED, empty)       -1 errno 45
+acl_set_fd(fd, empty)                                0 errno 0
+acl_set_fd(1000, empty)                              -1 errno 9
+acl_get_file("f", ACL_TYPE_EXTENDED)                 NULL errno 2
+acl_valid_fd_np(fd, ACL_TYPE_EXTENDED, a)            -1 errno 45
+acl_valid_fd_np(1000, ACL_TYPE_EXTENDED, a)          -1 errno 45
+acl_delete_def_file("d")                             -1 errno 45
+acl_delete_def_file("gone")                          -1 errno 45

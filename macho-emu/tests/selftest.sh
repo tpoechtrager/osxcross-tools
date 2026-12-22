@@ -659,6 +659,7 @@ fs-fts-print fs-fts-print 0
 fs-removefile fs-removefile 0
 fs-removefile-print fs-removefile-print 0
 fs-acl fs-acl 0
+fs-acl-print fs-acl-print 0
 fs-rename fs-rename 0"
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
