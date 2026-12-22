@@ -11,6 +11,7 @@
  *  exception for OpenSSL; see pkgutil/COPYING.                        *
  ***********************************************************************/
 
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -237,6 +238,39 @@ TEST("the deepest tree that the reader takes is flattened, a deeper one is "
     CHECK(!ut::pathExists(pkg));
     ut::removeAll(dir + "/" + path);
   }
+}
+
+TEST("the memory of --flatten does not grow with the depth of the files") {
+  // One copy of the elements at each level would need more than 1 GB.
+  const std::string dir = ut::tmpDir() + "/flat-memory";
+  const std::string pkg = ut::tmpDir() + "/flat-memory.pkg";
+  ut::removeAll(dir);
+  std::string below = dir;
+
+  for (unsigned i = 1; i < archive::MaxXarDepth; ++i)
+    below += "/d";
+
+  REQUIRE(ut::makeDirs(below));
+
+  for (int i = 0; i < 10000; ++i)
+    REQUIRE(ut::writeFile(below + "/" + std::to_string(i), ""));
+
+  const auto peak = [] {
+    struct rusage usage;
+    REQUIRE(getrusage(RUSAGE_SELF, &usage) == 0);
+#ifdef __APPLE__
+    return static_cast<uint64_t>(usage.ru_maxrss) >> 20;
+#else
+    return static_cast<uint64_t>(usage.ru_maxrss) >> 10;
+#endif
+  };
+  const uint64_t before = peak();
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.err, "");
+  CHECK_EQ(result.status, 0);
+  ut::Context context(std::to_string(peak() - before) + " MiB more");
+  CHECK(peak() - before < 500);
+  ut::removeAll(dir);
 }
 
 TEST("a tree whose table of contents would be too large to read is refused") {

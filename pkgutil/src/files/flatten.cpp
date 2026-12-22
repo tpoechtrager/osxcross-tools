@@ -46,7 +46,6 @@ struct Item {
 
   size_t parent; // the index of the directory, SIZE_MAX for the top
   std::string name;
-  std::vector<std::string> parts; // the path below the directory
   platform::FileInfo info;
   std::string link;
   int id;
@@ -56,6 +55,18 @@ struct Item {
   std::string sha1;
   std::vector<size_t> children;
 };
+
+// The names from the top directory to 'item'.
+std::vector<std::string> partsOf(const std::vector<Item> &items,
+                                 const Item &item) {
+  std::vector<std::string> parts(1, item.name);
+
+  for (size_t i = item.parent; i != SIZE_MAX; i = items[i].parent)
+    parts.push_back(items[i].name);
+
+  std::reverse(parts.begin(), parts.end());
+  return parts;
+}
 
 // Reads a file through the directories on its path, so that no link is
 // followed.
@@ -129,11 +140,11 @@ std::string printablePath(const std::vector<std::string> &parts) {
   return out;
 }
 
-// Walks the directory 'dir' (below the top directory by 'parts') and adds
-// its entries, in the order of their names. 'refusal' is set for an entry
-// that cannot go into a package, and the walk fails.
-bool walk(platform::Directory &dir, size_t parent,
-          const std::vector<std::string> &parts, std::vector<Item> &items,
+// Walks the directory 'dir', which is the item 'parent', and adds its entries
+// at the level 'level' of the package, in the order of their names. 'refusal'
+// is set for an entry that cannot go into a package, and the walk fails.
+bool walk(platform::Directory &dir, size_t parent, unsigned level,
+          std::vector<Item> &items,
           std::map<std::pair<uint64_t, uint64_t>, int> &firstLink,
           std::string &refusal, std::string &error) {
   std::vector<std::string> names;
@@ -152,18 +163,17 @@ bool walk(platform::Directory &dir, size_t parent,
     Item item;
     item.parent = parent;
     item.name = name;
-    item.parts = parts;
-    item.parts.push_back(name);
     item.id = static_cast<int>(items.size() + 1);
 
-    if (item.parts.size() > archive::MaxXarDepth) {
-      refusal = "'" + printablePath(item.parts) + "' is nested more than " +
+    if (level > archive::MaxXarDepth) {
+      refusal = "'" + printablePath(partsOf(items, item)) +
+                "' is nested more than " +
                 std::to_string(archive::MaxXarDepth) + " levels deep";
       return false;
     }
 
     if (!isXmlText(name)) {
-      refusal = "the name of '" + printablePath(item.parts) +
+      refusal = "the name of '" + printablePath(partsOf(items, item)) +
                 "' is not UTF-8 text that XML can hold";
       return false;
     }
@@ -182,10 +192,8 @@ bool walk(platform::Directory &dir, size_t parent,
     if (items[index].info.type == platform::FILE_DIRECTORY) {
       platform::Directory child;
 
-      // The local copy of the path: the walk adds items, which may move
-      // those of 'items'.
       if (!dir.openChild(name, child) ||
-          !walk(child, index, item.parts, items, firstLink, refusal, error)) {
+          !walk(child, index, level + 1, items, firstLink, refusal, error)) {
         if (error.empty())
           error = "cannot open '" + name + "'";
 
@@ -212,7 +220,7 @@ bool walk(platform::Directory &dir, size_t parent,
 
       if (!isXmlText(items[index].link)) {
         refusal = "the target of the symbolic link '" +
-                  printablePath(item.parts) +
+                  printablePath(partsOf(items, item)) +
                   "' is not UTF-8 text that XML can hold";
         return false;
       }
@@ -264,8 +272,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   std::string refusal, error;
 
   if (!top.openRoot(root) ||
-      !walk(top, SIZE_MAX, std::vector<std::string>(), items, firstLink,
-            refusal, error)) {
+      !walk(top, SIZE_MAX, 1, items, firstLink, refusal, error)) {
     if (!refusal.empty())
       err << "pkgutil: " << refusal << "\n";
     else
@@ -285,7 +292,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     platform::Directory holder;
     platform::FileReader reader;
 
-    if (!openThrough(root, item.parts, holder, reader)) {
+    if (!openThrough(root, partsOf(items, item), holder, reader)) {
       err << "Could not open directory: " << directory << "\n";
       return 1;
     }
@@ -324,6 +331,8 @@ int flattenDirectory(const std::string &directory, const std::string &package,
   // The table: the elements of the items below their directories.
   std::vector<xml::Element> built(items.size());
 
+  // They are moved: a copy at each level would multiply the memory by the
+  // depth of the tree.
   for (size_t i = items.size(); i-- > 0;) {
     const Item &item = items[i];
     xml::Element file = element("file");
@@ -378,9 +387,9 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     // extracts the last element of the table first, so the first hard link
     // of a file (which has the data) is written before the others.
     for (size_t k = item.children.size(); k-- > 0;)
-      file.children.push_back(built[item.children[k]]);
+      file.children.push_back(std::move(built[item.children[k]]));
 
-    built[i] = file;
+    built[i] = std::move(file);
   }
 
   xml::Element toc = element("toc");
@@ -394,11 +403,11 @@ int flattenDirectory(const std::string &directory, const std::string &package,
 
   for (size_t i = items.size(); i-- > 0;) {
     if (items[i].parent == SIZE_MAX)
-      toc.children.push_back(built[i]);
+      toc.children.push_back(std::move(built[i]));
   }
 
   xml::Element rootElement = element("xar");
-  rootElement.children.push_back(toc);
+  rootElement.children.push_back(std::move(toc));
   std::string text;
 
   if (!xml::write(rootElement, xml::WriteSettings(), text, error)) {
@@ -454,7 +463,7 @@ int flattenDirectory(const std::string &directory, const std::string &package,
     platform::Directory holder;
     platform::FileReader reader;
 
-    if (!openThrough(root, item.parts, holder, reader)) {
+    if (!openThrough(root, partsOf(items, item), holder, reader)) {
       ok = false;
       break;
     }
