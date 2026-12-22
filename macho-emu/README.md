@@ -1347,7 +1347,7 @@ With `--native`:
   file without one (`ENOEXEC`).
 - `shm_nattch` of System V shared memory does not count the child.
 
-### Files and directory trees
+### Files, directory trees and ACLs
 
 - `glob`, `glob_b` and `globfree` are FreeBSD's ([libc/glob.c](src/macho-runtime/libc/glob.c)). A range such as
   `[a-z]` compares code points in every locale. Brace expansions are sorted together, as in FreeBSD 14.
@@ -1360,6 +1360,10 @@ With `--native`:
 - `creat`, `renamex_np` and `renameatx_np` (`RENAME_SWAP` and `RENAME_EXCL`, on Linux with `renameat2`) work.
   `RENAME_SECLUDE`, `RENAME_NOFOLLOW_ANY` and `RENAME_RESOLVE_BENEATH` fail with `ENOTSUP`, as do `clonefile`,
   `clonefileat` and `fclonefileat`.
+- ACLs exist in memory only (`sys/acl.h`, with the text and the external forms). A file has none: `acl_get_file` and
+  the like fail with `ENOENT`, and setting a non-empty ACL on a file fails with `ENOTSUP`. There is no directory
+  service, so `acl_to_text` knows names only for the UUIDs that stand for a user or group id.
+- `filesec_t`, `statx_np`, `openx_np`, `mkdirx_np`, `mkfifox_np` and `chmodx_np` work with owner, group and mode.
 
 ### Math library
 
