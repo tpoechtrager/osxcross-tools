@@ -267,6 +267,7 @@ exec-path-chdir exec-path-chdir 0
 children-time children-time 0 -- --timeout 120
 timer-exit timer-exit 0
 opendir-fifo opendir-fifo 0 -- --timeout 30
+open-fifo open-fifo 0 -- --timeout 30
 fd-upper-bits fd-upper-bits 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
@@ -592,6 +593,10 @@ fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/')
+fi
+# The threads of Unicorn take turns on one CPU: the open of a FIFO cannot wait for another of them.
+if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
+  TABLE=$(echo "$TABLE" | grep -v '^open-fifo ')
 fi
 # Real threads cannot detect a deadlock: the time limit ends the run (117).
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then

@@ -297,8 +297,18 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
       return fd;
     }
   } else {
-    // It can block: a FIFO waits for the other end, which may be another thread.
-    fd = machine.unlocked([&] { return openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777)); });
+    auto openIt = [&] { return openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777)); };
+    struct stat st;
+
+    // The open of a FIFO waits for the other end, which may be another thread of the program.
+    if (!(hf & O_NONBLOCK) && fstatat(dirfd, path, &st, 0) == 0 && S_ISFIFO(st.st_mode)) {
+      if (int64_t g = machine.blockingCall(true, fd, openIt)) {
+        return (int)g;
+      }
+    } else {
+      // Other opens can block too, on a slow file system.
+      fd = machine.unlocked(openIt);
+    }
 
     if (fd < 0) {
       return -errno;
