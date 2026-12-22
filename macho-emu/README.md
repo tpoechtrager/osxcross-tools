@@ -1589,6 +1589,9 @@ answered, nothing schedules by them; a thread without a requested class has `QOS
 threads of the program. Pipes and sockets are refused with `ESPIPE`, as on Darwin. A completion is notified with  
 `SIGEV_SIGNAL` only, and the signal carries no `sigev_value`.  
 
+The `notify_*` calls of `<notify.h>` ([libc/notify.c](src/macho-runtime/libc/notify.c)) work within one process:  
+`notify_post` reaches only the registrations of the process itself, not other processes, and the system posts nothing.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  

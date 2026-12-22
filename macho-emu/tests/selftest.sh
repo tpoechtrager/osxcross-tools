@@ -356,7 +356,8 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 TABLE="$TABLE
 libc-process-bsd libc-process-bsd 0 -- --timeout 60
 libc-process-mac libc-process-mac 0 -- --timeout 60
-libc-process-aio libc-process-aio 0 -- --timeout 60"
+libc-process-aio libc-process-aio 0 -- --timeout 60
+libc-process-notify libc-process-notify 0 -- --timeout 60"
 # libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
@@ -679,7 +680,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac) cflags=-fblocks;; esac
+  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac | libc-process-notify) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
