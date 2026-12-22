@@ -196,7 +196,7 @@ int catclose(int c) {
 int pthread_mach_thread_np(void* t) {
   extern unsigned emu_thread_number(unsigned long);
 
-  return (int)emu_thread_number((unsigned long)t);
+  return t ? (int)emu_thread_number((unsigned long)t) : 0;
 }
 
 extern void *__stdinp, *__stdoutp, *__stderrp;

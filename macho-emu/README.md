@@ -1314,6 +1314,14 @@ Real implementations of the functions that are easy to miss:
 - `vm_copy` and `vm_map` (anonymous memory only, no memory objects). `mach_make_memory_entry` and  
   `mach_make_memory_entry_64` fail with `KERN_NOT_SUPPORTED`; on macOS they succeed.  
 - `mach_msg_server` and `mach_msg_server_once` (not on tvOS and watchOS), with `NDR_record`.  
+- `pthread_attr_setstackaddr` and `pthread_attr_getstackaddr`. As with `pthread_attr_setstack`, the address is  
+  kept, but a thread runs on a stack of the runtime.  
+- `proc_listallpids`, `proc_listchildpids` and `proc_listpgrppids` where the SDK has `<libproc.h>`. The emulator's  
+  own helper process shows up as a child.  
+- `getiopolicy_np` and `setiopolicy_np`: the policies are kept, no I/O behaves differently.  
+- `gethostid` (0), `getdomainname` (empty), `adjtime` (`EPERM`), `sbrk` (a region of its own of 4 MB that does not  
+  shrink) and `brk` (`ENOMEM`), as for an unprivileged program on macOS 26.  
+- On Intel macOS also `finite`, `drem`, `gamma` (`tgamma`, as on Darwin), `significand` and `nlist`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

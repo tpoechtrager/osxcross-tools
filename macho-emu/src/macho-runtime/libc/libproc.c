@@ -547,4 +547,32 @@ int proc_listpids(uint32_t type, uint32_t typeinfo, void* buffer, int buffersize
     kept = room;
   return kept * (int)sizeof(int);
 }
+
+/* The three calls below return a number of processes, not of bytes as proc_listpids does. Without a buffer they
+   return the number of all processes, whatever the filter. */
+static int list_count(uint32_t type, uint32_t typeinfo, void* buffer, int buffersize) {
+  int bytes;
+
+  if (!buffer) {
+    type = PROC_ALL_PIDS;
+    buffersize = 0;
+  } else if (buffersize < (int)sizeof(int)) {
+    errno = ENOMEM;
+    return 0;
+  }
+  bytes = proc_listpids(type, typeinfo, buffer, buffersize);
+  return bytes < 0 ? bytes : bytes / (int)sizeof(int);
+}
+
+int proc_listallpids(void* buffer, int buffersize) {
+  return list_count(PROC_ALL_PIDS, 0, buffer, buffersize);
+}
+
+int proc_listpgrppids(pid_t pgrp, void* buffer, int buffersize) {
+  return list_count(PROC_PGRP_ONLY, (uint32_t)pgrp, buffer, buffersize);
+}
+
+int proc_listchildpids(pid_t ppid, void* buffer, int buffersize) {
+  return list_count(PROC_PPID_ONLY, (uint32_t)ppid, buffer, buffersize);
+}
 #endif

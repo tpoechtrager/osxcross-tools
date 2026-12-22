@@ -184,8 +184,8 @@ done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-clock.c" -o "$O/obj/mach-clock.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-main.c" -o "$O/obj/getsect-main.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fat-arch.c" -o "$O/obj/fat-arch.o"
-# The dispatch names of newer SDKs, more Mach calls
-for f in dispatch-aliases mach-vm-map mach-msg-server; do
+# The dispatch names of newer SDKs, more Mach calls, I/O policies and old Unix calls
+for f in dispatch-aliases mach-vm-map mach-msg-server iopolicy old-unix; do
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
 done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
@@ -227,6 +227,10 @@ for f in "$LM"/musl/*.c; do
   par clang $LMF -w -include "$LM/shim/libm-defs.h" -c "$f" -o "$O/obj/libm-$b.o"
 done
 par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
+if [ "$EMU_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
+  par clang $LMF -c "$LM/legacy-bsd.c" -o "$O/obj/libm-legacy-bsd.o"
+  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/nlist.c" -o "$O/obj/nlist.o"
+fi
 par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
 # Regular expressions: musl's TRE (libc/regex/musl) with Darwin's interface. Like libm not compiled with
 # -include emulibc.h: a match may take long and may be preempted.

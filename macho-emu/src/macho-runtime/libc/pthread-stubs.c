@@ -282,6 +282,7 @@ struct attr {
   int detach;
   int inherit, policy, priority;
   int qos, qos_priority; /* 0: none requested, QOS_OPTED_OUT, QOS_FIXED_SCHED */
+  char* stack_top;       /* the high end, as on Darwin; 0: none */
 };
 
 #define SIG_ATTR 0x54544152
@@ -298,6 +299,7 @@ int pthread_attr_init(void* a) {
   p->policy = 1;  /* SCHED_OTHER */
   p->priority = 31;
   p->qos = p->qos_priority = 0;
+  p->stack_top = 0;
   return 0;
 }
 
@@ -327,17 +329,34 @@ int pthread_attr_setstacksize(void* a, size_t s) {
 }
 
 /* The runtime allocates the stack of a thread itself (emu_tself finds the thread by it), so only the size of a stack
-   that the program passes is used. */
+   that the program passes is used; its address is kept for the getters. */
 int pthread_attr_setstack(void* a, void* addr, size_t s) {
-  (void)addr;
-  return pthread_attr_setstacksize(a, s);
+  int r = pthread_attr_setstacksize(a, s);
+
+  if (!r)
+    ATTR(a)->stack_top = addr ? (char*)addr + s : 0;
+  return r;
 }
 
 int pthread_attr_getstack(const void* a, void** addr, size_t* s) {
   if (!ATTR_OK(a))
     return EINVAL;
-  *addr = NULL;
+  *addr = CATTR(a)->stack_top ? CATTR(a)->stack_top - CATTR(a)->stack : NULL;
   *s = CATTR(a)->stack;
+  return 0;
+}
+
+int pthread_attr_setstackaddr(void* a, void* top) {
+  if (!ATTR_OK(a) || ((size_t)top & 4095))
+    return EINVAL;
+  ATTR(a)->stack_top = top;
+  return 0;
+}
+
+int pthread_attr_getstackaddr(const void* a, void** top) {
+  if (!ATTR_OK(a))
+    return EINVAL;
+  *top = CATTR(a)->stack_top;
   return 0;
 }
 
