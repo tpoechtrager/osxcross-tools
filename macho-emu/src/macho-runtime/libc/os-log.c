@@ -48,3 +48,20 @@ int asl_log(void* client, void* msg, int level, const char* format, ...) {
   (void)format;
   return 0;
 }
+
+/* The calls that the os_log macros of older SDKs (iOS 11) use. */
+void* _os_log_create(void* dso, const char* subsystem, const char* category) {
+  static char log[16];
+
+  (void)dso;
+  (void)subsystem;
+  (void)category;
+  return log;
+}
+
+void _os_log_internal(void* dso, void* log, uint8_t type, const char* message, ...) {
+  (void)dso;
+  (void)log;
+  (void)type;
+  (void)message;
+}
