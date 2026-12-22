@@ -1155,7 +1155,8 @@ concurrent queue; it runs the work like `dispatch_async`. There are no dispatch 
 
 The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
 `getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
-([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `initgroups` fails  
+([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `pw_passwd` is `********`
+for an account with a login shell and `*` for the others, as macOS shows it, and `gr_passwd` is `*`. `initgroups` fails  
 with `EPERM`, and `getusershell` reads `/etc/shells`.  
 
 `getmntinfo` lists the mounts of the host (`/proc/self/mounts`, else only `/`) as `statfs` reports them. The  

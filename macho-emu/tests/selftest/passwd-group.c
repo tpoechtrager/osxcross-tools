@@ -33,6 +33,8 @@ int main(void) {
                                       !strcmp(p->pw_shell, shell) && p->pw_gid == getgid() && !strcmp(p->pw_class, ""));
     p = getpwnam(name);
     check("getpwnam of the user", p && p->pw_uid == getuid());
+    // "********" for an account with a password (macOS 26: the user and root), "*" for one without
+    check("pw_passwd of the user", p && !strcmp(p->pw_passwd, strstr(shell, "nologin") || strstr(shell, "false") ? "*" : "********"));
     check("getpwnam_r of the user", !getpwnam_r(name, &pw, buf, sizeof buf, &r) && r == &pw && pw.pw_uid == getuid());
     check("getpwuid_r with a small buffer: ERANGE", getpwuid_r(getuid(), &pw, small, sizeof small, &r) == ERANGE && !r);
     int n = 0, seen = 0;
@@ -52,6 +54,7 @@ int main(void) {
     check("getgrgid of the group", q && !strcmp(q->gr_name, gname) && q->gr_mem);
     q = getgrnam(gname);
     check("getgrnam of the group", q && q->gr_gid == getgid());
+    check("gr_passwd is *", q && !strcmp(q->gr_passwd, "*"));
     check("getgrgid_r of the group", !getgrgid_r(getgid(), &gr, buf, sizeof buf, &g) && g == &gr && !strcmp(gr.gr_name, gname));
     check("getgrgid_r with a small buffer: ERANGE", getgrgid_r(getgid(), &gr, small, sizeof small, &g) == ERANGE && !g);
     int n = 0;

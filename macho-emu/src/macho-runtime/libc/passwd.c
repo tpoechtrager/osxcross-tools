@@ -79,12 +79,23 @@ static char* put(char** p, char* end, const char* s) {
 }
 
 /* ---- passwd ---- */
+/* pw_passwd as Darwin shows it: "********" for an account that can log in with a password, "*" for the others.
+   The hash is in /etc/shadow on Linux, which a program cannot read; an account with a login shell counts as one
+   with a password. */
+static const char* passwd_field(const char* hash, const char* shell) {
+  size_t n = strlen(shell);
+
+  if (*hash == '*' || *hash == '!' || (n >= 7 && !strcmp(shell + n - 7, "nologin")) || (n >= 5 && !strcmp(shell + n - 5, "false")))
+    return "*";
+  return "********";
+}
+
 /* f: name, password, uid, gid, gecos, home, shell. Returns 0 or ERANGE. */
 static int fill_passwd(char* f[MAXFIELDS], struct passwd* pw, char* buf, size_t size) {
   char *p = buf, *end = buf + size;
 
   memset(pw, 0, sizeof *pw);
-  if (!(pw->pw_name = put(&p, end, f[0])) || !(pw->pw_passwd = put(&p, end, f[1])) ||
+  if (!(pw->pw_name = put(&p, end, f[0])) || !(pw->pw_passwd = put(&p, end, passwd_field(f[1], f[6]))) ||
       !(pw->pw_class = put(&p, end, "")) || !(pw->pw_gecos = put(&p, end, f[4])) ||
       !(pw->pw_dir = put(&p, end, f[5])) || !(pw->pw_shell = put(&p, end, f[6])))
     return ERANGE;
@@ -185,7 +196,7 @@ static int fill_group(char* f[MAXFIELDS], struct group* gr, char* buf, size_t si
     m = c ? c + 1 : m + strlen(m);
   }
   gr->gr_mem[n] = NULL;
-  if (!(gr->gr_name = put(&p, end, f[0])) || !(gr->gr_passwd = put(&p, end, f[1])))
+  if (!(gr->gr_name = put(&p, end, f[0])) || !(gr->gr_passwd = put(&p, end, "*")))
     return ERANGE;
   gr->gr_gid = (gid_t)strtoul(f[2], NULL, 10);
   return 0;
