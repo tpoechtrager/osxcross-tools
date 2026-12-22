@@ -1298,6 +1298,7 @@ Real implementations of the functions that are easy to miss:
 - `fmtcheck` and `fparseln`.  
 - `<search.h>`: `hsearch` (with `hcreate`, `hdestroy`), `lsearch`, `lfind`, `insque`, `remque`, besides the  
   `tsearch` family; the red-black trees of `<sys/rbtree.h>` (NetBSD's).  
+- `psort`, `psort_r`, `psort_b` (in the calling thread), `radixsort` and `sradixsort` (FreeBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

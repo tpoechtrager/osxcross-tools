@@ -553,7 +553,8 @@ libc-wchar-digits libc-wchar-digits 0
 libc-strfmon libc-strfmon 0
 libc-vis libc-vis 0
 libc-fparseln libc-fparseln 0
-libc-search libc-search 0"
+libc-search libc-search 0
+libc-sort-more libc-sort-more 0"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then
@@ -665,7 +666,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | dispatch-queues | dispatch-after) cflags=-fblocks;; esac
+  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
