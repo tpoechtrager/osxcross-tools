@@ -1,0 +1,10 @@
+wordexp [a 'b c' "d e" f\ g] 0: <a> <b c> <d e> <f g> (1)
+wordexp [x$WX "$WX"] 0: <xone> <two> <one two> (1)
+wordexp [$(echo sub)] 0: <sub> (1)
+wordexp [$(echo sub)] 3:
+wordexp [`echo sub`] 3:
+wordexp [a | b] 1:
+wordexp [a ; b] 1:
+wordexp ['unterminated] 6:
+wordexp [$WX_UNSET] 2:
+wordexp [] 0: (1)

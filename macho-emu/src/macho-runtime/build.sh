@@ -124,6 +124,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-z
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/os-log.c" -o "$O/obj/os-log.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/passwd.c" -o "$O/obj/passwd.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fstab.c" -o "$O/obj/fstab.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wordexp.c" -o "$O/obj/wordexp.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"

@@ -1016,6 +1016,8 @@ with `EPERM`, and `getusershell` reads `/etc/shells`.
 `statfs`, `fstatfs` and `getmntinfo` also exist under their plain names, with the structs of 32-bit inode  
 numbers (`_DARWIN_NO_64_BIT_INODE`), and `realpath` also without `$DARWIN_EXTSN`.  
 
+`wordexp` lets `/bin/sh` of the host expand the words, as Darwin runs its `/bin/sh`.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  

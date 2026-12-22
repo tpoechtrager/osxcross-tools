@@ -359,6 +359,10 @@ if [ $EMU_ARCH = x86_64 ] && [ "$EMU_PLATFORM" = macos ]; then   # the names wit
   TABLE="$TABLE
 stat-legacy stat-legacy 0"
 fi
+if [ "$EMU_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDKs
+  TABLE="$TABLE
+wordexp wordexp 0 -- --timeout 60"
+fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
