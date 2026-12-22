@@ -44,6 +44,16 @@ void Syscalls::sysClock(uint64_t kind) {
     ns += (uint64_t)(machine.sched.virtualSkew() * 1e9);
   }
 
+#ifdef __linux__
+  // With green threads, --native runs the program on one thread of the helper: add the CPU time of the helper.
+  clockid_t helper;
+
+  if (!skewed && !machine.cpu().realThreads() && machine.cpu().hostPid() > 0 &&
+      clock_getcpuclockid(machine.cpu().hostPid(), &helper) == 0 && clock_gettime(helper, &ts) == 0) {
+    ns += (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+  }
+#endif
+
   if (machine.arch().reg64) {
     machine.setRet((int64_t)ns);
   } else {
