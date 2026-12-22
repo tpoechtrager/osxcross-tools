@@ -619,8 +619,9 @@ Limits:
   no `rbx` and `r12` to `r15`; on i386: no `eflags` and segment registers), the others read as 0. They are  
   restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
   restored. A handler cannot change the segment registers of i386.
-- `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
-  the program itself.
+- `ITIMER_VIRTUAL` and `ITIMER_PROF` both count the CPU time of the program, user and system: with `--native` that  
+  of the helper, under Unicorn that of the loader. The loader looks at it every 2 ms. `kill` with pid 0 or -1 only  
+  reaches the program itself.
 
 ### Memory
 

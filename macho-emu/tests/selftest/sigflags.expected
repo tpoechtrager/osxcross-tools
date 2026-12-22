@@ -22,6 +22,15 @@ siginfo kill: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc valu
 siginfo raise: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc value 0
 siginfo pthread_kill: signo USR1 code 0 pid self uid self errno 0 status 30 addr pc value 0
 siginfo setitimer: signo ALRM code 0 pid 0 uid 0 errno 0 status 14 addr pc value 0
+write to a closed pipe: -1 errno 32
+siginfo SIGPIPE: signo PIPE code 0 pid self uid self errno 0 status 13 addr pc value 0
+ITIMER_VIRTUAL: 0
+ITIMER_VIRTUAL running: 1
+siginfo ITIMER_VIRTUAL: signo VTALRM code 0 pid self uid self errno 0 status 26 addr pc value 0
+ITIMER_VIRTUAL after it fired: 0 0
+ITIMER_PROF: 0
+siginfo ITIMER_PROF: signo PROF code 0 pid self uid self errno 0 status 27 addr pc value 0
+setitimer 3: -1 errno 22
 ucontext: onstack 0 link 0 mcsize 1 mask USR2 1 self 0 ss_flags 0 ss_sp 2 ss_size 0 sp 1
 sigaltstack at start: flags 4 size 0
 ucontext on the alternate stack: handler on it 1, onstack 0 ss_flags 0 ss_sp 2 ss_size SIGSTKSZ

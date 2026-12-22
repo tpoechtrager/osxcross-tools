@@ -163,6 +163,9 @@ static const char* name(int sig) {
     case SIGWINCH: return "WINCH";
     case SIGURG: return "URG";
     case SIGCHLD: return "CHLD";
+    case SIGPIPE: return "PIPE";
+    case SIGVTALRM: return "VTALRM";
+    case SIGPROF: return "PROF";
   }
   return "?";
 }
@@ -382,6 +385,55 @@ static void infos(void) {
   set(SIGALRM, SIG_DFL, 0, 0);
 }
 
+/* ---- SIGPIPE and the timers of CPU time ---- */
+static volatile int n_vt, n_prof;
+static void on_cpu(int sig, siginfo_t* si, void* uc) {
+  on_info(sig, si, uc);
+  if (sig == SIGVTALRM)
+    n_vt++;
+  if (sig == SIGPROF)
+    n_prof++;
+}
+
+static void cputimers(void) {
+  struct itimerval v, o;
+  int p[2];
+
+  set_info(SIGPIPE, on_info, 0);
+  pipe(p);
+  close(p[0]);
+  errno = 0;
+  int r = (int)write(p[1], "x", 1);
+  printf("write to a closed pipe: %d errno %d\n", r, errno);
+  print_info("SIGPIPE");
+  close(p[1]);
+  set(SIGPIPE, SIG_DFL, 0, 0);
+
+  set_info(SIGVTALRM, on_cpu, 0);
+  set_info(SIGPROF, on_cpu, 0);
+  memset(&v, 0, sizeof v);
+  v.it_value.tv_usec = 20000;
+  printf("ITIMER_VIRTUAL: %d\n", setitimer(ITIMER_VIRTUAL, &v, 0));
+  getitimer(ITIMER_VIRTUAL, &o);
+  printf("ITIMER_VIRTUAL running: %d\n", o.it_value.tv_sec || o.it_value.tv_usec);
+  while (!n_vt)
+    ;
+  print_info("ITIMER_VIRTUAL");
+  getitimer(ITIMER_VIRTUAL, &o);
+  printf("ITIMER_VIRTUAL after it fired: %ld %d\n", (long)o.it_value.tv_sec, (int)o.it_value.tv_usec);
+  v.it_interval.tv_usec = 10000;
+  printf("ITIMER_PROF: %d\n", setitimer(ITIMER_PROF, &v, 0));
+  while (n_prof < 3)
+    ;
+  memset(&v, 0, sizeof v);
+  setitimer(ITIMER_PROF, &v, 0);
+  print_info("ITIMER_PROF");
+  errno = 0;
+  printf("setitimer 3: %d errno %d\n", setitimer(3, &v, 0), errno);
+  set(SIGVTALRM, SIG_DFL, 0, 0);
+  set(SIGPROF, SIG_DFL, 0, 0);
+}
+
 /* ---- the ucontext_t of a handler ---- */
 static void* alt_sp;
 static volatile int u_ss_sp, u_ss_size, u_on_alt;
@@ -563,6 +615,8 @@ int main(int argc, char** argv) {
     waits();
   if (!*only || !strcmp(only, "infos"))
     infos();
+  if (!*only || !strcmp(only, "cputimers"))
+    cputimers();
   if (!*only || !strcmp(only, "contexts"))
     contexts();
   if (!*only || !strcmp(only, "errors"))

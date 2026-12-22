@@ -208,6 +208,17 @@ Signals::Thread& Signals::cur() {
   return threads[curId()];
 }
 
+// The CPU time of the program: of the helper of --native, else of the loader, which runs the program under Unicorn.
+double Signals::cpuNow() {
+  timespec ts;
+
+  if (clock_gettime(cpuClock, &ts) != 0) {
+    return 0;
+  }
+
+  return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
 double Signals::now() {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -310,7 +321,7 @@ void Signals::startWatcher() {
 
   if (watcher.joinable()) { // the child of a fork: the timer is not inherited
     watcher.detach();
-    timerAt = 0;
+    timerAt = cpuAt[0] = cpuAt[1] = 0;
   }
 
   if (wakeFd[0] < 0) {
@@ -346,6 +357,20 @@ void Signals::watch() {
       kick = true;
     }
 
+    for (int k = 0; k < 2; k++) { // ITIMER_VIRTUAL: SIGVTALRM, ITIMER_PROF: SIGPROF, from the program itself
+      double c = cpuAt[k] > 0 ? cpuNow() : 0;
+
+      if (cpuAt[k] > 0 && c >= cpuAt[k]) {
+        int sig = k ? D_PROF : D_VTALRM;
+        hostInfo[sig].code = 0;
+        hostInfo[sig].pid = getpid();
+        hostInfo[sig].uid = getuid();
+        hostPending.fetch_or(bit(sig));
+        cpuAt[k] = cpuInterval[k] > 0 ? std::max(cpuAt[k] + cpuInterval[k], c) : 0;
+        kick = true;
+      }
+    }
+
     if (kick) {
       stopped = true;
 
@@ -364,6 +389,10 @@ void Signals::watch() {
 
     if (timerAt > 0) {
       wait = std::min(wait, timerAt - now());
+    }
+
+    if (cpuAt[0] > 0 || cpuAt[1] > 0) { // the CPU time is polled
+      wait = std::min(wait, 0.002);
     }
 
     if (kick) {
@@ -615,11 +644,11 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   std::vector<uint8_t> bi(L.infoSize), bu(L.ucSize), bm(L.mcSize);
 
   // xnu's sendsig: si_addr is the pc for a signal that is not a fault, and si_status the signal number for one that
-  // kill, raise or a timer sent (W_EXITCODE(signum, 0) in its kill path).
+  // kill, raise, a timer or a write to a pipe without a reader sent (macOS 26; W_EXITCODE(signum, 0) in xnu's kill).
   uint64_t pc = c.reg(R_PC) & ai.mask & (ai.a64 || ai.x86 ? ~0ull : ~1ull);
   int status = i.status;
 
-  if (!i.fault && sig != D_CHLD && sig != D_PIPE) {
+  if (!i.fault && sig != D_CHLD) {
     status = sig;
   }
 
@@ -1147,27 +1176,32 @@ void Signals::syscall(uint64_t num) {
     }
 
     case guest::Call::SetITimer:
-    case guest::Call::GetITimer: { // (which, new, old) and (which, cur): ITIMER_REAL only
+    case guest::Call::GetITimer: { // (which, new, old) and (which, cur): ITIMER_REAL, ITIMER_VIRTUAL, ITIMER_PROF
       if (r0 > 2) {
         m.setRet(-D_EINVAL);
         return;
       }
 
+      // ITIMER_VIRTUAL and ITIMER_PROF both count the CPU time of the program, user and system.
       if (r0 != 0) {
-        m.setRet(-darwin::NotSupported); // ITIMER_VIRTUAL and ITIMER_PROF
-        return;
+        int hp = m.cpu().hostPid();
+        clockid_t ck;
+        cpuClock = hp > 0 && clock_getcpuclockid(hp, &ck) == 0 ? ck : CLOCK_PROCESS_CPUTIME_ID;
       }
 
       // struct itimerval: it_interval, it_value; struct timeval: tv_sec (a word), tv_usec (4 bytes).
       const uint64_t tv = ws == 8 ? 16 : 8;
       uint64_t outAddr = num == guest::Call::GetITimer ? r1 : r2;
       std::lock_guard<std::mutex> l(tmu);
+      double& at = r0 ? cpuAt[r0 - 1] : timerAt;
+      double& interval = r0 ? cpuInterval[r0 - 1] : timerInterval;
+      const double clock = r0 ? cpuNow() : now();
 
       if (outAddr) {
-        double left = timerAt > 0 ? std::max(timerAt - now(), 1e-6) : 0;
+        double left = at > 0 ? std::max(at - clock, 1e-6) : 0;
         uint8_t b[32] = {};
-        uint64_t isec = (uint64_t)timerInterval, lsec = (uint64_t)left;
-        uint32_t iu = (uint32_t)((timerInterval - isec) * 1e6), lu = (uint32_t)((left - lsec) * 1e6);
+        uint64_t isec = (uint64_t)interval, lsec = (uint64_t)left;
+        uint32_t iu = (uint32_t)((interval - isec) * 1e6), lu = (uint32_t)((left - lsec) * 1e6);
         memcpy(b, &isec, ws);
         memcpy(b + ws, &iu, 4);
         memcpy(b + tv, &lsec, ws);
@@ -1205,10 +1239,10 @@ void Signals::syscall(uint64_t num) {
         }
 
         double value = vsec + vu / 1e6;
-        timerInterval = isec + iu / 1e6;
-        timerAt = value > 0 ? now() + value : 0;
+        interval = isec + iu / 1e6;
+        at = value > 0 ? clock + value : 0;
 
-        if (timerAt > 0) {
+        if (at > 0) {
           startWatcher();
         }
 
