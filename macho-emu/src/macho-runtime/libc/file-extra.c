@@ -187,7 +187,8 @@ void* fdopendir(int fd) {
 }
 
 void* opendir(const char* path) {
-  int fd = open(path, O_RDONLY);
+  /* Without O_DIRECTORY the open of a FIFO would wait for a writer. */
+  int fd = open(path, O_RDONLY | O_NONBLOCK | O_DIRECTORY);
 
   if (fd < 0)
     return 0;

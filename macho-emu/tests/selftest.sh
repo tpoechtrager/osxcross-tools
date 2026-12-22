@@ -266,6 +266,7 @@ cpu-time cpu-time 0
 exec-path-chdir exec-path-chdir 0
 children-time children-time 0 -- --timeout 120
 timer-exit timer-exit 0
+opendir-fifo opendir-fifo 0 -- --timeout 30
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0
