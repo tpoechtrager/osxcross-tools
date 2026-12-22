@@ -707,6 +707,38 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     return;
   }
 
+  // SA_NOCLDWAIT with --native, where the host does not reap (see Signals::noChildWait): wait for the children
+  // that are meant, reap them without a status, and fail with ECHILD as xnu does.
+  if (machine.options().native && machine.sigs.noChildWait()) {
+    std::vector<int> targets;
+    bool running = false;
+
+    for (int c : children) {
+      if (pid > 0 ? c == pid : true) {
+        targets.push_back(c);
+      }
+    }
+
+    for (int c : targets) {
+      int st;
+      pid_t r;
+
+      {
+        Machine::HostWait unlocked(machine);
+        r = wait4(c, &st, options, nullptr);
+      }
+
+      if (r == c) {
+        children.erase(c);
+      } else if (r == 0) { // WNOHANG: still running
+        running = true;
+      }
+    }
+
+    machine.setRet(running ? 0 : -ECHILD);
+    return;
+  }
+
   int status = 0;
   struct rusage ru;
   pid_t got;
