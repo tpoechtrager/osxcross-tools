@@ -398,6 +398,43 @@ TEST("an expired certificate without a time-stamp") {
   CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
 }
 
+TEST("a certificate that is not valid now has no line \"Expires\"") {
+  if (!harness::isOpenSSL3() ||
+      harness::runOpenSSL({"x509", "-help"}).err.find("-not_before") ==
+          std::string::npos)
+    SKIP("openssl x509 has no -not_before");
+
+  harness::makeCertificate("root", "", "basicConstraints=critical,CA:TRUE\n");
+  const std::string path = ut::tmpDir() + "/f.pkg";
+
+  for (bool past : {true, false}) {
+    ut::Context context(past ? "expired" : "not valid yet");
+    harness::makeCertificate(
+        "signer", "root", "basicConstraints=critical,CA:FALSE\n", "3650",
+        {"-not_before", past ? "20200101000000Z" : "20500101000000Z",
+         "-not_after", past ? "20210101000000Z" : "20510101000000Z"});
+    const std::string d = ut::tmpDir() + "/";
+    REQUIRE(ut::writeFile(d + "id.pem", read(d + "signer.key") +
+                                            read(d + "signer.pem") +
+                                            read(d + "root.pem")));
+    const x509::Identity identity = readIdentity(d + "id.pem");
+    REQUIRE(ut::writeFile(
+        path, harness::makeCmsPackage([&](const std::string &digest) {
+          util::Bytes der;
+          std::string error;
+          REQUIRE(cms::signPackage(identity, util::toBytes(digest),
+                                   1700000000, der, error));
+          return util::toString(der);
+        })));
+    const harness::Result result =
+        harness::runTool({"--check-signature", path});
+    CHECK_EQ(result.status, 1);
+    CHECK_CONTAINS(result.out, "    1. Test signer\n"
+                               "       SHA256 Fingerprint:\n");
+    CHECK_CONTAINS(result.out, "    2. Test root\n       Expires: ");
+  }
+}
+
 TEST("the usage, abbreviations and the receipt commands") {
   harness::Result result = harness::runTool({});
   CHECK_EQ(result.status, 1);

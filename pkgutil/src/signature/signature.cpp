@@ -74,13 +74,19 @@ void printTimestamp(const archive::XarSignatureDetail &detail,
         << formatTime(detail.timestamp) << "\n";
 }
 
-void printChain(const std::vector<x509::Certificate> &chain,
+// Apple's pkgutil leaves out the end of the validity of a certificate that is
+// not valid now, also of one that is not valid yet.
+void printChain(const std::vector<x509::Certificate> &chain, int64_t now,
                 std::ostream &out) {
   out << Indent << "Certificate Chain:\n";
 
   for (size_t i = 0; i < chain.size(); ++i) {
     out << Indent << " " << (i + 1) << ". " << chain[i].commonName << "\n";
-    out << Indent << "    Expires: " << formatTime(chain[i].notAfter) << "\n";
+
+    if (chain[i].notBefore <= now && now <= chain[i].notAfter)
+      out << Indent << "    Expires: " << formatTime(chain[i].notAfter)
+          << "\n";
+
     out << Indent << "    SHA256 Fingerprint:\n";
     printFingerprint(chain[i].der, out);
 
@@ -214,7 +220,7 @@ int checkSignature(const std::string &path, std::ostream &out,
         << "\n";
 
     printTimestamp(detail, out);
-    printChain(detail.path, out);
+    printChain(detail.path, now, out);
     return 0;
   }
 
@@ -224,7 +230,7 @@ int checkSignature(const std::string &path, std::ostream &out,
                            : "signed by untrusted certificate")
         << "\n";
     printTimestamp(detail, out);
-    printChain(detail.expired ? detail.path : detail.chain, out);
+    printChain(detail.expired ? detail.path : detail.chain, now, out);
     return 1;
   }
 
