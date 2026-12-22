@@ -71,6 +71,8 @@ public:
   // ---- Memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override;
 
+  bool mapShared(uint64_t addr, uint64_t size, int prot) override;
+
   bool protect(uint64_t addr, uint64_t size, int prot) override;
 
   bool unmap(uint64_t addr, uint64_t size) override;
@@ -87,7 +89,7 @@ public:
                    bool writable) override;
 
   uint8_t* hostPtr(uint64_t addr, size_t n, bool write) override;
-  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen);
+  bool mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen, bool shared = false);
   bool discard(uint64_t addr, uint64_t size) override;
 
   uint64_t lowestAddress() const override;
@@ -182,6 +184,7 @@ private:
     uint64_t start = 0, end = 0;
     int prot = 0;
     bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
+    bool shared = false;      // MAP_SHARED | MAP_ANON: other processes may have it after a fork (MEM is its own)
     uint8_t* local = nullptr; // address of the first page in this process
     std::shared_ptr<Backing> mem; // the memfd, null for a file or a segment of shmat
     uint64_t off = 0;             // the offset of the start in MEM

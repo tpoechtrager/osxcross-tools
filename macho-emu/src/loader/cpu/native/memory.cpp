@@ -92,9 +92,14 @@ bool NativeCpu::map(uint64_t addr, uint64_t size, int prot) {
   return mapInit(addr, size, prot, nullptr, 0);
 }
 
+bool NativeCpu::mapShared(uint64_t addr, uint64_t size, int prot) {
+  return mapInit(addr, size, prot, nullptr, 0, true);
+}
+
 // map, with INITLEN bytes at INIT as the contents. The kernel copies them into the pages of the memfd (pwrite) and
 // the mmap maps the pages that exist in one call. Writing through the mapping takes a page fault for every page.
-bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen) {
+bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* init, uint64_t initlen,
+                        bool shared) {
   uint64_t end = addr + size;
 
   if (addr % PAGE || size % PAGE || size == 0 || end < addr || end > (1ull << 47)) {
@@ -115,9 +120,9 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   }
 
   std::shared_ptr<Backing> mem;
-  uint64_t off;
+  uint64_t off = 0;
 
-  if (!allocate(size, mem, off)) {
+  if (shared ? !(mem = newBacking(size, size)) : !allocate(size, mem, off)) {
     return false;
   }
 
@@ -151,6 +156,7 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   r.local = (uint8_t*)p;
   r.mem = mem;
   r.off = off;
+  r.shared = shared;
   regions[addr] = r;
   if (initlen && (prot & MEM_X)) {
     flush((uint8_t*)p, initlen);
@@ -561,7 +567,7 @@ void NativeCpu::split(uint64_t at) {
 void NativeCpu::release(Region& r) {
   uint64_t n = r.end - r.start;
 
-  if (r.mem) {
+  if (r.mem && !r.shared) {
     madvise(r.local, n, MADV_REMOVE); // the memfd stays: free the pages
   }
 

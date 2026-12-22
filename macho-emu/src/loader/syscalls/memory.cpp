@@ -215,7 +215,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     }
   } else {
     // MAP_PRIVATE of a file is a copy: changes of the file after the mmap do not show.
-    ok = m.map(addr, size, prot);
+    ok = (shared && m.mapShared(addr, size, prot)) || m.map(addr, size, prot);
     std::vector<uint8_t> buf;
 
     for (uint64_t done = 0; ok && done < filebytes;) {

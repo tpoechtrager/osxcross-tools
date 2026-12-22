@@ -120,7 +120,7 @@ public:
     uint64_t size;
   };
 
-  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, mapHostFile)
+  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, mapHostFile, mapShared)
 
   // A mapping of LazyMap bytes or more (the shadow memory of AddressSanitizer: terabytes) is host memory with
   // MAP_NORESERVE, whose pages exist once they are touched. Unicorn does not get it as one region: uc_mem_unmap and a
@@ -367,6 +367,28 @@ public:
     if (fb && mmap(p, fb, PROT_READ | PROT_WRITE, (writable ? MAP_SHARED : MAP_PRIVATE) | MAP_FIXED, fd,
                    (off_t)off) == MAP_FAILED) {
       munmap(p, size);
+      return false;
+    }
+
+    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+      munmap(p, size);
+      return false;
+    }
+
+    blocks[addr] = {(uint8_t*)p, size};
+    return true;
+  }
+
+  bool mapShared(uint64_t addr, uint64_t size, int prot) override {
+    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE);
+
+    if (!size || addr % hp || size % hp) {
+      return false;
+    }
+
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+
+    if (p == MAP_FAILED) {
       return false;
     }
 

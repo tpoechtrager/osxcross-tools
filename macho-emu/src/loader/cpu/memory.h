@@ -11,6 +11,13 @@ public:
 
   // Addresses and sizes are multiples of 4 KB. map fails when the range overlaps a mapping.
   virtual bool map(uint64_t addr, uint64_t size, int prot) = 0;
+
+  // map for mmap(MAP_SHARED | MAP_ANON): after a fork, parent and child have the same pages. False when the runner
+  // cannot map it so.
+  virtual bool mapShared(uint64_t, uint64_t, int) {
+    return false;
+  }
+
   virtual bool protect(uint64_t addr, uint64_t size, int prot) = 0;
   virtual bool unmap(uint64_t addr, uint64_t size) = 0;
   virtual bool read(uint64_t addr, void* buf, size_t n) = 0;
