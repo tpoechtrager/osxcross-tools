@@ -5,8 +5,8 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 4 at 0xADDR thread T0
-#0 fill stack-overflow.c:5:10
-#1 main stack-overflow.c:13:18
+#0 fill stack-overflow.c:5
+#1 main stack-overflow.c:13
 
 Address 0xADDR is located in stack of thread T0 at offset 64 in frame
 #0 main stack-overflow.c:10
@@ -15,7 +15,7 @@ Address 0xADDR is located in stack of thread T0 at offset 64 in frame
     [32, 64) 'a' (line 11) <== Memory access at offset 64 overflows this variable
 HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
       (longjmp and C++ exceptions *are* supported)
-SUMMARY: AddressSanitizer: stack-buffer-overflow stack-overflow.c:5:10 in fill
+SUMMARY: AddressSanitizer: stack-buffer-overflow stack-overflow.c:5 in fill
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

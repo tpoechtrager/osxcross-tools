@@ -101,9 +101,13 @@ for id in $(ids); do
   "$EMU_RUN" $NATIVE_OPT --timeout 120 "${e[@]}" "$OUT/$id" > "$OUT/$id.out" 2> "$OUT/$id.err" < /dev/null
   echo $? > "$OUT/$id.rc"
   render "$id" > "$OUT/$id.actual"
+  xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac
   if [ ! -f "$A/$id.expected" ]; then echo "FAIL $id: no $id.expected"; fail=$((fail+1))
   elif diff -u "$A/$id.expected" "$OUT/$id.actual" > "$OUT/$id.diff"; then
     [ $VERBOSE = 1 ] && echo "ok   $id (exit $(cat "$OUT/$id.rc"))"
+    [ $xfail = 1 ] && echo "note $id: passes, remove XFAIL"
+  elif [ $xfail = 1 ]; then
+    echo "limit $id: report differs from $id.expected (known)"
   else
     echo "FAIL $id: report differs from $id.expected"; head -${ASAN_DIFF_LINES:-12} "$OUT/$id.diff"; fail=$((fail+1))
   fi

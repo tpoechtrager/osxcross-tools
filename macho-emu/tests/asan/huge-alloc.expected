@@ -5,8 +5,8 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: requested allocation size 0xADDR (0xADDR after adjustments for alignment, red zones etc.) exceeds maximum supported size of 0xADDR (thread T0)
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main huge-alloc.c:5:22
+#1 main huge-alloc.c:5
 
 ==PID==HINT: if you don't care about these errors you may set allocator_may_return_null=1
-SUMMARY: AddressSanitizer: allocation-size-too-big huge-alloc.c:5:22 in main
+SUMMARY: AddressSanitizer: allocation-size-too-big huge-alloc.c:5 in main
 ==PID==ABORTING

@@ -5,14 +5,14 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 4 at 0xADDR thread T0
-#0 main heap-underflow.c:6:12
+#0 main heap-underflow.c:6
 
 0xADDR is located 4 bytes before 32-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main heap-underflow.c:4:12
+#1 main heap-underflow.c:4
 
-SUMMARY: AddressSanitizer: heap-buffer-overflow heap-underflow.c:6:12 in main
+SUMMARY: AddressSanitizer: heap-buffer-overflow heap-underflow.c:6 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

@@ -7,14 +7,14 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 READ of size 4 at 0xADDR thread T0
-#0 main cxx-vector.cpp:17:23
+#0 main cxx-vector.cpp:17
 
 0xADDR is located 0 bytes after 40-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 _Znwm (libclang_rt.asan_osx_dynamic.dylib)
-#1 main cxx-vector.cpp:7:20
+#1 main cxx-vector.cpp:7
 
-SUMMARY: AddressSanitizer: heap-buffer-overflow cxx-vector.cpp:17:23 in main
+SUMMARY: AddressSanitizer: heap-buffer-overflow cxx-vector.cpp:17 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

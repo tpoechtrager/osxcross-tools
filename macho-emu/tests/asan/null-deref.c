@@ -2,6 +2,6 @@
 int main(void) {
   int* volatile p = 0;
   puts("before");
-  *p = 1;
+  printf("%d\n", *p);
   return 0;
 }

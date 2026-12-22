@@ -15,7 +15,7 @@ def frame(rest, prog):
         return None   # inlined library code (libc++ headers): the names depend on the library version
     if m:
         f, loc = m.group(1), m.group(2)
-        loc = re.sub(r'(:\d+):0$', r'\1', loc.rsplit('/', 1)[-1])   # atos prints column 0 for a stack variable's frame
+        loc = re.sub(r'(:\d+):\d+$', r'\1', loc.rsplit('/', 1)[-1])   # no columns: atos and llvm-symbolizer differ
         return '%s %s' % (re.sub(r'\+0x[0-9a-f]+$', '', f), loc)
     m = re.match(r'^(\S.*?) \(([^:+)]+)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', rest)
     if m:
@@ -57,10 +57,13 @@ def main():
         if line.startswith('AddressSanitizer:DEADLYSIGNAL'):
             out.append(re.sub(r'==\d+==', '==PID==', line))
             continue
+        if re.match(r'^\s*\w+ = 0x[0-9a-f]+(\s+\w+ = 0x[0-9a-f]+)*\s*$', line):
+            continue   # register values
         line = re.sub(r'^==\d+==', '==PID==', line)
         line = re.sub(r'0x[0-9a-f]+', '0xADDR', line)
         line = re.sub(r'\bpid \d+', 'pid N', line)
         line = re.sub(r'(?:/[\w.+-]+)+/', '', line)   # directories of paths
+        line = re.sub(r'^(SUMMARY: AddressSanitizer: \S+ \S+\.\w+:\d+):\d+ in ', r'\1 in ', line)
         line = re.sub(r"(defined in '[^']*?)(:\d+)+'", r"\1'", line)   # atos gives no line for a global, llvm-symbolizer does
         line = re.sub(r'\(([^()]*)\+0xADDR\)', r'(\1)', line)
         if line.startswith('==PID==') and re.search(r'(Parsing|Mapped|Reading|Failed|Hint|Using|Reserve|libdispatch)', line) and 'ERROR' not in line:

@@ -5,23 +5,23 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: heap-use-after-free on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 1 at 0xADDR thread T1
-#0 writer thread-use-after-free.c:6:13
+#0 writer thread-use-after-free.c:6
 #1 asan_thread_start(void*) (libclang_rt.asan_osx_dynamic.dylib)
 
 0xADDR is located 3 bytes inside of 16-byte region [0xADDR,0xADDR)
 freed by thread T0 here:
 #0 free (libclang_rt.asan_osx_dynamic.dylib)
-#1 main thread-use-after-free.c:11:3
+#1 main thread-use-after-free.c:11
 
 previously allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main thread-use-after-free.c:10:12
+#1 main thread-use-after-free.c:10
 
 Thread T1 created by T0 here:
 #0 pthread_create (libclang_rt.asan_osx_dynamic.dylib)
-#1 main thread-use-after-free.c:14:3
+#1 main thread-use-after-free.c:14
 
-SUMMARY: AddressSanitizer: heap-use-after-free thread-use-after-free.c:6:13 in writer
+SUMMARY: AddressSanitizer: heap-use-after-free thread-use-after-free.c:6 in writer
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

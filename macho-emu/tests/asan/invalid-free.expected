@@ -5,7 +5,7 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0xADDR in thread T0
 #0 free (libclang_rt.asan_osx_dynamic.dylib)
-#1 main invalid-free.c:7:3
+#1 main invalid-free.c:7
 
 Address 0xADDR is located in stack of thread T0 at offset 32 in frame
 #0 main invalid-free.c:3
@@ -14,5 +14,5 @@ Address 0xADDR is located in stack of thread T0 at offset 32 in frame
     [32, 48) 'buf' (line 4) <== Memory access at offset 32 is inside this variable
 HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
       (longjmp and C++ exceptions *are* supported)
-SUMMARY: AddressSanitizer: bad-free invalid-free.c:7:3 in main
+SUMMARY: AddressSanitizer: bad-free invalid-free.c:7 in main
 ==PID==ABORTING

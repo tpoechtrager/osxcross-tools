@@ -6,14 +6,14 @@ second
 =================================================================
 ==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 1 at 0xADDR thread T0
-#0 main recover.c:5:19
+#0 main recover.c:5
 
 0xADDR is located 0 bytes after 8-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main recover.c:4:13
+#1 main recover.c:4
 
-SUMMARY: AddressSanitizer: heap-buffer-overflow recover.c:5:19 in main
+SUMMARY: AddressSanitizer: heap-buffer-overflow recover.c:5 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00
@@ -37,14 +37,14 @@ Shadow byte legend (one shadow byte represents 8 application bytes):
 =================================================================
 ==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 1 at 0xADDR thread T0
-#0 main recover.c:7:19
+#0 main recover.c:7
 
 0xADDR is located 1 bytes after 8-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main recover.c:4:13
+#1 main recover.c:4
 
-SUMMARY: AddressSanitizer: heap-buffer-overflow recover.c:7:19 in main
+SUMMARY: AddressSanitizer: heap-buffer-overflow recover.c:7 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

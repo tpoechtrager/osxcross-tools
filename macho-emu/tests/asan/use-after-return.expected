@@ -5,7 +5,7 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: stack-use-after-return on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 READ of size 4 at 0xADDR thread T0
-#0 main use-after-return.c:10:18
+#0 main use-after-return.c:10
 
 Address 0xADDR is located in stack of thread T0 at offset 36 in frame
 #0 leak use-after-return.c:2
@@ -14,7 +14,7 @@ Address 0xADDR is located in stack of thread T0 at offset 36 in frame
     [32, 48) 'x' (line 3) <== Memory access at offset 36 is inside this variable
 HINT: this may be a false positive if your program uses some custom stack unwind mechanism, swapcontext or vfork
       (longjmp and C++ exceptions *are* supported)
-SUMMARY: AddressSanitizer: stack-use-after-return use-after-return.c:10:18 in main
+SUMMARY: AddressSanitizer: stack-use-after-return use-after-return.c:10 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

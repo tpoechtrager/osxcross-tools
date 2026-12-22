@@ -5,10 +5,10 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: global-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
 WRITE of size 4 at 0xADDR thread T0
-#0 main global-overflow.c:5:24
+#0 main global-overflow.c:5
 
 0xADDR is located 0 bytes after global variable 'table' defined in 'global-overflow.c' (0xADDR) of size 40
-SUMMARY: AddressSanitizer: global-buffer-overflow global-overflow.c:5:24 in main
+SUMMARY: AddressSanitizer: global-buffer-overflow global-overflow.c:5 in main
 Shadow bytes around the buggy address:
 Shadow byte legend (one shadow byte represents 8 application bytes):
   Addressable:           00

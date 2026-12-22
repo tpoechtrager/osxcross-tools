@@ -5,17 +5,17 @@ before
 =================================================================
 ==PID==ERROR: AddressSanitizer: memcpy-param-overlap: memory ranges [0xADDR,0xADDR) and [0xADDR, 0xADDR) overlap
 #0 __asan_memcpy (libclang_rt.asan_osx_dynamic.dylib)
-#1 main memcpy-overlap.c:8:3
+#1 main memcpy-overlap.c:8
 
 0xADDR is located 8 bytes inside of 64-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main memcpy-overlap.c:5:13
+#1 main memcpy-overlap.c:5
 
 0xADDR is located 0 bytes inside of 64-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 malloc (libclang_rt.asan_osx_dynamic.dylib)
-#1 main memcpy-overlap.c:5:13
+#1 main memcpy-overlap.c:5
 
-SUMMARY: AddressSanitizer: memcpy-param-overlap memcpy-overlap.c:8:3 in main
+SUMMARY: AddressSanitizer: memcpy-param-overlap memcpy-overlap.c:8 in main
 ==PID==ABORTING
