@@ -1,3 +1,4 @@
+#include "syscalls/host-terminal.h"
 #include "support/fds.h"
 #include "core/machine.h"
 #include "syscalls/mach-session.h"
@@ -177,6 +178,7 @@ void Machine::exitWith(const std::function<int()>& program) {
   fflush(nullptr);
   calls.reportTimes();
   machSessionCleanup();
+  hostTerminal::restore();
 
   if (faultSig && args.guestChild) {
     sigs.endByFault(faultSig);

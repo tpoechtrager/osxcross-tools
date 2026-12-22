@@ -22,8 +22,8 @@
  */
 
 /* readpassphrase as in FreeBSD 14.3 (lib/libc/gen/readpassphrase.c, from OpenBSD). Changes: public names instead of
-   the internal ones, without getpass (posix-support.c). The loader can switch off echo only on a pseudo terminal that
-   the program opened: on the terminal of the user tcgetattr fails and the input is echoed. */
+   the internal ones, without getpass (posix-support.c). Terminal settings need a Linux host: elsewhere tcgetattr
+   fails and the input is echoed. */
 #include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>

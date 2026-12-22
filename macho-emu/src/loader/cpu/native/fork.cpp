@@ -5,6 +5,7 @@
 // lifeline) ends it with the loader, and the loader addresses it through a pidfd.
 // vfork makes the two processes in the same way, but the child keeps the mappings of the parent (vfork.cpp).
 #ifndef __APPLE__
+#include "syscalls/host-terminal.h"
 #include "native.h"
 #include "support/fds.h"
 #include <algorithm>
@@ -357,6 +358,7 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()>& hostFork, Vfork* shar
         std::lock_guard<std::mutex> l(tidMu);
         pidFd = helperFd;
         pid = helperPid;
+        hostTerminal::setHelper(helperPid);
       }
       sendBlock(ch, false);
 #ifdef __linux__

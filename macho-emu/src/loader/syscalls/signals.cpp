@@ -1,6 +1,7 @@
 // Signals of the guest, see syscalls/signals.h.
 #include "support/fds.h"
 #include "syscalls/signals.h"
+#include "syscalls/host-terminal.h"
 #include "core/machine.h"
 #include "syscalls/host.h"
 #include <cerrno>
@@ -420,6 +421,7 @@ bool Signals::forkChild() {
   const uint64_t id = curId();
 
   m.args.guestChild = true;
+  hostTerminal::forked();
 
   for (auto it = threads.begin(); it != threads.end();) {
     if (it->first == id) {
@@ -634,7 +636,7 @@ void Signals::setHostAction(int sig) {
     instance = this; // the signal waits in hostPending until a thread unblocks it
     sa.sa_sigaction = onHostSignal;
   } else if (act[sig].handler == 0) {
-    sa.sa_handler = SIG_DFL;
+    sa.sa_handler = hostTerminal::defaultHandler(hs);
   } else if (act[sig].handler == 1) {
     sa.sa_handler = reapsHelper ? SIG_DFL : SIG_IGN; // SIG_DFL ignores SIGCHLD too
   } else {
@@ -769,6 +771,7 @@ void Signals::defaultAction(int sig) {
       int hs = toHost(sig);
 
       m.cpu().signalHelper(SIGSTOP);
+      hostTerminal::suspend(); // the shell gets the terminal as it was
 
       if (sig != D_STOP) {
         signal(hs, SIG_DFL);
@@ -780,6 +783,7 @@ void Signals::defaultAction(int sig) {
         setHostAction(sig);
       }
 
+      hostTerminal::resume();
       m.cpu().signalHelper(SIGCONT);
 
       return;
@@ -791,6 +795,7 @@ void Signals::defaultAction(int sig) {
   fflush(nullptr);
   m.shutdown();
   m.calls.reportTimes();
+  hostTerminal::restore();
   int hs = toHost(sig);
 
   if (hs) {

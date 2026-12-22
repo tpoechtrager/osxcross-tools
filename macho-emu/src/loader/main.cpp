@@ -1,5 +1,6 @@
 #include "support/fds.h"
 #include "support/path.h"
+#include "syscalls/host-terminal.h"
 #include <csignal>
 #include <cstdlib>
 #include "core/machine.h"
@@ -9,6 +10,7 @@ int main(int argc, char** argv) {
   initFds();
 
   Options o = parseOptions(argc, argv);
+  hostTerminal::start(o.guestChild, o.terminalFd, o.native);
   g_stack_size = (uint64_t)o.stackMb * 0x100000;
 
   std::string self = selfExePath();

@@ -25,6 +25,8 @@ struct Options {
   // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
   // it by the signal of Darwin and not by the exit status of the loader. Also set in the child of fork.
   bool guestChild = false;
+  // The descriptor of hostTerminal::prepareExec() after an execve (--terminal-fd, not in the usage text), or -1.
+  int terminalFd = -1;
   bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
   // EMU_OS_VERSION: the macOS version that macOS programs see, as major * 10000 + minor * 100 + patch (0: not set),
   // and its text for the loader of a child process.

@@ -1226,6 +1226,11 @@ void helper_main(void) {
   sc(NR_sigaction, 2 /* SIGINT */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 3 /* SIGQUIT */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 17 /* SIGCHLD */, (long)ign, 0, 8, 0, 0); /* the kernel reaps the copies of fork */
+  /* The loader stops the helper with SIGSTOP when the program stops. By its default action a stop signal would also
+   * stop the helper of a program that handles or ignores it, and nothing would continue it. */
+  sc(NR_sigaction, 20 /* SIGTSTP */, (long)ign, 0, 8, 0, 0);
+  sc(NR_sigaction, 21 /* SIGTTIN */, (long)ign, 0, 8, 0, 0);
+  sc(NR_sigaction, 22 /* SIGTTOU */, (long)ign, 0, 8, 0, 0);
   sc(NR_prctl, 1, 9, 0, 0, 0, 0); /* PR_SET_PDEATHSIG, SIGKILL: no helper without its loader */
   {
     unsigned char set[128];

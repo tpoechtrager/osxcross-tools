@@ -1,5 +1,6 @@
 // Call::Extras: extended attributes and pseudo terminals of the host for the C library (macho-runtime/include/emu-extras.h).
 // A negative result is -errno of Darwin.
+#include "syscalls/host-terminal.h"
 #include "core/machine.h"
 #include "host.h"
 #include "../../macho-runtime/include/emu-extras.h"
@@ -264,8 +265,12 @@ void termiosToDarwin(const termios& t, emu_termios& d) {
 
 } // namespace
 
-// A descriptor whose terminal attributes the program may read and change: a pseudo terminal that it opened itself.
-// The standard descriptors may be the terminal of the user.
+// A terminal of the program: one of its descriptors, standard ones too, that is a terminal of the host.
+bool Syscalls::guestTerminal(int fd) {
+  return fd >= 0 && (fd <= 2 || files.count(fd)) && isatty(fd);
+}
+
+// A pseudo terminal that the program opened.
 bool Syscalls::ownPty(int fd) {
 #ifdef __linux__
   if (fd < 3 || !files.count(fd)) {
@@ -411,7 +416,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       termios t;
       emu_termios d;
 
-      if (!ownPty(fd)) {
+      if (!guestTerminal(fd)) {
         r = -ENotTty;
       } else if (tcgetattr(fd, &t) < 0) {
         r = -fileError(errno);
@@ -424,21 +429,36 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     }
 
     case EXTRAS_TERM_SET: {
-      int fd = fdOf(a[0]);
+      int fd = fdOf(a[0]), res = 0;
       termios t;
       emu_termios d;
+      int64_t g = 0;
 
-      if (!ownPty(fd)) {
+      if (!guestTerminal(fd)) {
         r = -ENotTty;
-      } else if (a[1] > 2 || !m.read(a[2], &d, sizeof d)) {
-        r = a[1] > 2 ? -EInval : -EFault;
-      } else if (tcgetattr(fd, &t) < 0) {
-        r = -fileError(errno);
-      } else {
-        termiosToHost(d, t);
-        r = tcsetattr(fd, (int)a[1], &t) < 0 ? -fileError(errno) : 0;
+        break;
       }
 
+      if (a[1] > 2 || !m.read(a[2], &d, sizeof d)) {
+        r = a[1] > 2 ? -EInval : -EFault;
+        break;
+      }
+
+      // In the background SIGTTOU stops the program or runs its handler. It has to do so before the settings are
+      // read: until then they are those of the program in the foreground. tcflow(TCOON) changes none of them.
+      pid_t group = tcgetpgrp(fd);
+
+      if (group >= 0 && group != getpgrp()) {
+        g = machine.blockingCall(true, res, [&] { return tcflow(fd, TCOON); });
+      }
+
+      if (!g && res >= 0 && (res = tcgetattr(fd, &t)) >= 0) {
+        termiosToHost(d, t);
+        hostTerminal::willChange(fd);
+        g = machine.blockingCall(true, res, [&] { return tcsetattr(fd, (int)a[1], &t); });
+      }
+
+      r = g ? g : res < 0 ? -fileError(errno) : 0;
       break;
     }
 
@@ -513,9 +533,16 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     }
 
     case EXTRAS_PGRP_SET: {
-      int fd = fdOf(a[0]);
+      int fd = fdOf(a[0]), res = 0;
 
-      r = !ownPty(fd) ? -ENotTty : tcsetpgrp(fd, (pid_t)a[1]) < 0 ? -fileError(errno) : 0;
+      if (!guestTerminal(fd)) {
+        r = -ENotTty;
+      } else if (int64_t g = machine.blockingCall(true, res, [&] { return tcsetpgrp(fd, (pid_t)a[1]); })) {
+        r = g;
+      } else {
+        r = res < 0 ? -fileError(errno) : 0;
+      }
+
       break;
     }
 
@@ -550,31 +577,34 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       int fd = fdOf(a[0]);
       int res = 0;
 
-      if (!ownPty(fd)) {
+      if (!guestTerminal(fd)) {
         r = -ENotTty;
         break;
       }
 
-      switch (a[1]) {
-        case EXTRAS_TC_FLUSH: // Darwin TCIFLUSH, TCOFLUSH, TCIOFLUSH are 1, 2, 3
-          res = a[2] >= 1 && a[2] <= 3 ? tcflush(fd, (int)a[2] == 1 ? TCIFLUSH : (int)a[2] == 2 ? TCOFLUSH : TCIOFLUSH)
-                                       : (errno = EINVAL, -1);
-          break;
-        case EXTRAS_TC_DRAIN:
-          res = tcdrain(fd);
-          break;
-        case EXTRAS_TC_FLOW: // TCOOFF, TCOON, TCIOFF, TCION are 1 to 4
-          res = a[2] >= 1 && a[2] <= 4 ? tcflow(fd, (int)a[2] - 1) : (errno = EINVAL, -1);
-          break;
-        case EXTRAS_TC_BREAK:
-          res = tcsendbreak(fd, (int)a[2]);
-          break;
-        default:
-          res = (errno = EINVAL, -1);
-          break;
+      auto control = [&] {
+        switch (a[1]) {
+          case EXTRAS_TC_FLUSH: // Darwin TCIFLUSH, TCOFLUSH, TCIOFLUSH are 1, 2, 3
+            return a[2] >= 1 && a[2] <= 3
+                       ? tcflush(fd, (int)a[2] == 1 ? TCIFLUSH : (int)a[2] == 2 ? TCOFLUSH : TCIOFLUSH)
+                       : (errno = EINVAL, -1);
+          case EXTRAS_TC_DRAIN:
+            return tcdrain(fd);
+          case EXTRAS_TC_FLOW: // TCOOFF, TCOON, TCIOFF, TCION are 1 to 4
+            return a[2] >= 1 && a[2] <= 4 ? tcflow(fd, (int)a[2] - 1) : (errno = EINVAL, -1);
+          case EXTRAS_TC_BREAK:
+            return tcsendbreak(fd, (int)a[2]);
+          default:
+            return (errno = EINVAL, -1);
+        }
+      };
+
+      if (int64_t g = machine.blockingCall(true, res, control)) {
+        r = g;
+      } else {
+        r = res < 0 ? -fileError(errno) : 0;
       }
 
-      r = res < 0 ? -fileError(errno) : 0;
       break;
     }
 

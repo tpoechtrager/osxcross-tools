@@ -1114,6 +1114,18 @@ stdio_tty_check() {
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
+# The settings of the terminal that emu-run was started on (selftest/tty-settings.c): the host side,
+# tests/tty-host.py, runs each case in a pseudo terminal of its own. Terminal settings need a Linux host.
+tty_check() {
+  local tm=${MODES%% *}
+  [ "$tm" = none ] && tm=
+  [ "$(uname -s)" = Linux ] && command -v python3 > /dev/null || return 0
+  "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/tty-settings.c" -o "$OUT/tty-settings.o" 2> "$OUT/tty-settings.cc.log" \
+    && "$LINK_STATIC" -o "$OUT/tty-settings" "$OUT/tty-settings.o" 2> "$OUT/tty-settings.ld.log"
+  n=$((n+1))
+  if [ ! -x "$OUT/tty-settings" ]; then echo "FAIL tty-settings: does not build"; fail=$((fail+1)); return; fi
+  python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$EMU_RUN" $RUN_OPT || fail=$((fail+1))
+}
 # AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
 # run; skipped without LLVM's ASan runtime).
 asan_check() {
@@ -1262,7 +1274,7 @@ if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; f
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ framework-standins =~ $EMU_ONLY ]]; then framework_standin_check; fi
 if [ -n "$EMU_ONLY" ] && [[ optlibs =~ $EMU_ONLY ]]; then optlibs_check; fi
-[ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
+[ -n "$EMU_ONLY" ] && { # isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
@@ -1280,6 +1292,7 @@ else
   fi
 fi
 stdio_tty_check
+[[ tty-settings =~ $EMU_ONLY ]] && tty_check
 [ -z "$NATIVE_OPT" ] && [[ gdbstub =~ $EMU_ONLY ]] && gdbstub_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
@@ -1697,7 +1710,7 @@ for i in $(seq 30); do left=$(members); [ -z "$left" ] && break; sleep 0.1; done
 [ -z "$left" ] || { echo "FAIL fork-kill $how: processes left: "$left; fail=$((fail+1)); kill -9 $left; }
 done
 }
-# isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
+# isatty, TIOCGWINSZ and tcgetattr: no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
@@ -1715,6 +1728,7 @@ else
   fi
 fi
 stdio_tty_check
+tty_check
 for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
 [ -z "$NATIVE_OPT" ] && gdbstub_check

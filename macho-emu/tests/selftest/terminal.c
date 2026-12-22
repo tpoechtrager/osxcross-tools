@@ -1,5 +1,5 @@
-/* isatty and TIOCGWINSZ; TIOCGETA, tcgetattr and tcsetattr fail with ENOTTY everywhere. "none": standard input, output and error are not terminals
-   (and a file that the program opens is not one). "tty ROWS COLS": all three are a terminal of that size.
+/* isatty, TIOCGWINSZ and the attributes. "none": standard input, output and error are not terminals (and a file that
+   the program opens is not one). "tty ROWS COLS": all three are a terminal of that size.
    Exit status 0, or the number of the failed check. */
 #include <errno.h>
 #include <fcntl.h>
@@ -58,17 +58,13 @@ int main(int argc, char** argv) {
       return 10 + i;
     if (ioctl(i, TIOCGWINSZ, &ws) != 0 || ws.ws_row != atoi(argv[2]) || ws.ws_col != atoi(argv[3]))
       return 20 + i;
-    errno = 0;
-    if (tcgetattr(i, &t) != -1 || errno != ENOTTY)
+    if (tcgetattr(i, &t) != 0 || !(t.c_lflag & ICANON))
       return 30 + i;
-    errno = 0;
-    if (ioctl(i, TIOCGETA, &t) != -1 || errno != ENOTTY)
+    if (ioctl(i, TIOCGETA, &t) != 0)
       return 40 + i;
   }
 
-  memset(&t, 0, sizeof t);
-  errno = 0;
-  if (tcsetattr(0, TCSANOW, &t) != -1 || errno != ENOTTY)
+  if (tcsetattr(0, TCSANOW, &t) != 0)
     return 50;
   return 0;
 }

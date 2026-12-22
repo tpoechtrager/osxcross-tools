@@ -1,4 +1,4 @@
-/* The call emu_extras(op, block) of the loader (src/loader/syscalls/extras.cpp): extended attributes and pseudo
+/* The call emu_extras(op, block) of the loader (src/loader/syscalls/extras.cpp): extended attributes and
    terminals of the host. BLOCK holds eight 64-bit words, the arguments widened (pointers too). The result is a value,
    or -errno of Darwin. */
 #pragma once
@@ -19,7 +19,7 @@ enum {
   EXTRAS_PROC_ARGS = 12, /* buffer, size: argc (4 bytes), the path of the program, the arguments and the environment of this program, as KERN_PROCARGS2; the size needed */
   EXTRAS_TERM_CTTY = 13, /* fd: make it the controlling terminal of this process (TIOCSCTTY) */
   EXTRAS_PGRP_GET = 14, /* fd: tcgetpgrp */
-  EXTRAS_PGRP_SET = 15, /* fd, pgrp: tcsetpgrp of a pseudo terminal that the program opened */
+  EXTRAS_PGRP_SET = 15, /* fd, pgrp: tcsetpgrp */
   EXTRAS_TERM_CTL = 10, /* fd, kind (EXTRAS_TC_*), argument: tcflush, tcdrain, tcflow and tcsendbreak with Darwin's values */
   EXTRAS_PEERCRED = 32 /* fd of a connected local socket, two uint32_t for the effective uid and gid of the peer */
 };

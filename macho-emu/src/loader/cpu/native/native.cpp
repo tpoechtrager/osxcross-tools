@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <thread>
+#include "syscalls/host-terminal.h"
 #include "support/fds.h"
 #include "support/process-times.h"
 #include "cpu/cpu.h"
@@ -179,6 +180,7 @@ void NativeCpu::kick() {
 void NativeCpu::setHelper(pid_t p) {
   std::lock_guard<std::mutex> l(tidMu);
   pid = p;
+  hostTerminal::setHelper(p);
 }
 
 // A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a

@@ -12,7 +12,7 @@ extern char** environ;
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
                                          "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
-                                         "--gdb"};
+                                         "--gdb",    "--terminal-fd"};
 
 static const char* USAGE =
     "usage: emu-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--host-env] "
@@ -273,6 +273,8 @@ Options parseOptions(int argc, char** argv) {
       o.fixedClock = true;
     } else if (a == "--guest-child") { // not in the usage text: see Options::guestChild
       o.guestChild = true;
+    } else if (a == "--terminal-fd") { // not in the usage text: see Options::terminalFd
+      o.terminalFd = (int)toInt(a, val);
     } else if (a == "--green-threads") {
       if (has_val) {
         usageError("argument --green-threads: expected no value");

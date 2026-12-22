@@ -6,6 +6,7 @@
 #include "syscalls/mach-session.h"
 #include "support/process-times.h"
 #include "syscalls/signals.h"
+#include "syscalls/host-terminal.h"
 #include <algorithm>
 #include <sys/stat.h>
 #include <sys/time.h>
@@ -348,6 +349,17 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 #endif
   const bool loader = !self.empty() && again;
 
+  // An execve of another emu-run in this process hands over the terminal settings; taken back when it fails.
+  struct HandOver {
+    int fd = -1;
+
+    ~HandOver() {
+      if (fd >= 0) {
+        hostTerminal::execFailed();
+      }
+    }
+  } terminal;
+
   if (loader) {
     if (access(file.c_str(), X_OK) != 0) { // the loader itself is executable, the program must be too
       throw std::system_error(errno, std::generic_category());
@@ -362,6 +374,9 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     // The program that an execve of the directly started one runs is still the user's own process.
     if (!exec || machine.options().guestChild) {
       a.push_back("--guest-child");
+    } else if ((terminal.fd = hostTerminal::prepareExec()) >= 0) {
+      a.push_back("--terminal-fd");
+      a.push_back(fmt("%d", terminal.fd));
     }
 
     // Clang may launch itself for -cc1. Keep that compilation on the same backend.

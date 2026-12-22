@@ -1,6 +1,6 @@
 /* Terminals: a descriptor is a terminal when the loader says that the host descriptor is one
-   (src/loader/syscalls/terminal.cpp). The attributes can be read and set for the pseudo terminals that the program
-   opened (extras.cpp), not for the terminal of the user. */
+   (src/loader/syscalls/terminal.cpp). The attributes can be read and set (extras.cpp); those of the terminal of
+   the user are restored when the outermost emu-run ends (src/loader/syscalls/host-terminal.h). */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
@@ -42,12 +42,14 @@ static int get_winsize(int fd, struct winsize* ws) {
   return 0;
 }
 
-/* The attributes of a pseudo terminal that the program opened. The standard descriptors may be the terminal of the
-   user, whose settings the program cannot change (tcgetattr fails there too: a program that switches off echo for a
-   password checks tcgetattr, often not tcsetattr, and would show the password). */
+/* The attributes and calls of a terminal: the user's or a pseudo terminal of the program. */
 static long term_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
   uint64_t block[8] = {a0, a1, a2, 0, 0, 0, 0, 0};
-  long r = emu_extras(op, block);
+  long r;
+
+  do { /* a handler with SA_RESTART interrupted the call */
+    r = emu_extras(op, block);
+  } while (r == -EMU_NET_RETRY);
 
   if (r < 0) {
     errno = r == -ENOTTY && not_open((int)a0) ? EBADF : (int)-r;

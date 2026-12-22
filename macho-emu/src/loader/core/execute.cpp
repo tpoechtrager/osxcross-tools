@@ -1,4 +1,5 @@
 #include "core/machine.h"
+#include "syscalls/host-terminal.h"
 #include <chrono>
 #include <csignal>
 #include <sys/time.h>
@@ -18,6 +19,7 @@ static void onWatchdog(int) {
   ssize_t n = write(2, msg, sizeof msg - 1);
 
   (void)n;
+  hostTerminal::restore();
   _exit(EXIT_TIMEOUT);
 }
 

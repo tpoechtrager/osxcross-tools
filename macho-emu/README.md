@@ -506,20 +506,45 @@ find host tools by name. See [spawn-host.c](tests/selftest/spawn-host.c) for the
 `isatty` and `ioctl(fd, TIOCGWINSZ)` ask the loader whether the host descriptor is a terminal. This  
 works for standard input, output and error and for files the program opened, in Unicorn and native  
 mode. On a terminal, `TIOCGWINSZ` returns the host window size (24 by 80 if the host reports none); on  
-anything else both fail with `ENOTTY`. `tcgetattr`, `tcsetattr` and `ioctl(fd, TIOCGETA)` always fail  
-with `ENOTTY`, so a program cannot switch off echo or enter raw mode. `tcgetattr` fails too because  
-programs that read a password often check only it and would otherwise show the password.  
+anything else both fail with `ENOTTY`. A change of the window size sends `SIGWINCH`.  
 Programs that choose escape sequences by `isatty(2)` and `TERM` need the environment of the host:  
 use `emu-run --host-env` or `emu-run-native`.
 
+On a Linux host a program can also read and change the settings of its terminals, including the one  
+that `emu-run` was started on (standard input, output, error or `/dev/tty`): `tcgetattr`,  
+`tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `tcflush`, `tcdrain`, `tcflow`, `tcsendbreak`, `tcgetpgrp`  
+and `tcsetpgrp`. So a shell has line editing and job control, and `readpassphrase` does not echo. In the background, `tcsetattr` behaves as on Darwin: `SIGTTOU` stops the program  
+unless it ignores or blocks the signal. On a macOS or BSD host, `tcsetattr` and `tcgetattr` fail.
+
+The outermost `emu-run` puts the settings of its terminal back to what they were before the first  
+change:
+
+- when it ends: normally, with an [error status](#debug-a-failing-test), by a signal of the program  
+  or one sent to it (`SIGINT`, `SIGTERM`, `SIGHUP`, `SIGQUIT` and so on), or by `--timeout`;
+- while it is stopped (Ctrl+Z). After `fg` the program has its own settings again; after `bg` the  
+  terminal stays with the shell, also when the program ends.
+
+A nested `emu-run` or a forked child leaves the settings as its program left them, as a process does  
+on macOS: `stty` from a shell keeps its effect while the shell runs. A nested run is one that has an  
+outermost `emu-run` among its parent processes, also with host programs in between.
+
+This also means that a program that is meant to change the terminal for good, such as a Mach-O `stty`  
+started from a host shell, has no lasting effect. A change made by a host program, such as `stty` in an  
+emulated shell, is undone too when the outermost `emu-run` ends, if an emulated program also changed  
+the settings. They are not restored after `SIGKILL` of the loader (run `stty sane` or `reset`), or  
+after an `execve` of a host program by the outermost run, which then has the terminal. The foreground  
+process group is not restored: that is left to the host shell.
+
+Tests: [tty-settings.c](tests/selftest/tty-settings.c) with [tty-host.py](tests/tty-host.py).
+
 Pseudo terminals work: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname`, `ptsname_r`, `openpty`, `login_tty`  
-and `forkpty`. `tcgetattr`, `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `TIOCSWINSZ`, `tcflush`, `tcdrain`, `tcflow`,  
-`tcsendbreak` and `cfmakeraw` work on the pseudo terminals that the program opened, with the flag values and  
-`c_cc` indices of Darwin converted to the host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo  
-terminal is always 8 bits without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and  
-`forkpty` start a new session in the child and make the slave its controlling terminal (a terminal that the  
-child opens first, or `TIOCSCTTY`), so `/dev/tty` opens and job control works. `tcgetpgrp` and `tcsetpgrp`  
-work on pseudo terminals. Tests: [pty.c](tests/selftest/pty.c), [pty-fork.c](tests/selftest/pty-fork.c).  
+and `forkpty`. The calls above work on them, and so does `TIOCSWINSZ` (only on a pseudo terminal of the  
+program), with the flag values, `c_cc` indices and disabled characters of Darwin converted to the  
+host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo terminal is always 8 bits  
+without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and `forkpty`  
+start a new session in the child and make the slave its controlling terminal (a terminal that the  
+child opens first, or `TIOCSCTTY`), so `/dev/tty` opens and job control works.  
+Tests: [pty.c](tests/selftest/pty.c), [pty-fork.c](tests/selftest/pty-fork.c).
 
 ### Extended attributes
 
@@ -1698,6 +1723,8 @@ The `notify_*` calls of `<notify.h>` ([libc/notify.c](src/macho-runtime/libc/not
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  
   initializers, thread-local storage and unwinding can fail. See [dlopen and the image list](#dlopen-and-the-image-list)  
   for what `dlopen` supports.
+- Terminal settings can be changed on a Linux host only, and they are not restored after `SIGKILL`  
+  (see [Terminals](#terminals)). A nested run whose parents have ended counts as the outermost one.
 - The loader doesn't support arm64e. For an x86_64h executable, use `--native` on an  
   x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
 
