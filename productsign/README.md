@@ -70,8 +70,9 @@ the same as Apple's.
 The signing is refused, with nothing written, for members that share or overlap a range of the  
 heap, a range outside of the archive, an element other than `<data>` and `<ea>` that refers to the  
 heap, and a CMS signature that does not fit its slot. The output file is written under a temporary  
-name and renamed when it is complete; an existing output is replaced (what Apple's tool does is  
-not measured), and the input is never the output, also through links.
+name and renamed when it is complete; an existing output is replaced (Apple's tool does the same,  
+also for a read-only file or a symbolic link). The input is never the output, also through links,  
+and a directory is not taken as the output.
 
 ## Not supported
 

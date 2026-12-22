@@ -168,6 +168,12 @@ TEST("the input, the output and the identity are checked as Apple's does") {
                            "\" is not a package format which supports "
                            "signing.\n\n");
 
+  // Before the identity is looked up.
+  result = harness::runTool({"--sign", "X", setup.input, dir});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "productsign: error: The output path must be a file.\n");
+
   result = harness::runTool(setup.args("Nobody"));
   CHECK_EQ(result.status, 1);
   CHECK_EQ(result.err,
@@ -279,8 +285,8 @@ TEST("an existing output is replaced and a damaged input is refused") {
       {"--keychain", setup.keychain, "--sign", "Developer ID Installer",
        "--timestamp=none", junk, setup.output});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "is not a package format which supports "
-                             "signing");
+  CHECK_EQ(result.err, "productsign: error: Can't read input product "
+                       "archive \"" + junk + "\"\n");
   CHECK(read(setup.output) == copy);
 
   result = harness::runTool(setup.args("Developer ID Installer",

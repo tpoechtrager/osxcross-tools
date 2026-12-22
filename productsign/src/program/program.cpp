@@ -114,6 +114,10 @@ int run(const std::vector<std::string> &args, std::ostream &,
                          "\" is not a package format which supports "
                          "signing.\n");
 
+  if (platform::getFileInfo(options.output, true, output) &&
+      output.type == platform::FILE_DIRECTORY)
+    return fail(err, "The output path must be a file.");
+
   if (!options.certificates.empty())
     return fail(err, "--cert is not supported");
 
@@ -149,9 +153,8 @@ int run(const std::vector<std::string> &args, std::ostream &,
   archive::XarReader reader;
 
   if (!reader.open(source, error))
-    return fail(err, "\"" + options.input +
-                         "\" is not a package format which supports "
-                         "signing.\n");
+    return fail(err, "Can't read input product archive \"" + options.input +
+                         "\"");
 
   archive::XarSignSettings settings;
   settings.identity = &identity;
