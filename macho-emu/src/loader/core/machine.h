@@ -63,6 +63,10 @@ public:
     return *ai;
   }
 
+  bool arm64e() const { // the program
+    return progCpu == CPU_TYPE_ARM64 && (progSub & 0xffffff) == CPU_SUBTYPE_ARM64E;
+  }
+
   void setRet(int64_t v) {
     cpu_->setReg(R_RET, (uint64_t)v & ai->mask);
   }
@@ -198,6 +202,7 @@ private:
   uint64_t libHeader = 0;
   uint32_t progCpu = 0, progSub = 0;
 
+  void notePtrauth(const std::string& reason);
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);
   int execute(uint64_t entry);
   int threadsResult(int r);

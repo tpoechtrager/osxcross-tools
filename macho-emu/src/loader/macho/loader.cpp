@@ -637,7 +637,11 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
     auto it = interposed.find(f.real);
 
     if (it != interposed.end()) {
-      mem.writeWord(f.ptr, it->second, images[0]->w);
+      if (images[0]->arm64e()) {
+        mem.writeAuthPointers({{f.ptr, it->second, 0, false, 0}});
+      } else {
+        mem.writeWord(f.ptr, it->second, images[0]->w);
+      }
     }
   }
 
@@ -720,8 +724,8 @@ void DynLoader::readInterposing(Image* img) {
       }
 
       for (uint64_t o = 0; o + 2 * img->w <= s.size; o += 2 * img->w) {
-        uint64_t repl = rd(img, s.addr + img->slide + o, img->w),
-                 orig = rd(img, s.addr + img->slide + o + img->w, img->w);
+        uint64_t repl = mem.stripPointer(rd(img, s.addr + img->slide + o, img->w)),
+                 orig = mem.stripPointer(rd(img, s.addr + img->slide + o + img->w, img->w));
 
         if (repl && orig) {
           interposed[realDefinition(orig)] = repl;

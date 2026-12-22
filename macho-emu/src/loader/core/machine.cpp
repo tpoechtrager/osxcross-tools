@@ -72,6 +72,12 @@ ArchKind Machine::selectArchitecture(const Bytes& d, const CpuModel& model) {
   const bool x86 = imageIsX86(d);
   const bool a64 = imageIs64(d) || imageIsA32(d);
 
+  // The other models of Unicorn do not know the instructions.
+  if (imageIsArm64e(d) && !a.native && a.cpuGiven && arm64 && a.cpu != "max") {
+    throw Fail(EXIT_BAD_IMAGE, a.program + ": arm64e image, --cpu " + a.cpu +
+                                   " has no pointer authentication: use --cpu max");
+  }
+
   if (x86 && !want_x86) {
     if (a.cpuGiven) {
       throw Fail(EXIT_BAD_IMAGE,

@@ -33,6 +33,8 @@ struct Options {
   unsigned osVersion = 0;
   std::string osVersionText;
   bool greenThreads = false; // --native: threads take turns on one CPU (otherwise each runs on a host thread)
+  bool ptrauth = true;       // --no-ptrauth: arm64e programs run without pointer authentication
+  bool ptrauthNoted = false; // --ptrauth-noted, from the loader of the parent: it has said so already
   int gdbPort = -1;          // --gdb PORT: wait for a debugger (0: a free port)
   std::string program;
   std::string argv0; // argv[0] of the guest: the program, or the name that a binfmt_misc start was given

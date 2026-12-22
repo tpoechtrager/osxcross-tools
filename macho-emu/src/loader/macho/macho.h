@@ -81,7 +81,7 @@ struct TlsRange {
 };
 
 // The bytes of the image of PATH. A fat file gives its x86_64 slice if X86 is set, its i386 slice if
-// I386 is set, its arm64 slice if ARM64 is set, else its 32-bit slice (WANT is the preferred ARM
+// I386 is set, its arm64 slice (else its arm64e slice) if ARM64 is set, else its 32-bit slice (WANT is the preferred ARM
 // subtype); the i386 slice comes last in every other choice. Empty if the file has no suitable slice.
 Bytes readImage(const std::string& path, int want, bool arm64, bool x86 = false, bool i386 = false);
 // The slice NAME (armv7, arm64, x86_64h, ...) of PATH; fails if the file has none.
@@ -92,7 +92,8 @@ std::string imageArchs(const std::string& path);   // "armv7, arm64", for messag
 // CPU type of the program, and for 32-bit ARM the best subtype that the processor (subtype WANT)
 // runs. A thin file is returned as it is; fails if a fat file has no such slice.
 Bytes readDylibImage(const std::string& path, uint32_t cpu, uint32_t sub, int want);
-bool imageIs64(const Bytes& d);  // thin arm64
+bool imageIs64(const Bytes& d);  // thin arm64 or arm64e
+bool imageIsArm64e(const Bytes& d); // thin arm64e
 bool imageIsX86(const Bytes& d); // thin x86_64
 bool imageIsA32(const Bytes& d); // thin arm64_32
 bool imageIsI386(const Bytes& d); // thin i386
@@ -133,6 +134,54 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
 // Fails when segment SEG at ADDR lies below what the host lets the runner map (Memory::lowestAddress).
 void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std::string& seg);
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path);
+// The pointers of the static arm64e image D, which loadMacho has mapped: ld64 links them into chains with
+// -threaded_starts_section. Nothing to do for other images.
+void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path);
+
+// A pointer slot in the chains of arm64e images (dyld_chained_ptr_arm64e_* of <mach-o/fixup-chains.h>, and the
+// threads of BIND_OPCODE_THREADED, which have the same layout).
+class Arm64eSlot {
+  uint64_t raw;
+
+public:
+  explicit Arm64eSlot(uint64_t raw) : raw(raw) {}
+
+  bool auth() const {
+    return raw >> 63;
+  }
+
+  bool bind() const {
+    return raw >> 62 & 1;
+  }
+
+  // Distance to the next slot, in units of the stride of the format.
+  uint64_t next() const {
+    return raw >> 51 & 0x7ff;
+  }
+
+  uint64_t ordinal(int bits) const {
+    return raw & ((1ull << bits) - 1);
+  }
+
+  // Of a bind without a signature: 19 bits, signed.
+  int64_t addend() const {
+    return (int64_t)(raw << 13) >> 45;
+  }
+
+  // Of a rebase. MACHHEADER: the address of the image. The target of a signed pointer is always an offset from it,
+  // that of another one with OFFSETS, else an address that moves with SLIDE.
+  uint64_t target(uint64_t machHeader, uint64_t slide, bool offsets) const {
+    if (auth()) {
+      return machHeader + (raw & 0xffffffff);
+    }
+
+    return ((raw & 0x7ffffffffffull) + (offsets ? machHeader : slide)) | (raw >> 43 & 0xff) << 56;
+  }
+
+  AuthPointer pointer(uint64_t addr, uint64_t value) const {
+    return {addr, value, (uint16_t)(raw >> 32), (raw >> 48 & 1) != 0, (uint8_t)(raw >> 49 & 3)};
+  }
+};
 
 // Advance once per command, even when the caller ignores its payload.
 class LoadCommands {

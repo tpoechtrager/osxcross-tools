@@ -30,6 +30,10 @@ public:
     return ftype == MH_EXECUTE;
   }
 
+  bool arm64e() const {
+    return cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E;
+  }
+
   // Name -> address (slid; bit 0 set for Thumb) of the external symbols this image defines, built
   // on first use.
   const SymMap& exports();

@@ -18,6 +18,7 @@ static const char* USAGE =
     "usage: emu-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--host-env] "
     "[--check-align]\n"
     "                   [--stack-mb STACK_MB] [--lib-dir DIR] [--slice N] [--slice-us US] [--trace[=FILE]] [--fixed-clock] [--gdb PORT]\n"
+    "                   [--no-ptrauth]\n"
     "                   [--unicorn | --native [--green-threads]]\n"
     "                   program ...\n";
 
@@ -209,7 +210,7 @@ Options parseOptions(int argc, char** argv) {
     if (a == "--arch") {
       if (!archCpuModel(val)) {
         usageError("argument --arch: invalid choice: '" + val +
-                   "' (armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, x86_64h, i386)");
+                   "' (armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, x86_64h, i386)");
       }
 
       o.arch = val;
@@ -271,6 +272,14 @@ Options parseOptions(int argc, char** argv) {
       }
 
       o.fixedClock = true;
+    } else if (a == "--no-ptrauth") {
+      if (has_val) {
+        usageError("argument --no-ptrauth: expected no value");
+      }
+
+      o.ptrauth = false;
+    } else if (a == "--ptrauth-noted") { // not in the usage text: see Options::ptrauthNoted
+      o.ptrauthNoted = true;
     } else if (a == "--guest-child") { // not in the usage text: see Options::guestChild
       o.guestChild = true;
     } else if (a == "--terminal-fd") { // not in the usage text: see Options::terminalFd

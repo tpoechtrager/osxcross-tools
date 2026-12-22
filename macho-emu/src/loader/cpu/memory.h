@@ -5,6 +5,14 @@
 
 enum { MEM_R = 1, MEM_W = 2, MEM_X = 4, MEM_ALL = 7 };
 
+// A pointer that the loader writes for an arm64e program. KEY: 0 IA, 1 IB, 2 DA, 3 DB.
+struct AuthPointer {
+  uint64_t addr, value;
+  uint16_t diversity;
+  bool addressDiversity;
+  uint8_t key;
+};
+
 class Memory {
 public:
   virtual ~Memory() {}
@@ -73,6 +81,14 @@ public:
   virtual bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
     (void)addr, (void)start, (void)end, (void)prot;
     return false;
+  }
+
+  // Write 8-byte pointers. A runner that checks the signatures of arm64e pointers signs them.
+  virtual void writeAuthPointers(const std::vector<AuthPointer>& pointers);
+
+  // The address in a pointer of the program that may be signed.
+  virtual uint64_t stripPointer(uint64_t p) const {
+    return p;
   }
 
   // The same, but an error is an internal error of the loader.

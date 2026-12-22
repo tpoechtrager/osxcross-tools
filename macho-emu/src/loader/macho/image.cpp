@@ -17,10 +17,6 @@ Image::Image(const std::string& p, Bytes data, bool wide_)
     throw Fail(EXIT_BAD_IMAGE, path + ": not a Mach-O file of this architecture");
   }
 
-  if (sub == CPU_SUBTYPE_ARM64E && wide && cpu == CPU_TYPE_ARM64) {
-    throw Fail(EXIT_BAD_IMAGE, path + ": arm64e images are not supported (pointer authentication)");
-  }
-
   thumb = cpu == CPU_TYPE_ARM;
   bool have_base = false;
   LoadCommands commands(d, wide ? 32 : 28);

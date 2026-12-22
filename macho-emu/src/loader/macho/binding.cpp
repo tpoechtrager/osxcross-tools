@@ -17,6 +17,8 @@ uint64_t DynLoader::segAddr(Image* img, uint64_t segi, uint64_t off, int size) {
 }
 
 void DynLoader::fix(Image* img) {
+  signedSlots.clear(); // of an image whose fixups failed
+
   if (img->hasChained) {
     chainedFixups(img);
   } else if (img->has_info) {
@@ -24,6 +26,9 @@ void DynLoader::fix(Image* img) {
   } else if (img->has_dysymtab) {
     relocationFixups(img);
   }
+
+  mem.writeAuthPointers(signedSlots);
+  signedSlots.clear();
 }
 
 // N bytes at ADDR (a pointer into the memory of the guest when there is one).
@@ -69,8 +74,16 @@ constexpr uint32_t MH_WEAK_DEFINES = 0x8000;
 
 enum ImportFormat { PlainImport = 1, ImportAddend = 2, ImportAddend64 = 3 };
 
-// Pointer32 is DYLD_CHAINED_PTR_32, the format of arm64_32 and other 32-bit images.
-enum PointerFormat { Pointer64 = 2, Pointer32 = 3, Pointer64Offset = 6 };
+// Pointer32 is DYLD_CHAINED_PTR_32, the format of arm64_32 and other 32-bit images. The formats of arm64e images: see
+// Arm64eSlot; PointerArm64eUserland and PointerArm64eUserland24 have offsets as targets, the latter binds with 24 bits.
+enum PointerFormat {
+  PointerArm64e = 1,
+  Pointer64 = 2,
+  Pointer32 = 3,
+  Pointer64Offset = 6,
+  PointerArm64eUserland = 9,
+  PointerArm64eUserland24 = 12
+};
 
 void DynLoader::chainedFixups(Image* img) {
   const Bytes& d = img->d;
@@ -168,14 +181,17 @@ void DynLoader::chainedFixups(Image* img) {
              page_count = get<uint16_t>(d, starts + so + 20);
     uint64_t seg_off = get<uint64_t>(d, starts + so + 8);
 
-    if (fmtp != Pointer64 && fmtp != Pointer32 && fmtp != Pointer64Offset) {
+    const bool arm64e =
+        fmtp == PointerArm64e || fmtp == PointerArm64eUserland || fmtp == PointerArm64eUserland24;
+
+    if (!arm64e && fmtp != Pointer64 && fmtp != Pointer32 && fmtp != Pointer64Offset) {
       throw Fail(EXIT_BAD_IMAGE,
                  fmt("%s: unsupported chained pointer format %u", path.c_str(), fmtp));
     }
 
     // The entries are 4 bytes in the 32-bit format and 8 bytes in the 64-bit formats. Both link their
-    // next entry in units of 4 bytes.
-    uint64_t width = fmtp == Pointer32 ? 4 : 8;
+    // next entry in units of 4 bytes, those of arm64e in units of 8 bytes.
+    uint64_t width = fmtp == Pointer32 ? 4 : 8, stride = arm64e ? 8 : 4;
     uint32_t max_valid = get<uint32_t>(d, starts + so + 16), starts_size = get<uint32_t>(d, starts + so);
 
     for (uint32_t pi = 0; pi < page_count; pi++) {
@@ -231,6 +247,12 @@ void DynLoader::chainedFixups(Image* img) {
           }
 
           uint64_t in_page = addr - page_addr;
+
+          if (in_page >= page_size) {
+            throw Fail(EXIT_BAD_IMAGE, fmt("%s: a chain of fixups leaves its page at 0x%llx", path.c_str(),
+                                           (unsigned long long)(addr - img->slide)));
+          }
+
           uint8_t* slot = page && in_page <= page_len && width <= page_len - in_page ? page + in_page : nullptr;
           uint64_t raw = 0;
 
@@ -240,12 +262,18 @@ void DynLoader::chainedFixups(Image* img) {
             raw = rd(img, addr, width);
           }
 
-          uint64_t nxt = fmtp == Pointer32 ? (raw >> 26) & 0x1f : (raw >> 51) & 0xfff, val;
-          bool bind = fmtp == Pointer32 ? raw >> 31 : raw >> 63;
+          const Arm64eSlot slot64e(raw);
+          uint64_t nxt = arm64e ? slot64e.next() : fmtp == Pointer32 ? (raw >> 26) & 0x1f : (raw >> 51) & 0xfff, val;
+          bool bind = arm64e ? slot64e.bind() : fmtp == Pointer32 ? raw >> 31 : raw >> 63;
 
           if (bind) {
             uint64_t ordinal = fmtp == Pointer32 ? raw & 0xfffff : raw & 0xffffff,
                      inline_addend = fmtp == Pointer32 ? (raw >> 20) & 0x3f : (raw >> 24) & 0xff;
+
+            if (arm64e) {
+              ordinal = slot64e.ordinal(fmtp == PointerArm64eUserland24 ? 24 : 16);
+              inline_addend = slot64e.auth() ? 0 : (uint64_t)slot64e.addend();
+            }
 
             if (ordinal >= targets.size()) {
               throw Fail(EXIT_BAD_IMAGE,
@@ -255,6 +283,8 @@ void DynLoader::chainedFixups(Image* img) {
 
             const Target& t = targets[ordinal];
             val = t.none ? 0 : t.v + (uint64_t)t.addend + inline_addend;
+          } else if (arm64e) {
+            val = slot64e.target(base, img->slide, fmtp != PointerArm64e);
           } else if (fmtp == Pointer32) {
             uint32_t target = raw & 0x3ffffff;
 
@@ -267,7 +297,9 @@ void DynLoader::chainedFixups(Image* img) {
             val = (target + (fmtp == Pointer64Offset ? base : img->slide)) | (high8 << 56);
           }
 
-          if (slot) {
+          if (arm64e && slot64e.auth() && val) {
+            signedSlots.push_back(slot64e.pointer(addr, val));
+          } else if (slot) {
             memcpy(slot, &val, width);
           } else {
             wr(img, addr, val, width);
@@ -277,7 +309,7 @@ void DynLoader::chainedFixups(Image* img) {
             break;
           }
 
-          addr += nxt * 4;
+          addr += nxt * stride;
         }
       }
     }
@@ -289,6 +321,12 @@ void DynLoader::chainedFixups(Image* img) {
 typedef std::function<void(uint64_t segi, uint64_t off, const std::string& name, int64_t ordinal,
                            int64_t addend, int flags, int typ)>
     BindFn;
+
+// BIND_OPCODE_THREADED of older arm64e images: its first form gives the size of a table, which the binds after it fill
+// (calls of the BindFn with a segment of NoSegment). The second form starts a chain of slots (Arm64eSlot) that refer to
+// the table.
+const uint64_t NoSegment = ~0ull;
+typedef std::function<void(uint64_t segi, uint64_t off)> ThreadFn;
 
 // The high nibble selects the operation. The low nibble carries its immediate operand.
 enum class BindMode { Regular, Lazy, Weak };
@@ -306,15 +344,19 @@ enum class BindOpcode : uint8_t {
   BindAddAddress = 0xa0,
   BindAddScaled = 0xb0,
   BindSkipping = 0xc0,
+  Threaded = 0xd0,
 };
 
-static void walkBinds(Image* img, uint64_t off, uint64_t size, BindMode mode, const BindFn& fn) {
+static void walkBinds(Image* img, uint64_t off, uint64_t size, BindMode mode, const BindFn& fn,
+                      const ThreadFn& thread) {
   const Bytes& d = img->d;
   uint64_t i = off, end = off + size;
   uint64_t w = img->w, a = 0, segi = 0;
   std::string name;
   int flags = 0, typ = PointerFixup;
   int64_t addend = 0, ordinal = 0;
+  bool table = false;
+  uint64_t tableSize = 0, tableUsed = 0;
 
   while (i < end) {
     uint8_t b = get<uint8_t>(d, i++);
@@ -367,11 +409,37 @@ static void walkBinds(Image* img, uint64_t off, uint64_t size, BindMode mode, co
         a += uleb(d, i);
         break;
 
+      case BindOpcode::Threaded:
+        if (!img->arm64e() || mode != BindMode::Regular) {
+          throw Fail(EXIT_BAD_IMAGE, img->path + ": threaded binds outside the binds of an arm64e image");
+        }
+
+        if (imm == 0 && !table) { // BIND_SUBOPCODE_THREADED_SET_BIND_ORDINAL_TABLE_SIZE_ULEB
+          tableSize = uleb(d, i);
+          table = true;
+        } else if (imm == 1 && table) { // BIND_SUBOPCODE_THREADED_APPLY
+          thread(segi, a);
+        } else {
+          throw Fail(EXIT_BAD_IMAGE, fmt("%s: unknown bind opcode 0x%x", img->path.c_str(), b));
+        }
+
+        break;
+
       case BindOpcode::Bind:
       case BindOpcode::BindAddAddress:
       case BindOpcode::BindAddScaled:
       case BindOpcode::BindSkipping: {
         uint64_t times = 1, skip = 0;
+
+        if (table) {
+          if (op != BindOpcode::Bind || tableUsed++ >= tableSize) {
+            throw Fail(EXIT_BAD_IMAGE, fmt("%s: bind opcode 0x%x does not fit the table of %llu threaded binds",
+                                           img->path.c_str(), b, (unsigned long long)tableSize));
+          }
+
+          fn(NoSegment, 0, name, ordinal, addend, flags, PointerFixup);
+          break;
+        }
 
         if (op == BindOpcode::BindSkipping) {
           times = uleb(d, i);
@@ -401,6 +469,43 @@ static void walkBinds(Image* img, uint64_t off, uint64_t size, BindMode mode, co
   }
 }
 
+// One chain of slots of BIND_OPCODE_THREADED, from offset OFF of segment SEGI on. TARGETS: the values of the table of
+// binds, 0 for a missing weak import.
+void DynLoader::threadedFixups(Image* img, uint64_t segi, uint64_t off, const std::vector<uint64_t>& targets) {
+  for (;;) {
+    const uint64_t addr = segAddr(img, segi, off, 8);
+    const Arm64eSlot slot(rd(img, addr, 8));
+    uint64_t value;
+
+    if (slot.bind()) {
+      if (slot.ordinal(16) >= targets.size()) {
+        throw Fail(EXIT_BAD_IMAGE, fmt("%s: threaded bind to import %llu, but there are %zu imports", img->path.c_str(),
+                                       (unsigned long long)slot.ordinal(16), targets.size()));
+      }
+
+      value = targets[slot.ordinal(16)];
+
+      if (value && !slot.auth()) {
+        value += (uint64_t)slot.addend();
+      }
+    } else {
+      value = slot.target(img->base + img->slide, img->slide, false);
+    }
+
+    if (slot.auth() && value) {
+      signedSlots.push_back(slot.pointer(addr, value));
+    } else {
+      wr(img, addr, value, 8);
+    }
+
+    if (!slot.next()) {
+      return;
+    }
+
+    off += slot.next() * 8;
+  }
+}
+
 void DynLoader::classicFixups(Image* img) {
   const uint32_t* info = img->info;
   uint64_t mask = img->w == 8 ? ~0ull : 0xffffffffull;
@@ -411,6 +516,7 @@ void DynLoader::classicFixups(Image* img) {
 
   std::vector<std::string> missing;
   std::unordered_set<std::string> seen_missing;
+  std::vector<uint64_t> threadTargets;
 
   struct BindStream {
     uint32_t off, size;
@@ -470,7 +576,16 @@ void DynLoader::classicFixups(Image* img) {
                 }
 
                 uint64_t val = (v + (uint64_t)addend) & mask;
+
+                if (segi == NoSegment) {
+                  threadTargets.push_back(val);
+                  return;
+                }
+
                 wr(img, segAddr(img, segi, o, img->w), val, img->w);
+              },
+              [&](uint64_t segi, uint64_t o) {
+                threadedFixups(img, segi, o, threadTargets);
               });
   }
 

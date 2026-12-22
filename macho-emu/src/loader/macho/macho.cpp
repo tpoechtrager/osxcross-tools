@@ -200,7 +200,8 @@ struct ArchName {
 static const ArchName ARCH_NAMES[] = {
     {"armv6", CPU_TYPE_ARM, ARM_V6, "1176"},   {"armv7", CPU_TYPE_ARM, ARM_V7, "a8"},
     {"armv7s", CPU_TYPE_ARM, ARM_V7S, "a15"},  {"armv7k", CPU_TYPE_ARM, ARM_V7K, "a7"},
-    {"arm64", CPU_TYPE_ARM64, 0, "max"},       {"arm64_32", CPU_TYPE_ARM64_32, 1, "max"},
+    {"arm64", CPU_TYPE_ARM64, 0, "max"},       {"arm64e", CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64E, "max"},
+    {"arm64_32", CPU_TYPE_ARM64_32, 1, "max"},
     {"x86_64", CPU_TYPE_X86_64, 3, "haswell"}, {"x86_64h", CPU_TYPE_X86_64, 8, "haswell"},
     {"i386", CPU_TYPE_I386, 3, "penryn"},
 };
@@ -222,10 +223,6 @@ static std::string sliceName(uint32_t cpu, uint32_t sub) {
     if (cpu == a.cpu && sub == a.sub) {
       return a.name;
     }
-  }
-
-  if (cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E) {
-    return "arm64e";
   }
 
   return fmt("cputype 0x%x subtype %u", cpu, sub);
@@ -334,14 +331,15 @@ Bytes readImage(const std::string& path, int want, bool arm64, bool x86, bool i3
   if (isFat(d)) {
     std::unordered_map<uint32_t, Bytes> slices; // ARM32 by subtype
     Bytes s64, s32, sx, s386;
-    bool h64 = false, h32 = false, hx = false, sxh = false;
+    bool h64 = false, h64e = false, h32 = false, hx = false, sxh = false;
 
     forEachSlice(d, [&](uint32_t ct, uint32_t st, const Bytes& sl) {
       if (ct == CPU_TYPE_ARM) {
         slices[st & 0xffffff] = sl;
-      } else if (ct == CPU_TYPE_ARM64 && !h64) {
-        s64 = sl;
+      } else if (ct == CPU_TYPE_ARM64 && (!h64 || (h64e && (st & 0xffffff) != CPU_SUBTYPE_ARM64E))) {
+        s64 = sl; // arm64e only if there is no arm64
         h64 = true;
+        h64e = (st & 0xffffff) == CPU_SUBTYPE_ARM64E;
       } else if (ct == CPU_TYPE_ARM64_32 && !h32) {
         s32 = sl;
         h32 = true;
@@ -426,6 +424,10 @@ static bool header2(const Bytes& d, uint32_t& magic, uint32_t& cpu) {
 bool imageIs64(const Bytes& d) {
   uint32_t m, c;
   return header2(d, m, c) && m == MH_MAGIC_64 && c == CPU_TYPE_ARM64;
+}
+
+bool imageIsArm64e(const Bytes& d) {
+  return imageIs64(d) && (get<uint32_t>(d, 8) & 0xffffff) == CPU_SUBTYPE_ARM64E;
 }
 
 bool imageIsX86(const Bytes& d) {
@@ -775,17 +777,12 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
     throw Fail(EXIT_BAD_IMAGE, path + ": too short for a Mach-O file");
   }
 
-  uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4), sub = get<uint32_t>(d, 8),
-           ftype = get<uint32_t>(d, 12), flags = get<uint32_t>(d, 24);
+  uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4), ftype = get<uint32_t>(d, 12), flags = get<uint32_t>(d, 24);
   if (bits == 64) {
     if (magic != MH_MAGIC_64 || (cpu != CPU_TYPE_ARM64 && cpu != CPU_TYPE_X86_64)) {
       throw Fail(EXIT_BAD_IMAGE, path + ": not an arm64 or x86_64 Mach-O file");
     }
 
-    if (cpu == CPU_TYPE_ARM64 && (sub & 0xffffff) == CPU_SUBTYPE_ARM64E) {
-      throw Fail(EXIT_BAD_IMAGE,
-                 path + ": arm64e images are not supported (pointer authentication)");
-    }
   } else if (magic != MH_MAGIC ||
              (cpu != CPU_TYPE_ARM && cpu != CPU_TYPE_ARM64_32 && cpu != CPU_TYPE_I386)) {
     throw Fail(EXIT_BAD_IMAGE, path + ": not a 32-bit ARM, arm64_32 or i386 Mach-O file");
@@ -925,6 +922,93 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
   }
 
   return entry;
+}
+
+void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path) {
+  if (!imageIsArm64e(d)) {
+    return;
+  }
+
+  uint64_t machHeader = 0, next = 0; // NEXT: behind the last slot
+  const auto segments = machoSegments(d);
+  auto bad = [&](const char* what, uint64_t v) {
+    return Fail(EXIT_BAD_IMAGE, fmt("%s: __thread_starts: %s 0x%llx", path.c_str(), what, (unsigned long long)v));
+  };
+  auto inSegment = [&](uint64_t addr) {
+    for (auto& seg : segments) {
+      if (seg.name != "__PAGEZERO" && seg.vmsize >= 8 && addr >= seg.vmaddr && addr - seg.vmaddr <= seg.vmsize - 8) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  for (auto& seg : segments) {
+    if (seg.name == "__TEXT") {
+      machHeader = seg.vmaddr;
+    }
+  }
+
+  std::vector<AuthPointer> pointers;
+
+  for (auto& seg : segments) {
+    for (auto& s : seg.secs) {
+      if (seg.name != "__TEXT" || s.name != "__thread_starts") {
+        continue;
+      }
+
+      if (s.size < 4 || s.size % 4 || s.addr < seg.vmaddr || s.addr - seg.vmaddr > seg.vmsize ||
+          s.size > seg.vmsize - (s.addr - seg.vmaddr)) {
+        throw bad("section of size", s.size);
+      }
+
+      // A word of flags (1: the stride is 8 bytes, else 4), then the offsets of the first slots from the mach header, in
+      // ascending order.
+      const uint64_t flags = mem.readWord(s.addr, 4), stride = flags & 1 ? 8 : 4;
+
+      if (flags > 1) {
+        throw bad("unknown flags", flags);
+      }
+
+      for (uint64_t o = 4; o + 4 <= s.size; o += 4) {
+        const uint64_t start = mem.readWord(s.addr + o, 4);
+
+        if (start == 0xffffffff) {
+          break;
+        }
+
+        for (uint64_t addr = machHeader + start;;) {
+          if (addr < next || !inSegment(addr)) {
+            throw bad(addr < next ? "overlapping chains at" : "a chain leaves the segments at", addr);
+          }
+
+          next = addr + 8;
+          const Arm64eSlot slot(mem.readWord(addr, 8));
+
+          if (slot.bind()) {
+            throw bad("a bind at", addr);
+          }
+
+          const uint64_t value = slot.target(machHeader, 0, false);
+
+          if (slot.auth()) {
+            pointers.push_back(slot.pointer(addr, value));
+          } else {
+            mem.writeWord(addr, value, 8);
+          }
+
+          if (!slot.next()) {
+            break;
+          }
+
+          addr += slot.next() * stride;
+        }
+      }
+    }
+  }
+
+  mem.writeAuthPointers(pointers);
 }
 
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path) {

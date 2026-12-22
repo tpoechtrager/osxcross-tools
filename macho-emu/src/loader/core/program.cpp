@@ -61,6 +61,14 @@ static void mapCommPage(Memory& m) {
   m.mustWrite(base, page, sizeof(page));
 }
 
+// The arm64e program runs without pointer authentication: say so once, not again for the programs that it starts.
+void Machine::notePtrauth(const std::string& reason) {
+  if (!args.ptrauthNoted) {
+    fprintf(stderr, "emu-run: pointer authentication is not performed for this arm64e program (%s)\n", reason.c_str());
+    args.ptrauthNoted = true;
+  }
+}
+
 uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   const Options& a = args;
   Memory& m = mem();
@@ -72,6 +80,10 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
   progCpu = get<uint32_t>(d, 4);
   progSub = get<uint32_t>(d, 8);
+
+  if (imageIsArm64e(d)) {
+    notePtrauth(a.native ? "native mode" : "no support in Unicorn mode");
+  }
 
   if (forMacOS(d)) {
     provideSystemVersion(a.osVersion ? a.osVersion : EMU_MACOS_VERSION);
@@ -113,6 +125,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     entry = loadImage(m, d, a.program);
     libPath = a.program;
     libHeader = textAddress(d);
+    fixStaticPointers(m, d, a.program);
 
     if (ai->reg64) {
       syms = machoSymbols(d);

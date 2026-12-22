@@ -1196,6 +1196,16 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
+# Programs for arm64e (tests/arm64e/run.sh, which builds its own programs for macOS; skipped without a macOS SDK).
+arm64e_check() {
+  [ $EMU_ARCH = arm64 ] || return 0
+  local out rc
+  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_RUN="$EMU_RUN" ARM64E_OUT="$OUT/arm64e" \
+    ARM64E_PREBUILT=${EMU_PREBUILT:-0} EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
+  case $out in *skipped*) echo "limit arm64e: $(echo "$out" | head -1)"; return;; esac
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^arm64e: '; echo "FAIL arm64e: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+}
 # AddressSanitizer of the GCC fork (tests/asan-gcc/run.sh; skipped without a GCC with libasan).
 asan_gcc_check() {
   case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
@@ -1320,6 +1330,7 @@ if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
+if [ -n "$EMU_ONLY" ] && [[ arm64e =~ $EMU_ONLY ]]; then arm64e_check; fi
 if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
 if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
@@ -1661,6 +1672,7 @@ fi
 [ -z "$EMU_ONLY" ] && vm_dyn_check
 [ -z "$EMU_ONLY" ] && ubsan_check
 [ -z "$EMU_ONLY" ] && asan_gcc_check
+[ -z "$EMU_ONLY" ] && arm64e_check
 [ -z "$EMU_ONLY" ] && backtrace_check
 [ -z "$EMU_ONLY" ] && fp_start_check
 [ -z "$EMU_ONLY" ] && personality_check

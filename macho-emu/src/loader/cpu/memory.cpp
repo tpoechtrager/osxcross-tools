@@ -107,3 +107,9 @@ bool Memory::discard(uint64_t addr, uint64_t size) {
 
   return true;
 }
+
+void Memory::writeAuthPointers(const std::vector<AuthPointer>& pointers) {
+  for (auto& p : pointers) {
+    writeWord(p.addr, p.value, 8);
+  }
+}

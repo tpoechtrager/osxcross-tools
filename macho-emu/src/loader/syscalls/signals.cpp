@@ -950,6 +950,12 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
     put(bm, L.ssOff + rw * r, st[r], ai.a64 && r == 33 ? 4 : rw); // cpsr is 4 bytes
   }
 
+  // __opaque_flags behind cpsr: __DARWIN_ARM_THREAD_STATE64_FLAGS_NO_PTRAUTH, fp, lr, sp and pc are not signed for the
+  // accessors of <mach/arm/_structs.h>.
+  if (m.arm64e()) {
+    put(bm, L.ssOff + 33 * 8 + 4, 1, 4);
+  }
+
   if (!c.write(info, bi.data(), bi.size()) || !c.write(uc, bu.data(), bu.size()) ||
       !c.write(mc, bm.data(), bm.size())) {
     // xnu sends SIGILL when it cannot write the frame, as after a stack overflow without an alternate stack.

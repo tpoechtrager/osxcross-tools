@@ -80,6 +80,7 @@ private:
     uint64_t fn, real, ptr;
   };
   std::vector<LibcInterposable> libcInterposable;
+  std::vector<AuthPointer> signedSlots; // of the image that fix is working on, written at its end
   bool openingBundle = false; // dlopen looks for its image: a bundle is fine (not as a dependency)
 
   std::string expand(const std::string& p, Image* img);
@@ -101,6 +102,7 @@ private:
   void fix(Image* img);
   void chainedFixups(Image* img);
   void classicFixups(Image* img);
+  void threadedFixups(Image* img, uint64_t segi, uint64_t off, const std::vector<uint64_t>& targets);
   void relocationFixups(Image* img);
   void rebase(Image* img, uint64_t off, uint64_t size);
   void undefined(Image* img, const std::vector<std::string>& missing);
