@@ -11,7 +11,10 @@
 #include <sys/resource.h>
 #include <sys/select.h>
 #include <sys/types.h>
+#include <sys/ioctl.h>
+#include <termios.h>
 #include <time.h>
+#include <util.h>
 #include <unistd.h>
 
 int setuid(uid_t uid) {
@@ -128,4 +131,23 @@ int fnmatch(const char* pattern, const char* string, int flags) {
   (void)string;
   (void)flags;
   return FNM_NOMATCH;
+}
+
+/* There are no pseudo terminals. */
+int openpty(int* amaster, int* aslave, char* name, struct termios* termp, struct winsize* winp) {
+  (void)amaster; (void)aslave; (void)name; (void)termp; (void)winp;
+  errno = ENOSYS;
+  return -1;
+}
+
+pid_t forkpty(int* amaster, char* name, struct termios* termp, struct winsize* winp) {
+  (void)amaster; (void)name; (void)termp; (void)winp;
+  errno = ENOSYS;
+  return -1;
+}
+
+int login_tty(int fd) {
+  (void)fd;
+  errno = ENOSYS;
+  return -1;
 }

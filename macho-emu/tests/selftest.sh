@@ -703,6 +703,17 @@ elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/nu
   echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
 fi
 fi
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+# libutil (openpty and forkpty) is a stand-in in the runtime directory: a program that links it must load.
+"$CLANG_REF" -O2 -c "$B/tests/selftest/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
+  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \
+     -o "$OUT/dyn-util" > "$OUT/dyn-util.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/dyn-util" ]; then echo "FAIL dyn-util: does not build"; fail=$((fail+1))
+elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
+  echo "FAIL dyn-util: exit $?: $(tail -1 "$OUT/dyn-util.err")"; fail=$((fail+1))
+fi
+fi
 if [ $EMU_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
