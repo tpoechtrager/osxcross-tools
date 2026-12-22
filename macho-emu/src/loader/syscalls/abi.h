@@ -69,6 +69,7 @@ enum Call : uint64_t {
   SemOpen = 0x1111, // emu_sem_open(name, oflag, mode, value): POSIX named semaphores (syscalls/semaphores.cpp)
   Sem = 0x1112,     // emu_sem(op, number or name)
   ThreadControl = 0x1190, // suspend, resume and registers of another thread (mach.c: thread_suspend and others)
+  Extras = 0x1160, // extended attributes and pseudo terminals (syscalls/extras.cpp)
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   SigWait = 0x1120, // sigwait(set): a pending signal of SET, 0 for none yet (syscalls/sigwait.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling thread

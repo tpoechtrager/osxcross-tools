@@ -1,0 +1,19 @@
+getattrlist file: 0
+length 100, returned 82028409 0 0 20b 0
+name at 68 length 5: file
+objtype 1, mtime same, owner same, mask same, fileid same
+link 1, total 5, ioblock same, datalength 5, data ends at name: 1
+getattrlist directory: 0
+directory returned 82028409 2 0, length 92
+plain: 0
+plain length 24, type 1
+fgetattrlist: 0
+getattrlistat: 0
+name file
+record length 48 type 1
+record length 40 type 2
+bulk: 2 entries: file sub
+setattrlist: 0
+mtime 1000000000 mode 600
+bad bitmapcount: -1 errno 22
+missing file: -1 errno 2

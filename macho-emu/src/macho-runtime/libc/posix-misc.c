@@ -19,7 +19,7 @@ extern int clock_gettime(int, struct timespec*);
 
 extern int emu_dup2(int, int);
 
-/* ---- copyfile: the data of a file, which is what libc++'s std::filesystem::copy_file asks for ---- */
+/* ---- copyfile state ---- */
 
 struct copyfile_state {
   int unused;
@@ -34,32 +34,7 @@ int copyfile_state_free(void* state) {
   return 0;
 }
 
-int fcopyfile(int from, int to, void* state, unsigned flags) {
-  char buf[8192];
-  (void)state;
-
-  if (!(flags & 8)) { /* COPYFILE_DATA: the only part that is copied */
-    return 0;
-  }
-
-  for (;;) {
-    ssize_t n = read(from, buf, sizeof buf), off = 0;
-
-    if (n < 0)
-      return -1;
-
-    if (n == 0)
-      return 0;
-
-    while (off < n) {
-      ssize_t w = write(to, buf + off, (size_t)(n - off));
-
-      if (w <= 0)
-        return -1;
-      off += w;
-    }
-  }
-}
+/* fcopyfile and copyfile are in copyfile.c. */
 
 /* The tick of mach_absolute_time is that of mach_timebase_info: 24 MHz on arm64, as on Apple silicon (numer 125,
    denom 3), a nanosecond elsewhere. The other clocks count nanoseconds. */

@@ -1,0 +1,31 @@
+posix_openpt: ok
+grantpt 0 unlockpt 0
+ptsname: ok
+ptsname_r: 0 same
+ptsname_r small buffer: -1
+open slave: ok, isatty slave 1
+tcsetattr: 0
+tcgetattr: 0
+read back: i 300 o 3 c 8b00 l 58a min 1 time 0 intr 3 eof 4 ispeed 9600 ospeed 9600
+cc: erase 127 kill 21 same as set 1
+tcsetattr drain: 0
+second: i 300 o 3 c cb00 l 580 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+speed: in 115200 out 115200
+tcsetattr bad action: -1 errno 22
+slave reads: 3 bytes: 68 69 0a
+master reads: 3 bytes: 61 0d 0a
+cfmakeraw: i 1 o 2 c 8b00 l 0 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+raw slave reads: 2 bytes: 78 79
+raw master reads: 2 bytes: 7a 0a
+TIOCSWINSZ: 0
+TIOCGWINSZ: 0 30 x 100
+tcflush 0 tcdrain 0
+openpty: 0
+name ok, isatty 1
+openpty termios: i 1 o 2 c 8b00 l 0 min 1 time 0 intr 3 eof 4 ispeed 115200 ospeed 115200
+window 24 x 80
+openpty without arguments: 0
+grantpt on a pipe: -1 errno 25
+ptsname on a pipe: NULL errno 25
+tcgetattr on a pipe: -1 errno 25
+isatty on a pipe: 0

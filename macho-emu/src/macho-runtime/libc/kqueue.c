@@ -7,6 +7,10 @@
 #include <sys/event.h>
 #include <time.h>
 
+#ifndef KEVENT_FLAG_IMMEDIATE /* SDKs before macOS 10.12 and iOS 10 lack it */
+#define KEVENT_FLAG_IMMEDIATE 1
+#endif
+
 extern long emu_kqueue(long op, void* block);
 extern int emu_clock_ns(int id, uint64_t* ns);
 

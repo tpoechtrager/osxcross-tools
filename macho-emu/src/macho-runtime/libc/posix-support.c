@@ -30,12 +30,6 @@ int proc_pid_rusage(int pid, int flavor, void* buffer) {
   return -1;
 }
 
-int backtrace(void** p, int n) {
-  (void)p;
-  (void)n;
-  return 0;
-}
-
 int task_get_exception_ports(void) {
   return 5;
 }
@@ -48,6 +42,7 @@ int task_set_exception_ports(void) {
 #include <stdint.h>
 #include <sys/mman.h>
 #include <sys/syslimits.h>
+#include <emu-old-sdk.h>
 extern int emu_info(uintptr_t, void*, unsigned);
 
 int _NSGetExecutablePath(char* buf, uint32_t* size) {
@@ -98,7 +93,7 @@ char* ctermid_r(char* s) {
 
 /* The system call of fork without the atfork handlers: this C library has none. */
 pid_t __fork(void) {
-  return fork();
+  return emu_c_fork();
 }
 
 int ftime(struct timeb* tb) {

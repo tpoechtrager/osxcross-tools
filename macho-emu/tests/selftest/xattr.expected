@@ -1,0 +1,44 @@
+empty list: 0 bytes, 0 names:
+size of the list: 0
+get missing: -1 errno 93
+remove missing: -1 errno 93
+set a: 0
+set b through the descriptor: 0
+set empty value: 0
+set binary value: 0
+create existing: -1 errno 17
+replace missing: -1 errno 93
+create and replace: -1 errno 22
+replace existing: 0
+position 1: -1 errno 22
+bad option: 0
+bad get option: 1
+get position 1: -1 errno 22
+get a: 1
+value [x]
+size of a: 1
+get a into 3 bytes: 1
+fget b: 5
+value [beta!]
+get empty: 0
+get binary: 3
+binary 01 00 ff
+list: 62 bytes, 4 names: com.example.a com.example.b com.example.bin com.example.empty
+flist: 62 bytes, 4 names: com.example.a com.example.b com.example.bin com.example.empty
+list into 5 bytes: -1 errno 34
+remove b: 0
+remove b again: -1 errno 93
+list after remove: 48 bytes, 3 names: com.example.a com.example.bin com.example.empty
+name of 127: 0
+name of 128: -1 errno 63
+empty name: -1 errno 22
+name of the host's kind: 0
+get that name: 1
+com.apple name: 0
+list at the end: 220 bytes, 6 names: com.apple.metadata:kMDItemWhereFroms com.example.a com.example.bin com.example.empty nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn user.x
+set on the link target: 0
+get through the link: 1
+get on the link itself: -1 errno 93
+missing file: -1 errno 2
+bad descriptor: -1 errno 9
+list of a missing file: -1 errno 2

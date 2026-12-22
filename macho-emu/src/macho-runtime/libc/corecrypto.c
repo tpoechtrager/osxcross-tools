@@ -44,7 +44,8 @@ static const uint32_t sha256_k[64] = {
 static const uint32_t sha256_init[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
                                         0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
 
-static void sha256_compress(void* st, size_t nblocks, const void* data) {
+/* Also used by commoncrypto.c. */
+__attribute__((visibility("hidden"))) void emu_sha256_compress(void* st, size_t nblocks, const void* data) {
   uint32_t* h = st;
   const unsigned char* p = data;
 
@@ -90,7 +91,7 @@ static void sha256_compress(void* st, size_t nblocks, const void* data) {
 /* ---- SHA-1 ---- */
 static const uint32_t sha1_init[5] = {0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476, 0xc3d2e1f0};
 
-static void sha1_compress(void* st, size_t nblocks, const void* data) {
+__attribute__((visibility("hidden"))) void emu_sha1_compress(void* st, size_t nblocks, const void* data) {
   uint32_t* h = st;
   const unsigned char* p = data;
 
@@ -224,9 +225,9 @@ static const unsigned char sha256_oid[] = {0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0
 static const unsigned char sha1_oid[] = {0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a};
 
 static const struct ccdigest_info sha256_info = {32, 32, 64, sizeof sha256_oid, sha256_oid,
-                                                 sha256_init, sha256_compress, digest_final};
+                                                 sha256_init, emu_sha256_compress, digest_final};
 static const struct ccdigest_info sha1_info = {20, 20, 64, sizeof sha1_oid, sha1_oid,
-                                               sha1_init, sha1_compress, digest_final};
+                                               sha1_init, emu_sha1_compress, digest_final};
 
 const struct ccdigest_info* ccsha256_di(void) {
   return &sha256_info;
@@ -248,10 +249,4 @@ int CCDigest(int algorithm, const void* data, size_t len, unsigned char* out) {
   ccdigest_update(di, ctx, len, data);
   di->final(di, ctx, out);
   return 0;
-}
-
-/* CommonCrypto's one-shot CC_SHA256 (strip hashes with it). */
-unsigned char* CC_SHA256(const void* data, uint32_t len, unsigned char* out) {
-  CCDigest(10, data, len, out);
-  return out;
 }

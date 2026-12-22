@@ -323,6 +323,17 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     hf |= POSIX_SPAWN_RESETIDS;
   }
 
+  bool ctty = false; // login_tty: a new session with a terminal that the file actions open
+  if (actions) {
+    for (auto& a : *actions) {
+      ctty = ctty || a.kind == Action::Ctty;
+    }
+  }
+
+  if (ctty) {
+    hf |= POSIX_SPAWN_SETSID;
+  }
+
   if (flags & SpawnSetPgroup) {
     hf |= POSIX_SPAWN_SETPGROUP;
     posix_spawnattr_setpgroup(&sa, attr->pgroup);
@@ -394,6 +405,20 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
         case Action::Chdir:
           posix_spawn_file_actions_addchdir_np(&fa, a.path.c_str());
           break;
+
+        case Action::Ctty: { // the first open of a terminal by a session leader makes it the controlling terminal
+          char tty[128];
+
+          if (a.fd > 2 && !files.count(a.fd)) {
+            break;
+          }
+
+          if (ttyname_r(a.fd, tty, sizeof tty) == 0) {
+            posix_spawn_file_actions_addopen(&fa, a.fd, tty, O_RDWR, 0);
+          }
+
+          break;
+        }
 
         case Action::Fchdir:
           posix_spawn_file_actions_addfchdir_np(&fa, a.fd);
@@ -501,6 +526,9 @@ void Syscalls::applyActions(const std::vector<SpawnAction>& actions, const Spawn
 
         break;
 
+      case Action::Ctty: // only for a started process (startProcess)
+        break;
+
       case Action::Fchdir:
         if (!guestFd(a.fd) || fchdir(a.fd) != 0) {
           fail(guestFd(a.fd) ? errno : EBADF);
@@ -580,8 +608,8 @@ void Syscalls::sysSpawn(uint64_t r0) {
       } else if (action == Action::Open) {
         actions.push_back(
             SpawnAction{action, (int)k[1], hostOpenFlags(k[2]), (int)k[3], m.cstring(ap)});
-      } else if (action == Action::Close || action == Action::Inherit ||
-                 action == Action::Fchdir) {
+      } else if (action == Action::Close || action == Action::Inherit || action == Action::Fchdir ||
+                 action == Action::Ctty) {
         actions.push_back(SpawnAction{action, (int)k[1], 0, 0, ""});
       } else if (action == Action::Chdir) {
         actions.push_back(SpawnAction{action, -1, 0, 0, m.cstring(ap)});

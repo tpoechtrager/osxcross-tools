@@ -218,7 +218,13 @@ char-rdev char-rdev 0
 mincore-pages mincore-pages 0
 malloc-classes malloc-classes 0
 stack-sizes stack-sizes 0
-mmap-fixed-replace mmap-fixed-replace 0"
+mmap-fixed-replace mmap-fixed-replace 0
+pty pty 0 -- --timeout 60
+pty-fork pty-fork 0 -- --timeout 60
+pty-ctty pty-ctty 0 -- --timeout 60
+pty-pgrp pty-pgrp 0 -- --timeout 60
+attrlist attrlist 0 -- --timeout 60
+attrlist-volume attrlist-volume 0 -- --timeout 60"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
@@ -276,6 +282,13 @@ thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
+commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
+commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
+commoncrypto-gcm commoncrypto-gcm 0 -- --timeout 300
+commoncrypto-gcm-stream commoncrypto-gcm-stream 0 -- --timeout 300
+xattr xattr 0 -- --timeout 60
+proc-sysctl proc-sysctl 0 -- --timeout 60
+copyfile-fsstat copyfile-fsstat 0 -- --timeout 60
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
 sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
@@ -458,6 +471,11 @@ fi
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # fork with --native works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
+# libproc.h exists in the macOS SDK only
+[ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
+libproc libproc 0 -- --timeout 60"
+# forkpty is tested under Unicorn only (with --native the child of fork runs as after vfork)
+[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^pty-(fork|ctty) ')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
@@ -610,6 +628,24 @@ if [ -f "$RT/libc++.1.dylib" ]; then
   fi
 fi
 }
+# backtrace_symbols names the frames with dladdr, which a static program does not have: a program that links libSystem
+# dynamically. The expected output is that of macOS 26 (the 64-bit format of the lines).
+backtrace_check() {
+[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+local rc
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/backtrace-dyn"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/backtrace.c" -o "$OUT/backtrace-dyn" > "$OUT/backtrace-dyn.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/backtrace-dyn" ]; then echo "FAIL backtrace: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
+if [ $rc != 0 ]; then echo "FAIL backtrace: exit $rc: $(tail -1 "$OUT/backtrace-dyn.out")"; fail=$((fail+1))
+elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
+  echo "FAIL backtrace: output differs from backtrace.expected:"
+  diff "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
+fi
+}
 dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
 # selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
@@ -750,6 +786,7 @@ if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
+if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1053,6 +1090,7 @@ fi
 [ -z "$EMU_ONLY" ] && vm_dyn_check
 [ -z "$EMU_ONLY" ] && ubsan_check
 [ -z "$EMU_ONLY" ] && asan_gcc_check
+[ -z "$EMU_ONLY" ] && backtrace_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

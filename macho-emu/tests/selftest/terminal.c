@@ -9,21 +9,21 @@
 #include <termios.h>
 #include <unistd.h>
 
-static int not_a_terminal(int fd) {
+static int not_a_terminal(int fd, int err) {
   struct winsize ws;
   struct termios t;
 
   errno = 0;
-  if (isatty(fd) != 0 || errno != ENOTTY)
+  if (isatty(fd) != 0 || errno != err)
     return 1;
   errno = 0;
-  if (ioctl(fd, TIOCGWINSZ, &ws) != -1 || errno != ENOTTY)
+  if (ioctl(fd, TIOCGWINSZ, &ws) != -1 || errno != err)
     return 1;
   errno = 0;
-  if (ioctl(fd, TIOCGETA, &t) != -1 || errno != ENOTTY)
+  if (ioctl(fd, TIOCGETA, &t) != -1 || errno != err)
     return 1;
   errno = 0;
-  if (tcgetattr(fd, &t) != -1 || errno != ENOTTY)
+  if (tcgetattr(fd, &t) != -1 || errno != err)
     return 1;
   return 0;
 }
@@ -37,14 +37,14 @@ int main(int argc, char** argv) {
     return 100;
 
   fd = open("/dev/null", O_RDONLY);
-  if (fd < 0 || not_a_terminal(fd))
+  if (fd < 0 || not_a_terminal(fd, ENOTTY))
     return 1;
-  if (not_a_terminal(-1) || not_a_terminal(99))
+  if (not_a_terminal(-1, EBADF) || not_a_terminal(99, EBADF))
     return 2;
 
   if (!strcmp(argv[1], "none")) {
     for (i = 0; i < 3; i++)
-      if (not_a_terminal(i))
+      if (not_a_terminal(i, ENOTTY))
         return 3 + i;
     return 0;
   }

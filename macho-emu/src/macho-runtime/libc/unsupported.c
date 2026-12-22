@@ -7,12 +7,6 @@
 #include <malloc/malloc.h>
 #include <mach-o/loader.h>
 
-#define UNAVAILABLE(name)                                                                          \
-  int name(void) {                                                                                 \
-    errno = ENOSYS;                                                                                \
-    return -1;                                                                                     \
-  }
-UNAVAILABLE(copyfile)
 /* dladdr and the other dyld functions are in dyld/dlfcn.c and dyld/dyld-images.c. */
 
 static int name16(const char* a, const char* b) {

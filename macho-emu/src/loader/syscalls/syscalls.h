@@ -65,7 +65,7 @@ private:
   std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side
   Kqueues kqueues{machine, *this};
 
-  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
+  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6, Ctty = 7 };
 
   struct SpawnAction {
     Action kind;
@@ -112,6 +112,8 @@ private:
   void sysClock(uint64_t kind);
   void sysHostInfo(uint64_t what);
   void sysTerminalInfo(uint64_t fd);
+  void sysExtras(uint64_t op, uint64_t block);
+  bool ownPty(int fd); // a pseudo terminal that the program opened (extras.cpp)
   void sysNet(uint64_t op, uint64_t block);
   void sysDyld(uint64_t req);
   void sysSysInfo(uint64_t what, uint64_t buf, uint64_t size);

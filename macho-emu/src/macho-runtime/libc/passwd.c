@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <emu-old-sdk.h>
 
 #define MAXFIELDS 7
 #define MAXMEM 256

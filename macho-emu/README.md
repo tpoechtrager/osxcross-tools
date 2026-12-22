@@ -431,6 +431,58 @@ programs that read a password often check only it and would otherwise show the p
 Programs that choose escape sequences by `isatty(2)` and `TERM` need the environment of the host:  
 use `emu-run --host-env` or `emu-run-native`.
 
+Pseudo terminals work: `posix_openpt`, `grantpt`, `unlockpt`, `ptsname`, `ptsname_r`, `openpty`, `login_tty`  
+and `forkpty`. `tcgetattr`, `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `TIOCSWINSZ`, `tcflush`, `tcdrain`, `tcflow`,  
+`tcsendbreak` and `cfmakeraw` work on the pseudo terminals that the program opened, with the flag values and  
+`c_cc` indices of Darwin converted to the host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo  
+terminal is always 8 bits without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and  
+`forkpty` start a new session in the child and make the slave its controlling terminal (a terminal that the  
+child opens first, or `TIOCSCTTY` in a copied child), so `/dev/tty` opens and job control works; with the  
+vfork-like `fork` of `--native` the loader does this when it starts the new program. `tcgetpgrp` and `tcsetpgrp`  
+work on pseudo terminals.  
+`forkpty` needs a fork that copies the process and fails with `ENOTSUP` with `--native` and real threads (see  
+[Starting other programs](#starting-other-programs)). Tests: [pty.c](tests/selftest/pty.c),  
+[pty-fork.c](tests/selftest/pty-fork.c) (Unicorn only).  
+
+### Extended attributes
+
+`getxattr`, `setxattr`, `listxattr`, `removexattr` and their `f` variants use the attributes of the host in the  
+namespace `user.` under the names that the program gives (a Linux `user.com.example.a` is `com.example.a`).  
+The names, the `XATTR_CREATE`/`XATTR_REPLACE` rules and the errno values (`ENOATTR` 93, `ENAMETOOLONG` for  
+names of 128 bytes or more) are those of macOS 26 ([xattr.c](tests/selftest/xattr.c)). A file system without  
+user attributes gives `ENOTSUP`. Linux keeps no `user.` attributes on symbolic links, so `XATTR_NOFOLLOW` on  
+a link finds none and cannot set one.  
+
+### Attribute lists
+
+`getattrlist`, `fgetattrlist`, `getattrlistat` and `getattrlistbulk` fill the buffer in the layout of macOS 26 (length,  
+`ATTR_CMN_RETURNED_ATTRS`, common, directory and file attributes, name data last) from `stat` and `statfs`.  
+Supported are the common attributes `NAME`, `DEVID`, `FSID`, `OBJTYPE`, `OBJTAG` (0), `OBJID`, the four times,  
+`BKUPTIME` (0), `OWNERID`, `GRPID`, `ACCESSMASK`, `FLAGS`, `FILEID`, `FULLPATH` and `ERROR`, the directory  
+attributes `LINKCOUNT`, `ENTRYCOUNT`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH` and the file attributes  
+`LINKCOUNT`, `TOTALSIZE`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH`, `DATAALLOCSIZE`. The volume attributes `FSTYPE`, `SIGNATURE` (0), `SIZE`, `SPACEFREE` and `SPACEAVAIL` (both the blocks available to users), `MINALLOCATION`, `ALLOCATIONCLUMP`, `IOBLOCKSIZE`, `MOUNTPOINT`, `NAME` (the last component of the mount point), `MOUNTFLAGS`, `MOUNTEDDEVICE`, `CAPABILITIES` (the values that macOS gives for APFS, the host's file system is not examined), `FSTYPENAME` and `SPACEUSED` are there. Other volume attributes and the fork attributes are  
+not (`EINVAL`, or left out with `FSOPT_PACK_INVAL_ATTRS`); `PARENTID`, `UUID` and the like are not returned.  
+`setattrlist` and `fsetattrlist` set the modification and access time, owner, group and mode. A buffer that is too  
+small gets the part that fits. Test: [attrlist.c](tests/selftest/attrlist.c) (64-bit only).  
+
+### Process information
+
+`sysctl` answers `KERN_PROC` with `KERN_PROC_PID`, `KERN_PROC_ALL`, `KERN_PROC_PGRP`, `KERN_PROC_UID` and  
+`KERN_PROC_RUID`, and `KERN_PROCARGS2`, from `/proc` of the host. For the program itself `KERN_PROCARGS2` gives its own  
+path, arguments and initial environment (not those of `emu-run`); for another process it gives what `/proc` has, which  
+for a guest started by the emulator is the command line of `emu-run`. With the macOS SDK (`<libproc.h>`)  
+`proc_pidinfo` (`PROC_PIDTASKINFO`, `PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`, `PROC_PIDLISTFDS`), `proc_pidpath`,  
+`proc_name` and `proc_listpids` work the same way. The list of descriptors of the program is that of the loader  
+process, so it includes descriptors that belong to the loader. Tests: [proc-sysctl.c](tests/selftest/proc-sysctl.c),  
+[libproc.c](tests/selftest/libproc.c) (macOS SDK only).  
+
+### copyfile and mounted file systems
+
+`copyfile` and `fcopyfile` copy regular files with `COPYFILE_DATA`, `COPYFILE_STAT` (mode, owner, times) and  
+`COPYFILE_XATTR` (the extended attributes above); `COPYFILE_ACL` does nothing, and directories  
+(`COPYFILE_RECURSIVE`) fail with `ENOTSUP`. `getfsstat` and `getmntinfo` list the mounts of `/proc/mounts` with  
+`statfs` of each mount point. Test: [copyfile-fsstat.c](tests/selftest/copyfile-fsstat.c).  
+
 ### Xcode's clang and ld
 
 macho-emu runs the `clang` and `ld` of Xcode and of the Command Line Tools, natively or under Unicorn.  
@@ -1175,6 +1227,28 @@ main queue with `dispatch_main`), barriers, target queues, suspension, queue-spe
   next timer in the virtual clock of Unicorn and `--green-threads`.
 - Messages that libdispatch logs before it crashes a program (`BUG IN CLIENT OF LIBDISPATCH`) go nowhere, as on a
   terminal of macOS; `--env LIBDISPATCH_LOG=stderr` shows them.
+
+### CommonCrypto
+
+`libc/commoncrypto.c` and `libc/commoncryptor.c` implement the interfaces of `<CommonCrypto/...>` that need  
+no hardware: `CC_MD4`, `CC_MD5`, `CC_SHA1`, `CC_SHA224`, `CC_SHA256`, `CC_SHA384` and `CC_SHA512` (one-shot and  
+`_Init`/`_Update`/`_Final`), `CCHmac*`, `CCKeyDerivationPBKDF` (PBKDF2 with HMAC-SHA-1 to SHA-512),  
+`CCRandomGenerateBytes` and `CCCryptor*` / `CCCrypt` for AES (128, 192, 256), DES, 3DES and RC4 in ECB, CBC,  
+CFB, CFB8, CTR and OFB mode, with PKCS7 padding for ECB and CBC. The results and the sizes of the output of  
+update and final are those of macOS 26 ([commoncrypto-digest.c](tests/selftest/commoncrypto-digest.c),  
+[commoncrypto-cryptor.c](tests/selftest/commoncrypto-cryptor.c)). `CCCryptorGCMOneshotEncrypt`, `CCCryptorGCMOneshotDecrypt` and the streaming `CCCryptorGCMAddIV`, `AddAAD`, `Encrypt`, `Decrypt`, `Final` and `Reset` of a `kCCModeGCM` cryptor (AES-GCM, IV of 12 bytes or more, as the SPI of macOS; a wrong tag gives `-4308` and the plaintext is written anyway) work too. Not implemented: CAST, RC2 and Blowfish  
+(`kCCUnimplemented`), CCM and XTS, `CCCalibratePBKDF`, `CC_MD2`. As on macOS, decrypting with padding does  
+not check the padding bytes, only a last byte between 1 and the block size is removed; `CCCryptorCreateFromData`  
+allocates the cryptor itself and ignores the memory it gets.  
+
+### Backtraces
+
+`backtrace` walks the frame pointer chain (r7 on 32-bit ARM, as Darwin has it) and ends at the first frame  
+pointer that is zero. `backtrace_symbols` and `backtrace_symbols_fd` print the lines of macOS 26 (`0   prog  
+0x0000000100003f40 main + 32`, with the symbol from `dladdr`). A static program has no image list, so  
+`dladdr` fails there and every line shows `???`; a program that links libSystem dynamically gets the names. The last  
+frame is the `start` function of the runtime's startup code, where macOS shows `start` in dyld.  
+Test: [backtrace.c](tests/selftest/backtrace.c), 64-bit only (32-bit lines have 8 hex digits).  
 
 ### Locales and wide characters
 

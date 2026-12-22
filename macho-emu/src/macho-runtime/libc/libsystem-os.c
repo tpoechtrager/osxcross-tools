@@ -213,17 +213,6 @@ int mkpath_np(const char* path, mode_t mode) {
   return err;
 }
 
-ssize_t fgetxattr(int fd, const char* name, void* value, size_t size, uint32_t position, int options) {
-  (void)fd;
-  (void)name;
-  (void)value;
-  (void)size;
-  (void)position;
-  (void)options;
-  errno = ENOTSUP;
-  return -1;
-}
-
 /* ---- random numbers, time, the page size ---- */
 void arc4random_buf(void* buf, size_t n) {
   unsigned char* p = buf;
