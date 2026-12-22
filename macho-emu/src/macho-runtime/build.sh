@@ -108,6 +108,8 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysctl.c
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-info.c" -o "$O/obj/mach-info.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-semaphore.c" -o "$O/obj/mach-semaphore.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-semaphore.c" -o "$O/obj/posix-semaphore.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale-variants.c" -o "$O/obj/locale-variants.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fnmatch.c" -o "$O/obj/fnmatch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/terminal.c" -o "$O/obj/terminal.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/obj/file-info.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
