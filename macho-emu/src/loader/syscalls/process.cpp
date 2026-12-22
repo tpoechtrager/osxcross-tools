@@ -188,8 +188,8 @@ void Syscalls::inheritForExec(bool on) {
   }
 }
 
-// The errno that execve of PATH will most likely fail with, or 0: with real threads the helper has ended before the
-// call, and the program could not go on. A shell runs a file itself after ENOEXEC.
+// The errno that execve of PATH fails with on Darwin or will most likely fail with here, or 0. With real threads the
+// helper has ended before the call of the host, and the program could not go on. A shell runs a file itself after ENOEXEC.
 static int execError(const std::string& path) {
   struct stat st;
   char head[256] = "";
@@ -229,7 +229,21 @@ static int execError(const std::string& path) {
   }
 
   std::string interpreter = line.substr(from, line.find_first_of(" \t", from) - from);
-  return access(interpreter.c_str(), X_OK) != 0 ? errno : 0;
+
+  if (access(interpreter.c_str(), X_OK) != 0) {
+    return errno;
+  }
+
+  // Darwin does not run a script whose interpreter is a script; Linux does.
+  char magic[2] = "";
+  fd = open(interpreter.c_str(), O_RDONLY | O_CLOEXEC);
+
+  if (fd >= 0) {
+    n = read(fd, magic, sizeof magic);
+    close(fd);
+  }
+
+  return n == 2 && !memcmp(magic, "#!", 2) ? ENOEXEC : 0;
 }
 
 #ifndef __APPLE__
@@ -416,11 +430,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 #endif
 
   if (exec) {
-    if (machine.cpu().realThreads()) { // no thread of the helper may outlive the program that this replaces
-      if (int e = execError(path)) {
-        throw std::system_error(e, std::generic_category());
-      }
+    if (int e = execError(path)) {
+      throw std::system_error(e, std::generic_category());
+    }
 
+    if (machine.cpu().realThreads()) { // no thread of the helper may outlive the program that this replaces
       machine.cpu().shutdown();
     }
 

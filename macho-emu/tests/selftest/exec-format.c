@@ -37,6 +37,13 @@ int main(void) {
   CHECK(run(name, "echo script\n") == ENOEXEC);
   CHECK(run(name, "") == ENOEXEC);
   CHECK(run(name, "#!/nonexistent/interpreter -x\n") == ENOENT);
+  char script[] = "/tmp/exec-format.XXXXXX", line[64]; /* the interpreter is a script */
+  int sfd = mkstemp(script);
+  CHECK(sfd >= 0 && write(sfd, "#!/bin/sh\n", 10) == 10 && close(sfd) == 0 && chmod(script, 0755) == 0);
+  snprintf(line, sizeof line, "#!%s\n", script);
+  int e = run(name, line);
+  unlink(script);
+  CHECK(e == ENOEXEC);
   CHECK(run("/tmp", NULL) == EACCES);
   CHECK(run("/nonexistent/program", NULL) == ENOENT);
   pid_t pid = fork(); /* also in the child of a fork, which then runs a program that exists */
