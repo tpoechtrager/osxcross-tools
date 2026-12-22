@@ -123,6 +123,29 @@ const void* _dyld_get_dyld_header(void) {
   return (const void*)emu_dyld_header;
 }
 
+/* The LC_UUID of the image with the mach header MH; false for a header that is no loaded image (macOS 26 also
+   answers false for an address that is not the header of an image). */
+_Bool _dyld_get_image_uuid(const void* mh, unsigned char uuid[16]) {
+  const uint32_t* h = mh;
+  const char* lc;
+  int known = mh && (uintptr_t)mh == emu_dyld_header;
+
+  for (int k = 0; !known && mh && k < EMU_MAX_IMAGES && emu_images[k].mh; k++)
+    known = emu_images[k].end && emu_images[k].mh == (uintptr_t)mh;
+  if (!known)
+    return 0;
+  lc = (const char*)mh + (h[0] == 0xfeedfacf ? 32 : 28); /* mach_header_64 or mach_header */
+  for (uint32_t i = 0; i < h[4]; i++) {                  /* ncmds */
+    if (((const uint32_t*)lc)[0] == 0x1b) {                /* LC_UUID */
+      for (int b = 0; b < 16; b++)
+        uuid[b] = (unsigned char)lc[8 + b];
+      return 1;
+    }
+    lc += ((const uint32_t*)lc)[1];
+  }
+  return 0;
+}
+
 const void* _NSGetMachExecuteHeader(void) {
   return _dyld_get_image_header(0);
 }

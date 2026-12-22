@@ -367,6 +367,34 @@ extern int emu_fork(void);
 extern int emu_execve(const char*, char* const[], char* const[], const uint32_t*);
 extern char** environ;
 
+/* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
+   registration after it. */
+#define MAX_ATFORK 64
+static void (*atfork[MAX_ATFORK][3])(void);
+static int n_atfork;
+
+int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)) {
+  if (n_atfork == MAX_ATFORK)
+    return ENOMEM;
+  atfork[n_atfork][0] = prepare;
+  atfork[n_atfork][1] = parent;
+  atfork[n_atfork][2] = child;
+  n_atfork++;
+  return 0;
+}
+
+static void atfork_prepare(void) {
+  for (int i = n_atfork - 1; i >= 0; i--)
+    if (atfork[i][0])
+      atfork[i][0]();
+}
+
+static void atfork_after(int child) {
+  for (int i = 0; i < n_atfork; i++)
+    if (atfork[i][child ? 2 : 1])
+      atfork[i][child ? 2 : 1]();
+}
+
 #ifdef __LP64__
 /* --native with real threads cannot copy the process (the loader answers emu_fork with ENOTSUP). fork (fork.S) then
    starts a child that runs in the parent's process, on its stack, until it calls execve or _exit, as after vfork. The
@@ -383,8 +411,13 @@ static struct {
 } vfork_child;
 
 long emu_fork_try(void) { /* called by fork.S; -1000 starts the child described above */
-  int r = emu_fork();
+  int r;
 
+  atfork_prepare();
+  r = emu_fork();
+  /* The child of the -1000 path runs in this process until execve or _exit, as after vfork, which runs no handlers
+     of pthread_atfork: the PARENT handlers release what PREPARE took. */
+  atfork_after(r == 0);
   if (r == -ENOTSUP)
     return -1000;
   if (r < 0) {
@@ -463,8 +496,11 @@ void emu_vfork_exit(int status) {
 }
 
 pid_t fork(void) {
-  int r = emu_fork();
+  int r;
 
+  atfork_prepare();
+  r = emu_fork();
+  atfork_after(r == 0);
   if (r < 0) {
     errno = -r;
     return -1;

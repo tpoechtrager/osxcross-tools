@@ -7,6 +7,13 @@
 char os_log_default[64] __asm__("__os_log_default");
 char os_log_disabled[64] __asm__("__os_log_disabled");
 
+/* The plain message of libsystem_trace's os_log_simple: dropped as the others. */
+void _os_log_simple(uint8_t type, const char* subsystem, const char* message) {
+  (void)type;
+  (void)subsystem;
+  (void)message;
+}
+
 _Bool os_log_type_enabled(void* log, uint8_t type) {
   return log != (void*)os_log_disabled && type != 2; /* OS_LOG_TYPE_DEBUG */
 }

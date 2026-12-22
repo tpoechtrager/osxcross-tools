@@ -1066,7 +1066,10 @@ Other calls that AddressSanitizer wraps: `tsearch`, `tfind`, `tdelete` and `twal
 `getpass` (without turning off the echo); the Ethernet address calls with `/etc/ethers` of the host  
 ([libc/network-databases.c](src/macho-runtime/libc/network-databases.c)). `getutxent` and the other utmpx  
 calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and `mlockall` and  
-`munlockall` with `ENOSYS`, as on macOS 26.  
+`munlockall` with `ENOSYS`, as on macOS 26. For the ASan runtime of Xcode's clang: `sandbox_check` allows  
+everything, `_dyld_get_image_uuid` gives the `LC_UUID` of a loaded image, and `pthread_atfork` registers  
+handlers that `fork` runs. That runtime still stops at the sysctl `vm.debug_range_enabled`, which the  
+emulator does not have.  
 
 ## Known limits
 

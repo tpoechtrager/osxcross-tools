@@ -123,6 +123,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsuppor
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-zone.c" -o "$O/obj/malloc-zone.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/os-log.c" -o "$O/obj/os-log.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/passwd.c" -o "$O/obj/passwd.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sandbox.c" -o "$O/obj/sandbox.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fstab.c" -o "$O/obj/fstab.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/tsearch.c" -o "$O/obj/tsearch.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wordexp.c" -o "$O/obj/wordexp.o"

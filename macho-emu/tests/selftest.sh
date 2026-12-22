@@ -337,6 +337,9 @@ mach-threads mach-threads 0"
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
+# The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/sandbox.c and others).
+TABLE="$TABLE
+asan-ios-calls asan-ios-calls 0"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
@@ -383,7 +386,8 @@ process process 0 -- --env INHERITED=guest
 fork-exit fork-exit 0 -- --timeout 20
 pipe pipe 0 -- --timeout 60
 net-fork net-fork 0 -- --timeout 60
-exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest"
+exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest
+asan-ios-calls-fork asan-ios-calls 0 -- --timeout 60 --env FORK=1"
 fi
 if [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then   # no ldxr: lock cmpxchg
   TABLE=$(echo "$TABLE" | grep -v '^thr-excl ')
