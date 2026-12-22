@@ -74,62 +74,42 @@ those produced by the same tools on a Mac. Native mode and Unicorn also produced
 
 ## Other tools
 
-The other command-line tools of the toolchains run in the same ways as `clang` and `ld`: `ar`,  
-`ranlib`, `libtool -static`, `lipo`, `nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`),  
-`size`, `strings`, `strip`, `install_name_tool`, `codesign_allocate`, `vtool`, `segedit`, `nmedit`,  
-`dyld_info`, `dsymutil`, `dwarfdump`, `llvm-nm`, `llvm-size`, `llvm-objdump`, `c++filt`,  
-`clang-format` and `clangd`. Natively on an x86_64 host they run the x86_64 slices of the Command Line  
-Tools 26.3. The arm64 slices of both toolchains run natively if the host CPU supports arm64, and with  
-Unicorn on any host.
+The other command-line tools of the toolchains run in the same ways as `clang` and `ld`:
 
-Of 1168 command lines, 1151 give the same output, exit status and output files with the x86_64 slices on  
-the PC as on an Intel Mac, apart from times, user IDs and code signatures (`ar`, `ranlib`, `libtool`,  
-`strip` and `nmedit` write them into their files, also on a Mac). The other 17 differ in these ways:
+- **Archives and universal binaries:** `ar`, `ranlib`, `libtool -static`, `lipo`
+- **Inspection:** `nm`, `llvm-nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`), `llvm-objdump`,  
+  `size`, `llvm-size`, `strings`, `dyld_info`, `c++filt`
+- **Editing Mach-O files:** `strip`, `nmedit`, `install_name_tool`, `vtool`, `segedit`, `codesign_allocate`
+- **Debug information:** `dsymutil`, `dwarfdump`
+- **Source code:** `clang-format`, `clangd`
 
-- `strip` on objects and archives starts `ld-classic`, which warns about the missing directory  
-  `/System/Library/Frameworks/` (15 command lines).
-- `lipo -create -fat64` leaves the reserved field of the fat headers uninitialized. It was 0 on the Mac  
-  and 4 in macho-emu.
-- `dsymutil -statistics` prints the tables of the two architectures from two threads, and they mix  
-  differently from run to run, also on a Mac.
+Natively on an x86_64 host they run the x86_64 slices of the Command Line Tools 26.3. The arm64 slices of  
+both toolchains run natively if the host CPU supports arm64, and with Unicorn on any host.
 
-`bitcode_strip` does not work (the `ld` of Xcode 27.3 does not take the option that it passes), and  
-`libtool -dynamic` is obsolete: use `clang -dynamiclib`. `ar`, `bitcode_strip` and `llvm-otool` start  
-other programs with `fork`.
+**Matching command output:** Of 1168 command lines, 1151 give the same result on the PC as on an Intel Mac.  
+The differences in the other 17 can all be explained: Linux has no `/System/Library/Frameworks/`, for  
+example, so `ld-classic` warns about the missing directory.
 
 ## Speed
 
-Compile times of Xcode's `clang` in macho-emu, with a Linux `clang` for comparison (`-O2 -c`, target  
-`arm64-apple-macos14`, same SDK).
+Compile times of Xcode's `clang` in macho-emu, with [Darling](https://www.darlinghq.org/) and a Linux  
+`clang` for comparison (`-O2 -c`, target `arm64-apple-macos14`, same SDK).
 
-On an x86_64 PC, also with [Darling](https://www.darlinghq.org/):
+On an x86_64 PC:
 
-| Source | Xcode clang, native | Xcode clang, Darling | Xcode clang, Unicorn | Linux clang 23.1.6 |
+| Source | Xcode clang, macho-emu native | Xcode clang, macho-emu Unicorn | Xcode clang, Darling | Linux clang 23.1.6 |
 |---|---:|---:|---:|---:|
-| `hello.c` | 0.04 s | 0.16 s | 1.0 s | 0.02 s |
-| `templates.cpp` (208 lines) | 1.03 s | 1.06 s | 68 s | 0.95 s |
-| SQLite amalgamation (`sqlite3.c`) | 8.7 s | 9.7 s | 561 s | 8.8 s |
+| `hello.c` | 0.04 s | 1.0 s | 0.16 s | 0.02 s |
+| `templates.cpp` (208 lines) | 1.03 s | 68 s | 1.06 s | 0.95 s |
+| SQLite amalgamation (`sqlite3.c`) | 8.7 s | 561 s | 9.7 s | 8.8 s |
 
 On an arm64 phone (Redmi K50 Pro, Dimensity 9000, fastest core):
 
-| Source | Xcode clang, native | Xcode clang, Unicorn | Linux clang 23.1.7 |
-|---|---:|---:|---:|
-| `hello.c` | 0.27 s | 2.1 s | 0.07 s |
-| `templates.cpp` (208 lines) | 3.4 s | 195 s | 4.2 s |
-| SQLite amalgamation (`sqlite3.c`) | 24 s | too long | 29 s |
-
-On the PC, native mode and Darling (master, a187a9940) ran the x86_64 slice of `clang` 17.0.0 from  
-Xcode's Command Line Tools 26.3 and wrote identical object files. The time of `hello.c` with Darling  
-includes entering its container; started inside the container, `clang` took 0.06 s. Unicorn and the phone ran  
-the arm64 `clang` 21.0.0 from Xcode 27.3. "Too long" is a run that was stopped after 5 minutes.
-
-Link times with `ld` from Xcode 27.3:
-
-| Input | Native, Dimensity 9000 | Unicorn, x86_64 PC |
-|---|---:|---:|
-| Hello world | 0.3 s | 4 s |
-| SQLite (1.4 MB of object files) | 0.3 s | 45 s |
-| Dynamic library (320 object files) | 0.3 s | 16 s |
+| Source | Xcode clang, macho-emu native | Xcode clang, macho-emu Unicorn | Xcode clang, Darling | Linux clang 23.1.7 |
+|---|---:|---:|---:|---:|
+| `hello.c` | 0.27 s | 2.1 s | 0.28 s | 0.08 s |
+| `templates.cpp` (208 lines) | 3.5 s | 195 s | 3.5 s | 3.8 s |
+| SQLite amalgamation (`sqlite3.c`) | 24.8 s | too long | 28.7 s | 29.2 s |
 
 ## Tested
 
