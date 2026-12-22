@@ -725,3 +725,125 @@ int CCCrypt(uint32_t op, uint32_t alg, uint32_t options, const void* key, size_t
   CCCryptorRelease(c);
   return st;
 }
+
+/* ---- AES-GCM (the one-shot functions of CommonCryptorSPI.h) ---- */
+static void gcm_mult(unsigned char* x, const unsigned char* h) {
+  unsigned char z[16] = {0}, v[16];
+
+  memcpy(v, h, 16);
+
+  for (int i = 0; i < 128; i++) {
+    if (x[i >> 3] & (0x80 >> (i & 7)))
+      for (int j = 0; j < 16; j++)
+        z[j] ^= v[j];
+
+    int lsb = v[15] & 1;
+
+    for (int j = 15; j > 0; j--)
+      v[j] = (unsigned char)((v[j] >> 1) | (v[j - 1] << 7));
+    v[0] >>= 1;
+
+    if (lsb)
+      v[0] ^= 0xe1;
+  }
+
+  memcpy(x, z, 16);
+}
+
+static void ghash_update(unsigned char* y, const unsigned char* h, const unsigned char* data, size_t n) {
+  while (n) {
+    size_t take = n < 16 ? n : 16;
+
+    for (size_t i = 0; i < take; i++)
+      y[i] ^= data[i];
+    gcm_mult(y, h);
+    data += take;
+    n -= take;
+  }
+}
+
+static void put_be64(unsigned char* p, uint64_t v) {
+  for (int i = 7; i >= 0; i--, v >>= 8)
+    p[i] = (unsigned char)v;
+}
+
+static int gcm_run(int encrypt, uint32_t alg, const void* key, size_t keyLength, const void* iv, size_t ivLength,
+                   const void* aData, size_t aDataLength, const void* in, size_t len, void* out, unsigned char* tag,
+                   size_t tagLength, unsigned char* tagOut) {
+  aes_key k;
+  unsigned char h[16] = {0}, j0[16], ctr[16], ks[16], y[16] = {0}, lens[16], full[16];
+  const unsigned char* src = in;
+  unsigned char* dst = out;
+
+  if (alg != ALG_AES || !key || (!iv && ivLength) || ivLength < 12 || tagLength > 16 || tagLength == 0 || (len && (!in || !out)))
+    return kCCParamError;
+  if (keyLength != 16 && keyLength != 24 && keyLength != 32)
+    return kCCKeySizeError;
+
+  aes_expand(&k, key, keyLength);
+  aes_encrypt_block(&k, h, h);
+
+  if (ivLength == 12) {
+    memcpy(j0, iv, 12);
+    j0[12] = j0[13] = j0[14] = 0;
+    j0[15] = 1;
+  } else {
+    unsigned char l[16] = {0};
+    unsigned char yy[16] = {0};
+
+    ghash_update(yy, h, iv, ivLength);
+    put_be64(l + 8, (uint64_t)ivLength * 8);
+    ghash_update(yy, h, l, 16);
+    memcpy(j0, yy, 16);
+  }
+
+  ghash_update(y, h, aData, aDataLength);
+  memcpy(ctr, j0, 16);
+
+  for (size_t off = 0; off < len; off += 16) {
+    size_t n = len - off < 16 ? len - off : 16;
+    unsigned char block[16] = {0};
+
+    for (int i = 15; i >= 12; i--)
+      if (++ctr[i])
+        break;
+    aes_encrypt_block(&k, ctr, ks);
+
+    if (!encrypt)
+      memcpy(block, src + off, n);
+    for (size_t i = 0; i < n; i++)
+      dst[off + i] = (unsigned char)(src[off + i] ^ ks[i]);
+    if (encrypt)
+      memcpy(block, dst + off, n);
+    ghash_update(y, h, block, n < 16 ? 16 : n); /* the last block is padded with zeros */
+  }
+
+  put_be64(lens, (uint64_t)aDataLength * 8);
+  put_be64(lens + 8, (uint64_t)len * 8);
+  ghash_update(y, h, lens, 16);
+  aes_encrypt_block(&k, j0, full);
+
+  for (int i = 0; i < 16; i++)
+    full[i] ^= y[i];
+
+  if (encrypt) {
+    memcpy(tagOut, full, tagLength);
+    return kCCSuccess;
+  }
+
+  return memcmp(full, tag, tagLength) == 0 ? kCCSuccess : -4308; /* kCCUnspecifiedError, with the plaintext written */
+}
+
+int CCCryptorGCMOneshotEncrypt(uint32_t alg, const void* key, size_t keyLength, const void* iv, size_t ivLength,
+                               const void* aData, size_t aDataLength, const void* dataIn, size_t dataInLength,
+                               void* dataOut, void* tagOut, size_t tagLength) {
+  return gcm_run(1, alg, key, keyLength, iv, ivLength, aData, aDataLength, dataIn, dataInLength, dataOut, NULL,
+                 tagLength, tagOut);
+}
+
+int CCCryptorGCMOneshotDecrypt(uint32_t alg, const void* key, size_t keyLength, const void* iv, size_t ivLength,
+                               const void* aData, size_t aDataLength, const void* dataIn, size_t dataInLength,
+                               void* dataOut, const void* tagIn, size_t tagLength) {
+  return gcm_run(0, alg, key, keyLength, iv, ivLength, aData, aDataLength, dataIn, dataInLength, dataOut,
+                 (unsigned char*)(uintptr_t)tagIn, tagLength, NULL);
+}

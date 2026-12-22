@@ -267,6 +267,7 @@ time-format time-format 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
+commoncrypto-gcm commoncrypto-gcm 0 -- --timeout 300
 xattr xattr 0 -- --timeout 60
 proc-sysctl proc-sysctl 0 -- --timeout 60
 copyfile-fsstat copyfile-fsstat 0 -- --timeout 60
