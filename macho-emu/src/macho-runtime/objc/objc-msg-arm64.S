@@ -165,3 +165,26 @@ _objc_release_x\n:
   RELEASE_XN 27
   RELEASE_XN 28
 #endif
+
+// imp_implementationWithBlock (objc-runtime.c): trampoline i is called as a method (self, _cmd, args...) and calls
+// the block in _emu_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
+// Each trampoline is 32 bytes long. On arm64_32 pointers and the invoke field (offset 12) are 32 bits wide.
+  .globl __emu_objc_block_trampolines
+  .p2align 5
+__emu_objc_block_trampolines:
+  .set ti, 0
+  .rept 512
+  mov x1, x0
+  adrp x16, __emu_objc_block_table@PAGE
+  add x16, x16, __emu_objc_block_table@PAGEOFF
+#ifdef __LP64__
+  ldr x0, [x16, #8*ti]
+  ldr x16, [x0, #16]
+#else
+  ldr w0, [x16, #4*ti]
+  ldr w16, [x0, #12]
+#endif
+  br x16
+  .p2align 5
+  .set ti, ti+1
+  .endr

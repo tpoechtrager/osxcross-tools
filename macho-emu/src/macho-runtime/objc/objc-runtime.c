@@ -1976,3 +1976,53 @@ const char* class_getImageName(Class cls) {
   Dl_info info;
   return cls && dladdr(cls, &info) ? info.dli_fname : NULL;
 }
+
+// --- imp_implementationWithBlock -------------------------------------------------------------------------------
+// A fixed pool of trampolines (objc-msg-*.S); trampoline i calls the block in slot i.
+#define BLOCK_TRAMPOLINES 512
+#if defined(__x86_64__)
+#define TRAMPOLINE_SIZE 16
+#else
+#define TRAMPOLINE_SIZE 32
+#endif
+extern char _emu_objc_block_trampolines[];
+void* _emu_objc_block_table[BLOCK_TRAMPOLINES];
+static pthread_mutex_t block_imp_lock = PTHREAD_MUTEX_INITIALIZER;
+
+IMP imp_implementationWithBlock(id block) {
+  void* copy = _Block_copy(block);
+  pthread_mutex_lock(&block_imp_lock);
+  for (int i = 0; i < BLOCK_TRAMPOLINES; i++)
+    if (!_emu_objc_block_table[i]) {
+      _emu_objc_block_table[i] = copy;
+      pthread_mutex_unlock(&block_imp_lock);
+      return (IMP)(void*)(_emu_objc_block_trampolines + i * TRAMPOLINE_SIZE);
+    }
+  pthread_mutex_unlock(&block_imp_lock);
+  _objc_fatal("imp_implementationWithBlock: all %d trampolines are in use", BLOCK_TRAMPOLINES);
+}
+
+static int trampoline_index(IMP imp) {
+  uintptr_t off = (uintptr_t)imp - (uintptr_t)_emu_objc_block_trampolines;
+  if ((uintptr_t)imp < (uintptr_t)_emu_objc_block_trampolines || off % TRAMPOLINE_SIZE ||
+      off / TRAMPOLINE_SIZE >= BLOCK_TRAMPOLINES)
+    return -1;
+  return (int)(off / TRAMPOLINE_SIZE);
+}
+
+id imp_getBlock(IMP imp) {
+  int i = trampoline_index(imp);
+  return i < 0 ? nil : (id)_emu_objc_block_table[i];
+}
+
+BOOL imp_removeBlock(IMP imp) {
+  int i = trampoline_index(imp);
+  if (i < 0 || !_emu_objc_block_table[i])
+    return NO;
+  pthread_mutex_lock(&block_imp_lock);
+  void* b = _emu_objc_block_table[i];
+  _emu_objc_block_table[i] = NULL;
+  pthread_mutex_unlock(&block_imp_lock);
+  _Block_release(b);
+  return YES;
+}

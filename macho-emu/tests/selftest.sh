@@ -918,6 +918,8 @@ objc_cf_check() {
 if [ -f "$RT/objc-runtime" ]; then
   objc_cf_check objc-basic "$B/tests/selftest/objc-basic.m" "$B/tests/selftest/objc-basic.expected" \
     -fobjc-arc -fobjc-exceptions -lobjc
+  objc_cf_check objc-impblock "$B/tests/selftest/objc-impblock.m" "$B/tests/selftest/objc-impblock.expected" \
+    -fobjc-arc -lobjc
 fi
 if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \

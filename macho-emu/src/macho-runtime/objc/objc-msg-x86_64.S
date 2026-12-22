@@ -153,3 +153,18 @@ __objc_msgForward:
   .p2align 4
 __objc_msgForward_stret:
   jmp _objc_msgSend_stret
+
+// imp_implementationWithBlock (objc-runtime.c): trampoline i is called as a method (self, _cmd, args...) and calls
+// the block in _emu_objc_block_table[i] as block(self, args...): _cmd is replaced by self, self by the block.
+// Each trampoline is 16 bytes long.
+  .globl __emu_objc_block_trampolines
+  .p2align 4
+__emu_objc_block_trampolines:
+  .set ti, 0
+  .rept 512
+  movq %rdi, %rsi
+  movq __emu_objc_block_table+8*ti(%rip), %rdi
+  jmpq *16(%rdi)
+  .p2align 4
+  .set ti, ti+1
+  .endr

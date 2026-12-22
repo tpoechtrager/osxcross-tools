@@ -386,13 +386,13 @@ reads the metadata that Clang emits for Apple's modern runtime (`__objc_classlis
 `__objc_selrefs`, relative method lists) from each image that the loader maps.
 
 - Classes, metaclasses, categories, protocols, `+load`, `+initialize`, `super`, `respondsToSelector:`,  
-  `+resolveInstanceMethod:`, `-forwardingTargetForSelector:`.
+  `+resolveInstanceMethod:`, `-forwardingTargetForSelector:`, `imp_implementationWithBlock` (512 at a time).
 - ARC, `__weak`, `@autoreleasepool`, the hand-over of returned objects without the pool (as objc4 does it),  
   properties, associated objects, `@synchronized`.
 - Blocks are objects of the classes `__NSStackBlock__`, `__NSMallocBlock__` and `__NSGlobalBlock__`.
 - `@try`, `@catch`, `@finally` and `@throw` are C++ exceptions of `libc++abi.dylib`, as on Darwin, so they need  
   `LIBCXX=1`.
-- Not there: `NSInvocation` forwarding (`-forwardInvocation:`), `imp_implementationWithBlock`, tagged pointers,  
+- Not there: `NSInvocation` forwarding (`-forwardInvocation:`), tagged pointers,  
   `class_copyPropertyList` and the other property and instance variable queries. An unknown selector ends the  
   program with status 134 and objc4's message `unrecognized selector sent to instance ... (no message forward  
   handler is installed)`. On macOS, CoreFoundation raises an `NSInvalidArgumentException` instead.
