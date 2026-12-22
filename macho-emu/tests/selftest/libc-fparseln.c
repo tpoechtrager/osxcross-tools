@@ -22,12 +22,10 @@ static int line_is(const char* want, size_t want_lineno, const char* delim, int 
 }
 
 static void open_text(const char* text) {
-  static char copy[256];
-
-  strcpy(copy, text);
-  f = fmemopen(copy, strlen(copy), "r");
-  if (!f)
+  f = tmpfile();
+  if (!f || fputs(text, f) < 0)
     exit(1);
+  rewind(f);
 }
 
 int main(void) {

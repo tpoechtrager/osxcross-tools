@@ -6,6 +6,26 @@
 #include <string.h>
 #include <vis.h>
 
+/* The SDKs of older targets lack the newer flags and functions. */
+#ifndef VIS_MIMESTYLE
+#define VIS_GLOB 0x0100
+#define VIS_MIMESTYLE 0x0200
+#endif
+char* nvis(char*, size_t, int, int, int);
+char* svis(char*, int, int, int, const char*);
+char* snvis(char*, size_t, int, int, int, const char*);
+int stravis(char**, const char*, int);
+int strnvis(char*, size_t, const char*, int);
+int strsvis(char*, const char*, int, const char*);
+int strsnvis(char*, size_t, const char*, int, const char*);
+int strnvisx(char*, size_t, const char*, size_t, int);
+int strenvisx(char*, size_t, const char*, size_t, int, int*);
+int strsvisx(char*, const char*, size_t, int, const char*);
+int strsnvisx(char*, size_t, const char*, size_t, int, const char*);
+int strsenvisx(char*, size_t, const char*, size_t, int, const char*, int*);
+int strnunvis(char*, size_t, const char*);
+int strnunvisx(char*, size_t, const char*, int);
+
 #define CHECK(c)           \
   do {                     \
     if (!(c))              \

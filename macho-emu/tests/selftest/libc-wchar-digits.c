@@ -7,6 +7,14 @@
 #include <wchar.h>
 #include <xlocale.h>
 
+/* Not declared by the SDK of iOS 4.2. */
+int wcscasecmp(const wchar_t*, const wchar_t*);
+int wcsncasecmp(const wchar_t*, const wchar_t*, size_t);
+int wcscasecmp_l(const wchar_t*, const wchar_t*, locale_t);
+int wcsncasecmp_l(const wchar_t*, const wchar_t*, size_t, locale_t);
+wchar_t* wcpcpy(wchar_t*, const wchar_t*);
+wchar_t* wcpncpy(wchar_t*, const wchar_t*, size_t);
+
 #define CHECK(c)           \
   do {                     \
     if (!(c))              \
