@@ -5,9 +5,8 @@
    libdispatch creates one.
 
    A wait sleeps on a futex word that every change and trigger of another thread changes, with the timeout of the
-   next timer: the loader then advances the clock of green threads and Unicorn to it. A poll with a timeout does
-   not (it waits for the descriptors only), so descriptors are polled without one, every millisecond while there
-   are any. */
+   next timer: the loader then advances the clock of green threads and Unicorn to it, which a thread that waits in
+   poll prevents. So descriptors are polled without a timeout, every millisecond while there are any. */
 #include <errno.h>
 #include <limits.h>
 #include <fcntl.h>

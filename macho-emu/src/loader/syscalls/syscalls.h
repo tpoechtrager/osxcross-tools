@@ -29,6 +29,10 @@ public:
   void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads
   void yieldRetry();        // switch threads and return -NetRetry
+  uint64_t threadId() const; // the number of the running guest thread
+  // The end of the timeout of a poll that yields and is called again (green threads), by thread, in ms of the
+  // host's monotonic clock.
+  std::map<uint64_t, uint64_t> pollDeadline;
 
 private:
   Machine& machine;

@@ -1661,21 +1661,34 @@ int64_t NetCall::doPoll() {
 
   bool cooperative = calls.cooperative();
   int n;
+  uint64_t tid = calls.threadId();
 
   if (!cooperative || timeout == 0) {
     n = doHost(timeout);
   } else {
+    // The runtime makes the call again after each yield: the timeout counts from the first call.
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    uint64_t nowMs = (uint64_t)ts.tv_sec * 1000 + (uint64_t)ts.tv_nsec / 1000000;
+    auto it = calls.pollDeadline.find(tid);
+
+    if (it == calls.pollDeadline.end() && timeout > 0) {
+      it = calls.pollDeadline.emplace(tid, nowMs + (uint64_t)timeout).first;
+    }
+
+    int left = timeout < 0 ? -1 : it->second > nowMs ? (int)(it->second - nowMs) : 0;
     n = doHost(0);
 
-    if (n == 0) {
-      n = doHost(timeout < 0 || timeout > 1 ? 1 : timeout);
+    if (n == 0 && left != 0) {
+      n = doHost(left < 0 || left > 1 ? 1 : left);
 
-      if (n == 0 && (timeout < 0 || timeout > 1)) {
+      if (n == 0 && (left < 0 || left > 1)) {
         calls.yieldRetry();
         return -NetRetry;
       }
     }
   }
+  calls.pollDeadline.erase(tid);
 
   if (n < 0) {
     return fail(errno);
@@ -1926,6 +1939,10 @@ bool Syscalls::socketReady(int fd, bool forWrite) {
 
 bool Syscalls::cooperative() const {
   return !machine.cpu().realThreads() && machine.sched.multi();
+}
+
+uint64_t Syscalls::threadId() const {
+  return machine.sched.currentId();
 }
 
 void Syscalls::yieldRetry() {

@@ -954,8 +954,8 @@ main queue with `dispatch_main`), barriers, target queues, suspension, queue-spe
 - When a worker blocks in a wait of libdispatch (a semaphore, a group, `dispatch_sync`) while work waits, another
   worker starts, as Darwin's kernel does, up to 255. A worker that blocks elsewhere (a mutex, `sleep`, `read`) does
   not start one.
-- A descriptor that a read or write source watches is polled every millisecond, because a `poll` with a timeout
-  does not end at the timeout under Unicorn and with `--green-threads`.
+- A descriptor that a read or write source watches is polled every millisecond, so that a wait for it can end at the
+  next timer in the virtual clock of Unicorn and `--green-threads`.
 - Messages that libdispatch logs before it crashes a program (`BUG IN CLIENT OF LIBDISPATCH`) go nowhere, as on a
   terminal of macOS; `--env LIBDISPATCH_LOG=stderr` shows them.
 

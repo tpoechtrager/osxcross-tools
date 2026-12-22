@@ -282,6 +282,7 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
 dispatch-queues dispatch-queues 0 -- --timeout 120
+poll-timeout poll-timeout 0 -- --timeout 30
 ld-libc ld-libc 0
 errno-strings errno-strings 0
 string-funcs string-funcs 0
