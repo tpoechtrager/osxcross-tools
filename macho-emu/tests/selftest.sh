@@ -1199,6 +1199,7 @@ optlibs_check() {
   optlib_check lzma liblzma.5.dylib -llzma $(optlib_lacks liblzma _lzma_stream_encoder_mt -DNO_MT)
   optlib_check expat libexpat.1.dylib -lexpat
   [ -f "$SDK/usr/include/ffi/ffi.h" ] && optlib_check ffi libffi.dylib -lffi $(optlib_lacks libffi _ffi_closure_alloc -DOLD_STUB)
+  optlib_check sqlite3 libsqlite3.dylib -lsqlite3
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
