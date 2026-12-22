@@ -30,6 +30,12 @@ std::string in(const std::string &name) {
   return harness::dataFile(name + ".in");
 }
 
+// Whether the file system of the temporary directory takes "a" for "A".
+bool ignoresCase() {
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/case-probe", ""));
+  return ut::pathExists(ut::tmpDir() + "/CASE-PROBE");
+}
+
 // The cases that have a listing, and what "ls -s" gives.
 const char *const Listed[] = {
     "cpio-odc",        "cpio-newc",     "cpio-crc",       "gzip-cpio",
@@ -811,8 +817,16 @@ TEST("--verify-signature accepts a disk image that is a known archive") {
 
       const std::string target = ut::tmpDir() + "/known-" + name;
       Result x = runTool({"--verify-signature", "x", in(name), "-C", target});
-      CHECK_EQ(x.status, 0);
-      CHECK(ut::pathExists(target));
+
+      // The image has names that differ only in case, which a file system
+      // without case sensitivity (the default of macOS) cannot hold.
+      if (ignoresCase()) {
+        CHECK_EQ(x.status, 1);
+        CHECK_CONTAINS(x.err, "collides with another entry");
+      } else {
+        CHECK_EQ(x.status, 0);
+        CHECK(ut::pathExists(target));
+      }
     }
 
     // The same size with another hash, and no entry of that size, keep the
