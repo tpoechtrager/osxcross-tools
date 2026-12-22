@@ -257,6 +257,7 @@ unix-shutdown unix-shutdown 0
 exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
 loader-fds loader-fds 0 -- --timeout 60
+interfaces interfaces 0
 spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0

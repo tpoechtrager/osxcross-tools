@@ -10,6 +10,7 @@
 // the runtime calls again (macho-runtime/include/emunet.h). With real threads the host call blocks that thread only.
 #include "core/machine.h"
 #include "host.h"
+#include "net-interfaces.h"
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstring>
@@ -55,6 +56,7 @@ enum class NetOp : uint64_t {
   GetAddrInfo = 18,
   GetNameInfo = 19,
   FdTableSize = 20,
+  Interfaces = 21,
 };
 
 enum Darwin {
@@ -768,6 +770,8 @@ int64_t NetCall::run(NetOp op) {
       return doGetAddrInfo();
     case NetOp::GetNameInfo:
       return doGetNameInfo();
+    case NetOp::Interfaces:
+      return hostInterfaces(mem, a[0], a[1]);
     default:
       break;
   }

@@ -1204,7 +1204,9 @@ Real implementations of the functions that are easy to miss:
   `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
   descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
   `EBADF` for one inside it.
-  There is no `getifaddrs`.
+  `getifaddrs`, `if_nametoindex`, `if_indextoname` and `if_nameindex` report the interfaces of the host (their names,  
+  such as `lo` and `eth0`, too) in the layouts of Darwin: `AF_LINK` with `if_data`, `AF_INET` and `AF_INET6` with the  
+  scope id of link-local addresses.
 - `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
   `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
   `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  
@@ -1244,11 +1246,12 @@ Stubs that fail like a system without the feature (no abort, the errno values of
 
 | Functions                                                      | Result                           |
 |----------------------------------------------------------------|----------------------------------|
-| `getifaddrs`, `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace` | -1, `ENOTSUP`                 |
-| `if_nametoindex`                                               | 0, `ENXIO`                       |
+| `clonefile`, `fsctl`, `gethostuuid`, `kdebug_trace`            | -1, `ENOTSUP`                    |
 | `tcgetattr`, `tcsetattr`                                       | -1, `ENOTTY`                     |
 
-Guest file descriptors are host descriptors. On the host, descriptors above 2 always have  
+Guest file descriptors are host descriptors. The loader keeps its own at 32768 and above (half of  
+the host's hard limit when that is lower), which is also the hard limit that the program sees, so  
+that for the program they are closed. On the host, descriptors above 2 always have  
 `FD_CLOEXEC`. The loader keeps the flag of the guest (`O_CLOEXEC`, `fcntl` with `F_SETFD`,  
 `F_GETFD`, `F_DUPFD` and `F_DUPFD_CLOEXEC`, `dup`) and applies it when the guest starts a program.  
 The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
