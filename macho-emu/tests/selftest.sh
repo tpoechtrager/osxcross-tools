@@ -653,6 +653,7 @@ TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s
 # filesec.c, rename-clone.c).
 TABLE="$TABLE
 fs-glob fs-glob 0
+fs-glob-print fs-glob-print 0
 fs-fts fs-fts 0
 fs-removefile fs-removefile 0
 fs-acl fs-acl 0

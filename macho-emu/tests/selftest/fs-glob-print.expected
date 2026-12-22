@@ -1,0 +1,183 @@
+*                      000000: rc 0, pathc 18, matchc 18, magic 1: [-] [1.c] [10.c] [2.c] [B1.c] [Sdir] [_x] [a b] [a.c] [a.h] [b.c] [dangling] [locked] [loop] [ls] [sub] [x[1]] [{q}]
+*.c                    000000: rc 0, pathc 6, matchc 6, magic 1: [1.c] [10.c] [2.c] [B1.c] [a.c] [b.c]
+?.c                    000000: rc 0, pathc 4, matchc 4, magic 1: [1.c] [2.c] [a.c] [b.c]
+??.c                   000000: rc 0, pathc 2, matchc 2, magic 1: [10.c] [B1.c]
+[a-b].?                000000: rc 0, pathc 3, matchc 3, magic 1: [a.c] [a.h] [b.c]
+[!a]*.c                000000: rc 0, pathc 5, matchc 5, magic 1: [1.c] [10.c] [2.c] [B1.c] [b.c]
+[^a]*.c                000000: rc 0, pathc 1, matchc 1, magic 1: [a.c]
+[A-Z]*                 000000: rc 0, pathc 2, matchc 2, magic 1: [B1.c] [Sdir]
+[a-z]*                 000000: rc 0, pathc 10, matchc 10, magic 1: [a b] [a.c] [a.h] [b.c] [dangling] [locked] [loop] [ls] [sub] [x[1]]
+[_]*                   000000: rc 0, pathc 1, matchc 1, magic 1: [_x]
+[0-9]*                 000000: rc 0, pathc 3, matchc 3, magic 1: [1.c] [10.c] [2.c]
+[z-a]*                 000000: rc -3, pathc 0, matchc 0, magic 1:
+[a-                    000000: rc -3, pathc 0, matchc 0, magic 0:
+[                      000000: rc -3, pathc 0, matchc 0, magic 0:
+x[                     000000: rc -3, pathc 0, matchc 0, magic 0:
+x\[1]                  000000: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+x[1]                   000000: rc -3, pathc 0, matchc 0, magic 1:
+[-]                    000000: rc 0, pathc 1, matchc 1, magic 1: [-]
+[]]*                   000000: rc -3, pathc 0, matchc 0, magic 1:
+[[:digit:]]*           000000: rc -3, pathc 0, matchc 0, magic 1:
+[[:upper:]]*           000000: rc -3, pathc 0, matchc 0, magic 1:
+[![:alpha:]]*          000000: rc -3, pathc 0, matchc 0, magic 1:
+a?b                    000000: rc 0, pathc 1, matchc 1, magic 1: [a b]
+*/*.c                  000000:   error callback: loop/ 62
+rc 0, pathc 6, matchc 6, magic 1: [Sdir/e.c] [locked/g.c] [ls/c.c] [ls/d.c] [sub/c.c] [sub/d.c]
+*/*/*.c                000000:   error callback: loop/ 62
+rc 0, pathc 2, matchc 2, magic 1: [ls/deep/f.c] [sub/deep/f.c]
+s*/                    000000: rc 0, pathc 1, matchc 1, magic 1: [sub/]
+*/                     000000: rc 0, pathc 4, matchc 4, magic 1: [Sdir/] [locked/] [ls/] [sub/]
+ls/*                   000000: rc 0, pathc 3, matchc 3, magic 1: [ls/c.c] [ls/d.c] [ls/deep]
+dangling               000000: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+dang*                  000000: rc 0, pathc 1, matchc 1, magic 1: [dangling]
+loop                   000000: rc 0, pathc 1, matchc 1, magic 0: [loop]
+loop/*                 000000:   error callback: loop/ 62
+rc -3, pathc 0, matchc 0, magic 1:
+none/*                 000000: rc -3, pathc 0, matchc 0, magic 1:
+a.c/*                  000000: rc -3, pathc 0, matchc 0, magic 1:
+a.c/                   000000: rc -3, pathc 0, matchc 0, magic 0:
+sub                    000000: rc 0, pathc 1, matchc 1, magic 0: [sub]
+.*                     000000: rc 0, pathc 3, matchc 3, magic 1: [.] [..] [.hidden.c]
+sub//c.c               000000: rc 0, pathc 1, matchc 1, magic 0: [sub//c.c]
+./*.h                  000000: rc 0, pathc 1, matchc 1, magic 1: [./a.h]
+                       000000: rc -3, pathc 0, matchc 0, magic 0:
+~                      000000: rc -3, pathc 0, matchc 0, magic 0:
+{q}                    000000: rc 0, pathc 1, matchc 1, magic 0: [{q}]
+{b,a}.{h,c}            0x0080: rc 0, pathc 3, matchc 3, magic 0: [a.c] [a.h] [b.c]
+{a,{b,c}}.c            0x0080: rc 0, pathc 2, matchc 2, magic 0: [a.c] [b.c]
+sub/{d,c}.c            0x0080: rc 0, pathc 2, matchc 2, magic 0: [sub/c.c] [sub/d.c]
+{sub,Sdir}/*.c         0x0080: rc 0, pathc 3, matchc 3, magic 1: [Sdir/e.c] [sub/c.c] [sub/d.c]
+{*.h,*.c}              0x0080: rc 0, pathc 7, matchc 7, magic 1: [1.c] [10.c] [2.c] [B1.c] [a.c] [a.h] [b.c]
+a{}                    0x0080: rc -3, pathc 0, matchc 0, magic 0:
+{}                     0x0080: rc -3, pathc 0, matchc 0, magic 0:
+{a                     0x0080: rc -3, pathc 0, matchc 0, magic 0:
+a}                     0x0080: rc -3, pathc 0, matchc 0, magic 0:
+a{b                    0x0080: rc -3, pathc 0, matchc 0, magic 0:
+{x}                    0x0080: rc -3, pathc 0, matchc 0, magic 0:
+{,a}.c                 0x0080: rc 0, pathc 1, matchc 1, magic 0: [a.c]
+{none,a}.c             0x0080: rc 0, pathc 1, matchc 1, magic 0: [a.c]
+{none,nothing}         0x0080: rc -3, pathc 0, matchc 0, magic 0:
+a.{c,c}                0x0080: rc 0, pathc 2, matchc 2, magic 0: [a.c] [a.c]
+\{q\}                  0x0080: rc 0, pathc 1, matchc 1, magic 0: [{q}]
+{q}                    0x0080: rc -3, pathc 0, matchc 0, magic 0:
+x{[,]}1]               0x0080: rc -3, pathc 0, matchc 0, magic 1:
+{2,10,1}.c             0x0080: rc 0, pathc 3, matchc 3, magic 0: [1.c] [10.c] [2.c]
+{,a}.c                 0x0090: rc 0, pathc 1, matchc 1, magic 0: [a.c]
+{none,a}.c             0x0090: rc 0, pathc 1, matchc 1, magic 0: [a.c]
+{none,nothing}         0x0090: rc 0, pathc 1, matchc 0, magic 0: [{none,nothing}]
+a.{c,c}                0x0090: rc 0, pathc 2, matchc 2, magic 0: [a.c] [a.c]
+\{q\}                  0x0090: rc 0, pathc 1, matchc 1, magic 0: [{q}]
+{q}                    0x0090: rc 0, pathc 1, matchc 0, magic 0: [{q}]
+{none,nothing}         0x0280: rc 0, pathc 1, matchc 0, magic 0: [{none,nothing}]
+{b,a}.c                0x00b0: rc 0, pathc 2, matchc 2, magic 0: [b.c] [a.c]
+{a,b}.c                000000: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x0008: rc 0, pathc 1, matchc 1, magic 1: [sub/]
+nothing*               0x0008: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x0008: rc -3, pathc 0, matchc 0, magic 0:
+n\*                    0x0008: rc -3, pathc 0, matchc 0, magic 0:
+x\[1]                  0x0008: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0008: rc 0, pathc 3, matchc 3, magic 1: [locked/] [loop] [ls/]
+dangling               0x0008: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0008: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x0010: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x0010: rc 0, pathc 1, matchc 0, magic 1: [nothing*]
+nothing                0x0010: rc 0, pathc 1, matchc 0, magic 0: [nothing]
+n\*                    0x0010: rc 0, pathc 1, matchc 0, magic 0: [n\*]
+x\[1]                  0x0010: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0010: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x0010: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0010: rc 0, pathc 1, matchc 0, magic 0: [none/plain]
+s*                     0x0200: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x0200: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x0200: rc 0, pathc 1, matchc 0, magic 0: [nothing]
+n\*                    0x0200: rc 0, pathc 1, matchc 0, magic 0: [n\*]
+x\[1]                  0x0200: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0200: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x0200: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0200: rc 0, pathc 1, matchc 0, magic 0: [none/plain]
+s*                     0x2000: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x2000: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x2000: rc -3, pathc 0, matchc 0, magic 0:
+n\*                    0x2000: rc -3, pathc 0, matchc 0, magic 1:
+x\[1]                  0x2000: rc -3, pathc 0, matchc 0, magic 1:
+l*                     0x2000: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x2000: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x2000: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x0002: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x0002: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x0002: rc -3, pathc 0, matchc 0, magic 0:
+n\*                    0x0002: rc -3, pathc 0, matchc 0, magic 0:
+x\[1]                  0x0002: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0002: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x0002: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0002: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x0800: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x0800: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x0800: rc -3, pathc 0, matchc 0, magic 0:
+n\*                    0x0800: rc -3, pathc 0, matchc 0, magic 0:
+x\[1]                  0x0800: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0800: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x0800: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0800: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x1000: rc 0, pathc 1, matchc 1, magic 1: [sub]
+nothing*               0x1000: rc -3, pathc 0, matchc 0, magic 1:
+nothing                0x1000: rc -3, pathc 0, matchc 0, magic 0:
+n\*                    0x1000: rc -3, pathc 0, matchc 0, magic 0:
+x\[1]                  0x1000: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x1000: rc 0, pathc 3, matchc 3, magic 1: [locked] [loop] [ls]
+dangling               0x1000: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x1000: rc -3, pathc 0, matchc 0, magic 0:
+s*                     0x0018: rc 0, pathc 1, matchc 1, magic 1: [sub/]
+nothing*               0x0018: rc 0, pathc 1, matchc 0, magic 1: [nothing*]
+nothing                0x0018: rc 0, pathc 1, matchc 0, magic 0: [nothing]
+n\*                    0x0018: rc 0, pathc 1, matchc 0, magic 0: [n\*]
+x\[1]                  0x0018: rc 0, pathc 1, matchc 1, magic 0: [x[1]]
+l*                     0x0018: rc 0, pathc 3, matchc 3, magic 1: [locked/] [loop] [ls/]
+dangling               0x0018: rc 0, pathc 1, matchc 1, magic 0: [dangling]
+none/plain             0x0018: rc 0, pathc 1, matchc 0, magic 0: [none/plain]
+~/a.c                  000000: rc -3, pathc 0, matchc 0, magic 0:
+~nosuchuser/x          0x0800: rc -3, pathc 0, matchc 0, magic 0:
+~nosuchuser/x          0x0810: rc 0, pathc 1, matchc 0, magic 0: [~nosuchuser/x]
+append: rc -768, pathc 3, matchc 2, magic 1: [a.h] [1.c] [2.c]
+append nocheck: rc 0, pathc 2, matchc 1, magic 1: [nothing*] [a.h]
+limit 0 *.c: rc 0, pathc 6, matchc 6, magic 1: [1.c] [10.c] [2.c] [B1.c] [a.c] [b.c]
+limit 0 {a,b,1}.c: rc 0, pathc 3, matchc 3, magic 0: [1.c] [a.c] [b.c]
+limit 0 nothing*: rc -3, pathc 0, matchc 0, magic 1:
+limit 2 *.c: rc -1, pathc 2, matchc 3, magic 1, errno 7:
+limit 2 {a,b,1}.c: rc -1, pathc 2, matchc 3, magic 0, errno 7:
+limit 2 nothing*: rc -3, pathc 0, matchc 0, magic 1:
+limit 3 *.c: rc -1, pathc 3, matchc 4, magic 1, errno 7:
+limit 3 {a,b,1}.c: rc 0, pathc 3, matchc 3, magic 0: [1.c] [a.c] [b.c]
+limit 3 nothing*: rc -3, pathc 0, matchc 0, magic 1:
+limit 100 *.c: rc 0, pathc 6, matchc 6, magic 1: [1.c] [10.c] [2.c] [B1.c] [a.c] [b.c]
+limit 100 {a,b,1}.c: rc 0, pathc 3, matchc 3, magic 0: [1.c] [a.c] [b.c]
+limit 100 nothing*: rc -3, pathc 0, matchc 0, magic 1:
+locked/*               000000:   error callback: locked/ 13
+rc -3, pathc 0, matchc 0, magic 1:
+locked/*               0x0004:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+*/*.c                  000000:   error callback: locked/ 13
+  error callback: loop/ 62
+rc 0, pathc 5, matchc 5, magic 1: [Sdir/e.c] [ls/c.c] [ls/d.c] [sub/c.c] [sub/d.c]
+*/*.c                  0x0004:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+locked/g.c             000000: rc -3, pathc 0, matchc 0, magic 0:
+locked/g.c             0x0004: rc -3, pathc 0, matchc 0, magic 0:
+loop/*                 0x0004:   error callback: loop/ 62
+rc -2, pathc 0, matchc 0, magic 1, errno 62:
+a.c/*                  0x0004: rc -3, pathc 0, matchc 0, magic 1:
+none/*                 0x0004: rc -3, pathc 0, matchc 0, magic 1:
+locked/*               000000:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+locked/*               0x0004:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+*/*.c                  000000:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+*/*.c                  0x0004:   error callback: locked/ 13
+rc -2, pathc 0, matchc 0, magic 1, errno 13:
+locked/g.c             000000: rc -3, pathc 0, matchc 0, magic 0:
+locked/g.c             0x0004: rc -3, pathc 0, matchc 0, magic 0:
+loop/*                 0x0004:   error callback: loop/ 62
+rc -2, pathc 0, matchc 0, magic 1, errno 62:
+a.c/*                  0x0004: rc -3, pathc 0, matchc 0, magic 1:
+none/*                 0x0004: rc -3, pathc 0, matchc 0, magic 1:
