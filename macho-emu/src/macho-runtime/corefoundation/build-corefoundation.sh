@@ -32,7 +32,7 @@ ICU=$TMPDIR/swift-foundation-icu-$SCFV
 if [ ! -f "$ICU/icuSources/include/_foundation_unicode/utypes.h" ]; then
   echo "Fetching the headers of swift-foundation-icu $SCFV into $ICU" >&2
   rm -rf "$ICU"
-  git -c advice.detachedHead=false clone -q --depth 1 --filter=blob:none --sparse --branch "swift-$SCFV-RELEASE" \
+  git -c advice.detachedHead=false clone $CLONE_V --depth 1 --filter=blob:none --sparse --branch "swift-$SCFV-RELEASE" \
     https://github.com/swiftlang/swift-foundation-icu.git "$ICU" >&2 &&
     git -C "$ICU" sparse-checkout set icuSources/include >&2 || {
     rm -rf "$ICU"

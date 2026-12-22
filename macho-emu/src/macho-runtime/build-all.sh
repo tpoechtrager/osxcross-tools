@@ -3,7 +3,7 @@
 # sdks/). A runtime is built again when a file of src/macho-runtime/ or env.sh is newer than its libc.a. The others are
 # skipped. The variants run one after the other: build.sh compiles in parallel itself, and its first
 # run fetches compiler-rt and builds ld64 into tmp/, which two runs at once must not do.
-#   src/macho-runtime/build-all.sh [-f]     -f: build every variant again; V=1 shows the commands
+#   src/macho-runtime/build-all.sh [-f]     -f: build every variant again; V=0 hides the commands
 cd "$(dirname "$0")/../.." || exit 1
 force=0
 [ "$1" = -f ] && force=1
@@ -49,13 +49,13 @@ for v in $VARIANTS; do
     { [ "${ZLIB:-1}" != 1 ] || [ -f "$rt/libz.1.dylib" ]; }; then
     continue
   fi
-  # V=1: the output of build.sh also goes to the terminal; else only to tmp/<name>.log.
+  # V=0: the output of build.sh goes only to tmp/<name>.log, not to the terminal.
   t0=$SECONDS
   echo "Building the runtime $name (build/macho-runtime/$name, log: tmp/$name.log)"
-  if [ "${V:-0}" = 1 ]; then
-    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "tmp/$name.log"
-  else
+  if [ "${V:-1}" = 0 ]; then
     EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh >"tmp/$name.log" 2>&1
+  else
+    EMU_ARCH=$a EMU_PLATFORM=$p src/macho-runtime/build.sh 2>&1 | tee "tmp/$name.log"
   fi
   if [ "${PIPESTATUS[0]}" = 0 ]; then
     echo "Runtime $name: OK ($((SECONDS - t0)) s)"

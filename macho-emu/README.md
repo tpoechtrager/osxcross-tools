@@ -232,9 +232,10 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 |---|---|
 | `make loader` | `build/loader/emu-run` and the symlinks `emu-run` and `emu-run-native`. Clang builds it by default. Use `make CXX=g++ loader` to build with GCC. |
 | `make helpers` | The four Linux helpers in `build/native-runner/`. |
-| `make rt` | Missing runtimes and those whose sources or `env.sh` changed. See `tmp/<variant>.log` for the compiler and linker commands. |
+| `make rt` | Missing runtimes and those whose sources or `env.sh` changed. The compiler and linker commands are also in `tmp/<variant>.log`. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
 | `make rt LIBCXX=0 ZLIB=0` | The runtimes without libc++ and zlib. Both are built by default (see [Dynamic linking](#dynamic-linking)) and take about 10 s per runtime longer (36% on iPhoneOS 11.4: 1:01 min without, 1:23 min with, for armv7, armv7s and arm64). Use `make rt-all` to add them to runtimes that already exist. |
+| `make V=0` | The same as `make`, without the output of the ld64 and runtime builds and of the downloads. |
 | `make clean` | Removes `build/` and keeps the downloads and tools in `tmp/`. |
 
 On Linux with just one SDK, run the self-tests for your target directly.

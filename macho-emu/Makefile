@@ -12,11 +12,12 @@
 #                  native: x86_64 and i386 on an x86_64 Linux host, arm64, arm64_32 and armv7 on an aarch64 Linux host
 #                  (armv7 needs a CPU with AArch32). macOS: Unicorn only; helpers and rt are skipped there
 #   make clean     removes build/ and the symlinks; Unicorn, ld64 and compiler-rt in tmp/ stay
-# CXX selects the compiler of the loader (default clang++; make CXX=g++). V=1 shows the commands of the runtime build
-# (otherwise they go to tmp/<runtime>.log and tmp/cctools.log).
+# CXX selects the compiler of the loader (default clang++; make CXX=g++). V=0 hides the output of the ld64 and
+# runtime builds and of the downloads. tmp/cctools.log and tmp/<runtime>.log have it in both cases.
 
 HOST_ARCH := $(shell uname -m)
 HOST_OS := $(shell uname -s)
+V ?= 1
 
 all: loader helpers rt
 

@@ -71,7 +71,7 @@ $(OUT)/obj/%.o: %.cpp Makefile $(DEPLIB) $(UC_STAMP)
 	$(CXX) $(CXXFLAGS) $(CPPFLAGS) -MMD -MP -c -o $@ $<
 
 $(UC_SRC)/CMakeLists.txt:
-	git clone -q --depth 1 --branch 2.1.4 https://github.com/unicorn-engine/unicorn $(UC_SRC)
+	git clone $(if $(filter 0,$(V)),-q,--progress) --depth 1 --branch 2.1.4 https://github.com/unicorn-engine/unicorn $(UC_SRC)
 
 # macOS: Unicorn builds a universal library unless ARCHFLAGS names one architecture. Its configure script insists on
 # a pkg-config binary that it never uses, so PKG_CONFIG=false stands in for it when there is none.

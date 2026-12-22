@@ -104,6 +104,9 @@ elif [ ! -x "$LD" ] && XCRUN_LD=$(xcrun -f ld 2>/dev/null); then
   else echo "env.sh: the ld of xcrun ($XCRUN_LD) $LD64_WHY; ld64 is built into $TMPDIR/cctools" >&2; fi
 fi
 
+# V=0 hides the output of the builds and downloads (default 1).
+CLONE_V=--progress; [ "${V:-1}" = 0 ] && CLONE_V=-q
+
 # ld64_build: build libtapi and cctools-port into TMPDIR/cctools, as the stable flavor of OSXCross
 # does. ld64 needs libtapi to read the .tbd stubs of the SDKs.
 ld64_build() {
@@ -113,9 +116,9 @@ ld64_build() {
   rm -rf "$d"; mkdir -p "$d/src"
   (
     set -e
-    git -c advice.detachedHead=false clone -q --depth 1 --branch 1300.6.5 \
+    git -c advice.detachedHead=false clone $CLONE_V --depth 1 --branch 1300.6.5 \
       https://github.com/tpoechtrager/apple-libtapi.git "$d/src/libtapi"
-    git -c advice.detachedHead=false clone -q --depth 1 --branch 986-ld64-711 \
+    git -c advice.detachedHead=false clone $CLONE_V --depth 1 --branch 986-ld64-711 \
       https://github.com/tpoechtrager/cctools-port.git "$d/src/cctools-port"
     cd "$d/src/libtapi"
     INSTALLPREFIX=$d JOBS=$j ./build.sh
@@ -124,7 +127,7 @@ ld64_build() {
     ./configure --prefix="$d" --with-libtapi="$d" --target=arm64-apple-darwin --program-prefix=
     make -j"$j" PROGRAM_PREFIX=
     make install PROGRAM_PREFIX=
-  ) 2>&1 | if [ "${V:-0}" = 1 ]; then tee "$d.log" >&2; else cat > "$d.log"; fi
+  ) 2>&1 | if [ "${V:-1}" = 0 ]; then cat > "$d.log"; else tee "$d.log" >&2; fi
   [ "${PIPESTATUS[0]}" = 0 ] || { tail -20 "$d.log" >&2; echo "ld64_build: failed, see $d.log" >&2; return 1; }
   rm -rf "$d/src"
 }
@@ -141,7 +144,7 @@ llvm_src() {
   for try in 1 2; do
     if [ ! -d "$d/.git" ]; then
       echo "Fetching $* of llvm-project $v into $d" >&2
-      git -c advice.detachedHead=false clone $([ "${V:-0}" = 1 ] || echo -q) --depth 1 --filter=blob:none --sparse --branch "llvmorg-$v" \
+      git -c advice.detachedHead=false clone $CLONE_V --depth 1 --filter=blob:none --sparse --branch "llvmorg-$v" \
         https://github.com/llvm/llvm-project.git "$d" >&2 \
         || { rm -rf "$d"; echo "llvm_src: cannot clone the tag llvmorg-$v of llvm-project" >&2; return 1; }
     fi
