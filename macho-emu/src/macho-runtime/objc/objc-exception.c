@@ -30,7 +30,7 @@ static int exception_false(void) {
 }
 
 static void exception_abort(void) {
-  _objc_fatal("unexpected call into objc exception typeinfo vtable");
+  _objc_fatal("exception type_info: a vtable slot that the runtime does not implement was called");
 }
 
 static int exception_do_catch(struct objc_typeinfo* catch_tinfo, struct objc_typeinfo* throw_tinfo,
@@ -69,7 +69,7 @@ static int exception_do_catch(struct objc_typeinfo* catch_tinfo, struct objc_typ
   id exception = *(id*)throw_obj_p;
   Class handler = catch_tinfo->cls;
   if (!handler)
-    return 0; // the class of the handler is weak-linked and missing
+    return 0; // a weak-imported class that this system lacks matches nothing
   for (Class c = object_getClass(exception); c; c = c->superclass)
     if (c == handler)
       return 1;
