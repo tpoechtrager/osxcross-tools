@@ -64,6 +64,32 @@ with the SDK of OSXCross for the platform of the SDK in Apple's build log: the s
 there is one, otherwise the nearest. SDKs without the headers of Foundation are left out, since the  
 projects in Objective-C need them.
 
+## Generated projects
+
+`tests/scripts/compare-generated.py` writes projects with random contents, copies them to a Mac with  
+`ssh` and `rsync`, runs Apple's `xcodebuild` there and compares the results. A seed always gives the  
+same case. The script is for finding differences and is not part of `make check`; each rule that it  
+found has a small test with Apple's result.
+
+```sh
+tests/scripts/compare-generated.py --host mac settings 0 1000    # seeds 0 to 999
+tests/scripts/compare-generated.py --host mac build --variant ios 0 200
+tests/scripts/compare-generated.py --host mac build --single tool  # each value of each setting
+tests/scripts/compare-generated.py --host mac build --reduce 5 0 200  # shrink the first 5
+tests/scripts/compare-generated.py --only-compare build 0 200    # with the last output of the Mac
+```
+
+| Phase | What it compares |
+|---|---|
+| `settings` | The expansion, conditions and precedence of settings (`-showBuildSettings`). |
+| `build` | The steps and arguments of Apple's build log with those of `-dry-run`. |
+| `info-plist` | The products of targets with random Info.plist files and `INFOPLIST_KEY_` settings. |
+| `resources` | The products of targets with resources, copy phases, headers and embedded products. |
+
+`--developer-dir` selects the Xcode on the Mac. The last two phases build with OSXCross, so its  
+`xcrun` must be in `PATH`; `--codesign` names the directory of `codesign`. For `settings`, the SDKs of  
+both sides should have the same version, since conditions such as `[sdk=macosx26.5]` depend on it.
+
 ## Layout
 
 The test framework is in [`../../test-framework/`](../../test-framework/), shared with the other  
@@ -72,7 +98,7 @@ tools of the repository.
 | Path | Contents |
 |---|---|
 | `harness/` | Helpers for xcodebuild, such as running the program. The Python helper is `common/tests/harness/python.*`. |
-| `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, and `oracle-compare.py`. |
+| `scripts/` | `common.sh` for `run.sh`, Python scripts that write the test data, `oracle-compare.py`, and `compare-generated.py` with `generated/`. |
 | `projects/` | Test projects, written by hand. |
 
 ## Fuzzing
