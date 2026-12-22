@@ -102,13 +102,48 @@ public:
   struct Block {
     uint8_t* p;
     uint64_t size;
+    bool anon; // anonymous memory of map (not a file): discard can give the pages back
   };
 
-  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile)
+  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, large map)
+  static const uint64_t LazyMap = 1ull << 32;
 
   // ---- Memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override {
-    return ucf->mem_map(uc, addr, size, up(prot)) == UC_ERR_OK;
+    if (size < LazyMap) {
+      return ucf->mem_map(uc, addr, size, up(prot)) == UC_ERR_OK;
+    }
+
+    // Unicorn allocates the memory of mem_map at once, which the kernel refuses for terabytes (the shadow memory
+    // of AddressSanitizer). Host memory with MAP_NORESERVE gets its pages when they are touched.
+    void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+
+    if (p == MAP_FAILED) {
+      return false;
+    }
+
+    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
+      munmap(p, size);
+      return false;
+    }
+
+    blocks[addr] = {(uint8_t*)p, size, true};
+    return true;
+  }
+
+  // The pages of a large anonymous mapping go back to the host instead of being overwritten with zeros page by page.
+  bool discard(uint64_t addr, uint64_t size) override {
+    auto it = blocks.upper_bound(addr);
+
+    if (it != blocks.begin() && (--it)->second.anon && addr + size <= it->first + it->second.size && addr + size > addr) {
+      uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), off = addr - it->first;
+
+      if (off % hp == 0 && size % hp == 0) {
+        return madvise(it->second.p + off, size, MADV_DONTNEED) == 0;
+      }
+    }
+
+    return Memory::discard(addr, size);
   }
 
   bool protect(uint64_t addr, uint64_t size, int prot) override {
@@ -127,15 +162,16 @@ public:
         if (s < end && addr < e) {
           uint64_t cs = std::max(s, addr), ce = std::min(e, end);
           uint8_t* p = it->second.p;
+          bool anon = it->second.anon;
           munmap(p + (cs - s), ce - cs);
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s};
+            blocks[s] = {p, cs - s, anon};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce};
+            blocks[ce] = {p + (ce - s), e - ce, anon};
           }
         } else {
           ++it;
@@ -173,7 +209,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size};
+    blocks[addr] = {(uint8_t*)p, size, false};
     return true;
   }
 
@@ -190,7 +226,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size};
+    blocks[addr] = {p, size, false};
     return true;
   }
 

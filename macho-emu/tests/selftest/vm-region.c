@@ -2,7 +2,7 @@
    mappings in ascending order (the program's code and data among them) and end with KERN_INVALID_ADDRESS;
    task_info(TASK_VM_INFO) gives the limits; MAP_FIXED works far outside the usual range of mmap, shows up as a
    region, and munmap removes it; __mmap and __munmap exist; sysconf(_SC_PAGESIZE) is the page size.
-   FAR=1: the MAP_FIXED test also reserves a terabyte (1/16 of the address space if that is smaller) with
+   FAR=<n>: the MAP_FIXED test reserves 2^n bytes instead of 1 MB (at most 1/16 of the address space) with
    MAP_NORESERVE, as the shadow memory of ASan does. */
 #include <mach/mach.h>
 #include <stdint.h>
@@ -142,8 +142,10 @@ int main(void) {
     int flags = MAP_FIXED | MAP_PRIVATE | MAP_ANON;
     char* p;
 
-    if (getenv("FAR") && atoi(getenv("FAR"))) {
-      size = max / 16 < 1ull << 40 ? max / 16 : 1ull << 40;
+    if (getenv("FAR") && atoi(getenv("FAR")) > 20 && atoi(getenv("FAR")) < 48) {
+      size = 1ull << atoi(getenv("FAR"));
+      if (size > max / 16)
+        size = max / 16;
       flags |= MAP_NORESERVE;
     }
     at = max / 2;
@@ -155,6 +157,8 @@ int main(void) {
       CHECK(p[0] == 1 && p[size - 1] == 2 && p[size / 2] == 0);
       CHECK(region_at(at, &s, &n, &prot) == KERN_SUCCESS && s <= at && s + n >= at + size &&
             prot == (VM_PROT_READ | VM_PROT_WRITE));
+      /* the freed pages read zeros, the others keep their contents */
+      CHECK(madvise(p + size - page, page, MADV_DONTNEED) == 0 && p[size - 1] == 0 && p[0] == 1);
       /* again over the first one: the new mapping replaces it */
       p = mmap((void*)(uintptr_t)at, page, PROT_READ, MAP_FIXED | MAP_PRIVATE | MAP_ANON, -1, 0);
       CHECK(p == (char*)(uintptr_t)at && p[0] == 0);

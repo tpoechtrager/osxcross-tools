@@ -640,8 +640,9 @@ x86_64, often 2^39 on aarch64) and Darwin's (`0x7fffffe00000` on x86_64, `0x7fff
 host has less than Darwin, the rest up to Darwin's limit is listed as one region without access.
 
 `MAP_FIXED` also works outside the range of `mmap` if nothing but other such mappings lies there, below the  
-limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). With `--native` such a  
-mapping costs no memory until the program touches its pages. `__mmap` and `__munmap` are `mmap` and `munmap`.
+limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). Such a mapping costs no memory  
+until the program touches its pages. Under Unicorn, `munmap` and `mprotect` of a part of a mapping of 4 GB or  
+more take about 15 seconds per terabyte of the mapping. `__mmap` and `__munmap` are `mmap` and `munmap`.
 
 ### Native mode
 
