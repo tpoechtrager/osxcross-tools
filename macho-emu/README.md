@@ -678,7 +678,9 @@ EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files
 `selftest.sh` runs them with `--native` on x86_64 and arm64 (`EMU_ASAN_UNICORN=1` adds Unicorn), and skips them when  
 the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
 (a host program, started with `posix_spawn`) or, without it, with `dladdr`. `tests/asan/run.sh` passes the host's  
-`llvm-symbolizer`; `sym-dladdr` points the variable to a missing program on purpose.
+`llvm-symbolizer`; `sym-dladdr` points the variable to a missing program on purpose. A test marked `XFAIL` in  
+[tests/asan/TESTS](tests/asan/TESTS) has a known difference and prints `limit`. `ASAN_PREBUILT=1` runs programs that  
+an earlier run built (for a host without SDK and ld64, such as a phone).
 
 ### Native mode
 
