@@ -16,6 +16,18 @@ make check            # the tests (needs the openssl tool)
 See [../common/README.md](../common/README.md#variables-of-the-formats-library) for the variables  
 of the libraries.
 
+The [fuzz target](fuzz/fuzz-tool.cpp) runs `--payload-files`, `--bom`, `--expand`, `--expand-full`  
+and `--check-signature` on a file. It needs Clang with libFuzzer. A command can write up to 8 MiB  
+into one file, so that a stream that expands a lot ends with a write error (`-handle_xfsz=0` keeps  
+libFuzzer from reporting it):
+
+```sh
+make -C fuzz -j4
+make -C fuzz corpus
+fuzz/obj/fuzz-tool -timeout=20 -rss_limit_mb=2048 -handle_xfsz=0 -max_total_time=300 \
+  /tmp/pkgutil-corpus fuzz/obj/corpus/tool
+```
+
 ## Platforms
 
 Linux, macOS and the BSDs. The MinGW build compiles (checked) and was not run. On Windows  

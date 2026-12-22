@@ -310,6 +310,19 @@ if openssl=$(command -v openssl) && mkdir -p "$work/aea"; then
   done
 fi
 
+# Installer packages, unsigned and signed with the test PKI (pkg-seeds.sh), for
+# the targets that read them.
+if [[ " ${targets[*]} " == *" pkg "* || " ${targets[*]} " == *" xar "* ]]; then
+  "$root/fuzz/pkg-seeds.sh" "$work/pkgs" "$work/pkgs-src" > /dev/null 2>&1 ||
+    true
+  for pkg in "$work"/pkgs/*.pkg; do
+    [ -f "$pkg" ] || continue
+    for target in pkg xar; do
+      [ -d "$out/$target" ] && cp "$pkg" "$out/$target/"
+    done
+  done
+fi
+
 # Small files for the targets that need no tool: a time-stamp response (a
 # status without a token), URLs, requirements and patterns of the rules of
 # CodeResources, each with a text to search.
