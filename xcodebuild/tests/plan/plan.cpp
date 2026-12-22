@@ -1167,6 +1167,23 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   CHECK_CONTAINS(join(sign->command),
                  "codesign --force --sign - -o runtime --entitlements ");
 
+  // The settings of the sandbox (measured with an app and a tool).
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"},
+            {"ENABLE_APP_SANDBOX", "YES"},
+            {"ENABLE_USER_SELECTED_FILES", "readonly"},
+            {"ENABLE_OUTGOING_NETWORK_CONNECTIONS", "YES"},
+            {"ENABLE_RESOURCE_ACCESS_CAMERA", "YES"}},
+           p);
+  packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+
+  for (const char *name : {"app-sandbox", "device.camera", "network.client",
+                           "files.user-selected.read-only"})
+    CHECK_CONTAINS(packaging->content,
+                   std::string("\t<key>com.apple.security.") + name +
+                       "</key>\n\t<true/>\n");
+
   // With a file, a tool gets no application identifier.
   makePlan("tool", "tool",
            {{"ARCHS", "x86_64"},

@@ -1684,8 +1684,19 @@ struct Planner {
       value.set("com.apple.security.get-task-allow",
                 plist::makeBoolean(true));
 
-    if (isYes(table, "ENABLE_APP_SANDBOX"))
-      value.set("com.apple.security.app-sandbox", plist::makeBoolean(true));
+    if (isYes(table, "ENABLE_APP_SANDBOX")) {
+      const plist::Value yes = plist::makeBoolean(true);
+      value.set("com.apple.security.app-sandbox", yes);
+
+      if (table.get("ENABLE_USER_SELECTED_FILES") == "readonly")
+        value.set("com.apple.security.files.user-selected.read-only", yes);
+
+      if (isYes(table, "ENABLE_OUTGOING_NETWORK_CONNECTIONS"))
+        value.set("com.apple.security.network.client", yes);
+
+      if (isYes(table, "ENABLE_RESOURCE_ACCESS_CAMERA"))
+        value.set("com.apple.security.device.camera", yes);
+    }
 
     return value;
   }
