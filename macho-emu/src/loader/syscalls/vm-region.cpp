@@ -58,14 +58,24 @@ uint64_t Syscalls::addressLimit() {
   return a.wide ? std::min(hostLimit(), darwinMax(a)) : 1ull << 32;
 }
 
-// The first region that ends above ADDR. Where the host has less address space than Darwin, the part above its
-// limit is one region without access, so that a program that sizes its mappings by Darwin's limit (ASan on macOS
-// arm64) does not choose addresses there.
+// The first region that ends above ADDR, in pages of the program: where the host has smaller pages (4 KB under a
+// 16 KB arm64 program), the regions that share a page of the program are one region. Where the host has less
+// address space than Darwin, the part above its limit is one region without access, so that a program that sizes
+// its mappings by Darwin's limit does not choose addresses there.
 bool Syscalls::vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
-  uint64_t limit = addressLimit();
+  Memory& m = machine.mem();
+  uint64_t limit = addressLimit(), page = machine.arch().page, s, e;
+  int p;
 
-  if (machine.mem().region(addr, start, end, prot) && *start < limit) {
-    *end = std::min(*end, limit);
+  if (m.region(addr, start, end, prot) && *start < limit) {
+    *start -= *start % page;
+    *end = std::min(roundup(*end, page), limit);
+
+    while (*end < limit && m.region(*end, &s, &e, &p) && s < *end) {
+      *end = std::min(roundup(e, page), limit);
+      *prot |= p;
+    }
+
     return true;
   }
 

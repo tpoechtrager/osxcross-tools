@@ -632,17 +632,18 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
 
 ### Address space
 
-`mach_vm_region_recurse` and `vm_region_recurse_64` list the mappings of the program: with `--native` the  
-mappings of the helper process as Linux lists them (with the helper itself and its stack), under Unicorn those  
-of the emulator. There are no submaps and no shared cache. `task_info(TASK_VM_INFO)` gives the lowest mapping  
+`mach_vm_region_recurse` and `vm_region_recurse_64` list the mappings of the program in its pages: with  
+`--native` the mappings of the helper process as Linux lists them (the helper itself, its stack and the vdso  
+without access), under Unicorn those of the emulator. There are no submaps and no shared cache. `task_info(TASK_VM_INFO)` gives the lowest mapping  
 as `min_address` and the end of the address space as `max_address`: the smaller of the host's limit (2^47 on  
 x86_64, often 2^39 on aarch64) and Darwin's (`0x7fffffe00000` on x86_64, `0x7ffffe000000` on arm64). Where the  
 host has less than Darwin, the rest up to Darwin's limit is listed as one region without access.
 
 `MAP_FIXED` also works outside the range of `mmap` if nothing but other such mappings lies there, below the  
 limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). Such a mapping costs no memory  
-until the program touches its pages. Under Unicorn, `munmap` and `mprotect` of a part of a mapping of 4 GB or  
-more take about 15 seconds per terabyte of the mapping. `__mmap` and `__munmap` are `mmap` and `munmap`.
+until the program touches its pages. Under Unicorn, `munmap` and `mprotect` of a mapping of 4 GB or more (or of  
+a part of it) take time in proportion to the size of the mapping: about 15 seconds per terabyte for x86_64  
+and 6 minutes for arm64. `__mmap` and `__munmap` are `mmap` and `munmap`.
 
 ### Native mode
 

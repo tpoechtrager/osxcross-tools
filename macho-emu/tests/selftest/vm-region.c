@@ -2,7 +2,7 @@
    mappings in ascending order (the program's code and data among them) and end with KERN_INVALID_ADDRESS;
    task_info(TASK_VM_INFO) gives the limits; MAP_FIXED works far outside the usual range of mmap, shows up as a
    region, and munmap removes it; __mmap and __munmap exist; sysconf(_SC_PAGESIZE) is the page size.
-   FAR=<n>: the MAP_FIXED test reserves 2^n bytes instead of 1 MB (at most 1/16 of the address space) with
+   FAR=<n>: the MAP_FIXED test reserves 2^n bytes instead of 1 MB (at most 1/4 of the free range) with
    MAP_NORESERVE, as the shadow memory of ASan does. */
 #include <mach/mach.h>
 #include <stdint.h>
@@ -58,7 +58,7 @@ static int contains(uint64_t s, uint64_t n, const void* p) {
 
 int main(void) {
   long page = getpagesize();
-  uint64_t a = 0, s, n, last_end = 0, max = 0;
+  uint64_t a = 0, s, n, last_end = 0, max = 0, gap = 0, gap_size = 0;
   int prot, regions = 0, code = 0, data = 0;
   kern_return_t k;
 
@@ -97,6 +97,10 @@ int main(void) {
        the submap of the shared cache is not mapped. */
     if ((prot & VM_PROT_READ) && !submap)
       sink += *(volatile unsigned char*)(uintptr_t)s;
+    if (s > last_end && s - last_end > gap_size) {
+      gap = last_end;
+      gap_size = s - last_end;
+    }
     last_end = s + n;
     a = s + n;
     regions++;
@@ -104,6 +108,10 @@ int main(void) {
   CHECK(k == KERN_INVALID_ADDRESS);
   CHECK(regions > 2 && code && data);
   CHECK(last_end <= 0x800000000000ull);
+  if (max > last_end && max - last_end > gap_size) {
+    gap = last_end;
+    gap_size = max - last_end;
+  }
 
   {
     mach_vm_address_t addr = 0;
@@ -144,7 +152,7 @@ int main(void) {
     }
   }
 
-  /* MAP_FIXED in the upper half of the address space, where mmap puts nothing by itself. */
+  /* MAP_FIXED in the middle of the largest free range, where mmap puts nothing by itself. */
   if (sizeof(void*) == 8) {
     uint64_t size = 1 << 20, at;
     int flags = MAP_FIXED | MAP_PRIVATE | MAP_ANON;
@@ -152,11 +160,11 @@ int main(void) {
 
     if (getenv("FAR") && atoi(getenv("FAR")) > 20 && atoi(getenv("FAR")) < 48) {
       size = 1ull << atoi(getenv("FAR"));
-      if (size > max / 16)
-        size = max / 16;
+      if (size > gap_size / 4)
+        size = (gap_size / 4) & ~((1ull << 30) - 1);
       flags |= MAP_NORESERVE;
     }
-    at = max / 2;
+    at = (gap + gap_size / 2) & ~((1ull << 30) - 1);
     p = mmap((void*)(uintptr_t)at, size, PROT_READ | PROT_WRITE, flags, -1, 0);
     CHECK(p == (char*)(uintptr_t)at);
     if (p == (char*)(uintptr_t)at) {
