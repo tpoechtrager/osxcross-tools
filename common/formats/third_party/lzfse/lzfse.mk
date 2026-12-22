@@ -77,6 +77,7 @@ ifneq ($(MAKECMDGOALS),clean)
 LZFSE_FETCH := $(shell LZFSE_SOURCE='$(LZFSE_SOURCE)' \
               HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
               MAKE='$(MAKE)' \
+              sh '$(LZFSE_DIR)/../../../lock.sh' '$(LZFSE_SRC).lock' \
               sh '$(LZFSE_DIR)/../fetch.sh' lzfse '$(LZFSE_DOWNLOAD)' \
               '$(LZFSE_SRC)' 1>&2 || echo failed)
 ifneq ($(LZFSE_FETCH),)

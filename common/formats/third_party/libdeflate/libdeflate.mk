@@ -72,6 +72,7 @@ ifneq ($(MAKECMDGOALS),clean)
 LIBDEFLATE_FETCH := $(shell LIBDEFLATE_SOURCE='$(LIBDEFLATE_SOURCE)' \
               HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
               MAKE='$(MAKE)' \
+              sh '$(LIBDEFLATE_DIR)/../../../lock.sh' '$(LIBDEFLATE_SRC).lock' \
               sh '$(LIBDEFLATE_DIR)/../fetch.sh' libdeflate '$(LIBDEFLATE_DOWNLOAD)' \
               '$(LIBDEFLATE_SRC)' 1>&2 || echo failed)
 ifneq ($(LIBDEFLATE_FETCH),)

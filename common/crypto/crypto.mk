@@ -94,6 +94,8 @@ OPENSSL_PROBE := $(shell CS_ROOT='$(CRYPTO_ROOT)' CS_OBJ='$(CRYPTO_PROBE_DIR)' \
                    CS_CXX='$(CXX)' CS_CXXFLAGS='$(CXXFLAGS)' \
                    CS_LDFLAGS='$(LDFLAGS)' CS_CFLAGS='$(OPENSSL_CFLAGS)' \
                    CS_LIBS='$(OPENSSL_LIBS)' \
+                   sh '$(CRYPTO_DIR)/../lock.sh' \
+                   '$(CRYPTO_PROBE_DIR)/openssl-probe.lock' \
                    sh '$(CRYPTO_DIR)/openssl-probe.sh')
 ifeq ($(firstword $(OPENSSL_PROBE)),1)
 OPENSSL_USED = 1

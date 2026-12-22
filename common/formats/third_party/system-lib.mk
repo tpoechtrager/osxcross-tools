@@ -49,6 +49,8 @@ SYSLIB_PROBE := $(shell XG_LIB='$(SYSLIB_NAME)' XG_ROOT='$(SYSLIB_DIR)/..' \
                   XG_LDFLAGS='$(LDFLAGS)' \
                   XG_CFLAGS='$(SYSTEM_$(SYSLIB_VAR)_CFLAGS)' \
                   XG_LIBS='$(SYSTEM_$(SYSLIB_VAR)_LIBS)' \
+                  sh '$(SYSLIB_DIR)/../../lock.sh' \
+                  '$(THIRD_PARTY_PROBE_DIR)/$(SYSLIB_NAME)-probe.lock' \
                   sh '$(SYSLIB_DIR)/system-probe.sh')
 
 ifeq ($(firstword $(SYSLIB_PROBE)),1)

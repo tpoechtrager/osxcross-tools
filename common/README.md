@@ -81,6 +81,9 @@ is the `ar` that matches the compiler (`x86_64-w64-mingw32-ar` for `x86_64-w64-m
 `llvm-ar` of a Clang), unless `AR` is set. The root `Makefile` builds the libraries once before it starts
 the tools, so that `make -j` does not compile them several times.
 
+Two builds that run at the same time, such as `make` in two tools, wait for each other at a library
+(`lock.sh`).
+
 A tool that needs a new general function adds it here, so that the tools keep one copy.
 
 ### Variables of the crypto library

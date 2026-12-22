@@ -67,7 +67,9 @@ XZ_SRC := $(THIRD_PARTY_SRC_ROOT)/xz-src
 # time make reads the Makefile, except for "make clean".
 ifneq ($(MAKECMDGOALS),clean)
 XZ_FETCH := $(shell XZ_SOURCE='$(XZ_SOURCE)' HOST_CXX='$(HOST_CXX)' \
-              OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' sh '$(XZ_DIR)/../fetch.sh' xz \
+              OWN_SHASUM='$(OWN_SHASUM)' MAKE='$(MAKE)' \
+              sh '$(XZ_DIR)/../../../lock.sh' '$(XZ_SRC).lock' \
+              sh '$(XZ_DIR)/../fetch.sh' xz \
               '$(XZ_DOWNLOAD)' '$(XZ_SRC)' 1>&2 || echo failed)
 ifneq ($(XZ_FETCH),)
 $(error cannot make the source of xz-utils available (see above))

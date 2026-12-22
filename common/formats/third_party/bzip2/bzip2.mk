@@ -64,6 +64,7 @@ ifneq ($(MAKECMDGOALS),clean)
 BZIP2_FETCH := $(shell BZIP2_SOURCE='$(BZIP2_SOURCE)' \
               HOST_CXX='$(HOST_CXX)' OWN_SHASUM='$(OWN_SHASUM)' \
               MAKE='$(MAKE)' \
+              sh '$(BZIP2_DIR)/../../../lock.sh' '$(BZIP2_SRC).lock' \
               sh '$(BZIP2_DIR)/../fetch.sh' bzip2 '$(BZIP2_DOWNLOAD)' \
               '$(BZIP2_SRC)' 1>&2 || echo failed)
 ifneq ($(BZIP2_FETCH),)

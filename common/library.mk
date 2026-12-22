@@ -140,7 +140,8 @@ $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_CXXFLAG
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_LDFLAGS := $$(LDFLAGS)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_DIR := $$(COMMON_LIB_PROBE_DIR)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: FORCE
-	@$$(MAKE) --no-print-directory -f $(COMMON_LIB_HERE)library-build.mk \
+	@sh $(COMMON_LIB_HERE)lock.sh $(COMMON_LIB_DIR_$(1)).lock \
+	  $$(MAKE) --no-print-directory -f $(COMMON_LIB_HERE)library-build.mk \
 	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) PLATFORM=$$(PLATFORM) \
 	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 CRYPTO_QUIET=1 V=$$(or $$(V),1)
 endef
