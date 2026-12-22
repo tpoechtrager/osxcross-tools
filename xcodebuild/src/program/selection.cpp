@@ -25,6 +25,9 @@
 #include "project/workspace.h"
 #include "sdk/sdk.h"
 
+// unistd.h declares it on some systems only.
+extern char **environ;
+
 namespace program {
 namespace {
 
@@ -122,6 +125,16 @@ bool selectTargets(const Options &options,
   request.user = user ? user : "";
   request.home = home ? home : "";
   request.nativeArch = getNativeArch();
+
+  for (char **entry = environ; *entry; ++entry) {
+    const std::string variable = *entry;
+    const size_t equals = variable.find('=');
+
+    if (equals != std::string::npos)
+      request.environment.push_back(std::make_pair(
+          variable.substr(0, equals), variable.substr(equals + 1)));
+  }
+
   // Colors on a terminal unless NO_COLOR is set (https://no-color.org).
   const char *noColor = getenv("NO_COLOR");
   request.colorDiagnostics =

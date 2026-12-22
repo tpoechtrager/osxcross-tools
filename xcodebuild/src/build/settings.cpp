@@ -102,6 +102,11 @@ bool pushXCConfig(const std::string &path, settings::Table &table,
   return true;
 }
 
+void pushVariables(const Request &request, settings::Table &table) {
+  for (const auto &variable : request.environment)
+    table.pushEnvironment(variable.first, variable.second);
+}
+
 // The levels below the defaults: the environment and what is built.
 void pushEnvironment(const project::Project &project,
                      const project::Target &target,
@@ -289,6 +294,7 @@ bool makeSettings(const project::Project &project,
   // SDKROOT can depend on the configuration but not on the SDK; the levels
   // without the SDK and the platform tell which SDK it is.
   settings::Table probe;
+  pushVariables(request, probe);
   pushDefaults(probe);
 
   if (!pushProjectLevels(project, target, result.configuration, request,
@@ -316,6 +322,7 @@ bool makeSettings(const project::Project &project,
     platform = sdk::findPlatform("macosx");
 
   settings::Table &table = result.table;
+  pushVariables(request, table);
   pushEnvironment(project, target, result.configuration, request, table);
   pushDefaults(table);
   pushDerivedData(request, table);

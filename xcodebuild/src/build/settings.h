@@ -18,6 +18,7 @@
 // The build settings of a target in a configuration. The levels, from the
 // lowest to the highest:
 //
+//   0. environment variables, which only references see
 //   1. the environment and what the build is (ACTION, TARGET_NAME, ...)
 //   2. defaults, product type and platform (build/defaults.h)
 //   3. the .xcconfig of the project's configuration, then its settings
@@ -57,6 +58,8 @@ struct Request {
   // The directory of the workspace that the build is for; empty for a
   // project on its own. WORKSPACE_DIR is this directory, or the project.
   std::string workspaceDir;
+  // The environment variables, which settings can refer to.
+  std::vector<std::pair<std::string, std::string>> environment;
   std::string user;
   std::string home;
   std::string nativeArch; // the architecture of this machine
