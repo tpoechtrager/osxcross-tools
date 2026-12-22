@@ -115,8 +115,10 @@ struct Setup {
   }
 
   // The package signed by the identity of the PKI 'kind' ("developer-id-
-  // installer"), without a time-stamp.
-  std::string sign(const std::string &kind, const std::string &name) {
+  // installer"), without a time-stamp. The certificates are from now on
+  // valid.
+  std::string sign(const std::string &kind, const std::string &name,
+                   int64_t signingTime = time(nullptr)) {
     const x509::Identity identity =
         readIdentity(pki + "/" + kind + "-identity.pem");
     const std::string input = harness::makeUnsignedPackage();
@@ -124,7 +126,7 @@ struct Setup {
     archive::MemorySource source(data);
     archive::XarSignSettings settings;
     settings.identity = &identity;
-    settings.signingTime = 1700000000;
+    settings.signingTime = signingTime;
     compress::MemorySink sink;
     std::string error;
     REQUIRE(archive::signXar(source, settings, sink, error));
@@ -298,11 +300,12 @@ TEST("a package with a CMS signature and no RSA signature") {
     token = harness::makeTimestampToken(tsa, signature, "sha1");
     return true;
   };
-  const auto make = [&](const cms::Timestamper &timestamper) {
+  const auto make = [&](const cms::Timestamper &timestamper,
+                        int64_t signingTime = 1700000000) {
     return harness::makeCmsPackage([&](const std::string &digest) {
       util::Bytes der;
       std::string error;
-      REQUIRE(cms::signPackage(identity, util::toBytes(digest), 1700000000,
+      REQUIRE(cms::signPackage(identity, util::toBytes(digest), signingTime,
                                der, error, timestamper));
       return util::toString(der);
     });
@@ -353,12 +356,46 @@ TEST("a package with a CMS signature and no RSA signature") {
                  "   Signed with a trusted timestamp on: ");
   setup.roots = signerRoots;
 
-  // Without a time-stamp the signature alone is not enough.
+  // Without a time-stamp the certificates must be valid now and at the
+  // signing time.
+  const std::string plain = make(cms::Timestamper(), time(nullptr));
+  REQUIRE(ut::writeFile(path, plain));
+  result = setup.check(path, true);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "   Status: signed by a certificate trusted on this system\n"
+                 "   Certificate Chain:\n"
+                 "    1. Developer ID Installer: Test Org");
+  result = setup.check(path, false);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
   REQUIRE(ut::writeFile(path, make(cms::Timestamper())));
   result = setup.check(path, true);
   CHECK_EQ(result.status, 1);
   CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
   CHECK_CONTAINS(result.out, "    1. Developer ID Installer: Test Org");
+}
+
+TEST("an expired certificate without a time-stamp") {
+  Setup setup;
+  const std::string expired =
+      "Package \"e.pkg\":\n"
+      "   Status: signed by a certificate that has since expired\n"
+      "   Certificate Chain:\n"
+      "    1. Developer ID Installer: Test Org (TEAM123456)\n";
+  // The certificates are valid for ten years.
+  const int64_t later = time(nullptr) + 11 * 365 * int64_t(86400);
+  std::string path =
+      setup.sign("developer-id-installer", "e.pkg", later);
+  harness::Result result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK(util::startsWith(result.out, expired));
+  CHECK_CONTAINS(result.out, "    3. Test Root CA\n");
+
+  // Under a root that is not trusted it is not only expired.
+  result = setup.check(path, false);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
 }
 
 TEST("the usage, abbreviations and the receipt commands") {

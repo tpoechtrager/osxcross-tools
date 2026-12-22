@@ -52,7 +52,8 @@ Apple's Command Line Tools packages were read by this tool.
 | `signed Apple Software` | Apple's software update signer, with the roots and policies of [xc-unpack](../xc-unpack/README.md). A trusted time-stamp adds `Signed with a trusted timestamp on: <date>`. |
 | `signed by a developer certificate issued by Apple for distribution` | A Developer ID Installer or 3rd Party Mac Developer Installer signer whose chain ends at one of Apple's roots. This text is not measured: no package of Apple's program was available. |
 | `signed by a certificate trusted on this system` | The same, with a chain that ends at a root listed in the file named by `OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS=<file>` (extension; certificates in PEM or DER). It stands for the roots that macOS trusts for the system or the user (Apple's text is `trusted on this system` or `trusted for current user`). A file that cannot be read or has no certificate is an error that names the file and the reason, with exit status 1. |
-| `signed by untrusted certificate` | A valid signature whose chain does not end at a root as above, or only a CMS signature without a trusted time-stamp (Apple's pkgutil instead takes such a package as trusted when the system trusts its chain; measured on macOS 26 with a test root). The chain is printed as far as the package has it, after the time of a trusted time-stamp, as Apple's pkgutil does. Exit status 1. |
+| `signed by a certificate that has since expired` | A chain as in the rows above, without a time-stamp, in which a certificate had expired at the time that counts (see below). Exit status 1. |
+| `signed by untrusted certificate` | A valid signature whose chain does not end at a root as above or was not valid yet, or whose time-stamp is not trusted. The chain is printed as far as the package has it, after the time of a trusted time-stamp, as Apple's pkgutil does. Exit status 1. |
 | `invalid signature` | The signature does not match, or the CMS signature cannot be read. Exit status 1. |
 | `package is invalid (checksum did not verify)` | The data of a member does not match the checksum of the table. Exit status 1. |
 | `no signature` | Exit status 1. |
@@ -60,8 +61,23 @@ Apple's Command Line Tools packages were read by this tool.
 The checks run offline: no revocation check, and the trust settings of macOS and of the user are  
 not read. Unlike Apple's tool, this one also checks the RSA signature, not only the CMS signature.  
 A package without an RSA signature, such as the Command Line Tools for Xcode 27.3, passes with a  
-CMS signature that has a trusted time-stamp. For such packages the status and the time line are  
-those of Apple's pkgutil (measured with a test root).  
+valid CMS signature. A damaged RSA signature is an error also next to a valid CMS signature.
+
+With a time-stamp the certificates must have been valid at its time. Without one, Apple's pkgutil on  
+macOS 26 checks them at the signing time that the CMS signature claims, or now if there is none.  
+This tool does the same with these exceptions, in which it accepts less:
+
+- Certificates that are not valid yet are refused, whatever signing time the signature claims.
+- If the CMS signature is the only one, its certificates must be valid at the signing time and now.  
+  Apple's pkgutil accepts them after they have expired.
+- A package of Apple's software update signer with only a CMS signature needs a time-stamp, as with  
+  xc-unpack. Apple's pkgutil accepts it without one while the certificates are valid.
+
+So an old package of Apple with an expired signer and no time-stamp, such as the Command Line Tools  
+for OS X 10.9, has the status `signed by a certificate that has since expired`, as with Apple's  
+pkgutil. `xc-unpack --verify-signature` and `xc-sdk-gen --verify-signature` accept it and name the  
+expired certificate.
+
 The installer signers are recognized by their extended key usage (1.2.840.113635.100.4.13 for  
 Developer ID Installer, confirmed by Apple's Developer ID certification practice statement;  
 100.4.9 for the Mac App Store installer, not confirmed) and their marker extensions.

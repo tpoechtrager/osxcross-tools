@@ -171,14 +171,21 @@ int checkSignature(const std::string &path, std::ostream &out,
   archive::XarSignatureDetail detail;
   std::string reason;
   bool software = false;
-  archive::XarSignatureStatus status = archive::inspectXarSignature(
-      reader, archive::getAppleSoftwareUpdateTrust(now), detail, reason);
+  // Apple's pkgutil refuses expired certificates, which xc-unpack accepts
+  // for old packages. It accepts a CMS signature alone without a time-stamp,
+  // but for Apple's own packages the stricter rule stays.
+  archive::XarTrust trust = archive::getAppleSoftwareUpdateTrust(now);
+  trust.allowExpired = false;
+  archive::XarSignatureStatus status =
+      archive::inspectXarSignature(reader, trust, detail, reason);
 
   if (status == archive::XAR_SIGNATURE_VALID) {
     software = true;
-  } else if (status != archive::XAR_SIGNATURE_INVALID) {
-    status = archive::inspectXarSignature(
-        reader, archive::getInstallerTrust(now, extraRoots), detail, reason);
+  } else if (status != archive::XAR_SIGNATURE_INVALID && !detail.expired) {
+    trust = archive::getInstallerTrust(now, extraRoots);
+    trust.allowExpired = false;
+    trust.cmsNeedsTimestamp = false;
+    status = archive::inspectXarSignature(reader, trust, detail, reason);
   }
 
   if (status == archive::XAR_SIGNATURE_VALID ||
@@ -212,9 +219,12 @@ int checkSignature(const std::string &path, std::ostream &out,
   }
 
   if (status == archive::XAR_SIGNATURE_UNTRUSTED) {
-    out << Indent << "Status: signed by untrusted certificate\n";
+    out << Indent << "Status: "
+        << (detail.expired ? "signed by a certificate that has since expired"
+                           : "signed by untrusted certificate")
+        << "\n";
     printTimestamp(detail, out);
-    printChain(detail.chain, out);
+    printChain(detail.expired ? detail.path : detail.chain, out);
     return 1;
   }
 
