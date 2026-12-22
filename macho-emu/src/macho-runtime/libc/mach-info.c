@@ -27,6 +27,7 @@ extern int emu_clock_ns(int id, unsigned long long* ns);
 extern int getpagesize(void);
 extern int getpid(void);
 extern port_t mach_task_self_;
+extern long emu_vm_query(long what, unsigned long addr, unsigned long long* block);
 extern unsigned mach_thread_self(void);
 extern int vm_allocate(port_t task, unsigned long* addr, unsigned long size, int flags);
 
@@ -243,6 +244,16 @@ static void time_value(time_value_t* t, unsigned long long us) {
   t->microseconds = (integer_t)(us % 1000000);
 }
 
+/* The lowest mapping and the end of the address space that the program can map: on a 64-bit host, the smaller
+   of the host's limit (2^47 on x86_64, 2^39 on many aarch64 kernels) and Darwin's. */
+static void emu_vm_limits(unsigned long long* min, unsigned long long* max) {
+  unsigned long long b[2] = {0, 0};
+
+  emu_vm_query(1, 0, b);
+  *min = b[0];
+  *max = b[1];
+}
+
 kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
   struct emu_proc_info p;
 
@@ -315,8 +326,7 @@ kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
       b.resident_size = b.resident_size_peak = p.rss;
       b.internal = p.rss;
       b.phys_footprint = p.rss; /* no compressor or shared memory to subtract */
-      b.min_address = 0;
-      b.max_address = p.vsize;
+      emu_vm_limits(&b.min_address, &b.max_address);
       n = *count < n ? *count : n;
       memcpy(info, &b, n * sizeof(natural_t));
       *count = n;

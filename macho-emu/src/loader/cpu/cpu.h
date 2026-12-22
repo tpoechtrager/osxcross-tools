@@ -29,6 +29,7 @@ struct Fault { // a CPU fault that ended a run
   int sig = 0;       // the Darwin signal of the fault (0: none, the program ends)
   int sigCode = 0;   // its si_code
   uint64_t addr = 0; // its si_addr
+  int access = 0;    // the memory access of a SIGSEGV or SIGBUS: 1 read, 2 write, 3 instruction fetch, 0 not known
 };
 
 // What the CPU runner calls back.
@@ -74,7 +75,7 @@ public:
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
 
-  // i386: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
+  // i386 and x86_64: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
   virtual bool setThreadPointer(uint64_t base) {
     (void)base;
     return false;

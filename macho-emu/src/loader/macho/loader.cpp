@@ -21,6 +21,18 @@ DynLoader::DynLoader(Memory& m, const SymMap& s, const ArchInfo& arch, const Cpu
   // Lazy pointers are bound at once, so the binder is never called.
   auto it = s.find("_abort");
   syms["dyld_stub_binder"] = it == s.end() ? 0 : it->second;
+  const std::string pre = "_emu_interpose_";
+
+  for (auto& e : s) {
+    if (e.first.compare(0, pre.size(), pre) == 0) {
+      const std::string name = e.first.substr(pre.size());
+      auto fn = s.find("_" + name), real = s.find("_emu_real_" + name);
+
+      if (fn != s.end() && real != s.end()) {
+        libcInterposable.push_back({fn->second, real->second, e.second});
+      }
+    }
+  }
   nextBase = wide ? DYLIB_BASE64 : DYLIB_BASE32;
 }
 
@@ -470,8 +482,10 @@ bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uin
     return false;
   }
 
-  if (!interposed.empty() && !interposers.count(img)) {
-    auto it = interposed.find(out);
+  if (interposers.count(img) || img == interposing) {
+    out = realDefinition(out);
+  } else if (!interposed.empty()) {
+    auto it = interposed.find(realDefinition(out));
 
     if (it != interposed.end()) {
       out = it->second;
@@ -479,6 +493,24 @@ bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uin
   }
 
   return true;
+}
+
+// For a function of dyld/interposable.c of the C library: the definition that its pointer holds before
+// interposing. An interposer binds to it, so that its own calls do not reach its replacement.
+uint64_t DynLoader::realDefinition(uint64_t addr) {
+  for (auto& f : libcInterposable) {
+    if (f.fn == addr) {
+      return f.real;
+    }
+  }
+
+  return addr;
+}
+
+// ADDR, or its replacement when a dylib of the launch interposes it.
+uint64_t DynLoader::interposedAddress(uint64_t addr) {
+  auto it = interposed.find(realDefinition(addr));
+  return it == interposed.end() ? addr : it->second;
 }
 
 // Flat lookup stops at the first definition. Weak lookup keeps searching
@@ -598,6 +630,14 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
     readInterposing(images[i]);
   }
 
+  for (auto& f : libcInterposable) {
+    auto it = interposed.find(f.real);
+
+    if (it != interposed.end()) {
+      mem.writeWord(f.ptr, it->second, images[0]->w);
+    }
+  }
+
   for (size_t i = 0; i < images.size(); i++) {
     if (!interposers.count(images[i])) {
       fix(images[i]); // images are not added by fix
@@ -616,6 +656,8 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
       }
     }
   }
+
+  mapDyldHeader();
 
   if (!mainimg->has_entryoff) {
     return main_sym;
@@ -668,7 +710,9 @@ void DynLoader::readInterposing(Image* img) {
       }
 
       if (!interposers.count(img)) {
+        interposing = img;
         fix(img);
+        interposing = nullptr;
         interposers.insert(img);
       }
 
@@ -677,9 +721,67 @@ void DynLoader::readInterposing(Image* img) {
                  orig = rd(img, s.addr + img->slide + o + img->w, img->w);
 
         if (repl && orig) {
-          interposed[orig] = repl;
+          interposed[realDefinition(orig)] = repl;
         }
       }
     }
   }
+}
+
+// A page that stands for the image of dyld (emu_dyld_header of macho-runtime/dyld/dyld-images.c): a mach header
+// of type MH_DYLINKER with one segment __TEXT over the page and the install name /usr/lib/dyld. It is mapped on
+// its own, so that it starts a memory region (AddressSanitizer looks for dyld that way without a shared cache).
+void DynLoader::mapDyldHeader() {
+  auto sym = syms.find("_emu_dyld_header");
+
+  if (sym == syms.end()) {
+    return;
+  }
+
+  const int w = images[0]->w;
+  const uint64_t addr = place(page);
+  Bytes seg, id, b;
+  const char text[16] = "__TEXT", name[] = "/usr/lib/dyld";
+  pushWord(seg, w == 8 ? 0x19 : 0x1, 4); // LC_SEGMENT_64, LC_SEGMENT
+  pushWord(seg, w == 8 ? 72 : 56, 4);
+
+  for (char c : text) {
+    seg.push_back((uint8_t)c);
+  }
+
+  for (uint64_t v : {addr, page, (uint64_t)0, page}) { // vmaddr, vmsize, fileoff, filesize
+    pushWord(seg, v, w);
+  }
+
+  for (uint32_t v : {1u, 1u, 0u, 0u}) { // maxprot, initprot (read only, as mapped), nsects, flags
+    pushWord(seg, v, 4);
+  }
+
+  pushWord(id, 0xf, 4); // LC_ID_DYLINKER
+  pushWord(id, 32, 4);
+  pushWord(id, 12, 4); // offset of the name
+
+  for (char c : name) {
+    id.push_back((uint8_t)c);
+  }
+
+  id.resize(32);
+  const Bytes& m = images[0]->d;
+  pushWord(b, w == 8 ? 0xfeedfacf : 0xfeedface, 4);
+  pushWord(b, get<uint32_t>(m, 4), 4);            // cputype of the program
+  pushWord(b, get<uint32_t>(m, 8) & 0xffffff, 4); // cpusubtype without the capability bits
+  pushWord(b, 7, 4);                              // MH_DYLINKER
+  pushWord(b, 2, 4);
+  pushWord(b, seg.size() + id.size(), 4);
+  pushWord(b, 0, 4);
+
+  if (w == 8) {
+    pushWord(b, 0, 4);
+  }
+
+  b.insert(b.end(), seg.begin(), seg.end());
+  b.insert(b.end(), id.begin(), id.end());
+  mem.mmapOrDie(addr, page, MEM_R);
+  mem.writeBytes(addr, b);
+  mem.writeWord(sym->second, addr, w);
 }

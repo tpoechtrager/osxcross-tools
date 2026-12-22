@@ -214,6 +214,7 @@ printf-scanf printf-scanf 0"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
+abort-flush abort-flush 134
 arc4random arc4random 0
 fmt fmt 0 -- --timeout 300
 libc-rand libc-rand 0
@@ -333,6 +334,31 @@ mem-guard-write mem-guard 115 -- --env MODE=write
 mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
+# The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
+# task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan
+# does.
+TABLE="$TABLE
+vm-region vm-region 0
+vm-region-far vm-region 0 -- --timeout 60 --env FAR=40"
+# A reservation of 4 TB, parts of which are mapped, protected and unmapped (the allocator of ASan).
+TABLE="$TABLE
+vm-reserve vm-reserve 0 -- --timeout 30"
+# Thread lists for LeakSanitizer (libc/mach.c): only the calling thread, which cannot be suspended.
+TABLE="$TABLE
+mach-threads mach-threads 0"
+# The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
+TABLE="$TABLE
+mach-exc-guard mach-exc-guard 0"
+# Read or write in the exception state of a SIGSEGV (syscalls/signals.cpp), which ASan reports.
+TABLE="$TABLE
+fault-access fault-access 0"
+# The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/sandbox.c and others).
+TABLE="$TABLE
+asan-ios-calls asan-ios-calls 0"
+if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
+  TABLE="$TABLE
+x86_64-tsd x86_64-tsd 0 -- --timeout 60"
+fi
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
 if [ $EMU_ARCH != armv6 ]; then
@@ -349,6 +375,23 @@ locale-mac2 locale-mac2 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0"
 fi
+# The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc-zone.c and the files
+# named by content next to it). The .expected files are the output on macOS 26.
+TABLE="$TABLE
+malloc-zone malloc-zone 0
+pthread-introspection pthread-introspection 0 -- --timeout 60
+os-log os-log 0
+dispatch-after dispatch-after 0 -- --timeout 60
+passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@
+libsystem-extra libsystem-extra 0 -- --timeout 60"
+if [ $EMU_ARCH = x86_64 ] && [ "$EMU_PLATFORM" = macos ]; then   # the names without $INODE64
+  TABLE="$TABLE
+stat-legacy stat-legacy 0"
+fi
+if [ "$EMU_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDKs
+  TABLE="$TABLE
+wordexp wordexp 0 -- --timeout 60"
+fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
@@ -358,7 +401,8 @@ process process 0 -- --env INHERITED=guest
 fork-exit fork-exit 0 -- --timeout 20
 pipe pipe 0 -- --timeout 60
 net-fork net-fork 0 -- --timeout 60
-exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest"
+exec-env exec-env 0 -- --timeout 60 --env INHERITED=guest
+asan-ios-calls-fork asan-ios-calls 0 -- --timeout 60 --env FORK=1"
 fi
 if [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then   # no ldxr: lock cmpxchg
   TABLE=$(echo "$TABLE" | grep -v '^thr-excl ')
@@ -383,8 +427,9 @@ if [ -n "$NATIVE_OPT" ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-preempt thr-preempt 0 -- --timeout 60) .*/\1 --env ROUNDS=20000 --slice-us 100/; s/^(thr-many thr-many 0 -- --timeout 60)$/\1 --env ROUNDS=2000 --slice-us 200/')
 fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of strtold and of libm-math (strtod.c needs
-# a 128-bit integer for it), and mem-protect fails with an unmapped read.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|fmt|libm-math|mem-protect) ')
+# a 128-bit integer for it), and mem-protect fails with an unmapped read. fault-access and libsystem-extra are not
+# checked on i386 yet.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|fmt|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # i386 has no signal frames yet.
@@ -414,6 +459,11 @@ hn=$(hostname 2>/dev/null)
 [ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
 [ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
 TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
+# passwd-group: the entries of the user and the group in the files of the host ("-" if there are none).
+PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/null)
+GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
+IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
+TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.
@@ -445,6 +495,8 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
   [ "$name" = thr-dispatch ] && cflags=-fblocks
+  [ "$name" = dispatch-after ] && cflags=-fblocks
+  [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
   # A program of an earlier run must not run when this source no longer builds.
@@ -475,6 +527,7 @@ check() { # id mode
   if [ $ok = 1 ] && [ -f "$exp" ]; then
     if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
   fi
+  if [ $ok = 1 ] && [ $id = os-log ] && [ -s "$OUT/$id$mode.err" ]; then ok=0; echo "  os-log wrote to stderr:"; head -3 "$OUT/$id$mode.err"; fi
   if [ $ok = 1 ] && [ $id = locale-wide ]; then
     if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then
       if ! diff -q "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from the host:"; diff "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" | head; fi
@@ -557,6 +610,9 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
     -o "$D/sub/libdlbroken.dylib"
   dlcc -dynamiclib -install_name @rpath/libdlinterpose.dylib "$S/dlfcn-interpose-lib.c" -o "$D/sub/libdlinterpose.dylib"
   dlcc "$S/dlfcn-interpose.c" "$D/sub/libdlinterpose.dylib" -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-interpose"
+  dlcc -dynamiclib -install_name @rpath/libinterposelibc.dylib "$S/interpose-libc-lib.c" -o "$D/sub/libinterposelibc.dylib"
+  dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
+  dlcc -DEMU_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
@@ -568,6 +624,14 @@ if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dl
 [ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
 "$EMU_RUN" $NATIVE_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-interpose: check $rc failed: $(tail -1 "$OUT/dlfcn-interpose.err")"; fail=$((fail+1)); }
+# Interposing of malloc and free also for the calls inside the C library (selftest/interpose-libc.c).
+n=$((n+1))
+"$EMU_RUN" $NATIVE_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL interpose-libc: check $rc failed: $(tail -1 "$OUT/interpose-libc.err")"; fail=$((fail+1)); }
+# _NSGetArgv, getsectiondata, the header of dyld and no shared cache (selftest/dyld-queries.c).
+n=$((n+1))
+"$EMU_RUN" $NATIVE_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then
@@ -598,6 +662,18 @@ stdio_tty_check() {
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
+# AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
+# run; skipped without LLVM's ASan runtime).
+asan_check() {
+  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
+  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  local out rc
+  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan" \
+    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
+  case $out in *skipped*) echo "limit asan: $(echo "$out" | head -1)"; return;; esac
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -605,6 +681,7 @@ done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
+if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -904,6 +981,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
+[ -z "$EMU_ONLY" ] && asan_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

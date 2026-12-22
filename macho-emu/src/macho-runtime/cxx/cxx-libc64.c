@@ -35,15 +35,19 @@ int __cxa_thread_atexit(void (*f)(void*), void* arg, void* dso) {
 
 #if !defined(__arm__) /* the 32-bit ARM variants get these from cxx.c and unsupported.c */
 extern void* emu_aligned(size_t, size_t);
+extern void* malloc_default_zone(void);
+extern void* malloc_zone_memalign(void*, size_t, size_t);
 
 extern int* __error(void);
 
+/* As libmalloc: from the default zone, which is AddressSanitizer's zone when its dylib interposes
+   malloc_default_zone (dyld/interposable.c). ASan does not interpose aligned_alloc itself. */
 void* aligned_alloc(size_t align, size_t size) {
   if (!align || (align & (align - 1)) || size % align) { /* macOS: a power of two, and the size a multiple of it */
     *__error() = 22; /* EINVAL */
     return 0;
   }
-  return emu_aligned(align, size);
+  return malloc_zone_memalign(malloc_default_zone(), align < sizeof(void*) ? sizeof(void*) : align, size);
 }
 
 int posix_memalign(void** p, size_t align, size_t size) {

@@ -52,9 +52,10 @@ static char* thread_errbuf(void) {
 }
 
 /* Run the operation OP. On failure the message goes to the thread's dlerror buffer (not for dladdr, which
-   does not set it). */
+   does not set it). As with dyld, only the first failure of a thread allocates that buffer: AddressSanitizer
+   calls dlsym while it initializes itself, and its malloc waits for that to end. */
 static long call(struct request* r, int op, word a, word b, word c, unsigned long* entries, word cap) {
-  char* e = op == OP_ADDR ? 0 : thread_errbuf();
+  char msg[ERRSIZE];
   long rc;
 
   memset(r, 0, sizeof *r);
@@ -62,18 +63,21 @@ static long call(struct request* r, int op, word a, word b, word c, unsigned lon
   r->arg[0] = a;
   r->arg[1] = b;
   r->arg[2] = c;
-  r->err = (word)e;
-  r->errsize = e ? ERRSIZE : 0;
+  r->err = op == OP_ADDR ? 0 : (word)msg;
+  r->errsize = op == OP_ADDR ? 0 : ERRSIZE;
   r->entries = (word)entries;
   r->cap = cap;
   rc = emu_dyld(r);
-  if (rc == -2 && e) {
-    strcpy(e, "dynamic loading is not available in a static program");
+  if (rc == -2 && op != OP_ADDR) {
+    strcpy(msg, "dynamic loading is not available in a static program");
     rc = -1;
   }
 
-  if (rc == -1 && e)
+  char* e = rc == -1 && op != OP_ADDR ? thread_errbuf() : 0;
+  if (e) {
+    memcpy(e, msg, ERRSIZE);
     errset[emu_tself()] = 1;
+  }
   return rc;
 }
 

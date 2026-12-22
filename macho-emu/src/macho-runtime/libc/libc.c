@@ -306,7 +306,8 @@ void bcopy(const void* s, void* d, size_t n) {
    and stay mapped.  Blocks above HEAP_BIG are mapped and unmapped for each
    call.  heap_lock protects the lists and the counters.  */
 
-/* heap_lo and heap_hi span the memory of the heap: malloc_size recognizes a pointer that malloc did not return and reports 0 for it, as Apple's malloc does. */
+/* heap_lo and heap_hi span the memory of the heap: emu_heap_size recognizes a pointer that malloc did not return and
+   reports 0 for it, as Apple's malloc_size does. */
 static void heap_mark(struct blk* b) {
   b->next = (struct blk*)((uintptr_t)b ^ BLK_MAGIC);
   if ((uintptr_t)b < heap_lo || !heap_lo)
@@ -522,8 +523,9 @@ void* calloc(size_t a, size_t b) {
   return p;
 }
 
-/* The usable size of a block of malloc, and the size that a request of n bytes gets. */
-size_t malloc_size(const void* p) {
+/* The usable size of a block of malloc, 0 for a pointer that malloc did not return (malloc_size, libc/malloc-zone.c,
+   asks the other zones then), and the size that a request of n bytes gets. */
+size_t emu_heap_size(const void* p) {
   uintptr_t a = (uintptr_t)p;
 
   if (!p || (a & 15) || a < heap_lo + sizeof(struct blk) || a >= heap_hi)
@@ -635,7 +637,9 @@ void dyld_stub_binder(void) {
   abort();
 }
 
+/* Darwin's abort flushes the open streams first (glibc does not). */
 void abort(void) {
+  emu_stdio_exit();
   emu_abort_signal();
   __armv7run_abort();
 }
@@ -1098,6 +1102,7 @@ int snprintf(char* b, size_t n, const char* f, ...) {
 }
 
 extern void emu_set_progname(const char*);
+extern void emu_set_args(int, char**);
 
 int getchar(void) {
   return fgetc(stdin);
@@ -1343,8 +1348,9 @@ void __libc_init(void* sp) {
   environ_p = environ = (char**)(w + 1 + argc + 1);
   if (argc > 0)
     emu_set_progname(((char**)(w + 1))[0]);
+  emu_set_args(argc, (char**)(w + 1));
   init_ctype();
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
   extern void emu_tsd_main(void);
   emu_tsd_main();
 #endif

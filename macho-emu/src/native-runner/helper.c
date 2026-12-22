@@ -18,8 +18,9 @@
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
- *                     2: the thread ends, 3: a fault), three u64: the signal, si_code and si_addr of a fault, and
- *                     the u64 thread id of the sending thread in the host.
+ *                     2: the thread ends, 3: a fault), four u64: the signal, si_code, si_addr and the access
+ *                     (1 read, 2 write, 0 not known) of a fault, and the u64 thread id of the sending thread in the
+ *                     host.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
@@ -125,6 +126,7 @@ typedef unsigned long reg_t;
 #define NR_sched_yield 24
 #define NR_sched_getaffinity 204
 #define NR_clock_gettime 228
+#define NR_arch_prctl 158
 #define S_NUM 0
 #define S_A0 1
 #define S_PC 10
@@ -251,7 +253,7 @@ struct hthr {
   struct {
     reg_t r[REGS];
     u64 kind;
-    u64 fsig, fcode, faddr;
+    u64 fsig, fcode, faddr, faccess;
     u64 tid; /* of the thread in the host: the loader interrupts this thread for its signals */
   } out;
   char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
@@ -623,6 +625,9 @@ static struct ctx {
   reg_t r[CTX_REGS];
   u32 fpsize;
   u32 pad;
+#if defined(__x86_64__)
+  reg_t gsbase; /* emu_set_tp: the kernel keeps it per host thread, green threads take it with them */
+#endif
   char fp[CTX_FP] __attribute__((aligned(64)));
 } ctxs[NSLOTS] __attribute__((aligned(64)));
 
@@ -643,6 +648,9 @@ static void ctx_save(void* uc, u64 slot) {
     die(125);
   copy(c->r, UC_REGS(uc), sizeof c->r);
   c->fpsize = size;
+#if defined(__x86_64__)
+  sc(NR_arch_prctl, 0x1004, (long)&c->gsbase, 0, 0, 0, 0); /* ARCH_GET_GS */
+#endif
   if (fp)
     copy(c->fp, fp, size);
 }
@@ -655,6 +663,9 @@ static void ctx_restore(void* uc, u64 slot) {
   copy(UC_REGS(uc), c->r, sizeof c->r);
   if (fp && size == c->fpsize)
     copy(fp, c->fp, size);
+#if defined(__x86_64__)
+  sc(NR_arch_prctl, 0x1001, (long)c->gsbase, 0, 0, 0, 0); /* ARCH_SET_GS */
+#endif
 }
 
 /* The start state of the program (slot 0), for the threads that start later: no general registers, no flags
@@ -667,6 +678,9 @@ static void ctx_start(void* uc) {
   for (int i = 0; i < CTX_REGS; i++)
     if (i != CTX_FLAGS && !CTX_KEEP(i))
       c->r[i] = 0;
+#if defined(__x86_64__)
+  c->gsbase = 0;
+#endif
 }
 
 /* The time slice is a one-shot timer. A SIGALRM that fired while the loader worked is still pending (the
@@ -785,6 +799,13 @@ static void set_tp(reg_t* r, void* uc) {
     UC_REGS(uc)[0] = d.entry << 3 | 7; /* the LDT, privilege 3 */
   r[S_RET] = (reg_t)k;
 }
+#elif defined(__x86_64__)
+/* emu_set_tp(base, slot): the base of %gs of the thread is BASE (Darwin's thread data). The kernel keeps it per host
+ * thread; ctx_save and ctx_restore carry it when green threads take turns. */
+static void set_tp(reg_t* r, void* uc) {
+  (void)uc;
+  r[S_RET] = (reg_t)sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0); /* ARCH_SET_GS */
+}
 #endif
 
 /* The program is interrupted in UC (by a system call or the end of the slice): tell the loader, and wait for
@@ -798,7 +819,7 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
 #else
   (void)info;
 #endif
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
   if (kind == 0 && t->out.r[S_NUM] == 0x1070) {
     set_tp(t->out.r, uc);
     to_uc(t->out.r, uc);
@@ -845,6 +866,25 @@ static void on_alarm(int sig, void* info, void* uc) {
   interrupted(ME(), uc, info, 1);
 }
 
+/* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 0 not known. x86_64: bit 1 of the page fault error code
+ * (uc_mcontext.gregs[REG_ERR]); aarch64: WnR (bit 6) of the ESR in the esr_context record (magic 0x45535201) of
+ * uc_mcontext.__reserved. */
+static u64 fault_access(int sig, void* uc) {
+  if (sig != SIGSEGV && sig != 7) /* SIGBUS */
+    return 0;
+#if defined(__x86_64__)
+  return UC_REGS(uc)[19] & 2 ? 2 : 1;
+#elif defined(__aarch64__)
+  for (char *p = (char*)uc + 0x1d0, *e = p + 4096; p + 16 <= e && *(u32*)p; p += *(u32*)(p + 4))
+    if (*(u32*)p == 0x45535201u)
+      return *(u64*)(p + 8) & 0x40 ? 2 : 1;
+  return 0;
+#else
+  (void)uc;
+  return 0;
+#endif
+}
+
 static void on_fault(int sig, void* info, void* uc) {
   struct hthr* t = ME();
 
@@ -858,6 +898,7 @@ static void on_fault(int sig, void* info, void* uc) {
   t->out.fsig = (u64)sig;
   t->out.fcode = (u64)(long)*(int*)((char*)info + 8);
   t->out.faddr = (u64)*(uptr*)((char*)info + (sizeof(uptr) == 8 ? 16 : 12)); /* si_addr */
+  t->out.faccess = fault_access(sig, uc);
   interrupted(t, uc, info, 3);
 }
 

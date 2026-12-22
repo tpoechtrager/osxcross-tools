@@ -79,6 +79,8 @@ public:
 
   bool write(uint64_t addr, const void* buf, size_t n) override;
 
+  bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+
   // ---- Cpu ----
   uint64_t regVal(int slot) const;
 
@@ -165,7 +167,7 @@ private:
     std::vector<uint64_t> regs;
     uint64_t id = 1;       // the number of the guest thread
     bool started = false;  // the helper thread has sent a message
-    uint64_t fault[3] = {}; // TrapFault: Linux signal, si_code, si_addr
+    uint64_t fault[4] = {}; // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
   };
 
   // The thread ids in the host of the guest threads, for kickThread (which runs without the lock of the loader).

@@ -323,8 +323,21 @@ one; those of `_dyld_register_func_for_remove_image` run at `dlclose`. The C lib
 as `/usr/lib/libSystem.B.dylib`.
 
 Dylibs loaded at launch can replace functions with a `__DATA,__interpose` section, as with dyld. The  
-replacement applies to the imports of all other images, including those of `dlopen`, but not to calls  
-inside the C library image. `dlsym` is not affected.
+replacement applies to the imports of all other images, including those of `dlopen`. Inside the C  
+library image only the calls of the functions in  
+[interposable.c](src/macho-runtime/dyld/interposable.c) reach it: `malloc`, `calloc`, `realloc`,  
+`reallocf`, `free`, `valloc`, `posix_memalign`, `aligned_alloc`, `malloc_size` and `malloc_good_size`.  
+So the memory that `strdup`, `getline` or `realpath` return comes from a replaced `malloc`, as on  
+macOS, where these calls cross from libsystem_c to libsystem_malloc. The other calls inside the C  
+library keep its own functions. As on macOS 26, `dlsym` returns the replacement for every handle, also  
+to the interposer itself.
+
+There is no dyld and no dyld shared cache. `_dyld_get_shared_cache_uuid` returns false,  
+`_dyld_get_shared_cache_range` returns `NULL` and `dyld_shared_cache_iterate_text` returns -1. The  
+loader maps a page of its own with a mach header of type `MH_DYLINKER` (install name `/usr/lib/dyld`,  
+one `__TEXT` segment), which `_dyld_get_dyld_header` returns; AddressSanitizer looks for it. Also  
+there: `_dyld_get_image_slide`, `getsectiondata`, `getsegmentdata`, `_NSGetArgc`, `_NSGetArgv`,  
+`_NSGetProgname` and `_NSGetMachExecuteHeader`.
 
 Not supported: symbols with a resolver function (`EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER`), which are  
 reported as not found; interposing by the program itself and `DYLD_INSERT_LIBRARIES`. The table for  
@@ -505,7 +518,14 @@ blocked in one of them is woken. The cleanup handlers and the key destructors ru
 system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists;  
 a signal reaches the thread it names (see [Signals](#signals)).  
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
-(`PTHREAD_KEYS_MAX`).
+(`PTHREAD_KEYS_MAX`).  
+The hook of `pthread_introspection_hook_install` gets the events of Apple's libpthread: create and destroy  
+on the creating or joining thread, start and terminate on the thread itself, and destroy of a detached  
+thread on the thread itself. The address and size are those of the stack.  
+On i386 and x86_64, `%gs` of each thread points at two of Darwin's thread data slots: `%gs:0` is the  
+`pthread_t`, the next word (`%gs:4`, `%gs:8`) the address of `errno`. The other slots hold other data, and the  
+values of `pthread_getspecific` are not there. arm64 programs read 0 from `tpidrro_el0` (natively Linux keeps it  
+0).
 
 POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and  
 `sem_trywait` use a named semaphore of the host, so other guest processes share it. `sem_init`, `sem_getvalue`  
@@ -599,7 +619,9 @@ and [sigdefault.c](tests/selftest/sigdefault.c) for the tests; the last two comp
 - Faults go to a handler with `si_addr`, `si_code` and the pc of the faulting instruction: `SIGSEGV` for an  
   unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
   division by zero on x86_64. Without a handler the program ends with the [exit status](#debug-a-failing-test)  
-  of the fault.
+  of the fault. The exception state in `uc_mcontext` has the fault address and, for x86_64 and arm64, whether  
+  the access read or wrote: `__err` (4 for a read, 6 for a write, as on macOS) and `__trapno` 14 on x86_64,  
+  the class of a data abort and the WnR bit in `__esr` on arm64 (its fault status code is 0).
 - Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
   number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
@@ -657,6 +679,47 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
   `MADV_PAGEOUT` fails with `ENOTSUP`. Read-only memory and private file mappings do not give the  
   `EPERM` and `ENOTSUP` of macOS for some advice.
 - System calls of the loader write into read-only pages instead of failing with `EFAULT`.
+
+### Address space
+
+`mach_vm_region_recurse` and `vm_region_recurse_64` list the mappings of the program in its pages: with  
+`--native` the mappings of the helper process as Linux lists them (the helper itself, its stack and the vdso  
+without access), under Unicorn those of the emulator. There are no submaps and no shared cache. `task_info(TASK_VM_INFO)` gives the lowest mapping  
+as `min_address` and the end of the address space as `max_address`: the smaller of the host's limit (2^47 on  
+x86_64, often 2^39 on aarch64) and Darwin's (`0x7fffffe00000` on x86_64, `0x7ffffe000000` on arm64). Where the  
+host has less than Darwin, the rest up to Darwin's limit is listed as one region without access.
+
+`MAP_FIXED` also works outside the range of `mmap` if nothing but other such mappings lies there, below the  
+limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). Such a mapping costs no memory  
+until the program touches its pages. Under Unicorn, a mapping of 4 GB or more reaches the emulated CPU in  
+pieces of 64 MB when the program first touches them, so `munmap`, `mprotect` and `MAP_FIXED` over a part of  
+it only change the pieces that exist. (Unicorn takes time in proportion to the size of a region to split or  
+unmap it, about 15 seconds per terabyte.) `__mmap` and `__munmap` are `mmap` and `munmap`.
+
+### AddressSanitizer
+
+Programs that Clang built with `-fsanitize=address` for macOS use LLVM's `libclang_rt.asan_osx_dynamic.dylib`.  
+Put the dylib next to the program (the compiler adds `@executable_path` as an rpath). The tests in  
+[tests/asan/](tests/asan/) build about 20 such programs (heap, stack and global overflows, use after  
+free, double and invalid free, `memcpy` overlap, a null access, threads, C++) and compare exit status,  
+stdout and the report with the report of the same binary on macOS 26. `normalize.py` drops addresses,  
+offsets and the frames of other libraries first.
+
+```sh
+EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
+EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
+```
+
+`selftest.sh` runs them for x86_64 and arm64, under Unicorn and with `--native`, and skips them when  
+the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
+(a host program, started with `posix_spawn`) or, without it, with `dladdr`. `tests/asan/run.sh` passes the host's  
+`llvm-symbolizer`; `sym-dladdr` points the variable to a missing program on purpose. A test marked `XFAIL` in  
+[tests/asan/TESTS](tests/asan/TESTS) has a known difference and prints `limit`. `ASAN_PREBUILT=1` runs programs that  
+an earlier run built (for a host without SDK and ld64, such as a phone).
+
+All tests pass for x86_64 (`--native` and Unicorn) and arm64 (Unicorn). On an aarch64 host with 39-bit  
+addresses, such as an Android phone, ASan does not start natively: the macOS runtimes of LLVM and of Xcode's  
+clang need 16 TB for their shadow memory and stop with "Unable to find a memory range for dynamic shadow".  
 
 ### Native mode
 
@@ -879,7 +942,7 @@ Real implementations of the functions that are easy to miss:
 - Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.  
 - Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
-  `malloc_zone_*` calls (one zone) exist. `mincore` reports all pages as resident.  
+  `malloc_zone_*` calls exist (see [Malloc zones](#malloc-zones)). `mincore` reports all pages as resident.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
@@ -1005,6 +1068,54 @@ call `setlocale`, `newlocale` or `uselocale`.
 tables for `en_US.UTF-8` and the like, where `a`, `A`, `ä`, `b`, `B` come in that order: that is not  
 implemented. `uselocale` sets a locale per thread.  
 
+### Malloc zones
+
+`malloc_default_zone`, `malloc_create_zone`, `malloc_destroy_zone`, the `malloc_zone_*` calls,  
+`malloc_set_zone_name`, `malloc_default_purgeable_zone` and the list of registered zones (`malloc_zones`,  
+`malloc_num_zones`, `malloc_zone_register`, `malloc_zone_unregister`) are in  
+[libc/malloc-zone.c](src/macho-runtime/libc/malloc-zone.c). All zones of the C library allocate from the one  
+heap, so `free` takes a block of any of them. `malloc_zone_from_ptr` therefore names the first registered  
+zone of the C library for such a block, not the zone it came from, and `malloc_destroy_zone` does not free  
+the blocks of the zone. A zone that the program registers itself (AddressSanitizer registers its own) gets  
+the calls through its function pointers, and `malloc_size` and `malloc_zone_from_ptr` ask it for pointers  
+that the heap did not return. As in libmalloc, `malloc_zone_register` makes the list read-only with  
+`mprotect` after it adds a zone. Purgeable memory is never purged. `aligned_alloc` allocates from  
+`malloc_default_zone()`, which a dylib can interpose for the calls inside the C library too: under  
+AddressSanitizer its blocks come from ASan's zone, as on macOS, where ASan's zone is the default zone. The  
+order of `malloc_zones` differs from macOS: there ASan's zone is the first one, here the C library's zone is.  
+
+`os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
+stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  
+
+The subset of libdispatch in [libc/dispatch.c](src/macho-runtime/libc/dispatch.c) has `dispatch_after` and  
+`dispatch_after_f` (a thread of the pool waits for the time). `dispatch_barrier_async` is no barrier on a  
+concurrent queue; it runs the work like `dispatch_async`. There are no dispatch sources and no Mach channels:  
+`dispatch_source_set_event_handler` and `dispatch_source_set_cancel_handler` do nothing, and  
+`dispatch_mach_create` returns NULL.  
+
+The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
+`getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
+([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `initgroups` fails  
+with `EPERM`, and `getusershell` reads `/etc/shells`.  
+
+`getmntinfo` lists the mounts of the host (`/proc/self/mounts`, else only `/`) as `statfs` reports them. The  
+`getfsent` calls find nothing, as on a Mac without `/etc/fstab`. On macOS x86_64, `stat`, `lstat`, `fstat`,  
+`statfs`, `fstatfs` and `getmntinfo` also exist under their plain names, with the structs of 32-bit inode  
+numbers (`_DARWIN_NO_64_BIT_INODE`). `realpath` also exists without `$DARWIN_EXTSN` on every platform.  
+
+`wordexp` lets `/bin/sh` of the host expand the words, as Darwin runs its `/bin/sh`.  
+
+Other calls that AddressSanitizer wraps: `tsearch`, `tfind`, `tdelete` and `twalk`  
+([libc/tsearch.c](src/macho-runtime/libc/tsearch.c)); `waitid` (through `waitpid`, so without `WNOWAIT`);  
+`sigwait`; `times` and `ftime`; `tempnam`; `ttyname` and `ttyname_r` (the name of the host's terminal);  
+`getpass` (without turning off the echo); the Ethernet address calls with `/etc/ethers` of the host  
+([libc/network-databases.c](src/macho-runtime/libc/network-databases.c)). `getutxent` and the other utmpx  
+calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and `mlockall` and  
+`munlockall` with `ENOSYS`, as on macOS 26. For the ASan runtime of Xcode's clang: `sandbox_check` allows  
+everything, `_dyld_get_image_uuid` gives the `LC_UUID` of a loaded image, and `pthread_atfork` registers  
+handlers that `fork` runs. That runtime still stops at the sysctl `vm.debug_range_enabled`, which the  
+emulator does not have.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
@@ -1015,8 +1126,6 @@ implemented. `uselocale` sets a locale per thread.
   some cores run AArch32 (the Dimensity 9000), the kernel moves the program to them itself  
   (`allow_mismatched_32bit_el0`).
 - Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](#native-mode)).
-- i386 threads find only two of Darwin's thread data slots at `%gs`: `%gs:0` is the `pthread_t`, `%gs:4` the  
-  address of `errno`. The other slots hold other data, and the values of `pthread_getspecific` are not there.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
   from 1 GB of address space that the heap shares, so they get about 900.  
   `pthread_cancel` is deferred only (see [Threads](#threads)).  

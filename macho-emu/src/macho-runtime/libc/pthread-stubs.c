@@ -135,7 +135,7 @@ struct thr {
   void* keys[MAXKEYS]; /* pthread_getspecific values */
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
   int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
   /* The stack of the thread (the main thread has the stack of the loader). The runtime allocates it, aligned to 64 KB,
@@ -390,12 +390,13 @@ int pthread_attr_setscope(void* a, int s) {
   return 0;
 }
 
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
 extern long emu_set_tp(void* base, unsigned long slot);
 
-/* Darwin's i386 code finds the data of the current thread at %gs (libpthread's tsd_private.h: slot 0
+/* Darwin's i386 and x86_64 code finds the data of the current thread at %gs (libpthread's tsd_private.h: slot 0
    _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). The loader points the %gs of the calling thread at
-   TSD (a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host thread). */
+   TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
+   thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
 static void tsd_init(struct thr* th) {
   th->tsd[0] = th;
   th->tsd[1] = &th->err;
@@ -407,6 +408,21 @@ void emu_tsd_main(void) {
 }
 #endif
 
+/* pthread_introspection_hook_install: create and destroy on the parent (destroy on the thread itself for a detached
+   one), start and terminate on the thread, as Apple's libpthread delivers them. addr and size are the stack. */
+static void (*volatile introspection_hook)(unsigned, unsigned long, void*, size_t);
+
+static void introspect(unsigned event, struct thr* th) {
+  void (*h)(unsigned, unsigned long, void*, size_t) = __atomic_load_n(&introspection_hook, ACQ);
+
+  if (h)
+    h(event, (unsigned long)th, th->stack, th->stack_size);
+}
+
+void* pthread_introspection_hook_install(void* hook) {
+  return (void*)__atomic_exchange_n(&introspection_hook, (void (*)(unsigned, unsigned long, void*, size_t))hook, SEQ);
+}
+
 static void thread_main(void* (*fn)(void*), void* arg) {
   extern void pthread_exit(void*) __attribute__((noreturn));
 #ifdef __x86_64__
@@ -415,9 +431,10 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 
   __asm__ volatile("fninit\n\tldmxcsr %0" : : "m"(mxcsr));
 #endif
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
   tsd_init(CUR);
 #endif
+  introspect(2, T[emu_tself()]); /* PTHREAD_INTROSPECTION_THREAD_START */
   pthread_exit(fn(arg));
 }
 
@@ -529,6 +546,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   /* Darwin takes them from the attributes, whatever their inherit flag says (macOS 26). */
   th->policy = a && a->sig == SIG_ATTR ? a->policy : 1;
   th->priority = a && a->sig == SIG_ATTR ? a->priority : 31;
+  introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
   e = emu_tnew(block);
 
@@ -586,6 +604,11 @@ void pthread_exit(void* r) {
       break;
   }
 
+  if (id != 1) {
+    introspect(3, th); /* PTHREAD_INTROSPECTION_THREAD_TERMINATE */
+    if (__atomic_load_n(&th->detached, SEQ))
+      introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
+  }
   emu_tls_free();
   if (id != 1)
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
@@ -694,6 +717,7 @@ int pthread_join(unsigned long t, void** r) {
     *r = th->result;
   th->state = 0;
   emu_unlock(&tlock);
+  introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
   return 0;
 }
 
@@ -713,6 +737,8 @@ int pthread_detach(unsigned long t) {
   else
     th->detached = 1;
   emu_unlock(&tlock);
+  if (!e && !th->state)
+    introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
   return e;
 }
 

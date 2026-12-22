@@ -67,6 +67,13 @@ private:
   // replacement, for the binds of every other image.
   std::unordered_map<uint64_t, uint64_t> interposed;
   std::unordered_set<Image*> interposers;
+  Image* interposing = nullptr; // the interposer that readInterposing is fixing up
+  // The functions of the C library that its own calls reach through a pointer (macho-runtime/dyld/interposable.c):
+  // the address of NAME, of emu_real_NAME and of the pointer emu_interpose_NAME.
+  struct LibcInterposable {
+    uint64_t fn, real, ptr;
+  };
+  std::vector<LibcInterposable> libcInterposable;
   bool openingBundle = false; // dlopen looks for its image: a bundle is fine (not as a dependency)
 
   std::string expand(const std::string& p, Image* img);
@@ -81,6 +88,9 @@ private:
   bool lookup(Image* img, int64_t ordinal, const std::string& name, uint64_t& out);
   bool lookupDefinition(Image* img, int64_t ordinal, const std::string& name, uint64_t& out);
   void readInterposing(Image* img);
+  uint64_t realDefinition(uint64_t addr);
+  void mapDyldHeader();
+  uint64_t interposedAddress(uint64_t addr);
   bool missingDylib(Image* img, int64_t ordinal);
   void fix(Image* img);
   void chainedFixups(Image* img);

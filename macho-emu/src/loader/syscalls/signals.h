@@ -99,6 +99,7 @@ private:
     int code = 0, pid = 0, uid = 0, status = 0;
     uint64_t addr = 0, value = 0;
     bool fault = false; // from the CPU: si_addr is the address of the fault, si_status 0
+    int access = 0; // of a fault, as Fault::access
   };
 
   struct Frame { // a delivered signal whose handler has not returned

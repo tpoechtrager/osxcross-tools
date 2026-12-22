@@ -1,0 +1,15 @@
+exit 134
+--- stdout
+before
+--- stderr
+AddressSanitizer:DEADLYSIGNAL
+=================================================================
+==PID==ERROR: AddressSanitizer: SEGV on unknown address 0xADDR (pc 0xADDR bp 0xADDR sp 0xADDR T0)
+==PID==The signal is caused by a READ memory access.
+==PID==HINT: address points to the zero page.
+#0 main null-deref.c:5
+
+==PID==Register values:
+AddressSanitizer can not provide additional info.
+SUMMARY: AddressSanitizer: SEGV null-deref.c:5 in main
+==PID==ABORTING

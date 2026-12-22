@@ -119,7 +119,7 @@ int main(int argc, char** argv) {
   extern const void* _dyld_get_shared_cache_range(size_t*);
   size_t cache_len = 1;
   const char* cache = _dyld_get_shared_cache_range(&cache_len);
-  if (!cache || cache_len != 0 || strncmp(cache, "dyld_v1", 7)) return 23;
+  if (!cache || cache_len < 16 || strncmp(cache, "dyld_v1", 7)) return 23;
 
   // ld-classic: strndup, dirname, qsort_r (the argument comes first), host_statistics and os_lock_unlock
   char* dup = strndup("abcdef", 3);

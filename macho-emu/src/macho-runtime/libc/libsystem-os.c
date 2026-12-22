@@ -383,6 +383,15 @@ void os_unfair_lock_unlock(volatile int* lock) {
   emu_unlock(lock);
 }
 
+/* The lock word does not name its owner: nothing to check. */
+void os_unfair_lock_assert_owner(const volatile int* lock) {
+  (void)lock;
+}
+
+void os_unfair_lock_assert_not_owner(const volatile int* lock) {
+  (void)lock;
+}
+
 /* os_lock_t of <os/lock_private.h>: a pointer to the type of the lock, then the lock word. */
 char os_lock_type_unfair[32] __asm__("__os_lock_type_unfair");
 

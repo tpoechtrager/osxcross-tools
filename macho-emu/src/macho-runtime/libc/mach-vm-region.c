@@ -1,0 +1,112 @@
+/* mach_vm_region_recurse and vm_region_recurse_64: the mappings of the program as the loader sees them (with
+   --native the mappings of the helper process that runs it, see src/loader/syscalls/vm-region.cpp). There are no
+   submaps and no shared cache: every region has depth 0. The counters of resident, shared and dirty pages are 0. */
+#include <stdint.h>
+#include <string.h>
+
+typedef unsigned int port_t;
+
+#define KERN_OK 0
+#define KERN_INVALID_ADDRESS 1
+#define KERN_INVALID_ARGUMENT 4
+
+/* vm_region_submap_info_64 of <mach/vm_region.h> in its latest version (V3), which older SDKs do not have yet,
+   and the counts of its versions in 32-bit words. The short layout is the first fields up to ref_count, then
+   shadow_depth to flags. */
+#pragma pack(push, 4)
+struct submap_info {
+  int protection, max_protection, inheritance;
+  uint64_t offset;
+  unsigned user_tag, pages_resident, pages_shared_now_private, pages_swapped_out, pages_dirtied, ref_count;
+  unsigned short shadow_depth;
+  unsigned char external_pager, share_mode;
+  int is_submap, behavior;
+  unsigned object_id;
+  unsigned short user_wired_count, flags;
+  unsigned pages_reusable;    /* V1 */
+  uint64_t object_id_full;    /* V2 */
+  unsigned pages_wired;       /* V3 */
+  unsigned short wire_tag, padding;
+};
+struct submap_short_info {
+  int protection, max_protection, inheritance;
+  uint64_t offset;
+  unsigned user_tag, ref_count;
+  unsigned short shadow_depth;
+  unsigned char external_pager, share_mode;
+  int is_submap, behavior;
+  unsigned object_id;
+  unsigned short user_wired_count, flags;
+};
+#pragma pack(pop)
+
+enum { COUNT_V0 = 16, COUNT_V1 = 17, COUNT_V2 = 19, COUNT_V3 = 21, COUNT_SHORT = 12 };
+enum { SHARE_PRIVATE = 2, INHERIT_COPY = 1, PROT_ALL = 7 }; /* SM_PRIVATE, VM_INHERIT_COPY, VM_PROT_ALL */
+
+extern long emu_vm_query(long what, unsigned long addr, uint64_t* block);
+extern port_t mach_task_self_;
+
+/* The region that contains *ADDR or the next one above it. COUNT selects the layout of INFO as in XNU:
+   vm_region_submap_info_64 (the newest version that fits) or vm_region_submap_short_info_64. */
+static int region(port_t task, uint64_t* addr, uint64_t* size, unsigned* depth, int* info, unsigned* count) {
+  uint64_t b[3];
+  struct submap_info full;
+
+  if (task != mach_task_self_)
+    return KERN_INVALID_ARGUMENT;
+  if (*count < COUNT_SHORT)
+    return KERN_INVALID_ARGUMENT;
+  if (*addr != (unsigned long)*addr || emu_vm_query(0, (unsigned long)*addr, b) != 0)
+    return KERN_INVALID_ADDRESS;
+
+  *addr = b[0];
+  *size = b[1] - b[0];
+  *depth = 0;
+  memset(&full, 0, sizeof full);
+  full.protection = (int)b[2];
+  full.max_protection = PROT_ALL;
+  full.inheritance = INHERIT_COPY;
+  full.ref_count = 1;
+  full.share_mode = SHARE_PRIVATE;
+
+  if (*count >= COUNT_V0) {
+    unsigned n = *count >= COUNT_V3 ? COUNT_V3 : *count >= COUNT_V2 ? COUNT_V2 : *count >= COUNT_V1 ? COUNT_V1 : COUNT_V0;
+
+    memcpy(info, &full, n * 4);
+    *count = n;
+  } else {
+    struct submap_short_info s;
+
+    memset(&s, 0, sizeof s);
+    s.protection = full.protection;
+    s.max_protection = full.max_protection;
+    s.inheritance = full.inheritance;
+    s.ref_count = full.ref_count;
+    s.share_mode = full.share_mode;
+    memcpy(info, &s, sizeof s);
+    *count = COUNT_SHORT;
+  }
+
+  return KERN_OK;
+}
+
+int mach_vm_region_recurse(port_t task, uint64_t* addr, uint64_t* size, unsigned* depth, int* info,
+                           unsigned* count) {
+  return region(task, addr, size, depth, info, count);
+}
+
+/* vm_address_t and vm_size_t: 32 or 64 bit, as the architecture. */
+int vm_region_recurse_64(port_t task, unsigned long* addr, unsigned long* size, unsigned* depth, int* info,
+                         unsigned* count) {
+  uint64_t a = *addr, s;
+  int r = region(task, &a, &s, depth, info, count);
+
+  if (r == KERN_OK) {
+    if (a != (unsigned long)a)
+      return KERN_INVALID_ADDRESS;
+    *addr = (unsigned long)a;
+    *size = (unsigned long)s;
+  }
+
+  return r;
+}

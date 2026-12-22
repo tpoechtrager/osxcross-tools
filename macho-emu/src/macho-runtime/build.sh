@@ -110,6 +110,8 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-sem
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-semaphore.c" -o "$O/obj/posix-semaphore.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale-variants.c" -o "$O/obj/locale-variants.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fnmatch.c" -o "$O/obj/fnmatch.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-vm-region.c" -o "$O/obj/mach-vm-region.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mmap-direct.c" -o "$O/obj/mmap-direct.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/terminal.c" -o "$O/obj/terminal.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/obj/file-info.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
@@ -121,6 +123,15 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process.
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/time-zone.c" -o "$O/obj/time-zone.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strptime.c" -o "$O/obj/strptime.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported.c" -o "$O/obj/unsupported.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-zone.c" -o "$O/obj/malloc-zone.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/os-log.c" -o "$O/obj/os-log.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/passwd.c" -o "$O/obj/passwd.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sandbox.c" -o "$O/obj/sandbox.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fstab.c" -o "$O/obj/fstab.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/tsearch.c" -o "$O/obj/tsearch.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wordexp.c" -o "$O/obj/wordexp.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/utmpx.c" -o "$O/obj/utmpx.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/network-databases.c" -o "$O/obj/network-databases.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
@@ -173,6 +184,7 @@ if [ "$EMU_ARCH" = armv6 ]; then
 fi
 if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
   par clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c" -o "$O/obj/macos-x86_64.o"
+  par clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/stat-legacy-x86_64.c" -o "$O/obj/stat-legacy-x86_64.o"
 fi
 if [ $I386 = 1 ]; then
   par clang $CF -c "$B/src/macho-runtime/libc/macos-i386.c" -o "$O/obj/macos-i386.o"
@@ -203,6 +215,8 @@ par clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c" -o "$O/obj
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c" -o "$O/obj/dyld-images.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dlfcn.c" -o "$O/obj/dlfcn.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dylib-libc.c" -o "$O/obj/dylib-libc.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/crt-externs.c" -o "$O/obj/crt-externs.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/mach-o-sections.c" -o "$O/obj/mach-o-sections.o"
 LU=$LLVM_SRC/libunwind
 step "Unwinder (libunwind)"
 if [ "$EMU_ARCH" = armv7k ]; then
@@ -329,6 +343,28 @@ rm -f "$O/libhelpers.a"
 llvm-ar rcs "$O/libhelpers.a" "$O"/hobj/*.o
 echo "  libhelpers.a: $n objects; not for this target: $skipped"
 step "libsystem (the C library as the image that stands in for libSystem)"
+# The functions of dyld/interposable.c: libc-interposable.a is libc.a with their definitions renamed to
+# emu_real_<name> and with interposable.o, which defines <name>. The units of libc.c among them (the heap) and
+# emu_aligned also call each other under the new names, as libsystem_malloc does not reach a replacement
+# itself. libc.a stays as it is for static programs.
+rm -rf "$O/iobj" && mkdir -p "$O/iobj"
+cp "$O/libc.a" "$O/libc-interposable.a"
+IDEFS= IREN= IHEAP=emu_aligned.o
+for n in $(sed -n 's/^INTERPOSABLE(\([^,]*\), *\([a-z_]*\),.*/\2/p; s/^INTERPOSABLE_VOID(\([a-z_]*\),.*/\1/p' \
+  "$B/src/macho-runtime/dyld/interposable.c"); do
+  m=$(llvm-nm -A --defined-only "$O/libc.a" | sed -n "s/^.*libc\.a:\([^:]*\): [0-9a-f]* [STst] _$n\$/\1/p" | head -1)
+  [ -n "$m" ] || continue
+  [ -e "$O/iobj/$m" ] || (cd "$O/iobj" && llvm-ar x "$O/libc.a" "$m")
+  [ -e "$O/src/${m%.o}.c" ] && IHEAP="$IHEAP $m" || run llvm-objcopy --redefine-sym "_$n=_emu_real_$n" "$O/iobj/$m"
+  IDEFS="$IDEFS -DEMU_HAS_$n"
+  IREN="$IREN --redefine-sym _$n=_emu_real_$n"
+done
+(cd "$O/iobj" && llvm-ar x "$O/libc.a" emu_aligned.o)
+for m in $IHEAP; do
+  run llvm-objcopy $IREN "$O/iobj/$m"
+done
+clang $CF -ffreestanding -fno-builtin $IDEFS -c "$B/src/macho-runtime/dyld/interposable.c" -o "$O/iobj/interposable.o"
+(cd "$O/iobj" && run llvm-ar r "$O/libc-interposable.a" *.o)
 # arm64 only: the C library as a static image at its own address. The loader runs dyld-linked arm64
 # programs with it in place of libSystem (src/loader/core/program.cpp): it binds their imports to the
 # symbols of this image, which therefore holds all of libc.a.
@@ -337,7 +373,7 @@ if [ "$EMU_ARCH" = arm64 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch arm64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # x86_64: the same, with the entry code of dyld-start-x86_64.S.
@@ -346,7 +382,7 @@ if [ $X64 = 1 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch x86_64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # arm64_32: like armv7k, with the entry code of dyld-start-arm64_32.S.
@@ -355,7 +391,7 @@ if [ "$EMU_ARCH" = arm64_32 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch arm64_32 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # i386: the same, with the entry code of dyld-start-i386.S.
@@ -364,7 +400,7 @@ if [ $I386 = 1 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch i386 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # 32-bit ARM: the same for dyld-linked 32-bit programs.
@@ -373,7 +409,7 @@ case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch $EMU_ARCH -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
   ;;
 esac

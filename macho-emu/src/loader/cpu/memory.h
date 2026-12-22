@@ -47,6 +47,13 @@ public:
     return 0;
   }
 
+  // The first mapping that ends above ADDR, as [*START, *END) with its protection. When a host process runs the
+  // program (--native), its own mappings (the helper, its stack) count too. False when there is none above ADDR.
+  virtual bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
+    (void)addr, (void)start, (void)end, (void)prot;
+    return false;
+  }
+
   // The same, but an error is an internal error of the loader.
   void mmapOrDie(uint64_t addr, uint64_t size, int prot);
   void mustRead(uint64_t addr, void* buf, size_t n);

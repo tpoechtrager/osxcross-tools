@@ -1,0 +1,17 @@
+exit 134
+--- stdout
+before
+--- stderr
+=================================================================
+==PID==ERROR: AddressSanitizer: alloc-dealloc-mismatch (operator new [] vs operator delete) on 0xADDR
+#0 _ZdlPv (libclang_rt.asan_osx_dynamic.dylib)
+#1 main new-delete-mismatch.cpp:5
+
+0xADDR is located 0 bytes inside of 16-byte region [0xADDR,0xADDR)
+allocated by thread T0 here:
+#0 _Znam (libclang_rt.asan_osx_dynamic.dylib)
+#1 main new-delete-mismatch.cpp:3
+
+SUMMARY: AddressSanitizer: alloc-dealloc-mismatch new-delete-mismatch.cpp:5 in main
+==PID==HINT: if you don't care about these errors you may set ASAN_OPTIONS=alloc_dealloc_mismatch=0
+==PID==ABORTING

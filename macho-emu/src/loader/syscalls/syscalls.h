@@ -40,6 +40,7 @@ private:
   std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
   bool mapsReady = false;
+  std::map<uint64_t, uint64_t> farMaps; // MAP_FIXED outside the areas of mmap (start, end; vm-region.cpp)
 
   struct FileMap {
     uint64_t end;
@@ -71,6 +72,12 @@ private:
   void forgetFileMaps(uint64_t a, uint64_t e);
   bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
   bool mapped(uint64_t a, uint64_t e);
+  // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
+  uint64_t addressLimit();
+  bool vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot);
+  bool farFree(uint64_t a, uint64_t e);
+  void releaseFar(uint64_t a, uint64_t e);
+  void sysVmQuery(uint64_t what, uint64_t addr, uint64_t block);
   std::vector<std::string> pointerVector(uint64_t addr);
   std::vector<std::string> processEnv(uint64_t addr);
   int startProcess(bool exec, std::string path, std::vector<std::string> argv,

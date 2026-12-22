@@ -118,3 +118,57 @@ int host_page_size(port_t host, u32* size) {
   *size = (u32)getpagesize();
   return 0; /* KERN_SUCCESS */
 }
+
+/* Thread lists and control, as LeakSanitizer stops the world with them. Only the calling thread is listed; the
+   threads cannot be suspended and their registers cannot be read. The list is memory of vm_allocate, which the
+   caller gives back with vm_deallocate. */
+extern unsigned mach_thread_self(void);
+
+int task_threads(port_t task, port_t** list, unsigned* count) {
+  u32 a = 0;
+
+  if (task != mach_task_self_)
+    return 4; /* KERN_INVALID_ARGUMENT */
+  if (vm_allocate(task, &a, (u32)getpagesize(), 1) != 0)
+    return 6; /* KERN_RESOURCE_SHORTAGE */
+  *list = (port_t*)a;
+  (*list)[0] = mach_thread_self();
+  *count = 1;
+  return 0;
+}
+
+int thread_suspend(port_t thread) {
+  (void)thread;
+  return 4; /* KERN_INVALID_ARGUMENT */
+}
+
+int thread_resume(port_t thread) {
+  (void)thread;
+  return 4;
+}
+
+int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count) {
+  (void)thread;
+  (void)flavor;
+  (void)state;
+  (void)count;
+  return 4;
+}
+
+/* The guard exceptions of the task (task_info.h: TASK_EXC_GUARD_*): kept, not acted on. As measured on macOS 26, the
+   value starts at 0, and another task fails as a message to a dead port does. */
+static unsigned exc_guard;
+
+int task_get_exc_guard_behavior(port_t task, unsigned* behavior) {
+  if (task != mach_task_self_)
+    return 0x10000003; /* MACH_SEND_INVALID_DEST */
+  *behavior = exc_guard;
+  return 0;
+}
+
+int task_set_exc_guard_behavior(port_t task, unsigned behavior) {
+  if (task != mach_task_self_)
+    return 0x10000003;
+  exc_guard = behavior;
+  return 0;
+}

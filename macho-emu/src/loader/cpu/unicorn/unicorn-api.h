@@ -24,6 +24,8 @@ struct UcApi {
   uc_err (*context_save)(uc_engine*, uc_context*);
   uc_err (*context_restore)(uc_engine*, uc_context*);
   uc_err (*context_free)(uc_context*);
+  uc_err (*mem_regions)(uc_engine*, uc_mem_region**, uint32_t*);
+  uc_err (*free)(void*);
 };
 
 // Loads libunicorn if needed and returns the table. Throws Fail when the library is missing or has the
