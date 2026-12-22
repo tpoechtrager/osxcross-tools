@@ -41,10 +41,6 @@ TC=/path/to/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr
 SDK=sdks/MacOSX27.3.sdk
 ```
 
-For the Command Line Tools, set `TC` to `/path/to/CommandLineTools/usr` and link against the macOS  
-26.5 SDK. The libtapi in the Command Line Tools cannot read the `.tbd` files in the 27.3 SDKs  
-("unknown architecture arm64e.x1").
-
 Older versions of Xcode need the [optional libraries](README.md#optional-libraries). The `clang` of  
 Xcode 12.2, for example, is linked against `libncurses`: build the runtimes with `make rt OPTLIBS=ncurses`.
 
