@@ -24,8 +24,13 @@ public:
     uint32_t sigdefault = 0; // POSIX_SPAWN_SETSIGDEF
     uint32_t sigignored = 0; // the signals that the caller ignores
   };
-  // Whether a call on the socket FD may run now (net.cpp). If not, the thread has yielded and the result is -NetRetry.
+  // Whether a call on the socket or pipe FD may run now (net.cpp). If not, the result of the call is set and in
+  // notReady: -NetRetry after the thread has yielded, or what a signal that interrupted the call gives.
   bool socketReady(int fd, bool forWrite);
+  int64_t notReady = 0;
+  // Green threads: the result of a call that waits by yielding when a signal of the guest interrupts it, or 0
+  // (see Signals::interruptCall).
+  int64_t interruptedRetry(bool restartable);
   // A write failed with EPIPE: SIGPIPE for the thread, unless the socket FD has SO_NOSIGPIPE.
   void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads

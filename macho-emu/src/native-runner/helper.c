@@ -695,12 +695,24 @@ static void resume(struct hthr* t, void* uc) {
 static int local_call(struct hthr* t, reg_t* r) {
   u64 num = r[S_NUM] & wmask;
 
-  if (num == 0x1011) { /* emu_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value differs. Not the private futex
-                          of the process: the kernel wakes the tid word of a thread that ends with a shared one, and the
-                          guest memory is a shared mapping. */
+  if (num == 0x1011 || num == 0x1100) { /* emu_fwait(address, value, microseconds or -1): 0 woken, 1 timeout, 2 value
+                          differs. Not the private futex of the process: the kernel wakes the tid word of a thread that
+                          ends with a shared one, and the guest memory is a shared mapping. emu_fwait_sig (0x1100): the
+                          SIGALRM of the loader ends the wait (on_alarm ignores it here), and the call goes to the loader,
+                          which says whether the program has a signal to take (3) or the wait goes on (4). */
+    static const u64 alrm = 1ull << (SIGALRM - 1);
     u64 us = r[S_A0 + 2] & wmask;
     uptr ts[2] = {(uptr)(us / 1000000), (uptr)(us % 1000000 * 1000)};
-    long k = sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
+    long k;
+
+    if (num == 0x1100)
+      sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
+    k = sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
+    if (num == 0x1100) {
+      sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
+      if (k == -4)
+        return 0;
+    }
 
     r[S_RET] = k == -110 ? 1 : k == -11 ? 2 : 0; /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
     return 1;

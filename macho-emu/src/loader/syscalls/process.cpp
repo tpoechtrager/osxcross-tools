@@ -711,9 +711,22 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   struct rusage ru;
   pid_t got;
 
-  {
-    Machine::HostWait unlocked(machine);
-    got = wait4(pid, &status, options, &ru);
+  // Green threads: the other threads run while no child has changed.
+  bool yield = cooperative() && !(options & WNOHANG);
+
+  if (int64_t g = machine.blockingCall(true, got, [&] { return wait4(pid, &status, options | (yield ? WNOHANG : 0), &ru); })) {
+    machine.setRet(g);
+    return;
+  }
+
+  if (yield && got == 0) {
+    if (int64_t g = interruptedRetry(true)) {
+      machine.setRet(g);
+    } else {
+      yieldRetry();
+    }
+
+    return;
   }
 
   if (got < 0) {

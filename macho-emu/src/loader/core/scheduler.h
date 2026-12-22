@@ -2,8 +2,8 @@
 // The thread scheduler. All guest threads take turns on the one
 // emulated CPU: a thread runs for a slice of instructions (Options::slice) or until it blocks,
 // yields or ends. A thread is not preempted inside the part of the C library that is not reentrant
-// (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout;
-// when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the
+// (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
+// not past the timer of setitimer; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the
 // architecture neutral interface of Cpu (register roles, context_*).
 #pragma once
 #include "syscalls/abi.h"
@@ -26,7 +26,7 @@ public:
   void setup(const Bytes& lib_img);
 
   static bool isThreadCall(uint64_t num) {
-    return num >= guest::Call::ThreadCreate && num <= guest::Call::ThreadExit;
+    return (num >= guest::Call::ThreadCreate && num <= guest::Call::ThreadExit) || num == guest::Call::FutexWaitSig;
   }
 
   // A blocking call receives its result when the scheduler resumes the thread.
@@ -71,7 +71,8 @@ private:
     double deadline = 0; // virtual time of its timeout
     uint64_t seq = 0;    // order of blocking: the wakeup order
     bool hasRet = false;
-    int64_t ret = 0; // result of its blocking call (0 woken, 1 timeout), set when it continues
+    int64_t ret = 0; // result of its blocking call (0 woken, 1 timeout, 3 a signal), set when it continues
+    bool sigWait = false; // a signal of the guest ends the wait (emu_fwait_sig)
 
     explicit Thread(uint64_t id) : id(id) {}
   };

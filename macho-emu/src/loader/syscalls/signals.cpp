@@ -20,7 +20,7 @@ enum DarwinSignal {
   D_WINCH, D_INFO, D_USR1, D_USR2
 };
 
-enum { D_SA_ONSTACK = 1, D_SA_RESETHAND = 4, D_SA_NODEFER = 16, D_SA_SIGINFO = 64 };
+enum { D_SA_ONSTACK = 1, D_SA_RESTART = 2, D_SA_RESETHAND = 4, D_SA_NODEFER = 16, D_SA_SIGINFO = 64 };
 enum { D_SS_ONSTACK = 1, D_SS_DISABLE = 4, D_MINSIGSTKSZ = 32768 };
 enum { D_EPERM = 1, D_ESRCH = 3, D_EINTR = 4, D_ENOMEM = 12, D_EFAULT = 14, D_EINVAL = 22 };
 
@@ -54,6 +54,22 @@ uint32_t bit(int sig) {
 }
 
 Signals* instance; // for the handler of host signals
+
+// The host signal that interrupts a loader thread in a blocking host call. The guest never sees it.
+int interruptSignal() {
+#ifdef SIGRTMIN
+  return SIGRTMIN + 3;
+#else
+  return SIGEMT;
+#endif
+}
+
+void onInterrupt(int) {}
+
+thread_local bool inHostCall; // this loader thread is between hostCallBegin and hostCallEnd
+
+// -NetRetry of net.cpp: the runtime repeats the call.
+const int64_t RETRY = 0x4000;
 
 // Darwin's layouts (64-bit / 32-bit guests).
 struct Layout {
@@ -231,7 +247,13 @@ bool Signals::asyncOk(uint64_t pc) {
     num = m.reg(R_NUM) & 0xffffffff; // the stubs leave the number in x16 or r12
   }
 
-  return num == guest::Call::FutexWait || num == guest::Call::Wait;
+  // A wait that yielded to other green threads is repeated (-NetRetry): the repeated call takes the signal and ends
+  // with EINTR, or restarts after the handler.
+  if (num == guest::Call::Wait && (int32_t)m.reg(R_RET) == -(int32_t)RETRY) {
+    return false;
+  }
+
+  return num == guest::Call::FutexWait || num == guest::Call::FutexWaitSig || num == guest::Call::Wait;
 }
 
 // Where the system call stub returns to: the caller, which tells whether the call came from the C library.
@@ -283,7 +305,11 @@ void Signals::startWatcher() {
   if (watcher.joinable()) { // the child of a fork: the timer is not inherited
     watcher.detach();
     timerAt = 0;
+    std::lock_guard<std::mutex> l(wmu);
+    hostWaiters.clear();
   }
+
+  interruptible = true;
 
   if (wakeFd[0] < 0) {
     if (pipe(wakeFd) != 0) {
@@ -307,6 +333,7 @@ void Signals::startWatcher() {
 // from outside wait to be taken, the thread tries again every millisecond.
 void Signals::watch() {
   std::unique_lock<std::mutex> l(tmu);
+  int again = 0; // host calls to interrupt again: a host signal can come just before the call blocks
 
   while (!quit) {
     bool kick = retry || hostPending.load() != 0;
@@ -314,18 +341,19 @@ void Signals::watch() {
 
     Kqueues::notifyNoted();
 
-    if (timerAt > 0 && now() >= timerAt) {
-      hostPending.fetch_or(bit(D_ALRM));
-      Kqueues::noteSignal(D_ALRM);
-      Kqueues::notifyNoted();
-      timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
+    if (fireTimerLocked()) {
       kick = true;
     }
 
     if (kick) {
       stopped = true;
       m.cpu().kick();
+      interruptHostCalls();
+      again = 10;
       tcv.notify_all();
+    } else if (again > 0) {
+      again--;
+      interruptHostCalls();
     }
 
     double wait = 1.0;
@@ -334,7 +362,7 @@ void Signals::watch() {
       wait = std::min(wait, timerAt - now());
     }
 
-    if (kick) {
+    if (kick || again > 0) {
       wait = std::min(wait, 0.001);
     }
 
@@ -1140,5 +1168,165 @@ void Signals::threadCall(uint64_t num, uint64_t r0) {
 
       threads.erase(it);
     }
+  }
+}
+
+// ---- Blocking host calls and waits that a signal interrupts ----
+
+void Signals::hostCallBegin() {
+  if (!interruptible) {
+    return;
+  }
+
+  static std::once_flag once;
+  std::call_once(once, [] {
+    struct sigaction sa;
+    memset(&sa, 0, sizeof sa);
+    sa.sa_handler = onInterrupt; // without SA_RESTART: the host call fails with EINTR
+    sigemptyset(&sa.sa_mask);
+    sigaction(interruptSignal(), &sa, nullptr);
+  });
+
+  {
+    std::lock_guard<std::mutex> l(wmu);
+    hostWaiters.push_back(pthread_self());
+  }
+
+  inHostCall = true;
+  sigset_t s;
+  sigemptyset(&s);
+  sigaddset(&s, interruptSignal());
+  pthread_sigmask(SIG_UNBLOCK, &s, nullptr);
+}
+
+// The signal stays blocked outside the host call, so that no other call of the loader fails with EINTR. One that
+// comes too late waits for the next hostCallBegin and does nothing then.
+void Signals::hostCallEnd() {
+  if (!inHostCall) {
+    return;
+  }
+
+  sigset_t s;
+  sigemptyset(&s);
+  sigaddset(&s, interruptSignal());
+  pthread_sigmask(SIG_BLOCK, &s, nullptr);
+  inHostCall = false;
+  std::lock_guard<std::mutex> l(wmu);
+
+  for (size_t i = 0; i < hostWaiters.size(); i++) {
+    if (pthread_equal(hostWaiters[i], pthread_self())) {
+      hostWaiters.erase(hostWaiters.begin() + i);
+      break;
+    }
+  }
+}
+
+// From the timer thread, whenever it interrupts the CPU and for 10 ms after that: a host signal that comes just
+// before the host call blocks is lost.
+void Signals::interruptHostCalls() {
+  std::lock_guard<std::mutex> l(wmu);
+
+  for (pthread_t th : hostWaiters) {
+    pthread_kill(th, interruptSignal());
+  }
+}
+
+// The first signal that thread T takes now and that interrupts a call: a handler, or a default action that ends
+// the program. Signals whose default action ignores them, and the stop signals, do not interrupt a call.
+int Signals::interruptingSignal(Thread& t) {
+  collectHost();
+  uint32_t ready = (procPending | t.pending) & ~t.mask;
+
+  for (int sig = 1; sig < NSIG_D; sig++) {
+    if (!(ready & bit(sig))) {
+      continue;
+    }
+
+    if (sig == D_KILL || act[sig].handler > 1) {
+      return sig;
+    }
+
+    if (act[sig].handler == 0) {
+      switch (sig) {
+        case D_URG: case D_CONT: case D_CHLD: case D_IO: case D_WINCH: case D_INFO:
+        case D_STOP: case D_TSTP: case D_TTIN: case D_TTOU:
+          continue;
+      }
+
+      return sig;
+    }
+  }
+
+  return 0;
+}
+
+// Darwin restarts a call that a handler with SA_RESTART interrupted (read, write, the socket calls, wait4), except
+// those that always fail with EINTR (poll, select, connect, the sleeps). The handler runs before the call returns.
+int64_t Signals::interruptCall(bool restartable) {
+  if (!interruptible) {
+    return 0;
+  }
+
+  Thread& t = cur();
+  int sig = interruptingSignal(t);
+
+  if (!sig) {
+    return 0;
+  }
+
+  t.sync = true;
+  return restartable && act[sig].handler > 1 && (act[sig].flags & D_SA_RESTART) ? -RETRY : -D_EINTR;
+}
+
+// The wait ends, and the signal is delivered when the thread continues, before the call returns.
+bool Signals::takesSignal(uint64_t id) {
+  Thread& t = threads[id];
+
+  if (!interruptingSignal(t)) {
+    return false;
+  }
+
+  t.sync = true;
+  return true;
+}
+
+// The caller holds tmu.
+bool Signals::fireTimerLocked() {
+  if (timerAt > 0 && now() >= timerAt) {
+    hostPending.fetch_or(bit(D_ALRM));
+    Kqueues::noteSignal(D_ALRM);
+    Kqueues::notifyNoted();
+    timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
+    return true;
+  }
+
+  return false;
+}
+
+double Signals::nextTimer() {
+  std::lock_guard<std::mutex> l(tmu);
+  return timerAt;
+}
+
+void Signals::fireTimer() {
+  std::lock_guard<std::mutex> l(tmu);
+  fireTimerLocked();
+}
+
+bool Signals::hostSignalsPossible() {
+  for (int sig = 1; sig < NSIG_D; sig++) {
+    if (forwarded(sig) && act[sig].handler > 1) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void Signals::waitHost(double seconds) {
+  std::unique_lock<std::mutex> l(tmu);
+
+  if (!hostPending.load()) {
+    tcv.wait_for(l, std::chrono::duration<double>(seconds));
   }
 }

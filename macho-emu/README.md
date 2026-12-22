@@ -474,8 +474,9 @@ stderr for the `emu-run:` diagnostic as well as the status. A test can return th
 
 Unicorn runs `pthread_create` and `std::thread` on a single emulated CPU. Threads take turns  
 in round-robin order. A blocking call gives up the rest of the turn. If all threads are waiting,  
-the clock jumps to the next timeout, so a lone `sleep(3600)` returns immediately. If no thread  
-has a timeout, the loader reports a deadlock.
+the clock jumps to the next timeout, so a lone `sleep(3600)` returns immediately. It does not jump  
+past the timer of `setitimer` or `alarm`, whose signal can end the sleep. If no thread has a timeout,  
+the loader reports a deadlock.
 
 Try a smaller `--slice` to change how threads interleave. The scheduler avoids switching threads  
 inside the C library. Tests that depend on two cores executing simultaneously won't reproduce  
@@ -599,8 +600,10 @@ handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) f
 Limits:
 
 - A signal from a timer, from the host or from another thread waits until the thread is outside the C library  
-  or returns from a wait (a futex or `waitpid`). A host call that blocks, such as a `read` from a pipe, is not  
-  interrupted: the handler runs when the call returns.
+  or in a call that blocks. Such a call is interrupted as on Darwin: `read`, `write`, `recv`, `send`, `accept`  
+  and `waitpid` fail with `EINTR`, or start again after a handler with `SA_RESTART`. `poll`, `select`, `connect`,  
+  `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
+  a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
   program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
   no `rbx` and `r12` to `r15`), the others read as 0. They are restored all the same. The FP and SIMD  

@@ -11,6 +11,7 @@
 #include <sys/resource.h>
 #include <sys/time.h>
 #include <unistd.h>
+#include <emunet.h>
 #include <pthread.h>
 
 /* The kinds of the loader (syscalls/syscalls.h). */
@@ -329,7 +330,12 @@ static void to_rusage(const int64_t* v, struct rusage* u) {
 
 pid_t wait4(pid_t pid, int* status, int options, struct rusage* usage) {
   int64_t v[18];
-  int r = emu_wait(pid, status, options, usage ? v : NULL);
+  int r;
+
+  /* -EMU_NET_RETRY: the loader let other green threads run, or a handler with SA_RESTART interrupted the wait. */
+  do {
+    r = emu_wait(pid, status, options, usage ? v : NULL);
+  } while (r == -EMU_NET_RETRY);
 
   if (r < 0) {
     errno = -r;

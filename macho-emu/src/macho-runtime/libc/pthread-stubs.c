@@ -50,6 +50,32 @@ int emu_fwait(volatile void* addr, unsigned val, unsigned long us) {
   return r;
 }
 
+/* As emu_fwait; 3: a signal ended the wait (its handler has run). For the waits that Darwin interrupts. With --native
+   and real threads, 4: a signal that was not for this thread ended the wait, which goes on for the time left. */
+extern int emu_fwait_sig_raw(volatile void* addr, unsigned val, unsigned long us);
+extern int emu_clock_ns(int id, uint64_t* ns);
+
+static int emu_fwait_sig(volatile void* addr, unsigned val, unsigned long us) {
+  uint64_t t0 = 0, t1;
+  int timed = us != NOTIMEOUT && emu_clock_ns(6, &t0) == 0, r;
+
+  __atomic_add_fetch(&nwaiters, 1, SEQ);
+  for (;;) {
+    unsigned long left = us;
+
+    if (timed && emu_clock_ns(6, &t1) == 0) {
+      uint64_t used = (t1 - t0) / 1000;
+
+      left = used >= us ? 0 : us - (unsigned long)used;
+    }
+    r = emu_fwait_sig_raw(addr, val, left);
+    if (r != 4)
+      break;
+  }
+  __atomic_sub_fetch(&nwaiters, 1, SEQ);
+  return r;
+}
+
 int emu_fwake(volatile void* addr, long n) { /* wake n (-1: all) waiters of addr; returns how many */
   __atomic_thread_fence(SEQ);
   if (!__atomic_load_n(&nwaiters, SEQ))
@@ -574,7 +600,7 @@ static void cancel_point(void) {
   }
 }
 
-/* emu_fwait for a cancellation point. A pending cancel ends the wait at once (returns 0: woken). */
+/* emu_fwait_sig for a cancellation point. A pending cancel ends the wait at once (returns 0: woken). */
 static int cwait(volatile void* addr, unsigned val, unsigned long us) {
   struct thr* th = CUR;
   int r;
@@ -583,7 +609,7 @@ static int cwait(volatile void* addr, unsigned val, unsigned long us) {
   if (__atomic_load_n(&th->cancel_pending, SEQ) && !th->cancel_off)
     r = 0;
   else
-    r = emu_fwait(addr, val, us);
+    r = emu_fwait_sig(addr, val, us);
   __atomic_store_n(&th->cwait, 0, SEQ);
   return r;
 }
@@ -730,7 +756,6 @@ int sched_yield(void) {
 /* --- time --- */
 extern int gettimeofday(struct timeval*, void*);
 
-extern int emu_clock_ns(int id, uint64_t* ns);
 extern unsigned long emu_wait_us(uint64_t ns);
 
 /* Microseconds from now to an absolute time of a timespec of CLOCK_REALTIME. With --fixed-clock the clocks stand
@@ -765,38 +790,61 @@ static unsigned long rel_us(const struct timespec* ts) {
   return abs > now ? (unsigned long)(abs - now) : 0;
 }
 
-static void sleep_us(unsigned long long us) {
-  volatile int word = 0; /* nobody wakes it but pthread_cancel: the wait ends with the timeout */
+/* Returns the nanoseconds that were left when a signal ended the sleep, or 0. */
+static unsigned long long sleep_ns(unsigned long long ns) {
+  volatile int word = 0; /* nobody wakes it but pthread_cancel: the wait ends with the timeout or a signal */
+  unsigned long long us = ns / 1000 + (ns % 1000 != 0);
   unsigned long u = us > 0x7ffffff0UL ? 0x7ffffff0UL : (unsigned long)us;
+  uint64_t t0 = 0, t1 = 0;
+  int clock = emu_clock_ns(6, &t0) == 0, r;
 
   cancel_point();
-  cwait(&word, 0, u);
+  r = cwait(&word, 0, u);
   cancel_point();
+  if (r != 3)
+    return 0;
+  if (!clock || emu_clock_ns(6, &t1) != 0) /* --fixed-clock: no time has passed */
+    return ns;
+  return t1 - t0 >= ns ? 1 : ns - (t1 - t0);
 }
 
 int usleep(unsigned us) {
-  sleep_us(us);
+  if (sleep_ns(us * 1000ULL)) {
+    errno = EINTR;
+    return -1;
+  }
   return 0;
 }
 
+/* The seconds that are left, rounded to the nearest, when a signal ended the sleep (as Darwin's sleep). */
 unsigned sleep(unsigned s) {
-  sleep_us(s * 1000000ULL);
-  return 0;
+  unsigned long long left = sleep_ns(s * 1000000000ULL);
+
+  return (unsigned)((left + 500000000) / 1000000000);
 }
 
 int nanosleep(const struct timespec* req, struct timespec* rem) {
+  unsigned long long left;
+
   if (req->tv_sec < 0 || req->tv_nsec < 0 || req->tv_nsec >= 1000000000) {
     errno = EINVAL;
     return -1;
   }
 
-  if (!req->tv_sec && !req->tv_nsec)
+  if (!req->tv_sec && !req->tv_nsec) {
     emu_tyield();
-  else
-    sleep_us(req->tv_sec * 1000000ULL + (req->tv_nsec + 999) / 1000);
-  if (rem)
-    rem->tv_sec = rem->tv_nsec = 0;
-
+    left = 0;
+  } else {
+    left = sleep_ns(req->tv_sec * 1000000000ULL + req->tv_nsec);
+  }
+  if (rem) {
+    rem->tv_sec = (time_t)(left / 1000000000);
+    rem->tv_nsec = (long)(left % 1000000000);
+  }
+  if (left) {
+    errno = EINTR;
+    return -1;
+  }
   return 0;
 }
 
