@@ -77,6 +77,9 @@ struct Limits {
   // The bytes of file data that are written, every copy of a hard link
   // counted.
   uint64_t maxBytes;
+  // The option of the program that sets maxBytes, for the message; empty if it
+  // has none.
+  std::string maxBytesOption;
   // The entries of the archive, with those that are not selected.
   uint64_t maxEntries;
   // The components of one path.

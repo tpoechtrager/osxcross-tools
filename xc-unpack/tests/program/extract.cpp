@@ -733,6 +733,7 @@ TEST("the extractor limits the bytes and counts the copies") {
   std::string error;
   unpack::Limits limits;
   limits.maxBytes = 100;
+  limits.maxBytesOption = "--max-size";
   Rig rig("limits-bytes", limits);
   unpack::Extractor &x = *rig.extractor;
   std::vector<uint8_t> data(60, 'x');
@@ -743,7 +744,7 @@ TEST("the extractor limits the bytes and counts the copies") {
   // 60 + 60 is more than 100.
   CHECK(!x.beginFile(file("b", 60), true, std::vector<unpack::Entry>(),
                      error));
-  CHECK_CONTAINS(error, "--max-size");
+  CHECK_CONTAINS(error, "100 bytes (--max-size)");
   // A size that overflows 64 bits when it is multiplied by the copies.
   std::vector<unpack::Entry> copies(3, file("c", 0));
   CHECK(!x.beginFile(file("c", UINT64_MAX / 2), true, copies, error));

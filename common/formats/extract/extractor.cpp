@@ -755,8 +755,11 @@ bool Extractor::countBytes(uint64_t &total, const Entry &entry, uint64_t count,
       (entry.size != 0 && (count > UINT64_MAX / entry.size ||
                            entry.size * count > limits.maxBytes - total))) {
     error = quote(entry.path) + " would make the output larger than the "
-            "limit of " + std::to_string(limits.maxBytes) +
-            " bytes (--max-size)";
+            "limit of " + std::to_string(limits.maxBytes) + " bytes";
+
+    if (!limits.maxBytesOption.empty())
+      error += " (" + limits.maxBytesOption + ")";
+
     return false;
   }
 

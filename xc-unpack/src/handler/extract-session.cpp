@@ -22,6 +22,7 @@ namespace {
 unpack::Limits limitsOf(const Request &request) {
   unpack::Limits limits;
   limits.maxBytes = request.maxSize;
+  limits.maxBytesOption = "--max-size";
   return limits;
 }
 

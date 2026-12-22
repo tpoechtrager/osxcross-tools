@@ -149,6 +149,22 @@ TEST("--expand-full also expands the Payload, with links and empty files") {
   CHECK_EQ(contentOf(dir + "/Scripts/postinstall"), "#!/bin/sh\nexit 0\n");
 }
 
+TEST("--expand refuses more than 64 GiB of data") {
+  // Only the table claims the size.
+  std::string table = member("1", "big", 0, "x");
+  const std::string size = "<size>1</size>";
+  const size_t at = table.find(size);
+  REQUIRE(at != std::string::npos);
+  table.replace(at, size.size(), "<size>68719476737</size>");
+  const std::string pkg = writePackage("big.pkg", table, "x");
+  const std::string dir = ut::tmpDir() + "/big";
+  const harness::Result result = harness::runTool({"--expand", pkg, dir});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "pkgutil: 'big' would make the output larger than the "
+                       "limit of 68719476736 bytes\n");
+  CHECK(!ut::pathExists(dir));
+}
+
 TEST("an existing directory, a bad package and a hostile archive") {
   Package package("errors.pkg", ScriptItems, PayloadItems);
   const std::string dir = ut::tmpDir() + "/exists";
