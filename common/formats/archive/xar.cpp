@@ -280,9 +280,9 @@ bool readNumber(const xml::Element &parent, const char *name, uint64_t &value,
 }
 
 // Adds the <file> elements of 'parent' to 'out', each followed by what is in
-// it.
+// it. 'pathBytes' counts the lengths of the paths.
 bool readFiles(const xml::Element &parent, const std::string &prefix,
-               unsigned depth, std::vector<XarFile> &out,
+               unsigned depth, std::vector<XarFile> &out, uint64_t &pathBytes,
                std::string &error) {
   if (depth > MaxXarDepth) {
     error = "directories nested too deep";
@@ -316,6 +316,13 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
 
     if (text.empty() || text.find('\0') != std::string::npos) {
       error = "an entry has no name";
+      return false;
+    }
+
+    pathBytes += prefix.size() + 1 + text.size();
+
+    if (pathBytes > MaxXarPathBytes) {
+      error = "the paths of the entries are too long";
       return false;
     }
 
@@ -358,7 +365,7 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
     const std::string path = file.path;
     out.push_back(file);
 
-    if (!readFiles(node, path, depth + 1, out, error))
+    if (!readFiles(node, path, depth + 1, out, pathBytes, error))
       return false;
   }
 
@@ -595,8 +602,9 @@ bool XarReader::open(const Source &input, std::string &error) {
   }
 
   std::vector<XarFile> files;
+  uint64_t pathBytes = 0;
 
-  if (!readFiles(*table, std::string(), 0, files, error))
+  if (!readFiles(*table, std::string(), 0, files, pathBytes, error))
     return false;
 
   if (keepTable)

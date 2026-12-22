@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <sstream>
 
+#include "common/base/util/bytes.h"
 #include "common/formats/compress/zlib.h"
 #include "common/formats/compress/xz.h"
 #include "common/tests/harness/fixtures.h"
@@ -344,6 +345,48 @@ TEST("the XAR reader takes files at the deepest level and none below it") {
       CHECK_EQ(reader.files().size(), static_cast<size_t>(levels));
     else
       CHECK(!error.empty());
+  }
+}
+
+TEST("the XAR reader limits the memory for the paths") {
+  // A directory with a name of 60000 bytes, which each path in it repeats.
+  // With the paths of 'entries' files the limit is reached and not passed.
+  const std::string name(60000, 'd');
+  const size_t entries =
+      (archive::MaxXarPathBytes - name.size() - 1) / (name.size() + 2);
+
+  for (const size_t count : {entries, entries + 1}) {
+    ut::Context context(std::to_string(count));
+    std::string table = "<file><name>" + name + "</name>";
+
+    for (size_t i = 0; i < count; ++i)
+      table += "<file><name>f</name></file>";
+
+    // storeZlib() writes one block of less than 64 KiB.
+    util::Bytes compressed;
+    std::string error;
+    const std::string toc = "<xar><toc>" + table + "</file></toc></xar>";
+    REQUIRE(compress::encodeZlib(9,
+                                 reinterpret_cast<const uint8_t *>(toc.data()),
+                                 toc.size(), compressed, error));
+    std::string data("xar!\x00\x1c\x00\x01", 8);
+
+    for (uint64_t value : {static_cast<uint64_t>(compressed.size()),
+                           static_cast<uint64_t>(toc.size())}) {
+      for (int shift = 56; shift >= 0; shift -= 8)
+        data += static_cast<char>((value >> shift) & 0xff);
+    }
+
+    data += std::string(4, '\0') + util::toString(compressed);
+    archive::MemorySource source(
+        reinterpret_cast<const uint8_t *>(data.data()), data.size());
+    archive::XarReader reader;
+    CHECK_EQ(reader.open(source, error), count == entries);
+
+    if (count == entries)
+      CHECK_EQ(reader.files().size(), count + 1);
+    else
+      CHECK_EQ(error, "the paths of the entries are too long");
   }
 }
 
