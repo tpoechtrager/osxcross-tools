@@ -206,14 +206,13 @@ int rateFit(const x509::Certificate &signer,
          (marked ? 1 : 0);
 }
 
-// Checks 'signer' against the policies of 'trust' at the time of the
-// time-stamp, or without one ('signedAt' 0) at the current time with
-// expired certificates allowed. The error is that of the policy that fits
-// the signer best (rateFit()), the first one of several.
-bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
-                  const std::vector<x509::Certificate> &given,
-                  int64_t signedAt, std::vector<x509::Certificate> &path,
-                  size_t &matched, std::string &error) {
+// Checks 'signer' against the policies of 'trust' at 'time'. The error is
+// that of the policy that fits the signer best (rateFit()), the first one of
+// several.
+bool verifySignerAt(const XarTrust &trust, const x509::Certificate &signer,
+                    const std::vector<x509::Certificate> &given, int64_t time,
+                    bool allowExpired, std::vector<x509::Certificate> &path,
+                    size_t &matched, std::string &error) {
   // The supplemental intermediates are only candidates for the path; the
   // anchors are what 'trust' lists.
   std::vector<x509::Certificate> untrusted = given;
@@ -231,8 +230,8 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
 
   for (size_t i = 0; i < trust.signers.size(); ++i) {
     trust::Policy policy = trust.signers[i];
-    policy.time = signedAt != 0 ? signedAt : trust.time;
-    policy.allowExpired = signedAt == 0;
+    policy.time = time;
+    policy.allowExpired = allowExpired;
     std::string reason;
 
     if (trust::verifyChain(signer, untrusted, trust.anchors, policy, path,
@@ -250,6 +249,57 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
   }
 
   return false;
+}
+
+// The times that a signature gives for its signer.
+struct SignerTimes {
+  SignerTimes() : stamped(0), claimed(0), mustBeValidNow(false) {}
+
+  int64_t stamped; // of the time-stamp token, 0 without one
+  int64_t claimed; // the signing time of the CMS signature, 0 without one
+  // Without a time-stamp token the claimed time is not enough.
+  bool mustBeValidNow;
+};
+
+// Checks 'signer' at the time that counts, see "Time" in xar-signature.h.
+// If it fails, sets 'expired' as in XarSignatureDetail, and 'path' only with
+// it.
+bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
+                  const std::vector<x509::Certificate> &given,
+                  const SignerTimes &times,
+                  std::vector<x509::Certificate> &path, size_t &matched,
+                  bool &expired, std::string &error) {
+  const auto verifyAt = [&](int64_t time, bool allowExpired,
+                            std::string &reason) {
+    return verifySignerAt(trust, signer, given, time, allowExpired, path,
+                          matched, reason);
+  };
+
+  if (times.stamped != 0)
+    return verifyAt(times.stamped, false, error);
+
+  // A certificate that is not valid yet fails here, whatever time the
+  // signature claims.
+  if (!verifyAt(trust.time, true, error))
+    return false;
+
+  if (trust.allowExpired)
+    return true;
+
+  if (times.claimed != 0 && !verifyAt(times.claimed, false, error)) {
+    std::string reason;
+    path.clear();
+    expired = verifyAt(times.claimed, true, reason);
+    return false;
+  }
+
+  if ((times.claimed == 0 || times.mustBeValidNow) &&
+      !verifyAt(trust.time, false, error)) {
+    expired = true;
+    return false;
+  }
+
+  return true;
 }
 
 // The signer and the certificates of 'all' that lead from it to the root, as
@@ -563,7 +613,7 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
                   "content type and one message digest",
                   error);
 
-    if (signedAt == 0)
+    if (signedAt == 0 && trust.cmsNeedsTimestamp)
       return fail(XAR_SIGNATURE_UNTRUSTED,
                   "a CMS signature without an RSA signature needs a "
                   "time-stamp",
@@ -573,6 +623,10 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
   std::vector<x509::Certificate> path;
   std::string reason;
   size_t matched = 0;
+  SignerTimes times;
+  times.stamped = signedAt;
+  times.claimed = cmsData.signingTime;
+  times.mustBeValidNow = rsa == nullptr;
   int64_t checkedAt = signedAt;
 
   if (rsa != nullptr) {
@@ -580,26 +634,34 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
     const std::vector<x509::Certificate> untrusted(
         detail.certificates.begin() + 1, detail.certificates.end());
 
-    // The time-stamp covers the CMS signature, so the RSA signature gets
-    // its time only if the same certificate made it.
-    if (cmsSignature != nullptr && cmsData.chain.front().der != signer.der)
-      checkedAt = 0;
+    SignerTimes rsaTimes = times;
 
-    if (!verifySigner(trust, signer, untrusted, checkedAt, path, matched,
-                      reason))
+    // The times are those of the CMS signature, so the RSA signature gets
+    // them only if the same certificate made it.
+    if (cmsSignature != nullptr && cmsData.chain.front().der != signer.der)
+      rsaTimes = SignerTimes();
+
+    checkedAt = rsaTimes.stamped;
+
+    if (!verifySigner(trust, signer, untrusted, rsaTimes, path, matched,
+                      detail.expired, reason)) {
+      detail.path = path;
       return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
                   error);
+    }
   }
 
   if (cmsSignature != nullptr) {
     std::vector<x509::Certificate> cmsPath;
     size_t cmsMatched = 0;
 
-    if (!verifySigner(trust, cmsData.chain.front(), cmsData.certificates,
-                      signedAt, cmsPath, cmsMatched, reason))
+    if (!verifySigner(trust, cmsData.chain.front(), cmsData.certificates, times,
+                      cmsPath, cmsMatched, detail.expired, reason)) {
+      detail.path = cmsPath;
       return fail(XAR_SIGNATURE_UNTRUSTED,
                   "untrusted signer of the CMS signature: " + reason,
                   error);
+    }
 
     if (rsa == nullptr) {
       path = cmsPath;

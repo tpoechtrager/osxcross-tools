@@ -112,6 +112,7 @@ struct Archive {
   std::string cmsIntermediate = "int";
   std::string cmsSigner = "signer";
   std::string memberStyle = "sha1";
+  int64_t signingTime = 1700000000; // of the CMS signature of 'packageCms'
   // The directory of a time-stamp authority: the CMS signature is made by
   // cms::sign() with a token of the authority, instead of by openssl.
   std::string tsa;
@@ -247,7 +248,7 @@ std::string makeArchive(const Archive &spec) {
     std::string error;
     REQUIRE(cms::signPackage(
         readIdentity(spec.cmsSigner, spec.cmsIntermediate),
-        util::toBytes(digest), 1700000000, der, error));
+        util::toBytes(digest), spec.signingTime, der, error));
     cms = util::toString(der);
     REQUIRE(cms.size() + 16 <= cmsSlot);
     cms.resize(cmsSlot, '\0');
@@ -1226,6 +1227,129 @@ TEST("an installer signer is trusted by the installer policies only") {
   // The installer policies do not accept a software update signer.
   CHECK(check(makeArchive(Archive()), makeInstallerTrust(), result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
+}
+
+TEST("the rule of Apple's pkgutil without a time-stamp") {
+  harness::requireOpenSSL();
+  makeInstallerPKI();
+  harness::makeCertificate("iroot", "", RootExt, "7300");
+  harness::makeCertificate("iint", "iroot", InstallerIntermediateExt, "7300");
+  harness::makeCertificate("isigner", "iint", InstallerSignerExt);
+  harness::makeCertificate("shortint", "iroot", InstallerIntermediateExt,
+                           "10");
+  harness::makeCertificate("late", "shortint", InstallerSignerExt);
+  const int64_t day = 86400;
+  const int64_t begin = readCertificate("isigner").notBefore;
+  const int64_t end = readCertificate("isigner").notAfter;
+  const int64_t shortEnd = readCertificate("shortint").notAfter;
+  const int64_t valid = begin + day, before = begin - day, after = end + day;
+
+  enum Kind { CMS, BOTH, RSA };
+  enum Expected { VALID, EXPIRED, UNTRUSTED };
+
+  // The comments have the status of Apple's pkgutil on macOS 26 where it is
+  // another one.
+  const struct {
+    const char *signer, *intermediate;
+    Kind kind;
+    int64_t now, signingTime;
+    Expected expected;
+  } cases[] = {
+      {"isigner", "iint", CMS, valid, valid, VALID},
+      {"isigner", "iint", BOTH, valid, valid, VALID},
+      {"isigner", "iint", RSA, valid, 0, VALID},
+      // The signature claims a time before the validity.
+      {"isigner", "iint", CMS, valid, before, UNTRUSTED},
+      {"isigner", "iint", BOTH, valid, before, UNTRUSTED},
+      // Expired since. Alone, a CMS signature does not vouch for its time.
+      {"isigner", "iint", CMS, after, valid, EXPIRED}, // trusted
+      {"isigner", "iint", BOTH, after, valid, VALID},
+      {"isigner", "iint", RSA, after, 0, EXPIRED},
+      {"late", "shortint", CMS, shortEnd + day, valid, EXPIRED}, // trusted
+      {"late", "shortint", BOTH, shortEnd + day, valid, VALID},
+      {"late", "shortint", RSA, shortEnd + day, 0, EXPIRED},
+      // Signed after the end of the validity.
+      {"isigner", "iint", CMS, after + day, after, EXPIRED},
+      {"isigner", "iint", BOTH, after + day, after, EXPIRED},
+      {"late", "shortint", BOTH, valid, shortEnd + day, EXPIRED},
+      // Not valid yet, also if the signature claims a later time.
+      {"isigner", "iint", CMS, before, before, UNTRUSTED},
+      {"isigner", "iint", CMS, before, valid, UNTRUSTED},  // trusted
+      {"isigner", "iint", BOTH, before, valid, UNTRUSTED}, // trusted
+      {"isigner", "iint", RSA, before, 0, UNTRUSTED},
+  };
+
+  size_t number = 0;
+
+  for (const auto &entry : cases) {
+    ut::Context context("case " + std::to_string(number++));
+    Archive spec;
+    spec.signer = entry.signer;
+    spec.cmsSigner = entry.signer;
+    spec.cmsIntermediate = entry.intermediate;
+    spec.certificates = {entry.signer, entry.intermediate, "iroot"};
+    spec.signature = entry.kind != CMS;
+    spec.cms = entry.kind != RSA;
+    spec.packageCms = true;
+    spec.signingTime = entry.signingTime;
+    const std::string bytes = makeArchive(spec);
+    archive::XarTrust trust = archive::getInstallerTrust(
+        entry.now, {util::toBytes(readTmp("iroot.der"))});
+    trust.allowExpired = false;
+    trust.cmsNeedsTimestamp = false;
+    archive::XarSignatureDetail detail;
+    std::string error;
+    const archive::XarSignatureStatus status =
+        inspect(bytes, trust, detail, error);
+    CHECK_EQ(static_cast<int>(status),
+             static_cast<int>(entry.expected == VALID
+                                  ? archive::XAR_SIGNATURE_VALID
+                                  : archive::XAR_SIGNATURE_UNTRUSTED));
+    CHECK_EQ(detail.expired, entry.expected == EXPIRED);
+    CHECK_EQ(detail.path.size(), entry.expected == UNTRUSTED ? 0u : 3u);
+
+    if (entry.expected == EXPIRED)
+      CHECK_CONTAINS(error, "has expired");
+
+    // Each of the two rules is needed for what it allows.
+    trust.cmsNeedsTimestamp = true;
+
+    if (entry.kind == CMS) {
+      CHECK(inspect(bytes, trust, detail, error) ==
+            archive::XAR_SIGNATURE_UNTRUSTED);
+      CHECK_CONTAINS(error, "needs a time-stamp");
+      CHECK(!detail.expired);
+    }
+
+    // An expired signer under a root that is no anchor is not trusted, and
+    // not only expired.
+    trust.cmsNeedsTimestamp = false;
+    trust.anchors.pop_back();
+    CHECK(inspect(bytes, trust, detail, error) ==
+          archive::XAR_SIGNATURE_UNTRUSTED);
+    CHECK(!detail.expired);
+  }
+
+  // The RSA signature of another signer gets no time from the CMS signature.
+  harness::makeCertificate("isigner2", "iint", InstallerSignerExt);
+  Archive spec = installerArchive();
+  spec.certificates = {"isigner", "iint", "iroot"};
+  spec.cms = true;
+  spec.packageCms = true;
+  spec.cmsSigner = "isigner2";
+  spec.signingTime = valid;
+  archive::XarTrust trust = archive::getInstallerTrust(
+      after, {util::toBytes(readTmp("iroot.der"))});
+  trust.allowExpired = false;
+  archive::XarSignatureDetail detail;
+  std::string error;
+  CHECK(inspect(makeArchive(spec), trust, detail, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK(detail.expired);
+  CHECK_CONTAINS(error, "untrusted signer: \"Test isigner\" has expired");
+  trust.time = valid;
+  CHECK(inspect(makeArchive(spec), trust, detail, error) ==
+        archive::XAR_SIGNATURE_VALID);
 }
 
 TEST("an untrusted signature can still be inspected") {

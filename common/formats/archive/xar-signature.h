@@ -32,9 +32,10 @@
 // each, and every one it has must verify and chain to an anchor for the
 // purpose of the policy (the CMS signature with cms::verify(), including its
 // time-stamp token). So an RSA signature that fails is an error, whatever the
-// CMS signature is. A CMS signature without an RSA signature must also have a
-// time-stamp token and conform to RFC 5652 (cms::SignedData::strict). Other
-// styles fail. The CMS signature may be DER or BER with indefinite lengths.
+// CMS signature is. A CMS signature without an RSA signature must also
+// conform to RFC 5652 (cms::SignedData::strict) and, unless
+// XarTrust::cmsNeedsTimestamp is false, have a time-stamp token. Other styles
+// fail. The CMS signature may be DER or BER with indefinite lengths.
 //
 // Time: with a CMS signature that has a time-stamp token, the token must
 // verify (its authority chains to an anchor, has the extended key usage
@@ -44,7 +45,13 @@
 // token, the chain is checked at the current time, except that the signer
 // and the intermediates may have expired (trust::Policy::allowExpired).
 // Apple's signatures of 2015 and earlier have no token and expired
-// certificates, and the result tells the caller.
+// certificates, and the result tells the caller. With XarTrust::allowExpired
+// false the rule is that of Apple's pkgutil (macOS 26): the chain must have
+// been valid at the signing time that the CMS signature claims, for an RSA
+// signature only if its signer is the CMS signer; without a signing time it
+// must be valid now. Unlike pkgutil, a claimed signing time does not help
+// certificates that are not valid yet, nor expired ones of a CMS signature
+// without an RSA signature.
 
 #include <cstdint>
 #include <string>
@@ -61,13 +68,14 @@ enum XarSignatureStatus {
   XAR_SIGNATURE_MISSING,     // no signature, or no table digest
   XAR_SIGNATURE_UNSUPPORTED, // an unknown style or digest
   XAR_SIGNATURE_INVALID,     // malformed, or the signature does not match
-  // The signer or the time-stamp authority does not chain to an anchor, or
-  // a CMS signature without an RSA signature has no time-stamp token.
+  // The signer or the time-stamp authority does not chain to an anchor or was
+  // not valid at the time that counts, or a CMS signature without an RSA
+  // signature lacks the time-stamp token that XarTrust asks for.
   XAR_SIGNATURE_UNTRUSTED
 };
 
 struct XarTrust {
-  XarTrust() : time(0) {}
+  XarTrust() : time(0), allowExpired(true), cmsNeedsTimestamp(true) {}
 
   // The only certificates that end a path.
   std::vector<util::Bytes> anchors;
@@ -83,6 +91,12 @@ struct XarTrust {
   std::vector<std::string> signerNames;
   // The policy of the time-stamp authority.
   trust::Policy timestamp;
+  // Without a time-stamp token: accept a signer and intermediates that have
+  // expired, whatever signing time the CMS signature claims. If false, see
+  // "Time" above.
+  bool allowExpired;
+  // Whether a CMS signature without an RSA signature needs a time-stamp token.
+  bool cmsNeedsTimestamp;
 };
 
 // The built-in Apple roots (apple-roots.h) with the policies of Apple's
@@ -103,6 +117,7 @@ struct XarTrust {
 //     GM seeds of Xcode 11) for signers with 100.4.1.
 // The time-stamp authority has the extended key usage timeStamping and its
 // intermediate the extension 1.2.840.113635.100.6.2.9. No revocation check.
+// 'allowExpired' and 'cmsNeedsTimestamp' are true.
 XarTrust getAppleSoftwareUpdateTrust(int64_t time);
 
 // The built-in Apple roots (apple-roots.h) with the policies of the
@@ -116,7 +131,7 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time);
 // not accepted by getAppleSoftwareUpdateTrust() and the other way round.
 // 'extraAnchors' are more trusted roots (DER), for test authorities; an
 // intermediate is never an anchor. No revocation check, no trust settings
-// of the user.
+// of the user. 'allowExpired' and 'cmsNeedsTimestamp' are true.
 XarTrust getInstallerTrust(int64_t time,
                            const std::vector<util::Bytes> &extraAnchors =
                                std::vector<util::Bytes>());
@@ -161,7 +176,7 @@ inline std::string describeXarSignature(const XarSignatureResult &result,
 struct XarSignatureDetail {
   XarSignatureDetail()
       : hasSignatures(false), rsaValid(false), hasCms(false), cmsValid(false),
-        timestamp(0), timestampTrusted(false) {}
+        timestamp(0), timestampTrusted(false), expired(false) {}
 
   bool hasSignatures; // the table has a <signature> or <x-signature>
   // The certificates of the RSA signature, the signer first, and the
@@ -177,8 +192,12 @@ struct XarSignatureDetail {
   // none, and whether its authority chains to an anchor.
   int64_t timestamp;
   bool timestampTrusted;
-  // The path from the signer to the anchor, if the signer is trusted, and
-  // the name of the policy that accepted it.
+  // The signature has no time-stamp and is refused only because a certificate
+  // of a chain that is trusted otherwise has expired (XarTrust::allowExpired
+  // false).
+  bool expired;
+  // The path from the signer to the anchor, if the signer is trusted or
+  // 'expired', and the name of the policy that accepted it, if it is trusted.
   std::vector<x509::Certificate> path;
   std::string policy;
   XarSignatureResult result; // as verifyXarSignature() gives it
