@@ -165,9 +165,11 @@ $(COVERAGE_OBJ): $(FRAMEWORK)/coverage-exec.cpp $(OBJ)/.config
 	$(Q)$(CXX) $(COMMON_FLAGS) -std=c++11 -c -o $@ $<
 endif
 
-# The list of the objects, so that the test program is linked again when a
-# source file is removed.
-$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS)
+# The list of the objects and libraries, so that the programs are linked again
+# when a source file is removed or another set of libraries is used (the
+# library of another configuration is in another directory and may be older
+# than the programs).
+$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
 $(OBJ)/.objects: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
@@ -179,7 +181,8 @@ $(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
 	  $(COMMON_LIB_LIBS)
 
 # The program that the tests in tests/program/ run.
-$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ)
+$(CODESIGN_BIN): $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) $(COVERAGE_OBJ) \
+  $(OBJ)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(LIB_OBJS) $(OBJ)/lib/main.o $(COMMON_LIBS) \
 	  $(COVERAGE_LINK) $(COMMON_LIB_LIBS)

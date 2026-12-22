@@ -276,7 +276,7 @@ expectNothing "no change after another compiler"
 # and test no library of the system.
 rm -f "$work/version"
 runFake() {
-  runMake "$@" CXX="$work/fake" CC="$work/fake" PCH=0 ENABLE_OPENSSL=0
+  runMake CXX="$work/fake" CC="$work/fake" PCH=0 ENABLE_OPENSSL=0 "$@"
 }
 
 # The tools that keep objects for each target of the compiler share one
@@ -302,6 +302,46 @@ for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
   fi
   runFake -C "$src/$dir" "$src/$program"
   expectNothing "$program: no change"
+done
+
+# The test programs of codesign and xcodebuild and the programs that they test.
+# Each one has to be linked again after its library was switched back to one
+# that was kept, and after a source was removed from the list.
+linkedAgain() {
+  for program in $2; do
+    if grep -qx "L $program" "$log"; then
+      echo "ok   $program: linked again $1"
+    else
+      fail "$program: not linked again $1"
+    fi
+  done
+}
+# buildTests <make arguments>: builds both programs of the tests of $tool.
+buildTests() {
+  runFake -C "$src/$tool/tests" ENABLE_OPENSSL=1 "$@" \
+    "$src/$tool/tests/obj/unit-tests" "$src/$tool/tests/obj/$tool"
+}
+for tool in codesign xcodebuild; do
+  programs="$tool/tests/obj/unit-tests $tool/tests/obj/$tool"
+  buildTests
+  change
+  buildTests
+  expectNothing "$tool/tests: no change"
+  # codesign compiles everything again with another default backend.
+  if [ "$tool" = xcodebuild ]; then
+    change
+    buildTests CRYPTO=builtin
+    change
+    buildTests
+    linkedAgain "after going back to a kept library" "$programs"
+  fi
+  change
+  # Remove the first source of the list.
+  awk '!done && /^  [^ ]*\.cpp \\$/ { done = 1; next } { print }' \
+    "$src/$tool/sources.mk" > "$work/sources.mk" &&
+    cp "$work/sources.mk" "$src/$tool/sources.mk"
+  buildTests
+  linkedAgain "after a source was removed" "$programs"
 done
 
 if [ "$failures" != 0 ]; then
