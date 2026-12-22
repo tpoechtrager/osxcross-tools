@@ -9,5 +9,9 @@ include path and `shim/compat.h` included.
 | `strfmon.c` | FreeBSD 14.3.0 `lib/libc/stdlib` | BSD, 2 clauses | none |
 | `vis.c`, `unvis.c` | NetBSD, as in FreeBSD 14.3.0 `contrib/libc-vis` | BSD, 2 and 3 clauses | none |
 | `fmtcheck.c` | NetBSD (branch netbsd-10) `lib/libc/gen` | BSD, 2 clauses | none |
+| `lsearch.c` | NetBSD (netbsd-10) `lib/libc/stdlib` | BSD, 3 clauses | none |
+| `insque.c`, `remque.c` | FreeBSD 14.3.0 `lib/libc/stdlib` | permissive, in the files | none |
+| `rb.c`, `rbtree.h` | NetBSD (netbsd-10) `common/lib/libc/gen`, `sys/sys` | BSD, 2 clauses | iteration from NULL as in the SDK's `<sys/rbtree.h>`, `rb_tree_count` |
 
-`fparseln` is not taken from them: the BSD file has a license with an advertising clause.
+`fparseln` and `hsearch` are the runtime's own: the BSD files of `fparseln` and of the older `hcreate` have a
+license with an advertising clause.

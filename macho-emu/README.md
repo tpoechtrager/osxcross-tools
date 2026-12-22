@@ -1296,6 +1296,8 @@ Real implementations of the functions that are easy to miss:
 - The vis(3) family: `vis`, `nvis`, `svis`, `snvis`, the `strvis`, `strnvis`, `strsvis` and `strunvis` variants  
   and `unvis` (NetBSD's).  
 - `fmtcheck` and `fparseln`.  
+- `<search.h>`: `hsearch` (with `hcreate`, `hdestroy`), `lsearch`, `lfind`, `insque`, `remque`, besides the  
+  `tsearch` family; the red-black trees of `<sys/rbtree.h>` (NetBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
