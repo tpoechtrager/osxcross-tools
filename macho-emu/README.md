@@ -437,6 +437,7 @@ How it works and what it costs with `--native` is in [C library notes](#c-librar
 | Thin or universal Mach-O | A new `emu-run` process uses the same options and environment. |
 | Mach-O on a macOS host | Only the original guest executable runs under emulation again. Other Mach-O programs run natively. |
 | ELF executable (such as GNU `ld`) or script with a `#!` line | The host runs it directly. |
+| Script whose `#!` line names a Mach-O program | The loader runs that program, with the arguments that macOS passes. |
 
 The host starts the program with the guest's arguments, environment, working directory and  
 file descriptors. As on Darwin, the child inherits every descriptor without `FD_CLOEXEC`, such as  

@@ -232,6 +232,49 @@ static int execError(const std::string& path) {
   return access(interpreter.c_str(), X_OK) != 0 ? errno : 0;
 }
 
+#ifndef __APPLE__
+// The words of the #! line of PATH, split as Darwin splits them: at blanks, up to a '#'.
+static bool shebangWords(const std::string& path, std::vector<std::string>& words) {
+  char line[512];
+  LoaderFdLimit raised;
+  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+
+  if (fd < 0) {
+    return false;
+  }
+
+  ssize_t n = read(fd, line, sizeof line);
+  close(fd);
+
+  if (n < 2 || line[0] != '#' || line[1] != '!') {
+    return false;
+  }
+
+  words.clear();
+  std::string word;
+
+  for (ssize_t i = 2; i < n; i++) {
+    const char c = line[i];
+    const bool end = c == '\n' || c == '#';
+
+    if (end || c == ' ' || c == '\t') {
+      if (!word.empty()) {
+        words.push_back(word);
+        word.clear();
+      }
+
+      if (end) {
+        return !words.empty();
+      }
+    } else {
+      word += c;
+    }
+  }
+
+  return false; // no end within the first 512 bytes
+}
+#endif
+
 // Starts another program. A Mach-O file (Clang's own executable for -cc1, or another tool of the
 // toolchain) runs through this loader again, with the guest environment. Anything else, such as the
 // ELF linker of the host or a script with a #! line, is started by the host as it is: the file
@@ -244,27 +287,27 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   std::string self = selfExePath();
 
   // A relative path is looked up in the working directory that the file actions set for the child.
-  std::string file = path;
+  std::string childDir;
 
-  if (actions && !path.empty() && path[0] != '/') {
-    std::string dir;
-
+  if (actions) {
     for (auto& a : *actions) {
       if (a.kind == Action::Chdir) {
-        dir = a.path[0] == '/' || dir.empty() ? a.path : joinPath(dir, a.path);
+        childDir = a.path[0] == '/' || childDir.empty() ? a.path : joinPath(childDir, a.path);
       } else if (a.kind == Action::Fchdir) {
         std::string d;
 
         if (!hostDescriptorPath(a.fd, d)) {
-          dir = d;
+          childDir = d;
         }
       }
     }
-
-    if (!dir.empty()) {
-      file = joinPath(dir, path);
-    }
   }
+
+  auto inChild = [&](const std::string& p) {
+    return childDir.empty() || p.empty() || p[0] == '/' ? p : joinPath(childDir, p);
+  };
+
+  std::string file = inChild(path);
 
 #ifdef __APPLE__
   // A macOS host runs Mach-O files itself: only the program of this run is emulated again.
@@ -272,7 +315,20 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   const bool again = realpath(file.c_str(), rp1) &&
                      realpath(machine.options().program.c_str(), rp2) && !strcmp(rp1, rp2);
 #else
-  const bool again = isMachO(file);
+  bool again = isMachO(file);
+
+  // The host cannot execute a script whose #! line names a Mach-O program: run that program through the loader, with
+  // the arguments that macOS passes. As on macOS, it cannot be a script itself.
+  std::vector<std::string> words;
+
+  if (!again && access(file.c_str(), X_OK) == 0 && shebangWords(file, words) && isMachO(inChild(words[0]))) {
+    again = true;
+    words.push_back(path);
+    words.insert(words.end(), argv.begin() + (argv.empty() ? 0 : 1), argv.end());
+    argv = words;
+    path = argv[0];
+    file = inChild(path);
+  }
 #endif
   const bool loader = !self.empty() && again;
 
