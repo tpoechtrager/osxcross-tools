@@ -1911,6 +1911,7 @@ int64_t NetCall::doPoll() {
     if (fd >= 0 && !known(fd)) {
       invalid[i] = 1;
       fd = -1;
+      timeout = 0; // POLLNVAL is an event: nothing to wait for
     }
 
     hp[i].fd = fd;

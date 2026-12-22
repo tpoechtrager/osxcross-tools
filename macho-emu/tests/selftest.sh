@@ -267,6 +267,7 @@ exec-path-chdir exec-path-chdir 0
 children-time children-time 0 -- --timeout 120
 timer-exit timer-exit 0
 opendir-fifo opendir-fifo 0 -- --timeout 30
+poll-closed poll-closed 0 -- --timeout 30
 open-fifo open-fifo 0 -- --timeout 30
 fd-upper-bits fd-upper-bits 0
 pipe2 pipe2 0
