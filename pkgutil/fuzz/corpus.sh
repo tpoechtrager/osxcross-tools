@@ -26,6 +26,9 @@ printf '\1\0\1a\1x' > "$out/flatten/inside"
 printf '\2\3\3esc\14../secret\3\3abs\4/etc' > "$out/flatten/links-out"
 printf '\0\200\1b\3xyz\1\1d\1\1e\0\3a<&\2">' > "$out/flatten/big"
 printf '\0\0\2 \t\1\n\3\2\r\n\3 a ' > "$out/flatten/white-space"
+printf '\0\201\1d\72\0\1f\1x' > "$out/flatten/deepest"
+printf '\0\201\1d\73\0\1f\1x' > "$out/flatten/too-deep"
+printf '\0\0\2\303\251\1x\0\1\377\1x' > "$out/flatten/not-utf8"
 
 "$root/../common/fuzz/pkg-seeds.sh" "$work/pkgs" "$work/src" > /dev/null 2>&1
 

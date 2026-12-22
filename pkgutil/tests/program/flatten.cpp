@@ -14,6 +14,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include "common/base/util/text.h"
+#include "common/formats/archive/xar.h"
 #include "common/tests/harness/python.h"
 #include "files/flatten.h"
 #include "harness/run.h"
@@ -189,6 +191,75 @@ TEST("names with tabs, line ends and other UTF-8 are kept") {
   std::string content;
   REQUIRE(ut::readFile(out + "/" + name, content));
   CHECK_EQ(content, "content");
+}
+
+TEST("the deepest tree that the reader takes is flattened, a deeper one is "
+     "refused") {
+  const std::string dir = ut::tmpDir() + "/flat-deep";
+  const std::string pkg = ut::tmpDir() + "/flat-deep.pkg";
+  ut::removeAll(dir);
+  // Directories at the levels 1 to MaxXarDepth - 1, then a file and an
+  // empty directory at the deepest level.
+  std::string below;
+
+  for (unsigned i = 1; i < archive::MaxXarDepth; ++i)
+    below += "d/";
+
+  REQUIRE(ut::makeDirs(dir + "/" + below + "e"));
+  REQUIRE(ut::writeFile(dir + "/" + below + "f", "deep"));
+  harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.status == 0);
+  const std::string out = ut::tmpDir() + "/flat-deep-out";
+  ut::removeAll(out);
+  result = harness::runTool({"--expand", pkg, out});
+  CHECK_EQ(result.err, "");
+  REQUIRE(result.status == 0);
+  std::string content;
+  REQUIRE(ut::readFile(out + "/" + below + "f", content));
+  CHECK_EQ(content, "deep");
+  CHECK(ut::pathExists(out + "/" + below + "e"));
+
+  for (const bool directory : {false, true}) {
+    ut::Context context(directory ? "a directory" : "a file");
+    const std::string path = below + "e/x";
+
+    if (directory)
+      REQUIRE(ut::makeDirs(dir + "/" + path));
+    else
+      REQUIRE(ut::writeFile(dir + "/" + path, "x"));
+
+    ut::removeAll(pkg);
+    result = harness::runTool({"--flatten", dir, pkg});
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.err, "pkgutil: '" + path + "' is nested more than 60 "
+                                                "levels deep\n");
+    CHECK(!ut::pathExists(pkg));
+    ut::removeAll(dir + "/" + path);
+  }
+}
+
+TEST("a tree whose table of contents would be too large to read is refused") {
+  // Links with long targets of '&', which the table writes as "&amp;": few
+  // entries give more than archive::MaxXarTocSize.
+  const std::string dir = ut::tmpDir() + "/flat-large";
+  const std::string pkg = ut::tmpDir() + "/flat-large.pkg";
+  ut::removeAll(dir);
+  REQUIRE(ut::makeDirs(dir));
+  const std::string target(1000, '&');
+  const size_t count = archive::MaxXarTocSize / (5 * target.size()) + 1;
+
+  for (size_t i = 0; i < count; ++i)
+    REQUIRE(ut::makeSymlink(target, dir + "/l" + std::to_string(i)));
+
+  const harness::Result result = harness::runTool({"--flatten", dir, pkg});
+  CHECK_EQ(result.status, 1);
+  CHECK(util::startsWith(result.err, "pkgutil: the table of contents of the "
+                                     "package would have "));
+  CHECK_CONTAINS(result.err,
+                 " bytes, more than the 67108864 that can be read\n");
+  CHECK(!ut::pathExists(pkg));
+  ut::removeAll(dir);
 }
 
 TEST("a tree whose directories have many entries keeps every path") {

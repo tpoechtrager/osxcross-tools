@@ -30,6 +30,7 @@
 #include "common/base/util/text.h"
 #include "common/base/xml/writer.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/xar.h"
 #include "common/formats/compress/output-sink.h"
 #include "common/formats/compress/zlib.h"
 
@@ -154,6 +155,12 @@ bool walk(platform::Directory &dir, size_t parent,
     item.parts = parts;
     item.parts.push_back(name);
     item.id = static_cast<int>(items.size() + 1);
+
+    if (item.parts.size() > archive::MaxXarDepth) {
+      refusal = "'" + printablePath(item.parts) + "' is nested more than " +
+                std::to_string(archive::MaxXarDepth) + " levels deep";
+      return false;
+    }
 
     if (!isXmlText(name)) {
       refusal = "the name of '" + printablePath(item.parts) +
@@ -396,6 +403,13 @@ int flattenDirectory(const std::string &directory, const std::string &package,
 
   if (!xml::write(rootElement, xml::WriteSettings(), text, error)) {
     err << "Could not open directory: " << directory << "\n";
+    return 1;
+  }
+
+  if (text.size() > archive::MaxXarTocSize) {
+    err << "pkgutil: the table of contents of the package would have "
+        << text.size() << " bytes, more than the " << archive::MaxXarTocSize
+        << " that can be read\n";
     return 1;
   }
 

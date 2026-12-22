@@ -22,7 +22,8 @@
 //
 //   0  a file: name, content; with 0x80 the content is repeated to more than
 //      the 1 MiB that is read at once
-//   1  a directory: name; the entries after it are in it
+//   1  a directory: name; the entries after it are in it. With 0x80 a chain
+//      of up to 64 directories of this name (the number is a byte)
 //   2  the end of the directory
 //   3  a symbolic link: name, target
 //   4  a hard link: name, the number (a byte) of an earlier file
@@ -30,13 +31,15 @@
 //   6  the modification time of the last entry (4 bytes, in 100 s)
 //
 // What is checked: a package inside the tree is refused and not written.
-// --flatten fails only for a name or a link target with a control character
-// that XML does not allow, and then leaves the package alone. Else the
+// --flatten fails exactly for a name or a link target that is not UTF-8 text
+// that XML holds and for a tree deeper than the XAR reader takes, and then
+// leaves the package alone. Else the
 // package has exactly the entries of the tree with their names, contents,
 // link targets and matching checksums, nothing from behind a symbolic link,
 // and if --expand takes it, its output is the tree again. Everything is in
 // $TMPDIR/pkgutil-flatten-<6 characters>, with /tmp if TMPDIR is not set.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -52,6 +55,7 @@
 #include "common/base/platform/platform.h"
 #include "common/base/util/bytes.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar-signature.h"
@@ -61,8 +65,8 @@
 
 namespace {
 
-const size_t MaxEntries = 64;
-const size_t MaxDepth = 8;
+const size_t MaxEntries = 160;
+const size_t MaxDepth = archive::MaxXarDepth + 4;
 const size_t BigSize = (1u << 20) + 4096;
 const char *const Secret = "a file outside of the tree, not for packages";
 
@@ -159,15 +163,20 @@ Tree makeTree(Input &input, const std::string &root) {
     }
     case 1: {
       const std::string name = input.name();
-      const std::string path = below + name;
+      int chain = (op & 0x80) ? input.byte() % 64 + 1 : 1;
 
-      if (name.empty() || directories.size() > MaxDepth ||
-          mkdir((root + "/" + path).c_str(), 0755) != 0)
-        break;
+      while (chain-- > 0) {
+        const std::string path = directories.back() + name;
 
-      tree[path].kind = DIRECTORY_ENTRY;
-      directories.push_back(path + "/");
-      last = path;
+        if (name.empty() || directories.size() > MaxDepth ||
+            mkdir((root + "/" + path).c_str(), 0755) != 0)
+          break;
+
+        tree[path].kind = DIRECTORY_ENTRY;
+        directories.push_back(path + "/");
+        last = path;
+      }
+
       break;
     }
     case 2:
@@ -277,7 +286,8 @@ bool allowedInXml(const std::string &text) {
       return false;
   }
 
-  return true;
+  return util::isUTF8(text) && text.find("\xef\xbf\xbe") == std::string::npos &&
+         text.find("\xef\xbf\xbf") == std::string::npos;
 }
 
 void checkPackage(const util::Bytes &package, const Tree &tree) {
@@ -412,7 +422,11 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
   bool allowed = true;
 
   for (const Tree::value_type &entry : tree) {
-    allowed = allowed && allowedInXml(entry.first);
+    // The separators of the path are one less than its levels.
+    const size_t levels =
+        1 + std::count(entry.first.begin(), entry.first.end(), '/');
+    allowed = allowed && allowedInXml(entry.first) &&
+              levels <= archive::MaxXarDepth;
 
     if (entry.second.kind == SYMLINK_ENTRY)
       allowed = allowed && allowedInXml(entry.second.content);

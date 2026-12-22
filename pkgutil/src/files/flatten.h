@@ -30,9 +30,11 @@ namespace files {
 // name, mode, mtime and, for a symbolic link, the target, and marks hard
 // links by the id of the first of them. A name or link target that is not
 // UTF-8 or has a character that XML 1.0 does not allow is refused with
-// "pkgutil: ..." and the path, and no package is written. Other failures:
-// "Could not open directory: <directory>" and "Could not open package for
-// creation: <package>". The status of every failure is 1.
+// "pkgutil: ..." and the path, and no package is written. So is a tree that
+// archive::XarReader could not open again: nested deeper than
+// archive::MaxXarDepth, or with a table larger than archive::MaxXarTocSize.
+// Other failures: "Could not open directory: <directory>" and "Could not open
+// package for creation: <package>". The status of every failure is 1.
 int flattenDirectory(const std::string &directory, const std::string &package,
                      std::ostream &out, std::ostream &err);
 

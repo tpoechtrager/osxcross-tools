@@ -125,6 +125,10 @@ and carriage return (or U+FFFE or U+FFFF), is refused with `pkgutil: ...` and it
 such bytes are written as `\xNN`, and no package is written (status 1). Apple's behavior is not  
 measured.
 
+A tree that `--expand` could not open again is refused in the same way: one with an entry more than  
+60 levels below the directory, or one whose table of contents would be larger than 64 MiB (more than  
+about 100,000 files).
+
 The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner,  
 group, ctime or atime (Apple's tool writes them, and also bytes of uninitialized memory in some  
 `FinderCreateTime` elements). Hard links are written as Apple's tool writes them  
