@@ -118,17 +118,15 @@ void DynLoader::publish(const Bytes& ldImage, const SymMap& ldSyms) {
       uint64_t r[5];
       initRanges(img, r);
 
-      if (r[1] || r[3]) {
-        if ((size_t)k >= RT_TABLE_ENTRIES) {
-          table_full = true;
-          break;
-        }
-
-        Bytes b;
-        packWords(b, r, 5, w);
-        mem.mustWrite(dep->second + 5ull * w * k, b.data(), b.size());
-        k++;
+      if ((size_t)k >= RT_TABLE_ENTRIES) {
+        table_full = true;
+        break;
       }
+
+      Bytes b;
+      packWords(b, r, 5, w);
+      mem.mustWrite(dep->second + 5ull * w * k, b.data(), b.size());
+      k++;
     }
   }
 

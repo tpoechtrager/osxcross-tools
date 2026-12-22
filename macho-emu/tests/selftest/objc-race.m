@@ -1,6 +1,6 @@
 // Threads that race for an object's last reference: the getter of an atomic associated object and a weak load
 // must not return a freed one, also for a class that counts its references itself. And first allocations of
-// class clusters from several threads at the same time.
+// class clusters from several threads at the same time. A +load waits for a thread that uses the runtime.
 #import <objc/NSObject.h>
 #import <objc/runtime.h>
 #include <pthread.h>
@@ -141,8 +141,32 @@ static void* first_alloc(void* arg) {
   return 0;
 }
 
+static int loaded_bad = -1;
+
+static void* used_by_load(void* arg) {
+  @autoreleasepool {
+    Value* object = [Value new];
+    Value* value = [Value new];
+    objc_setAssociatedObject(object, &key, value, OBJC_ASSOCIATION_RETAIN);
+    __weak Value* weak = value;
+    loaded_bad = objc_getAssociatedObject(object, &key) != value || weak != value;
+  }
+  return 0;
+}
+
+@interface Loaded : NSObject
+@end
+@implementation Loaded
++ (void)load {
+  pthread_t thread;
+  pthread_create(&thread, 0, used_by_load, 0);
+  pthread_join(thread, 0);
+}
+@end
+
 int main(void) {
   setvbuf(stdout, NULL, _IONBF, 0);
+  printf("load: %d bad\n", loaded_bad);
   pthread_t threads[4];
   for (int i = 0; i < 4; i++)
     pthread_create(&threads[i], 0, first_alloc, 0);

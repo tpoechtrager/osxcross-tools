@@ -21,14 +21,16 @@
 #include "objc-private.h"
 
 // --- Locks ------------------------------------------------------------------------------------------------------
-// runtime_lock: classes, selectors, protocols, method tables (recursive: +initialize and +load run under it).
+// runtime_lock: classes, selectors, protocols, method tables (recursive: the functions that take it call each other).
+// load_lock: held while the +load methods of an image run, as in objc4. Recursive, because +load may load images.
+// Taken before runtime_lock, which +load runs without: it may wait for a thread that uses the runtime.
 // rr_lock: retain counts (no calls out while it is held).
 // weak_lock: weak references. assoc_lock: associated objects. Both are recursive, because a weak load and the getter
 // of an associated object retain under them, which for some classes is a method of theirs: the object cannot be
 // freed in between, since its deallocation needs the same lock. They are taken before rr_lock.
 static pthread_mutex_t runtime_lock;
 static pthread_mutex_t rr_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_mutex_t weak_lock, assoc_lock; // set up with runtime_lock
+static pthread_mutex_t load_lock, weak_lock, assoc_lock; // set up with runtime_lock
 static pthread_once_t locks_once = PTHREAD_ONCE_INIT;
 
 static void init_locks(void) {
@@ -36,6 +38,7 @@ static void init_locks(void) {
   pthread_mutexattr_init(&a);
   pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
   pthread_mutex_init(&runtime_lock, &a);
+  pthread_mutex_init(&load_lock, &a);
   pthread_mutex_init(&weak_lock, &a);
   pthread_mutex_init(&assoc_lock, &a);
 }
@@ -773,6 +776,7 @@ static void call_load(Class cls) {
     ((void (*)(Class, SEL))imp)(cls, SEL_load);
 }
 
+intptr_t _dyld_get_image_slide(const void* mh);
 static void setup_block_classes(void);
 static int blocks_ready;
 
@@ -813,6 +817,18 @@ static void map_image(const struct mach_header* mh, intptr_t slide) {
   struct category** cats2 = image_section(mh, slide, "__objc_catlist2", &n, sizeof(struct category*));
   for (size_t i = 0; i < n; i++)
     attach_category(cats2[i]);
+  unlock_runtime();
+}
+
+// Called right before the initializers of the image run, so after those of the images that it depends on: a +load
+// may use Foundation.
+static void load_image(const void* header) {
+  const struct mach_header* mh = header;
+  intptr_t slide = _dyld_get_image_slide(mh);
+  size_t n;
+  if (!image_section(mh, slide, "__objc_imageinfo", &n, 1))
+    return;
+  lock_recursive(&load_lock);
   // +load: the classes of __objc_nlclslist (superclasses first), then the categories of __objc_nlcatlist.
   Class* nl = image_section(mh, slide, "__objc_nlclslist", &n, sizeof(Class));
   for (size_t i = 0; i < n; i++)
@@ -826,11 +842,17 @@ static void map_image(const struct mach_header* mh, intptr_t slide) {
       ((void (*)(Class, SEL))imp)(cat->cls, SEL_load);
     }
   }
-  unlock_runtime();
+  pthread_mutex_unlock(&load_lock);
 }
 
 __attribute__((constructor)) static void objc_init(void) {
   _dyld_register_func_for_add_image(map_image);
+  // Of crt/mod-init.c. The SDK's libSystem, which this library is linked against, does not have it.
+  void (*set_image_init_func)(void (*)(const void*)) =
+      (void (*)(void (*)(const void*)))dlsym(RTLD_DEFAULT, "emu_set_image_init_func");
+  if (!set_image_init_func)
+    _objc_fatal("the C library is older than libobjc: build the runtime again");
+  set_image_init_func(load_image);
 }
 
 // --- Blocks -------------------------------------------------------------------------------------------------------

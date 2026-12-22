@@ -1749,6 +1749,8 @@ if [ -f "$RT/foundation-runtime" ]; then
     -fobjc-arc -fobjc-exceptions -framework Foundation
   objc_cf_check foundation-more "$B/tests/selftest/foundation-more.m" "$B/tests/selftest/foundation-more.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
+  objc_cf_check foundation-load "$B/tests/selftest/foundation-load.m" "$B/tests/selftest/foundation-load.expected" \
+    -fobjc-arc -framework Foundation
   objc_cf_check foundation-limits "$B/tests/selftest/foundation-limits.m" "$B/tests/selftest/foundation-limits.expected" \
     -fobjc-arc -fobjc-exceptions -Wno-deprecated-declarations -framework Foundation
   n=$((n+1))
