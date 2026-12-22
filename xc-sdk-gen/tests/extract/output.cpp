@@ -328,6 +328,9 @@ TEST("a slow output does not let finished blocks pile up") {
 
 // /dev/full accepts the open and refuses every write (disk full).
 TEST("a full disk is an error and not a hang") {
+  if (!ut::pathExists("/dev/full"))
+    SKIP("no /dev/full");
+
   util::ThreadBudget budget(2);
   util::WorkerPool pool(budget, 2, 4);
   std::string error;
