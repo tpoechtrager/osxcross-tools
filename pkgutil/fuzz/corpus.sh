@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
-# corpus.sh <obj> <pkgutil-root>: writes the start corpus of the target tool
-# to <obj>/corpus/tool/. The files are the installer packages of
+# corpus.sh <obj> <pkgutil-root>: writes the start corpus of the targets to
+# <obj>/corpus/<target>/. Those of the target flatten are a few trees (see
+# fuzz-flatten.cpp). Those of the target tool are the installer packages of
 # common/fuzz/pkg-seeds.sh (unsigned, and signed with the test PKI and the
 # test build of productsign), each with every command byte of fuzz-tool.cpp
 # in front. Called by "make corpus".
@@ -14,7 +15,17 @@ work=$obj/corpus-src
 out=$obj/corpus
 
 rm -rf "$work" "$out"
-mkdir -p "$work" "$out/tool"
+mkdir -p "$work" "$out/tool" "$out/flatten"
+
+# Trees: files, directories, symbolic and hard links, modes and times.
+printf '\0\0\1a\5hello\1\3sub\0\1b\0\2\3\4link\1a' \
+  > "$out/flatten/tree"
+printf '\0\0\1a\3abc\4\1h\0\5\11\355\6\377\0\0\0' \
+  > "$out/flatten/hard-link"
+printf '\1\0\1a\1x' > "$out/flatten/inside"
+printf '\2\3\3esc\14../secret\3\3abs\4/etc' > "$out/flatten/links-out"
+printf '\0\200\1b\3xyz\1\1d\1\1e\0\3a<&\2">' > "$out/flatten/big"
+printf '\0\0\2 \t\1\n\3\2\r\n\3 a ' > "$out/flatten/white-space"
 
 "$root/../common/fuzz/pkg-seeds.sh" "$work/pkgs" "$work/src" > /dev/null 2>&1
 
@@ -29,3 +40,4 @@ for pkg in "$work"/pkgs/*.pkg; do
 done
 
 echo "  tool: $(ls "$out/tool" | wc -l) files"
+echo "  flatten: $(ls "$out/flatten" | wc -l) files"
