@@ -19,3 +19,6 @@ typedef struct __db {
 #ifndef _POSIX_PATH_MAX
 #define _POSIX_PATH_MAX 256 /* Darwin does not have it without _POSIX_C_SOURCE */
 #endif
+#ifndef O_CLOEXEC /* iOS 4.2 does not declare it */
+#define O_CLOEXEC 0x1000000
+#endif

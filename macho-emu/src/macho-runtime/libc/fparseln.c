@@ -5,6 +5,8 @@
 #include <string.h>
 #include <util.h>
 
+ssize_t getline(char**, size_t*, FILE*); /* not declared by the SDK of iOS 4.2 */
+
 /* An odd number of escape characters stands before p. */
 static int escaped(const char* start, const char* p, char esc) {
   const char* q = p;

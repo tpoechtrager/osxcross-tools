@@ -39,6 +39,17 @@ __SCCSID("@(#)stat_flags.c	8.1 (Berkeley) 5/31/93");
 #include <string.h>
 #include <unistd.h>
 
+/* The SDKs of iOS 4.2 to 7 and macOS 10.12 lack some of Darwin's. */
+#ifndef UF_COMPRESSED
+#define UF_COMPRESSED 0x00000020
+#endif
+#ifndef SF_RESTRICTED
+#define SF_RESTRICTED 0x00080000
+#endif
+#ifndef SF_NOUNLINK
+#define SF_NOUNLINK 0x00100000
+#endif
+
 #define longestflaglen	12
 static struct {
 	char name[longestflaglen + 1];

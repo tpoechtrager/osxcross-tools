@@ -78,6 +78,9 @@ __weak_alias(rb_tree_depths, _rb_tree_depths)
 #include <sys/rbtree.h>
 #endif
 
+/* The caller allocates the tree with the size of the SDK's opaque rb_tree_t. */
+_Static_assert(sizeof(struct rb_tree) <= 8 * sizeof(void *), "rb_tree_t");
+
 static void rb_tree_insert_rebalance(struct rb_tree *, struct rb_node *);
 static void rb_tree_removal_rebalance(struct rb_tree *, struct rb_node *,
 	unsigned int);
