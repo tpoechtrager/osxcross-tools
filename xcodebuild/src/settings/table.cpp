@@ -15,6 +15,7 @@
 #include "settings/table.h"
 
 #include <algorithm>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -27,40 +28,6 @@ bool isNameCharacter(char c) {
 }
 
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
-
-// The position of the bracket that closes the one before 'start', or npos.
-// References nested in the text are skipped.
-size_t findClose(const std::string &text, size_t start, char close) {
-  int depth = 0;
-
-  for (size_t i = start; i < text.size(); ++i) {
-    const char c = text[i];
-
-    if (c == '$' && i + 1 < text.size() &&
-        (text[i + 1] == '(' || text[i + 1] == '{')) {
-      ++depth;
-      ++i;
-    } else if ((c == ')' || c == '}') && depth > 0) {
-      --depth;
-    } else if (c == close) {
-      return i;
-    }
-  }
-
-  return std::string::npos;
-}
-
-bool isValidReference(const std::string &name) {
-  if (name.empty())
-    return false;
-
-  for (char c : name) {
-    if (!isNameCharacter(c))
-      return false;
-  }
-
-  return true;
-}
 
 std::string toIdentifier(const std::string &value, bool keepNonASCII) {
   std::string out;
@@ -77,7 +44,7 @@ std::string toIdentifier(const std::string &value, bool keepNonASCII) {
   }
 
   if (!out.empty() && isDigit(out[0]))
-    out.insert(0, "_");
+    out[0] = '_';
 
   return out;
 }
@@ -100,10 +67,16 @@ std::string toRFC1034Identifier(const std::string &value) {
     }
   }
 
+  if (!out.empty() && isDigit(out[0]))
+    out[0] = '-';
+
   return out;
 }
 
 std::string quote(const std::string &value) {
+  if (value.empty())
+    return "\"\"";
+
   std::string out;
 
   for (char c : value) {
@@ -123,17 +96,22 @@ std::string getFile(const std::string &path) {
 }
 
 // The part up to the last slash, with the slash: "a/b/c.tar.gz" has the
-// directory "a/b/", "a/b/" itself, and a name without a slash "./".
+// directory "a/b/", "a/b/" itself, "a//b" "a/", and a name without a slash
+// "./".
 std::string getDir(const std::string &path) {
   const size_t slash = path.rfind('/');
-  return slash == std::string::npos ? "./" : path.substr(0, slash + 1);
+
+  if (slash == std::string::npos)
+    return "./";
+
+  const bool extraSlash = slash > 0 && path[slash - 1] == '/';
+  return path.substr(0, extraSlash ? slash : slash + 1);
 }
 
 std::string getSuffix(const std::string &path) {
   const std::string file = getFile(path);
   const size_t dot = file.rfind('.');
-  return dot == std::string::npos || dot == 0 ? std::string()
-                                              : file.substr(dot);
+  return dot == std::string::npos ? std::string() : file.substr(dot);
 }
 
 std::string getBase(const std::string &path) {
@@ -161,27 +139,23 @@ std::vector<std::string> splitPath(const std::string &path) {
   return parts;
 }
 
+// An absolute path is resolved without the file system. A relative one keeps
+// its ".." components, and "./" is empty.
 std::string standardize(const std::string &path) {
-  if (path.empty())
+  if (path == ".")
     return path;
 
-  const bool absolute = path[0] == '/';
+  const bool absolute = !path.empty() && path[0] == '/';
   std::vector<std::string> parts;
 
   for (const std::string &part : splitPath(path)) {
     if (part == ".")
       continue;
 
-    if (part == ".." && !parts.empty() && parts.back() != "..") {
+    if (part != ".." || !absolute)
+      parts.push_back(part);
+    else if (!parts.empty())
       parts.pop_back();
-      continue;
-    }
-
-    // ".." above the root stays at the root.
-    if (part == ".." && absolute)
-      continue;
-
-    parts.push_back(part);
   }
 
   std::string out = absolute ? "/" : "";
@@ -189,10 +163,46 @@ std::string standardize(const std::string &path) {
   for (size_t i = 0; i < parts.size(); ++i)
     out += (i ? "/" : "") + parts[i];
 
-  return out.empty() ? "." : out;
+  return out;
 }
 
+// Puts a new name into the directory of a path; an absolute name replaces
+// the path.
+std::string replaceFile(const std::string &path, const std::string &name) {
+  if (!name.empty() && name[0] == '/')
+    return name;
+
+  std::string dir = path.find('/') == std::string::npos ? "" : getDir(path);
+
+  if (name.empty() && dir.size() > 1)
+    dir.erase(dir.size() - 1);
+
+  return dir + name;
+}
+
+std::string replaceDir(const std::string &path, const std::string &dir) {
+  const std::string file = getFile(path);
+
+  if (dir.empty() || file.empty())
+    return dir + file;
+
+  return dir + (dir[dir.size() - 1] == '/' ? "" : "/") + file;
+}
+
+// The dot is there also if the path has no suffix or the new one is empty.
+std::string replaceSuffix(const std::string &path, const std::string &suffix) {
+  const std::string part = suffix.find('.') == std::string::npos
+                               ? suffix
+                               : getSuffix(suffix);
+  return path.substr(0, path.size() - getSuffix(path).size()) +
+         (part.empty() || part[0] != '.' ? "." : "") + part;
+}
+
+// The way from dir to path; dir itself if one of them is not absolute.
 std::string relativeTo(const std::string &path, const std::string &dir) {
+  if (path.empty() || path[0] != '/' || dir.empty() || dir[0] != '/')
+    return dir;
+
   const std::vector<std::string> to = splitPath(standardize(path));
   const std::vector<std::string> from = splitPath(standardize(dir));
   size_t common = 0;
@@ -253,6 +263,16 @@ void Table::push(const std::string &name, const std::string &value) {
   push(assignment);
 }
 
+void Table::pushEnvironment(const std::string &name,
+                            const std::string &value) {
+  environment[name] = assignments.size();
+  Assignment assignment;
+  assignment.name = name;
+  assignment.value = value;
+  assignments.push_back(assignment);
+  evaluatedIn.push_back(0);
+}
+
 void Table::remove(const std::string &name) {
   byName.erase(name);
   cache.clear();
@@ -308,7 +328,7 @@ std::string Table::expand(const std::string &text) const {
   ++expansion;
   reevaluations = 0;
   clearRepeated();
-  return expandText(text, std::string(), 0, stack);
+  return expandValue(text, std::string(), 0, stack);
 }
 
 std::vector<std::string> Table::getNames() const {
@@ -395,193 +415,282 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
   for (size_t i = chain.size(); i-- > 0;) {
     const size_t index = chain[i];
 
-    if (index >= below ||
-        !matchConditions(assignments[index].conditions, conditions))
-      continue;
-
-    if (++steps > MaxSteps) {
-      warn("the value of " + name + " needs too many steps");
-      ++problems;
-      ++cutoffs;
-      return std::string();
-    }
-
-    const std::pair<std::string, size_t> key(name, index);
-    auto known = evaluated.find(key);
-
-    if (known != evaluated.end()) {
-      problems += known->second.problems;
-
-      if (!chargeLength(name, known->second.value.size()))
-        return std::string();
-
-      return known->second.value;
-    }
-
-    if (evaluatedIn[index] == expansion &&
-        ++reevaluations > MaxReevaluations) {
-      warn("the value of " + name + " needs too many evaluations");
-      ++problems;
-      ++cutoffs;
-      return std::string();
-    }
-
-    evaluatedIn[index] = expansion;
-    Frame frame;
-    frame.name = name;
-    frame.index = index;
-    frame.context = pushContext(stack.empty() ? 0 : stack.back().context,
-                                name, index);
-    const size_t problemsBefore = problems;
-    const size_t cutoffsBefore = cutoffs;
-    stack.push_back(frame);
-    const std::string value =
-        expandText(assignments[index].value, name, index, stack);
-    stack.pop_back();
-
-    // A value with a reference to a setting that is being expanded, or with
-    // a cut nesting, depends on the settings that are being evaluated.
-    if (cutoffs == cutoffsBefore) {
-      Evaluated &entry = evaluated[key];
-      entry.value = value;
-      entry.problems = problems - problemsBefore;
-    }
-
-    // The work is done; a step after it meets the limit.
-    steps += value.size() / 1024;
-    return value;
+    if (index < below &&
+        matchConditions(assignments[index].conditions, conditions))
+      return evaluateAssignment(name, index, stack);
   }
 
   return std::string();
 }
 
-std::string Table::expandText(const std::string &text,
-                              const std::string &name, size_t index,
-                              std::vector<Frame> &stack) const {
+std::string Table::evaluateAssignment(const std::string &name, size_t index,
+                                      std::vector<Frame> &stack) const {
+  if (++steps > MaxSteps) {
+    warn("the value of " + name + " needs too many steps");
+    ++problems;
+    ++cutoffs;
+    return std::string();
+  }
+
+  const std::pair<std::string, size_t> key(name, index);
+  auto known = evaluated.find(key);
+
+  if (known != evaluated.end()) {
+    problems += known->second.problems;
+
+    if (!chargeLength(name, known->second.value.size()))
+      return std::string();
+
+    return known->second.value;
+  }
+
+  if (evaluatedIn[index] == expansion && ++reevaluations > MaxReevaluations) {
+    warn("the value of " + name + " needs too many evaluations");
+    ++problems;
+    ++cutoffs;
+    return std::string();
+  }
+
+  evaluatedIn[index] = expansion;
+  Frame frame;
+  frame.name = name;
+  frame.index = index;
+  frame.context =
+      pushContext(stack.empty() ? 0 : stack.back().context, name, index);
+  const size_t problemsBefore = problems;
+  const size_t cutoffsBefore = cutoffs;
+  stack.push_back(frame);
+  const std::string value =
+      expandValue(assignments[index].value, name, index, stack);
+  stack.pop_back();
+
+  // A value with a reference to a setting that is being expanded, or with
+  // a cut nesting, depends on the settings that are being evaluated.
+  if (cutoffs == cutoffsBefore) {
+    Evaluated &entry = evaluated[key];
+    entry.value = value;
+    entry.problems = problems - problemsBefore;
+  }
+
+  // The work is done; a step after it meets the limit.
+  steps += value.size() / 1024;
+  return value;
+}
+
+std::string Table::expandValue(const std::string &text,
+                               const std::string &name, size_t index,
+                               std::vector<Frame> &stack) const {
+  Cursor cursor = {text, 0, name, index, stack};
+  std::string out;
+  expandText(cursor, /*stop=*/"", out);
+  return out;
+}
+
+bool Table::expandText(Cursor &cursor, const char *stop,
+                       std::string &out) const {
+  const std::string &text = cursor.text;
+
   if (depth >= MaxDepth) {
     ++cutoffs;
     ++tooDeep;
-    warn("references are nested too deeply in the value of " + name);
+    warn("references are nested too deeply in the value of " + cursor.name);
     ++problems;
-    return std::string();
+    return false;
   }
 
   ++depth;
   deepest = std::max(deepest, depth);
-  std::string out;
-  size_t pos = 0;
+  bool valid = true;
 
-  while (pos < text.size()) {
-    const size_t dollar = text.find('$', pos);
+  while (valid && cursor.pos < text.size()) {
+    const char c = text[cursor.pos];
 
-    if (dollar == std::string::npos || dollar + 1 >= text.size()) {
-      out += text.substr(pos);
+    if (*stop && strchr(stop, c))
       break;
-    }
 
-    out += text.substr(pos, dollar - pos);
-    const char next = text[dollar + 1];
-
-    if (next == '$') {
-      // "$$" is a literal dollar sign that starts no reference.
-      out += '$';
-      pos = dollar + 2;
-    } else if (next == '(' || next == '{') {
-      const size_t close = findClose(text, dollar + 2,
-                                     next == '(' ? ')' : '}');
-
-      // The rest of the text is dropped, as Apple's xcodebuild does for
-      // "cost $5 $$ $(" in Info.plist ("cost $5 $ ").
-      if (close == std::string::npos) {
-        warn("unterminated reference in the value of " + name);
-        ++problems;
-        break;
-      }
-
-      out += expandReference(text.substr(dollar + 2, close - dollar - 2),
-                             /*bare=*/false, name, index, stack);
-      pos = close + 1;
-    } else if (isNameCharacter(next) && !isDigit(next)) {
-      size_t end = dollar + 1;
-
-      while (end < text.size() && isNameCharacter(text[end]))
-        ++end;
-
-      out += expandReference(text.substr(dollar + 1, end - dollar - 1),
-                             /*bare=*/true, name, index, stack);
-      pos = end;
+    // Outside of references, the character after a backslash is plain text.
+    // Both stay, and a backslash at the end of the value is doubled.
+    if (c == '\\' && !*stop) {
+      out += c;
+      out += cursor.pos + 1 < text.size() ? text[cursor.pos + 1] : c;
+      cursor.pos += 2;
+    } else if (c == '$') {
+      valid = expandDollar(cursor, out);
     } else {
-      out += '$';
-      pos = dollar + 1;
+      out += c;
+      ++cursor.pos;
     }
   }
 
   --depth;
-  return out;
+  return valid;
 }
 
-std::string Table::expandReference(const std::string &inner, bool bare,
-                                   const std::string &name, size_t index,
-                                   std::vector<Frame> &stack) const {
-  // References in the name and in the arguments of modifiers are expanded
-  // first.
-  const size_t tooDeepBefore = tooDeep;
-  const std::string expanded = expandText(inner, name, index, stack);
+bool Table::expandDollar(Cursor &cursor, std::string &out) const {
+  const std::string &text = cursor.text;
+  const char next = cursor.pos + 1 < text.size() ? text[cursor.pos + 1] : 0;
 
-  // Already reported, and a warning for each level would repeat the text.
-  if (tooDeep != tooDeepBefore)
-    return std::string();
-
-  const size_t colon = expanded.find(':');
-  const std::string reference = expanded.substr(0, colon);
-  std::string value;
-
-  if (!isValidReference(reference)) {
-    warn("invalid reference $(" + inner + ")");
-    ++problems;
-    return std::string();
+  if (next == '(' || next == '{' || next == '[') {
+    cursor.pos += 2;
+    return expandReference(cursor, next == '(' ? ')' : next == '{' ? '}' : ']',
+                           out);
   }
 
+  // "$$" is a literal dollar sign that starts no reference.
+  if (next == '$') {
+    out += '$';
+    cursor.pos += 2;
+    return true;
+  }
+
+  ++cursor.pos;
+
+  if (!isNameCharacter(next) || isDigit(next)) {
+    out += '$';
+    return true;
+  }
+
+  // The name of $NAME may have dots, and a $(...) can follow it as its last
+  // part: "$A.b" is the setting "A.b", and "$A_$(B)c" the one that
+  // $(A_$(B)) stands for, with a "c" after it.
+  std::string name;
+
+  while (cursor.pos < text.size() && (isNameCharacter(text[cursor.pos]) ||
+                                      text[cursor.pos] == '.'))
+    name += text[cursor.pos++];
+
+  if (text.compare(cursor.pos, 2, "$(") == 0) {
+    cursor.pos += 2;
+
+    if (!expandReference(cursor, ')', name))
+      return false;
+  }
+
+  std::string value;
+  out += lookUp(name, cursor, value) ? value : "$" + name;
+  return true;
+}
+
+// The end of the text closes a reference, too.
+bool Table::expandReference(Cursor &cursor, char close,
+                            std::string &out) const {
+  const std::string &text = cursor.text;
+  const size_t start = cursor.pos;
+  const char stopName[] = {':', close, 0};
+  std::string name;
+  std::string value;
+
+  if (!expandText(cursor, stopName, name))
+    return false;
+
+  lookUp(name, cursor, value);
+
+  // Modifiers but default have no effect on an empty value, but they have on
+  // the empty result of one before: $(UNSET:dir) is empty and
+  // $(UNSET:default=:dir) is "./".
+  bool present = !value.empty();
+
+  while (cursor.pos < text.size() && text[cursor.pos] == ':') {
+    ++cursor.pos;
+    std::string modifier;
+
+    while (cursor.pos < text.size() && (isNameCharacter(text[cursor.pos]) ||
+                                        text[cursor.pos] == '-' ||
+                                        text[cursor.pos] == '.'))
+      modifier += text[cursor.pos++];
+
+    const bool argument = !modifier.empty() && cursor.pos < text.size() &&
+                          text[cursor.pos] == '=';
+
+    if (argument) {
+      if (!expandText(cursor, stopName, modifier))
+        return false;
+    } else {
+      // Anything else after the name disables the modifier, as in
+      // $(NAME:upper ), and references are not expanded in it. So does the
+      // end of the text.
+      const size_t end = text.find_first_of(stopName, cursor.pos);
+
+      if (end != cursor.pos)
+        modifier.clear();
+
+      cursor.pos = std::min(end, text.size());
+    }
+
+    if (!chargeLength(name == "inherited" ? cursor.name : name,
+                      value.size())) {
+      value.clear();
+      continue;
+    }
+
+    if (modifier.empty())
+      continue;
+
+    present |= modifier.compare(0, 8, "default=") == 0;
+    std::string changed = value;
+
+    if (applyModifier(modifier, changed)) {
+      if (present)
+        value = changed;
+
+      continue;
+    }
+
+    warn("unknown modifier '" + modifier + "' in $(" +
+         text.substr(start, cursor.pos - start) + ")");
+
+    // An unknown modifier has no effect, but one with an argument is an
+    // error that ends the value before the reference.
+    if (argument)
+      return false;
+  }
+
+  if (cursor.pos < text.size())
+    ++cursor.pos;
+
+  out += value;
+  return true;
+}
+
+bool Table::lookUp(const std::string &name, Cursor &cursor,
+                   std::string &value) const {
+  std::vector<Frame> &stack = cursor.stack;
   size_t outer = stack.size();
 
-  while (outer > 0 && stack[outer - 1].name != reference)
+  while (outer > 0 && stack[outer - 1].name != name)
     --outer;
 
-  if (reference == "inherited") {
-    value = name.empty() ? std::string() : evaluate(name, index, stack);
-  } else if (outer == 0) {
-    value = evaluate(reference, assignments.size(), stack);
-  } else {
+  if (outer > 0) {
     // The setting is being expanded: the chain below its innermost
     // assignment on the stack (see table.h).
     const size_t below = stack[outer - 1].index;
     ++cutoffs;
 
-    if (isDefinedBelow(reference, below))
-      value = evaluate(reference, below, stack);
-    else if (bare)
-      return "$" + inner;
+    if (!isDefinedBelow(name, below))
+      return false;
+
+    value = evaluate(name, below, stack);
+    return true;
   }
 
-  size_t start = colon;
-
-  while (start != std::string::npos) {
-    if (!chargeLength(reference == "inherited" ? name : reference,
-                      value.size()))
-      return std::string();
-
-    const size_t end = expanded.find(':', start + 1);
-    const std::string modifier = expanded.substr(
-        start + 1, end == std::string::npos ? std::string::npos
-                                            : end - start - 1);
-
-    if (!applyModifier(modifier, value))
-      warn("unknown modifier '" + modifier + "' in $(" + inner + ")");
-
-    start = end;
+  if (isDefined(name)) {
+    value = evaluate(name, assignments.size(), stack);
+    return true;
   }
 
-  return value;
+  if (name == "inherited" && !cursor.name.empty() &&
+      isDefinedBelow(cursor.name, cursor.index)) {
+    value = evaluate(cursor.name, cursor.index, stack);
+    return true;
+  }
+
+  const auto variable = environment.find(name);
+
+  if (variable == environment.end())
+    return false;
+
+  value = evaluateAssignment(name, variable->second, stack);
+  return true;
 }
 
 bool Table::isDefinedBelow(const std::string &name, size_t below) const {
@@ -655,41 +764,75 @@ void Table::warn(const std::string &message) const {
 }
 
 bool applyModifier(const std::string &modifier, std::string &value) {
-  if (modifier == "lower") {
+  const size_t equals = modifier.find('=');
+  const std::string name = modifier.substr(0, equals);
+
+  if (equals != std::string::npos) {
+    const std::string argument = modifier.substr(equals + 1);
+
+    if (name == "default") {
+      if (value.empty())
+        value = argument;
+
+      return true;
+    }
+
+    std::string (*change)(const std::string &, const std::string &);
+
+    if (name == "base")
+      change = [](const std::string &path, const std::string &base) {
+        const std::string suffix = getSuffix(path);
+        return replaceFile(path, base) + (suffix.empty() ? "." : suffix);
+      };
+    else if (name == "file")
+      change = replaceFile;
+    else if (name == "dir")
+      change = replaceDir;
+    else if (name == "suffix")
+      change = replaceSuffix;
+    else if (name == "relativeto")
+      // The way from the value to DIR, as Apple's xcodebuild resolves it:
+      // $(H5:relativeto=/a/b) with H5 = /a/b/c/d is "../..".
+      change = [](const std::string &path, const std::string &dir) {
+        return relativeTo(dir, path);
+      };
+    else
+      return false;
+
+    value = change(value, argument);
+    return true;
+  }
+
+  if (name == "lower") {
     for (char &c : value) {
       if (c >= 'A' && c <= 'Z')
         c = static_cast<char>(c - 'A' + 'a');
     }
-  } else if (modifier == "upper") {
+  } else if (name == "upper") {
     for (char &c : value) {
       if (c >= 'a' && c <= 'z')
         c = static_cast<char>(c - 'a' + 'A');
     }
-  } else if (modifier == "identifier") {
+  } else if (name == "identifier") {
     value = toIdentifier(value, /*keepNonASCII=*/false);
-  } else if (modifier == "c99extidentifier") {
+  } else if (name == "c99extidentifier") {
     value = toIdentifier(value, /*keepNonASCII=*/true);
-  } else if (modifier == "rfc1034identifier") {
+  } else if (name == "rfc1034identifier") {
     value = toRFC1034Identifier(value);
-  } else if (modifier == "quote") {
+  } else if (name == "quote") {
     value = quote(value);
-  } else if (modifier == "base") {
+  } else if (name == "base") {
     value = getBase(value);
-  } else if (modifier == "file") {
+  } else if (name == "file") {
     value = getFile(value);
-  } else if (modifier == "dir") {
+  } else if (name == "dir") {
     value = getDir(value);
-  } else if (modifier == "suffix") {
+  } else if (name == "suffix") {
     value = getSuffix(value);
-  } else if (modifier == "standardizepath") {
+  } else if (name == "standardizepath") {
     value = standardize(value);
-  } else if (modifier.compare(0, 8, "default=") == 0) {
-    if (value.empty())
-      value = modifier.substr(8);
-  } else if (modifier.compare(0, 11, "relativeto=") == 0) {
-    // The way from the value to DIR, as Apple's xcodebuild resolves it:
-    // $(H5:relativeto=/a/b) with H5 = /a/b/c/d is "../..".
-    value = relativeTo(modifier.substr(11), value);
+  } else if (name == "not") {
+    value = value == "YES" ? "NO" : "YES";
   } else {
     return false;
   }

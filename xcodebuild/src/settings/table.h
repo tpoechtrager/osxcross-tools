@@ -24,12 +24,15 @@
 // $(inherited) in it stands for the value that the chain has below that
 // assignment, also if that one comes from the same file or level.
 //
-// References: $(NAME), ${NAME} and $NAME; the name may itself contain
+// References: $(NAME), ${NAME}, $[NAME] and $NAME; the name may itself contain
 // references ($(FLAGS_$(CONFIGURATION))). Modifiers follow the name,
 // separated by colons, and are applied from left to right:
 // $(PRODUCT_NAME:rfc1034identifier:lower). See applyModifier().
-// "$$" is a dollar sign. A reference to a setting without an assignment is
-// empty.
+// "$$" is a dollar sign, and "\$" in a value starts no reference (the
+// backslash stays). Without an assignment of the setting, its environment
+// variable is used; if there is none either, $(NAME) and ${NAME} are empty,
+// whatever characters NAME has, and $NAME stays as it is. "http:/$()/x" in
+// an .xcconfig file is thus the way to write "http://x".
 //
 // A reference to a setting that is being expanded, in its own value or
 // through other settings, stands for the chain below the assignment of it
@@ -40,12 +43,8 @@
 // -showBuildSettings with -xcconfig), also for settings of lower levels and
 // for cycles through several settings, which are no error.
 //
-// A value with a reference that cannot be resolved makes its setting
-// invalid: an unterminated "$(" or a name with characters other than
-// letters, digits and underscores. Apple's -showBuildSettings does not
-// list such a setting, and neither does getNames(). get() still returns
-// the value, with the reference empty and, for an unterminated one,
-// without the rest of the text.
+// The end of the value closes an open "$(". A modifier with an argument that
+// it does not take ends the value before the reference.
 
 #include <map>
 #include <set>
@@ -68,6 +67,10 @@ public:
   void push(const Assignment &assignment);
   void push(const std::string &name, const std::string &value);
 
+  // An environment variable: only references to it by other settings see it,
+  // not get(), isDefined() or getNames().
+  void pushEnvironment(const std::string &name, const std::string &value);
+
   // Removes all assignments of a setting, so that it is not defined.
   void remove(const std::string &name);
 
@@ -89,12 +92,13 @@ public:
   bool isDefined(const std::string &name) const;
   // Expands the references in text; $(inherited) is empty in it.
   std::string expand(const std::string &text) const;
-  // The settings that have a matching assignment and a valid value, sorted
-  // by name, without the empty ones of markProjectLevels().
+  // The settings that have a matching assignment, sorted by name, without
+  // the empty ones of markProjectLevels() and those whose expansion met a
+  // limit.
   std::vector<std::string> getNames() const;
 
-  // Invalid and unterminated references, references nested too deeply,
-  // too many steps and unknown modifiers found so far, each once.
+  // References nested too deeply, too many steps and unknown modifiers
+  // found so far, each once.
   const std::vector<std::string> &getWarnings() const { return warnings; }
 
 private:
@@ -130,13 +134,31 @@ private:
   // evaluate() without the use of repeated.
   std::string evaluateChain(const std::string &name, size_t below,
                             std::vector<Frame> &stack) const;
-  // Expands text as the value of the assignment at 'index' of 'name'.
-  std::string expandText(const std::string &text, const std::string &name,
-                         size_t index, std::vector<Frame> &stack) const;
-  // bare: a reference $NAME without parentheses or braces.
-  std::string expandReference(const std::string &inner, bool bare,
-                              const std::string &name, size_t index,
-                              std::vector<Frame> &stack) const;
+  std::string evaluateAssignment(const std::string &name, size_t index,
+                                 std::vector<Frame> &stack) const;
+
+  // A text that is being expanded as the value of the assignment at 'index'
+  // of 'name'.
+  struct Cursor {
+    const std::string &text;
+    size_t pos;
+    const std::string &name;
+    size_t index;
+    std::vector<Frame> &stack;
+  };
+
+  std::string expandValue(const std::string &text, const std::string &name,
+                          size_t index, std::vector<Frame> &stack) const;
+  // Appends the expanded text up to one of the characters in 'stop' or the
+  // end; 'stop' is empty for a whole value. These three return false for an
+  // error that ends the value.
+  bool expandText(Cursor &cursor, const char *stop, std::string &out) const;
+  bool expandDollar(Cursor &cursor, std::string &out) const;
+  // The reference whose "$(" or "${" is before the cursor.
+  bool expandReference(Cursor &cursor, char close, std::string &out) const;
+  // False if there is no value for a reference to 'name'.
+  bool lookUp(const std::string &name, Cursor &cursor,
+              std::string &value) const;
   // True if an assignment of the setting below 'below' matches the
   // conditions.
   bool isDefinedBelow(const std::string &name, size_t below) const;
@@ -153,11 +175,12 @@ private:
 
   std::vector<Assignment> assignments;
   std::map<std::string, std::vector<size_t>> byName;
+  std::map<std::string, size_t> environment;
   size_t projectStart;
   ConditionValues conditions;
   mutable std::map<std::string, std::string> cache;
-  // Counts the unresolvable references found so far; a change while a
-  // setting is evaluated makes that setting invalid.
+  // Counts the limits met so far; a change while a setting is evaluated
+  // makes that setting invalid.
   mutable size_t problems;
   mutable std::set<std::string> invalid;
   mutable std::vector<std::string> warnings;
@@ -196,25 +219,30 @@ private:
 // Applies a modifier to a value:
 //
 //   lower, upper            ASCII case
-//   identifier              every character but A-Z a-z 0-9 _ becomes _,
-//                           and a leading digit gets a _ in front
+//   identifier              every character but A-Z a-z 0-9 _ and a leading
+//                           digit become _
 //   c99extidentifier        the same, but bytes of non-ASCII characters
 //                           are kept
-//   rfc1034identifier       every character but A-Z a-z 0-9 - becomes -
+//   rfc1034identifier       every character but A-Z a-z 0-9 - and a leading
+//                           digit become -
 //   quote                   a backslash before spaces, tabs, quotes and
-//                           backslashes
+//                           backslashes; "" for an empty value
 //   base, file, dir, suffix the parts of a path: "a/b.c.d" -> "b.c", "b.c.d",
 //                           "a/" (with the slash), ".d"; a path that ends
 //                           with a slash has no file, and a name without
 //                           a slash has the directory "./"
-//   standardizepath         removes "." and ".." components, double and
-//                           trailing slashes
+//   base=TEXT, file=TEXT, dir=TEXT, suffix=TEXT
+//                           the path with this part replaced
+//   standardizepath         removes "." components, double and trailing
+//                           slashes, and ".." components of absolute paths
 //   default=TEXT            TEXT if the value is empty
+//   not                     NO for YES, YES for other values
 //   relativeto=DIR          the path from the value to DIR (the value is
 //                           the starting point, so "/a/b/c/d" with DIR
-//                           /a/b gives "../..")
+//                           /a/b gives "../.."), if both are absolute
 //
-// False for an unknown modifier, which leaves the value as it is.
+// False for an unknown modifier or argument, which leaves the value as it
+// is.
 bool applyModifier(const std::string &modifier, std::string &value);
 
 // Joins the elements of a setting that project.pbxproj gives as an array

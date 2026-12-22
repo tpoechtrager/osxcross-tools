@@ -85,8 +85,8 @@ std::string modified(const std::string &modifier, std::string value) {
 TEST("references in all three forms") {
   settings::Table table;
   table.push("NAME", "tool");
-  table.push("A", "$(NAME) ${NAME} $NAME $NAME.c $(NAME)x");
-  CHECK_EQ(table.get("A"), "tool tool tool tool.c toolx");
+  table.push("A", "$(NAME) ${NAME} $NAME $NAME/c $(NAME)x $[NAME]");
+  CHECK_EQ(table.get("A"), "tool tool tool tool/c toolx tool");
   CHECK_EQ(table.get("MISSING"), "");
   CHECK_EQ(table.expand("$(UNSET)/$(NAME)"), "/tool");
 }
@@ -102,14 +102,67 @@ TEST("references inside the names of references") {
   CHECK_EQ(table.get("Y"), "-O0");
 }
 
+TEST("the name of a reference without parentheses") {
+  // Measured: the name may have dots, and one $(...) can be its last part.
+  // Without a value, the reference stays as it is.
+  settings::Table table;
+  table.push("A", "1");
+  table.push("A2", "a2");
+  table.push("B", "2");
+  table.push("U.V", "uv");
+  CHECK_EQ(table.expand("$A. $U.V $Z $Z:lower"), "$A. uv $Z $Z:lower");
+  CHECK_EQ(table.expand("$A$(B)x $A$(Z)$(B) $A${B} $A$B"), "a2x 12 12 12");
+  CHECK_EQ(table.expand("$Z$(B) $A.$(B) $A$() $A2$()."), "$Z2 $A.2 1 a2.");
+  CHECK_EQ(table.expand("$inherited $(inherited)"), "$inherited ");
+}
+
+TEST("references that Xcode does not reject") {
+  // All measured. "http:/$()/x" is the usual way to write a URL in an
+  // .xcconfig file.
+  settings::Table table;
+  table.push("A", "v/w.q");
+  CHECK_EQ(table.expand("http:/$()/x"), "http://x");
+  CHECK_EQ(table.expand("$(A/x)1 $(a b)2 $(A.b)3 $(a b:default=z)4"),
+           "1 2 3 z4");
+  // The end of the text closes a reference.
+  CHECK_EQ(table.expand("$(A"), "v/w.q");
+  CHECK_EQ(table.expand("x $(A y"), "x ");
+  CHECK_EQ(table.expand("$(Z:default=$(A"), "v/w.q");
+  CHECK_EQ(table.expand("$(A:dir=x"), "x/w.q");
+  CHECK_EQ(table.expand("$(A:upper"), "v/w.q");
+}
+
+TEST("a backslash before a reference") {
+  // Measured: "\\$" starts no reference, but in the argument of a modifier
+  // it does, and a backslash at the end of a value is doubled.
+  settings::Table table;
+  table.push("A", "v");
+  CHECK_EQ(table.expand("\\$(A) \\\\$(A) \\$$"), "\\$(A) \\\\v \\$$");
+  CHECK_EQ(table.expand("$(Z:default=\\$(A))"), "\\v");
+  CHECK_EQ(table.expand("x\\"), "x\\\\");
+  CHECK_EQ(table.expand("x\\\\"), "x\\\\");
+}
+
+TEST("environment variables") {
+  // Measured: only references see them, and they can refer to settings.
+  settings::Table table;
+  table.pushEnvironment("CC", "mycc");
+  table.pushEnvironment("NAME", "env");
+  table.pushEnvironment("SELF", "$(SELF)$(NAME)");
+  table.push("NAME", "tool");
+  table.push("A", "$(CC) $NAME $(SELF)");
+  table.push("CFLAGS", "$(inherited)x");
+  CHECK_EQ(table.get("A"), "mycc tool tool");
+  CHECK_EQ(table.get("CC"), "");
+  CHECK(!table.isDefined("CC"));
+  CHECK_EQ(join(table.getNames()), "A|CFLAGS|NAME");
+}
+
 TEST("dollar signs that are not references") {
   settings::Table table;
   table.push("A", "cost: 5$");
-  table.push("B", "$(unterminated");
   table.push("C", "$1 $- $");
   CHECK_EQ(table.get("A"), "cost: 5$");
-  CHECK_EQ(table.get("B"), "");
-  CHECK_EQ(join(table.getNames()), "A|C");
   CHECK_EQ(table.get("C"), "$1 $- $");
 }
 
@@ -123,7 +176,7 @@ TEST("$$ is a dollar sign") {
   CHECK_EQ(table.get("J2"), "$(B) $b $$");
 }
 
-TEST("settings with unresolvable references are not listed") {
+TEST("settings with empty references are not listed") {
   // Measured: J2 = $( and BASENAME = $(SRCROOT/foo.txt:base) are missing
   // in -showBuildSettings, G1 = $(G1) self is listed as " self", and so
   // is R3 = $(G2)r as "r" with G2 = $(G3) and G3 = $(G2), which are empty.
@@ -146,20 +199,6 @@ TEST("settings with unresolvable references are not listed") {
   CHECK_EQ(table.get("USES_G2"), "x ");
 }
 
-TEST("a setting is valid again when the assignment that broke it is gone") {
-  settings::Table table;
-  push(table, "X", "ok");
-  push(table, "X[config=Debug]", "$(");
-  CHECK_EQ(join(table.getNames()), "X");
-  settings::ConditionValues values;
-  values.set("config", "Debug");
-  table.setConditionValues(values);
-  CHECK_EQ(join(table.getNames()), "");
-  values.set("config", "Release");
-  table.setConditionValues(values);
-  CHECK_EQ(join(table.getNames()), "X");
-}
-
 TEST("empty settings of the project are not listed") {
   // Measured with modifiers: S1 = $(M2:suffix) with M2 = a/b/ is missing
   // from -showBuildSettings, BUILD_STYLE with its empty default is there.
@@ -176,7 +215,7 @@ TEST("empty settings of the project are not listed") {
   // Also a default that the project sets to an empty value (measured with
   // INSTALL_PATH = "" in a tool target of m3-misc).
   push(table, "M2", "");
-  CHECK_EQ(join(table.getNames()), "BUILD_STYLE|S2");
+  CHECK_EQ(join(table.getNames()), "BUILD_STYLE");
 }
 
 TEST("the last assignment wins") {
@@ -473,9 +512,37 @@ TEST("modifiers in a reference") {
            "unknown modifier 'nonsense' in $(H1:nonsense)");
 }
 
+TEST("arguments of modifiers") {
+  settings::Table table;
+  table.push("URL", "http://x/y");
+  // A colon in the value of a reference is part of the argument.
+  CHECK_EQ(table.expand("$(Z:default=$(URL):upper)"), "HTTP://X/Y");
+  // Measured: an argument that the modifier does not take ends the value.
+  CHECK_EQ(table.expand("1 $(URL:upper=x) 2"), "1 ");
+  CHECK_EQ(table.expand("1 $(URL:nonsense=) 2"), "1 ");
+  CHECK_EQ(table.expand("1 $(URL::=x:file) 2"), "1 y 2");
+  // Measured: other characters than those of a name disable a modifier, and
+  // references are not expanded in them.
+  CHECK_EQ(table.expand("$(URL:file )$(URL:/x=y:file)"), "http://x/yy");
+  table.push("OP", "file");
+  CHECK_EQ(table.expand("$(URL:$(OP):file)"), "http://x/y:file)");
+}
+
+TEST("modifiers of empty values") {
+  // Measured: they have no effect on a reference without a value, but on an
+  // empty result of default or another modifier.
+  settings::Table table;
+  table.push("E", "");
+  table.push("N", "x");
+  CHECK_EQ(table.expand("[$(E:dir)$(Z:not)$(E:base=n)$(Z:suffix=n)]"), "[]");
+  CHECK_EQ(table.expand("$(Z:default=:dir) $(E:default=:not) $(N:suffix:dir) "
+                        "$(Z:default=:base=n) $(Z:default=:suffix=n)"),
+           "./ YES ./ n. .n");
+}
+
 TEST("identifier modifiers") {
   CHECK_EQ(modified("identifier", "Hello World-2.0"), "Hello_World_2_0");
-  CHECK_EQ(modified("identifier", "9lives"), "_9lives");
+  CHECK_EQ(modified("identifier", "9lives"), "_lives");
   CHECK_EQ(modified("identifier", "\xc3\xa4x"), "_x");
   CHECK_EQ(modified("identifier", "\xc3\xa4" "1"), "_1");
   CHECK_EQ(modified("c99extidentifier", "Hello World"), "Hello_World");
@@ -485,6 +552,7 @@ TEST("identifier modifiers") {
   CHECK_EQ(modified("rfc1034identifier", "Hello World_2.0"),
            "Hello-World-2-0");
   CHECK_EQ(modified("rfc1034identifier", "\xc3\xa4x"), "-x");
+  CHECK_EQ(modified("rfc1034identifier", "1a"), "-a");
 }
 
 TEST("path modifiers") {
@@ -494,8 +562,8 @@ TEST("path modifiers") {
   CHECK_EQ(modified("dir", "a/b/c.tar.gz"), "a/b/");
   CHECK_EQ(modified("suffix", "a/b/c.tar.gz"), ".gz");
   CHECK_EQ(modified("suffix", "a/b.d/c"), "");
-  CHECK_EQ(modified("suffix", ".profile"), "");
-  CHECK_EQ(modified("base", ".profile"), ".profile");
+  CHECK_EQ(modified("suffix", ".profile"), ".profile");
+  CHECK_EQ(modified("base", ".profile"), "");
   CHECK_EQ(modified("file", "a/b/"), "");
   CHECK_EQ(modified("base", "a/b/"), "");
   CHECK_EQ(modified("suffix", "a/b/"), "");
@@ -506,15 +574,52 @@ TEST("path modifiers") {
   CHECK_EQ(modified("base", "name"), "name");
   CHECK_EQ(modified("suffix", "name"), "");
   CHECK_EQ(modified("standardizepath", "/a/./b/../c//d/"), "/a/c/d");
-  CHECK_EQ(modified("standardizepath", "a/../../b"), "../b");
+  CHECK_EQ(modified("standardizepath", "a/./../b/"), "a/../b");
   CHECK_EQ(modified("standardizepath", "/../a"), "/a");
-  CHECK_EQ(modified("standardizepath", "./"), ".");
+  CHECK_EQ(modified("standardizepath", "./"), "");
+  CHECK_EQ(modified("standardizepath", "."), ".");
   CHECK_EQ(modified("standardizepath", ""), "");
   // Measured: the value /a/b/c/d with relativeto=/a/b gives ../..
   CHECK_EQ(modified("relativeto=/a/b", "/a/b/c/d"), "../..");
   CHECK_EQ(modified("relativeto=/a/b/c", "/a/b/x"), "../c");
   CHECK_EQ(modified("relativeto=/a/b", "/a/b"), ".");
   CHECK_EQ(modified("relativeto=/a/b/c/d", "/a/b"), "c/d");
+  CHECK_EQ(modified("relativeto=a/b", "/a/b"), "/a/b");
+  CHECK_EQ(modified("relativeto=/a/b", "x"), "x");
+}
+
+TEST("modifiers that replace a part of a path") {
+  // Measured with -showBuildSettings.
+  static const struct {
+    const char *path;
+    const char *base; // the results of base=n, dir=n, file=n and suffix=n
+    const char *dir;
+    const char *file;
+    const char *suffix;
+  } Paths[] = {
+      {"a/b/c.tar.gz", "a/b/n.gz", "n/c.tar.gz", "a/b/n", "a/b/c.tar.n"},
+      {"file", "n.", "n/file", "n", "file.n"},
+      {"a/b/", "a/b/n.", "n", "a/b/n", "a/b/.n"},
+      {"/", "/n.", "n", "/n", "/.n"},
+      {".x", "n.x", "n/.x", "n", ".n"},
+      {"a//b.c", "a/n.c", "n/b.c", "a/n", "a//b.n"},
+  };
+
+  for (const auto &path : Paths) {
+    ut::Context context(path.path);
+    CHECK_EQ(modified("base=n", path.path), path.base);
+    CHECK_EQ(modified("dir=n", path.path), path.dir);
+    CHECK_EQ(modified("file=n", path.path), path.file);
+    CHECK_EQ(modified("suffix=n", path.path), path.suffix);
+  }
+
+  CHECK_EQ(modified("base=", "a/b/c.tar.gz"), "a/b.gz");
+  CHECK_EQ(modified("dir=", "a/b/c.tar.gz"), "c.tar.gz");
+  CHECK_EQ(modified("dir=/n/", "a/b/c.tar.gz"), "/n/c.tar.gz");
+  CHECK_EQ(modified("file=", "a/b/c.tar.gz"), "a/b");
+  CHECK_EQ(modified("file=/x", "a/b/c.tar.gz"), "/x");
+  CHECK_EQ(modified("suffix=.a.b", "a/c"), "a/c.b");
+  CHECK_EQ(modified("suffix=", "a/c.d"), "a/c.");
 }
 
 TEST("other modifiers") {
@@ -523,6 +628,9 @@ TEST("other modifiers") {
   CHECK_EQ(modified("default=x", ""), "x");
   CHECK_EQ(modified("default=x", "y"), "y");
   CHECK_EQ(modified("default=", ""), "");
+  CHECK_EQ(modified("not", "YES"), "NO");
+  CHECK_EQ(modified("not", "NO"), "YES");
+  CHECK_EQ(modified("not", "1"), "YES");
   CHECK_EQ(modified("lower", "\xc3\x84" "Bc"), "\xc3\x84" "bc");
   CHECK_EQ(modified("unknown", "x"), "unknown");
 }
