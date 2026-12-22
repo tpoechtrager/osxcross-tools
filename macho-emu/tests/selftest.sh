@@ -256,6 +256,7 @@ pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
+spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0
