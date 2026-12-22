@@ -2,6 +2,7 @@
    (src/loader/syscalls/terminal.cpp). The attributes can be read and set for the pseudo terminals that the program
    opened (extras.cpp), not for the terminal of the user. */
 #include <errno.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -13,11 +14,16 @@
 
 extern long emu_terminal_info(long fd); /* -1 or rows << 16 | columns */
 
+/* A descriptor that is not open gives EBADF where macOS says so; an open one that is no terminal gives ENOTTY. */
+static int not_open(int fd) {
+  return fcntl(fd, F_GETFD) < 0;
+}
+
 int isatty(int fd) {
   if (emu_terminal_info(fd) >= 0)
     return 1;
 
-  errno = ENOTTY;
+  errno = not_open(fd) ? EBADF : ENOTTY;
   return 0;
 }
 
@@ -25,7 +31,7 @@ static int get_winsize(int fd, struct winsize* ws) {
   long info = emu_terminal_info(fd);
 
   if (info < 0) {
-    errno = ENOTTY;
+    errno = not_open(fd) ? EBADF : ENOTTY;
     return -1;
   }
 
@@ -43,7 +49,7 @@ static long term_call(int op, uint64_t a0, uint64_t a1, uint64_t a2) {
   long r = emu_extras(op, block);
 
   if (r < 0) {
-    errno = (int)-r;
+    errno = r == -ENOTTY && not_open((int)a0) ? EBADF : (int)-r;
     return -1;
   }
 
