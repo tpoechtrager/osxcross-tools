@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""The host side of selftest/tty-settings.c.
+"""The host side of selftest/tty-settings.c and selftest/tty-password.c.
 
-    tty-host.py <tty-settings> <emu-run> [loader options...]
+    tty-host.py <tty-settings> <tty-password> <emu-run> [loader options...]
 
 Every case gets a pseudo terminal of its own. A process that leads its session plays the shell: it starts emu-run as
 a job, in the foreground or background, and reports stops and the end. Prints a line per failed case and exits with
@@ -180,8 +180,8 @@ def add_host_bits(fd):
 
 
 def main():
-    program, emu_run = sys.argv[1], sys.argv[2]
-    loader = [emu_run] + sys.argv[3:]
+    program, password, emu_run = sys.argv[1], sys.argv[2], sys.argv[3]
+    loader = [emu_run] + sys.argv[4:]
     native = "--native" in loader
     cases = {}
 
@@ -355,6 +355,16 @@ def main():
         def background(open_job, mode=mode):
             open_job(job(mode, background=True)).end([0])
         cases["background " + mode[3:] + "s SIGTTOU"] = background
+
+    for function in ("readpassphrase", "getpass"):
+        def secret(open_job, function=function):
+            j = open_job(Job(loader + [password, function]))
+            j.expect(b"Pass:")
+            j.type(b"secret\n")
+            j.expect(b"ok")
+            check(b"secret" not in j.output, "the password shows: %r" % j.output)
+            j.end([0])
+        cases[function + " hides the password"] = secret
 
     failures = 0
     only = os.environ.get("TTY_CASES")

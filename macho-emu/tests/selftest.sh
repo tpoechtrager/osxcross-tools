@@ -1114,17 +1114,19 @@ stdio_tty_check() {
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
-# The settings of the terminal that emu-run was started on (selftest/tty-settings.c): the host side,
+# The settings of the terminal that emu-run was started on (selftest/tty-settings.c, tty-password.c): the host side,
 # tests/tty-host.py, runs each case in a pseudo terminal of its own. Terminal settings need a Linux host.
 tty_check() {
-  local tm=${MODES%% *}
+  local tm=${MODES%% *} p
   [ "$tm" = none ] && tm=
   [ "$(uname -s)" = Linux ] && command -v python3 > /dev/null || return 0
-  "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/tty-settings.c" -o "$OUT/tty-settings.o" 2> "$OUT/tty-settings.cc.log" \
-    && "$LINK_STATIC" -o "$OUT/tty-settings" "$OUT/tty-settings.o" 2> "$OUT/tty-settings.ld.log"
+  for p in tty-settings tty-password; do
+    "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/$p.c" -o "$OUT/$p.o" 2> "$OUT/$p.cc.log" \
+      && "$LINK_STATIC" -o "$OUT/$p" "$OUT/$p.o" 2> "$OUT/$p.ld.log"
+    [ -x "$OUT/$p" ] || { echo "FAIL $p: does not build"; n=$((n+1)); fail=$((fail+1)); return; }
+  done
   n=$((n+1))
-  if [ ! -x "$OUT/tty-settings" ]; then echo "FAIL tty-settings: does not build"; fail=$((fail+1)); return; fi
-  python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$EMU_RUN" $RUN_OPT || fail=$((fail+1))
+  python3 "$B/tests/tty-host.py" "$OUT/tty-settings" "$OUT/tty-password" "$EMU_RUN" $RUN_OPT || fail=$((fail+1))
 }
 # AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
 # run; skipped without LLVM's ASan runtime).

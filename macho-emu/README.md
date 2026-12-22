@@ -513,7 +513,8 @@ use `emu-run --host-env` or `emu-run-native`.
 On a Linux host a program can also read and change the settings of its terminals, including the one  
 that `emu-run` was started on (standard input, output, error or `/dev/tty`): `tcgetattr`,  
 `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `tcflush`, `tcdrain`, `tcflow`, `tcsendbreak`, `tcgetpgrp`  
-and `tcsetpgrp`. So a shell has line editing and job control, and `readpassphrase` does not echo. In the background, `tcsetattr` behaves as on Darwin: `SIGTTOU` stops the program  
+and `tcsetpgrp`. So a shell has line editing and job control, and `readpassphrase` and `getpass`  
+do not echo. In the background, `tcsetattr` behaves as on Darwin: `SIGTTOU` stops the program  
 unless it ignores or blocks the signal. On a macOS or BSD host, `tcsetattr` and `tcgetattr` fail.
 
 The outermost `emu-run` puts the settings of its terminal back to what they were before the first  

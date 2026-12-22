@@ -1,5 +1,6 @@
 
 // Selected LLVM Support services. Process calls live in process.c.
+#include <readpassphrase.h>
 #include <sys/resource.h>
 #include <sys/utsname.h>
 #include <sys/time.h>
@@ -125,23 +126,11 @@ clock_t times(struct tms* t) {
   return (clock_t)now.tv_sec * 100 + (clock_t)(now.tv_nsec / 10000000);
 }
 
-/* Reads up to 128 characters (_PASSWORD_LEN) from /dev/tty, else from stdin. The terminal keeps echoing:
-   tcsetattr is not supported. */
+/* As in Apple's Libc: up to 128 characters (_PASSWORD_LEN) without echo. */
 char* getpass(const char* prompt) {
   static char buf[129];
-  int fd = open("/dev/tty", O_RDWR | O_CLOEXEC), in = fd < 0 ? 0 : fd, out = fd < 0 ? 2 : fd;
-  size_t n = 0;
-  char c;
 
-  write(out, prompt, strlen(prompt));
-  while (read(in, &c, 1) == 1 && c != '\n' && c != '\r')
-    if (n < sizeof buf - 1)
-      buf[n++] = c;
-  buf[n] = 0;
-  write(out, "\n", 1);
-  if (fd >= 0)
-    close(fd);
-  return buf;
+  return readpassphrase(prompt, buf, sizeof buf, RPP_ECHO_OFF);
 }
 
 int mlockall(int flags) {
