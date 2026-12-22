@@ -89,6 +89,7 @@ private:
   bool lookupDefinition(Image* img, int64_t ordinal, const std::string& name, uint64_t& out);
   void readInterposing(Image* img);
   uint64_t realDefinition(uint64_t addr);
+  void mapDyldHeader();
   uint64_t interposedAddress(uint64_t addr);
   bool missingDylib(Image* img, int64_t ordinal);
   void fix(Image* img);

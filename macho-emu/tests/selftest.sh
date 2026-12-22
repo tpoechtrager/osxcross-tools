@@ -581,6 +581,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   dlcc "$S/dlfcn-interpose.c" "$D/sub/libdlinterpose.dylib" -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-interpose"
   dlcc -dynamiclib -install_name @rpath/libinterposelibc.dylib "$S/interpose-libc-lib.c" -o "$D/sub/libinterposelibc.dylib"
   dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
+  dlcc -DEMU_ONLY "$S/dyld-queries.c" -o "$D/dyld-queries"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
@@ -596,6 +597,10 @@ if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dl
 n=$((n+1))
 "$EMU_RUN" $NATIVE_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL interpose-libc: check $rc failed: $(tail -1 "$OUT/interpose-libc.err")"; fail=$((fail+1)); }
+# _NSGetArgv, getsectiondata, the header of dyld and no shared cache (selftest/dyld-queries.c).
+n=$((n+1))
+"$EMU_RUN" $NATIVE_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then

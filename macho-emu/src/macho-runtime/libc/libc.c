@@ -1099,6 +1099,7 @@ int snprintf(char* b, size_t n, const char* f, ...) {
 }
 
 extern void emu_set_progname(const char*);
+extern void emu_set_args(int, char**);
 
 int getchar(void) {
   return fgetc(stdin);
@@ -1344,6 +1345,7 @@ void __libc_init(void* sp) {
   environ_p = environ = (char**)(w + 1 + argc + 1);
   if (argc > 0)
     emu_set_progname(((char**)(w + 1))[0]);
+  emu_set_args(argc, (char**)(w + 1));
   init_ctype();
 #ifdef __i386__
   extern void emu_tsd_main(void);

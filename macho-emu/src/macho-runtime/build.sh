@@ -211,6 +211,8 @@ par clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c" -o "$O/obj
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c" -o "$O/obj/dyld-images.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dlfcn.c" -o "$O/obj/dlfcn.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dylib-libc.c" -o "$O/obj/dylib-libc.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/crt-externs.c" -o "$O/obj/crt-externs.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/mach-o-sections.c" -o "$O/obj/mach-o-sections.o"
 LU=$LLVM_SRC/libunwind
 step "Unwinder (libunwind)"
 if [ "$EMU_ARCH" = armv7k ]; then

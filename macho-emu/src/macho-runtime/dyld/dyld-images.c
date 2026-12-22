@@ -105,3 +105,38 @@ void emu_image_removed(const void* mh, intptr_t slide) {
   for (int k = 0; k < n_remove; k++)
     remove_fns[k](mh, slide);
 }
+
+/* The slide of the image with the mach header MH; 0 for the header of dyld and for an unknown header. */
+intptr_t _dyld_get_image_slide(const void* mh) {
+  for (int k = 0; k < EMU_MAX_IMAGES && emu_images[k].mh; k++)
+    if (emu_images[k].end && emu_images[k].mh == (uintptr_t)mh)
+      return (intptr_t)emu_images[k].slide;
+  return 0;
+}
+
+/* There is no dyld: the loader maps a page with a mach header of type MH_DYLINKER (install name /usr/lib/dyld,
+   one __TEXT segment of that page) and writes its address here. AddressSanitizer lists that image as dyld, found
+   through _dyld_get_dyld_header or, without a shared cache, as the start of a memory region. */
+uintptr_t emu_dyld_header;
+
+const void* _dyld_get_dyld_header(void) {
+  return (const void*)emu_dyld_header;
+}
+
+const void* _NSGetMachExecuteHeader(void) {
+  return _dyld_get_image_header(0);
+}
+
+/* ---- no dyld shared cache (_dyld_get_shared_cache_range is in libc/bsd-compat.c) ---- */
+bool _dyld_get_shared_cache_uuid(unsigned char uuid[16]) {
+  for (int i = 0; i < 16; i++)
+    uuid[i] = 0;
+  return false;
+}
+
+/* dyld returns -1 when there is no cache of that UUID. */
+int dyld_shared_cache_iterate_text(const unsigned char uuid[16], void* callback) {
+  (void)uuid;
+  (void)callback;
+  return -1;
+}

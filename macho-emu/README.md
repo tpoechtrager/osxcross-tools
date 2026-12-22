@@ -332,6 +332,13 @@ macOS, where these calls cross from libsystem_c to libsystem_malloc. The other c
 library keep its own functions. As on macOS 26, `dlsym` returns the replacement for every handle, also  
 to the interposer itself.
 
+There is no dyld and no dyld shared cache. `_dyld_get_shared_cache_uuid` returns false,  
+`_dyld_get_shared_cache_range` returns `NULL` and `dyld_shared_cache_iterate_text` returns -1. The  
+loader maps a page of its own with a mach header of type `MH_DYLINKER` (install name `/usr/lib/dyld`,  
+one `__TEXT` segment), which `_dyld_get_dyld_header` returns; AddressSanitizer looks for it. Also  
+there: `_dyld_get_image_slide`, `getsectiondata`, `getsegmentdata`, `_NSGetArgc`, `_NSGetArgv`,  
+`_NSGetProgname` and `_NSGetMachExecuteHeader`.
+
 Not supported: symbols with a resolver function (`EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER`), which are  
 reported as not found; interposing by the program itself and `DYLD_INSERT_LIBRARIES`. The table for  
 thread-local variables has 256 entries for the whole run: entries of unloaded images are not reused.

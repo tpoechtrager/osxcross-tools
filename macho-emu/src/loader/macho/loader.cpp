@@ -657,6 +657,8 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
     }
   }
 
+  mapDyldHeader();
+
   if (!mainimg->has_entryoff) {
     return main_sym;
   }
@@ -724,4 +726,62 @@ void DynLoader::readInterposing(Image* img) {
       }
     }
   }
+}
+
+// A page that stands for the image of dyld (emu_dyld_header of macho-runtime/dyld/dyld-images.c): a mach header
+// of type MH_DYLINKER with one segment __TEXT over the page and the install name /usr/lib/dyld. It is mapped on
+// its own, so that it starts a memory region (AddressSanitizer looks for dyld that way without a shared cache).
+void DynLoader::mapDyldHeader() {
+  auto sym = syms.find("_emu_dyld_header");
+
+  if (sym == syms.end()) {
+    return;
+  }
+
+  const int w = images[0]->w;
+  const uint64_t addr = place(page);
+  Bytes seg, id, b;
+  const char text[16] = "__TEXT", name[] = "/usr/lib/dyld";
+  pushWord(seg, w == 8 ? 0x19 : 0x1, 4); // LC_SEGMENT_64, LC_SEGMENT
+  pushWord(seg, w == 8 ? 72 : 56, 4);
+
+  for (char c : text) {
+    seg.push_back((uint8_t)c);
+  }
+
+  for (uint64_t v : {addr, page, (uint64_t)0, page}) { // vmaddr, vmsize, fileoff, filesize
+    pushWord(seg, v, w);
+  }
+
+  for (uint32_t v : {1u, 1u, 0u, 0u}) { // maxprot, initprot (read only, as mapped), nsects, flags
+    pushWord(seg, v, 4);
+  }
+
+  pushWord(id, 0xf, 4); // LC_ID_DYLINKER
+  pushWord(id, 32, 4);
+  pushWord(id, 12, 4); // offset of the name
+
+  for (char c : name) {
+    id.push_back((uint8_t)c);
+  }
+
+  id.resize(32);
+  const Bytes& m = images[0]->d;
+  pushWord(b, w == 8 ? 0xfeedfacf : 0xfeedface, 4);
+  pushWord(b, get<uint32_t>(m, 4), 4);            // cputype of the program
+  pushWord(b, get<uint32_t>(m, 8) & 0xffffff, 4); // cpusubtype without the capability bits
+  pushWord(b, 7, 4);                              // MH_DYLINKER
+  pushWord(b, 2, 4);
+  pushWord(b, seg.size() + id.size(), 4);
+  pushWord(b, 0, 4);
+
+  if (w == 8) {
+    pushWord(b, 0, 4);
+  }
+
+  b.insert(b.end(), seg.begin(), seg.end());
+  b.insert(b.end(), id.begin(), id.end());
+  mem.mmapOrDie(addr, page, MEM_R);
+  mem.writeBytes(addr, b);
+  mem.writeWord(sym->second, addr, w);
 }
