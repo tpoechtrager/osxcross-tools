@@ -11,6 +11,8 @@
 #include "collation-data.h"
 #include "emu-locale.h"
 
+extern size_t strnlen(const char*, size_t); /* the iPhoneOS 4.2 SDK does not declare it */
+
 typedef int wchar;
 typedef __typeof__(sizeof 0) usize;
 typedef struct {
