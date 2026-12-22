@@ -122,8 +122,10 @@ int main(void) {
   for (report = 0; report < 2; report++) {
     run("locked/*", 0);
     run("locked/*", GLOB_ERR);
-    run("*/*.c", 0);
-    run("*/*.c", GLOB_ERR);
+    // Where glob aborts, only one directory can match: the order of the others depends on the file system. Without
+    // the loop for the same reason.
+    run(report ? "lock*/*.c" : "*[!p]/*.c", 0);
+    run("lock*/*.c", GLOB_ERR);
     run("locked/g.c", 0);
     run("locked/g.c", GLOB_ERR);
     run("loop/*", GLOB_ERR);

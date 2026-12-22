@@ -156,10 +156,9 @@ locked/*               000000:   error callback: locked/ 13
 rc -3, pathc 0, matchc 0, magic 1:
 locked/*               0x0004:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
-*/*.c                  000000:   error callback: locked/ 13
-  error callback: loop/ 62
+*[!p]/*.c              000000:   error callback: locked/ 13
 rc 0, pathc 5, matchc 5, magic 1: [Sdir/e.c] [ls/c.c] [ls/d.c] [sub/c.c] [sub/d.c]
-*/*.c                  0x0004:   error callback: locked/ 13
+lock*/*.c              0x0004:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
 locked/g.c             000000: rc -3, pathc 0, matchc 0, magic 0:
 locked/g.c             0x0004: rc -3, pathc 0, matchc 0, magic 0:
@@ -171,9 +170,9 @@ locked/*               000000:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
 locked/*               0x0004:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
-*/*.c                  000000:   error callback: locked/ 13
+lock*/*.c              000000:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
-*/*.c                  0x0004:   error callback: locked/ 13
+lock*/*.c              0x0004:   error callback: locked/ 13
 rc -2, pathc 0, matchc 0, magic 1, errno 13:
 locked/g.c             000000: rc -3, pathc 0, matchc 0, magic 0:
 locked/g.c             0x0004: rc -3, pathc 0, matchc 0, magic 0:
