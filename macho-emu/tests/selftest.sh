@@ -611,9 +611,12 @@ fi
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # watchOS has no execv.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
+# fork with --native works as vfork for 64-bit programs only.
+case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
-# The headers of the iPhoneOS 4.2 SDK (armv6) lack what these tests call.
+# iOS 4.2 (armv6) has neither pthread_threadid_np() nor clock_gettime(), and its headers lack what regex, connectx and
+# udp-pktinfo call.
 [ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -vE '^(thr-id-fork|cpu-time|regex|connectx|udp-pktinfo) ')
 # libproc.h exists in the macOS SDK only
 [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE

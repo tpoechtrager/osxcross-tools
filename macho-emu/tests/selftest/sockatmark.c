@@ -2,9 +2,9 @@
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
-#include <poll.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -25,9 +25,12 @@ int main(void) {
   printf("nothing: %d\n", sockatmark(b));
   send(a, "ab", 2, 0);
   send(a, "!", 1, MSG_OOB);
-  struct pollfd p = {b, POLLPRI | POLLIN, 0};
-  poll(&p, 1, 5000);
-  usleep(100000);
+  /* Wait for the out of band byte itself: the data before it can arrive first. */
+  fd_set urgent;
+  FD_ZERO(&urgent);
+  FD_SET(b, &urgent);
+  struct timeval limit = {5, 0};
+  select(b + 1, 0, 0, &urgent, &limit);
   printf("before the mark: %d\n", sockatmark(b));
   printf("read: %d\n", (int)recv(b, c, sizeof c, 0));
   printf("at the mark: %d\n", sockatmark(b));
