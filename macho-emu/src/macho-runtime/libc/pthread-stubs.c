@@ -20,6 +20,11 @@
 #define MAXT 4096 /* threads at a time, the main thread included */
 #define MAXKEYS 512 /* PTHREAD_KEYS_MAX of Darwin */
 #define DEF_STACK (512 << 10) /* the default of Darwin */
+#if defined(__arm__) || defined(__arm64__) /* PTHREAD_STACK_MIN of <limits.h>, which -ffreestanding hides */
+#define STACK_MIN 16384
+#else
+#define STACK_MIN 8192
+#endif
 #define NOTIMEOUT ((unsigned long)-1)
 #define ACQ __ATOMIC_ACQUIRE
 #define REL __ATOMIC_RELEASE
@@ -300,7 +305,7 @@ int pthread_attr_getstacksize(const void* a, size_t* s) {
 }
 
 int pthread_attr_setstacksize(void* a, size_t s) {
-  if (!ATTR_OK(a) || s < 16384 || (s & 4095))
+  if (!ATTR_OK(a) || s < STACK_MIN || (s & 4095))
     return EINVAL;
   ATTR(a)->stack = s;
   return 0;

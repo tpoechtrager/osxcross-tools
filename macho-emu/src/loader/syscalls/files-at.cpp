@@ -237,6 +237,11 @@ int hostDescriptorPath(int fd, std::string& path) {
     return errno;
   }
 
+  // Pipes, sockets and anonymous inodes have names like "pipe:[123]". Darwin has a path for vnodes only.
+  if (buf[0] != '/') {
+    return EBADF;
+  }
+
   path.assign(buf, n);
 #endif
   return 0;
@@ -654,7 +659,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     ok = false;
   };
 
-  if (fd < 0 || (fd > 2 && !files.count(fd))) {
+  // A standard descriptor that the guest has closed is as bad as any other.
+  if (fd < 0 || (!files.count(fd) && (fd > 2 || fcntl(fd, F_GETFD) < 0))) {
     return fail(EBADF);
   }
 

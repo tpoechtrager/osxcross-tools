@@ -16,12 +16,25 @@ uint64_t Machine::buildStack(const std::vector<std::string>& argv,
   };
   std::vector<uint64_t> ptrs, eptrs;
 
-  for (auto& a : argv) {
-    ptrs.push_back(putstr(a));
+  // The strings of argv and then of envp lie in ascending order without gaps, as on macOS: programs compute
+  // the space of the argument area from them (libuv's uv_setup_args).
+  size_t strings = 0;
+
+  for (auto* v : {&argv, &envp}) {
+    for (auto& s : *v) {
+      strings += s.size() + 1;
+    }
   }
 
-  for (auto& e : envp) {
-    eptrs.push_back(putstr(e));
+  p -= strings;
+  uint64_t q = p;
+
+  for (auto* v : {&argv, &envp}) {
+    for (auto& s : *v) {
+      (v == &argv ? ptrs : eptrs).push_back(q);
+      m.mustWrite(q, s.c_str(), s.size() + 1);
+      q += s.size() + 1;
+    }
   }
 
   uint64_t exe = putstr(argv[0]);
