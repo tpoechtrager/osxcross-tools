@@ -179,6 +179,12 @@ keep intermediate certificates in separate files.
 | PEM | `.pem`, `.key`, `.crt` | Private keys or certificates |
 | DER | `.cer`, `.der` | A certificate, such as one downloaded from Apple |
 
+A private key must be an RSA or P-256 key. The `openssl` tool of macOS writes P-256 keys with the  
+parameters of the curve instead of its name. `codesign` reads such a key, which macOS cannot import.  
+A certificate must name the curve: macOS does not trust one with the parameters, and `codesign`  
+finds no identity for it. `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt  
+ec_param_enc:named_curve` makes a key that names it, so that requests made with it do too.
+
 ### Passwords for automated builds
 
 If the only matching identity is in a password-protected PKCS#12 file, `codesign` prompts  
