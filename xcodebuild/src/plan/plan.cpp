@@ -903,7 +903,8 @@ struct Planner {
     // simulator).
     if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED") &&
         isYes(archTable, "CODE_SIGNING_ALLOWED") &&
-        !archTable.get("CODE_SIGN_IDENTITY").empty())
+        !archTable.get("CODE_SIGN_IDENTITY").empty() &&
+        machOType != "mh_object")
       append(c, {"-Xlinker", "-no_adhoc_codesign"});
 
     // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the
@@ -1472,7 +1473,8 @@ struct Planner {
       step.outputs.push_back(pkgInfo);
     }
 
-    c.push_back("-expandbuildsettings");
+    if (isYes(table, "INFOPLIST_EXPAND_BUILD_SETTINGS"))
+      c.push_back("-expandbuildsettings");
 
     if (table.get("INFOPLIST_OUTPUT_FORMAT") != "same-as-input")
       append(c, {"-format", table.get("INFOPLIST_OUTPUT_FORMAT")});
@@ -1525,7 +1527,8 @@ struct Planner {
   }
 
   void addSymLink(const std::string &path, const std::string &value) {
-    Step &step = addStep("SymLink", getTitlePath(path) + " " + value);
+    Step &step = addStep("SymLink",
+                         getTitlePath(path) + " " + getTitlePath(value));
     step.command = {"/bin/ln", "-sfh", value, path};
     step.outputs = {path};
   }
