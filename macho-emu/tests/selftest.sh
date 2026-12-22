@@ -638,11 +638,12 @@ PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/n
 GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
 IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
 TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|; s|@OUT@|$OUT|g")
-# Files and directory trees (libc/glob.c, libc/fts.c, libc/rename-clone.c).
+# Files and directory trees (libc/glob.c, libc/fts.c, libc/removefile.c, libc/rename-clone.c).
 TABLE="$TABLE
 fs-glob fs-glob 0
 fs-fts fs-fts 0
-fs-rename fs-rename 0"
+fs-rename fs-rename 0
+fs-removefile fs-removefile 0"
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.
