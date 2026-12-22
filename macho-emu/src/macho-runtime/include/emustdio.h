@@ -11,6 +11,10 @@ struct emu_fx {
   int pid; /* popen: the child */
   int append; /* the descriptor lacks O_APPEND: seek to the end before each write */
   int is_std;
+  int orient;           /* fwide: 1 wide, -1 byte, 0 not set */
+  unsigned mbs[4];      /* the multibyte state of wide input */
+  int* wline;           /* the line of fgetwln */
+  size_t wline_size;    /* its elements */
   struct emu_fx* next; /* all streams, for fflush(NULL) and exit */
   FILE* fp;
 };
@@ -21,6 +25,9 @@ struct emu_file {
 };
 
 #define EMU_FX(fp) ((struct emu_fx*)(fp)->_extra)
+
+/* The first operation on a stream sets its orientation, unless fwide has. */
+#define EMU_ORIENT(fp, o) (EMU_FX(fp)->orient ? (void)0 : (void)(EMU_FX(fp)->orient = (o)))
 
 /* A new stream with the flags and the descriptor operations of an open descriptor, or NULL (ENOMEM). */
 FILE* emu_stdio_new(int fd, int sflags, int oflags);

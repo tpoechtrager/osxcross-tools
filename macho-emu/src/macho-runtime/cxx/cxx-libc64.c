@@ -171,13 +171,6 @@ int asprintf_l(char** out, void* l, const char* f, ...) {
   return r;
 }
 
-int swprintf(wchar* b, size_t n, const wchar* f, ...) {
-  (void)b;
-  (void)n;
-  (void)f;
-  return -1;
-}
-
 int catopen(const char* n, int f) {
   (void)n;
   (void)f;
@@ -194,23 +187,6 @@ char* catgets(int c, int s, int m, const char* d) {
 int catclose(int c) {
   (void)c;
   return 0;
-}
-
-wint getwc(void* f) {
-  (void)f;
-  return -1;
-}
-
-wint fputwc(wchar c, void* f) {
-  (void)c;
-  (void)f;
-  return -1;
-}
-
-wint ungetwc(wint c, void* f) {
-  (void)c;
-  (void)f;
-  return -1;
 }
 
 /* The number of the thread: libc++abi tells a recursive initialization of a static from one in another thread by it. */
@@ -252,10 +228,4 @@ int clock_getres(int clk, long* ts) {
     ts[1] = 1;
   }
   return 0;
-}
-
-wint putwc(wchar c, void* f) {
-  (void)c;
-  (void)f;
-  return -1;
 }

@@ -340,7 +340,12 @@ locale-mb locale-mb 0
 locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
 locale-iconv locale-iconv 0
-locale-wide locale-wide 0"
+locale-wide locale-wide 0
+wide-printf wide-printf 0
+wide-scanf wide-scanf 0
+wide-stream wide-stream 0
+wide-memstream wide-memstream 0
+wide-locale wide-locale 0"
 fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).

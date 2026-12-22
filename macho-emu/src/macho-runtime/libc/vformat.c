@@ -1,15 +1,23 @@
 /* The printf engine of the C library: __emu_vformat writes the formatted text in pieces through a callback, so that
-   vfprintf, vsnprintf, vdprintf and the others share it (libc/libc.c). Floating point values are
+   vfprintf, vsnprintf, vdprintf and the others share it (libc/libc.c). __emu_vwformat is the same engine for a wide
+   format and wide output (libc/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are
    converted exactly: the binary value is expanded into decimal digits and then rounded to the precision with ties to
    even, which is what Darwin's libc (gdtoa) and glibc do in the default rounding mode. */
 #include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include "emu-wformat.h"
 
 typedef void (*emu_put_fn)(void*, const char*, size_t);
+typedef void (*emu_wput_fn)(void*, const int*, size_t);
 int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap);
+int __emu_vwformat(emu_wput_fn wput, void* ctx, const int* wf, va_list ap);
+
+extern size_t mbrtowc(int*, const char*, size_t, void*);
+extern int btowc(int);
 
 #define F_MINUS 1
 #define F_PLUS 2
@@ -26,6 +34,9 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap);
 
 struct out {
   emu_put_fn put;
+  emu_wput_fn wput; /* wide output, if wf is set */
+  const int* wf;    /* the wide format; NULL for narrow output */
+  const char* f0;   /* the start of the format that is parsed */
   void* ctx;
   size_t n;
   int err;
@@ -33,17 +44,51 @@ struct out {
   size_t litn;
 };
 
-static void emit(struct out* o, const char* p, size_t n) {
-  if (o->litn) {
-    size_t k = o->litn;
+static void emit_lit(struct out* o) {
+  size_t k = o->litn;
 
-    o->litn = 0;
-    emit(o, o->lit, k);
-  }
+  if (!k)
+    return;
+  o->litn = 0;
+
+  if (o->wf)
+    o->wput(o->ctx, o->wf + (o->lit - o->f0), k);
+  else
+    o->put(o->ctx, o->lit, k);
+  o->n += k;
+}
+
+/* Wide characters, for wide output only. */
+static void emit_wide(struct out* o, const int* p, size_t n) {
+  emit_lit(o);
 
   if (n) {
-    o->put(o->ctx, p, n);
+    o->wput(o->ctx, p, n);
     o->n += n;
+  }
+}
+
+/* Text of a conversion. For wide output every byte is one character (digits, signs, padding). */
+static void emit(struct out* o, const char* p, size_t n) {
+  emit_lit(o);
+
+  if (!o->wf) {
+    if (n) {
+      o->put(o->ctx, p, n);
+      o->n += n;
+    }
+    return;
+  }
+
+  while (n) {
+    int w[32];
+    size_t k = n < 32 ? n : 32, i;
+
+    for (i = 0; i < k; i++)
+      w[i] = (unsigned char)p[i];
+    emit_wide(o, w, k);
+    p += k;
+    n -= k;
   }
 }
 
@@ -577,6 +622,48 @@ static int utf8_encode(unsigned c, char* b) {
   return k == (size_t)-1 ? -1 : (int)k;
 }
 
+/* %s of the wide functions: a multibyte string in the encoding of the locale, or a wide string. 0, or -1 for a byte
+   sequence that is not valid. */
+static int wide_string(struct out* o, const void* p, int is_wide, int width, int prec, int flags) {
+  const int* w = p;
+  const char* s = p;
+  long n = 0, i;
+  size_t k;
+  int c;
+  long long state[2] = {0, 0};
+
+  while (prec < 0 || n < prec) {
+    if (is_wide) {
+      if (!w[n])
+        break;
+    } else {
+      k = mbrtowc(&c, s, 4, state);
+      if (!k)
+        break;
+      if (k > 4)
+        return -1;
+      s += k;
+    }
+    n++;
+  }
+
+  if (!(flags & F_MINUS))
+    emit_fill(o, padch(flags), width - n);
+
+  if (is_wide) {
+    emit_wide(o, w, (size_t)n);
+  } else {
+    for (s = p, i = 0; i < n; i++) {
+      s += mbrtowc(&c, s, 4, state);
+      emit_wide(o, &c, 1);
+    }
+  }
+
+  if (flags & F_MINUS)
+    emit_fill(o, ' ', width - n);
+  return 0;
+}
+
 struct spec {
   int flags, width, prec, len; /* len: -2 hh, -1 h, 0, 1 l, 2 ll, 3 L */
   int wpos, ppos, apos;        /* argument numbers of * width, * precision and the value (0: next) */
@@ -808,17 +895,10 @@ static int has_positions(const char* f) {
   return 0;
 }
 
-int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
-  struct out o;
+static int format(struct out* out, const char* f, va_list ap) {
+  struct out o = *out;
   struct fmtctx* fc = 0;
   struct fmtctx fcs;
-
-  o.put = put;
-  o.ctx = ctx;
-  o.n = 0;
-  o.err = 0;
-  o.lit = 0;
-  o.litn = 0;
 
   if (has_positions(f)) {
     memset(&fcs, 0, sizeof fcs);
@@ -878,6 +958,19 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
         char b[4];
         int n = 1;
 
+        if (o.wf) {
+          int w = ARG(i, int, int);
+
+          if (c == 'c' && s.len != 1)
+            w = btowc((unsigned char)w);
+          if (!(flags & F_MINUS))
+            emit_fill(&o, padch(flags), width - 1);
+          emit_wide(&o, &w, 1);
+          if (flags & F_MINUS)
+            emit_fill(&o, ' ', width - 1);
+          break;
+        }
+
         if (c == 'C' || s.len == 1) {
           n = utf8_encode((unsigned)ARG(i, int, int), b);
           if (n < 0) {
@@ -898,18 +991,27 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
       case 's':
       case 'S': {
         const char* str = (const char*)ARG(p, void*, void*);
+        int is_wide = c == 'S' || s.len == 1;
         char tmp[4];
         long n = 0;
 
-        if (c == 'S' || s.len == 1) {
+        if (!str) {
+          str = "(null)";
+          is_wide = 0;
+        }
+
+        if (o.wf) {
+          if (wide_string(&o, str, is_wide, width, prec, flags)) {
+            o.err = EILSEQ;
+            goto done;
+          }
+          break;
+        }
+
+        if (is_wide) {
           const int* w = (const int*)str;
           long total = 0;
           int i;
-
-          if (!w) {
-            str = "(null)";
-            goto narrow_string;
-          }
 
           /* The width needs the encoded length, so encode twice: once to measure, once to write. */
           for (i = 0; w[i]; i++) {
@@ -939,9 +1041,6 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
           break;
         }
 
-        if (!str)
-          str = "(null)";
-      narrow_string:
         if (prec >= 0) {
           while (n < prec && str[n])
             n++;
@@ -1074,7 +1173,10 @@ int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
         /* Any other character is printed as it is, padded to the width (BSD libc; glibc prints the '%' too). */
         if (!(flags & F_MINUS))
           emit_fill(&o, padch(flags), width - 1);
-        emit(&o, &c, 1);
+        if (o.wf)
+          emit_wide(&o, &o.wf[f - 1 - o.f0], 1);
+        else
+          emit(&o, &c, 1);
         if (flags & F_MINUS)
           emit_fill(&o, ' ', width - 1);
     }
@@ -1090,4 +1192,28 @@ done:
   emit(&o, "", 0);
 
   return (int)o.n;
+}
+
+int __emu_vformat(emu_put_fn put, void* ctx, const char* f, va_list ap) {
+  struct out o = {.put = put, .ctx = ctx};
+
+  return format(&o, f, ap);
+}
+
+int __emu_vwformat(emu_wput_fn wput, void* ctx, const int* wf, va_list ap) {
+  struct out o = {.wput = wput, .wf = wf, .ctx = ctx};
+  char local[256];
+  char* f = emu_narrow_format(wf, local, sizeof local, 0);
+  int r;
+
+  if (!f) {
+    errno = ENOMEM;
+    return -1;
+  }
+
+  o.f0 = f;
+  r = format(&o, f, ap);
+  if (f != local)
+    free(f);
+  return r;
 }

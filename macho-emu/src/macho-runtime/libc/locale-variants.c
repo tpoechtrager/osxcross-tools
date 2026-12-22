@@ -6,30 +6,10 @@
 #include <stdlib.h>
 #include <time.h>
 #include <wchar.h>
+#include "emu-xloc.h"
 
-extern void* uselocale(void*);
-extern void* newlocale(int, const char*, void*);
 extern int __tolower_l(int, void*);
 extern int __toupper_l(int, void*);
-
-static void* c_locale;
-
-static void* enter(void* loc) {
-  if (!loc) {
-    if (!c_locale)
-      c_locale = newlocale(0x3f /* LC_ALL_MASK */, "C", 0);
-    loc = c_locale;
-  }
-  return uselocale(loc);
-}
-
-#define WITH(loc, expr)                                                                                                \
-  do {                                                                                                                 \
-    void* old_ = enter(loc);                                                                                           \
-    __typeof__(expr) r_ = (expr);                                                                                      \
-    uselocale(old_);                                                                                                   \
-    return r_;                                                                                                         \
-  } while (0)
 
 int vfprintf_l(FILE* f, void* loc, const char* fmt, va_list ap) {
   WITH(loc, vfprintf(f, fmt, ap));
