@@ -493,6 +493,9 @@ gai-numeric gai-numeric 0"
 # Descriptors in flight above the descriptor limit (src/loader/cpu/native).
 TABLE="$TABLE
 fd-inflight fd-inflight 0 -- --timeout 60"
+# The signal mask that execv passes on (src/loader/syscalls/signals.cpp).
+TABLE="$TABLE
+exec-sigmask exec-sigmask 0 -- --timeout 60"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
@@ -582,6 +585,8 @@ fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of libm-math, and mem-protect fails with an
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
+# watchOS has no execv.
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
 # libproc.h exists in the macOS SDK only
 [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
 libproc libproc 0 -- --timeout 60"

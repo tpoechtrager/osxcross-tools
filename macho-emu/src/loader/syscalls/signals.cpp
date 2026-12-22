@@ -224,12 +224,38 @@ Signals::~Signals() {
   }
 }
 
+// A program starts with the signals blocked that its parent had blocked. The loader keeps that mask as the
+// program's and unblocks the signals on the host, where the masks of the program do not exist.
+Signals::Signals(Machine& m) : m(m) {
+  sigset_t blocked;
+
+  if (pthread_sigmask(SIG_SETMASK, nullptr, &blocked) != 0) {
+    return;
+  }
+
+  for (int s = 1; s < NSIG_D; s++) {
+    if (toHost(s) && sigismember(&blocked, toHost(s)) == 1) {
+      startMask |= bit(s);
+    }
+  }
+
+  sigemptyset(&blocked);
+  pthread_sigmask(SIG_SETMASK, &blocked, nullptr);
+}
+
 uint64_t Signals::curId() {
   return m.sched.currentId();
 }
 
 Signals::Thread& Signals::cur() {
-  return threads[curId()];
+  Thread& t = threads[curId()];
+
+  if (startMask) {
+    t.mask = startMask & ~UNBLOCKABLE;
+    startMask = 0;
+  }
+
+  return t;
 }
 
 // The CPU time of the program: of the helper of --native, else of the loader, which runs the program under Unicorn.

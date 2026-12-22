@@ -20,7 +20,7 @@ class Machine;
 
 class Signals {
 public:
-  explicit Signals(Machine& m) : m(m) {}
+  explicit Signals(Machine& m);
   ~Signals();
   Signals(const Signals&) = delete;
   Signals& operator=(const Signals&) = delete;
@@ -144,6 +144,7 @@ private:
   };
 
   Machine& m;
+  uint32_t startMask = 0; // inherited, for the first thread
   Action act[NSIG_D];
   uint64_t tramp = 0; // emu_sigtramp of the runtime
   uint32_t procPending = 0;

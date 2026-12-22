@@ -104,11 +104,11 @@ static void hostSigset(uint32_t darwin, sigset_t* out) {
   }
 }
 
-// The signals of the child: the mask (the guest's for a host program; an empty one for a new loader, whose guest
-// starts with its own) and the signals to reset to the default action. The loader ignores SIGPIPE, the guest
-// may not: a host program must not inherit what only the loader ignores.
-static void childSignals(const Syscalls::SpawnAttr* attr, bool loader, sigset_t* mask, sigset_t* def) {
-  if (attr && !loader) {
+// The signals of the child: the mask of the guest (a new loader takes it from the host, see Signals) and the
+// signals to reset to the default action. The loader ignores SIGPIPE, the guest may not: a host program must not
+// inherit what only the loader ignores.
+static void childSignals(const Syscalls::SpawnAttr* attr, sigset_t* mask, sigset_t* def) {
+  if (attr) {
     hostSigset(attr->sigmask, mask);
   } else {
     sigemptyset(mask);
@@ -428,7 +428,7 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   ev.push_back(nullptr);
   sigset_t mask, def;
-  childSignals(attr, loader, &mask, &def);
+  childSignals(attr, &mask, &def);
 
 #ifdef __linux__
   native::RunnerAffinity::ForSpawn affinity;
