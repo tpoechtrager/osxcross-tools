@@ -1,4 +1,4 @@
-// The C library functions that Xcode's clang imports (libc/posix-misc.c): stdio on files, time conversion,
+// The C library functions that Xcode's clang imports (libc/system/posix-misc.c): stdio on files, time conversion,
 // math, UUID and address text. Exit code 0 when all checks pass, else the number of the first failed check.
 #include <arpa/inet.h>
 #include <errno.h>

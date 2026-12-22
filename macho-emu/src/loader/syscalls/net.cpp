@@ -80,7 +80,7 @@ enum class NetOp : uint64_t {
   SetSockOpt = 13,
   GetSockOpt = 14,
   Poll = 15,
-  // 16 was fcntl, which libc/file-fs.c and FileOp handle
+  // 16 was fcntl, which libc/file/file-fs.c and FileOp handle
   Ioctl = 17,
   GetAddrInfo = 18,
   GetNameInfo = 19,

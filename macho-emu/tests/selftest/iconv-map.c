@@ -1,4 +1,4 @@
-// iconv (libc/iconv.c): the complete mapping of every code set, both directions, as a checksum per direction, and how
+// iconv (libc/locale/iconv.c): the complete mapping of every code set, both directions, as a checksum per direction, and how
 // many of the decoded characters encode back to a code that decodes to them. iconv-map.expected has the values of
 // macOS 26, except: the encoder of BIG5-HKSCS (broken there), BIG5 C87A, C87C and C8A4 (cut to 16 bits there), the
 // encoders of ISO-8859-2 and -3 (words such as "gal." for long ranges there), and ISO-2022-JP, ISO-2022-KR and

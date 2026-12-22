@@ -1,4 +1,4 @@
-// Locales (libc/locale.c): setlocale and its names, locale objects, per-thread locales, localeconv and
+// Locales (libc/locale/locale.c): setlocale and its names, locale objects, per-thread locales, localeconv and
 // nl_langinfo. The expected values are Darwin's. Exit code 0 when all checks pass, else 1 (the line of the
 // failed check is on stderr).
 #include <langinfo.h>

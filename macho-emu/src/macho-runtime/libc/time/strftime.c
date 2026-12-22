@@ -1,7 +1,7 @@
-/* strftime with the names and formats of LC_TIME (libc/locale.c), those of C without a locale, and the modifiers, flags
+/* strftime with the names and formats of LC_TIME (libc/locale/locale.c), those of C without a locale, and the modifiers, flags
    and unknown conversions of Darwin's: an unknown conversion character is printed without the percent sign. %z is the
    offset of the local zone for tm_isdst, not tm_gmtoff. %Z prints tm_zone, or without one, as the BSD libc of Darwin,
-   tzname of the local zone (libc/time-zone.c) for tm_isdst. */
+   tzname of the local zone (libc/time/time-zone.c) for tm_isdst. */
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>

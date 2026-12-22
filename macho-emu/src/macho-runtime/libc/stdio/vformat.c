@@ -1,6 +1,6 @@
 /* The printf engine of the C library: __emu_vformat writes the formatted text in pieces through a callback, so that
    vfprintf, vsnprintf, vdprintf and the others share it (libc/libc.c). __emu_vwformat is the same engine for a wide
-   format and wide output (libc/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are
+   format and wide output (libc/stdio/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are
    converted exactly: the binary value is expanded into decimal digits and then rounded to the precision with ties to
    even, which is what Darwin's libc (gdtoa) and glibc do in the default rounding mode. */
 #include <errno.h>
@@ -620,7 +620,7 @@ static char padch(int flags) {
   return (flags & F_ZERO) && !(flags & F_MINUS) ? '0' : ' ';
 }
 
-/* The encoding of the current locale (libc/multibyte.c): a byte for 0 to 255 in the C locale, UTF-8 in a UTF-8 locale.
+/* The encoding of the current locale (libc/locale/multibyte.c): a byte for 0 to 255 in the C locale, UTF-8 in a UTF-8 locale.
    -1 for a value that has none. */
 extern size_t wcrtomb(char*, int, void*);
 

@@ -1,6 +1,6 @@
 // File system calls with a directory descriptor, fcntl, locks, statfs and the full struct stat. The guest
 // descriptors are host descriptors, so a directory descriptor goes to the host as it is. Flags, record layouts
-// and errno values are those of Darwin; the C library of the runtime (macho-runtime/libc/file-fs.c) builds the
+// and errno values are those of Darwin; the C library of the runtime (macho-runtime/libc/file/file-fs.c) builds the
 // structs of the SDK.
 #include "support/fds.h"
 #include "core/machine.h"

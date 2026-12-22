@@ -1,4 +1,4 @@
-// The ACL functions (libc/acl.c) and filesec_t with statx_np, openx_np and the like (libc/filesec.c). The exit code is
+// The ACL functions (libc/file/acl.c) and filesec_t with statx_np, openx_np and the like (libc/file/filesec.c). The exit code is
 // the number of the first failed check.
 #include <errno.h>
 #include <fcntl.h>

@@ -1,4 +1,4 @@
-// fts (libc/fts.c): pre- and postorder, sorting with a function and a block, fts_set, fts_children, the options.
+// fts (libc/file/fts.c): pre- and postorder, sorting with a function and a block, fts_set, fts_children, the options.
 // The exit code is the number of the first failed check.
 #include <errno.h>
 #include <fcntl.h>

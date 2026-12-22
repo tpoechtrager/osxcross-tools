@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
 
   unsigned char uuid[16];
   size_t len = 1;
-  /* No cache, but _dyld_get_shared_cache_range gives a header (libc/bsd-compat.c). AddressSanitizer takes
+  /* No cache, but _dyld_get_shared_cache_range gives a header (libc/system/bsd-compat.c). AddressSanitizer takes
      [start, start + len - 1] as a range, so the length must not be 0. */
   if (cache_uuid(uuid) || !cache_range(&len) || !len)
     return 11;

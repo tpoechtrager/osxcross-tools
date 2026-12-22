@@ -1,4 +1,4 @@
-// The user and group databases (libc/passwd.c) against /etc/passwd and /etc/group of the host: selftest.sh passes the
+// The user and group databases (libc/user/passwd.c) against /etc/passwd and /etc/group of the host: selftest.sh passes the
 // entry of the user and of the group that it finds there (PWNAME, PWDIR, PWSHELL, GRNAME; "-" if there is none). The
 // cases without an entry and with a small buffer give what macOS 26 gives.
 #include <errno.h>

@@ -1,4 +1,4 @@
-// The libSystem functions that Xcode's ld imports (libc/libsystem-os.c, libc/corecrypto.c, malloc_size of libc.c):
+// The libSystem functions that Xcode's ld imports (libc/system/libsystem-os.c, libc/crypto/corecrypto.c, malloc_size of libc/malloc/malloc-zone.c):
 // SHA-1 and SHA-256 through ccdigest and CCDigest, string and path functions, mkdtemp, mkpath_np, UUIDs, locks and
 // the _simple_ string buffers.
 // Exit code 0 when all checks pass, else the number of the first failed check.

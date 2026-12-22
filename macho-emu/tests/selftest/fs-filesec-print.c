@@ -1,4 +1,4 @@
-// Prints what filesec_t, the statx_np family, openx_np and the like (libc/filesec.c) return: the properties, the
+// Prints what filesec_t, the statx_np family, openx_np and the like (libc/file/filesec.c) return: the properties, the
 // default modes and the errors. The output is compared with that of macOS 26 (fs-filesec-print.expected).
 #include <errno.h>
 #include <fcntl.h>

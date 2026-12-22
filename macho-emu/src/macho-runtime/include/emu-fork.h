@@ -1,4 +1,4 @@
-/* The locks of the C library that fork takes (libc/fork.c): only the calling thread exists in the child, so no other
+/* The locks of the C library that fork takes (libc/process/fork.c): only the calling thread exists in the child, so no other
    thread may hold one at that moment. A thread that holds a lock may take one of a higher rank. */
 #pragma once
 

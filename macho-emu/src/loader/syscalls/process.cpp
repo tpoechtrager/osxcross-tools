@@ -726,7 +726,7 @@ void Syscalls::applyActions(const std::vector<SpawnAction>& actions, const Spawn
   }
 }
 
-// posix_spawn: fixed-width guest request (macho-runtime/libc/process.c)
+// posix_spawn: fixed-width guest request (macho-runtime/libc/process/process.c)
 void Syscalls::sysSpawn(uint64_t r0) {
   Memory& m = machine.mem();
 
@@ -1015,7 +1015,7 @@ static pid_t peekChild(pid_t pid, int* status, int options) {
 }
 
 // wait4(pid, status, options, usage): Darwin's options and status word; usage is the 64-bit layout of
-// macho-runtime/libc/process.c. With WNOWAIT the options are those of waitid() and no usage is given.
+// macho-runtime/libc/process/process.c. With WNOWAIT the options are those of waitid() and no usage is given.
 void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   const uint64_t usage = machine.reg(R_A3);
   const int32_t pid = (int32_t)(r0 & 0xffffffff);

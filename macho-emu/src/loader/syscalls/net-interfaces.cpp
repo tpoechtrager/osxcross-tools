@@ -20,7 +20,7 @@
 
 namespace {
 
-// Keep in sync with macho-runtime/libc/interfaces.c. A socket address whose first byte (sa_len) is 0 is absent.
+// Keep in sync with macho-runtime/libc/net/interfaces.c. A socket address whose first byte (sa_len) is 0 is absent.
 struct Record {
   char name[16];
   uint32_t flags, index;

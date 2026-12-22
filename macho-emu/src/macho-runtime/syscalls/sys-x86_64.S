@@ -2,7 +2,7 @@
 // (the fourth one moves from rcx to r10, as on Darwin), `syscall` traps to the loader (the numbers are those
 // of macho-runtime/syscalls/sys.S), the result is in rax. A negative result is an error, as for the other architectures: no carry flag.
 // The loader implements exit 1, read 3, write 4, mmap 197, 0x1000 for abort and 0x1001 to 0x1003 for the vm
-// functions of Mach (see macho-runtime/libc/mach.c).
+// functions of Mach (see macho-runtime/libc/mach/mach.c).
 // In the section of the C library: the scheduler must not switch threads inside a stub (see include/emulibc.h).
   .section  __TEXT,__emulibc,regular,pure_instructions
   .p2align  4
@@ -90,7 +90,7 @@
   SYS       _emu_sem, 0x1112
 
 // pid_t vfork(void). The child may run on the stack of the parent, so the return address stays in a register during the
-// call. emu_vfork_failed is in macho-runtime/libc/fork.c.
+// call. emu_vfork_failed is in macho-runtime/libc/process/fork.c.
   .globl    _vfork
 _vfork:
   popq      %rdi

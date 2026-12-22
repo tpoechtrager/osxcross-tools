@@ -1,4 +1,4 @@
-/* The less common parts of stdio on top of libc/stdio.c: lines, temporary files, pipes to a command, and
+/* The less common parts of stdio on top of libc/stdio/stdio.c: lines, temporary files, pipes to a command, and
    streams on memory or on functions of the program. */
 #include <errno.h>
 #include <fcntl.h>
@@ -12,7 +12,7 @@
 
 size_t strnlen(const char*, size_t);
 extern char** environ;
-/* The SDKs of watchOS and tvOS mark the spawn functions unavailable (libc/process.c has them). */
+/* The SDKs of watchOS and tvOS mark the spawn functions unavailable (libc/process/process.c has them). */
 extern int posix_spawn_file_actions_init(void**);
 extern int posix_spawn_file_actions_destroy(void**);
 extern int posix_spawn_file_actions_adddup2(void**, int, int);

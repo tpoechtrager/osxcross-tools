@@ -1,4 +1,4 @@
-// removefile (libc/removefile.c): files and trees, the callbacks, cancel and the secure flags. The exit code is the
+// removefile (libc/file/removefile.c): files and trees, the callbacks, cancel and the secure flags. The exit code is the
 // number of the first failed check.
 #include <errno.h>
 #include <fcntl.h>

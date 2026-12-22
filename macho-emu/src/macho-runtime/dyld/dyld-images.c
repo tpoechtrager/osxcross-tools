@@ -150,7 +150,7 @@ const void* _NSGetMachExecuteHeader(void) {
   return _dyld_get_image_header(0);
 }
 
-/* ---- no dyld shared cache (_dyld_get_shared_cache_range is in libc/bsd-compat.c) ---- */
+/* ---- no dyld shared cache (_dyld_get_shared_cache_range is in libc/system/bsd-compat.c) ---- */
 bool _dyld_get_shared_cache_uuid(unsigned char uuid[16]) {
   for (int i = 0; i < 16; i++)
     uuid[i] = 0;

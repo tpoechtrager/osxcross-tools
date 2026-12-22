@@ -127,33 +127,52 @@ if [ $I386 = 1 ]; then
   SYS=sys-i386.S
 fi
 cc_obj "sys.o" clang $CF -c "$B/src/macho-runtime/syscalls/$SYS"
-cc_obj "pthread-stubs.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/pthread-stubs.c"
-cc_obj "mach.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach.c"
-# The ordinary files of libc/: each gives the object of its name, compiled with the same flags. Files with other flags
-# have commands of their own below.
+cc_obj "pthread-stubs.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/thread/pthread-stubs.c"
+cc_obj "mach.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach/mach.c"
+# The ordinary files of libc/, by directory: each gives the object of its name (without the directory), compiled with
+# the same flags. Files with other flags have commands of their own below.
 for f in \
-  host-info sysctl mach-info thread-policy mach-semaphore posix-semaphore locale-variants fnmatch \
-  mach-vm-region mmap-direct getdate mach-ipc terminal file-fs syslog ucontext posix-support attrlist libproc \
-  copyfile xattr pty backtrace process fork time-zone strptime unsupported malloc-zone os-log passwd sandbox \
-  fstab tsearch wordexp utmpx network-databases crypt-des unsupported-posix sysv-ipc thread-file-stubs \
-  posix-misc sockets interfaces kqueue netdb errno-strings string-extra string-chk stdio stdio-extra \
-  stdio-wide stdlib-random stdlib-rand48 stdlib-sort stdlib-misc conf malloc-extra daemon getsubopt \
-  readpassphrase signal-xsi process-query mach-clock getsect-main fat-arch asl membership \
-  getsect-framework-swap malloc-type aio corecrypto libsystem-os vformat strtod scanf bsd-compat strftime \
-  locale ctype-locale multibyte wchar-string collate iconv glob fts removefile rename-clone filesec acl \
-  dispatch-aliases mach-vm-map mach-msg-server iopolicy old-unix; do
-  cc_obj "$f.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c"
+  string/errno-strings string/string-extra string/string-chk string/wchar-string \
+  stdio/stdio stdio/stdio-extra stdio/stdio-wide stdio/vformat stdio/scanf \
+  stdlib/tsearch stdlib/wordexp stdlib/stdlib-random stdlib/stdlib-rand48 stdlib/stdlib-sort \
+  stdlib/stdlib-misc stdlib/getsubopt stdlib/strtod \
+  malloc/malloc-zone malloc/malloc-extra malloc/malloc-type \
+  locale/locale-variants locale/locale locale/ctype-locale locale/multibyte locale/collate locale/iconv \
+  time/getdate time/time-zone time/strptime time/strftime \
+  thread/thread-policy thread/posix-semaphore thread/ucontext thread/thread-file-stubs thread/dispatch-aliases \
+  mach/host-info mach/mach-info mach/mach-semaphore mach/mach-vm-region mach/mach-ipc mach/mach-clock \
+  mach/mach-vm-map mach/mach-msg-server \
+  macho/backtrace macho/getsect-main macho/fat-arch macho/getsect-framework-swap \
+  file/fnmatch file/mmap-direct file/file-fs file/attrlist file/copyfile file/xattr file/fstab file/glob \
+  file/fts file/removefile file/rename-clone file/filesec file/acl \
+  process/libproc process/process process/fork process/sysv-ipc process/daemon process/signal-xsi \
+  process/process-query process/iopolicy \
+  io/terminal io/pty io/kqueue io/readpassphrase io/aio \
+  net/network-databases net/sockets net/interfaces net/netdb \
+  user/passwd user/utmpx user/membership \
+  log/syslog log/os-log log/asl \
+  crypto/crypt-des crypto/corecrypto \
+  system/sysctl system/posix-support system/unsupported system/sandbox system/unsupported-posix \
+  system/posix-misc system/conf system/libsystem-os system/bsd-compat system/old-unix; do
+  cc_obj "${f##*/}.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c"
 done
-cc_obj "file-info.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c"
-cc_obj "file-extra.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c"
-cc_obj "ucontext-asm.o" clang $CF -c "$B/src/macho-runtime/libc/ucontext.S"
+cc_obj "file-info.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file/file-info.c"
+cc_obj "file-extra.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file/file-extra.c"
+cc_obj "ucontext-asm.o" clang $CF -c "$B/src/macho-runtime/libc/thread/ucontext.S"
 cc_obj "blocks-rt.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c"
-cc_obj "signals.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c"
+cc_obj "signals.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/process/signals.c"
 # Strings, search and sort, BSD helpers and the atomics of before C11
 # (bsd/ holds files of FreeBSD and NetBSD, see libc/bsd/README.md)
 BSD_CL="$CL -ffreestanding -fno-builtin -I$B/src/macho-runtime/libc/bsd/shim -include $B/src/macho-runtime/libc/bsd/shim/compat.h -DRBTEST"
-for f in atomic-old wchar-case float-digits ctype-ascii bsd/a64l bsd/l64a bsd/strfmon bsd/vis bsd/unvis bsd/fmtcheck fparseln hsearch bsd/lsearch bsd/insque bsd/remque bsd/rb psort bsd/radixsort err-warn bsd/setmode bsd/getbsize bsd/strtofflags uid-names devname getwd sranddev bsd/getcap bsd/inet_lnaof bsd/inet_makeaddr bsd/inet_netof bsd/inet_network bsd/inet_net_ntop bsd/inet_net_pton; do
-  cc_obj "${f//\//-}.o" clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c"
+for f in \
+  thread/atomic-old string/wchar-case stdlib/float-digits locale/ctype-ascii bsd/a64l bsd/l64a bsd/strfmon \
+  bsd/vis bsd/unvis bsd/fmtcheck stdlib/fparseln stdlib/hsearch bsd/lsearch bsd/insque bsd/remque bsd/rb \
+  stdlib/psort bsd/radixsort stdio/err-warn bsd/setmode bsd/getbsize bsd/strtofflags user/uid-names \
+  file/devname file/getwd stdlib/sranddev bsd/getcap bsd/inet_lnaof bsd/inet_makeaddr bsd/inet_netof \
+  bsd/inet_network bsd/inet_net_ntop bsd/inet_net_pton; do
+  o=${f##*/}
+  case $f in bsd/*) o=bsd-$o ;; esac
+  cc_obj "$o.o" clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c"
 done
 if [ -f "$SDK/usr/include/netinet/ip6.h" ]; then # not in the iPhoneOS 4.2 SDK
   for f in ip6opt rthdr; do # the IPv6 option and routing header calls, with the values of RFC 2292 for the old ones
@@ -166,7 +185,7 @@ for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
   cc_obj "db-${o%.c}.o" clang $CL -ffreestanding -fno-builtin -D__DBINTERFACE_PRIVATE -I"$B/src/macho-runtime/libc/db/include" \
     -I"$B/src/macho-runtime/libc/db/shim" -include "$B/src/macho-runtime/libc/db/shim/compat.h" -c "$f"
 done
-cc_obj "notify.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c"
+cc_obj "notify.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/log/notify.c"
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
 # Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch
@@ -179,8 +198,8 @@ cc_obj "dispatch-block.o" clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_
 cc_obj "dispatch-kevent-local.o" clang $CF -c "$LD_SRC/kevent-local.c"
 cc_obj "dispatch-mach-stubs.o" clang $CF -c "$LD_SRC/mach-stubs.c"
 # CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
-cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncrypto.c"
-cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncryptor.c"
+cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncrypto.c"
+cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypto/commoncryptor.c"
 # libm: musl's math and complex functions (libc/libm/musl, with the assembler files of musl replaced by C), the
 # floating-point environment and the functions that only Darwin has. Not compiled with -include emulibc.h:
 # the functions compute only and may be preempted.
@@ -199,7 +218,7 @@ done
 cc_obj "libm-darwin.o" clang $LMF -c "$LM/darwin.c"
 if [ "$EMU_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
   cc_obj "libm-legacy-bsd.o" clang $LMF -c "$LM/legacy-bsd.c"
-  cc_obj "nlist.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/nlist.c"
+  cc_obj "nlist.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/macho/nlist.c"
 fi
 cc_obj "libm-fenv.o" clang $LMF -c "$LM/fenv.c"
 # Regular expressions: musl's TRE (libc/regex/musl) with Darwin's interface. Like libm not compiled with
@@ -209,14 +228,14 @@ for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
   cc_obj "regex-${f#musl/}.o" clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c"
 done
 if [ "$EMU_ARCH" = armv6 ]; then
-  cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c"
+  cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread/atomic8-armv6.c"
 fi
 if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
-  cc_obj "macos-x86_64.o" clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c"
-  cc_obj "stat-legacy-x86_64.o" clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/stat-legacy-x86_64.c"
+  cc_obj "macos-x86_64.o" clang $CF -c "$B/src/macho-runtime/libc/arch/macos-x86_64.c"
+  cc_obj "stat-legacy-x86_64.o" clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/file/stat-legacy-x86_64.c"
 fi
 if [ $I386 = 1 ]; then
-  cc_obj "macos-i386.o" clang $CF -c "$B/src/macho-runtime/libc/macos-i386.c"
+  cc_obj "macos-i386.o" clang $CF -c "$B/src/macho-runtime/libc/arch/macos-i386.c"
 fi
 if [ $A64 = 0 ] && [ $I386 = 0 ]; then # the C++ runtime is for the 32-bit ARM programs only
   cc_obj "cxx.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/cxx/cxx.c"
@@ -235,7 +254,7 @@ else
   cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S"
 fi
 if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
-  cc_obj "chkstk.o" clang $CF -c "$B/src/macho-runtime/libc/chkstk-x86_64.S"
+  cc_obj "chkstk.o" clang $CF -c "$B/src/macho-runtime/libc/arch/chkstk-x86_64.S"
 fi
 cc_obj "mod-init.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c"
 cc_obj "dyld-images.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c"

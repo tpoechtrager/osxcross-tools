@@ -99,7 +99,7 @@
   SYS       _emu_sem, 0x1112
 
 // pid_t vfork(void). The child may run on the stack of the parent, so the return address stays in a register during the
-// call. emu_vfork_failed is in macho-runtime/libc/fork.c.
+// call. emu_vfork_failed is in macho-runtime/libc/process/fork.c.
   .globl    _vfork
 _vfork:
   popl      %ecx

@@ -1,9 +1,9 @@
-/* Generates libc/unicode-data.h: the character classes, the column widths and the case mapping of the
+/* Generates libc/locale/unicode-data.h: the character classes, the column widths and the case mapping of the
    UTF-8 locales of the C library, for the code points above 127.
    The source is the host's C library with the locale en_US.UTF-8. The checked-in file comes from glibc 2.44
    (Unicode 16). Regenerate it with
      cc -O2 -o gen-unicode-data src/macho-runtime/tools/gen-unicode-data.c &&
-       ./gen-unicode-data > src/macho-runtime/libc/unicode-data.h
+       ./gen-unicode-data > src/macho-runtime/libc/locale/unicode-data.h
    The class bits are those of Darwin's <runetype.h>. Digits and hex digits stay ASCII only, as in glibc.
    The classes of ASCII come from the C library's own table. */
 #define _GNU_SOURCE

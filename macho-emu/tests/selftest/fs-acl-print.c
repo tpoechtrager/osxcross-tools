@@ -1,4 +1,4 @@
-// Prints what the ACL functions (libc/acl.c) return: the text and external forms and the errors. The output is
+// Prints what the ACL functions (libc/file/acl.c) return: the text and external forms and the errors. The output is
 // compared with that of macOS 26 (fs-acl-print.expected).
 #include <errno.h>
 #include <fcntl.h>

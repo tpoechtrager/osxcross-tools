@@ -1,4 +1,4 @@
-// The malloc zone calls of libmalloc (libc/malloc-zone.c): the default zone, zones of malloc_create_zone, a zone of
+// The malloc zone calls of libmalloc (libc/malloc/malloc-zone.c): the default zone, zones of malloc_create_zone, a zone of
 // the program registered with malloc_zone_register (as AddressSanitizer registers its own), the list malloc_zones,
 // the purgeable calls and valloc. The expected output, malloc-zone.expected, is from macOS 26 (x86_64).
 #include <malloc/malloc.h>

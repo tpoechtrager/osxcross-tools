@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generates libc/locale-data.h: the locale names of the emulator and the data of their LC_NUMERIC, LC_MONETARY,
+"""Generates libc/locale/locale-data.h: the locale names of the emulator and the data of their LC_NUMERIC, LC_MONETARY,
 LC_TIME and LC_MESSAGES categories, which the C library serves through localeconv and nl_langinfo.
 
-usage: gen-locale-data.py <share> <common> > libc/locale-data.h
+usage: gen-locale-data.py <share> <common> > libc/locale/locale-data.h
 
 <share> is the directory share/ of FreeBSD releng/13.5 (monetdef, numericdef, timedef, msgdef):
   git clone --filter=blob:none --no-checkout --depth 1 --branch releng/13.5 https://github.com/freebsd/freebsd-src

@@ -1,4 +1,4 @@
-// The directory of a run for Mach IPC between its processes (macho-runtime/libc/mach-ipc.c): each process that
+// The directory of a run for Mach IPC between its processes (macho-runtime/libc/mach/mach-ipc.c): each process that
 // uses it has a socket there, and the bootstrap names are files. The first emu-run of a run picks the directory,
 // creates nothing, and passes its path to the emu-run of its children in EMU_MACH_SESSION. The directory name
 // ends with the pid of that first emu-run, which removes it when it ends (also after exec, which keeps the pid).

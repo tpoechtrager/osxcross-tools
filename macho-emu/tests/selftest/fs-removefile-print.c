@@ -1,4 +1,4 @@
-// Prints what removefile (libc/removefile.c) returns and calls back, with REMOVEFILE_STOP, REMOVEFILE_SKIP and errors.
+// Prints what removefile (libc/file/removefile.c) returns and calls back, with REMOVEFILE_STOP, REMOVEFILE_SKIP and errors.
 // The output is compared with that of macOS 26 (fs-removefile-print.expected). Every directory has one entry, or the
 // order would depend on the file system.
 #include <errno.h>

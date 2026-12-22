@@ -1,4 +1,4 @@
-// creat, renamex_np, renameatx_np and clonefileat (libc/rename-clone.c). The exit code is the number of the first
+// creat, renamex_np, renameatx_np and clonefileat (libc/file/rename-clone.c). The exit code is the number of the first
 // failed check.
 #include <errno.h>
 #include <fcntl.h>

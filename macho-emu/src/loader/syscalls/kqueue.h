@@ -15,7 +15,7 @@ public:
   Kqueues(const Kqueues&) = delete;
   Kqueues& operator=(const Kqueues&) = delete;
 
-  // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see macho-runtime/libc/kqueue.c). The result is a value,
+  // OP 0: kqueue(). OP 1: kevent with the arguments in BLOCK (see macho-runtime/libc/io/kqueue.c). The result is a value,
   // -errno of Darwin, or -NetRetry when the thread yielded and the runtime has to call again.
   int64_t call(uint64_t op, uint64_t block);
 

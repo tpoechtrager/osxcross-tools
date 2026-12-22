@@ -1,4 +1,4 @@
-// glob, glob_b and globfree (libc/glob.c): flags, brace and tilde expansion, error callback and alternate
+// glob, glob_b and globfree (libc/file/glob.c): flags, brace and tilde expansion, error callback and alternate
 // directory functions. The exit code is the number of the first failed check.
 #include <dirent.h>
 #include <errno.h>

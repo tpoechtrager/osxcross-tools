@@ -385,7 +385,7 @@ against the SDK finds the library in the runtime directory.
 
 | Name | Files | Source and license | Contents |
 |---|---|---|---|
-| `iconv` | `libiconv.2.dylib` | The `iconv` of the runtime's C library (`libc/iconv.c`), no third party code. | The encodings and names of the C library's `iconv`, listed below; `iconv_canonicalize` gives the first name that the library has for an encoding. |
+| `iconv` | `libiconv.2.dylib` | The `iconv` of the runtime's C library (`libc/locale/iconv.c`), no third party code. | The encodings and names of the C library's `iconv`, listed below; `iconv_canonicalize` gives the first name that the library has for an encoding. |
 | `ncurses` | `libncurses.5.4.dylib` (also as `libcurses`, `libtermcap`), `libform.5.4`, `libmenu.5.4`, `libpanel.5.4` | [ncurses](https://invisible-island.net/ncurses/) 6.5, MIT-style license (X11) | ABI 5 with wide characters, and the `$NCURSES60` names of macOS 15 where the SDK has them. Uses the terminfo database of the host (`/etc/terminfo`, `/lib/terminfo`, `/usr/share/terminfo`, with directories named by letter or by hex code, and `TERMINFO`, `TERMINFO_DIRS`, `~/.terminfo`); `xterm`, `xterm-256color` and `vt100` are built in when the host has `tic`. In programs of SDKs up to macOS 14 that use the wide `WACS_` constants or `add_wchnstr` and `in_wchnstr` on a 64-bit runtime, the size of `cchar_t` does not match. |
 | `edit` | `libedit.3.dylib` (also as `libreadline`) | [libedit](https://thrysoee.dk/editline/) 20260512-3.1, BSD | NetBSD's editline with its readline interface, not GNU readline. Selects `ncurses` too. |
 | `bz2` | `libbz2.1.0.dylib` | [bzip2](https://sourceware.org/bzip2/) 1.0.8, BSD-style (bzip2 license) | |
@@ -1221,6 +1221,10 @@ the iOS Simulator. The other six printed stack addresses.
 The C library in [src/macho-runtime/](src/macho-runtime/) is small. It covers the functions that the  
 tests and the Clang and GCC drivers need, and the ones that the tools of OSXCross (`codesign`,  
 `xc-sdk-gen`, `xcodebuild`) call.  
+Its sources are in [libc/](src/macho-runtime/libc/), in directories by subject (`string/`, `stdio/`,  
+`stdlib/`, `malloc/`, `locale/`, `file/`, `process/` and so on). `system/` also holds the files that  
+mix several subjects, `arch/` the code for one architecture, and `bsd/`, `db/`, `libm/` and `regex/`  
+the third party code.  
 
 Real implementations of the functions that are easy to miss:  
 
@@ -1341,8 +1345,8 @@ Real implementations of the functions that are easy to miss:
   so data that arrives after a read of the same amount is missed. On a pipe any change of the count reports, as  
   on Darwin. The `fflags` of `EV_EOF` are 0, not the error of the socket. A listening socket reports 1 in `data`, not the number of  
   connections that wait.
-- Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
-  [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  
+- Standard I/O (`FILE`, [libc/stdio/stdio.c](src/macho-runtime/libc/stdio/stdio.c) and  
+  [libc/stdio/stdio-extra.c](src/macho-runtime/libc/stdio/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  
   per stream, fully buffered for files and pipes, line buffered for a terminal, unbuffered for `stderr`.  
   `exit` and a return from `main` write out the buffers, `_exit` and `abort` don't. The inline `getc`  
   and `putc` of `<stdio.h>` work on the same structure. A stream locks itself; `flockfile`,  
@@ -1356,7 +1360,7 @@ Real implementations of the functions that are easy to miss:
   `fgetwc`, `fputwc`, `ungetwc`, `fgetws`, `fputws`, `fgetwln`, the `wprintf` and `wscanf` families and  
   `open_wmemstream`. A stream converts with the locale that is current at each call.  
 - `mach_absolute_time`, `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
-- `iconv` ([libc/iconv.c](src/macho-runtime/libc/iconv.c)) with these encodings and the names that macOS  
+- `iconv` ([libc/locale/iconv.c](src/macho-runtime/libc/locale/iconv.c)) with these encodings and the names that macOS  
   accepts for them. The `libiconv_*` names exist too.  
   - Unicode: UTF-7, UTF-8, UTF-16, UTF-32 (with `LE` and `BE`), UCS-2, UCS-4, WCHAR_T (little endian).  
     As on macOS, `UTF-16` and `UTF-32` write a byte order mark and big endian, and read a mark, else  
@@ -1372,7 +1376,7 @@ Real implementations of the functions that are easy to miss:
     and -3 have no words such as `gal.` for characters they lack. After `E2BIG`, `*outbuf` is always  
     behind what was written, which macOS 26 did not do in all cases that were tried. GB18030 has no characters beyond U+FFFF, as on macOS. ISO-2022-JP-1,  
     ISO-2022-JP-2, ISO-2022-CN, UTF-8-MAC, EBCDIC and the other encodings of macOS are missing.  
-  - The tables in [libc/iconv-tables.h](src/macho-runtime/libc/iconv-tables.h) are written by  
+  - The tables in [libc/locale/iconv-tables.h](src/macho-runtime/libc/locale/iconv-tables.h) are written by  
     [tools/gen-iconv-tables.py](tools/gen-iconv-tables.py).  
 - Atomics: the functions of `<libkern/OSAtomic.h>` (`OSAtomic*`, `OSMemoryBarrier`, `OSSpinLock*` and the atomic  
   queues; the FIFO queues for macOS). The queues take a lock, so unlike Apple's they are not safe in a signal  
@@ -1461,9 +1465,9 @@ With `--native`:
 
 ### Files, directory trees and ACLs
 
-- `glob`, `glob_b` and `globfree` are FreeBSD's ([libc/glob.c](src/macho-runtime/libc/glob.c)). A range such as
+- `glob`, `glob_b` and `globfree` are FreeBSD's ([libc/file/glob.c](src/macho-runtime/libc/file/glob.c)). A range such as
   `[a-z]` compares code points in every locale. Brace expansions are sorted together, as in FreeBSD 14.
-- `fts_open`, `fts_open_b` and the other `fts_*` calls are FreeBSD's ([libc/fts.c](src/macho-runtime/libc/fts.c)),
+- `fts_open`, `fts_open_b` and the other `fts_*` calls are FreeBSD's ([libc/file/fts.c](src/macho-runtime/libc/file/fts.c)),
   with the `FTS` and `FTSENT` of the SDK headers. The newer interface for deployment targets of macOS 28 (`$NFTS`)
   is missing.
 - On x86_64 and i386 macOS only the `$INODE64` names of `glob` and `fts` exist.
@@ -1557,7 +1561,7 @@ main queue with `dispatch_main`), barriers, target queues, suspension, queue-spe
 
 ### CommonCrypto
 
-`libc/commoncrypto.c` and `libc/commoncryptor.c` implement the interfaces of `<CommonCrypto/...>` that need  
+`libc/crypto/commoncrypto.c` and `libc/crypto/commoncryptor.c` implement the interfaces of `<CommonCrypto/...>` that need  
 no hardware: `CC_MD4`, `CC_MD5`, `CC_SHA1`, `CC_SHA224`, `CC_SHA256`, `CC_SHA384` and `CC_SHA512` (one-shot and  
 `_Init`/`_Update`/`_Final`), `CCHmac*`, `CCKeyDerivationPBKDF` (PBKDF2 with HMAC-SHA-1 to SHA-512),  
 `CCRandomGenerateBytes` and `CCCryptor*` / `CCCrypt` for AES (128, 192, 256), DES, 3DES and RC4 in ECB, CBC,  
@@ -1594,7 +1598,7 @@ values are equal. Month and day names, `%p` and the separators and position of t
 a number of locales; in `de_DE.UTF-8`, for example, `%b` of March is `März` and `%p` is empty. `strftime`,  
 `strptime`, `wcsftime` and their `_l` variants use the names and formats of `LC_TIME`, too. The data lack the  
 second set of month names (`%OB` is `%B`) and the format of `%+`, which stays that of the C locale. The tables  
-([libc/locale-data.h](src/macho-runtime/libc/locale-data.h)) are generated by  
+([libc/locale/locale-data.h](src/macho-runtime/libc/locale/locale-data.h)) are generated by  
 [tools/gen-locale-data.py](src/macho-runtime/tools/gen-locale-data.py) from the locale sources of FreeBSD 13.5  
 and, for what FreeBSD lacks, from CLDR 49.  
 
@@ -1612,11 +1616,11 @@ computed from Unicode 16 data for the characters of `CP932`. The others come fro
 FreeBSD 10.4 (`GB2312` uses the table of `eucCN`), with two additions: upper and lower case characters,  
 ideographs and phonograms are alphabetic, and ideographs are two columns wide. Characters that FreeBSD leaves  
 out have no class, for example the `eucJP` characters of JIS X 0212. The tables  
-([libc/cjk-data.h](src/macho-runtime/libc/cjk-data.h)) are generated by  
+([libc/locale/cjk-data.h](src/macho-runtime/libc/locale/cjk-data.h)) are generated by  
 [tools/gen-cjk-data.py](tools/gen-cjk-data.py).  
 UTF-8 locales have the Unicode character classes, case mapping and column widths (`iswalpha`, `towupper`,  
 `wcwidth` and the like) for the whole range of Unicode, also for the bytes 128 to 255 of `isalpha(c)`, which  
-Darwin treats as U+0080 to U+00FF. These tables ([libc/unicode-data.h](src/macho-runtime/libc/unicode-data.h))  
+Darwin treats as U+0080 to U+00FF. These tables ([libc/locale/unicode-data.h](src/macho-runtime/libc/locale/unicode-data.h))  
 come from glibc 2.44 (Unicode 16), generated by  
 [tools/gen-unicode-data.c](src/macho-runtime/tools/gen-unicode-data.c), and are only linked into programs that  
 call `setlocale`, `newlocale` or `uselocale`.  
@@ -1626,7 +1630,7 @@ The other locales order strings like macOS 26: the Unicode Collation Algorithm w
 of CLDR for the language, so `a`, `A`, `ä`, `b`, `B` come in that order in `en_US.UTF-8`. Each locale sorts  
 only the characters that macOS sorts there (the Latin locales no Cyrillic, for example). The other characters  
 only count when everything else is equal. The tables  
-([libc/collation-data.h](src/macho-runtime/libc/collation-data.h)) are generated by  
+([libc/locale/collation-data.h](src/macho-runtime/libc/locale/collation-data.h)) are generated by  
 [tools/gen-collation-data.py](src/macho-runtime/tools/gen-collation-data.py) from the public Unicode files and  
 add about 100 KB to programs that call `setlocale`, `newlocale` or `uselocale`. Differences from macOS:  
 
@@ -1646,7 +1650,7 @@ add about 100 KB to programs that call `setlocale`, `newlocale` or `uselocale`. 
 `malloc_default_zone`, `malloc_create_zone`, `malloc_destroy_zone`, the `malloc_zone_*` calls,  
 `malloc_set_zone_name`, `malloc_default_purgeable_zone` and the list of registered zones (`malloc_zones`,  
 `malloc_num_zones`, `malloc_zone_register`, `malloc_zone_unregister`) are in  
-[libc/malloc-zone.c](src/macho-runtime/libc/malloc-zone.c). All zones of the C library allocate from the one  
+[libc/malloc/malloc-zone.c](src/macho-runtime/libc/malloc/malloc-zone.c). All zones of the C library allocate from the one  
 heap, so `free` takes a block of any of them. `malloc_zone_from_ptr` therefore names the first registered  
 zone of the C library for such a block, not the zone it came from, and `malloc_destroy_zone` does not free  
 the blocks of the zone. A zone that the program registers itself (AddressSanitizer registers its own) gets  
@@ -1664,12 +1668,12 @@ stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.
 macOS 26. `setlogmask` applies to that copy.  
 
 `getcontext`, `setcontext`, `makecontext` and `swapcontext` switch the callee-saved registers, the stack and the  
-signal mask ([libc/ucontext.c](src/macho-runtime/libc/ucontext.c)). The registers in `uc_mcontext` are not in  
+signal mask ([libc/thread/ucontext.c](src/macho-runtime/libc/thread/ucontext.c)). The registers in `uc_mcontext` are not in  
 Darwin's layout.  
 
 The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
 `getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
-([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `pw_passwd` is `********`
+([libc/user/passwd.c](src/macho-runtime/libc/user/passwd.c)), so users of NIS or LDAP are missing. `pw_passwd` is `********`
 for an account with a login shell and `*` for the others, as macOS shows it, and `gr_passwd` is `*`. `initgroups` fails  
 with `EPERM`, and `getusershell` reads `/etc/shells`.  
 
@@ -1681,10 +1685,10 @@ numbers (`_DARWIN_NO_64_BIT_INODE`). `realpath` also exists without `$DARWIN_EXT
 `wordexp` lets `/bin/sh` of the host expand the words, as Darwin runs its `/bin/sh`.  
 
 Other calls that AddressSanitizer wraps: `tsearch`, `tfind`, `tdelete` and `twalk`  
-([libc/tsearch.c](src/macho-runtime/libc/tsearch.c)); `waitid` (through `waitpid`, so without `WNOWAIT`);  
+([libc/stdlib/tsearch.c](src/macho-runtime/libc/stdlib/tsearch.c)); `waitid` (through `waitpid`, so without `WNOWAIT`);  
 `sigwait`; `times` and `ftime`; `tempnam`; `ttyname` and `ttyname_r` (the name of the host's terminal);  
 `getpass` (without turning off the echo); the Ethernet address calls with `/etc/ethers` of the host  
-([libc/network-databases.c](src/macho-runtime/libc/network-databases.c)). `getutxent` and the other utmpx  
+([libc/net/network-databases.c](src/macho-runtime/libc/net/network-databases.c)). `getutxent` and the other utmpx  
 calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and `mlockall` and  
 `munlockall` with `ENOSYS`, as on macOS 26. For the ASan runtime of Xcode's clang: `sandbox_check` allows  
 everything, `_dyld_get_image_uuid` gives the `LC_UUID` of a loaded image, and `pthread_atfork` registers  
@@ -1697,12 +1701,12 @@ The quality of service classes of macOS (`pthread_set_qos_class_self_np` and the
 answered, nothing schedules by them; a thread without a requested class has `QOS_CLASS_DEFAULT`.  
 `dlopen_preflight` loads and binds as `dlopen` would and unmaps again, without running initializers.  
 
-`aio_*` and `lio_listio` ([libc/aio.c](src/macho-runtime/libc/aio.c)) run `pread`, `pwrite` and `fsync` on up to four  
+`aio_*` and `lio_listio` ([libc/io/aio.c](src/macho-runtime/libc/io/aio.c)) run `pread`, `pwrite` and `fsync` on up to four  
 threads of the program. A refused request (a pipe, a socket, a bad descriptor or  
 argument) fails with `EAGAIN` and a failed one returns 0 from `aio_return`, as on macOS 26. A completion is notified with  
 `SIGEV_SIGNAL` only, and the signal carries no `sigev_value`.  
 
-The `notify_*` calls of `<notify.h>` ([libc/notify.c](src/macho-runtime/libc/notify.c)) work within one process:  
+The `notify_*` calls of `<notify.h>` ([libc/log/notify.c](src/macho-runtime/libc/log/notify.c)) work within one process:  
 `notify_post` reaches only the registrations of the process itself, not other processes, and the system posts nothing.  
 
 ## Known limits
@@ -1758,18 +1762,18 @@ Copyright (C) 2026 Thomas Pöchtrager
   FreeBSD (3-clause BSD license in the files of `src/macho-runtime/libc/db/`), files of  
   FreeBSD and NetBSD (public domain and BSD licenses in the files of `src/macho-runtime/libc/bsd/`, see its  
   [README.md](src/macho-runtime/libc/bsd/README.md)), the DES  
-  `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`), `daemon` and `getsubopt`  
-  of FreeBSD (3-clause BSD license in `libc/daemon.c` and `libc/getsubopt.c`), `readpassphrase` of OpenBSD  
-  (ISC license in `libc/readpassphrase.c`), `glob` and `fts` of FreeBSD  
-  (3-clause BSD license in `src/macho-runtime/libc/glob.c` and `fts.c`) and  
+  `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypto/crypt-des.c`), `daemon` and `getsubopt`  
+  of FreeBSD (3-clause BSD license in `libc/process/daemon.c` and `libc/stdlib/getsubopt.c`), `readpassphrase` of OpenBSD  
+  (ISC license in `libc/io/readpassphrase.c`), `glob` and `fts` of FreeBSD  
+  (3-clause BSD license in `src/macho-runtime/libc/file/glob.c` and `fts.c`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
-- The locale data in `libc/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  
+- The locale data in `libc/locale/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  
   CLDR (Unicode License V3); the file has both notices.
-- The mapping tables of `iconv` in `libc/iconv-tables.h` come from the mapping files of FreeBSD (BSD  
+- The mapping tables of `iconv` in `libc/locale/iconv-tables.h` come from the mapping files of FreeBSD (BSD  
   licenses, Unicode License V3), from mapping files of Unicode (Unicode License V3), from musl (MIT) and  
   from the WHATWG Encoding Standard (BSD 3-Clause License); the file has the notices.  
-- The class tables of the Asian code sets in `libc/cjk-data.h` come from the `mklocale` sources of FreeBSD 10.4  
+- The class tables of the Asian code sets in `libc/locale/cjk-data.h` come from the `mklocale` sources of FreeBSD 10.4  
   (BSD licenses) and, for `SJIS`, from Unicode data (Unicode License V3); the file has the notices.
 - CoreFoundation is built from swift-corelibs-foundation, Copyright Apple Inc. and the Swift project  
   authors, under the Apache License 2.0 with the Runtime Library Exception  

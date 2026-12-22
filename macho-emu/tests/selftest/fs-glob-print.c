@@ -1,4 +1,4 @@
-// Prints what glob (libc/glob.c) returns: the order of the matches, the flags and the errors. The output is compared
+// Prints what glob (libc/file/glob.c) returns: the order of the matches, the flags and the errors. The output is compared
 // with that of macOS 26 (fs-glob-print.expected).
 #include <errno.h>
 #include <fcntl.h>

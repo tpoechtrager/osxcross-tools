@@ -37,7 +37,7 @@ static inline int __isctype(int c, unsigned long f) {
 extern void __armv7run_exit(int) __attribute__((noreturn));
 /* The destructors of the thread-local variables of the main thread run first (pthread-stubs.c). */
 extern void emu_tlv_run_dtors(void);
-/* Writes out the buffers of all streams (libc/stdio.c). */
+/* Writes out the buffers of all streams (libc/stdio/stdio.c). */
 extern void emu_stdio_exit(void);
 /* Threads started by pthread_create that have not ended (pthread-stubs.c). */
 extern volatile unsigned emu_threads;
@@ -131,7 +131,7 @@ int isprint(int), ispunct(int), isspace(int), isupper(int), isxdigit(int), toupp
     tolower(int);
 extern int the_errno;
 /* The locks of the C library (emu_lock): the heap, the atexit list and the environment. The streams of stdio
-   have a lock of their own (libc/stdio.c). */
+   have a lock of their own (libc/stdio/stdio.c). */
 extern volatile int heap_lock, atexit_lock, env_lock;
 
 //@@code
@@ -668,7 +668,7 @@ void* calloc(size_t a, size_t b) {
   return p;
 }
 
-/* The usable size of a block of malloc, 0 for a pointer that malloc did not return (malloc_size, libc/malloc-zone.c,
+/* The usable size of a block of malloc, 0 for a pointer that malloc did not return (malloc_size, libc/malloc/malloc-zone.c,
    asks the other zones then), and the size that a request of n bytes gets. */
 size_t emu_heap_size(const void* p) {
   uintptr_t a = (uintptr_t)p;
@@ -1234,7 +1234,7 @@ static void sink_put(void* ctx, const char* p, size_t n) {
   }
 }
 
-/* libc/vformat.c */
+/* libc/stdio/vformat.c */
 extern int __emu_vformat(void (*)(void*, const char*, size_t), void*, const char*, va_list);
 
 static int vformat(struct sink* s, const char* f, va_list ap) {

@@ -1,6 +1,6 @@
-/* The wide character functions of stdio (<wchar.h>), on the streams of libc/stdio.c. A stream holds multibyte
+/* The wide character functions of stdio (<wchar.h>), on the streams of libc/stdio/stdio.c. A stream holds multibyte
    characters in the encoding of the locale: the thread's at the time of each call. The formatted functions use the
-   engines of the narrow ones (libc/vformat.c, libc/scanf.c). */
+   engines of the narrow ones (libc/stdio/vformat.c, libc/stdio/scanf.c). */
 #include <errno.h>
 #include <stdarg.h>
 #include <stdint.h>

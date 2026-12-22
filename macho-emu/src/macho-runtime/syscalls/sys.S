@@ -1,6 +1,6 @@
 @ System call stubs. The loader implements the numbers of Darwin where they
 @ exist (exit 1, read 3, write 4, mmap 197), 0x1000 for abort and 0x1001 to 0x1003 for the
-@ vm functions of Mach (see macho-runtime/libc/mach.c).
+@ vm functions of Mach (see macho-runtime/libc/mach/mach.c).
   .syntax   unified
   .arm
 @ In the section of the C library: the scheduler must not switch threads inside a stub (see
@@ -85,7 +85,7 @@
   SYSL      _emu_pthread_kill, 328
 
 @ pid_t vfork(void). The child may run on the stack of the parent, so the return address stays in a register during the
-@ call. emu_vfork_failed is in macho-runtime/libc/fork.c.
+@ call. emu_vfork_failed is in macho-runtime/libc/process/fork.c.
   .globl    _vfork
 _vfork:
   ldr       r12, =0x11f0

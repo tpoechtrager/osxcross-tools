@@ -1,4 +1,4 @@
-// iconv (libc/iconv.c): suffixes, byte order marks, a call that is cut short, and the names of GNU libiconv.
+// iconv (libc/locale/iconv.c): suffixes, byte order marks, a call that is cut short, and the names of GNU libiconv.
 // Exit code 0 when all checks pass, else 1 (the line is on stderr).
 #include <errno.h>
 #include <iconv.h>

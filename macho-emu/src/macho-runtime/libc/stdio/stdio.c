@@ -29,7 +29,7 @@ size_t strnlen(const char*, size_t);
 
 /* ---- operations on a descriptor ---- */
 
-/* read, write, lseek and close set errno (libc/file-fs.c). Should one of them fail without it, the operations set
+/* read, write, lseek and close set errno (libc/file/file-fs.c). Should one of them fail without it, the operations set
    a likely value, so that a program that looks at errno after a failed stdio call gets one. A successful operation
    leaves errno alone, as on Darwin. */
 static int fd_read(void* c, char* b, int n) {

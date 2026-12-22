@@ -1,6 +1,6 @@
 /* The scanf family: sscanf, vsscanf, fscanf, vfscanf, scanf and vscanf over one engine. The input is read one
    character at a time with a single character of lookahead, so the engine works on strings and on unbuffered
-   streams alike. The wide functions (libc/stdio-wide.c) use it with wide characters as input. */
+   streams alike. The wide functions (libc/stdio/stdio-wide.c) use it with wide characters as input. */
 #include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -713,7 +713,7 @@ static void wfile_unget(struct src* in, int c) {
   in->wunget(c, in->fp);
 }
 
-/* get and unget are fgetwc and ungetwc, which libc/stdio-wide.c passes in: the narrow functions do not link them. */
+/* get and unget are fgetwc and ungetwc, which libc/stdio/stdio-wide.c passes in: the narrow functions do not link them. */
 int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*), char radix) {
   struct src in;
 

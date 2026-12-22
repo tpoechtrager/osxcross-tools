@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generates libc/collation-data.h, the tables of libc/collate.c.
-usage: gen-collation-data.py <allkeys.txt> <directory of CLDR's common/collation> > libc/collation-data.h
+"""Generates libc/locale/collation-data.h, the tables of libc/locale/collate.c.
+usage: gen-collation-data.py <allkeys.txt> <directory of CLDR's common/collation> > libc/locale/collation-data.h
 
 The inputs are public data of Unicode: the DUCET (https://www.unicode.org/Public/UCA/latest/allkeys.txt, the
 tables were made with 18.0.0) and the tailorings of CLDR (sv.xml, da.xml and so on). Neither is part of the

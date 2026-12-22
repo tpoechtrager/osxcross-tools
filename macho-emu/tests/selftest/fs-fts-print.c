@@ -1,4 +1,4 @@
-// Prints what fts (libc/fts.c) returns: FTS_NOSTAT_TYPE, the order without a comparison function, the errors and the
+// Prints what fts (libc/file/fts.c) returns: FTS_NOSTAT_TYPE, the order without a comparison function, the errors and the
 // invalid arguments. The output is compared with that of macOS 26 (fs-fts-print.expected). The order of the entries
 // of one directory depends on the file system, so the program prints them sorted or compares them with readdir's.
 #include <dirent.h>

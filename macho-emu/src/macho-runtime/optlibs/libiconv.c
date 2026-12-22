@@ -1,4 +1,4 @@
-/* libiconv.2.dylib: the iconv of the runtime's libc (libc/iconv.c, included here) and the other functions that
+/* libiconv.2.dylib: the iconv of the runtime's libc (libc/locale/iconv.c, included here) and the other functions that
    Apple's libiconv declares in iconv.h, localcharset.h and libcharset.h. */
 #include "iconv.c"
 

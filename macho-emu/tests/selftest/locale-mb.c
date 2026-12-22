@@ -1,4 +1,4 @@
-// Multibyte conversion (libc/multibyte.c) with Darwin's rules: the C locale passes every byte through, a
+// Multibyte conversion (libc/locale/multibyte.c) with Darwin's rules: the C locale passes every byte through, a
 // UTF-8 locale rejects overlong forms, surrogates and values above U+10FFFF. Exit code 0 when all checks
 // pass, else 1 (the line is on stderr).
 #include <errno.h>

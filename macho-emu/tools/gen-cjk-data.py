@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen-cjk-data.py FREEBSD UNICODE > src/macho-runtime/libc/cjk-data.h
+"""gen-cjk-data.py FREEBSD UNICODE > src/macho-runtime/libc/locale/cjk-data.h
 
 Class flags and case mappings of the wide characters above 127 in the multibyte code sets of Asia.
 

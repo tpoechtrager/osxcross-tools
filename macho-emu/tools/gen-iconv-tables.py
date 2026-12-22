@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""gen-iconv-tables.py FREEBSD UNICODE MUSL WHATWG > src/macho-runtime/libc/iconv-tables.h
+"""gen-iconv-tables.py FREEBSD UNICODE MUSL WHATWG > src/macho-runtime/libc/locale/iconv-tables.h
 
-The mapping tables of iconv (libc/iconv.c) for the code sets other than the Unicode forms and ASCII.
+The mapping tables of iconv (libc/locale/iconv.c) for the code sets other than the Unicode forms and ASCII.
 
 FREEBSD is a checkout of FreeBSD (commit COMMIT below), of which only share/i18n is needed:
 

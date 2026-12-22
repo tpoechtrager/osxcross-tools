@@ -1,4 +1,4 @@
-// iconv (libc/iconv.c): error cases, partial input, a full output buffer, the shift states of ISO-2022 and UTF-7, and
+// iconv (libc/locale/iconv.c): error cases, partial input, a full output buffer, the shift states of ISO-2022 and UTF-7, and
 // every name. A line is: to<-from [input] oN (room for output): result used=bytes of input out=output, then what
 // resetting the descriptor returns and writes. iconv-cases.expected has what macOS 26 prints for the cases in main();
 // differs() has those with another result there (the //TRANSLIT cases after them were measured one character at a

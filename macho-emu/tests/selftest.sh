@@ -360,7 +360,7 @@ thr-atomic thr-atomic 0 -- --timeout 120
 thr-tlsmany thr-tlsmany 0 -- --timeout 120
 thr-live thr-live 0 -- --timeout 300 --env N=@LIVE@ @LIMIT@
 dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
-# Process, terminal and system functions (libc/daemon.c, signal-xsi.c, process-query.c and others).
+# Process, terminal and system functions (libc/process/daemon.c, signal-xsi.c, process-query.c and others).
 TABLE="$TABLE
 libc-process-bsd libc-process-bsd 0 -- --timeout 60
 libc-process-mac libc-process-mac 0 -- --timeout 60
@@ -390,7 +390,7 @@ proc-fds proc-fds 0 -- --timeout 60
 proc-spawn proc-spawn 0 -- --timeout 60
 proc-wait proc-wait 0 -- --timeout 60
 proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
-# Mach IPC (libc/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork).
+# Mach IPC (libc/mach/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork).
 TABLE="$TABLE
 mach-ipc mach-ipc 0 -- --timeout 60
 mach-ipc-proc mach-ipc-proc 0 -- --timeout 60
@@ -450,7 +450,7 @@ vm-reserve vm-reserve 0 -- --timeout 30"
 # Where mmap puts the mappings of a 64-bit program, and a MAP_FIXED mapping that crosses the end of its range.
 TABLE="$TABLE
 mem-layout mem-layout 0 -- --timeout 60"
-# Thread lists and thread_suspend for LeakSanitizer (libc/mach.c).
+# Thread lists and thread_suspend for LeakSanitizer (libc/mach/mach.c).
 TABLE="$TABLE
 mach-threads mach-threads 0
 thread-suspend thread-suspend 0 -- --timeout 120"
@@ -481,25 +481,25 @@ TABLE="$TABLE
 setenv-memory setenv-memory 0 -- --timeout 120 --env KEEP=original"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
-# The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
+# The guard exception setting that AddressSanitizer turns off at startup (libc/mach/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
 # Read or write in the exception state of a SIGSEGV (syscalls/signals.cpp), which ASan reports.
 TABLE="$TABLE
 fault-access fault-access 0"
-# The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/sandbox.c and others).
+# The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/system/sandbox.c and others).
 TABLE="$TABLE
 asan-ios-calls asan-ios-calls 0"
-# syslog with LOG_PERROR (libc/syslog.c).
+# syslog with LOG_PERROR (libc/log/syslog.c).
 TABLE="$TABLE
 syslog syslog 0"
-# getcontext, makecontext and swapcontext (libc/ucontext.c).
+# getcontext, makecontext and swapcontext (libc/thread/ucontext.c).
 TABLE="$TABLE
 ucontext ucontext 0"
 # IP_PKTINFO and IPV6_PKTINFO in sendmsg and recvmsg.
 TABLE="$TABLE
 udp-pktinfo udp-pktinfo 0"
-# connectx (libc/sockets.c).
+# connectx (libc/net/sockets.c).
 TABLE="$TABLE
 connectx connectx 0"
 # getaddrinfo of a numeric address of the other family (src/loader/syscalls/net.cpp).
@@ -511,11 +511,11 @@ fd-inflight fd-inflight 0 -- --timeout 60"
 # The signal mask that execv passes on (src/loader/syscalls/signals.cpp).
 TABLE="$TABLE
 exec-sigmask exec-sigmask 0 -- --timeout 60"
-if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
+if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/thread/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
 fi
-# Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
+# Locales, multibyte characters, wide characters and iconv (libc/locale/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints
 # (locale-mac1 except the LC_TIME strings of de_DE).
 if [ $EMU_ARCH != armv6 ]; then
@@ -542,12 +542,12 @@ wide-stream wide-stream 0
 wide-memstream wide-memstream 0
 wide-locale wide-locale 0"
 fi
-# The code sets of iconv (libc/iconv.c). The .expected files are compared with macOS 26, see the sources for the
+# The code sets of iconv (libc/locale/iconv.c). The .expected files are compared with macOS 26, see the sources for the
 # differences.
 TABLE="$TABLE
 iconv-cases iconv-cases 0
 iconv-map iconv-map 0 -- --timeout 900"
-# The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc-zone.c and the files
+# The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
 malloc-zone malloc-zone 0
@@ -667,7 +667,7 @@ PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/n
 GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
 IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
 TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|; s|@OUT@|$OUT|g")
-# glob, fts, removefile, ACLs and filesec_t, creat and renamex_np (libc/glob.c, fts.c, removefile.c, acl.c,
+# glob, fts, removefile, ACLs and filesec_t, creat and renamex_np (libc/file/glob.c, fts.c, removefile.c, acl.c,
 # filesec.c, rename-clone.c).
 TABLE="$TABLE
 fs-glob fs-glob 0

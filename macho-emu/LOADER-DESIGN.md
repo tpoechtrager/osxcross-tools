@@ -122,18 +122,18 @@ deadlock if there is none.
 through `emu-run` again (`isMachO`; on a macOS host only the program of the run), anything else through  
 the host's `posix_spawn` or `execve`, with the guest's environment and file actions. Directory listing is  
 `FileOp::ListDir` in `syscalls/files.cpp`: the loader reads the whole directory and the C library keeps  
-the list in its `DIR` (`libc/file-extra.c`).  
+the list in its `DIR` (`libc/file/file-extra.c`).  
 The operations with a directory descriptor, `fcntl`, locks, `statfs` and the full `struct stat` are  
-`FileOp` operations from 32 on and `FileInfo::StatAt` (`syscalls/files-at.cpp`, `libc/file-fs.c`). The  
+`FileOp` operations from 32 on and `FileInfo::StatAt` (`syscalls/files-at.cpp`, `libc/file/file-fs.c`). The  
 stubs of `read`, `write`, `close`, `unlink` and `lseek` return the negative Darwin errno, which  
-`libc/file-fs.c` turns into `errno`.  
+`libc/file/file-fs.c` turns into `errno`.  
 
 Wait and wake are one pair of calls, `emu_fwait(address, value, microseconds)` and  
 `emu_fwake(address, n)`, with the meaning of `futex(2)`: the scheduler blocks a thread only if the  
 word still has the value, and `emu_texit(tid)` clears a word and wakes its waiters when the  
 thread has ended. The C library builds its mutexes, condition variables, once controls and  
 rwlocks on them with atomic operations. The running thread is found from the stack pointer  
-(`emu_tself` in `libc/pthread-stubs.c`: the runtime allocates the thread stacks, aligned to  
+(`emu_tself` in `libc/thread/pthread-stubs.c`: the runtime allocates the thread stacks, aligned to  
 64 KB, and keeps a table with the thread number for every 64 KB of them), not from a register or a  
 global that the loader writes.
 
@@ -196,7 +196,7 @@ does no harm. `setpgid` and `setsid` of the program are repeated in the helper, 
 The thread that called `fork` ends the process of the child, also when it is not the first one of the loader  
 (`CpuHandler::endProcess`).
 
-`fork` of the runtime ([libc/fork.c](src/macho-runtime/libc/fork.c)) takes the locks of the C library first, because  
+`fork` of the runtime ([libc/process/fork.c](src/macho-runtime/libc/process/fork.c)) takes the locks of the C library first, because  
 their owners do not exist in the child. A static lock is registered with `EMU_FORK_LOCK` and a rank  
 ([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)): a thread that holds a lock may only take one of a  
 higher rank. Register every new lock that a child may need.

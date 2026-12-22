@@ -14,7 +14,7 @@
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
-// macho-runtime/libc/file-info.c: stat, access, realpath, getcwd, math functions, gmtime, pread.
+// macho-runtime/libc/file/file-info.c: stat, access, realpath, getcwd, math functions, gmtime, pread.
 // Returns a Darwin errno.
 // Operation selectors passed by the runtime in the request block or third argument.
 namespace {
@@ -475,7 +475,7 @@ void Syscalls::sysFileops(uint64_t r0) {
       ok = chdir(m.cstring(buf).c_str()) == 0;
       break;
 
-    case FileOp::ListDir: { // every entry of the directory FD, packed (macho-runtime/libc/file-extra.c); the result is the size
+    case FileOp::ListDir: { // every entry of the directory FD, packed (macho-runtime/libc/file/file-extra.c); the result is the size
       LoaderFdLimit raised;
       int d = loaderFd(fcntl((int)fd, F_DUPFD_CLOEXEC, 0));
       DIR* dir = d < 0 ? nullptr : fdopendir(d);
