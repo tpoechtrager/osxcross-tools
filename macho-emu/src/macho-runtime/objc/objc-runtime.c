@@ -309,7 +309,7 @@ struct class_info {
   Class nonmeta;              // for a metaclass: its class
   const char* name;
   uint32_t instance_size;
-  uint32_t flags;             // CI_*
+  uint32_t flags;             // CI_*; atomic once other threads can see the class
   struct method_table methods;
   struct cache_entry* cache;
   size_t cache_cap, cache_used;
@@ -662,14 +662,15 @@ static void initialize_class(Class cls) {
     }
     pthread_cond_wait(&init_cond, &init_lock);
   }
-  ci->flags |= CI_INITIALIZING;
+  __atomic_fetch_or(&ci->flags, CI_INITIALIZING, __ATOMIC_RELAXED);
   ci->initializing_thread = pthread_self();
   pthread_mutex_unlock(&init_lock);
   IMP imp = lookup_imp(cls->isa, SEL_initialize);
   if (imp)
     ((void (*)(Class, SEL))imp)(cls, SEL_initialize);
   pthread_mutex_lock(&init_lock);
-  ci->flags = (ci->flags & ~CI_INITIALIZING) | CI_INITIALIZED;
+  __atomic_fetch_or(&ci->flags, CI_INITIALIZED, __ATOMIC_RELEASE);
+  __atomic_fetch_and(&ci->flags, ~CI_INITIALIZING, __ATOMIC_RELAXED);
   pthread_cond_broadcast(&init_cond);
   pthread_mutex_unlock(&init_lock);
 }
@@ -739,7 +740,7 @@ static void attach_category(struct category* cat) {
     for (uintptr_t i = 0; i < cat->protocols->count; i++)
       cat->protocols->list[i] = remap_protocol(cat->protocols->list[i]);
   if (has_own_method(cls, SEL_cxx_destruct))
-    ci->flags |= CI_CXX_DESTRUCT;
+    __atomic_fetch_or(&ci->flags, CI_CXX_DESTRUCT, __ATOMIC_RELAXED);
 }
 
 // The +load of a method list (of the class itself or of one category), or NULL.
@@ -766,7 +767,7 @@ static void call_load(Class cls) {
     return;
   if (cls->superclass)
     call_load(cls->superclass);
-  ci->flags |= CI_LOADED;
+  __atomic_fetch_or(&ci->flags, CI_LOADED, __ATOMIC_RELAXED);
   IMP imp = own_load_method(class_ro(cls->isa)->base_methods);
   if (imp)
     ((void (*)(Class, SEL))imp)(cls, SEL_load);
@@ -1143,15 +1144,18 @@ id _objc_rootAutorelease(id obj);
 
 static int class_has_default_rr(Class cls) {
   struct class_info* ci = class_info(cls);
-  if (!ci || ci->rr_generation != method_generation) {
+  if (!ci || __atomic_load_n(&ci->rr_generation, __ATOMIC_ACQUIRE) != method_generation) {
     if (!nsobject_imps())
       return 1;
     int custom = lookup_imp(cls, SEL_retain) != nsobject.retain || lookup_imp(cls, SEL_release) != nsobject.release ||
                  lookup_imp(cls, SEL_autorelease) != nsobject.autorelease;
     ci = class_info(cls);
     lock_runtime();
-    ci->flags = custom ? ci->flags | CI_CUSTOM_RR : ci->flags & ~CI_CUSTOM_RR;
-    ci->rr_generation = method_generation;
+    if (custom)
+      __atomic_fetch_or(&ci->flags, CI_CUSTOM_RR, __ATOMIC_RELAXED);
+    else
+      __atomic_fetch_and(&ci->flags, ~CI_CUSTOM_RR, __ATOMIC_RELAXED);
+    __atomic_store_n(&ci->rr_generation, method_generation, __ATOMIC_RELEASE);
     unlock_runtime();
   }
   return !(ci->flags & CI_CUSTOM_RR);
