@@ -39,6 +39,18 @@ std::string makeTree(const std::string &name) {
   return dir;
 }
 
+// --flatten has a directory open for each level; the limit of macOS is 256
+// open files.
+void allowDeepTrees() {
+  struct rlimit limit;
+  REQUIRE(getrlimit(RLIMIT_NOFILE, &limit) == 0);
+
+  if (limit.rlim_cur < 1024) {
+    limit.rlim_cur = 1024;
+    REQUIRE(setrlimit(RLIMIT_NOFILE, &limit) == 0);
+  }
+}
+
 } // unnamed namespace
 
 TEST("a directory is flattened to a package that expands to the same tree") {
@@ -197,6 +209,7 @@ TEST("names with tabs, line ends and other UTF-8 are kept") {
 
 TEST("the deepest tree that the reader takes is flattened, a deeper one is "
      "refused") {
+  allowDeepTrees();
   const std::string dir = ut::tmpDir() + "/flat-deep";
   const std::string pkg = ut::tmpDir() + "/flat-deep.pkg";
   ut::removeAll(dir);
@@ -243,6 +256,7 @@ TEST("the deepest tree that the reader takes is flattened, a deeper one is "
 }
 
 TEST("the memory of --flatten does not grow with the depth of the files") {
+  allowDeepTrees();
   // One copy of the elements at each level would need more than 1 GB.
   const std::string dir = ut::tmpDir() + "/flat-memory";
   const std::string pkg = ut::tmpDir() + "/flat-memory.pkg";
@@ -320,6 +334,7 @@ TEST("a tree with more data than --expand writes is refused") {
 }
 
 TEST("a tree with more bytes of paths than the reader takes is refused") {
+  allowDeepTrees();
   const std::string dir = ut::tmpDir() + "/flat-paths";
   const std::string pkg = ut::tmpDir() + "/flat-paths.pkg";
   ut::removeAll(dir);
