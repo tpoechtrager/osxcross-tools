@@ -86,14 +86,16 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
-# Switching back to a cached library can make it older than the tool.
-$(OBJ)/.link: export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(COMMON_LIB_LIBS)|$(PLATFORM_LIBS)|$(LDFLAGS)
-$(OBJ)/.link: FORCE
-	@mkdir -p $(OBJ)
+# Switching back to a cached library can make it older than the tool. The file
+# is not in obj/<target>/: the program of another target has the same name,
+# except for .exe.
+$(OBJ_ROOT)/.link$(EXE): export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(COMMON_LIB_LIBS)|$(PLATFORM_LIBS)|$(LDFLAGS)
+$(OBJ_ROOT)/.link$(EXE): FORCE
+	@mkdir -p $(OBJ_ROOT)
 	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
 	  printf '%s\n' "$$LINK_CONFIG" > $@
 
-$(ROOT)/pkgutil$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ)/.link
+$(ROOT)/pkgutil$(EXE): $(OBJS) $(COMMON_LIBS) $(OBJ_ROOT)/.link$(EXE)
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS) \
 	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)

@@ -142,14 +142,15 @@ endif
 # The list of the objects and libraries, so that the test program is linked
 # again when a source file is removed or another set of libraries is used (the
 # library of another configuration, such as LZFSE=1, is in another directory
-# and may be older than the program).
-$(OBJ)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
-$(OBJ)/.objects: FORCE
-	@mkdir -p $(OBJ)
+# and may be older than the program). The file is not in obj/<target>/: the
+# test program of another target has the same path.
+$(OBJ_ROOT)/.objects: export UT_OBJECTS = $(TEST_OBJS) $(COMMON_LIBS)
+$(OBJ_ROOT)/.objects: FORCE
+	@mkdir -p $(OBJ_ROOT)
 	@printf '%s\n' "$$UT_OBJECTS" | cmp -s - $@ || \
 	  printf '%s\n' "$$UT_OBJECTS" > $@
 
-$(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ)/.objects
+$(TEST_BIN): $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_OBJ) $(OBJ_ROOT)/.objects
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(COMMON_FLAGS) -o $@ $(TEST_OBJS) $(COMMON_LIBS) $(COVERAGE_LINK) \
 	  $(COMMON_LIB_LIBS) $(PLATFORM_LIBS)

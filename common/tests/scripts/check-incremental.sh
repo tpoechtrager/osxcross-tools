@@ -92,6 +92,15 @@ exec $real "$@"
 EOF
 chmod +x "$work/cxx" || exit 1
 
+# "fake" is the same, but does not compile: it writes a script that does
+# nothing as its output, so that the tests of the system libraries pass. It
+# serves for the checks of Makefiles that would take long to build.
+{
+  sed 's/^exec $real "$@"$//' "$work/cxx"
+  echo '[ -n "$output" ] || exit 1'
+  echo "printf '#!/bin/sh\n' > \"\$output\" && chmod +x \"\$output\""
+} > "$work/fake" && chmod +x "$work/fake" || exit 1
+
 # A system header that the build finds before the one of the compiler.
 # Changing it changes what <cerrno> and <deque> mean.
 printf '#include_next <cerrno>\n' > "$work/isys/cerrno"
@@ -262,6 +271,38 @@ build
 expect "another compiler under the same path" "$total" "$all"
 build
 expectNothing "no change after another compiler"
+
+# The other checks use the fake compiler, so they build no precompiled header
+# and test no library of the system.
+rm -f "$work/version"
+runFake() {
+  runMake "$@" CXX="$work/fake" CC="$work/fake" PCH=0 ENABLE_OPENSSL=0
+}
+
+# The tools that keep objects for each target of the compiler share one
+# program: after another target it has to be linked again.
+for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
+  productsign/productsign pkgutil/pkgutil xc-sdk-gen/tests/obj/unit-tests \
+  xc-unpack/tests/obj/unit-tests productsign/tests/obj/unit-tests \
+  pkgutil/tests/obj/unit-tests common/obj/unit-tests; do
+  case $program in
+  */obj/unit-tests) dir=${program%/obj/unit-tests} ;;
+  *) dir=${program%/*} ;;
+  esac
+  runFake -C "$src/$dir" "$src/$program"
+  echo other-unknown-linux-gnu > "$work/machine"
+  runFake -C "$src/$dir" "$src/$program"
+  rm "$work/machine"
+  change
+  runFake -C "$src/$dir" "$src/$program"
+  if grep -qx "L $program" "$log"; then
+    echo "ok   $program: linked again after another target"
+  else
+    fail "$program: not linked again after another target"
+  fi
+  runFake -C "$src/$dir" "$src/$program"
+  expectNothing "$program: no change"
+done
 
 if [ "$failures" != 0 ]; then
   echo "check-incremental.sh: $failures failed"

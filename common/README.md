@@ -192,9 +192,10 @@ make check-incremental              # at the root
 
 checks that `make` builds again what a change needs, and nothing when nothing changed. It copies  
 the sources to a temporary directory and counts what each build compiles and links, for changed  
-sources, our headers, system headers, `CXXFLAGS`, `PCH` and a compiler that was replaced under the  
-same path. It runs `common/tests/scripts/check-incremental.sh`, which also takes a compiler as  
-argument. Run it after a change to a Makefile; `make check` does not.
+sources, our headers, system headers, `CXXFLAGS`, `LDFLAGS`, `PCH`, a compiler that was replaced  
+under the same path and builds for two targets in one tree. It runs  
+`common/tests/scripts/check-incremental.sh`, which also takes a compiler as argument. Run it  
+after a change to a Makefile; `make check` does not.
 
 ```sh
 common/tests/scripts/coverage.sh    # lines and branches per file (Clang, llvm-cov), in common/obj-coverage/
