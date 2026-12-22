@@ -4,6 +4,9 @@
 #   make install          installs them into $(DESTDIR)$(PREFIX)/bin
 #   make check            runs the tests of the tools, of common/ and of
 #                         test-framework/
+#   make check-incremental
+#                         checks that make builds again what a change needs
+#                         (common/tests/scripts/check-incremental.sh)
 #   make clean
 #
 # Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
@@ -37,7 +40,7 @@ include $(COMMON)/library.mk
 export CRYPTO_QUIET = 1
 export SYSLIB_QUIET = 1
 
-.PHONY: all install check clean common-lib $(TOOLS)
+.PHONY: all install check check-incremental clean common-lib $(TOOLS)
 
 all: $(TOOLS)
 
@@ -63,6 +66,10 @@ check:
 	$(MAKE) -C pkgutil check
 	$(MAKE) -C common check
 	$(MAKE) -C test-framework check
+
+# Not part of check: it builds all tools several times.
+check-incremental:
+	CXX='$(CXX)' '$(COMMON)/tests/scripts/check-incremental.sh'
 
 clean:
 	$(MAKE) -C codesign clean

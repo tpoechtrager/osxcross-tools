@@ -1,0 +1,240 @@
+#!/bin/sh
+#
+# Checks that make builds again what a change needs, and nothing else. It
+# copies the sources to a temporary directory and builds them there with a
+# compiler wrapper that records what it compiles and links.
+#
+# Usage: check-incremental.sh [<C++ compiler>]
+#        (default: CXX, else clang++, else g++)
+#
+#   CC=<compiler>   the C compiler for third-party sources (default: from the
+#                   name of the C++ compiler)
+#   JOBS=<num>      parallel jobs (default: one for each processor)
+#   KEEP=1          keep the temporary directory
+
+repo=$(cd "$(dirname "$0")/../../.." && pwd) || exit 1
+cxx=${1:-${CXX:-$(command -v clang++ || echo g++)}}
+cc=${CC:-$(printf '%s\n' "$cxx" |
+           sed -e 's/clang++\([^/]*\)$/clang\1/' -e 's/g++\([^/]*\)$/gcc\1/')}
+jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}
+if command -v gmake >/dev/null 2>&1; then gnuMake=gmake; else gnuMake=make; fi
+
+tools="codesign xcodebuild xc-sdk-gen xc-unpack productsign pkgutil"
+
+command -v "${cxx%% *}" >/dev/null 2>&1 || {
+  echo "check-incremental.sh: no compiler $cxx" >&2
+  exit 1
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/incremental.XXXXXX") || exit 1
+# macOS has a symlink in TMPDIR; make prints and compares the real path.
+work=$(cd "$work" && pwd -P) || exit 1
+if [ "${KEEP:-0}" = 1 ]; then
+  echo "temporary directory: $work"
+else
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 1' HUP INT TERM
+fi
+src=$work/src
+log=$work/log
+out=$work/out
+failures=0
+
+mkdir -p "$src" "$work/isys" "$work/ldflags" || exit 1
+(
+  cd "$repo" || exit 1
+  list="Makefile common test-framework"
+  for tool in $tools; do
+    for part in Makefile sources.mk src tests fuzz; do
+      [ ! -e "$tool/$part" ] || list="$list $tool/$part"
+    done
+  done
+  tar -cf - --exclude=obj --exclude=obj-coverage --exclude=__pycache__ $list
+) | (cd "$src" && tar -xf -) || exit 1
+
+# The compiler of the builds. As "cxx" it runs the real compiler. The file
+# <work>/version adds a line to the output of --version, and the file
+# <work>/machine replaces the output of -dumpmachine.
+cat > "$work/cxx" <<EOF
+#!/bin/sh
+work='$work'
+real='$cxx'
+EOF
+cat >> "$work/cxx" <<'EOF'
+case $1 in
+--version)
+  [ ! -f "$work/version" ] || cat "$work/version"
+  exec $real "$@" ;;
+-dumpmachine)
+  [ ! -f "$work/machine" ] || exec cat "$work/machine" ;;
+esac
+compile= output= source= previous=
+for arg; do
+  [ "$previous" != -o ] || output=$arg
+  case $arg in
+  -c) compile=1 ;;
+  *.cpp) source=$arg ;;
+  esac
+  previous=$arg
+done
+# The probes of OpenSSL, of the precompiled header and of system libraries are
+# not part of a build.
+case $source$output in
+*probe*) ;;
+*)
+  if [ -n "$compile" ]; then
+    [ -z "$source" ] || echo "C ${source#$work/src/}" >> "$work/log"
+  elif [ -n "$output" ]; then
+    echo "L ${output#$work/src/}" >> "$work/log"
+  fi ;;
+esac
+exec $real "$@"
+EOF
+chmod +x "$work/cxx" || exit 1
+
+# A system header that the build finds before the one of the compiler.
+# Changing it changes what <cerrno> and <deque> mean.
+printf '#include_next <cerrno>\n' > "$work/isys/cerrno"
+printf '#include_next <deque>\n' > "$work/isys/deque"
+
+# The variables of the builds; a case changes them.
+cxxflags="-O0 -isystem $work/isys"
+ldflags=
+pch=1
+
+# runMake <make arguments>: a build in a clean environment. MAKEFLAGS of a
+# make that runs this script must not reach it.
+runMake() {
+  : > "$log"
+  env -i PATH="$PATH" HOME="$HOME" TMPDIR="${TMPDIR:-/tmp}" LC_ALL=C \
+    "$gnuMake" -j"$jobs" V=0 CXX="$work/cxx" CC="$cc" CXXFLAGS="$cxxflags" \
+    LDFLAGS="$ldflags" PCH="$pch" "$@" > "$out" 2>&1 || {
+    tail -n 40 "$out"
+    echo "check-incremental.sh: make $* failed" >&2
+    exit 1
+  }
+}
+
+build() { runMake -C "$src" "$@"; }
+
+# The sources that were compiled and the tools that were linked.
+compiled() { sed -n 's/^C //p' "$log" | sort; }
+linked() {
+  for tool in $tools; do
+    grep -qx "L $tool/$tool" "$log" && printf '%s ' "$tool"
+  done
+}
+count() { grep -c '^C ' "$log"; }
+
+fail() {
+  echo "FAIL $1"
+  failures=$((failures + 1))
+}
+
+# expect <title> <number of compiled files> <linked tools>
+expect() {
+  number=$(count)
+  names=$(linked)
+  if [ "$number" = "$2" ] && [ "${names% }" = "$3" ]; then
+    echo "ok   $1"
+  else
+    fail "$1: compiled $number (expected $2), linked '${names% }' (expected '$3')"
+    compiled | head -n 10
+  fi
+}
+
+# expectNothing <title>: no compiler, archiver or linker ran.
+expectNothing() {
+  if [ -s "$log" ] || grep -q '^  [A-Z][A-Z]* ' "$out"; then
+    fail "$1"
+    grep '^  [A-Z][A-Z]* ' "$out" | head -n 10
+  else
+    echo "ok   $1"
+  fi
+}
+
+# Make 3.81 (macOS) compares times in whole seconds, so a change waits for the
+# next one.
+change() { sleep 1; }
+
+all="${tools}"
+
+build
+total=$(count)
+withPch=0
+if grep -q '^precompiled header: used' "$out"; then
+  withPch=1
+else
+  echo "note: the precompiled header is not used"
+fi
+if [ "$total" -lt 100 ]; then
+  fail "full build: only $total files compiled"
+else
+  expect "full build ($total files)" "$total" "$all"
+fi
+
+build
+expectNothing "no change"
+
+change
+touch "$src/codesign/src/policy/names.cpp"
+build
+expect "one .cpp of a tool" 1 "codesign"
+
+change
+touch "$src/common/base/util/text.cpp"
+build
+expect "one .cpp of common/" 1 "$all"
+
+header=program/options.h
+users=$(cd "$src" && grep -l "\"$header\"" xc-unpack/src/program/*.cpp | sort)
+change
+touch "$src/xc-unpack/src/$header"
+build
+if [ -n "$users" ] && [ "$(compiled)" = "$users" ]; then
+  echo "ok   a header of ours: only its users"
+else
+  fail "a header of ours: compiled $(compiled), expected $users"
+fi
+
+change
+echo '// changed' >> "$work/isys/deque"
+build
+number=$(count)
+if [ "$number" -gt 0 ] && [ "$number" -lt "$total" ]; then
+  echo "ok   a system header: its users ($number files)"
+else
+  fail "a system header: compiled $number of $total"
+fi
+
+if [ "$withPch" = 1 ]; then
+  change
+  echo '// changed' >> "$work/isys/cerrno"
+  build
+  expect "a system header in the precompiled header" "$total" "$all"
+fi
+
+change
+cxxflags="$cxxflags -DOSXCROSS_TOOLS_TEST_INCREMENTAL"
+build
+expect "other CXXFLAGS" "$total" "$all"
+build
+expectNothing "no change after other CXXFLAGS"
+
+change
+pch=0
+build
+expect "PCH=1 to 0" "$total" "$all"
+
+change
+echo "another version" > "$work/version"
+build
+expect "another compiler under the same path" "$total" "$all"
+build
+expectNothing "no change after another compiler"
+
+if [ "$failures" != 0 ]; then
+  echo "check-incremental.sh: $failures failed"
+  exit 1
+fi
+echo "check-incremental.sh: all passed"
