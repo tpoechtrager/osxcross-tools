@@ -23,7 +23,7 @@ struct mbs {
 int __mb_cur_max = 1;
 
 int ___mb_cur_max_l(void* l) {
-  return emu_utf8_locale(l) ? 4 : 1;
+  return emu_locale_ops ? emu_mb_cur_max(emu_locale_ops->ctype(l)) : 1;
 }
 
 int ___mb_cur_max(void) {
@@ -38,9 +38,111 @@ static struct mbs* state(mbstate_t_* ps, struct mbs* fallback) {
   return ps ? (struct mbs*)ps : fallback;
 }
 
+/* The code sets of Asia (EMU_CT_EUC2 to EMU_CT_BIG5), as macOS 26 does them: the wchar_t is the bytes of the
+   character as a number, and a trail byte is checked as little as there. The state keeps the bytes so far in cp, their
+   number in lo and the length of the character in hi (0: not known yet, for GB18030). */
+static int cjk_kind(int kind) {
+  return kind >= EMU_CT_EUC2 && kind <= EMU_CT_BIG5;
+}
+
+static size_t decode_cjk(wchar* pwc, const char* s, size_t n, struct mbs* st, int kind) {
+  size_t i;
+
+  for (i = 0; i < n; i++) {
+    unsigned b = (unsigned char)s[i];
+
+    if (!st->need) { /* the first byte */
+      int total = 1;
+
+      if (b < 0x80) {
+        if (pwc)
+          *pwc = (wchar)b;
+        return b != 0;
+      }
+      switch (kind) {
+        case EMU_CT_EUC2:
+          total = b >= 0xa1 ? 2 : 0;
+          break;
+        case EMU_CT_EUCJP:
+          total = b == 0x8e ? 2 : b == 0x8f ? 3 : b >= 0xa1 ? 2 : 0;
+          break;
+        case EMU_CT_SJIS:
+          total = (b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc) ? 2 : 1;
+          break;
+        case EMU_CT_GBK:
+          total = b >= 0x81 && b <= 0xfe ? 2 : 1;
+          break;
+        case EMU_CT_BIG5:
+          total = b >= 0xa1 && b <= 0xfe ? 2 : 1;
+          break;
+        default: /* GB18030 */
+          total = b >= 0x81 && b <= 0xfe ? -1 : 0;
+          break;
+      }
+      if (!total) {
+        errno = EILSEQ;
+        return INVALID;
+      }
+      if (total == 1) {
+        if (pwc)
+          *pwc = (wchar)b;
+        return 1;
+      }
+      st->need = 1;
+      st->cp = b;
+      st->lo = 1;
+      st->hi = total > 0 ? (unsigned char)total : 0;
+      continue;
+    }
+
+    /* a following byte */
+    if (kind == EMU_CT_SJIS || kind == EMU_CT_GBK || kind == EMU_CT_BIG5) {
+      if (!b)
+        goto bad;
+    } else if (kind == EMU_CT_GB18030) {
+      if (st->lo == 1) {
+        if ((b >= 0x40 && b <= 0x7e) || (b >= 0x80 && b <= 0xfe))
+          st->hi = 2;
+        else if (b >= 0x30 && b <= 0x39)
+          st->hi = 4;
+        else
+          goto bad;
+      } else if (st->lo == 2) {
+        if (b < 0x81 || b > 0xfe)
+          goto bad;
+      } else if (b < 0x30 || b > 0x39) {
+        goto bad;
+      }
+    }
+    st->cp = st->cp << 8 | b;
+    st->lo++;
+    if (st->lo == st->hi) {
+      unsigned cp = st->cp;
+
+      st->need = 0;
+      if (kind == EMU_CT_GB18030 && st->hi == 4)
+        cp &= 0x7fffffffu; /* the lead byte loses its top bit */
+      if (pwc)
+        *pwc = (wchar)cp;
+      return i + 1;
+    }
+  }
+  return INCOMPLETE;
+bad:
+  st->need = 0;
+  errno = EILSEQ;
+  return INVALID;
+}
+
 static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int kind) {
   size_t i;
   int utf8 = kind == EMU_CT_UTF8;
+
+  if (cjk_kind(kind)) {
+    if (!n && !st->need)
+      return INCOMPLETE;
+    return decode_cjk(pwc, s, n, st, kind);
+  }
 
   if (!utf8) {
     if (!n)
@@ -105,8 +207,54 @@ static size_t decode(wchar* pwc, const char* s, size_t n, struct mbs* st, int ki
 }
 
 /* The bytes of c in buf (at most 4), or INVALID. */
+static size_t encode_cjk(char* buf, wchar c, int kind) {
+  unsigned u = (unsigned)c;
+  size_t k;
+
+  if (c >= 0 && c < 0x80) {
+    buf[0] = (char)c;
+    return 1;
+  }
+  switch (kind) {
+    case EMU_CT_EUC2:
+      k = u >= 0xa100 && u <= 0xffff ? 2 : 0;
+      break;
+    case EMU_CT_EUCJP:
+      k = (u >= 0x8e00 && u <= 0x8eff) || (u >= 0xa100 && u <= 0xffff) ? 2 : u >= 0x8f0000 && u <= 0x8fffff ? 3 : 0;
+      break;
+    case EMU_CT_SJIS: /* signed: every negative value is one byte */
+      k = c <= 0x100 ? 1 : 2;
+      break;
+    case EMU_CT_GBK:
+    case EMU_CT_BIG5: /* bit 15 decides, the higher bits are dropped */
+      k = u & 0x8000 ? 2 : 1;
+      break;
+    default: /* GB18030 */
+      if (u >= 0x8100 && u <= 0xfefe && (u & 0xff) != 0x7f && ((u & 0xff) >= 0x40 && (u & 0xff) != 0xff))
+        k = 2;
+      else if ((u >> 24) >= 0x01 && (u >> 24) <= 0x7e && ((u >> 16) & 0xff) >= 0x30 && ((u >> 16) & 0xff) <= 0x39 &&
+               ((u >> 8) & 0xff) >= 0x81 && ((u >> 8) & 0xff) <= 0xfe && (u & 0xff) >= 0x30 && (u & 0xff) <= 0x39)
+        k = 4;
+      else
+        k = 0;
+      break;
+  }
+  if (!k) {
+    errno = EILSEQ;
+    return INVALID;
+  }
+  for (size_t i = 0; i < k; i++)
+    buf[i] = (char)(u >> (8 * (k - 1 - i)));
+  if (k == 4)
+    buf[0] = (char)(buf[0] | 0x80);
+  return k;
+}
+
 static size_t encode(char* buf, wchar c, int kind) {
   int utf8 = kind == EMU_CT_UTF8;
+
+  if (cjk_kind(kind))
+    return encode_cjk(buf, c, kind);
 
   if (!utf8) {
     if (c < 0 || c > (kind == EMU_CT_ASCII ? 127 : 255)) {
@@ -230,8 +378,16 @@ int wctomb(char* s, wchar c) {
 int btowc_l(int c, void* l) {
   if (c == -1)
     return EMU_WEOF;
-  if (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII)
-    return c >= 0 && c < 0x80 ? c : EMU_WEOF;
+  if (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII || cjk_kind(emu_locale_ctype(l))) {
+    struct mbs st = {0, 0, 0, 0};
+    wchar wc;
+    char b = (char)c;
+
+    if (c < 0 || c > 255)
+      return EMU_WEOF;
+    return emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII ? (c < 0x80 ? c : EMU_WEOF)
+                                                                                      : decode(&wc, &b, 1, &st, emu_locale_ctype(l)) == 1 ? wc : EMU_WEOF;
+  }
   return c >= 0 && c < 256 ? c : EMU_WEOF;
 }
 
@@ -242,6 +398,11 @@ int btowc(int c) {
 int wctob_l(int c, void* l) {
   if (c < 0)
     return -1;
+  if (cjk_kind(emu_locale_ctype(l))) {
+    char b[4];
+
+    return encode(b, c, emu_locale_ctype(l)) == 1 ? (unsigned char)b[0] : -1;
+  }
   return c < (emu_locale_ctype(l) == EMU_CT_UTF8 || emu_locale_ctype(l) == EMU_CT_ASCII ? 0x80 : 256) ? c : -1;
 }
 

@@ -12,6 +12,31 @@
 #define EMU_CT_UTF8 1
 #define EMU_CT_ASCII 2 /* bytes above 127 are invalid */
 #define EMU_CT_SB 3    /* a single-byte code set: a byte is a character of the same value, its class comes from a table */
+/* The multibyte code sets of Asia, with the characters of Darwin: the wchar_t is the bytes as one number. Their
+   classes are those of the C locale. */
+#define EMU_CT_EUC2 4    /* eucCN, GB2312, eucKR and CP949: lead byte 0xa1 to 0xff and a byte */
+#define EMU_CT_EUCJP 5   /* eucJP, with the single shifts 0x8e (one more byte) and 0x8f (two) */
+#define EMU_CT_SJIS 6
+#define EMU_CT_GBK 7
+#define EMU_CT_GB18030 8 /* two or four bytes */
+#define EMU_CT_BIG5 9
+
+/* MB_CUR_MAX of a code set (the low byte of the result of ctype). */
+static inline int emu_mb_cur_max(int kind) {
+  switch (kind & 255) {
+    case EMU_CT_UTF8:
+    case EMU_CT_GB18030:
+      return 4;
+    case EMU_CT_EUCJP:
+      return 3;
+    case EMU_CT_EUC2:
+    case EMU_CT_SJIS:
+    case EMU_CT_GBK:
+    case EMU_CT_BIG5:
+      return 2;
+  }
+  return 1;
+}
 
 struct emu_locale_ops {
   int (*ctype)(const void* loc);                 /* EMU_CT_*, and the table of EMU_CT_SB in the next byte */

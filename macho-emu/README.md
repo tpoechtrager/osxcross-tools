@@ -1121,8 +1121,11 @@ UTF-8: `MB_CUR_MAX` is 4, and conversion rejects overlong forms, surrogates, val
 lead bytes C0, C1 and F5 to FF. `US-ASCII` names reject bytes above 127. The single-byte code sets  
 (`ISO8859-1`, -2, -4, -5, -7, -9, -13, -15, `KOI8-R`, `KOI8-U`, `CP1251`, `CP866`, `PT154`) work like the C  
 locale (a byte is a character of the same value), with the classes and case mapping of their characters.  
-The names of `CP1131`, `ARMSCII-8`, `ISCII-DEV` and the multibyte Asian code sets (`SJIS`, `eucJP`, `eucKR`,  
-`eucCN`, `GB2312`, `GBK`, `GB18030`, `Big5`, `Big5HKSCS`, `CP949`) are valid, but their characters are bytes.  
+The names of `CP1131`, `ARMSCII-8`, `ISCII-DEV` and `Big5HKSCS` are valid, but their characters are bytes.  
+The multibyte code sets `SJIS`, `eucJP`, `eucKR`, `eucCN`, `GB2312`, `GBK`, `GB18030`, `Big5` and `CP949` convert  
+between bytes and `wchar_t` as macOS 26 does (`mbrtowc`, `wcrtomb`, `mbstowcs`, `MB_CUR_MAX`, with its checks and  
+quirks; the `wchar_t` is the bytes as one number). Their wide characters have no classes: `iswalpha` and  
+the like are false above 127, and `strcoll` compares bytes.  
 UTF-8 locales have the Unicode character classes, case mapping and column widths (`iswalpha`, `towupper`,  
 `wcwidth` and the like) for the whole range of Unicode, also for the bytes 128 to 255 of `isalpha(c)`, which  
 Darwin treats as U+0080 to U+00FF. These tables ([libc/unicode-data.h](src/macho-runtime/libc/unicode-data.h))  

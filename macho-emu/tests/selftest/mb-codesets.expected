@@ -1,0 +1,84 @@
+C MB_CUR_MAX 1
+1 byte: h 67c16bf6f12379a2 r0 1 r1 255
+2 bytes: h 8ab46ee84a77db83 r1 65280 r2 0
+3 bytes: h f5a95d38936bcb83 r1 522240 r2 0 r3 0
+4 bytes: h 1eee7e3e4908c253 r1 408000 r2 0 r3 0 r4 0
+split: h 75857eff04623383
+wcrtomb: h 238e281c926577f4 ok1 257 ok2 0 ok3 0 ok4 0
+en_US.UTF-8 MB_CUR_MAX 4
+1 byte: h ecca60b259dfac3d r0 1 r1 127
+2 bytes: h 2239d7be5b48dee3 r1 32512 r2 1920
+3 bytes: h b4de46ec84ffe063 r1 260096 r2 15360 r3 1920
+4 bytes: h 92e8efd1885ffbb7 r1 203200 r2 9600 r3 1500 r4 80
+split: h 57feb62e5e533383
+wcrtomb: h 3357070d97eebd7d ok1 129 ok2 1931 ok3 61817 ok4 137384
+ja_JP.eucJP MB_CUR_MAX 3
+1 byte: h ab807ca4734ef4dd r0 1 r1 127
+2 bytes: h 996a2d7bb3be6883 r1 32512 r2 24576
+3 bytes: h 01b6cc65241a4b83 r1 260096 r2 196608 r3 2048
+4 bytes: h e9dac9cb7336aed3 r1 203200 r2 153600 r3 1600 r4 0
+split: h 9a6b723f4fb6a383
+wcrtomb: h 7ddf12064193c2a2 ok1 129 ok2 24731 ok3 411 ok4 0
+ja_JP.SJIS MB_CUR_MAX 2
+1 byte: h 499ec1adc138cbca r0 1 r1 195
+2 bytes: h 8f043da2d6f30283 r1 49920 r2 15300
+3 bytes: h 2f5b2b4e6cf48a3b r1 399360 r2 122400 r3 0
+4 bytes: h 0fd947a0ab5e68d3 r1 312000 r2 86400 r3 0 r4 0
+split: h 5c754da12b614403
+wcrtomb: h 5b206642b2137e4b ok1 150523 ok2 346085 ok3 0 ok4 0
+zh_CN.GBK MB_CUR_MAX 2
+1 byte: h 184e6365cafcef19 r0 1 r1 129
+2 bytes: h 9b5e4b43713ecbe2 r1 33024 r2 32130
+3 bytes: h 1ae6b596b9c4b08b r1 264192 r2 257040 r3 0
+4 bytes: h 6c6bc3f5d767a313 r1 206400 r2 181440 r3 0 r4 0
+split: h 14246084da9132d2
+wcrtomb: h b988b0dafb041a02 ok1 248358 ok2 248250 ok3 0 ok4 0
+zh_CN.GB18030 MB_CUR_MAX 4
+1 byte: h 8beb2d0c64492afe r0 1 r1 127
+2 bytes: h 5fd68df9cba8f30f r1 32512 r2 23940
+3 bytes: h f5651dc7f81d55b3 r1 260096 r2 191520 r3 0
+4 bytes: h 972e9073156bd3aa r1 203200 r2 100800 r3 0 r4 7938
+split: h 6f2915b85248bfdf
+wcrtomb: h 6d216dbf9e5761b0 ok1 129 ok2 24085 ok3 0 ok4 34
+zh_CN.eucCN MB_CUR_MAX 2
+1 byte: h 204220f359a99cc1 r0 1 r1 127
+2 bytes: h 52e86732edd04383 r1 32512 r2 24320
+3 bytes: h 5a46673e2b490983 r1 260096 r2 194560 r3 0
+4 bytes: h ed10e57cc044b03b r1 203200 r2 152000 r3 0 r4 0
+split: h a22b39098ed7c783
+wcrtomb: h 3c58f45683d9df7b ok1 129 ok2 24474 ok3 0 ok4 0
+zh_CN.GB2312 MB_CUR_MAX 2
+1 byte: h 204220f359a99cc1 r0 1 r1 127
+2 bytes: h 52e86732edd04383 r1 32512 r2 24320
+3 bytes: h 5a46673e2b490983 r1 260096 r2 194560 r3 0
+4 bytes: h ed10e57cc044b03b r1 203200 r2 152000 r3 0 r4 0
+split: h a22b39098ed7c783
+wcrtomb: h 3c58f45683d9df7b ok1 129 ok2 24474 ok3 0 ok4 0
+zh_TW.Big5 MB_CUR_MAX 2
+1 byte: h d9b181da7b983b39 r0 1 r1 161
+2 bytes: h 40439b14228e7482 r1 41216 r2 23970
+3 bytes: h f8fded17d05840cb r1 329728 r2 191760 r3 0
+4 bytes: h 4e57a0f2844fae93 r1 257600 r2 135360 r3 0 r4 0
+split: h a8b7fdacbb9a5112
+wcrtomb: h b988b0dafb041a02 ok1 248358 ok2 248250 ok3 0 ok4 0
+ko_KR.eucKR MB_CUR_MAX 2
+1 byte: h 204220f359a99cc1 r0 1 r1 127
+2 bytes: h 52e86732edd04383 r1 32512 r2 24320
+3 bytes: h 5a46673e2b490983 r1 260096 r2 194560 r3 0
+4 bytes: h ed10e57cc044b03b r1 203200 r2 152000 r3 0 r4 0
+split: h a22b39098ed7c783
+wcrtomb: h 3c58f45683d9df7b ok1 129 ok2 24474 ok3 0 ok4 0
+ko_KR.CP949 MB_CUR_MAX 2
+1 byte: h 204220f359a99cc1 r0 1 r1 127
+2 bytes: h 52e86732edd04383 r1 32512 r2 24320
+3 bytes: h 5a46673e2b490983 r1 260096 r2 194560 r3 0
+4 bytes: h ed10e57cc044b03b r1 203200 r2 152000 r3 0 r4 0
+split: h a22b39098ed7c783
+wcrtomb: h 3c58f45683d9df7b ok1 129 ok2 24474 ok3 0 ok4 0
+zh_HK.Big5HKSCS MB_CUR_MAX 1
+1 byte: h 67c16bf6f12379a2 r0 1 r1 255
+2 bytes: h 8ab46ee84a77db83 r1 65280 r2 0
+3 bytes: h f5a95d38936bcb83 r1 522240 r2 0 r3 0
+4 bytes: h 1eee7e3e4908c253 r1 408000 r2 0 r3 0 r4 0
+split: h 75857eff04623383
+wcrtomb: h 238e281c926577f4 ok1 257 ok2 0 ok3 0 ok4 0

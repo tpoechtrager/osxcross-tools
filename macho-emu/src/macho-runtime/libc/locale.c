@@ -129,6 +129,12 @@ static const struct xloc* resolve(const void* l) {
 #define CT_UTF8 1
 #define CT_ASCII 2
 #define CT_SB 3
+#define CT_EUC2 EMU_CT_EUC2
+#define CT_EUCJP EMU_CT_EUCJP
+#define CT_SJIS EMU_CT_SJIS
+#define CT_GBK EMU_CT_GBK
+#define CT_GB18030 EMU_CT_GB18030
+#define CT_BIG5 EMU_CT_BIG5
 #define SWM 0xe0000000u
 
 static const char* str(unsigned id) {
@@ -172,6 +178,25 @@ static int ctype_of(const void* loc) {
       return CT_ASCII;
     case 3:
       return CT_SB | k[1] << 8;
+    case 4: { // the multibyte code sets of Asia, by the name; Big5HKSCS is not supported (as on macOS, bytes)
+      const char* cs = strchr(resolve(loc)->name[CAT_CTYPE], '.');
+
+      if (!cs)
+        return CT_NONE;
+      cs++;
+      if (!strcmp(cs, "eucJP"))
+        return CT_EUCJP;
+      if (!strcmp(cs, "eucCN") || !strcmp(cs, "GB2312") || !strcmp(cs, "eucKR") || !strcmp(cs, "CP949"))
+        return CT_EUC2;
+      if (!strcmp(cs, "SJIS"))
+        return CT_SJIS;
+      if (!strcmp(cs, "GBK"))
+        return CT_GBK;
+      if (!strcmp(cs, "GB18030"))
+        return CT_GB18030;
+      if (!strcmp(cs, "Big5"))
+        return CT_BIG5;
+    }
   }
   return CT_NONE;
 }
@@ -278,7 +303,7 @@ static int lookup(int cat, const char* name, const char** out) {
 }
 
 static void update_mb_cur_max(void) {
-  __mb_cur_max = (ctype_of(&global_locale) & 255) == CT_UTF8 ? 4 : 1;
+  __mb_cur_max = emu_mb_cur_max(ctype_of(&global_locale));
 }
 
 static const char* query_all(void) {
