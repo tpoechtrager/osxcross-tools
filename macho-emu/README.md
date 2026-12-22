@@ -1008,6 +1008,11 @@ Real implementations of the functions that are easy to miss:
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
   A write to a closed connection fails with `EPIPE` and sends `SIGPIPE`, unless the socket has `SO_NOSIGPIPE` or
   `send` has `MSG_NOSIGNAL`.
+  Where Darwin differs from Linux: `shutdown` fails with `ENOTCONN` for a side that is shut already (also when the
+  peer's end of the stream has arrived) and for a socket without a peer; `getsockopt(SO_ACCEPTCONN)` fails with
+  `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
+  descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
+  `EBADF` for one inside it.
   There is no `kqueue`, `getifaddrs` or `sendfile`.
 - Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
   [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  

@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 #include <fcntl.h>
+#include <algorithm>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -53,6 +54,7 @@ enum class NetOp : uint64_t {
   Ioctl = 17,
   GetAddrInfo = 18,
   GetNameInfo = 19,
+  FdTableSize = 20,
 };
 
 enum Darwin {
@@ -416,9 +418,8 @@ bool mapOption(int level, int name, OptInfo& o) {
         case 0x0001:
           o.name = SO_DEBUG;
           return true;
-        case 0x0002:
-          o.name = SO_ACCEPTCONN;
-          return true;
+        case 0x0002: // SO_ACCEPTCONN: getsockopt fails with ENOPROTOOPT on Darwin 26 (no mapping)
+          return false;
         case 0x0004:
           o.name = SO_REUSEADDR;
           return true;
@@ -587,8 +588,9 @@ uint32_t get32(const uint8_t* p) {
 class NetCall {
 public:
   NetCall(Machine& machine, Syscalls& calls, std::set<int>& files, std::set<int>& sockets, std::set<int>& cloexec,
-          std::map<int, int>& noSigpipe, const uint64_t* a)
-      : machine(machine), calls(calls), files(files), sockets(sockets), cloexec(cloexec), noSigpipe(noSigpipe), a(a),
+          std::map<int, int>& noSigpipe, std::map<int, int>& shutSides, const uint64_t* a)
+      : machine(machine), calls(calls), files(files), sockets(sockets), cloexec(cloexec), noSigpipe(noSigpipe),
+        shutSides(shutSides), a(a),
         mem(machine.mem()), ws(machine.arch().ws) {}
 
   // Returns the result of the call: a value or -errno of Darwin. Sets nothing itself.
@@ -601,6 +603,7 @@ private:
   std::set<int>& sockets;
   std::set<int>& cloexec;
   std::map<int, int>& noSigpipe;
+  std::map<int, int>& shutSides;
   const uint64_t* a;
   Memory& mem;
   const int ws;
@@ -617,6 +620,25 @@ private:
 
     pl = sizeof ps;
     return getpeername(fd, (sockaddr*)&ps, &pl) != 0 && errno == ENOTCONN;
+  }
+
+  // Whether a stream socket has read the end of the stream (the peer closed or shut its write side).
+  static bool peerClosed(int fd) {
+    int type = 0;
+    socklen_t tl = sizeof type;
+    char c;
+
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) != 0 || type != SOCK_STREAM) {
+      return false;
+    }
+
+    return recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
+  }
+
+  static bool unixSocket(int fd) {
+    sockaddr_storage ss;
+    socklen_t sl = sizeof ss;
+    return getsockname(fd, (sockaddr*)&ss, &sl) == 0 && ss.ss_family == AF_UNIX;
   }
 
   // The send failed with EPIPE. A socket that was never connected is ENOTCONN on Darwin. Else SIGPIPE, unless the call
@@ -726,6 +748,17 @@ int64_t NetCall::run(NetOp op) {
       return doSocketPair();
     case NetOp::Poll:
       return doPoll();
+    case NetOp::FdTableSize: {
+      // The size of the descriptor table on Darwin: 25 entries, doubled from 50 whenever a descriptor does not fit.
+      int top = files.empty() ? 2 : std::max(2, *files.rbegin());
+      int size = 25;
+
+      while (size <= top) {
+        size = size < 50 ? 50 : size * 2;
+      }
+
+      return size;
+    }
     case NetOp::GetAddrInfo:
       return doGetAddrInfo();
     case NetOp::GetNameInfo:
@@ -791,7 +824,25 @@ int64_t NetCall::run(NetOp op) {
         return -ENotConn;
       }
 
-      return shutdown(fd, how) == 0 ? 0 : fail(errno);
+      // Darwin refuses a side that is shut already, and a read side that the peer's FIN has shut. Linux accepts
+      // every shutdown of a connected socket.
+      int need = how == 0 ? 1 : how == 1 ? 2 : 3;
+      int have = shutSides.count(fd) ? shutSides[fd] : 0;
+
+      if (!(have & 1) && peerClosed(fd)) {
+        have |= unixSocket(fd) ? 3 : 1;
+      }
+
+      if (have & need) {
+        return -ENotConn;
+      }
+
+      if (shutdown(fd, how) != 0) {
+        return fail(errno);
+      }
+
+      shutSides[fd] = have | need;
+      return 0;
     }
 
     case NetOp::GetSockName:
@@ -935,6 +986,13 @@ int64_t NetCall::doAccept() {
   if (r < 0) {
     close(nfd);
     return r;
+  }
+
+  // Darwin's accepted socket inherits O_NONBLOCK of the listening socket, Linux's does not.
+  int lf = fcntl(fd, F_GETFL);
+
+  if (lf >= 0 && (lf & O_NONBLOCK)) {
+    fcntl(nfd, F_SETFL, fcntl(nfd, F_GETFL) | O_NONBLOCK);
   }
 
   adopt(nfd);
@@ -1979,6 +2037,6 @@ void Syscalls::sysNet(uint64_t op, uint64_t block) {
     return;
   }
 
-  NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, a);
+  NetCall call(machine, *this, files, sockets, cloexec, noSigpipe, shutSides, a);
   machine.setRet(call.run(static_cast<NetOp>(op)));
 }

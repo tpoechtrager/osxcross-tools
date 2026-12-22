@@ -174,6 +174,7 @@ void Syscalls::dispatchCall() {
         cloexec.erase((int)r0);
         sockets.erase((int)r0);
         noSigpipe.erase((int)r0);
+        shutSides.erase((int)r0);
 
         // The descriptor is gone whatever close reports, but an error such as EIO reaches the guest.
         machine.setRet(close((int)r0) == 0 ? 0 : -fileError(errno));
@@ -278,6 +279,7 @@ void Syscalls::dispatchCall() {
       if (r0 != r1) {
         cloexec.erase((int)r1);
         noSigpipe.erase((int)r1);
+        shutSides.erase((int)r1);
       }
 
       if (sockets.count((int)r0)) {

@@ -184,10 +184,35 @@ int select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv) {
     timeout = tv->tv_sec > 2000000 ? 2000000000 : (int)(tv->tv_sec * 1000 + (tv->tv_usec + 999) / 1000);
   }
 
-  int r = poll(p, (nfds_t)n, timeout);
+  /* Darwin ignores a descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, ...).
+     Below the end of the table it fails with EBADF. poll returns at once for such a descriptor, so it is dropped and
+     the wait repeated. */
+  long table = -1;
+  int r, again;
 
-  if (r < 0)
-    return -1;
+  do {
+    r = poll(p, (nfds_t)n, timeout);
+
+    if (r < 0)
+      return -1;
+
+    again = 0;
+
+    for (i = 0; i < n; i++) {
+      if (p[i].fd >= 0 && (p[i].revents & POLLNVAL)) {
+        if (table < 0) {
+          uint64_t a[8] = {0};
+
+          table = emu_net(NET_FDTABLESIZE, a);
+        }
+
+        if (p[i].fd >= table) {
+          p[i].fd = -1;
+          again = 1;
+        }
+      }
+    }
+  } while (again);
 
   if (rd)
     FD_ZERO(rd);
@@ -199,6 +224,9 @@ int select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv) {
   int count = 0;
 
   for (i = 0; i < n; i++) {
+    if (p[i].fd < 0)
+      continue;
+
     if (p[i].revents & POLLNVAL) {
       errno = EBADF;
       return -1;

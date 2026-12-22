@@ -685,6 +685,12 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
         noSigpipe.erase(n);
       }
 
+      if (shutSides.count(fd)) {
+        shutSides[n] = shutSides[fd];
+      } else {
+        shutSides.erase(n);
+      }
+
       if (cmd == FDupFdCloexec) {
         cloexec.insert(n);
       } else {

@@ -56,6 +56,7 @@ private:
   std::set<int> children;     // processes that the guest started and did not reap yet
   std::set<int> sockets;      // the ones of them that are sockets
   std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
+  std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side
 
   enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 
