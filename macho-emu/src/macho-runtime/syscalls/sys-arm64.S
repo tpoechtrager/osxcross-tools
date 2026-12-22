@@ -99,6 +99,16 @@ _emu_sigtramp:
   svc       #0x80
   brk       #1
 
+// long emu_syscall6(const sysarg_t args[6], int number): syscall().
+  .globl    _emu_syscall6
+_emu_syscall6:
+  mov       w16, w1
+  ldp       x4, x5, [x0, #32]
+  ldp       x2, x3, [x0, #16]
+  ldp       x0, x1, [x0]
+  svc       #0x80
+  ret
+
 // int setjmp(jmp_buf): x19-x28, fp, lr, sp, d8-d15 (168 bytes of the 192 of jmp_buf), then at 176 whether the
 // signal mask was saved and at 180 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
   .globl    _setjmp, __setjmp, _sigsetjmp

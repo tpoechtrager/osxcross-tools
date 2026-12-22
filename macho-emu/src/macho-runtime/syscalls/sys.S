@@ -119,6 +119,18 @@ _emu_lseek:
   SYSL      ___armv7run_vm_deallocate, 0x1002
   SYSL      ___armv7run_vm_remap, 0x1003
 
+@ long emu_syscall6(const sysarg_t args[6], int number): syscall(). The fifth and sixth argument are on the stack.
+  .globl    _emu_syscall6
+_emu_syscall6:
+  mov       r12, r1
+  ldr       r1, [r0, #16]
+  ldr       r2, [r0, #20]
+  push      {r1, r2}
+  ldm       r0, {r0-r3}
+  svc       #0x80
+  add       sp, sp, #8
+  bx        lr
+
 @ int setjmp(jmp_buf): r4-r11, sp, lr, d8-d15. Offsets in words: regs 0-9, d8-d15 at 10, then at 104 bytes whether
 @ the signal mask was saved and at 108 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
   .globl    _setjmp, __setjmp, _sigsetjmp

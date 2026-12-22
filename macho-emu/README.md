@@ -1564,7 +1564,8 @@ Copyright (C) 2026 Thomas Pöchtrager
   MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
   It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`), the TRE regular  
   expression library of Ville Laurikari as changed by musl (2-clause BSD license in the files of  
-  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`) and  
+  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), the DES  
+  `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 - The locale data in `libc/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  

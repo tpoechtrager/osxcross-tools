@@ -3,6 +3,8 @@
    services that the emulator does not have. They fail the way a system without the feature does. The errno
    values are those of Darwin. */
 #include <errno.h>
+#include <pwd.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -265,3 +267,64 @@ void srandomdev(void) {
   srandom(arc4random());
 }
 
+
+/* ---- ids, login name and chroot, as for a process without privileges on macOS 26 ---- */
+
+int setruid(uid_t u) {
+  return setreuid(u, (uid_t)-1);
+}
+
+int setrgid(gid_t g) {
+  return setregid(g, (gid_t)-1);
+}
+
+int getlogin_r(char* name, size_t size) {
+  struct passwd* pw = getpwuid(getuid());
+
+  if (!pw)
+    return ENXIO;
+  if (strlen(pw->pw_name) >= size)
+    return ERANGE;
+  strcpy(name, pw->pw_name);
+  return 0;
+}
+
+char* getlogin(void) {
+  static char name[256]; /* MAXLOGNAME is 255 */
+
+  return getlogin_r(name, sizeof name) ? NULL : name;
+}
+
+/* The emulator cannot change the root directory, so the call fails also for root. */
+int chroot(const char* path) {
+  (void)path;
+  errno = EPERM;
+  return -1;
+}
+
+/* ---- syscall ---- */
+
+#if defined(__aarch64__) || defined(__x86_64__)
+typedef unsigned long long sysarg_t; /* a register, also with the 32-bit long of arm64_32 */
+#else
+typedef unsigned long sysarg_t;
+#endif
+
+long emu_syscall6(const sysarg_t args[6], int number);
+
+int syscall(int number, ...) {
+  sysarg_t args[6];
+  va_list ap;
+  long r;
+
+  va_start(ap, number);
+  for (int i = 0; i < 6; i++)
+    args[i] = va_arg(ap, unsigned long);
+  va_end(ap);
+  r = emu_syscall6(args, number);
+  if (r < 0 && r >= -4095) {
+    errno = (int)-r;
+    return -1;
+  }
+  return (int)r;
+}

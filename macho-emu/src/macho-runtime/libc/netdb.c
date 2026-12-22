@@ -154,10 +154,11 @@ const struct in6_addr in6addr_loopback = IN6ADDR_LOOPBACK_INIT;
 
 /* ---- gethostbyname and friends: one static result, as in the original ---- */
 
-static int h_errno_value;
+/* The SDK headers declare the variable; __h_errno is what glibc-style code and older binaries call. */
+int h_errno;
 
 int* __h_errno(void) {
-  return &h_errno_value;
+  return &h_errno;
 }
 
 static struct hostent he;
@@ -167,7 +168,7 @@ static char he_name[NI_MAXHOST];
 static unsigned char he_addr[16];
 
 static struct hostent* he_fail(int error) {
-  h_errno_value = error;
+  h_errno = error;
   return 0;
 }
 

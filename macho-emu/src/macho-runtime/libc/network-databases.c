@@ -1,5 +1,5 @@
-/* Ethernet addresses (with /etc/ethers of the host), the services and protocols of /etc/services and /etc/protocols
-   of the host, the lists of gethostent and getservent, which are empty. The parsing follows the BSD libc of
+/* Ethernet addresses (with /etc/ethers of the host), the services and protocols of /etc/services, /etc/protocols and
+   /etc/networks of the host, the lists of gethostent and getservent, which are empty. The parsing follows the BSD libc of
    Darwin, as measured on macOS 26: ether_aton takes six
    hexadecimal numbers separated by ':' and keeps the low byte of each, after leading blanks and before anything else;
    ether_line returns 0 or 7 minus the number of fields it read. */
@@ -197,6 +197,37 @@ static struct protoent* find_protocol(const char* name, int number) {
   return found;
 }
 
+/* The enumeration keeps its own FILE, so that a lookup by name does not move it. */
+static FILE* protocols;
+
+void setprotoent(int stayopen) {
+  (void)stayopen;
+  if (protocols)
+    rewind(protocols);
+  else
+    protocols = fopen("/etc/protocols", "r");
+}
+
+void endprotoent(void) {
+  if (protocols)
+    fclose(protocols);
+  protocols = NULL;
+}
+
+struct protoent* getprotoent(void) {
+  static struct netdb_line l;
+  static struct protoent e;
+
+  if (!protocols)
+    setprotoent(0);
+  if (!protocols || !netdb_next(protocols, &l))
+    return NULL;
+  e.p_name = l.name;
+  e.p_aliases = l.aliases;
+  e.p_proto = atoi(l.value);
+  return &e;
+}
+
 struct protoent* getprotobyname(const char* name) {
   return find_protocol(name, 0);
 }
@@ -227,4 +258,79 @@ void endservent(void) {
 
 struct servent* getservent(void) {
   return NULL;
+}
+
+/* A network number such as "127" or "192.168.1": the parts are bytes, the last one the lowest. */
+static uint32_t network_number(const char* s) {
+  uint32_t net = 0;
+
+  while (*s) {
+    char* end;
+
+    net = net << 8 | (strtoul(s, &end, 0) & 0xff);
+    if (*end != '.')
+      break;
+    s = end + 1;
+  }
+
+  return net;
+}
+
+static struct netent* next_network(FILE* f, struct netdb_line* l, struct netent* e) {
+  if (!netdb_next(f, l))
+    return NULL;
+  e->n_name = l->name;
+  e->n_aliases = l->aliases;
+  e->n_addrtype = AF_INET;
+  e->n_net = network_number(l->value);
+  return e;
+}
+
+static FILE* networks;
+
+void setnetent(int stayopen) {
+  (void)stayopen;
+  if (networks)
+    rewind(networks);
+  else
+    networks = fopen("/etc/networks", "r");
+}
+
+void endnetent(void) {
+  if (networks)
+    fclose(networks);
+  networks = NULL;
+}
+
+struct netent* getnetent(void) {
+  static struct netdb_line l;
+  static struct netent e;
+
+  if (!networks)
+    setnetent(0);
+  return networks ? next_network(networks, &l, &e) : NULL;
+}
+
+/* NAME, or with NAME 0 the network number NET of the address family TYPE. */
+static struct netent* find_network(const char* name, uint32_t net, int type) {
+  static struct netdb_line l;
+  static struct netent e;
+  FILE* f = fopen("/etc/networks", "r");
+  struct netent* found = NULL;
+
+  if (!f)
+    return NULL;
+  while (!found && next_network(f, &l, &e))
+    if (name ? netdb_named(&l, name) : type == e.n_addrtype && e.n_net == net)
+      found = &e;
+  fclose(f);
+  return found;
+}
+
+struct netent* getnetbyname(const char* name) {
+  return find_network(name, 0, AF_INET);
+}
+
+struct netent* getnetbyaddr(uint32_t net, int type) {
+  return find_network(NULL, net, type);
 }

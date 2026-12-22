@@ -145,6 +145,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/tsearch.
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wordexp.c" -o "$O/obj/wordexp.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/utmpx.c" -o "$O/obj/utmpx.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/network-databases.c" -o "$O/obj/network-databases.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypt-des.c" -o "$O/obj/crypt-des.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysv-ipc.c" -o "$O/obj/sysv-ipc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"

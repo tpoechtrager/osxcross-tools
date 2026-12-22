@@ -128,6 +128,28 @@ _emu_lseek:
   popl      %ebx
   ret
 
+// long emu_syscall6(const sysarg_t args[6], int number): syscall().
+  .globl    _emu_syscall6
+_emu_syscall6:
+  pushl     %ebx
+  pushl     %esi
+  pushl     %edi
+  pushl     %ebp
+  movl      20(%esp), %eax
+  movl      0(%eax), %ecx
+  movl      4(%eax), %edx
+  movl      8(%eax), %ebx
+  movl      12(%eax), %esi
+  movl      16(%eax), %edi
+  movl      20(%eax), %ebp
+  movl      24(%esp), %eax
+  int       $0x80
+  popl      %ebp
+  popl      %edi
+  popl      %esi
+  popl      %ebx
+  ret
+
 // int setjmp(jmp_buf): ebx, esi, edi, ebp, esp and the return address (24 bytes of the 72 of jmp_buf), then at 24
 // whether the signal mask was saved and at 28 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
 // sigprocmask (48) takes how in ecx, set in edx and the old mask in ebx.
