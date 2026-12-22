@@ -1,6 +1,8 @@
 /* filesec_t and the calls that take one: statx_np and its relatives, openx_np, mkdirx_np, mkfifox_np, chmodx_np.
-   There are no ACLs on files (acl.c): a non-empty ACL fails with ENOTSUP before anything is changed. Without a
-   FILESEC_MODE, files are created with 0666 and directories with 0777, less the umask. */
+   There are no ACLs on files (acl.c): a non-empty ACL fails with ENOTSUP before anything is changed.
+   As on macOS 26 (tests/selftest/fs-filesec-print.c): without a FILESEC_MODE, files and directories are created
+   with mode 0, a NULL filesec_t stands for an empty one where a file is created or only stat'ed, and
+   filesec_query_property sets VALID to a bit of the property. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -26,10 +28,10 @@ struct _filesec {
   gid_t group;
   mode_t mode;
   unsigned char uuid[16], grpuuid[16];
-  acl_t acl; /* NULL with the P_ACL bit: remove the ACL */
+  acl_t acl; /* set with the P_ACL bit */
 };
 
-#define HAS(f, p) (((f)->set >> (p)) & 1)
+#define HAS(f, p) ((f) && (((f)->set >> (p)) & 1))
 
 filesec_t filesec_init(void) {
   return calloc(1, sizeof(struct _filesec));
@@ -103,7 +105,7 @@ int filesec_get_property(filesec_t f, filesec_property_t property, void* value) 
     return -1;
   }
 
-  if (!HAS(f, property) || (property == P_ACL && !f->acl)) {
+  if (!HAS(f, property)) {
     errno = ENOENT;
     return -1;
   }
@@ -127,7 +129,9 @@ int filesec_query_property(filesec_t f, filesec_property_t property, int* valid)
     return -1;
   }
 
-  *valid = HAS(f, property);
+  static const int bit[] = {0, 1, 2, 4, 16, 32, 8}; /* by property */
+
+  *valid = HAS(f, property) ? bit[property] : 0;
   return 0;
 }
 
@@ -143,14 +147,17 @@ int filesec_set_property(filesec_t f, filesec_property_t property, const void* v
   }
 
   if (property == P_ACL) {
-    acl_t copy = NULL, from;
+    acl_t copy, from;
 
     if (value != REMOVE_ACL) {
       memcpy(&from, value, sizeof from);
-
-      if (!(copy = acl_dup(from)))
-        return -1;
+      copy = acl_dup(from);
+    } else {
+      copy = acl_init(0); /* the getter returns an empty ACL */
     }
+
+    if (!copy)
+      return -1;
 
     unset(f, property);
     f->acl = copy;
@@ -174,12 +181,7 @@ int filesec_unset_property(filesec_t f, filesec_property_t property) {
 
 /* -1 with errno when F cannot be applied to a file. */
 static int applicable(filesec_t f) {
-  if (!f) {
-    errno = EINVAL;
-    return -1;
-  }
-
-  if (f->acl && acl_size(f->acl) > EMPTY_ACL_SIZE) {
+  if (f && f->acl && acl_size(f->acl) > EMPTY_ACL_SIZE) {
     errno = ENOTSUP;
     return -1;
   }
@@ -199,7 +201,7 @@ int openx_np(const char* path, int flags, filesec_t f) {
   if (applicable(f))
     return -1;
 
-  mode_t mode = HAS(f, P_MODE) ? f->mode & 07777 : 0666;
+  mode_t mode = HAS(f, P_MODE) ? f->mode & 07777 : 0;
 
   if (!(flags & O_CREAT))
     return open(path, flags);
@@ -238,19 +240,24 @@ static int created(const char* path, filesec_t f, int directory) {
 }
 
 int mkdirx_np(const char* path, filesec_t f) {
-  if (applicable(f) || mkdir(path, HAS(f, P_MODE) ? f->mode & 07777 : 0777))
+  if (applicable(f) || mkdir(path, HAS(f, P_MODE) ? f->mode & 07777 : 0))
     return -1;
   return created(path, f, 1);
 }
 
 int mkfifox_np(const char* path, filesec_t f) {
-  if (applicable(f) || mkfifo(path, HAS(f, P_MODE) ? f->mode & 07777 : 0666))
+  if (applicable(f) || mkfifo(path, HAS(f, P_MODE) ? f->mode & 07777 : 0))
     return -1;
   return created(path, f, 0);
 }
 
 int chmodx_np(const char* path, filesec_t f) {
   struct stat st;
+
+  if (!f) {
+    errno = EINVAL;
+    return -1;
+  }
 
   if (applicable(f) || stat(path, &st))
     return -1;
@@ -262,6 +269,11 @@ int chmodx_np(const char* path, filesec_t f) {
 int fchmodx_np(int fd, filesec_t f) {
   struct stat st;
 
+  if (!f) {
+    errno = EINVAL;
+    return -1;
+  }
+
   if (applicable(f) || fstat(fd, &st))
     return -1;
   if ((HAS(f, P_OWNER) || HAS(f, P_GROUP)) && fchown(fd, owner_of(f), group_of(f)))
@@ -271,7 +283,7 @@ int fchmodx_np(int fd, filesec_t f) {
 
 /* Owner, group and mode of the file; no ACL and no UUIDs. */
 static int report(int r, const struct stat* s, filesec_t f) {
-  if (r)
+  if (r || !f)
     return r;
 
   unset(f, P_ACL);
@@ -285,28 +297,13 @@ static int report(int r, const struct stat* s, filesec_t f) {
 }
 
 int statx_np(const char* path, struct stat* s, filesec_t f) {
-  if (!f) {
-    errno = EINVAL;
-    return -1;
-  }
-
   return report(stat(path, s), s, f);
 }
 
 int lstatx_np(const char* path, struct stat* s, filesec_t f) {
-  if (!f) {
-    errno = EINVAL;
-    return -1;
-  }
-
   return report(lstat(path, s), s, f);
 }
 
 int fstatx_np(int fd, struct stat* s, filesec_t f) {
-  if (!f) {
-    errno = EINVAL;
-    return -1;
-  }
-
   return report(fstat(fd, s), s, f);
 }

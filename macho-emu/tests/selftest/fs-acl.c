@@ -101,7 +101,7 @@ int main(void) {
   CHECK(filesec_set_property(fsec, FILESEC_ACL, &a) == 0 && filesec_get_property(fsec, FILESEC_ACL, &got) == 0);
   CHECK(acl_size(got) == 68 && acl_free(got) == 0);
   dup = filesec_dup(fsec);
-  CHECK(dup && filesec_query_property(dup, FILESEC_ACL, &valid) == 0 && valid == 1);
+  CHECK(dup && filesec_query_property(dup, FILESEC_ACL, &valid) == 0 && valid == 32); // a bit per property
   CHECK(openx_np("g", O_CREAT | O_WRONLY, dup) == -1 && errno == ENOTSUP && stat("g", &st) == -1);
   CHECK(mkdirx_np("d", dup) == -1 && errno == ENOTSUP && chmodx_np("f", dup) == -1 && errno == ENOTSUP);
   CHECK(filesec_set_property(dup, FILESEC_ACL, _FILESEC_REMOVE_ACL) == 0 && filesec_unset_property(dup, FILESEC_OWNER) == 0);
