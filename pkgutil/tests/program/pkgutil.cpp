@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cerrno>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -200,6 +201,55 @@ TEST("a signature of a root that is not trusted") {
                          "   Status: signed by untrusted certificate\n"));
   CHECK_CONTAINS(result.out, "    1. 3rd Party Mac Developer Installer: ");
   CHECK_CONTAINS(result.out, "    3. Test Root CA\n");
+}
+
+TEST("a file of trusted roots that cannot be used is an error") {
+  const std::string path = ut::tmpDir() + "/roots-plain.pkg";
+  REQUIRE(ut::writeFile(path, harness::makeUnsignedPackage()));
+  const std::string missing = ut::tmpDir() + "/no-roots.pem";
+  const std::string dir = ut::tmpDir() + "/roots-dir";
+  REQUIRE(ut::makeDirs(dir));
+  const std::string junk = ut::tmpDir() + "/junk.pem";
+  REQUIRE(ut::writeFile(junk, "junk"));
+  const std::string broken = ut::tmpDir() + "/broken.pem";
+  REQUIRE(ut::writeFile(broken, "-----BEGIN CERTIFICATE-----\nAAAA\n"
+                                "-----END CERTIFICATE-----\n"));
+  const std::string other = ut::tmpDir() + "/other.pem";
+  REQUIRE(ut::writeFile(other, "-----BEGIN OTHER-----\nAAAA\n"
+                               "-----END OTHER-----\n"));
+
+  const auto check = [&path](const std::string &roots) {
+    setenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", roots.c_str(), 1);
+    return harness::runTool({"--check-signature", path});
+  };
+  const auto prefix = [](const std::string &roots) {
+    return "pkgutil: OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS: " + roots + ": ";
+  };
+
+  harness::Result result = check(missing);
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+  CHECK_EQ(result.err, prefix(missing) + strerror(ENOENT) + "\n");
+  result = check(dir);
+  CHECK_EQ(result.err, prefix(dir) + strerror(EISDIR) + "\n");
+
+  for (const std::string &roots : {junk, broken}) {
+    result = check(roots);
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.out, "");
+    REQUIRE(util::startsWith(result.err, prefix(roots)));
+    // A reason follows the name of the file.
+    CHECK(result.err.size() > prefix(roots).size() + 1);
+  }
+
+  result = check(other);
+  CHECK_EQ(result.err, prefix(other) + "no certificate in the file\n");
+
+  result = check("");
+  CHECK_EQ(result.out,
+           "Package \"roots-plain.pkg\":\n   Status: no signature\n");
+  CHECK_EQ(result.err, "");
+  unsetenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS");
 }
 
 TEST("damaged signatures and members") {

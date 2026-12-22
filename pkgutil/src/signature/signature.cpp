@@ -13,6 +13,7 @@
 
 #include "signature/signature.h"
 
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 
@@ -82,32 +83,55 @@ void printChain(const std::vector<x509::Certificate> &chain,
   out << "\n";
 }
 
-// The roots of OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS.
-std::vector<util::Bytes> readExtraRoots() {
-  std::vector<util::Bytes> roots;
+// Adds the roots of the file named by OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS. An
+// unset or empty variable adds none.
+bool readExtraRoots(std::vector<util::Bytes> &roots, std::string &error) {
   std::string path;
 
-  if (!platform::getEnvironment("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", path))
-    return roots;
+  if (!platform::getEnvironment("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", path) ||
+      path.empty())
+    return true;
 
+  const std::string prefix =
+      "OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS: " + path + ": ";
   util::Bytes data;
-  x509::KeyFile contents;
-  std::string error;
 
-  if (!util::readFile(platform::normalizePath(path), data) ||
-      x509::readKeyFile(data, "", contents, error) != x509::PKCS12_OK)
-    return roots;
+  if (!util::readFile(platform::normalizePath(path), data)) {
+    error = prefix + platform::getErrorMessage(errno);
+    return false;
+  }
+
+  x509::KeyFile contents;
+  std::string reason;
+
+  if (x509::readKeyFile(data, "", contents, reason) != x509::PKCS12_OK) {
+    error = prefix + reason;
+    return false;
+  }
+
+  if (contents.certificates.empty()) {
+    error = prefix + "no certificate in the file";
+    return false;
+  }
 
   for (const x509::Certificate &certificate : contents.certificates)
     roots.push_back(certificate.der);
 
-  return roots;
+  return true;
 }
 
 } // unnamed namespace
 
 int checkSignature(const std::string &path, std::ostream &out,
                    std::ostream &err) {
+  std::vector<util::Bytes> extraRoots;
+  std::string error;
+
+  if (!readExtraRoots(extraRoots, error)) {
+    err << "pkgutil: " << error << "\n";
+    return 1;
+  }
+
   const std::string name = util::getBaseName(path);
   platform::FileInfo info;
 
@@ -117,7 +141,6 @@ int checkSignature(const std::string &path, std::ostream &out,
   }
 
   archive::FileSource source;
-  std::string error;
   archive::XarReader reader;
 
   if (info.type != platform::FILE_REGULAR ||
@@ -137,7 +160,6 @@ int checkSignature(const std::string &path, std::ostream &out,
   const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
                           std::chrono::system_clock::now().time_since_epoch())
                           .count();
-  const std::vector<util::Bytes> extraRoots = readExtraRoots();
   archive::XarSignatureDetail detail;
   std::string reason;
   bool software = false;

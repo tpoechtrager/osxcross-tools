@@ -29,6 +29,8 @@ namespace signature {
 // OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS (certificates in PEM or DER, which
 // stand for the roots that the system or the user trusts on a Mac). No
 // revocation check. The RSA signature is checked too, which Apple's does not.
+// A file of the variable that cannot be read or has no certificate is an error
+// (on 'err', status 1) for every package.
 int checkSignature(const std::string &path, std::ostream &out,
                    std::ostream &err);
 
