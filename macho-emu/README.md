@@ -1034,7 +1034,10 @@ zone of the C library for such a block, not the zone it came from, and `malloc_d
 the blocks of the zone. A zone that the program registers itself (AddressSanitizer registers its own) gets  
 the calls through its function pointers, and `malloc_size` and `malloc_zone_from_ptr` ask it for pointers  
 that the heap did not return. As in libmalloc, `malloc_zone_register` makes the list read-only with  
-`mprotect` after it adds a zone. Purgeable memory is never purged.  
+`mprotect` after it adds a zone. Purgeable memory is never purged. `aligned_alloc` allocates from  
+`malloc_default_zone()`, which a dylib can interpose for the calls inside the C library too: under  
+AddressSanitizer its blocks come from ASan's zone, as on macOS, where ASan's zone is the default zone. The  
+order of `malloc_zones` differs from macOS: there ASan's zone is the first one, here the C library's zone is.  
 
 `os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
 stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  

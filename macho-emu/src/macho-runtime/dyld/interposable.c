@@ -54,3 +54,6 @@ INTERPOSABLE(size_t, malloc_good_size, (size_t n), (n))
 #ifdef EMU_HAS_free
 INTERPOSABLE_VOID(free, (void* p), (p))
 #endif
+#ifdef EMU_HAS_malloc_default_zone
+INTERPOSABLE(void*, malloc_default_zone, (void), ())
+#endif
