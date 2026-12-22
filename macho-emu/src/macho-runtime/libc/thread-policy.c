@@ -1,9 +1,11 @@
 /* thread_policy_set and thread_policy_get. The policies are hints about scheduling, which the host does: they are
    kept per thread and read back as on macOS 26, and change nothing else. */
 #include <stdint.h>
+#include <stdlib.h>
 #include <pthread.h>
 
 extern int emu_thread_runs(unsigned id);
+extern unsigned emu_thread_starts(unsigned id);
 
 #define KERN_SUCCESS 0
 #define KERN_INVALID_ARGUMENT 4
@@ -13,7 +15,7 @@ enum { EXTENDED = 1, TIME_CONSTRAINT = 2, PRECEDENCE = 3, AFFINITY = 4, LATENCY_
 
 struct policies {
   struct policies* next;
-  unsigned thread;
+  unsigned thread, starts;
   int realtime; /* a time constraint is set */
   int timeshare, precedence, affinity, latency, throughput;
   int constraint[4]; /* period, computation, constraint, preemptible */
@@ -56,22 +58,30 @@ static void defaults(struct policies* p) {
 
 /* The entry of THREAD, made with the defaults; NULL without memory. Called with the lock held. */
 static struct policies* find(unsigned thread) {
-  static struct policies first[64];
-  static unsigned used;
+  unsigned starts = emu_thread_starts(thread);
   struct policies* p;
 
-  for (p = list; p; p = p->next)
-    if (p->thread == thread)
-      return p;
+  for (p = list; p && p->thread != thread; p = p->next)
+    ;
 
-  if (used == sizeof first / sizeof *first)
-    return 0;
+  if (!p) {
+    p = malloc(sizeof *p);
 
-  p = &first[used++];
-  p->thread = thread;
-  defaults(p);
-  p->next = list;
-  list = p;
+    if (!p)
+      return 0;
+
+    p->thread = thread;
+    p->starts = starts - 1;
+    p->next = list;
+    list = p;
+  }
+
+  /* A new thread with the number of an ended one starts with the defaults. */
+  if (p->starts != starts) {
+    p->starts = starts;
+    defaults(p);
+  }
+
   return p;
 }
 

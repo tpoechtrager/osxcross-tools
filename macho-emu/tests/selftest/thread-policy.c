@@ -15,6 +15,40 @@ static kern_return_t get(thread_port_t t, int flavor, int* v, mach_msg_type_numb
   return thread_policy_get(t, flavor, v, &c, def);
 }
 
+/* A thread sets a policy and reads it back; NULL when that works. */
+static void* one(void* arg) {
+  thread_port_t self = pthread_mach_thread_np(pthread_self());
+  int a = (int)(long)arg, v[1] = {-1};
+  boolean_t def = 0;
+
+  if (get(self, THREAD_AFFINITY_POLICY, v, 1, &def) != KERN_SUCCESS || v[0] != 0 ||
+      thread_policy_set(self, THREAD_AFFINITY_POLICY, &a, 1) != KERN_SUCCESS ||
+      get(self, THREAD_AFFINITY_POLICY, v, 1, &def) != KERN_SUCCESS || v[0] != a)
+    return arg;
+
+  return 0;
+}
+
+/* More threads at a time than libevent's thread test has, twice, so that thread numbers are used again. */
+static int many(void) {
+  pthread_t th[100];
+  int bad = 0;
+
+  for (int round = 0; round < 2; round++) {
+    for (int i = 0; i < 100; i++)
+      if (pthread_create(&th[i], 0, one, (void*)(long)(i + 1)))
+        return 1;
+
+    for (int i = 0; i < 100; i++) {
+      void* r = 0;
+      pthread_join(th[i], &r);
+      bad |= r != 0;
+    }
+  }
+
+  return bad;
+}
+
 int main(void) {
   thread_port_t t = pthread_mach_thread_np(pthread_self());
   int v[4] = {0}, rt[4] = {100000, 50000, 80000, 1}, a = 3, p = 5, e = 0;
@@ -37,5 +71,6 @@ int main(void) {
   CHECK(thread_policy_set(t, 99, &a, 1) == KERN_INVALID_ARGUMENT);
   CHECK(thread_policy_set(t, THREAD_AFFINITY_POLICY, &a, 0) == KERN_INVALID_ARGUMENT);
   CHECK(thread_policy_set(MACH_PORT_NULL, THREAD_AFFINITY_POLICY, &a, 1) == MACH_SEND_INVALID_DEST);
+  CHECK(!many());
   return 0;
 }
