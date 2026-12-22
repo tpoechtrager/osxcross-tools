@@ -9,6 +9,7 @@ EMU_RUN=${EMU_RUN:-emu-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; es
 # --green-threads (the threads take turns on one CPU).
 NATIVE_OPT=; NSUF=; [ "${EMU_NATIVE:-0}" = 1 ] && { NATIVE_OPT=--native; NSUF=-native; }   # NSUF only names the output directory
 [ "${EMU_NATIVE:-0}" = 1 ] && [ "${EMU_GREEN:-0}" = 1 ] && { NATIVE_OPT="--native --green-threads"; NSUF=-native-green; }
+RUN_OPT="$NATIVE_OPT --timeout 60"   # a later --timeout replaces this one
 OUT=${SELFTEST_OUT:-$TMPDIR/selftest-$EMU_ARCH$NSUF}; mkdir -p "$OUT"
 # A static or non-PIE i386 program starts at 0x1000, below vm.mmap_min_addr of most x86_64 hosts (65536): the native
 # runs link them above it (EMU_LDFLAGS and PAGEZERO). The loader moves PIE programs up itself.
@@ -572,7 +573,7 @@ TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s
 stress() { # id mode want opts
   local id=$1 mode=$2 want=$3 opts=$4 i j=0 bad=0 rc w ok
   for i in $(seq 1 "$EMU_REPEAT"); do
-    ( "$EMU_RUN" $NATIVE_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.s$i.out" 2> "$OUT/$id$mode.s$i.err"
+    ( "$EMU_RUN" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.s$i.out" 2> "$OUT/$id$mode.s$i.err"
       echo $? > "$OUT/$id$mode.s$i.rc" ) &
     j=$((j+1)); [ $j -ge "${EMU_JOBS:-6}" ] && { wait -n; j=$((j-1)); }
   done
@@ -607,7 +608,7 @@ check() { # id mode
     && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" 2> "$OUT/$id$mode.ld.log"
   if [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
   if [ "${EMU_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$want" "$opts"; return; fi
-  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
+  "$EMU_RUN" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
   local rc=$? ok=0 w
   for w in $want; do
     if [[ $w == *~* ]]; then
@@ -650,12 +651,12 @@ local exe=$OUT/os-version${MODES%% *} v rc
 for v in 15.5 10.15.6 27; do
   n=$((n+1))
   local want=$v; [ $v = 27 ] && want=27.0
-  EMU_OS_VERSION=$v "$EMU_RUN" $NATIVE_OPT --timeout 60 --env WANT_MAC=$want "$exe" > "$OUT/os-version-$v.out" 2>&1; rc=$?
+  EMU_OS_VERSION=$v "$EMU_RUN" $RUN_OPT --timeout 60 --env WANT_MAC=$want "$exe" > "$OUT/os-version-$v.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL os-version EMU_OS_VERSION=$v: exit $rc: $(tail -1 "$OUT/os-version-$v.out")"; fail=$((fail+1)); }
 done
 for v in 26. 9.0 26.100 1.2 26.0.0.1 ' 26' macOS; do
   n=$((n+1))
-  EMU_OS_VERSION=$v "$EMU_RUN" $NATIVE_OPT "$exe" > "$OUT/os-version-bad.out" 2>&1; rc=$?
+  EMU_OS_VERSION=$v "$EMU_RUN" $RUN_OPT "$exe" > "$OUT/os-version-bad.out" 2>&1; rc=$?
   if [ $rc != 2 ] || ! grep -q "EMU_OS_VERSION: invalid macOS version '$v'" "$OUT/os-version-bad.out"; then
     echo "FAIL os-version EMU_OS_VERSION='$v': exit $rc: $(tail -1 "$OUT/os-version-bad.out")"; fail=$((fail+1))
   fi
@@ -667,7 +668,7 @@ system_version_check() {
 local exe=$OUT/system-version${MODES%% *} rc v
 if [ -x "$exe" ]; then
   n=$((n+1))
-  EMU_OS_VERSION=15.5 "$EMU_RUN" $NATIVE_OPT --timeout 60 "$exe" > "$OUT/system-version-15.out" 2>&1; rc=$?
+  EMU_OS_VERSION=15.5 "$EMU_RUN" $RUN_OPT --timeout 60 "$exe" > "$OUT/system-version-15.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL system-version EMU_OS_VERSION=15.5: exit $rc: $(tail -1 "$OUT/system-version-15.out")"; fail=$((fail+1)); }
 fi
 local src=$(ls "$B"/tmp/llvm-project-*/compiler-rt/lib/builtins/os_version_check.c 2>/dev/null | head -1)
@@ -681,7 +682,7 @@ fi
 if [ ! -x "$OUT/system-version-rt" ]; then echo "FAIL system-version-rt: does not build"; fail=$((fail+1)); return; fi
 for v in '26 0 0' '15 5 0'; do
   local os=; [ "$v" = '15 5 0' ] && os=15.5
-  EMU_OS_VERSION=$os "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/system-version-rt" $v > "$OUT/system-version-rt.out" 2>&1; rc=$?
+  EMU_OS_VERSION=$os "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/system-version-rt" $v > "$OUT/system-version-rt.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL system-version-rt $v: exit $rc: $(tail -1 "$OUT/system-version-rt.out")"; fail=$((fail+1)); }
 done
 }
@@ -700,7 +701,7 @@ hm=${MODES%% *}; [ "$hm" = none ] && hm=
 if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && [ "$(nproc)" -ge 4 ]; then
   n=$((n+1))
   if [ ! -x "$OUT/thr-parallel" ]; then echo "FAIL thr-parallel: does not build"; fail=$((fail+1)); else
-    tm() { local t0=$(date +%s.%N); env "$@" "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
+    tm() { local t0=$(date +%s.%N); env "$@" "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/thr-parallel" > /dev/null 2>&1; echo "$t0 $(date +%s.%N)" | awk '{printf "%.3f", $2 - $1}'; }
     # Several tries: the CPUs of a phone or a build host may be busy.
     best=; t1=; t4=
     for try in 1 2 3; do
@@ -726,7 +727,7 @@ if [ -f "$RT/libc++.1.dylib" ]; then
   if [ -x "$OUT/thr-cxx" ] || [ "${EMU_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
     if [ ! -x "$OUT/thr-cxx" ]; then echo "FAIL thr-cxx: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/thr-cxx" > "$OUT/thr-cxx.out" 2> "$OUT/thr-cxx.err"; rc=$?
+      "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/thr-cxx" > "$OUT/thr-cxx.out" 2> "$OUT/thr-cxx.err"; rc=$?
       if [ $rc != 0 ]; then echo "FAIL thr-cxx: exit $rc: $(grep FAIL "$OUT/thr-cxx.out" | tr '\n' ' ')$(tail -1 "$OUT/thr-cxx.err")"; fail=$((fail+1)); fi
     fi
   fi
@@ -743,7 +744,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$OUT/backtrace-dyn" ]; then echo "FAIL backtrace: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
+"$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/backtrace-dyn" arg1 > "$OUT/backtrace-dyn.out" 2>&1; rc=$?
 if [ $rc != 0 ]; then echo "FAIL backtrace: exit $rc: $(tail -1 "$OUT/backtrace-dyn.out")"; fail=$((fail+1))
 elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" > /dev/null; then
   echo "FAIL backtrace: output differs from backtrace.expected:"
@@ -760,7 +761,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
+"$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
 [ $rc = 0 ] || { echo "FAIL fp-start: check $rc failed"; fail=$((fail+1)); }
 }
 personality_check() {
@@ -776,7 +777,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$OUT/personality" ]; then echo "FAIL personality: does not build"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $NATIVE_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
 if [ $rc != 0 ]; then echo "FAIL personality: exit $rc: $(tail -1 "$OUT/personality.err")"; fail=$((fail+1))
 elif ! diff "$B/tests/selftest/personality.expected" "$OUT/personality.out" > /dev/null; then
   echo "FAIL personality: output differs from personality.expected"; fail=$((fail+1)); fi
@@ -812,19 +813,19 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+3))
 if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dlfcn: does not build (see $L)"; fail=$((fail+3)); return; fi
-"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$D/dlfcn-main" > "$OUT/dlfcn.out" 2> "$OUT/dlfcn.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn: exit $rc: $(cat "$OUT/dlfcn.out")$(tail -1 "$OUT/dlfcn.err")"; fail=$((fail+1)); }
-"$EMU_RUN" $NATIVE_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
+"$EMU_RUN" $RUN_OPT --env DYLD_LIBRARY_PATH="$D/envdir" "$D/dlfcn-main" env > "$OUT/dlfcn-env.out" 2> "$OUT/dlfcn-env.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
-"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-interpose: check $rc failed: $(tail -1 "$OUT/dlfcn-interpose.err")"; fail=$((fail+1)); }
 # Interposing of malloc and free also for the calls inside the C library (selftest/interpose-libc.c).
 n=$((n+1))
-"$EMU_RUN" $NATIVE_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL interpose-libc: check $rc failed: $(tail -1 "$OUT/interpose-libc.err")"; fail=$((fail+1)); }
 # _NSGetArgv, getsectiondata, the header of dyld and no shared cache (selftest/dyld-queries.c).
 n=$((n+1))
-"$EMU_RUN" $NATIVE_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$D/dyld-queries" > "$OUT/dyld-queries.out" 2> "$OUT/dyld-queries.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dyld-queries: check $rc failed: $(tail -1 "$OUT/dyld-queries.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
@@ -836,7 +837,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 n=$((n+1))
 if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)"; fail=$((fail+1)); return; fi
-"$EMU_RUN" $NATIVE_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
+"$EMU_RUN" $RUN_OPT "$D/dlfcn-cxx" > "$OUT/dlfcn-cxx.out" 2> "$OUT/dlfcn-cxx.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
 }
 # The debugger stub (emu-run --gdb, Unicorn only): LLDB and GDB connect to a -g program (selftest/gdbstub.c), stop at
@@ -933,11 +934,11 @@ stdio_tty_check() {
     && "$LINK_STATIC" -o "$OUT/stdio-tty" "$OUT/stdio-tty.o" 2> "$OUT/stdio-tty.ld.log"
   n=$((n+1))
   if [ ! -x "$OUT/stdio-tty" ]; then echo "FAIL stdio-tty: does not build"; fail=$((fail+1)); return; fi
-  got=$("$EMU_RUN" $NATIVE_OPT "$OUT/stdio-tty" 2>&1 < /dev/null | cat)
+  got=$("$EMU_RUN" $RUN_OPT "$OUT/stdio-tty" 2>&1 < /dev/null | cat)
   [ "$got" = "$(printf '12E3one two\nthree45P')" ] || { echo "FAIL stdio-tty: pipe: got '$got'"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    got=$(script -q -e -E never -c "$EMU_RUN $NATIVE_OPT --timeout 20 $OUT/stdio-tty" /dev/null 2>&1 < /dev/null | tr -d '\r')
+    got=$(script -q -e -E never -c "$EMU_RUN $RUN_OPT --timeout 20 $OUT/stdio-tty" /dev/null 2>&1 < /dev/null | tr -d '\r')
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
@@ -969,7 +970,7 @@ vm_dyn_check() {
     > "$OUT/vm-region-dyn.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$OUT/vm-region-dyn" ]; then echo "FAIL vm-region-dyn: does not build"; fail=$((fail+1)); return; fi
-  "$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/vm-region-dyn" > "$OUT/vm-region-dyn.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/vm-region-dyn" > "$OUT/vm-region-dyn.out" 2>&1; rc=$?
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
@@ -1019,11 +1020,11 @@ tm=${MODES%% *}; [ "$tm" = none ] && tm=
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
 else
-  echo | "$EMU_RUN" $NATIVE_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
+  echo | "$EMU_RUN" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
   [ $rc = 0 ] || { echo "FAIL terminal: none: check $rc failed"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $NATIVE_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
+    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
     rc=$?
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi
@@ -1033,7 +1034,7 @@ stdio_tty_check
 echo "selftest: $n checks, $fail failed"; [ $fail = 0 ]; exit; }
 # Raw exit: atexit handlers do not run when main returns with crt1-raw.o.
 "$LINK_STATIC" --raw-exit -o "$OUT/print-raw" "$OUT/print${MODES%% *}.o" 2>/dev/null
-"$EMU_RUN" $NATIVE_OPT "$OUT/print-raw" arg1 | grep -q '^atexit$' && { echo "FAIL raw exit ran atexit handlers"; fail=$((fail+1)); }
+"$EMU_RUN" $RUN_OPT "$OUT/print-raw" arg1 | grep -q '^atexit$' && { echo "FAIL raw exit ran atexit handlers"; fail=$((fail+1)); }
 # A signed executable (LC_CODE_SIGNATURE) runs. CODESIGN is the codesign of OSXCross tools (or of macOS); it is
 # not part of the SDK, so the check is skipped without it.
 CODESIGN=${CODESIGN:-$(command -v codesign codesign.exe "$HOME/dev/osxcross-tools/codesign/codesign.exe" 2>/dev/null | head -1)}
@@ -1044,7 +1045,7 @@ if [ "${EMU_PREBUILT:-0}" != 1 ] && [ -n "$CODESIGN" ]; then
   if ! "$CLANG_DIR/llvm-objdump" --macho --private-headers "$OUT/signed" 2>/dev/null | grep -q LC_CODE_SIGNATURE; then
     echo "FAIL signed: codesign did not sign (see $OUT/signed.log)"; fail=$((fail+1))
   else
-    "$EMU_RUN" $NATIVE_OPT "$OUT/signed" > /dev/null 2> "$OUT/signed.err"; rc=$?
+    "$EMU_RUN" $RUN_OPT "$OUT/signed" > /dev/null 2> "$OUT/signed.err"; rc=$?
     [ $rc = 3 ] || { echo "FAIL signed: exit $rc, expected 3: $(tail -1 "$OUT/signed.err")"; fail=$((fail+1)); }
   fi
 fi
@@ -1066,7 +1067,7 @@ if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$
   rm -f "$OUT/hang.fifo"; mkfifo "$OUT/hang.fifo"
   sleep 20 > "$OUT/hang.fifo" & slp=$!
   t0=$SECONDS
-  "$EMU_RUN" $NATIVE_OPT --timeout 1 "$OUT/hang-read" < "$OUT/hang.fifo" > /dev/null 2> "$OUT/hang-read.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT --timeout 1 "$OUT/hang-read" < "$OUT/hang.fifo" > /dev/null 2> "$OUT/hang-read.err"; rc=$?
   t1=$((SECONDS - t0))
   kill $slp 2>/dev/null; wait $slp 2>/dev/null
   if [ $rc != 117 ] || [ $t1 -ge 10 ]; then
@@ -1077,12 +1078,12 @@ if [ $EMU_ARCH != armv6 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != arm64_32 ]
 # Thumb entry point, without the runtime.
 raw_link() { "$LD" -arch $EMU_ARCH -static -e start $EMU_LD_MIN $EMU_VER -o "$@" 2>&1 | grep -v "directory not found"; }
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
-"$EMU_RUN" $NATIVE_OPT "$OUT/thumbentry"; rc=$?; n=$((n+1))
+"$EMU_RUN" $RUN_OPT "$OUT/thumbentry"; rc=$?; n=$((n+1))
 [ $rc = 42 ] || { echo "FAIL thumbentry: exit $rc, expected 42"; fail=$((fail+1)); }
 # A PIE image and a dyld linked image are refused.
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/pie.o"
 raw_link "$OUT/pie" -pie "$OUT/pie.o" >/dev/null 2>&1
-if [ -x "$OUT/pie" ]; then "$EMU_RUN" $NATIVE_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
+if [ -x "$OUT/pie" ]; then "$EMU_RUN" $RUN_OPT "$OUT/pie" 2>/dev/null; rc=$?; n=$((n+1))
   [ $rc = 118 ] || { echo "FAIL pie: exit $rc, expected 118"; fail=$((fail+1)); }; fi
 fi
 if [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ]; then
@@ -1095,7 +1096,7 @@ for name in print $TLS; do
        -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-$name" arg1 > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/dyn-$name" arg1 > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-$name: exit $rc: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1)); continue; }
   if [ $name = print ] && ! diff -q "$OUT/print.host.out" "$OUT/dyn-$name.out" > /dev/null; then
     echo "FAIL dyn-$name: output differs"; fail=$((fail+1))
@@ -1111,7 +1112,7 @@ name=backtrace-symbols
      -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1))
-elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
+elif ! "$EMU_RUN" $RUN_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
   echo "FAIL dyn-$name: exit $?: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1))
 elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
   echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
@@ -1124,7 +1125,7 @@ if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
      -o "$OUT/dyn-util" > "$OUT/dyn-util.ld.log" 2>&1
 n=$((n+1))
 if [ ! -x "$OUT/dyn-util" ]; then echo "FAIL dyn-util: does not build"; fail=$((fail+1))
-elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
+elif ! "$EMU_RUN" $RUN_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
   echo "FAIL dyn-util: exit $?: $(tail -1 "$OUT/dyn-util.err")"; fail=$((fail+1))
 fi
 fi
@@ -1132,7 +1133,7 @@ if [ $EMU_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several
 # chain starts in a page, binds in data and thread-local variables. It is prebuilt, as the ld64 of this
 # directory cannot link chained fixups (see selftest/chained32.c).
-"$EMU_RUN" $NATIVE_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
+"$EMU_RUN" $RUN_OPT "$B/tests/selftest/chained32.arm64_32" > "$OUT/chained32.out" 2> "$OUT/chained32.err"; rc=$?; n=$((n+1))
 [ $rc = 0 ] && grep -q '^chained32: done$' "$OUT/chained32.out" \
   || { echo "FAIL chained32: exit $rc: $(head -3 "$OUT/chained32.out" "$OUT/chained32.err" | tr '\n' ' ')"; fail=$((fail+1)); }
 fi
@@ -1151,7 +1152,7 @@ if [ -n "$NATIVE_OPT" ]; then FAT='-:64 x86_64:64 armv7s:118'
 else FAT='-:9 armv7:9 arm64:8 x86_64:64 armv7s:118'; fi
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
-  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  "$EMU_RUN" $RUN_OPT $opts "$OUT/fatarch" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatarch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 fi
@@ -1170,7 +1171,7 @@ if [ -n "$NATIVE_OPT" ]; then FAT='-:32 arm64_32:32 arm64:118'
 else FAT='-:9 armv7k:9 arm64_32:32 arm64:118'; fi
 for t in $FAT; do
   a=${t%:*}; want=${t#*:}; opts=; [ $a != - ] && opts="--arch $a"
-  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
+  "$EMU_RUN" $RUN_OPT $opts "$OUT/fatwatch" > /dev/null 2> "$OUT/fatwatch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL fatwatch ${opts:-(no --arch)}: exit $rc, expected $want: $(tail -1 "$OUT/fatwatch.err")"; fail=$((fail+1)); }
 done
 fi
@@ -1189,7 +1190,7 @@ done
 for t in -:64 i386:86 x86_64:64 cpu-coreduo:86 only-:86; do
   a=${t%:*}; want=${t#*:}; opts=; f=fatarch
   case $a in only-) f=fatarch-i386only;; -) ;; cpu-*) opts="--cpu ${a#cpu-}";; *) opts="--arch $a";; esac
-  "$EMU_RUN" $NATIVE_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
+  "$EMU_RUN" $RUN_OPT $opts "$OUT/$f" > /dev/null 2> "$OUT/fatarch.err"; rc=$?; n=$((n+1))
   [ $rc = $want ] || { echo "FAIL $f ${opts:-(no option)}: exit $rc, expected $want: $(tail -1 "$OUT/fatarch.err")"; fail=$((fail+1)); }
 done
 # Programs for macOS 10.4 to 10.6, linked by the Clang driver: LC_UNIXTHREAD and crt1.o of the SDK, and before 10.6
@@ -1200,7 +1201,7 @@ for v in 10.4 10.5 10.6; do
   "$CC386" -target i386-apple-macos$v -isysroot "$SDK" -O2 -fuse-ld="$LD" $PAGEZERO "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $v: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $NATIVE_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-print $v: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
   diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $v: output differs"; fail=$((fail+1)); }
 done
@@ -1214,13 +1215,13 @@ cl -c -DDATA "$B/tests/selftest/classic-dylib.c" -o "$OUT/classic/data.o" && cl 
 n=$((n+1))
 if [ ! -x "$OUT/classic/classic-main" ]; then echo "FAIL classic-dylib: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $NATIVE_OPT "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/classic/classic-main" > "$OUT/classic/out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL classic-dylib: exit $rc: $(tail -1 "$OUT/classic/out")"; fail=$((fail+1)); }
 fi
 # Natively, a program that starts below vm.mmap_min_addr is refused with a message (a PIE program moves up).
 if [ -n "$PAGEZERO" ]; then
   EMU_LDFLAGS= "$LINK_STATIC" -o "$OUT/lowtext" "$OUT/printnone.o" 2> "$OUT/lowtext.ld.log"
-  "$EMU_RUN" $NATIVE_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
+  "$EMU_RUN" $RUN_OPT "$OUT/lowtext" > /dev/null 2> "$OUT/lowtext.err"; rc=$?; n=$((n+1))
   [ $rc = 118 ] && grep -q "below vm.mmap_min_addr" "$OUT/lowtext.err" \
     || { echo "FAIL lowtext: exit $rc, expected 118: $(tail -1 "$OUT/lowtext.err")"; fail=$((fail+1)); }
   # Without an explicit --native (emu-run-native, emu-binfmt) it runs under Unicorn, with a warning.
@@ -1237,7 +1238,7 @@ for mode in -marm -mthumb; do
   "$CLANG_REF" -O2 $mode -fuse-ld="$LD" "$B/tests/selftest/print.c" -o "$out" > "$out.ld.log" 2>&1
   n=$((n+1))
   if [ ! -x "$out" ]; then echo "FAIL dyn-print $mode: does not build"; fail=$((fail+1)); continue; fi
-  "$EMU_RUN" $NATIVE_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT "$out" arg1 > "$out.out" 2> "$out.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-print $mode: exit $rc: $(tail -1 "$out.err")"; fail=$((fail+1)); continue; }
   diff -q "$OUT/print.host.out" "$out.out" > /dev/null || { echo "FAIL dyn-print $mode: output differs"; fail=$((fail+1)); }
 done;;
@@ -1259,10 +1260,10 @@ fi
 n=$((n+2))
 if [ ! -x "$OUT/dylib-main" ]; then echo "FAIL dylib: does not build"; fail=$((fail+2))
 else
-  "$EMU_RUN" $NATIVE_OPT "$OUT/dylib-main" > "$OUT/dylib.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/dylib-main" > "$OUT/dylib.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dylib: exit $rc: $(tail -1 "$OUT/dylib.out")"; fail=$((fail+1)); }
   mkdir -p "$OUT/nodylib" && cp "$OUT/dylib-main" "$OUT/nodylib/"
-  "$EMU_RUN" $NATIVE_OPT "$OUT/nodylib/dylib-main" > "$OUT/dylib-missing.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/nodylib/dylib-main" > "$OUT/dylib-missing.out" 2>&1; rc=$?
   [ $rc = 118 ] && grep -q "libselfdy.dylib, which was not found" "$OUT/dylib-missing.out" \
     || { echo "FAIL dylib missing: exit $rc, expected 118: $(tail -1 "$OUT/dylib-missing.out")"; fail=$((fail+1)); }
 fi
@@ -1277,7 +1278,7 @@ echo _dep_value > "$OUT/reexport.list"
 n=$((n+1))
 if [ ! -x "$OUT/reexport-main" ]; then echo "FAIL reexport: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $NATIVE_OPT "$OUT/reexport-main" > "$OUT/reexport.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/reexport-main" > "$OUT/reexport.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL reexport: exit $rc: $(tail -1 "$OUT/reexport.out")"; fail=$((fail+1)); }
 fi
 # The dylibs of /usr/lib that the runtime directory provides (libresolv.9.dylib): a program that imports them.
@@ -1285,7 +1286,7 @@ fi
 n=$((n+1))
 if [ ! -x "$OUT/dyn-resolv" ]; then echo "FAIL dyn-resolv: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-resolv" > "$OUT/dyn-resolv.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/dyn-resolv" > "$OUT/dyn-resolv.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-resolv: exit $rc: $(tail -1 "$OUT/dyn-resolv.out")"; fail=$((fail+1)); }
 fi
 # libxar of the runtime directory (the stand-in that ld-classic of the Command Line Tools links).
@@ -1293,7 +1294,7 @@ fi
 n=$((n+1))
 if [ ! -x "$OUT/dyn-xar" ]; then echo "FAIL dyn-xar: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-xar" > "$OUT/dyn-xar.out" 2>&1; rc=$?
+  "$EMU_RUN" $RUN_OPT "$OUT/dyn-xar" > "$OUT/dyn-xar.out" 2>&1; rc=$?
   [ $rc = 0 ] || { echo "FAIL dyn-xar: exit $rc: $(tail -1 "$OUT/dyn-xar.out")"; fail=$((fail+1)); }
 fi
 # The stand-ins for the libraries that Xcode's ld imports (Objective-C runtime, Foundation, CoreFoundation, CoreAnalytics):
@@ -1309,7 +1310,7 @@ if [ -f "$RT/libobjc.A.dylib" ]; then
   if [ -x "$OUT/usrlib-stubs" ] || [ "${EMU_PREBUILT:-0}" != 1 ]; then
     n=$((n+1))
     if [ ! -x "$OUT/usrlib-stubs" ]; then echo "FAIL usrlib-stubs: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $NATIVE_OPT "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.out" 2>&1; rc=$?
+      "$EMU_RUN" $RUN_OPT "$OUT/usrlib-stubs" > "$OUT/usrlib-stubs.out" 2>&1; rc=$?
       [ $rc = 0 ] || { echo "FAIL usrlib-stubs: check $rc failed: $(tail -1 "$OUT/usrlib-stubs.out")"; fail=$((fail+1)); }
     fi
   fi
@@ -1331,7 +1332,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
         "$RT/libc++.1.dylib" "$RT/libc++abi.dylib" -o "$lx" > "$lx.ld.log" 2>&1
     fi
     if [ ! -x "$lx" ]; then echo "FAIL libcxx $mode: does not build"; fail=$((fail+1)); else
-      "$EMU_RUN" $NATIVE_OPT --timeout 120 "$lx" > "$lx.out" 2> "$lx.err"; rc=$?
+      "$EMU_RUN" $RUN_OPT --timeout 120 "$lx" > "$lx.out" 2> "$lx.err"; rc=$?
       if [ $rc != 0 ]; then echo "FAIL libcxx $mode: exit $rc: $(grep FAIL "$lx.out" | tr '\n' ' ')$(tail -1 "$lx.err")"; fail=$((fail+1)); fi
     fi
   done
@@ -1352,7 +1353,7 @@ if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
   "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/zlib.c" -lz -o "$OUT/zlib" > "$OUT/zlib.ld.log" 2>&1
   if [ ! -x "$OUT/zlib" ]; then echo "FAIL zlib: does not build"; fail=$((fail+1)); else
-    "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
+    "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/zlib" > "$OUT/zlib.out" 2> "$OUT/zlib.err"; rc=$?
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
   fi
 fi
@@ -1364,7 +1365,7 @@ objc_cf_check() {
   n=$((n+1))
   [ "${EMU_PREBUILT:-0}" = 1 ] || { rm -f "$OUT/$name"; "$CLANG_REF" -O1 -fuse-ld="$LD" "$@" "$src" -o "$OUT/$name" > "$OUT/$name.ld.log" 2>&1; }
   if [ ! -x "$OUT/$name" ]; then echo "FAIL $name: does not build"; fail=$((fail+1)); return; fi
-  "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/$name" > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT --timeout 120 "$OUT/$name" > "$OUT/$name.out" 2> "$OUT/$name.err"; rc=$?
   if [ $rc != 0 ]; then echo "FAIL $name: exit $rc: $(tail -1 "$OUT/$name.err")"; fail=$((fail+1))
   elif ! diff -q "$want" "$OUT/$name.out" > /dev/null; then
     echo "FAIL $name: output differs from ${want##*/}:"; diff "$want" "$OUT/$name.out" | head; fail=$((fail+1))
@@ -1393,7 +1394,7 @@ tm=${MODES%% *}; [ "$tm" = none ] && tm=
 n=$((n+1)); rm -f "$OUT/trace.log"
 if [ ! -x "$OUT/trace" ]; then echo "FAIL trace: does not build"; fail=$((fail+1))
 else
-  "$EMU_RUN" $NATIVE_OPT --trace="$OUT/trace.log" "$OUT/trace" "$OUT/trace.tmp" > /dev/null 2> "$OUT/trace.err"; rc=$?
+  "$EMU_RUN" $RUN_OPT --trace="$OUT/trace.log" "$OUT/trace" "$OUT/trace.tmp" > /dev/null 2> "$OUT/trace.err"; rc=$?
   TRACE_LINES=('^\[1\] OpenWithErrno\("[^"]*"\.*, O_WRONLY\|O_CREAT\|O_TRUNC, 0600\) = [0-9]+$'
     '^\[1\] Write\([0-9]+, 0x[0-9a-f]+, 6\) = 6$' '^\[1\] Close\([0-9]+\) = 0$'
     '^\[1\] OpenWithErrno\("[^"]*"\.*, O_RDONLY, 0\) = [0-9]+$' '^\[1\] Read\([0-9]+, 0x[0-9a-f]+, 16\) = 6$'
@@ -1415,11 +1416,11 @@ tm=${MODES%% *}; [ "$tm" = none ] && tm=
 n=$((n+1))
 if [ ! -x "$OUT/terminal" ]; then echo "FAIL terminal: does not build"; fail=$((fail+1))
 else
-  echo | "$EMU_RUN" $NATIVE_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
+  echo | "$EMU_RUN" $RUN_OPT "$OUT/terminal" none 2>&1 | cat > "$OUT/terminal.out"; rc=${PIPESTATUS[1]}
   [ $rc = 0 ] || { echo "FAIL terminal: none: check $rc failed"; fail=$((fail+1)); }
   if command -v script > /dev/null && script -q -E never -c true /dev/null > /dev/null 2>&1; then
     n=$((n+1))
-    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $NATIVE_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
+    script -q -e -E never -c "stty rows 31 cols 97; $EMU_RUN $RUN_OPT $OUT/terminal tty 31 97" /dev/null > "$OUT/terminal.tty.out" 2>&1
     rc=$?
     [ $rc = 0 ] || { echo "FAIL terminal: tty: check $rc failed (see $OUT/terminal.tty.out)"; fail=$((fail+1)); }
   fi

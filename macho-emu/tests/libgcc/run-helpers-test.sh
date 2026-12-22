@@ -12,6 +12,6 @@ F="-w -marm $O -I$D"
 "$D/../gcc-cc" $F -c "$D/helpers-test.c" -o "$OUT/g.o" || exit 1
 "$D/../link-static" -o "$OUT/c.exe" "$OUT/c.o" || exit 1
 "$D/../link-static" --helpers="$LG" -o "$OUT/g.exe" "$OUT/g.o" || exit 1
-"$D/../../emu-run" "$OUT/c.exe" > "$OUT/c.txt" 2>&1; echo "clang rc=$? lines=$(wc -l < "$OUT/c.txt")"
-"$D/../../emu-run" "$OUT/g.exe" > "$OUT/g.txt" 2>&1; echo "gcc rc=$? lines=$(wc -l < "$OUT/g.txt")"
+"$D/../../emu-run" --timeout 60 "$OUT/c.exe" > "$OUT/c.txt" 2>&1; echo "clang rc=$? lines=$(wc -l < "$OUT/c.txt")"
+"$D/../../emu-run" --timeout 60 "$OUT/g.exe" > "$OUT/g.txt" 2>&1; echo "gcc rc=$? lines=$(wc -l < "$OUT/g.txt")"
 python3 "$D/compare-helpers.py" "$OUT/c.txt" "$OUT/g.txt" | tail -${DIFFLINES:-10}; exit ${PIPESTATUS[0]}

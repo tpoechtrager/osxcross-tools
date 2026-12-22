@@ -7,7 +7,7 @@ struct Options {
   std::string cpu;
   std::string arch; // --arch: the slice of a universal binary
   bool cpuGiven = false;
-  double timeout = 10.0; // seconds, 0 for none
+  double timeout = 0; // seconds, 0 for none
   uint64_t maxInsns = 0; // 0 for no limit
   std::vector<std::string> env;
 

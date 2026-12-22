@@ -540,13 +540,13 @@ Put loader options before the executable. Everything after it goes into the prog
 
 | Option | Effect |
 |---|---|
-| `--timeout S` | Stop after S seconds of wall time (default 10, 0 disables the timeout). A program that waits in a host call, such as a `read` from a pipe, ends about a second later. |
+| `--timeout S` | Stop after S seconds of wall time (default 0: no limit). A program that waits in a host call, such as a `read` from a pipe, ends about a second later. |
 | `--max-insns N` | Stop after N instructions. Useful for reproducing a loop at the same instruction. |
 | `--env NAME=value` | Add one variable to the program's initially empty environment. Repeat for more variables. |
 | `--host-env` | Pass the environment of the calling process. A variable set with `--env` replaces the one of the process. `emu-run-native` and `emu-binfmt` do this without the option. The selftests use `emu-run --native` and keep the empty environment. |
 | `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
-| `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. Without `--timeout` there is no time limit. |
+| `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. |
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
 | `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
 | `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
@@ -1086,10 +1086,10 @@ and to files that you name.
   register again.
 
 **Behavior.** A program started this way runs like a host program, not like under `emu-run`:  
-it gets the environment of the calling process (`emu-run` starts with an empty one), and there is  
-no time limit (`emu-run` stops after 10 seconds). The loader uses native mode if the file has a  
-slice for the host (x86_64 or i386 on x86_64; arm64, arm64_32 and 32-bit ARM on aarch64) and Unicorn  
-otherwise. Set `EMU_BINFMT_UNICORN=1` to use Unicorn anyway, for example on a CPU that lacks  
+it gets the environment of the calling process (`emu-run` starts with an empty one). The loader  
+uses native mode if the file has a slice for the host (x86_64 or i386 on x86_64; arm64, arm64_32 and  
+32-bit ARM on aarch64) and Unicorn otherwise.  
+Set `EMU_BINFMT_UNICORN=1` to use Unicorn anyway, for example on a CPU that lacks  
 instructions the program needs. There is no way to pass `--arch`, `--cpu` or `--env`. Use `emu-run`  
 for that. Programs that the guest starts run through `emu-run` as before.
 

@@ -105,7 +105,6 @@ static Options parseBinfmtOptions(int argc, char** argv) {
 
   o.program = argv[1];
   o.argv0 = argv[2];
-  o.timeout = 0;
   readOsVersion(o);
 
   for (int i = 3; i < argc; i++) {
@@ -140,7 +139,6 @@ Options parseOptions(int argc, char** argv) {
   Options o;
   bool unicorn = false;
   bool hostEnv = false;
-  bool timeoutGiven = false;
   int i = 1;
   const char* name = strrchr(argv[0], '/');
 
@@ -226,7 +224,6 @@ Options parseOptions(int argc, char** argv) {
       o.cpuGiven = true;
     } else if (a == "--timeout") {
       o.timeout = toDouble(a, val);
-      timeoutGiven = true;
     } else if (a == "--gdb") {
       long long p = toInt(a, val);
 
@@ -298,10 +295,6 @@ Options parseOptions(int argc, char** argv) {
   if (o.gdbPort >= 0) {
     if (o.native) {
       usageError("--gdb needs Unicorn: it does not work with --native");
-    }
-
-    if (!timeoutGiven) { // a debugging session has no time limit
-      o.timeout = 0;
     }
   }
 
