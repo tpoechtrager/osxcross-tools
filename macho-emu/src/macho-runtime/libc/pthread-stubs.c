@@ -812,8 +812,9 @@ int pthread_threadid_np(unsigned long t, uint64_t* id) {
 
   if (!th)
     return ESRCH;
-  /* Darwin's thread ids are unique in the whole system, the thread numbers only in the process. */
-  *id = (uint64_t)getpid() << 16 | (unsigned)th->id;
+  /* Darwin's thread ids are unique in the whole system, the thread numbers only in the process. The number is the low
+     half: sanitizer reports print the id as an int. */
+  *id = (uint64_t)getpid() << 32 | (unsigned)th->id;
   return 0;
 }
 

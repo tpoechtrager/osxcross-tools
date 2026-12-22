@@ -355,7 +355,7 @@ kern_t thread_info(port_t thread, int flavor, int* info, unsigned int* count) {
 
     NEED(count, THREAD_IDENTIFIER_INFO_COUNT);
     memset(&id, 0, sizeof id);
-    id.thread_id = (uint64_t)getpid() << 16 | thread; /* the port is the thread number */
+    id.thread_id = (uint64_t)getpid() << 32 | thread; /* the port is the thread number */
     memcpy(info, &id, sizeof id);
     *count = THREAD_IDENTIFIER_INFO_COUNT;
     return KERN_OK;
