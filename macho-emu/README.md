@@ -391,6 +391,7 @@ against the SDK finds the library in the runtime directory.
 | `bz2` | `libbz2.1.0.dylib` | [bzip2](https://sourceware.org/bzip2/) 1.0.8, BSD-style (bzip2 license) | |
 | `lzma` | `liblzma.5.dylib` | liblzma of [XZ Utils](https://tukaani.org/xz/) 5.8.5, 0BSD | The SDKs have no `lzma.h`; programs bring their own headers. |
 | `expat` | `libexpat.1.dylib` | [Expat](https://libexpat.github.io/) 2.11.0, MIT | |
+| `ffi` | `libffi.dylib` | [libffi](https://sourceware.org/libffi/) 3.8.3, MIT | Without Apple's `ffi_find_closure_for_code_np`. |
 
 ### C++ libraries and ARM exceptions
 
