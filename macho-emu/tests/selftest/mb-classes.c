@@ -1,8 +1,8 @@
 // The character classes, case mapping and widths of the wide characters in the locales with multibyte code sets, as
 // hashes of ___runetype, towupper, towlower, the isw functions and wcwidth for every character from 128 up to 0xffff
 // (eucJP: 0x8fffff) and for the four byte characters of GB18030 up to the lead byte 0x84. The expected output,
-// mb-classes.expected, was computed from the mklocale sources of FreeBSD releng/10.4 by a second parser, not by the
-// emulator or tools/gen-cjk-data.py.
+// mb-classes.expected, was computed by a second program, not by the emulator or tools/gen-cjk-data.py: SJIS from
+// Python's cp932 codec and Unicode data, the others from the mklocale sources of FreeBSD releng/10.4.
 #include <locale.h>
 #include <stdint.h>
 #include <stdio.h>

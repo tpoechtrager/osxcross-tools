@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""gen-cjk-data.py FREEBSD > src/macho-runtime/libc/cjk-data.h
+"""gen-cjk-data.py FREEBSD UNICODE > src/macho-runtime/libc/cjk-data.h
 
-Class flags and case mappings of the wide characters above 127 in the multibyte code sets of Asia, from the mklocale
-sources of FreeBSD releng/10.4. FREEBSD is a checkout of that commit, of which only COPYRIGHT and share/mklocale are
-needed:
+Class flags and case mappings of the wide characters above 127 in the multibyte code sets of Asia.
+
+SJIS is computed from Unicode data (Unicode License V3). UNICODE is a directory with license.txt
+(https://www.unicode.org/license.txt), CP932.TXT (https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/) and
+UnicodeData.txt, DerivedCoreProperties.txt, PropList.txt and EastAsianWidth.txt of
+https://www.unicode.org/Public/16.0.0/ucd/.
+
+The other code sets come from the mklocale sources of FreeBSD releng/10.4. FREEBSD is a checkout of that commit, of
+which only COPYRIGHT and share/mklocale are needed:
 
   git clone --filter=blob:none --no-checkout https://github.com/freebsd/freebsd-src
   git -C freebsd-src sparse-checkout set share/mklocale
@@ -22,8 +28,7 @@ COMMIT = 'd869f4ade283f4691dc249e435376a5883824be2'
 SOURCES = [
     ('eucJP', 'ja_JP.eucJP',
      '8d8cf13c0720cf9f0508114e8d48b912732ceff05b329ceac72c1be34968312b'),
-    ('SJIS', 'ja_JP.SJIS',
-     'aff999994580534b2d9adce95d21bee0f25a1153c837eb771e2e11d618a2bb88'),
+    ('SJIS', None, None),  # from Unicode data
     ('GBK', 'zh_CN.GBK',
      '65cc903c165edd3306cd0bd9948010c06914c79b8f4530d1cc61410cff67578b'),
     ('GB18030', 'zh_CN.GB18030',
@@ -35,6 +40,18 @@ SOURCES = [
     ('eucKR', 'ko_KR.eucKR',
      'd15598e2c47c3c20344e4c16a9def8e4e14384f81c8a1477378f0913c1aced5d'),
 ]
+UNICODE_SHA256 = {
+    'CP932.TXT':
+        'c9bc0b0cd42e0fbcb82a09635bb5abed86afbdd4abc9e76fa5716638217cb59f',
+    'UnicodeData.txt':
+        'ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f',
+    'DerivedCoreProperties.txt':
+        '39d35161f2954497f69e08bdb9e701493f476a3d30222de20028feda36c1dabd',
+    'PropList.txt':
+        '53d614508e2a0b2305a8aa21cd60d993de9326cdf65993660dfcce4503548583',
+    'EastAsianWidth.txt':
+        '43adc76c0686a42cb370764eb8cfe2b2a45b10b855e5572a2db4a0eecce15d5b',
+}
 
 # <ctype.h> of FreeBSD 10.4, the same values as in <_ctype.h> of Darwin
 A, C, D, G, L, P, S, U, X, B, R, I, T, Q = (0x100 << i for i in range(14))
@@ -60,8 +77,7 @@ def tokens(path, text):
         if kind == 'skip' or kind == 'line':
             continue
         if kind == 'other':
-            # ja_JP.SJIS has a stray "*/", which lex skips with a message
-            sys.stderr.write('%s: skipping %r\n' % (path, s))
+            sys.exit('%s: unexpected %r' % (path, s))
         elif kind == 'char':
             yield 'num', ESCAPES[s[2]] if len(s) == 4 else ord(s[1])
         elif kind == 'num':
@@ -130,8 +146,8 @@ def complete(flags):
     """Adds what the runtime needs and the files do not say. Returns the number of characters that got each.
     - Only ALPHA sets the alphabetic flag, so kana, ideographs and the Greek letters would not be alphabetic. Upper and
       lower case characters are alphabetic (C requires it), and so are ideographs and phonograms (Unicode, Alphabetic).
-    - Some ideographs have no width, such as the NEC and IBM extensions of SJIS. An ideograph is two columns wide
-      (UAX #11). Every other character keeps the width that mklocale gives it: one column if it is printable."""
+    - An ideograph is two columns wide (UAX #11), whether a file says so or not. Every other character keeps the width
+      that it has: one column if it is printable and has no width."""
     alpha = wide = 0
     for c, f in flags.items():
         if f & (U | L | I | Q) and not f & A:
@@ -143,6 +159,86 @@ def complete(flags):
     return alpha, wide
 
 
+def unicode_data(directory):
+    """The data files of UNICODE as lists of their fields, comments removed."""
+    out = {}
+    for name, sha in UNICODE_SHA256.items():
+        with open(os.path.join(directory, name), 'rb') as f:
+            data = f.read()
+        if hashlib.sha256(data).hexdigest() != sha:
+            sys.exit('%s is not the expected version of %s' % (directory, name))
+        lines = (l.split('#')[0] for l in data.decode('latin-1').split('\n'))
+        sep = None if name == 'CP932.TXT' else ';'
+        out[name] = [[x.strip() for x in l.split(sep)] for l in lines if l.strip()]
+    return out
+
+
+def code_points(records, wanted=None):
+    """The code points of a property file (\"first..last ; name\") with the property wanted, or all of them."""
+    for r in records:
+        if wanted is None or r[1] == wanted:
+            first, _, last = r[0].partition('..')
+            yield from ((c, r[1]) for c in range(int(first, 16), int(last or first, 16) + 1))
+
+
+def sjis(directory):
+    """(flags, upper, lower) of the characters of Shift-JIS with the Windows extensions (CP932.TXT), from the
+    properties of their Unicode characters:
+    - print and graph: letters, marks, numbers, punctuation and symbols; a space separator is space, blank and print
+    - alphabetic, upper case, lower case: the derived properties of these names
+    - punct and special: punctuation and symbols that are not alphabetic
+    - ideogram: the property Ideographic; phonogram: the letters of hiragana and katakana
+    - digit value (low byte): decimal digits and the letters with the property Hex_Digit
+    - width: two columns for a double byte character whose East Asian width is wide, fullwidth or ambiguous (UAX #11
+      gives the ambiguous ones two columns in East Asian code sets), else one column
+    - case mappings: the simple ones, if the other character is in the code set"""
+    data = unicode_data(directory)
+    ucd = {int(r[0], 16): r for r in data['UnicodeData.txt']}
+    # CJK ideographs are ranges in UnicodeData.txt
+    for first in [r for r in data['UnicodeData.txt'] if r[1].endswith(', First>')]:
+        last = data['UnicodeData.txt'][data['UnicodeData.txt'].index(first) + 1]
+        for c in range(int(first[0], 16), int(last[0], 16) + 1):
+            ucd[c] = first
+    props = {}
+    for name, wanted in (('DerivedCoreProperties.txt', ('Alphabetic', 'Uppercase', 'Lowercase')),
+                         ('PropList.txt', ('Ideographic', 'Hex_Digit'))):
+        for w in wanted:
+            props[w] = {c for c, _ in code_points(data[name], w)}
+    width = dict(code_points(data['EastAsianWidth.txt']))
+
+    chars = {int(r[0], 16): int(r[1], 16) for r in data['CP932.TXT'] if len(r) > 1 and r[1]}
+    codes = {}
+    # A character with several codes maps to the lowest one, but not to the NEC selection of the IBM extensions
+    # (0xed40 to 0xeefc), which only duplicates others.
+    for code in sorted(chars, key=lambda x: (0xed00 <= x <= 0xeeff, x)):
+        codes.setdefault(chars[code], code)
+
+    flags, upper, lower = {}, {}, {}
+    for code, u in chars.items():
+        if code < 0x80 or u not in ucd:
+            continue
+        name, category = ucd[u][1], ucd[u][2]
+        if category == 'Zs':
+            f = S | B | R
+        elif category[0] in 'LMNPS':
+            f = R | G
+            f |= A if u in props['Alphabetic'] else (P | T if category[0] in 'PS' else 0)
+            f |= (U if u in props['Uppercase'] else 0) | (L if u in props['Lowercase'] else 0)
+            f |= I if u in props['Ideographic'] else 0
+            f |= Q if category[0] == 'L' and ('HIRAGANA' in name or 'KATAKANA' in name) else 0
+            if category == 'Nd':
+                f |= int(ucd[u][6])
+            elif u in props['Hex_Digit']:
+                f |= ord(name[-1]) - ord('A') + 10
+        else:
+            continue
+        flags[code] = f | (SW2 if code > 0xff and width.get(u, 'N') in ('W', 'F', 'A') else SW1)
+        for field, m in ((12, upper), (13, lower)):
+            if ucd[u][field] and int(ucd[u][field], 16) in codes:
+                m[code] = codes[int(ucd[u][field], 16)]
+    return flags, upper, lower
+
+
 def notice(text):
     """The licence comment of a source file, or None."""
     for m in re.finditer(r'/\*(.*?)\*/', text, re.S):
@@ -152,7 +248,7 @@ def notice(text):
     return None
 
 
-def licences(freebsd, texts):
+def licences(freebsd, unicode, texts):
     """The notices for the generated header."""
     with open(os.path.join(freebsd, 'COPYRIGHT'), encoding='latin-1') as f:
         top = f.read()
@@ -177,6 +273,9 @@ def licences(freebsd, texts):
     if '(Berkeley)' in texts['ja_JP.eucJP']:
         out.append('share/mklocale/ja_JP.eucJP.src is from 4.4BSD (COPYRIGHT of FreeBSD, without the advertising clause\n'
                    'that the Regents deleted in 1999):\n\n' + berkeley)
+    with open(os.path.join(unicode, 'license.txt'), encoding='utf-8') as f:
+        out.append('SJIS: CP932.TXT and the Unicode Character Database 16.0.0 of Unicode, Inc.:\n\n'
+                   + '\n'.join(l.rstrip() for l in f.read().strip().split('\n')))
     return '\n\n'.join(out)
 
 
@@ -205,27 +304,30 @@ def table(name, rows, per_line):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    freebsd = sys.argv[1]
+    freebsd, unicode = sys.argv[1:]
     texts, tables = {}, []
     for name, loc, sha in SOURCES:
-        path = os.path.join(freebsd, 'share', 'mklocale', loc + '.src')
-        with open(path, 'rb') as f:
-            data = f.read()
-        if hashlib.sha256(data).hexdigest() != sha:
-            sys.exit('%s is not the file of commit %s' % (path, COMMIT))
-        texts[loc] = data.decode('latin-1')
-        flags, upper, lower = parse(path, texts[loc])
+        if loc is None:
+            flags, upper, lower = sjis(unicode)
+        else:
+            path = os.path.join(freebsd, 'share', 'mklocale', loc + '.src')
+            with open(path, 'rb') as f:
+                data = f.read()
+            if hashlib.sha256(data).hexdigest() != sha:
+                sys.exit('%s is not the file of commit %s' % (path, COMMIT))
+            texts[loc] = data.decode('latin-1')
+            flags, upper, lower = parse(path, texts[loc])
         sys.stderr.write('%s: alphabetic added to %d characters, width 2 to %d\n' % ((name,) + complete(flags)))
         maps = [(c, upper.get(c, c), lower.get(c, c)) for c in sorted(set(upper) | set(lower))
                 if c >= 0x80 and (upper.get(c, c) != c or lower.get(c, c) != c)]
         tables.append((name, merge_runs(flags), maps))
 
-    print('/* Generated by tools/gen-cjk-data.py from share/mklocale of FreeBSD releng/10.4\n'
-          '   (%s). Do not edit. Class flags (<runetype.h>) of the characters above\n'
-          '   127 of the multibyte code sets: runs from a start up to the next start, and the case mappings (character,\n'
-          '   upper case, lower case).\n\n%s\n*/' % (COMMIT, licences(freebsd, texts)))
+    print('/* Generated by tools/gen-cjk-data.py. Do not edit. Class flags (<runetype.h>) of the characters above 127 of\n'
+          '   the multibyte code sets: runs from a start up to the next start, and the case mappings (character, upper\n'
+          '   case, lower case). SJIS is computed from Unicode data, the other code sets come from share/mklocale of\n'
+          '   FreeBSD releng/10.4 (%s).\n\n%s\n*/' % (COMMIT, licences(freebsd, unicode, texts)))
     for name, runs, maps in tables:
         table('cjk_%s_runs[][2]' % name, runs, 6)
         table('cjk_%s_maps[][3]' % name, maps or [(0, 0, 0)], 5)
