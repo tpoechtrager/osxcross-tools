@@ -1217,7 +1217,7 @@ Real implementations of the functions that are easy to miss:
   `free` clears blocks of up to 1008 bytes, as on macOS 26, where programs can depend on it without knowing. It does so  
   for every platform.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
-  `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
+  `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX and `IP_PKTINFO` and `IPV6_PKTINFO` for datagrams), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select` (also `select$DARWIN_EXTSN`), `sendfile`, `sendmsg_x`, `recvmsg_x`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
   (`FIONBIO`, `FIONREAD`). A socket is a host socket: AF_UNIX, AF_INET and AF_INET6 work like on the host, and the loader
   converts `sockaddr` (with `sa_len`), `msghdr`, the constants and the errno values to Darwin's. `getaddrinfo`,

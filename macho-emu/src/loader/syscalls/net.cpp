@@ -8,6 +8,8 @@
 // A negative result is -errno of Darwin. A call that would block with the green threads of the loader (Unicorn, or
 // --native --green-threads) must not stop the other threads: it makes the thread yield and returns -NetRetry, and
 // the runtime calls again (macho-runtime/include/emunet.h). With real threads the host call blocks that thread only.
+// IPV6_RECVPKTINFO and IPV6_PKTINFO with struct in6_pktinfo on a macOS host.
+#define __APPLE_USE_RFC_3542
 #include "core/machine.h"
 #include "host.h"
 #include "net-interfaces.h"
@@ -548,6 +550,12 @@ bool mapOption(int level, int name, OptInfo& o) {
         case 13:
           o.name = IP_DROP_MEMBERSHIP;
           return true;
+#ifdef IP_PKTINFO
+        case 26:
+          o.name = IP_PKTINFO;
+          o.kind = OptKind::Int;
+          return true;
+#endif
 #ifdef IP_ADD_SOURCE_MEMBERSHIP
         case 70:
           o.name = IP_ADD_SOURCE_MEMBERSHIP;
@@ -598,6 +606,12 @@ bool mapOption(int level, int name, OptInfo& o) {
           o.name = IPV6_V6ONLY;
           o.kind = OptKind::Int;
           return true;
+#ifdef IPV6_RECVPKTINFO
+        case 61:
+          o.name = IPV6_RECVPKTINFO;
+          o.kind = OptKind::Int;
+          return true;
+#endif
       }
 
       return false;
@@ -615,6 +629,27 @@ uint32_t get32(const uint8_t* p) {
   memcpy(&v, p, 4);
   return v;
 }
+
+// The packet information of a datagram (the address and interface to send from, or those it arrived at). struct
+// in_pktinfo and in6_pktinfo are the same on Darwin and the host; the types are not.
+struct PktInfo {
+  int level, type, hostType;
+  size_t size;
+};
+
+const PktInfo PktInfos[] = {
+#ifdef IP_PKTINFO
+    {IPPROTO_IP, 26, IP_PKTINFO, 12},
+#endif
+#ifdef IPV6_PKTINFO
+    {IPPROTO_IPV6, 46, IPV6_PKTINFO, 20},
+#endif
+};
+
+struct HostCmsg {
+  int level, type;
+  std::vector<uint8_t> data;
+};
 
 // Everything that one call needs. Constructed for each call.
 class NetCall {
@@ -1251,7 +1286,7 @@ int64_t NetCall::doSendMsg() {
     }
   }
 
-  // The control messages: SCM_RIGHTS only.
+  // The control messages: SCM_RIGHTS and the packet information.
   std::vector<uint8_t> cbuf;
 
   if (control && controllen) {
@@ -1262,7 +1297,7 @@ int64_t NetCall::doSendMsg() {
     }
 
     size_t off = 0;
-    std::vector<std::vector<int>> groups;
+    std::vector<HostCmsg> messages;
 
     while (off + CmsgHeader <= g.size()) {
       uint32_t clen = get32(&g[off]);
@@ -1273,42 +1308,63 @@ int64_t NetCall::doSendMsg() {
         return -EInval;
       }
 
-      if (level != SolSocket || type != ScmRights) {
-        return -EInval;
-      }
+      HostCmsg m;
 
-      std::vector<int> fds;
+      if (level == SolSocket && type == ScmRights) {
+        for (size_t i = off + CmsgHeader; i + 4 <= off + clen; i += 4) {
+          int f = (int)get32(&g[i]);
 
-      for (size_t i = off + CmsgHeader; i + 4 <= off + clen; i += 4) {
-        int f = (int)get32(&g[i]);
+          if (!known(f)) {
+            return -EBadF;
+          }
 
-        if (!known(f)) {
-          return -EBadF;
+          m.data.insert(m.data.end(), (uint8_t*)&f, (uint8_t*)&f + sizeof f);
         }
 
-        fds.push_back(f);
+        m.level = SOL_SOCKET;
+        m.type = SCM_RIGHTS;
+      } else {
+        const PktInfo* p = nullptr;
+
+        for (const PktInfo& k : PktInfos) {
+          if (k.level == level && k.type == type && clen == CmsgHeader + k.size) {
+            p = &k;
+          }
+        }
+
+        if (!p) {
+          return -EInval;
+        }
+
+        m.level = p->level;
+        m.type = p->hostType;
+        m.data.assign(&g[off + CmsgHeader], &g[off + CmsgHeader] + p->size);
       }
 
-      groups.push_back(fds);
+      messages.push_back(m);
       off += (clen + 3) & ~3u;
     }
 
     size_t space = 0;
 
-    for (auto& f : groups) {
-      space += CMSG_SPACE(f.size() * sizeof(int));
+    for (auto& m : messages) {
+      space += CMSG_SPACE(m.data.size());
     }
 
     cbuf.assign(space, 0);
     size_t pos = 0;
 
-    for (auto& f : groups) {
+    for (auto& m : messages) {
       cmsghdr* c = (cmsghdr*)&cbuf[pos];
-      c->cmsg_len = CMSG_LEN(f.size() * sizeof(int));
-      c->cmsg_level = SOL_SOCKET;
-      c->cmsg_type = SCM_RIGHTS;
-      memcpy(CMSG_DATA(c), f.data(), f.size() * sizeof(int));
-      pos += CMSG_SPACE(f.size() * sizeof(int));
+      c->cmsg_len = CMSG_LEN(m.data.size());
+      c->cmsg_level = m.level;
+      c->cmsg_type = m.type;
+
+      if (!m.data.empty()) {
+        memcpy(CMSG_DATA(c), m.data.data(), m.data.size());
+      }
+
+      pos += CMSG_SPACE(m.data.size());
     }
   }
 
@@ -1457,6 +1513,30 @@ int64_t NetCall::doRecvMsg() {
   std::vector<uint8_t> gc;
 
   for (cmsghdr* c = hm.msg_controllen ? CMSG_FIRSTHDR(&hm) : nullptr; c; c = CMSG_NXTHDR(&hm, c)) {
+    const PktInfo* info = nullptr;
+
+    for (const PktInfo& k : PktInfos) {
+      if (c->cmsg_level == k.level && c->cmsg_type == k.hostType) {
+        info = &k;
+      }
+    }
+
+    if (info) {
+      size_t at = gc.size();
+
+      if (controllen < at + CmsgHeader + info->size) {
+        outFlags |= 0x20;
+        continue;
+      }
+
+      gc.resize(at + CmsgHeader + info->size, 0);
+      put32(&gc[at], (uint32_t)(CmsgHeader + info->size));
+      put32(&gc[at + 4], (uint32_t)info->level);
+      put32(&gc[at + 8], (uint32_t)info->type);
+      memcpy(&gc[at + CmsgHeader], CMSG_DATA(c), info->size);
+      continue;
+    }
+
     if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) {
       outFlags |= 0x20;
       continue;
