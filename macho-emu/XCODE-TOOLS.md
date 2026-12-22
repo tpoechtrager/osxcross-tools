@@ -82,19 +82,16 @@ The other command-line tools of the toolchains run in the same ways as `clang` a
 Tools 26.3. The arm64 slices of both toolchains run natively if the host CPU supports arm64, and with  
 Unicorn on any host.
 
-Of 1168 command lines, 1103 give the same output, exit status and output files with the x86_64 slices on  
-the PC as on an Intel Mac, apart from the first point below. The other 65 differ in these ways:
+Of 1168 command lines, 1151 give the same output, exit status and output files with the x86_64 slices on  
+the PC as on an Intel Mac, apart from times, user IDs and code signatures (`ar`, `ranlib`, `libtool`,  
+`strip` and `nmedit` write them into their files, also on a Mac). The other 17 differ in these ways:
 
-- `ar`, `ranlib` and `libtool` write the time and the user ID into archives, and `nmedit` signs its  
-  output differently in every run, also on a Mac.
-- `llvm-size` prints one slice of a universal file without its name, where it prints all slices on a  
-  Mac. `nm -a` and `strip` list the debug entries of programs with debug information in another  
-  order. The reason is not known.
 - `strip` on objects and archives starts `ld-classic`, which warns about the missing directory  
-  `/System/Library/Frameworks/`.
-- `dsymutil` reads the object files that the debug map of the program names. They were not at that path  
-  on the PC, which explains most of its differences.
-- `ar` starts the message about an unknown option with `ar` instead of its full path.
+  `/System/Library/Frameworks/` (15 command lines).
+- `lipo -create -fat64` leaves the reserved field of the fat headers uninitialized. It was 0 on the Mac  
+  and 4 in macho-emu.
+- `dsymutil -statistics` prints the tables of the two architectures from two threads, and they mix  
+  differently from run to run, also on a Mac.
 
 `bitcode_strip` does not work (the `ld` of Xcode 27.3 does not take the option that it passes), and  
 `libtool -dynamic` is obsolete: use `clang -dynamiclib`. `ar`, `bitcode_strip` and `llvm-otool` start  
