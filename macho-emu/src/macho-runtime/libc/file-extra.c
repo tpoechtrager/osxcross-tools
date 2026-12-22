@@ -8,6 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+
+#ifndef O_CLOEXEC /* iPhoneOS4.2.sdk does not have it; the value is that of later SDKs */
+#define O_CLOEXEC 0x01000000
+#endif
 extern int emu_file_extra(int64_t*);
 
 static ssize_t call(int op, int fd, const void* buf, size_t count, off_t offset) {
