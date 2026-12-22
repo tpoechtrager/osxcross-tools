@@ -172,9 +172,11 @@ BSD_CL="$CL -ffreestanding -fno-builtin -I$B/src/macho-runtime/libc/bsd/shim -in
 for f in atomic-old wchar-case float-digits ctype-ascii bsd/a64l bsd/l64a bsd/strfmon bsd/vis bsd/unvis bsd/fmtcheck fparseln hsearch bsd/lsearch bsd/insque bsd/remque bsd/rb psort bsd/radixsort err-warn bsd/setmode bsd/getbsize bsd/strtofflags uid-names devname getwd sranddev bsd/getcap bsd/inet_lnaof bsd/inet_makeaddr bsd/inet_netof bsd/inet_network bsd/inet_net_ntop bsd/inet_net_pton; do
   par clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/${f//\//-}.o"
 done
-for f in ip6opt rthdr; do # the IPv6 option and routing header calls, with the values of RFC 2292 for the old ones
-  par clang $BSD_CL -D__APPLE_USE_RFC_2292 -c "$B/src/macho-runtime/libc/bsd/$f.c" -o "$O/obj/bsd-$f.o"
-done
+if [ -f "$SDK/usr/include/netinet/ip6.h" ]; then # not in the iPhoneOS 4.2 SDK
+  for f in ip6opt rthdr; do # the IPv6 option and routing header calls, with the values of RFC 2292 for the old ones
+    par clang $BSD_CL -D__APPLE_USE_RFC_2292 -c "$B/src/macho-runtime/libc/bsd/$f.c" -o "$O/obj/bsd-$f.o"
+  done
+fi
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/daemon.c" -o "$O/obj/daemon.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsubopt.c" -o "$O/obj/getsubopt.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/readpassphrase.c" -o "$O/obj/readpassphrase.o"

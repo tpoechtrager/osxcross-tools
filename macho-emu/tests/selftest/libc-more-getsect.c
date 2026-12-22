@@ -15,6 +15,10 @@ void probe_load(void) {}
 
 void probe_load(void);
 
+// not declared by the iPhoneOS 4.2 SDK
+const struct section* getsectbynamefromheaderwithswap(struct mach_header*, const char*, const char*, int);
+const struct section* getsectbynamefromheaderwithswap_64(struct mach_header_64*, const char*, const char*, int);
+
 static int n;
 #define CHECK(c) do { n++; if (!(c)) { fprintf(stderr, "check %d failed\n", n); return n; } } while (0)
 
@@ -65,6 +69,7 @@ int main(void) {
   CHECK(getsectbynamefromheaderwithswap(&m32.h, "__DATA", "__x", 0) == &m32.sec[1]);
   CHECK(!getsectbynamefromheaderwithswap(&m32.h, "__DATA", "__y", 0));
 
+#if __ARM_ARCH != 6 // the iOS 4.2 SDK to link against has no _64 call
   m64.h.magic = B32(MH_MAGIC_64);
   m64.h.ncmds = B32(1);
   m64.seg.cmd = B32(LC_SEGMENT_64);
@@ -75,11 +80,12 @@ int main(void) {
   m64.sec[0].addr = B64(0x123456789aULL);
   const struct section_64* t = (const void*)getsectbynamefromheaderwithswap_64(&m64.h, "__TEXT", "__y", 1);
   CHECK(t == &m64.sec[0] && t->addr == 0x123456789aULL);
+#endif
 
   CHECK(NXCombineCpuSubtypes(CPU_TYPE_ARM, 9, 9) == 9 && NXCombineCpuSubtypes(CPU_TYPE_ARM, 6, 9) == 9);
   CHECK(NXCombineCpuSubtypes(CPU_TYPE_ARM, 11, 0) == 11 && NXCombineCpuSubtypes(CPU_TYPE_ARM, 10, 11) == -1);
   CHECK(NXCombineCpuSubtypes(CPU_TYPE_X86_64, 3, 8) == 8 && NXCombineCpuSubtypes(CPU_TYPE_I386, 3, 3) == 3);
-  CHECK(NXCombineCpuSubtypes(CPU_TYPE_ARM64, 0, 1) == 1 && NXCombineCpuSubtypes(CPU_TYPE_ARM64, 1, 2) == -1);
+  CHECK(NXCombineCpuSubtypes(0x0100000c, 0, 1) == 1 && NXCombineCpuSubtypes(0x0100000c, 1, 2) == -1); // ARM64
   CHECK(NXCombineCpuSubtypes(12345, 1, 2) == -1);
   return 0;
 }

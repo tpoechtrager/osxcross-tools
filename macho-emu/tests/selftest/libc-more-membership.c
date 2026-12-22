@@ -7,6 +7,10 @@
 #include <string.h>
 #include <unistd.h>
 
+// not declared by the iPhoneOS 4.2 SDK
+int mbr_sid_to_string(const nt_sid_t* sid, char* string);
+int mbr_string_to_sid(const char* string, nt_sid_t* sid);
+
 static int n;
 #define CHECK(c) do { n++; if (!(c)) { fprintf(stderr, "check %d failed (errno %d)\n", n, errno); return n; } } while (0)
 

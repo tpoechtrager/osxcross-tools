@@ -3,7 +3,9 @@
 #define __APPLE_USE_RFC_3542 1
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#if __has_include(<netinet/ip6.h>) // not in the iPhoneOS 4.2 SDK
 #include <netinet/ip6.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -28,6 +30,7 @@ int main(void) {
   CHECK(inet_net_ntop(AF_INET6, bytes, 48, text, sizeof text) && !strcmp(text, "2001:db8::/48"));
   CHECK(inet_net_pton(AF_INET, "x", bytes, sizeof bytes) == -1);
 
+#if __has_include(<netinet/ip6.h>)
   {
     union {
       struct cmsghdr h;
@@ -82,5 +85,6 @@ int main(void) {
     CHECK(inet6_option_append(c, option, 4, 2) == 0);
     CHECK(inet6_option_find(c, &found, 0x1e) == 0 && found && !memcmp(found, option, 6));
   }
+#endif
   return 0;
 }

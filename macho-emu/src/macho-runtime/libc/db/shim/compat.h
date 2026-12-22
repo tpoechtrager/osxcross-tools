@@ -1,4 +1,5 @@
 /* Included (-include) into the files of db/: what they take from FreeBSD's libc and headers. */
+#include <fcntl.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -16,3 +17,8 @@
 extern int issetugid(void);
 #define _writev writev
 #include <sys/uio.h>
+
+#ifndef O_CLOEXEC /* the iPhoneOS 4.2 SDK lacks O_CLOEXEC and mkostemp */
+#define O_CLOEXEC 0x01000000
+extern int mkostemp(char*, int);
+#endif

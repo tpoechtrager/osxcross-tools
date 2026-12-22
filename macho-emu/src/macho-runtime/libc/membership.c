@@ -3,13 +3,20 @@
    SIDs: the calls that need one return ENOENT. */
 #include <errno.h>
 #include <grp.h>
+/* The iPhoneOS 4.2 SDK declares mbr_check_membership without const. */
+#define mbr_check_membership mbr_check_membership_of_the_header
 #include <membership.h>
+#undef mbr_check_membership
 #include <pwd.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+#ifndef ID_TYPE_UUID /* not in the iPhoneOS 4.2 SDK */
+#define ID_TYPE_UUID 6
+#endif
 
 static const unsigned char user_prefix[12] = {0xff, 0xff, 0xee, 0xee, 0xdd, 0xdd, 0xcc, 0xcc, 0xbb, 0xbb, 0xaa, 0xaa};
 static const unsigned char group_prefix[12] = {0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef, 0xab, 0xcd, 0xef};
