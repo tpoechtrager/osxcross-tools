@@ -147,11 +147,11 @@ stores such a name with `%XX` escapes, which Apple's tool then writes.
 A tree that `--expand` could not expand again is refused in the same way: one with an entry more  
 than 253 levels below the directory, one whose table of contents would be larger than 64 MiB (more  
 than about 100,000 files), one whose paths have more than 256 MiB in total, or one with more than  
-64 GiB of file data (each hard link counted). 253 levels are also the most that Apple's pkgutil on macOS 26 expands. Apple's  
-`--flatten` silently leaves out what is deeper than about 250 levels when it runs out of file  
-descriptors (the limit of macOS is 256 for a process); this tool then fails with `Could not open  
-directory: <path>`. Apple's tool also writes a package inside the directory into itself, and fails  
-for a symbolic link whose target does not exist, which this tool stores.
+64 GiB of file data (each hard link counted). 253 levels are also the most that Apple's pkgutil on  
+macOS 26 expands. Apple's `--flatten` silently leaves out what is deeper than about 250 levels when  
+it runs out of file descriptors (the limit of macOS is 256 for a process); this tool then fails  
+with `Could not open directory: <path>`. Apple's tool also writes a package inside the directory  
+into itself, and fails for a symbolic link whose target does not exist, which this tool stores.
 
 The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner,  
 group, ctime or atime (Apple's tool writes them, and also bytes of uninitialized memory in some  
