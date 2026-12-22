@@ -58,6 +58,8 @@ int main(void) {
   CHECK(renamex_np("b", "c", 0x80) == -1 && errno == EINVAL);
   CHECK(renamex_np("b", "c", 1 /* RENAME_SECLUDE */) == -1 && errno == ENOTSUP);
   CHECK(mkdir("d", 0755) == 0 && (fd = open("d", O_RDONLY)) >= 0);
+  CHECK(renamex_np("d", "d/x", RENAME_EXCL) == -1 && errno == EINVAL); // into itself
+  CHECK(renamex_np("d", "d/x/", 0) == -1 && errno == EINVAL);
   CHECK(renameatx_np(AT_FDCWD, "b", fd, "e", RENAME_EXCL) == 0 && size("d/e") == 2);
   snprintf(p, sizeof p, "%s/d/e", top);
   snprintf(q, sizeof q, "%s/e", top);

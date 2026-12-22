@@ -1361,7 +1361,7 @@ With `--native`:
 - On x86_64 and i386 macOS only the `$INODE64` names of `glob` and `fts` exist.
 - `removefile`, `removefileat` and the `removefile_state_*` calls work. The secure flags overwrite the data of a file
   with one hard link; whether the old blocks are gone depends on the host's file system.
-- `creat`, `renamex_np` and `renameatx_np` (`RENAME_SWAP` and `RENAME_EXCL`, on Linux with `renameat2`) work.
+- `creat`, `renamex_np` and `renameatx_np` (`RENAME_SWAP` and `RENAME_EXCL`, on Linux with `renameat2`; `ENOTSUP` on a host file system without the flag) work.
   `RENAME_SECLUDE`, `RENAME_NOFOLLOW_ANY` and `RENAME_RESOLVE_BENEATH` fail with `ENOTSUP`, as do `clonefile`,
   `clonefileat` and `fclonefileat`.
 - ACLs exist in memory only (`sys/acl.h`, with the text and the external forms). A file has none: `acl_get_file` and
