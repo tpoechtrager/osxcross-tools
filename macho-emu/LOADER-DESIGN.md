@@ -106,6 +106,34 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   privately mapped in both processes until the loader writes to them or grants write access.  
   `promote` then copies those pages to shared memory so both processes see the change.
 
+## Pointer authentication (arm64e)
+
+`Machine::prepareProgram` decides whether signatures are checked: before the images are mapped (`checkPointers`) and  
+again after that, when all of them have to be arm64e. Only then does the loader write pointers, through  
+`Memory::writeAuthPointers`, which signs them if the backend checks signatures. The slots come from the chained  
+fixups and the threaded opcodes (`macho/binding.cpp`, `Arm64eSlot`) and, in static images such as `libsystem`, from  
+the chains that `__TEXT,__thread_starts` lists (`fixStaticPointers`). The first word of a thread-local descriptor  
+and some initializers and terminators have no signature in the file; `signFunctionTables` signs all of them once, at  
+load, so that the runtime authenticates them at the call.
+
+`cpu/unicorn/ptrauth.cpp` switches the checks on. QEMU traps the instructions unless `HCR_EL2` and `SCR_EL3` have  
+the bits API and APK, and `HCR_EL2` counts only in the non-secure state (`SCR_EL3.NS`). The keys, the enable bits of  
+`SCTLR_EL1` and the address width in `TCR_EL1` complete the setup, all through `UC_ARM64_REG_CP_REG`.  
+`PointerSigner` runs the signing instructions in a second engine with the same keys, so that `dlopen` can sign while  
+the engine of the program is inside a system call. A failed authentication leaves an error code in the pointer, and  
+its use faults; `pointerFailure` in `core/execute.cpp` turns the address into the message.
+
+Signal frames and `thread_get_state` show lr without its signature. `keepSignature` puts the signed one back when the  
+program returns the same address.
+
+An address that comes from the program may be signed: use `Memory::stripPointer` before you compare it or set the pc.  
+In the runtime, `include/emu-ptrauth.h` has the macros for function pointers that come from an address (`dlsym`,  
+initializers) and the qualifiers of the signed fields in blocks and Objective-C metadata.
+
+With `--native`, the helper switches the keys of its thread off (`PtrauthOff`, `ptrauth_off` in `helper.c`), and new  
+threads and forks inherit that. It runs before the program, so `dlopen` cannot ask for it later  
+(`DynLoader::allowArm64e`).
+
 ## System calls and threads
 
 `core/interrupt.cpp` distinguishes ARM supervisor calls from CPU exceptions. The x86_64  

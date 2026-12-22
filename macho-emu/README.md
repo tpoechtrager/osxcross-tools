@@ -26,8 +26,8 @@ programs with your privileges. This applies in both modes.
 
 ```text
  Mach-O program: thin or universal, static or dyld-linked
- armv6, armv7, armv7s, armv7k, arm64, arm64_32, x86_64, i386; iOS, watchOS,
- tvOS, visionOS, their simulators, Mac Catalyst, macOS
+ armv6, armv7, armv7s, armv7k, arm64, arm64e, arm64_32, x86_64, i386; iOS,
+ watchOS, tvOS, visionOS, their simulators, Mac Catalyst, macOS
 
  $ emu-run [--arch A] [--cpu C] [--native] program [args]
                                        │
@@ -194,11 +194,13 @@ directory containing just that SDK. Use `CLANG_DIR=<dir>` to select the LLVM bin
 | `armv7k` | watchOS | `WatchOS27.3.sdk` | `a7` |
 | `arm64_32` | watchOS | `WatchOS27.3.sdk` | `max` |
 | `arm64` | iOS and iPadOS | `iPhoneOS27.3.sdk` | `max` |
+| `arm64e` | macOS | `MacOSX27.3.sdk` | `max` |
 | `x86_64` | iOS Simulator | `iPhoneSimulator27.2.sdk` | `haswell` |
 | `i386` | macOS | `MacOSX10.12.sdk` | `penryn` |
 
 For armv6 you need an iPhoneOS SDK older than 6.0. For armv7 and armv7s use one older than 16.0.  
 For i386 you need a MacOSX SDK of 10.13 or older. i386 runs for macOS only.  
+The runtime for arm64e exists for macOS only (see [arm64e](#arm64e-and-pointer-authentication)).  
 `arm64_32` runs AArch64 instructions with 32-bit pointers. The loader keeps its mappings below 4 GB.
 
 On arm64 and x86_64, set `EMU_PLATFORM` to build for another platform. x86_64 supports the  
@@ -245,7 +247,7 @@ On Linux with just one SDK, run the self-tests for your target directly.
 EMU_RUN=emu-run EMU_ARCH=arm64 tests/selftest.sh -v
 ```
 
-`make check` runs arm64, armv7 and x86_64 under Unicorn. On x86_64 Linux it also runs x86_64  
+`make check` runs arm64, arm64e, armv7, x86_64 and i386 under Unicorn. On x86_64 Linux it also runs x86_64  
 natively, on aarch64 Linux arm64, arm64_32 and armv7 (armv7 needs a CPU with AArch32, such as the RK3399).  
 It builds the loader but leaves the runtimes and helpers alone. A target without an SDK is  
 skipped. On a Mac, use the [prebuilt tests](#running-on-macos).
@@ -357,7 +359,7 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from the pinned tarball of zlib.net. |
-| `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
+| `libobjc.A.dylib` | arm64, arm64e, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
 | `CoreFoundation` | arm64 and x86_64 macOS unless `COREFOUNDATION=0` | [CoreFoundation](#objective-c-and-corefoundation) of swift-corelibs-foundation. |
 | `SystemConfiguration` | with `CoreFoundation` | The `kSCPropNetProxies*` keys and `SCDynamicStoreCopyProxies`, which returns an empty dictionary: there are no system proxies. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | where the two above are not built; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. `Foundation` and `CoreAnalytics` are always stand-ins. |
@@ -391,7 +393,7 @@ against the SDK finds the library in the runtime directory.
 | `bz2` | `libbz2.1.0.dylib` | [bzip2](https://sourceware.org/bzip2/) 1.0.8, BSD-style (bzip2 license) | |
 | `lzma` | `liblzma.5.dylib` | liblzma of [XZ Utils](https://tukaani.org/xz/) 5.8.5, 0BSD | The SDKs have no `lzma.h`; programs bring their own headers. |
 | `expat` | `libexpat.1.dylib` | [Expat](https://libexpat.github.io/) 2.11.0, MIT | |
-| `ffi` | `libffi.dylib` | [libffi](https://sourceware.org/libffi/) 3.8.3, MIT | Without Apple's `ffi_find_closure_for_code_np`. |
+| `ffi` | `libffi.dylib` | [libffi](https://sourceware.org/libffi/) 3.8.3, MIT | Without Apple's `ffi_find_closure_for_code_np`. Not built for arm64e. |
 | `sqlite3` | `libsqlite3.dylib` | [SQLite](https://sqlite.org/) 3.55.0, public domain | With FTS3 to FTS5, R-tree, column metadata, snapshots, unlock notification and loadable extensions; without the locking styles of macOS (`flock`, AFP, proxy files). |
 | `xml2` | `libxml2.2.dylib` | [libxml2](https://gitlab.gnome.org/GNOME/libxml2) 2.13.9, MIT | The last series with the ABI of `libxml2.2`, without the DocBook functions. Other encodings come from `libiconv.2`, not ICU: only those of the C library. |
 | `curl` | `libcurl.4.dylib` | [curl](https://curl.se/) 8.24.0, curl license, with TLS from [LibreSSL](https://www.libressl.org/) 4.4.1 (OpenSSL, SSLeay and ISC licenses) | Also built for platforms whose SDK has no libcurl (iOS). Without the other optional libraries of curl but zlib (none with `ZLIB=0`), without HTTP/2 and without the system proxy lookup of macOS. See below for HTTPS. |
@@ -418,7 +420,7 @@ Choose one way to provide the C++ standard library for your program.
 |---|---|---|
 | armv6, armv7, armv7s | SjLj (setjmp/longjmp) | No extra flag required for unwinding |
 | armv7k | DWARF with LLVM's libunwind | `-femit-dwarf-unwind=dwarf-only` |
-| arm64, arm64_32 | DWARF with LLVM's libunwind | No extra flag required for unwinding |
+| arm64, arm64e, arm64_32 | DWARF with LLVM's libunwind | No extra flag required for unwinding |
 
 **Why armv7k needs DWARF-only output.** Its libunwind cannot read compact unwind information.  
 When a function has compact unwind information, ld64 drops its DWARF entries. The flag keeps  
@@ -434,7 +436,7 @@ the DWARF entries that libunwind needs.
 
 ### Objective-C and CoreFoundation
 
-On arm64, arm64_32 and x86_64, `make rt` builds an Objective-C runtime into the runtime directory, and for macOS  
+On arm64, arm64e, arm64_32 and x86_64, `make rt` builds an Objective-C runtime into the runtime directory, and for macOS  
 also CoreFoundation. A program built with Apple's Clang and linked against the SDK's `libobjc` or  
 `CoreFoundation.framework` runs with them. [objc-basic.m](tests/selftest/objc-basic.m) and  
 [cf-basic.c](tests/selftest/cf-basic.c) print the same as on macOS 26.
@@ -596,10 +598,65 @@ See [XCODE-TOOLS.md](XCODE-TOOLS.md) for setup, commands and timings.
 Without options, the loader runs the 32-bit ARM slice of a universal binary, then arm64,  
 arm64_32, x86_64 and i386. `--cpu` prefers the slice of its CPU, `--native` the slice of the host  
 (on x86_64: x86_64, then i386).  
-`--arch NAME` runs exactly that slice and fails with status 118 if the file has none.
+`--arch NAME` runs exactly that slice and fails with status 118 if the file has none.  
+Of the slices arm64 and arm64e, the loader takes arm64 unless you give `--arch arm64e`.
 
 Dylibs follow the program as with dyld: the slice of the same CPU type, and on 32-bit ARM the  
-best subtype the CPU runs (armv7s, then armv7, then armv6).
+best subtype the CPU runs (armv7s, then armv7, then armv6). An arm64e program takes the arm64e slice,  
+else the arm64 one.
+
+### arm64e and pointer authentication
+
+An arm64e program signs its function pointers, return addresses and vtable pointers, and checks the  
+signatures before it uses them. A program for macOS runs in one of two modes:
+
+- Under Unicorn the CPU checks the signatures. The program uses the runtime `arm64e-macos`, which  
+  `make rt` builds from a MacOSX SDK with arm64e. A pointer with a wrong signature ends the program with  
+  SIGSEGV (status 112 to 114), or with SIGTRAP (121) where Clang has put a check behind the  
+  authentication. The message names the key:
+
+  ```
+  emu-run: pointer authentication failed: wrong signature (key IA) of the pointer to 0x100003df4, instruction fetch ...
+  ```
+
+- Without authentication the loader writes unsigned pointers, the instructions do nothing, and the  
+  arm64 runtime serves (that for arm64e when only an arm64 dylib is the reason). The loader says so in one line on stderr, but not again for the programs that  
+  the program starts. This is the mode of `--native`, of `--no-ptrauth`, of dyld-linked programs for  
+  other platforms than macOS, of a program that links an arm64 dylib, and of a program whose runtime  
+  `arm64e-macos` is missing. A static program needs `ld -static -threaded_starts_section` for the  
+  checks; without that option ld64 leaves the signatures out.
+
+A library that `arm64e-macos` lacks comes from `arm64-macos`, which means without authentication.  
+While signatures are checked, `dlopen` refuses an arm64 dylib. `--no-ptrauth` runs such a program.
+
+An arm64 program can link arm64e dylibs, or open universal ones without an arm64 slice. They run without  
+authentication, and the loader says nothing. With `--native`, `dlopen` of one works only if the program  
+also links an arm64e dylib: the keys can be switched off before the program starts, not later.
+
+`--native` needs a CPU with the instructions (FEAT_PAuth, ARMv8.3), also when the kernel has them  
+switched off (`arm64.nopauth`). Where the kernel has the keys on, the helper switches them off, for which  
+it needs Linux 5.13. If one of the two is missing, the program ends with status 118 and a message.
+
+- Unicorn computes a signature in about 0.3 us, so a call with a signed return address costs 0.7 us  
+  more. Use `--no-ptrauth` for a program that makes many calls.
+- The keys are constants, the same for every run. A fork child keeps them, and so do pointers in  
+  memory that processes share.
+- As on macOS, the signature of a data pointer has only 7 bits: 1 of 128 wrong signatures is not  
+  noticed. That of a code pointer has 15 bits.
+- The loader reads the chained pointer formats 1, 9 and 12 and the opcodes that programs for macOS 11  
+  and older have (`BIND_OPCODE_THREADED`).
+- A signal handler gets the registers of the program without signatures, with the flag in the thread  
+  state that tells the `arm_thread_state64_get_pc` family so. `thread_get_state` does the same.
+- A program that puts code into memory itself has to sign the pointer to it, as on macOS.
+
+The tests are in [tests/arm64e/](tests/arm64e/) (run by `tests/selftest.sh` for arm64), and  
+`EMU_ARCH=arm64e tests/selftest.sh` runs the arm64 tests as arm64e programs. To run the first on a  
+host without an SDK, copy the directory that they were built into:
+
+```sh
+ARM64E_OUT=$PWD/arm64e tests/arm64e/run.sh -v                                # builds and runs
+ARM64E_OUT=$PWD/arm64e ARM64E_PREBUILT=1 EMU_NATIVE=1 tests/arm64e/run.sh -v  # on the other host
+```
 
 ## Debug a failing test
 
@@ -615,7 +672,8 @@ Put loader options before the executable. Everything after it goes into the prog
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
 | `--gdb PORT` | Wait for [LLDB or GDB](#debug-with-lldb-or-gdb) on 127.0.0.1:PORT before the first instruction (0: a free port, which the loader prints). Unicorn only. |
 | `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
-| `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
+| `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64e`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
+| `--no-ptrauth` | Run an arm64e program without [pointer authentication](#arm64e-and-pointer-authentication). |
 | `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
 | `--check-align` | Check alignment on 32-bit ARM for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
 | `--slice N` | Give each runnable thread N instructions per turn (default 20000). |
@@ -1078,7 +1136,7 @@ EMU_ARCH=arm64 EMU_NATIVE=0 tests/asan-gcc/run.sh [id ...]
 The two mode flags are mutually exclusive.
 
 On x86_64 Linux, use `--native` for x86_64 and i386 binaries. i386 needs a kernel that runs 32-bit  
-programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64 and arm64_32 binaries. For  
+programs (`CONFIG_IA32_EMULATION`). On aarch64 Linux you can run arm64, [arm64e](#arm64e-and-pointer-authentication) and arm64_32 binaries. For  
 32-bit ARM code you also need a CPU with AArch32 and a kernel built with `CONFIG_COMPAT`. On older  
 ARMv8 boards, compile arm64 macOS programs with `-mcpu=generic` to avoid instructions that Clang  
 emits for its default Apple M1 target.
@@ -1760,7 +1818,9 @@ The `notify_*` calls of `<notify.h>` ([libc/log/notify.c](src/macho-runtime/libc
   for what `dlopen` supports.
 - Terminal settings can be changed on a Linux host only, and they are not restored after `SIGKILL`  
   (see [Terminals](#terminals)). A nested run whose parents have ended counts as the outermost one.
-- The loader doesn't support arm64e. For an x86_64h executable, use `--native` on an  
+- arm64e: `--native` does not authenticate pointers, and under Unicorn only programs for macOS do  
+  (see [arm64e](#arm64e-and-pointer-authentication)).
+- For an x86_64h executable, use `--native` on an  
   x86_64 Linux host with the required CPU features. Unicorn lacks AVX support.
 
 ## Working on the emulator
