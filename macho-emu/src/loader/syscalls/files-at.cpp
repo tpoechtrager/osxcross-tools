@@ -237,6 +237,11 @@ int hostDescriptorPath(int fd, std::string& path) {
     return errno;
   }
 
+  // Pipes, sockets and anonymous inodes have names like "pipe:[123]". Darwin has a path for vnodes only.
+  if (buf[0] != '/') {
+    return EBADF;
+  }
+
   path.assign(buf, n);
 #endif
   return 0;
