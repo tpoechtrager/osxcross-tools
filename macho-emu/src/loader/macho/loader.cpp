@@ -21,6 +21,18 @@ DynLoader::DynLoader(Memory& m, const SymMap& s, const ArchInfo& arch, const Cpu
   // Lazy pointers are bound at once, so the binder is never called.
   auto it = s.find("_abort");
   syms["dyld_stub_binder"] = it == s.end() ? 0 : it->second;
+  const std::string pre = "_emu_interpose_";
+
+  for (auto& e : s) {
+    if (e.first.compare(0, pre.size(), pre) == 0) {
+      const std::string name = e.first.substr(pre.size());
+      auto fn = s.find("_" + name), real = s.find("_emu_real_" + name);
+
+      if (fn != s.end() && real != s.end()) {
+        libcInterposable.push_back({fn->second, real->second, e.second});
+      }
+    }
+  }
   nextBase = wide ? DYLIB_BASE64 : DYLIB_BASE32;
 }
 
@@ -470,8 +482,10 @@ bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uin
     return false;
   }
 
-  if (!interposed.empty() && !interposers.count(img)) {
-    auto it = interposed.find(out);
+  if (interposers.count(img) || img == interposing) {
+    out = realDefinition(out);
+  } else if (!interposed.empty()) {
+    auto it = interposed.find(realDefinition(out));
 
     if (it != interposed.end()) {
       out = it->second;
@@ -479,6 +493,24 @@ bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uin
   }
 
   return true;
+}
+
+// For a function of dyld/interposable.c of the C library: the definition that its pointer holds before
+// interposing. An interposer binds to it, so that its own calls do not reach its replacement.
+uint64_t DynLoader::realDefinition(uint64_t addr) {
+  for (auto& f : libcInterposable) {
+    if (f.fn == addr) {
+      return f.real;
+    }
+  }
+
+  return addr;
+}
+
+// ADDR, or its replacement when a dylib of the launch interposes it.
+uint64_t DynLoader::interposedAddress(uint64_t addr) {
+  auto it = interposed.find(realDefinition(addr));
+  return it == interposed.end() ? addr : it->second;
 }
 
 // Flat lookup stops at the first definition. Weak lookup keeps searching
@@ -598,6 +630,14 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
     readInterposing(images[i]);
   }
 
+  for (auto& f : libcInterposable) {
+    auto it = interposed.find(f.real);
+
+    if (it != interposed.end()) {
+      mem.writeWord(f.ptr, it->second, images[0]->w);
+    }
+  }
+
   for (size_t i = 0; i < images.size(); i++) {
     if (!interposers.count(images[i])) {
       fix(images[i]); // images are not added by fix
@@ -668,7 +708,9 @@ void DynLoader::readInterposing(Image* img) {
       }
 
       if (!interposers.count(img)) {
+        interposing = img;
         fix(img);
+        interposing = nullptr;
         interposers.insert(img);
       }
 
@@ -677,7 +719,7 @@ void DynLoader::readInterposing(Image* img) {
                  orig = rd(img, s.addr + img->slide + o + img->w, img->w);
 
         if (repl && orig) {
-          interposed[orig] = repl;
+          interposed[realDefinition(orig)] = repl;
         }
       }
     }

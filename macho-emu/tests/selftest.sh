@@ -579,6 +579,8 @@ if [ "${EMU_PREBUILT:-0}" != 1 ]; then
     -o "$D/sub/libdlbroken.dylib"
   dlcc -dynamiclib -install_name @rpath/libdlinterpose.dylib "$S/dlfcn-interpose-lib.c" -o "$D/sub/libdlinterpose.dylib"
   dlcc "$S/dlfcn-interpose.c" "$D/sub/libdlinterpose.dylib" -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-interpose"
+  dlcc -dynamiclib -install_name @rpath/libinterposelibc.dylib "$S/interpose-libc-lib.c" -o "$D/sub/libinterposelibc.dylib"
+  dlcc "$S/interpose-libc.c" "$D/sub/libinterposelibc.dylib" -Wl,-rpath,@loader_path/sub -o "$D/interpose-libc"
   dlcc $tlv "$S/dlfcn-main.c" "$D/link/libdlweak.dylib" -Wl,-weak_library,"$D/link/libdlgone.dylib" \
     -Wl,-rpath,/nonexistent/dl -Wl,-rpath,@loader_path/sub -o "$D/dlfcn-main"
 fi
@@ -590,6 +592,10 @@ if [ ! -x "$D/dlfcn-main" ] || [ ! -x "$D/dlfcn-interpose" ]; then echo "FAIL dl
 [ $rc = 0 ] || { echo "FAIL dlfcn env: exit $rc: $(cat "$OUT/dlfcn-env.out")$(tail -1 "$OUT/dlfcn-env.err")"; fail=$((fail+1)); }
 "$EMU_RUN" $NATIVE_OPT "$D/dlfcn-interpose" > "$OUT/dlfcn-interpose.out" 2> "$OUT/dlfcn-interpose.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL dlfcn-interpose: check $rc failed: $(tail -1 "$OUT/dlfcn-interpose.err")"; fail=$((fail+1)); }
+# Interposing of malloc and free also for the calls inside the C library (selftest/interpose-libc.c).
+n=$((n+1))
+"$EMU_RUN" $NATIVE_OPT "$D/interpose-libc" > "$OUT/interpose-libc.out" 2> "$OUT/interpose-libc.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL interpose-libc: check $rc failed: $(tail -1 "$OUT/interpose-libc.err")"; fail=$((fail+1)); }
 # C++ weak definitions across images (LIBCXX=1, an SDK with the libc++ headers): selftest/dlfcn-cxx.cpp.
 [ -f "$RT/libc++.1.dylib" ] && [ -f "$SDK/usr/include/c++/v1/filesystem" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then

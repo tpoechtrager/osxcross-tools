@@ -272,7 +272,10 @@ uint64_t DynLoader::dlsym(uint64_t handle, const std::string& sym, uint64_t call
   uint64_t addr;
 
   if (searchFrom(order, name, addr)) {
-    return addr;
+    // As on macOS 26: the replacement of an interposed function, for every handle and also for the
+    // interposer itself (RTLD_NEXT included). AddressSanitizer checks with dlsym(RTLD_DEFAULT, "puts")
+    // that its interposing works.
+    return interposedAddress(addr);
   }
 
   err = fmt("dlsym(%s, %s): symbol not found", handleName(h).c_str(), sym.c_str());

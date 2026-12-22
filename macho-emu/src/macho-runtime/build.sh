@@ -337,6 +337,28 @@ rm -f "$O/libhelpers.a"
 llvm-ar rcs "$O/libhelpers.a" "$O"/hobj/*.o
 echo "  libhelpers.a: $n objects; not for this target: $skipped"
 step "libsystem (the C library as the image that stands in for libSystem)"
+# The functions of dyld/interposable.c: libc-interposable.a is libc.a with their definitions renamed to
+# emu_real_<name> and with interposable.o, which defines <name>. The units of libc.c among them (the heap) and
+# emu_aligned also call each other under the new names, as libsystem_malloc does not reach a replacement
+# itself. libc.a stays as it is for static programs.
+rm -rf "$O/iobj" && mkdir -p "$O/iobj"
+cp "$O/libc.a" "$O/libc-interposable.a"
+IDEFS= IREN= IHEAP=emu_aligned.o
+for n in $(sed -n 's/^INTERPOSABLE(\([^,]*\), *\([a-z_]*\),.*/\2/p; s/^INTERPOSABLE_VOID(\([a-z_]*\),.*/\1/p' \
+  "$B/src/macho-runtime/dyld/interposable.c"); do
+  m=$(llvm-nm -A --defined-only "$O/libc.a" | sed -n "s/^.*libc\.a:\([^:]*\): [0-9a-f]* [STst] _$n\$/\1/p" | head -1)
+  [ -n "$m" ] || continue
+  [ -e "$O/iobj/$m" ] || (cd "$O/iobj" && llvm-ar x "$O/libc.a" "$m")
+  [ -e "$O/src/${m%.o}.c" ] && IHEAP="$IHEAP $m" || run llvm-objcopy --redefine-sym "_$n=_emu_real_$n" "$O/iobj/$m"
+  IDEFS="$IDEFS -DEMU_HAS_$n"
+  IREN="$IREN --redefine-sym _$n=_emu_real_$n"
+done
+(cd "$O/iobj" && llvm-ar x "$O/libc.a" emu_aligned.o)
+for m in $IHEAP; do
+  run llvm-objcopy $IREN "$O/iobj/$m"
+done
+clang $CF -ffreestanding -fno-builtin $IDEFS -c "$B/src/macho-runtime/dyld/interposable.c" -o "$O/iobj/interposable.o"
+(cd "$O/iobj" && run llvm-ar r "$O/libc-interposable.a" *.o)
 # arm64 only: the C library as a static image at its own address. The loader runs dyld-linked arm64
 # programs with it in place of libSystem (src/loader/core/program.cpp): it binds their imports to the
 # symbols of this image, which therefore holds all of libc.a.
@@ -345,7 +367,7 @@ if [ "$EMU_ARCH" = arm64 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch arm64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # x86_64: the same, with the entry code of dyld-start-x86_64.S.
@@ -354,7 +376,7 @@ if [ $X64 = 1 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch x86_64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # arm64_32: like armv7k, with the entry code of dyld-start-arm64_32.S.
@@ -363,7 +385,7 @@ if [ "$EMU_ARCH" = arm64_32 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch arm64_32 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # i386: the same, with the entry code of dyld-start-i386.S.
@@ -372,7 +394,7 @@ if [ $I386 = 1 ]; then
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch i386 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
 # 32-bit ARM: the same for dyld-linked 32-bit programs.
@@ -381,7 +403,7 @@ case $EMU_ARCH in armv6 | armv7 | armv7s | armv7k)
   export SDKROOT=$SDK
   wait_jobs
   run "$LD" -arch $EMU_ARCH -static -e start_dyn $EMU_LD_MIN "$EMU_VER" -syslibroot "$SDK" \
-    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc.a" "$O/libhelpers.a" \
+    -pagezero_size 0 -image_base 0x10000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
   ;;
 esac

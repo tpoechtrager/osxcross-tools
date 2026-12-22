@@ -323,8 +323,14 @@ one; those of `_dyld_register_func_for_remove_image` run at `dlclose`. The C lib
 as `/usr/lib/libSystem.B.dylib`.
 
 Dylibs loaded at launch can replace functions with a `__DATA,__interpose` section, as with dyld. The  
-replacement applies to the imports of all other images, including those of `dlopen`, but not to calls  
-inside the C library image. `dlsym` is not affected.
+replacement applies to the imports of all other images, including those of `dlopen`. Inside the C  
+library image only the calls of the functions in  
+[interposable.c](src/macho-runtime/dyld/interposable.c) reach it: `malloc`, `calloc`, `realloc`,  
+`reallocf`, `free`, `valloc`, `posix_memalign`, `aligned_alloc`, `malloc_size` and `malloc_good_size`.  
+So the memory that `strdup`, `getline` or `realpath` return comes from a replaced `malloc`, as on  
+macOS, where these calls cross from libsystem_c to libsystem_malloc. The other calls inside the C  
+library keep its own functions. As on macOS 26, `dlsym` returns the replacement for every handle, also  
+to the interposer itself.
 
 Not supported: symbols with a resolver function (`EXPORT_SYMBOL_FLAGS_STUB_AND_RESOLVER`), which are  
 reported as not found; interposing by the program itself and `DYLD_INSERT_LIBRARIES`. The table for  
