@@ -389,6 +389,7 @@ against the SDK finds the library in the runtime directory.
 | `ncurses` | `libncurses.5.4.dylib` (also as `libcurses`, `libtermcap`), `libform.5.4`, `libmenu.5.4`, `libpanel.5.4` | [ncurses](https://invisible-island.net/ncurses/) 6.5, MIT-style license (X11) | ABI 5 with wide characters, and the `$NCURSES60` names of macOS 15 where the SDK has them. Uses the terminfo database of the host (`/etc/terminfo`, `/lib/terminfo`, `/usr/share/terminfo`, with directories named by letter or by hex code, and `TERMINFO`, `TERMINFO_DIRS`, `~/.terminfo`); `xterm`, `xterm-256color` and `vt100` are built in when the host has `tic`. In programs of SDKs up to macOS 14 that use the wide `WACS_` constants or `add_wchnstr` and `in_wchnstr` on a 64-bit runtime, the size of `cchar_t` does not match. |
 | `edit` | `libedit.3.dylib` (also as `libreadline`) | [libedit](https://thrysoee.dk/editline/) 20260512-3.1, BSD | NetBSD's editline with its readline interface, not GNU readline. Selects `ncurses` too. |
 | `bz2` | `libbz2.1.0.dylib` | [bzip2](https://sourceware.org/bzip2/) 1.0.8, BSD-style (bzip2 license) | |
+| `lzma` | `liblzma.5.dylib` | liblzma of [XZ Utils](https://tukaani.org/xz/) 5.8.5, 0BSD | The SDKs have no `lzma.h`; programs bring their own headers. |
 
 ### C++ libraries and ARM exceptions
 

@@ -1180,6 +1180,10 @@ optlib_check() {
   (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 300 "$OUT/$t") > "$OUT/$t.out" 2> "$OUT/$t.err"; rc=$?
   [ $rc = 0 ] || { echo "FAIL $t: check $rc failed: $(tail -1 "$OUT/$t.err")"; fail=$((fail+1)); }
 }
+# optlib_lacks <stub> <symbol> <flag>: the flag when the .tbd of the SDK lacks the symbol.
+optlib_lacks() {
+  [ -f "$SDK/usr/lib/$1.tbd" ] && ! grep -qw -- "$2" "$SDK/usr/lib/$1.tbd" && echo "$3"
+}
 optlibs_check() {
   optlib_check iconv libiconv.2.dylib -liconv
   local f flags=()
@@ -1192,6 +1196,7 @@ optlibs_check() {
     OPTLIB_TAG=-ncurses60 optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses -mmacosx-version-min=15.0
   optlib_check edit libedit.3.dylib -ledit
   optlib_check bz2 libbz2.1.0.dylib -lbz2
+  optlib_check lzma liblzma.5.dylib -llzma $(optlib_lacks liblzma _lzma_stream_encoder_mt -DNO_MT)
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
