@@ -22,9 +22,13 @@
 
 // --- Locks ------------------------------------------------------------------------------------------------------
 // runtime_lock: classes, selectors, protocols, method tables (recursive: +initialize and +load run under it).
-// rr_lock: retain counts, weak references, associated objects (no calls out while it is held).
+// rr_lock: retain counts (no calls out while it is held).
+// weak_lock: weak references. assoc_lock: associated objects. Both are recursive, because a weak load and the getter
+// of an associated object retain under them, which for some classes is a method of theirs: the object cannot be
+// freed in between, since its deallocation needs the same lock. They are taken before rr_lock.
 static pthread_mutex_t runtime_lock;
 static pthread_mutex_t rr_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_mutex_t weak_lock, assoc_lock; // set up with runtime_lock
 static pthread_once_t locks_once = PTHREAD_ONCE_INIT;
 
 static void init_locks(void) {
@@ -32,6 +36,13 @@ static void init_locks(void) {
   pthread_mutexattr_init(&a);
   pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
   pthread_mutex_init(&runtime_lock, &a);
+  pthread_mutex_init(&weak_lock, &a);
+  pthread_mutex_init(&assoc_lock, &a);
+}
+
+static void lock_recursive(pthread_mutex_t* lock) {
+  pthread_once(&locks_once, init_locks);
+  pthread_mutex_lock(lock);
 }
 
 static void lock_runtime(void) {
@@ -214,7 +225,7 @@ BOOL sel_isMapped(SEL sel) {
 static SEL SEL_initialize, SEL_load, SEL_dealloc, SEL_retain, SEL_release, SEL_autorelease,
     SEL_alloc, SEL_allocWithZone, SEL_init, SEL_new, SEL_cxx_construct, SEL_cxx_destruct, SEL_resolveInstanceMethod,
     SEL_resolveClassMethod, SEL_forwardingTargetForSelector, SEL_copy, SEL_mutableCopy,
-    SEL_isKindOfClass, SEL_respondsToSelector;
+    SEL_isKindOfClass, SEL_respondsToSelector, SEL_retainWeakReference, SEL_tryRetain;
 
 static void init_selectors(void) {
   SEL_initialize = sel_registerName("initialize");
@@ -236,6 +247,8 @@ static void init_selectors(void) {
   SEL_mutableCopy = sel_registerName("mutableCopy");
   SEL_isKindOfClass = sel_registerName("isKindOfClass:");
   SEL_respondsToSelector = sel_registerName("respondsToSelector:");
+  SEL_retainWeakReference = sel_registerName("retainWeakReference");
+  SEL_tryRetain = sel_registerName("_tryRetain");
 }
 
 // --- Classes ------------------------------------------------------------------------------------------------------
@@ -1031,7 +1044,7 @@ id object_dispose(id obj) {
 // call them directly unless the class overrides one of the reference counting methods.
 // NSObject's own implementations, to see whether a class overrides them. Looked up together under runtime_lock.
 static struct {
-  IMP alloc, allocWithZone, retain, release, autorelease;
+  IMP alloc, allocWithZone, retain, release, autorelease, retainWeakReference, tryRetain;
 } nsobject;
 
 static int nsobject_imps(void) {
@@ -1046,6 +1059,8 @@ static int nsobject_imps(void) {
     nsobject.retain = lookup_imp(ns, SEL_retain);
     nsobject.release = lookup_imp(ns, SEL_release);
     nsobject.autorelease = lookup_imp(ns, SEL_autorelease);
+    nsobject.retainWeakReference = lookup_imp(ns, SEL_retainWeakReference);
+    nsobject.tryRetain = lookup_imp(ns, SEL_tryRetain);
     __atomic_store_n(&done, 1, __ATOMIC_RELEASE);
   }
   unlock_runtime();
@@ -1519,7 +1534,7 @@ static void weak_unregister(id obj, id* loc) {
 }
 
 static void weak_clear(id obj) {
-  pthread_mutex_lock(&rr_lock);
+  lock_recursive(&weak_lock);
   uintptr_t* p = pm_find(&weak_table, (uintptr_t)obj);
   if (p) {
     struct weak_refs* w = (struct weak_refs*)*p;
@@ -1530,16 +1545,19 @@ static void weak_clear(id obj) {
     free(w->locs);
     free(w);
   }
-  pthread_mutex_unlock(&rr_lock);
+  pthread_mutex_unlock(&weak_lock);
 }
 
 static int deallocating(id obj) {
+  pthread_mutex_lock(&rr_lock);
   uintptr_t* p = pm_find(&refcounts, (uintptr_t)obj);
-  return p && (*p & RC_DEALLOCATING);
+  int r = p && (*p & RC_DEALLOCATING);
+  pthread_mutex_unlock(&rr_lock);
+  return r;
 }
 
 id objc_storeWeak(id* location, id obj) {
-  pthread_mutex_lock(&rr_lock);
+  lock_recursive(&weak_lock);
   id old = *location;
   if (old)
     weak_unregister(old, location);
@@ -1548,7 +1566,7 @@ id objc_storeWeak(id* location, id obj) {
   if (obj)
     weak_register(obj, location);
   *location = obj;
-  pthread_mutex_unlock(&rr_lock);
+  pthread_mutex_unlock(&weak_lock);
   return obj;
 }
 
@@ -1569,35 +1587,40 @@ void objc_destroyWeak(id* location) {
   objc_storeWeak(location, nil);
 }
 
-// The object is retained under rr_lock, so that it cannot be deallocated in between. A class with its own retain
-// gets the message after the lock is released.
+// The object is retained under weak_lock, so that it cannot be freed in between. As in objc4, a class that
+// overrides retainWeakReference or _tryRetain is asked; one that only overrides retain gets retain.
 id objc_loadWeakRetained(id* location) {
-  pthread_mutex_lock(&rr_lock);
-  id obj = *location;
-  if (!obj || deallocating(obj)) {
-    pthread_mutex_unlock(&rr_lock);
-    return nil;
+  for (;;) {
+    lock_recursive(&weak_lock);
+    id obj = *location;
+    Class cls = obj ? obj->isa : Nil;
+    pthread_mutex_unlock(&weak_lock);
+    if (!obj)
+      return nil;
+    // The lookups take runtime_lock, so they are done without weak_lock.
+    int plain = class_has_default_rr(cls);
+    IMP ask = NULL;
+    if (nsobject_imps() && (lookup_imp(cls, SEL_retainWeakReference) != nsobject.retainWeakReference ||
+                            lookup_imp(cls, SEL_tryRetain) != nsobject.tryRetain))
+      ask = lookup_imp(cls, SEL_retainWeakReference);
+    lock_recursive(&weak_lock);
+    if (*location != obj || obj->isa != cls) {
+      pthread_mutex_unlock(&weak_lock);
+      continue;
+    }
+    BOOL retained;
+    if (ask) {
+      retained = ((BOOL(*)(id, SEL))ask)(obj, SEL_retainWeakReference);
+    } else if (plain) {
+      retained = _objc_rootTryRetain(obj);
+    } else {
+      retained = !deallocating(obj);
+      if (retained)
+        objc_retain(obj);
+    }
+    pthread_mutex_unlock(&weak_lock);
+    return retained ? obj : nil;
   }
-  Class cls = obj->isa;
-  pthread_mutex_unlock(&rr_lock);
-  int plain = class_has_default_rr(cls);
-  pthread_mutex_lock(&rr_lock);
-  obj = *location;
-  if (!obj || deallocating(obj)) {
-    pthread_mutex_unlock(&rr_lock);
-    return nil;
-  }
-  if (plain && obj->isa == cls) {
-    uintptr_t* p = pm_find(&refcounts, (uintptr_t)obj);
-    if (p)
-      ++*p;
-    else
-      pm_put(&refcounts, (uintptr_t)obj, 1);
-    pthread_mutex_unlock(&rr_lock);
-    return obj;
-  }
-  pthread_mutex_unlock(&rr_lock);
-  return objc_retain(obj);
 }
 
 id objc_loadWeak(id* location) {
@@ -1625,7 +1648,7 @@ struct assoc {
 
 static struct ptrmap assoc_table;
 
-enum { ASSOC_RETAIN = 01401, ASSOC_RETAIN_NONATOMIC = 1, ASSOC_COPY = 01403, ASSOC_COPY_NONATOMIC = 3 };
+enum { ASSOC_GETTER_RETAIN = 0x100 }; // set in OBJC_ASSOCIATION_RETAIN and OBJC_ASSOCIATION_COPY
 
 static id assoc_acquire(id value, uintptr_t policy) {
   if ((policy & 3) == 3)
@@ -1641,7 +1664,7 @@ void objc_setAssociatedObject(id obj, const void* key, id value, uintptr_t polic
   id nv = value ? assoc_acquire(value, policy) : nil;
   id old = nil;
   uintptr_t old_policy = 0;
-  pthread_mutex_lock(&rr_lock);
+  lock_recursive(&assoc_lock);
   uintptr_t* p = pm_find(&assoc_table, (uintptr_t)obj);
   struct assoc** pp = p ? (struct assoc**)p : NULL;
   struct assoc* a = pp ? *pp : NULL;
@@ -1660,7 +1683,7 @@ void objc_setAssociatedObject(id obj, const void* key, id value, uintptr_t polic
     a->next = p ? (struct assoc*)*p : NULL;
     pm_put(&assoc_table, (uintptr_t)obj, (uintptr_t)a);
   }
-  pthread_mutex_unlock(&rr_lock);
+  pthread_mutex_unlock(&assoc_lock);
   if (old && (old_policy & 1))
     objc_release(old);
 }
@@ -1668,28 +1691,30 @@ void objc_setAssociatedObject(id obj, const void* key, id value, uintptr_t polic
 id objc_getAssociatedObject(id obj, const void* key) {
   if (!obj)
     return nil;
-  pthread_mutex_lock(&rr_lock);
+  lock_recursive(&assoc_lock);
   uintptr_t* p = pm_find(&assoc_table, (uintptr_t)obj);
   struct assoc* a = p ? (struct assoc*)*p : NULL;
   for (; a && a->key != key; a = a->next)
     ;
   id v = a ? a->value : nil;
-  uintptr_t policy = a ? a->policy : 0;
-  pthread_mutex_unlock(&rr_lock);
-  // A retained value stays alive until the caller's pool ends. (The value could be replaced between the unlock and
-  // the retain by another thread; Darwin retains under the lock.)
-  if (v && (policy & 1))
-    objc_autorelease(objc_retain(v));
+  // As objc4: an atomic getter retains the value before the lock is released, so that another thread cannot free
+  // it first. A nonatomic one returns it as it is.
+  int retain = v && (a->policy & ASSOC_GETTER_RETAIN);
+  if (retain)
+    objc_retain(v);
+  pthread_mutex_unlock(&assoc_lock);
+  if (retain)
+    objc_autorelease(v);
   return v;
 }
 
 static void assoc_remove(id obj) {
-  pthread_mutex_lock(&rr_lock);
+  lock_recursive(&assoc_lock);
   uintptr_t* p = pm_find(&assoc_table, (uintptr_t)obj);
   struct assoc* a = p ? (struct assoc*)*p : NULL;
   if (p)
     pm_del(&assoc_table, (uintptr_t)obj);
-  pthread_mutex_unlock(&rr_lock);
+  pthread_mutex_unlock(&assoc_lock);
   while (a) {
     struct assoc* next = a->next;
     if (a->value && (a->policy & 1))
