@@ -74,6 +74,8 @@ struct Certificate {
   util::Bytes signature;
 };
 
+// A public key of another kind than RSA, P-256 and P-384 gives
+// UNKNOWN_KEY_TYPE, also one with explicit curve parameters.
 bool parseCertificate(const util::Bytes &der, Certificate &certificate,
                       std::string &error);
 
@@ -97,7 +99,8 @@ struct PrivateKey {
 };
 
 // A PKCS#8 PrivateKeyInfo, a PKCS#1 RSAPrivateKey or a SEC 1
-// ECPrivateKey, all in DER.
+// ECPrivateKey, all in DER. An EC key must be one of P-256, with the OID of
+// the curve or with explicit parameters that all equal those of P-256.
 bool parsePrivateKey(const util::Bytes &der, PrivateKey &key,
                      std::string &error);
 

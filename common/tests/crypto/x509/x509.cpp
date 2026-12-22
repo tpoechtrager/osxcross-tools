@@ -40,6 +40,22 @@ std::vector<std::string> traditionalRSA(const std::string &path) {
   return command;
 }
 
+// A DER element: the tag and the content as hexadecimal digits.
+std::string tlv(const std::string &tag, const std::string &content) {
+  const size_t size = content.size() / 2;
+  util::Bytes length;
+
+  if (size > 255)
+    length = {0x82, static_cast<uint8_t>(size >> 8),
+              static_cast<uint8_t>(size & 0xff)};
+  else if (size > 127)
+    length = {0x81, static_cast<uint8_t>(size)};
+  else
+    length = {static_cast<uint8_t>(size)};
+
+  return tag + util::toHex(length) + content;
+}
+
 x509::Certificate readCertificate(const std::string &pem) {
   x509::Certificate certificate;
   std::string error;
@@ -146,6 +162,182 @@ TEST("an EC leaf key") {
   REQUIRE(x509::parsePrivateKey(readDER({"ec", "-in", pki.leafKey}), key,
                                 error));
   CHECK(x509::matches(key, leaf));
+}
+
+TEST("an EC key with explicit parameters of P-256") {
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const x509::Certificate leaf = readCertificate(pki.leafPEM);
+  const std::string sec1 = ut::tmpDir() + "/explicit-sec1.pem";
+  const std::string pkcs8 = ut::tmpDir() + "/explicit-pkcs8.pem";
+  const std::string p12 = ut::tmpDir() + "/explicit.p12";
+
+  // The form of the generator follows that of the public key.
+  for (const char *form : {"uncompressed", "compressed"}) {
+    ut::Context context(form);
+    harness::runOpenSSL({"ec", "-in", pki.leafKey, "-param_enc", "explicit",
+                         "-conv_form", form, "-out", sec1});
+    harness::runOpenSSL({"pkcs8", "-topk8", "-nocrypt", "-in", sec1, "-out",
+                         pkcs8});
+    harness::runOpenSSL({"pkcs12", "-export", "-inkey", sec1, "-in",
+                         pki.leafPEM, "-out", p12, "-passout",
+                         "pass:secret"});
+
+    for (const std::string &path : {sec1, pkcs8, p12}) {
+      ut::Context file(path);
+      std::string data, error;
+      REQUIRE(ut::readFile(path, data));
+      // The OID of a prime field is in the explicit parameters only.
+      std::vector<std::pair<std::string, util::Bytes>> blocks;
+
+      if (path != p12) {
+        REQUIRE(x509::parsePEM(data, blocks, error));
+        REQUIRE(!blocks.empty());
+        CHECK_CONTAINS(util::toHex(blocks.back().second), "06072a8648ce3d0101");
+      }
+
+      x509::KeyFile contents;
+      REQUIRE(x509::readKeyFile(util::toBytes(data), "secret", contents,
+                                error) == x509::PKCS12_OK);
+      REQUIRE(contents.keys.size() == 1);
+      CHECK(x509::matches(contents.keys[0], leaf));
+    }
+  }
+}
+
+TEST("explicit parameters that are not those of P-256") {
+  const std::string prime = "ffffffff00000001000000000000000000000000"
+                            "ffffffffffffffffffffffff";
+  const std::string a = prime.substr(0, 63) + "c";
+  const std::string b = "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63b"
+                        "ce3c3e27d2604b";
+  const std::string x = "6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4"
+                        "a13945d898c296";
+  const std::string y = "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececb"
+                        "b6406837bf51f5";
+  // The generator with the other y: also a point of the curve.
+  const std::string otherY = "b01cbd1c01e58065711814b583f061e9d431cca994cea1"
+                             "313449bf97c840ae0a";
+  const std::string order = "ffffffff00000000ffffffffffffffffbce6faada7179e"
+                            "84f3b9cac2fc632551";
+  const std::string seed = "c49d360886e704936a6678e1139d26b7819f7e90";
+  const std::string primeField = "06072a8648ce3d0101";
+  const std::string number = "0201";
+
+  const auto change = [](std::string hex) {
+    hex.back() = hex.back() == '1' ? '3' : '1';
+    return hex;
+  };
+  const auto field = [&](const std::string &oid, const std::string &p) {
+    return tlv("30", oid + tlv("02", "00" + p));
+  };
+  const auto curve = [&](const std::string &first, const std::string &second,
+                         const std::string &rest) {
+    return tlv("30", tlv("04", first) + tlv("04", second) + rest);
+  };
+  const std::string v1 = number + "01", good = field(primeField, prime);
+  const std::string seedBits = tlv("03", "00" + seed);
+  const std::string plain = curve(a, b, "");
+  const std::string g = tlv("04", "04" + x + y), n = tlv("02", "00" + order);
+  const std::string h = number + "01";
+
+  const struct {
+    const char *name;
+    std::string parameters;
+    bool ok;
+  } cases[] = {
+      {"all", v1 + good + curve(a, b, seedBits) + g + n + h, true},
+      {"no seed", v1 + good + plain + g + n + h, true},
+      {"no cofactor", v1 + good + plain + g + n, true},
+      {"compressed", v1 + good + plain + tlv("04", "03" + x) + n + h, true},
+      {"version 0", number + "00" + good + plain + g + n + h, false},
+      {"version 2", number + "02" + good + plain + g + n + h, false},
+      {"no version", good + plain + g + n + h, false},
+      {"binary field",
+       v1 + field("06072a8648ce3d0102", prime) + plain + g + n + h, false},
+      {"prime", v1 + field(primeField, change(prime)) + plain + g + n + h,
+       false},
+      {"more after the prime",
+       v1 + tlv("30", primeField + tlv("02", "00" + prime) + h) + plain + g +
+           n + h,
+       false},
+      {"a", v1 + good + curve(change(a), b, "") + g + n + h, false},
+      {"a with a zero", v1 + good + curve("00" + a, b, "") + g + n + h, false},
+      {"b", v1 + good + curve(a, change(b), "") + g + n + h, false},
+      {"seed",
+       v1 + good + curve(a, b, tlv("03", "00" + change(seed))) + g + n + h,
+       false},
+      {"more after the seed", v1 + good + curve(a, b, seedBits + h) + g + n + h,
+       false},
+      {"generator x", v1 + good + plain + tlv("04", "04" + change(x) + y) + n +
+                          h,
+       false},
+      {"generator y", v1 + good + plain + tlv("04", "04" + x + otherY) + n + h,
+       false},
+      {"compressed, other y", v1 + good + plain + tlv("04", "02" + x) + n + h,
+       false},
+      {"hybrid generator", v1 + good + plain + tlv("04", "07" + x + y) + n + h,
+       false},
+      {"no generator", v1 + good + plain + n + h, false},
+      {"order", v1 + good + plain + g + tlv("02", "00" + change(order)) + h,
+       false},
+      {"no order", v1 + good + plain + g, false},
+      {"cofactor", v1 + good + plain + g + n + number + "02", false},
+      {"more after the cofactor", v1 + good + plain + g + n + h + h, false},
+      {"empty", "", false}};
+
+  const std::string scalar = tlv("04", std::string(62, '0') + "07");
+  const std::string named = "06082a8648ce3d030107";
+  const std::string p384 = "06052b81040022";
+  const std::string ecKey = "06072a8648ce3d0201";
+  const auto makeSEC1 = [&](const std::string &parameters) {
+    return tlv("30", h + scalar +
+                         (parameters.empty() ? "" : tlv("a0", parameters)));
+  };
+  const auto makePKCS8 = [&](const std::string &outer,
+                             const std::string &inner) {
+    return tlv("30", number + "00" + tlv("30", ecKey + outer) +
+                         tlv("04", makeSEC1(inner)));
+  };
+  const auto isAccepted = [](const std::string &hex) {
+    util::Bytes der;
+    REQUIRE(util::fromHex(hex, der));
+    x509::PrivateKey key;
+    std::string error;
+    const bool ok = x509::parsePrivateKey(der, key, error);
+    CHECK_EQ(ok, error.empty());
+    return ok && key.type == x509::EC_KEY && key.ec.curve == crypto::P256;
+  };
+
+  for (const auto &entry : cases) {
+    ut::Context context(entry.name);
+    const std::string parameters = tlv("30", entry.parameters);
+    CHECK_EQ(isAccepted(makeSEC1(parameters)), entry.ok);
+    CHECK_EQ(isAccepted(makePKCS8(parameters, "")), entry.ok);
+    CHECK_EQ(isAccepted(makePKCS8(named, parameters)), entry.ok);
+    CHECK_EQ(isAccepted(makePKCS8(parameters, named)), entry.ok);
+  }
+
+  // The parameters inside and outside must both be those of P-256.
+  CHECK(isAccepted(makePKCS8(named, named)));
+  CHECK(!isAccepted(makePKCS8(p384, named)));
+  CHECK(!isAccepted(makePKCS8(named, p384)));
+  CHECK(!isAccepted(makePKCS8("", named)));
+  CHECK(!isAccepted(makePKCS8("0500", "")));
+  CHECK(!isAccepted(makeSEC1("")));
+  CHECK(!isAccepted(makeSEC1(named + named)));
+}
+
+// macOS 26 refuses such a certificate (CSSMERR_TP_INVALID_CERTIFICATE).
+TEST("explicit parameters in a certificate are not accepted") {
+  const harness::TestPKI pki = harness::makeTestPKI("ec:P-256");
+  const std::string d = ut::tmpDir() + "/";
+  harness::runOpenSSL({"ec", "-in", pki.leafKey, "-param_enc", "explicit",
+                       "-out", d + "explicit.key"});
+  harness::runOpenSSL({"req", "-new", "-x509", "-key", d + "explicit.key",
+                       "-subj", "/CN=Explicit", "-out", d + "explicit.crt"});
+  const x509::Certificate certificate = readCertificate(d + "explicit.crt");
+  CHECK_CONTAINS(util::toHex(certificate.tbs), "06072a8648ce3d0101");
+  CHECK(certificate.keyType == x509::UNKNOWN_KEY_TYPE);
 }
 
 TEST("private keys in PKCS#8 and PKCS#1") {

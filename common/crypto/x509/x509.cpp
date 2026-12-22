@@ -26,6 +26,7 @@ const char *const OIDRSA = "1.2.840.113549.1.1.1";
 const char *const OIDECPublicKey = "1.2.840.10045.2.1";
 const char *const OIDP256 = "1.2.840.10045.3.1.7";
 const char *const OIDP384 = "1.3.132.0.34";
+const char *const OIDPrimeField = "1.2.840.10045.1.1";
 const char *const OIDCertificatePolicies = "2.5.29.32";
 const char *const OIDExtendedKeyUsage = "2.5.29.37";
 const char *const OIDBasicConstraints = "2.5.29.19";
@@ -350,12 +351,89 @@ bool parsePKCS1(const der::Element &sequence, PrivateKey &key) {
   return true;
 }
 
-bool parseSEC1(const der::Element &sequence, const std::string &curve,
+// Whether explicit curve parameters (ECParameters, SEC 1, C.2) are those of
+// P-256 (SP 800-186, 3.2.1.3), each of them. The seed and the cofactor are
+// optional.
+bool isExplicitP256(const der::Element &sequence) {
+  static const char *const Prime = "ffffffff00000001000000000000000000000000"
+                                   "ffffffffffffffffffffffff";
+  static const char *const A = "ffffffff00000001000000000000000000000000"
+                               "fffffffffffffffffffffffc";
+  static const char *const B = "5ac635d8aa3a93e7b3ebbd55769886bc651d06b0"
+                               "cc53b0f63bce3c3e27d2604b";
+  static const char *const Seed = "c49d360886e704936a6678e1139d26b7819f7e90";
+  static const std::string X = "6b17d1f2e12c4247f8bce6e563a440f277037d81"
+                               "2deb33a0f4a13945d898c296";
+  static const char *const Y = "4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce3357"
+                               "6b315ececbb6406837bf51f5";
+  static const char *const Order = "ffffffff00000000ffffffffffffffffbce6faad"
+                                   "a7179e84f3b9cac2fc632551";
+  der::Reader reader(sequence);
+  der::Element version, field, curve, base, order, cofactor;
+  der::Element fieldType, prime, a, b, seed;
+  bool hasCofactor = false, hasSeed = false;
+  int64_t number = 0;
+  std::string oid;
+  util::Bytes value;
+
+  if (!reader.read(der::TagInteger, version) ||
+      !der::parseInteger(version, number) || number != 1 ||
+      !reader.read(der::TagSequence, field) ||
+      !reader.read(der::TagSequence, curve) ||
+      !reader.read(der::TagOctetString, base) ||
+      !reader.read(der::TagInteger, order) ||
+      !reader.readOptional(der::TagInteger, cofactor, hasCofactor) ||
+      !reader.atEnd())
+    return false;
+
+  der::Reader fieldReader(field);
+
+  if (!fieldReader.read(der::TagOID, fieldType) ||
+      !der::parseOID(fieldType, oid) || oid != OIDPrimeField ||
+      !fieldReader.read(der::TagInteger, prime) || !fieldReader.atEnd() ||
+      !der::parseUnsigned(prime, value) || util::toHex(value) != Prime)
+    return false;
+
+  der::Reader curveReader(curve);
+
+  if (!curveReader.read(der::TagOctetString, a) ||
+      util::toHex(a.getContent()) != A ||
+      !curveReader.read(der::TagOctetString, b) ||
+      util::toHex(b.getContent()) != B ||
+      !curveReader.readOptional(der::TagBitString, seed, hasSeed) ||
+      !curveReader.atEnd() ||
+      (hasSeed &&
+       util::toHex(seed.getContent()) != std::string("00") + Seed))
+    return false;
+
+  // Uncompressed, or compressed with an odd y.
+  const std::string point = util::toHex(base.getContent());
+
+  return (point == "04" + X + Y || point == "03" + X) &&
+         der::parseUnsigned(order, value) && util::toHex(value) == Order &&
+         (!hasCofactor ||
+          (der::parseInteger(cofactor, number) && number == 1));
+}
+
+// Whether the parameters of a private key name or describe P-256. Apple's
+// tools take no explicit parameters, but the openssl tool of macOS writes
+// them. They stay refused in certificates, as macOS does not accept those.
+bool isP256(const der::Element &parameters) {
+  std::string oid;
+
+  if (parameters.tag == der::TagSequence)
+    return isExplicitP256(parameters);
+
+  return der::parseOID(parameters, oid) && oid == OIDP256;
+}
+
+// 'outer' has the parameters of PKCS#8, or is null for a key alone. They may
+// be there twice, and one of them must be there.
+bool parseSEC1(const der::Element &sequence, const der::Element *outer,
                PrivateKey &key) {
   der::Reader reader(sequence);
   der::Element version, scalar, parameters;
   bool present = false;
-  std::string oid = curve;
 
   if (!reader.read(der::TagInteger, version) ||
       !reader.read(der::TagOctetString, scalar) ||
@@ -366,12 +444,12 @@ bool parseSEC1(const der::Element &sequence, const std::string &curve,
     der::Reader parameterReader(parameters);
     der::Element element;
 
-    if (!parameterReader.read(der::TagOID, element) ||
-        !der::parseOID(element, oid))
+    if (!parameterReader.next(element) || !parameterReader.atEnd() ||
+        !isP256(element))
       return false;
   }
 
-  if (oid != OIDP256)
+  if (outer != nullptr ? !isP256(*outer) : !present)
     return false;
 
   key.type = EC_KEY;
@@ -525,7 +603,7 @@ bool parsePrivateKey(const util::Bytes &data, PrivateKey &key,
   if (second.tag == der::TagSequence) {
     // PKCS#8: version, AlgorithmIdentifier, OCTET STRING with the key.
     der::Element parameters, inner;
-    std::string oid, curve;
+    std::string oid;
     der::Element privateKey;
 
     if (parseAlgorithm(second, oid, &parameters) &&
@@ -535,12 +613,12 @@ bool parsePrivateKey(const util::Bytes &data, PrivateKey &key,
       if (innerReader.read(der::TagSequence, inner)) {
         if (oid == OIDRSA)
           ok = parsePKCS1(inner, result);
-        else if (oid == OIDECPublicKey && der::parseOID(parameters, curve))
-          ok = parseSEC1(inner, curve, result);
+        else if (oid == OIDECPublicKey)
+          ok = parseSEC1(inner, &parameters, result);
       }
     }
   } else if (second.tag == der::TagOctetString) {
-    ok = parseSEC1(sequence, std::string(), result);
+    ok = parseSEC1(sequence, nullptr, result);
   } else if (second.tag == der::TagInteger) {
     ok = parsePKCS1(sequence, result);
   }
