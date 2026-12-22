@@ -78,7 +78,7 @@ struct blk {
 #define HEAP_DIRTY_MAX 0x4000000 /* of these, bytes that may keep their pages */
 #endif
 #ifndef HEAP_DIRTY_THREAD
-#define HEAP_DIRTY_THREAD 0x2000000 /* and further bytes per running thread of pthread_create */
+#define HEAP_DIRTY_THREAD 0x2000000 /* and further bytes per thread of pthread_create that ran at the same time */
 #endif
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
@@ -115,6 +115,7 @@ extern char *heap_cur, *heap_end;
 extern size_t heap_in_use, heap_in_use_max;  /* of the blocks in use, for malloc_zone_statistics */
 extern unsigned heap_blocks;
 extern uintptr_t heap_lo, heap_hi; /* span of the memory of the heap */
+extern unsigned heap_threads;
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
 extern void (*atexit_fn[MAXATEXIT])(void);
 extern int atexit_n;
@@ -380,9 +381,11 @@ void bcopy(const void* s, void* d, size_t n) {
    mapped on their free list for reuse (up to HEAP_CACHE_MAX bytes): a fresh
    mapping costs a page fault per page and a memfd in the loader.  Free blocks
    keep their pages up to HEAP_DIRTY_MAX bytes in total, plus HEAP_DIRTY_THREAD
-   per running thread; further ones give them back with emu_discard (BLK_PURGED)
-   and stay mapped.  Blocks above HEAP_BIG are mapped and unmapped for each
-   call.  heap_lock protects the lists and the counters.  */
+   per thread; further ones give them back with emu_discard (BLK_PURGED) and
+   stay mapped.  The largest number of threads that free has seen counts
+   (heap_threads): a program that starts one group of threads after another
+   needs the pages again.  Blocks above HEAP_BIG are mapped and unmapped for
+   each call.  heap_lock protects the lists and the counters.  */
 
 /* heap_lo and heap_hi span the memory of the heap: emu_heap_size recognizes a pointer that malloc did not return and
    reports 0 for it, as Apple's malloc_size does. */
@@ -590,8 +593,12 @@ void free(void* p) {
   }
 
   if (sz > HEAP_CARVE) {
+    unsigned threads = emu_threads;
+
+    if (heap_threads < threads)
+      heap_threads = threads;
     heap_cached += sz;
-    if (heap_dirty + sz > HEAP_DIRTY_MAX + (size_t)emu_threads * HEAP_DIRTY_THREAD) {
+    if (heap_dirty + sz > HEAP_DIRTY_MAX + (size_t)heap_threads * HEAP_DIRTY_THREAD) {
       /* The pages from the first boundary after the header to the last one before the end. */
       uintptr_t lo = ((uintptr_t)b + sizeof *b + HEAP_PURGE_ALIGN - 1) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
       uintptr_t hi = ((uintptr_t)b + sizeof *b + sz) & ~(uintptr_t)(HEAP_PURGE_ALIGN - 1);
@@ -1466,6 +1473,7 @@ EMU_FORK_LOCK(env_lock, EMU_RANK_ENV);
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
 size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;
+unsigned heap_threads;
 uintptr_t heap_lo, heap_hi;
 unsigned heap_blocks;
 void (*atexit_fn[MAXATEXIT])(void);
