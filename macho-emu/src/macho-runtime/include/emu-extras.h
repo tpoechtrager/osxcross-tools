@@ -20,7 +20,8 @@ enum {
   EXTRAS_TERM_CTTY = 13, /* fd: make it the controlling terminal of this process (TIOCSCTTY) */
   EXTRAS_PGRP_GET = 14, /* fd: tcgetpgrp */
   EXTRAS_PGRP_SET = 15, /* fd, pgrp: tcsetpgrp of a pseudo terminal that the program opened */
-  EXTRAS_TERM_CTL = 10 /* fd, kind (EXTRAS_TC_*), argument: tcflush, tcdrain, tcflow and tcsendbreak with Darwin's values */
+  EXTRAS_TERM_CTL = 10, /* fd, kind (EXTRAS_TC_*), argument: tcflush, tcdrain, tcflow and tcsendbreak with Darwin's values */
+  EXTRAS_PEERCRED = 32 /* fd of a connected local socket, two uint32_t for the effective uid and gid of the peer */
 };
 
 /* A struct termios of Darwin with every member widened to 64 bits (the flags and speeds are unsigned long there, 4 or

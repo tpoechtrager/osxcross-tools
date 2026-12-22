@@ -442,8 +442,7 @@ int pipe2(int fds[2], int flags) {
 
 /* PATH search over execve with the current environ (not the original environment: setenv must count).
    ENOENT and ENOTDIR go on to the next directory, EACCES is remembered. */
-int execvp(const char* file, char* const argv[]) {
-  const char* path;
+int execvP(const char* file, const char* path, char* const argv[]) {
   int eacces = 0;
   char buf[1024];
 
@@ -454,11 +453,6 @@ int execvp(const char* file, char* const argv[]) {
 
   if (strchr(file, '/'))
     return execve(file, argv, environ);
-
-  path = getenv("PATH");
-
-  if (!path)
-    path = "/usr/bin:/bin";
 
   for (;;) {
     const char* end = strchr(path, ':');
@@ -489,6 +483,12 @@ int execvp(const char* file, char* const argv[]) {
 
   errno = eacces ? EACCES : ENOENT;
   return -1;
+}
+
+int execvp(const char* file, char* const argv[]) {
+  const char* path = getenv("PATH");
+
+  return execvP(file, path ? path : "/usr/bin:/bin", argv);
 }
 
 /* execl, execle and execlp: the arguments up to the NULL into an array on the stack. */

@@ -13,6 +13,7 @@
 #ifdef __linux__
 #include <fcntl.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
 #include <sys/xattr.h>
 #include <termios.h>
 #endif
@@ -490,6 +491,29 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       int fd = fdOf(a[0]);
 
       r = !ownPty(fd) ? -ENotTty : tcsetpgrp(fd, (pid_t)a[1]) < 0 ? -fileError(errno) : 0;
+      break;
+    }
+
+    case EXTRAS_PEERCRED: { // getpeereid: local sockets only, as on Darwin
+      int fd = fdOf(a[0]), domain = 0;
+      struct ucred cred;
+      socklen_t len = sizeof domain, credLen = sizeof cred;
+
+      if (!checkFd(fd)) {
+        r = -EBadF;
+      } else if (getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) || (domain == AF_UNIX &&
+                 getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &credLen))) {
+        r = -fileError(errno);
+      } else if (domain != AF_UNIX) {
+        r = -fileError(EINVAL);
+      } else if (cred.uid == (uid_t)-1) { // Linux answers for a socket without a peer too
+        r = -fileError(ENOTCONN);
+      } else {
+        uint32_t id[2] = {cred.uid, cred.gid};
+
+        r = m.write(a[1], id, sizeof id) ? 0 : -EFault;
+      }
+
       break;
     }
 

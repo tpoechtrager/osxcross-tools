@@ -1529,6 +1529,9 @@ calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and
 everything, `_dyld_get_image_uuid` gives the `LC_UUID` of a loaded image, and `pthread_atfork` registers  
 handlers that `fork` runs.  
 
+`daemon` forks as `fork` does (also with `--native`), and the first process leaves with `_exit(0)`.  
+`readpassphrase` cannot switch off the echo of the user's terminal (nor of `/dev/tty`), like `getpass`.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
@@ -1577,7 +1580,9 @@ Copyright (C) 2026 Thomas Pöchtrager
   It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`), the TRE regular  
   expression library of Ville Laurikari as changed by musl (2-clause BSD license in the files of  
   `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), the DES  
-  `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`) and  
+  `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`), `daemon` and `getsubopt`  
+  of FreeBSD (3-clause BSD license in `libc/daemon.c` and `libc/getsubopt.c`), `readpassphrase` of OpenBSD  
+  (ISC license in `libc/readpassphrase.c`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 - The locale data in `libc/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  
