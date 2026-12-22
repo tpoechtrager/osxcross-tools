@@ -34,11 +34,14 @@ the others have a file `fuzz-<target>.cpp` with a comment at the start that desc
 | `aea`, `aar` | an Apple Encrypted Archive; an Apple Archive stream (a mode byte first) |
 | `cpio` | a cpio archive (odc, newc, crc); a mode byte first |
 | `macbinary` | a MacBinary file |
+| `known` | a file looked up in tables of known archives made from its hashes; a mode byte first |
+| `pkg` | an installer package: the members of the components, the cpio archives of the payloads, the signatures with the policies of the installer signers |
 | `udif` | a UDIF image or a raw disk: the blocks, the partition table and the files of the HFS volume |
 | `hfsplus`, `partitions` | an HFS+ or HFSX volume; a disk with a partition table |
 | `der`, `x509`, `pkcs12`, `cms` | DER; certificates, keys and PEM; PKCS#12 files; CMS signatures and time-stamp tokens |
 | `crypto` | RSA and ECDSA verification, CBC decryption and hashes on every crypto backend, compared; a header first |
 | `requirements`, `blob`, `signature`, `macho` | code requirements; super blobs; the parts of a code signature; Mach-O files |
+| `xcode` | the signature of Xcode.app in the disk images of Xcode 4.3 to 7.3.1, in parts; a header first |
 | `regex`, `http`, `openstep`, `plist`, `xml` | patterns and text; URLs; OpenStep and other property lists; XML |
 
 The crypto backend of the other targets is the default one (OpenSSL if it is built in). To fuzz  
