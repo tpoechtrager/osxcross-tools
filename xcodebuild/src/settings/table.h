@@ -61,8 +61,8 @@ namespace settings {
 class Table {
 public:
   Table()
-      : projectStart(0), problems(0), cutoffs(0), depth(0), tooDeep(0),
-        steps(0) {}
+      : projectStart(0), problems(0), cutoffs(0), depth(0), deepest(0),
+        tooDeep(0), steps(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -101,7 +101,7 @@ private:
   struct Frame {
     std::string name;
     size_t index;
-    size_t state; // the id of the stack up to this frame (see states)
+    size_t context; // of the stack up to this frame (see contexts)
   };
 
   struct Evaluated {
@@ -109,16 +109,17 @@ private:
     size_t problems; // found while the value was expanded
   };
 
-  // A value with a cutoff, which depends on the frames on the stack, and
+  // A value with a cutoff, which depends on the context of the stack, and
   // what its evaluation added to the counters.
   struct Repeated {
-    Repeated() : seen(0), steps(0), problems(0), cutoffs(0) {}
+    Repeated() : seen(0), steps(0), problems(0), cutoffs(0), nesting(0) {}
 
     unsigned seen; // evaluations so far; the second one is kept
     std::string value;
     size_t steps;
     size_t problems;
     size_t cutoffs;
+    size_t nesting; // the depth that the evaluation added at most
   };
 
   // The value of the chain of a setting below the assignment at 'below'
@@ -139,6 +140,10 @@ private:
   // True if an assignment of the setting below 'below' matches the
   // conditions.
   bool isDefinedBelow(const std::string &name, size_t below) const;
+  // The context after a frame (name, index) is pushed onto the context
+  // 'below'.
+  size_t pushContext(size_t below, const std::string &name,
+                     size_t index) const;
   void clearRepeated() const;
   void warn(const std::string &message) const;
 
@@ -159,15 +164,22 @@ private:
   // Cycles and references nested too deeply, met so far.
   mutable size_t cutoffs;
   mutable size_t depth;   // of the expansion in progress
+  mutable size_t deepest; // the largest depth of the evaluation in progress
   mutable size_t tooDeep; // the times the depth reached its limit
   mutable size_t steps;   // of the expansion in progress
-  // The ids of the states of the stack during an expansion: a state is the
-  // state below it and a frame (name, index). The empty stack is 0.
+  // The contexts of the stack during an expansion: for each setting on
+  // the stack, the index of its innermost frame, sorted by name. That is
+  // all that a reference looks at. A context is identified by its index in
+  // contextList; the empty stack is 0. 'nextContext' gives the context
+  // after a frame (name, index) is pushed onto a context.
+  typedef std::vector<std::pair<std::string, size_t>> Context;
+  mutable std::vector<Context> contextList;
+  mutable std::map<Context, size_t> contexts;
   mutable std::map<std::pair<size_t, std::pair<std::string, size_t>>, size_t>
-      states;
-  // Values with a cutoff, by the state of the stack, the name, 'below' and
-  // the depth, during an expansion.
-  mutable std::map<std::tuple<size_t, std::string, size_t, size_t>, Repeated>
+      nextContext;
+  // Values with a cutoff, by the context, the name and 'below', during an
+  // expansion.
+  mutable std::map<std::tuple<size_t, std::string, size_t>, Repeated>
       repeated;
 };
 

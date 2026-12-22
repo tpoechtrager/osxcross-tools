@@ -219,6 +219,10 @@ std::string relativeTo(const std::string &path, const std::string &dir) {
 // "P = $(inherited)$(inherited)$(P)").
 const size_t MaxSteps = 100000;
 
+// Not measured with Apple's xcodebuild; real projects nest a few levels.
+// The limit keeps the recursion within the stack.
+const size_t MaxDepth = 500;
+
 } // unnamed namespace
 
 void Table::push(const Assignment &assignment) {
@@ -309,26 +313,29 @@ std::vector<std::string> Table::getNames() const {
   return names;
 }
 
-// A value with a cutoff depends only on the frames on the stack and the
-// depth, unless the steps ran out or the nesting was cut. Its evaluation is
-// repeated for each reference to it, an exponential number of times for
-// settings that refer to themselves through several $(inherited). The
-// value and the changes of the counters are kept and given again for the
-// same stack and depth. The steps are those of the second evaluation: the
-// first one also filled 'evaluated', so later ones take fewer steps. A
-// value is evaluated again if its steps would pass the limit, so that the
-// result is the same as without it.
+// A value with a cutoff depends only on the context of the stack (the
+// innermost frame of each setting on it), unless the steps ran out or the
+// nesting was cut. Its evaluation is repeated for each reference to it, an
+// exponential number of times for settings that refer to themselves
+// through several $(inherited). The value and the changes of the counters
+// are kept and given again in the same context. The steps are those of the
+// second evaluation: the first one also filled 'evaluated', so later ones
+// take fewer steps. A value is evaluated again if its steps would pass the
+// limit or its nesting the depth limit, so that the result is the same as
+// without it.
 std::string Table::evaluate(const std::string &name, size_t below,
                             std::vector<Frame> &stack) const {
-  const std::tuple<size_t, std::string, size_t, size_t> key(
-      stack.empty() ? 0 : stack.back().state, name, below, depth);
+  const std::tuple<size_t, std::string, size_t> key(
+      stack.empty() ? 0 : stack.back().context, name, below);
   auto known = repeated.find(key);
 
   if (known != repeated.end() && known->second.seen == 2 &&
-      steps + known->second.steps <= MaxSteps) {
+      steps + known->second.steps <= MaxSteps &&
+      depth + known->second.nesting < MaxDepth) {
     steps += known->second.steps;
     problems += known->second.problems;
     cutoffs += known->second.cutoffs;
+    deepest = std::max(deepest, depth + known->second.nesting);
     return known->second.value;
   }
 
@@ -336,7 +343,11 @@ std::string Table::evaluate(const std::string &name, size_t below,
   const size_t problemsBefore = problems;
   const size_t cutoffsBefore = cutoffs;
   const size_t tooDeepBefore = tooDeep;
+  const size_t deepestBefore = deepest;
+  deepest = depth;
   const std::string value = evaluateChain(name, below, stack);
+  const size_t nesting = deepest - depth;
+  deepest = std::max(deepest, deepestBefore);
 
   if (cutoffs == cutoffsBefore || steps > MaxSteps || tooDeep != tooDeepBefore)
     return value;
@@ -348,6 +359,7 @@ std::string Table::evaluate(const std::string &name, size_t below,
     entry.steps = steps - stepsBefore;
     entry.problems = problems - problemsBefore;
     entry.cutoffs = cutoffs - cutoffsBefore;
+    entry.nesting = nesting;
   }
 
   return value;
@@ -387,11 +399,8 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
     Frame frame;
     frame.name = name;
     frame.index = index;
-    const size_t parent = stack.empty() ? 0 : stack.back().state;
-    const auto state = states.insert(
-        std::make_pair(std::make_pair(parent, std::make_pair(name, index)),
-                       states.size() + 1));
-    frame.state = state.first->second;
+    frame.context = pushContext(stack.empty() ? 0 : stack.back().context,
+                                name, index);
     const size_t problemsBefore = problems;
     const size_t cutoffsBefore = cutoffs;
     stack.push_back(frame);
@@ -416,11 +425,7 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
 std::string Table::expandText(const std::string &text,
                               const std::string &name, size_t index,
                               std::vector<Frame> &stack) const {
-  // Not measured with Apple's xcodebuild; real projects nest a few levels.
-  // The limit keeps the recursion within the stack.
-  const size_t maxDepth = 500;
-
-  if (depth >= maxDepth) {
+  if (depth >= MaxDepth) {
     ++cutoffs;
     ++tooDeep;
     warn("references are nested too deeply in the value of " + name);
@@ -429,6 +434,7 @@ std::string Table::expandText(const std::string &text,
   }
 
   ++depth;
+  deepest = std::max(deepest, depth);
   std::string out;
   size_t pos = 0;
 
@@ -556,8 +562,41 @@ bool Table::isDefinedBelow(const std::string &name, size_t below) const {
   return false;
 }
 
+size_t Table::pushContext(size_t below, const std::string &name,
+                          size_t index) const {
+  const auto next = nextContext.insert(std::make_pair(
+      std::make_pair(below, std::make_pair(name, index)), 0));
+
+  if (!next.second)
+    return next.first->second;
+
+  Context context = contextList[below];
+  auto slot = std::lower_bound(
+      context.begin(), context.end(), name,
+      [](const std::pair<std::string, size_t> &item, const std::string &key) {
+        return item.first < key;
+      });
+
+  if (slot != context.end() && slot->first == name)
+    slot->second = index;
+  else
+    context.insert(slot, std::make_pair(name, index));
+
+  const auto added =
+      contexts.insert(std::make_pair(context, contextList.size()));
+
+  if (added.second)
+    contextList.push_back(context);
+
+  next.first->second = added.first->second;
+  return added.first->second;
+}
+
 void Table::clearRepeated() const {
-  states.clear();
+  contextList.assign(1, Context());
+  contexts.clear();
+  contexts[Context()] = 0;
+  nextContext.clear();
   repeated.clear();
 }
 
