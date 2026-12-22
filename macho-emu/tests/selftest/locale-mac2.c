@@ -1,6 +1,6 @@
 // Probes that were run on macOS 26 (wcscmp, strcmp, the names without a code set and ISO8859-1, POSIX, byte
-// collation of C.UTF-8). The expected output is locale-mac2.expected. The strcoll matrix of en_US.UTF-8 of the
-// probe is not part of it: macOS sorts a, A, ä, b, B there, the emulator by code point.
+// collation of C.UTF-8). The expected output is locale-mac2.expected. The strcoll order of en_US.UTF-8 is in
+// locale-coll.c.
 #include <stdio.h>
 #include <string.h>
 #include <locale.h>
