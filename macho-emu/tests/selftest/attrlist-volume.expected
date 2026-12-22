@@ -1,0 +1,6 @@
+numbers: 0, length 36
+fstype same, size same, space available plausible, ioblocksize plausible
+strings: 0, mount point same, name set, device same
+capabilities: 0, length 36
+min allocation: 0, length 16, 4096
+with common: 0, returned common 80000001 vol 0

@@ -1,0 +1,787 @@
+#include "support/path.h"
+#include "macho/loader.h"
+#include <algorithm>
+#include <climits>
+#include <cstdlib>
+#include <functional>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static const uint64_t DYLIB_BASE64 =
+    0x300000000ull; // dylibs of an arm64 program, one after the other
+static const uint64_t DYLIB_BASE32 = 0x78000000ull; // dylibs of a 32-bit program, above the stack
+
+static char standin_obj;
+Image* const STANDIN = reinterpret_cast<Image*>(&standin_obj);
+
+DynLoader::DynLoader(Memory& m, const SymMap& s, const ArchInfo& arch, const CpuModel& model,
+                     const std::vector<std::string>& dirs, const std::string& rt)
+    : mem(m), syms(s), wide(arch.wide),
+      want(model.subtype), libDirs(dirs), rtDir(rt), page(arch.page) {
+  // Lazy pointers are bound at once, so the binder is never called.
+  auto it = s.find("_abort");
+  syms["dyld_stub_binder"] = it == s.end() ? 0 : it->second;
+  const std::string pre = "_emu_interpose_";
+
+  for (auto& e : s) {
+    if (e.first.compare(0, pre.size(), pre) == 0) {
+      const std::string name = e.first.substr(pre.size());
+      auto fn = s.find("_" + name), real = s.find("_emu_real_" + name);
+
+      if (fn != s.end() && real != s.end()) {
+        libcInterposable.push_back({fn->second, real->second, e.second});
+      }
+    }
+  }
+  nextBase = wide ? DYLIB_BASE64 : DYLIB_BASE32;
+}
+
+// ---- finding and mapping ----
+std::string DynLoader::expand(const std::string& p, Image* img) {
+  static const std::string lp = "@loader_path", ep = "@executable_path";
+
+  if (p.compare(0, lp.size(), lp) == 0) {
+    return dirnameOf(abspath(img->path)) + p.substr(lp.size());
+  }
+
+  if (p.compare(0, ep.size(), ep) == 0) {
+    return dirnameOf(abspath(images[0]->path)) + p.substr(ep.size());
+  }
+
+  return p;
+}
+
+static std::string baseName(const std::string& p) {
+  size_t i = p.rfind('/');
+  return i == std::string::npos ? p : p.substr(i + 1);
+}
+
+static std::vector<std::string> splitPath(const std::string& s) {
+  std::vector<std::string> out;
+  size_t i = 0;
+
+  while (i <= s.size()) {
+    size_t j = s.find(':', i);
+
+    if (j == std::string::npos) {
+      j = s.size();
+    }
+
+    if (j > i) {
+      out.push_back(s.substr(i, j - i));
+    }
+
+    i = j + 1;
+  }
+
+  return out;
+}
+
+void DynLoader::setEnvironment(const std::vector<std::string>& env) {
+  bool fallbackSet = false;
+
+  for (auto& e : env) {
+    if (e.compare(0, 18, "DYLD_LIBRARY_PATH=") == 0) {
+      dyldLibraryPath = splitPath(e.substr(18));
+    } else if (e.compare(0, 27, "DYLD_FALLBACK_LIBRARY_PATH=") == 0) {
+      dyldFallbackPath = splitPath(e.substr(27));
+      fallbackSet = true;
+    }
+  }
+
+  // dyld's default when the variable is not set.
+  if (!fallbackSet) {
+    dyldFallbackPath = {"/usr/local/lib", "/usr/lib"};
+  }
+}
+
+// Where dyld looks for the dylib NAME that IMG needs (or that IMG opens with dlopen): the leaf name in
+// each directory of DYLD_LIBRARY_PATH, then the path itself (@rpath, @loader_path and @executable_path
+// expanded), then the directories of --lib-dir and the runtime directory, then the leaf name in each
+// directory of DYLD_FALLBACK_LIBRARY_PATH.
+std::vector<std::string> DynLoader::candidates(const std::string& name, Image* img) {
+  std::vector<std::string> out;
+  auto starts = [&](const char* s) { return name.compare(0, strlen(s), s) == 0; };
+
+  for (auto& dd : dyldLibraryPath) {
+    out.push_back(joinPath(dd, baseName(name)));
+  }
+
+  if (starts("@rpath/")) {
+    std::string rest = name.substr(7);
+    std::unordered_set<Image*> seen;
+
+    for (Image* k = img; k;
+         k = k->loader) { // the rpaths of the image, then those of the images that loaded it
+      seen.insert(k);
+
+      for (auto& r : k->rpaths) {
+        out.push_back(joinPath(expand(r, k), rest));
+      }
+    }
+
+    // dlopen from a dylib that the program loaded with dlopen: the program's rpaths come last.
+    if (!images.empty() && !seen.count(images[0])) {
+      for (auto& r : images[0]->rpaths) {
+        out.push_back(joinPath(expand(r, images[0]), rest));
+      }
+    }
+
+    for (auto& dd : libDirs) {
+      out.push_back(joinPath(dd, rest));
+    }
+  } else if (starts("@loader_path/") || starts("@executable_path/")) {
+    out.push_back(expand(name, img));
+
+    for (auto& dd : libDirs) {
+      out.push_back(joinPath(dd, baseName(name)));
+    }
+  } else {
+    out.push_back(name);
+
+    for (auto& dd : libDirs) {
+      out.push_back(joinPath(dd, baseName(name)));
+    }
+
+    // /usr/lib/libc++.1.dylib and the like: the dylibs that build.sh puts into the runtime directory. The
+    // frameworks that it stands in for (Foundation, CoreFoundation, CoreAnalytics) are found by their file name too.
+    if (starts("/usr/lib/") || starts("/System/Library/")) {
+      out.push_back(joinPath(rtDir, baseName(name)));
+    }
+  }
+
+  for (auto& dd : dyldFallbackPath) {
+    std::string c = joinPath(dd, baseName(name));
+
+    if (std::find(out.begin(), out.end(), c) == out.end()) {
+      out.push_back(c);
+    }
+
+    // /usr/lib of the guest is the runtime directory.
+    if (dd == "/usr/lib" &&
+        std::find(out.begin(), out.end(), joinPath(rtDir, baseName(name))) == out.end()) {
+      out.push_back(joinPath(rtDir, baseName(name)));
+    }
+  }
+
+  return out;
+}
+
+static bool isFile(const std::string& p) {
+  struct stat st;
+  return stat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static std::string realPath(const std::string& p) {
+  char buf[PATH_MAX];
+  return realpath(p.c_str(), buf) ? std::string(buf) : abspath(p);
+}
+
+Image* DynLoader::find(const std::string& name, Image* img, bool& found, bool noload) {
+  static const char* provided[] = {"/usr/lib/libSystem.B.dylib", "/usr/lib/libunwind.dylib",
+                                   "/usr/lib/libiconv.2.dylib", "/usr/lib/libgcc_s.1.dylib",
+                                   "@loader_path/libatomic.1.dylib"};
+  found = true;
+
+  for (const char* p : provided) {
+    if (name == p) {
+      return STANDIN;
+    }
+  }
+
+  for (Image* k : images) {
+    if (k->install == name) {
+      return k;
+    }
+  }
+
+  for (auto& c : candidates(name, img)) {
+    if (isFile(c)) {
+      std::string real = realPath(c);
+      auto it = byPath.find(real);
+
+      if (it != byPath.end()) {
+        return it->second;
+      }
+
+      if (noload) {
+        continue;
+      }
+
+      return loadDylib(c, real, img);
+    }
+  }
+
+  // The real libgcc_s is used when it is found; without it the stand-in serves.
+  if (!noload && baseName(name).compare(0, 9, "libgcc_s.") == 0) {
+    return STANDIN;
+  }
+
+  found = false;
+  return nullptr;
+}
+
+static const char* armName(uint32_t sub) {
+  switch (sub) {
+    case ARM_V6:
+      return "armv6";
+    case ARM_V7:
+      return "armv7";
+    case ARM_V7S:
+      return "armv7s";
+    case ARM_V7K:
+      return "armv7k";
+  }
+
+  return nullptr;
+}
+
+static std::string armNameStr(uint32_t sub) {
+  const char* n = armName(sub);
+  return n ? n : fmt("ARM subtype %u", sub);
+}
+
+Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Image* loader) {
+  Image* main = images[0];
+  Bytes d = readDylibImage(path, main->cpu, main->sub, want);
+
+  if (d.size() < 32) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": not a Mach-O file for this architecture");
+  }
+
+  uint32_t magic = get<uint32_t>(d, 0), cpu = get<uint32_t>(d, 4),
+           sub = get<uint32_t>(d, 8) & 0xffffff;
+
+  if (cpu != main->cpu || magic != (wide ? MH_MAGIC_64 : MH_MAGIC)) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": not a dylib of the architecture of " + main->path);
+  }
+
+  if (cpu == CPU_TYPE_ARM) { // the subtypes that a processor runs; armv7k has another ABI
+    bool ok = false;
+
+    switch (want) {
+      case ARM_V6:
+        ok = sub == ARM_V6;
+        break;
+
+      case ARM_V7:
+        ok = sub == ARM_V6 || sub == ARM_V7;
+        break;
+
+      case ARM_V7S:
+        ok = sub == ARM_V6 || sub == ARM_V7 || sub == ARM_V7S;
+        break;
+
+      case ARM_V7K:
+        ok = sub == ARM_V7K;
+        break;
+    }
+
+    if (!ok || (sub == ARM_V7K) != (main->sub == ARM_V7K)) {
+      throw Fail(EXIT_BAD_IMAGE, path + ": a dylib for " + armNameStr(sub) +
+                                     ", which a program for " + armNameStr(main->sub) +
+                                     " on this processor cannot use");
+    }
+  }
+
+  owned.emplace_back(new Image(path, std::move(d), wide));
+  Image* img = owned.back().get();
+
+  if (img->ftype != MH_DYLIB && !(img->ftype == MH_BUNDLE && openingBundle)) {
+    throw Fail(EXIT_BAD_IMAGE, fmt("%s: not a dylib (filetype %u)", path.c_str(), img->ftype));
+  }
+
+  img->loader = loader;
+
+  // Place it: all segments keep their distance, the dylib starts at the next free address.
+  uint64_t lo = ~0ull;
+
+  for (auto& s : img->segs) {
+    if (s.name != "__PAGEZERO" && s.vmsize) {
+      lo = std::min(lo, s.vmaddr);
+    }
+  }
+
+  uint64_t size = roundup(img->segEnd() - lo, page);
+  uint64_t b = place(size);
+  img->slide = b - lo;
+  img->mapLo = b;
+  img->mapSize = size;
+  img->handle = (uint64_t)owned.size() << 4;
+  map(img);
+  images.push_back(img);
+  byPath[real] = img;
+  return img;
+}
+
+// The address for SIZE bytes of a dylib: the space of a dylib that dlclose unloaded, or the next
+// free address. A gap of 64 KB stays after each dylib.
+uint64_t DynLoader::place(uint64_t size) {
+  for (size_t i = 0; i < freeRanges.size(); i++) {
+    auto& r = freeRanges[i];
+
+    uint64_t need = roundup(size + 0x10000, 0x10000);
+
+    if (r.second >= need) {
+      uint64_t b = r.first;
+      r.first += need;
+      r.second -= need;
+
+      if (!r.second) {
+        freeRanges.erase(freeRanges.begin() + i);
+      }
+
+      return b;
+    }
+  }
+
+  uint64_t b = roundup(nextBase, 0x10000);
+  nextBase = b + size + 0x10000;
+  return b;
+}
+
+void DynLoader::map(Image* img) {
+  for (size_t si = 0; si < img->segs.size(); si++) {
+    SegCmd& s = img->segs[si];
+
+    if (s.vmsize == 0 || s.name == "__PAGEZERO") {
+      continue;
+    }
+
+    uint64_t addr = s.vmaddr + img->slide;
+    if (s.vmaddr & (page - 1)) {
+      throw Fail(EXIT_BAD_IMAGE, img->path + ": segment " + s.name + " is not page aligned");
+    }
+
+    if (s.fileoff + s.filesize > img->d.size()) {
+      throw Fail(EXIT_BAD_IMAGE, img->path + ": segment " + s.name + " exceeds the file");
+    }
+
+    if (((inHeap(addr) || inHeap(addr + s.vmsize - 1)) ||
+         (addr + s.vmsize >= STACK_TOP - g_stack_size && addr < STACK_TOP + PAGE)) &&
+        img->isMain()) {
+      throw Fail(EXIT_BAD_IMAGE,
+                 img->path + ": segment " + s.name + " overlaps the heap or the stack");
+    }
+
+    checkLowest(mem, addr, img->path, s.name);
+
+    if (!mem.mapFile(addr, roundup(s.vmsize, page), MEM_ALL, img->d, s.fileoff, s.filesize,
+                     (s.initprot & 2) != 0)) {
+      throw Fail(EXIT_BAD_IMAGE, fmt("%s: segment %s at 0x%llx overlaps another image",
+                                     img->path.c_str(), s.name.c_str(), (unsigned long long)addr));
+    }
+  }
+}
+
+void DynLoader::loadDeps(Image* img) {
+  if (img->depsLoaded) {
+    return;
+  }
+
+  img->depsLoaded = true;
+
+  for (auto& dep : img->deps) {
+    bool found;
+    Image* r = find(dep.name, img, found);
+
+    if (!found) {
+      if (dep.kind == DEP_WEAK) {
+        r = nullptr;
+      } else if (dep.name.compare(0, 9, "/usr/lib/") == 0 ||
+                 dep.name.compare(0, 8, "/System/") == 0) {
+        const char* opt = dep.name == "/usr/lib/libc++.1.dylib" || dep.name == "/usr/lib/libc++abi.dylib"
+                              ? " (build the runtime with make rt LIBCXX=1)"
+                          : dep.name == "/usr/lib/libz.1.dylib" ? " (build the runtime with make rt ZLIB=1)"
+                                                                : "";
+        throw Fail(EXIT_BAD_IMAGE, img->path + ": needs " + dep.name +
+                                       ", which is not in " + rtDir + " and which the C library of the emulator does not stand in for" +
+                                       opt);
+      } else {
+        std::string list;
+
+        for (auto& c : candidates(dep.name, img)) {
+          list += (list.empty() ? "" : ", ") + c;
+        }
+
+        throw Fail(EXIT_BAD_IMAGE, img->path + ": needs " + dep.name +
+                                       ", which was not found (searched " +
+                                       (list.empty() ? "nowhere" : list) + ")");
+      }
+    }
+
+    img->depImages.push_back(r);
+  }
+
+  for (size_t i = 0; i < img->depImages.size(); i++) {
+    Image* r = img->depImages[i];
+
+    if (r && r != STANDIN) {
+      loadDeps(r);
+    }
+  }
+}
+
+// ---- symbols ----
+bool DynLoader::search(Image* k, const std::string& name, uint64_t& addr, bool& weak,
+                       std::unordered_set<Image*>* seen) {
+  if (!k) {
+    return false;
+  }
+
+  if (k == STANDIN) {
+    auto it = syms.find(name);
+
+    if (it == syms.end()) {
+      return false;
+    }
+
+    addr = it->second;
+    weak = false;
+    return true;
+  }
+
+  Image::Reexport rx;
+  std::unordered_set<Image*> local;
+  if (!seen) {
+    seen = &local;
+  }
+
+  if (k->findExport(name, addr, weak, &rx)) {
+    if (!rx.found) {
+      return true;
+    }
+
+    // A re-export entry of the trie: the symbol (under its name there) of the dependency ORDINAL.
+    if (rx.ordinal < 1 || rx.ordinal > k->depImages.size()) {
+      return false;
+    }
+
+    seen->insert(k);
+    return search(k->depImages[rx.ordinal - 1], rx.name.empty() ? name : rx.name, addr, weak, seen);
+  }
+
+  seen->insert(k);
+
+  for (size_t i = 0; i < k->deps.size() && i < k->depImages.size(); i++) {
+    Image* di = k->depImages[i];
+
+    if (k->deps[i].kind == DEP_REEXPORT && di && !seen->count(di) &&
+        search(di, name, addr, weak, seen)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+// The definition of the import, or the replacement that a dylib with __DATA,__interpose gives
+// for it. The binds of that dylib itself keep the definition.
+bool DynLoader::lookup(Image* img, int64_t ordinal, const std::string& name, uint64_t& out) {
+  if (!lookupDefinition(img, ordinal, name, out)) {
+    return false;
+  }
+
+  if (interposers.count(img) || img == interposing) {
+    out = realDefinition(out);
+  } else if (!interposed.empty()) {
+    auto it = interposed.find(realDefinition(out));
+
+    if (it != interposed.end()) {
+      out = it->second;
+    }
+  }
+
+  return true;
+}
+
+// For a function of dyld/interposable.c of the C library: the definition that its pointer holds before
+// interposing. An interposer binds to it, so that its own calls do not reach its replacement.
+uint64_t DynLoader::realDefinition(uint64_t addr) {
+  for (auto& f : libcInterposable) {
+    if (f.fn == addr) {
+      return f.real;
+    }
+  }
+
+  return addr;
+}
+
+// ADDR, or its replacement when a dylib of the launch interposes it.
+uint64_t DynLoader::interposedAddress(uint64_t addr) {
+  auto it = interposed.find(realDefinition(addr));
+  return it == interposed.end() ? addr : it->second;
+}
+
+// Flat lookup stops at the first definition. Weak lookup keeps searching
+// for a strong definition, falling back to the first weak one in load order.
+bool DynLoader::lookupDefinition(Image* img, int64_t ordinal, const std::string& name,
+                                 uint64_t& out) {
+  uint64_t a;
+  bool weak;
+
+  if (ordinal == SpecialOrdinal::FlatLookup) {
+    for (size_t i = 0; i <= images.size(); i++) {
+      if (i < images.size() && !images[i]->global && images[i] != img) {
+        continue; // RTLD_LOCAL
+      }
+
+      if (search(i < images.size() ? images[i] : STANDIN, name, a, weak)) {
+        out = a;
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  if (ordinal == SpecialOrdinal::WeakLookup) {
+    bool first = false;
+
+    for (size_t i = 0; i <= images.size(); i++) {
+      if (search(i < images.size() ? images[i] : STANDIN, name, a, weak)) {
+        if (!weak) {
+          out = a;
+          return true;
+        }
+
+        if (!first) {
+          out = a;
+          first = true;
+        }
+      }
+    }
+
+    return first;
+  }
+
+  Image* k;
+  if (ordinal == SpecialOrdinal::Self) {
+    k = img;
+  } else if (ordinal == SpecialOrdinal::MainExecutable) {
+    k = images[0];
+  } else if (ordinal > 0 && (uint64_t)ordinal <= img->depImages.size()) {
+    k = img->depImages[ordinal - 1];
+  } else {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: import of %s from dylib ordinal %lld, but the image has %zu dependencies",
+                   img->path.c_str(), name.c_str(), (long long)ordinal, img->depImages.size()));
+  }
+
+  if (!search(k, name, a, weak)) {
+    return false;
+  }
+
+  out = a;
+  return true;
+}
+
+// A weak dependency that was not found: its imports are bound to 0.
+bool DynLoader::missingDylib(Image* img, int64_t ordinal) {
+  return ordinal > 0 && (uint64_t)ordinal <= img->depImages.size() &&
+         img->depImages[ordinal - 1] == nullptr;
+}
+
+// ---- the whole program ----
+uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
+  owned.emplace_back(new Image(path, d, wide));
+  Image* mainimg = owned.back().get();
+
+  if (mainimg->ftype != MH_EXECUTE) {
+    throw Fail(EXIT_BAD_IMAGE,
+               fmt("%s: not an executable (filetype %u)", path.c_str(), mainimg->ftype));
+  }
+
+  uint64_t main_sym = 0;
+  bool main_weak;
+  bool has_main = mainimg->findExport("_main", main_sym, main_weak);
+
+  if (!mainimg->has_entryoff && !(mainimg->unixthread && has_main)) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": no LC_MAIN");
+  }
+
+  // The host refuses the low pages that a 32-bit program starts in (vm.mmap_min_addr; 0x1000 for i386, 0x4000 for
+  // armv7). A PIE program moves up, as dyld would slide it anyway.
+  uint64_t lo = ~0ull, lowest = mem.lowestAddress();
+
+  for (auto& s : mainimg->segs) {
+    if (s.name != "__PAGEZERO" && s.vmsize) {
+      lo = std::min(lo, s.vmaddr);
+    }
+  }
+
+  if ((mainimg->flags & MH_PIE) && lo < lowest) {
+    mainimg->slide = roundup(lowest, 0x10000) - lo;
+  }
+
+  images.push_back(mainimg);
+  byPath[realPath(path)] = mainimg;
+  mainimg->handle = (uint64_t)owned.size() << 4;
+  map(mainimg);
+  loadDeps(mainimg);
+
+  for (Image* img : images) {
+    img->pinned = true; // dyld never unloads the images of the launch
+  }
+
+  // Interposing: the dylibs with __interpose first, so that their tuples hold addresses when the
+  // others are bound. As with dyld, only dylibs of the launch interpose.
+  for (size_t i = 1; i < images.size(); i++) {
+    readInterposing(images[i]);
+  }
+
+  for (auto& f : libcInterposable) {
+    auto it = interposed.find(f.real);
+
+    if (it != interposed.end()) {
+      mem.writeWord(f.ptr, it->second, images[0]->w);
+    }
+  }
+
+  for (size_t i = 0; i < images.size(); i++) {
+    if (!interposers.count(images[i])) {
+      fix(images[i]); // images are not added by fix
+    }
+  }
+
+  for (Image* img : images) {
+    for (auto& s : img->segs) {
+      if (s.vmsize == 0 || s.name == "__PAGEZERO") {
+        continue;
+      }
+
+      if (!mem.protect(s.vmaddr + img->slide, roundup(s.vmsize, page),
+                       segmentProtection(s.initprot))) {
+        throw Fail(EXIT_INTERNAL, "internal error: mem_protect");
+      }
+    }
+  }
+
+  mapDyldHeader();
+
+  if (!mainimg->has_entryoff) {
+    return main_sym;
+  }
+
+  uint64_t addr = mainimg->base + mainimg->slide + mainimg->entryoff;
+  if (has_main && (main_sym & 1)) {
+    addr |= 1;
+  }
+
+  return addr;
+}
+
+// The dylibs in the order of their initialization: the dependencies of an image before it.
+std::vector<Image*> DynLoader::initOrder() {
+  std::vector<Image*> done;
+  std::unordered_set<Image*> seen;
+  std::function<void(Image*)> visit = [&](Image* k) {
+    if (!k || k == STANDIN || seen.count(k)) {
+      return;
+    }
+
+    seen.insert(k);
+
+    for (Image* di : k->depImages) {
+      visit(di);
+    }
+
+    done.push_back(k);
+  };
+  visit(images[0]);
+  std::vector<Image*> out;
+
+  for (Image* k : done) {
+    if (k != images[0]) {
+      out.push_back(k);
+    }
+  }
+
+  return out;
+}
+
+// The tuples (replacement, function) of the section __interpose (S_INTERPOSING) of the dylib IMG,
+// which is fixed up for that.
+void DynLoader::readInterposing(Image* img) {
+  for (auto& seg : machoSegments(img->d)) {
+    for (auto& s : seg.secs) {
+      if (s.type != 0xd && s.name != "__interpose") {
+        continue;
+      }
+
+      if (!interposers.count(img)) {
+        interposing = img;
+        fix(img);
+        interposing = nullptr;
+        interposers.insert(img);
+      }
+
+      for (uint64_t o = 0; o + 2 * img->w <= s.size; o += 2 * img->w) {
+        uint64_t repl = rd(img, s.addr + img->slide + o, img->w),
+                 orig = rd(img, s.addr + img->slide + o + img->w, img->w);
+
+        if (repl && orig) {
+          interposed[realDefinition(orig)] = repl;
+        }
+      }
+    }
+  }
+}
+
+// A page that stands for the image of dyld (emu_dyld_header of macho-runtime/dyld/dyld-images.c): a mach header
+// of type MH_DYLINKER with one segment __TEXT over the page and the install name /usr/lib/dyld. It is mapped on
+// its own, so that it starts a memory region (AddressSanitizer looks for dyld that way without a shared cache).
+void DynLoader::mapDyldHeader() {
+  auto sym = syms.find("_emu_dyld_header");
+
+  if (sym == syms.end()) {
+    return;
+  }
+
+  const int w = images[0]->w;
+  const uint64_t addr = place(page);
+  Bytes seg, id, b;
+  const char text[16] = "__TEXT", name[] = "/usr/lib/dyld";
+  pushWord(seg, w == 8 ? 0x19 : 0x1, 4); // LC_SEGMENT_64, LC_SEGMENT
+  pushWord(seg, w == 8 ? 72 : 56, 4);
+
+  for (char c : text) {
+    seg.push_back((uint8_t)c);
+  }
+
+  for (uint64_t v : {addr, page, (uint64_t)0, page}) { // vmaddr, vmsize, fileoff, filesize
+    pushWord(seg, v, w);
+  }
+
+  for (uint32_t v : {1u, 1u, 0u, 0u}) { // maxprot, initprot (read only, as mapped), nsects, flags
+    pushWord(seg, v, 4);
+  }
+
+  pushWord(id, 0xf, 4); // LC_ID_DYLINKER
+  pushWord(id, 32, 4);
+  pushWord(id, 12, 4); // offset of the name
+
+  for (char c : name) {
+    id.push_back((uint8_t)c);
+  }
+
+  id.resize(32);
+  const Bytes& m = images[0]->d;
+  pushWord(b, w == 8 ? 0xfeedfacf : 0xfeedface, 4);
+  pushWord(b, get<uint32_t>(m, 4), 4);            // cputype of the program
+  pushWord(b, get<uint32_t>(m, 8) & 0xffffff, 4); // cpusubtype without the capability bits
+  pushWord(b, 7, 4);                              // MH_DYLINKER
+  pushWord(b, 2, 4);
+  pushWord(b, seg.size() + id.size(), 4);
+  pushWord(b, 0, 4);
+
+  if (w == 8) {
+    pushWord(b, 0, 4);
+  }
+
+  b.insert(b.end(), seg.begin(), seg.end());
+  b.insert(b.end(), id.begin(), id.end());
+  mem.mmapOrDie(addr, page, MEM_R);
+  mem.writeBytes(addr, b);
+  mem.writeWord(sym->second, addr, w);
+}

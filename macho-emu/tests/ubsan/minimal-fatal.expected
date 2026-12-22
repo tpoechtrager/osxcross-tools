@@ -1,0 +1,5 @@
+exit 134
+--- stdout
+before
+--- stderr
+ubsan: add-overflow by 0xADDR

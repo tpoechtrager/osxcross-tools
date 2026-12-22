@@ -1,0 +1,41 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <vector>
+
+struct Options {
+  std::string cpu;
+  std::string arch; // --arch: the slice of a universal binary
+  bool cpuGiven = false;
+  double timeout = 0; // seconds, 0 for none
+  uint64_t maxInsns = 0; // 0 for no limit
+  std::vector<std::string> env;
+
+  bool checkAlign = false;
+  int stackMb = 8;
+  std::vector<std::string> libDir;
+  int slice = 20000; // threads: instructions after which the next thread runs
+  int sliceUs = 1000; // --native: microseconds after which the next thread runs
+  bool trace = false;
+  std::string traceFile; // --trace=FILE: the log goes to this file instead of stderr
+  bool native = false;
+  // emu-run-native and emu-binfmt without --native: a program that the host cannot map (below
+  // vm.mmap_min_addr) runs under Unicorn instead.
+  bool nativeFallback = false;
+  // --guest-child (from the loader of the parent): a program of the emulator waits for this process, so a fault ends
+  // it by the signal of Darwin and not by the exit status of the loader. Also set in the child of fork.
+  bool guestChild = false;
+  bool fixedClock = false; // the clocks stand still: gettimeofday and time are 0, clock_gettime counts calls
+  // EMU_OS_VERSION: the macOS version that macOS programs see, as major * 10000 + minor * 100 + patch (0: not set),
+  // and its text for the loader of a child process.
+  unsigned osVersion = 0;
+  std::string osVersionText;
+  bool greenThreads = false; // --native: threads take turns on one CPU (otherwise each runs on a host thread)
+  int gdbPort = -1;          // --gdb PORT: wait for a debugger (0: a free port)
+  std::string program;
+  std::string argv0; // argv[0] of the guest: the program, or the name that a binfmt_misc start was given
+  int execFd = -1;   // binfmt_misc flag O: the kernel has opened the program (it may not be readable by path)
+  std::vector<std::string> args;
+};
+
+Options parseOptions(int argc, char** argv);

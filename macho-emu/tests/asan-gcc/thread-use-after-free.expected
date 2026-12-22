@@ -1,0 +1,10 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: heap-use-after-free on address 0xADDR at pc ADDR bp ADDR sp ADDR
+WRITE of size 1 at 0xADDR thread T1
+0xADDR is located 3 bytes inside of 16-byte region [0xADDR,0xADDR)
+freed by thread T0 here:
+SUMMARY: AddressSanitizer: heap-use-after-free
+==PID==ABORTING

@@ -1,0 +1,8 @@
+exit 134
+--- stdout
+before
+--- report
+AddressSanitizer:DEADLYSIGNAL
+==PID==ERROR: AddressSanitizer: SEGV on unknown address 0xADDR (pc ADDR bp ADDR sp ADDR T0)
+SUMMARY: AddressSanitizer: SEGV
+==PID==ABORTING

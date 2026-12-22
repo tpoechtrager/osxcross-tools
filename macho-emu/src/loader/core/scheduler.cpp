@@ -1,0 +1,708 @@
+
+// The thread scheduler: block/wake, virtual time, deadlock detection (122), clrex between threads
+// and the preemption rule for __emulibc. See core/scheduler.h.
+#include <algorithm>
+#include <chrono>
+#include <thread>
+#include <time.h>
+#include "core/scheduler.h"
+#include "core/machine.h"
+#include "macho/macho.h"
+
+Scheduler::~Scheduler() {
+  // The CPU (a member of Machine declared before the scheduler) is still alive here.
+  if (initial) {
+    m.cpu().contextFree(initial);
+  }
+
+  for (auto& t : order) {
+    if (t->ctx) {
+      m.cpu().contextFree(t->ctx);
+    }
+  }
+}
+
+void Scheduler::setup(const Bytes& lib_img) {
+  const ArchInfo& ai = m.arch();
+  mainThread = new Thread(1);
+  order.emplace_back(mainThread);
+  cur = mainThread;
+
+  if (!lib_img.empty()) {
+    for (const SegInfo& seg : machoSegments(lib_img)) {
+      for (const Section& s : seg.secs) {
+        if (s.name == "__emulibc") {
+          libcLo = s.addr;
+          libcHi = s.addr + s.size;
+        }
+      }
+    }
+  }
+
+  // The native runner needs no clrex page: it interrupts the program with a signal, and the
+  // return from it clears the exclusive monitor.
+  if (!ai.x86 && !m.args.native) {
+    static const uint8_t clrex_a64[4] = {0x5f, 0x30, 0x03, 0xd5};
+    static const uint8_t clrex_arm[4] = {0x1f, 0xf0, 0x7f, 0xf5};
+    m.mem().mmapOrDie(CLREX_STUB, 0x4000, MEM_R | MEM_X);
+    m.mem().mustWrite(CLREX_STUB, ai.a64 ? clrex_a64 : clrex_arm, 4);
+  }
+
+  initial = m.cpu().contextSave();
+}
+
+void Scheduler::forkChild() {
+  for (size_t i = order.size(); i-- > 0;) {
+    if (order[i].get() != cur) {
+      if (order[i]->ctx) {
+        m.cpu().contextFree(order[i]->ctx);
+      }
+
+      order.erase(order.begin() + i);
+    }
+  }
+
+  if (cur != mainThread) {
+    mainThread = nullptr;
+  }
+
+  if (cur) {
+    cur->suspended = 0;
+  }
+}
+
+uint64_t Scheduler::currentId() const {
+  uint64_t id = m.cpu().threadId();
+
+  return id ? id : cur ? cur->id : 1;
+}
+
+std::string Scheduler::whereSuffix() const {
+  uint64_t id = m.cpu().threadId();
+
+  if (id > 1) {
+    return fmt(" (thread %llu)", (unsigned long long)id);
+  }
+
+  if (cur && (order.size() > 1 || cur != mainThread)) {
+    return fmt(" (thread %llu)", (unsigned long long)cur->id);
+  }
+
+  return "";
+}
+
+double Scheduler::now() const {
+  timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return ts.tv_sec + ts.tv_nsec / 1e9 + skew;
+}
+
+uint64_t Scheduler::curPc() {
+  return m.cpu().reg(R_PC); // ARM32: includes the Thumb bit
+}
+
+void Scheduler::block(uint64_t key, uint64_t us) {
+  Thread* th = cur;
+  uint64_t all = m.arch().ws == 4 ? 0xffffffffull : ~0ull;
+  us &= all;
+  th->state = BLOCKED;
+  th->key = key;
+  th->hasDeadline = us != all; // all ones: no timeout
+
+  if (th->hasDeadline) {
+    th->deadline = now() + us / 1e6;
+  }
+
+  th->seq = ++bseq;
+  th->hasRet = true;
+  th->ret = 0;
+  th->sigWait = false;
+  switch_ = true;
+  m.cpu().stop();
+}
+
+uint64_t Scheduler::wake(uint64_t key, int64_t n) {
+  std::vector<Thread*> w;
+
+  for (auto& t : order) {
+    if (t->state == BLOCKED && t->key == key) {
+      w.push_back(t.get());
+    }
+  }
+
+  std::sort(w.begin(), w.end(), [](Thread* a, Thread* b) { return a->seq < b->seq; });
+  if (n >= 0 && (uint64_t)n < w.size()) {
+    w.resize(n);
+  }
+
+  for (Thread* t : w) {
+    t->state = READY;
+    t->hasRet = true;
+    t->ret = 0;
+  }
+
+  return w.size();
+}
+
+// The next thread to run (round robin after the current one), or null when all have ended. When
+// none can run but some wait for a timeout, the virtual clock jumps to the earliest; when none can
+// run at all: deadlock.
+Scheduler::Thread* Scheduler::pick() {
+  bool fired = false; // the timer fired while no thread had a timeout
+
+  for (;;) {
+    double t = now();
+    bool sigWaits = false, interrupted = false;
+
+    for (auto& th : order) {
+      if (th->state == BLOCKED && th->hasDeadline && th->deadline <= t) {
+        th->state = READY;
+        th->hasRet = true;
+        th->ret = 1;
+      }
+
+      // One thread at a time: a signal of the process goes to one thread.
+      if (th->state == BLOCKED && th->sigWait) {
+        sigWaits = true;
+
+        if (!interrupted && m.sigs.takesSignal(th->id)) {
+          interrupted = true;
+          th->state = READY;
+          th->hasRet = true;
+          th->ret = 3;
+        }
+      }
+    }
+
+    size_t n = order.size(), i = 0;
+
+    for (; i < n; i++) {
+      if (order[i].get() == cur) {
+        break;
+      }
+    }
+
+    for (size_t k = 1; k <= n; k++) {
+      Thread* th = order[(i + k) % n].get();
+
+      if (th->state == READY && !th->suspended) {
+        return th;
+      }
+    }
+
+    size_t cnt = 0;
+    bool dl = false;
+    double earliest = 0;
+    std::string w;
+
+    for (auto& th : order) {
+      if (th->state != BLOCKED) {
+        continue;
+      }
+
+      w += (cnt++ ? ", " : "") + fmt("thread %llu waits at 0x%llx", (unsigned long long)th->id,
+                                     (unsigned long long)th->key);
+      if (th->hasDeadline && (!dl || th->deadline < earliest)) {
+        dl = true;
+        earliest = th->deadline;
+      }
+    }
+
+    if (!cnt) {
+      for (auto& th : order) {
+        if (th->state == READY && th->suspended) {
+          throw Fail(EXIT_DEADLOCK, fmt("deadlock: thread %llu is suspended and no thread can resume it",
+                                        (unsigned long long)th->id));
+        }
+      }
+
+      return nullptr;
+    }
+
+    // The clock does not jump over the timer of setitimer: its signal may end a wait.
+    double timer = m.sigs.nextTimer();
+
+    // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD.
+    const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
+
+    if (next > t && m.calls.childRunning()) {
+      const double left = std::min(next - t, 0.05);
+
+      if (sigWaits) {
+        m.sigs.waitHost(left);
+      } else {
+        std::this_thread::sleep_for(std::chrono::duration<double>(left));
+      }
+
+      continue;
+    }
+
+    if (sigWaits && m.sigs.hostSignalArrived()) { // for example the SIGCHLD of a child that has just ended
+      continue;
+    }
+
+    if (timer > 0 && (dl ? timer < earliest : !fired)) {
+      if (timer > t) {
+        skew += timer - t;
+      }
+
+      fired = !dl;
+      m.sigs.fireTimer();
+      continue;
+    }
+
+    if (!dl && sigWaits && m.sigs.hostSignalsPossible()) {
+      m.sigs.waitHost(0.05); // a signal from the host can end a wait
+      continue;
+    }
+
+    if (!dl) {
+      throw Fail(EXIT_DEADLOCK, fmt("deadlock: all %zu threads are blocked (", cnt) + w + ")");
+    }
+
+    skew += earliest - t;
+  }
+}
+
+// Clear the exclusive monitor (ldrex/strex, ldxr/stxr): the state that is saved with a thread holds
+// it, and a store-exclusive after a switch must fail. Run a clrex from a page of its own.
+void Scheduler::clearMonitor() {
+  const ArchInfo& ai = m.arch();
+
+  if (ai.x86 || m.args.native) {
+    return; // x86: no exclusive monitor; native: the return from the signal clears it
+  }
+
+  Cpu& c = m.cpu();
+  Fault f;
+  uint64_t pc = c.reg(R_PC);
+
+  if (ai.a64) {
+    do { // Cpu::kick can end a run before the instruction
+      c.setReg(R_PC, CLREX_STUB);
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
+    c.setReg(R_PC, pc);
+  } else {
+    uint64_t cpsr = c.reg(R_CPSR);
+    c.setReg(R_CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
+
+    do {
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
+    c.setReg(R_PC, pc); // R_PC carries the Thumb bit; this also clears the IT state of the CPSR
+    c.setReg(R_CPSR,
+             cpsr); // so restore the CPSR (IT state of a thread stopped inside an IT block) last
+  }
+}
+
+// Set the registers of a thread that has not run yet: the initial state, so all other registers are
+// cleared.
+void Scheduler::startThread(Thread* th) {
+  Cpu& c = m.cpu();
+  const ArchInfo& ai = m.arch();
+  c.contextRestore(initial);
+  uint64_t top = (th->stack + th->size) & ~15ull;
+
+  // i386 (cdecl): a zero return address, then the arguments; esp + 4 is 16 byte aligned, as after a call.
+  if (ai.kind == ARCH_I386) {
+    uint32_t frame[4] = {0, (uint32_t)th->fn, (uint32_t)th->arg, 0};
+    m.mem().mustWrite(top - 20, frame, sizeof frame);
+    c.setReg(R_SP, top - 20);
+    c.setReg(R_PC, th->entry);
+    return;
+  }
+
+  c.setReg(R_A0, th->fn);
+  c.setReg(R_A1, th->arg);
+
+  if (ai.x86) {
+    m.mem().writeWord(top - 8, 0, 8); // as after a call: the (zero) return address is at [rsp]
+    c.setReg(R_SP, top - 8);
+    c.setReg(R_PC, th->entry);
+    return;
+  }
+
+  c.setReg(R_SP, top);
+  if (!ai.a64) {
+    c.setReg(R_LR, 0);
+  }
+
+  c.setReg(R_PC, th->entry); // ARM32: bit 0 of the entry (Thumb) goes to the CPSR through setReg
+}
+
+void Scheduler::switchTo(Thread* nxt) {
+  Cpu& c = m.cpu();
+
+  if (nxt != cur) {
+    if (cur->state != DONE) {
+      clearMonitor();
+      cur->ctx = c.contextSave();
+    } else {
+      if (cur == mainThread) {
+        mainThread = nullptr;
+      }
+
+      for (size_t i = 0; i < order.size(); i++) {
+        if (order[i].get() == cur) {
+          order.erase(order.begin() + i);
+          break;
+        }
+      }
+    }
+
+    if (!nxt->ctx) {
+      startThread(nxt);
+    } else {
+      c.contextRestore(nxt->ctx);
+      c.contextFree(nxt->ctx);
+      nxt->ctx = nullptr;
+    }
+
+    cur = nxt;
+  }
+
+  if (nxt->hasRet) {
+    m.setRet(nxt->ret);
+    nxt->hasRet = false;
+  }
+}
+
+void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
+  Memory& mem = m.mem();
+  const ArchInfo& ai = m.arch();
+
+  switch (num) {
+    case guest::Call::ThreadCreate: { // emu_tnew(block): block = entry, fn, arg, stack base, stack
+                                      // size, number of the thread
+      uint64_t b[6];
+
+      for (int i = 0; i < 6; i++) {
+        b[i] = mem.readWord(r0 + i * ai.ws, ai.ws);
+      }
+
+      if (m.cpu().realThreads()) { // the thread runs on a thread of the host
+        uint64_t top = (b[3] + b[4]) & ~15ull;
+        uint64_t sp = top;
+
+        if (ai.kind == ARCH_I386) { // the cdecl frame of startThread
+          uint32_t frame[4] = {0, (uint32_t)b[1], (uint32_t)b[2], 0};
+          m.mem().mustWrite(top - 20, frame, sizeof frame);
+          sp = top - 20;
+        } else if (ai.x86) {
+          m.mem().writeWord(top - 8, 0, 8); // as after a call: the (zero) return address is at [rsp]
+          sp = top - 8;
+        }
+
+        m.setRet(m.cpu().spawnThread(b[0], sp, b[1], b[2], b[5]));
+        break;
+      }
+
+      Thread* t = new Thread(b[5]);
+      t->entry = b[0];
+      t->fn = b[1];
+      t->arg = b[2];
+      t->stack = b[3];
+      t->size = b[4];
+      order.emplace_back(t);
+      rearm = true;
+      m.cpu().stop();
+      m.setRet(0);
+      break;
+    }
+
+    case guest::Call::FutexWait: {   // emu_fwait(address, value, microseconds or -1): 0 woken, 1
+                                     // timeout, 2 the word was not equal to the value
+      if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
+        m.setRet(2);
+        break;
+      }
+
+      block(r0, m.reg(R_A2));
+      break;
+    }
+
+    case guest::Call::FutexWaitSig: { // emu_fwait_sig(address, value, microseconds or -1): as emu_fwait; 3: a
+                                      // signal of the guest ended the wait (or came before it)
+      if (m.cpu().realThreads()) { // the helper waited, and a host signal ended the wait: 4 waits again
+        m.setRet(m.sigs.interruptCall(false) ? 3 : 4);
+        break;
+      }
+
+      if ((uint32_t)mem.readWord(r0, 4) != (uint32_t)r1) {
+        m.setRet(2);
+        break;
+      }
+
+      if (m.sigs.takesSignal(currentId())) {
+        m.setRet(3);
+        break;
+      }
+
+      block(r0, m.reg(R_A2));
+      cur->sigWait = true;
+      break;
+    }
+
+    case guest::Call::FutexWake: {   // emu_fwake(address, n or -1): the number woken
+      int64_t n = ai.ws == 4 ? (int64_t)(int32_t)r1 : (int64_t)r1;
+      m.setRet(wake(r0, n));
+      break;
+    }
+
+    case guest::Call::ThreadYield:
+      if (m.cpu().realThreads()) {
+        break; // the helper yields itself; not reached
+      }
+
+      switch_ = true;
+      m.cpu().stop();
+      break;                      // emu_tyield
+
+    case guest::Call::ThreadExit: // emu_texit(tid): the thread ends; the word TID becomes 0 and its
+                                  // waiters wake (like CLONE_CHILD_CLEARTID)
+      cur->state = DONE;
+      switch_ = true;
+      m.cpu().stop();
+
+      if (r0) {
+        mem.writeWord(r0, 0, 4);
+        wake(r0, -1);
+      }
+
+      break;
+
+    default:
+      throw Fail(EXIT_BAD_SYSCALL,
+                 fmt("unknown system call %llu at %s", (unsigned long long)num, m.where().c_str()));
+  }
+}
+
+// thread_suspend, thread_resume, thread_get_state (it returns the number of registers or the negative Mach kernel
+// result) and thread_set_state. With real threads the CPU does it. Otherwise another thread has a saved context (or has
+// not started); its registers are read and written by loading the context into the CPU for a moment.
+void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
+  enum { KernSuccess = 0, KernInvalidArgument = 4, KernFailure = 5 };
+  Cpu& c = m.cpu();
+  const int width = m.arch().a64 ? 8 : m.arch().ws; // of a register in BUF
+  std::vector<uint64_t> v;
+
+  if (op == 3) {
+    if (size > 64) {
+      m.setRet(KernInvalidArgument);
+      return;
+    }
+
+    for (uint64_t i = 0; i < size; i++) {
+      v.push_back(m.mem().readWord(buf + i * width, width));
+    }
+  }
+
+  auto returnState = [&] {
+    const size_t n = std::min<size_t>(v.size(), (size_t)size);
+
+    for (size_t i = 0; i < n; i++) {
+      m.mem().writeWord(buf + i * width, v[i], width);
+    }
+
+    m.setRet(n);
+  };
+
+  if (c.realThreads()) {
+    int k = op == 0   ? c.suspendThread(id)
+            : op == 1 ? c.resumeThread(id)
+            : op <= 3 ? c.accessThread(id, v, op == 3)
+                      : KernInvalidArgument;
+
+    if (op != 2) {
+      m.setRet(k);
+    } else if (k != KernSuccess) {
+      m.setRet(-(int64_t)k);
+    } else {
+      returnState();
+    }
+
+    return;
+  }
+
+  Thread* th = nullptr;
+
+  for (auto& t : order) {
+    if (t->id == id && t->state != DONE) {
+      th = t.get();
+    }
+  }
+
+  if (!th) {
+    m.setRet(op == 2 ? -(int64_t)KernInvalidArgument : KernInvalidArgument);
+    return;
+  }
+
+  switch (op) {
+    case 0: // thread_suspend
+      th->suspended++;
+      m.setRet(KernSuccess);
+
+      if (th == cur) { // it stops until another thread resumes it
+        switch_ = true;
+        c.stop();
+      }
+
+      return;
+
+    case 1: // thread_resume
+      if (!th->suspended) {
+        m.setRet(KernFailure);
+        return;
+      }
+
+      th->suspended--;
+      m.setRet(KernSuccess);
+      return;
+
+    case 2:
+    case 3: {
+      const bool put = op == 3;
+
+      if (th == cur) {
+        if (put) {
+          c.setThreadState(v);
+        } else {
+          v = c.threadState();
+        }
+      } else {
+        // Load the context of the thread, read or change it, and put the running thread's back.
+        Cpu::Context mine = c.contextSave();
+
+        if (th->ctx) {
+          c.contextRestore(th->ctx);
+        } else {
+          startThread(th);
+        }
+
+        if (put) {
+          c.setThreadState(v);
+          Cpu::Context fresh = c.contextSave();
+
+          if (th->ctx) {
+            c.contextFree(th->ctx);
+          }
+
+          th->ctx = fresh;
+        } else {
+          v = c.threadState();
+        }
+
+        c.contextRestore(mine);
+        c.contextFree(mine);
+      }
+
+      if (!put) {
+        returnState();
+        return;
+      }
+
+      m.setRet(KernSuccess);
+      return;
+    }
+
+    default:
+      m.setRet(KernInvalidArgument);
+      return;
+  }
+}
+
+bool Scheduler::afterRun(uint64_t pc, uint64_t& start, bool& extend) {
+  (void)pc;
+  start = curPc();
+
+  if (switch_ || (multi() && !rearm)) {
+    // Preempted inside the C library: go on a bit, switch later. --native cannot stop the thread when it leaves the
+    // library, and one that makes calls all the time is nearly always seen where a stub returns: a call of the program
+    // itself is safe to switch at.
+    if (!switch_ && inLibc(start) && !(m.args.native && m.sigs.atUserCall(start))) {
+      extend = true;
+      return true;
+    }
+
+    Thread* nxt = pick();
+    if (!nxt) {
+      m.exitStatus = 0;
+      return false;
+    } // every thread has ended
+
+    switchTo(nxt);
+    start = curPc();
+    return true;
+  }
+
+  return rearm; // a thread was created: run again; otherwise the limit of a single thread
+}
+
+std::vector<uint64_t> Scheduler::threadIds() const {
+  std::vector<uint64_t> v;
+
+  for (auto& t : order) {
+    if (t->state != DONE) {
+      v.push_back(t->id);
+    }
+  }
+
+  if (v.empty()) {
+    v.push_back(1);
+  }
+
+  return v;
+}
+
+bool Scheduler::withThread(uint64_t id, const std::function<void()>& fn) {
+  if (!cur || cur->id == id) {
+    fn();
+    return true;
+  }
+
+  Thread* th = nullptr;
+
+  for (auto& t : order) {
+    if (t->id == id && t->state != DONE) {
+      th = t.get();
+    }
+  }
+
+  if (!th) {
+    return false;
+  }
+
+  Cpu& c = m.cpu();
+  Cpu::Context mine = c.contextSave();
+
+  if (th->ctx) {
+    c.contextRestore(th->ctx);
+    c.contextFree(th->ctx);
+  } else {
+    startThread(th);
+  }
+
+  fn();
+  th->ctx = c.contextSave();
+  c.contextRestore(mine);
+  c.contextFree(mine);
+  return true;
+}
+
+bool Scheduler::selectThread(uint64_t id) {
+  if (!cur || cur->id == id) {
+    return true;
+  }
+
+  for (auto& t : order) {
+    if (t->id == id && t->state == READY) {
+      switchTo(t.get());
+      return true;
+    }
+  }
+
+  return false;
+}

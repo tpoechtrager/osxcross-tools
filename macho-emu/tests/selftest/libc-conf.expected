@@ -1,0 +1,135 @@
+getpagesize == sysconf(_SC_PAGESIZE): 1
+cpus conf == onln > 0: 1
+phys pages > 0: 1
+open max > 2: 1
+sysconf _SC_ARG_MAX -> 1048576 errno 0
+sysconf _SC_CLK_TCK -> 100 errno 0
+sysconf _SC_NGROUPS_MAX -> 16 errno 0
+sysconf _SC_JOB_CONTROL -> 200112 errno 0
+sysconf _SC_SAVED_IDS -> 1 errno 0
+sysconf _SC_VERSION -> 200112 errno 0
+sysconf _SC_BC_BASE_MAX -> 99 errno 0
+sysconf _SC_BC_DIM_MAX -> 2048 errno 0
+sysconf _SC_BC_SCALE_MAX -> 99 errno 0
+sysconf _SC_BC_STRING_MAX -> 1000 errno 0
+sysconf _SC_COLL_WEIGHTS_MAX -> 2 errno 0
+sysconf _SC_EXPR_NEST_MAX -> 32 errno 0
+sysconf _SC_LINE_MAX -> 2048 errno 0
+sysconf _SC_RE_DUP_MAX -> 255 errno 0
+sysconf _SC_2_VERSION -> 200112 errno 0
+sysconf _SC_2_C_BIND -> 200112 errno 0
+sysconf _SC_2_C_DEV -> 200112 errno 0
+sysconf _SC_2_CHAR_TERM -> 200112 errno 0
+sysconf _SC_2_FORT_DEV -> -1 errno 0
+sysconf _SC_2_FORT_RUN -> 200112 errno 0
+sysconf _SC_2_LOCALEDEF -> 200112 errno 0
+sysconf _SC_2_SW_DEV -> 200112 errno 0
+sysconf _SC_2_UPE -> 200112 errno 0
+sysconf _SC_STREAM_MAX -> 256 errno 0
+sysconf _SC_TZNAME_MAX -> 255 errno 0
+sysconf _SC_ASYNCHRONOUS_IO -> -1 errno 0
+sysconf _SC_MEMLOCK -> -1 errno 0
+sysconf _SC_MEMLOCK_RANGE -> -1 errno 0
+sysconf _SC_MEMORY_PROTECTION -> 200112 errno 0
+sysconf _SC_MESSAGE_PASSING -> -1 errno 0
+sysconf _SC_PRIORITIZED_IO -> -1 errno 0
+sysconf _SC_PRIORITY_SCHEDULING -> -1 errno 0
+sysconf _SC_REALTIME_SIGNALS -> -1 errno 0
+sysconf _SC_SEMAPHORES -> -1 errno 0
+sysconf _SC_FSYNC -> 200112 errno 0
+sysconf _SC_SHARED_MEMORY_OBJECTS -> -1 errno 0
+sysconf _SC_SYNCHRONIZED_IO -> -1 errno 0
+sysconf _SC_TIMERS -> -1 errno 0
+sysconf _SC_AIO_LISTIO_MAX -> 90 errno 0
+sysconf _SC_AIO_MAX -> 90 errno 0
+sysconf _SC_AIO_PRIO_DELTA_MAX -> -1 errno 0
+sysconf _SC_DELAYTIMER_MAX -> -1 errno 0
+sysconf _SC_MQ_OPEN_MAX -> -1 errno 0
+sysconf _SC_MAPPED_FILES -> 200112 errno 0
+sysconf _SC_RTSIG_MAX -> -1 errno 0
+sysconf _SC_SEM_NSEMS_MAX -> 87381 errno 0
+sysconf _SC_SEM_VALUE_MAX -> 32767 errno 0
+sysconf _SC_SIGQUEUE_MAX -> -1 errno 0
+sysconf _SC_TIMER_MAX -> -1 errno 0
+sysconf _SC_IOV_MAX -> 1024 errno 0
+sysconf _SC_GETGR_R_SIZE_MAX -> 4096 errno 0
+sysconf _SC_GETPW_R_SIZE_MAX -> 4096 errno 0
+sysconf _SC_LOGIN_NAME_MAX -> 255 errno 0
+sysconf _SC_THREAD_DESTRUCTOR_ITERATIONS -> 4 errno 0
+sysconf _SC_THREAD_KEYS_MAX -> 512 errno 0
+sysconf _SC_THREAD_STACK_MIN -> 8192 errno 0
+sysconf _SC_THREAD_THREADS_MAX -> -1 errno 0
+sysconf _SC_THREADS -> 200112 errno 0
+sysconf _SC_TTY_NAME_MAX -> 255 errno 0
+sysconf _SC_THREAD_ATTR_STACKADDR -> 200112 errno 0
+sysconf _SC_THREAD_ATTR_STACKSIZE -> 200112 errno 0
+sysconf _SC_THREAD_PRIORITY_SCHEDULING -> -1 errno 0
+sysconf _SC_THREAD_PRIO_INHERIT -> -1 errno 0
+sysconf _SC_THREAD_PRIO_PROTECT -> -1 errno 0
+sysconf _SC_THREAD_PROCESS_SHARED -> 200112 errno 0
+sysconf _SC_THREAD_SAFE_FUNCTIONS -> 200112 errno 0
+sysconf _SC_HOST_NAME_MAX -> 255 errno 0
+sysconf _SC_PASS_MAX -> 128 errno 0
+sysconf _SC_XOPEN_VERSION -> 600 errno 0
+sysconf _SC_XOPEN_UNIX -> 1 errno 0
+sysconf _SC_XOPEN_CRYPT -> 1 errno 0
+sysconf _SC_XOPEN_ENH_I18N -> 1 errno 0
+sysconf _SC_XOPEN_SHM -> 1 errno 0
+sysconf _SC_ATEXIT_MAX -> 2147483647 errno 0
+sysconf _SC_2_PBS -> -1 errno 0
+sysconf _SC_ADVISORY_INFO -> -1 errno 0
+sysconf _SC_BARRIERS -> -1 errno 0
+sysconf _SC_CLOCK_SELECTION -> -1 errno 0
+sysconf _SC_CPUTIME -> -1 errno 0
+sysconf _SC_FILE_LOCKING -> 4096 errno 0
+sysconf _SC_MONOTONIC_CLOCK -> -1 errno 0
+sysconf _SC_READER_WRITER_LOCKS -> 200112 errno 0
+sysconf _SC_SHELL -> 200112 errno 0
+sysconf _SC_SPAWN -> 200112 errno 0
+sysconf _SC_SPIN_LOCKS -> -1 errno 0
+sysconf _SC_THREAD_CPUTIME -> -1 errno 0
+sysconf _SC_TIMEOUTS -> -1 errno 0
+sysconf _SC_TYPED_MEMORY_OBJECTS -> -1 errno 0
+sysconf _SC_IPV6 -> 200112 errno 0
+sysconf _SC_RAW_SOCKETS -> -1 errno 0
+sysconf _SC_SS_REPL_MAX -> 4 errno 0
+sysconf _SC_TRACE -> -1 errno 0
+sysconf _SC_SYMLOOP_MAX -> 32 errno 0
+sysconf _SC_V6_ILP32_OFF32 -> -1 errno 0
+sysconf _SC_V6_LP64_OFF64 -> 1 errno 0
+sysconf _SC_VERSION -> 200112 errno 0
+sysconf _SC_XOPEN_STREAMS -> -1 errno 0
+sysconf(9999) -> -1 errno 22
+sysconf(-1) -> -1 errno 22
+pathconf(/tmp, _PC_LINK_MAX) -> 32767 errno 0
+pathconf(/tmp, _PC_MAX_CANON) -> -1 errno 22
+pathconf(/tmp, _PC_MAX_INPUT) -> -1 errno 22
+pathconf(/tmp, _PC_NAME_MAX) -> 255 errno 0
+pathconf(/tmp, _PC_PATH_MAX) -> 1024 errno 0
+pathconf(/tmp, _PC_PIPE_BUF) -> 512 errno 0
+pathconf(/tmp, _PC_CHOWN_RESTRICTED) -> 200112 errno 0
+pathconf(/tmp, _PC_NO_TRUNC) -> 200112 errno 0
+pathconf(/tmp, _PC_VDISABLE) -> -1 errno 22
+pathconf(/tmp, _PC_FILESIZEBITS) -> 56 errno 0
+pathconf(/tmp, _PC_SYNC_IO) -> 0 errno 0
+pathconf(/tmp, _PC_ASYNC_IO) -> 1 errno 0
+pathconf(/tmp, _PC_PRIO_IO) -> 0 errno 0
+pathconf(/tmp, _PC_SYMLINK_MAX) -> 255 errno 0
+pathconf(/tmp, _PC_2_SYMLINKS) -> 1 errno 0
+pathconf(/tmp, _PC_ALLOC_SIZE_MIN) -> 1 errno 0
+pathconf(/tmp, _PC_REC_INCR_XFER_SIZE) -> 4096 errno 0
+pathconf(/tmp, _PC_REC_MAX_XFER_SIZE) -> 65536 errno 0
+pathconf(/tmp, _PC_REC_MIN_XFER_SIZE) -> 4096 errno 0
+pathconf(/tmp, _PC_REC_XFER_ALIGN) -> 4096 errno 0
+pathconf(/nonexistent) -> -1 errno 2
+pathconf bad name -> -1 errno 22
+fpathconf(0, NAME_MAX) errno: 1
+fpathconf(-1) -> -1 errno 9
+confstr _CS_PATH -> 30 errno 0 [/usr/bin:/bin:/usr/sbin:/sbin]
+confstr _CS_POSIX_V6_ILP32_OFF32_CFLAGS -> 1 errno 0 []
+confstr _CS_POSIX_V6_LP64_OFF64_CFLAGS -> 6 errno 0 [-W 64]
+confstr _CS_POSIX_V6_WIDTH_RESTRICTED_ENVS -> 21 errno 0 [_POSIX_V6_LP64_OFF64]
+confstr _CS_XBS5_LP64_OFF64_CFLAGS -> 6 errno 0 [-W 64]
+confstr(_CS_PATH,NULL,0) -> 30
+confstr(_CS_PATH,b,4) -> 30 [/us]
+confstr(9999) -> 0 errno 22

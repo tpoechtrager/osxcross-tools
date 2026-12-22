@@ -1,0 +1,7 @@
+exit 0
+--- stdout
+before
+after 0
+--- stderr
+misaligned.c:9:11: runtime error: load of misaligned address 0xADDR for type 'int', which requires 4 byte alignment
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior misaligned.c:9:11

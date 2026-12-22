@@ -1,0 +1,50 @@
+mkstemps: ok, length 18, suffix .txt, X left 0
+mkstemps with the last X in the suffix: ok, X left 1
+mkstemps suffix longer than the name: -1 errno 22
+mkostemps O_CLOEXEC: close-on-exec 1
+mkostemps O_TRUNC: -1 errno 22
+mkostemp O_APPEND: append 1
+setuid to the own id: 0 errno 0
+setuid 0: -1 errno 1
+seteuid to the own id: 0 errno 0
+seteuid 0: -1 errno 1
+setgid to the own id: 0 errno 0
+setgid 0: -1 errno 1
+setegid to the own id: 0 errno 0
+setegid 0: -1 errno 1
+setreuid -1 -1: 0 errno 0
+setreuid to the own id: 0 errno 0
+setreuid 0 0: -1 errno 1
+setregid to the own id: 0 errno 0
+setregid 0 0: -1 errno 1
+getpriority: 0 errno 0
+getpriority 7: -1 errno 1
+getpriority of process 1: 0 errno 0
+getpriority of a process that does not exist: -1 errno 3
+getpriority PRIO_PGRP: 0 errno 0
+getpriority PRIO_USER: 0 errno 0
+setpriority 5: 0 errno 0
+  getpriority: 5 errno 0
+setpriority 3: -1 errno 13
+  getpriority: 5 errno 0
+setpriority 30: 0 errno 0
+  getpriority: 20 errno 0
+setpriority 7: -1 errno 1
+getdtablesize is RLIMIT_NOFILE: 1
+strtonum "42" 0..100: 42 null errno 0
+strtonum "420" 0..100: 0 too large errno 34
+strtonum "-5" 0..100: 0 too small errno 34
+strtonum "x" 0..100: 0 invalid errno 22
+strtonum "5" 10..1: 0 invalid errno 22
+strtonum " 7" 0..100: 7 null errno 0
+strtonum "7 " 0..100: 0 invalid errno 22
+strtonum "" 0..100: 0 invalid errno 22
+strtonum "99999999999999999999" 0..100: 0 too large errno 34
+strtonum "-99999999999999999999" -100..100: 0 too small errno 34
+basename_r "/a/b/c.txt": c.txt
+basename_r "": .
+basename_r "///": /
+basename_r "/a/b//": b
+basename_r "c": c
+basename_r "/": /
+basename_r "a/": a

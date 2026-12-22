@@ -1,0 +1,62 @@
+== C
+num r=5 12 -34 1f 350 n=21  [end]
+s r=2 e=0 [61 62 e4 ]
+s-euro r=-1 e=92 len=0
+ls r=-1 n=21 wc=0  []
+c r=2 xyz 32
+lc r=-1 n=21  [###]
+set r=3 x  [abcba]
+ []-]
+range r=-1  []
+ []
+negset r=-1 
+lit r=1 a=5
+litbad r=0 a=0
+empty -1 -1 0 -1
+width r=2 12 45
+uspace r=-1 0 0
+uspace-s r=-1 len=5
+udigit r=-1 0
+pct r=1 5
+inf r=2 inf x
+fws r=2 42 o=-1 pos=8  [w\c3\b6rd]
+next a
+fwsbad r=3 e=0 err=0 eof=1 pos=8
+fwsbad2 r=0 e=0 err=0 eof=0
+mism r=1 pos=1 next=78
+== en_US.UTF-8
+num r=5 12 -34 1f 350 n=21  [end]
+s r=2 e=0 [61 62 c3 a4 ]
+s-euro r=2 e=0 len=5
+ls r=2 n=4 wc=71  [\100\20ac]
+c r=2 xyz 32
+lc r=1 n=2  [ \3b1#]
+set r=3 x  [abcba]
+ []-]
+range r=1  [\3b1]
+ []
+negset r=-1 
+lit r=1 a=5
+litbad r=0 a=0
+empty -1 -1 0 -1
+width r=2 12 45
+uspace r=2 1 2
+uspace-s r=1 len=2
+udigit r=0 0
+pct r=1 5
+inf r=2 inf x
+fws r=2 42 o=-1 pos=8  [w\f6rd]
+next a
+fwsbad r=2 e=92 err=1 eof=0 pos=5
+fwsbad2 r=-1 e=92 err=1 eof=0
+mism r=1 pos=1 next=78
+eof0 r=-1 [abc] -5 -5
+eof1 r=-1 [abc] -5 -5
+eof2 r=1 [ab] -5 2
+eof3 r=-1 [...] -5 -5
+eof4 r=0 [...] 1 -5
+eof5 r=-1 [abc] -5 -5
+eof6 r=-1 [c..] -5 -5
+eof after r=2 [ab] [abc] 6
+radix0 1 1 1, 1 1 3
+radix1 1 1 3, 1 1 1

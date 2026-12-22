@@ -1,0 +1,7 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: attempting free on address which was not malloc()-ed: 0xADDR in thread T0
+SUMMARY: AddressSanitizer: bad-free
+==PID==ABORTING

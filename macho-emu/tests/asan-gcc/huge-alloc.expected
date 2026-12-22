@@ -1,0 +1,7 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: requested allocation size 0xADDR (0xADDR after adjustments for alignment, red zones etc.) exceeds maximum supported size of 0xADDR (thread T0)
+SUMMARY: AddressSanitizer: allocation-size-too-big
+==PID==ABORTING

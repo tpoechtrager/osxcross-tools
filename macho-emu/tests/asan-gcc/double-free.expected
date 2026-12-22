@@ -1,0 +1,9 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: attempting double-free on 0xADDR in thread T0:
+0xADDR is located 0 bytes inside of 32-byte region [0xADDR,0xADDR)
+freed by thread T0 here:
+SUMMARY: AddressSanitizer: double-free
+==PID==ABORTING

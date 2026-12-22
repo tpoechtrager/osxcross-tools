@@ -1,0 +1,83 @@
+pipe add: 0
+pipe empty: 1 filter -2 data>0 1
+pipe nothing: 0
+pipe 5 bytes: 1 [filter -1 flags 0x1 fflags 0x0 data 5 udata 11]
+pipe again: 1 [filter -1 flags 0x1 fflags 0x0 data 5 udata 11]
+pipe 3 left: 1 [filter -1 flags 0x1 fflags 0x0 data 3 udata 11]
+pipe writer closed: 1 [filter -1 flags 0x8001 fflags 0x0 data 3 udata 11]
+pipe drained: 1 [filter -1 flags 0x8001 fflags 0x0 data 0 udata 11]
+deleted with close: -1 errno 2
+pipe reader closed: 1 flags 0x8001
+clear first: 1 [filter -1 flags 0x21 fflags 0x0 data 2 udata 14]
+clear second: 0
+clear more: 1 [filter -1 flags 0x21 fflags 0x0 data 3 udata 14]
+clear after a read: 1 [filter -1 flags 0x21 fflags 0x0 data 2 udata 14]
+oneshot: 1 [filter -1 flags 0x11 fflags 0x0 data 1 udata 21]
+oneshot gone: 0
+oneshot delete: -1 errno 2
+dispatch: 1 [filter -1 flags 0x81 fflags 0x0 data 1 udata 22]
+dispatch disabled: 0
+dispatch enabled: 1 [filter -1 flags 0x81 fflags 0x0 data 1 udata 0]
+added disabled: 0
+enabled: 1 [filter -1 flags 0x9 fflags 0x0 data 1 udata 0]
+udata changed: 1 [filter -1 flags 0x9 fflags 0x0 data 1 udata 24]
+disabled: 0
+errors: 2 [filter -1 flags 0x4002 fflags 0x0 data 2 udata 31] [filter -1 flags 0x4001 fflags 0x0 data 9 udata 32]
+errors room 1: -1 errno 9
+errors no room: -1 errno 2
+receipt: 2 [filter -1 flags 0x4041 fflags 0x0 data 0 udata 34] [filter -77 flags 0x4001 fflags 0x0 data 22 udata 35]
+bad kq: -1 errno 9
+negative nevents: 0 errno 0
+closed kq: -1 errno 9
+socket empty: 0
+socket 10 bytes: 1 [filter -1 flags 0x1 fflags 0x0 data 10 udata 41]
+socket writable: 2 data>0 1
+socket shutdown: 1 [filter -1 flags 0x8001 fflags 0x0 data 10 udata 41]
+listen none: 0
+listen two: 1 data>=1 1
+connect to nothing: -1 errno 61
+tcp connect: -1 errno 36
+refused: 1 eof 1
+SO_ERROR: 61
+file at 4 of 10: 1 [filter -1 flags 0x1 fflags 0x0 data 6 udata 51]
+file at end: 0
+file write: 1 [filter -2 flags 0x1 fflags 0x0 data 1 udata 52]
+vnode nothing: 0
+vnode extend: 1 [filter -4 flags 0x21 fflags 0x6 data 0 udata 53]
+vnode write: 1 [filter -4 flags 0x21 fflags 0x2 data 0 udata 53]
+vnode attrib: 1 [filter -4 flags 0x21 fflags 0x8 data 0 udata 53]
+vnode link: 1 [filter -4 flags 0x21 fflags 0x10 data 0 udata 53]
+vnode unlink: 1 [filter -4 flags 0x21 fflags 0x11 data 0 udata 53]
+vnode rename: 1 [filter -4 flags 0x21 fflags 0x20 data 0 udata 53]
+vnode delete: 1 [filter -4 flags 0x21 fflags 0x11 data 0 udata 53]
+timer ms: 1 flags 0x31 fflags 0x0 data 1 waited 1
+timer s: 1 flags 0x31 fflags 0x0 data 1 waited 1
+timer us: 1 flags 0x31 fflags 0x0 data 1 waited 1
+timer ns: 1 flags 0x31 fflags 0x0 data 1 waited 1
+timer periodic: 1 elapsed 1
+timer periodic next: 1 elapsed 1
+timer absolute: 1 flags 0x31 data 1 waited 1
+timer absolute after: 0
+kevent on a kevent64 queue: -1 errno 22
+timeout: 0 waited 1
+negative timer: 0 errno 0
+signal none: 0
+signal ignored twice: 1 [filter -6 flags 0x21 fflags 0x0 data 1 udata 71]
+signal again: 0
+signal handled: 1 [filter -6 flags 0x21 fflags 0x0 data 1 udata 72]
+handler ran: 1
+signal 0: 0 errno 0
+proc exit: 1 ident ok 1 flags 0x8031 fflags 0x84000000 data 0x700
+still a zombie: 1 status 0x700
+proc gone: -1 errno 3
+user none: 0
+user trigger: 1 [filter -10 flags 0x21 fflags 0xc0000011 data 0 udata 0]
+user cleared: 0
+user ffand: 1 [filter -10 flags 0x21 fflags 0x3 data 0 udata 0]
+user level: 1 [filter -10 flags 0x1 fflags 0x0 data 0 udata 0]
+user level again: 1 [filter -10 flags 0x1 fflags 0x0 data 0 udata 0]
+thread user: 1 [filter -10 flags 0x21 fflags 0x0 data 0 udata 0]
+thread pipe: 1 [filter -1 flags 0x1 fflags 0x0 data 3 udata 102]
+kevent64: 1 filter -1 flags 0x1 data 4 udata 0x123456789abc ext 5 6
+kevent64 immediate: 0
+done

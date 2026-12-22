@@ -1,0 +1,5 @@
+tcgetpgrp slave: -1 errno 25
+tcsetpgrp slave: -1 errno 25
+tcgetpgrp bad descriptor: -1 errno 9
+tcgetpgrp pipe: -1 errno 25
+tcsetpgrp pipe: -1 errno 25

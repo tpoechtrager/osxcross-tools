@@ -1,0 +1,86 @@
+# Start code of helper-i386 (see helper.c). No libc.
+  .text
+  .p2align  4
+  .globl    _start
+_start:
+  xorl      %ebp, %ebp
+  andl      $-16, %esp
+  call      helper_main
+  ud2
+
+# rt_sigreturn, the return address of the SIGSYS handler: it must lie inside the image (seccomp filter)
+  .globl    emu_restorer
+emu_restorer:
+  movl      $173, %eax
+  int       $0x80
+  ud2
+
+# long sc(n, a, b, c, d, e, f): a system call with up to six arguments (ebx, ecx, edx, esi, edi, ebp). Not inline
+# assembly: ebp cannot be an operand there.
+  .globl    sc
+sc:
+  pushl     %ebx
+  pushl     %esi
+  pushl     %edi
+  pushl     %ebp
+  movl      20(%esp), %eax
+  movl      24(%esp), %ebx
+  movl      28(%esp), %ecx
+  movl      32(%esp), %edx
+  movl      36(%esp), %esi
+  movl      40(%esp), %edi
+  movl      44(%esp), %ebp
+  int       $0x80
+  popl      %ebp
+  popl      %edi
+  popl      %esi
+  popl      %ebx
+  ret
+
+# emu_jump(regs): all general registers from the block (eax, ecx, edx, ebx, esi, edi, ebp, esp, eip). The eip goes
+# through the word below the new esp, which is free.
+  .globl    emu_jump
+emu_jump:
+  movl      4(%esp), %eax
+  movl      28(%eax), %esp
+  pushl     32(%eax)
+  movl      4(%eax), %ecx
+  movl      8(%eax), %edx
+  movl      12(%eax), %ebx
+  movl      16(%eax), %esi
+  movl      20(%eax), %edi
+  movl      24(%eax), %ebp
+  movl      (%eax), %eax
+  ret
+
+# long emu_clone(flags, stack, ctid, fn, arg): clone(2) with CLONE_CHILD_CLEARTID at ctid. The child runs fn(arg)
+# on the new stack and never returns; the parent gets the result of the system call.
+  .globl    emu_clone
+emu_clone:
+  pushl     %ebx
+  pushl     %esi
+  pushl     %edi
+  movl      20(%esp), %ecx
+  andl      $-16, %ecx
+  subl      $20, %ecx
+  movl      28(%esp), %eax
+  movl      %eax, (%ecx)
+  movl      32(%esp), %eax
+  movl      %eax, 4(%ecx)
+  movl      16(%esp), %ebx
+  movl      24(%esp), %edi
+  xorl      %edx, %edx
+  xorl      %esi, %esi
+  movl      $120, %eax
+  int       $0x80
+  testl     %eax, %eax
+  jnz       1f
+  xorl      %ebp, %ebp
+  popl      %eax
+  call      *%eax
+  ud2
+1:
+  popl      %edi
+  popl      %esi
+  popl      %ebx
+  ret

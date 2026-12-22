@@ -1,0 +1,39 @@
+exit 134
+--- stdout
+before
+-2147483648
+--- stderr
+asan-ubsan.c:8:13: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior asan-ubsan.c:8:13
+=================================================================
+==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc 0xADDR bp 0xADDR sp 0xADDR
+READ of size 1 at 0xADDR thread T0
+#0 main asan-ubsan.c:11
+
+0xADDR is located 0 bytes after 8-byte region [0xADDR,0xADDR)
+allocated by thread T0 here:
+#0 malloc (libclang_rt.asan_osx_dynamic.dylib)
+#1 main asan-ubsan.c:10
+
+SUMMARY: AddressSanitizer: heap-buffer-overflow asan-ubsan.c:11 in main
+Shadow bytes around the buggy address:
+Shadow byte legend (one shadow byte represents 8 application bytes):
+  Addressable:           00
+  Partially addressable: 01 02 03 04 05 06 07
+  Heap left redzone:       fa
+  Freed heap region:       fd
+  Stack left redzone:      f1
+  Stack mid redzone:       f2
+  Stack right redzone:     f3
+  Stack after return:      f5
+  Stack use after scope:   f8
+  Global redzone:          f9
+  Global init order:       f6
+  Poisoned by user:        f7
+  Container overflow:      fc
+  Array cookie:            ac
+  Intra object redzone:    bb
+  ASan internal:           fe
+  Left alloca redzone:     ca
+  Right alloca redzone:    cb
+==PID==ABORTING

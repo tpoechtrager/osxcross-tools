@@ -1,0 +1,163 @@
+(void)0                0 -> 0
+fgetc(g)               0 -> -1
+getc(g)                0 -> -1
+fgets(b, 8, g)         0 -> -1
+fread(b, 1, 1, g)      0 -> -1
+ungetc('x', g)         0 -> -1
+fputc('x', g)          0 -> -1
+putc('x', g)           0 -> -1
+fputs("x", g)          0 -> -1
+fwrite("x", 1, 1, g)   0 -> -1
+fscanf(g, "%s", b)     0 -> -1
+fgetln(g, &n)          0 -> -1
+fseek(g, 0, 0)         0 -> 0
+fflush(g)              0 -> 0
+fgetwc(g)              0 -> 1
+fputwc('x', g)         0 -> 1
+ungetwc('x', g)        0 -> 1
+fgetws(w, 8, g)        0 -> 1
+fputws(L"x", g)        0 -> 1
+fwscanf(g, L"%ls", w)  0 -> 1
+fgetwln(g, &n)         0 -> 1
+fwide(g, 5)            0 -> 1
+fwide(g, -5)           0 -> -1
+(fwide(g, 1), fwide(g, -1)) 0 -> 1
+(fwide(g, 1), fputc('x', g)) 0 -> 1
+(fwide(g, -1), fputwc('x', g)) 0 -> -1
+(fwide(g, 1), rewind(g)) 0 -> 1
+(fwide(g, 1), freopen("/dev/null", "r", g)) 0 -> 0
+getdelim(&lp, &n, '\n', g) 0 -> -1
+wr 0
+fputc on wide: 65
+fwprintf after: 1
+mix pos=2 orient=1 bytes[AB]
+fputwc on byte: 41
+fwprintf on byte: 1
+mix2 pos=2 orient=-1 bytes[AB]
+== C
+ok: 61 c3 a4 e2 82 ac f0 9f 98 80 7a WEOF(e=0,eof=1,err=0,pos=11) WEOF(e=0,eof=1,err=0,pos=11)
+bad: 61 ff 62 WEOF(e=0,eof=1,err=0,pos=3)
+fgetc -1
+after: WEOF(e=0,eof=1,err=0,pos=3) WEOF(e=0,eof=1,err=0,pos=3)
+badcont: 61 c3 62
+fgetc -1
+after: WEOF(e=0,eof=1,err=0,pos=3) WEOF(e=0,eof=1,err=0,pos=3)
+trunc 61 c3
+put ffffffff e=92 err=1 put ffffffff e=92 sur ffffffff e=92 err=1  pos=0 orient=1 bytes[]
+fputws 0 fputws -1 e=92 err=0  pos=3 orient=1 bytes[ab\e4]
+ro put 61 e=0 err=0 o=1
+wo get ffffffff e=9 err=1
+unget fresh 51
+u: 51 68
+u e4 31 32
+u: 32 31 e4 65
+u euro ffffffff e=92
+fgetc 108 108
+u weof ffffffff
+u at eof 7a eof=0
+u: 7a WEOF(e=0,eof=1,err=1,pos=5)
+many 100
+fgetws [on]
+fgetws [e\a]
+fgetws [tw\c3\b6\a]
+fgetws [last]
+fgetws NULL eof=1 err=0
+fgetws NULL eof=1 err=0
+n1 0 23
+n0 0 e=22
+fgetws bad 1 e=0 err=0
+fgetwln [one\a]
+fgetwln [tw\c3\b6\a]
+fgetwln [\a]
+fgetwln [last]
+fgetwln NULL len=0 eof=1 err=0
+fgetwln bad 1 e=0 err=0
+ [ab\ffcd\a]
+== en_US.UTF-8
+ok: 61 e4 20ac 1f600 7a WEOF(e=0,eof=1,err=0,pos=11) WEOF(e=0,eof=1,err=0,pos=11)
+bad: 61 WEOF(e=92,eof=0,err=1,pos=1) WEOF(e=92,eof=0,err=1,pos=1) WEOF(e=92,eof=0,err=1,pos=1)
+fgetc 255
+after: 62 WEOF(e=0,eof=1,err=0,pos=3)
+badcont: 61 WEOF(e=92,eof=0,err=1,pos=1) WEOF(e=92,eof=0,err=1,pos=1)
+fgetc 195
+after: 62 WEOF(e=0,eof=1,err=0,pos=3)
+trunc 61 ffffffff
+put 20ac e=0 err=0 put 100 e=0 sur ffffffff e=92 err=1  pos=5 orient=1 bytes[\e2\82\ac\c4\80]
+fputws 0 fputws 0 e=0 err=0  pos=9 orient=1 bytes[ab\c3\a4cd\c4\80e]
+ro put 61 e=0 err=0 o=1
+wo get ffffffff e=9 err=1
+unget fresh 51
+u: 51 68
+u e4 31 32
+u: 32 31 e4 65
+u euro 20ac e=0
+fgetc 226 130
+u weof ffffffff
+u at eof 7a eof=0
+u: 7a WEOF(e=92,eof=0,err=1,pos=1)
+many 100
+fgetws [on]
+fgetws [e\a]
+fgetws [tw\f6\a]
+fgetws [last]
+fgetws NULL eof=1 err=0
+fgetws NULL eof=1 err=0
+n1 0 23
+n0 0 e=22
+fgetws bad 0 e=92 err=0
+fgetwln [one\a]
+fgetwln [tw\f6\a]
+fgetwln [\a]
+fgetwln [last]
+fgetwln NULL len=0 eof=1 err=0
+fgetwln bad 1 e=0 err=1
+ [ab]
+C->UTF put 20ac
+ pos=3 orient=1 bytes[\e2\82\ac]
+UTF->C put e4
+ pos=3 orient=1 bytes[\c3\a4\e4]
+_l put 20ac e4
+ pos=4 orient=1 bytes[\e2\82\ac\e4]
+cut0 fgetwc 61 e=0 err=0
+cut0 fgetwc ffffffff e=92 err=1
+cut0 fgetwc ffffffff e=0 err=1
+cut0 fgetws 0 e=0 err=0 eof=1 pos=2 61 23 23
+cut0 fgetws 0 e=0 err=0 eof=1 pos=2 61 23 23
+cut0 fgetwln 1 len=1 e=92 err=1
+cut0 fgetwln 0 len=0 e=0 err=1
+cut0 fwscanf 1 e=92 err=1
+cut1 fgetwc ffffffff e=92 err=1
+cut1 fgetwc ffffffff e=0 err=1
+cut1 fgetwc ffffffff e=0 err=1
+cut1 fgetws 0 e=0 err=0 eof=1 pos=1 23 23 23
+cut1 fgetws 0 e=0 err=0 eof=1 pos=1 23 23 23
+cut1 fgetwln 0 len=0 e=92 err=1
+cut1 fgetwln 0 len=0 e=0 err=1
+cut1 fwscanf -1 e=92 err=1
+cut2 fgetwc 61 e=0 err=0
+cut2 fgetwc 62 e=0 err=0
+cut2 fgetwc ffffffff e=92 err=1
+cut2 fgetws 0 e=92 err=0 eof=0 pos=0 61 62 23
+cut2 fgetws 0 e=92 err=0 eof=0 pos=0 61 62 23
+cut2 fgetwln 1 len=2 e=92 err=1
+cut2 fgetwln 0 len=0 e=92 err=1
+cut2 fwscanf 1 e=92 err=1
+cut3 fgetwc 61 e=0 err=0
+cut3 fgetwc 62 e=0 err=0
+cut3 fgetwc a e=0 err=0
+cut3 fgetws 1 e=0 err=0 eof=0 pos=3 61 62 a
+cut3 fgetws 0 e=92 err=0 eof=0 pos=3 61 62 a
+cut3 fgetwln 1 len=3 e=0 err=0
+cut3 fgetwln 0 len=0 e=92 err=1
+cut3 fwscanf 1 e=0 err=0
+cut4 fgetwc 61 e=0 err=0
+cut4 fgetwc 62 e=0 err=0
+cut4 fgetwc 63 e=0 err=0
+cut4 fgetws 0 e=92 err=0 eof=0 pos=8 61 62 63
+cut4 fgetws 0 e=92 err=0 eof=0 pos=8 69 6a 63
+cut4 fgetwln 1 len=10 e=92 err=1
+cut4 fgetwln 0 len=0 e=92 err=1
+cut4 fwscanf 1 e=92 err=1
+fgetws n=-1: 0 e=22 w=23 o=1
+fgetws n=0: 0 e=22 w=23 o=1
+fgetws n=1: 0 e=0 w=23 o=1

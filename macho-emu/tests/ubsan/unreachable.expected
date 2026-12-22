@@ -1,0 +1,6 @@
+exit 134
+--- stdout
+before
+--- stderr
+unreachable.c:6:3: runtime error: execution reached an unreachable program point
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior unreachable.c:6:3

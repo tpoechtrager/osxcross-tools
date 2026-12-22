@@ -1,0 +1,123 @@
+empty: owner=0/-2 group=0/-2 uuid=0/-2 mode=0/-2 acl=0/-2 grpuuid=0/-2
+filesec_query_property(f, (filesec_property_t)0, &valid) -1 errno 22
+filesec_query_property(f, (filesec_property_t)7, &valid) -1 errno 22
+filesec_get_property(f, (filesec_property_t)0, &mode) -1 errno 22
+filesec_get_property(f, (filesec_property_t)7, &mode) -1 errno 22
+filesec_set_property(f, (filesec_property_t)7, &mode) -1 errno 22
+filesec_unset_property(f, (filesec_property_t)7)     -1 errno 22
+filesec_unset_property(f, FILESEC_MODE)              0 errno 0
+filesec_set_property(f, FILESEC_MODE, NULL)          0 errno 0
+filesec_set_property(f, FILESEC_MODE, _FILESEC_UNSET_PROPERTY) 0 errno 0
+filesec_set_property(f, FILESEC_OWNER, &uid)         0 errno 0
+filesec_set_property(f, FILESEC_GROUP, &gid)         0 errno 0
+filesec_set_property(f, FILESEC_MODE, &mode)         0 errno 0
+owner group mode: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=0/-2 grpuuid=0/-2
+filesec_set_property(f, FILESEC_ACL, &none)          0 errno 0
+empty acl: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=32/0(44) grpuuid=0/-2
+filesec_set_property(f, FILESEC_ACL, _FILESEC_REMOVE_ACL) 0 errno 0
+remove acl: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=32/0(44) grpuuid=0/-2
+filesec_get_property(f, FILESEC_ACL, &got)           0 errno 0
+filesec_set_property(f, FILESEC_ACL, _FILESEC_UNSET_PROPERTY) 0 errno 0
+unset acl: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=0/-2 grpuuid=0/-2
+filesec_set_property(f, FILESEC_UUID, &u)            0 errno 0
+uuid: owner=1/0(me) group=2/0 uuid=4/0 mode=16/0(640) acl=0/-2 grpuuid=0/-2
+filesec_set_property(f, FILESEC_GRPUUID, &u)         0 errno 0
+grpuuid: owner=1/0(me) group=2/0 uuid=4/0 mode=16/0(640) acl=0/-2 grpuuid=8/0
+filesec_set_property(f, FILESEC_UUID, _FILESEC_UNSET_PROPERTY) 0 errno 0
+filesec_set_property(f, FILESEC_GRPUUID, _FILESEC_UNSET_PROPERTY) 0 errno 0
+filesec_set_property(f, FILESEC_ACL, _FILESEC_REMOVE_ACL) 0 errno 0
+remove acl, fresh: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=32/0(44) grpuuid=0/-2
+filesec_get_property(f, FILESEC_ACL, &got)           0 errno 0
+filesec_unset_property(f, FILESEC_ACL)               0 errno 0
+dup: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(640) acl=0/-2 grpuuid=0/-2
+(fd = openx_np("a", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  a: 100000 size 0, mine
+mkdirx_np("d", f)                                    0 errno 0
+  d: 40000 size 0, mine
+mkfifox_np("p", f)                                   0 errno 0
+  p: 10000 size 0, mine
+(fd = openx_np("a2", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  a2: 100000 size 0, mine
+mkdirx_np("d2", f)                                   0 errno 0
+  d2: 40000 size 0, mine
+mkfifox_np("p2", f)                                  0 errno 0
+  p2: 10000 size 0, mine
+after the calls: owner=0/-2 group=0/-2 uuid=0/-2 mode=0/-2 acl=0/-2 grpuuid=0/-2
+(fd = openx_np("x", O_CREAT | O_WRONLY, NULL)) < 0 ? -1 : 0 0 errno 0
+  x: 100600 size 0, mine
+(fd = openx_np("a", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  a: 100600 size 0, mine
+(fd = openx_np("a", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  a: 100600 size 0, mine
+(fd = openx_np("a", O_CREAT | O_EXCL | O_WRONLY, f)) -1 errno 17
+(fd = openx_np("a", O_WRONLY, f)) < 0 ? -1 : 0       0 errno 0
+  a: 100600 size 0, mine
+(fd = openx_np("none", O_WRONLY, f))                 -1 errno 2
+(fd = openx_np("b", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  b: 100705 size 0, mine
+mode with the type bits: owner=0/-2 group=0/-2 uuid=0/-2 mode=16/0(100601) acl=0/-2 grpuuid=0/-2
+(fd = openx_np("c", O_CREAT | O_WRONLY, f)) < 0 ? -1 : 0 0 errno 0
+  c: 100601 size 0, mine
+mkdirx_np("e", f)                                    0 errno 0
+  e: 40601 size 0, mine
+mkdirx_np("e", f)                                    -1 errno 17
+mkfifox_np("e", f)                                   -1 errno 17
+mkdirx_np("none/x", f)                               -1 errno 2
+chmodx_np("b", f)                                    0 errno 0
+  b: 100601 size 0, mine
+chmodx_np("none", f)                                 -1 errno 2
+fchmodx_np(fd, f)                                    0 errno 0
+  a: 100601 size 0, mine
+fchmodx_np(1000, f)                                  -1 errno 9
+chmodx_np("a", blank)                                0 errno 0
+fchmodx_np(fd, blank)                                0 errno 0
+chmodx_np("a", blank)                                0 errno 0
+chmodx_np("none", blank)                             -1 errno 2
+fchmodx_np(1000, blank)                              -1 errno 9
+  a: 100640 size 0, mine
+chmodx_np("a", blank)                                0 errno 0
+(fd = openx_np("o", O_CREAT | O_WRONLY, blank)) < 0 ? -1 : 0 0 errno 0
+  o: 100000 size 0, mine
+a
+statx_np(what[i], &st, s)                            0 errno 0
+ statx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(100640) acl=0/-2 grpuuid=0/-2
+  st_mode 100640
+lstatx_np(what[i], &st, s)                           0 errno 0
+ lstatx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(100640) acl=0/-2 grpuuid=0/-2
+  st_mode 100640
+d
+statx_np(what[i], &st, s)                            0 errno 0
+ statx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(40750) acl=0/-2 grpuuid=0/-2
+  st_mode 40750
+lstatx_np(what[i], &st, s)                           0 errno 0
+ lstatx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(40750) acl=0/-2 grpuuid=0/-2
+  st_mode 40750
+l
+statx_np(what[i], &st, s)                            0 errno 0
+ statx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(100640) acl=0/-2 grpuuid=0/-2
+  st_mode 100640
+lstatx_np(what[i], &st, s)                           0 errno 0
+ lstatx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(120777) acl=0/-2 grpuuid=0/-2
+  st_mode 120777
+p
+statx_np(what[i], &st, s)                            0 errno 0
+ statx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(10620) acl=0/-2 grpuuid=0/-2
+  st_mode 10620
+lstatx_np(what[i], &st, s)                           0 errno 0
+ lstatx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(10620) acl=0/-2 grpuuid=0/-2
+  st_mode 10620
+fstatx_np(fd, &st, s)                                0 errno 0
+ fstatx: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(40750) acl=0/-2 grpuuid=0/-2
+fstatx_np(1000, &st, s)                              -1 errno 9
+ after a failure: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(40750) acl=0/-2 grpuuid=0/-2
+statx_np("none", &st, s)                             -1 errno 2
+ after a failure: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(40750) acl=0/-2 grpuuid=0/-2
+statx_np("a", &st, s)                                0 errno 0
+statx_np("none", &st, s)                             -1 errno 2
+ after a success and a failure: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(100640) acl=0/-2 grpuuid=0/-2
+statx_np("a", &st, s)                                0 errno 0
+ statx on a filesec with an ACL: owner=1/0(me) group=2/0 uuid=0/-2 mode=16/0(100640) acl=0/-2 grpuuid=0/-2
+statx_np("a", &st, NULL)                             0 errno 0
+lstatx_np("a", &st, NULL)                            0 errno 0
+fstatx_np(fd, &st, NULL)                             0 errno 0
+openx_np("a", O_RDONLY, NULL) < 0 ? -1 : 0           0 errno 0

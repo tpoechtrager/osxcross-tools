@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+before
+after
+--- stderr
+float-cast.c:6:11: runtime error: 1e+30 is outside the range of representable values of type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior float-cast.c:6:11
+float-cast.c:7:21: runtime error: 265 is outside the range of representable values of type 'unsigned char'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior float-cast.c:7:21

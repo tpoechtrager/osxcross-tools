@@ -1,0 +1,50 @@
+short: [97 'a' arg=null idx=-7 optopt=0] [98 'b' arg=null idx=-7 optopt=0] [102 'f' arg=x idx=-7 optopt=0] optind=4 flag=0 rest: y
+permute: [97 'a' arg=null idx=-7 optopt=0] [98 'b' arg=null idx=-7 optopt=0] optind=3 flag=0 rest: one two three
+long: [0 '.' arg=null idx=0 optopt=0] [102 'f' arg=a idx=1 optopt=0] [102 'f' arg=b idx=1 optopt=0] optind=5 flag=1 rest: rest
+abbrev: [0 '.' arg=null idx=0 optopt=0] [102 'f' arg=z idx=1 optopt=0] [68 'D' arg=3 idx=3 optopt=0] [63 '?' arg=null idx=-7 optopt=0] optind=6 flag=1 rest:
+ambig: [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=0] optind=3 flag=0 rest:
+exact: [120 'x' arg=null idx=6 optopt=0] [113 'q' arg=null idx=5 optopt=0] optind=3 flag=0 rest:
+optional: [111 'o' arg=null idx=4 optopt=0] [111 'o' arg=v idx=4 optopt=0] [111 'o' arg=null idx=4 optopt=0] optind=4 flag=0 rest: w
+noarg: [63 '?' arg=null idx=-7 optopt=100] optind=2 flag=0 rest:
+missing: [63 '?' arg=null idx=-7 optopt=102] optind=2 flag=0 rest:
+unknown: [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=99] [97 'a' arg=null idx=-7 optopt=99] optind=4 flag=0 rest:
+dashdash: [97 'a' arg=null idx=-7 optopt=99] optind=3 flag=0 rest: -b x
+plus: [97 'a' arg=null idx=-7 optopt=99] optind=2 flag=0 rest: x -b
+minus: [1 '.' arg=x idx=-7 optopt=99] [97 'a' arg=null idx=-7 optopt=99] [1 '.' arg=y idx=-7 optopt=99] [100 'd' arg=null idx=2 optopt=99] optind=5 flag=0 rest:
+colon: [58 ':' arg=null idx=-7 optopt=102] optind=2 flag=0 rest:
+colon2: [63 '?' arg=null idx=-7 optopt=120] optind=2 flag=0 rest:
+only: [0 '.' arg=null idx=0 optopt=120] [102 'f' arg=q idx=1 optopt=120] [97 'a' arg=null idx=-7 optopt=120] [98 'b' arg=null idx=-7 optopt=120] [63 '?' arg=null idx=-7 optopt=0] optind=6 flag=1 rest:
+only-short: [100 'd' arg=null idx=-7 optopt=0] [97 'a' arg=null idx=-7 optopt=0] [98 'b' arg=null idx=-7 optopt=0] optind=3 flag=0 rest:
+dash: [97 'a' arg=null idx=-7 optopt=0] optind=2 flag=0 rest: -
+empty: optind=1 flag=0 rest:
+msg: [63 '?' arg=null idx=-7 optopt=122] [63 '?' arg=null idx=-7 optopt=58] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=100] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=98] optind=8 flag=0 rest:
+msg-only: [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=100] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=102] optind=6 flag=0 rest:
+msg-short-only: [63 '?' arg=null idx=-7 optopt=110] [63 '?' arg=null idx=-7 optopt=111] [63 '?' arg=null idx=-7 optopt=112] [63 '?' arg=null idx=-7 optopt=101] optind=2 flag=0 rest:
+msg-long: [63 '?' arg=null idx=-7 optopt=102] optind=2 flag=0 rest:
+W: [113 'q' arg=null idx=5 optopt=102] [102 'f' arg=x idx=1 optopt=102] [63 '?' arg=null idx=-7 optopt=0] [63 '?' arg=null idx=-7 optopt=100] [63 '?' arg=null idx=-7 optopt=102] optind=7 flag=0 rest:
+W-last: [63 '?' arg=null idx=-7 optopt=87] optind=2 flag=0 rest:
+getopt: 63 optopt=122 optind=2
+getopt: 63 optopt=98 optind=4
+stderr | invalid option -- z
+stderr | invalid option -- :
+stderr | unrecognized option `--nope=1'
+stderr | option `--debug' doesn't allow an argument
+stderr | option `--q' is ambiguous
+stderr | option `--' is ambiguous
+stderr | option requires an argument -- b
+stderr | unrecognized option `-nope'
+stderr | unrecognized option `-z'
+stderr | option `-debug' doesn't allow an argument
+stderr | option `-qu' is ambiguous
+stderr | option `-file' requires an argument
+stderr | invalid option -- n
+stderr | invalid option -- o
+stderr | invalid option -- p
+stderr | invalid option -- e
+stderr | option `--file' requires an argument
+stderr | unrecognized option `-W nope'
+stderr | option `-W debug' doesn't allow an argument
+stderr | option `-W file' requires an argument
+stderr | option requires an argument -- W
+stderr dir/name:| illegal option -- z
+stderr dir/name:| option requires an argument -- b

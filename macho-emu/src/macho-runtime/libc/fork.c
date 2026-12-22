@@ -1,0 +1,111 @@
+/* fork: the loader copies the process with the calling thread only. As in Darwin's libSystem, the thread takes the locks
+   of the C library and of the malloc zones before the fork, and both processes release them. */
+#include <emu-fork.h>
+#include <emu-old-sdk.h>
+#include <errno.h>
+#include <pthread.h>
+#include <unistd.h>
+
+extern int emu_fork(void);
+extern void emu_mach_after_fork(void);    /* mach-ipc.c */
+extern void emu_stdio_after_fork(void);   /* stdio.c */
+extern void emu_threads_after_fork(void); /* pthread-stubs.c */
+__attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c */
+
+/* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
+   registration after it. */
+#define MAX_ATFORK 64
+static void (*atfork[MAX_ATFORK][3])(void);
+static int n_atfork;
+
+int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)) {
+  if (n_atfork == MAX_ATFORK)
+    return ENOMEM;
+  atfork[n_atfork][0] = prepare;
+  atfork[n_atfork][1] = parent;
+  atfork[n_atfork][2] = child;
+  n_atfork++;
+  return 0;
+}
+
+extern struct emu_fork_lock locks_start[] __asm("section$start$__DATA$__emu_forklock");
+extern struct emu_fork_lock locks_end[] __asm("section$end$__DATA$__emu_forklock");
+
+static void library_locks(int on) {
+  long rank = 0;
+
+  if (on)
+    emu_zones_lock(1);
+
+  for (;;) { /* one rank after the other */
+    long next = 0;
+
+    for (struct emu_fork_lock* l = locks_start; l < locks_end; l++) {
+      if (l->rank > rank && (!next || l->rank < next))
+        next = l->rank;
+    }
+
+    if (!next)
+      break;
+    rank = next;
+
+    for (struct emu_fork_lock* l = locks_start; l < locks_end; l++) {
+      if (l->rank != rank)
+        continue;
+      if (on)
+        emu_lock(l->lock);
+      else
+        emu_unlock(l->lock);
+    }
+  }
+
+  if (!on)
+    emu_zones_lock(0);
+}
+
+static pid_t copy_process(void) {
+  library_locks(1);
+
+  int r = emu_fork();
+
+  if (r == 0)
+    emu_threads_after_fork(); /* before a lock wakes a waiter of the parent */
+  library_locks(0);
+
+  if (r == 0) {
+    emu_stdio_after_fork();
+    emu_mach_after_fork();
+  }
+
+  if (r < 0) {
+    errno = -r;
+    return -1;
+  }
+
+  return r;
+}
+
+pid_t fork(void) {
+  for (int i = n_atfork - 1; i >= 0; i--)
+    if (atfork[i][0])
+      atfork[i][0]();
+
+  pid_t pid = copy_process();
+  int e = errno;
+
+  for (int i = 0; i < n_atfork; i++)
+    if (atfork[i][pid ? 1 : 2])
+      atfork[i][pid ? 1 : 2]();
+
+  errno = e;
+  return pid;
+}
+
+/* The end of vfork (macho-runtime/syscalls) when the loader returned the error R. ENOTSUP: the child cannot share the
+   memory with the parent here, so it gets a copy, and the parent goes on at once. */
+int emu_vfork_failed(int r) {
+  if (r == -ENOTSUP)
+    return copy_process();
+  errno = -r;
+  return -1;
+}

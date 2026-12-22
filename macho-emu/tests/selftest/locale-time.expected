@@ -1,0 +1,240 @@
+== C
+%a [Thu]
+%A [Thursday]
+%b [Mar]
+%B [March]
+%h [Mar]
+%c [Thu Mar  5 15:04:07 2020]
+%p [PM]
+%x [03/05/20]
+%X [15:04:07]
+%v [ 5-Mar-2020]
+%Ec [Thu Mar  5 15:04:07 2020]
+%Ex [03/05/20]
+%OH [15]
+%-d %B [5 March]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 Mar]
+%r [03:04:07 PM]
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: ok 2
+month MARCH: ok 2
+month mar: ok 2
+month фев: null 0
+month марта: null 0
+wcsftime 23 [Thursday|03/05/20|March]
+strftime [Thursday Thu Mar  5 15:04:07 2020]
+== en_US.UTF-8
+%a [Thu]
+%A [Thursday]
+%b [Mar]
+%B [March]
+%h [Mar]
+%c [Thu Mar  5 15:04:07 2020]
+%p [PM]
+%x [03/05/2020]
+%X [15:04:07]
+%v [ 5-Mar-2020]
+%Ec [Thu Mar  5 15:04:07 2020]
+%Ex [03/05/2020]
+%OH [15]
+%-d %B [5 March]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 Mar]
+%r [03:04:07 PM]
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: ok 2
+month MARCH: ok 2
+month mar: ok 2
+month фев: null 0
+month марта: null 0
+wcsftime 25 [Thursday|03/05/2020|March]
+strftime [Thursday Thu Mar  5 15:04:07 2020]
+== de_DE.UTF-8
+%a [Do.]
+%A [Donnerstag]
+%b [März]
+%B [März]
+%h [März]
+%c [Do.  5 März 15:04:07 2020]
+%p []
+%x [05.03.2020]
+%X [15:04:07]
+%v [ 5-März-2020]
+%Ec [Do.  5 März 15:04:07 2020]
+%Ex [05.03.2020]
+%OH [15]
+%-d %B [5 März]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 März]
+%r []
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: null 0
+wcsftime 26 [Donnerstag|05.03.2020|März]
+strftime [Donnerstag Do.  5 März 15:04:07 2020]
+== es_ES.UTF-8
+%a [jue.]
+%A [jueves]
+%b [mar.]
+%B [marzo]
+%h [mar.]
+%c [jue.  5 mar. 15:04:07 2020]
+%p [p. m.]
+%x [05/03/2020]
+%X [15:04:07]
+%v [ 5-mar.-2020]
+%Ec [jue.  5 mar. 15:04:07 2020]
+%Ex [05/03/2020]
+%OH [15]
+%-d %B [5 marzo]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 mar.]
+%r [03:04:07 p. m.]
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: null 0
+wcsftime 23 [jueves|05/03/2020|marzo]
+strftime [jueves jue.  5 mar. 15:04:07 2020]
+== ru_RU.UTF-8
+%a [чт]
+%A [четверг]
+%b [марта]
+%B [марта]
+%h [марта]
+%c [четверг,  5 марта 2020 г. 15:04:07]
+%p []
+%x [05.03.2020]
+%X [15:04:07]
+%v [ 5-марта-2020]
+%Ec [четверг,  5 марта 2020 г. 15:04:07]
+%Ex [05.03.2020]
+%OH [15]
+%-d %B [5 марта]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 марта]
+%r []
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: ok 2
+wcsftime 24 [четверг|05.03.2020|марта]
+strftime [четверг четверг,  5 марта 2020 г. 15:04:07]
+== ja_JP.UTF-8
+%a [木]
+%A [木曜日]
+%b [ 3月]
+%B [3月]
+%h [ 3月]
+%c [木  3/ 5 15:04:07 2020]
+%p [午後]
+%x [2020/03/05]
+%X [15時04分07秒]
+%v [ 5- 3月-2020]
+%Ec [木  3/ 5 15:04:07 2020]
+%Ex [2020/03/05]
+%OH [15]
+%-d %B [5 3月]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5  3月]
+parse %c: null y0 m0 d0 h0 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: null 0
+wcsftime 17 [木曜日|2020/03/05|3月]
+strftime [木曜日 木  3/ 5 15:04:07 2020]
+== fr_FR.ISO8859-1
+%a [jeu.]
+%A [jeudi]
+%b [mars]
+%B [mars]
+%h [mars]
+%c [jeu.  5 mars 15:04:07 2020]
+%p []
+%x [05.03.2020]
+%X [15:04:07]
+%v [ 5-mars-2020]
+%Ec [jeu.  5 mars 15:04:07 2020]
+%Ex [05.03.2020]
+%OH [15]
+%-d %B [5 mars]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 mars]
+%r []
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: null 0
+wcsftime 21 [jeudi|05.03.2020|mars]
+strftime [jeudi jeu.  5 mars 15:04:07 2020]
+== be_BY.CP1251
+%a [��]
+%A [������]
+%b [���]
+%B [�������]
+%h [���]
+%c [��  5 ��� 15.04.07 2020]
+%p [����� �������]
+%x [05.03.20]
+%X [15.04.07]
+%v [ 5-���-2020]
+%Ec [��  5 ��� 15.04.07 2020]
+%Ex [05.03.20]
+%OH [15]
+%-d %B [5 �������]
+%_d|%0e|%-m [ 5|05|3]
+%e %b [ 5 ���]
+%r [03.04.07 ����� �������]
+parse %c: ok y120 m2 d5 h15 w4
+parse %x: ok y120 m2 d5 h0 w4
+parse %X: ok y0 m0 d0 h15 w0
+parse %a %b: ok y0 m2 d0 h0 w4
+parse %A %B: ok y0 m2 d0 h0 w4
+month march: null 0
+month MARCH: null 0
+month mar: null 0
+month фев: null 0
+month марта: null 0
+wcsftime 24 [������|05.03.20|�������]
+strftime [������ ��  5 ��� 15.04.07 2020]
+Thu Mar  5 15:04:07 UTC 2020

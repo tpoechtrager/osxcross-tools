@@ -1,0 +1,9 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: global-buffer-overflow on address 0xADDR at pc ADDR bp ADDR sp ADDR
+WRITE of size 4 at 0xADDR thread T0
+0xADDR is located 0 bytes after global variable 'table' defined in 'global-overflow.c:2:12' (0xADDR) of size 40
+SUMMARY: AddressSanitizer: global-buffer-overflow
+==PID==ABORTING

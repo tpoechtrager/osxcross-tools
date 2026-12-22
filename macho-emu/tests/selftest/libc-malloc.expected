@@ -1,0 +1,110 @@
+malloc(0): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(2): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(7): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(8): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(15): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(16): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(17): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(24): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(31): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(32): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(33): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(100): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(255): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(256): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(500): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1000): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1008): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1009): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1024): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(4096): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(10000): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(15000): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(16384): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(100000): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+malloc(1048576): nonnull 1 align16 1 size>=n 1 align 16 good_size==ceil16 1
+  malloc_size>=n 1 good_size>=n 1
+calloc zero 1 size>=n 1
+calloc overflow null 0 errno 0
+malloc(-1) null 0 errno 0
+malloc(2^62) null 0 errno 0
+realloc(NULL,10) nonnull 1
+realloc keeps 1
+realloc(p,0) -> null 0
+realloc(NULL,-1) null 0 errno 0
+realloc(p,-1) null 1 errno 12 (orig still ok 1)
+malloc_size(NULL) 0
+malloc_size(&x) 0
+posix_memalign(&m, 64, 100)                        -> 0 errno=0
+ aligned64 1
+posix_memalign(&m, 4096, 100)                      -> 0 errno=0
+ aligned4096 1
+posix_memalign(&m, 3, 100)                         -> nz errno=0
+posix_memalign(&m, 4, 100)                         -> nz errno=0
+posix_memalign(&m, 8, 100)                         -> 0 errno=0
+posix_memalign(&m, 24, 100)                        -> nz errno=0
+posix_memalign(&m, 0, 100)                         -> nz errno=0
+posix_memalign(&m, 16, 0)                          -> 0 errno=0
+ size0 -> m nonnull 1
+posix_memalign huge r=12
+aligned_alloc 64: 1
+aligned_alloc size not multiple: nonnull 0 errno 22
+aligned_alloc align 3: nonnull 0 errno 22
+valloc page aligned 1
+reallocf 1
+default zone 1
+zone malloc size>=n 1
+zone calloc ok 1
+zone memalign 1
+zone_from_ptr is default 1
+many allocs intact 1
+getenv unset: null
+setenv("FOO", "bar", 1)                            -> 0 errno=0
+ FOO=bar
+setenv("FOO", "baz", 0)                            -> 0 errno=0
+ FOO=bar
+setenv("FOO", "baz", 1)                            -> 0 errno=0
+ FOO=baz
+setenv("", "x", 1)                                 -> -1 errno=22
+setenv("A=B", "x", 1)                              -> -1 errno=22
+setenv(0, "x", 1)                                  -> -1 errno=22
+setenv("EMPTY", "", 1)                             -> 0 errno=0
+ EMPTY=[]
+unsetenv("FOO")                                    -> 0 errno=0
+ FOO after unset null
+unsetenv("FOO")                                    -> 0 errno=0
+unsetenv("")                                       -> -1 errno=22
+unsetenv("A=B")                                    -> -1 errno=22
+putenv("PUT=1")                                    -> 0 errno=0
+ PUT=1
+putenv("PUT2")                                     -> -1 errno=22
+ PUT2 null
+environ has PUT=1: 1
+0                                                  -> 0 errno=0
+after clearenv environ[0] null 1

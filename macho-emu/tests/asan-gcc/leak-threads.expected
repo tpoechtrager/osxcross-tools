@@ -1,0 +1,6 @@
+exit 0
+--- stdout
+no leak: 0
+leak: 1
+--- report
+SUMMARY: AddressSanitizer: 1234

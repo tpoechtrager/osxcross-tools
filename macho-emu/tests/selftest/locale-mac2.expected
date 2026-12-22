@@ -1,0 +1,8 @@
+wcscmp a,c=-1 c,a=1
+strcmp a,c=-1
+C.UTF-8: CODESET=UTF-8 MB=4 dp=. ts=[] fd=127 D_FMT=%m/%d/%y ALL=C.UTF-8
+en_US: CODESET= MB=4 dp=. ts=[,] fd=2 D_FMT=%m/%d/%Y ALL=en_US
+en_US.ISO8859-1: CODESET=ISO8859-1 MB=1 dp=. ts=[,] fd=2 D_FMT=%m/%d/%Y ALL=en_US.ISO8859-1
+de_DE: CODESET= MB=4 dp=, ts=[.] fd=2 D_FMT=%d.%m.%Y ALL=de_DE
+POSIX: CODESET=US-ASCII MB=1 dp=. ts=[] fd=127 D_FMT=%m/%d/%y ALL=POSIX
+C.UTF-8 strcoll(a,B)=31

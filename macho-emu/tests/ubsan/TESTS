@@ -1,0 +1,22 @@
+# id source [VAR=value ...] [compiler options]
+# A test without -fsanitize= option is built with -fsanitize=undefined. XFAIL: a known difference.
+# The expected report of each test (<id>.expected) is that of the same binary on macOS 26 (run.sh --gen-expected).
+signed-overflow signed-overflow.c
+shift shift.c
+null-deref null-deref.c
+misaligned misaligned.c
+bounds bounds.c
+unreachable unreachable.c
+float-cast float-cast.c
+div-zero div-zero.c UBSAN_OPTIONS=halt_on_error=1
+nonnull nonnull.c
+bool-enum bool-enum.c
+vptr vptr.cpp -fsanitize=vptr
+clean clean.c
+fatal fatal.c -fno-sanitize-recover=undefined
+trap-on-error fatal.c UBSAN_OPTIONS=halt_on_error=1
+stacktrace stacktrace.c UBSAN_OPTIONS=print_stacktrace=1
+asan-ubsan asan-ubsan.c -fsanitize=address,undefined
+asan-ubsan-halt asan-ubsan.c -fsanitize=address,undefined UBSAN_OPTIONS=halt_on_error=1
+minimal signed-overflow.c -fsanitize-minimal-runtime
+minimal-fatal fatal.c -fsanitize-minimal-runtime -fno-sanitize-recover=undefined

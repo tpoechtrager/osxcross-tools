@@ -1,0 +1,16 @@
+exit 0
+--- stdout
+before
+0
+--- stderr
+stacktrace.c:4:53: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+#0 inc stacktrace.c:4
+#1 outer stacktrace.c:6
+#2 main stacktrace.c:10
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior stacktrace.c:4:53
+stacktrace.c:6:60: runtime error: signed integer overflow: -2147483648 * 2 cannot be represented in type 'int'
+#0 outer stacktrace.c:6
+#1 main stacktrace.c:10
+
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior stacktrace.c:6:60

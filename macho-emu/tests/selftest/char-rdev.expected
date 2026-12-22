@@ -1,0 +1,5 @@
+/dev/null: char major 3 minor 2
+/dev/zero: char major 3 minor 3
+/dev/random: char major 14 minor 0
+/dev/urandom: char major 14 minor 1
+/dev/tty: char major 2 minor 0
