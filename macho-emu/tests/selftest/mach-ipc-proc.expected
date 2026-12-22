@@ -11,8 +11,12 @@ child: message on own port: 0 id=2002 text=hello child from parent=1
 child: register: 0
 child: check_in of the parent's name: 1100
 look_up of the child's name: 0 same as the child's port=1
-send to end the child: 0
+queue a message on the port to move: 0
+send the receive right to the child: 0
+the moved port here: type=0x10000
 child: exited=1 status=0
 send after the child ended: 0x10000003
 the child's port: type=0x100000
+send to the moved port after the child ended: 0x10000003
+the moved port: type=0x100000
 look_up of the child's name after it ended: 1102

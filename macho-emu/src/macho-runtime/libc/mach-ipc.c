@@ -8,10 +8,11 @@
    Waiting threads sleep in emu_fwait on the sequence word of the port or the port set.
 
    Other processes of the same run (children and their children, see emu_mach_session) are reached through a
-   datagram socket per process in a directory of the run. A port that another process can send to is exported
-   under a number (gid); a send right to a port of another process is a proxy port that holds the process id and
-   that number. Receive rights stay in their process. The bootstrap name service keeps a file per name in the same
-   directory. */
+   datagram socket per process in a directory of the run. A port that another process can send to is known
+   there as a process id and a number (ident_pid, gid); a right to a port of another process is a proxy port with
+   that identity. When a receive right moves to another process, the port keeps its identity: the old process
+   forwards what arrives for it, and the new one takes the proxy (or a new port) as the local port. The bootstrap
+   name service keeps a file per name in the same directory. */
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -172,7 +173,8 @@ struct dnreq {
 
 struct port {
   unsigned refs;    /* names, rights in messages, waiters, the bootstrap table and the export table */
-  unsigned gid;     /* the number under which other processes reach the port (0: not exported) */
+  int ident_pid;    /* other processes know the port as number GID of process IDENT_PID (0: not known there) */
+  unsigned gid;
   int dead;
   int has_receive;  /* the receive right exists, in an entry or in a message */
   name_t name;      /* the entry of this task with the receive right or a send right of the port, 0 if none */
@@ -185,8 +187,7 @@ struct port {
   struct right nsrequest;  /* no-senders notification */
   struct right pdrequest;  /* port-destroyed notification (accepted, never sent: receive rights do not move) */
   struct dnreq* dnrequests; /* dead-name notifications of send rights to this port */
-  int remote_pid;          /* a proxy: the port is the one numbered remote_gid in process remote_pid */
-  unsigned remote_gid;
+  int remote_pid; /* a proxy: messages go to this process (the receive right is there, or it forwards them) */
 };
 
 struct pset {
@@ -754,8 +755,8 @@ static unsigned received_disp(char type) {
 }
 
 /* Builds the message to send from the program's MSG: checks every right, then takes them. Returns 0 or the error
-   of mach_msg, with the lock held. REMOTE: the message goes to another process, which cannot take receive rights. */
-static kern_t build_kmsg(const unsigned char* msg, unsigned size, int remote, struct kmsg** out) {
+   of mach_msg, with the lock held. */
+static kern_t build_kmsg(const unsigned char* msg, unsigned size, struct kmsg** out) {
   header h;
   unsigned rdisp, ldisp, ndesc = 0, off = sizeof h, i, j;
   struct kmsg* m;
@@ -800,15 +801,13 @@ static kern_t build_kmsg(const unsigned char* msg, unsigned size, int remote, st
       memcpy(&n, d, 4);
       if (n && n != PORT_DEAD && (!port_disp(d[10]) || check_copyin(n, d[10], 1)))
         return MACH_SEND_INVALID_RIGHT;
-      if (n && remote && d[10] == MOVE_RECEIVE)
-        return MACH_SEND_INVALID_RIGHT;
     } else if (d[11] == DESC_OOL_PORTS) {
       void* a;
       unsigned cnt;
       name_t n;
 
       get_ool(d, &a, &cnt);
-      if (cnt && (!port_disp(d[10]) || (remote && d[10] == MOVE_RECEIVE)))
+      if (cnt && !port_disp(d[10]))
         return MACH_SEND_INVALID_RIGHT;
       for (j = 0; j < cnt; j++) {
         memcpy(&n, (char*)a + 4 * j, 4);
@@ -928,7 +927,7 @@ static kern_t do_send(void* msg, unsigned option, unsigned size, unsigned timeou
     }
   }
 
-  r = build_kmsg(msg, size, p->remote_pid != 0, &m);
+  r = build_kmsg(msg, size, &m);
   if (r != 0) {
     ipc_unlock();
     return r;
@@ -2224,7 +2223,9 @@ kern_t task_set_special_port(name_t task, int which, name_t port) {
 #define WIRE_MAX 60000u
 
 struct wire {
-  unsigned magic, total, dest_gid, dest_type;
+  unsigned magic, total;
+  int dest_pid;
+  unsigned dest_gid, dest_type;
   int reply_pid;
   unsigned reply_gid, reply_type, other_bits;
   int id;
@@ -2247,18 +2248,12 @@ struct export {
   struct port* port;
 };
 
-struct proxy {
-  struct proxy* next;
-  struct port* port;
-};
-
 static int net_fd = -1;
 static int net_state; /* 0 not tried, 1 the socket exists, -1 no directory */
 static char net_dir[160];
 static unsigned net_file_seq;
 static volatile int poller;
-static struct export* exports[64];
-static struct proxy* proxies[64];
+static struct export* exports[64]; /* every port with an identity, by identity */
 static unsigned char* net_buf;
 
 static int net_active(void) {
@@ -2273,7 +2268,6 @@ static void net_forget(void) {
   net_state = 0;
   poller = 0;
   memset(exports, 0, sizeof exports);
-  memset(proxies, 0, sizeof proxies);
 }
 
 static void sock_path(struct sockaddr_un* a, int pid) {
@@ -2338,31 +2332,43 @@ static int net_init(void) {
   return 0;
 }
 
-static void export_port(struct port* p) {
-  struct export* x;
-
-  if (p->gid)
-    return;
-  x = calloc(1, sizeof *x);
-  if (!x)
-    return;
-  p->gid = next_gid++;
-  p->refs++;
-  x->port = p;
-  x->next = exports[p->gid % 64];
-  exports[p->gid % 64] = x;
+static unsigned ident_hash(int pid, unsigned gid) {
+  return ((unsigned)pid * 31u + gid) % 64;
 }
 
-static struct port* find_export(unsigned gid) {
+static void add_ident(struct port* p) {
+  struct export* x = calloc(1, sizeof *x);
+
+  if (!x)
+    return;
+  p->refs++;
+  x->port = p;
+  x->next = exports[ident_hash(p->ident_pid, p->gid)];
+  exports[ident_hash(p->ident_pid, p->gid)] = x;
+}
+
+static void export_port(struct port* p) {
+  if (p->ident_pid)
+    return;
+  p->ident_pid = getpid();
+  p->gid = next_gid++;
+  add_ident(p);
+}
+
+static struct port* find_ident(int pid, unsigned gid) {
   struct export* x;
 
-  for (x = exports[gid % 64]; x; x = x->next)
-    if (x->port->gid == gid)
+  for (x = exports[ident_hash(pid, gid)]; x; x = x->next)
+    if (x->port->ident_pid == pid && x->port->gid == gid)
       return x->port;
   return 0;
 }
 
-/* Called when a dead exported port has no other reference left than the export table. */
+static struct port* find_export(unsigned gid) {
+  return find_ident(getpid(), gid);
+}
+
+/* Drops dead ports that only the identity table still holds. */
 static void unexport_dead(void) {
   unsigned i;
 
@@ -2384,27 +2390,17 @@ static void unexport_dead(void) {
 }
 
 static struct port* proxy_for(int pid, unsigned gid) {
-  struct proxy* x;
-  unsigned h = (unsigned)(pid * 31u + gid) % 64;
-  struct port* p;
+  struct port* p = find_ident(pid, gid);
 
-  for (x = proxies[h]; x; x = x->next)
-    if (x->port->remote_pid == pid && x->port->remote_gid == gid)
-      return x->port;
-
+  if (p)
+    return p;
   p = new_port();
-  x = calloc(1, sizeof *x);
-  if (!p || !x) {
-    free(p);
-    free(x);
+  if (!p)
     return 0;
-  }
   p->remote_pid = pid;
-  p->remote_gid = gid;
-  p->refs = 1; /* the proxy table */
-  x->port = p;
-  x->next = proxies[h];
-  proxies[h] = x;
+  p->ident_pid = pid;
+  p->gid = gid;
+  add_ident(p);
   return p;
 }
 
@@ -2414,47 +2410,66 @@ static void put_right(struct wire_right* w, struct right r) {
   memset(w, 0, sizeof *w);
   if (!p)
     return;
-  w->type = p->dead ? 3 : r.type == 'S' ? 1 : 2;
+  w->type = p->dead ? 3 : r.type == 'S' ? 1 : r.type == 'O' ? 2 : 4;
   if (p->dead)
     return;
-  if (p->remote_pid) {
-    w->pid = p->remote_pid;
-    w->gid = p->remote_gid;
-  } else {
-    export_port(p);
-    w->pid = getpid();
-    w->gid = p->gid;
-  }
+  export_port(p);
+  w->pid = p->ident_pid;
+  w->gid = p->gid;
 }
 
-/* A right that arrived from another process; a right to a dead port has no port (MACH_PORT_DEAD). */
+/* A right that arrived from another process; a right to a dead port has no port (MACH_PORT_DEAD). A receive right
+   makes the port with its identity local here: a proxy of it becomes the port. */
 static struct right get_right(const struct wire_right* w) {
   struct right r = {0, 0};
   struct port* p;
 
-  if (w->type != 1 && w->type != 2)
+  if (w->type < 1 || w->type > 4 || w->type == 3)
     return r;
-  p = w->pid == getpid() ? find_export(w->gid) : proxy_for(w->pid, w->gid);
+  p = find_ident(w->pid, w->gid);
+  if (!p && w->pid != getpid())
+    p = proxy_for(w->pid, w->gid);
   if (!p || p->dead)
     return r;
   r.port = p;
+  p->refs++;
+  if (w->type == 4) {
+    r.type = 'R';
+    p->remote_pid = 0;
+    p->has_receive = 1;
+    return r;
+  }
   r.type = w->type == 1 ? 'S' : 'O';
   if (r.type == 'S')
     p->srights++;
   else
     p->sorights++;
-  p->refs++;
   return r;
 }
 
-/* After a message left for another process: rights to proxies went to it; the counts of rights to ports of this
-   process stay, because the other process holds them now. */
-static void sent_right(struct right r) {
+static int remote_send(struct kmsg* m, int timed, unsigned long long deadline);
+
+/* After a message left for process TO: rights to proxies went to it; the counts of rights to ports of this process
+   stay, because the other process holds them now. A receive right that went makes the port a proxy that
+   forwards to TO, also the messages that were queued. */
+static void sent_right(struct right r, int to) {
   struct port* p = r.port;
+  struct kmsg* m;
 
   if (!p)
     return;
-  if (p->remote_pid) {
+  if (r.type == 'R') {
+    p->remote_pid = to;
+    p->has_receive = 0;
+    while ((m = p->head) != 0) {
+      p->head = m->next;
+      p->count--;
+      remote_send(m, 0, 0); /* takes care of the rights of M */
+      free_kmsg(m);
+    }
+    p->tail = 0;
+    wake_port(p);
+  } else if (p->remote_pid) {
     if (r.type == 'S')
       p->srights--;
     else
@@ -2490,7 +2505,8 @@ static unsigned char* serialize(struct kmsg* m, unsigned* len) {
   memset(&w, 0, sizeof w);
   w.magic = WIRE_MSG;
   w.total = size;
-  w.dest_gid = m->dest.port->remote_gid;
+  w.dest_pid = m->dest.port->ident_pid;
+  w.dest_gid = m->dest.port->gid;
   w.dest_type = m->dest.type == 'S' ? 1 : 2;
   {
     struct wire_right rr;
@@ -2630,7 +2646,7 @@ static void deliver(const unsigned char* b, unsigned len) {
   if (len < sizeof w)
     return;
   memcpy(&w, b, sizeof w);
-  p = find_export(w.dest_gid);
+  p = find_ident(w.dest_pid, w.dest_gid);
   m = deserialize(b, len);
   if (!m)
     return;
@@ -2646,6 +2662,11 @@ static void deliver(const unsigned char* b, unsigned len) {
   else
     p->sorights++;
   p->refs++;
+  if (p->remote_pid) { /* the receive right has moved on */
+    remote_send(m, 0, 0);
+    free_kmsg(m);
+    return;
+  }
   enqueue(p, m);
 }
 
@@ -2779,17 +2800,17 @@ static int remote_send(struct kmsg* m, int timed, unsigned long long deadline) {
   if (r)
     goto fail;
 
-  sent_right(m->dest);
-  sent_right(m->reply);
+  sent_right(m->dest, 0);
+  sent_right(m->reply, 0);
   for (i = 0; i < m->ndesc; i++) {
     struct kdesc* k = &m->desc[i];
     unsigned j;
 
     if (k->type == DESC_PORT)
-      sent_right(k->r);
+      sent_right(k->r, dest->remote_pid);
     else if (k->type == DESC_OOL_PORTS && k->ports)
       for (j = 0; j < k->count; j++)
-        sent_right(k->ports[j]);
+        sent_right(k->ports[j], dest->remote_pid);
   }
   return 0;
 
@@ -2867,14 +2888,9 @@ static int write_reg_file(const char* name, struct port* p) {
   int fd, pid, ok;
   unsigned gid;
 
-  if (p->remote_pid) {
-    pid = p->remote_pid;
-    gid = p->remote_gid;
-  } else {
-    export_port(p);
-    pid = getpid();
-    gid = p->gid;
-  }
+  export_port(p);
+  pid = p->ident_pid;
+  gid = p->gid;
 
   reg_file(path, sizeof path, name);
   snprintf(tmp, sizeof tmp, "%s/t%d.%u", net_dir, (int)getpid(), net_file_seq++);

@@ -596,7 +596,8 @@ Between processes, each process that takes part has a socket in the directory `$
 `emu-run`. A registered name is a file there. The first `emu-run` removes the directory when it ends, unless  
 it is killed. Limits:  
 
-- Receive rights cannot be sent to another process (`MACH_SEND_INVALID_RIGHT`).  
+- A receive right sent to another process keeps its old process as a relay: messages from other processes  
+  still go there and are forwarded, so they are lost when the old process ends.  
 - A process notices that another one has ended when it sends to it: the send fails with  
   `MACH_SEND_INVALID_DEST` and the name becomes a dead name. Dead-name notifications for ports of another  
   process come only then, and no-senders notifications do not count the rights that other processes hold.  

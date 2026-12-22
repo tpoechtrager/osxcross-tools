@@ -1,8 +1,8 @@
 /* Mach IPC between a parent and its child: the parent checks in a bootstrap name and starts the child (posix_spawn of
    itself, or fork with MODE=fork). The child looks the name up and sends a request with a send-once reply right, a
    send right of its own port and out-of-line memory larger than a datagram. The parent answers with a send right
-   to another port, the two exchange messages over these rights, and after the child has ended, its port is a dead
-   name. Only the parent prints; the child sends what it saw in its last message. The output is compared with what
+   to another port, the two exchange messages over these rights, and the parent moves the receive right of a port
+   with a queued message to the child. After the child has ended, its ports are dead names. Only the parent prints; the child sends what it saw in its last message. The output is compared with what
    macOS 26 prints (mach-ipc-proc.expected). */
 #include <mach/mach.h>
 #include <stdio.h>
@@ -68,7 +68,7 @@ static char report[512];
 #define R(fmt, ...) snprintf(report + strlen(report), sizeof report - strlen(report), fmt "\n", ##__VA_ARGS__)
 
 static int child(const char* name) {
-  mach_port_t task = mach_task_self(), srv = 0, cp, rp, pp;
+  mach_port_t task = mach_task_self(), srv = 0, cp, rp, pp, mv;
   char* data = malloc(OOL_SIZE);
   char cname[160];
   request req;
@@ -124,13 +124,18 @@ static int child(const char* name) {
   strcpy(t.text, report);
   r = mach_msg(&t.h, MACH_SEND_MSG, sizeof t, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
 
-  /* Wait until the parent has looked up the child's name, then end. */
-  rcv(cp, &m, 0);
+  /* The parent sends the receive right of a port with a message in its queue; then the child ends. */
+  if (rcv(cp, &m, 0) != 0 || m.u.rep.h.msgh_id != 2005 || m.u.rep.port.disposition != MACH_MSG_TYPE_PORT_RECEIVE)
+    return 2;
+  mv = m.u.rep.port.name;
+  if (rcv(mv, &m, 0) != 0 || m.u.txt.h.msgh_id != 2004)
+    return 3;
   return r == 0 ? 0 : 1;
 }
 
 int main(int argc, char** argv) {
-  mach_port_t task = mach_task_self(), srv = 0, pp, cport, found;
+  mach_port_t task = mach_task_self(), srv = 0, pp, cport, found, mv;
+  mach_port_type_t type = 0;
   char name[128], cname[160];
   const char* mode = getenv("MODE");
   rcv_buf m;
@@ -202,20 +207,41 @@ int main(int argc, char** argv) {
   snprintf(cname, sizeof cname, "%s.child", name);
   r = bootstrap_look_up(bootstrap_port, cname, &found);
   P("look_up of the child's name: %d same as the child's port=%d", r, found == cport);
-  P("send to end the child: %#x", mach_msg(&t.h, MACH_SEND_MSG, sizeof t, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL));
+
+  mach_port_allocate(task, MACH_PORT_RIGHT_RECEIVE, &mv);
+  mach_port_insert_right(task, mv, mv, MACH_MSG_TYPE_MAKE_SEND);
+  t.h.msgh_remote_port = mv;
+  t.h.msgh_id = 2004;
+  P("queue a message on the port to move: %#x",
+    mach_msg(&t.h, MACH_SEND_MSG, sizeof t, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL));
+  memset(&rep, 0, sizeof rep);
+  rep.h.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_COPY_SEND, 0) | MACH_MSGH_BITS_COMPLEX;
+  rep.h.msgh_size = sizeof rep;
+  rep.h.msgh_remote_port = cport;
+  rep.h.msgh_id = 2005;
+  rep.b.msgh_descriptor_count = 1;
+  rep.port.name = mv;
+  rep.port.disposition = MACH_MSG_TYPE_MOVE_RECEIVE;
+  rep.port.type = MACH_MSG_PORT_DESCRIPTOR;
+  P("send the receive right to the child: %#x",
+    mach_msg(&rep.h, MACH_SEND_MSG, sizeof rep, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL));
+  mach_port_type(task, mv, &type);
+  P("the moved port here: type=%#x", type);
 
   waitpid(pid, &st, 0);
   P("child: exited=%d status=%d", WIFEXITED(st), WEXITSTATUS(st));
 
   /* The child's port died with it. */
+  t.h.msgh_remote_port = cport;
   r = mach_msg(&t.h, MACH_SEND_MSG, sizeof t, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
   P("send after the child ended: %#x", r);
-  {
-    mach_port_type_t type = 0;
-
-    mach_port_type(task, cport, &type);
-    P("the child's port: type=%#x", type);
-  }
+  mach_port_type(task, cport, &type);
+  P("the child's port: type=%#x", type);
+  t.h.msgh_remote_port = mv;
+  r = mach_msg(&t.h, MACH_SEND_MSG, sizeof t, 0, MACH_PORT_NULL, 0, MACH_PORT_NULL);
+  P("send to the moved port after the child ended: %#x", r);
+  mach_port_type(task, mv, &type);
+  P("the moved port: type=%#x", type);
   r = bootstrap_look_up(bootstrap_port, cname, &found);
   P("look_up of the child's name after it ended: %d", r);
   return 0;
