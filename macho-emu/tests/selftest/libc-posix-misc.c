@@ -63,8 +63,16 @@ int main(void) {
   struct tm at = {.tm_sec = 5, .tm_min = 4, .tm_hour = 3, .tm_mday = 1, .tm_mon = 2, .tm_year = 124, .tm_wday = 5};
   char astr[32];
   CHECK(!strcmp(asctime(&at), "Fri Mar  1 03:04:05 2024\n") && !strcmp(asctime_r(&at, astr), "Fri Mar  1 03:04:05 2024\n"));
-  at.tm_mon = 12;
+  at.tm_mon = 12; // Darwin prints ??? for a month or day out of range
+  CHECK(asctime_r(&at, astr) == astr && !strcmp(astr, "Fri ???  1 03:04:05 2024\n"));
+  at.tm_mon = 2;
+  at.tm_wday = 7;
+  CHECK(asctime_r(&at, astr) == astr && !strcmp(astr, "??? Mar  1 03:04:05 2024\n"));
+  at.tm_wday = 5;
+  at.tm_year = 8100; // a year of five digits does not fit into the 26 bytes, asctime still returns it
+  errno = 0;
   CHECK(asctime_r(&at, astr) == 0 && errno == EOVERFLOW);
+  CHECK(!strcmp(asctime(&at), "Fri Mar  1 03:04:05     10000\n"));
   memset(&t, 0, sizeof t);
   char* end = strptime("2023-11-05 07:08:09 tail", "%Y-%m-%d %H:%M:%S", &t);
   CHECK(end && !strcmp(end, " tail") && t.tm_year == 123 && t.tm_mon == 10 && t.tm_mday == 5 && t.tm_hour == 7 &&

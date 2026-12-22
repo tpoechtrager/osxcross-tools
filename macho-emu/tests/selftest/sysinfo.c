@@ -1,6 +1,7 @@
 /* sysctl, sysctlbyname, sysctlnametomib, uname and the host queries of Mach. The environment of the run says what
    the host has: CPUS (the CPUs that the program may use), MEMKB (MemTotal of /proc/meminfo), HOST (the host name),
    NATIVE=1 (the host CPU runs the program: its features are those of /proc/cpuinfo). */
+#include <TargetConditionals.h>
 #include <errno.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -162,6 +163,14 @@ int main(void) {
   /* the Darwin release belongs to the OS release: iOS 18 and macOS 15 are Darwin 24, from 26 on the OS number minus one */
   if (atoi(s) >= 26)
     CHECK(atoi(u.release) == atoi(s) - 1);
+#if TARGET_OS_OSX && !TARGET_OS_MACCATALYST
+  /* the values of the reference Mac, macOS 26.0 (sysctl kern.* and sw_vers there) */
+  CHECK(!strcmp(s, "26.0"));
+  CHECK(!strcmp(u.release, "25.0.0"));
+  CHECK(!strcmp(string("kern.osversion", s, sizeof s), "25A5279m"));
+  CHECK(!strncmp(u.version, "Darwin Kernel Version 25.0.0: Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308/RELEASE_",
+                 strlen("Darwin Kernel Version 25.0.0: Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308/RELEASE_")));
+#endif
 #if defined(__x86_64__)
   CHECK(!strcmp(u.machine, "x86_64") && integer("hw.cputype") == 0x01000007 && integer("hw.cpusubtype") == 3);
 #elif defined(__ARM64_ARCH_8_32__)

@@ -1,5 +1,5 @@
 // strftime in the C locale (TZ=UTC unless a check sets another zone): every conversion for dates around leap days, year ends and the
-// ISO weeks of 2004 and 2025, against strings that glibc produced for the same times.
+// ISO weeks of 2004 and 2025, against strings that glibc produced for the same times; %z, flags and unknown conversions as on macOS.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,9 +31,11 @@ int main(void) {
   gmtime_r(&t, &tm);
   tm.tm_zone = "UTC";
   tm.tm_gmtoff = -(5 * 3600 + 30 * 60);
-  if (strftime(buf, sizeof buf, "%Z %z", &tm) != 9 || strcmp(buf, "UTC -0530")) return 3;
-  tm.tm_gmtoff = 3600;
-  if (strftime(buf, sizeof buf, "%z", &tm) != 5 || strcmp(buf, "+0100")) return 4;
+  // %z is the offset of the zone, not tm_gmtoff
+  if (strftime(buf, sizeof buf, "%Z %z", &tm) != 9 || strcmp(buf, "UTC +0000")) return 3;
+  tm.tm_isdst = -1;
+  if (strftime(buf, sizeof buf, "%z", &tm) != 0 || buf[0]) return 4;
+  tm.tm_isdst = 0;
   // the buffer is too small: 0; exactly large enough: the length without the NUL
   if (strftime(buf, 4, "%Y", &tm) != 0) return 5;
   if (strftime(buf, 5, "%Y", &tm) != 4 || strcmp(buf, "1970")) return 6;
@@ -41,6 +43,12 @@ int main(void) {
   time_t t2 = 1000000000;
   gmtime_r(&t2, &tm);
   if (strftime(buf, sizeof buf, "%s", &tm) != 10 || strcmp(buf, "1000000000")) return 8;
+  // one flag and one modifier in any order, a second one is an unknown conversion
+  if (strftime(buf, sizeof buf, "%E-d|%--d|%-EEd|%EOd|%_-d|%q|%-z|%_z", &tm) != 24 || strcmp(buf, "9|-d|Ed|Od|-d|q|+0|+   0")) return 11;
+  // years before 1000 and before 0
+  tm.tm_year = -1950;
+  if (strftime(buf, sizeof buf, "%Y %C %y %G %F", &tm) != 26 || strcmp(buf, "-050 -0 50 -050 -050-09-09")) return 12;
+  tm.tm_year = 101;
   // without tm_zone, %Z is tzname of the local zone for tm_isdst
   setenv("TZ", "EST5EDT", 1);
   tzset();
