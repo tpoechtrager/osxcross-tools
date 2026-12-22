@@ -34,6 +34,9 @@ public:
   void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads
   void yieldRetry();        // switch threads and return -NetRetry
+  // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
+  // (vm-region.cpp), and mmap stays below that.
+  bool deviceLayout = false;
 
 private:
   Machine& machine;
@@ -73,6 +76,7 @@ private:
   bool fileMapped(uint64_t a, uint64_t e, bool readOnlyOnly);
   bool mapped(uint64_t a, uint64_t e);
   // vm-region.cpp: the address space as the Mach VM calls of Darwin see it
+  uint64_t darwinMax();
   uint64_t addressLimit();
   bool vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot);
   bool farFree(uint64_t a, uint64_t e);

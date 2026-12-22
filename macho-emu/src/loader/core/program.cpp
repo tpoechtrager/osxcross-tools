@@ -54,6 +54,8 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   Bytes ld;
   uint64_t entry, main_addr = 0;
 
+  calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
+
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the
     // imports of the program (and of its dylibs) are bound to its symbols.

@@ -114,7 +114,7 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
 
   if (!mapsReady) {
     lowMap.init(HEAP_BASE, HEAP_LIMIT);
-    highMap.init(HEAP64_BASE, HEAP64_LIMIT);
+    highMap.init(deviceLayout ? DEVICE_HEAP64_BASE : HEAP64_BASE, deviceLayout ? DEVICE_VM_MAX : HEAP64_LIMIT);
     mapsReady = true;
   }
 

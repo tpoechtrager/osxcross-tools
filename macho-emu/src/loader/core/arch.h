@@ -18,6 +18,10 @@ const uint64_t HEAP_LIMIT = 0x60000000;
 // (0x4000000000). Untouched pages cost no memory.
 const uint64_t HEAP64_BASE = 0x1000000000ull;
 const uint64_t HEAP64_LIMIT = 0x3f00000000ull;
+// The end of the address space of a 64-bit program for iOS and the other devices (MACH_VM_JUMBO_ADDRESS of xnu,
+// see Syscalls::darwinMax), and the mmap area of such a program: above the dylibs, up to that end.
+const uint64_t DEVICE_VM_MAX = 0xfc0000000ull;
+const uint64_t DEVICE_HEAP64_BASE = 0x400000000ull;
 const uint64_t VM_BASE = 0x60000000; // vm_allocate and vm_remap, up to the stack
 const uint64_t VM_LIMIT = 0x68000000;
 const uint64_t CLREX_STUB =

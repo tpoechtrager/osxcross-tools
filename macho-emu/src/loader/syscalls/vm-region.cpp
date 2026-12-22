@@ -46,16 +46,24 @@ uint64_t hostLimit() {
   return limit;
 }
 
-uint64_t darwinMax(const ArchInfo& a) {
-  return a.x86 ? DarwinMaxX86 : DarwinMaxArm64;
-}
 } // namespace
+
+// Darwin's end of the address space of a 64-bit program. On iOS and the other devices it is not MACH_VM_MAX_ADDRESS
+// of the SDK (8 TB in the iOS 27 SDK) but vm_map_max of the process: xnu sets it in pmap_max_64bit_offset
+// (osfmk/arm64/sptm/pmap/pmap.c) to 11.375 or 15.375 GB, depending on the memory of the device, or to
+// MACH_VM_JUMBO_ADDRESS (63 GB) for a process with the extended virtual addressing entitlement. The dylibs and the
+// mmap area of the emulator need more than 15 GB, so a program gets the jumbo layout. AddressSanitizer then puts
+// its shadow below that end, as on a device without the debug memory range (it uses that range only when the end
+// lies above 448 GB).
+uint64_t Syscalls::darwinMax() {
+  const ArchInfo& a = machine.arch();
+  return a.x86 ? DarwinMaxX86 : deviceLayout ? DEVICE_VM_MAX : DarwinMaxArm64;
+}
 
 // The end of the address space that the program can map: 4 GB for 32-bit programs; for 64-bit ones the smaller
 // of the host's limit and Darwin's.
 uint64_t Syscalls::addressLimit() {
-  const ArchInfo& a = machine.arch();
-  return a.wide ? std::min(hostLimit(), darwinMax(a)) : 1ull << 32;
+  return machine.arch().wide ? std::min(hostLimit(), darwinMax()) : 1ull << 32;
 }
 
 // The first region that ends above ADDR, in pages of the program: where the host has smaller pages (4 KB under a
@@ -81,9 +89,9 @@ bool Syscalls::vmRegion(uint64_t addr, uint64_t* start, uint64_t* end, int* prot
 
   const ArchInfo& a = machine.arch();
 
-  if (a.wide && limit < darwinMax(a) && addr < darwinMax(a)) {
+  if (a.wide && limit < darwinMax() && addr < darwinMax()) {
     *start = limit;
-    *end = darwinMax(a);
+    *end = darwinMax();
     *prot = 0;
     return true;
   }

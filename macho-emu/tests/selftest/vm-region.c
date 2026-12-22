@@ -3,7 +3,10 @@
    task_info(TASK_VM_INFO) gives the limits; MAP_FIXED works far outside the usual range of mmap, shows up as a
    region, and munmap removes it; __mmap and __munmap exist; sysconf(_SC_PAGESIZE) is the page size.
    FAR=<n>: the MAP_FIXED test reserves 2^n bytes instead of 1 MB (at most 1/4 of the free range) with
-   MAP_NORESERVE, as the shadow memory of ASan does. */
+   MAP_NORESERVE, as the shadow memory of ASan does. With -DDYLD_LINKED (the program has a platform load command): a
+   64-bit program for iOS and the other devices ends at 63 GB (MACH_VM_JUMBO_ADDRESS of xnu), and mmap stays below
+   it. */
+#include <TargetConditionals.h>
 #include <mach/mach.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -72,8 +75,13 @@ int main(void) {
     CHECK(task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &c) == KERN_SUCCESS);
     max = v.max_address;
     CHECK(v.min_address > 0 && v.min_address <= (uint64_t)(uintptr_t)&main);
+#if defined(DYLD_LINKED) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST
+    if (sizeof(void*) == 8)
+      CHECK(max == 0xfc0000000ull);
+#else
     if (sizeof(void*) == 8)
       CHECK(max >= 1ull << 36 && max <= 0x800000000000ull);
+#endif
     else
       CHECK(max == 1ull << 32);
   }
@@ -146,6 +154,8 @@ int main(void) {
 
     CHECK(p != MAP_FAILED);
     if (p != MAP_FAILED) {
+      if (sizeof(void*) == 8)
+        CHECK((uint64_t)(uintptr_t)p + page <= max);
       p[0] = 7;
       CHECK(region_at((uintptr_t)p, &s, &n, &prot) == KERN_SUCCESS && contains(s, n, p));
       CHECK(__munmap(p, page) == 0);

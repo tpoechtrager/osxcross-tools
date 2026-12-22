@@ -674,6 +674,19 @@ asan_check() {
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
+# vm-region as a dyld-linked program, which has the platform of the run: the end of the address space of an iOS (or
+# other device) program is that of such a device (syscalls/vm-region.cpp).
+vm_dyn_check() {
+  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
+  local rc
+  [ "${EMU_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$B/tests/selftest/vm-region.c" -o "$OUT/vm-region-dyn" \
+    > "$OUT/vm-region-dyn.ld.log" 2>&1
+  n=$((n+1))
+  if [ ! -x "$OUT/vm-region-dyn" ]; then echo "FAIL vm-region-dyn: does not build"; fail=$((fail+1)); return; fi
+  "$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/vm-region-dyn" > "$OUT/vm-region-dyn.out" 2>&1; rc=$?
+  [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
+  [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -682,6 +695,7 @@ if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; f
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
+if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -982,6 +996,7 @@ fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
 [ -z "$EMU_ONLY" ] && asan_check
+[ -z "$EMU_ONLY" ] && vm_dyn_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

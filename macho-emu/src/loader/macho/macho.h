@@ -113,6 +113,9 @@ bool tlsRange(const Bytes& d, TlsRange& out);
 // directory in build/macho-runtime/ of the C library image for the platform of the 64-bit program D
 // (its LC_BUILD_VERSION).
 std::string systemDir64(const Bytes& d, const std::string& arch);
+// D is built for a device other than a Mac: iOS, tvOS, watchOS or visionOS, not a simulator or Mac Catalyst
+// (LC_BUILD_VERSION or LC_VERSION_MIN_*).
+bool forEmbeddedDevice(const Bytes& d);
 
 // Reads of PATH use the descriptor FD instead of opening the file. Needed for a program that the
 // kernel opened for us (binfmt_misc flag O) and that the user may execute but not read.

@@ -657,7 +657,8 @@ Limits:
 
 ### Memory
 
-`mmap` gives 64-bit programs up to 188 GB of address space and 32-bit programs 1 GB. The memory of a freed  
+`mmap` gives 64-bit programs up to 188 GB of address space (47 GB for programs of iOS and the other devices, see  
+[Address space](#address-space)) and 32-bit programs 1 GB. The memory of a freed  
 block goes back to the host with `--native`. The calls take the flags and errno values of Darwin and work  
 in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit ARM.
 
@@ -688,6 +689,14 @@ without access), under Unicorn those of the emulator. There are no submaps and n
 as `min_address` and the end of the address space as `max_address`: the smaller of the host's limit (2^47 on  
 x86_64, often 2^39 on aarch64) and Darwin's (`0x7fffffe00000` on x86_64, `0x7ffffe000000` on arm64). Where the  
 host has less than Darwin, the rest up to Darwin's limit is listed as one region without access.
+
+A 64-bit program for iOS, tvOS, watchOS or visionOS (its `LC_BUILD_VERSION` or `LC_VERSION_MIN_*`; not a simulator  
+or Mac Catalyst) ends at `0xfc0000000` (63 GB), and its `mmap` area lies between 16 GB and that end. On a device,  
+`max_address` is not `MACH_VM_MAX_ADDRESS` of the SDK (8 TB in the iOS 27 SDK) but the end of the process's map,  
+which xnu sets in `pmap_max_64bit_offset` to 11.375 or 15.375 GB depending on the memory of the device, or to  
+`MACH_VM_JUMBO_ADDRESS` (63 GB) for a process with the extended virtual addressing entitlement. The emulator uses  
+the jumbo value, because its dylibs and `mmap` area need more than 15 GB. Static programs have no platform and keep  
+the layout above.
 
 `MAP_FIXED` also works outside the range of `mmap` if nothing but other such mappings lies there, below the  
 limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). Such a mapping costs no memory  
@@ -1113,8 +1122,7 @@ Other calls that AddressSanitizer wraps: `tsearch`, `tfind`, `tdelete` and `twal
 calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and `mlockall` and  
 `munlockall` with `ENOSYS`, as on macOS 26. For the ASan runtime of Xcode's clang: `sandbox_check` allows  
 everything, `_dyld_get_image_uuid` gives the `LC_UUID` of a loaded image, and `pthread_atfork` registers  
-handlers that `fork` runs. That runtime still stops at the sysctl `vm.debug_range_enabled`, which the  
-emulator does not have.  
+handlers that `fork` runs.  
 
 ## Known limits
 

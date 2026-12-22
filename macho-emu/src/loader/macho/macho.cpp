@@ -717,6 +717,25 @@ std::string systemDir64(const Bytes& d, const std::string& arch) {
   return arch;
 }
 
+bool forEmbeddedDevice(const Bytes& d) {
+  LoadCommands commands(d, 32);
+  uint32_t cmd;
+  uint64_t o;
+
+  while (commands.next(cmd, o)) {
+    if (cmd == LC_BUILD_VERSION) {
+      uint32_t p = get<uint32_t>(d, o + 8);
+      return p == 2 || p == 3 || p == 4 || p == 11; // PLATFORM_IOS, _TVOS, _WATCHOS, _VISIONOS
+    }
+
+    if (cmd == LC_VERSION_MIN_IPHONEOS || cmd == LC_VERSION_MIN_TVOS || cmd == LC_VERSION_MIN_WATCHOS) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 int segmentProtection(int initprot) {
   return (initprot & 1 ? MEM_R : 0) | (initprot & 2 ? MEM_W : 0) | (initprot & 4 ? MEM_X : 0);
 }
