@@ -1191,6 +1191,7 @@ optlibs_check() {
   [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && [ -f "$SDK/usr/include/curses.h" ] &&
     OPTLIB_TAG=-ncurses60 optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses -mmacosx-version-min=15.0
   optlib_check edit libedit.3.dylib -ledit
+  optlib_check bz2 libbz2.1.0.dylib -lbz2
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
