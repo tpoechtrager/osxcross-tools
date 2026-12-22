@@ -1096,7 +1096,7 @@ Real implementations of the functions that are easy to miss:
 
 - Files: `open` and `openat` (with the flags of Darwin and its errno values), `read`, `write`, `readv`,  
   `writev`, `pread`, `pwrite`, `lseek`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `fchdir`, `mkstemp`,  
-  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `mkfifo`, `mkfifoat`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
+  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `mkfifo`, `mkfifoat`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `lutimes`, `futimes`, `futimens`, `umask`, `dup`,  
   `dup2`, `pipe`, `fsync`, `flock`, `realpath`, `access`.  
   `stat`, `lstat`, `fstat` and `fstatat` fill every field of `struct stat` of the SDK, including the  
   nanoseconds and the birth time (the modification time on a host without it). `statfs`, `fstatfs`,  
@@ -1116,7 +1116,7 @@ Real implementations of the functions that are easy to miss:
 - Processes: `fork`, `execve`, `execv`, `execvp`, `execl`, `execle`, `execlp`, `posix_spawn`,  
   `posix_spawnp`, `waitpid`, `wait3`, `wait4`, `system`. `execvp` searches `PATH` of the current  
   environment (default `/usr/bin:/bin`).  
-- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `getpgrp`,  
+- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `setgroups` (fails with `EPERM`, the list cannot be changed), `getpgrp`,  
   `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
   numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
   (with `--native` only the time of the loader, not of the helper that runs the program).  
@@ -1169,7 +1169,7 @@ Real implementations of the functions that are easy to miss:
   byte steps up to 32768 and whole pages above.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
-  `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
+  `getsockopt`, `poll`, `select` (also `select$DARWIN_EXTSN`), `sendfile`, `sendmsg_x`, `recvmsg_x`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
   (`FIONBIO`, `FIONREAD`). A socket is a host socket: AF_UNIX, AF_INET and AF_INET6 work like on the host, and the loader
   converts `sockaddr` (with `sa_len`), `msghdr`, the constants and the errno values to Darwin's. `getaddrinfo`,
   `getnameinfo`, `gethostbyname`, `gethostbyname2` and `gethostbyaddr` resolve through the host, so they see the
