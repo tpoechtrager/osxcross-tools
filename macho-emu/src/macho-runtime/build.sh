@@ -169,7 +169,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-e
 # Strings, search and sort, BSD helpers and the atomics of before C11
 # (bsd/ holds files of FreeBSD and NetBSD, see libc/bsd/README.md)
 BSD_CL="$CL -ffreestanding -fno-builtin -I$B/src/macho-runtime/libc/bsd/shim -include $B/src/macho-runtime/libc/bsd/shim/compat.h"
-for f in atomic-old wchar-case float-digits ctype-ascii bsd/a64l bsd/l64a bsd/strfmon bsd/vis bsd/unvis; do
+for f in atomic-old wchar-case float-digits ctype-ascii bsd/a64l bsd/l64a bsd/strfmon bsd/vis bsd/unvis bsd/fmtcheck fparseln; do
   par clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/${f//\//-}.o"
 done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/daemon.c" -o "$O/obj/daemon.o"

@@ -1295,6 +1295,7 @@ Real implementations of the functions that are easy to miss:
 - `strfmon` and `strfmon_l` (FreeBSD's).  
 - The vis(3) family: `vis`, `nvis`, `svis`, `snvis`, the `strvis`, `strnvis`, `strsvis` and `strunvis` variants  
   and `unvis` (NetBSD's).  
+- `fmtcheck` and `fparseln`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
