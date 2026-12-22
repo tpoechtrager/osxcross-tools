@@ -74,7 +74,7 @@ public:
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
 
-  // i386: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
+  // i386 and x86_64: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
   virtual bool setThreadPointer(uint64_t base) {
     (void)base;
     return false;

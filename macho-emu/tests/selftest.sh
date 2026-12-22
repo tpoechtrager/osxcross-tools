@@ -335,6 +335,10 @@ mach-threads mach-threads 0"
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
+if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
+  TABLE="$TABLE
+x86_64-tsd x86_64-tsd 0 -- --timeout 60"
+fi
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
 if [ $EMU_ARCH != armv6 ]; then

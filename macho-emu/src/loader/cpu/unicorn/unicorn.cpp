@@ -306,13 +306,17 @@ public:
   }
 
   bool setThreadPointer(uint64_t base) override {
+    // The base of the segment, which contextSave and contextRestore carry with the thread. UC_X86_REG_GS_BASE is
+    // for 64-bit mode only; the MSR (IA32_GS_BASE) sets the base in 32-bit mode too. %gs itself stays 0: Unicorn adds
+    // the base without checking the selector.
+    if (arch == ARCH_X86_64) {
+      return ucf->reg_write(uc, UC_X86_REG_GS_BASE, &base) == UC_ERR_OK;
+    }
+
     if (arch != ARCH_I386) {
       return false;
     }
 
-    // The base of the segment, which contextSave and contextRestore carry with the thread. UC_X86_REG_GS_BASE is
-    // for 64-bit mode only; the MSR (IA32_GS_BASE) sets the base in 32-bit mode too. %gs itself stays 0: Unicorn adds
-    // the base without checking the selector.
     uc_x86_msr msr = {0xc0000101, base};
     return ucf->reg_write(uc, UC_X86_REG_MSR, &msr) == UC_ERR_OK;
   }

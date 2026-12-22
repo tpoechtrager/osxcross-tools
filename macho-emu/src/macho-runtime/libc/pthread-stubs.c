@@ -108,7 +108,7 @@ struct thr {
   int err;             /* errno of the thread */
   void* keys[MAXKEYS]; /* pthread_getspecific values */
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
   /* The stack of the thread (the main thread has the stack of the loader). The runtime allocates it, aligned to 64 KB,
@@ -360,12 +360,13 @@ int pthread_attr_setscope(void* a, int s) {
   return 0;
 }
 
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
 extern long emu_set_tp(void* base, unsigned long slot);
 
-/* Darwin's i386 code finds the data of the current thread at %gs (libpthread's tsd_private.h: slot 0
+/* Darwin's i386 and x86_64 code finds the data of the current thread at %gs (libpthread's tsd_private.h: slot 0
    _PTHREAD_TSD_SLOT_PTHREAD_SELF, slot 1 _PTHREAD_TSD_SLOT_ERRNO). The loader points the %gs of the calling thread at
-   TSD (a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host thread). */
+   TSD (on i386 natively a descriptor per slot of T, so a thread keeps its own when the threads take turns on one host
+   thread). AddressSanitizer takes %gs:0 as the start of the thread's TLS and clears the shadow of 4 KB from there. */
 static void tsd_init(struct thr* th) {
   th->tsd[0] = th;
   th->tsd[1] = &th->err;
@@ -400,7 +401,7 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 
   __asm__ volatile("fninit\n\tldmxcsr %0" : : "m"(mxcsr));
 #endif
-#ifdef __i386__
+#if defined(__i386__) || defined(__x86_64__)
   tsd_init(CUR);
 #endif
   introspect(2, T[emu_tself()]); /* PTHREAD_INTROSPECTION_THREAD_START */

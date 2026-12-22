@@ -121,6 +121,7 @@ typedef unsigned long reg_t;
 #define NR_sched_yield 24
 #define NR_sched_getaffinity 204
 #define NR_clock_gettime 228
+#define NR_arch_prctl 158
 #define S_NUM 0
 #define S_A0 1
 #define S_PC 10
@@ -617,6 +618,9 @@ static struct ctx {
   reg_t r[CTX_REGS];
   u32 fpsize;
   u32 pad;
+#if defined(__x86_64__)
+  reg_t gsbase; /* emu_set_tp: the kernel keeps it per host thread, green threads take it with them */
+#endif
   char fp[CTX_FP] __attribute__((aligned(64)));
 } ctxs[NSLOTS] __attribute__((aligned(64)));
 
@@ -637,6 +641,9 @@ static void ctx_save(void* uc, u64 slot) {
     die(125);
   copy(c->r, UC_REGS(uc), sizeof c->r);
   c->fpsize = size;
+#if defined(__x86_64__)
+  sc(NR_arch_prctl, 0x1004, (long)&c->gsbase, 0, 0, 0, 0); /* ARCH_GET_GS */
+#endif
   if (fp)
     copy(c->fp, fp, size);
 }
@@ -649,6 +656,9 @@ static void ctx_restore(void* uc, u64 slot) {
   copy(UC_REGS(uc), c->r, sizeof c->r);
   if (fp && size == c->fpsize)
     copy(fp, c->fp, size);
+#if defined(__x86_64__)
+  sc(NR_arch_prctl, 0x1001, (long)c->gsbase, 0, 0, 0, 0); /* ARCH_SET_GS */
+#endif
 }
 
 /* The start state of the program (slot 0), for the threads that start later: no general registers, no flags
@@ -661,6 +671,9 @@ static void ctx_start(void* uc) {
   for (int i = 0; i < CTX_REGS; i++)
     if (i != CTX_FLAGS && !CTX_KEEP(i))
       c->r[i] = 0;
+#if defined(__x86_64__)
+  c->gsbase = 0;
+#endif
 }
 
 /* The time slice is a one-shot timer. A SIGALRM that fired while the loader worked is still pending (the
@@ -767,6 +780,13 @@ static void set_tp(reg_t* r, void* uc) {
     UC_REGS(uc)[0] = d.entry << 3 | 7; /* the LDT, privilege 3 */
   r[S_RET] = (reg_t)k;
 }
+#elif defined(__x86_64__)
+/* emu_set_tp(base, slot): the base of %gs of the thread is BASE (Darwin's thread data). The kernel keeps it per host
+ * thread; ctx_save and ctx_restore carry it when green threads take turns. */
+static void set_tp(reg_t* r, void* uc) {
+  (void)uc;
+  r[S_RET] = (reg_t)sc(NR_arch_prctl, 0x1001, (long)r[S_A0], 0, 0, 0, 0); /* ARCH_SET_GS */
+}
 #endif
 
 /* The program is interrupted in UC (by a system call or the end of the slice): tell the loader, and wait for
@@ -780,7 +800,7 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
 #else
   (void)info;
 #endif
-#if defined(__i386__)
+#if defined(__i386__) || defined(__x86_64__)
   if (kind == 0 && t->out.r[S_NUM] == 0x1070) {
     set_tp(t->out.r, uc);
     to_uc(t->out.r, uc);
