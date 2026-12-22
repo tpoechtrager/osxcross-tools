@@ -323,6 +323,30 @@ TEST("the XAR reader keeps the white space of a link target") {
   CHECK_EQ(reader.files()[0].linkTarget, " a b \n");
 }
 
+TEST("the XAR reader takes files at the deepest level and none below it") {
+  for (unsigned levels : {archive::MaxXarDepth, archive::MaxXarDepth + 1}) {
+    ut::Context context(std::to_string(levels));
+    // The checksum makes <data> the deepest part of the table.
+    std::string table = harness::makeFileElement("1", "f", 0, "x");
+
+    for (unsigned i = 1; i < levels; ++i)
+      table = "<file id=\"" + std::to_string(i + 1) +
+              "\"><name>d</name><type>directory</type>" + table + "</file>";
+
+    const std::string data = harness::makeXar(table, "x");
+    archive::MemorySource source(
+        reinterpret_cast<const uint8_t *>(data.data()), data.size());
+    archive::XarReader reader;
+    std::string error;
+    CHECK_EQ(reader.open(source, error), levels == archive::MaxXarDepth);
+
+    if (levels == archive::MaxXarDepth)
+      CHECK_EQ(reader.files().size(), static_cast<size_t>(levels));
+    else
+      CHECK(!error.empty());
+  }
+}
+
 TEST("the XAR reader reports the size of the table of contents") {
   std::vector<harness::Case> cases = harness::loadCases("xarmeta");
   REQUIRE(!cases.empty());

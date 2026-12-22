@@ -34,6 +34,12 @@
 
 namespace archive {
 
+// The limits of the table of contents that XarReader accepts, for those who
+// write archives: the levels of <file> elements (a file in the top directory
+// has one) and the bytes of the table before compression.
+const unsigned MaxXarDepth = 60;
+const uint64_t MaxXarTocSize = 64u << 20;
+
 struct XarFile {
   enum Encoding {
     STORED,  // application/octet-stream, or no encoding given

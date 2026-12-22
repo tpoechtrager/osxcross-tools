@@ -31,10 +31,10 @@ namespace {
 const size_t HeaderSize = 28;
 // The pieces in which a stored member is copied.
 const size_t CopySize = 1u << 20;
-const uint64_t MaxTocSize = 64u << 20;
-// The most elements in the table of contents, and the deepest nesting.
+// The most elements in the table of contents, and the deepest nesting: that
+// of the files below <xar> and <toc>, with <data> and what is in it.
 const size_t MaxTocElements = 4u * 1000 * 1000;
-const size_t MaxTocDepth = 64;
+const size_t MaxTocDepth = MaxXarDepth + 4;
 
 // An unsigned decimal number without anything else around it (white space is
 // fine); at most 2^63 - 1, so that the sums of offsets cannot overflow.
@@ -284,7 +284,7 @@ bool readNumber(const xml::Element &parent, const char *name, uint64_t &value,
 bool readFiles(const xml::Element &parent, const std::string &prefix,
                unsigned depth, std::vector<XarFile> &out,
                std::string &error) {
-  if (depth > 60) {
+  if (depth > MaxXarDepth) {
     error = "directories nested too deep";
     return false;
   }
@@ -487,7 +487,7 @@ bool XarReader::open(const Source &input, std::string &error) {
     return false;
   }
 
-  if (tocSize > MaxTocSize) {
+  if (tocSize > MaxXarTocSize) {
     error = "the XAR table of contents is too large";
     return false;
   }
