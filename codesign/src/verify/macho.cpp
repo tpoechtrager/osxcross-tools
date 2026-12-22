@@ -31,7 +31,6 @@ bool fail(Result &result, Status status, const std::string &detail) {
 // such as object files, are plain files for Apple's codesign, and it names
 // no architecture when they are not signed.
 bool isCode(const util::Bytes &slice) {
-  const uint32_t preload = 5; // MH_PRELOAD
   macho::Image image;
   std::string ignored;
 
@@ -44,7 +43,7 @@ bool isCode(const util::Bytes &slice) {
   case macho::FileTypeDylinker:
   case macho::FileTypeBundle:
   case macho::FileTypeKextBundle:
-  case preload:
+  case macho::FileTypePreload:
     return true;
   default:
     return false;
