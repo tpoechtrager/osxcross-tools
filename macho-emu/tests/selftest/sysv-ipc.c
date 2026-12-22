@@ -56,6 +56,14 @@ int main(void) {
   pthread_t t;
   void* result;
 
+  int probe = semget(IPC_PRIVATE, 1, 0600);
+  if (probe == -1 && errno == ENOSYS) {
+    printf("limit: the kernel has no System V IPC\n");
+    return 0;
+  }
+  CHECK(probe);
+  CHECK(semctl(probe, 0, IPC_RMID));
+
   /* Semaphores */
   key_t key = ftok("/", 'e');
   CHECK(key);
