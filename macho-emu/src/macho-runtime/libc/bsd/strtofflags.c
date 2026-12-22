@@ -49,6 +49,12 @@ __SCCSID("@(#)stat_flags.c	8.1 (Berkeley) 5/31/93");
 #ifndef SF_NOUNLINK
 #define SF_NOUNLINK 0x00100000
 #endif
+#ifndef UF_DATAVAULT
+#define UF_DATAVAULT 0x00000080
+#endif
+#ifndef SF_DATALESS
+#define SF_DATALESS 0x40000000
+#endif
 
 #define longestflaglen	12
 static struct {
@@ -64,6 +70,8 @@ static struct {
 	{ "noschg",		0, SF_IMMUTABLE	},
 	{ "noschange",		0, SF_IMMUTABLE	},
 	{ "nosimmutable",	0, SF_IMMUTABLE	},
+	/* fflagstostr lists the flags in the order of macOS 26. */
+	{ "norestricted",	0, SF_RESTRICTED	},
 	{ "nosunlnk",		0, SF_NOUNLINK	},
 	{ "nosunlink",		0, SF_NOUNLINK	},
 #ifdef SF_SNAPSHOT
@@ -75,8 +83,6 @@ static struct {
 	{ "nouarch", 		0, UF_ARCHIVE	},
 	{ "nouarchive",		0, UF_ARCHIVE	},
 #endif
-	{ "nohidden",		0, UF_HIDDEN	},
-	{ "nouhidden",		0, UF_HIDDEN	},
 	{ "nouchg",		0, UF_IMMUTABLE	},
 	{ "nouchange",		0, UF_IMMUTABLE	},
 	{ "nouimmutable",	0, UF_IMMUTABLE	},
@@ -90,6 +96,7 @@ static struct {
 	{ "nouoffline",		0, UF_OFFLINE	},
 #endif
 	{ "noopaque",		0, UF_OPAQUE	},
+	{ "nohidden",		0, UF_HIDDEN	},
 #ifdef UF_READONLY
 	{ "nordonly",		0, UF_READONLY	},
 	{ "nourdonly",		0, UF_READONLY	},
@@ -108,9 +115,10 @@ static struct {
 	{ "nosystem",		0, UF_SYSTEM	},
 	{ "nousystem",		0, UF_SYSTEM	},
 #endif
-	/* Darwin's further flags, which ls -lO shows. */
-	{ "norestricted",	0, SF_RESTRICTED	},
+	/* Darwin's further flags. */
 	{ "nocompressed",	0, UF_COMPRESSED	},
+	{ "nodatavault",	0, UF_DATAVAULT	},
+	{ "nodataless",		0, SF_DATALESS	},
 };
 #define nmappings	(sizeof(mapping) / sizeof(mapping[0]))
 

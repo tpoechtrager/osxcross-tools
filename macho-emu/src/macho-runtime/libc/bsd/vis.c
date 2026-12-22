@@ -97,26 +97,8 @@ static wchar_t *do_svis(wchar_t *, wint_t, int, wint_t, const wchar_t *);
 #undef BELL
 #define BELL L'\a'
  
-#if defined(LC_C_LOCALE)
-#define iscgraph(c)      isgraph_l(c, LC_C_LOCALE)
-#else
-/* Keep it simple for now, no locale stuff */
-#define iscgraph(c)	isgraph(c)
-#ifdef notyet
-#include <locale.h>
-static int
-iscgraph(int c) {
-	int rv;
-	char *ol;
-
-	ol = setlocale(LC_CTYPE, "C");
-	rv = isgraph(c);
-	if (ol)
-		setlocale(LC_CTYPE, ol);
-	return rv;
-}
-#endif
-#endif
+/* VIS_NOLOCALE classifies like the C locale, as on macOS 26. */
+#define iscgraph(c)	((c) > ' ' && (c) < 0177)
 
 #define ISGRAPH(flags, c) \
     (((flags) & VIS_NOLOCALE) ? iscgraph(c) : iswgraph(c))

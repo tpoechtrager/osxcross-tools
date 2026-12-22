@@ -1,7 +1,11 @@
 /* wcscasecmp and friends, wcpcpy, wcpncpy, wcstoimax, a64l, l64a, ecvt, fcvt, gcvt and the ctype functions that
-   <ctype.h> inlines. The exit code is the line of the first failed check. */
+   <ctype.h> inlines, then the digits and formats of many values, compared with macOS 26 (libc-wchar-digits.expected).
+   The exit code is the line of the first failed check. */
+#include <float.h>
 #include <inttypes.h>
 #include <locale.h>
+#include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -28,6 +32,40 @@ int call_toascii(int) __asm("_toascii");
 
 static int digits(char* got, const char* want, int decpt, int want_decpt, int sign, int want_sign) {
   return !strcmp(got, want) && decpt == want_decpt && !sign == !want_sign;
+}
+
+static void conversions(void) {
+  double v[] = {0.0, -0.0, INFINITY, -INFINITY, NAN, -NAN, 1.0, -1.5, 9.995, 0.0005, 0.5, 2.5, 123456.0, 1e21, 1e300,
+                DBL_MAX, DBL_MIN, 4.9406564584124654e-324};
+  int nd[] = {-30, -5, -2, -1, 0, 1, 2, 3, 6, 17};
+
+  for (unsigned i = 0; i < sizeof v / sizeof *v; i++)
+    for (unsigned j = 0; j < sizeof nd / sizeof *nd; j++) {
+      int d, s;
+      char* r = ecvt(v[i], nd[j], &d, &s);
+      printf("e %u %d: [%.60s] %zu %d %d\n", i, nd[j], r, strlen(r), d, s != 0);
+      r = fcvt(v[i], nd[j], &d, &s);
+      printf("f %u %d: [%.60s] %zu %d %d\n", i, nd[j], r, strlen(r), d, s != 0);
+
+      /* macOS writes garbage for infinity and NaN with a negative count. */
+      if (nd[j] >= 0 || (nd[j] == -1 && isfinite(v[i]))) {
+        char b[1200];
+        printf("g %u %d: [%s]\n", i, nd[j], gcvt(v[i], nd[j], b));
+      }
+    }
+
+  double g[] = {0.1, 0.01, 0.00012345, 0.0012345, 10, 100, 1000, 100000, 1234.5678, 99.99, -100, -0.001, 1e100, 1e-100};
+
+  for (unsigned i = 0; i < sizeof g / sizeof *g; i++)
+    for (int n = 1; n <= 6; n++) {
+      char b[64];
+      printf("g %g %d: [%s]\n", g[i], n, gcvt(g[i], n, b));
+    }
+
+  setlocale(LC_ALL, "de_DE.UTF-8");
+  char b[64], c[64];
+  printf("de [%s] [%s]\n", gcvt(1234.5, 6, b), gcvt(1e20, 1, c));
+  setlocale(LC_ALL, "C");
 }
 
 int main(void) {
@@ -72,19 +110,20 @@ int main(void) {
   r = fcvt(1234.5678, 2, &d, &s);
   CHECK(digits(r, "123457", d, 4, s, 0));
   r = fcvt(12345.0, -2, &d, &s);
-  CHECK(digits(r, "123", d, 5, s, 0));
+  CHECK(digits(r, "1230000", d, 5, s, 0));
   r = fcvt(0.0001, 2, &d, &s);
   CHECK(digits(r, "", d, -2, s, 0));
   r = fcvt(0.0, 2, &d, &s);
-  CHECK(digits(r, "000", d, 1, s, 0));
+  CHECK(digits(r, "00", d, 0, s, 0));
 
   char b[64];
   CHECK(gcvt(1234.5678, 6, b) == b && !strcmp(b, "1234.57"));
-  CHECK(!strcmp(gcvt(1e20, 3, b), "1e+20"));
+  CHECK(!strcmp(gcvt(1e20, 3, b), "1.e+20"));
 
   CHECK(call_digittoint('7') == 7 && call_digittoint('a') == 10 && call_digittoint('F') == 15);
   CHECK(call_digittoint('g') == 0);
   CHECK(call_isascii(127) && !call_isascii(128) && !call_isascii(-1));
   CHECK(call_toascii(0xc1) == 'A');
+  conversions();
   return 0;
 }

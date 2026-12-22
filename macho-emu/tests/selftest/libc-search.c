@@ -81,6 +81,13 @@ static void trees(void) {
   }
   CHECK(want == 0);
 
+  /* As on macOS 26, LEFT goes to smaller keys, and starting from no node in a direction gives the far end of the
+     other one. */
+  CHECK(key_of(rb_tree_iterate(&t, NULL, RB_DIR_LEFT)) == 998 && key_of(rb_tree_iterate(&t, NULL, RB_DIR_RIGHT)) == 0);
+  k = 500;
+  void* mid = rb_tree_find_node(&t, &k);
+  CHECK(key_of(rb_tree_iterate(&t, mid, RB_DIR_LEFT)) == 498 && key_of(rb_tree_iterate(&t, mid, RB_DIR_RIGHT)) == 502);
+
   for (int i = 0; i < 500; i += 2)
     rb_tree_remove_node(&t, &nodes[i]);
   CHECK(rb_tree_count(&t) == 250);
@@ -96,7 +103,7 @@ static void trees(void) {
 
 int main(void) {
   ENTRY e = {(char*)"a", 0};
-  CHECK(!hsearch(e, FIND));
+  CHECK(!hsearch(e, FIND)); /* without a table; macOS crashes here */
   CHECK(hcreate(4));
 
   for (int i = 0; i < 100; i++) {

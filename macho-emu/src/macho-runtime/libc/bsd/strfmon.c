@@ -544,7 +544,8 @@ __format_grouped_double(double value, int *flags, int left_prec, int right_prec,
 		thousands_sep = lc->thousands_sep;
 
 	decimal_point_size = strlen(decimal_point);
-	thousands_sep_size = strlen(thousands_sep);
+	/* macOS 26 writes only the first byte of a separator of several bytes. */
+	thousands_sep_size = *thousands_sep != '\0';
 
 	/* fill left_prec with default value */
 	if (left_prec == -1)

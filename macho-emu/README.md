@@ -1205,7 +1205,7 @@ Real implementations of the functions that are easy to miss:
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `strtonum`, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The decimal point of `printf`, `scanf` and `strtod` is the one of `LC_NUMERIC`  
-  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented. `ecvt`, `fcvt` and `gcvt` give the digits of Gay's `dtoa` (0 has the exponent 1).  
+  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented. `ecvt`, `fcvt` and `gcvt` round like `printf`; their results for zero, infinity, NaN and negative digit counts are those of macOS 26.  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
   `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  

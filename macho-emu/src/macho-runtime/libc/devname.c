@@ -1,4 +1,5 @@
-/* devname and devname_r of <stdlib.h>: the name in /dev of a device, else "#C:major:minor" (or "#B:"). */
+/* devname and devname_r of <stdlib.h>: the name in /dev of a character or block device. As macOS 26 does, they
+   return NULL for a device without an entry there and for a name that does not fit. */
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,36 +9,27 @@
 #include <sys/types.h>
 
 char* devname_r(dev_t dev, mode_t type, char* buf, int len) {
-  int block = (type & S_IFMT) == S_IFBLK;
-
-  if (dev == NODEV || (!block && (type & S_IFMT) != S_IFCHR)) {
-    snprintf(buf, len, "#%c:??", block ? 'B' : 'C');
-    return buf;
-  }
+  if (dev == NODEV || ((type & S_IFMT) != S_IFBLK && (type & S_IFMT) != S_IFCHR))
+    return NULL;
 
   DIR* dir = opendir("/dev");
+  char* found = NULL;
+  struct dirent* e;
 
-  if (dir) {
-    struct dirent* e;
+  while (dir && !found && (e = readdir(dir))) {
+    char path[5 + sizeof e->d_name];
+    struct stat st;
 
-    while ((e = readdir(dir))) {
-      char path[5 + sizeof e->d_name];
-      struct stat st;
+    snprintf(path, sizeof path, "/dev/%s", e->d_name);
 
-      snprintf(path, sizeof path, "/dev/%s", e->d_name);
-
-      if (!lstat(path, &st) && (st.st_mode & S_IFMT) == (type & S_IFMT) && st.st_rdev == dev) {
-        strlcpy(buf, e->d_name, len);
-        closedir(dir);
-        return buf;
-      }
-    }
-
-    closedir(dir);
+    if (!lstat(path, &st) && (st.st_mode & S_IFMT) == (type & S_IFMT) && st.st_rdev == dev &&
+        (int)strlen(e->d_name) < len)
+      found = strcpy(buf, e->d_name);
   }
 
-  snprintf(buf, len, "#%c:%d:%d", block ? 'B' : 'C', (int)major(dev), (int)minor(dev));
-  return buf;
+  if (dir)
+    closedir(dir);
+  return found;
 }
 
 char* devname(dev_t dev, mode_t type) {
