@@ -1,6 +1,8 @@
 // The functions that the C library has only as stubs: they fail the way a system without the feature does,
 // with the errno values of Darwin (from the SDK headers). The numbers are checked here too. Sockets are in net.c.
 #include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/xattr.h>
@@ -23,6 +25,14 @@ int main(void) {
   FAILS(tcgetattr(0, &t), ENOTTY);
   line++;
   FAILS(tcsetattr(0, TCSANOW, &t), ENOTTY);
+  line++;
+  FAILS(posix_openpt(O_RDWR), ENOTSUP);
+  line++;
+  FAILS(grantpt(-1), EBADF);
+  line++;
+  FAILS(unlockpt(-1), EBADF);
+  line++;
+  if (bcmp("abc", "abc", 3) != 0 || bcmp("abc", "abd", 3) == 0 || bcmp("x", "y", 0) != 0) return line;
   (void)name;
   puts("stubs: ok");
   return 0;
