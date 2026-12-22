@@ -173,11 +173,28 @@ uint64_t speedToDarwin(speed_t host) {
   return 38400;
 }
 
+// The bits of the host that a table maps.
+template <size_t N>
+tcflag_t mapped(const FlagPair (&table)[N]) {
+  tcflag_t r = 0;
+
+  for (const FlagPair& p : table) {
+    r |= p.host;
+  }
+
+  return r;
+}
+
+// VMIN and VTIME are counts; the other control characters can be disabled, by 0xff on Darwin and 0 on Linux.
+bool isCount(int hostIndex) {
+  return hostIndex == VMIN || hostIndex == VTIME;
+}
+
+// T holds the current settings: what Darwin's structure cannot express stays as it is.
 void termiosToHost(const emu_termios& d, termios& t) {
-  memset(&t, 0, sizeof t);
-  t.c_iflag = toHost(d.iflag, InputFlags);
-  t.c_oflag = toHost(d.oflag, OutputFlags);
-  t.c_cflag = toHost(d.cflag, ControlFlags);
+  t.c_iflag = (t.c_iflag & ~mapped(InputFlags)) | toHost(d.iflag, InputFlags);
+  t.c_oflag = (t.c_oflag & ~mapped(OutputFlags)) | toHost(d.oflag, OutputFlags);
+  t.c_cflag = (t.c_cflag & ~(mapped(ControlFlags) | CSIZE)) | toHost(d.cflag, ControlFlags);
 
   switch (d.cflag & 0x300) {
     case 0x000:
@@ -194,14 +211,20 @@ void termiosToHost(const emu_termios& d, termios& t) {
       break;
   }
 
-  t.c_lflag = toHost(d.lflag, LocalFlags);
+  t.c_lflag = (t.c_lflag & ~mapped(LocalFlags)) | toHost(d.lflag, LocalFlags);
 
   for (const auto& m : CcMap) {
-    t.c_cc[m[1]] = d.cc[m[0]];
+    t.c_cc[m[1]] = !isCount(m[1]) && d.cc[m[0]] == 0xff ? _POSIX_VDISABLE : d.cc[m[0]];
   }
 
-  cfsetispeed(&t, speedToHost(d.ispeed));
-  cfsetospeed(&t, speedToHost(d.ospeed));
+  // A speed that Darwin's numbers do not have reads back as 38400: keep it then.
+  if (speedToDarwin(cfgetispeed(&t)) != d.ispeed) {
+    cfsetispeed(&t, speedToHost(d.ispeed));
+  }
+
+  if (speedToDarwin(cfgetospeed(&t)) != d.ospeed) {
+    cfsetospeed(&t, speedToHost(d.ospeed));
+  }
 }
 
 void termiosToDarwin(const termios& t, emu_termios& d) {
@@ -227,7 +250,7 @@ void termiosToDarwin(const termios& t, emu_termios& d) {
   d.lflag = toDarwin(t.c_lflag, LocalFlags);
 
   for (const auto& m : CcMap) {
-    d.cc[m[0]] = t.c_cc[m[1]];
+    d.cc[m[0]] = !isCount(m[1]) && t.c_cc[m[1]] == _POSIX_VDISABLE ? 0xff : t.c_cc[m[1]];
   }
 
   d.cc[7] = 0xff; // the positions that Darwin has and Linux has not stay _POSIX_VDISABLE
@@ -409,6 +432,8 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
         r = -ENotTty;
       } else if (a[1] > 2 || !m.read(a[2], &d, sizeof d)) {
         r = a[1] > 2 ? -EInval : -EFault;
+      } else if (tcgetattr(fd, &t) < 0) {
+        r = -fileError(errno);
       } else {
         termiosToHost(d, t);
         r = tcsetattr(fd, (int)a[1], &t) < 0 ? -fileError(errno) : 0;
