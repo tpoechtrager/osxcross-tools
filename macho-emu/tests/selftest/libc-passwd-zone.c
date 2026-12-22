@@ -41,6 +41,9 @@ int main(void) {
   p = malloc_zone_realloc(z, p, 1000);
   CHECK(13, p && malloc_size(p) >= 1000);
   malloc_zone_free(z, p);
+  void* q = z->malloc(z, 64);
+  CHECK(14, q && z->size(z, q) >= 64);
+  z->free(z, q);
   malloc_destroy_zone(z);
   return 0;
 }
