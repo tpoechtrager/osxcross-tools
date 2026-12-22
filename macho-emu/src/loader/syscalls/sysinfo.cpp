@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <map>
 #include <string>
 #include <vector>
 #include <csignal>
@@ -43,6 +44,23 @@ std::string readFile(const std::string& path) {
 
   fclose(f);
   return s;
+}
+
+// A file about the CPUs that does not change while the program runs. A host with many CPUs has hundreds of them, and
+// a program may ask with every sysctl. Called with the lock of the loader.
+const std::string& constantFile(const std::string& path) {
+  static std::map<std::string, std::string> files;
+  auto it = files.find(path);
+
+  if (it == files.end()) {
+    it = files.emplace(path, readFile(path)).first;
+  }
+
+  return it->second;
+}
+
+uint64_t constantNumber(const std::string& path) {
+  return strtoull(constantFile(path).c_str(), nullptr, 10);
 }
 
 uint64_t readNumber(const std::string& path, uint64_t def = 0) {
@@ -133,7 +151,7 @@ std::vector<int> usableCpus(Machine& machine) {
 }
 
 uint64_t cpuCapacity(int cpu) {
-  return readNumber("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpu_capacity", 0);
+  return constantNumber("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpu_capacity");
 }
 
 // Cores among CPUS: the CPUs with the same package and core ID are the threads of one core.
@@ -142,8 +160,8 @@ uint64_t countCores(const std::vector<int>& cpus) {
 
   for (int c : cpus) {
     std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(c) + "/topology/";
-    std::string core = readFile(base + "core_id");
-    std::string pkg = readFile(base + "physical_package_id");
+    const std::string& core = constantFile(base + "core_id");
+    const std::string& pkg = constantFile(base + "physical_package_id");
 
     if (core.empty()) {
       return cpus.size();
@@ -163,16 +181,16 @@ uint64_t countCores(const std::vector<int>& cpus) {
 uint64_t cacheSize(int cpu, int level, const char* type) {
   for (int i = 0; i < 8; i++) {
     std::string base = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cache/index" + std::to_string(i) + "/";
-    std::string l = readFile(base + "level");
+    const std::string& l = constantFile(base + "level");
 
     if (l.empty()) {
       break;
     }
 
-    std::string t = readFile(base + "type");
+    const std::string& t = constantFile(base + "type");
 
     if (atoi(l.c_str()) == level && t.compare(0, strlen(type), type) == 0) {
-      std::string s = readFile(base + "size");
+      const std::string& s = constantFile(base + "size");
       uint64_t v = strtoull(s.c_str(), nullptr, 10);
 
       if (s.find('K') != std::string::npos) {
@@ -193,8 +211,8 @@ void fillPerfLevels(emu_sysinfo_host& h, const std::vector<int>& cpus) {
   std::vector<std::vector<int>> groups;
   std::vector<uint64_t> caps;
 
-  std::vector<int> core = parseList(readFile("/sys/devices/cpu_core/cpus"));
-  std::vector<int> atom = parseList(readFile("/sys/devices/cpu_atom/cpus"));
+  std::vector<int> core = parseList(constantFile("/sys/devices/cpu_core/cpus"));
+  std::vector<int> atom = parseList(constantFile("/sys/devices/cpu_atom/cpus"));
 
   if (!core.empty() && !atom.empty()) {
     groups.resize(2);
@@ -304,7 +322,7 @@ std::string cpuinfoValue(const std::string& text, int cpu, const char* key) {
 // The brand of the CPU as /proc/cpuinfo has it. Arm kernels give only the implementer and part of the CPU, named here
 // for the Arm cores that are common in phones and boards. BEST is the fastest CPU of the program.
 std::string cpuBrand(int best) {
-  std::string t = readFile("/proc/cpuinfo");
+  const std::string& t = constantFile("/proc/cpuinfo");
   static const char* const keys[] = {"model name", "Hardware", "Model", "cpu model"};
 
   for (const char* k : keys) {
@@ -347,12 +365,12 @@ uint64_t maxCpuFreqHz(const std::vector<int>& cpus) {
   uint64_t best = 0;
 
   for (int c : cpus) {
-    best = std::max(best, 1000 * readNumber("/sys/devices/system/cpu/cpu" + std::to_string(c) +
-                                           "/cpufreq/cpuinfo_max_freq"));
+    best = std::max(best, 1000 * constantNumber("/sys/devices/system/cpu/cpu" + std::to_string(c) +
+                                                 "/cpufreq/cpuinfo_max_freq"));
   }
 
   if (!best) {
-    std::string t = readFile("/proc/cpuinfo");
+    const std::string& t = constantFile("/proc/cpuinfo");
     size_t p = t.find("cpu MHz");
 
     if (p != std::string::npos && (p = t.find(':', p)) != std::string::npos) {
@@ -446,7 +464,8 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
     h.l1d = cacheSize(c0, 1, "Data");
     h.l2 = cacheSize(c0, 2, "Unified");
     h.l3 = cacheSize(c0, 3, "Unified");
-    h.cacheline = readNumber("/sys/devices/system/cpu/cpu" + std::to_string(c0) + "/cache/index0/coherency_line_size");
+    h.cacheline = constantNumber("/sys/devices/system/cpu/cpu" + std::to_string(c0) +
+                                 "/cache/index0/coherency_line_size");
     h.max_proc = readNumber("/proc/sys/kernel/pid_max", h.max_proc);
     h.max_files = readNumber("/proc/sys/fs/file-max", h.max_files);
     fillPerfLevels(h, cpus);
