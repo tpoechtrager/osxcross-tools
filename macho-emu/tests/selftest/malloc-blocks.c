@@ -1,5 +1,5 @@
-// Blocks around 1024 bytes, where the steps of 16 bytes end, and around 1008, up to which free clears: sizes, reuse,
-// aligned blocks, realloc, calloc, a double free, and the totals of malloc_zone_statistics.
+// Blocks around 1024 bytes, where the steps of 16 bytes and the caches of malloc end, and around 1008, up to which free
+// clears: sizes, reuse, aligned blocks, realloc, calloc, a double free, and the totals of malloc_zone_statistics.
 #include <setjmp.h>
 #include <signal.h>
 #include "malloc-test.h"
@@ -68,7 +68,7 @@ static void sizes(void) {
   }
 }
 
-/* The request with the alignment decides which list the real block belongs to, not the size that malloc_size reports. */
+/* The request with the alignment decides which list the real block belongs to, not what malloc_size reports. */
 static void aligned(void) {
   static const size_t aligns[] = {32, 64, 512, 1024, 4096};
 
@@ -97,6 +97,7 @@ static void double_free(void) {
   for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
     void* p[200];
 
+    /* the first ones have reached the heap when the last ones are still in the cache */
     for (int k = 0; k < 200; k++)
       p[k] = alloc(requests[i]);
     for (int k = 0; k < 200; k++)
@@ -135,11 +136,26 @@ static void statistics(void) {
   }
 }
 
+/* A peak between two calls of malloc_zone_statistics: the maximum may be off by what a cache keeps, less than 1 MB. */
+static void unseen_peak(void) {
+  enum { BLOCKS = 8000, SIZE = 1008, SLACK = 1 << 20 };
+  static void* p[BLOCKS];
+  size_t before = heap_statistics().size_in_use, max;
+
+  for (int k = 0; k < BLOCKS; k++)
+    p[k] = alloc(SIZE);
+  for (int k = 0; k < BLOCKS; k++)
+    release(p[k]);
+  max = heap_statistics().max_size_in_use;
+  CHECK(max > before + BLOCKS * SIZE - SLACK && max < before + BLOCKS * SIZE + SLACK);
+}
+
 int main(void) {
   sizes();
   aligned();
   double_free();
   statistics();
+  unseen_peak();
   CHECK(heap_statistics().size_in_use < 100000);
   puts("malloc-blocks: ok");
   return 0;

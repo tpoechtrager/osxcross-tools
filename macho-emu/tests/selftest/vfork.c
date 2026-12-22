@@ -505,6 +505,74 @@ static void mapped_by_thread(void) {
   pthread_join(t, NULL);
 }
 
+static void* volatile handed[64];
+static int both;
+
+/* Allocates blocks filled with V and frees those that the other side has left in HANDED. Returns how many came from the
+   other side, -1 when a block was damaged. */
+static int exchange(int v, int rounds) {
+  int others = 0;
+  for (int i = 0; i < rounds; i++) {
+    size_t n = 16 + (size_t)(i * 37 % 1200);
+    char* p = malloc(n);
+    memset(p, v, n);
+    *(unsigned short*)p = (unsigned short)n;
+    p = __atomic_exchange_n(&handed[i % 64], p, __ATOMIC_ACQ_REL);
+    if (!p)
+      continue;
+    n = *(unsigned short*)p;
+    if (n < 16 || n > 1216 || (p[2] != 'P' && p[2] != 'C'))
+      return -1;
+    others += p[2] != v;
+    for (size_t k = 3; k < n; k++)
+      if (p[k] != p[2])
+        return -1;
+    free(p);
+  }
+  return others;
+}
+
+static void* exchanger(void* arg) {
+  while (__atomic_load_n(&both, __ATOMIC_ACQUIRE))
+    if (exchange('P', 64) < 0)
+      return NULL;
+  return arg;
+}
+
+/* At least 5000 rounds, with shared memory until 100 blocks came from the parent. */
+static int exchange_in_child(void) {
+  int others = exchange('C', 5000);
+  for (double end = now() + 60; shares() == 1 && others >= 0 && others < 100 && now() < end;) {
+    int more = exchange('C', 64);
+    others = more < 0 ? -1 : others + more;
+    usleep(1000);
+  }
+  return others >= (shares() == 1 ? 100 : 0);
+}
+
+/* The child allocates while another thread of the parent does: with --native, both use the same heap and free the blocks
+   of each other. */
+static void allocated_by_both(void) {
+  pthread_t t;
+  void* ok = NULL;
+  __atomic_store_n(&both, 1, __ATOMIC_RELEASE);
+  CHECK(pthread_create(&t, NULL, exchanger, &both) == 0);
+  for (int i = 0; i < 5; i++) {
+    pid_t pid = vfork();
+    if (pid == 0)
+      _exit(!exchange_in_child());
+    CHECK(pid > 0);
+    CHECK_EXIT(pid, 0);
+    CHECK(exchange('P', 500) >= 0);
+  }
+  __atomic_store_n(&both, 0, __ATOMIC_RELEASE);
+  CHECK(pthread_join(t, &ok) == 0 && ok);
+  for (int i = 0; i < 64; i++) {
+    free(handed[i]);
+    handed[i] = NULL;
+  }
+}
+
 static void* many(void* arg) {
   int id = (int)(long)arg;
   for (int i = 0; i < 6; i++) {
@@ -563,6 +631,7 @@ int main(int argc, char** argv) {
   others_run();
   killed_by_thread();
   mapped_by_thread();
+  allocated_by_both();
   for (long i = 0; i < 6; i++)
     CHECK(pthread_create(&t[i], NULL, many, (void*)(i + 1)) == 0);
   for (int i = 0; i < 6; i++)

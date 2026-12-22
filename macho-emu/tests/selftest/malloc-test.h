@@ -15,6 +15,10 @@
     }                                                     \
   } while (0)
 
+// Flags and pointers that threads share. SET publishes what the thread has written before, GET sees it.
+#define GET(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
+#define SET(x, v) __atomic_store_n(&(x), v, __ATOMIC_RELEASE)
+
 // Through these pointers, Clang neither drops a call nor uses what it knows about the result or about freed memory.
 static void* (*volatile alloc)(size_t) = malloc;
 __attribute__((unused)) static void* (*volatile alloc_zero)(size_t, size_t) = calloc;
@@ -44,4 +48,18 @@ __attribute__((unused)) static int intact(const void* p, size_t n, unsigned owne
     if (((const unsigned char*)p)[i] != pattern(p, i, owner))
       return 0;
   return 1;
+}
+
+__attribute__((unused)) static unsigned next_random(unsigned* x) {
+  *x ^= *x << 13;
+  *x ^= *x >> 17;
+  *x ^= *x << 5;
+  return *x;
+}
+
+// ROUNDS or another number from the environment.
+__attribute__((unused)) static long setting(const char* name, long value) {
+  const char* s = getenv(name);
+
+  return s ? atol(s) : value;
 }

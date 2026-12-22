@@ -547,9 +547,16 @@ fi
 TABLE="$TABLE
 iconv-cases iconv-cases 0
 iconv-map iconv-map 0 -- --timeout 900"
-# The limits of the size classes of malloc.
+# malloc: the limits of the size classes, threads that share a cache, blocks that another thread frees, fork and signals.
+# With +heapcheck, the objects of $RT/heapcheck replace the heap: malloc_zone_statistics checks all its lists there, and
+# malloc-held stops a thread while it holds a cache.
 TABLE="$TABLE
-malloc-blocks malloc-blocks 0"
+malloc-blocks malloc-blocks 0
+malloc-blocks+heapcheck malloc-blocks 0
+malloc-held+heapcheck malloc-held 0 -- --timeout 120"
+for i in malloc-handoff malloc-collision malloc-fork malloc-signal; do TABLE="$TABLE
+$i $i 0 -- --timeout 120
+$i+heapcheck $i 0 -- --timeout 120"; done
 # The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
@@ -604,6 +611,10 @@ fi
 # Unicorn and the green threads of the native mode run on one CPU: fewer rounds for the stress tests.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-malloc thr-malloc 0 -- --timeout 120)$/\1 --env ROUNDS=300/; s/^(thr-atomic thr-atomic 0 -- --timeout 120)$/\1 --env ROUNDS=3000/; s/^(thr-tlsmany thr-tlsmany 0 -- --timeout 120)$/\1 --env ITER=100/; s/^(thr-dispatch thr-dispatch 0 -- --timeout 120)$/\1 --env ROUNDS=300/')
+fi
+# With real threads: more than 2 GB of blocks that one thread allocates and another one frees, and longer runs.
+if [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ]; then
+  TABLE=$(echo "$TABLE" | sed -E 's/^malloc-handoff malloc-handoff 0 .*/& --env BLOCKS=2500000/; s/^malloc-collision.*/& --env ROUNDS=200000/; s/^malloc-fork.*/& --env ROUNDS=100/')
 fi
 # The threads of Unicorn take turns on one CPU: the open of a FIFO cannot wait for another of them.
 if [ -z "$NATIVE_OPT" ] || [ "${EMU_GREEN:-0}" = 1 ]; then
@@ -728,10 +739,11 @@ check() { # id mode
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
+  local heap=(); [[ $id == *+heapcheck ]] && heap=("$RT"/heapcheck/*.o)
   # A program of an earlier run must not run when this source no longer builds.
   [ "${EMU_PREBUILT:-0}" = 1 ] || rm -f "$OUT/$id$mode" "$OUT/$id$mode.o"
   "${tenv[@]}" "$CLANG_REF" -O2 $modeflags $cflags -c "$src" -o "$OUT/$id$mode.o" 2> "$OUT/$id$mode.cc.log" \
-    && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" 2> "$OUT/$id$mode.ld.log"
+    && "${tenv[@]}" "$LINK_STATIC" -o "$OUT/$id$mode" "$OUT/$id$mode.o" "${heap[@]}" 2> "$OUT/$id$mode.ld.log"
   if [ ! -x "$OUT/$id$mode" ]; then echo "FAIL $id $mode: does not build"; fail=$((fail+1)); return; fi
   if [ "${EMU_REPEAT:-1}" -gt 1 ]; then n=$((n+1)); stress "$id" "$mode" "$want" "$opts"; return; fi
   "$EMU_RUN" $RUN_OPT $opts "$OUT/$id$mode" arg1 > "$OUT/$id$mode.out" 2> "$OUT/$id$mode.err"
@@ -1259,10 +1271,25 @@ optlibs_check() {
   [ -f "$SDK/usr/include/curl/curl.h" ] && optlib_check curl libcurl.4.dylib -lcurl
   optlib_tls_check
 }
+# The functions that fork calls while it holds the locks of the C library must not call one that the program can replace
+# (memset, for example): the replacement could allocate and wait for a lock forever.
+fork_symbols_check() {
+  local lib bad
+  [ "${EMU_PREBUILT:-0}" = 1 ] && return
+  for lib in libc.a libc-interposable.a; do
+    n=$((n+1))
+    if [ "$("$CLANG_DIR/llvm-nm" -A --defined-only "$RT/$lib" 2> /dev/null | grep -cE ' _emu_heap_(after_)?fork$')" != 2 ]; then
+      echo "FAIL fork-symbols: $lib lacks emu_heap_fork or emu_heap_after_fork"; fail=$((fail+1)); continue
+    fi
+    bad=$("$CLANG_DIR/llvm-nm" -A -u "$RT/$lib" 2> /dev/null | grep -E 'emu_heap_(after_)?fork\.o:' | awk '$NF != "_heap_caches" {print $NF}')
+    [ -z "$bad" ] || { echo "FAIL fork-symbols: emu_heap_fork or emu_heap_after_fork in $lib calls" $bad; fail=$((fail+1)); }
+  done
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
 done
+if [ -z "$EMU_ONLY" ] || [[ fork-symbols =~ $EMU_ONLY ]]; then fork_symbols_check; fi
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi

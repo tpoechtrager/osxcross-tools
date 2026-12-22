@@ -13,8 +13,47 @@
    needs the pages again.  Blocks above HEAP_BIG are mapped and unmapped for
    each call.  heap_lock protects the lists and the counters.
 
-   The operations are separate: heap_get gives a free block, blk_use makes it a
-   block in use, and heap_account counts it.  */
+   Threads that allocate at the same time would wait for heap_lock most of the
+   time, so the blocks up to HEAP_SMALL go through caches (heap_caches), which
+   exchange several blocks at once with the heap.  Any free block may lie in
+   any cache of its class or in the heap.
+
+   The operations are separate: heap_get gives a free block, heap_give and the
+   caches move free blocks (BLK_FREE set, the plain capacity in size, next links
+   the list), and blk_use makes one a block in use, which is counted once.  */
+
+/* Locks the cache for this thread; NULL if it is locked already.  emu_tself is only a hint: it names the main thread on
+   a stack that is not the one of the thread (sigaltstack, makecontext), and two threads can have the same cache.  So
+   each cache has a lock.  Nobody waits for it: the caller uses the heap instead.  A thread that is suspended while it
+   holds a cache therefore blocks neither the others nor fork.  The holder does not wait either: no heap_lock, no call
+   of the loader and no callback until cache_release.  */
+static struct heap_cache* cache_try(void) {
+  struct heap_cache* h = &heap_caches[emu_tself() % HEAP_CACHES];
+  int c = 0;
+
+  if (!__atomic_compare_exchange_n(&h->lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+    return 0;
+  HEAP_TEST(void (*test)(void) = __atomic_load_n(&heap_test_held, __ATOMIC_ACQUIRE); if (test) test();)
+  return h;
+}
+
+static void cache_release(struct heap_cache* h) {
+  __atomic_store_n(&h->lock, 0, __ATOMIC_RELEASE);
+}
+
+static int cache_full(size_t n, size_t sz) {
+  return n > HEAP_KEEP || n * (sz + sizeof(struct blk)) > HEAP_KEEP_BYTES;
+}
+
+/* The counters wrap around: a cache whose blocks are freed into another one counts up without end, and the sum of all
+   is right again modulo the width of size_t.  malloc_zone_statistics reads them without the locks.  */
+static void count_add(size_t* counter, size_t n) {
+  __atomic_store_n(counter, *counter + n, __ATOMIC_RELAXED);
+}
+
+static size_t count_get(const size_t* counter) {
+  return __atomic_load_n(counter, __ATOMIC_RELAXED);
+}
 
 /* heap_lo and heap_hi span the memory of the heap: emu_heap_size recognizes a pointer that malloc did not return and
    reports 0 for it, as Apple's malloc_size does. They change when memory is mapped, before a block of it is given out;
@@ -29,6 +68,7 @@ static void heap_span(const void* p, size_t n) {
 }
 
 static void* heap_map(size_t n) {
+  HEAP_TEST(if (heap_test_no_memory) return 0;)
   void* p = mmap(0, n, 3, 0x1002, -1, 0);
 
   if ((intptr_t)p == -1 || !p)
@@ -72,12 +112,27 @@ static void blk_use(struct blk* b, size_t sz, size_t n) {
 #endif
 }
 
-/* What malloc_zone_statistics reports: the usable size of the blocks in use. */
-static void heap_account(size_t size) {
-  heap_blocks++;
-  heap_in_use += size;
-  if (heap_in_use > heap_in_use_max)
-    heap_in_use_max = heap_in_use;
+static void heap_note_max(size_t n) {
+  size_t max = count_get(&heap_in_use_max);
+
+  while ((intptr_t)n > (intptr_t)max &&
+         !__atomic_compare_exchange_n(&heap_in_use_max, &max, n, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+    ;
+}
+
+/* Under heap_lock.  Adds to the blocks in use what the heap gave out or got back itself (BLOCKS and BYTES), and what
+   the cache H did since it was here last (another thread may be using H now).  What the other caches did meanwhile is
+   not in the sum yet, so the maximum can be too low or too high by the blocks that they can keep.  */
+static void heap_account(struct heap_cache* h, size_t blocks, size_t bytes) {
+  count_add(&heap_blocks, blocks);
+  count_add(&heap_in_use, bytes);
+  if (h) {
+    size_t now = count_get(&h->bytes);
+
+    heap_in_caches += now - h->counted;
+    h->counted = now;
+  }
+  heap_note_max(heap_in_use + heap_in_caches);
 }
 
 /* Bin index for usable size n; *sz gets the class size.  */
@@ -133,6 +188,7 @@ static struct blk* heap_cut(size_t sz) {
   if ((size_t)(heap_end - heap_cur) < sz + sizeof *b)
     return 0;
   heap_cur += sz + sizeof *b;
+  HEAP_TEST(heap_test_blocks++;)
   return b;
 }
 
@@ -155,32 +211,93 @@ static struct blk* heap_get(int i, size_t sz) {
   return heap_cut(sz);
 }
 
-static void* heap_alloc(size_t n) {
-  struct blk* b;
-  size_t sz;
+/* Puts a list of free blocks into bin I of the heap; H is the cache that they come from. */
+static void heap_give(struct heap_cache* h, int i, struct blk* first) {
+  struct blk* last = first;
 
-  if (n > HEAP_BIG) {
-    if (n > (size_t)-1 / 2)
-      return 0;
+  while (last->next)
+    last = last->next;
+  emu_lock(&heap_lock);
+  last->next = heap_bins[i];
+  heap_bins[i] = first;
+  heap_account(h, 0, 0);
+  emu_unlock(&heap_lock);
+}
+
+/* A block of the heap for a request of n bytes.  With a cache H, which had no block of the class, some more go there,
+   but no chunk is mapped for them.  The cache is not locked meanwhile, so another thread may have filled it.  */
+static void* heap_alloc(size_t n, struct heap_cache* h) {
+  struct blk *b, *more = 0;
+  size_t sz, count = 0;
+  int i = 0;
+
+  if (n > (size_t)-1 / 2)
+    return 0;
+  if (n > HEAP_BIG)
     sz = ((n + sizeof *b + 0xfff) & ~(size_t)0xfff) - sizeof *b;
-    b = heap_map(sz + sizeof *b);
-  } else {
-    int i = heap_bin(n, &sz);
+  else
+    i = heap_bin(n, &sz);
 
-    b = heap_get(i, sz);
+  emu_lock(&heap_lock);
+  b = n > HEAP_BIG ? heap_map(sz + sizeof *b) : heap_get(i, sz);
+  if (b) {
+    HEAP_TEST(if (sz > HEAP_CARVE && !(b->size & BLK_FREE)) heap_test_blocks++;)
+    heap_account(h, 1, sz);
   }
+  if (b && h) {
+    struct blk *next, **end = &more;
+
+    while (count + 1 < HEAP_BATCH && (count + 2) * (sz + sizeof *b) <= HEAP_BATCH_BYTES &&
+           ((next = heap_pop(i, sz)) || (next = heap_cut(sz)))) {
+      next->size = sz | BLK_FREE;
+      *end = next;
+      end = &next->next;
+      count++;
+    }
+    *end = 0;
+  }
+  emu_unlock(&heap_lock);
 
   if (!b)
     return 0;
   blk_use(b, sz, n);
-  heap_account(sz);
+
+  if (more && (h = cache_try())) {
+    if (!h->bins[i].n) {
+      h->bins[i].first = more;
+      h->bins[i].n = count;
+      more = 0;
+    }
+    cache_release(h);
+  }
+  if (more)
+    heap_give(0, i, more);
   return b + 1;
 }
 
 void* malloc(size_t n) {
-  emu_lock(&heap_lock);
-  void* p = heap_alloc(n);
-  emu_unlock(&heap_lock);
+  struct heap_cache* h = 0;
+
+  if (n <= HEAP_SMALL && (h = cache_try())) {
+    size_t sz;
+    int i = heap_bin(n, &sz);
+    struct blk* b = h->bins[i].first;
+
+    if (b) {
+      HEAP_TEST(if (b->size != (sz | BLK_FREE)) abort();)
+      h->bins[i].first = b->next;
+      h->bins[i].n--;
+      count_add(&h->blocks, 1);
+      count_add(&h->bytes, sz);
+      cache_release(h);
+      blk_use(b, sz, n);
+      return b + 1;
+    }
+    cache_release(h);
+  }
+
+  void* p = heap_alloc(n, h);
+
   if (!p)
     errno = ENOMEM;
   return p;
@@ -206,6 +323,39 @@ void* emu_aligned(size_t align, size_t size) {
   return q;
 }
 
+/* Frees block B of capacity sz into a cache.  0: it is locked.  */
+static int cache_free(struct blk* b, size_t sz) {
+  struct heap_cache* h = cache_try();
+  int i = (int)(sz / 16) - 1;
+  struct blk* rest = 0;
+
+  if (!h)
+    return 0;
+  HEAP_TEST(if (b->size != sz) abort();)
+  b->size = sz | BLK_FREE;
+  b->next = h->bins[i].first;
+  h->bins[i].first = b;
+  h->bins[i].n++;
+  count_add(&h->blocks, (size_t)-1);
+  count_add(&h->bytes, -sz);
+
+  /* The older half goes to the heap: the blocks freed last are still in the cache of the CPU. */
+  if (cache_full(h->bins[i].n, sz)) {
+    size_t keep = h->bins[i].n / 2;
+
+    h->bins[i].n = keep;
+    while (--keep)
+      b = b->next;
+    rest = b->next;
+    b->next = 0;
+  }
+  cache_release(h);
+  if (rest)
+    heap_give(h, i, rest);
+  return 1;
+}
+
+/* Aborts when P is free already, unless two threads free it at the same moment. */
 void free(void* p) {
   struct blk* b;
   size_t sz, c;
@@ -223,19 +373,21 @@ void free(void* p) {
      from the block: the header of an aligned block must stay. */
   if (sz <= HEAP_ZERO_ON_FREE)
     memset(p, 0, (char*)(b + 1) + sz - (char*)p);
+  if (sz <= HEAP_SMALL && cache_free(b, sz))
+    return;
   emu_lock(&heap_lock);
   b->size |= BLK_FREE;
-  heap_blocks--;
-  heap_in_use -= sz;
+  heap_account(0, (size_t)-1, -sz);
 
   if (sz > HEAP_BIG || (sz > HEAP_CARVE && heap_cached + sz > HEAP_CACHE_MAX)) {
+    HEAP_TEST(heap_test_blocks--;)
     emu_unlock(&heap_lock);
     munmap(b, sz + sizeof *b);
     return;
   }
 
   if (sz > HEAP_CARVE) {
-    unsigned threads = emu_threads;
+    unsigned threads = __atomic_load_n(&emu_threads, __ATOMIC_RELAXED);
 
     if (heap_threads < threads)
       heap_threads = threads;
@@ -274,20 +426,115 @@ void free(void* p) {
   emu_unlock(&heap_lock);
 }
 
+/* fork: a thread that holds a cache does not exist in the child.  This takes all caches that are free, after the locks
+   of the C library, so that fork waits for nothing while it holds them.  The result has a bit for each cache it got. */
+uint64_t emu_heap_fork(void) {
+  uint64_t held = 0;
+
+  for (int i = 0; i < HEAP_CACHES; i++) {
+    int c = 0;
+
+    if (__atomic_compare_exchange_n(&heap_caches[i].lock, &c, 1, 0, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED))
+      held |= (uint64_t)1 << i;
+  }
+  return held;
+}
+
+/* In both processes, with the locks of the C library held: no call of a function that the program can replace, such as
+   memset.  A cache that fork did not get stays locked in the child, as its lists may be half changed.  If its holder was
+   another thread, the child uses the heap instead and the free blocks of the cache are lost there.  If fork was called
+   by a signal handler that interrupted the holder, the holder goes on after the handler and releases the cache.  */
+void emu_heap_after_fork(uint64_t held, int child) {
+  (void)child;
+  HEAP_TEST(if (child) heap_test_forked = 1;)
+  for (int i = 0; i < HEAP_CACHES; i++) {
+    if (held >> i & 1)
+      cache_release(&heap_caches[i]);
+  }
+}
+
+#ifdef HEAP_CHECK
+/* Checks the free blocks of a list and marks them with BLK_ALIGNED (MARK), which a free block does not have, to find
+   one that is on two lists; returns their number.  */
+static size_t check_list(struct blk* b, size_t sz, int mark) {
+  size_t n = 0;
+
+  for (; b; b = b->next, n++) {
+    if (blk_cap(b) != sz || !(b->size & BLK_FREE) || !!(b->size & BLK_ALIGNED) == mark)
+      abort();
+    b->size ^= BLK_ALIGNED;
+  }
+  return n;
+}
+
+/* No other thread may use the heap meanwhile. A cache that is locked then is one that fork left to a child. */
+static void heap_check(size_t in_use) {
+  size_t n = 0, sz, locked = 0;
+
+  for (int mark = 1; mark >= 0; mark--) {
+    n = 0;
+    for (size_t want = 1; want <= HEAP_BIG; want = sz + 1) {
+      int i = heap_bin(want, &sz);
+
+      n += check_list(heap_bins[i], sz, mark);
+      for (int c = 0; sz <= HEAP_SMALL && c < HEAP_CACHES; c++) {
+        if (heap_caches[c].lock) {
+          locked += mark ? heap_caches[c].bins[i].n : 0;
+          continue;
+        }
+
+        size_t k = check_list(heap_caches[c].bins[i].first, sz, mark);
+
+        if (k != heap_caches[c].bins[i].n || cache_full(k, sz))
+          abort();
+        n += k;
+      }
+    }
+  }
+  n = heap_test_blocks - n - in_use;
+  if (n != heap_test_lost && !heap_test_forked)
+    abort();
+  heap_test_lost = n;
+  heap_test_locked = locked;
+  heap_test_forked = 0;
+}
+#endif
+
 /* Layout of malloc_statistics_t of <malloc/malloc.h>; the zone is ignored.  The
    emulator has no memory beyond the blocks, so size_allocated is the maximum of
-   size_in_use.  */
+   size_in_use.  Without locks: the totals are exact while no other thread
+   allocates or frees, otherwise a sum can be off, even below 0.  Such a sum
+   does not become the maximum of later calls: heap_in_use_max only takes it if
+   no counter has changed when they are read a second time.  */
 struct emu_malloc_statistics {
   unsigned blocks_in_use;
   size_t size_in_use, max_size_in_use, size_allocated;
 };
 
 void malloc_zone_statistics(void* zone, struct emu_malloc_statistics* st) {
+  size_t blocks = count_get(&heap_blocks), bytes = 0, max, seen[HEAP_CACHES + 1];
+  int same = 1;
+
   (void)zone;
-  st->blocks_in_use = heap_blocks;
-  st->size_in_use = heap_in_use;
-  st->max_size_in_use = heap_in_use_max;
-  st->size_allocated = heap_in_use_max;
+  for (int i = 0; i <= HEAP_CACHES; i++) {
+    seen[i] = count_get(i ? &heap_caches[i - 1].bytes : &heap_in_use);
+    bytes += seen[i];
+    if (i)
+      blocks += count_get(&heap_caches[i - 1].blocks);
+  }
+  __atomic_thread_fence(__ATOMIC_ACQUIRE);
+  for (int i = 0; i <= HEAP_CACHES; i++)
+    same &= seen[i] == count_get(i ? &heap_caches[i - 1].bytes : &heap_in_use);
+  HEAP_TEST(heap_check(blocks);)
+
+  if ((intptr_t)blocks < 0 || (intptr_t)bytes < 0)
+    blocks = bytes = 0;
+  if (same)
+    heap_note_max(bytes);
+  max = count_get(&heap_in_use_max);
+  st->blocks_in_use = (unsigned)blocks;
+  st->size_in_use = bytes;
+  st->max_size_in_use = st->size_allocated = max > bytes ? max : bytes;
 }
 
 void* calloc(size_t a, size_t b) {

@@ -8,10 +8,12 @@ EMU_FORK_LOCK(atexit_lock, EMU_RANK_LIST);
 EMU_FORK_LOCK(env_lock, EMU_RANK_ENV);
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
-size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;
+struct heap_cache heap_caches[HEAP_CACHES];
+size_t heap_blocks, heap_in_use, heap_in_use_max, heap_in_caches, heap_cached, heap_dirty;
+HEAP_TEST(void (*heap_test_held)(void); int heap_test_no_memory, heap_test_forked;
+          size_t heap_test_blocks, heap_test_lost, heap_test_locked;)
 unsigned heap_threads;
 uintptr_t heap_lo, heap_hi;
-unsigned heap_blocks;
 void (*atexit_fn[MAXATEXIT])(void);
 int atexit_n;
 char** environ;

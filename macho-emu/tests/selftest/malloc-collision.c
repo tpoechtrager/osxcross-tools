@@ -1,0 +1,158 @@
+// Threads that use the same cache of malloc at the same time: two whose numbers are equal modulo 64, and threads whose
+// stack is not their own (sigaltstack, makecontext), which the C library takes for the main thread. No block may have
+// two owners. ROUNDS is the number of blocks that each of them allocates.
+#define _XOPEN_SOURCE 600
+#define _DARWIN_C_SOURCE
+#include <signal.h>
+#include <ucontext.h>
+#include "malloc-test.h"
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+// The headers of watchOS mark these as unavailable, but the C library has them.
+int alt_stack(const stack_t*, stack_t*) __asm__("_sigaltstack");
+int get_context(ucontext_t*) __asm__("_getcontext") __attribute__((returns_twice));
+void make_context(ucontext_t*, void (*)(void), int, ...) __asm__("_makecontext");
+int swap_context(ucontext_t*, const ucontext_t*) __asm__("_swapcontext") __attribute__((returns_twice));
+
+#define LIVE 100
+#define USERS 4 /* the main thread, the thread with its cache, and the two on other stacks */
+#define PARKED 70
+
+static long rounds;
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static int ready, go;
+static struct user {
+  void* p[LIVE];
+  size_t n[LIVE];
+} users[USERS];
+static char stacks[2][256 * 1024] __attribute__((aligned(16)));
+
+/* The number that the C library uses for the thread. */
+static unsigned thread_number(void) {
+  return pthread_mach_thread_np(pthread_self());
+}
+
+static void use_heap(unsigned id) {
+  struct user* u = &users[id];
+  unsigned x = id * 2654435761u + 1;
+
+  for (long i = 0; i < rounds; i++) {
+    unsigned k = next_random(&x) % LIVE;
+
+    if (u->p[k]) {
+      CHECK(intact(u->p[k], u->n[k], id));
+      release(u->p[k]);
+    }
+    /* few classes, so that the threads take from and give to the same lists */
+    u->n[k] = 1 + next_random(&x) % 80;
+    u->p[k] = alloc(u->n[k]);
+    CHECK(u->p[k]);
+    fill(u->p[k], u->n[k], id);
+  }
+}
+
+static void wait_for_start(void) {
+  __atomic_add_fetch(&ready, 1, __ATOMIC_SEQ_CST);
+  while (!GET(go))
+    sched_yield();
+}
+
+static void* same_cache(void* arg) {
+  pthread_mutex_lock(&gate); /* parked until all numbers are given out */
+  pthread_mutex_unlock(&gate);
+  if (thread_number() == 65) {
+    wait_for_start();
+    use_heap(1);
+  }
+  return arg;
+}
+
+static void on_signal(int s) {
+  char here;
+
+  (void)s;
+  CHECK(&here >= stacks[0] && &here < stacks[0] + sizeof stacks[0]);
+  wait_for_start();
+  use_heap(2);
+}
+
+static void* signal_stack(void* arg) {
+  stack_t st;
+
+  memset(&st, 0, sizeof st);
+  st.ss_sp = stacks[0];
+  st.ss_size = sizeof stacks[0];
+  CHECK(alt_stack(&st, NULL) == 0);
+  CHECK(pthread_kill(pthread_self(), SIGUSR1) == 0);
+  return arg;
+}
+
+static void on_context(void) {
+  char here;
+
+  CHECK(&here >= stacks[1] && &here < stacks[1] + sizeof stacks[1]);
+  wait_for_start();
+  use_heap(3);
+}
+
+static void* context_stack(void* arg) {
+  static ucontext_t mine, other;
+
+  CHECK(get_context(&other) == 0);
+  other.uc_stack.ss_sp = stacks[1];
+  other.uc_stack.ss_size = sizeof stacks[1];
+  other.uc_link = &mine;
+  make_context(&other, on_context, 0);
+  CHECK(swap_context(&mine, &other) == 0);
+  return arg;
+}
+
+static int by_address(const void* a, const void* b) {
+  uintptr_t x = *(const uintptr_t*)a, y = *(const uintptr_t*)b;
+
+  return (x > y) - (x < y);
+}
+
+int main(void) {
+  static uintptr_t all[USERS * LIVE][2];
+  pthread_t parked[PARKED], other[2];
+  struct sigaction sa;
+  size_t n = 0;
+
+  rounds = setting("ROUNDS", 20000);
+  memset(&sa, 0, sizeof sa);
+  sa.sa_handler = on_signal;
+  sa.sa_flags = SA_ONSTACK;
+  CHECK(sigaction(SIGUSR1, &sa, NULL) == 0 && thread_number() == 1);
+
+  pthread_mutex_lock(&gate);
+  for (int i = 0; i < PARKED; i++)
+    CHECK(pthread_create(&parked[i], NULL, same_cache, NULL) == 0);
+  CHECK(pthread_create(&other[0], NULL, signal_stack, NULL) == 0);
+  CHECK(pthread_create(&other[1], NULL, context_stack, NULL) == 0);
+  pthread_mutex_unlock(&gate);
+  while (GET(ready) < USERS - 1)
+    sched_yield();
+  SET(go, 1);
+  use_heap(0);
+  for (int i = 0; i < PARKED; i++)
+    pthread_join(parked[i], NULL);
+  pthread_join(other[0], NULL);
+  pthread_join(other[1], NULL);
+
+  for (unsigned u = 0; u < USERS; u++)
+    for (int k = 0; k < LIVE; k++)
+      if (users[u].p[k]) {
+        CHECK(intact(users[u].p[k], users[u].n[k], u));
+        all[n][0] = (uintptr_t)users[u].p[k];
+        all[n++][1] = users[u].n[k];
+      }
+  qsort(all, n, sizeof *all, by_address);
+  for (size_t i = 1; i < n; i++)
+    CHECK(all[i - 1][0] + all[i - 1][1] <= all[i][0]);
+  for (size_t i = 0; i < n; i++)
+    release((void*)all[i][0]);
+  heap_statistics(); /* checks the lists in the test build of the heap */
+  puts("malloc-collision: ok");
+  return 0;
+}

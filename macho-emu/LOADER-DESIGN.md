@@ -204,7 +204,9 @@ The thread that called `fork` ends the process of the child, also when it is not
 `fork` of the runtime ([libc/process/fork.c](src/macho-runtime/libc/process/fork.c)) takes the locks of the C library first, because  
 their owners do not exist in the child. A static lock is registered with `EMU_FORK_LOCK` and a rank  
 ([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)): a thread that holds a lock may only take one of a  
-higher rank. Register every new lock that a child may need.
+higher rank. Register every new lock that a child may need. The caches of `malloc` are not registered: `fork` takes those  
+that are free after all other locks and never waits for one (`emu_heap_fork`), because their holder may be suspended. The  
+others stay locked in the child, which uses the heap instead.
 
 ### vfork with `--native`
 

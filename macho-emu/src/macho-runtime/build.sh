@@ -346,6 +346,11 @@ step "Compiling crt1.o and the objects of libc.a"
 compile_objects
 par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
 par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
+# The heap with its checks and test hooks, which the self tests link in front of libc.a.
+mkdir -p "$O/heapcheck"
+for u in malloc free malloc_zone_statistics emu_heap_fork emu_heap_after_fork libc_data; do
+  par clang $UNIT_CL -DHEAP_CHECK -c "$O/src/$u.c" -o "$O/heapcheck/$u.o"
+done
 wait_jobs
 if [ $I386 = 1 ]; then
   # The variant names of the functions ($UNIX2003 and the like) that the C library does not define itself.

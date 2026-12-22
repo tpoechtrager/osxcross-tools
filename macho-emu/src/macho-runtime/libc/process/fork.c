@@ -4,12 +4,15 @@
 #include <emu-old-sdk.h>
 #include <errno.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <unistd.h>
 
 extern int emu_fork(void);
 extern void emu_mach_after_fork(void);    /* mach-ipc.c */
 extern void emu_stdio_after_fork(void);   /* stdio.c */
 extern void emu_threads_after_fork(void); /* pthread-stubs.c */
+extern uint64_t emu_heap_fork(void);      /* malloc.c */
+extern void emu_heap_after_fork(uint64_t held, int child);
 __attribute__((weak)) void emu_zones_lock(int on) { (void)on; } /* malloc-zone.c */
 
 /* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
@@ -66,8 +69,10 @@ static void library_locks(int on) {
 static pid_t copy_process(void) {
   library_locks(1);
 
+  uint64_t caches = emu_heap_fork();
   int r = emu_fork();
 
+  emu_heap_after_fork(caches, r == 0);
   if (r == 0)
     emu_threads_after_fork(); /* before a lock wakes a waiter of the parent */
   library_locks(0);

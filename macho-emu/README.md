@@ -959,6 +959,10 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
   (`EINVAL` for `madvise`).
 - An access that the protection forbids goes to a handler of `SIGBUS` (`BUS_ADRERR`), as on Darwin. Without  
   one, the program ends with 115 under Unicorn and with 112 (SIGSEGV) with `--native`.
+- `malloc` keeps free blocks of up to 1024 bytes in 64 caches, so that threads which allocate at the same time do not  
+  wait for the one lock of the heap. The number of the thread selects the cache, and a thread uses the heap directly while  
+  another one is at its cache. A cache keeps up to 32 blocks, and at most 16 KB, of each size: about 0.8 MB if a program  
+  uses all sizes. Memory of small blocks never goes back to the host.
 - `msync` writes shared file mappings back. `mlock` and `munlock` lock nothing. `minherit` changes  
   nothing: `fork` copies all memory except `MAP_SHARED` mappings (also with `MAP_ANON`), which parent and child share.  
   As on macOS 26, `madvise` keeps the contents of the pages, also with  
@@ -1310,7 +1314,8 @@ Real implementations of the functions that are easy to miss:
   `malloc_size` and `malloc_good_size` follow Darwin's size classes on 64-bit targets: 16 byte steps up to 1008, 512
   byte steps up to 32768 and whole pages above.  
   `free` clears blocks of up to 1008 bytes, as on macOS 26, where programs can depend on it without knowing. It does so  
-  for every platform.  
+  for every platform. A second `free` ends the program with `SIGABRT` while the block is still free and mapped, unless two  
+  threads free it at the same moment. Very large blocks are unmapped by `free`.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX and `IP_PKTINFO` and `IPV6_PKTINFO` for datagrams), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select` (also `select$DARWIN_EXTSN`), `sendfile`, `sendmsg_x`, `recvmsg_x`, `connectx`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
@@ -1444,8 +1449,10 @@ terminals has the major and minor numbers of Darwin (`/dev/null` is 3, 2).
 
 `fork` copies the process in all modes. As on macOS, the child has only the thread that called `fork`, no pending  
 signal, no timer and no kqueue, and the functions of `pthread_atfork` run in both processes. The locks of the C library  
-and of the malloc zones are free in the child. `vfork` makes such a copy with Unicorn, and the parent does not wait for  
-the child.
+and of the malloc zones are free in the child. If another thread was using a [cache of `malloc`](#memory) at the moment of  
+the `fork`, this cache and its free blocks are lost in the child, which uses the heap instead. The statistics of `malloc`  
+in the child can be off by the calls that were running in other threads. `vfork` makes such a copy with Unicorn, and the  
+parent does not wait for the child.
 
 With `--native`:
 
@@ -1661,11 +1668,15 @@ heap, so `free` takes a block of any of them. `malloc_zone_from_ptr` therefore n
 zone of the C library for such a block, not the zone it came from, and `malloc_destroy_zone` does not free  
 the blocks of the zone. A zone that the program registers itself (AddressSanitizer registers its own) gets  
 the calls through its function pointers, and `malloc_size` and `malloc_zone_from_ptr` ask it for pointers  
-that the heap did not return. As in libmalloc, `malloc_zone_register` makes the list read-only with  
-`mprotect` after it adds a zone. Purgeable memory is never purged. `aligned_alloc` allocates from  
+that the heap did not return. `malloc_zone_statistics` reports the whole heap for every zone.  
+`blocks_in_use` and `size_in_use` are exact while no other thread allocates or frees.  
+`max_size_in_use` and `size_allocated` are approximate: they can be too low or too high by what the  
+[caches of `malloc`](#memory) hold. As in libmalloc, `malloc_zone_register` makes the list read-only  
+with `mprotect` after it adds a zone. Purgeable memory is never purged. `aligned_alloc` allocates from  
 `malloc_default_zone()`, which a dylib can interpose for the calls inside the C library too: under  
-AddressSanitizer its blocks come from ASan's zone, as on macOS, where ASan's zone is the default zone. The  
-order of `malloc_zones` differs from macOS: there ASan's zone is the first one, here the C library's zone is.  
+AddressSanitizer its blocks come from ASan's zone, as on macOS, where ASan's zone is the default zone.  
+The order of `malloc_zones` differs from macOS: there ASan's zone is the first one, here the C  
+library's zone is.
 
 `os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
 stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  

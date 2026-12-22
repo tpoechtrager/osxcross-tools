@@ -82,6 +82,34 @@ struct blk {
 #endif
 #define HEAP_PURGE_ALIGN 0x4000 /* the largest page size of a guest */
 
+/* A cache of free blocks of the classes up to HEAP_SMALL in front of the heap (see cache_try). */
+#define HEAP_CACHES 64
+#define HEAP_BATCH 8 /* blocks that a cache takes from the heap at once, with the one for the caller */
+#define HEAP_BATCH_BYTES 0x1000
+#define HEAP_KEEP 32 /* blocks of a class that a cache may keep */
+#define HEAP_KEEP_BYTES 0x4000
+struct heap_cache {
+  volatile int lock;
+  size_t blocks, bytes; /* in use: allocated from this cache less freed into it, so only the sum of all is meaningful */
+  size_t counted;       /* the part of bytes that heap_in_caches contains; under heap_lock */
+  struct {
+    struct blk* first;
+    size_t n;
+  } bins[HEAP_SMALL / 16];
+} __attribute__((aligned(128))); /* a cache line of its own, and the one that x86 fetches with it */
+
+#ifdef HEAP_CHECK /* the build for the self tests (heapcheck in build.sh) */
+#define HEAP_TEST(...) __VA_ARGS__
+extern void (*heap_test_held)(void); /* called while the thread holds a cache */
+extern int heap_test_no_memory;      /* mappings of the heap fail */
+extern size_t heap_test_blocks;      /* made by the heap and not unmapped */
+extern size_t heap_test_lost;        /* of these, neither free nor in use: malloc_zone_statistics counts them */
+extern size_t heap_test_locked;      /* the free blocks in caches that are locked, counted at the same time */
+extern int heap_test_forked;         /* a child of fork may have lost blocks, otherwise a change of the number aborts */
+#else
+#define HEAP_TEST(...)
+#endif
+
 struct sink {
   char* buf;        /* NULL: write to fp, or count only if fp is NULL */
   size_t size, pos; /* buffer capacity and characters wanted so far */
@@ -112,8 +140,10 @@ __attribute__((unused)) static inline word word_at(const void* p) {
 #define MAXATEXIT 64
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
 extern char *heap_cur, *heap_end;
-extern size_t heap_in_use, heap_in_use_max;  /* of the blocks in use, for malloc_zone_statistics */
-extern unsigned heap_blocks;
+extern struct heap_cache heap_caches[HEAP_CACHES];
+/* For malloc_zone_statistics: the blocks in use that did not come from a cache, and the largest sum with the caches. */
+extern size_t heap_blocks, heap_in_use, heap_in_use_max;
+extern size_t heap_in_caches; /* the bytes of the caches when each was at the heap last */
 extern uintptr_t heap_lo, heap_hi; /* span of the memory of the heap */
 extern unsigned heap_threads;
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
@@ -125,6 +155,9 @@ extern char** env_owned;
 extern size_t env_owned_count, env_owned_room;
 extern char** env_array;
 size_t emu_heap_size(const void* p);
+uint64_t emu_heap_fork(void); /* libc/process/fork.c */
+void emu_heap_after_fork(uint64_t held, int child);
+extern unsigned long emu_tself(void);
 int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgraph(int),
     islower(int);
 int isprint(int), ispunct(int), isspace(int), isupper(int), isxdigit(int), toupper(int),
