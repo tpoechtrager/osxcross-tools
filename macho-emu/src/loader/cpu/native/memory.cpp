@@ -366,6 +366,52 @@ bool NativeCpu::write(uint64_t addr, const void* buf, size_t n) {
   return true;
 }
 
+// The mappings of the helper process, which hold those of the program, as the kernel lists them. Before the helper
+// runs: those of the program and the area of the helper.
+bool NativeCpu::region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) {
+  FILE* f = pid > 0 ? fopen(fmt("/proc/%d/maps", (int)pid).c_str(), "re") : nullptr;
+
+  if (f) {
+    char line[512];
+    bool found = false;
+
+    while (!found && fgets(line, sizeof line, f)) {
+      unsigned long long s, e;
+      char p[5];
+
+      if (sscanf(line, "%llx-%llx %4s", &s, &e, p) == 3 && e > addr) {
+        *start = s;
+        *end = e;
+        *prot = (p[0] == 'r' ? MEM_R : 0) | (p[1] == 'w' ? MEM_W : 0) | (p[2] == 'x' ? MEM_X : 0);
+        found = true;
+      }
+    }
+
+    fclose(f);
+    return found;
+  }
+
+  auto it = regions.upper_bound(addr);
+
+  if (it != regions.begin() && std::prev(it)->second.end > addr) {
+    --it;
+  }
+
+  bool helperFirst = area.hi > addr && (it == regions.end() || area.lo < it->first);
+
+  if (helperFirst) {
+    *start = area.lo;
+    *end = area.hi;
+    *prot = MEM_R | MEM_X;
+  } else if (it != regions.end()) {
+    *start = it->first;
+    *end = it->second.end;
+    *prot = it->second.prot;
+  }
+
+  return helperFirst || it != regions.end();
+}
+
 NativeCpu::Region* NativeCpu::find(uint64_t addr) {
   auto it = regions.upper_bound(addr);
 

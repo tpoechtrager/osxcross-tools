@@ -90,6 +90,8 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
     highMap.release(a, e, page, unmap);
   }
 
+  releaseFar(a, e);
+
   // Runs of pages in one call: Unicorn splits its region at every call.
   for (auto it = vmPages.lower_bound(a / page); it != vmPages.end() && *it < e / page;) {
     uint64_t first = *it, next = first;
@@ -149,13 +151,25 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     m.unmap(s, n);
   };
 
+  bool far = false;
+
   if (fixed) {
-    // Only inside the areas of mmap, where the loader keeps nothing of its own.
-    if (addr + size < addr || (!r->contains(addr, addr + size) && !(r = &lowMap)->contains(addr, addr + size))) {
+    // Inside the areas of mmap, where the loader keeps nothing of its own, or where nothing is mapped (except
+    // other such mappings).
+    if (addr + size < addr) {
       return -NoMemory;
     }
 
-    r->take(addr, addr + size, page, unmap);
+    if (!r->contains(addr, addr + size) && !(r = &lowMap)->contains(addr, addr + size)) {
+      if (!farFree(addr, addr + size)) {
+        return -NoMemory;
+      }
+
+      releaseFar(addr, addr + size);
+      far = true;
+    } else {
+      r->take(addr, addr + size, page, unmap);
+    }
   } else if (!r->alloc(size, page, &addr)) {
     return -NoMemory;
   }
@@ -191,8 +205,14 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
     }
   }
 
+  if (ok && far) {
+    farMaps[addr] = addr + size;
+  }
+
   if (!ok) {
-    if (fixed) {
+    if (far) {
+      // nothing was reserved
+    } else if (fixed) {
       r->release(addr, addr + size, page, [](uint64_t, uint64_t) {});
     } else {
       r->cancel(addr, size, page);
@@ -309,6 +329,10 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
       machine.setRet(badRange ? -Invalid : ok ? 0 : -NoMemory);
       return;
     }
+
+    case guest::Call::VmQuery:
+      sysVmQuery(r0, r1, r2);
+      return;
 
     case guest::Call::CacheFlush: // sys_icache_invalidate(addr, len): code that the program wrote. With --native on
                                   // ARM the instruction cache does not see it otherwise; 32-bit ARM cannot flush it in

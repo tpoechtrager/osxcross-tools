@@ -321,6 +321,13 @@ mem-guard-write mem-guard 115 -- --env MODE=write
 mem-guard-none mem-guard 115 -- --env MODE=none
 mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
+# The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
+# task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan
+# (only --native so far).
+TABLE="$TABLE
+vm-region vm-region 0"
+[ -n "$NATIVE_OPT" ] && TABLE="$TABLE
+vm-region-far vm-region 0 -- --env FAR=1"
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
 if [ $EMU_ARCH != armv6 ]; then

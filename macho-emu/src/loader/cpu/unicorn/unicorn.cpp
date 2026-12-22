@@ -194,6 +194,29 @@ public:
     return true;
   }
 
+  bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override {
+    uc_mem_region* r = nullptr;
+    uint32_t n = 0;
+    bool found = false;
+
+    if (ucf->mem_regions(uc, &r, &n) != UC_ERR_OK) {
+      return false;
+    }
+
+    for (uint32_t i = 0; i < n; i++) { // END is the last byte
+      if (r[i].end >= addr && (!found || r[i].begin < *start)) {
+        *start = r[i].begin;
+        *end = r[i].end + 1;
+        *prot = (r[i].perms & UC_PROT_READ ? MEM_R : 0) | (r[i].perms & UC_PROT_WRITE ? MEM_W : 0) |
+                (r[i].perms & UC_PROT_EXEC ? MEM_X : 0);
+        found = true;
+      }
+    }
+
+    ucf->free(r);
+    return found;
+  }
+
   uint8_t* hostPtr(uint64_t addr, size_t n, bool) override {
     auto it = blocks.upper_bound(addr);
 

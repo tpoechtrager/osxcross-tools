@@ -66,6 +66,7 @@ enum Call : uint64_t {
   CacheFlush = 0x1041, // sys_icache_invalidate(addr, len)
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386, the base of %gs of the calling thread
+  VmQuery = 0x10a0, // the mappings for mach_vm_region and the address limits of task_info (syscalls/memory.cpp)
 };
 
 } // namespace guest

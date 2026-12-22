@@ -88,6 +88,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
     {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
     {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
+    {guest::Call::VmQuery, "VmQuery", Result::Plain, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -518,6 +519,10 @@ void Syscalls::dispatchTraced() {
 
     case guest::Call::SysInfo: // what, buffer, size
       args = dec(r0) + ", " + ptr(r1) + ", " + size(r2);
+      break;
+
+    case guest::Call::VmQuery: // what, address, block
+      args = dec(r0) + ", " + ptr(r1) + ", " + ptr(r2);
       break;
 
     default: // Abort, GetPid, GetPpid, Fork, Arc4Random, ThreadYield, ThreadExit

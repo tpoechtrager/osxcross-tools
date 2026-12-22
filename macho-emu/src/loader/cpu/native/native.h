@@ -79,6 +79,8 @@ public:
 
   bool write(uint64_t addr, const void* buf, size_t n) override;
 
+  bool region(uint64_t addr, uint64_t* start, uint64_t* end, int* prot) override;
+
   // ---- Cpu ----
   uint64_t regVal(int slot) const;
 
