@@ -506,7 +506,7 @@ fi
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # fork with --native works as vfork for 64-bit programs only.
-case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
+case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin) ');; esac
 # libproc.h exists in the macOS SDK only
 [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
 libproc libproc 0 -- --timeout 60"
