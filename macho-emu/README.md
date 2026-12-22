@@ -326,9 +326,12 @@ Dylibs loaded at launch can replace functions with a `__DATA,__interpose` sectio
 replacement applies to the imports of all other images, including those of `dlopen`. Inside the C  
 library image only the calls of the functions in  
 [interposable.c](src/macho-runtime/dyld/interposable.c) reach it: `malloc`, `calloc`, `realloc`,  
-`reallocf`, `free`, `valloc`, `posix_memalign`, `aligned_alloc`, `malloc_size` and `malloc_good_size`.  
+`reallocf`, `free`, `valloc`, `posix_memalign`, `aligned_alloc`, `malloc_size`, `malloc_good_size`, `memcpy`,  
+`memmove`, `memset`, `strcpy`, `strncpy`, `strcat` and `strncat`.  
 So the memory that `strdup`, `getline` or `realpath` return comes from a replaced `malloc`, as on  
-macOS, where these calls cross from libsystem_c to libsystem_malloc. The other calls inside the C  
+macOS, where these calls cross from libsystem_c to libsystem_malloc. The checked `__strcpy_chk` and  
+`__strcat_chk` (what the SDK headers make of `strcpy` and `strcat`) call `memmove`, as on macOS, so that an  
+AddressSanitizer runtime sees the access. The other calls inside the C  
 library keep its own functions. As on macOS 26, `dlsym` returns the replacement for every handle, also  
 to the interposer itself.
 

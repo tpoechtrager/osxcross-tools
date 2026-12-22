@@ -12,6 +12,9 @@ int lib_owned(const void* p);
 int lib_foreign(void);
 int lib_dlsym(void);
 int lib_dlfcn_mallocs(void);
+int lib_memmoves(void);
+char* __strcpy_chk(char*, const char*, unsigned long);
+char* __strcat_chk(char*, const char*, unsigned long);
 
 int main(int argc, char** argv) {
   (void)argc;
@@ -52,6 +55,17 @@ int main(int argc, char** argv) {
   if (!lib_owned(c))
     return 9;
   free(c);
+
+  /* The checked strcpy and strcat of the C library reach a replaced memmove, as on macOS (an AddressSanitizer
+     runtime sees the access that way). */
+  char buf[16];
+  int before = lib_memmoves();
+  char* (*volatile cpy)(char*, const char*, unsigned long) = __strcpy_chk; /* not folded by the compiler */
+  char* (*volatile cat)(char*, const char*, unsigned long) = __strcat_chk;
+  cpy(buf, "ab", sizeof buf);
+  cat(buf, "cd", sizeof buf);
+  if (strcmp(buf, "abcd") || lib_memmoves() - before != 2)
+    return 12;
 
   if (lib_foreign())
     return 10;

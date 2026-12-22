@@ -1140,43 +1140,6 @@ char* tmpnam(char* s) {
 
 /* ---- misc ---- */
 
-/* The SDK headers turn memcpy and friends into these checked variants when
-   optimizing. The object size is not checked here. */
-void* __memcpy_chk(void* d, const void* s, size_t n, size_t os) {
-  (void)os;
-  return memcpy(d, s, n);
-}
-
-void* __memmove_chk(void* d, const void* s, size_t n, size_t os) {
-  (void)os;
-  return memmove(d, s, n);
-}
-
-void* __memset_chk(void* d, int c, size_t n, size_t os) {
-  (void)os;
-  return memset(d, c, n);
-}
-
-char* __strcpy_chk(char* d, const char* s, size_t os) {
-  (void)os;
-  return strcpy(d, s);
-}
-
-char* __strncpy_chk(char* d, const char* s, size_t n, size_t os) {
-  (void)os;
-  return strncpy(d, s, n);
-}
-
-char* __strcat_chk(char* d, const char* s, size_t os) {
-  (void)os;
-  return strcat(d, s);
-}
-
-char* __strncat_chk(char* d, const char* s, size_t n, size_t os) {
-  (void)os;
-  return strncat(d, s, n);
-}
-
 int __vsnprintf_chk(char* b, size_t n, int fl, size_t os, const char* f, va_list ap) {
   (void)fl;
   (void)os;

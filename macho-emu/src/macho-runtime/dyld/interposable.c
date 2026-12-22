@@ -57,3 +57,25 @@ INTERPOSABLE_VOID(free, (void* p), (p))
 #ifdef EMU_HAS_malloc_default_zone
 INTERPOSABLE(void*, malloc_default_zone, (void), ())
 #endif
+/* The functions that the checked variants in libc/string-chk.c call, and that an AddressSanitizer runtime replaces. */
+#ifdef EMU_HAS_memcpy
+INTERPOSABLE(void*, memcpy, (void* d, const void* s, size_t n), (d, s, n))
+#endif
+#ifdef EMU_HAS_memmove
+INTERPOSABLE(void*, memmove, (void* d, const void* s, size_t n), (d, s, n))
+#endif
+#ifdef EMU_HAS_memset
+INTERPOSABLE(void*, memset, (void* d, int c, size_t n), (d, c, n))
+#endif
+#ifdef EMU_HAS_strcpy
+INTERPOSABLE(char*, strcpy, (char* d, const char* s), (d, s))
+#endif
+#ifdef EMU_HAS_strncpy
+INTERPOSABLE(char*, strncpy, (char* d, const char* s, size_t n), (d, s, n))
+#endif
+#ifdef EMU_HAS_strcat
+INTERPOSABLE(char*, strcat, (char* d, const char* s), (d, s))
+#endif
+#ifdef EMU_HAS_strncat
+INTERPOSABLE(char*, strncat, (char* d, const char* s, size_t n), (d, s, n))
+#endif

@@ -1,5 +1,6 @@
 /* libinterposelibc.dylib for interpose-libc.c: replaces malloc, calloc, realloc, free and malloc_size with blocks that
-   carry a mark before the address. Its own calls of malloc and free reach the C library's. */
+   carry a mark before the address, and memmove with a counter. Its own calls of malloc and free reach the C
+   library's. */
 #include <dlfcn.h>
 #include <stdlib.h>
 #include <string.h>
@@ -58,7 +59,15 @@ static size_t my_malloc_size(const void* p) {
   return lib_owned(p) ? malloc_size((const char*)p - 16) - 16 : malloc_size(p);
 }
 
+static int memmoves;
+
+static void* my_memmove(void* d, const void* s, size_t n) {
+  memmoves++;
+  return memmove(d, s, n);
+}
+
 int lib_foreign(void) { return foreign; }
+int lib_memmoves(void) { return memmoves; }
 
 /* The number of calls of malloc from a dlsym that finds its symbol and from dladdr; plus 1 when dlerror then
    has no message for a failed dlsym. AddressSanitizer calls dlsym while it initializes itself, and its malloc
@@ -96,4 +105,5 @@ __attribute__((used)) static struct {
     {(const void*)my_realloc, (const void*)realloc},
     {(const void*)my_free, (const void*)free},
     {(const void*)my_malloc_size, (const void*)malloc_size},
+    {(const void*)my_memmove, (const void*)memmove},
 };
