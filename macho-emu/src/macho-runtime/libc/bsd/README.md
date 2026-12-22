@@ -15,6 +15,7 @@ include path and `shim/compat.h` included.
 | `radixsort.c` | FreeBSD 14.3.0 `lib/libc/stdlib` | BSD, 3 clauses | none |
 | `setmode.c`, `getbsize.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | none |
 | `strtofflags.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | flags that Darwin lacks are left out, `restricted` and `compressed` added |
+| `getcap.c` | FreeBSD 14.3.0 `lib/libc/gen` | BSD, 3 clauses | none; `shim/db.h` has no Berkeley DB, so `<file>.db` is not read |
 
 `fparseln` and `hsearch` are the runtime's own: the BSD files of `fparseln` and of the older `hcreate` have a
 license with an advertising clause.

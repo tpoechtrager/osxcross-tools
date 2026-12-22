@@ -1302,6 +1302,7 @@ Real implementations of the functions that are easy to miss:
 - `err`, `warn` and their relatives, `errc`, `warnc`, `err_set_file`, `err_set_exit` and `err_set_exit_b`.  
 - `setmode`, `getmode`, `strtofflags`, `fflagstostr`, `getbsize` (FreeBSD's), `devname`, `devname_r`, `getwd`,  
   `sranddev`, `user_from_uid` and `group_from_gid`.  
+- The `cgetent(3)` family of capability files (FreeBSD's; `<file>.db` is not read).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
