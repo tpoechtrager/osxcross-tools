@@ -750,6 +750,40 @@ TEST("the steps of an app") {
   CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
 }
 
+TEST("a localized group in a Copy Files phase") {
+  // The files of the group are copied, not the folder that the group is in.
+  Planned p;
+  makePlan("app", "app", {{"ARCHS", "x86_64"}}, p);
+
+  for (auto &phase : p.project.buildPhases) {
+    if (phase.second.type != project::RESOURCES)
+      continue;
+
+    phase.second.type = project::COPY_FILES;
+    phase.second.dstSubfolderSpec = 7; // Resources
+    phase.second.dstPath = "Sub";
+  }
+
+  const std::vector<plan::Step> steps =
+      plan::planTarget(p.project, *p.project.findTarget("app"),
+                       p.settings.table, {});
+  const std::string dir = harness::projectDir("app");
+  const std::string sub =
+      dir + "/build/Debug/app.app/Contents/Resources/Sub/";
+  std::string copied;
+
+  for (const plan::Step &step : steps) {
+    if (step.kind == "Copy")
+      copied += step.title.substr(sub.size()) + ",";
+  }
+
+  CHECK_EQ(copied, "data.txt " + dir + "/data.txt,"
+                   "en.lproj/Localizable.strings " + dir +
+                       "/en.lproj/Localizable.strings,"
+                       "de.lproj/Localizable.strings " + dir +
+                       "/de.lproj/Localizable.strings,");
+}
+
 TEST("GENERATE_PKGINFO_FILE") {
   // The default is YES only for applications.
   Planned p;

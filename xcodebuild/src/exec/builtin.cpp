@@ -44,6 +44,11 @@ bool writeContent(const std::string &path, const std::string &content,
   return true;
 }
 
+// If path is dir or in it.
+bool isIn(const std::string &path, const std::string &dir) {
+  return path == dir || util::startsWith(path, dir + "/");
+}
+
 // builtin-copy [options] <source>... <directory>: copies each source into
 // the directory, replacing what is there. -exclude names a pattern of
 // names to leave out; -resolve-src-symlinks copies what a source that is a
@@ -96,6 +101,19 @@ bool runCopy(const std::vector<std::string> &args, std::string &error) {
 
     if (!util::pathExists(source)) {
       error = path + ": No such file or directory";
+      return false;
+    }
+
+    // The copy would never end, or remove the source.
+    const std::string realSource = util::getRealPath(source);
+    const std::string realDestination =
+        util::joinPath(util::getRealPath(util::getDirName(destination)),
+                       util::getBaseName(destination));
+
+    if (isIn(realDestination, realSource) ||
+        isIn(realSource, realDestination)) {
+      error = "unable to copy '" + path + "' into itself ('" + destination +
+              "')";
       return false;
     }
 

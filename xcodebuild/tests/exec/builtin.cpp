@@ -155,6 +155,17 @@ TEST("a framework is copied without its headers") {
   CHECK_CONTAINS(error, "/none: No such file or directory");
 }
 
+TEST("a folder is not copied into itself") {
+  const std::string dir = ut::tmpDir() + "/project";
+  REQUIRE(ut::writeFile(dir + "/a.txt", "data"));
+  std::string error;
+  CHECK(!run(makeStep("Copy", {"builtin-copy", dir, dir + "/build"}), error));
+  CHECK_CONTAINS(error, "into itself");
+  CHECK(!run(makeStep("Copy", {"builtin-copy", dir + "/a.txt", dir}), error));
+  CHECK_CONTAINS(error, "into itself");
+  CHECK(util::isRegularFile(dir + "/a.txt"));
+}
+
 TEST("a source that is a link is copied as the file it points to") {
   REQUIRE(ut::writeFile(ut::tmpDir() + "/real.txt", "data"));
   const std::string link = ut::tmpDir() + "/data.txt";

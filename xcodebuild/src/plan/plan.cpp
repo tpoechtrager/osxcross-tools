@@ -1172,42 +1172,64 @@ struct Planner {
       if (!file)
         continue;
 
-      const std::string source =
-          getPath(project, table, file->fileRef);
+      auto ref = project.fileReferences.find(file->fileRef);
 
-      if (source.empty())
-        continue;
-
-      bool codeSign = false;
-      bool removeHeaders = false;
-
-      for (const std::string &attribute : file->attributes) {
-        codeSign |= attribute == "CodeSignOnCopy";
-        removeHeaders |= attribute == "RemoveHeadersOnCopy";
+      if (ref != project.fileReferences.end() &&
+          ref->second.isa == "PBXVariantGroup") {
+        for (const std::string &child : ref->second.children)
+          copyFile(phase, *file, child, folder, dir);
+      } else {
+        copyFile(phase, *file, file->fileRef, folder, dir);
       }
-
-      makeLayoutDir(folder);
-      usedDirs.insert(dir);
-      const std::string copied =
-          util::joinPath(dir, util::getBaseName(source));
-      Step &copy =
-          addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
-
-      if (getSuffix(source) != "framework")
-        continue;
-
-      // Xcode copies a framework again in every build, signs the copy and
-      // the product again and processes the Info.plist again (measured
-      // with multi-target and embed).
-      copy.always = true;
-      copiesFramework = true;
-
-      if (phase.dstSubfolderSpec == project::FRAMEWORKS_FOLDER)
-        embeddedFrameworks.push_back(copied);
-
-      if (codeSign)
-        signCopy(copied);
     }
+  }
+
+  // Copies one file of a Copy Files phase to dir, or to the .lproj folder in
+  // dir if it is in one. The step for the layout creates folder.
+  void copyFile(const project::BuildPhase &phase,
+                const project::BuildFile &file, const std::string &id,
+                const std::string &folder, std::string dir) {
+    const std::string source = getPath(project, table, id);
+
+    if (source.empty())
+      return;
+
+    bool codeSign = false;
+    bool removeHeaders = false;
+
+    for (const std::string &attribute : file.attributes) {
+      codeSign |= attribute == "CodeSignOnCopy";
+      removeHeaders |= attribute == "RemoveHeadersOnCopy";
+    }
+
+    makeLayoutDir(folder);
+    usedDirs.insert(dir);
+    dir = addLanguage(dir, source);
+    const std::string copied = util::joinPath(dir, util::getBaseName(source));
+    Step &copy = addCopy("Copy", source, dir, /*phase=*/true, removeHeaders);
+
+    if (getSuffix(source) != "framework")
+      return;
+
+    // Xcode copies a framework again in every build, signs the copy and the
+    // product again and processes the Info.plist again (measured with
+    // multi-target and embed).
+    copy.always = true;
+    copiesFramework = true;
+
+    if (phase.dstSubfolderSpec == project::FRAMEWORKS_FOLDER)
+      embeddedFrameworks.push_back(copied);
+
+    if (codeSign)
+      signCopy(copied);
+  }
+
+  // The folder in dir for a copy of source: that of its language if source
+  // is in a .lproj folder, otherwise dir.
+  static std::string addLanguage(const std::string &dir,
+                                 const std::string &source) {
+    const std::string parent = util::getBaseName(util::getDirName(source));
+    return getSuffix(parent) == "lproj" ? util::joinPath(dir, parent) : dir;
   }
 
   // Signs a framework that was copied into the product. The signature is
@@ -1247,13 +1269,7 @@ struct Planner {
     const std::string folder =
         util::joinPath(table.get("TARGET_BUILD_DIR"),
                        table.get("UNLOCALIZED_RESOURCES_FOLDER_PATH"));
-    std::string dir = folder;
-    const std::string parent =
-        util::getBaseName(util::getDirName(source));
-
-    if (getSuffix(parent) == "lproj")
-      dir = util::joinPath(folder, parent);
-
+    const std::string dir = addLanguage(folder, source);
     makeLayoutDir(folder);
     usedDirs.insert(folder);
     const std::string name = util::getBaseName(source);
