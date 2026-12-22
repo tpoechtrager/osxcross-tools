@@ -8,6 +8,17 @@ extern initfn mod_end[] __asm("section$end$__DATA$__mod_init_func");
 extern initfn ctor_start[] __asm("section$start$__TEXT$__constructor");
 extern initfn ctor_end[] __asm("section$end$__TEXT$__constructor");
 
+/* Each section of an image must have a size: the linker creates an empty section for the references above, and
+   sanitizer runtimes that build a module map of the image report an empty section that starts where the next one
+   does as an overlap ("Invalid dyld module map"). */
+static void no_init(int argc, char** argv, char** envp) {
+  (void)argc;
+  (void)argv;
+  (void)envp;
+}
+__attribute__((used, section("__DATA,__mod_init_func"))) static initfn mod_dummy = no_init;
+__attribute__((used, section("__TEXT,__constructor"))) static initfn ctor_dummy = no_init;
+
 void run_mod_init(void) {
   for (initfn* p = mod_start; p < mod_end; p++)
     (*p)(0, 0, 0);
