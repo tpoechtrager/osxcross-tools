@@ -215,7 +215,8 @@ pty pty 0 -- --timeout 60
 pty-fork pty-fork 0 -- --timeout 60
 pty-ctty pty-ctty 0 -- --timeout 60
 pty-pgrp pty-pgrp 0 -- --timeout 60
-attrlist attrlist 0 -- --timeout 60"
+attrlist attrlist 0 -- --timeout 60
+attrlist-volume attrlist-volume 0 -- --timeout 60"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE

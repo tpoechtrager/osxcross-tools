@@ -43,6 +43,16 @@ enum { FILE_LINKCOUNT = 1, FILE_TOTALSIZE = 2, FILE_ALLOCSIZE = 4, FILE_IOBLOCKS
        FILE_DATAALLOCSIZE = 0x400 };
 #define FILE_SUPPORTED (FILE_LINKCOUNT | FILE_TOTALSIZE | FILE_ALLOCSIZE | FILE_IOBLOCKSIZE | FILE_DATALENGTH | FILE_DATAALLOCSIZE)
 
+enum {
+  VOL_FSTYPE = 0x1, VOL_SIGNATURE = 0x2, VOL_SIZE = 0x4, VOL_SPACEFREE = 0x8, VOL_SPACEAVAIL = 0x10, VOL_MINALLOCATION = 0x20,
+  VOL_ALLOCATIONCLUMP = 0x40, VOL_IOBLOCKSIZE = 0x80, VOL_MOUNTPOINT = 0x1000, VOL_NAME = 0x2000, VOL_MOUNTFLAGS = 0x4000,
+  VOL_MOUNTEDDEVICE = 0x8000, VOL_CAPABILITIES = 0x20000, VOL_FSTYPENAME = 0x100000, VOL_SPACEUSED = 0x800000
+};
+#define VOL_INFO 0x80000000u
+#define VOL_SUPPORTED (VOL_FSTYPE | VOL_SIGNATURE | VOL_SIZE | VOL_SPACEFREE | VOL_SPACEAVAIL | VOL_MINALLOCATION | \
+                       VOL_ALLOCATIONCLUMP | VOL_IOBLOCKSIZE | VOL_MOUNTPOINT | VOL_NAME | VOL_MOUNTFLAGS | \
+                       VOL_MOUNTEDDEVICE | VOL_CAPABILITIES | VOL_FSTYPENAME | VOL_SPACEUSED)
+
 enum { OPT_NOFOLLOW = 1, OPT_REPORT_FULLSIZE = 4, OPT_PACK_INVAL_ATTRS = 8 };
 enum { VNON, VREG, VDIR, VBLK, VCHR, VLNK, VSOCK, VFIFO };
 
@@ -103,15 +113,21 @@ static int build(struct out* o, const struct emu_attrlist* al, const struct stat
   uint32_t cmn = al->commonattr, dir = al->dirattr, file = al->fileattr;
   int isdir = S_ISDIR(st->st_mode);
   uint32_t ret_cmn = 0, ret_dir = 0, ret_file = 0;
-  size_t name_at = 0, full_at = 0, ret_at = 0;
+  uint32_t vol = al->volattr, ret_vol = 0;
+  size_t ref_at[6], ret_at = 0;
+  const char* ref_s[6];
+  int nref = 0;
+  const char* mnt = fs->f_mntonname;
+  const char* vname = strrchr(mnt, '/') && strrchr(mnt, '/')[1] ? strrchr(mnt, '/') + 1 : mnt;
 
-  if ((al->volattr || al->forkattr) && !(options & OPT_PACK_INVAL_ATTRS)) {
+  if ((al->forkattr || (vol & ~(uint32_t)(VOL_SUPPORTED | VOL_INFO))) && !(options & OPT_PACK_INVAL_ATTRS)) {
     errno = EINVAL;
     return -1;
   }
 
   /* what is returned */
   ret_cmn = cmn & (CMN_SUPPORTED | CMN_RETURNED_ATTRS);
+  ret_vol = vol & VOL_SUPPORTED;
   ret_dir = isdir ? dir & DIR_SUPPORTED : 0;
   ret_file = !isdir ? file & FILE_SUPPORTED : 0;
 
@@ -127,14 +143,15 @@ static int build(struct out* o, const struct emu_attrlist* al, const struct stat
   if (cmn & CMN_RETURNED_ATTRS) {
     ret_at = o->len;
     put32(o, ret_cmn);
-    put32(o, 0);
+    put32(o, ret_vol);
     put32(o, ret_dir);
     put32(o, ret_file);
     put32(o, 0);
   }
 
   if (ret_cmn & CMN_NAME) {
-    name_at = o->len;
+    ref_at[nref] = o->len;
+    ref_s[nref++] = name;
     put32(o, 0);
     put32(o, 0);
   }
@@ -176,12 +193,64 @@ static int build(struct out* o, const struct emu_attrlist* al, const struct stat
   if (ret_cmn & CMN_FILEID)
     put64(o, (uint64_t)st->st_ino);
   if (ret_cmn & CMN_FULLPATH) {
-    full_at = o->len;
+    ref_at[nref] = o->len;
+    ref_s[nref++] = full;
     put32(o, 0);
     put32(o, 0);
   }
   if (ret_cmn & CMN_ERROR)
     put32(o, 0);
+
+  /* the volume attributes of the file system that holds the object */
+  if (ret_vol & VOL_FSTYPE)
+    put32(o, (uint32_t)fs->f_type);
+  if (ret_vol & VOL_SIGNATURE)
+    put32(o, 0);
+  if (ret_vol & VOL_SIZE)
+    put64(o, (uint64_t)fs->f_blocks * fs->f_bsize);
+  if (ret_vol & VOL_SPACEFREE)
+    put64(o, (uint64_t)fs->f_bavail * fs->f_bsize);
+  if (ret_vol & VOL_SPACEAVAIL)
+    put64(o, (uint64_t)fs->f_bavail * fs->f_bsize);
+  if (ret_vol & VOL_MINALLOCATION)
+    put64(o, fs->f_bsize);
+  if (ret_vol & VOL_ALLOCATIONCLUMP)
+    put64(o, fs->f_bsize);
+  if (ret_vol & VOL_IOBLOCKSIZE)
+    put32(o, (uint32_t)fs->f_iosize ? (uint32_t)fs->f_iosize : fs->f_bsize);
+  if (ret_vol & VOL_MOUNTPOINT) {
+    ref_at[nref] = o->len;
+    ref_s[nref++] = mnt;
+    put32(o, 0);
+    put32(o, 0);
+  }
+  if (ret_vol & VOL_NAME) {
+    ref_at[nref] = o->len;
+    ref_s[nref++] = vname;
+    put32(o, 0);
+    put32(o, 0);
+  }
+  if (ret_vol & VOL_MOUNTFLAGS)
+    put32(o, fs->f_flags);
+  if (ret_vol & VOL_MOUNTEDDEVICE) {
+    ref_at[nref] = o->len;
+    ref_s[nref++] = fs->f_mntfromname;
+    put32(o, 0);
+    put32(o, 0);
+  }
+  if (ret_vol & VOL_CAPABILITIES) { /* what macOS reports for APFS: the file systems of the host are not examined */
+    static const uint32_t caps[8] = {0x019b6edf, 0x00af6fc7, 0, 0, 0x07ffffff, 0x00ffffff, 0, 0};
+
+    put(o, caps, sizeof caps);
+  }
+  if (ret_vol & VOL_FSTYPENAME) {
+    ref_at[nref] = o->len;
+    ref_s[nref++] = fs->f_fstypename;
+    put32(o, 0);
+    put32(o, 0);
+  }
+  if (ret_vol & VOL_SPACEUSED)
+    put64(o, ((uint64_t)fs->f_blocks - fs->f_bfree) * fs->f_bsize);
 
   if (isdir) {
     if (ret_dir & DIR_LINKCOUNT)
@@ -210,19 +279,14 @@ static int build(struct out* o, const struct emu_attrlist* al, const struct stat
   }
 
   /* the data of the references, each with its NUL, then the padding to 4 bytes */
-  struct { size_t at; const char* s; } refs[2] = {{name_at, name}, {full_at, full}};
+  for (int i = 0; i < nref; i++) {
+    uint32_t ref[2], n = (uint32_t)strlen(ref_s[i]) + 1;
 
-  for (int i = 0; i < 2; i++) {
-    if (!refs[i].at)
-      continue;
-
-    uint32_t ref[2], n = (uint32_t)strlen(refs[i].s) + 1;
-
-    ref[0] = (uint32_t)(o->len - refs[i].at);
+    ref[0] = (uint32_t)(o->len - ref_at[i]);
     ref[1] = n;
-    if (refs[i].at + 8 <= sizeof o->buf)
-      memcpy(o->buf + refs[i].at, ref, 8);
-    put(o, refs[i].s, n);
+    if (ref_at[i] + 8 <= sizeof o->buf)
+      memcpy(o->buf + ref_at[i], ref, 8);
+    put(o, ref_s[i], n);
     while (o->len & 3)
       put(o, "", 1);
   }

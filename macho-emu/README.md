@@ -444,7 +444,7 @@ a link finds none and cannot set one.
 Supported are the common attributes `NAME`, `DEVID`, `FSID`, `OBJTYPE`, `OBJTAG` (0), `OBJID`, the four times,  
 `BKUPTIME` (0), `OWNERID`, `GRPID`, `ACCESSMASK`, `FLAGS`, `FILEID`, `FULLPATH` and `ERROR`, the directory  
 attributes `LINKCOUNT`, `ENTRYCOUNT`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH` and the file attributes  
-`LINKCOUNT`, `TOTALSIZE`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH`, `DATAALLOCSIZE`. Volume and fork attributes are  
+`LINKCOUNT`, `TOTALSIZE`, `ALLOCSIZE`, `IOBLOCKSIZE`, `DATALENGTH`, `DATAALLOCSIZE`. The volume attributes `FSTYPE`, `SIGNATURE` (0), `SIZE`, `SPACEFREE` and `SPACEAVAIL` (both the blocks available to users), `MINALLOCATION`, `ALLOCATIONCLUMP`, `IOBLOCKSIZE`, `MOUNTPOINT`, `NAME` (the last component of the mount point), `MOUNTFLAGS`, `MOUNTEDDEVICE`, `CAPABILITIES` (the values that macOS gives for APFS, the host's file system is not examined), `FSTYPENAME` and `SPACEUSED` are there. Other volume attributes and the fork attributes are  
 not (`EINVAL`, or left out with `FSOPT_PACK_INVAL_ATTRS`); `PARENTID`, `UUID` and the like are not returned.  
 `setattrlist` and `fsetattrlist` set the modification and access time, owner, group and mode. A buffer that is too  
 small gets the part that fits. Test: [attrlist.c](tests/selftest/attrlist.c) (64-bit only).  
