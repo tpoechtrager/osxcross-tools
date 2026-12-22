@@ -1,0 +1,12 @@
+exit 0
+--- stdout
+hello
+realpath ok
+getline -1
+asprintf 4 42-x
+posix_memalign 0
+aligned 1
+calloc 0
+done
+--- report
+

@@ -694,6 +694,17 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
+# AddressSanitizer of the GCC fork (tests/asan-gcc/run.sh, x86_64 only; skipped without a GCC with libasan).
+asan_gcc_check() {
+  [ $EMU_ARCH = x86_64 ] || return
+  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  local out rc
+  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_GCC_OUT="$OUT/asan-gcc" \
+    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan-gcc/run.sh" 2>&1); rc=$?
+  case $out in *skipped*) echo "limit asan-gcc: $(echo "$out" | head -1)"; return;; esac
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^asan-gcc '; echo "FAIL asan-gcc: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+}
 # UndefinedBehaviorSanitizer reports (tests/ubsan/run.sh, like asan_check; skipped without LLVM's UBSan runtime).
 ubsan_check() {
   case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
@@ -715,6 +726,7 @@ if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
+if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1017,6 +1029,7 @@ fi
 [ -z "$EMU_ONLY" ] && asan_check
 [ -z "$EMU_ONLY" ] && vm_dyn_check
 [ -z "$EMU_ONLY" ] && ubsan_check
+[ -z "$EMU_ONLY" ] && asan_gcc_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

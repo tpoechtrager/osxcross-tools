@@ -1,0 +1,12 @@
+exit 134
+--- stdout
+caught
+10 abc
+before
+--- report
+==PID==ERROR: AddressSanitizer: heap-buffer-overflow on address 0xADDR at pc ADDR bp ADDR sp ADDR
+READ of size 4 at 0xADDR thread T0
+0xADDR is located 0 bytes after 40-byte region [0xADDR,0xADDR)
+allocated by thread T0 here:
+SUMMARY: AddressSanitizer: heap-buffer-overflow
+==PID==ABORTING

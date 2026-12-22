@@ -1,0 +1,8 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: stack-buffer-overflow on address 0xADDR at pc ADDR bp ADDR sp ADDR
+WRITE of size 4 at 0xADDR thread T0
+SUMMARY: AddressSanitizer: stack-buffer-overflow
+==PID==ABORTING

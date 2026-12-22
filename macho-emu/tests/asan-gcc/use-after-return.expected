@@ -1,0 +1,8 @@
+exit 134
+--- stdout
+before
+--- report
+==PID==ERROR: AddressSanitizer: stack-use-after-return on address 0xADDR at pc ADDR bp ADDR sp ADDR
+READ of size 4 at 0xADDR thread T0
+SUMMARY: AddressSanitizer: stack-use-after-return
+==PID==ABORTING
