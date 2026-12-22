@@ -114,6 +114,22 @@ TEST("a wrong command line shows the usage of Apple's productsign") {
   result = harness::runTool({"--sign"});
   CHECK_EQ(result.err, "productsign: option `--sign' requires an argument\n" +
                            std::string(Usage));
+  // "--sig" may also mean an option of Apple's productsign that starts with
+  // "sig", and so may every shorter abbreviation of it.
+  for (const std::string option : {"--s", "--si", "--sig"}) {
+    result = harness::runTool({option, "X", "a", "b"});
+    CHECK_EQ(result.status, 1);
+    CHECK_EQ(result.err, "productsign: option `" + option +
+                             "' is ambiguous\n" + std::string(Usage));
+  }
+
+  result = harness::runTool({"--sig=X", "a", "b"});
+  CHECK_EQ(result.err, "productsign: option `--sig' is ambiguous\n" +
+                           std::string(Usage));
+  result = harness::runTool({"--k"});
+  CHECK_EQ(result.err,
+           "productsign: option `--keychain' requires an argument\n" +
+               std::string(Usage));
   result = harness::runTool({"--keychain"});
   CHECK_EQ(result.err,
            "productsign: option `--keychain' requires an argument\n" +

@@ -33,9 +33,10 @@ productsign [options] --sign <identity> <input-product-path> <output-product-pat
 | `--timestamp[=none]` | `--timestamp` is the default: the CMS signature gets a time-stamp token from Apple's authority, which needs the network. `--timestamp=none` leaves it out. Other values fail, as in Apple's tool. |
 | `--cert <name>` | Accepted and refused with an error: it is not implemented. |
 
-Options may be abbreviated as `getopt_long()` does. The messages and the exit status (0, or 1 for  
-every error) follow Apple's productsign on macOS 26, with the typographic quotes of its identity  
-message.
+Options may be abbreviated as `getopt_long()` does. `--sig` and shorter forms of `--sign` are  
+ambiguous, as Apple's productsign has another option that starts with `sig`. The messages and the  
+exit status (0, or 1 for every error) follow Apple's productsign on macOS 26, with the typographic  
+quotes of its identity message.
 
 | Variable | Meaning |
 |---|---|

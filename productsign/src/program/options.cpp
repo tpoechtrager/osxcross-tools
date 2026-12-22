@@ -34,6 +34,10 @@ const Option Known[] = {
     {"timestamp", true, true},
 };
 
+// Apple's productsign reports --sig as ambiguous: it has another option that
+// starts with "sig". Its name is not known, so it only counts as a match.
+const std::string UnknownOptionStart = "sig";
+
 } // unnamed namespace
 
 bool parseOptions(const std::vector<std::string> &args, Options &options,
@@ -81,6 +85,10 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
         ++matches;
       }
     }
+
+    if (found && name != found->name &&
+        UnknownOptionStart.compare(0, name.size(), name) == 0)
+      ++matches;
 
     if (matches == 0 || name.empty()) {
       error = "unrecognized option `--" + name + "'";
