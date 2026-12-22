@@ -1017,6 +1017,7 @@ struct Planner {
 
   void generateDSYM(const std::string &binary) {
     if (table.get("DEBUG_INFORMATION_FORMAT") != "dwarf-with-dsym" ||
+        !isYesByDefault(table, "GCC_GENERATE_DEBUGGING_SYMBOLS") ||
         table.get("MACH_O_TYPE") == "staticlib")
       return;
 
@@ -1495,12 +1496,10 @@ struct Planner {
 
     append(c, {"-platform", table.get("PLATFORM_NAME")});
 
-    // Measured for iOS apps with arm64 and with arm64 arm64e: the first
-    // architecture.
+    // Measured with arm64 and with arm64 arm64e: the first architecture.
     const std::vector<std::string> archs = getList(table, "ARCHS");
 
-    if (productType == "com.apple.product-type.application" &&
-        table.get("PLATFORM_NAME") == "iphoneos" && !archs.empty())
+    if (table.get("PLATFORM_NAME") == "iphoneos" && !archs.empty())
       append(c, {"-requiredArchitecture", archs[0]});
 
     for (const std::string &framework : embeddedFrameworks)

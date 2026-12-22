@@ -750,6 +750,18 @@ TEST("the steps of an app") {
   CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
 }
 
+TEST("no dSYM without debugging symbols") {
+  Planned p;
+  makePlan("ios-app", "ios-app",
+           {{"DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym"}}, p);
+  CHECK(findStep(p.steps, "GenerateDSYMFile"));
+  makePlan("ios-app", "ios-app",
+           {{"DEBUG_INFORMATION_FORMAT", "dwarf-with-dsym"},
+            {"GCC_GENERATE_DEBUGGING_SYMBOLS", "NO"}},
+           p);
+  CHECK(!findStep(p.steps, "GenerateDSYMFile"));
+}
+
 TEST("an iOS app requires its architecture") {
   // As in the build log of Apple's xcodebuild 26.6 for ios-app.
   Planned p;
@@ -768,6 +780,12 @@ TEST("an iOS app requires its architecture") {
 
   // As in Apple's log of ios-arch.
   makePlan("ios-app", "ios-app", {{"ARCHS", "arm64 arm64e"}}, p);
+  info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_CONTAINS(join(info->command), " -requiredArchitecture arm64 -o ");
+
+  // Frameworks as well.
+  makePlan("framework", "MyFW", {{"SDKROOT", "iphoneos"}}, p);
   info = findStep(p.steps, "ProcessInfoPlistFile");
   REQUIRE(info);
   CHECK_CONTAINS(join(info->command), " -requiredArchitecture arm64 -o ");
