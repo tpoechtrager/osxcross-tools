@@ -214,6 +214,7 @@ printf-scanf printf-scanf 0"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE
+abort-flush abort-flush 134
 arc4random arc4random 0
 fmt fmt 0 -- --timeout 300
 libc-rand libc-rand 0

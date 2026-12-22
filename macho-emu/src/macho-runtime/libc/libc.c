@@ -636,7 +636,9 @@ void dyld_stub_binder(void) {
   abort();
 }
 
+/* Darwin's abort flushes the open streams first (glibc does not). */
 void abort(void) {
+  emu_stdio_exit();
   emu_abort_signal();
   __armv7run_abort();
 }
