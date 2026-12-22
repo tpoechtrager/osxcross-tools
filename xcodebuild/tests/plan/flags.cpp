@@ -13,9 +13,9 @@
 
 
 
-// The compiler arguments of src/plan/flags.cpp. The expected arguments are
-// those of the build logs of Apple's xcodebuild 26.6 (tool, cxx-tool,
-// objc-tool, framework and static-lib of the oracle).
+// The compiler and linker arguments of src/plan/flags.cpp. The expected
+// arguments are those of the build logs of Apple's xcodebuild 26.6, of
+// projects of the oracle and of generated projects (see tests/README.md).
 
 #include <string>
 #include <vector>
@@ -33,6 +33,12 @@ std::string join(const std::vector<std::string> &items) {
     text += (text.empty() ? "" : " ") + item;
 
   return text;
+}
+
+std::string getArguments(const settings::Table &table,
+                         plan::Language language) {
+  return join(
+      plan::sortCompilerArguments(plan::getCompilerOptions(table, language)));
 }
 
 // The settings of a Debug build of a tool with modules.
@@ -53,9 +59,9 @@ settings::Table makeTable() {
 
 } // unnamed namespace
 
-TEST("the warnings of a C file") {
-  const settings::Table table = makeTable();
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_C, false)),
+TEST("the arguments of a C file") {
+  settings::Table table = makeTable();
+  CHECK_EQ(getArguments(table, plan::LANGUAGE_C),
            "-fmessage-length=0 -fdiagnostics-show-note-include-stack "
            "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
            "-Wnon-modular-include-in-framework-module "
@@ -70,17 +76,30 @@ TEST("the warnings of a C file") {
            "-Wno-bool-conversion -Wno-enum-conversion -Wno-float-conversion "
            "-Wno-non-literal-null-conversion -Wno-objc-literal-conversion "
            "-Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof "
-           "-Wno-implicit-fallthrough -isysroot /sdk");
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_C, true)),
+           "-Wno-implicit-fallthrough -isysroot /sdk "
            "-fstrict-aliasing -Wdeprecated-declarations -Wno-sign-conversion "
            "-Wno-infinite-recursion -Wno-comma "
            "-Wno-block-capture-autoreleasing -Wno-strict-prototypes "
-           "-Wno-semicolon-before-method-body");
+           "-Wno-semicolon-before-method-body "
+           "-std=gnu11 -fmodules -gmodules -fpascal-strings -O0 -DDEBUG=1 "
+           "-fasm-blocks -g -fvisibility=hidden");
+
+  // Only x86 has -fasm-blocks; a static library has no -gmodules and,
+  // like a dynamic library, no -fvisibility=hidden.
+  table.push("CURRENT_ARCH", "arm64");
+  table.push("CLANG_ENABLE_MODULE_DEBUGGING", "NO");
+  table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
+                 "-Wno-semicolon-before-method-body -std=gnu11 -fmodules "
+                 "-fpascal-strings -O0 -DDEBUG=1 -g");
 }
 
-TEST("the warnings of a C++ file") {
-  const settings::Table table = makeTable();
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_CXX, false)),
+TEST("the arguments of a C++ file") {
+  settings::Table table = makeTable();
+  table.push("CLANG_CXX_LANGUAGE_STANDARD", "gnu++17");
+  table.push("CLANG_CXX_LIBRARY", "libc++");
+  table.push("GCC_INLINES_ARE_PRIVATE_EXTERN", "YES");
+  CHECK_EQ(getArguments(table, plan::LANGUAGE_CXX),
            "-fmessage-length=0 -fdiagnostics-show-note-include-stack "
            "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
            "-Wnon-modular-include-in-framework-module "
@@ -96,18 +115,26 @@ TEST("the warnings of a C++ file") {
            "-Wno-bool-conversion -Wno-enum-conversion -Wno-float-conversion "
            "-Wno-non-literal-null-conversion -Wno-objc-literal-conversion "
            "-Wshorten-64-to-32 -Wno-newline-eof -Wno-c++11-extensions "
-           "-Wno-implicit-fallthrough -isysroot /sdk");
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_CXX, true)),
+           "-Wno-implicit-fallthrough -isysroot /sdk "
            "-fstrict-aliasing -Wdeprecated-declarations -Winvalid-offsetof "
            "-Wno-sign-conversion -Wno-infinite-recursion -Wno-move "
            "-Wno-comma -Wno-block-capture-autoreleasing "
            "-Wno-strict-prototypes -Wno-range-loop-analysis "
-           "-Wno-semicolon-before-method-body");
+           "-Wno-semicolon-before-method-body "
+           "-std=gnu++17 -stdlib=libc++ -fmodules -fno-cxx-modules "
+           "-gmodules "
+           "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG "
+           "-fpascal-strings -O0 -DDEBUG=1 -fasm-blocks -g "
+           "-fvisibility=hidden -fvisibility-inlines-hidden");
 }
 
-TEST("the warnings of an Objective-C file") {
-  const settings::Table table = makeTable();
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_OBJC, false)),
+TEST("the arguments of an Objective-C file of a framework") {
+  settings::Table table = makeTable();
+  table.push("CLANG_ENABLE_OBJC_ARC", "YES");
+  table.push("DEFINES_MODULE", "YES");
+  table.push("PRODUCT_MODULE_NAME", "MyFW");
+  table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
+  CHECK_EQ(getArguments(table, plan::LANGUAGE_OBJC),
            "-fmessage-length=0 -fdiagnostics-show-note-include-stack "
            "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
            "-Wnon-modular-include-in-framework-module "
@@ -126,19 +153,21 @@ TEST("the warnings of an Objective-C file") {
            "-Wshorten-64-to-32 -Wpointer-sign -Wno-newline-eof "
            "-Wno-selector -Wno-strict-selector-match "
            "-Wno-undeclared-selector -Wno-deprecated-implementations "
-           "-Wno-implicit-fallthrough -isysroot /sdk");
-  CHECK_EQ(join(plan::getWarningFlags(table, plan::LANGUAGE_OBJC, true)),
+           "-Wno-implicit-fallthrough -isysroot /sdk "
            "-fstrict-aliasing -Wprotocol -Wdeprecated-declarations "
            "-Wno-sign-conversion -Wno-infinite-recursion -Wno-comma "
            "-Wno-block-capture-autoreleasing -Wno-strict-prototypes "
-           "-Wno-semicolon-before-method-body");
+           "-Wno-semicolon-before-method-body "
+           "-std=gnu11 -fobjc-arc -fmodules -gmodules -fmodule-name=MyFW "
+           "-fpascal-strings -O0 -DDEBUG=1 "
+           "-DOBJC_OLD_DISPATCH_PROTOTYPES=1 -fasm-blocks -g");
 }
 
 TEST("no module warnings without modules") {
   settings::Table table = makeTable();
   table.push("CLANG_ENABLE_MODULES", "NO");
   const std::string flags =
-      join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+      getArguments(table, plan::LANGUAGE_C);
   CHECK_NOT_CONTAINS(flags, "non-modular");
   CHECK_CONTAINS(flags, "-fno-color-diagnostics -Wno-trigraphs ");
 }
@@ -148,11 +177,11 @@ TEST("no module warnings without modules") {
 TEST("COLOR_DIAGNOSTICS") {
   settings::Table table = makeTable();
   table.push("COLOR_DIAGNOSTICS", "YES");
-  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, false)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                  "-fmacro-backtrace-limit=0 -fcolor-diagnostics "
                  "-Wnon-modular-include-in-framework-module ");
   table.push("COLOR_DIAGNOSTICS", "NO");
-  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, false)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                  "-fmacro-backtrace-limit=0 -fno-color-diagnostics "
                  "-Wnon-modular-include-in-framework-module ");
 }
@@ -168,7 +197,7 @@ TEST("a warning setting changes the warning") {
   table.push("GCC_TREAT_WARNINGS_AS_ERRORS", "YES");
   table.push("GCC_STRICT_ALIASING", "NO");
   std::string flags =
-      join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+      getArguments(table, plan::LANGUAGE_C);
   CHECK_CONTAINS(flags, " -Wno-trigraphs -Werror "
                         "-Wno-missing-field-initializers ");
   CHECK_CONTAINS(flags, " -Wno-unused-label -Wno-unused-parameter "
@@ -179,68 +208,26 @@ TEST("a warning setting changes the warning") {
   CHECK_CONTAINS(flags, " -Wconversion -Wconstant-conversion "
                         "-Wint-conversion -Wbool-conversion "
                         "-Wenum-conversion -Wfloat-conversion ");
-  CHECK_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C, true)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                  "-fno-strict-aliasing ");
 
   // YES_ERROR replaces the warning; YES of the return type has none.
   table.push("GCC_WARN_ABOUT_RETURN_TYPE", "YES_ERROR");
   table.push("CLANG_WARN_INT_CONVERSION", "YES_ERROR");
-  flags = join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+  flags = getArguments(table, plan::LANGUAGE_C);
   CHECK_CONTAINS(flags, " -Wno-missing-prototypes -Werror=return-type "
                         "-Wno-missing-braces ");
   CHECK_CONTAINS(flags, " -Wconstant-conversion -Werror=int-conversion "
                         "-Wbool-conversion ");
   table.push("GCC_WARN_ABOUT_RETURN_TYPE", "YES");
-  flags = join(plan::getWarningFlags(table, plan::LANGUAGE_C, false));
+  flags = getArguments(table, plan::LANGUAGE_C);
   CHECK_CONTAINS(flags, " -Wno-missing-prototypes -Wno-missing-braces ");
 
-  // Trigraphs are a language flag.
   table.push("GCC_ENABLE_TRIGRAPHS", "YES");
-  CHECK_NOT_CONTAINS(join(plan::getWarningFlags(table, plan::LANGUAGE_C,
-                                                false)),
-                     "trigraphs");
-  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+  CHECK_NOT_CONTAINS(getArguments(table, plan::LANGUAGE_C),
+                     "-Wno-trigraphs");
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                  " -gmodules -trigraphs -fpascal-strings ");
-}
-
-TEST("the language arguments of a C file") {
-  settings::Table table = makeTable();
-  CHECK_EQ(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
-           "-std=gnu11 -fmodules -gmodules -fpascal-strings -O0 -DDEBUG=1 "
-           "-fasm-blocks -g -fvisibility=hidden");
-
-  // Only x86 has -fasm-blocks; a static library has no -gmodules and,
-  // like a dynamic library, no -fvisibility=hidden.
-  table.push("CURRENT_ARCH", "arm64");
-  table.push("CLANG_ENABLE_MODULE_DEBUGGING", "NO");
-  table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
-  CHECK_EQ(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
-           "-std=gnu11 -fmodules -fpascal-strings -O0 -DDEBUG=1 -g");
-}
-
-TEST("the language arguments of a C++ file") {
-  settings::Table table = makeTable();
-  table.push("CLANG_CXX_LANGUAGE_STANDARD", "gnu++17");
-  table.push("CLANG_CXX_LIBRARY", "libc++");
-  table.push("GCC_INLINES_ARE_PRIVATE_EXTERN", "YES");
-  CHECK_EQ(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
-           "-std=gnu++17 -stdlib=libc++ -fmodules -fno-cxx-modules "
-           "-gmodules "
-           "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG "
-           "-fpascal-strings -O0 -DDEBUG=1 -fasm-blocks -g "
-           "-fvisibility=hidden -fvisibility-inlines-hidden");
-}
-
-TEST("the language arguments of an Objective-C file of a framework") {
-  settings::Table table = makeTable();
-  table.push("CLANG_ENABLE_OBJC_ARC", "YES");
-  table.push("DEFINES_MODULE", "YES");
-  table.push("PRODUCT_MODULE_NAME", "MyFW");
-  table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "NO");
-  CHECK_EQ(join(plan::getLanguageFlags(table, plan::LANGUAGE_OBJC)),
-           "-std=gnu11 -fobjc-arc -fmodules -gmodules -fmodule-name=MyFW "
-           "-fpascal-strings -O0 -DDEBUG=1 "
-           "-DOBJC_OLD_DISPATCH_PROTOTYPES=1 -fasm-blocks -g");
 }
 
 TEST("languages") {
@@ -258,7 +245,7 @@ TEST("the optimization level without GCC_OPTIMIZATION_LEVEL") {
   settings::Table table = makeTable();
   table.remove("GCC_OPTIMIZATION_LEVEL");
   CHECK_EQ(plan::getOptimizationLevel(table), "s");
-  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                  " -Os ");
 }
 
@@ -269,17 +256,103 @@ TEST("the hardening mode of libc++") {
   table.push("CLANG_CXX_LIBRARY", "libc++");
   const std::string debug =
       "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG";
-  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_CXX),
                  debug);
-  CHECK_NOT_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_C)),
+  CHECK_NOT_CONTAINS(getArguments(table, plan::LANGUAGE_C),
                      "HARDENING");
 
   table.push("GCC_OPTIMIZATION_LEVEL", "s");
-  CHECK_NOT_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+  CHECK_NOT_CONTAINS(getArguments(table, plan::LANGUAGE_CXX),
                      "HARDENING");
 
   table.push("CLANG_CXX_STANDARD_LIBRARY_HARDENING", "extensive");
-  CHECK_CONTAINS(join(plan::getLanguageFlags(table, plan::LANGUAGE_CXX)),
+  CHECK_CONTAINS(getArguments(table, plan::LANGUAGE_CXX),
                  " -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE "
                  "-fpascal-strings -Os ");
+}
+
+TEST("values other than YES and NO") {
+  // A boolean is YES if its first letter says so; a warning that knows
+  // YES_ERROR has no argument for a value that is none of its own.
+  settings::Table table = makeTable();
+  table.push("GCC_WARN_SHADOW", "yellow");
+  table.push("GCC_WARN_UNUSED_LABEL", "2");
+  table.push("GCC_WARN_UNUSED_FUNCTION", "ON");
+  table.push("GCC_WARN_ABOUT_RETURN_TYPE", "yes");
+  table.push("GCC_SYMBOLS_PRIVATE_EXTERN", "");
+  const std::string flags = getArguments(table, plan::LANGUAGE_C);
+  CHECK_CONTAINS(flags, " -Wshadow ");
+  CHECK_CONTAINS(flags, " -Wno-unused-function -Wunused-label ");
+  CHECK_NOT_CONTAINS(flags, "return-type");
+  CHECK_NOT_CONTAINS(flags, "-fvisibility");
+}
+
+TEST("the arguments in front of the response file") {
+  CHECK_EQ(join(plan::sortCompilerArguments(
+               {"-target", "arm64-apple-macos11.0", "-std=gnu11", "-Wall",
+                "-O0", "-include", "prefix.h", "-DA", "-Wno-all", "-w"})),
+           "-target arm64-apple-macos11.0 -Wall -include prefix.h -Wno-all "
+           "-w -std=gnu11 -O0 -DA");
+}
+
+TEST("the order of the linker arguments") {
+  settings::Table table = makeTable();
+  table.push("MACH_O_TYPE", "mh_execute");
+  table.push("OBJECT_FILE_DIR", "/o");
+  table.push("CURRENT_VARIANT", "normal");
+  table.push("PRODUCT_NAME", "t");
+  table.push("DEBUG_INFORMATION_FORMAT", "");
+  table.push("GCC_GENERATE_DEBUGGING_SYMBOLS", "NO");
+  table.push("LD_WARN_DUPLICATE_LIBRARIES", "YES");
+  CHECK_EQ(join(plan::getLinkOptions(table, plan::LINK_BEFORE_PATHS)),
+           "-isysroot /sdk -O0 -Xlinker -warn_duplicate_libraries");
+
+  table.push("LD_ENTRY_POINT", "_main");
+  table.push("ORDER_FILE", "order.txt");
+  table.push("DEAD_CODE_STRIPPING", "YES");
+  table.push("KEEP_PRIVATE_EXTERNS", "YES");
+  table.push("LD_RUNPATH_SEARCH_PATHS", "@loader_path/a @loader_path/b");
+  table.push("EXPORTED_SYMBOLS_FILE", "exp.txt");
+  table.push("INIT_ROUTINE", "_init_me");
+  table.push("LD_EXPORT_GLOBAL_SYMBOLS", "YES");
+  CHECK_EQ(join(plan::getLinkOptions(table, plan::LINK_AFTER_PATHS)),
+           "-filelist /o-normal/x86_64/t.LinkFileList -init _init_me "
+           "-exported_symbols_list exp.txt -Xlinker -rpath -Xlinker "
+           "@loader_path/a -Xlinker -rpath -Xlinker @loader_path/b "
+           "-keep_private_externs -Xlinker -dead_strip -Xlinker "
+           "-order_file -Xlinker order.txt -rdynamic -Xlinker "
+           "-no_deduplicate -e _main");
+
+  // The quote without an end does not reach into the next setting.
+  table.push("OTHER_LDFLAGS", "-lz");
+  table.push("LD_FLAGS", "\"-Wl,-a");
+  table.push("OTHER_LDFLAGS_x86_64", "-Wl,-b");
+  CHECK_EQ(join(plan::getLinkOptions(table, plan::LINK_OTHER)),
+           "-Wl,-a -lz -Wl,-b");
+
+  // Options of the compiler that the link needs as well.
+  table.push("CLANG_ENABLE_OBJC_ARC", "YES");
+  table.push("ENABLE_ADDRESS_SANITIZER", "YES");
+  CHECK_CONTAINS(join(plan::getLinkerDriverOptions(
+                     table, {plan::LANGUAGE_C, plan::LANGUAGE_OBJC})),
+                 "-fobjc-arc -fobjc-link-runtime -fsanitize=address");
+  CHECK_NOT_CONTAINS(
+      join(plan::getLinkerDriverOptions(table, {plan::LANGUAGE_C})),
+      "-fobjc");
+}
+
+TEST("the arguments of libtool") {
+  settings::Table table = makeTable();
+  table.push("OBJECT_FILE_DIR", "/o");
+  table.push("OBJECT_FILE_DIR_normal", "/o-normal-asan");
+  table.push("CURRENT_VARIANT", "normal");
+  table.push("PRODUCT_NAME", "t");
+  table.push("EXPORTED_SYMBOLS_FILE", "exp.txt");
+  table.push("OTHER_LIBTOOLFLAGS", "-no_warning_for_no_symbols");
+  table.push("PRODUCT_SPECIFIC_LIBTOOLFLAGS", "-v");
+  CHECK_EQ(join(plan::getLinkOptions(table, plan::LINK_ARCHIVE)),
+           "-filelist /o-normal/x86_64/t.LinkFileList "
+           "-no_warning_for_no_symbols -v -exported_symbols_list exp.txt "
+           "-dependency_info "
+           "/o-normal-asan/x86_64/t_libtool_dependency_info.dat");
 }

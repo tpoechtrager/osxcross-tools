@@ -36,7 +36,12 @@ std::vector<std::string> getList(const settings::Table &table,
 }
 
 bool isYes(const settings::Table &table, const std::string &name) {
-  return table.get(name) == "YES";
+  return table.isYes(name);
+}
+
+// The value of a setting that is YES without one.
+bool isYesByDefault(const settings::Table &table, const std::string &name) {
+  return !table.isDefined(name) || table.isYes(name);
 }
 
 // Adds dir and the directories below it to dirs, except those whose names
@@ -54,7 +59,7 @@ void addDirectoryTree(const settings::Table &table, const std::string &dir,
   const std::vector<std::string> excluded =
       getList(table, "EXCLUDED_RECURSIVE_SEARCH_PATH_SUBDIRECTORIES");
   const bool followLinks =
-      table.get("RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS") != "NO";
+      isYesByDefault(table, "RECURSIVE_SEARCH_PATHS_FOLLOW_SYMLINKS");
 
   for (const std::string &name : names) {
     const std::string path = util::joinPath(dir, name);
@@ -334,9 +339,12 @@ struct Planner {
                               "/all-product-headers.yaml");
   }
 
-  // As measured, all targets of a project compile with the overlay if one
-  // of them defines a module, also those without a module of their own.
+  // As measured, a target with modules compiles with the overlay if any
+  // target of the project defines a module.
   bool usesOverlay() const {
+    if (!isYes(table, "CLANG_ENABLE_MODULES"))
+      return false;
+
     if (isYes(table, "DEFINES_MODULE"))
       return true;
 
@@ -372,14 +380,65 @@ struct Planner {
     return flags;
   }
 
-  // USER_HEADER_SEARCH_PATHS for #include "...", after the header maps as
-  // in Apple's log of searchpaths.
-  std::vector<std::string> getUserHeaderFlags(const settings::Table &t) {
+  std::vector<std::string> getSearchPathFlags(const settings::Table &t) {
+    std::vector<std::string> flags;
+    // With ALWAYS_SEARCH_USER_PATHS, which is the default, #include <...>
+    // finds the user headers as well.
+    const bool always = isYesByDefault(t, "ALWAYS_SEARCH_USER_PATHS");
+
+    for (const std::string &dir :
+         getSearchPaths(t, "USER_HEADER_SEARCH_PATHS")) {
+      if (always)
+        flags.push_back("-I" + dir);
+      else
+        append(flags, {"-iquote", dir});
+    }
+
+    for (const std::string &dir : getHeaderSearchPaths(t))
+      flags.push_back("-I" + dir);
+
+    for (const std::string &dir :
+         getSearchPaths(t, "SYSTEM_HEADER_SEARCH_PATHS"))
+      append(flags, {"-isystem", dir});
+
+    if (isYesByDefault(t, "ENABLE_DEFAULT_HEADER_SEARCH_PATHS")) {
+      const std::string derived = t.get("DERIVED_FILE_DIR");
+      flags.push_back("-I" + derived + "-" + t.get("CURRENT_VARIANT") + "/" +
+                      t.get("CURRENT_ARCH"));
+      flags.push_back("-I" + derived + "/" + t.get("CURRENT_ARCH"));
+      flags.push_back("-I" + derived);
+    }
+
+    append(flags,
+           settings::expandLists(t, "$(PER_ARCH_CFLAGS_$(CURRENT_ARCH)) "
+                                    "$(WARNING_CFLAGS) "
+                                    "$(OPTIMIZATION_CFLAGS)"));
+    append(flags, getFrameworkFlags(t));
+    return flags;
+  }
+
+  std::vector<std::string> getFrameworkFlags(const settings::Table &t) {
     std::vector<std::string> flags;
 
-    for (const std::string &dir : getSearchPaths(t, "USER_HEADER_SEARCH_PATHS"))
-      append(flags, {"-iquote", dir});
+    for (const std::string &dir : getSearchPaths(t, "FRAMEWORK_SEARCH_PATHS"))
+      flags.push_back("-F" + dir);
 
+    for (const std::string &dir :
+         getSearchPaths(t, "SYSTEM_FRAMEWORK_SEARCH_PATHS"))
+      append(flags, {"-iframework", dir});
+
+    return flags;
+  }
+
+  // The flags of a variant or an architecture come from OTHER_CFLAGS_...
+  // for C++ as well.
+  std::vector<std::string> getOtherCompilerFlags(const settings::Table &t,
+                                                 bool cxx) {
+    std::vector<std::string> flags =
+        getList(t, cxx && t.isDefined("OTHER_CPLUSPLUSFLAGS")
+                       ? "OTHER_CPLUSPLUSFLAGS"
+                       : "OTHER_CFLAGS");
+    append(flags, getList(t, "OTHER_CFLAGS_" + t.get("CURRENT_VARIANT")));
     return flags;
   }
 
@@ -435,17 +494,15 @@ struct Planner {
   // $(inherited) (measured with an .xcconfig file).
   std::vector<std::string> getHeaderSearchPaths(const settings::Table &t) {
     std::vector<std::string> dirs;
+    const std::string products = t.get("BUILT_PRODUCTS_DIR") + "/include";
+    const bool addProducts =
+        isYesByDefault(t, "ENABLE_DEFAULT_HEADER_SEARCH_PATHS");
 
-    if (t.get("ENABLE_DEFAULT_HEADER_SEARCH_PATHS") != "NO")
-      dirs.push_back(t.get("BUILT_PRODUCTS_DIR") + "/include");
+    if (addProducts)
+      dirs.push_back(products);
 
     for (const std::string &dir : getSearchPaths(t, "HEADER_SEARCH_PATHS")) {
-      bool known = false;
-
-      for (const std::string &each : dirs)
-        known |= each == dir;
-
-      if (!known)
+      if (!addProducts || dir != products)
         dirs.push_back(dir);
     }
 
@@ -574,30 +631,13 @@ struct Planner {
                         " normal " + arch + " " + source.language +
                         " com.apple.compilers.llvm.clang.1_0.compiler");
     std::vector<std::string> &c = step.command;
-    c = {"xcrun", "clang", "-x", source.language, "-target",
-         getTriple(archTable, arch)};
-    append(c, getWarningFlags(archTable, language, /*afterSysroot=*/false));
-    append(c, getWarningFlags(archTable, language, /*afterSysroot=*/true));
-    append(c, getLanguageFlags(archTable, language));
+    c = {"-target", getTriple(archTable, arch)};
+    append(c, getCompilerOptions(archTable, language));
     append(c, getHeaderMapFlags());
-    append(c, getUserHeaderFlags(archTable));
-
-    for (const std::string &dir : getHeaderSearchPaths(archTable))
-      c.push_back("-I" + dir);
-
-    const std::string derived = archTable.get("DERIVED_FILE_DIR");
-    c.push_back("-I" + derived + "-normal/" + arch);
-    c.push_back("-I" + derived + "/" + arch);
-    c.push_back("-I" + derived);
-
-    for (const std::string &dir :
-         getSearchPaths(archTable, "FRAMEWORK_SEARCH_PATHS"))
-      c.push_back("-F" + dir);
-
-    append(c, getList(archTable, cxx && archTable.isDefined(
-                                            "OTHER_CPLUSPLUSFLAGS")
-                                     ? "OTHER_CPLUSPLUSFLAGS"
-                                     : "OTHER_CFLAGS"));
+    append(c, getSearchPathFlags(archTable));
+    append(c, getOtherCompilerFlags(archTable, cxx));
+    c = sortCompilerArguments(c);
+    c.insert(c.begin(), {"xcrun", "clang", "-x", source.language});
     append(c, settings::splitList(archTable.expand(source.compilerFlags)));
 
     const std::string prefixHeader = getPrefixHeader(archTable, source);
@@ -612,6 +652,7 @@ struct Planner {
              archTable, "GCC_PREPROCESSOR_DEFINITIONS_NOT_USED_IN_PRECOMPS"))
       c.push_back("-D" + definition);
 
+    append(c, getList(archTable, "GCC_OTHER_CFLAGS_NOT_USED_IN_PRECOMPS"));
     append(c, {"-MMD", "-MT", "dependencies", "-MF", base + ".d",
                "--serialize-diagnostics", base + ".dia", "-c", source.path,
                "-o", object});
@@ -696,33 +737,19 @@ struct Planner {
     return flags;
   }
 
-  // The symbol lists of the products, for Ld and Libtool alike (link-opts).
-  // Their files are added to inputs.
-  std::vector<std::string>
-  getSymbolListFlags(const settings::Table &archTable,
+  // The files that the options of the link name. A relative path is passed
+  // as it is; the linker runs in SRCROOT.
+  void addLinkInputs(const settings::Table &archTable,
                      std::vector<std::string> &inputs) {
-    std::vector<std::string> flags;
-
-    for (const char *setting :
-         {"EXPORTED_SYMBOLS_FILE", "UNEXPORTED_SYMBOLS_FILE"}) {
+    for (const char *setting : {"EXPORTED_SYMBOLS_FILE",
+                                "UNEXPORTED_SYMBOLS_FILE", "ORDER_FILE"}) {
       const std::string file = archTable.get(setting);
 
-      if (file.empty())
-        continue;
-
-      // A relative path is passed as it is (measured with
-      // EXPORTED_SYMBOLS_FILE=exports.txt on the command line); the
-      // linker runs in SRCROOT.
-      append(flags, {std::string(setting) == "EXPORTED_SYMBOLS_FILE"
-                         ? "-exported_symbols_list"
-                         : "-unexported_symbols_list",
-                     file});
-      inputs.push_back(
-          file[0] == '/' ? file
-                         : util::joinPath(archTable.get("SRCROOT"), file));
+      if (!file.empty())
+        inputs.push_back(file[0] == '/'
+                             ? file
+                             : util::joinPath(archTable.get("SRCROOT"), file));
     }
-
-    return flags;
   }
 
   // Links the objects of one architecture into output.
@@ -730,18 +757,20 @@ struct Planner {
             const std::string &output, bool single) {
     const settings::Table archTable = getArchSettings(table, arch);
     const std::string machOType = archTable.get("MACH_O_TYPE");
+    // Without the suffix of a sanitizer that the objects' directory has.
     const std::string fileList =
-        util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
-                       archTable.get("PRODUCT_NAME") + ".LinkFileList");
+        archTable.expand("$(OBJECT_FILE_DIR)-$(CURRENT_VARIANT)/"
+                         "$(CURRENT_ARCH)/$(PRODUCT_NAME).LinkFileList");
     std::string objects;
+    std::vector<Language> languages;
     bool cxx = false;
-    bool objc = false;
 
     for (const Source &source : sources) {
+      Language language = LANGUAGE_C;
+      parseLanguage(source.language, language);
+      languages.push_back(language);
+      cxx |= language == LANGUAGE_CXX || language == LANGUAGE_OBJCXX;
       objects += getObjectPath(archTable, source) + "\n";
-      cxx |= source.language == "c++" || source.language == "objective-c++";
-      objc |= source.language == "objective-c" ||
-              source.language == "objective-c++";
     }
 
     Step &list = addStep("WriteAuxiliaryFile", getTitlePath(fileList));
@@ -757,23 +786,22 @@ struct Planner {
       Step &step =
           addStep("Libtool", getTitlePath(output) + " normal" +
                                (single ? "" : " " + arch));
-      step.inputs = inputs;
       step.outputs = {output};
-      step.command = {"xcrun", "libtool", "-static", "-arch_only", arch,
-                      "-D", "-syslibroot", archTable.get("SDKROOT")};
+      step.command = {"xcrun", "libtool", "-static", "-arch_only", arch};
+
+      if (isYesByDefault(archTable, "LIBTOOL_DETERMINISTIC_MODE"))
+        step.command.push_back("-D");
+
+      append(step.command, {"-syslibroot", archTable.get("SDKROOT")});
 
       for (const std::string &dir :
            getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
         step.command.push_back("-L" + dir);
 
-      append(step.command, {"-filelist", fileList});
-      append(step.command, getSymbolListFlags(archTable, step.inputs));
-      append(step.command,
-             {"-dependency_info",
-              util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
-                             archTable.get("PRODUCT_NAME") +
-                                 "_libtool_dependency_info.dat"),
-              "-o", output});
+      append(step.command, getLinkOptions(archTable, LINK_ARCHIVE));
+      append(step.command, {"-o", output});
+      addLinkInputs(archTable, inputs);
+      step.inputs = inputs;
       return;
     }
 
@@ -783,71 +811,25 @@ struct Planner {
         addStep("Ld", getTitlePath(output) + " normal" +
                           (single ? "" : " " + arch));
     std::vector<std::string> &c = step.command;
-    c = {"xcrun", cxx ? "clang++" : "clang", "-Xlinker", "-reproducible",
-         "-target", getTriple(archTable, arch)};
+    c = {"xcrun", cxx ? "clang++" : "clang"};
 
-    if (machOType == "mh_dylib")
-      c.push_back("-dynamiclib");
-    else if (machOType == "mh_bundle")
-      c.push_back("-bundle");
+    if (isYesByDefault(archTable, "LD_DETERMINISTIC_MODE"))
+      append(c, {"-Xlinker", "-reproducible"});
 
-    append(c, {"-isysroot", archTable.get("SDKROOT"),
-               "-O" + getOptimizationLevel(archTable)});
+    append(c, {"-target", getTriple(archTable, arch)});
+    append(c, getLinkOptions(archTable, LINK_BEFORE_PATHS));
 
     // The directory of the eager linking stubs is only in the log; see
     // SKIPPED_ARGUMENT_REGEXES in tests/scripts/oracle-compare.py.
-    for (const std::string &dir :
-         getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
-      c.push_back("-L" + dir);
+    if (machOType != "mh_object") {
+      for (const std::string &dir :
+           getSearchPaths(archTable, "LIBRARY_SEARCH_PATHS"))
+        c.push_back("-L" + dir);
+    }
 
-    for (const std::string &dir :
-         getSearchPaths(archTable, "FRAMEWORK_SEARCH_PATHS"))
-      c.push_back("-F" + dir);
-
-    append(c, {"-filelist", fileList});
-
-    // As in Apple's log of link-opts with all of these options.
-    if (archTable.get("LD_EXPORT_SYMBOLS") == "NO")
-      append(c, {"-Xlinker", "-no_exported_symbols"});
-
-    append(c, getSymbolListFlags(archTable, inputs));
-
-    if (isYes(archTable, "LD_NO_PIE"))
-      append(c, {"-Xlinker", "-no_pie"});
-
-    if (machOType == "mh_dylib")
-      append(c, {"-install_name", archTable.get("LD_DYLIB_INSTALL_NAME")});
-
-    for (const std::string &path :
-         getList(archTable, "LD_RUNPATH_SEARCH_PATHS"))
-      append(c, {"-Xlinker", "-rpath", "-Xlinker", path});
-
-    if (isYes(archTable, "DEAD_CODE_STRIPPING"))
-      append(c, {"-Xlinker", "-dead_strip"});
-
-    if (isYes(archTable, "LD_GENERATE_MAP_FILE"))
-      append(c, {"-Xlinker", "-map", "-Xlinker",
-                 archTable.get("LD_MAP_FILE_PATH")});
-
-    append(c, {"-Xlinker", "-object_path_lto", "-Xlinker",
-               util::joinPath(archTable.get("PER_ARCH_OBJECT_FILE_DIR"),
-                              archTable.get("PRODUCT_NAME") + "_lto.o")});
-
-    // Measured: with -O0 in Debug, and without in Release (-Os) and in a
-    // build with -O2.
-    if (getOptimizationLevel(archTable) == "0")
-      append(c, {"-Xlinker", "-no_deduplicate"});
-
-    // Set for the simulators (measured with ios-app and tool).
-    const std::string objcABI = archTable.isDefined("LD_OBJC_ABI_VERSION")
-                                    ? archTable.get("LD_OBJC_ABI_VERSION")
-                                    : archTable.get("OBJC_ABI_VERSION");
-
-    if (!objcABI.empty())
-      append(c, {"-Xlinker", "-objc_abi_version", "-Xlinker", objcABI});
-
-    append(c, {"-Xlinker", "-dependency_info", "-Xlinker",
-               archTable.get("LD_DEPENDENCY_INFO_FILE")});
+    append(c, getFrameworkFlags(archTable));
+    append(c, getLinkOptions(archTable, LINK_AFTER_PATHS));
+    addLinkInputs(archTable, inputs);
     const std::string infoSection = getInfoSectionPath(archTable);
 
     if (!infoSection.empty()) {
@@ -855,24 +837,15 @@ struct Planner {
       inputs.push_back(infoSection);
     }
 
-    const std::string library = archTable.get("CLANG_CXX_LIBRARY");
-
-    if (cxx && !library.empty() && library != "compiler-default")
-      c.push_back("-stdlib=" + library);
-
-    if (objc && isYes(archTable, "CLANG_ENABLE_OBJC_ARC"))
-      c.push_back("-fobjc-arc");
-
-    if (objc)
-      c.push_back("-fobjc-link-runtime");
-
-    append(c, getList(archTable, "OTHER_LDFLAGS"));
+    append(c, getLinkerDriverOptions(archTable, languages));
+    append(c, getLinkOptions(archTable, LINK_OTHER));
     append(c, getLinkedLibraries(inputs));
 
-    // Not without CODE_SIGNING_ALLOWED (measured with ios-app for the iOS
+    // Only if Xcode signs the product (measured with ios-app for the iOS
     // simulator).
     if (isYes(archTable, "AD_HOC_CODE_SIGNING_ALLOWED") &&
-        isYes(archTable, "CODE_SIGNING_ALLOWED"))
+        isYes(archTable, "CODE_SIGNING_ALLOWED") &&
+        !archTable.get("CODE_SIGN_IDENTITY").empty())
       append(c, {"-Xlinker", "-no_adhoc_codesign"});
 
     // Without DYLIB_COMPATIBILITY_VERSION and DYLIB_CURRENT_VERSION in the
@@ -1562,7 +1535,8 @@ struct Planner {
       value.set("com.apple.application-identifier",
                 plist::makeString(table.get("PRODUCT_BUNDLE_IDENTIFIER")));
 
-    if (executable && table.get("CODE_SIGN_INJECT_BASE_ENTITLEMENTS") != "NO")
+    if (executable &&
+        isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS"))
       value.set("com.apple.security.get-task-allow",
                 plist::makeBoolean(true));
 

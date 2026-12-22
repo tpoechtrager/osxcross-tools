@@ -21,7 +21,7 @@
 // Apple's xcodebuild takes them from the options of its Clang
 // specification: each option has a build setting and a default value
 // that -showBuildSettings does not print. The defaults here are what the
-// build logs of Xcode 26.6 show for a project that sets none of them.
+// build logs of Xcode 26.6 show.
 
 #include <string>
 #include <vector>
@@ -45,21 +45,37 @@ bool parseLanguage(const std::string &name, Language &language);
 // The argument of -x for a language.
 std::string getLanguageName(Language language);
 
-// GCC_OPTIMIZATION_LEVEL, or "s" if the project does not set it (the
-// level of Apple's Release logs, whose -showBuildSettings does not list
-// the setting).
+// GCC_OPTIMIZATION_LEVEL, or "s" if the project does not set it.
 std::string getOptimizationLevel(const settings::Table &table);
 
-// The diagnostics options and warnings in front of -isysroot
-// (afterSysroot is false) or behind it (afterSysroot is true).
-std::vector<std::string> getWarningFlags(const settings::Table &table,
-                                         Language language,
-                                         bool afterSysroot);
+// The arguments that the settings give, in the order of Xcode's
+// specification, before the search paths. -target is not among them.
+std::vector<std::string> getCompilerOptions(const settings::Table &table,
+                                            Language language);
 
-// The language, module, optimization, debugging and visibility options
-// that Xcode puts into the response file of a compile step.
-std::vector<std::string> getLanguageFlags(const settings::Table &table,
-                                          Language language);
+// The parts of the arguments of the link between which plan.cpp has others.
+enum LinkPart {
+  LINK_BEFORE_PATHS, // from -dynamiclib on
+  LINK_AFTER_PATHS,  // from -filelist to the options of the executable
+  LINK_OTHER,        // OTHER_LDFLAGS and similar settings
+  LINK_ARCHIVE,      // for libtool, from -filelist on
+};
+
+// The arguments that the settings give to clang for the link.
+std::vector<std::string> getLinkOptions(const settings::Table &table,
+                                        LinkPart part);
+
+// The arguments for the link of a target with sources in these languages
+// that belong to options of the compiler, such as -fobjc-link-runtime.
+std::vector<std::string>
+getLinkerDriverOptions(const settings::Table &table,
+                       const std::vector<Language> &languages);
+
+// Moves the arguments that Xcode keeps on the command line, such as the
+// warnings, in front of those that it writes into a response file. The
+// order decides, for example, whether -Wno-all in OTHER_CFLAGS wins.
+std::vector<std::string>
+sortCompilerArguments(const std::vector<std::string> &arguments);
 
 } // namespace plan
 

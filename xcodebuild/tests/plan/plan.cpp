@@ -1006,6 +1006,12 @@ TEST("without a module in the project, there is no overlay in the flags") {
   REQUIRE(compile);
   CHECK_CONTAINS(join(compile->command), "-all-target-headers.hmap ");
   CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
+
+  // Nor for a target that compiles without modules.
+  makePlan("framework", "MyFW", {{"CLANG_ENABLE_MODULES", "NO"}}, p);
+  compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_NOT_CONTAINS(join(compile->command), "-ivfsoverlay");
 }
 
 TEST("spaces of paths in titles") {
