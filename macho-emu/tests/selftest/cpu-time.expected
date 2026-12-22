@@ -1,0 +1,5 @@
+times: 1
+getrusage: 1
+clock: 1
+process clock: 1
+thread clock: 1

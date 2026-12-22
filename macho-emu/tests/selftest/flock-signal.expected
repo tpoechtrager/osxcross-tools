@@ -1,0 +1,4 @@
+flock: -1 4 alarms 1
+open: -1 4 alarms 1
+restarted open: 1 0 alarms 2
+restarted flock: 0 0 alarms 2

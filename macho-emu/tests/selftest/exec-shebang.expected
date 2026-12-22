@@ -1,0 +1,4 @@
+[interpreter][-a][b][c][shebang-one][x][y z]
+exit 0
+execve: 8
+exit 1

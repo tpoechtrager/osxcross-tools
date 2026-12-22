@@ -33,7 +33,8 @@ static int write_script(const char* path, const char* first) {
 int main(int argc, char** argv) {
   if (argc > 1 && !strcmp(argv[1], "-a")) { /* the interpreter */
     const char* dir = strrchr(argv[0], '/');
-    for (int i = 0; i < argc; i++) { /* the paths without the directory */
+    printf("[interpreter]");
+    for (int i = 1; i < argc; i++) { /* the paths without the directory */
       const char* s = argv[i];
       if (dir && !strncmp(s, argv[0], (size_t)(dir - argv[0]) + 1))
         s += dir - argv[0] + 1;
