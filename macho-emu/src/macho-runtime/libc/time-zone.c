@@ -14,6 +14,10 @@
 
 extern int emu_clock_ns(int id, uint64_t* ns);
 
+#ifndef CLOCK_MONOTONIC /* the iOS 4.2 SDK has no clock_settime and clockid_t */
+typedef int clockid_t;
+#endif
+
 #define MAX_TRANS 2000
 #define MAX_TYPES 256
 #define MAX_CHARS 512
@@ -54,7 +58,8 @@ static unsigned char file_buf[FILE_MAX];
 static char cached_tz[256];
 static int cached_set = -2; /* -2 nothing loaded, 0 TZ unset, 1 TZ set */
 
-char* tzname[2] = {(char*)"UTC", (char*)"UTC"};
+static char wild_abbr[] = "   "; /* what Darwin puts into an unused tzname[] */
+char* tzname[2] = {(char*)"UTC", wild_abbr};
 long timezone;
 int daylight;
 
@@ -447,47 +452,43 @@ static void set_utc(void) {
   zone.has_fb = 0;
 }
 
-/* Sets tzname, timezone and daylight from the zone, as the tz code does: the last standard and daylight types
-   win. */
+/* Sets tzname, timezone and daylight from the zone as the tz code of Darwin does: the abbreviations of the types, then
+   those of the transitions (so the last ones win), and the offset of the last standard type. A POSIX rule has two. */
 static void set_names(void) {
   int i;
-  const struct ttype* last_std = 0;
-  const struct ttype* last_dst = 0;
 
+  tzname[0] = tzname[1] = wild_abbr;
   daylight = 0;
+  timezone = 0;
 
-  for (i = 0; i < zone.typecnt; i++)
-    if (zone.tt[i].isdst)
-      daylight = 1;
-
-  if (zone.has_fb) {
+  if (zone.has_fb && zone.timecnt == 0) {
     tzname[0] = zone.fb.std;
-    tzname[1] = zone.fb.has_dst ? zone.fb.dst : zone.fb.std;
-    timezone = -zone.fb.stdoff;
+    if (zone.fb.has_dst)
+      tzname[1] = zone.fb.dst;
     daylight = zone.fb.has_dst;
+    timezone = -zone.fb.stdoff;
     return;
+  }
+
+  for (i = 0; i < zone.typecnt; i++) {
+    const struct ttype* tp = &zone.tt[i];
+
+    tzname[tp->isdst != 0] = zone.chars + tp->abbr_pos;
+    if (tp->isdst)
+      daylight = 1;
+    if (i == 0 || !tp->isdst)
+      timezone = -tp->off;
   }
 
   for (i = 0; i < zone.timecnt; i++) {
     const struct ttype* tp = &zone.tt[zone.types[i]];
 
+    tzname[tp->isdst != 0] = zone.chars + tp->abbr_pos;
     if (tp->isdst)
-      last_dst = tp;
+      daylight = 1;
     else
-      last_std = tp;
+      timezone = -tp->off;
   }
-
-  if (!last_std) { /* no transition: the first standard type */
-    for (i = 0; i < zone.typecnt && !last_std; i++)
-      if (!zone.tt[i].isdst)
-        last_std = &zone.tt[i];
-    if (!last_std)
-      last_std = &zone.tt[0];
-  }
-
-  tzname[0] = zone.chars + last_std->abbr_pos;
-  tzname[1] = last_dst ? zone.chars + last_dst->abbr_pos : tzname[0];
-  timezone = -last_std->off;
 }
 
 static void load_zone(const char* tz) {
@@ -529,6 +530,9 @@ static void load_zone(const char* tz) {
     set_utc();
 
   set_names();
+
+  if (tz && !*tz) /* TZ="" is UTC without an abbreviation in tzname */
+    tzname[0] = wild_abbr;
 }
 
 /* Loads the zone again when TZ changed since the last call (or FORCE). The caller holds tz_lock. */
@@ -668,7 +672,7 @@ struct tm* localtime(const time_t* stamp) {
 }
 
 /* Seconds since the epoch of the fields of *t, normalized: out of range fields carry into the next ones. Returns 0
-   when the result does not fit in an int64_t. */
+   for fields before 1899-12-31 23:59:59, for which Darwin's mktime and timegm fail. */
 static int local_seconds(const struct tm* t, int64_t* out) {
   int64_t year = t->tm_year + 1900LL, mon = t->tm_mon;
 
@@ -677,45 +681,71 @@ static int local_seconds(const struct tm* t, int64_t* out) {
 
   *out = days_from_civil(year, (int)mon + 1, 1) * 86400 + ((int64_t)t->tm_mday - 1) * 86400 + (int64_t)t->tm_hour * 3600 +
          (int64_t)t->tm_min * 60 + t->tm_sec;
-  return 1;
+  return *out >= -2208988801LL;
+}
+
+/* The offset of fields with a DST hint (tm_isdst 0 or 1): that of the nearest period of that kind, even when it is
+   not in effect at that time. Returns 0 if the zone has none. */
+static int offset_of_kind(int64_t local, int want, int32_t* off) {
+  int32_t o;
+  int isdst, j, s, i;
+  const char* abbr;
+
+  for (j = 0; j <= 14; j++)
+    for (s = 0; s < (j ? 2 : 1); s++) {
+      lookup(local + (s ? -1 : 1) * (int64_t)j * 30 * 86400, &o, &isdst, &abbr);
+      if ((isdst != 0) == want) {
+        *off = o;
+        return 1;
+      }
+    }
+
+  for (i = zone.typecnt - 1; i >= 0; i--)
+    if ((zone.tt[i].isdst != 0) == want) {
+      *off = zone.tt[i].off;
+      return 1;
+    }
+
+  return 0;
+}
+
+/* The UTC time of fields read as seconds L of local time. Without a hint, the earlier of two possible instants is
+   taken, and a time in the gap of a spring change is read with the offset before it. */
+static int64_t local_to_utc(int64_t l, int hint) {
+  int32_t cand[3], off, o;
+  int64_t best = 0;
+  int isdst, i, found = 0;
+  const char* abbr;
+
+  if (hint >= 0 && offset_of_kind(l, hint != 0, &off))
+    return l - off;
+
+  lookup(l - 86400, &cand[0], &isdst, &abbr);
+  lookup(l, &cand[1], &isdst, &abbr);
+  lookup(l + 86400, &cand[2], &isdst, &abbr);
+
+  for (i = 0; i < 3; i++) {
+    int64_t u = l - cand[i];
+
+    lookup(u, &o, &isdst, &abbr);
+    if (o == cand[i] && (!found || u < best)) {
+      best = u;
+      found = 1;
+    }
+  }
+
+  return found ? best : l - cand[0];
 }
 
 time_t mktime(struct tm* t) {
   int64_t l, tt;
-  int32_t oa, ob, off;
-  int ia, ib, isdst, valid_a, valid_b;
-  const char* abbr;
-  int64_t ta, tb;
 
-  local_seconds(t, &l);
+  if (!local_seconds(t, &l))
+    return (time_t)-1;
+
   lock_zone();
   refresh(0);
-
-  /* The offsets before and after a transition within a day of L. */
-  lookup(l - 86400, &oa, &ia, &abbr);
-  lookup(l + 86400, &ob, &ib, &abbr);
-  ta = l - oa;
-  tb = l - ob;
-  lookup(ta, &off, &isdst, &abbr);
-  valid_a = off == oa;
-  lookup(tb, &off, &isdst, &abbr);
-  valid_b = off == ob;
-
-  if (oa == ob) {
-    tt = ta;
-  } else if (t->tm_isdst >= 0 && ((valid_a && (ia != 0) == (t->tm_isdst > 0)) || (valid_b && (ib != 0) == (t->tm_isdst > 0)))) {
-    tt = (valid_a && (ia != 0) == (t->tm_isdst > 0)) ? ta : tb;
-  } else if (t->tm_isdst >= 0 && ((ia != 0) == (t->tm_isdst > 0) || (ib != 0) == (t->tm_isdst > 0))) {
-    /* The hint names the other offset: the fields are taken as that kind of time. */
-    tt = (ia != 0) == (t->tm_isdst > 0) ? ta : tb;
-  } else if (valid_a && valid_b) {
-    tt = ta < tb ? ta : tb; /* the time occurs twice: the first one */
-  } else if (valid_b) {
-    tt = tb;
-  } else {
-    tt = ta; /* in a gap: the offset before it */
-  }
-
+  tt = local_to_utc(l, t->tm_isdst);
   unlock_zone();
 
   if (!time_fits(tt)) {
@@ -745,7 +775,8 @@ time_t timegm(struct tm* t) {
   int64_t l;
   struct tm out;
 
-  local_seconds(t, &l);
+  if (!local_seconds(t, &l))
+    return (time_t)-1;
 
   if (!time_fits(l)) {
     errno = EOVERFLOW;
@@ -844,4 +875,44 @@ int gettimeofday(struct timeval* tv, void* zone_arg) {
   tv->tv_sec = (long)(ns / 1000000000u);
   tv->tv_usec = (int)(ns % 1000000000u / 1000);
   return 0;
+}
+
+/* TIME_UTC (1) is the only time base. */
+int timespec_get(struct timespec* ts, int base) {
+  uint64_t ns = 0;
+
+  if (base != 1 || emu_clock_ns(0, &ns))
+    return 0;
+  ts->tv_sec = (time_t)(ns / 1000000000u);
+  ts->tv_nsec = (long)(ns % 1000000000u);
+  return base;
+}
+
+/* The program may not set the clock of the host. */
+int clock_settime(clockid_t clock, const struct timespec* ts) {
+  (void)clock;
+  (void)ts;
+  errno = EPERM;
+  return -1;
+}
+
+int settimeofday(const struct timeval* tv, const struct timezone* tz) {
+  (void)tv;
+  (void)tz;
+  errno = EPERM;
+  return -1;
+}
+
+/* The offset of the zone for the fields of *t (tm_isdst as a hint), for strftime's %z. */
+int emu_tm_utc_offset(const struct tm* t) {
+  int64_t l, u;
+
+  if (!local_seconds(t, &l))
+    return 0;
+
+  lock_zone();
+  refresh(0);
+  u = local_to_utc(l, t->tm_isdst);
+  unlock_zone();
+  return (int)(l - u);
 }

@@ -306,6 +306,9 @@ thr-stress thr-stress 0 -- --timeout 120
 thr-libc-turns thr-libc-turns 0 -- --timeout 30 --slice 1000
 time-zone time-zone 0 -- --timeout 60 --env WINTER=@WINTER@ --env SUMMER=@SUMMER@
 time-format time-format 0 -- --timeout 60
+time-calendar time-calendar 0
+time-zonefile time-zonefile 0
+clock-macos clock-macos 0
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300

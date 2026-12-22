@@ -1,45 +1,83 @@
-/* strptime with the conversions of Darwin's strptime(3) and the names and formats of LC_TIME (libc/locale.c), those
-   of C without a locale. */
+/* strptime with the conversions of Darwin's strptime(3), which is the BSD function: the century of %C with %y, %j, %s,
+   %z with four digits, and tm_wday and tm_yday computed when the date is complete. The names and formats are those of
+   LC_TIME (libc/locale.c), those of C without a locale. As on macOS, %p changes the hour that is there, so a later %I
+   replaces it. */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <emu-locale.h>
 
-static const char* const month_names[12] = {"January", "February", "March",     "April",   "May",      "June",
-                                            "July",    "August",   "September", "October", "November", "December"};
-static const char* const day_names[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+static const char* const day_abbr[7] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+static const char* const day_full[7] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+static const char* const mon_abbr[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+static const char* const mon_full[12] = {"January", "February", "March",     "April",   "May",      "June",
+                                         "July",    "August",   "September", "October", "November", "December"};
 
-static int lower(int c) {
-  return c >= 'A' && c <= 'Z' ? c + 32 : c;
+static int64_t floor_div(int64_t a, int64_t b) {
+  int64_t q = a / b;
+
+  return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q;
 }
+
+static int64_t days_from_civil(int64_t y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  int64_t era = floor_div(y, 400);
+  unsigned yoe = (unsigned)(y - era * 400);
+  unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+
+  return era * 146097 + (int64_t)doe - 719468;
+}
+
+static int is_leap(int64_t y) {
+  return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+}
+
+static const int start_of_month[2][13] = {{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365},
+                                          {0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366}};
+
+#define F_YEAR 1
+#define F_MONTH 2
+#define F_MDAY 4
+#define F_YDAY 8
+#define F_WDAY 16
 
 static int is_space(int c) {
   return c == ' ' || (c >= '\t' && c <= '\r');
 }
 
-/* A name or its first three letters, in any case; returns the index or -1 and advances *s. The full name wins. */
-static int match_name(const char** s, const char* const* names, int count) {
-  int i;
+static int is_digit(int c) {
+  return c >= '0' && c <= '9';
+}
+
+static int lc(int c) {
+  return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+static int prefix_nocase(const char* s, const char* name) {
+  size_t k = 0;
+
+  while (name[k] && lc((unsigned char)s[k]) == lc((unsigned char)name[k]))
+    k++;
+  return name[k] ? 0 : (int)k;
+}
+
+/* A full name of the locale (FULL + i of LC_TIME) or an abbreviation (ABBR + i), else those of C, in any case: the
+   index, or -1; advances *s. */
+static int match_name(const char** s, int full, int abbr, const char* const* c_full, const char* const* c_abbr, int count) {
+  int i, k;
 
   for (i = 0; i < count; i++) {
-    const char* n = names[i];
-    size_t k = 0;
-
-    while (n[k] && lower((unsigned char)(*s)[k]) == lower((unsigned char)n[k]))
-      k++;
-
-    if (n[k] == 0) {
+    if ((k = prefix_nocase(*s, emu_time_string(EMU_CURRENT_LOCALE, full + i, c_full[i])))) {
       *s += k;
       return i;
     }
   }
 
   for (i = 0; i < count; i++) {
-    const char* n = names[i];
-
-    if (lower((unsigned char)(*s)[0]) == lower((unsigned char)n[0]) && lower((unsigned char)(*s)[1]) == lower((unsigned char)n[1]) &&
-        lower((unsigned char)(*s)[2]) == lower((unsigned char)n[2])) {
-      *s += 3;
+    if ((k = prefix_nocase(*s, emu_time_string(EMU_CURRENT_LOCALE, abbr + i, c_abbr[i])))) {
+      *s += k;
       return i;
     }
   }
@@ -47,416 +85,352 @@ static int match_name(const char** s, const char* const* names, int count) {
   return -1;
 }
 
-/* The bytes of NAME at the start of *s, ASCII letters in any case; advances *s. */
-static int match_word(const char** s, const char* name) {
-  size_t k = 0;
+/* Up to len digits; -1 if there is none. */
+static int digits(const char** s, int len) {
+  int v = 0;
 
-  while (name[k] && lower((unsigned char)(*s)[k]) == lower((unsigned char)name[k]))
-    k++;
-
-  if (name[k])
-    return 0;
-  *s += k;
-  return 1;
-}
-
-/* A month or day name of the locale (full or short, from FULL and ABBR of LC_TIME), else of C (match_name). */
-static int match_locale_name(const char** s, int full, int abbr, const char* const* c_names, int count) {
-  int i;
-
-  if (!emu_time_string(EMU_CURRENT_LOCALE, full, 0))
-    return match_name(s, c_names, count);
-
-  for (i = 0; i < count; i++)
-    if (match_word(s, emu_time_string(EMU_CURRENT_LOCALE, full + i, "")))
-      return i;
-
-  for (i = 0; i < count; i++)
-    if (match_word(s, emu_time_string(EMU_CURRENT_LOCALE, abbr + i, "")))
-      return i;
-
-  return -1;
-}
-
-/* Up to DIGITS digits with a value in LO..HI. */
-static int read_number(const char** s, int digits, int lo, int hi, int* out) {
-  int v = 0, n = 0;
-
-  while (n < digits && **s >= '0' && **s <= '9') {
+  if (!is_digit((unsigned char)**s))
+    return -1;
+  for (; len && is_digit((unsigned char)**s); len--, (*s)++)
     v = v * 10 + (**s - '0');
-    (*s)++;
-    n++;
-  }
-
-  if (!n || v < lo || v > hi)
-    return 0;
-  *out = v;
-  return 1;
-}
-
-static int leap(int y) {
-  return (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-}
-
-static const int cum_days[2][13] = {{0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365},
-                                    {0, 31, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335, 366}};
-
-/* Day of the week of the first of January of Y, 0 is Sunday. */
-static int jan1_wday(int y) {
-  int64_t d = 365LL * (y - 1970) + (y - 1969) / 4 - (y - 1901) / 100 + (y - 1601) / 400;
-
-  return (int)((((d + 4) % 7) + 7) % 7);
+  return v;
 }
 
 struct state {
-  int have_year, have_mon, have_mday, have_yday, have_wday, have_week; /* week: 1 %U, 2 %W */
-  int century, have_century, yy, have_yy, week, hour12, ampm;
+  int flags, gmt, century, relyear, week, day_offset; /* week: the number of %U or %W, day_offset: 0 (%U) or 1 (%W) */
 };
 
-static const char* parse(const char* s, const char* f, struct tm* t, struct state* st);
+static const char* parse_tm(const char* buf, const char* fmt, struct tm* tm, struct state* st) {
+  int c, i;
 
-static const char* sub(const char* s, const char* f, struct tm* t, struct state* st) {
-  return s ? parse(s, f, t, st) : 0;
-}
-
-static const char* parse(const char* s, const char* f, struct tm* t, struct state* st) {
-  int v;
-
-  while (*f) {
-    if (is_space((unsigned char)*f)) {
-      while (is_space((unsigned char)*s))
-        s++;
-      f++;
+  while (*fmt) {
+    if (is_space((unsigned char)*fmt)) {
+      while (*buf && is_space((unsigned char)*buf))
+        buf++;
+      fmt++;
       continue;
     }
 
-    if (*f != '%') {
-      if (*s++ != *f++)
-        return 0;
+    if (*fmt != '%') {
+      if (*fmt++ != *buf++)
+        return NULL;
       continue;
     }
 
-    f++;
+    fmt++;
+    while (*fmt == 'E' || *fmt == 'O')
+      fmt++;
 
-    if (*f == 'E' || *f == 'O')
-      f++;
-
-    switch (*f++) {
+    switch (c = *fmt++) {
       case '%':
-        if (*s++ != '%')
-          return 0;
+        if (*buf++ != '%')
+          return NULL;
+        break;
+      case '+':
+        if (!(buf = parse_tm(buf, "%a %b %e %H:%M:%S %Z %Y", tm, st)))
+          return NULL;
+        st->flags |= F_WDAY | F_MONTH | F_MDAY | F_YEAR;
         break;
       case 'C':
-        if (!read_number(&s, 2, 0, 99, &v))
-          return 0;
-        st->century = v;
-        st->have_century = 1;
+        if ((i = digits(&buf, 2)) < 0)
+          return NULL;
+        st->century = i;
         break;
-      case 'Y':
-        if (!read_number(&s, 4, 0, 9999, &v))
-          return 0;
-        t->tm_year = v - 1900;
-        st->have_year = 1;
-        st->have_yy = st->have_century = 0;
+      case 'c':
+        if (!(buf = parse_tm(buf, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_C, "%a %b %e %H:%M:%S %Y"), tm, st)))
+          return NULL;
+        st->flags |= F_WDAY | F_MONTH | F_MDAY | F_YEAR;
         break;
-      case 'y':
-        if (!read_number(&s, 2, 0, 99, &v))
-          return 0;
-        st->yy = v;
-        st->have_yy = 1;
-        st->have_year = 1;
+      case 'D':
+      case 'x': {
+        const char* format = "%m/%d/%y";
+
+        if (c == 'x')
+          format = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_DATE, format);
+        if (!(buf = parse_tm(buf, format, tm, st)))
+          return NULL;
+        st->flags |= F_MONTH | F_MDAY | F_YEAR;
         break;
-      case 'm':
-        if (!read_number(&s, 2, 1, 12, &v))
-          return 0;
-        t->tm_mon = v - 1;
-        st->have_mon = 1;
+      }
+      case 'F':
+        if (!(buf = parse_tm(buf, "%Y-%m-%d", tm, st)))
+          return NULL;
+        st->flags |= F_MONTH | F_MDAY | F_YEAR;
         break;
-      case 'd':
-      case 'e':
-        while (is_space((unsigned char)*s))
-          s++;
-        if (!read_number(&s, 2, 1, 31, &v))
-          return 0;
-        t->tm_mday = v;
-        st->have_mday = 1;
+      case 'R':
+        if (!(buf = parse_tm(buf, "%H:%M", tm, st)))
+          return NULL;
+        break;
+      case 'r':
+        if (!(buf = parse_tm(buf, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AMPM, "%I:%M:%S %p"), tm, st)))
+          return NULL;
+        break;
+      case 'T':
+      case 'X': {
+        const char* format = "%H:%M:%S";
+
+        if (c == 'X')
+          format = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_X, format);
+        if (!(buf = parse_tm(buf, format, tm, st)))
+          return NULL;
+        break;
+      }
+      case 'n':
+      case 't':
+        if (!is_space((unsigned char)*buf))
+          return NULL;
+        while (is_space((unsigned char)*buf))
+          buf++;
+        break;
+      case 'j':
+        if ((i = digits(&buf, 3)) < 1 || i > 366)
+          return NULL;
+        tm->tm_yday = i - 1;
+        st->flags |= F_YDAY;
+        break;
+      case 'M':
+      case 'S':
+        if ((i = digits(&buf, 2)) < 0 || i > (c == 'M' ? 59 : 60))
+          return NULL;
+        if (c == 'M')
+          tm->tm_min = i;
+        else
+          tm->tm_sec = i;
         break;
       case 'H':
       case 'k':
-        while (is_space((unsigned char)*s))
-          s++;
-        if (!read_number(&s, 2, 0, 23, &t->tm_hour))
-          return 0;
+        if ((i = digits(&buf, 2)) < 0 || i > 23)
+          return NULL;
+        tm->tm_hour = i;
         break;
       case 'I':
       case 'l':
-        while (is_space((unsigned char)*s))
-          s++;
-        if (!read_number(&s, 2, 1, 12, &v))
-          return 0;
-        st->hour12 = v;
+        if ((i = digits(&buf, 2)) < 1 || i > 12)
+          return NULL;
+        tm->tm_hour = i;
         break;
-      case 'M':
-        if (!read_number(&s, 2, 0, 59, &t->tm_min))
-          return 0;
+      case 'p': {
+        const char* am = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AM, "AM");
+        const char* pm = emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM");
+        int is_pm;
+
+        if ((i = prefix_nocase(buf, pm)))
+          is_pm = 1;
+        else if ((i = prefix_nocase(buf, am)) || !*am) /* a locale without the words */
+          is_pm = 0;
+        else
+          return NULL;
+        if (tm->tm_hour > 12)
+          return NULL;
+        if (is_pm && tm->tm_hour != 12)
+          tm->tm_hour += 12;
+        else if (!is_pm && tm->tm_hour == 12)
+          tm->tm_hour = 0;
+        buf += i;
         break;
-      case 'S':
-        if (!read_number(&s, 2, 0, 60, &t->tm_sec))
-          return 0;
-        break;
-      case 'j':
-        if (!read_number(&s, 3, 1, 366, &v))
-          return 0;
-        t->tm_yday = v - 1;
-        st->have_yday = 1;
+      }
+      case 'A':
+      case 'a':
+        if ((i = match_name(&buf, EMU_TIME_DAY, EMU_TIME_ABDAY, day_full, day_abbr, 7)) < 0)
+          return NULL;
+        tm->tm_wday = i;
+        st->flags |= F_WDAY;
         break;
       case 'U':
       case 'W':
-        if (!read_number(&s, 2, 0, 53, &v))
-          return 0;
-        st->week = v;
-        st->have_week = f[-1] == 'U' ? 1 : 2;
+        if ((i = digits(&buf, 2)) < 0 || i > 53)
+          return NULL;
+        st->week = i;
+        st->day_offset = c == 'U' ? 0 : 1;
         break;
       case 'V':
-        if (!read_number(&s, 2, 1, 53, &v))
-          return 0;
+        if ((i = digits(&buf, 2)) < 1 || i > 53)
+          return NULL;
         break;
       case 'w':
-        if (!read_number(&s, 1, 0, 6, &v))
-          return 0;
-        t->tm_wday = v;
-        st->have_wday = 1;
+        if (!is_digit((unsigned char)*buf) || *buf - '0' > 6)
+          return NULL;
+        tm->tm_wday = *buf++ - '0';
+        st->flags |= F_WDAY;
         break;
       case 'u':
-        if (!read_number(&s, 1, 1, 7, &v))
-          return 0;
-        t->tm_wday = v % 7;
-        st->have_wday = 1;
+        if (!is_digit((unsigned char)*buf) || *buf < '1' || *buf > '7')
+          return NULL;
+        tm->tm_wday = (*buf++ - '0') % 7;
+        st->flags |= F_WDAY;
         break;
-      case 'b':
+      case 'd':
+      case 'e':
+        while (*buf == ' ')
+          buf++;
+        if ((i = digits(&buf, 2)) < 0 || i > 31)
+          return NULL;
+        tm->tm_mday = i;
+        st->flags |= F_MDAY;
+        break;
       case 'B':
+      case 'b':
       case 'h':
-        if ((v = match_locale_name(&s, EMU_TIME_MON, EMU_TIME_ABMON, month_names, 12)) < 0)
-          return 0;
-        t->tm_mon = v;
-        st->have_mon = 1;
+        if ((i = match_name(&buf, EMU_TIME_MON, EMU_TIME_ABMON, mon_full, mon_abbr, 12)) < 0)
+          return NULL;
+        tm->tm_mon = i;
+        st->flags |= F_MONTH;
         break;
-      case 'a':
-      case 'A':
-        if ((v = match_locale_name(&s, EMU_TIME_DAY, EMU_TIME_ABDAY, day_names, 7)) < 0)
-          return 0;
-        t->tm_wday = v;
-        st->have_wday = 1;
-        break;
-      case 'p':
-        if (emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM")[0] && match_word(&s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM")))
-          st->ampm = 2;
-        else if (match_word(&s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AM, "AM")))
-          st->ampm = 1;
-        else
-          return 0;
-        break;
-      case 'n':
-      case 't':
-        while (is_space((unsigned char)*s))
-          s++;
-        break;
-      case 'T':
-        s = sub(s, "%H:%M:%S", t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'R':
-        s = sub(s, "%H:%M", t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'r':
-        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AMPM, "%I:%M:%S %p"), t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'D':
-        s = sub(s, "%m/%d/%y", t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'x':
-        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_DATE, "%m/%d/%y"), t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'X':
-        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_X, "%H:%M:%S"), t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'F':
-        s = sub(s, "%Y-%m-%d", t, st);
-        if (!s)
-          return 0;
-        break;
-      case 'c':
-        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_C, "%a %b %e %H:%M:%S %Y"), t, st);
-        if (!s)
-          return 0;
-        break;
-      case '+':
-        s = sub(s, "%a %b %e %H:%M:%S %Z %Y", t, st);
-        if (!s)
-          return 0;
+      case 'm':
+        if ((i = digits(&buf, 2)) < 1 || i > 12)
+          return NULL;
+        tm->tm_mon = i - 1;
+        st->flags |= F_MONTH;
         break;
       case 's': {
-        long long n = 0;
-        int neg = 0, digits = 0;
-        time_t stamp;
+        char* end;
+        long long n = strtoll(buf, &end, 10);
+        time_t stamp = (time_t)n;
+        struct tm my;
 
-        if (*s == '-') {
+        if (end == buf || (long long)stamp != n || !localtime_r(&stamp, &my))
+          return NULL;
+        buf = end;
+        *tm = my;
+        st->flags |= F_YDAY | F_WDAY | F_MONTH | F_MDAY | F_YEAR;
+        break;
+      }
+      case 'Y':
+      case 'y': {
+        int neg = 0;
+
+        if (!*buf || is_space((unsigned char)*buf))
+          break;
+        if (c == 'Y' && *buf == '-') {
           neg = 1;
-          s++;
+          buf++;
         }
-
-        while (*s >= '0' && *s <= '9' && digits < 19) {
-          n = n * 10 + (*s++ - '0');
-          digits++;
+        if ((i = digits(&buf, c == 'Y' ? 4 : 2)) < 0)
+          return NULL;
+        if (c == 'Y') {
+          st->relyear = -1;
+          tm->tm_year = (neg ? -i : i) - 1900;
+          st->century = -1;
+        } else {
+          st->relyear = i;
+          tm->tm_year = i < 69 ? i + 100 : i;
         }
-
-        if (!digits)
-          return 0;
-        stamp = (time_t)(neg ? -n : n);
-
-        if ((long long)stamp != (neg ? -n : n) || !localtime_r(&stamp, t))
-          return 0;
-        st->have_year = st->have_mon = st->have_mday = st->have_yday = st->have_wday = 0;
-        st->have_yy = st->have_century = st->have_week = 0;
+        st->flags |= F_YEAR;
         break;
       }
       case 'Z': {
-        extern char* tzname[2];
-        extern long timezone;
-        int i;
+        const char* cp = buf;
+        char name[32];
+        size_t k;
 
-        if ((s[0] == 'G' && s[1] == 'M' && s[2] == 'T') || (s[0] == 'U' && s[1] == 'T' && s[2] == 'C')) {
-          s += 3;
-          t->tm_isdst = 0;
-          t->tm_gmtoff = 0;
-          t->tm_zone = (char*)"UTC";
-          break;
+        while (*cp >= 'A' && *cp <= 'Z')
+          cp++;
+        if (cp != buf) {
+          k = (size_t)(cp - buf);
+          if (k >= sizeof name)
+            return NULL;
+          memcpy(name, buf, k);
+          name[k] = 0;
+          tzset();
+          if (!strcmp(name, "GMT"))
+            st->gmt = 1;
+          else if (!strcmp(name, tzname[0]))
+            tm->tm_isdst = 0;
+          else if (!strcmp(name, tzname[1]))
+            tm->tm_isdst = 1;
+          else
+            return NULL;
+          buf = cp;
         }
-
-        tzset();
-
-        for (i = 0; i < 2; i++) {
-          size_t n = strlen(tzname[i]);
-
-          if (n && !strncmp(s, tzname[i], n)) {
-            s += n;
-            t->tm_isdst = i;
-            t->tm_gmtoff = i ? -timezone + 3600 : -timezone;
-            t->tm_zone = tzname[i];
-            break;
-          }
-        }
-
-        if (i == 2)
-          return 0;
         break;
       }
       case 'z': {
-        int sign = 1, hh, mm = 0;
+        int sign = 1, k;
 
-        if (*s == 'Z') {
-          s++;
-          t->tm_gmtoff = 0;
-          break;
-        }
-
-        if (*s == '-')
+        if (*buf != '+') {
+          if (*buf != '-')
+            return NULL;
           sign = -1;
-        else if (*s != '+')
-          return 0;
-        s++;
-
-        if (!(s[0] >= '0' && s[0] <= '9' && s[1] >= '0' && s[1] <= '9') || !read_number(&s, 2, 0, 14, &hh))
-          return 0;
-
-        if (*s == ':')
-          s++;
-
-        if (*s >= '0' && *s <= '9' && !read_number(&s, 2, 0, 59, &mm))
-          return 0;
-        t->tm_gmtoff = sign * (hh * 3600L + mm * 60L);
+        }
+        buf++;
+        for (i = 0, k = 4; k > 0; k--) {
+          if (!is_digit((unsigned char)*buf))
+            return NULL;
+          i = i * 10 + (*buf++ - '0');
+        }
+        tm->tm_hour -= sign * (i / 100);
+        tm->tm_min -= sign * (i % 100);
+        st->gmt = 1;
         break;
       }
       default:
-        return 0;
+        return NULL;
     }
   }
 
-  return s;
+  return buf;
 }
 
-char* strptime(const char* s, const char* f, struct tm* t) {
-  struct state st;
-  const char* e;
+char* strptime(const char* buf, const char* fmt, struct tm* tm) {
+  struct state s = {0, 0, -1, -1, -1, -1}, *st = &s;
+  int flags;
 
-  memset(&st, 0, sizeof st);
-  e = parse(s, f, t, &st);
+  buf = parse_tm(buf, fmt, tm, st);
+  if (!buf)
+    return NULL;
 
-  if (!e)
-    return 0;
+  if (st->relyear != -1 && st->century != -1)
+    tm->tm_year = st->relyear + st->century * 100 - 1900;
+  else if (st->century != -1 && !(st->flags & F_YEAR))
+    tm->tm_year = st->century * 100 - 1900;
+  if (st->century != -1)
+    st->flags |= F_YEAR;
+  flags = st->flags;
 
-  if (st.hour12)
-    t->tm_hour = st.hour12 % 12 + (st.ampm == 2 ? 12 : 0);
-  else if (st.ampm && t->tm_hour < 12 && st.ampm == 2)
-    t->tm_hour += 12;
-  else if (st.ampm == 1 && t->tm_hour == 12)
-    t->tm_hour = 0;
+  if (!(flags & F_YDAY) && (flags & F_YEAR)) {
+    if ((flags & (F_MONTH | F_MDAY)) == (F_MONTH | F_MDAY)) {
+      tm->tm_yday = start_of_month[is_leap(tm->tm_year + 1900L)][tm->tm_mon] + (tm->tm_mday - 1);
+      flags |= F_YDAY;
+    } else if (st->day_offset != -1 && st->week != -1) {
+      /* The weekday of the week %U (Sunday first) or %W (Monday first); the first day of that week without %w. */
+      int jan1 = (int)(((days_from_civil(tm->tm_year + 1900L, 1, 1) % 7) + 11) % 7);
 
-  if (st.have_yy) {
-    int yy = st.yy;
-
-    t->tm_year = st.have_century ? st.century * 100 + yy - 1900 : (yy < 69 ? yy + 100 : yy);
-  } else if (st.have_century) {
-    t->tm_year = st.century * 100 - 1900 + (t->tm_year + 1900) % 100;
-  }
-
-  {
-    int year = t->tm_year + 1900, l = leap(year);
-
-    if (st.have_yday && !st.have_mon && !st.have_mday) {
-      int m = 0;
-
-      while (m < 11 && t->tm_yday >= cum_days[l][m + 1])
-        m++;
-      t->tm_mon = m;
-      t->tm_mday = t->tm_yday - cum_days[l][m] + 1;
-      st.have_mon = st.have_mday = 1;
-    } else if (st.have_week && st.have_wday && !st.have_yday && !(st.have_mon && st.have_mday)) {
-      int first = jan1_wday(year);
-      int wd = t->tm_wday, base = st.have_week == 2 ? (first + 6) % 7 : first; /* weekday index from the week start */
-      int shift = st.have_week == 2 ? (wd + 6) % 7 : wd;
-      int yday = (7 - base) % 7 + (st.week - 1) * 7 + shift;
-
-      if (yday >= 0 && yday < 365 + l) {
-        int m = 0;
-
-        while (m < 11 && yday >= cum_days[l][m + 1])
-          m++;
-        t->tm_yday = yday;
-        t->tm_mon = m;
-        t->tm_mday = yday - cum_days[l][m] + 1;
-        st.have_mon = st.have_mday = 1;
+      if (!(flags & F_WDAY)) {
+        tm->tm_wday = st->day_offset;
+        flags |= F_WDAY;
       }
-    }
 
-    if (st.have_year && st.have_mon && st.have_mday) {
-      if (t->tm_mday <= cum_days[l][t->tm_mon + 1] - cum_days[l][t->tm_mon]) {
-        t->tm_yday = cum_days[l][t->tm_mon] + t->tm_mday - 1;
-        t->tm_wday = (jan1_wday(year) + t->tm_yday) % 7;
-      }
+      tm->tm_yday = (7 - jan1 + st->day_offset) % 7 + (st->week - 1) * 7 + (tm->tm_wday - st->day_offset + 7) % 7;
+      flags |= F_YDAY;
     }
   }
 
-  return (char*)e;
+  if ((flags & (F_YEAR | F_YDAY)) == (F_YEAR | F_YDAY)) {
+    int leap = is_leap(tm->tm_year + 1900L);
+
+    if (!(flags & F_MONTH)) {
+      for (tm->tm_mon = 0; tm->tm_mon < 12 && tm->tm_yday >= start_of_month[leap][tm->tm_mon + 1]; tm->tm_mon++)
+        ;
+      flags |= F_MONTH;
+    }
+
+    if (!(flags & F_MDAY)) {
+      tm->tm_mday = tm->tm_yday - start_of_month[leap][tm->tm_mon] + 1;
+      flags |= F_MDAY;
+    }
+
+    if (!(flags & F_WDAY)) {
+      int64_t jan1 = days_from_civil(tm->tm_year + 1900L, 1, 1);
+
+      tm->tm_wday = (int)(((jan1 + tm->tm_yday) % 7 + 11) % 7);
+    }
+  }
+
+  if (st->gmt) {
+    time_t t = timegm(tm);
+
+    localtime_r(&t, tm);
+  }
+
+  return (char*)buf;
 }

@@ -682,6 +682,14 @@ transition. The zone is read again when `TZ` changes. Without a usable zone, the
 A program starts with an empty environment (`--env TZ=<zone>` sets one). `tm_gmtoff` and `tm_zone` are filled in.  
 `gettimeofday` returns 0 for the time zone argument.
 
+`strftime`, `strptime`, `mktime`, `asctime`, `tzname` and `clock_getres` follow macOS 26 where it differs from  
+glibc. `%z` of `strftime` is the offset of the zone for `tm_isdst`, not `tm_gmtoff`. `mktime` with `tm_isdst` 0  
+or 1 takes the offset of that kind even when it is not in effect, and `mktime` and `timegm` fail for times  
+before 1900. `%p` of `strptime` changes the hour parsed so far: `%I %p` works, `%p %I` loses the PM.  
+`clock_settime` and `settimeofday` fail with `EPERM`. Known differences from macOS: before the first transition  
+of a `TZ` rule in 1970, macOS uses standard time; `strptime` with `%z` and a `TZ` other than UTC can give  
+another time; for years such as 33658, macOS stops applying daylight saving time.  
+
 ### System queries
 
 `sysctl`, `sysctlbyname`, `sysctlnametomib`, `uname`, `gethostname` and the Mach host and task calls answer  

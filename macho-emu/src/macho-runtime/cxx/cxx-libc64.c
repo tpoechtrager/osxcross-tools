@@ -223,12 +223,34 @@ int clock_gettime(int clk, long* ts) {
   return 0;
 }
 
-/* libgomp calls clock_getres. */
+/* libgomp calls clock_getres. The valid clocks and their resolutions are those of macOS: 1 microsecond for the wall
+   clock, the monotonic clock and the process CPU time, 1 nanosecond for the others. */
 int clock_getres(int clk, long* ts) {
-  (void)clk;
+  extern int* __error(void);
+  long res;
+
+  switch (clk) {
+    case 0:  /* CLOCK_REALTIME */
+    case 6:  /* CLOCK_MONOTONIC */
+    case 12: /* CLOCK_PROCESS_CPUTIME_ID */
+      res = 1000;
+      break;
+    case 4:  /* CLOCK_MONOTONIC_RAW */
+    case 5:  /* CLOCK_MONOTONIC_RAW_APPROX */
+    case 8:  /* CLOCK_UPTIME_RAW */
+    case 9:  /* CLOCK_UPTIME_RAW_APPROX */
+    case 16: /* CLOCK_THREAD_CPUTIME_ID */
+      res = 1;
+      break;
+    default:
+      *__error() = 22; /* EINVAL */
+      return -1;
+  }
+
   if (ts) {
     ts[0] = 0;
-    ts[1] = 1;
+    ts[1] = res;
   }
+
   return 0;
 }
