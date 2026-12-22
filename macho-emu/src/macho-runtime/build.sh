@@ -501,6 +501,13 @@ if [ $A64 = 1 ]; then
   run clang $CF -ffreestanding -fvisibility=hidden -c "$U/coreanalytics.c" -o "$O/usrlib/coreanalytics.o"
   dylib_link_as CoreAnalytics /System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics "$O/usrlib/coreanalytics.o"
 fi
+# Frameworks that a macOS program links by default in some build systems (usrlib/systemconfiguration.c).
+if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ]; then
+  run clang $CF -ffreestanding -fvisibility=hidden -c "$U/systemconfiguration.c" -o "$O/usrlib/systemconfiguration.o"
+  dylib_link_as SystemConfiguration /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration "$O/usrlib/systemconfiguration.o"
+  run clang $CF -ffreestanding -fvisibility=hidden -c "$U/coreservices.c" -o "$O/usrlib/coreservices.o"
+  dylib_link_as CoreServices /System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices "$O/usrlib/coreservices.o"
+fi
 [ "${ZLIB:-1}" = 1 ] && . "$B/src/macho-runtime/usrlib/build-zlib.sh"
 [ "${LIBCXX:-1}" = 1 ] && . "$B/src/macho-runtime/libcxx/build-libcxx.sh"
 # The Objective-C runtime (with libc++abi for its exceptions) of the 64-bit variants and CoreFoundation of macOS

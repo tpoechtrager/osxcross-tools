@@ -707,6 +707,19 @@ for v in '26 0 0' '15 5 0'; do
   [ $rc = 0 ] || { echo "FAIL system-version-rt $v: exit $rc: $(tail -1 "$OUT/system-version-rt.out")"; fail=$((fail+1)); }
 done
 }
+# The frameworks that programs link by default (usrlib/systemconfiguration.c, usrlib/coreservices.c).
+framework_standin_check() {
+[ "$EMU_PLATFORM" = macos ] && [ -f "$RT/SystemConfiguration" ] || return 0
+n=$((n+1))
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/framework-standins"
+  "$CLANG_REF" -O1 -fuse-ld="$LD" "$B/tests/selftest/framework-standins.c" -framework CoreServices \
+    -framework SystemConfiguration -framework CoreFoundation -o "$OUT/framework-standins" > "$OUT/framework-standins.ld.log" 2>&1
+fi
+if [ ! -x "$OUT/framework-standins" ]; then echo "FAIL framework-standins: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/framework-standins" > "$OUT/framework-standins.out" 2>&1 || {
+  echo "FAIL framework-standins: $(tail -1 "$OUT/framework-standins.out")"; fail=$((fail+1)); }
+}
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -1033,6 +1046,7 @@ if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
+if [ -n "$EMU_ONLY" ] && [[ framework-standins =~ $EMU_ONLY ]]; then framework_standin_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1369,6 +1383,7 @@ fi
 [ -z "$EMU_ONLY" ] && personality_check
 [ -z "$EMU_ONLY" ] && os_version_check
 [ -z "$EMU_ONLY" ] && system_version_check
+[ -z "$EMU_ONLY" ] && framework_standin_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

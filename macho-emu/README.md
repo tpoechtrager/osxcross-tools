@@ -358,6 +358,7 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
 | `CoreFoundation` | arm64 and x86_64 macOS unless `COREFOUNDATION=0` | [CoreFoundation](#objective-c-and-corefoundation) of swift-corelibs-foundation. |
 | `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | where the two above are not built; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. `Foundation` and `CoreAnalytics` are always stand-ins. |
+| `SystemConfiguration`, `CoreServices` | arm64 and x86_64 macOS | Stand-ins that programs link by default, such as curl: `SCDynamicStoreCopyProxies` returns no dictionary, `CoreServices` is empty. |
 
 `make` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build (not with `LIBCXX=0`).  
 With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
