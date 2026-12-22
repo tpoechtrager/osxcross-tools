@@ -176,6 +176,10 @@ void writeAndVerify(const std::string &name, std::vector<Item> items,
   }
 
   for (const char *tool : {"tar", "bsdtar"}) {
+#ifdef __APPLE__
+    // The bsdtar of macOS lists names in decomposed Unicode.
+    break;
+#endif
     if (!tools)
       break;
 

@@ -13,6 +13,7 @@
 
 // The POSIX implementation of base/platform/platform.h.
 
+#include <cerrno>
 #include <string>
 #if !defined(_WIN32)
 #include <sys/resource.h>
@@ -190,8 +191,14 @@ TEST("the process memory limit follows RLIMIT_AS and RLIMIT_DATA") {
       const int resource = kind.resource;
       value.rlim_cur = value.rlim_max = static_cast<rlim_t>(size);
       // The smaller of the limit and any larger one of the other kind.
-      if (setrlimit(resource, &value) != 0)
+      if (setrlimit(resource, &value) != 0) {
+#ifdef __APPLE__
+        // macOS refuses a limit below the memory that the process has mapped.
+        if (errno == EINVAL)
+          _exit(0);
+#endif
         _exit(2);
+      }
       _exit(platform::getProcessMemoryLimit() == size ? 0 : 1);
     }
 

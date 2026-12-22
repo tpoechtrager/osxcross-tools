@@ -42,10 +42,16 @@ TEST("glob patterns") {
 // The same results as the fnmatch() of the system, for all combinations of
 // some pieces of patterns and names.
 TEST("glob patterns match fnmatch") {
-  const char *const pieces[] = {"a",    "b",    "*",   "?",     "[ab]",
-                                "[!a]", "[^a]", "[a-b]", "[]a]", "[[:alpha:]]",
-                                "\\*",  "\\a",  "[",   "]",     ".",
-                                "/",    "[a",   "[!]a]", "[b-a]", "\\"};
+  const char *const pieces[] = {
+    "a",    "b",    "*",     "?",    "[ab]",       "[!a]", "[^a]",
+    "[a-b]", "[]a]", "[[:alpha:]]", "\\*", "\\a", "]",    ".",
+    "/",    "[!]a]", "[b-a]",
+#ifndef __APPLE__
+    // The fnmatch() of macOS matches nothing with a "[" that is not closed or
+    // a "\" at the end; glibc and matchGlob() take both literally.
+    "[",    "[a",   "\\",
+#endif
+  };
   const char *const names[] = {"",   "a",   "b",   "ab",  "ba", "aa",
                                "abc", "a.b", ".a",  "a/b", "*",  "]",
                                "[",  "A",   "1",   "a*",  "\\"};
