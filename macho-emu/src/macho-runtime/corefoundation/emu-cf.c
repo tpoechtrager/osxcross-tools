@@ -395,8 +395,8 @@ void emu_cf_dispatch_resume(dispatch_object_t object) {
   pthread_mutex_unlock(&port_lock);
 }
 
-// The run loop cancels and releases its timeout source when it returns; dispatch_release of the source is not
-// called, so cancel frees it.
+// The run loop cancels its timeout source when it returns, then releases it. The sources are not objects of
+// libdispatch, whose dispatch_release would crash on them.
 void emu_cf_dispatch_source_cancel(dispatch_source_t source) {
   struct emu_source* s = (struct emu_source*)(void*)source;
   pthread_mutex_lock(&port_lock);
@@ -413,7 +413,10 @@ void emu_cf_dispatch_source_cancel(dispatch_source_t source) {
   }
   if (s->handler)
     Block_release(s->handler);
-  free(s);
+}
+
+void emu_cf_dispatch_release(dispatch_object_t object) {
+  free(object._ds);
 }
 
 // --- CFMachPort ------------------------------------------------------------------------------------------------------

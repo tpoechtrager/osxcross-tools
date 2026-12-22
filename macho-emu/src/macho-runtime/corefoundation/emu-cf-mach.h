@@ -1,8 +1,7 @@
 // Included before CFRunLoop.c (-include). The run loop of CoreFoundation on Darwin sleeps in mach_msg on a port set,
-// is woken by a message to a port, and gets its timers from mk_timer ports and dispatch timer sources. The runtime
-// has neither Mach messages nor dispatch sources, so these names go to the small implementation in emu-cf.c, which
-// knows only what the run loop does with them: empty messages, port sets, timers. Nothing outside CoreFoundation
-// sees it.
+// is woken by a message to a port, and gets its timers from mk_timer ports and dispatch timer sources. These names
+// go to the small implementation in emu-cf.c, which knows only what the run loop does with them: empty messages,
+// port sets, timers. Nothing outside CoreFoundation sees it.
 #include <mach/mach.h>
 #include <dispatch/dispatch.h>
 
@@ -28,6 +27,7 @@ void emu_cf_dispatch_source_set_event_handler(dispatch_source_t, dispatch_block_
 void emu_cf_dispatch_source_set_cancel_handler(dispatch_source_t, dispatch_block_t);
 void emu_cf_dispatch_source_cancel(dispatch_source_t);
 void emu_cf_dispatch_resume(dispatch_object_t);
+void emu_cf_dispatch_release(dispatch_object_t);
 
 #define mach_port_construct emu_cf_mach_port_construct
 #define mach_port_destruct emu_cf_mach_port_destruct
@@ -51,5 +51,6 @@ void emu_cf_dispatch_resume(dispatch_object_t);
 #define dispatch_source_set_cancel_handler emu_cf_dispatch_source_set_cancel_handler
 #define dispatch_source_cancel emu_cf_dispatch_source_cancel
 #define dispatch_resume emu_cf_dispatch_resume
+#define dispatch_release emu_cf_dispatch_release
 #undef DISPATCH_SOURCE_TYPE_TIMER
 #define DISPATCH_SOURCE_TYPE_TIMER NULL
