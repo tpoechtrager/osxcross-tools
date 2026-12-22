@@ -58,6 +58,22 @@ uint64_t mach_absolute_time(void) {
 #endif
 }
 
+/* Sleeps until mach_absolute_time() reaches DEADLINE; KERN_ABORTED if a signal ended the sleep. */
+int mach_wait_until(uint64_t deadline) {
+  uint64_t now = mach_absolute_time(), ns;
+  struct timespec ts;
+
+  if (deadline <= now)
+    return 0;
+  ns = deadline - now;
+#if defined(__aarch64__)
+  ns = ns / 3 * 125 + (ns % 3 * 125 + 2) / 3;
+#endif
+  ts.tv_sec = (time_t)(ns / 1000000000);
+  ts.tv_nsec = (long)(ns % 1000000000);
+  return nanosleep(&ts, 0) ? 14 : 0;
+}
+
 /* The clock does not stop while the host sleeps; neither does the monotonic clock of the emulator. */
 uint64_t mach_continuous_time(void) {
   return mach_absolute_time();
