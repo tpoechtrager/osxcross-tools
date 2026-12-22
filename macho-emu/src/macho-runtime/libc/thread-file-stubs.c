@@ -1,5 +1,4 @@
-/* Thread and process services that the Clang binaries link with LLVM_ENABLE_THREADS. The guest runs as one
-   thread, so these report success without doing anything. */
+/* mach_thread_self, which the Clang binaries link with LLVM_ENABLE_THREADS. */
 #include <errno.h>
 #include <stddef.h>
 
@@ -9,9 +8,3 @@ unsigned mach_thread_self(void) {
   return (unsigned)emu_tself();
 }
 
-
-int pthread_set_qos_class_self_np(int qos, int prio) {
-  (void)qos;
-  (void)prio;
-  return 0;
-}

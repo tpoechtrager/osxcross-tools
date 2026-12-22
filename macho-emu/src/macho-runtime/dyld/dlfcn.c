@@ -17,7 +17,7 @@
 
 typedef uintptr_t word; /* a word of the request: the pointer size of the guest */
 
-enum { OP_OPEN = 1, OP_SYM = 2, OP_CLOSE = 3, OP_UNLOAD = 4, OP_ADDR = 5 };
+enum { OP_OPEN = 1, OP_SYM = 2, OP_CLOSE = 3, OP_UNLOAD = 4, OP_ADDR = 5, OP_PREFLIGHT = 6 };
 
 struct request {
   word op, arg[3], result, err, errsize, entries, cap, count;
@@ -108,6 +108,19 @@ void* dlopen(const char* path, int mode) {
   pthread_mutex_unlock(&lock);
   free(inits);
   return h;
+}
+
+/* Whether dlopen would succeed, without running initializers or keeping what it loaded (the loader rolls back). */
+_Bool dlopen_preflight(const char* path) {
+  struct request r;
+  _Bool ok;
+
+  if (!path || !*path)
+    return 0;
+  pthread_mutex_lock(&lock);
+  ok = call(&r, OP_PREFLIGHT, (word)path, (word)RTLD_LAZY, (word)__builtin_return_address(0), 0, 0) == 0;
+  pthread_mutex_unlock(&lock);
+  return ok;
 }
 
 void* dlsym(void* handle, const char* name) {

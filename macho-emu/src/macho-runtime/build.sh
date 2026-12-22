@@ -181,6 +181,10 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process-
 for f in glob fts removefile rename-clone filesec acl; do
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
 done
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-clock.c" -o "$O/obj/mach-clock.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-main.c" -o "$O/obj/getsect-main.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fat-arch.c" -o "$O/obj/fat-arch.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
 # Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch

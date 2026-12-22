@@ -12,6 +12,7 @@
    thread number (1 is the main thread) is thr.id. */
 #include <emu-fork.h>
 #include <errno.h>
+#include <stdlib.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -143,6 +144,7 @@ struct thr {
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
   int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
   unsigned starts;      /* threads that had this slot before the current one, see emu_thread_starts */
+  int qos, qos_priority; /* requested QoS class, 0 for QOS_DEFAULT: kept, the loader does not use it */
 #if defined(__i386__) || defined(__x86_64__)
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
@@ -279,6 +281,7 @@ struct attr {
   size_t guard;
   int detach;
   int inherit, policy, priority;
+  int qos, qos_priority; /* 0: none requested */
 };
 
 #define SIG_ATTR 0x54544152
@@ -292,6 +295,7 @@ int pthread_attr_init(void* a) {
   p->inherit = 1; /* PTHREAD_INHERIT_SCHED */
   p->policy = 1;  /* SCHED_OTHER */
   p->priority = 31;
+  p->qos = p->qos_priority = 0;
   return 0;
 }
 
@@ -583,6 +587,8 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   /* Darwin takes them from the attributes, whatever their inherit flag says (macOS 26). */
   th->policy = a && a->sig == SIG_ATTR ? a->policy : 1;
   th->priority = a && a->sig == SIG_ATTR ? a->priority : 31;
+  th->qos = a && a->sig == SIG_ATTR ? a->qos : 0;
+  th->qos_priority = a && a->sig == SIG_ATTR ? a->qos_priority : 0;
   introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
   e = emu_tnew(block);
@@ -1544,4 +1550,80 @@ int os_sync_wake_by_address_all(void* a, size_t s, unsigned long f) {
     return 0;
   errno = ENOENT;
   return -1;
+}
+
+/* --- quality of service (<pthread/qos.h>, <sys/qos.h>) ---
+   The classes are stored and answered; nothing schedules by them. The main thread and a thread without a requested
+   class have QOS_DEFAULT (QOS_CLASS_DEFAULT). */
+#define QOS_DEFAULT 0x15
+
+static int qos_ok(unsigned qos, int priority) {
+  return (qos == 0x21 || qos == 0x19 || qos == 0x15 || qos == 0x11 || qos == 0x09) && priority <= 0 && priority >= -15;
+}
+
+unsigned qos_class_self(void) {
+  return CUR->qos ? (unsigned)CUR->qos : QOS_DEFAULT;
+}
+
+unsigned qos_class_main(void) {
+  return QOS_DEFAULT;
+}
+
+int pthread_set_qos_class_self_np(unsigned qos, int priority) {
+  if (!qos_ok(qos, priority))
+    return EINVAL;
+  CUR->qos = (int)qos;
+  CUR->qos_priority = priority;
+  return 0;
+}
+
+int pthread_get_qos_class_np(unsigned long t, unsigned* qos, int* priority) {
+  struct thr* th = tptr(t);
+
+  if (!th)
+    return ESRCH;
+  if (qos)
+    *qos = th->qos ? (unsigned)th->qos : QOS_DEFAULT;
+  if (priority)
+    *priority = th->qos_priority;
+  return 0;
+}
+
+int pthread_attr_set_qos_class_np(void* a, unsigned qos, int priority) {
+  if (!ATTR_OK(a) || !qos_ok(qos, priority))
+    return EINVAL;
+  ATTR(a)->qos = (int)qos;
+  ATTR(a)->qos_priority = priority;
+  return 0;
+}
+
+int pthread_attr_get_qos_class_np(const void* a, unsigned* qos, int* priority) {
+  if (!ATTR_OK(a))
+    return EINVAL;
+  if (qos)
+    *qos = (unsigned)CATTR(a)->qos;
+  if (priority)
+    *priority = CATTR(a)->qos_priority;
+  return 0;
+}
+
+/* An override does not change the class that the queries report: the object only has to exist until the end. */
+void* pthread_override_qos_class_start_np(unsigned long t, unsigned qos, int priority) {
+  if (!tptr(t) || !qos_ok(qos, priority)) {
+    errno = !tptr(t) ? ESRCH : EINVAL;
+    return NULL;
+  }
+
+  return malloc(1);
+}
+
+int pthread_override_qos_class_end_np(void* override) {
+  if (!override)
+    return EINVAL;
+  free(override);
+  return 0;
+}
+
+void* pthread_from_mach_thread_np(unsigned thread) {
+  return emu_thread_runs(thread) ? T[thread] : NULL;
 }

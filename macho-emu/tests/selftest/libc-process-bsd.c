@@ -17,6 +17,16 @@
 #include <unistd.h>
 #include <util.h>
 
+// watchOS and tvOS mark fork, daemon, forkpty and execvP unavailable; the C library has them there as well.
+extern pid_t any_fork(void) __asm("_fork");
+extern int any_daemon(int, int) __asm("_daemon");
+extern int any_execvP(const char*, const char*, char* const[]) __asm("_execvP");
+extern pid_t any_forkpty(int*, char*, struct termios*, struct winsize*) __asm("_forkpty");
+
+#ifndef RPP_STDIN // the iPhoneOS 4.2 SDK
+#define RPP_STDIN 0x20
+#endif
+
 static int n;
 #define CHECK(c) do { n++; if (!(c)) { fprintf(stderr, "check %d failed: errno %d\n", n, errno); return n; } } while (0)
 
@@ -123,16 +133,16 @@ static int check_sockets(void) {
 
 static int check_execvp(void) {
   char* const argv[] = {"sh", "-c", "exit 7", 0};
-  pid_t pid = fork();
+  pid_t pid = any_fork();
 
   CHECK(pid >= 0);
   if (!pid) {
-    execvP("sh", "/nonexistent:/bin", argv);
+    any_execvP("sh", "/nonexistent:/bin", argv);
     _exit(1);
   }
   CHECK(child_status(pid) == 7);
-  CHECK(execvP("sh", "/nonexistent", argv) == -1 && errno == ENOENT);
-  CHECK(execvP("", "/bin", argv) == -1 && errno == ENOENT);
+  CHECK(any_execvP("sh", "/nonexistent", argv) == -1 && errno == ENOENT);
+  CHECK(any_execvP("", "/bin", argv) == -1 && errno == ENOENT);
   return 0;
 }
 
@@ -141,12 +151,12 @@ static int check_daemon(void) {
   char r = 0;
 
   CHECK(pipe(p) == 0);
-  pid_t pid = fork();
+  pid_t pid = any_fork();
 
   CHECK(pid >= 0);
   if (!pid) {
     close(p[0]);
-    if (daemon(0, 0))
+    if (any_daemon(0, 0))
       _exit(1);
     char cwd[64], c;
     char ok = getsid(0) == getpid() && getcwd(cwd, sizeof cwd) && !strcmp(cwd, "/") && read(0, &c, 1) == 0 &&
@@ -164,10 +174,10 @@ static int check_daemon(void) {
 
   // nochdir and noclose: the directory and the descriptors stay.
   CHECK(pipe(p) == 0 && chdir("/tmp") == 0);
-  pid = fork();
+  pid = any_fork();
   CHECK(pid >= 0);
   if (!pid) {
-    if (daemon(1, 1))
+    if (any_daemon(1, 1))
       _exit(1);
     char cwd[64];
     char ok = getcwd(cwd, sizeof cwd) && strcmp(cwd, "/") ? 'y' : 'n';
@@ -192,7 +202,7 @@ static int check_passphrase(void) {
   dup2(saved, 0);
   close(p[0]), close(p[1]), close(saved);
 
-  pid_t pid = fork();
+  pid_t pid = any_fork();
 
   CHECK(pid >= 0);
   if (!pid) { // without a controlling terminal
@@ -205,7 +215,7 @@ static int check_passphrase(void) {
   int master;
   char seen[64] = {0};
 
-  pid = forkpty(&master, 0, 0, 0);
+  pid = any_forkpty(&master, 0, 0, 0);
   CHECK(pid >= 0);
   if (!pid)
     _exit(readpassphrase("Pass:", buf, sizeof buf, RPP_ECHO_OFF) && !strcmp(buf, "Secret") ? 0 : 1);
@@ -229,7 +239,7 @@ static int check_tcgetsid(void) {
   CHECK(pipe(p) == 0 && tcgetsid(p[0]) == -1 && errno == ENOTTY);
   CHECK(tcgetsid(1000) == -1 && errno == EBADF);
   close(p[0]), close(p[1]);
-  pid_t pid = forkpty(&master, 0, 0, 0);
+  pid_t pid = any_forkpty(&master, 0, 0, 0);
   CHECK(pid >= 0);
   if (!pid) {
     slave = open("/dev/tty", O_RDWR);

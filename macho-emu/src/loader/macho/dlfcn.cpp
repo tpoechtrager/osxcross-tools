@@ -73,7 +73,7 @@ std::vector<Image*> DynLoader::initOrderOf(Image* root, const std::unordered_set
 }
 
 uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t caller,
-                           std::vector<std::array<uint64_t, 5>>& inits, std::string& err) {
+                           std::vector<std::array<uint64_t, 5>>& inits, std::string& err, bool preflight) {
   const std::string what = fmt("dlopen(%s, 0x%04llX): ", path.c_str(), (unsigned long long)mode);
   Image* from = imageAt(caller);
 
@@ -85,6 +85,29 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
   const uint64_t savedNext = nextBase;
   const auto savedFree = freeRanges;
   Image* img = nullptr;
+
+  // Unmaps what this call loaded.
+  auto discard = [&] {
+    for (size_t i = before; i < images.size(); i++) {
+      Image* k = images[i];
+
+      for (auto& s : k->segs) {
+        if (s.vmsize && s.name != "__PAGEZERO") {
+          mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
+        }
+      }
+
+      k->loaded = false;
+
+      for (auto it = byPath.begin(); it != byPath.end();) {
+        it = it->second == k ? byPath.erase(it) : std::next(it);
+      }
+    }
+
+    images.resize(before);
+    nextBase = savedNext;
+    freeRanges = savedFree;
+  };
 
   try {
     bool found;
@@ -131,27 +154,14 @@ uint64_t DynLoader::dlopen(const std::string& path, uint64_t mode, uint64_t call
   } catch (Fail& f) {
     openingBundle = false;
 
-    for (size_t i = before; i < images.size(); i++) {
-      Image* k = images[i];
-
-      for (auto& s : k->segs) {
-        if (s.vmsize && s.name != "__PAGEZERO") {
-          mem.unmap(s.vmaddr + k->slide, roundup(s.vmsize, page));
-        }
-      }
-
-      k->loaded = false;
-
-      for (auto it = byPath.begin(); it != byPath.end();) {
-        it = it->second == k ? byPath.erase(it) : std::next(it);
-      }
-    }
-
-    images.resize(before);
-    nextBase = savedNext;
-    freeRanges = savedFree;
+    discard();
     err = what + f.what();
     return 0;
+  }
+
+  if (preflight) {
+    discard();
+    return 1;
   }
 
   // The new images: entries in emu_images (a free one first) and emu_tls_info, initializers.

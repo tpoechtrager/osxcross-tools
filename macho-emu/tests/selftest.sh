@@ -354,7 +354,8 @@ thr-live thr-live 0 -- --timeout 300 --env N=@LIVE@ @LIMIT@
 dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 # Process, terminal and system functions (libc/daemon.c, signal-xsi.c, process-query.c and others).
 TABLE="$TABLE
-libc-process-bsd libc-process-bsd 0 -- --timeout 60"
+libc-process-bsd libc-process-bsd 0 -- --timeout 60
+libc-process-mac libc-process-mac 0 -- --timeout 60"
 # libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
@@ -677,7 +678,7 @@ check() { # id mode
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
   opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
-  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more | libc-err) cflags=-fblocks;; esac
+  case $name in thr-dispatch | dispatch-queues | dispatch-after | libc-sort-more | libc-err | libc-process-mac) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE
   [[ $name == libm-* ]] && cflags="-fno-builtin -ffp-contract=off"   # the library computes, not the compiler
   local tenv=(env); [ "$id" = tlv ] && [ -n "$TLV_TARGET" ] && tenv=(env EMU_TARGET=$TLV_TARGET EMU_VERSION_MIN=$TLV_MIN)
@@ -770,6 +771,24 @@ for v in '26 0 0' '15 5 0'; do
 done
 }
 # The frameworks that programs link by default (usrlib/systemconfiguration.c, usrlib/coreservices.c).
+preflight_check() {
+# dlopen_preflight (selftest/libc-preflight.c): a dylib that loads, one whose dependency is missing.
+local D=$OUT/preflight S=$B/tests/selftest rc
+dlcc() { "$CLANG_REF" -O2 -fuse-ld="$LD" "$@" >> "$D.ld.log" 2>&1; }
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -rf "$D"; mkdir -p "$D"; : > "$D.ld.log"
+  dlcc -dynamiclib -install_name @loader_path/libpreflight.dylib "$S/libc-preflight-lib.c" -o "$D/libpreflight.dylib"
+  dlcc -dynamiclib -DGONE -install_name @loader_path/libpreflight-gone.dylib "$S/libc-preflight-lib.c" -o "$D/libpreflight-gone.dylib"
+  dlcc -dynamiclib -DMISSING -install_name @loader_path/libpreflight-broken.dylib "$S/libc-preflight-lib.c" \
+    "$D/libpreflight-gone.dylib" -o "$D/libpreflight-broken.dylib"
+  dlcc "$S/libc-preflight.c" -o "$D/preflight"
+  rm -f "$D/libpreflight-gone.dylib"
+fi
+n=$((n+1))
+if [ ! -x "$D/preflight" ]; then echo "FAIL preflight: does not build (see $D.ld.log)"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $RUN_OPT "$D/preflight" > "$D.out" 2> "$D.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL preflight: check $rc failed: $(tail -1 "$D.err")"; fail=$((fail+1)); }
+}
 framework_standin_check() {
 [ "$EMU_PLATFORM" = macos ] && [ -f "$RT/SystemConfiguration" ] || return 0
 n=$((n+1))
@@ -1099,6 +1118,7 @@ done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
+if [ -n "$EMU_ONLY" ] && [[ preflight =~ $EMU_ONLY ]]; then preflight_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
@@ -1436,6 +1456,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
+[ -z "$EMU_ONLY" ] && preflight_check
 [ -z "$EMU_ONLY" ] && asan_check
 [ -z "$EMU_ONLY" ] && vm_dyn_check
 [ -z "$EMU_ONLY" ] && ubsan_check

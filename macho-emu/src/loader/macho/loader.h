@@ -29,8 +29,9 @@ public:
   // Call::Dyld). Handles are (index in owned + 1) << 4. On failure they return 0 and set ERR.
   // dlopen: the handle; INITS gets the initializer ranges of every new image (5 words each, as in
   // emu_dep_init, the last one the mach header), dependencies first.
+  // With PREFLIGHT (dlopen_preflight) nothing stays loaded, and the result only tells whether it would be zero.
   uint64_t dlopen(const std::string& path, uint64_t mode, uint64_t caller,
-                  std::vector<std::array<uint64_t, 5>>& inits, std::string& err);
+                  std::vector<std::array<uint64_t, 5>>& inits, std::string& err, bool preflight = false);
   uint64_t dlsym(uint64_t handle, const std::string& name, uint64_t caller, std::string& err);
   // dlclose: false for an invalid handle. GONE gets the images that are no longer used (mach header,
   // end, __mod_term_func address and count, slide); they stay mapped until unloadPending.

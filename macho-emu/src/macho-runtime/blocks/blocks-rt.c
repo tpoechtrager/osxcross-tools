@@ -151,3 +151,11 @@ _Block_object_dispose (const void *object, const int flags)
       break;
     }
 }
+
+/* The size of a block, as libclosure's Block_size. */
+size_t
+Block_size (const void *arg)
+{
+  const struct layout *b = (const struct layout *) arg;
+  return b ? b->descriptor->size : 0;
+}

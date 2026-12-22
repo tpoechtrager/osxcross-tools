@@ -1581,6 +1581,10 @@ handlers that `fork` runs.
 `daemon` forks as `fork` does (also with `--native`), and the first process leaves with `_exit(0)`.  
 `readpassphrase` cannot switch off the echo of the user's terminal (nor of `/dev/tty`), like `getpass`.  
 
+The quality of service classes of macOS (`pthread_set_qos_class_self_np` and the other `qos` calls) are stored and  
+answered, nothing schedules by them; a thread without a requested class has `QOS_CLASS_DEFAULT`.  
+`dlopen_preflight` loads and binds as `dlopen` would and unmaps again, without running initializers.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  

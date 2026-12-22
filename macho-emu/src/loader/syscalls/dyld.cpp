@@ -8,7 +8,7 @@ namespace {
 // entries of 5 words and their number, 9 the number of entries the loader has (it writes at most the
 // number of 8).
 enum Word { Op, Arg1, Arg2, Arg3, Result, ErrBuf, ErrSize, Entries, EntryCap, EntryCount };
-enum Op : uint64_t { Open = 1, Sym = 2, Close = 3, Unload = 4, Addr = 5 };
+enum Op : uint64_t { Open = 1, Sym = 2, Close = 3, Unload = 4, Addr = 5, Preflight = 6 };
 } // namespace
 
 // Returns 0, -1 when the operation failed (the error message is in the buffer) or -2 when the
@@ -46,6 +46,10 @@ void Syscalls::sysDyld(uint64_t req) {
 
       result = dl->dlopen(m.cstring(word(Arg1)), word(Arg2), word(Arg3), entries, err);
       ok = result != 0;
+      break;
+
+    case Preflight:
+      ok = dl->dlopen(m.cstring(word(Arg1)), word(Arg2), word(Arg3), entries, err, true) != 0;
       break;
 
     case Sym:
