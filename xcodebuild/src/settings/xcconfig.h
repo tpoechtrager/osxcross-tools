@@ -20,7 +20,9 @@
 //   #include "other.xcconfig"    an error if the file does not exist
 //   #include? "other.xcconfig"   skipped if the file does not exist
 //
-// Included paths are relative to the directory of the including file.
+// An included file is looked for in the directory of the including file, of
+// the files that include that one, and of the project. ".xcconfig" may be
+// left out. A file that includes itself is skipped with a warning.
 
 #include <string>
 #include <vector>
@@ -42,11 +44,12 @@ struct XCConfig {
   std::vector<std::string> invalidLines;
 };
 
-bool readXCConfig(const std::string &path, XCConfig &config,
-                  std::string &error);
+// projectDir may be empty.
+bool readXCConfig(const std::string &path, const std::string &projectDir,
+                  XCConfig &config, std::string &error);
 
 // The same for the text of the file at path; includes are read from the
-// file system.
+// file system, without a project directory.
 bool parseXCConfig(const std::string &text, const std::string &path,
                    XCConfig &config, std::string &error);
 

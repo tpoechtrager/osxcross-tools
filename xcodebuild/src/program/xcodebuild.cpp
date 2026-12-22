@@ -222,8 +222,10 @@ std::string getConfigurationFileBlock(const Options &options,
   settings::XCConfig xcconfig;
   std::string error;
 
-  if (selection.request.xcconfig.empty() ||
-      !settings::readXCConfig(selection.request.xcconfig, xcconfig, error))
+  if (selection.request.xcconfig.empty() || selection.targets.empty() ||
+      !settings::readXCConfig(selection.request.xcconfig,
+                              selection.targets[0].project->sourceRoot(),
+                              xcconfig, error))
     return std::string();
 
   if (!xcconfig.invalidLines.empty()) {

@@ -92,6 +92,17 @@ TEST("// starts a comment anywhere") {
            "URL=https:/$()/example.com");
 }
 
+// Measured with -showBuildSettings. The lines that a backslash joins are
+// trimmed, and a comment is gone before the backslash is looked for.
+TEST("a backslash at the end of a value continues it") {
+  CHECK_EQ(parsed("A = x\\\ny\\\nB = z\nC = 1\n"), "A=x y B = z|C=1");
+  CHECK_EQ(parsed("A = 8 \\\n   9   \\  \r\n\nB = 1\n"), "A=8 9|B=1");
+  CHECK_EQ(parsed("A = \\\n\\\nb;\n"), "A=b");
+  CHECK_EQ(parsed("A = 4 // c \\\nB = 5 \\// c\n6\n"), "A=4|B=5 6");
+  CHECK_EQ(parsed("A = a; \\\nb\nB = 2\\\\\n3\n"), "A=a; b|B=2\\ 3");
+  CHECK_EQ(parsed("A = a\\"), "A=a");
+}
+
 // Measured: E1 = value; prints value.
 TEST("a semicolon at the end of a value is dropped") {
   CHECK_EQ(parsed("A = value;\nB = a;b ;\n"), "A=value|B=a;b");
@@ -125,7 +136,7 @@ TEST("includes are read in place and relative to the including file") {
 
   settings::XCConfig config;
   std::string error;
-  REQUIRE(settings::readXCConfig(dir + "/project.xcconfig", config, error));
+  REQUIRE(settings::readXCConfig(dir + "/project.xcconfig", "", config, error));
   CHECK_EQ(dump(config), "FIRST=0|BASE=1|COMMON=2|COMMON=2|LAST=3");
   CHECK_EQ(join(config.files),
            dir + "/project.xcconfig|" + dir + "/sub/base.xcconfig|" + dir +
@@ -134,16 +145,44 @@ TEST("includes are read in place and relative to the including file") {
   CHECK(config.warnings.empty());
 }
 
+// Measured with -showBuildSettings.
+TEST("includes are looked for up the include chain and in the project") {
+  const std::string dir = ut::tmpDir();
+  REQUIRE(ut::writeFile(dir + "/c/top.xcconfig",
+                        "# include \"l/a\"\n#include \"p.txt\"\n"));
+  REQUIRE(ut::writeFile(dir + "/c/l/a.xcconfig", "#include \"m/b\"\n"));
+  REQUIRE(ut::writeFile(dir + "/c/l/m/b.xcconfig",
+                        "#include \"d\"\n#include \"e\"\n#include \"f\"\n"));
+  REQUIRE(ut::writeFile(dir + "/c/l/m/d.xcconfig", "D = m\n"));
+  REQUIRE(ut::writeFile(dir + "/c/l/d.xcconfig", "D = l\n"));
+  REQUIRE(ut::writeFile(dir + "/c/l/e.xcconfig", "E = l\n"));
+  REQUIRE(ut::writeFile(dir + "/c/e.xcconfig", "E = c\n"));
+  REQUIRE(ut::writeFile(dir + "/c/f", "F = bare\n"));
+  REQUIRE(ut::writeFile(dir + "/c/f.xcconfig", "F = extension\n"));
+  REQUIRE(ut::writeFile(dir + "/p.txt", "P = project\n"));
+
+  settings::XCConfig config;
+  std::string error;
+  CHECK(settings::readXCConfig(dir + "/c/top.xcconfig", dir, config, error));
+  CHECK_EQ(error, "");
+  CHECK_EQ(dump(config), "D=m|E=l|F=bare|P=project");
+}
+
+TEST("CR and U+2028 end a line") {
+  CHECK_EQ(parsed("A = 1\rB = 2 // c\r\nC = 3\xe2\x80\xa8" "D = 4\x0b" "5"),
+           "A=1|B=2|C=3|D=4\x0b" "5");
+}
+
 TEST("a missing include is an error") {
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/a.xcconfig", "\n#include \"b.xcconfig\"\n"));
 
   settings::XCConfig config;
   std::string error;
-  CHECK(!settings::readXCConfig(dir + "/a.xcconfig", config, error));
-  CHECK_EQ(error, dir + "/a.xcconfig:2: cannot find the included file " +
-                      dir + "/b.xcconfig");
-  CHECK(!settings::readXCConfig(dir + "/none.xcconfig", config, error));
+  CHECK(!settings::readXCConfig(dir + "/a.xcconfig", "", config, error));
+  CHECK_EQ(error, dir + "/a.xcconfig:2: cannot find the included file "
+                      "b.xcconfig");
+  CHECK(!settings::readXCConfig(dir + "/none.xcconfig", "", config, error));
   CHECK_EQ(error, "cannot read " + dir + "/none.xcconfig");
 }
 
@@ -159,15 +198,18 @@ TEST("includes of the developer directory are skipped") {
 }
 
 TEST("malformed and looping includes") {
-  CHECK_EQ(parsed("#include base.xcconfig\n"),
-           "error: " + ut::tmpDir() +
-               "/x.xcconfig:1: expected a quoted file name after #include");
+  for (const char *line : {"#include base.xcconfig", "#include\"a\"",
+                           "#include ? \"a\"", "#include \"a\";"})
+    CHECK_EQ(parsed(line),
+             "error: " + ut::tmpDir() +
+                 "/x.xcconfig:1: expected a quoted file name after #include");
 
   const std::string dir = ut::tmpDir();
   REQUIRE(ut::writeFile(dir + "/loop.xcconfig",
-                        "A = 1\n#include \"loop.xcconfig\"\n"));
+                        "A = 1\n#include \"loop.xcconfig\"\nB = 2\n"));
   settings::XCConfig config;
   std::string error;
-  CHECK(!settings::readXCConfig(dir + "/loop.xcconfig", config, error));
-  CHECK_CONTAINS(error, "includes are nested too deeply");
+  CHECK(settings::readXCConfig(dir + "/loop.xcconfig", "", config, error));
+  CHECK_EQ(dump(config), "A=1|B=2");
+  CHECK_CONTAINS(join(config.warnings), "which includes this file");
 }

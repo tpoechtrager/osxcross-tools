@@ -87,11 +87,12 @@ std::string getXCConfigPath(const project::Project &project,
   return util::joinPath(project.sourceRoot(), location.path);
 }
 
-bool pushXCConfig(const std::string &path, settings::Table &table,
-                  std::vector<std::string> &warnings, std::string &error) {
+bool pushXCConfig(const std::string &path, const project::Project &project,
+                  settings::Table &table, std::vector<std::string> &warnings,
+                  std::string &error) {
   settings::XCConfig config;
 
-  if (!settings::readXCConfig(path, config, error))
+  if (!settings::readXCConfig(path, project.sourceRoot(), config, error))
     return false;
 
   for (const settings::Assignment &assignment : config.assignments)
@@ -175,14 +176,15 @@ bool pushProjectLevels(const project::Project &project,
        {projectConfig, targetConfig}) {
     const std::string xcconfig = getXCConfigPath(project, *config, warnings);
 
-    if (!xcconfig.empty() && !pushXCConfig(xcconfig, table, warnings, error))
+    if (!xcconfig.empty() &&
+        !pushXCConfig(xcconfig, project, table, warnings, error))
       return false;
 
     pushBuildSettings(config->buildSettings, table, warnings);
   }
 
   if (!request.xcconfig.empty() &&
-      !pushXCConfig(request.xcconfig, table, warnings, error))
+      !pushXCConfig(request.xcconfig, project, table, warnings, error))
     return false;
 
   for (const auto &entry : request.overrides) {
