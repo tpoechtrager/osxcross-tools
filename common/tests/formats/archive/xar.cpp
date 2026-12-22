@@ -133,7 +133,9 @@ TEST("the XAR reader lists the archives of the fixtures") {
     CHECK_EQ(index, reader.files().size());
   }
 
-  CHECK(opened >= 9);
+  // The archives of the writer in xar.py. Those of bsdtar are missing if it was
+  // built without XAR, as on FreeBSD.
+  CHECK(opened >= 8);
 }
 
 TEST("the XAR reader reads an Xcode style archive by name") {

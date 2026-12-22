@@ -59,6 +59,12 @@ std::string readDER(const std::vector<std::string> &args) {
   return der;
 }
 
+// The key as PKCS#8, as PKCS#12 stores it. "openssl pkey" of some versions
+// (3.5.6 on FreeBSD) writes RSA keys as PKCS#1 here.
+std::string readKey(const std::string &file) {
+  return readDER({"pkcs8", "-topk8", "-nocrypt", "-in", file});
+}
+
 // Writes <name>.key and <name>.pem, a self-signed certificate.
 void writeKeyAndCertificate(const std::string &keyType,
                             const std::string &name) {
@@ -112,7 +118,7 @@ TEST("the key and the certificate of each scheme") {
 
   for (const char *keyType : {"rsa:2048", "ec:P-256"}) {
     writeKeyAndCertificate(keyType, "test");
-    const std::string key = readDER({"pkey", "-in", "test.key"});
+    const std::string key = readKey("test.key");
     const std::string certificate = readDER({"x509", "-in", "test.pem"});
 
     for (const std::vector<std::string> &options : getVariants()) {
@@ -252,8 +258,8 @@ TEST("several identities, nested bags and unencrypted keys") {
   writeKeyAndCertificate("rsa:2048", "one");
   writeKeyAndCertificate("ec:P-256", "two");
   writeKeyAndCertificate("ec:P-256", "other");
-  const std::string keyOne = readDER({"pkey", "-in", "one.key"});
-  const std::string keyTwo = readDER({"pkey", "-in", "two.key"});
+  const std::string keyOne = readKey("one.key");
+  const std::string keyTwo = readKey("two.key");
 
   auto bag = [](const char *oid, const util::Bytes &value) {
     return der::sequence(
