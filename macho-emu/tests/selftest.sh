@@ -549,7 +549,8 @@ fi
 # Strings, search and sort, BSD helpers and the atomics of before C11.
 TABLE="$TABLE
 libc-atomic-old libc-atomic-old 0 -- --timeout 60
-libc-wchar-digits libc-wchar-digits 0"
+libc-wchar-digits libc-wchar-digits 0
+libc-strfmon libc-strfmon 0"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then

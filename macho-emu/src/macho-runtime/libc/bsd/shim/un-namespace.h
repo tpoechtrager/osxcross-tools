@@ -1,0 +1,1 @@
+/* See namespace.h. */

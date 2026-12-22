@@ -1292,6 +1292,7 @@ Real implementations of the functions that are easy to miss:
   handler.  
 - `wcscasecmp`, `wcsncasecmp`, `wcpcpy`, `wcpncpy`, `wcstoimax`, `wcstoumax`, `a64l`, `l64a`, and `digittoint`,  
   `isascii` and `toascii` as functions.  
+- `strfmon` and `strfmon_l` (FreeBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
@@ -1599,7 +1600,9 @@ Copyright (C) 2026 Thomas Pöchtrager
   MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
   It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`), the TRE regular  
   expression library of Ville Laurikari as changed by musl (2-clause BSD license in the files of  
-  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), the DES  
+  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), files of  
+  FreeBSD and NetBSD (public domain and BSD licenses in the files of `src/macho-runtime/libc/bsd/`, see its  
+  [README.md](src/macho-runtime/libc/bsd/README.md)), the DES  
   `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`), `daemon` and `getsubopt`  
   of FreeBSD (3-clause BSD license in `libc/daemon.c` and `libc/getsubopt.c`), `readpassphrase` of OpenBSD  
   (ISC license in `libc/readpassphrase.c`) and  
