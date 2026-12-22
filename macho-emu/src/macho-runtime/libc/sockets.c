@@ -60,6 +60,37 @@ int connect(int fd, const struct sockaddr* addr, socklen_t len) {
   return (int)finish(emu_net_call(NET_CONNECT, a));
 }
 
+#ifdef CONNECT_DATA_IDEMPOTENT /* not in the headers that the armv6 runtime is built with */
+/* Darwin's connect with endpoints (curl's TCP Fast Open). The data of iov is sent once the socket is connected;
+   on a non-blocking socket the call fails with EINPROGRESS and *len stays 0, so none of it counts as sent. The
+   source interface of the endpoints is not applied. */
+int connectx(int fd, const sa_endpoints_t* ep, sae_associd_t associd, unsigned flags, const struct iovec* iov,
+             unsigned count, size_t* len, sae_connid_t* connid) {
+  (void)associd;
+  (void)flags;
+  if (len)
+    *len = 0;
+  if (!ep || !ep->sae_dstaddr) {
+    errno = EINVAL;
+    return -1;
+  }
+  if (ep->sae_srcaddr && bind(fd, ep->sae_srcaddr, ep->sae_srcaddrlen) != 0)
+    return -1;
+  if (connect(fd, ep->sae_dstaddr, ep->sae_dstaddrlen) != 0)
+    return -1;
+  if (connid)
+    *connid = 1;
+  if (count) {
+    ssize_t n = writev(fd, iov, (int)count);
+    if (n < 0)
+      return -1;
+    if (len)
+      *len = (size_t)n;
+  }
+  return 0;
+}
+#endif
+
 ssize_t sendto(int fd, const void* buf, size_t len, int flags, const struct sockaddr* addr, socklen_t alen) {
   uint64_t a[8] = {(uint64_t)fd, NETARG(buf), len, (uint64_t)flags, NETARG(addr), alen};
 

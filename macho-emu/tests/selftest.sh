@@ -462,6 +462,9 @@ ucontext ucontext 0"
 # IP_PKTINFO and IPV6_PKTINFO in sendmsg and recvmsg.
 TABLE="$TABLE
 udp-pktinfo udp-pktinfo 0"
+# connectx (libc/sockets.c).
+TABLE="$TABLE
+connectx connectx 0"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
