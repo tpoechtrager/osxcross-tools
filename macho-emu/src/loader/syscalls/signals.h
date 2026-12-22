@@ -120,6 +120,7 @@ private:
   // ITIMER_VIRTUAL and ITIMER_PROF: in seconds of the CPU time of the program (cpuNow), 0: off.
   double cpuAt[2] = {0, 0}, cpuInterval[2] = {0, 0};
   clockid_t cpuClock = CLOCK_PROCESS_CPUTIME_ID;
+  int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
   bool retry = false; // a pending signal waits for the thread to leave the C library
   std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
   bool quit = false;
@@ -130,7 +131,7 @@ private:
   Thread& cur();
   uint64_t curId();
   double now();
-  double cpuNow();
+  double cpuNow(bool userOnly);
   void startWatcher();
   void watch();
   void wake();

@@ -209,8 +209,36 @@ Signals::Thread& Signals::cur() {
 }
 
 // The CPU time of the program: of the helper of --native, else of the loader, which runs the program under Unicorn.
-double Signals::cpuNow() {
+// USER_ONLY (ITIMER_VIRTUAL): the user time; of the helper from /proc/<pid>/stat (clock ticks).
+double Signals::cpuNow(bool userOnly) {
   timespec ts;
+
+  if (userOnly && cpuPid > 0) {
+    char path[64], buf[1024];
+    snprintf(path, sizeof path, "/proc/%d/stat", cpuPid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+
+    if (fd >= 0) {
+      close(fd);
+    }
+
+    const char* p = n > 0 ? (buf[n] = 0, strrchr(buf, ')')) : nullptr;
+    unsigned long utime = 0;
+
+    // After the name: state, then fields 4 to 13, then utime (field 14).
+    if (p && sscanf(p + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu", &utime) == 1) {
+      return (double)utime / sysconf(_SC_CLK_TCK);
+    }
+
+    return 0;
+  }
+
+  if (userOnly) {
+    rusage ru;
+    getrusage(RUSAGE_SELF, &ru);
+    return ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6;
+  }
 
   if (clock_gettime(cpuClock, &ts) != 0) {
     return 0;
@@ -358,7 +386,7 @@ void Signals::watch() {
     }
 
     for (int k = 0; k < 2; k++) { // ITIMER_VIRTUAL: SIGVTALRM, ITIMER_PROF: SIGPROF, from the program itself
-      double c = cpuAt[k] > 0 ? cpuNow() : 0;
+      double c = cpuAt[k] > 0 ? cpuNow(k == 0) : 0;
 
       if (cpuAt[k] > 0 && c >= cpuAt[k]) {
         int sig = k ? D_PROF : D_VTALRM;
@@ -1182,11 +1210,12 @@ void Signals::syscall(uint64_t num) {
         return;
       }
 
-      // ITIMER_VIRTUAL and ITIMER_PROF both count the CPU time of the program, user and system.
+      // ITIMER_VIRTUAL counts the user time of the program, ITIMER_PROF its user and system time.
       if (r0 != 0) {
         int hp = m.cpu().hostPid();
         clockid_t ck;
         cpuClock = hp > 0 && clock_getcpuclockid(hp, &ck) == 0 ? ck : CLOCK_PROCESS_CPUTIME_ID;
+        cpuPid = hp > 0 ? hp : 0;
       }
 
       // struct itimerval: it_interval, it_value; struct timeval: tv_sec (a word), tv_usec (4 bytes).
@@ -1195,7 +1224,7 @@ void Signals::syscall(uint64_t num) {
       std::lock_guard<std::mutex> l(tmu);
       double& at = r0 ? cpuAt[r0 - 1] : timerAt;
       double& interval = r0 ? cpuInterval[r0 - 1] : timerInterval;
-      const double clock = r0 ? cpuNow() : now();
+      const double clock = r0 ? cpuNow(r0 == 1) : now();
 
       if (outAddr) {
         double left = at > 0 ? std::max(at - clock, 1e-6) : 0;
