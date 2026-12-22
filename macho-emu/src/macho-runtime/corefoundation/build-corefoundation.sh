@@ -29,14 +29,21 @@ if [ ! -f "$SCF/.emu-patched" ]; then
   touch "$SCF/.emu-patched"
 fi
 ICU=$TMPDIR/swift-foundation-icu-$SCFV
-if [ ! -f "$ICU/icuSources/include/_foundation_unicode/utypes.h" ]; then
+# The commit of the tag. A checkout of another commit or with changed files is fetched again.
+ICUCOMMIT=f986d0728da0766cf81f371521b909d4a11681d2
+icu_ok() {
+  [ -f "$ICU/icuSources/include/_foundation_unicode/utypes.h" ] &&
+    [ "$(git -C "$ICU" rev-parse HEAD 2>/dev/null)" = "$ICUCOMMIT" ] &&
+    [ -z "$(git -C "$ICU" status --porcelain --ignored -- icuSources/include)" ]
+}
+if ! icu_ok; then
   echo "Fetching the headers of swift-foundation-icu $SCFV into $ICU" >&2
   rm -rf "$ICU"
   git -c advice.detachedHead=false clone $CLONE_V --depth 1 --filter=blob:none --sparse --branch "swift-$SCFV-RELEASE" \
     https://github.com/swiftlang/swift-foundation-icu.git "$ICU" >&2 &&
-    git -C "$ICU" sparse-checkout set icuSources/include >&2 || {
+    git -C "$ICU" sparse-checkout set icuSources/include >&2 && icu_ok || {
     rm -rf "$ICU"
-    echo "build.sh: cannot fetch swift-foundation-icu $SCFV" >&2
+    echo "build.sh: cannot fetch commit $ICUCOMMIT of swift-foundation-icu $SCFV" >&2
     exit 1
   }
 fi
