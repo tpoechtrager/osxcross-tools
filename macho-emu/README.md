@@ -670,6 +670,10 @@ and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 character
 ends `sem_wait` with `EINTR`, also with `SA_RESTART`. `pthread_setschedparam` and `pthread_getschedparam` store the  
 policy and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
 
+A POSIX shared memory object (`shm_open`) is a file in `/dev/shm` of the host. A host without it gets a directory  
+of the user, `/tmp/macho-emu-shm.<uid>` with mode 0700, so only processes of the same user see those objects.  
+Unlike on macOS, `ftruncate` can change the size of an object again and does not round it up to whole pages.
+
 ### Time and CPUs
 
 `time`, `gettimeofday`, `clock_gettime`, `mach_absolute_time` and the timed waits (`pthread_cond_timedwait`,  

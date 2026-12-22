@@ -9,6 +9,7 @@
 #include <limits.h>
 #include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/file.h>
@@ -826,10 +827,33 @@ int lockf(int fd, int func, off_t size) {
 
 /* ---- POSIX shared memory ---- */
 
-/* An object is a file in /dev/shm of the host, so that processes share it by name. Unlike on macOS, ftruncate can
-   change its size again and does not round it up to whole pages, and read and write work on it. */
+/* An object is a file in /dev/shm of the host, so that processes share it by name. A host without it (a chroot, an
+   Android kernel with a plain Linux system) gets a directory of the user in /tmp instead, where the objects of other
+   users cannot be seen. Unlike on macOS, ftruncate can change the size of an object again and does not round it up to
+   whole pages, and read and write work on it. */
 #define SHM_NAME_MAX 31 /* PSHMNAMLEN */
-#define SHM_PREFIX "/dev/shm/darwin."
+#define SHM_PATH_MAX (64 + SHM_NAME_MAX)
+
+/* The directory of the objects. -1: errno. */
+static int shm_dir(char* dir, size_t size) {
+  struct stat st;
+
+  if (access("/dev/shm", W_OK | X_OK) == 0) {
+    strlcpy(dir, "/dev/shm", size);
+    return 0;
+  }
+
+  snprintf(dir, size, "/tmp/macho-emu-shm.%u", (unsigned)geteuid());
+  if (mkdir(dir, 0700) == 0)
+    return chmod(dir, 0700); /* whatever the umask is */
+  if (errno != EEXIST || lstat(dir, &st))
+    return -1;
+  if (!S_ISDIR(st.st_mode) || st.st_uid != geteuid() || (st.st_mode & 077)) { /* someone else made it */
+    errno = EACCES;
+    return -1;
+  }
+  return 0;
+}
 
 static int shm_path(const char* name, char* path, size_t size) {
   if (strlen(name) > SHM_NAME_MAX) {
@@ -837,7 +861,9 @@ static int shm_path(const char* name, char* path, size_t size) {
     return -1;
   }
 
-  strlcpy(path, SHM_PREFIX, size);
+  if (shm_dir(path, size))
+    return -1;
+  strlcat(path, "/darwin.", size);
   size_t n = strlen(path);
 
   /* A '/' inside the name is part of the name. */
@@ -848,7 +874,7 @@ static int shm_path(const char* name, char* path, size_t size) {
 }
 
 int shm_open(const char* name, int flags, ...) {
-  char path[sizeof SHM_PREFIX + SHM_NAME_MAX + 1];
+  char path[SHM_PATH_MAX];
   int mode = 0;
 
   if (flags & O_CREAT) {
@@ -869,7 +895,7 @@ int shm_open(const char* name, int flags, ...) {
 }
 
 int shm_unlink(const char* name) {
-  char path[sizeof SHM_PREFIX + SHM_NAME_MAX + 1];
+  char path[SHM_PATH_MAX];
 
   return shm_path(name, path, sizeof path) ? -1 : unlink(path);
 }

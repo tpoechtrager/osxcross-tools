@@ -271,6 +271,7 @@ pipe-writer-eof pipe-writer-eof 0
 poll-closed poll-closed 0 -- --timeout 30
 open-fifo open-fifo 0 -- --timeout 30
 fd-upper-bits fd-upper-bits 0
+shm-processes shm-processes 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0
@@ -1556,15 +1557,16 @@ else
   if [ $rc != 7 ]; then echo "FAIL trace: exit $rc, expected 7: $(tail -1 "$OUT/trace.err")"; fail=$((fail+1))
   elif [ -n "$missing" ]; then echo "FAIL trace: no line (in this order) matches $missing, see $OUT/trace.log"; fail=$((fail+1)); fi
 fi
-# Named semaphores on a host without /dev/shm (a chroot): the sem-posix test in a mount namespace of bubblewrap.
-sem_no_shm_check() {
-command -v bwrap > /dev/null && [ -x "$OUT/sem-posix${MODES%% *}" ] || return 0
+# Named semaphores and shared memory on a host without /dev/shm (a chroot): their tests in a mount namespace of
+# bubblewrap.
+no_shm_check() { # test
+command -v bwrap > /dev/null && [ -x "$OUT/$1${MODES%% *}" ] || return 0
 local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom)
 "${BW[@]}" true 2> /dev/null || return 0
 n=$((n+1))
-"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/sem-posix${MODES%% *}" > "$OUT/sem-no-shm.out" 2> "$OUT/sem-no-shm.err"
-diff "$B/tests/selftest/sem-posix.expected" "$OUT/sem-no-shm.out" > "$OUT/sem-no-shm.diff" \
-  || { echo "FAIL sem-posix without /dev/shm:"; head "$OUT/sem-no-shm.diff"; fail=$((fail+1)); }
+"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/$1${MODES%% *}" > "$OUT/$1-no-shm.out" 2> "$OUT/$1-no-shm.err"
+diff "$B/tests/selftest/$1.expected" "$OUT/$1-no-shm.out" > "$OUT/$1-no-shm.diff" \
+  || { echo "FAIL $1 without /dev/shm:"; head "$OUT/$1-no-shm.diff"; fail=$((fail+1)); }
 }
 # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
 # All processes of the run are in a session of their own.
@@ -1606,7 +1608,7 @@ else
   fi
 fi
 stdio_tty_check
-sem_no_shm_check
+for t in sem-posix posix-fileproc shm-processes; do no_shm_check $t; done
 fork_kill_check
 [ -z "$NATIVE_OPT" ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"
