@@ -289,8 +289,7 @@ static void timers(void) {
   memset(&v, 0, sizeof v);
   setitimer(ITIMER_REAL, &v, 0);
   CHECK(45, got == want);
-  /* The emulator has no virtual-time timer. */
-  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0 || errno == ENOTSUP);
+  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0);
 
   /* pause and sigsuspend return after a handler. */
   alarms = 0;
