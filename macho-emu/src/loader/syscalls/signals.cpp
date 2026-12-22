@@ -284,8 +284,8 @@ void Signals::hostArrived(int sig, const siginfo_t* si) {
   h.pid = si->si_pid;
   h.uid = si->si_uid;
   h.status = status;
+  Kqueues::noteSignal(sig); // before hostPending: a kevent that takes the signal must also see the count
   hostPending.fetch_or(bit(sig));
-  Kqueues::noteSignal(sig);
   wake();
 }
 
@@ -1293,8 +1293,8 @@ bool Signals::takesSignal(uint64_t id) {
 // The caller holds tmu.
 bool Signals::fireTimerLocked() {
   if (timerAt > 0 && now() >= timerAt) {
+    Kqueues::noteSignal(D_ALRM); // before hostPending, as in hostArrived
     hostPending.fetch_or(bit(D_ALRM));
-    Kqueues::noteSignal(D_ALRM);
     Kqueues::notifyNoted();
     timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
     return true;

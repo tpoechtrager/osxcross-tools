@@ -977,6 +977,8 @@ int64_t Kqueues::kevent(const uint64_t* a) {
         return -14;
       }
 
+      // A signal that the kqueue counts also runs its handler, before the call returns (the event is not lost).
+      m.sigs.takesSignal(m.sched.currentId());
       return (int64_t)out.size();
     }
 
@@ -988,8 +990,17 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
     if (coop && !first) {
       // Darwin ends kevent with EINTR for every signal that is taken, also with SA_RESTART.
+      // A signal that the kqueue counts gives an event instead (the handler runs and kevent returns the event).
       if (int64_t g = calls.interruptedRetry(false)) {
-        return g;
+        if (!(flags & 2)) {
+          collect(*q, out, (size_t)nev);
+        }
+
+        if (out.empty()) {
+          return g;
+        }
+
+        continue;
       }
 
       calls.yieldRetry();
@@ -1071,7 +1082,20 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     }
 
     if (interrupted) {
-      return interrupted;
+      q = findId(id);
+
+      if (!q) {
+        return -EBadf;
+      }
+
+      // A signal that the kqueue counts gives an event instead (the handler runs and kevent returns the event).
+      if (!(flags & 2)) {
+        collect(*q, out, (size_t)nev);
+      }
+
+      if (out.empty()) {
+        return interrupted;
+      }
     }
   }
 }
