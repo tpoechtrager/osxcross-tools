@@ -109,7 +109,7 @@ static void cpu_load(host_cpu_load_info_data_t* c, const struct emu_sysinfo_host
   c->cpu_ticks[CPU_STATE_NICE] = (natural_t)ni;
 }
 
-static void vm_stats(vm_statistics64_data_t* v, const struct emu_sysinfo_host* s) {
+static void fill_vm_stats(vm_statistics64_data_t* v, const struct emu_sysinfo_host* s) {
   memset(v, 0, sizeof(*v));
   v->free_count = pages(s->mem_avail ? s->mem_avail : s->mem_free); /* free and reclaimable memory of the host */
   v->active_count = pages(s->mem_active);
@@ -150,7 +150,7 @@ static kern_t host_stats(int flavor, int* info, unsigned int* count, int wide) {
   if (flavor == (wide ? HOST_VM_INFO64 : HOST_VM_INFO)) {
     vm_statistics64_data_t v;
 
-    vm_stats(&v, &s);
+    fill_vm_stats(&v, &s);
 
     if (wide) {
       NEED(count, HOST_VM_INFO64_COUNT);
