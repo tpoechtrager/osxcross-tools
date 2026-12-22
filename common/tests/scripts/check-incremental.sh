@@ -176,6 +176,15 @@ fi
 build
 expectNothing "no change"
 
+# A make in the directory of a tool has to use the same settings as the one in
+# the root.
+for tool in $tools; do
+  runMake -C "$src/$tool"
+  expectNothing "no change, make in $tool/"
+done
+build
+expectNothing "no change after make in the tools"
+
 change
 touch "$src/codesign/src/policy/names.cpp"
 build

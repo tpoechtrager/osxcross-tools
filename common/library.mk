@@ -148,8 +148,6 @@ COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
 COMMON_LIB_CONFIG_crypto = $(CRYPTO_CONFIG)
 COMMON_LIB_PCH_crypto = $(call common_lib_pch,$(CRYPTO_FLAGS))
 COMMON_LIB_LIBS_crypto := $(CRYPTO_LIBS)
-# The make of the library takes the choice from the environment.
-export ENABLE_OPENSSL BUILTIN CRYPTO OPENSSL_CFLAGS OPENSSL_LIBS
 else
 COMMON_LIB_FLAGS_crypto =
 COMMON_LIB_CONFIG_crypto =
@@ -200,6 +198,18 @@ $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: $$(COMMON_LIB_PCH_$(1)) FORCE
 	  THIRD_PARTY_SRC_ROOT=$(COMMON_LIB_OBJ) SYSLIB_QUIET=1 CRYPTO_QUIET=1 V=$$(or $$(V),1)
 endef
 $(foreach m,$(COMMON_LIB_MODULES),$(eval $(call common_lib_rule,$(m))))
+
+# The make of the crypto library takes the choice of the backends from the
+# environment. It is exported for that rule only: the root Makefile must not
+# pass its choice to the Makefiles of the tools, which have defaults of their
+# own.
+ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
+define common_lib_crypto_export
+$(COMMON_LIB_DIR_crypto)/libosxcross-tools-crypto.a: export $(1) := $$($(1))
+endef
+$(foreach v,ENABLE_OPENSSL BUILTIN CRYPTO OPENSSL_CFLAGS OPENSSL_LIBS,\
+  $(eval $(call common_lib_crypto_export,$(v))))
+endif
 
 .PHONY: FORCE
 FORCE:
