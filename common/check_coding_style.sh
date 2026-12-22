@@ -124,6 +124,11 @@ if [ ! -f obj/apple-roots/apple-roots.inc ]; then
     formats/third_party/apple-roots/download obj/apple-roots 1>&2 || status=1
 fi
 
+# The table of formats/archive/known-archives.cpp. The script writes the file
+# only if it changes.
+sh formats/known-archives/make-table.sh formats/known-archives/manifest.tsv \
+  obj/known-archives 1>&2 || status=1
+
 # The flags that the Makefiles pass; their values do not matter here.
 # The defines that the Makefiles pass for the crypto backends; their values do
 # not matter here.
