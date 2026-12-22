@@ -435,7 +435,8 @@ fork-shared-memory fork-shared-memory 0 -- --timeout 60
 fork-copy fork-copy 0 -- --timeout 60
 fork-many fork-many 0 -- --timeout 120
 fork-signals fork-signals 0 -- --timeout 120
-fork-threads fork-threads 0 -- --timeout 120"
+fork-threads fork-threads 0 -- --timeout 120
+exec-format exec-format 0 -- --timeout 60"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).

@@ -188,6 +188,50 @@ void Syscalls::inheritForExec(bool on) {
   }
 }
 
+// The errno that execve of PATH will most likely fail with, or 0: with real threads the helper has ended before the
+// call, and the program could not go on. A shell runs a file itself after ENOEXEC.
+static int execError(const std::string& path) {
+  struct stat st;
+  char head[256] = "";
+
+  if (access(path.c_str(), X_OK) != 0 || stat(path.c_str(), &st) != 0) {
+    return errno;
+  }
+
+  if (!S_ISREG(st.st_mode)) {
+    return EACCES;
+  }
+
+  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+
+  if (fd < 0) {
+    return 0; // a program may be executable without being readable
+  }
+
+  ssize_t n = read(fd, head, sizeof(head) - 1);
+  close(fd);
+
+  if (n < 0) {
+    return errno;
+  }
+
+  std::string line(head, (size_t)n);
+  line = line.substr(0, line.find('\n'));
+
+  if (line.compare(0, 2, "#!") != 0) { // text; the host may have a handler for another binary format
+    return line.find('\0') == std::string::npos && line.compare(0, 4, "\x7f" "ELF") != 0 ? ENOEXEC : 0;
+  }
+
+  size_t from = line.find_first_not_of(" \t", 2);
+
+  if (from == std::string::npos) {
+    return ENOEXEC;
+  }
+
+  std::string interpreter = line.substr(from, line.find_first_of(" \t", from) - from);
+  return access(interpreter.c_str(), X_OK) != 0 ? errno : 0;
+}
+
 // Starts another program. A Mach-O file (Clang's own executable for -cc1, or another tool of the
 // toolchain) runs through this loader again, with the guest environment. Anything else, such as the
 // ELF linker of the host or a script with a #! line, is started by the host as it is: the file
@@ -317,8 +361,8 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 
   if (exec) {
     if (machine.cpu().realThreads()) { // no thread of the helper may outlive the program that this replaces
-      if (access(path.c_str(), X_OK) != 0) {
-        throw std::system_error(errno, std::generic_category());
+      if (int e = execError(path)) {
+        throw std::system_error(e, std::generic_category());
       }
 
       machine.cpu().shutdown();
