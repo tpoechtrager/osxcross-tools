@@ -8,7 +8,8 @@
 // notify() writes to (EVFILT_USER triggers, signals, changes from other threads).
 //
 // The runtime converts struct kevent and struct kevent_qos_s to kevent64_s (KEvent) and back. With the green
-// threads a wait takes a millisecond at a time and returns -NetRetry in between, as poll does (net.cpp).
+// threads a wait takes a millisecond at a time and returns -NetRetry in between, as poll does (net.cpp). A signal
+// that the thread takes ends a wait with EINTR (Machine::blockingCall).
 #include "syscalls/kqueue.h"
 #include "core/machine.h"
 #include "host.h"
@@ -986,6 +987,11 @@ int64_t Kqueues::kevent(const uint64_t* a) {
     }
 
     if (coop && !first) {
+      // Darwin ends kevent with EINTR for every signal that is taken, also with SA_RESTART.
+      if (int64_t g = calls.interruptedRetry(false)) {
+        return g;
+      }
+
       calls.yieldRetry();
       return -NetRetry;
     }
@@ -1046,13 +1052,11 @@ int64_t Kqueues::kevent(const uint64_t* a) {
       ms = std::min(ms, 1);
     }
 
-    {
-      Machine::HostWait unlocked(m);
-      // A notify() between the scan and the registration went to nobody: scan again instead.
-      if (generation.load() == gen) {
-        ::poll(pfds.data(), pfds.size(), ms);
-      }
-    }
+    // A notify() between the scan and the registration went to nobody: scan again instead.
+    int n = 0;
+    int64_t interrupted = generation.load() != gen ? 0 : m.blockingCall(false, n, [&] {
+      return ::poll(pfds.data(), pfds.size(), ms);
+    });
 
     if (registered) {
       {
@@ -1064,6 +1068,10 @@ int64_t Kqueues::kevent(const uint64_t* a) {
 
       while (read(wakePipe[0], buf, sizeof buf) > 0) {
       }
+    }
+
+    if (interrupted) {
+      return interrupted;
     }
   }
 }
