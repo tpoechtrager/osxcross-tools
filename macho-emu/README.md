@@ -1022,7 +1022,22 @@ Real implementations of the functions that are easy to miss:
   `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
   descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
   `EBADF` for one inside it.
-  There is no `kqueue`, `getifaddrs` or `sendfile`.
+  There is no `getifaddrs` or `sendfile`.
+- `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
+  `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
+  `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  
+  `EVFILT_SIGNAL` (signals sent to the process with `kill`, a timer or from the host, also when blocked or  
+  ignored; `raise` and `pthread_kill` don't count, as on Darwin), `EVFILT_PROC` with `NOTE_EXIT` and  
+  `NOTE_EXITSTATUS`, `EVFILT_VNODE` (Linux: inotify, `NOTE_DELETE`, `NOTE_WRITE`, `NOTE_EXTEND`, `NOTE_ATTRIB`,  
+  `NOTE_LINK`, `NOTE_RENAME`) and `EVFILT_USER`, and the flags `EV_ADD`, `EV_DELETE`, `EV_ENABLE`, `EV_DISABLE`,  
+  `EV_ONESHOT`, `EV_CLEAR`, `EV_DISPATCH` and `EV_RECEIPT`. Failed changes come back as `EV_ERROR` events, as on  
+  Darwin. As there, a kqueue takes either `kevent` or `kevent64` (the other fails with `EINVAL`), and it is not  
+  inherited by `fork`. Missing: the other filters (`EINVAL`), `NOTE_FORK`, `NOTE_EXEC`  
+  and `NOTE_SIGNAL` of `EVFILT_PROC` (accepted, never reported), `kevent_qos`, and `poll` or `select` on a kqueue  
+  descriptor (never ready). `EV_CLEAR` on a socket reports again when the byte count grew since the last `kevent`,  
+  so data that arrives after a read of the same amount is missed. On a pipe any change of the count reports, as  
+  on Darwin. The `fflags` of `EV_EOF` are 0, not the error of the socket. A listening socket reports 1 in `data`, not the number of  
+  connections that wait.
 - Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
   [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  
   per stream, fully buffered for files and pipes, line buffered for a terminal, unbuffered for `stderr`.  
@@ -1112,9 +1127,9 @@ main queue with `dispatch_main`), barriers, target queues, suspension, queue-spe
 `dispatch_once`, `dispatch_apply`, `dispatch_after`, the block objects (`dispatch_block_create` and the like),
 `dispatch_data`, `dispatch_read` and `dispatch_write`.
 
-- Sources: timers, `DATA_ADD`, `DATA_OR`, and `READ` and `WRITE` on descriptors work. The C library
-  has no kqueue yet; [dispatch/kevent-local.c](src/macho-runtime/dispatch/kevent-local.c) stands in for the filters
-  that these need. A `SIGNAL`, `PROC` or `VNODE` source is created but never fires (with
+- Sources: timers, `DATA_ADD`, `DATA_OR`, and `READ` and `WRITE` on descriptors work. libdispatch does
+  not use the C library's kqueue; [dispatch/kevent-local.c](src/macho-runtime/dispatch/kevent-local.c) stands in for
+  the filters that these need. A `SIGNAL`, `PROC` or `VNODE` source is created but never fires (with
   `LIBDISPATCH_LOG=stderr`, libdispatch reports `kevent add: "Operation not supported"`). `dispatch_mach_create`
   returns `NULL`.
 - `dispatch_io` and `dispatch_write` do not set `F_SETNOSIGPIPE` on a pipe as libdispatch does on macOS (the C

@@ -79,6 +79,7 @@ const CallInfo CALLS[] = {
     {guest::Call::TerminalInfo, "TerminalInfo", Result::Plain, true},
     {guest::Call::Process, "Process", Result::NegErrno, true},
     {guest::Call::Net, "Net", Result::NegErrno, true},
+    {guest::Call::Kqueue, "Kqueue", Result::NegErrno, true},
     {guest::Call::Kill, "Kill", Result::NegErrno, true},
     {guest::Call::SigAction, "SigAction", Result::NegErrno, true},
     {guest::Call::SigProcMask, "SigProcMask", Result::NegErrno, true},
@@ -523,6 +524,7 @@ void Syscalls::dispatchTraced() {
       break;
 
     case guest::Call::Net: // operation (net.cpp), block of arguments
+    case guest::Call::Kqueue: // operation (kqueue.cpp), block of arguments
       args = dec(r0) + ", " + ptr(r1);
       break;
 

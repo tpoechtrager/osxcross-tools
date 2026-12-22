@@ -352,6 +352,7 @@ void Signals::hostArrived(int sig, const siginfo_t* si) {
   h.pid = si->si_pid;
   h.uid = si->si_uid;
   h.status = status;
+  Kqueues::noteSignal(sig); // before hostPending: a kevent that takes the signal must also see the count
   hostPending.fetch_or(bit(sig));
   wake();
 }
@@ -405,6 +406,8 @@ void Signals::watch() {
   while (!quit) {
     bool kick = retry || hostPending.load() != 0 || !kickIds.empty();
     retry = false;
+
+    Kqueues::notifyNoted();
 
     if (fireTimerLocked()) {
       kick = true;
@@ -491,7 +494,16 @@ void Signals::setHostAction(int sig) {
                    (chldFlags & D_SA_NOCLDWAIT && !reapsHelper ? SA_NOCLDWAIT : 0);
   }
 
-  if (sig == D_PIPE) {
+  // An ignored signal, or one whose default is to ignore it, still counts for a kqueue (watchSignal); collectHost
+  // drops it again.
+  bool counted = kqWatched & bit(sig) && sig != D_PIPE &&
+                 (act[sig].handler == 1 ||
+                  (act[sig].handler == 0 && (sig == D_URG || sig == D_CHLD || sig == D_IO || sig == D_WINCH)));
+
+  if (counted) {
+    startWatcher();
+    sa.sa_sigaction = onHostSignal;
+  } else if (sig == D_PIPE) {
     sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
   } else if (act[sig].handler == 0) {
     sa.sa_handler = SIG_DFL;
@@ -503,6 +515,13 @@ void Signals::setHostAction(int sig) {
   }
 
   sigaction(hs, &sa, nullptr);
+}
+
+void Signals::watchSignal(int sig) {
+  if (sig > 0 && sig < NSIG_D && !(kqWatched & bit(sig))) {
+    kqWatched |= bit(sig);
+    setHostAction(sig);
+  }
 }
 
 void Signals::collectHost() {
@@ -537,6 +556,9 @@ bool Signals::discarded(int sig) {
 }
 
 void Signals::raiseProc(int sig, const Info& i) {
+  Kqueues::noteSignal(sig); // Darwin counts signals sent to the process, even blocked or ignored ones
+  Kqueues::notify();
+
   if (discarded(sig)) {
     return;
   }
@@ -1486,7 +1508,9 @@ bool Signals::takesSignal(uint64_t id) {
 // The caller holds tmu.
 bool Signals::fireTimerLocked() {
   if (timerAt > 0 && now() >= timerAt) {
+    Kqueues::noteSignal(D_ALRM); // before hostPending, as in hostArrived
     hostPending.fetch_or(bit(D_ALRM));
+    Kqueues::notifyNoted();
     timerAt = timerInterval > 0 ? std::max(timerAt + timerInterval, now()) : 0;
     return true;
   }

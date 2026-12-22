@@ -55,6 +55,7 @@
   SYS       _emu_terminal_info, 0x1018
   SYS       _emu_process, 0x1030
   SYS       _emu_net, 0x1019
+  SYS       _emu_kqueue, 0x1150
   SYS       _emu_dyld, 0x1031
   SYS       _emu_sysinfo, 0x1090
   SYS       _emu_vm_query, 0x10a0

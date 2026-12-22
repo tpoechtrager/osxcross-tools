@@ -1,0 +1,7 @@
+timer, timeout: -1 errno 4 hits 1
+timer, no timeout: -1 errno 4 hits 2
+SA_RESTART: -1 errno 4 hits 3
+counted signal: 1 errno 0 hits 4
+counted signal after: 0 data -1
+kill from a child: -1 errno 4 hits 5
+pthread_kill: -1 errno 4 hits 6

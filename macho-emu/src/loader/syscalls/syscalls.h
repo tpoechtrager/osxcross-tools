@@ -5,6 +5,7 @@
 #include <vector>
 #include <cstdint>
 #include "syscalls/ranges.h"
+#include "syscalls/kqueue.h"
 
 class Machine;
 struct rusage;
@@ -43,6 +44,7 @@ public:
   std::map<uint64_t, uint64_t> pollDeadline;
 
 private:
+  friend class Kqueues;
   Machine& machine;
   std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
@@ -61,6 +63,7 @@ private:
   std::set<int> sockets;      // the ones of them that are sockets
   std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
   std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side
+  Kqueues kqueues{machine, *this};
 
   enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 

@@ -72,6 +72,7 @@ enum Call : uint64_t {
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
   SigWait = 0x1120, // sigwait(set): a pending signal of SET, 0 for none yet (syscalls/sigwait.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386 and x86_64, the base of %gs of the calling thread
+  Kqueue = 0x1150, // kqueue and kevent (syscalls/kqueue.cpp)
   FutexWaitSig = 0x1100, // emu_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the wait
   VmQuery = 0x10a0, // the mappings for mach_vm_region and the address limits of task_info (syscalls/memory.cpp)
 };
