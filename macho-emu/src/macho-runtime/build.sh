@@ -198,6 +198,7 @@ for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
     -I"$B/src/macho-runtime/libc/db/shim" -include "$B/src/macho-runtime/libc/db/shim/compat.h" -c "$f" -o "$O/obj/db-${o%.c}.o"
 done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/asl.c" -o "$O/obj/asl.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/membership.c" -o "$O/obj/membership.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/aio.c" -o "$O/obj/aio.o"
 par clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c" -o "$O/obj/notify.o"

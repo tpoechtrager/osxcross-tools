@@ -1328,6 +1328,8 @@ Real implementations of the functions that are easy to miss:
 - `asl_*` within one process: messages and queries in memory, output to stderr (`ASL_OPT_STDERR`) and to files  
   (`asl_add_log_file`, `asl_add_output_file`). There is no log daemon and no store: a message that goes to no file  
   is dropped and `asl_search` finds nothing.  
+- `mbr_*` without a directory service: a user or group has the UUID that macOS gives one without a directory record,  
+  names and group members come from the user database of the host, and the calls that need a SID return `ENOENT`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
