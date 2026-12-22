@@ -1,0 +1,5 @@
+Cluster allocWithZone:
+alloc: Concrete
+Cluster allocWithZone:
+new: Concrete
+plain: NSObject

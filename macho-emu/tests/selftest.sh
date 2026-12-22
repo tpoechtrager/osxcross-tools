@@ -1720,6 +1720,7 @@ if [ -f "$RT/objc-runtime" ]; then
     -I"$B/tests/selftest" "$B/tests/selftest/objc-slide-base.m" -lobjc -o "$OUT/libobjc-slide-base.dylib" > "$OUT/objc-slide-base.ld.log" 2>&1
   objc_cf_check objc-mrc "$B/tests/selftest/objc-mrc.m" "$B/tests/selftest/objc-mrc.expected" -fno-objc-arc \
     -I"$B/tests/selftest" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
+  objc_cf_check objc-alloc "$B/tests/selftest/objc-alloc.m" "$B/tests/selftest/objc-alloc.expected" -fobjc-arc -lobjc
 fi
 if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \

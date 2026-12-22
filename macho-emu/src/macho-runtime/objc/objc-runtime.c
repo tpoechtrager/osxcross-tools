@@ -978,7 +978,28 @@ id object_dispose(id obj) {
 // --- Reference counting -------------------------------------------------------------------------------------------
 // The retain/release functions of NSObject (NSObject.m) call these. objc_retain and the other entry points of ARC
 // call them directly unless the class overrides one of the reference counting methods.
-static IMP nsobject_retain_imp, nsobject_release_imp, nsobject_autorelease_imp;
+// NSObject's own implementations, to see whether a class overrides them. Looked up together under runtime_lock.
+static struct {
+  IMP alloc, allocWithZone, retain, release, autorelease;
+} nsobject;
+
+static int nsobject_imps(void) {
+  static int done;
+  if (__atomic_load_n(&done, __ATOMIC_ACQUIRE))
+    return 1;
+  lock_runtime();
+  Class ns = objc_getClass("NSObject");
+  if (ns) {
+    nsobject.alloc = lookup_imp(ns->isa, SEL_alloc);
+    nsobject.allocWithZone = lookup_imp(ns->isa, SEL_allocWithZone);
+    nsobject.retain = lookup_imp(ns, SEL_retain);
+    nsobject.release = lookup_imp(ns, SEL_release);
+    nsobject.autorelease = lookup_imp(ns, SEL_autorelease);
+    __atomic_store_n(&done, 1, __ATOMIC_RELEASE);
+  }
+  unlock_runtime();
+  return ns != Nil;
+}
 
 id _objc_rootRetain(id obj) {
   pthread_mutex_lock(&rr_lock);
@@ -1057,17 +1078,10 @@ id _objc_rootAutorelease(id obj);
 static int class_has_default_rr(Class cls) {
   struct class_info* ci = class_info(cls);
   if (!ci || ci->rr_generation != method_generation) {
-    if (!nsobject_retain_imp) {
-      Class ns = objc_getClass("NSObject");
-      if (!ns)
-        return 1;
-      nsobject_retain_imp = lookup_imp(ns, SEL_retain);
-      nsobject_release_imp = lookup_imp(ns, SEL_release);
-      nsobject_autorelease_imp = lookup_imp(ns, SEL_autorelease);
-    }
-    int custom = lookup_imp(cls, SEL_retain) != nsobject_retain_imp ||
-                 lookup_imp(cls, SEL_release) != nsobject_release_imp ||
-                 lookup_imp(cls, SEL_autorelease) != nsobject_autorelease_imp;
+    if (!nsobject_imps())
+      return 1;
+    int custom = lookup_imp(cls, SEL_retain) != nsobject.retain || lookup_imp(cls, SEL_release) != nsobject.release ||
+                 lookup_imp(cls, SEL_autorelease) != nsobject.autorelease;
     ci = class_info(cls);
     lock_runtime();
     ci->flags = custom ? ci->flags | CI_CUSTOM_RR : ci->flags & ~CI_CUSTOM_RR;
@@ -1265,15 +1279,15 @@ id _objc_rootAllocWithZone(Class cls, void* zone) {
 }
 
 static int class_has_default_alloc(Class cls) {
-  static IMP alloc_imp, awz_imp;
-  if (!alloc_imp) {
-    Class ns = objc_getClass("NSObject");
-    if (!ns)
-      return 1;
-    alloc_imp = lookup_imp(ns->isa, SEL_alloc);
-    awz_imp = lookup_imp(ns->isa, SEL_allocWithZone);
-  }
-  return lookup_imp(cls->isa, SEL_alloc) == alloc_imp && lookup_imp(cls->isa, SEL_allocWithZone) == awz_imp;
+  return !nsobject_imps() || (lookup_imp(cls->isa, SEL_alloc) == nsobject.alloc &&
+                              lookup_imp(cls->isa, SEL_allocWithZone) == nsobject.allocWithZone);
+}
+
+// +[NSObject alloc]: as in objc4, a class with its own +allocWithZone: (a class cluster) gets that message.
+id _objc_rootAlloc(Class cls) {
+  if (!nsobject_imps() || lookup_imp(cls->isa, SEL_allocWithZone) == nsobject.allocWithZone)
+    return class_createInstance(cls, 0);
+  return ((id(*)(Class, SEL, void*))objc_msgSend)(cls, SEL_allocWithZone, NULL);
 }
 
 static void ensure_initialized(Class cls) {

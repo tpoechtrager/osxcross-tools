@@ -35,6 +35,7 @@ void _objc_rootDealloc(id obj);
 BOOL _objc_rootTryRetain(id obj);
 BOOL _objc_rootIsDeallocating(id obj);
 id _objc_rootAllocWithZone(Class cls, struct _NSZone* zone);
+id _objc_rootAlloc(Class cls);
 void* _Block_copy(const void* block);
 void _Block_release(const void* block);
 void _objc_fatal(const char* fmt, ...) __attribute__((noreturn));
@@ -58,7 +59,7 @@ __attribute__((objc_root_class))
 }
 
 + (id)alloc {
-  return _objc_rootAllocWithZone(self, 0);
+  return _objc_rootAlloc(self);
 }
 
 + (id)new {
