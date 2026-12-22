@@ -1,6 +1,8 @@
 # Builds one library of common/. Run by library.mk, which sets MODULE
 # (formats, codesign, crypto or base), LIB_DIR (the variant directory) and V,
-# and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS.
+# and passes the compiler and the flags in COMMON_LIB_CXX and COMMON_LIB_FLAGS,
+# and in COMMON_LIB_PCH the file with the option for the precompiled header, if
+# it is used.
 
 HERE := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
 
@@ -44,10 +46,10 @@ MAKEFLAGS += -r
 all: $(LIB)
 	@:
 
-$(LIB_DIR)/o/%.o: $(HERE)%.cpp
+$(LIB_DIR)/o/%.o: $(HERE)%.cpp $(COMMON_LIB_PCH)
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
-	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) -c -o $@ $<
+	$(Q)$(COMMON_LIB_CXX) $(COMMON_LIB_FLAGS) $(addprefix @,$(COMMON_LIB_PCH)) -c -o $@ $<
 
 # The archive is written again from all objects, so that an object that left
 # the source list leaves the archive.

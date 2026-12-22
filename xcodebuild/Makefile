@@ -9,6 +9,8 @@
 #   CXX, CXXFLAGS, LDFLAGS   the compiler and additional flags
 #   PREFIX=<dir>             default: /usr/local
 #   V=0                      print "CXX <file>" instead of the whole commands
+#   PCH=0                    build without the precompiled header (see
+#                            ../common/README.md)
 
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 COMMON := $(abspath $(ROOT)/../common)
@@ -29,7 +31,8 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(LARGEFILE_FLAGS) $(CXXFLAGS)
+            $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS) \
+            $(COMMON_PCH_FLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
@@ -38,6 +41,8 @@ OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 ENABLE_OPENSSL ?= 0
 COMMON_MODULES = crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+PCH ?= 1
+COMMON_PCH = $(PCH)
 include $(COMMON)/library.mk
 
 .PHONY: all install check fuzz clean FORCE
@@ -50,7 +55,7 @@ $(OBJ)/.config: FORCE
 	@printf '%s\n' "$$XB_CONFIG" | cmp -s - $@ || \
 	  printf '%s\n' "$$XB_CONFIG" > $@
 
-$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<

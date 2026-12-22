@@ -6,7 +6,7 @@
 #                         test-framework/
 #   make clean
 #
-# Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0,
+# Variables on the command line (CXX, CXXFLAGS, PREFIX, V=0, PCH=0,
 # ENABLE_OPENSSL, ...) are passed on to the Makefiles of the tools.
 
 TOOLS = codesign xcodebuild xc-sdk-gen xc-unpack productsign pkgutil
@@ -25,6 +25,8 @@ V ?= 1
 CXXFLAGS ?= -O2
 COMMON_MODULES = formats codesign
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+PCH ?= 1
+COMMON_PCH = $(PCH)
 include $(COMMON)/library.mk
 
 # The include above already printed which crypto backend and system libraries
@@ -36,7 +38,7 @@ export SYSLIB_QUIET = 1
 
 all: $(TOOLS)
 
-common-lib: $(COMMON_LIBS)
+common-lib: $(COMMON_PCH_FILE) $(COMMON_LIBS)
 
 $(TOOLS): common-lib
 	$(MAKE) -C $@

@@ -17,6 +17,7 @@ Code that the tools share:
 | `base/util/regex.*` | Regular expressions of POSIX with the behavior of macOS. |
 | `base/util/worker-pool.*`, `base/util/thread-budget.*` | `WorkerPool`: worker threads that run queued jobs with a bound on queued and running jobs, each job while it holds a slot of a `ThreadBudget`, which limits the busy threads of several pools (needs `THREAD_FLAGS` when linking). |
 | `base/util/ordered-pool.*` | A thread pool with a bounded queue that returns the results in the order of the jobs (needs `THREAD_FLAGS` when linking). |
+| `pch/` | The precompiled header of the build, see [below](#precompiled-header). |
 | `tools/shasum.cpp` | `shasum [-a 1\|256\|384] <file>...`: prints digests like `sha256sum`. Built with `tools/shasum.mk` by `formats/third_party/fetch.sh` when the machine has no checksum tool. |
 | `base/platform/` | The interface to the operating system (`platform.h`) and its implementations for POSIX systems (`posix/`) and Windows (`win32/`). `process.h` (running other programs, with the output captured or collected from several at once) has only a POSIX implementation. `tree.h` walks a directory tree with the owner ids, times and link targets (Windows: an error). `directory.h` has `Directory`, an open directory whose entries are created and opened by one name at a time without following links, for writing the tree of an untrusted archive (Windows: an error). |
 | `crypto/` | Hashes, RSA, ECDSA, ciphers and key derivation behind one interface (`crypto.h`), with the backends OpenSSL (`openssl/`) and builtin (`builtin/`, which has `sha.*`: SHA-1, SHA-256 and SHA-384; SHA-1 and SHA-256 use the SHA extensions of x86 CPUs when there are any, and `OSXCROSS_TOOLS_SHA=generic` selects the C code). `md5.*` is MD5; `der/`, `x509/` (certificates, private keys, PEM, PKCS#12), `keychain/` (the files of keychains and the identities in them), `identity/` (finding the identity that a tool's `--sign` names in the keychains), `cms/` (CMS signatures, time stamps) and `trust/` (certificate paths to fixed trust anchors for one purpose, at one time or with expired certificates allowed, without revocation) are built on the interface. |
@@ -85,6 +86,23 @@ Two builds that run at the same time, such as `make` in two tools, wait for each
 (`lock.sh`).
 
 A tool that needs a new general function adds it here, so that the tools keep one copy.
+
+### Precompiled header
+
+`make` compiles the libraries and the tools with a precompiled header of standard headers
+(`pch/standard.h`). `PCH=0` turns it off. The tests and the fuzz targets are always built without it,
+so that a source with a missing `#include` does not compile there.
+
+`pch/build-pch.sh` builds the header once for each compiler and set of flags, in
+`common/obj/<target of CXX>/pch-<key>/`, then compiles, links and runs a small program with it (a program
+for Windows is not run). If a step fails or the compiler prints a warning, the build goes on without the
+precompiled header. `make` prints the result when it has built the header; `log` in the directory has the
+commands and the messages of the compiler. With ccache, or with relative include paths in `CXXFLAGS`,
+the precompiled header is not used.
+
+It is built again, and then all sources that use it, when `pch/standard.h` or the date or size of a system
+header in it changes. A library whose external libraries need other flags than `-I` is compiled without
+it.
 
 ### Variables of the crypto library
 

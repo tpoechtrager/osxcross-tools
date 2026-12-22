@@ -13,6 +13,10 @@
 #   COMMON_LIB_CXXFLAGS   the optimization, debug, sanitizer and coverage flags
 #                         of the objects; -std, the warnings and the include
 #                         path are added here
+#   COMMON_PCH            1: compile with a precompiled header of standard
+#                         headers, if it works with the compiler. The tools
+#                         set it from PCH (default: 1). The tests and the fuzz
+#                         targets do not, so that a missing #include is found.
 #   CXX, CXXFLAGS and LDFLAGS (only for the test of an external library),
 #   V
 #
@@ -22,6 +26,12 @@
 #                         modules it depends on
 #   CXX_ID                changes with the version of CXX, for the .config
 #                         files of the Makefiles
+#   COMMON_PCH_FLAGS      the option for the precompiled header, to be added to
+#                         the flags of the objects. Those have to have the same
+#                         -std, warnings, THREAD_FLAGS, LARGEFILE_FLAGS and
+#                         COMMON_LIB_CXXFLAGS as the objects of the libraries;
+#                         only -I and dependency options may be added.
+#   COMMON_PCH_FILE       the file that the objects depend on for it
 #   COMMON_LIB_LIBS       the system libraries that the modules need (liblzma,
 #                         libdeflate and libbz2 if they are not built); link
 #                         them after COMMON_LIBS
@@ -93,9 +103,39 @@ CXX_ID := $(shell { LC_ALL=C $(CXX) --version; \
 # do not run the tests again and again.
 COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
 
+# The precompiled header (pch/build-pch.sh), shared like the libraries by all
+# tools with the same compiler and flags. COMMON_PCH_FILE is a response file;
+# it is empty if the precompiled header does not work, and it changes, and with
+# it the objects, only if the header was built again.
+COMMON_PCH ?=
+COMMON_PCH_FILE :=
+COMMON_PCH_FLAGS :=
+ifeq ($(strip $(COMMON_PCH)),1)
+COMMON_PCH_CXXFLAGS = -std=c++11 -Wall -Wextra $(THREAD_FLAGS) \
+                      $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
+COMMON_PCH_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/pch-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(COMMON_PCH_CXXFLAGS))' | cksum | tr ' ' -)
+COMMON_PCH_FILE := $(COMMON_PCH_DIR)/flags
+COMMON_PCH_FLAGS := @$(COMMON_PCH_FILE)
+
+$(COMMON_PCH_FILE): export PCH_CXX = $(CXX)
+$(COMMON_PCH_FILE): export PCH_FLAGS = $(COMMON_PCH_CXXFLAGS)
+$(COMMON_PCH_FILE): export PCH_LDFLAGS = $(LDFLAGS)
+$(COMMON_PCH_FILE): export PCH_LIBS = $(PLATFORM_LIBS)
+$(COMMON_PCH_FILE): export PCH_PLATFORM = $(PLATFORM)
+$(COMMON_PCH_FILE): FORCE
+	@sh $(COMMON_LIB_HERE)lock.sh $(COMMON_PCH_DIR).lock \
+	  sh $(COMMON_LIB_HERE)pch/build-pch.sh $(COMMON_PCH_DIR)
+endif
+
+# Whether a module can use it: the flags of its external libraries (from
+# pkg-config or the user) may only add include paths and our own defines.
+# Others, such as -pthread, would not match the precompiled header.
+common_lib_pch = $(if $(filter-out -I% -DOSXCROSS_TOOLS_% -DLZMA_API_STATIC,$(1)),,$(COMMON_PCH_FILE))
+
 # Flags and libraries of the modules that use external libraries.
 COMMON_LIB_FLAGS_base = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_base =
+COMMON_LIB_PCH_base = $(COMMON_PCH_FILE)
 COMMON_LIB_LIBS :=
 CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
@@ -106,6 +146,7 @@ CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)crypto/crypto.mk
 COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
 COMMON_LIB_CONFIG_crypto = $(CRYPTO_CONFIG)
+COMMON_LIB_PCH_crypto = $(call common_lib_pch,$(CRYPTO_FLAGS))
 COMMON_LIB_LIBS_crypto := $(CRYPTO_LIBS)
 # The make of the library takes the choice from the environment.
 export ENABLE_OPENSSL BUILTIN CRYPTO OPENSSL_CFLAGS OPENSSL_LIBS
@@ -124,6 +165,7 @@ THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)formats/external.mk
 COMMON_LIB_FLAGS_formats = $(COMMON_LIB_FLAGS) $(FORMATS_CPPFLAGS)
 COMMON_LIB_CONFIG_formats = $(FORMATS_CONFIG)
+COMMON_LIB_PCH_formats = $(call common_lib_pch,$(FORMATS_CPPFLAGS))
 COMMON_LIB_LIBS := $(FORMATS_LIBS)
 else
 COMMON_LIB_FLAGS_formats =
@@ -131,12 +173,13 @@ COMMON_LIB_CONFIG_formats =
 endif
 COMMON_LIB_FLAGS_codesign = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_codesign =
+COMMON_LIB_PCH_codesign = $(COMMON_PCH_FILE)
 COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
 
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
 # Single quotes in the text are quoted for the shell.
-common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
+common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1))$(if $(COMMON_LIB_PCH_$(1)),|pch))' | cksum | tr ' ' -)
 
 $(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
 COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a)
@@ -146,10 +189,11 @@ COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcro
 define common_lib_rule
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_CXX := $$(CXX)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_FLAGS := $$(COMMON_LIB_FLAGS_$(1))
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PCH := $$(COMMON_LIB_PCH_$(1))
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_CXXFLAGS := $$(CXXFLAGS)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_LDFLAGS := $$(LDFLAGS)
 $(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: export COMMON_LIB_PROBE_DIR := $$(COMMON_LIB_PROBE_DIR)
-$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: FORCE
+$(COMMON_LIB_DIR_$(1))/libosxcross-tools-$(1).a: $$(COMMON_LIB_PCH_$(1)) FORCE
 	@sh $(COMMON_LIB_HERE)lock.sh $(COMMON_LIB_DIR_$(1)).lock \
 	  $$(MAKE) --no-print-directory -f $(COMMON_LIB_HERE)library-build.mk \
 	  MODULE=$(1) LIB_DIR=$(COMMON_LIB_DIR_$(1)) PLATFORM=$$(PLATFORM) \

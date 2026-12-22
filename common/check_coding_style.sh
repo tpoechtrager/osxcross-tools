@@ -28,7 +28,7 @@ cd "$(dirname "$0")" || exit 1
 CLANG_TIDY=${CLANG_TIDY:-clang-tidy}
 # The directories with the project's sources, one rule each. tests/ and fuzz/
 # are the other two rules.
-SOURCE_DIRS=(base codesign crypto formats tools)
+SOURCE_DIRS=(base codesign crypto formats pch tools)
 RULE_DIRS=("${SOURCE_DIRS[@]}" tests fuzz)
 
 status=0
@@ -292,6 +292,8 @@ for dir in plist util platform http json; do
 done
 check_layer base/xml 'common/base/(util|xml)'
 check_layer tools "$BASE|$CRYPTO"
+# The precompiled header has standard headers only.
+check_layer pch common/pch
 
 TESTS='common/tests/harness|test-framework'
 for dir in plist util platform http json xml; do

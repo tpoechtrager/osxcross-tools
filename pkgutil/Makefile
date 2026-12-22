@@ -28,6 +28,8 @@
 #                            no sha256sum, shasum or sha256 (default: c++)
 #   PREFIX=<dir>             default: /usr/local
 #   V=0                      print "CXX <file>" instead of the whole commands
+#   PCH=0                    build without the precompiled header (see
+#                            ../common/README.md)
 #
 # The libraries are built from the release tarballs named in
 # ../common/formats/third_party/*/*.version, unless the system has usable ones;
@@ -58,12 +60,15 @@ show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
 CXXFLAGS ?= -O2
 ALL_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(ROOT)/src -I$(ROOT)/.. \
-            $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS)
+            $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(CXXFLAGS) \
+            $(COMMON_PCH_FLAGS)
 OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 
 # The libraries of common/, built into common/obj/.
 COMMON_MODULES = formats
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
+PCH ?= 1
+COMMON_PCH = $(PCH)
 include $(COMMON)/library.mk
 
 .PHONY: all install check clean FORCE
@@ -76,7 +81,7 @@ $(OBJ)/.config: FORCE
 	@printf '%s\n' "$$PT_CONFIG" | cmp -s - $@ || \
 	  printf '%s\n' "$$PT_CONFIG" > $@
 
-$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config
+$(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
