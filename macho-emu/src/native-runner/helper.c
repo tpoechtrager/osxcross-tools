@@ -36,7 +36,7 @@
  * A context is what the register block does not hold: the segment registers, the flags that a program cannot set (the
  * block has the others) and the FP and SIMD registers (slot 0: the state at the start of the program, for new threads). The
  * loader keeps the contexts of the threads that do not run; the helper keeps one slot for each.
- * The time slice is a one-shot timer (SIGALRM) that the helper arms each time it continues the program.
+ * The time slice is a one-shot timer (SIGALRM) that the helper arms when a slice starts (see resume).
  * The register block has REGS slots: r0-r12, sp, lr, pc, cpsr, - (32-bit words) on ARM; x0-x30, sp, pc, pstate on
  * aarch64; rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags on x86_64 (64-bit words);
  * eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags on i386 (32-bit words). */
@@ -294,6 +294,7 @@ static int real;      /* real threads (op 9) */
 static u64 wmask;     /* the mask of a guest word: 0xffffffff for a 32-bit guest */
 static volatile u32 applied; /* real threads: the sequence number of the last operations applied */
 static u64 slice_us;  /* the time slice, 0: no preemption */
+static int new_slice; /* the timer is to start again: the slice ended, or another thread or slice length follows */
 static int capturing; /* the helper takes the start state of the program (slot 0) */
 static int spawn_lock;
 static int spin_tries; /* polls of the channel before the helper sleeps in recvmsg; 0 with one CPU */
@@ -470,8 +471,10 @@ static int getmsg(struct hthr* t) {
         ctx_save(t->cur_uc, op[1]);
       } else if (op[0] == 5) {
         ctx_restore(t->cur_uc, op[1]);
+        new_slice = 1;
       } else {
         slice_us = op[1];
+        new_slice = 1;
         if (!slice_us)
           timer_disarm();
       }
@@ -749,15 +752,18 @@ static void timer_disarm(void) {
   drop_alarm();
 }
 
-/* The loader's answer is in the registers of the signal context: continue the program, and start a slice. */
+/* The loader's answer is in the registers of the signal context: continue the program, and start a slice if one is
+ * due. A system call does not start one: a thread that makes calls all the time would keep its turn for ever. A timer
+ * that expires while the loader works stays pending and interrupts the program at once. */
 static void resume(struct hthr* t, void* uc) {
   to_uc(t->out.r, uc);
 
-  if (slice_us) {
+  if (slice_us && new_slice) {
     uptr val[4] = {0, 0, slice_us / 1000000, slice_us % 1000000};
 
     drop_alarm();
     sc(NR_setitimer, 0, (long)val, 0, 0, 0, 0);
+    new_slice = 0;
   }
 }
 
@@ -902,6 +908,9 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
     if (done == 2)
       kind = 4;
   }
+
+  if (kind == 1)
+    new_slice = 1; /* the one-shot timer is used up */
 
   t->out.kind = kind;
   wr(t, &t->out, sizeof t->out);

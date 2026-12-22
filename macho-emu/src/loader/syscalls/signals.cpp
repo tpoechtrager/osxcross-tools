@@ -273,18 +273,9 @@ bool Signals::inLibc(uint64_t pc) {
   return m.sched.inLibc(pc);
 }
 
-// Whether a signal from outside may interrupt the thread at PC: outside the C library, or where a system call
-// that waits returns (a futex wait, wait4), as Darwin interrupts such calls too. Not after sigsuspend: its
-// handler runs before the call returns -EINTR (and a run after a result of 1 would leave it waiting). Elsewhere in the C
-// library the handler could find its locks held.
-bool Signals::asyncOk(uint64_t pc) {
+// Whether PC is where a system call returns in its stub; NUM is then the number of the call.
+bool Signals::afterStubCall(uint64_t pc, uint64_t& num) {
   const ArchInfo& ai = m.arch();
-  uint64_t num = 0;
-
-  if (!inLibc(pc)) {
-    return true;
-  }
-
   if (ai.x86 && ai.ws == 4) { // movl $num, %eax; int $0x80
     uint8_t b[7];
 
@@ -311,6 +302,31 @@ bool Signals::asyncOk(uint64_t pc) {
     num = m.reg(R_NUM) & 0xffffffff; // the stubs leave the number in x16 or r12
   }
 
+  return true;
+}
+
+// Whether PC is where a system call of the program returns, not one of the C library: the stub holds no state of the
+// library, so the thread can be preempted there.
+bool Signals::atUserCall(uint64_t pc) {
+  uint64_t num;
+  return afterStubCall(pc, num) && !inLibc(returnAddress());
+}
+
+// Whether a signal from outside may interrupt the thread at PC: outside the C library, or where a system call
+// that waits returns (a futex wait, wait4), as Darwin interrupts such calls too. Not after sigsuspend: its
+// handler runs before the call returns -EINTR (and a run after a result of 1 would leave it waiting). Elsewhere in the C
+// library the handler could find its locks held.
+bool Signals::asyncOk(uint64_t pc) {
+  uint64_t num;
+
+  if (!inLibc(pc)) {
+    return true;
+  }
+
+  if (!afterStubCall(pc, num)) {
+    return false;
+  }
+
   // A wait that yielded to other green threads is repeated (-NetRetry): the repeated call takes the signal and ends
   // with EINTR, or restarts after the handler.
   if (num == guest::Call::Wait && (int32_t)m.reg(R_RET) == -(int32_t)RETRY) {
@@ -323,8 +339,10 @@ bool Signals::asyncOk(uint64_t pc) {
 // Where the system call stub returns to: the caller, which tells whether the call came from the C library.
 uint64_t Signals::returnAddress() {
   if (m.arch().x86) {
+    // The i386 stubs push four registers before they trap.
     uint64_t r = 0;
-    m.mem().read(m.reg(R_SP), &r, 8);
+    const int ws = m.arch().ws;
+    m.mem().read(m.reg(R_SP) + (ws == 4 ? 16 : 0), &r, ws);
     return r;
   }
 

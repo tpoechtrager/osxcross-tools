@@ -637,7 +637,10 @@ on one CPU. A timer ends each turn instead of an instruction count, so the threa
 differently than under Unicorn. Use `--slice-us` to set the length of a turn. A thread that blocks  
 or yields gives up the rest of its turn. The helper keeps the registers, the flags and the FP and  
 SIMD registers of each thread that does not run. The other rules of the scheduler apply as under  
-Unicorn: no switch inside the C library, the virtual clock and exit 122.
+Unicorn: no switch inside the C library, the virtual clock and exit 122. The turn also ends where a  
+system call that the program made itself returns. A thread that calls functions of the C library back  
+to back is only switched when its turn ends in its own code, which can take some hundred milliseconds  
+on a loaded host.
 
 `pthread_t` is a pointer to the thread's structure, as on Darwin, so `pthread_cleanup_push` and  
 `pthread_cleanup_pop` work. `pthread_cancel` takes effect at a cancellation point: `pthread_testcancel`,  

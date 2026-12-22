@@ -599,8 +599,10 @@ bool Scheduler::afterRun(uint64_t pc, uint64_t& start, bool& extend) {
   start = curPc();
 
   if (switch_ || (multi() && !rearm)) {
-    // Preempted inside the C library: go on a bit, switch later.
-    if (!switch_ && libcLo && libcLo <= (start & ~1ull) && (start & ~1ull) < libcHi) {
+    // Preempted inside the C library: go on a bit, switch later. --native cannot stop the thread when it leaves the
+    // library, and one that makes calls all the time is nearly always seen where a stub returns: a call of the program
+    // itself is safe to switch at.
+    if (!switch_ && inLibc(start) && !(m.args.native && m.sigs.atUserCall(start))) {
       extend = true;
       return true;
     }
