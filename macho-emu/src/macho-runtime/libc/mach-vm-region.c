@@ -159,7 +159,7 @@ int task_for_pid(port_t task, int pid, port_t* out) {
 }
 
 /* Whether [addr, addr+size) is mapped with PROT throughout. */
-static int accessible(uint64_t addr, uint64_t size, int prot) {
+int emu_vm_accessible(uint64_t addr, uint64_t size, int prot) {
   uint64_t end = addr + size;
 
   if (end < addr)
@@ -178,7 +178,7 @@ static int accessible(uint64_t addr, uint64_t size, int prot) {
 int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t data, uint64_t* out_size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
-  if (!accessible(addr, size, 1) || !accessible(data, size, 2))
+  if (!emu_vm_accessible(addr, size, 1) || !emu_vm_accessible(data, size, 2))
     return KERN_INVALID_ADDRESS;
   memmove((void*)(uintptr_t)data, (const void*)(uintptr_t)addr, (size_t)size);
   *out_size = size;
@@ -188,7 +188,7 @@ int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t d
 int mach_vm_write(port_t task, uint64_t addr, uintptr_t data, unsigned size) {
   if (task != mach_task_self_)
     return KERN_INVALID_ARGUMENT;
-  if (!accessible(addr, size, 2) || !accessible(data, size, 1))
+  if (!emu_vm_accessible(addr, size, 2) || !emu_vm_accessible(data, size, 1))
     return KERN_INVALID_ADDRESS;
   memmove((void*)(uintptr_t)addr, (const void*)data, size);
   return KERN_OK;

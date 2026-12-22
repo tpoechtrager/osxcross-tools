@@ -1309,6 +1309,11 @@ Real implementations of the functions that are easy to miss:
 - `setmode`, `getmode`, `strtofflags`, `fflagstostr`, `getbsize` (FreeBSD's), `devname`, `devname_r`, `getwd`,  
   `sranddev`, `user_from_uid` and `group_from_gid`.  
 - The `cgetent(3)` family of capability files (FreeBSD's; `<file>.db` is not read).  
+- `dispatch_assert_queue$V2`, `dispatch_assert_queue_not$V2` and `dispatch_queue_create_with_target$V2`, the names  
+  that newer SDK headers use.  
+- `vm_copy` and `vm_map` (anonymous memory only, no memory objects). `mach_make_memory_entry` and  
+  `mach_make_memory_entry_64` fail with `KERN_NOT_SUPPORTED`; on macOS they succeed.  
+- `mach_msg_server` and `mach_msg_server_once` (not on tvOS and watchOS), with `NDR_record`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

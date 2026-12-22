@@ -184,6 +184,10 @@ done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-clock.c" -o "$O/obj/mach-clock.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-main.c" -o "$O/obj/getsect-main.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fat-arch.c" -o "$O/obj/fat-arch.o"
+# The dispatch names of newer SDKs, more Mach calls
+for f in dispatch-aliases mach-vm-map mach-msg-server; do
+  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
+done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/aio.c" -o "$O/obj/aio.o"
 par clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c" -o "$O/obj/notify.o"
