@@ -75,6 +75,7 @@ TEST("libraries") {
 TEST("frameworks on macOS and iOS") {
   settings::Table table =
       makeTable("com.apple.product-type.framework", "macosx");
+  CHECK_EQ(table.get("PRODUCT_BUNDLE_PACKAGE_TYPE"), "FMWK");
   CHECK_EQ(table.get("FULL_PRODUCT_NAME"), "Thing.framework");
   CHECK_EQ(table.get("EXECUTABLE_PATH"), "Thing.framework/Versions/A/Thing");
   CHECK_EQ(table.get("INFOPLIST_PATH"),

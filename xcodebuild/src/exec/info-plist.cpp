@@ -14,10 +14,12 @@
 
 #include "exec/info-plist.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
+#include "common/base/plist/openstep.h"
 #include "common/base/util/file.h"
 
 namespace exec {
@@ -68,6 +70,11 @@ void setIfMissing(plist::Value &dict, const char *key,
     setIfDefined(dict, key, table, setting);
 }
 
+// A type or creator code in PkgInfo.
+std::string getFourCharacters(const plist::Value &value) {
+  return value.isString() && value.string.size() == 4 ? value.string : "????";
+}
+
 // Expands the build settings in every string of a value.
 void expand(plist::Value &value, const settings::Table &table) {
   if (value.type == plist::Value::STRING) {
@@ -77,6 +84,219 @@ void expand(plist::Value &value, const settings::Table &table) {
 
   for (plist::Value &member : value.values)
     expand(member, table);
+}
+
+// Compares versions such as 10.13 and 12.0. False for an empty version.
+bool isVersionAtLeast(const std::string &version, const std::string &other) {
+  size_t pos = 0;
+  size_t otherPos = 0;
+
+  if (version.empty())
+    return false;
+
+  while (pos < version.size() || otherPos < other.size()) {
+    const size_t end = std::min(version.find('.', pos), version.size());
+    const size_t otherEnd = std::min(other.find('.', otherPos), other.size());
+    const long part = strtol(version.substr(pos, end - pos).c_str(), nullptr,
+                             10);
+    const long otherPart =
+        strtol(other.substr(otherPos, otherEnd - otherPos).c_str(), nullptr,
+               10);
+
+    if (part != otherPart)
+      return part > otherPart;
+
+    pos = std::min(end + 1, version.size());
+    otherPos = std::min(otherEnd + 1, other.size());
+  }
+
+  return true;
+}
+
+// The INFOPLIST_KEY_ settings that Xcode knows; it ignores others. The
+// types were measured with every name in Xcode 26.6.
+enum KeyType {
+  TEXT,
+  FLAG,
+  LIST,
+};
+
+const struct {
+  const char *name;
+  KeyType type;
+} SettingKeys[] = {
+    {"CFBundleDisplayName", TEXT},
+    {"CLKComplicationPrincipalClass", TEXT},
+    {"GCSupportsControllerUserInteraction", FLAG},
+    {"GCSupportsGameMode", FLAG},
+    {"ITSAppUsesNonExemptEncryption", FLAG},
+    {"ITSEncryptionExportComplianceCode", TEXT},
+    {"LSApplicationCategoryType", TEXT},
+    {"LSBackgroundOnly", FLAG},
+    {"LSSupportsOpeningDocumentsInPlace", FLAG},
+    {"LSUIElement", FLAG},
+    {"MetalCaptureEnabled", FLAG},
+    {"NFCReaderUsageDescription", TEXT},
+    {"NSAccessoryTrackingUsageDescription", TEXT},
+    {"NSAppDataUsageDescription", TEXT},
+    {"NSAppleEventsUsageDescription", TEXT},
+    {"NSAppleMusicUsageDescription", TEXT},
+    {"NSBluetoothAlwaysUsageDescription", TEXT},
+    {"NSBluetoothPeripheralUsageDescription", TEXT},
+    {"NSBluetoothWhileInUseUsageDescription", TEXT},
+    {"NSCalendarsFullAccessUsageDescription", TEXT},
+    {"NSCalendarsUsageDescription", TEXT},
+    {"NSCalendarsWriteOnlyAccessUsageDescription", TEXT},
+    {"NSCameraUsageDescription", TEXT},
+    {"NSContactsUsageDescription", TEXT},
+    {"NSCriticalMessagingUsageDescription", TEXT},
+    {"NSDesktopFolderUsageDescription", TEXT},
+    {"NSDocumentsFolderUsageDescription", TEXT},
+    {"NSDownloadsFolderUsageDescription", TEXT},
+    {"NSFaceIDUsageDescription", TEXT},
+    {"NSFallDetectionUsageDescription", TEXT},
+    {"NSFileProviderDomainUsageDescription", TEXT},
+    {"NSFileProviderPresenceUsageDescription", TEXT},
+    {"NSFinancialDataUsageDescription", TEXT},
+    {"NSFocusStatusUsageDescription", TEXT},
+    {"NSGKFriendListUsageDescription", TEXT},
+    {"NSHandsTrackingUsageDescription", TEXT},
+    {"NSHealthClinicalHealthRecordsShareUsageDescription", TEXT},
+    {"NSHealthShareUsageDescription", TEXT},
+    {"NSHealthUpdateUsageDescription", TEXT},
+    {"NSHomeKitUsageDescription", TEXT},
+    {"NSHumanReadableCopyright", TEXT},
+    {"NSIdentityUsageDescription", TEXT},
+    {"NSLocalNetworkUsageDescription", TEXT},
+    {"NSLocationAlwaysAndWhenInUseUsageDescription", TEXT},
+    {"NSLocationAlwaysUsageDescription", TEXT},
+    {"NSLocationUsageDescription", TEXT},
+    {"NSLocationWhenInUseUsageDescription", TEXT},
+    {"NSMainNibFile", TEXT},
+    {"NSMainStoryboardFile", TEXT},
+    {"NSMicrophoneUsageDescription", TEXT},
+    {"NSMotionUsageDescription", TEXT},
+    {"NSNearbyInteractionAllowOnceUsageDescription", TEXT},
+    {"NSNearbyInteractionUsageDescription", TEXT},
+    {"NSNetworkVolumesUsageDescription", TEXT},
+    {"NSPhotoLibraryAddUsageDescription", TEXT},
+    {"NSPhotoLibraryUsageDescription", TEXT},
+    {"NSPrincipalClass", TEXT},
+    {"NSRemindersFullAccessUsageDescription", TEXT},
+    {"NSRemindersUsageDescription", TEXT},
+    {"NSRemovableVolumesUsageDescription", TEXT},
+    {"NSSensorKitPrivacyPolicyURL", TEXT},
+    {"NSSensorKitUsageDescription", TEXT},
+    {"NSSiriUsageDescription", TEXT},
+    {"NSSpeechRecognitionUsageDescription", TEXT},
+    {"NSStickerSharingLevel", TEXT},
+    {"NSSupportsLiveActivities", FLAG},
+    {"NSSupportsLiveActivitiesFrequentUpdates", FLAG},
+    {"NSSystemAdministrationUsageDescription", TEXT},
+    {"NSSystemExtensionUsageDescription", TEXT},
+    {"NSUserTrackingUsageDescription", TEXT},
+    {"NSVideoSubscriberAccountUsageDescription", TEXT},
+    {"NSVoIPUsageDescription", TEXT},
+    {"NSWorldSensingUsageDescription", TEXT},
+    {"OSBundleUsageDescription", TEXT},
+    {"UIApplicationSupportsIndirectInputEvents", FLAG},
+    {"UILaunchStoryboardName", TEXT},
+    {"UIMainStoryboardFile", TEXT},
+    {"UIRequiredDeviceCapabilities", LIST},
+    {"UIRequiresFullScreen", FLAG},
+    {"UIStatusBarHidden", FLAG},
+    {"UIStatusBarStyle", TEXT},
+    {"UISupportedInterfaceOrientations", LIST},
+    {"UISupportedInterfaceOrientations_iPad", LIST},
+    {"UISupportedInterfaceOrientations_iPhone", LIST},
+    {"UISupportsDocumentBrowser", FLAG},
+    {"UIUserInterfaceStyle", TEXT},
+    {"WKApplication", FLAG},
+    {"WKCompanionAppBundleIdentifier", TEXT},
+    {"WKExtensionDelegateClassName", TEXT},
+    {"WKRunsIndependentlyOfCompanionApp", FLAG},
+    {"WKSupportsLiveActivityLaunchAttributeTypes", LIST},
+    {"WKWatchOnly", FLAG},
+};
+
+// Removes keys that make no sense without a value or on the platform.
+void removeKeys(plist::Value &dict, const std::string &platform) {
+  for (const char *key :
+       {"CFBundleDevelopmentRegion", "CFBundleExecutable",
+        "CFBundleGetInfoString", "CFBundleIconFile", "CFBundleIdentifier",
+        "CFBundleName", "CFBundlePackageType", "CFBundleShortVersionString",
+        "CFBundleSignature", "CFBundleVersion", "NSHumanReadableCopyright",
+        "NSMainNibFile", "NSPrincipalClass", "NSStickerSharingLevel"}) {
+    if (dict[key].isString() && dict[key].string.empty())
+      dict.remove(key);
+  }
+
+  if (platform == "macosx") {
+    dict.remove("LSRequiresIPhoneOS");
+    return;
+  }
+
+  for (const char *key : {"LSBackgroundOnly", "LSUIElement", "NSServices",
+                          "NSSupportsAutomaticTermination",
+                          "NSSupportsSuddenTermination"})
+    dict.remove(key);
+}
+
+// True for numbers that dots separate. No number is fine as well.
+bool isVersion(const std::string &version) {
+  for (char c : version) {
+    if (c != '.' && (c < '0' || c > '9'))
+      return false;
+  }
+
+  return true;
+}
+
+void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
+  const std::string prefix = "INFOPLIST_KEY_";
+
+  for (const auto &entry : SettingKeys) {
+    const std::string setting = prefix + entry.name;
+
+    if (!table.isDefined(setting))
+      continue;
+
+    const std::string value = table.get(setting);
+    std::string key = entry.name;
+    const size_t device = key.find("_iP");
+
+    // UISupportedInterfaceOrientations_iPad: ~ipad in the file.
+    if (device != std::string::npos)
+      key = key.substr(0, device) +
+            (key.compare(device, 5, "_iPad") == 0 ? "~ipad" : "~iphone");
+
+    if (entry.type == LIST) {
+      plist::Value list = plist::makeArray();
+
+      for (const std::string &item : settings::splitList(value))
+        list.append(plist::makeString(item));
+
+      dict.set(key, list);
+    } else if (entry.type == FLAG) {
+      dict.set(key, plist::makeBoolean(settings::isYes(value)));
+    } else {
+      dict.set(key, plist::makeString(value));
+    }
+  }
+
+  if (table.isYes(prefix + "UILaunchScreen_Generation")) {
+    plist::Value screen = plist::makeDict();
+    screen.set("UILaunchScreen", plist::makeDict());
+    dict.set("UILaunchScreen", screen);
+  }
+
+  if (table.isYes(prefix + "UIApplicationSceneManifest_Generation")) {
+    plist::Value manifest = plist::makeDict();
+    manifest.set("UIApplicationSupportsMultipleScenes",
+                 plist::makeBoolean(true));
+    manifest.set("UISceneConfigurations", plist::makeDict());
+    dict.set("UIApplicationSceneManifest", manifest);
+  }
 }
 
 } // unnamed namespace
@@ -111,10 +331,11 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   const std::string minimum =
       table.get(table.get("DEPLOYMENT_TARGET_SETTING_NAME"));
 
-  // The deployment target replaces LSMinimumSystemVersion = 10.9 of the
-  // source (measured with plist-cases).
+  // The deployment target replaces an older LSMinimumSystemVersion of the
+  // source, but not a newer one.
   if (platform == "macosx") {
-    if (!minimum.empty())
+    if (!minimum.empty() &&
+        !isVersionAtLeast(dict["LSMinimumSystemVersion"].string, minimum))
       dict.set("LSMinimumSystemVersion", plist::makeString(minimum));
     return;
   }
@@ -173,15 +394,6 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
       {"CFBundleShortVersionString", "MARKETING_VERSION"},
       {"CFBundleVersion", "CURRENT_PROJECT_VERSION"},
   };
-  static const struct {
-    const char *productType;
-    const char *packageType;
-  } PackageTypes[] = {
-      {"com.apple.product-type.application", "APPL"},
-      {"com.apple.product-type.bundle", "BNDL"},
-      {"com.apple.product-type.framework", "FMWK"},
-  };
-
   // The settings replace the keys of a source Info.plist; without
   // MARKETING_VERSION and CURRENT_PROJECT_VERSION, its versions are
   // removed (measured with ios-app, whose Info.plist has both versions).
@@ -196,59 +408,12 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
       dict.remove(entry.key);
   }
 
-  if (!hasKey(dict, "CFBundleInfoDictionaryVersion"))
-    dict.set("CFBundleInfoDictionaryVersion", plist::makeString("6.0"));
+  dict.set("CFBundleInfoDictionaryVersion", plist::makeString("6.0"));
 
-  for (const auto &entry : PackageTypes) {
-    if (productType == entry.productType &&
-        !hasKey(dict, "CFBundlePackageType"))
-      dict.set("CFBundlePackageType", plist::makeString(entry.packageType));
-  }
+  setIfDefined(dict, "CFBundlePackageType", table,
+               "PRODUCT_BUNDLE_PACKAGE_TYPE");
 
-  const std::string prefix = "INFOPLIST_KEY_";
-  const std::string iPad = "_iPad";
-
-  for (const std::string &name : table.getNames()) {
-    if (name.compare(0, prefix.size(), prefix) != 0 ||
-        name.size() == prefix.size())
-      continue;
-
-    std::string key = name.substr(prefix.size());
-    const std::string value = table.get(name);
-
-    // Measured with ios-app: UILaunchScreen_Generation = YES gives the
-    // dictionary UILaunchScreen = {UILaunchScreen = {}}, the suffix _iPad
-    // becomes ~ipad, and the orientations are a list.
-    if (key == "UILaunchScreen_Generation") {
-      if (value != "YES")
-        continue;
-
-      plist::Value screen = plist::makeDict();
-      screen.set("UILaunchScreen", plist::makeDict());
-      dict.set("UILaunchScreen", screen);
-      continue;
-    }
-
-    if (key.size() > iPad.size() &&
-        key.compare(key.size() - iPad.size(), iPad.size(), iPad) == 0)
-      key = key.substr(0, key.size() - iPad.size()) + "~ipad";
-
-    if (value.empty())
-      continue;
-
-    if (key.compare(0, 32, "UISupportedInterfaceOrientations") == 0) {
-      plist::Value list = plist::makeArray();
-
-      for (const std::string &item : settings::splitList(value))
-        list.append(plist::makeString(item));
-
-      dict.set(key, list);
-    } else if (value == "YES" || value == "NO") {
-      dict.set(key, plist::makeBoolean(value == "YES"));
-    } else {
-      dict.set(key, plist::makeString(value));
-    }
-  }
+  addKeysOfSettings(dict, table);
 
   // Measured for an app on iphoneos and iphonesimulator.
   const std::string platform = table.get("PLATFORM_NAME");
@@ -313,7 +478,9 @@ bool processInfoPlist(const std::vector<std::string> &args,
 
   const std::string text = util::toString(data);
 
-  if (!plist::parse(text, dict) || !dict.isDict()) {
+  if ((!plist::parse(text, dict) &&
+       !plist::parseOpenStep(text, dict, error)) ||
+      !dict.isDict()) {
     error = "unable to read the property list '" + source + "'";
     return false;
   }
@@ -324,6 +491,14 @@ bool processInfoPlist(const std::vector<std::string> &args,
   if (table.isYes("GENERATE_INFOPLIST_FILE"))
     addGeneratedInfoPlistKeys(dict, table, productType);
 
+  const std::string minimum = dict["LSMinimumSystemVersion"].string;
+
+  if (platform == "macosx" && !isVersion(minimum)) {
+    error = "LSMinimumSystemVersion '" + minimum + "' is not a valid version.";
+    return false;
+  }
+
+  removeKeys(dict, platform);
   addInfoPlistKeys(dict, table, platform, requiredArchs);
 
   const bool binary = format == "binary" ||
@@ -338,10 +513,8 @@ bool processInfoPlist(const std::vector<std::string> &args,
   if (pkgInfo.empty())
     return true;
 
-  const std::string type = dict["CFBundlePackageType"].string;
-  const std::string signature = dict["CFBundleSignature"].string;
-  const std::string content = (type.size() == 4 ? type : "APPL") +
-                              (signature.size() == 4 ? signature : "????");
+  const std::string content = getFourCharacters(dict["CFBundlePackageType"]) +
+                              getFourCharacters(dict["CFBundleSignature"]);
 
   if (!util::writeFile(pkgInfo, util::toBytes(content))) {
     error = "unable to write '" + pkgInfo + "'";

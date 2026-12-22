@@ -179,6 +179,7 @@ TEST("the generated keys of an iOS app") {
   // and these INFOPLIST_KEY_ settings on the command line.
   settings::Table table;
   table.push("PLATFORM_NAME", "iphoneos");
+  table.push("PRODUCT_BUNDLE_PACKAGE_TYPE", "APPL");
   table.push("INFOPLIST_KEY_UISupportedInterfaceOrientations",
              "UIInterfaceOrientationPortrait "
              "UIInterfaceOrientationLandscapeLeft");
@@ -192,9 +193,10 @@ TEST("the generated keys of an iOS app") {
                                   "com.apple.product-type.application");
   CHECK_EQ(getKeys(dict),
            "CFBundleInfoDictionaryVersion,CFBundlePackageType,"
-           "UIApplicationSupportsIndirectInputEvents,UILaunchScreen,"
+           "UIApplicationSupportsIndirectInputEvents,"
            "UISupportedInterfaceOrientations,"
-           "UISupportedInterfaceOrientations~ipad,LSRequiresIPhoneOS");
+           "UISupportedInterfaceOrientations~ipad,UILaunchScreen,"
+           "LSRequiresIPhoneOS");
   CHECK(dict["LSRequiresIPhoneOS"].type == plist::Value::BOOLEAN);
   const plist::Value &orientations = dict["UISupportedInterfaceOrientations"];
   REQUIRE(orientations.size() == 2u);
@@ -204,6 +206,99 @@ TEST("the generated keys of an iOS app") {
   CHECK(screen.type == plist::Value::DICT);
   CHECK(screen["UILaunchScreen"].type == plist::Value::DICT);
   CHECK_EQ(screen["UILaunchScreen"].size(), 0u);
+}
+
+// Processes a source as an app for a platform and returns the result.
+plist::Value process(
+    const std::string &source, const std::string &platform,
+    const std::vector<std::pair<std::string, std::string>> &settings) {
+  settings::Table table;
+  table.push("PLATFORM_NAME", platform);
+
+  for (const auto &setting : settings)
+    table.push(setting.first, setting.second);
+
+  const std::string in = ut::tmpDir() + "/In.plist";
+  const std::string out = ut::tmpDir() + "/Out.plist";
+  std::string error;
+  REQUIRE(ut::writeFile(in, source));
+  REQUIRE(exec::processInfoPlist(
+      {in, "-producttype", "com.apple.product-type.application",
+       "-genpkginfo", ut::tmpDir() + "/PkgInfo", "-expandbuildsettings",
+       "-platform", platform, "-o", out},
+      table, error));
+  return readPlist(out);
+}
+
+TEST("the types of the INFOPLIST_KEY_ settings") {
+  // A name that Xcode does not know gives no key, and flags are YES or
+  // anything else.
+  const plist::Value dict = process(
+      "{}", "macosx",
+      {{"GENERATE_INFOPLIST_FILE", "YES"},
+       {"INFOPLIST_KEY_NSCameraUsageDescription", "YES"},
+       {"INFOPLIST_KEY_CFBundleDisplayName", ""},
+       {"INFOPLIST_KEY_LSUIElement", "maybe"},
+       {"INFOPLIST_KEY_UIRequiredDeviceCapabilities", "arm64 'a b'"},
+       {"INFOPLIST_KEY_MyKey", "1"},
+       {"INFOPLIST_KEY_UIApplicationSceneManifest_Generation", "YES"}});
+  CHECK_EQ(dict["NSCameraUsageDescription"].string, "YES");
+  CHECK_EQ(dict["CFBundleDisplayName"].type, plist::Value::STRING);
+  REQUIRE(dict["LSUIElement"].type == plist::Value::BOOLEAN);
+  CHECK(!dict["LSUIElement"].boolean);
+  REQUIRE(dict["UIRequiredDeviceCapabilities"].size() == 2u);
+  CHECK_EQ(dict["UIRequiredDeviceCapabilities"][1].string, "a b");
+  CHECK(!dict["MyKey"].isString());
+  const plist::Value &manifest = dict["UIApplicationSceneManifest"];
+  CHECK(manifest["UIApplicationSupportsMultipleScenes"].boolean);
+  CHECK(manifest["UISceneConfigurations"].isDict());
+}
+
+TEST("keys without a value or for another platform are removed") {
+  const std::string source =
+      "{ CFBundleVersion = \"$(NONE)\"; CFBundleSpokenName = \"\";"
+      " LSRequiresIPhoneOS = 1; LSUIElement = 1; }";
+  plist::Value dict = process(source, "macosx", {});
+  CHECK(!dict["CFBundleVersion"].isString());
+  CHECK(dict["CFBundleSpokenName"].isString());
+  CHECK(!dict["LSRequiresIPhoneOS"].isString());
+  CHECK(dict["LSUIElement"].isString());
+  dict = process(source, "iphoneos", {});
+  CHECK(dict["LSRequiresIPhoneOS"].isString());
+  CHECK(!dict["LSUIElement"].isString());
+}
+
+TEST("the later one of LSMinimumSystemVersion and the deployment target") {
+  const std::vector<std::pair<std::string, std::string>> settings = {
+      {"DEPLOYMENT_TARGET_SETTING_NAME", "MACOSX_DEPLOYMENT_TARGET"},
+      {"MACOSX_DEPLOYMENT_TARGET", "11.0"}};
+  const auto getMinimum = [&](const std::string &version) {
+    return process("{ LSMinimumSystemVersion = \"" + version + "\"; }",
+                   "macosx", settings)["LSMinimumSystemVersion"]
+        .string;
+  };
+  CHECK_EQ(getMinimum("10.13"), "11.0");
+  CHECK_EQ(getMinimum(""), "11.0");
+  CHECK_EQ(getMinimum("9.0"), "11.0");
+  CHECK_EQ(getMinimum("11"), "11");
+  CHECK_EQ(getMinimum("12.1"), "12.1");
+
+  std::string error;
+  REQUIRE(ut::writeFile(ut::tmpDir() + "/bad.plist",
+                        "{ LSMinimumSystemVersion = abc; }"));
+  settings::Table table;
+  CHECK(!exec::processInfoPlist({ut::tmpDir() + "/bad.plist", "-platform",
+                                 "macosx", "-o", ut::tmpDir() + "/out"},
+                                table, error));
+  CHECK_EQ(error, "LSMinimumSystemVersion 'abc' is not a valid version.");
+}
+
+TEST("the codes in PkgInfo have four characters") {
+  std::string codes;
+  process("{ CFBundlePackageType = APP; CFBundleSignature = abcd; }",
+          "macosx", {});
+  REQUIRE(ut::readFile(ut::tmpDir() + "/PkgInfo", codes));
+  CHECK_EQ(codes, "????abcd");
 }
 
 TEST("an iOS Simulator app gets LSRequiresIPhoneOS") {

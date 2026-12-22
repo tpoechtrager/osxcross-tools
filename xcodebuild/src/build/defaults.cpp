@@ -252,18 +252,20 @@ const Default FrameworkDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_dylib"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.framework"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "FMWK"},
     {"WRAPPER_EXTENSION", "framework"},
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
-                        "$(EXECUTABLE_VARIANT_SUFFIX)"},
+                        "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
     {"INSTALL_PATH", "$(LOCAL_LIBRARY_DIR)/Frameworks"},
 };
 
 const Default StaticFrameworkDefaults[] = {
     {"MACH_O_TYPE", "staticlib"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.framework.static"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "FMWK"},
     {"WRAPPER_EXTENSION", "framework"},
     {"EXECUTABLE_NAME", "$(EXECUTABLE_PREFIX)$(PRODUCT_NAME)"
-                        "$(EXECUTABLE_VARIANT_SUFFIX)"},
+                        "$(EXECUTABLE_VARIANT_SUFFIX)$(EXECUTABLE_SUFFIX)"},
     {"INSTALL_PATH", "$(LOCAL_LIBRARY_DIR)/Frameworks"},
     {"STRIP_STYLE", "debugging"},
 };
@@ -273,6 +275,7 @@ const Default ApplicationDefaults[] = {
     {"GCC_SYMBOLS_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_execute"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.application"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "APPL"},
     {"WRAPPER_EXTENSION", "app"},
     {"INSTALL_PATH", "$(LOCAL_APPS_DIR)"},
 };
@@ -281,6 +284,7 @@ const Default BundleDefaults[] = {
     {"GCC_INLINES_ARE_PRIVATE_EXTERN", "YES"},
     {"MACH_O_TYPE", "mh_bundle"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper"},
+    {"PRODUCT_BUNDLE_PACKAGE_TYPE", "BNDL"},
     {"WRAPPER_EXTENSION", "bundle"},
     {"STRIP_STYLE", "non-global"},
 };
