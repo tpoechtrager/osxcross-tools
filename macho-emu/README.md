@@ -1489,6 +1489,10 @@ stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.
 `syslog` drops the message for the same reason. With `LOG_PERROR` it also writes it to stderr, in the form of  
 macOS 26. `setlogmask` applies to that copy.  
 
+`getcontext`, `setcontext`, `makecontext` and `swapcontext` switch the callee-saved registers, the stack and the  
+signal mask ([libc/ucontext.c](src/macho-runtime/libc/ucontext.c)). The registers in `uc_mcontext` are not in  
+Darwin's layout.  
+
 The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
 `getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
 ([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `pw_passwd` is `********`

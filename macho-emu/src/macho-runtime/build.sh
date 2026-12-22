@@ -120,6 +120,8 @@ par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/o
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/file-fs.c" -o "$O/obj/file-fs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/syslog.c" -o "$O/obj/syslog.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/ucontext.c" -o "$O/obj/ucontext.o"
+par clang $CF -c "$B/src/macho-runtime/libc/ucontext.S" -o "$O/obj/ucontext-asm.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c" -o "$O/obj/blocks-rt.o"
 par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c" -o "$O/obj/signals.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-support.c" -o "$O/obj/posix-support.o"

@@ -456,6 +456,9 @@ asan-ios-calls asan-ios-calls 0"
 # syslog with LOG_PERROR (libc/syslog.c).
 TABLE="$TABLE
 syslog syslog 0"
+# getcontext, makecontext and swapcontext (libc/ucontext.c).
+TABLE="$TABLE
+ucontext ucontext 0"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"
