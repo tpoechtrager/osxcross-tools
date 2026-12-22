@@ -1,6 +1,13 @@
 /* Included (-include) into the files of bsd/: the macros of the BSD kernels and C libraries that they use. */
 #include <assert.h>
 #include <stdint.h>
+#include <stdlib.h>
+
+/* Darwin has no reallocarray; setmode.c grows small arrays with it. */
+static inline void* bsd_reallocarray(void* p, size_t n, size_t size) {
+  return n && size > SIZE_MAX / n ? 0 : realloc(p, n * size);
+}
+#define reallocarray bsd_reallocarray
 
 #define CTASSERT(x) _Static_assert(x, #x)
 #define _DIAGASSERT(x) assert(x)

@@ -555,7 +555,8 @@ libc-vis libc-vis 0
 libc-fparseln libc-fparseln 0
 libc-search libc-search 0
 libc-sort-more libc-sort-more 0
-libc-err libc-err 0"
+libc-err libc-err 0
+libc-bsd-helpers libc-bsd-helpers 0"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then

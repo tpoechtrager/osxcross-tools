@@ -1300,6 +1300,8 @@ Real implementations of the functions that are easy to miss:
   `tsearch` family; the red-black trees of `<sys/rbtree.h>` (NetBSD's).  
 - `psort`, `psort_r`, `psort_b` (in the calling thread), `radixsort` and `sradixsort` (FreeBSD's).  
 - `err`, `warn` and their relatives, `errc`, `warnc`, `err_set_file`, `err_set_exit` and `err_set_exit_b`.  
+- `setmode`, `getmode`, `strtofflags`, `fflagstostr`, `getbsize` (FreeBSD's), `devname`, `devname_r`, `getwd`,  
+  `sranddev`, `user_from_uid` and `group_from_gid`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
