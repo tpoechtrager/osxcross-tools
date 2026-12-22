@@ -28,11 +28,19 @@
 namespace harness {
 
 // The path of openssl in PATH or in /usr/bin, /usr/local/bin,
-// /opt/homebrew/bin; ends the test as skipped if there is none.
+// /opt/homebrew/bin, an OpenSSL 3 before another such as the LibreSSL of
+// macOS; ends the test as skipped if there is none.
 std::string requireOpenSSL();
 
+// Whether that openssl is OpenSSL 3 or later.
+bool isOpenSSL3();
+
+// Ends the test as skipped without OpenSSL 3.
+void requireOpenSSL3();
+
 // Runs openssl with the arguments in the working directory ut::tmpDir().
-// Ends the test with a failure unless it exits with 0.
+// Ends the test with a failure unless it exits with 0. "-legacy" is left out
+// without OpenSSL 3: it is the default of LibreSSL's pkcs12.
 ut::RunResult runOpenSSL(const std::vector<std::string> &args,
                          const std::string &stdinText = std::string());
 

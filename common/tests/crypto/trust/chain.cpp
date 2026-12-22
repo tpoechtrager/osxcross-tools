@@ -355,8 +355,9 @@ TEST("expired certificates with allowExpired") {
   CHECK_CONTAINS(error, "is not valid for the purpose 1.2.3.4");
 
   // A signer issued after its intermediate had expired.
-  if (harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
-      std::string::npos)
+  if (!harness::isOpenSSL3() ||
+      harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+          std::string::npos)
     SKIP("openssl req has no -not_before");
 
   policy = makePolicy(PKI{root, intermediate, signer});

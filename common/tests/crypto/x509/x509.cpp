@@ -30,6 +30,16 @@ util::Bytes readDER(const std::vector<std::string> &command) {
   return util::toBytes(data);
 }
 
+// The command that writes an RSA key in PKCS#1, the only form of LibreSSL.
+std::vector<std::string> traditionalRSA(const std::string &path) {
+  std::vector<std::string> command = {"rsa", "-in", path};
+
+  if (harness::isOpenSSL3())
+    command.push_back("-traditional");
+
+  return command;
+}
+
 x509::Certificate readCertificate(const std::string &pem) {
   x509::Certificate certificate;
   std::string error;
@@ -42,7 +52,8 @@ x509::Certificate readCertificate(const std::string &pem) {
 
 TEST("a P-384 certificate signed with SHA-384 by openssl") {
   harness::runOpenSSL({"req", "-new", "-x509", "-newkey", "ec", "-pkeyopt",
-                       "ec_paramgen_curve:secp384r1", "-sha384", "-nodes",
+                       "ec_paramgen_curve:secp384r1", "-pkeyopt",
+                       "ec_param_enc:named_curve", "-sha384", "-nodes",
                        "-subj", "/CN=Test", "-keyout", "key.pem", "-out",
                        "cert.pem"});
   x509::Certificate cert = readCertificate("cert.pem");
@@ -150,7 +161,7 @@ TEST("private keys in PKCS#8 and PKCS#1") {
   CHECK(!x509::matches(key, root));
 
   REQUIRE(x509::parsePrivateKey(
-      readDER({"rsa", "-in", pki.leafKey, "-traditional"}), key, error));
+      readDER(traditionalRSA(pki.leafKey)), key, error));
   CHECK(x509::matches(key, leaf));
 
   CHECK(!x509::parsePrivateKey(util::toBytes("junk"), key, error));

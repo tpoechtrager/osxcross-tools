@@ -41,7 +41,9 @@ def setup(directory, openssl, dates):
     os.makedirs(directory, exist_ok=True)
     path = lambda name: os.path.join(directory, name)
     with open(path("ext.cnf"), "w") as f:
-        f.write("[ext]\n"
+        # LibreSSL wants a [req] section with a distinguished_name.
+        f.write("[req]\ndistinguished_name=dn\n[dn]\n"
+                "[ext]\n"
                 "basicConstraints=critical,CA:FALSE\n"
                 "keyUsage=critical,digitalSignature\n"
                 "extendedKeyUsage=critical,timeStamping\n")

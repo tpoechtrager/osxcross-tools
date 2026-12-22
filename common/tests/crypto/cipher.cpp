@@ -141,10 +141,16 @@ TEST("CBC decryption of random data is the same as with the openssl tool") {
     const std::string in = ut::tmpDir() + "/plain";
     const std::string out = ut::tmpDir() + "/encrypted";
     REQUIRE(ut::writeFile(in, util::toString(plain)));
-    harness::runOpenSSL({"enc", "-e", std::string("-") + entry.name,
-                         "-provider", "legacy", "-provider", "default",
-                         "-nopad", "-K", util::toHex(key), "-iv",
-                         util::toHex(iv), "-in", in, "-out", out});
+    std::vector<std::string> command = {
+        "enc", "-e", std::string("-") + entry.name, "-nopad", "-K",
+        util::toHex(key), "-iv", util::toHex(iv), "-in", in, "-out", out};
+
+    // LibreSSL has no providers and needs none for these ciphers.
+    if (harness::isOpenSSL3())
+      command.insert(command.end(),
+                     {"-provider", "legacy", "-provider", "default"});
+
+    harness::runOpenSSL(command);
     std::string encrypted;
     REQUIRE(ut::readFile(out, encrypted));
 

@@ -104,6 +104,7 @@ const std::vector<std::vector<std::string>> &getVariants() {
 } // unnamed namespace
 
 TEST("the key and the certificate of each scheme") {
+  harness::requireOpenSSL3();
   if (!runForEachBackend())
     return;
 
@@ -138,7 +139,7 @@ TEST("a wrong password") {
   if (!runForEachBackend())
     return;
 
-  harness::requireOpenSSL();
+  harness::requireOpenSSL3();
   writeKeyAndCertificate("ec:P-256", "test");
 
   for (const std::vector<std::string> &options : getVariants()) {
@@ -162,7 +163,7 @@ TEST("empty and non-ASCII passwords") {
   if (!runForEachBackend())
     return;
 
-  harness::requireOpenSSL();
+  harness::requireOpenSSL3();
   writeKeyAndCertificate("ec:P-256", "test");
 
   // The PKCS#12 schemes encode the password as a BMPString, PBES2 and

@@ -172,6 +172,10 @@ common/tests/scripts/coverage.sh    # lines and branches per file (Clang, llvm-c
 The tests use the [test framework](../test-framework/). The plist tests use Python 3 for the  
 test data and as a reference (`plistlib`); `make` fails without it (`PYTHON=<path>`).
 
+The tests of the tools and of `common/` use the `openssl` tool as a reference. They take one of  
+OpenSSL 3 before another; with LibreSSL only, such as the `openssl` of macOS, the tests that need  
+OpenSSL 3 are skipped.
+
 ## License
 
 GPL-2.0-only, with an exception that allows linking with OpenSSL and LibreSSL; see  

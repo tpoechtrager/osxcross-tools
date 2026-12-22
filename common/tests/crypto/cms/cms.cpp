@@ -391,8 +391,9 @@ TEST("time-stamp authorities that are not valid") {
 
   // A certificate that expired before the time of the token. openssl
   // knows -not_before from 3.4 on.
-  if (harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
-      std::string::npos)
+  if (!harness::isOpenSSL3() ||
+      harness::runOpenSSL({"req", "-help"}).err.find("-not_before") ==
+          std::string::npos)
     SKIP("openssl req has no -not_before");
 
   const std::string expired = harness::makeTestTSA(

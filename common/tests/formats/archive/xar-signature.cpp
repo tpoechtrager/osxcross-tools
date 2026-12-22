@@ -524,8 +524,10 @@ void makeLongPKI() {
 }
 
 bool hasNotBefore() {
-  return harness::runOpenSSL({"req", "-help"}).err.find("-not_before") !=
-         std::string::npos;
+  // LibreSSL has neither the option nor "req -help".
+  return harness::isOpenSSL3() &&
+         harness::runOpenSSL({"req", "-help"}).err.find("-not_before") !=
+             std::string::npos;
 }
 
 } // unnamed namespace

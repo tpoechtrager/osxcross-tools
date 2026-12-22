@@ -412,6 +412,7 @@ TEST("ECDSA verification rejects wrong signatures and points") {
 }
 
 TEST("the EC public key is the one of openssl") {
+  harness::requireOpenSSL3();
   const std::string keyPath = harness::generateKey("ec:P-256", "key.pem");
   std::map<std::string, util::Bytes> fields = harness::readKeyFields(keyPath);
   crypto::ECPrivateKey key;

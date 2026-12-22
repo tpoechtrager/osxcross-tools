@@ -15,10 +15,22 @@
 
 #include <cstdlib>
 
+#include "common/base/util/text.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
 namespace harness {
+
+namespace {
+
+bool isVersion3(const std::string &openssl) {
+  const ut::RunResult result =
+      ut::runProcess({openssl, "version"}, {"PATH=/usr/bin:/bin"});
+  return util::startsWith(result.out, "OpenSSL ") &&
+         std::atoi(result.out.c_str() + 8) >= 3;
+}
+
+} // unnamed namespace
 
 std::string requireOpenSSL() {
   static const std::string Path = [] {
@@ -41,13 +53,20 @@ std::string requireOpenSSL() {
     dirs.push_back("/usr/bin");
     dirs.push_back("/usr/local/bin");
     dirs.push_back("/opt/homebrew/bin");
+    std::string first;
 
     for (const std::string &dir : dirs) {
-      if (ut::pathExists(dir + "/openssl"))
+      if (!ut::pathExists(dir + "/openssl"))
+        continue;
+
+      if (isVersion3(dir + "/openssl"))
         return dir + "/openssl";
+
+      if (first.empty())
+        first = dir + "/openssl";
     }
 
-    return std::string();
+    return first;
   }();
 
   if (Path.empty())
@@ -56,10 +75,24 @@ std::string requireOpenSSL() {
   return Path;
 }
 
+bool isOpenSSL3() {
+  static const bool Version3 = isVersion3(requireOpenSSL());
+  return Version3;
+}
+
+void requireOpenSSL3() {
+  if (!isOpenSSL3())
+    SKIP("needs the openssl tool of OpenSSL 3");
+}
+
 ut::RunResult runOpenSSL(const std::vector<std::string> &args,
                          const std::string &stdinText) {
   std::vector<std::string> command(1, requireOpenSSL());
-  command.insert(command.end(), args.begin(), args.end());
+
+  for (const std::string &arg : args) {
+    if (arg != "-legacy" || isOpenSSL3())
+      command.push_back(arg);
+  }
 
   const ut::RunResult result =
       ut::runProcess(command, {"PATH=/usr/bin:/bin", "HOME=" + ut::tmpDir()},
@@ -151,7 +184,8 @@ std::string generateKey(const std::string &type, const std::string &name) {
                 "rsa_keygen_bits:" + type.substr(4), "-out", path});
   } else if (type == "ec:P-256") {
     runOpenSSL({"genpkey", "-algorithm", "EC", "-pkeyopt",
-                "ec_paramgen_curve:P-256", "-out", path});
+                "ec_paramgen_curve:P-256", "-pkeyopt",
+                "ec_param_enc:named_curve", "-out", path});
   } else {
     FAIL("unknown key type " + type);
   }

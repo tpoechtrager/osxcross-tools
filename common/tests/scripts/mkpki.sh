@@ -114,11 +114,16 @@ certificatePolicies=$apple.5.1
 $apple.6.1.13=critical,ASN1:NULL
 EXT
 
+# LibreSSL, the openssl of macOS, has no -legacy: its default is that scheme.
+legacy=-legacy
+openssl pkcs12 -help 2>&1 | grep -q -- -legacy || legacy=
+
 serial=1
 
 key() {
   if [ "$2" = ec ]; then
     openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+      -pkeyopt ec_param_enc:named_curve \
       -out "$1.key"
   else
     openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
@@ -182,6 +187,7 @@ for kind in development development-ec distribution iphone-distribution \
   cat "$kind.key" "$kind.pem" $intermediate root.pem > "$kind-identity.pem"
   # shellcheck disable=SC2086
   cat $intermediate root.pem > "$kind-chain.pem"
-  openssl pkcs12 -export -legacy -inkey "$kind.key" -in "$kind.pem" \
+  # shellcheck disable=SC2086
+  openssl pkcs12 -export $legacy -inkey "$kind.key" -in "$kind.pem" \
     -certfile "$kind-chain.pem" -out "$kind.p12" -passout pass:test
 done

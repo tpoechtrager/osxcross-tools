@@ -174,8 +174,13 @@ open('cms.der', 'wb').write(slot)
 
   // openssl checks the signatures against the digest of the table.
   const std::string dir = ut::tmpDir() + "/";
-  harness::runOpenSSL({"x509", "-in", pki + "/developer-id-installer.pem",
-                       "-pubkey", "-noout", "-out", dir + "pub.pem"});
+  // LibreSSL writes the key to standard output also with -out.
+  REQUIRE(ut::writeFile(
+      dir + "pub.pem",
+      harness::runOpenSSL({"x509", "-in",
+                           pki + "/developer-id-installer.pem", "-pubkey",
+                           "-noout"})
+          .out));
   const ut::RunResult rsa = harness::runOpenSSL(
       {"pkeyutl", "-verify", "-pubin", "-inkey", dir + "pub.pem", "-in",
        dir + "digest.bin", "-sigfile", dir + "rsa.bin", "-pkeyopt",

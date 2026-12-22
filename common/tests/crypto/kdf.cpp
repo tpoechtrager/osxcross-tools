@@ -124,7 +124,7 @@ TEST("HMAC and PBKDF2 are the same as with Python") {
 }
 
 TEST("the PKCS#12 key derivation is the same as with openssl") {
-  harness::requireOpenSSL();
+  harness::requireOpenSSL3();
   std::mt19937 random = randominput::makeRandom(0x703132);
   // "smeg" as a BMPString with the terminating zero.
   const util::Bytes smeg = hex("0073006d006500670000");
@@ -164,9 +164,9 @@ TEST("the PKCS#12 key derivation is the same as with openssl") {
 }
 
 TEST("the PKCS#12 key derivation with an empty password") {
+  harness::requireOpenSSL3();
   // RFC 7292, B.2: an empty password contributes nothing. Some programs
   // encode it as two zero bytes instead, which gives another key.
-  harness::requireOpenSSL();
   const std::string expected = opensslPKCS12Key(
       crypto::SHA256, util::Bytes(), hex("0102"), 2, 1, 32);
 

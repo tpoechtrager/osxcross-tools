@@ -113,6 +113,7 @@ TEST("written DER as openssl asn1parse reads it") {
 }
 
 TEST("a certificate of openssl, read element by element") {
+  harness::requireOpenSSL3();
   harness::generateKey("ec:P-256", "key.pem");
   harness::runOpenSSL({"req", "-x509", "-new", "-key", "key.pem", "-out",
                        "cert.der", "-outform", "DER", "-subj",
