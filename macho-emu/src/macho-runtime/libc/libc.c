@@ -144,10 +144,6 @@ int memcmp(const void* x, const void* y, size_t n) {
   return 0;
 }
 
-int bcmp(const void* x, const void* y, size_t n) {
-  return memcmp(x, y, n);
-}
-
 void* memchr(const void* s, int c, size_t n) {
   const unsigned char* p = s;
 
