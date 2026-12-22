@@ -1,0 +1,33 @@
+tsearch m: same key 1
+tsearch c: same key 1
+tsearch x: same key 1
+tsearch a: same key 1
+tsearch e: same key 1
+tsearch c: same key 1
+tfind e 1, tfind q 1
+twalk: a/2 c/1 e/2 m/0 x/1
+tdelete c 1, tdelete q 1
+twalk: a/2 e/1 m/0 x/1
+waitid 0: signo 20 code 1 status 7 pid ok 1
+waitid no child -1 errno 10
+waitid no options -1 errno 22
+sigwait 0 sig 1
+still pending 0
+times 1, child times 0 1
+ftime 0, time close 1, millitm 1
+tempnam: in /tmp 1, prefix 1, length 19
+tempnam of no directory: /var/tmp/tmp., length 19
+ttyname of a pipe 1 errno 25
+ttyname_r of a pipe 25
+ttyname_r of no fd 9
+ctermid_r /dev/tty, NULL 1
+ether_aton 1 ntoa 0:1a:2b:ff:4:50
+ether_aton short 1
+ether_aton lenient 0:1:2:3:4:0
+ether_line 0 host somehost ntoa 8:0:20:1:2:3
+ether_line bad 7 1 8
+ether_hostton none -1
+getutxline none 1
+if_indextoname 9999 1 errno 6
+mlockall -1 errno 78
+munlockall -1 errno 78

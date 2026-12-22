@@ -354,7 +354,8 @@ malloc-zone malloc-zone 0
 pthread-introspection pthread-introspection 0 -- --timeout 60
 os-log os-log 0
 dispatch-after dispatch-after 0 -- --timeout 60
-passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@"
+passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@
+libsystem-extra libsystem-extra 0 -- --timeout 60"
 if [ $EMU_ARCH = x86_64 ] && [ "$EMU_PLATFORM" = macos ]; then   # the names without $INODE64
   TABLE="$TABLE
 stat-legacy stat-legacy 0"
@@ -397,9 +398,9 @@ if [ -n "$NATIVE_OPT" ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-preempt thr-preempt 0 -- --timeout 60) .*/\1 --env ROUNDS=20000 --slice-us 100/; s/^(thr-many thr-many 0 -- --timeout 60)$/\1 --env ROUNDS=2000 --slice-us 200/')
 fi
 # i386 does not have what these tests need yet: signal frames for handlers (signals.cpp writes those of arm64, 32-bit
-# ARM and x86_64; net and sigchld use handlers too), the 80-bit long double of strtold and of libm-math (strtod.c needs a
-# 128-bit integer for it), and mem-protect fails with an unmapped read.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
+# ARM and x86_64; net, sigchld and the sigwait of libsystem-extra use handlers too), the 80-bit long double of strtold
+# and of libm-math (strtod.c needs a 128-bit integer for it), and mem-protect fails with an unmapped read.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect|libsystem-extra) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with

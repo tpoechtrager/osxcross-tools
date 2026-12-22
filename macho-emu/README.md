@@ -1018,6 +1018,14 @@ numbers (`_DARWIN_NO_64_BIT_INODE`), and `realpath` also without `$DARWIN_EXTSN`
 
 `wordexp` lets `/bin/sh` of the host expand the words, as Darwin runs its `/bin/sh`.  
 
+Other calls that AddressSanitizer wraps: `tsearch`, `tfind`, `tdelete` and `twalk`  
+([libc/tsearch.c](src/macho-runtime/libc/tsearch.c)); `waitid` (through `waitpid`, so without `WNOWAIT`);  
+`sigwait`; `times` and `ftime`; `tempnam`; `ttyname` and `ttyname_r` (the name of the host's terminal);  
+`getpass` (without turning off the echo); the Ethernet address calls with `/etc/ethers` of the host  
+([libc/network-databases.c](src/macho-runtime/libc/network-databases.c)). `getutxent` and the other utmpx  
+calls and `gethostent` find no entries; `if_indextoname` fails with `ENXIO`, and `mlockall` and  
+`munlockall` with `ENOSYS`, as on macOS 26.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
