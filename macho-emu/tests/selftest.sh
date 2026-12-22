@@ -255,6 +255,7 @@ netdb-services netdb-services 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0
+udp-options udp-options 0
 exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
 loader-fds loader-fds 0 -- --timeout 60

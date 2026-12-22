@@ -400,7 +400,7 @@ std::vector<uint8_t> toGuestAddr(const sockaddr* sa, socklen_t len) {
   return out;
 }
 
-enum class OptKind { Int, Timeval, Linger, Raw, NoSigpipe, Bytes };
+enum class OptKind { Int, Timeval, Linger, Raw, NoSigpipe, SourceMreq, GroupReq, GroupSourceReq, Bytes };
 
 struct OptInfo {
   int level;
@@ -411,6 +411,18 @@ struct OptInfo {
 // The options that a program of Darwin sets. 0 when the host has no such option.
 bool mapOption(int level, int name, OptInfo& o) {
   o.kind = OptKind::Int;
+
+#ifdef MCAST_JOIN_SOURCE_GROUP
+  // The multicast options of RFC 3678, the same for both IP levels.
+  if ((level == IPPROTO_IP || level == IPPROTO_IPV6) && name >= 80 && name <= 85) {
+    static const int host[] = {MCAST_JOIN_GROUP,         MCAST_LEAVE_GROUP,  MCAST_JOIN_SOURCE_GROUP,
+                               MCAST_LEAVE_SOURCE_GROUP, MCAST_BLOCK_SOURCE, MCAST_UNBLOCK_SOURCE};
+    o.level = level;
+    o.name = host[name - 80];
+    o.kind = name <= 81 ? OptKind::GroupReq : OptKind::GroupSourceReq;
+    return true;
+  }
+#endif
 
   switch (level) {
     case SolSocket:
@@ -536,6 +548,24 @@ bool mapOption(int level, int name, OptInfo& o) {
         case 13:
           o.name = IP_DROP_MEMBERSHIP;
           return true;
+#ifdef IP_ADD_SOURCE_MEMBERSHIP
+        case 70:
+          o.name = IP_ADD_SOURCE_MEMBERSHIP;
+          o.kind = OptKind::SourceMreq;
+          return true;
+        case 71:
+          o.name = IP_DROP_SOURCE_MEMBERSHIP;
+          o.kind = OptKind::SourceMreq;
+          return true;
+        case 72:
+          o.name = IP_BLOCK_SOURCE;
+          o.kind = OptKind::SourceMreq;
+          return true;
+        case 73:
+          o.name = IP_UNBLOCK_SOURCE;
+          o.kind = OptKind::SourceMreq;
+          return true;
+#endif
       }
 
       return false;
@@ -1521,7 +1551,7 @@ int64_t NetCall::doSetOpt() {
   int fd = (int)(int32_t)a[0];
   OptInfo o;
   uint64_t len = a[4];
-  uint8_t in[128];
+  uint8_t in[260]; // struct group_source_req
 
   if (len > sizeof in) {
     return -EInval;
@@ -1609,9 +1639,62 @@ int64_t NetCall::doSetOpt() {
       break;
     }
 
+#ifdef IP_ADD_SOURCE_MEMBERSHIP
+    case OptKind::SourceMreq: {
+      // struct ip_mreq_source: Darwin has group, source, interface; Linux group, interface, source.
+      if (len != 12) {
+        return -EInval;
+      }
+
+      ip_mreq_source m = {};
+      memcpy(&m.imr_multiaddr, in, 4);
+      memcpy(&m.imr_sourceaddr, in + 4, 4);
+      memcpy(&m.imr_interface, in + 8, 4);
+      rc = setsockopt(fd, o.level, o.name, &m, sizeof m);
+      break;
+    }
+#endif
+
+#ifdef MCAST_JOIN_SOURCE_GROUP
+    case OptKind::GroupReq:
+    case OptKind::GroupSourceReq: {
+      // struct group_req and group_source_req: the interface index, then one or two sockaddr_storage, without the
+      // padding of the host.
+      bool source = o.kind == OptKind::GroupSourceReq;
+
+      if (len != (source ? 260u : 132u)) {
+        return -EInval;
+      }
+
+      group_source_req g = {};
+      g.gsr_interface = get32(in);
+      sockaddr_storage* to[] = {&g.gsr_group, &g.gsr_source};
+
+      for (int i = 0; i <= (int)source; i++) {
+        socklen_t hl;
+        uint64_t at = a[3] + 4 + i * 128;
+        uint8_t saLen = in[4 + i * 128];
+        int64_t r = loadAddr(at, saLen, *to[i], hl);
+
+        if (r < 0) {
+          return r;
+        }
+      }
+
+      // group_req is the start of group_source_req.
+      rc = setsockopt(fd, o.level, o.name, &g, source ? sizeof g : sizeof(group_req));
+      break;
+    }
+#endif
+
     default:
       rc = setsockopt(fd, o.level, o.name, in, (socklen_t)len);
       break;
+  }
+
+  // Darwin takes the socket options on a Unix socket, where they have no effect; Linux refuses SO_REUSEPORT.
+  if (rc != 0 && errno == EOPNOTSUPP && o.level == SOL_SOCKET && unixSocket(fd)) {
+    return 0;
   }
 
   return rc == 0 ? 0 : fail(errno);

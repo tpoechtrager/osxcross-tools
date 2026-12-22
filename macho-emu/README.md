@@ -1196,7 +1196,8 @@ Real implementations of the functions that are easy to miss:
   `inet_addr` and `inet_ntoa`. The options are those of `SOL_SOCKET` that programs set (`SO_REUSEADDR`, `SO_REUSEPORT`,
   `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
   `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
-  and IPv6 TTL, TOS and multicast options. Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
+  and IPv6 TTL, TOS and multicast options (also  
+  source-specific ones and the `MCAST_*` options of RFC 3678). Other options fail with `ENOPROTOOPT`. A blocking call waits in the host
   with real threads (`--native`), so only its thread waits. With Unicorn and `--green-threads` the thread gives its turn
   to the others until the descriptor is ready, so a server thread and a client thread in one program work.
   A write to a closed connection fails with `EPIPE` and sends `SIGPIPE`, unless the socket has `SO_NOSIGPIPE` or
