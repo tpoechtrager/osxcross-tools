@@ -58,6 +58,7 @@ namespace {
 
 const char *const Unsuitable =
     "object file format unrecognized, invalid, or unsuitable";
+const char *const NotSigned = "code object is not signed at all";
 const char *const BadDiskImage =
     "disk image format unrecognized, invalid, or unsuitable";
 
@@ -104,8 +105,9 @@ bool isGeneric(const util::Bytes &data) {
   return true;
 }
 
+// 'message' is the error for a file that is neither Mach-O nor a disk image.
 int readCode(const std::string &path, util::Bytes &data,
-             bool allowGeneric = false) {
+             bool allowGeneric = false, const char *message = Unsuitable) {
   if (!util::pathExists(path))
     return failErrno(path);
 
@@ -120,7 +122,7 @@ int readCode(const std::string &path, util::Bytes &data,
   }
 
   if (!allowGeneric && !macho::isMachO(data))
-    return fail(path, Unsuitable);
+    return fail(path, message);
 
   return 0;
 }
@@ -887,7 +889,8 @@ int verifyFile(const Options &options, const std::string &path) {
         std::cerr << line << "\n";
     }
   } else {
-    if (int status = readCode(path, data, options.external != nullptr))
+    if (int status = readCode(path, data, options.external != nullptr,
+                              NotSigned))
       return status;
 
     if (options.strictSideband) {
@@ -925,7 +928,7 @@ int verifyFile(const Options &options, const std::string &path) {
                     : "a sealed resource is missing or invalid";
     break;
   case verify::NOT_SIGNED:
-    message = "code object is not signed at all";
+    message = NotSigned;
     break;
   case verify::INVALID:
     message = "invalid signature (code or signature have been modified)";
@@ -1233,7 +1236,7 @@ int displayDiskImage(const Options &options, const std::string &path,
     return fail(path, BadDiskImage);
 
   if (!image.signatureSize && !options.external)
-    return fail(path, "code object is not signed at all");
+    return fail(path, NotSigned);
 
   if (!(options.external
             ? options.external->read(0, embedded, error)
@@ -1322,7 +1325,8 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
   }
 
-  if (int status = readCode(codePath, data, options.external != nullptr))
+  if (int status = readCode(codePath, data, options.external != nullptr,
+                            NotSigned))
     return status;
 
   if (options.external && opened.root.empty() && isGeneric(data)) {
@@ -1383,7 +1387,7 @@ int displayFile(const Options &options, const std::string &path) {
       return fail(path, error);
 
     if (!options.external && !image.hasSignature)
-      return fail(path, "code object is not signed at all");
+      return fail(path, NotSigned);
 
     if (!readSliceSignature(options, slice, image, embedded, error))
       return fail(path, error);

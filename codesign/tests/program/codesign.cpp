@@ -287,6 +287,40 @@ TEST("files that are not signed or not Mach-O") {
   CHECK_EQ(result.err, ut::tmpDir() + "/missing: No such file or directory\n");
 }
 
+TEST("a file that is not code is not signed") {
+  // As Apple's codesign on macOS 26 reports each of these files.
+  const std::string path = ut::tmpDir() + "/file";
+  const std::string contents[] = {
+      "",
+      "#!/bin/sh\n",
+      std::string(3000, '\0'),
+      "!<arch>\n",
+      std::string("\xcf\xfa\xed\xfe", 4),
+      std::string("\xca\xfe\xba\xbe\0\0\0\x37", 8) + "a Java class",
+  };
+  const std::vector<std::string> commands[] = {
+      {"-v"},
+      {"-v", "--deep", "--strict"},
+      {"-v", "-a", "arm64"},
+      {"-d"},
+      {"-d", "-r-"},
+      {"-d", "--entitlements", "-"},
+      {"-d", "--all-architectures"},
+  };
+
+  for (const std::string &content : contents) {
+    REQUIRE(ut::writeFile(path, content));
+
+    for (std::vector<std::string> command : commands) {
+      command.push_back(path);
+      const ut::RunResult result = harness::runCodesign(command);
+      CHECK_EQ(result.exitCode, 1);
+      CHECK_EQ(result.out, "");
+      CHECK_EQ(result.err, path + ": code object is not signed at all\n");
+    }
+  }
+}
+
 TEST("remove the signature, dry runs and the file list") {
   const std::string path = harness::copyMachO("arm64-exe", "tool");
   const std::string original = readText(path);
