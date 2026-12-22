@@ -17,15 +17,22 @@ public:
   // DYLD_LIBRARY_PATH and DYLD_FALLBACK_LIBRARY_PATH of ENV, the environment that the program starts
   // with (NAME=value). Call before load.
   void setEnvironment(const std::vector<std::string>& env);
-  // Load the program D with its dylibs and bind everything. Returns the address of main.
-  uint64_t load(const Bytes& d, const std::string& path);
-
+  // Map the program D with its dylibs.
+  void load(const Bytes& d, const std::string& path);
+  // Bind everything. Returns the address of main.
+  uint64_t bind();
+  // The first image that is not for arm64e, or null.
+  const Image* notArm64e() const;
   // Whether an image other than the program is for arm64e.
   bool hasArm64eDylib() const;
   // An arm64 program: whether dlopen can load arm64e images. Their pointers are unsigned, so the CPU must not
   // authenticate.
   void allowArm64e(bool allowed) {
     arm64eAllowed = allowed;
+  }
+  // Another runtime directory, whose dylibs serve when that of the variant lacks one.
+  void setFallbackDir(const std::string& dir) {
+    rtFallbackDir = dir;
   }
 
   // Write the tables of the runtime (macho-runtime/crt/mod-init.c,
@@ -41,6 +48,8 @@ public:
   uint64_t dlopen(const std::string& path, uint64_t mode, uint64_t caller,
                   std::vector<std::array<uint64_t, 5>>& inits, std::string& err, bool preflight = false);
   uint64_t dlsym(uint64_t handle, const std::string& name, uint64_t caller, std::string& err);
+  // Whether ADDR is in a section with instructions of an image or of the C library.
+  bool isCode(uint64_t addr);
   // dlclose: false for an invalid handle. GONE gets the images that are no longer used (mach header,
   // end, __mod_term_func address and count, slide); they stay mapped until unloadPending.
   bool dlclose(uint64_t handle, std::vector<std::array<uint64_t, 5>>& gone, std::string& err);
@@ -62,8 +71,10 @@ private:
   int want;
   std::vector<std::string> libDirs;
   std::string rtDir; // the runtime directory of the variant: the dylibs that stand in for /usr/lib
-  bool arm64eAllowed = true;
+  std::string rtFallbackDir;
   uint64_t page;
+  bool arm64eAllowed = true;
+  uint64_t mainAddress = 0; // of _main, for a program without LC_MAIN
   std::vector<std::unique_ptr<Image>> owned;
   std::vector<Image*> images; // the program first, then the dylibs in the order they were loaded
   uint64_t nextBase;

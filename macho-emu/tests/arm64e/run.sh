@@ -2,7 +2,9 @@
 # arm64e programs for macOS: pointer authentication, the pointer formats of arm64e and the choice between the slices
 # arm64 and arm64e. Run: tests/arm64e/run.sh [-v]
 #
-# Without pointer authentication: EMU_NATIVE=1 runs the programs with --native, else they run under Unicorn.
+# EMU_NATIVE=1 runs the programs with --native (without pointer authentication), else they run under Unicorn, with
+# checked signatures if the runtime arm64e-macos exists, and with --no-ptrauth. ARM64E_REQUIRE_CHECKED=1: a missing
+# runtime is a failure. The last line says how many checks ran with checked signatures.
 # The programs go into ARM64E_OUT (default tmp/arm64e), which is emptied first: it must be a directory that this script
 # has made, or an empty one.
 # ARM64E_PREBUILT=1 runs the programs that an earlier run has built into ARM64E_OUT (for a host without SDK and ld64).
@@ -104,6 +106,15 @@ if [ $PRE != 1 ]; then
   cc x86_64 12.0 -dynamiclib -DDEP "$T/dl-plugin.c" -install_name @loader_path/plugin.dylib -o "$OUT/reverse-dlopen/x86_64.dylib"
   "$LIPO" -create "$OUT/chained24/plugin.dylib" "$OUT/reverse-dlopen/x86_64.dylib" -output "$OUT/reverse-dlopen/plugin.dylib" \
     >> "$OUT/build.log" 2>&1
+  # Static programs, damaged ones too. They link the C library of the runtime arm64e-macos.
+  if [ -f "$B/build/macho-runtime/arm64e-macos/libc.a" ]; then
+    mkdir -p "$OUT/static"
+    EMU_ARCH=arm64e "$B/tests/clang-ref" -O1 -c "$T/static.c" -o "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
+    EMU_ARCH=arm64e "$B/tests/link-static" -o "$OUT/static/ok" "$OUT/static/ok.o" >> "$OUT/build.log" 2>&1
+    for f in flags size start overlap; do
+      cp "$OUT/static/ok" "$OUT/static/$f"; python3 -I "$T/image.py" static-$f "$OUT/static/$f" || bad "static-$f: nothing to damage"
+    done
+  fi
   # Universal files: the exit code names the slice.
   for a in arm64 arm64e; do
     echo "int main(void) { return $([ $a = arm64 ] && echo 64 || echo 65); }" > "$OUT/fat/$a.c"
@@ -158,6 +169,12 @@ damaged() { # mode
   refused "$1 threaded opcode" 'bind opcode 0xa0 does not fit the table' "$OUT/opcodes/damaged-opcode"
   run "$1 tables" 0 "$OUT/opcodes/tables"
   [ "$(tr '\n' ' ' < "$OUT/out")" = 'init 1 init 2 term ' ] || bad "$1 tables: output $(tr '\n' ' ' < "$OUT/out")"
+  [ -f "$OUT/static/ok" ] || return 0
+  run "$1 static" 0 "$OUT/static/ok"
+  refused "$1 static flags" '__thread_starts: unknown flags' "$OUT/static/flags"
+  refused "$1 static size" '__thread_starts: section of size' "$OUT/static/size"
+  refused "$1 static start" '__thread_starts: a chain leaves the segments' "$OUT/static/start"
+  refused "$1 static overlap" '__thread_starts: overlapping chains' "$OUT/static/overlap"
 }
 # Slices. The arm64 one is the default.
 slices() { # mode, notes for an arm64e slice
@@ -185,5 +202,47 @@ else
 fi
 run "$OPTS mixed-dlopen" 0 "$OUT/mixed-dlopen/dl" && notes "$OPTS mixed-dlopen" 1
 for m in discriminator key data-key data; do run "$OPTS fault $m" 0 "$OUT/chained24/fault" $m; done
-echo "arm64e: $n checks, $fail failed"
+fault() { # name, exit code, pattern of the message, handler output, program and arguments
+  local name=$1 want=$2 msg=$3 sig=$4; shift 4
+  run "$name" "$want" "$@" && { grep -qE "$msg" "$OUT/err" || bad "$name: message $(tail -1 "$OUT/err")"; }
+  [ -n "$sig" ] || return 0
+  run "$name, handler" 42 "$@" handler
+  [ "$(cat "$OUT/out")" = "$sig" ] || bad "$name, handler: $(cat "$OUT/out"), expected $sig"
+}
+unchecked=$n
+if [ $NATIVE = 1 ]; then
+  echo "arm64e: checked signatures: not with --native"
+elif [ ! -f "$B/build/macho-runtime/arm64e-macos/libsystem" ]; then
+  echo "arm64e: checked signatures: not run, no runtime arm64e-macos (make rt)"
+  [ "${ARM64E_REQUIRE_CHECKED:-0}" = 1 ] && bad "no runtime arm64e-macos"
+else
+  OPTS=
+  programs checked 0
+  slices checked 0
+  damaged checked
+  fault "initializer" 114 'pointer authentication failed: wrong signature \(key IA\)' "" --env BREAK=init "$OUT/opcodes/tables"
+  [ "$(cat "$OUT/out")" = 'init 1' ] || bad "initializer: output $(tr '\n' ' ' < "$OUT/out")"
+  fault "terminator" 114 'pointer authentication failed: wrong signature \(key IA\)' "" --env BREAK=term "$OUT/opcodes/tables"
+  grep -q term "$OUT/out" && bad "terminator: it ran"
+  # An arm64 dylib of the launch turns the checks off for the whole program; later it is refused.
+  run "mixed" 0 "$OUT/mixed/dl" && notes "mixed" 1
+  run "mixed Objective-C, C++, blocks" 0 "$OUT/mixed/mixed" && notes "mixed Objective-C, C++, blocks" 1
+  run "mixed-dlopen" 0 "$OUT/mixed-dlopen/dl" refused && notes "mixed-dlopen" 0
+  grep -q 'an arm64 dylib in an arm64e program' "$OUT/out" || bad "mixed-dlopen: $(tail -1 "$OUT/out")"
+  W='pointer authentication failed: wrong signature'
+  for d in opcodes chained24; do
+    F=$OUT/$d/fault
+    fault "$d unsigned" 114 "$W \(key IA\)" SIGSEGV "$F" unsigned
+    fault "$d discriminator" 114 "$W \(key IA\)" SIGSEGV "$F" discriminator
+    fault "$d key" 114 "$W \(key IA\)" SIGSEGV "$F" key
+    fault "$d data-key" 114 "$W \(key IA\)" SIGSEGV "$F" data-key
+    fault "$d return" 114 "$W \(key IB\)" SIGSEGV "$F" return
+    fault "$d not-authenticated" 114 'signed pointer used without authentication' SIGSEGV "$F" not-authenticated
+    fault "$d data" 112 "$W \(key DA\)" SIGSEGV "$F" data
+    fault "$d trap" 121 "$W \(key IA\), breakpoint" SIGTRAP "$F" trap
+    fault "$d longjmp" 114 "$W \(key IB\)" SIGSEGV "$F" longjmp
+    fault "$d vtable" 121 "$W \(key DA\), breakpoint" "" "$OUT/$d/fault-vtable"
+  done
+fi
+echo "arm64e: $n checks, $((n-unchecked)) of them with checked signatures, $fail failed"
 [ $fail = 0 ]

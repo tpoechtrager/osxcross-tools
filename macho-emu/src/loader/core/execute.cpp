@@ -62,6 +62,26 @@ void Machine::endProcess(const std::function<int()>& result) {
   exitWith([&] { return threadsResult(result()); });
 }
 
+// Where an authentication fails, the CPU puts an error code into the upper bits of the pointer: 1 for the A keys and 2
+// for the B keys, at bit 61 of a code address and at bit 53 of a data address. Its use then faults because the address
+// has more than 47 bits. A signed pointer that is used without authentication faults in the same way.
+static std::string pointerFailure(const Fault& f) {
+  const bool code = f.access == 3;
+  const uint64_t upper = (code ? f.addr : f.addr & ~(0xffull << 56)) >> 47;
+  const uint64_t error = code ? f.addr >> 61 : f.addr >> 53 & 7;
+
+  if (!f.access || !upper) {
+    return "";
+  }
+
+  if (upper == error << (code ? 14 : 6) && (error == 1 || error == 2)) {
+    return fmt("pointer authentication failed: wrong signature (key %c%c) of the pointer to 0x%llx, ", code ? 'I' : 'D',
+               error == 1 ? 'A' : 'B', (unsigned long long)(f.addr & ((1ull << 47) - 1)));
+  }
+
+  return "signed pointer used without authentication, or not a pointer: ";
+}
+
 int Machine::execute(uint64_t entry) {
   const Options& a = args;
 
@@ -145,6 +165,10 @@ int Machine::execute(uint64_t entry) {
       if (cpu_->takeRestart(pc)) {
         start = pc;
         continue;
+      }
+
+      if (mem().checksPointers()) {
+        f.text = pointerFailure(f) + f.text;
       }
 
       if (gdb && gdb->fault(f)) { // the debugger discards the signal

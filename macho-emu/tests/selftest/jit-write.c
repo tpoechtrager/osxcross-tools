@@ -1,6 +1,7 @@
 // Code written into MAP_JIT memory between the write-protection switches of the JIT API runs, as GCC's heap
 // trampolines for nested functions do it. macOS 26 on an Intel Mac prints the same lines (supported=0).
 // The functions are declared here because the SDK marks some of them unavailable for iOS.
+#include <ptrauth.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -31,7 +32,7 @@ int main(void) {
   memcpy(p, code, sizeof code);
   jit_protect(1);
   __builtin___clear_cache((char*)p, (char*)p + sizeof code);
-  int r = ((int (*)(void))p)();
+  int r = ((int (*)(void))ptrauth_sign_unauthenticated(p, ptrauth_key_asia, 0))();
   printf("call=%d\n", r);
   int c = jit_with_callback(add_one, &v);
   printf("callback=%d\n", c);

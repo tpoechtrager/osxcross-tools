@@ -72,6 +72,14 @@ void Machine::interrupt(int intno) {
   if (intno == Breakpoint || (intno == UndefinedInstruction && ai->a64)) {
     Fault f = {intno == Breakpoint ? EXIT_OTHER_EXCEPTION : EXIT_UNDEFINED,
                intno == Breakpoint ? "breakpoint instruction" : "undefined instruction"};
+    uint32_t insn = 0;
+
+    // Clang's check after an authentication (-fptrauth-auth-traps): brk #0xc470 + key.
+    if (intno == Breakpoint && arm64e() && mem().read(reg(R_PC), &insn, 4) && (insn & ~(3u << 5)) == 0xd4388e00) {
+      static const char* const keys[] = {"IA", "IB", "DA", "DB"};
+      f.text = std::string("pointer authentication failed: wrong signature (key ") + keys[insn >> 5 & 3] + "), breakpoint instruction";
+    }
+
     f.sig = intno == Breakpoint ? 5 : 4;
     f.sigCode = 1;
     f.addr = reg(R_PC) & ~1ull;

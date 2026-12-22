@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <setjmp.h>
+#include <mach/mach.h>
 #include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -332,6 +333,8 @@ static uintptr_t pc_of(void* ucv) {
   return uc->uc_mcontext->__ss.__rip;
 #elif defined(__i386__)
   return uc->uc_mcontext->__ss.__eip;
+#elif defined(__arm64e__)
+  return (uintptr_t)arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
 #elif defined(__arm64__) || defined(__aarch64__)
   return (uintptr_t)uc->uc_mcontext->__ss.__pc;
 #else
@@ -445,6 +448,8 @@ static uintptr_t sp_of(ucontext_t* uc) {
   return uc->uc_mcontext->__ss.__rsp;
 #elif defined(__i386__)
   return uc->uc_mcontext->__ss.__esp;
+#elif defined(__arm64e__)
+  return (uintptr_t)arm_thread_state64_get_sp(uc->uc_mcontext->__ss);
 #elif defined(__arm64__) || defined(__aarch64__)
   return (uintptr_t)uc->uc_mcontext->__ss.__sp;
 #else
@@ -491,6 +496,9 @@ static void on_redirect(int sig, siginfo_t* si, void* ucv) {
 #elif defined(__i386__)
   uc->uc_mcontext->__ss.__eip = (unsigned)f;
   uc->uc_mcontext->__ss.__esp = (unsigned)(((uc->uc_mcontext->__ss.__esp - 256) & ~15u) - 4);
+#elif defined(__arm64e__)
+  arm_thread_state64_set_pc_fptr(uc->uc_mcontext->__ss, (void*)f);
+  arm_thread_state64_set_sp(uc->uc_mcontext->__ss, (sp_of(uc) - 256) & ~(uintptr_t)15);
 #elif defined(__arm64__) || defined(__aarch64__)
   uc->uc_mcontext->__ss.__pc = f;
   uc->uc_mcontext->__ss.__sp = (uc->uc_mcontext->__ss.__sp - 256) & ~(uint64_t)15;

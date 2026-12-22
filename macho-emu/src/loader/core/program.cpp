@@ -3,10 +3,14 @@
 #include "../../macho-runtime/include/emu-sysinfo.h"
 #include <climits>
 #include <cstdlib>
+#include <sys/stat.h>
 
 static bool contains(const Bytes& d, const char* s, size_t n) {
   return memmem(d.data(), d.size(), s, n) != nullptr;
 }
+
+// The runtime with signed pointers, for programs whose signatures are checked. It exists for macOS only.
+static const char ARM64E_RUNTIME[] = "arm64e-macos";
 
 static std::string runtimeVariant(const Bytes& image, const ArchInfo& arch) {
   if (arch.wide) {
@@ -69,6 +73,27 @@ void Machine::notePtrauth(const std::string& reason) {
   }
 }
 
+// Whether the signatures of the arm64e program IMAGE can be checked, before any of it is loaded; if not, REASON says why.
+bool Machine::checkPointers(const Bytes& image, std::string& reason) {
+  struct stat st;
+
+  if (args.native) {
+    reason = "native mode";
+  } else if (!args.ptrauth) {
+    reason = "--no-ptrauth";
+  } else if (isDynamic(image) && !forMacOS(image)) {
+    reason = "only programs for macOS have a runtime for it";
+  } else if (isDynamic(image) && stat((g_rt_dir + "/" + ARM64E_RUNTIME + "/libsystem").c_str(), &st) != 0) {
+    reason = std::string("no runtime ") + ARM64E_RUNTIME + ", run make rt";
+  } else if (!isDynamic(image) && !hasStaticPointers(image)) {
+    reason = "static image without __thread_starts";
+  } else {
+    return true;
+  }
+
+  return false;
+}
+
 uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   const Options& a = args;
   Memory& m = mem();
@@ -81,10 +106,25 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   progCpu = get<uint32_t>(d, 4);
   progSub = get<uint32_t>(d, 8);
 
-  if (imageIsArm64e(d)) {
-    cpu_->disablePtrauth();
-    notePtrauth(a.native ? "native mode" : "no support in Unicorn mode");
-  }
+  std::string reason;
+  bool checked = arm64e() && checkPointers(d, reason);
+
+  // All images are mapped, and none is bound: the pointers can be signed or not.
+  auto startPtrauth = [&] {
+    if (!arm64e()) {
+      return;
+    }
+
+    if (checked && !cpu_->enablePtrauth()) {
+      checked = false;
+      reason = "this Unicorn does not support it";
+    }
+
+    if (!checked) {
+      cpu_->disablePtrauth();
+      notePtrauth(reason);
+    }
+  };
 
   if (forMacOS(d)) {
     provideSystemVersion(a.osVersion ? a.osVersion : EMU_MACOS_VERSION);
@@ -96,7 +136,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the
     // imports of the program (and of its dylibs) are bound to its symbols.
-    const std::string variant = runtimeVariant(d, *ai);
+    const std::string variant = checked ? ARM64E_RUNTIME : runtimeVariant(d, *ai);
     const std::string lib = g_rt_dir + "/" + variant + "/libsystem";
 
     try {
@@ -120,7 +160,19 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);
-    main_addr = dyld->load(d, a.program);
+
+    if (checked) {
+      dyld->setFallbackDir(g_rt_dir + "/" + runtimeVariant(d, *ai));
+    }
+
+    dyld->load(d, a.program);
+
+    if (const Image* other = checked ? dyld->notArm64e() : nullptr) {
+      checked = false;
+      reason = other->path + " is an arm64 dylib";
+    }
+
+    startPtrauth();
 
     if (!arm64e() && ai->kind == ARCH_ARM64) {
       // An arm64 program with arm64e dylibs, which work with unsigned pointers. The helper of --native can switch the
@@ -139,11 +191,14 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
       dyld->allowArm64e(a.native ? arm64eDylib : known);
     }
 
+    fixStaticPointers(m, ld, lib);
+    main_addr = dyld->bind();
     dyld->publish(ld, syms);
   } else {
     entry = loadImage(m, d, a.program);
     libPath = a.program;
     libHeader = textAddress(d);
+    startPtrauth();
     fixStaticPointers(m, d, a.program);
 
     if (ai->reg64) {

@@ -6,6 +6,7 @@
 #include <mach-o/dyld.h>
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
+#include <ptrauth.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -38,7 +39,8 @@ int main(int argc, char** argv) {
 
   unsigned long size = 0;
   uint8_t* text = getsectiondata(mh, "__TEXT", "__text", &size);
-  if (!text || (uintptr_t)main < (uintptr_t)text || (uintptr_t)main >= (uintptr_t)text + size)
+  if (!text || (uintptr_t)ptrauth_strip((void*)main, ptrauth_key_asia) < (uintptr_t)text ||
+      (uintptr_t)ptrauth_strip((void*)main, ptrauth_key_asia) >= (uintptr_t)text + size)
     return 4;
   uint8_t* data = getsectiondata(mh, "__DATA", "__data", &size);
   if (!data || (uintptr_t)&marker < (uintptr_t)data || (uintptr_t)&marker >= (uintptr_t)data + size)

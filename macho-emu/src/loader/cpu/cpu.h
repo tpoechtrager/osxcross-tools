@@ -86,6 +86,9 @@ struct CpuOptions {
   bool checkAlign = false;
 };
 
+// The index of lr in Cpu::threadState of arm64 and arm64_32.
+enum { Lr = 30 };
+
 class Cpu : public Memory {
 public:
   typedef void* Context;
@@ -97,6 +100,11 @@ public:
   }
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
+
+  // The program is an arm64e one: check the signatures of its pointers from now on. False when the runner cannot.
+  virtual bool enablePtrauth() {
+    return false;
+  }
 
   // The program is an arm64e one that runs with unsigned pointers: its instructions of pointer authentication must do
   // nothing.

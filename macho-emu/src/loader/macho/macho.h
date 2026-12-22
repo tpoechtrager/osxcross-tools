@@ -54,6 +54,8 @@ enum LoadCommand : uint32_t {
 };
 
 enum SectionType {
+  S_MOD_INIT_FUNC_POINTERS = 0x9,
+  S_MOD_TERM_FUNC_POINTERS = 0xa,
   S_THREAD_LOCAL_REGULAR = 0x11,
   S_THREAD_LOCAL_ZEROFILL = 0x12,
   S_THREAD_LOCAL_VARIABLES = 0x13
@@ -68,6 +70,7 @@ struct Section {
   uint64_t addr, size;
   int type;
   int align; // log2
+  bool code; // has instructions
 };
 
 struct SegInfo {
@@ -136,7 +139,13 @@ void checkLowest(Memory& mem, uint64_t addr, const std::string& path, const std:
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path);
 // The pointers of the static arm64e image D, which loadMacho has mapped: ld64 links them into chains with
 // -threaded_starts_section. Nothing to do for other images.
+bool hasStaticPointers(const Bytes& d); // the section with the starts of the chains exists
 void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path);
+
+// Sign as function pointers what the linker leaves unsigned in the arm64e image D and dyld signs: the first word of the
+// thread-local descriptors, and the initializers and terminators, some of which have other signatures in the file. Their
+// slots are bound already.
+void signFunctionTables(Memory& mem, const Bytes& d, uint64_t slide);
 
 // A pointer slot in the chains of arm64e images (dyld_chained_ptr_arm64e_* of <mach-o/fixup-chains.h>, and the
 // threads of BIND_OPCODE_THREADED, which have the same layout).

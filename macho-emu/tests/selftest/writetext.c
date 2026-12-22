@@ -1,1 +1,2 @@
-int main(void) { *(volatile int *) (void *) main = 0; return 0; }
+#include <ptrauth.h>
+int main(void) { *(volatile int *) ptrauth_strip((void *) main, ptrauth_key_asia) = 0; return 0; }

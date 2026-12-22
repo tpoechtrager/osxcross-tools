@@ -29,6 +29,10 @@ void DynLoader::fix(Image* img) {
 
   mem.writeAuthPointers(signedSlots);
   signedSlots.clear();
+
+  if (img->arm64e()) {
+    signFunctionTables(mem, img->d, img->slide);
+  }
 }
 
 // N bytes at ADDR (a pointer into the memory of the guest when there is one).

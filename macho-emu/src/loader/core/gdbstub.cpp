@@ -1304,6 +1304,11 @@ bool GdbStub::handle(const std::string& p, bool& resume) {
     std::string r = proc ? fmt("pid:%x;parent-pid:%x;real-uid:%x;real-gid:%x;cputype:%x;cpusubtype:%x;", getpid(),
                                getppid(), getuid(), getgid(), m.progCpu, m.progSub)
                          : fmt("cputype:%u;cpusubtype:%u;", m.progCpu, m.progSub);
+
+    if (m.arm64e()) { // LLDB ignores the signature in the bits above
+      r += "addressing_bits:47;";
+    }
+
     r += fmt("ostype:%s;vendor:apple;endian:little;ptrsize:%d;", os, ai.ws);
 
     // An OS version selects LLDB's dynamic loader that asks the stub for the images (jGetLoadedDynamicLibrariesInfos)

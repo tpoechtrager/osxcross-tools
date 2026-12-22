@@ -1,6 +1,7 @@
 /* vm_allocate, vm_remap (a copy of a page that is executable) and vm_deallocate, used by the
    trampolines of libgcc. Pages are 16 KB on arm64. Exit status 0 when everything works, 1 to 6 for
    the step that failed. */
+#include <ptrauth.h>
 typedef unsigned int port_t;
 typedef unsigned long vmaddr;
 int vm_allocate(port_t task, vmaddr *addr, vmaddr size, int flags);
@@ -28,7 +29,7 @@ int main(void)
     return 2;
   if (!(cur & 4))
     return 3;
-  f = (int (*)(void)) target;
+  f = (int (*)(void)) ptrauth_sign_unauthenticated((void *) target, ptrauth_key_asia, 0);
   if (f() != 42)
     return 4;
   if (vm_remap(t, &target, 0x4000, 0, 0x4000, t, (vmaddr) page_src, 0, &cur, &max, 1) || f() != 42)

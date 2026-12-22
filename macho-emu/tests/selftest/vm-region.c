@@ -8,6 +8,7 @@
    it. */
 #include <TargetConditionals.h>
 #include <mach/mach.h>
+#include <ptrauth.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,7 @@ int main(void) {
 
     CHECK(task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &c) == KERN_SUCCESS);
     max = v.max_address;
-    CHECK(v.min_address > 0 && v.min_address <= (uint64_t)(uintptr_t)&main);
+    CHECK(v.min_address > 0 && v.min_address <= (uint64_t)(uintptr_t)ptrauth_strip((void*)main, ptrauth_key_asia));
 #if defined(DYLD_LINKED) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR && !TARGET_OS_MACCATALYST
     if (sizeof(void*) == 8)
       CHECK(max == 0xfc0000000ull);
@@ -93,7 +94,7 @@ int main(void) {
   while ((k = region_at(a, &s, &n, &prot)) == KERN_SUCCESS && regions < 100000) {
     CHECK(s >= a || s + n > a);
     CHECK(s >= last_end && n > 0 && s % page == 0 && n % page == 0);
-    if (contains(s, n, (const void*)&main)) {
+    if (contains(s, n, ptrauth_strip((void*)main, ptrauth_key_asia))) {
       code = 1;
       CHECK(prot & VM_PROT_EXECUTE);
     }

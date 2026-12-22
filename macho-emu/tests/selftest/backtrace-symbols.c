@@ -2,13 +2,15 @@
 // image is this program, the symbol is main with offset 4 added to its address. The expected output is
 // backtrace-symbols.expected (printed by this program on macOS 26).
 #include <execinfo.h>
+#include <ptrauth.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 int main(int argc, char** argv) {
-  void* frames[3] = {(char*)main + 4, (char*)main, (void*)printf};
+  char* start = ptrauth_strip((char*)main, ptrauth_key_asia);
+  void* frames[3] = {start + 4, start, (void*)printf};
   char** s = backtrace_symbols(frames, 3);
   int idx;
   char image[64], sym[64];

@@ -2,6 +2,8 @@
 # Self test of the emulator: every program of selftest/ in ARM and Thumb mode must end
 # the way the table says. Run: selftest.sh [-v]
 . "$(dirname "$0")/../env.sh"
+# arm64e has the tests of arm64, linked for arm64e: under Unicorn with checked signatures.
+KIND=$EMU_ARCH; [ $EMU_ARCH = arm64e ] && KIND=arm64
 # EMU_RUN is the loader to test (default emu-run); a relative path is relative to the directory of
 # macho-emu.
 EMU_RUN=${EMU_RUN:-emu-run}; case $EMU_RUN in /*) ;; *) EMU_RUN=$B/$EMU_RUN;; esac
@@ -78,7 +80,7 @@ idiv idiv 0
 stack16 stack16 0
 unwind unwind 0"
 fi
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ]; then
+if [ $KIND = arm64 ] || [ $KIND = arm64_32 ]; then
   # arm64, arm64_32 (Darwin): one mode, no Thumb. The same exit codes as for 32-bit ARM, where they apply.
   TABLE='
 exit0 exit0 0
@@ -110,7 +112,7 @@ unaligned+align a64-unaligned 0 -- --check-align
 sp+align a64-sp 0 -- --check-align
 '
 fi
-if [ $EMU_ARCH = arm64 ]; then
+if [ $KIND = arm64 ]; then
   TABLE="$TABLE
 tlv a64-tlv 0"
 fi
@@ -200,7 +202,7 @@ i386-tsd i386-tsd 0 -- --timeout 60
     TABLE=$(echo "$TABLE" | sed -E 's/^(movaps x86-movaps) 121~0$/\1 112/' | grep -v '^i386-cpu-coreduo ')
   fi
 fi
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $KIND = arm64 ] || [ $KIND = arm64_32 ] || [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 libc-posix-misc libc-posix-misc 0
 chkstk chkstk 0
@@ -208,7 +210,7 @@ chkstk-plain chkstk 0 -- --env MODE=plain
 chkstk-hole chkstk 112 -- --env MODE=hole"
 fi
 # Output compared with what macOS 26 printed (<name>.expected). The programs print long values of 64 bits.
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 number-parse number-parse 0
 printf-scanf printf-scanf 0
@@ -230,7 +232,7 @@ sysv-ipc sysv-ipc 0 -- --timeout 60
 libc-darwin-io libc-darwin-io 0 -- --timeout 60"
 fi
 # MAP_JIT memory and the JIT write-protection functions (GCC's heap trampolines for nested functions).
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
   TABLE="$TABLE
 jit-write jit-write 0"
 fi
@@ -639,7 +641,7 @@ fi
 # watchOS has no execv.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^exec-sigmask ');; esac
 # fork with --native works as vfork for 64-bit programs only.
-case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
+case $KIND in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin|waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # watchOS marks fork and exec unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(waitid-nowait|thr-id-fork|exec-shebang|exec-path-chdir) ');; esac
 # iOS 4.2 (armv6) has neither pthread_threadid_np() nor clock_gettime(), and its headers lack what regex, connectx and
@@ -659,8 +661,8 @@ CPUS=1
 LIVE=200; LIMIT=
 [ "$CPUS" != 1 ] && LIVE=1000
 # The 1 GB below 4 GB that the other programs take their 1 MB stacks from holds about 900 of them.
-[ "$CPUS" != 1 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != x86_64 ] && LIVE=800
-[ "$CPUS" != 1 ] && { [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; } && LIMIT="--env LIMIT=1"
+[ "$CPUS" != 1 ] && [ $KIND != arm64 ] && [ $KIND != x86_64 ] && LIVE=800
+[ "$CPUS" != 1 ] && { [ $KIND = arm64 ] || [ $KIND = x86_64 ]; } && LIMIT="--env LIMIT=1"
 # time-zone: the host's zone as "+hhmm/abbreviation" in winter and summer of 2023/2024 ("-" when date cannot tell).
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
 TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
@@ -725,6 +727,9 @@ libc-more-inet libc-more-inet 0 -- --timeout 60
 libc-more-db libc-more-db 0 -- --timeout 300
 libc-more-asl libc-more-asl 0 -- --timeout 60
 libc-more-membership libc-more-membership 0 -- --timeout 60"
+# arm64e: Unicorn needs about 0.7 us for the signature of a call. Without the tests that make more than 100 million calls
+# to compare the tables of the C library.
+[ $EMU_ARCH = arm64e ] && TABLE=$(echo "$TABLE" | grep -vE '^(mb-classes|mb-codesets|iconv-map) ')
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.
@@ -746,7 +751,7 @@ stress() { # id mode want opts
 }
 fail=0; n=0
 MODES='-marm -mthumb'; [ $EMU_ARCH = armv6 ] && MODES=-marm
-[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ] || [ $EMU_ARCH = i386 ] && MODES=none
+[ $KIND = arm64 ] || [ $KIND = arm64_32 ] || [ $KIND = x86_64 ] || [ $KIND = i386 ] && MODES=none
 check() { # id mode
   local id=$1 mode=$2 want opts line name src modeflags=$2
   [ "$mode" = none ] && modeflags=
@@ -944,7 +949,7 @@ fi
 # backtrace_symbols names the frames with dladdr, which a static program does not have: a program that links libSystem
 # dynamically. The expected output is that of macOS 26 (the 64-bit format of the lines).
 backtrace_check() {
-[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+[ $KIND = arm64 ] || [ $KIND = x86_64 ] || return 0
 local rc
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/backtrace-dyn"
@@ -961,7 +966,7 @@ fi
 }
 # The runtime's initializers run before the program's: the program starts without floating point exception flags.
 fp_start_check() {
-[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+[ $KIND = arm64 ] || [ $KIND = x86_64 ] || return 0
 local rc
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/fp-start-dyn"
@@ -975,7 +980,7 @@ if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail
 personality_check() {
 # C++ exceptions through C frames with cleanups (___gcc_personality_v0), dynamically linked against the SDK. The C
 # library has it for the 64-bit targets and i386.
-case $EMU_ARCH in arm64|arm64_32|x86_64|i386) ;; *) return;; esac
+case $KIND in arm64|arm64_32|x86_64|i386) ;; *) return;; esac
 [ -f "$RT/libc++.1.dylib" ] || return
 if [ "${EMU_PREBUILT:-0}" != 1 ]; then
   rm -f "$OUT/personality"
@@ -1113,7 +1118,7 @@ gdbstub_check() {
   gdbstub_run lldb-segv "$lldb" -b -o "gdb-remote @PORT@" -o c -- a b &&
     gdbstub_match lldb-segv 'stop reason = signal SIGSEGV' 'gdbstub\.c:31'
   # GDB: "set osabi none" makes it take the dylibs from qXfer:libraries (its Darwin support looks for dyld instead).
-  w=$(case $EMU_ARCH in arm64) echo aarch64;; armv*) echo arm;; x86_64) echo i386:x86-64;; i386) echo i386;; esac)
+  w=$(case $KIND in arm64) echo aarch64;; armv*) echo arm;; x86_64) echo i386:x86-64;; i386) echo i386;; esac)
   if command -v gdb > /dev/null && [ -n "$w" ] && gdb -nx -batch -ex "set architecture $w" > /dev/null 2>&1; then
     n=$((n+1))
     gdbstub_run gdb gdb -nx -batch -ex "set osabi none" -ex "target remote 127.0.0.1:@PORT@" -ex "info sharedlibrary" \
@@ -1186,7 +1191,7 @@ asan_check() {
 # vm-region as a dyld-linked program, which has the platform of the run: the end of the address space of an iOS (or
 # other device) program is that of such a device (syscalls/vm-region.cpp).
 vm_dyn_check() {
-  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
+  case $KIND in arm64|x86_64) ;; *) return;; esac
   local rc
   [ "${EMU_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O2 -DDYLD_LINKED -fuse-ld="$LD" "$B/tests/selftest/vm-region.c" -o "$OUT/vm-region-dyn" \
     > "$OUT/vm-region-dyn.ld.log" 2>&1
@@ -1196,13 +1201,15 @@ vm_dyn_check() {
   [ $rc = 0 ] && [ "$VERBOSE" = 1 ] && echo "ok   vm-region-dyn: $(tail -1 "$OUT/vm-region-dyn.out")"
   [ $rc = 0 ] || { echo "FAIL vm-region-dyn: exit $rc: $(head -3 "$OUT/vm-region-dyn.out" | tr '\n' ' ')"; fail=$((fail+1)); }
 }
-# Programs for arm64e (tests/arm64e/run.sh, which builds its own programs for macOS; skipped without a macOS SDK).
+# Programs for arm64e (tests/arm64e/run.sh, which builds its own programs for macOS; skipped without a macOS SDK). The
+# run for arm64e needs the runtime with signed pointers, that for arm64 also passes without it, and says so.
 arm64e_check() {
-  [ $EMU_ARCH = arm64 ] || return 0
-  local out rc
+  local out rc require=0
+  case $EMU_ARCH in arm64) ;; arm64e) [ -z "$NATIVE_OPT" ] || return 0; require=1;; *) return 0;; esac
   out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_RUN="$EMU_RUN" ARM64E_OUT="$OUT/arm64e" \
-    ARM64E_PREBUILT=${EMU_PREBUILT:-0} EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
-  case $out in *skipped*) echo "limit arm64e: $(echo "$out" | head -1)"; return;; esac
+    ARM64E_REQUIRE_CHECKED=$require ARM64E_PREBUILT=${EMU_PREBUILT:-0} EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/arm64e/run.sh" 2>&1); rc=$?
+  case $out in *"arm64e: skipped"*) echo "limit arm64e: $(echo "$out" | head -1)"; return;; esac
+  echo "$out" | sed -n 's/^arm64e: \(checked signatures: not run.*\)/limit arm64e: \1/p'
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^arm64e: '; echo "FAIL arm64e: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
@@ -1401,7 +1408,7 @@ if [ ! -x "$OUT/hang-read" ]; then echo "FAIL hang-read: does not build"; fail=$
     echo "FAIL hang-read: exit $rc after ${t1}s, expected 117 after about 1s: $(tail -1 "$OUT/hang-read.err")"; fail=$((fail+1))
   fi
 fi
-if [ $EMU_ARCH != armv6 ] && [ $EMU_ARCH != arm64 ] && [ $EMU_ARCH != arm64_32 ] && [ $EMU_ARCH != x86_64 ] && [ $EMU_ARCH != i386 ]; then
+if [ $KIND != armv6 ] && [ $KIND != arm64 ] && [ $KIND != arm64_32 ] && [ $KIND != x86_64 ] && [ $KIND != i386 ]; then
 # Thumb entry point, without the runtime.
 raw_link() { "$LD" -arch $EMU_ARCH -static -e start $EMU_LD_MIN $EMU_VER -o "$@" 2>&1 | grep -v "directory not found"; }
 "$CLANG_REF" -c "$B/tests/selftest/thumbentry.S" -o "$OUT/thumbentry.o" && raw_link "$OUT/thumbentry" "$OUT/thumbentry.o"
@@ -1430,7 +1437,7 @@ for name in print $TLS; do
   fi
 done
 fi
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # backtrace_symbols names the image and symbol through dladdr, which only a dyld-linked program has. The output is
 # compared with what macOS 26 printed (selftest/backtrace-symbols.expected).
 name=backtrace-symbols
@@ -1445,7 +1452,7 @@ elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/nu
   echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
 fi
 fi
-if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+if [ $KIND = arm64 ] || [ $KIND = x86_64 ]; then
 # libutil (openpty and forkpty) is a stand-in in the runtime directory: a program that links it must load.
 "$CLANG_REF" -O2 -c "$B/tests/selftest/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
   && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \

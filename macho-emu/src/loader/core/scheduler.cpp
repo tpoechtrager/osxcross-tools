@@ -330,7 +330,7 @@ void Scheduler::startThread(Thread* th) {
     c.setReg(R_LR, 0);
   }
 
-  c.setReg(R_PC, th->entry); // ARM32: bit 0 of the entry (Thumb) goes to the CPSR through setReg
+  c.setReg(R_PC, m.mem().stripPointer(th->entry)); // ARM32: bit 0 of the entry (Thumb) goes to the CPSR through setReg
 }
 
 void Scheduler::switchTo(Thread* nxt) {
@@ -565,13 +565,26 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
     case 2:
     case 3: {
       const bool put = op == 3;
+      auto access = [&] { // the program sees lr without a signature, which stays unless the program changes lr
+        std::vector<uint64_t> now = c.threadState();
 
-      if (th == cur) {
         if (put) {
+          if (m.arch().a64 && v.size() > Lr) {
+            v[Lr] = keepSignature(m.mem(), now[Lr], v[Lr]);
+          }
+
           c.setThreadState(v);
         } else {
-          v = c.threadState();
+          v = now;
+
+          if (m.arch().a64) {
+            v[Lr] = m.mem().stripPointer(v[Lr]);
+          }
         }
+      };
+
+      if (th == cur) {
+        access();
       } else {
         // Load the context of the thread, read or change it, and put the running thread's back.
         Cpu::Context mine = c.contextSave();
@@ -582,8 +595,9 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
           startThread(th);
         }
 
+        access();
+
         if (put) {
-          c.setThreadState(v);
           Cpu::Context fresh = c.contextSave();
 
           if (th->ctx) {
@@ -591,8 +605,6 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
           }
 
           th->ctx = fresh;
-        } else {
-          v = c.threadState();
         }
 
         c.contextRestore(mine);

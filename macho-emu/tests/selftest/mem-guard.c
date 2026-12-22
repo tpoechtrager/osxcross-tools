@@ -1,5 +1,6 @@
 /* An access that the protection of a page forbids faults (MODE=read, write, exec, none), and the program
    ends with the status of the fault. MODE=ok makes the same accesses where they are allowed. */
+#include <ptrauth.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -27,7 +28,7 @@ int main(void) {
     return q == MAP_FAILED ? 2 : q[1];
   }
   if (!strcmp(mode, "exec")) { /* a jump into a page without PROT_EXEC */
-    void (*f)(void) = (void (*)(void))(p + pg);
+    void (*f)(void) = (void (*)(void))ptrauth_sign_unauthenticated((void*)(p + pg), ptrauth_key_asia, 0);
     f();
     return 0;
   }

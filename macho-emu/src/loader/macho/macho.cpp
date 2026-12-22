@@ -545,6 +545,9 @@ uint64_t fixedLowest(const Bytes& d) {
   return lo;
 }
 
+// S_ATTR_PURE_INSTRUCTIONS and S_ATTR_SOME_INSTRUCTIONS.
+static const uint32_t SECTION_INSTRUCTIONS = 0x80000400;
+
 std::vector<SegInfo> machoSegments(const Bytes& d) {
   bool a32 = get<uint32_t>(d, 0) == MH_MAGIC;
 
@@ -584,11 +587,13 @@ std::vector<SegInfo> machoSegments(const Bytes& d) {
           sec.size = get<uint32_t>(d, sp + 36);
           sec.align = get<uint32_t>(d, sp + 44);
           sec.type = get<uint32_t>(d, sp + 56) & 0xff;
+          sec.code = get<uint32_t>(d, sp + 56) & SECTION_INSTRUCTIONS;
         } else {
           sec.addr = get<uint64_t>(d, sp + 32);
           sec.size = get<uint64_t>(d, sp + 40);
           sec.align = get<uint32_t>(d, sp + 52);
           sec.type = get<uint32_t>(d, sp + 64) & 0xff;
+          sec.code = get<uint32_t>(d, sp + 64) & SECTION_INSTRUCTIONS;
         }
 
         s.secs.push_back(sec);
@@ -924,6 +929,22 @@ uint64_t loadMacho(Memory& mem, const Bytes& d, const std::string& path, int bit
   return entry;
 }
 
+static bool isThreadStarts(const SegInfo& seg, const Section& s) {
+  return seg.name == "__TEXT" && s.name == "__thread_starts";
+}
+
+bool hasStaticPointers(const Bytes& d) {
+  for (auto& seg : machoSegments(d)) {
+    for (auto& s : seg.secs) {
+      if (isThreadStarts(seg, s)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path) {
   if (!imageIsArm64e(d)) {
     return;
@@ -954,7 +975,7 @@ void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path) {
 
   for (auto& seg : segments) {
     for (auto& s : seg.secs) {
-      if (seg.name != "__TEXT" || s.name != "__thread_starts") {
+      if (!isThreadStarts(seg, s)) {
         continue;
       }
 
@@ -1009,6 +1030,33 @@ void fixStaticPointers(Memory& mem, const Bytes& d, const std::string& path) {
   }
 
   mem.writeAuthPointers(pointers);
+  signFunctionTables(mem, d, 0);
+}
+
+void signFunctionTables(Memory& mem, const Bytes& d, uint64_t slide) {
+  std::vector<AuthPointer> functions;
+
+  if (!mem.checksPointers()) {
+    return;
+  }
+
+  for (auto& seg : machoSegments(d)) {
+    for (auto& s : seg.secs) {
+      const uint64_t step = s.type == S_THREAD_LOCAL_VARIABLES                                              ? 24
+                            : s.type == S_MOD_INIT_FUNC_POINTERS || s.type == S_MOD_TERM_FUNC_POINTERS ? 8
+                                                                                                         : 0;
+
+      for (uint64_t o = 0; step && o + step <= s.size; o += step) {
+        const uint64_t addr = s.addr + slide + o, function = mem.stripPointer(mem.readWord(addr, 8));
+
+        if (function) {
+          functions.push_back({addr, function, 0, false, 0});
+        }
+      }
+    }
+  }
+
+  mem.writeAuthPointers(functions);
 }
 
 uint64_t loadImage(Memory& mem, const Bytes& d, const std::string& path) {

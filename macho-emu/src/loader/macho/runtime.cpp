@@ -17,10 +17,10 @@ static void initRanges(Image* img, uint64_t r[5]) {
 
   for (auto& seg : machoSegments(img->d)) {
     for (auto& s : seg.secs) {
-      if (s.type == 0x9) {
+      if (s.type == S_MOD_INIT_FUNC_POINTERS) {
         r[0] = s.addr + img->slide;
         r[1] = s.size / img->w;
-      } // S_MOD_INIT_FUNC_POINTERS
+      }
       else if (s.type == 0x16) {
         r[2] = s.addr + img->slide;
         r[3] = s.size / 4;

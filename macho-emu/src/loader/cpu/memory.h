@@ -86,6 +86,11 @@ public:
   // Write 8-byte pointers. A runner that checks the signatures of arm64e pointers signs them.
   virtual void writeAuthPointers(const std::vector<AuthPointer>& pointers);
 
+  // Whether the runner checks signatures (Cpu::enablePtrauth).
+  virtual bool checksPointers() const {
+    return false;
+  }
+
   // The address in a pointer of the program that may be signed.
   virtual uint64_t stripPointer(uint64_t p) const {
     return p;

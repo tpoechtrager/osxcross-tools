@@ -3,6 +3,7 @@
    and made executable runs. */
 #include <errno.h>
 #include <mach/mach.h>
+#include <ptrauth.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -105,7 +106,7 @@ int main(void) {
     n = code42(c);
     check(i || mprotect(c, pg, PROT_READ | PROT_EXEC) == 0, "mprotect RX");
     __builtin___clear_cache((char*)c, (char*)c + n);
-    f = (int (*)(void))c;
+    f = (int (*)(void))ptrauth_sign_unauthenticated((void*)c, ptrauth_key_asia, 0);
     check(f() == 42, i ? "code in an RWX page" : "code in an RX page");
     munmap(c, pg);
   }

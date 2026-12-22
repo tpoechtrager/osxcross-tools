@@ -10,7 +10,6 @@ enum : uint64_t { RTLD_LOCAL = 0x4, RTLD_GLOBAL = 0x8, RTLD_NOLOAD = 0x10, RTLD_
 const int64_t RTLD_NEXT = -1, RTLD_DEFAULT = -2, RTLD_SELF = -3, RTLD_MAIN_ONLY = -5;
 // The handle of the C library image. Handles of images are multiples of 16.
 const uint64_t LIBSYSTEM_HANDLE = 8;
-const uint32_t S_MOD_TERM_FUNC_POINTERS = 0xa;
 
 std::string handleName(int64_t h) {
   switch (h) {
@@ -40,6 +39,22 @@ Image* DynLoader::imageAt(uint64_t addr) {
   }
 
   return nullptr;
+}
+
+bool DynLoader::isCode(uint64_t addr) {
+  const Image* img = imageAt(addr);
+  const uint64_t linked = img ? addr - img->slide : addr;
+
+  for (auto& seg : machoSegments(img ? img->d : ld)) {
+    for (auto& s : seg.secs) {
+      // The section of the C library (include/emulibc.h) has code without the flag.
+      if ((s.code || s.name == "__emulibc") && linked >= s.addr && linked - s.addr < s.size) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 Image* DynLoader::fromHandle(uint64_t h) {

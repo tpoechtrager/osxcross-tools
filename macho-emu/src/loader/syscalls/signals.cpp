@@ -880,6 +880,11 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   const Action a = act[sig];
   const int ws = ai.ws;
   std::vector<uint64_t> st = c.threadState();
+
+  if (ai.a64) {
+    st[Lr] = c.stripPointer(st[Lr]); // a function may have signed it already; sigreturn restores the signature
+  }
+
   uint64_t sp = c.reg(R_SP) & ai.mask;
   bool altOn = t.altSize && !(t.altFlags & D_SS_DISABLE);
   const bool wasOnAlt = altOn && sp - t.altSp < t.altSize;
@@ -996,6 +1001,7 @@ void Signals::sigreturn(Thread& t) {
   Cpu& c = m.cpu();
   uint64_t uc = t.returnUc;
   t.returnUc = 0;
+  bool restored = false;
 
   for (size_t k = t.frames.size(); k-- > 0;) {
     if (t.frames[k].uc == uc) {
@@ -1006,6 +1012,7 @@ void Signals::sigreturn(Thread& t) {
       }
 
       t.frames.resize(k);
+      restored = true;
       break;
     }
   }
@@ -1021,6 +1028,10 @@ void Signals::sigreturn(Thread& t) {
 
   for (int r = 0; r < L.nregs; r++) {
     st[r] = get(bm, L.ssOff + rw * r, ai.a64 && r == 33 ? 4 : rw);
+  }
+
+  if (ai.a64 && restored) {
+    st[Lr] = keepSignature(c, c.threadState()[Lr], st[Lr]);
   }
 
   c.setThreadState(st);
@@ -1262,7 +1273,7 @@ void Signals::syscall(uint64_t num) {
         act[sig] = a;
 
         if (a.handler > 1) {
-          tramp = m.reg(R_A3) & ai.mask;
+          tramp = m.mem().stripPointer(m.reg(R_A3) & ai.mask);
         }
 
         if (sig == D_CHLD) { // SIG_IGN implies SA_NOCLDWAIT

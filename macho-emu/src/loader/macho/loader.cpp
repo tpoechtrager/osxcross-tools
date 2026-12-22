@@ -147,6 +147,10 @@ std::vector<std::string> DynLoader::candidates(const std::string& name, Image* i
     // frameworks that it stands in for (Foundation, CoreFoundation, CoreAnalytics) are found by their file name too.
     if (starts("/usr/lib/") || starts("/System/Library/")) {
       out.push_back(joinPath(rtDir, baseName(name)));
+
+      if (!rtFallbackDir.empty()) {
+        out.push_back(joinPath(rtFallbackDir, baseName(name)));
+      }
     }
   }
 
@@ -285,6 +289,12 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
                                      ", which a program for " + armNameStr(main->sub) +
                                      " on this processor cannot use");
     }
+  }
+
+  // The code of an arm64 dylib uses signed pointers as they are. The images of the launch are all mapped before the
+  // checks begin.
+  if (mem.checksPointers() && sub != CPU_SUBTYPE_ARM64E) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": an arm64 dylib in an arm64e program with pointer authentication (use --no-ptrauth)");
   }
 
   if (cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E && !main->arm64e() && !arm64eAllowed) {
@@ -591,7 +601,7 @@ bool DynLoader::missingDylib(Image* img, int64_t ordinal) {
 }
 
 // ---- the whole program ----
-uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
+void DynLoader::load(const Bytes& d, const std::string& path) {
   owned.emplace_back(new Image(path, d, wide));
   Image* mainimg = owned.back().get();
 
@@ -627,10 +637,35 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
   mainimg->handle = (uint64_t)owned.size() << 4;
   map(mainimg);
   loadDeps(mainimg);
+  mainAddress = main_sym;
 
   for (Image* img : images) {
     img->pinned = true; // dyld never unloads the images of the launch
   }
+}
+
+const Image* DynLoader::notArm64e() const {
+  for (Image* img : images) {
+    if (!img->arm64e()) {
+      return img;
+    }
+  }
+
+  return nullptr;
+}
+
+bool DynLoader::hasArm64eDylib() const {
+  for (Image* img : images) {
+    if (img != images[0] && img->arm64e()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+uint64_t DynLoader::bind() {
+  Image* mainimg = images[0];
 
   // Interposing: the dylibs with __interpose first, so that their tuples hold addresses when the
   // others are bound. As with dyld, only dylibs of the launch interpose.
@@ -672,25 +707,15 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
   mapDyldHeader();
 
   if (!mainimg->has_entryoff) {
-    return main_sym;
+    return mainAddress;
   }
 
   uint64_t addr = mainimg->base + mainimg->slide + mainimg->entryoff;
-  if (has_main && (main_sym & 1)) {
+  if (mainAddress & 1) {
     addr |= 1;
   }
 
   return addr;
-}
-
-bool DynLoader::hasArm64eDylib() const {
-  for (Image* img : images) {
-    if (img != images[0] && img->arm64e()) {
-      return true;
-    }
-  }
-
-  return false;
 }
 
 // The dylibs in the order of their initialization: the dependencies of an image before it.

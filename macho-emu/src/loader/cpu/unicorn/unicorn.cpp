@@ -1,4 +1,5 @@
 #include "alignment.h"
+#include "ptrauth.h"
 #include "unicorn-api.h"
 #include <atomic>
 #include <chrono>
@@ -603,6 +604,42 @@ public:
     }
   }
 
+  bool enablePtrauth() override {
+    std::unique_ptr<PointerSigner> s(new PointerSigner(*ucf));
+
+    if (!s->start() || !setUpPtrauth(*ucf, uc)) {
+      return false;
+    }
+
+    signer = std::move(s);
+    return true;
+  }
+
+  bool checksPointers() const override {
+    return signer != nullptr;
+  }
+
+  uint64_t stripPointer(uint64_t p) const override {
+    return signer ? p & ((1ull << PTRAUTH_ADDRESS_BITS) - 1) : p;
+  }
+
+  void writeAuthPointers(const std::vector<AuthPointer>& pointers) override {
+    if (!signer) {
+      Memory::writeAuthPointers(pointers);
+      return;
+    }
+
+    const std::vector<uint64_t> values = signer->sign(pointers);
+
+    for (size_t i = 0; i < pointers.size(); i++) {
+      if (uint8_t* p = hostPtr(pointers[i].addr, 8, true)) {
+        memcpy(p, &values[i], 8);
+      } else {
+        writeWord(pointers[i].addr, values[i], 8);
+      }
+    }
+  }
+
   void stop() override {
     ucf->emu_stop(uc);
   }
@@ -920,6 +957,7 @@ private:
   ArchKind arch;
   CpuOptions opts;
   CpuHandler* handler;
+  std::unique_ptr<PointerSigner> signer; // while signatures are checked
   uint64_t restart = 0;          // arm64_32: low half of a fetch address above 4 GB
   uint64_t badAddr = 0;          // the address of the last invalid memory access (si_addr)
   uint64_t badPc = 0;            // and the pc of the access, 0: none

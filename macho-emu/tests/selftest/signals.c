@@ -12,6 +12,7 @@
    A failed check prints a line and the program ends with its number. */
 #include <errno.h>
 #include <pthread.h>
+#include <ptrauth.h>
 #include <setjmp.h>
 #include <signal.h>
 #include <spawn.h>
@@ -59,6 +60,8 @@ static uintptr_t pc_of(void* ucv) {
   return uc->uc_mcontext->__ss.__rip;
 #elif defined(__i386__)
   return uc->uc_mcontext->__ss.__eip;
+#elif defined(__arm64e__)
+  return (uintptr_t)arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
 #elif defined(__arm64__) || defined(__aarch64__)
   return (uintptr_t)uc->uc_mcontext->__ss.__pc;
 #else
@@ -373,7 +376,7 @@ __attribute__((noinline)) static void undefined(void) {
 }
 
 static int in_function(uintptr_t pc, void* f) {
-  uintptr_t a = (uintptr_t)f & ~(uintptr_t)1;
+  uintptr_t a = (uintptr_t)ptrauth_strip(f, ptrauth_key_asia) & ~(uintptr_t)1;
   return pc >= a && pc < a + 64;
 }
 

@@ -10,6 +10,12 @@
 #include "driver/options.h"
 #include "core/gdbstub.h"
 
+// The program sees registers without signatures (signal frames, thread_get_state). NOW: the value of the register, NEXT:
+// what the program sets it to. The signature stays when the address does.
+inline uint64_t keepSignature(const Memory& m, uint64_t now, uint64_t next) {
+  return next == m.stripPointer(now) ? now : next;
+}
+
 class Machine : public CpuHandler {
 public:
   explicit Machine(const Options& o) : args(o), sched(*this), calls(*this), sigs(*this) {}
@@ -203,6 +209,7 @@ private:
   uint32_t progCpu = 0, progSub = 0;
 
   void notePtrauth(const std::string& reason);
+  bool checkPointers(const Bytes& image, std::string& reason);
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);
   int execute(uint64_t entry);
   int threadsResult(int r);

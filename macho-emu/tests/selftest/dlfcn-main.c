@@ -3,6 +3,7 @@
    the first check that failed. "dlfcn-main env" checks DYLD_LIBRARY_PATH (the selftest sets it to dl/envdir). */
 #include <dlfcn.h>
 #include <mach-o/dyld.h>
+#include <ptrauth.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -97,9 +98,9 @@ int main(int argc, char** argv) {
 
   /* dladdr: image, nearest symbol, the C names. */
   Dl_info info;
-  CHECK(50, dladdr((const char*)value + 1, &info) == 1);
+  CHECK(50, dladdr(ptrauth_strip((const char*)value, ptrauth_key_asia) + 1, &info) == 1);
   CHECK(51, ends_with(info.dli_fname, "/sub/libdlplugin.dylib"));
-  CHECK(52, info.dli_sname && strcmp(info.dli_sname, "plugin_value") == 0 && info.dli_saddr == (void*)value);
+  CHECK(52, info.dli_sname && strcmp(info.dli_sname, "plugin_value") == 0 && info.dli_saddr == ptrauth_strip((void*)value, ptrauth_key_asia));
   CHECK(53, info.dli_fbase && *(const unsigned*)info.dli_fbase == ((sizeof(void*) == 8) ? 0xfeedfacfu : 0xfeedfaceu));
   CHECK(54, dladdr((void*)main_fn, &info) == 1 && info.dli_sname && strcmp(info.dli_sname, "main_fn") == 0);
   CHECK(55, dladdr((void*)printf, &info) == 1 && info.dli_fname && strstr(info.dli_fname, "libSystem"));
