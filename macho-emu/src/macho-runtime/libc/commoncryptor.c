@@ -14,11 +14,12 @@ enum {
   kCCMemoryFailure = -4302,
   kCCAlignmentError = -4303,
   kCCUnimplemented = -4305,
+  kCCUnspecifiedError = -4308,
   kCCKeySizeError = -4310
 };
 enum { kCCEncrypt = 0, kCCDecrypt = 1 };
 enum { ALG_AES = 0, ALG_DES, ALG_3DES, ALG_CAST, ALG_RC4, ALG_RC2, ALG_BLOWFISH };
-enum { MODE_ECB = 1, MODE_CBC = 2, MODE_CFB = 3, MODE_CTR = 4, MODE_OFB = 7, MODE_RC4 = 9, MODE_CFB8 = 10 };
+enum { MODE_ECB = 1, MODE_CBC = 2, MODE_CFB = 3, MODE_CTR = 4, MODE_OFB = 7, MODE_RC4 = 9, MODE_CFB8 = 10, MODE_GCM = 11 };
 enum { kCCOptionPKCS7Padding = 1, kCCOptionECBMode = 2 };
 
 #include "commoncrypto-tables.h"
@@ -334,11 +335,16 @@ struct _CCCryptor {
   } key;
   rc4_key rc4_initial;
   unsigned char iv0[16], iv[16];
+  struct gcm_state* gcm; /* the streaming GCM functions */
   unsigned char buf[16]; /* ECB and CBC: input that does not fill a block yet */
   size_t nbuf;
   unsigned char ks[16]; /* CTR, OFB and CFB: the current key stream block and the bytes used */
   size_t ksused;
 };
+
+struct gcm_state;
+static int gcm_new(struct _CCCryptor* c, const void* key, size_t keylen);
+static void gcm_free(struct _CCCryptor* c);
 
 static size_t round_down(size_t n, size_t bs) {
   return n - n % bs;
@@ -374,6 +380,9 @@ static int cryptor_new(struct _CCCryptor** out, int op, int mode, int alg, int p
   if (alg == ALG_RC4) {
     if (mode != MODE_RC4 || keylen < 1 || keylen > 512)
       return mode != MODE_RC4 ? kCCParamError : kCCKeySizeError;
+  } else if (mode == MODE_GCM) {
+    if (alg != ALG_AES)
+      return kCCParamError;
   } else if (mode != MODE_ECB && mode != MODE_CBC && mode != MODE_CFB && mode != MODE_CTR && mode != MODE_OFB &&
              mode != MODE_CFB8) {
     return kCCParamError;
@@ -413,6 +422,15 @@ static int cryptor_new(struct _CCCryptor** out, int op, int mode, int alg, int p
   } else {
     rc4_expand(&c->key.rc4, key, keylen);
     c->rc4_initial = c->key.rc4;
+  }
+
+  if (mode == MODE_GCM) {
+    int st = gcm_new(c, key, keylen);
+
+    if (st != kCCSuccess) {
+      free(c);
+      return st;
+    }
   }
 
   cryptor_reset_state(c, iv);
@@ -458,6 +476,7 @@ int CCCryptorCreateFromData(uint32_t op, uint32_t alg, uint32_t options, const v
 
 int CCCryptorRelease(struct _CCCryptor* c) {
   if (c) {
+    gcm_free(c);
     memset(c, 0, sizeof *c);
     free(c);
   }
@@ -831,7 +850,7 @@ static int gcm_run(int encrypt, uint32_t alg, const void* key, size_t keyLength,
     return kCCSuccess;
   }
 
-  return memcmp(full, tag, tagLength) == 0 ? kCCSuccess : -4308; /* kCCUnspecifiedError, with the plaintext written */
+  return memcmp(full, tag, tagLength) == 0 ? kCCSuccess : kCCUnspecifiedError; /* with the plaintext written */
 }
 
 int CCCryptorGCMOneshotEncrypt(uint32_t alg, const void* key, size_t keyLength, const void* iv, size_t ivLength,
@@ -846,4 +865,188 @@ int CCCryptorGCMOneshotDecrypt(uint32_t alg, const void* key, size_t keyLength, 
                                void* dataOut, const void* tagIn, size_t tagLength) {
   return gcm_run(0, alg, key, keyLength, iv, ivLength, aData, aDataLength, dataIn, dataInLength, dataOut,
                  (unsigned char*)(uintptr_t)tagIn, tagLength, NULL);
+}
+
+/* ---- streaming GCM: CCCryptorCreateWithMode with kCCModeGCM, then CCCryptorGCMAddIV, AddAAD, Encrypt or Decrypt, Final ---- */
+struct gcm_state {
+  aes_key k;
+  unsigned char h[16], y[16], j0[16], ctr[16], ks[16], gbuf[16];
+  size_t ksused, ngbuf;
+  uint64_t aad_len, data_len;
+  int stage; /* 0: wants the IV, 1: AAD, 2: data */
+};
+
+static int gcm_new(struct _CCCryptor* c, const void* key, size_t keylen) {
+  struct gcm_state* g;
+
+  if (keylen != 16 && keylen != 24 && keylen != 32)
+    return kCCKeySizeError;
+
+  g = calloc(1, sizeof *g);
+
+  if (!g)
+    return kCCMemoryFailure;
+
+  aes_expand(&g->k, key, keylen);
+  aes_encrypt_block(&g->k, g->h, g->h);
+  g->ksused = 16;
+  c->gcm = g;
+  return kCCSuccess;
+}
+
+static void gcm_free(struct _CCCryptor* c) {
+  if (c->gcm) {
+    memset(c->gcm, 0, sizeof *c->gcm);
+    free(c->gcm);
+    c->gcm = NULL;
+  }
+}
+
+/* Hashes the bytes in blocks, keeping the incomplete last block. */
+static void gcm_hash(struct gcm_state* g, const unsigned char* p, size_t n) {
+  while (n) {
+    size_t take = 16 - g->ngbuf < n ? 16 - g->ngbuf : n;
+
+    memcpy(g->gbuf + g->ngbuf, p, take);
+    g->ngbuf += take;
+    p += take;
+    n -= take;
+
+    if (g->ngbuf == 16) {
+      ghash_update(g->y, g->h, g->gbuf, 16);
+      g->ngbuf = 0;
+    }
+  }
+}
+
+static void gcm_flush(struct gcm_state* g) {
+  if (g->ngbuf) {
+    memset(g->gbuf + g->ngbuf, 0, 16 - g->ngbuf);
+    ghash_update(g->y, g->h, g->gbuf, 16);
+    g->ngbuf = 0;
+  }
+}
+
+int CCCryptorGCMAddIV(struct _CCCryptor* c, const void* iv, size_t ivLen) {
+  struct gcm_state* g;
+
+  if (!c || !c->gcm || (!iv && ivLen) || ivLen == 0)
+    return kCCParamError;
+
+  g = c->gcm;
+  memset(g->y, 0, 16);
+  g->ngbuf = 0;
+  g->aad_len = g->data_len = 0;
+  g->ksused = 16;
+
+  if (ivLen == 12) {
+    memcpy(g->j0, iv, 12);
+    g->j0[12] = g->j0[13] = g->j0[14] = 0;
+    g->j0[15] = 1;
+  } else {
+    unsigned char l[16] = {0}, yy[16] = {0};
+
+    ghash_update(yy, g->h, iv, ivLen);
+    put_be64(l + 8, (uint64_t)ivLen * 8);
+    ghash_update(yy, g->h, l, 16);
+    memcpy(g->j0, yy, 16);
+  }
+
+  memcpy(g->ctr, g->j0, 16);
+  g->stage = 1;
+  return kCCSuccess;
+}
+
+int CCCryptorGCMAddAAD(struct _CCCryptor* c, const void* aad, size_t aadLen) {
+  if (!c || !c->gcm || (!aad && aadLen))
+    return kCCParamError;
+  if (c->gcm->stage != 1)
+    return kCCUnspecifiedError;
+
+  gcm_hash(c->gcm, aad, aadLen);
+  c->gcm->aad_len += aadLen;
+  return kCCSuccess;
+}
+
+static int gcm_data(struct _CCCryptor* c, int encrypt, const void* in, size_t len, void* out) {
+  struct gcm_state* g;
+  const unsigned char* src = in;
+  unsigned char* dst = out;
+
+  if (!c || !c->gcm || (len && (!in || !out)))
+    return kCCParamError;
+
+  g = c->gcm;
+
+  if (g->stage == 0)
+    return kCCUnspecifiedError;
+
+  if (g->stage == 1) {
+    gcm_flush(g);
+    g->stage = 2;
+  }
+
+  for (size_t i = 0; i < len; i++) {
+    unsigned char b = src[i], o;
+
+    if (g->ksused == 16) {
+      for (int j = 15; j >= 12; j--)
+        if (++g->ctr[j])
+          break;
+      aes_encrypt_block(&g->k, g->ctr, g->ks);
+      g->ksused = 0;
+    }
+
+    o = (unsigned char)(b ^ g->ks[g->ksused++]);
+    dst[i] = o;
+    gcm_hash(g, encrypt ? &o : &b, 1);
+  }
+
+  g->data_len += len;
+  return kCCSuccess;
+}
+
+int CCCryptorGCMEncrypt(struct _CCCryptor* c, const void* in, size_t len, void* out) {
+  return gcm_data(c, 1, in, len, out);
+}
+
+int CCCryptorGCMDecrypt(struct _CCCryptor* c, const void* in, size_t len, void* out) {
+  return gcm_data(c, 0, in, len, out);
+}
+
+int CCCryptorGCMFinal(struct _CCCryptor* c, void* tag, size_t* tagLength) {
+  struct gcm_state* g;
+  unsigned char lens[16], full[16];
+  size_t n;
+
+  if (!c || !c->gcm || !tag || !tagLength)
+    return kCCParamError;
+
+  g = c->gcm;
+
+  if (g->stage == 0)
+    return kCCUnspecifiedError;
+
+  gcm_flush(g);
+  put_be64(lens, g->aad_len * 8);
+  put_be64(lens + 8, g->data_len * 8);
+  ghash_update(g->y, g->h, lens, 16);
+  aes_encrypt_block(&g->k, g->j0, full);
+
+  for (int i = 0; i < 16; i++)
+    full[i] ^= g->y[i];
+
+  n = *tagLength < 16 ? *tagLength : 16;
+  memcpy(tag, full, n);
+  *tagLength = n;
+  return kCCSuccess;
+}
+
+int CCCryptorGCMReset(struct _CCCryptor* c) {
+  if (!c || !c->gcm)
+    return kCCParamError;
+
+  c->gcm->stage = 0;
+  c->gcm->ksused = 16;
+  return kCCSuccess;
 }

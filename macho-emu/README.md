@@ -992,8 +992,8 @@ no hardware: `CC_MD4`, `CC_MD5`, `CC_SHA1`, `CC_SHA224`, `CC_SHA256`, `CC_SHA384
 `CCRandomGenerateBytes` and `CCCryptor*` / `CCCrypt` for AES (128, 192, 256), DES, 3DES and RC4 in ECB, CBC,  
 CFB, CFB8, CTR and OFB mode, with PKCS7 padding for ECB and CBC. The results and the sizes of the output of  
 update and final are those of macOS 26 ([commoncrypto-digest.c](tests/selftest/commoncrypto-digest.c),  
-[commoncrypto-cryptor.c](tests/selftest/commoncrypto-cryptor.c)). `CCCryptorGCMOneshotEncrypt` and `CCCryptorGCMOneshotDecrypt` (AES-GCM, IV of 12 bytes or more, as the SPI of macOS; a wrong tag gives `-4308` and the plaintext is written anyway) work too. Not implemented: CAST, RC2 and Blowfish  
-(`kCCUnimplemented`), the streaming GCM functions, CCM and XTS, `CCCalibratePBKDF`, `CC_MD2`. As on macOS, decrypting with padding does  
+[commoncrypto-cryptor.c](tests/selftest/commoncrypto-cryptor.c)). `CCCryptorGCMOneshotEncrypt`, `CCCryptorGCMOneshotDecrypt` and the streaming `CCCryptorGCMAddIV`, `AddAAD`, `Encrypt`, `Decrypt`, `Final` and `Reset` of a `kCCModeGCM` cryptor (AES-GCM, IV of 12 bytes or more, as the SPI of macOS; a wrong tag gives `-4308` and the plaintext is written anyway) work too. Not implemented: CAST, RC2 and Blowfish  
+(`kCCUnimplemented`), CCM and XTS, `CCCalibratePBKDF`, `CC_MD2`. As on macOS, decrypting with padding does  
 not check the padding bytes, only a last byte between 1 and the block size is removed; `CCCryptorCreateFromData`  
 allocates the cryptor itself and ignores the memory it gets.  
 
