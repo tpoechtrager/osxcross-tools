@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/base/util/civil-time.h"
 #include "common/base/util/text.h"
 #include "common/base/xml/scanner.h"
 
@@ -61,34 +62,6 @@ constexpr int64_t AppleEpochOffset = 978307200;
 
 constexpr int64_t SecondsPerDay = 86400;
 
-// A date in the proleptic Gregorian calendar.
-struct CivilDate {
-  int64_t year;
-  int64_t month; // 1 to 12
-  int64_t day;   // 1 to 31
-};
-
-// The date of a day count since 1970-01-01, after Howard Hinnant's
-// civil_from_days(). It works in eras of 400 years that start on March 1,
-// so that the leap day is the last day of a year.
-CivilDate civilFromDays(int64_t days) {
-  days += 719468; // days from 0000-03-01 to 1970-01-01
-
-  const int64_t era = (days >= 0 ? days : days - 146096) / 146097;
-  const int64_t dayOfEra = days - era * 146097;
-  const int64_t yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36524 -
-                             dayOfEra / 146096) / 365;
-  const int64_t dayOfYear =
-      dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100);
-  const int64_t monthIndex = (5 * dayOfYear + 2) / 153; // 0: March
-
-  CivilDate date;
-  date.day = dayOfYear - (153 * monthIndex + 2) / 5 + 1;
-  date.month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9;
-  date.year = yearOfEra + era * 400 + (date.month <= 2);
-  return date;
-}
-
 // A date of a binary property list, given in seconds since 2001-01-01
 // 00:00:00 UTC, in ISO 8601 as XML property lists write it:
 // "2026-11-19T12:00:00Z", "-028-12-03T06:13:20Z". Fractions of a second
@@ -99,19 +72,8 @@ bool formatDate(double seconds, std::string &text) {
   if (std::isnan(seconds) || std::fabs(seconds) > 6.8e16)
     return false;
 
-  // Whole seconds since the Unix epoch, split into days and the time of
-  // day; the time of day is never negative.
-  const int64_t unixSeconds =
-      static_cast<int64_t>(std::floor(seconds)) + AppleEpochOffset;
-  int64_t days = unixSeconds / SecondsPerDay;
-  int64_t secondOfDay = unixSeconds % SecondsPerDay;
-
-  if (secondOfDay < 0) {
-    secondOfDay += SecondsPerDay;
-    --days;
-  }
-
-  const CivilDate date = civilFromDays(days);
+  const util::CivilTime date = util::toCivilTime(
+      static_cast<int64_t>(std::floor(seconds)) + AppleEpochOffset);
 
   if (date.year < std::numeric_limits<int32_t>::min() ||
       date.year > std::numeric_limits<int32_t>::max())
@@ -120,13 +82,9 @@ bool formatDate(double seconds, std::string &text) {
   // Large enough for any long long, so that GCC does not warn about
   // truncation; the year is checked above.
   char buffer[128];
-  snprintf(buffer, sizeof(buffer), "%04lld-%02lld-%02lldT%02lld:%02lld:%02lldZ",
-           static_cast<long long>(date.year),
-           static_cast<long long>(date.month),
-           static_cast<long long>(date.day),
-           static_cast<long long>(secondOfDay / 3600),
-           static_cast<long long>(secondOfDay / 60 % 60),
-           static_cast<long long>(secondOfDay % 60));
+  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02dT%02d:%02d:%02dZ",
+           static_cast<long long>(date.year), date.month, date.day, date.hour,
+           date.minute, date.second);
   text = buffer;
   return true;
 }
@@ -136,7 +94,7 @@ bool formatDate(double seconds, std::string &text) {
 //
 
 // The day count since 1970-01-01 of a date, after Howard Hinnant's
-// days_from_civil(), the inverse of civilFromDays().
+// days_from_civil(), the inverse of util::toCivilTime().
 int64_t daysFromCivil(int64_t year, int64_t month, int64_t day) {
   year -= month <= 2;
   const int64_t era = (year >= 0 ? year : year - 399) / 400;
