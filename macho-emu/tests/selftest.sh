@@ -310,6 +310,7 @@ time-calendar time-calendar 0
 time-zonefile time-zonefile 0
 clock-macos clock-macos 0
 os-version os-version 0 -- --timeout 60
+system-version system-version 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
@@ -659,6 +660,30 @@ for v in 26. 9.0 26.100 1.2 26.0.0.1 ' 26' macOS; do
   fi
 done
 }
+# The SystemVersion.plist of macOS programs: with EMU_OS_VERSION (system-version.c, built for the table), and as
+# compiler-rt's __isOSVersionAtLeast reads it, which needs CoreFoundation.
+system_version_check() {
+local exe=$OUT/system-version${MODES%% *} rc v
+if [ -x "$exe" ]; then
+  n=$((n+1))
+  EMU_OS_VERSION=15.5 "$EMU_RUN" $NATIVE_OPT --timeout 60 "$exe" > "$OUT/system-version-15.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL system-version EMU_OS_VERSION=15.5: exit $rc: $(tail -1 "$OUT/system-version-15.out")"; fail=$((fail+1)); }
+fi
+local src=$(ls "$B"/tmp/llvm-project-*/compiler-rt/lib/builtins/os_version_check.c 2>/dev/null | head -1)
+[ -f "$RT/corefoundation-runtime" ] && [ "$EMU_PLATFORM" = macos ] && [ -n "$src" ] || return 0
+n=$((n+1))
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/system-version-rt"
+  "$CLANG_REF" -O1 -fuse-ld="$LD" -fblocks "$B/tests/selftest/system-version-rt.c" "$src" -framework CoreFoundation \
+    -o "$OUT/system-version-rt" > "$OUT/system-version-rt.ld.log" 2>&1
+fi
+if [ ! -x "$OUT/system-version-rt" ]; then echo "FAIL system-version-rt: does not build"; fail=$((fail+1)); return; fi
+for v in '26 0 0' '15 5 0'; do
+  local os=; [ "$v" = '15 5 0' ] && os=15.5
+  EMU_OS_VERSION=$os "$EMU_RUN" $NATIVE_OPT --timeout 120 "$OUT/system-version-rt" $v > "$OUT/system-version-rt.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL system-version-rt $v: exit $rc: $(tail -1 "$OUT/system-version-rt.out")"; fail=$((fail+1)); }
+done
+}
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -984,6 +1009,7 @@ if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
 if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
+if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1319,6 +1345,7 @@ fi
 [ -z "$EMU_ONLY" ] && fp_start_check
 [ -z "$EMU_ONLY" ] && personality_check
 [ -z "$EMU_ONLY" ] && os_version_check
+[ -z "$EMU_ONLY" ] && system_version_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

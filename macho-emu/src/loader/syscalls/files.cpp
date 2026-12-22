@@ -1,6 +1,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "system-version.h"
 #include <cerrno>
 #include <cstring>
 #include <dirent.h>
@@ -165,7 +166,16 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         return;
       }
 
-      if (access(path.c_str(), (int)(r1 & 7)) < 0) {
+      bool slash = false;
+
+      if (isSystemVersionPath(path.c_str(), &slash)) {
+        int e = slash ? ENOTDIR : accessSystemVersion((int)(r1 & 7));
+
+        if (e) {
+          fail(e);
+          return;
+        }
+      } else if (access(path.c_str(), (int)(r1 & 7)) < 0) {
         fail(errno);
         return;
       }
@@ -200,6 +210,8 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
         }
 
         path = buf;
+      } else if (query == FileInfo::Realpath && isSystemVersionPath(m.cstring(r0).c_str())) {
+        path = SYSTEM_VERSION_PATH;
       } else {
         char buf[4096];
 
@@ -526,6 +538,12 @@ void Syscalls::sysFileops(uint64_t r0) {
       if (off < 0 || off > (1 << 20)) {
         machine.setRet(darwin::InvalidArgument);
         return;
+      }
+
+      if (isSystemVersionPath(m.cstring(buf).c_str())) { // no link
+        errno = EINVAL;
+        ok = false;
+        break;
       }
 
       std::vector<char> out((size_t)off + 1);

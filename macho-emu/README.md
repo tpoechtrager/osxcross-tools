@@ -758,8 +758,16 @@ macOS programs see macOS 26.0, whatever SDK the runtime was built with. Set the 
 watchOS, visionOS and Mac Catalyst programs see the version of the SDK and ignore the variable.
 
 The Darwin release follows from it (macOS 26.0 is 25.0.0, 15.5 is 24.5.0, 10.15.6 is 19.6.0), and  
-`__builtin_available` and `@available` compare with it (`_availability_version_check`). There is no  
-`/System/Library/CoreServices/SystemVersion.plist` and no `Gestalt`.
+`__builtin_available` and `@available` compare with it (`_availability_version_check`). There is no `Gestalt`.
+
+macOS programs also find `/System/Library/CoreServices/SystemVersion.plist` with that version. The loader  
+makes the file (`ProductName`, `ProductVersion`, `ProductUserVisibleVersion`, `ProductBuildVersion`, from 26  
+on `iOSSupportVersion`); on a macOS host it replaces the host's. It is read-only and owned by root: opening  
+it for writing and `access` with `W_OK` fail with `EPERM`. Only this absolute path names it. It does not show  
+in a listing of the directory, and `posix_spawn_file_actions_addopen` does not find it. Not there:  
+`SystemVersionCompat.plist` and the version `16.0` that macOS 26 shows to programs built with an SDK before  
+26 (`SYSTEM_VERSION_COMPAT`). Other platforms get no such file from the loader. A static program counts as  
+macOS only with a version load command (`ld -version_load_command`), or for i386.
 
 ### Mach messages
 

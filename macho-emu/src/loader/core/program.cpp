@@ -1,4 +1,6 @@
 #include "core/machine.h"
+#include "syscalls/system-version.h"
+#include "../../macho-runtime/include/emu-sysinfo.h"
 
 static bool contains(const Bytes& d, const char* s, size_t n) {
   return memmem(d.data(), d.size(), s, n) != nullptr;
@@ -68,6 +70,10 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
   progCpu = get<uint32_t>(d, 4);
   progSub = get<uint32_t>(d, 8);
+
+  if (forMacOS(d)) {
+    provideSystemVersion(a.osVersion ? a.osVersion : EMU_MACOS_VERSION);
+  }
 
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the

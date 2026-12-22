@@ -37,8 +37,8 @@ extern int emu_cpu_count(void);
 /* macOS programs see macOS 26.0 whatever the SDK, or the version of the loader's EMU_OS_VERSION (os_version). */
 #define PLATFORM 0
 #define MACOS_PROGRAM 1
-#define SDK_VERSION 260000
-#define MAC_BUILD "25A5279m"
+#define SDK_VERSION EMU_MACOS_VERSION
+#define MAC_BUILD EMU_MACOS_BUILD
 #define MAC_KERNEL "Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308"
 #elif TARGET_OS_WATCH
 #define PLATFORM 2
@@ -74,14 +74,20 @@ static int os_version(void) {
 /* The major version of Darwin that belongs to an OS release. From version 26 on, every platform has the number
    of the OS minus one. */
 static int darwin_major(void) {
-  int major = os_version() / 10000, minor = os_version() / 100 % 100;
+#ifdef MACOS_PROGRAM
+  return (int)emu_darwin_major_of_macos((unsigned)os_version());
+#else
+  int major = os_version() / 10000;
 
   if (major >= 26)
     return major - 1;
 
   switch (PLATFORM) {
-    case 0: /* macOS: 10.x is Darwin x + 4, 11 is 20, 12 is 21 and so on */
+    case 0: { /* Mac Catalyst, with the versions of macOS: 10.x is Darwin x + 4, 11 is 20 and so on */
+      int minor = os_version() / 100 % 100;
+
       return major == 10 ? minor + 4 : major + 9;
+    }
     case 2: /* watchOS 2 is Darwin 15 */
       return major + 13;
     case 3: /* visionOS 1 is Darwin 23 */
@@ -89,6 +95,7 @@ static int darwin_major(void) {
     default: /* iOS 5 is Darwin 11; iOS 3 and 4 are 10 */
       return major < 5 ? 10 : major + 6;
   }
+#endif
 }
 
 static char* put_uint(char* p, unsigned v) {

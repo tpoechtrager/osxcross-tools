@@ -738,6 +738,24 @@ bool forEmbeddedDevice(const Bytes& d) {
   return false;
 }
 
+bool forMacOS(const Bytes& d) {
+  LoadCommands commands(d, get<uint32_t>(d, 0) == MH_MAGIC_64 ? 32 : 28);
+  uint32_t cmd;
+  uint64_t o;
+
+  while (commands.next(cmd, o)) {
+    if (cmd == LC_BUILD_VERSION) {
+      return get<uint32_t>(d, o + 8) == 1; // PLATFORM_MACOS
+    }
+
+    if (cmd == LC_VERSION_MIN_MACOSX) {
+      return true;
+    }
+  }
+
+  return imageIsI386(d); // macOS is the only platform of i386
+}
+
 int segmentProtection(int initprot) {
   return (initprot & 1 ? MEM_R : 0) | (initprot & 2 ? MEM_W : 0) | (initprot & 4 ? MEM_X : 0);
 }

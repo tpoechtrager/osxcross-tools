@@ -5,6 +5,7 @@
 #include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
+#include "system-version.h"
 #include <cerrno>
 #include <climits>
 #include <cstdio>
@@ -154,6 +155,13 @@ int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
     return EBADF;
   }
 
+  bool slash = false;
+
+  if (isSystemVersionPath(path, &slash)) {
+    int fd = systemVersionDescriptor();
+    return slash ? ENOTDIR : fd < 0 ? -fd : hostStat(fd, nullptr, false, v);
+  }
+
 #ifdef __linux__
   struct statx sx;
   int f = nofollow ? AT_SYMLINK_NOFOLLOW : 0;
@@ -222,6 +230,7 @@ int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
                    ct.tv_nsec,              bt.tv_sec,            bt.tv_nsec,
                    (int64_t)st.st_blksize,  (int64_t)st.st_blocks, fl, gen};
 #endif
+  ownSystemVersion(r);
   memcpy(v, r, sizeof r);
   return 0;
 }
@@ -278,9 +287,16 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     return -EBADF;
   }
 
-  int fd = openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777));
+  bool slash = false;
+  int fd;
 
-  if (fd < 0) {
+  if (isSystemVersionPath(path, &slash)) {
+    fd = slash ? -ENOTDIR : openSystemVersion(hostOpenFlags(flags));
+
+    if (fd < 0) {
+      return fd;
+    }
+  } else if ((fd = openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777))) < 0) {
     return -errno;
   }
 
@@ -404,6 +420,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
+      if (isSystemVersionPath(m.cstring(buf).c_str())) { // no link
+        errno = EINVAL;
+        ok = false;
+        break;
+      }
+
       std::vector<char> out((size_t)off + 1);
       // Darwin accepts a buffer of size 0 and returns 0; Linux fails with EINVAL.
       ssize_t n = readlinkat(dirfd, m.cstring(buf).c_str(), out.data(), off ? (size_t)off : 1);
@@ -516,9 +538,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
         std::string path = m.cstring(buf);
 
+        bool slash = false;
+
         if (isClosedFdPath(path.c_str())) {
           errno = EBADF;
           ok = false;
+        } else if (isSystemVersionPath(path.c_str(), &slash)) {
+          errno = slash ? ENOTDIR : accessSystemVersion((int)(count & 7));
+          ok = !errno;
         } else {
           ok = faccessat(dirfd, path.c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
         }

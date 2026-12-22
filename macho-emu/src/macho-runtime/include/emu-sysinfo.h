@@ -3,6 +3,18 @@
 #pragma once
 #include <stdint.h>
 
+/* The macOS release that macOS programs see without EMU_OS_VERSION, and its build. */
+#define EMU_MACOS_VERSION 260000
+#define EMU_MACOS_BUILD "25A5279m"
+
+/* The major version of Darwin that belongs to the macOS VERSION (major * 10000 + minor * 100 + patch): 10.x is
+   Darwin x + 4, 11 is 20 and so on, and from 26 on it is the number of macOS minus one. */
+static inline unsigned emu_darwin_major_of_macos(unsigned version) {
+  unsigned major = version / 10000, minor = version / 100 % 100;
+
+  return major >= 26 ? major - 1 : major == 10 ? minor + 4 : major + 9;
+}
+
 /* emu_sysinfo(what, buffer, size, arg): the number of bytes written, or -1 when WHAT is unknown or the buffer is
    too small. */
 enum {
