@@ -1000,6 +1000,12 @@ that the heap did not return. As in libmalloc, `malloc_zone_register` makes the 
 `os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
 stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  
 
+The subset of libdispatch in [libc/dispatch.c](src/macho-runtime/libc/dispatch.c) has `dispatch_after` and  
+`dispatch_after_f` (a thread of the pool waits for the time). `dispatch_barrier_async` is no barrier on a  
+concurrent queue; it runs the work like `dispatch_async`. There are no dispatch sources and no Mach channels:  
+`dispatch_source_set_event_handler` and `dispatch_source_set_cancel_handler` do nothing, and  
+`dispatch_mach_create` returns NULL.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  

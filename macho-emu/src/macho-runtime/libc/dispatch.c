@@ -6,8 +6,10 @@
    threads are idle, up to the number of CPUs (16 where there is only one), plus the workers that wait in a call
    of this file (a semaphore, a group, dispatch_sync, dispatch_apply), up to MAXW. A serial queue keeps its own list; one pool thread at a time runs it, in order. The
    thread that calls dispatch_apply or dispatch_group_wait takes part in the work or sleeps; a dispatch_sync on an
-   idle queue runs on the calling thread, as libdispatch does. Missing on purpose: the main queue (nothing runs it),
-   barriers, timers (dispatch_after), sources, QoS and suspension.
+   idle queue runs on the calling thread, as libdispatch does. dispatch_after has a pool thread wait for the time.
+   Missing on purpose: the main queue (nothing runs it), barriers on concurrent queues (dispatch_barrier_async runs
+   the work like dispatch_async), sources and dispatch_mach (their calls exist so that programs bind), QoS and
+   suspension.
 
    The waits use the futex calls of the loader (pthread-stubs.c), so they work with green threads and with real ones.
    A block is called through its invoke function (the blocks ABI), so the file needs no -fblocks. */
@@ -744,4 +746,86 @@ void dispatch_apply(size_t count, void* q, void* blk) {
 
 void dispatch_apply_f(size_t count, void* q, void* ctx, void (*fn)(void*, size_t)) {
   apply_all(count, q, 0, fn, ctx);
+}
+
+/* ---- dispatch_after, barriers, sources ---- */
+struct after {
+  uint64_t when;
+  struct queue* q;
+  struct item* it;
+};
+
+static void after_wait(void* p) {
+  struct after* a = p;
+  volatile int never = 0;
+  unsigned long us;
+  int b = 0;
+
+  while ((us = until(a->when)) != 0) {
+    if (!b)
+      b = blocking_begin();
+    emu_fwait(&never, 0, us);
+  }
+  blocking_end(b);
+  queue_item(a->q, a->it);
+  free(a);
+}
+
+/* DISPATCH_TIME_FOREVER: the work never runs (libdispatch drops it as well). */
+static void after_item(uint64_t when, void* q, struct item* it) {
+  if (when == FOREVER) {
+    if (it->copied)
+      _Block_release(it->ctx);
+    free(it);
+    return;
+  }
+  struct after* a = malloc(sizeof *a);
+
+  a->when = when;
+  a->q = q;
+  a->it = it;
+  pool_push(new_item(after_wait, a));
+}
+
+void dispatch_after_f(uint64_t when, void* q, void* ctx, void (*fn)(void*)) {
+  after_item(when, q, new_item(fn, ctx));
+}
+
+void dispatch_after(uint64_t when, void* q, void* blk) {
+  after_item(when, q, block_item(blk));
+}
+
+void dispatch_barrier_async_f(void* q, void* ctx, void (*fn)(void*)) {
+  dispatch_async_f(q, ctx, fn);
+}
+
+void dispatch_barrier_async(void* q, void* blk) {
+  dispatch_async(q, blk);
+}
+
+/* There is no dispatch_source_create, so these never get a source. */
+void dispatch_source_set_event_handler(void* source, void* blk) {
+  (void)source;
+  (void)blk;
+}
+
+void dispatch_source_set_cancel_handler(void* source, void* blk) {
+  (void)source;
+  (void)blk;
+}
+
+/* Private calls of libdispatch (Mach channels), which AddressSanitizer wraps: no channel is created. */
+void* dispatch_mach_create(const char* label, void* q, void* handler) {
+  (void)label;
+  (void)q;
+  (void)handler;
+  return NULL;
+}
+
+void* dispatch_mach_create_f(const char* label, void* q, void* ctx, void* handler) {
+  (void)label;
+  (void)q;
+  (void)ctx;
+  (void)handler;
+  return NULL;
 }
