@@ -393,6 +393,7 @@ against the SDK finds the library in the runtime directory.
 | `expat` | `libexpat.1.dylib` | [Expat](https://libexpat.github.io/) 2.11.0, MIT | |
 | `ffi` | `libffi.dylib` | [libffi](https://sourceware.org/libffi/) 3.8.3, MIT | Without Apple's `ffi_find_closure_for_code_np`. |
 | `sqlite3` | `libsqlite3.dylib` | [SQLite](https://sqlite.org/) 3.55.0, public domain | With FTS3 to FTS5, R-tree, column metadata, snapshots, unlock notification and loadable extensions; without the locking styles of macOS (`flock`, AFP, proxy files). |
+| `xml2` | `libxml2.2.dylib` | [libxml2](https://gitlab.gnome.org/GNOME/libxml2) 2.13.9, MIT | The last series with the ABI of `libxml2.2`, without the DocBook functions. Other encodings come from `libiconv.2`, not ICU: only those of the C library. |
 
 ### C++ libraries and ARM exceptions
 
