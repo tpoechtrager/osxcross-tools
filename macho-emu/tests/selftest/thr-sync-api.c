@@ -149,8 +149,8 @@ static void conds(void)
   EQ(pthread_cond_timedwait(&cc, &cm, &ts), ETIMEDOUT);
   EQ(pthread_mutex_trylock(&cm), EBUSY);   /* the mutex is held again */
 
+  t0 = now_ms();   /* before the deadline is computed: the thread can lose the CPU in between */
   ts = after_ms(60);
-  t0 = now_ms();
   EQ(pthread_cond_timedwait(&cc, &cm, &ts), ETIMEDOUT);
   dt = now_ms() - t0;
   CHECK(dt >= 55 && dt < 1000);
