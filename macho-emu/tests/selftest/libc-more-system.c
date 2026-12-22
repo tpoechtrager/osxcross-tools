@@ -100,6 +100,7 @@ int main(void) {
   CHECK(getdomainname(name, 0) == -1 && errno == ENOMEM);
   errno = 0;
   CHECK(adjtime(0, &old) == -1 && errno == EPERM);
+#if !TARGET_OS_WATCH // watchOS marks sbrk and brk unavailable
   {
     char* base = sbrk(0);
     long total = 0;
@@ -114,5 +115,6 @@ int main(void) {
       total += 65536;
     CHECK(total == 63 * 65536 && errno == ENOMEM);
   }
+#endif
   return 0;
 }
