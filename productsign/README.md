@@ -32,10 +32,13 @@ productsign [options] --sign <identity> <input-product-path> <output-product-pat
 | `--keychain <path>` | A keychain: a file or a directory of files (PEM, PKCS#12, DER certificates; see [codesign](../codesign/README.md#signing-with-a-certificate)). May be given more than once. Default: `~/.config/osxcross/keychains`. |
 | `--timestamp[=none]` | `--timestamp` is the default: the CMS signature gets a time-stamp token from Apple's authority, which needs the network. `--timestamp=none` leaves it out. Other values fail, as in Apple's tool. |
 | `--cert <name>` | Accepted and refused with an error: it is not implemented. |
+| `--signature-size <bytes>` | Refused with an error: it is not implemented. |
+| `--tool-version` | Refused with an error: it is not implemented. |
 
-Options may be abbreviated as `getopt_long()` does. `--sig` and shorter forms of `--sign` are  
-ambiguous, as Apple's productsign has another option that starts with `sig`. The messages and the  
-exit status (0, or 1 for every error) follow Apple's productsign on macOS 26, with the typographic  
+Options may be abbreviated as `getopt_long()` does. The options are those of Apple's productsign,  
+so abbreviations are ambiguous as with Apple's: `--s`, `--si` and `--sig` (`--sign`,  
+`--signature-size`) and `--t` (`--timestamp`, `--tool-version`). The messages and the exit status  
+(0, or 1 for every error) follow Apple's productsign on macOS 26, with the typographic  
 quotes of its identity message.
 
 | Variable | Meaning |

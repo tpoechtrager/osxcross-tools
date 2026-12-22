@@ -32,11 +32,11 @@ const Option Known[] = {
     {"keychain", true, false},
     {"cert", true, false},
     {"timestamp", true, true},
+    // Apple's other options. They are known so that the abbreviations are
+    // ambiguous as with Apple's, such as --sig and --t, and refused.
+    {"signature-size", true, false},
+    {"tool-version", false, false},
 };
-
-// Apple's productsign reports --sig as ambiguous: it has another option that
-// starts with "sig". Its name is not known, so it only counts as a match.
-const std::string UnknownOptionStart = "sig";
 
 } // unnamed namespace
 
@@ -86,10 +86,6 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       }
     }
 
-    if (found && name != found->name &&
-        UnknownOptionStart.compare(0, name.size(), name) == 0)
-      ++matches;
-
     if (matches == 0 || name.empty()) {
       error = "unrecognized option `--" + name + "'";
       return false;
@@ -117,6 +113,11 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
     }
 
     const std::string option = found->name;
+
+    if (option == "signature-size" || option == "tool-version") {
+      error = "error: --" + option + " is not supported";
+      return false;
+    }
 
     if (option == "sign") {
       options.identity = value;

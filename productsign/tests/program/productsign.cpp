@@ -114,9 +114,8 @@ TEST("a wrong command line shows the usage of Apple's productsign") {
   result = harness::runTool({"--sign"});
   CHECK_EQ(result.err, "productsign: option `--sign' requires an argument\n" +
                            std::string(Usage));
-  // "--sig" may also mean an option of Apple's productsign that starts with
-  // "sig", and so may every shorter abbreviation of it.
-  for (const std::string option : {"--s", "--si", "--sig"}) {
+  // "--sig" may also mean --signature-size, "--t" also --tool-version.
+  for (const std::string option : {"--s", "--si", "--sig", "--t"}) {
     result = harness::runTool({option, "X", "a", "b"});
     CHECK_EQ(result.status, 1);
     CHECK_EQ(result.err, "productsign: option `" + option +
