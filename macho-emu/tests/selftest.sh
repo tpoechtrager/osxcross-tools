@@ -362,6 +362,7 @@ sigflags sigflags 0 -- --timeout 60
 sigdefault sigdefault 0 -- --timeout 300
 sigchld sigchld 0 -- --timeout 60
 nocldwait nocldwait 9 -- --timeout 60
+sleep-child sleep-child 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
 # Signals that interrupt blocking calls: EINTR, or a restart with SA_RESTART, compared with macOS 26
@@ -553,7 +554,7 @@ check() { # id mode
   name=$(echo "$line" | awk '{print $2}'); src=$B/tests/selftest/$name.c
   want=${line#$id $name }; opts=
   if [[ $want == *" -- "* ]]; then opts=${want#* -- }; want=${want%% -- *}; fi
-  opts=${opts//@NOW@/$(date +%s)}   # now, not at the start of the script: the tests before take minutes
+  opts=${opts//@NOW@/$(date +%s)}   # of this test: clock allows 120 s, and the tests before it can take longer
   local cflags=; [ "$name" = unwind -o "$name" = thr-sjlj ] && cflags=-fexceptions
   case $name in thr-dispatch | dispatch-queues | dispatch-after) cflags=-fblocks;; esac
   [ "$name" = stat-legacy ] && cflags=-D_DARWIN_NO_64_BIT_INODE

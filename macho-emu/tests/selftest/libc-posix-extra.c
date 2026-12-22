@@ -39,7 +39,7 @@ int main(void)
   strcpy(t, "/tmp/emuXXXXXX.txt");
   fd = mkstemps(t, 4);
   printf("mkstemps: %s, length %zu, suffix %s, X left %d\n", fd >= 0 ? "ok" : "failed", strlen(t), t + strlen(t) - 4,
-         strchr(t, 'X') != 0);
+         strstr(t, "XXXXXX") != 0);
   close(fd);
   unlink(t);
   strcpy(t, "/tmp/emuXXXXXX.txt");

@@ -291,6 +291,23 @@ static void timers(void) {
   CHECK(45, got == want);
   CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0);
 
+  /* No SIGALRM after setitimer has stopped the timer: the one that fired before arrives before the call returns. */
+  for (int round = 0; round < 20; round++) {
+    struct timeval t0, t;
+
+    v.it_value.tv_usec = 1000;
+    setitimer(ITIMER_REAL, &v, 0);
+    gettimeofday(&t0, 0);
+    do
+      gettimeofday(&t, 0);
+    while ((t.tv_sec - t0.tv_sec) * 1000000L + t.tv_usec - t0.tv_usec < 1100 + round * 50);
+    v.it_value.tv_usec = 0;
+    setitimer(ITIMER_REAL, &v, 0);
+    alarms = 0;
+    CHECK(79, busy(100000) != 0); /* used, so that the compiler keeps the call */
+    CHECK(39, alarms == 0);
+  }
+
   /* pause and sigsuspend return after a handler. */
   alarms = 0;
   ualarm(20000, 0);

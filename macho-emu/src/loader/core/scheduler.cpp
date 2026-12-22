@@ -2,6 +2,8 @@
 // The thread scheduler: block/wake, virtual time, deadlock detection (122), clrex between threads
 // and the preemption rule for __emulibc. See core/scheduler.h.
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <time.h>
 #include "core/scheduler.h"
 #include "core/machine.h"
@@ -200,6 +202,25 @@ Scheduler::Thread* Scheduler::pick() {
     // The clock does not jump over the timer of setitimer: its signal may end a wait.
     double timer = m.sigs.nextTimer();
 
+    // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD.
+    const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
+
+    if (next > t && m.calls.childRunning()) {
+      const double left = std::min(next - t, 0.05);
+
+      if (sigWaits) {
+        m.sigs.waitHost(left);
+      } else {
+        std::this_thread::sleep_for(std::chrono::duration<double>(left));
+      }
+
+      continue;
+    }
+
+    if (sigWaits && m.sigs.hostSignalArrived()) { // for example the SIGCHLD of a child that has just ended
+      continue;
+    }
+
     if (timer > 0 && (dl ? timer < earliest : !fired)) {
       if (timer > t) {
         skew += timer - t;
@@ -237,13 +258,20 @@ void Scheduler::clearMonitor() {
   uint64_t pc = c.reg(R_PC);
 
   if (ai.a64) {
-    c.setReg(R_PC, CLREX_STUB);
-    c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    do { // Cpu::kick can end a run before the instruction
+      c.setReg(R_PC, CLREX_STUB);
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
     c.setReg(R_PC, pc);
   } else {
     uint64_t cpsr = c.reg(R_CPSR);
     c.setReg(R_CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
-    c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+
+    do {
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
     c.setReg(R_PC, pc); // R_PC carries the Thumb bit; this also clears the IT state of the CPSR
     c.setReg(R_CPSR,
              cpsr); // so restore the CPSR (IT state of a thread stopped inside an IT block) last

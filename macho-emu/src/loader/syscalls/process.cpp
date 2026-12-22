@@ -722,6 +722,19 @@ void Syscalls::sysSpawnLegacy(uint64_t r0, uint64_t r1, uint64_t r2) {
   }
 }
 
+bool Syscalls::childRunning() const {
+  for (int pid : children) {
+    siginfo_t si;
+    si.si_pid = 0;
+
+    if (waitid(P_PID, pid, &si, WEXITED | WNOHANG | WNOWAIT) == 0 && si.si_pid == 0) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 // wait4(pid, status, options, usage): Darwin's options and status word; usage is the 64-bit layout of
 // macho-runtime/libc/process.c.
 void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {

@@ -3,7 +3,7 @@
 // emulated CPU: a thread runs for a slice of instructions (Options::slice) or until it blocks,
 // yields or ends. A thread is not preempted inside the part of the C library that is not reentrant
 // (section __emulibc). When every thread waits, the virtual clock jumps to the earliest timeout, but
-// not past the timer of setitimer; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the
+// not past the timer of setitimer and not while a child process runs; when none has a timeout the program is deadlocked (exit 122). The scheduler only uses the
 // architecture neutral interface of Cpu (register roles, context_*).
 #pragma once
 #include "syscalls/abi.h"
