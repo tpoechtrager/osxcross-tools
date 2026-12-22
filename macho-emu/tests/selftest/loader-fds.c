@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
   struct stat st;
   CHECK(stat("/dev/fd/6", &st) < 0 && errno == EBADF);
   CHECK(open("/dev/fd/6", O_RDONLY) < 0 && errno == EBADF);
+  CHECK(access("/dev/fd/6", F_OK) < 0 && errno == EBADF);
   CHECK(ghost((int)rl.rlim_max - 8, (int)rl.rlim_max) < 0);
   CHECK(threadsAndSignals() == 0);
   int q = kqueue();

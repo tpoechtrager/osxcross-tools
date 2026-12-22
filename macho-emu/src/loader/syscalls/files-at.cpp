@@ -514,7 +514,14 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         ok = false;
       } else {
         // Darwin ignores mode bits other than R_OK, W_OK and X_OK.
-        ok = faccessat(dirfd, m.cstring(buf).c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
+        std::string path = m.cstring(buf);
+
+        if (isClosedFdPath(path.c_str())) {
+          errno = EBADF;
+          ok = false;
+        } else {
+          ok = faccessat(dirfd, path.c_str(), (int)(count & 7), hostAtFlags((int)off)) == 0;
+        }
       }
 
       break;
