@@ -1590,7 +1590,8 @@ answered, nothing schedules by them; a thread without a requested class has `QOS
 `dlopen_preflight` loads and binds as `dlopen` would and unmaps again, without running initializers.  
 
 `aio_*` and `lio_listio` ([libc/aio.c](src/macho-runtime/libc/aio.c)) run `pread`, `pwrite` and `fsync` on up to four  
-threads of the program. Pipes and sockets are refused with `ESPIPE`, as on Darwin. A completion is notified with  
+threads of the program. A refused request (a pipe, a socket, a bad descriptor or  
+argument) fails with `EAGAIN` and a failed one returns 0 from `aio_return`, as on macOS 26. A completion is notified with  
 `SIGEV_SIGNAL` only, and the signal carries no `sigev_value`.  
 
 The `notify_*` calls of `<notify.h>` ([libc/notify.c](src/macho-runtime/libc/notify.c)) work within one process:  

@@ -1,6 +1,6 @@
 /* POSIX asynchronous I/O (<aio.h>): aio_read, aio_write, aio_fsync, lio_listio and the calls that ask for their state,
    carried out by a few threads of the program with pread, pwrite and fsync. As on Darwin, only what has a position
-   works: a pipe or a socket is refused with ESPIPE. The writes and fsync of a descriptor keep the order of their
+   works: a pipe or a socket is refused. A refused request fails with EAGAIN. The writes and fsync of a descriptor keep the order of their
    calls. A completion is notified by SIGEV_SIGNAL only, without sigev_value (the loader has no sigqueue). */
 #include <aio.h>
 #include <errno.h>
@@ -156,6 +156,9 @@ static void* worker(void* unused) {
     }
 
     int error = n < 0 ? errno : 0;
+
+    if (error)
+      n = 0; /* aio_return gives what was transferred, as on macOS */
 
     pthread_mutex_lock(&lock);
     complete(r, n, error);
@@ -320,7 +323,7 @@ static int single(struct aiocb* cb, int op) {
   leave(&old);
 
   if (e) {
-    errno = e;
+    errno = EAGAIN; /* macOS refuses every request like this: a pipe, a bad descriptor, a bad argument */
     return -1;
   }
 

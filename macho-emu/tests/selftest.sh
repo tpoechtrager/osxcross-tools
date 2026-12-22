@@ -360,7 +360,8 @@ libc-process-bsd libc-process-bsd 0 -- --timeout 60
 libc-process-mac libc-process-mac 0 -- --timeout 60
 libc-process-aio libc-process-aio 0 -- --timeout 60
 libc-process-notify libc-process-notify 0 -- --timeout 60
-libc-process-darwin libc-process-darwin 0 -- --timeout 60"
+libc-process-darwin libc-process-darwin 0 -- --timeout 60
+libc-aio-darwin libc-aio-darwin 0 -- --timeout 60"
 # libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
