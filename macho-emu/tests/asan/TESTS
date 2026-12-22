@@ -25,3 +25,4 @@ cxx-vector cxx-vector.cpp
 sym-off heap-overflow-write.c ASAN_OPTIONS=symbolize=0
 sym-dladdr heap-overflow-write.c ASAN_SYMBOLIZER_PATH=/nonexistent/llvm-symbolizer
 aligned-alloc aligned-alloc.c
+fork fork.c
