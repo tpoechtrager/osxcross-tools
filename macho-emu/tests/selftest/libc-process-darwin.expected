@@ -1,0 +1,104 @@
+main self 0x15 main 0x15
+main: get 0 class 0x15 priority 0
+thread self 0x15 main 0x15
+thread: get 0 class 0x15 priority 0
+main from thread: get 0 class 0x15 priority 0
+default attr 0 class 0 priority 0
+attr set bad class 0
+attr set unspecified 0
+attr set priority 1 0
+attr set background 0
+set attr 0 class 0x9 priority -3
+attr thread self 0x9
+attr thread: get 0 class 0x9 priority -3
+set utility 0 self 0x11
+after set: get 0 class 0x11 priority -5
+set bad class 22
+set unspecified 22
+set priority 1 22
+set priority -16 22
+after bad self 0x11
+created by utility thread self 0x15
+override 1 end 0
+override changes self 0x15
+override bad class 0
+main set 0 self 0x19 main 0x15
+attr 0x14 0: 0 class 0 priority 0
+  its thread self 0
+attr 0 0: 0 class 0 priority 0
+  its thread self 0
+attr 0 -2: 0 class 0 priority 0
+  its thread self 0
+attr 0x21 1: 0 class 0 priority 0
+  its thread self 0
+attr 0x21 -16: 0 class 0 priority 0
+  its thread self 0
+attr 0x5 0: 0 class 0x5 priority 0
+  its thread self 0x5
+attr 0x100 0: 0 class 0 priority 0
+  its thread self 0
+attr 0x19 -15: 0 class 0x19 priority -15
+  its thread self 0x19
+attr with schedparam self 0
+attr with policy self 0x15
+attr with stack size self 0x15
+attr unspecified: set 1 self 0
+class after schedparam 22
+attr schedparam: set 1 self 0
+override unspecified 0
+override priority 1 0
+set maintenance 0 self 0x5
+setschedparam 0
+then self 0 set 1
+opted out: get 0 class 0 priority 0
+getsubopt 'ro,rw': [0 value (null) suboptarg ro at 3] [1 value (null) suboptarg rw at 5] end -1 value (null)
+getsubopt 'size=10,ro': [2 value 10 suboptarg size at 8] [0 value (null) suboptarg ro at 10] end -1 value (null)
+getsubopt 'size=,rw': [2 value  suboptarg size at 6] [1 value (null) suboptarg rw at 8] end -1 value (null)
+getsubopt 'bogus,size=a=b': [-1 value (null) suboptarg bogus at 6] [2 value a=b suboptarg size at 14] end -1 value (null)
+getsubopt 'bogus=1': [-1 value 1 suboptarg bogus at 7] end -1 value (null)
+getsubopt ',ro': [0 value (null) suboptarg ro at 3] end -1 value (null)
+getsubopt 'ro,,rw': [0 value (null) suboptarg ro at 4] [1 value (null) suboptarg rw at 6] end -1 value (null)
+getsubopt '=5': [-1 value (null) suboptarg =5 at 2] end -1 value (null)
+getsubopt ' ro, rw': [0 value (null) suboptarg ro at 5] [1 value (null) suboptarg rw at 7] end -1 value (null)
+getsubopt 'ro rw': [0 value (null) suboptarg ro at 3] [1 value (null) suboptarg rw at 5] end -1 value (null)
+getsubopt 'ro=': [0 value  suboptarg ro at 3] end -1 value (null)
+getsubopt '': end -1 value (null)
+psignal -1: Unknown signal
+psignal 0: pre: Signal 0
+psignal 1: Hangup
+psignal 2: pre: Interrupt
+psignal 6: Abort trap
+psignal 9: pre: Killed
+psignal 11: Segmentation fault
+psignal 15: pre: Terminated
+psignal 29: Information request
+psignal 30: pre: User defined signal 1
+psignal 31: User defined signal 2
+psignal 32: pre: Unknown signal
+psignal 33: Unknown signal
+psignal 100: pre: Unknown signal
+daemon(0, 0): parent status 0, r 0 new process 1 session leader 1 group leader 1 root 1 null 7 hup 1
+daemon(1, 0): parent status 0, r 0 new process 1 session leader 1 group leader 1 root 0 null 7 hup 1
+daemon(0, 1): parent status 0, r 0 new process 1 session leader 1 group leader 1 root 1 null 0 hup 1
+daemon(1, 1): parent status 0, r 0 new process 1 session leader 1 group leader 1 root 0 null 0 hup 1
+malloc 0: 1 errno 0
+malloc huge: 0 errno 12
+calloc 0: 1 errno 0
+calloc overflow: 0 errno 12
+realloc null: 1 errno 0
+realloc 0: 1 errno 0
+realloc huge: 0 errno 12
+valloc: 1 errno 0
+aligned 16 32: 1 errno 0
+aligned 16 17: 0 errno 22
+aligned 3 9: 0 errno 22
+aligned 24 48: 0 errno 22
+aligned 2 8: 0 errno 22
+aligned 0 8: 0 errno 22
+aligned 64 0: 1 errno 0
+posix_memalign 0: 22 errno 0 kept 1
+posix_memalign 2: 22 errno 0 kept 1
+posix_memalign 3: 22 errno 0 kept 1
+posix_memalign 8: 0 errno 0 kept 0
+posix_memalign 24: 22 errno 0 kept 1
+posix_memalign 4096: 0 errno 0 kept 0

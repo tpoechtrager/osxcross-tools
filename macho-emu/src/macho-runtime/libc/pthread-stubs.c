@@ -144,7 +144,7 @@ struct thr {
   void* sjlj;          /* head of the chain of SJLJ frames (see emu_sjlj_slot) */
   int policy, priority; /* pthread_setschedparam: stored, the loader does not use them */
   unsigned starts;      /* threads that had this slot before the current one, see emu_thread_starts */
-  int qos, qos_priority; /* requested QoS class, 0 for QOS_DEFAULT: kept, the loader does not use it */
+  int qos, qos_priority; /* requested QoS class, 0 for none, QOS_OPTED_OUT: kept, the loader does not use it */
 #if defined(__i386__) || defined(__x86_64__)
   void* tsd[2];        /* at %gs, as Darwin's TSD slots: 0 the pthread_t, 1 the address of errno (see tsd_init) */
 #endif
@@ -281,10 +281,12 @@ struct attr {
   size_t guard;
   int detach;
   int inherit, policy, priority;
-  int qos, qos_priority; /* 0: none requested */
+  int qos, qos_priority; /* 0: none requested, QOS_OPTED_OUT, QOS_FIXED_SCHED */
 };
 
 #define SIG_ATTR 0x54544152
+#define QOS_OPTED_OUT (-1)   /* set to QOS_CLASS_UNSPECIFIED or given scheduling parameters */
+#define QOS_FIXED_SCHED (-2) /* attributes with scheduling parameters: they take no class any more */
 
 int pthread_attr_init(void* a) {
   struct attr* p = a;
@@ -409,6 +411,8 @@ int pthread_attr_setschedparam(void* a, const int* param) {
   if (!ATTR_OK(a))
     return EINVAL;
   ATTR(a)->priority = *param;
+  ATTR(a)->qos = QOS_FIXED_SCHED;
+  ATTR(a)->qos_priority = 0;
   return 0;
 }
 
@@ -588,6 +592,8 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->policy = a && a->sig == SIG_ATTR ? a->policy : 1;
   th->priority = a && a->sig == SIG_ATTR ? a->priority : 31;
   th->qos = a && a->sig == SIG_ATTR ? a->qos : 0;
+  if (th->qos < 0)
+    th->qos = QOS_OPTED_OUT;
   th->qos_priority = a && a->sig == SIG_ATTR ? a->qos_priority : 0;
   introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
@@ -1438,6 +1444,8 @@ int pthread_setschedparam(unsigned long t, int policy, const int* param) {
     return EINVAL;
   th->policy = policy;
   th->priority = *param;
+  th->qos = QOS_OPTED_OUT;
+  th->qos_priority = 0;
   return 0;
 }
 
@@ -1554,15 +1562,20 @@ int os_sync_wake_by_address_all(void* a, size_t s, unsigned long f) {
 
 /* --- quality of service (<pthread/qos.h>, <sys/qos.h>) ---
    The classes are stored and answered; nothing schedules by them. The main thread and a thread without a requested
-   class have QOS_DEFAULT (QOS_CLASS_DEFAULT). */
+   class have QOS_DEFAULT (QOS_CLASS_DEFAULT). The behaviour is that of macOS 26. */
 #define QOS_DEFAULT 0x15
 
 static int qos_ok(unsigned qos, int priority) {
-  return (qos == 0x21 || qos == 0x19 || qos == 0x15 || qos == 0x11 || qos == 0x09) && priority <= 0 && priority >= -15;
+  return (qos == 0x21 || qos == 0x19 || qos == 0x15 || qos == 0x11 || qos == 0x09 || qos == 0x05) && priority <= 0 &&
+         priority >= -15;
+}
+
+static unsigned qos_of(int qos) {
+  return !qos ? QOS_DEFAULT : qos < 0 ? 0 : (unsigned)qos;
 }
 
 unsigned qos_class_self(void) {
-  return CUR->qos ? (unsigned)CUR->qos : QOS_DEFAULT;
+  return qos_of(CUR->qos);
 }
 
 unsigned qos_class_main(void) {
@@ -1572,6 +1585,8 @@ unsigned qos_class_main(void) {
 int pthread_set_qos_class_self_np(unsigned qos, int priority) {
   if (!qos_ok(qos, priority))
     return EINVAL;
+  if (CUR->qos < 0)
+    return EPERM;
   CUR->qos = (int)qos;
   CUR->qos_priority = priority;
   return 0;
@@ -1583,17 +1598,21 @@ int pthread_get_qos_class_np(unsigned long t, unsigned* qos, int* priority) {
   if (!th)
     return ESRCH;
   if (qos)
-    *qos = th->qos ? (unsigned)th->qos : QOS_DEFAULT;
+    *qos = qos_of(th->qos);
   if (priority)
     *priority = th->qos_priority;
   return 0;
 }
 
+/* A class or priority that does not exist sets QOS_CLASS_UNSPECIFIED and is no error. */
 int pthread_attr_set_qos_class_np(void* a, unsigned qos, int priority) {
-  if (!ATTR_OK(a) || !qos_ok(qos, priority))
+  if (!ATTR_OK(a) || ATTR(a)->qos == QOS_FIXED_SCHED)
     return EINVAL;
-  ATTR(a)->qos = (int)qos;
-  ATTR(a)->qos_priority = priority;
+
+  int ok = qos_ok(qos, priority);
+
+  ATTR(a)->qos = ok ? (int)qos : QOS_OPTED_OUT;
+  ATTR(a)->qos_priority = ok ? priority : 0;
   return 0;
 }
 
@@ -1601,7 +1620,7 @@ int pthread_attr_get_qos_class_np(const void* a, unsigned* qos, int* priority) {
   if (!ATTR_OK(a))
     return EINVAL;
   if (qos)
-    *qos = (unsigned)CATTR(a)->qos;
+    *qos = CATTR(a)->qos > 0 ? (unsigned)CATTR(a)->qos : 0;
   if (priority)
     *priority = CATTR(a)->qos_priority;
   return 0;

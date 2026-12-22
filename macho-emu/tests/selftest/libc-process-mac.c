@@ -81,8 +81,8 @@ static int check_qos(void) {
   CHECK(qos_class_self() == QOS_CLASS_DEFAULT && qos_class_main() == QOS_CLASS_DEFAULT);
   CHECK(pthread_attr_init(&a) == 0);
   CHECK(pthread_attr_get_qos_class_np(&a, &c, &rel) == 0 && c == QOS_CLASS_UNSPECIFIED && rel == 0);
-  CHECK(pthread_attr_set_qos_class_np(&a, QOS_CLASS_UTILITY, 1) == EINVAL);
-  CHECK(pthread_attr_set_qos_class_np(&a, (qos_class_t)3, 0) == EINVAL);
+  CHECK(pthread_attr_set_qos_class_np(&a, QOS_CLASS_UTILITY, 1) == 0);
+  CHECK(pthread_attr_set_qos_class_np(&a, (qos_class_t)3, 0) == 0);
   CHECK(pthread_attr_set_qos_class_np(&a, QOS_CLASS_UTILITY, -3) == 0);
   CHECK(pthread_attr_get_qos_class_np(&a, &c, &rel) == 0 && c == QOS_CLASS_UTILITY && rel == -3);
   CHECK(pthread_create(&t, &a, qos_thread, out) == 0 && pthread_join(t, 0) == 0);
