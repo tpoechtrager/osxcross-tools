@@ -1276,6 +1276,9 @@ Real implementations of the functions that are easy to miss:
   ASCII, with `//TRANSLIT` and `//IGNORE`. As on macOS, `UTF-16` and `UTF-32` write a byte order mark and big  
   endian, and read a mark, else big endian; `UCS-2` and `UCS-4` are big endian without a mark. The `libiconv_*`  
   names exist too.  
+- Atomics: the functions of `<libkern/OSAtomic.h>` (`OSAtomic*`, `OSMemoryBarrier`, `OSSpinLock*` and the atomic  
+  queues; the FIFO queues for macOS). The queues take a lock, so unlike Apple's they are not safe in a signal  
+  handler.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

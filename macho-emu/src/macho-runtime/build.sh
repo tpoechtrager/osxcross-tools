@@ -166,6 +166,10 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-s
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-misc.c" -o "$O/obj/stdlib-misc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/conf.c" -o "$O/obj/conf.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-extra.c" -o "$O/obj/malloc-extra.o"
+# Strings, search and sort, BSD helpers and the atomics of before C11
+for f in atomic-old; do
+  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
+done
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
 # Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch

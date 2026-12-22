@@ -528,6 +528,9 @@ if [ "$EMU_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDK
   TABLE="$TABLE
 wordexp wordexp 0 -- --timeout 60"
 fi
+# Strings, search and sort, BSD helpers and the atomics of before C11.
+TABLE="$TABLE
+libc-atomic-old libc-atomic-old 0 -- --timeout 60"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run.
 if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then
