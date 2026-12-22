@@ -100,12 +100,17 @@ void Syscalls::dispatchCall() {
         return;
       }
 
-      Bytes data(r2);
-      m.mustRead(r1, data.mutableData(), r2);
+      Machine::HostBuffer data(m, r1, r2, false);
+
+      if (!data.valid()) {
+        machine.setRet(-fileError(EFAULT));
+        return;
+      }
+
       ssize_t n;
 
       // A write to a full pipe blocks.
-      if (int64_t g = machine.blockingCall(true, n, [&] { return write((int)r0, data.data(), data.size()); })) {
+      if (int64_t g = machine.blockingCall(true, n, [&] { return write((int)r0, data.data(), r2); })) {
         machine.setRet(g);
         return;
       }
@@ -134,11 +139,11 @@ void Syscalls::dispatchCall() {
         return;
       }
 
-      Bytes data(r2);
+      Machine::HostBuffer data(m, r1, r2, true);
       ssize_t n = 0;
 
       if (r2) {
-        if (int64_t g = machine.blockingCall(true, n, [&] { return read((int)r0, data.mutableData(), r2); })) {
+        if (int64_t g = machine.blockingCall(true, n, [&] { return read((int)r0, data.data(), r2); })) {
           machine.setRet(g);
           return;
         }
@@ -153,11 +158,7 @@ void Syscalls::dispatchCall() {
         return;
       }
 
-      if (n) {
-        m.mustWrite(r1, data.data(), n);
-      }
-
-      machine.setRet(n);
+      machine.setRet(data.filled(n) ? n : -fileError(EFAULT));
       return;
     }
 

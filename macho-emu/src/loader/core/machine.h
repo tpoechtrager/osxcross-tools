@@ -76,6 +76,54 @@ public:
     Machine& m;
   };
 
+  // A host call that can take long, or blocks and is not interrupted by signals of the guest. CALL must not use the
+  // state of the loader.
+  template <class F> auto unlocked(F call) -> decltype(call()) {
+    HostWait w(*this);
+    return call();
+  }
+
+  // The N bytes of the program at ADDR for a host call that runs unlocked. WRITE: the call fills them.
+  class HostBuffer {
+  public:
+    HostBuffer(Memory& m, uint64_t addr, size_t n, bool write) : m(m), addr(addr), n(n), p(m.pin(addr, n, write)) {
+      if (!p) {
+        copy = Bytes(n);
+        ok = write || m.read(addr, copy.mutableData(), n);
+      }
+    }
+
+    ~HostBuffer() {
+      if (p) {
+        m.unpin(p, n);
+      }
+    }
+
+    HostBuffer(const HostBuffer&) = delete;
+
+    // False: EFAULT, the program has no such memory.
+    bool valid() const {
+      return ok;
+    }
+
+    uint8_t* data() {
+      return p ? p : copy.mutableData();
+    }
+
+    // The call has written the first K bytes. False: EFAULT.
+    bool filled(size_t k) {
+      return p || !k || m.write(addr, copy.data(), k);
+    }
+
+  private:
+    Memory& m;
+    uint64_t addr;
+    size_t n;
+    uint8_t* p;
+    Bytes copy;
+    bool ok = true;
+  };
+
   // A host call that can block and that a signal of the guest interrupts (see Signals::interruptCall). Returns 0
   // with R the result of CALL, or the result of the guest call when a signal ended the wait.
   template <class R, class F> int64_t blockingCall(bool restartable, R& r, F call) {

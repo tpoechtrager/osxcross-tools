@@ -378,16 +378,17 @@ void Syscalls::sysFileops(uint64_t r0) {
         return;
       }
 
-      Bytes data(count);
-      ssize_t n = pread((int)fd, data.mutableData(), count, off);
+      Machine::HostBuffer data(m, buf, count, true);
+      ssize_t n = machine.unlocked([&] { return pread((int)fd, data.data(), count, off); });
 
       if (n < 0) {
         ok = false;
         break;
       }
 
-      if (n) {
-        m.mustWrite(buf, data.data(), n);
+      if (!data.filled(n)) {
+        errno = EFAULT;
+        ok = false;
       }
 
       result = n;
@@ -395,9 +396,15 @@ void Syscalls::sysFileops(uint64_t r0) {
     }
 
     case FileOp::Pwrite: {
-      Bytes data(count);
-      m.mustRead(buf, data.mutableData(), count);
-      ssize_t n = pwrite((int)fd, data.data(), count, off);
+      Machine::HostBuffer data(m, buf, count, false);
+
+      if (!data.valid()) {
+        errno = EFAULT;
+        ok = false;
+        break;
+      }
+
+      ssize_t n = machine.unlocked([&] { return pwrite((int)fd, data.data(), count, off); });
 
       if (n < 0) {
         ok = false;
@@ -412,9 +419,12 @@ void Syscalls::sysFileops(uint64_t r0) {
       ok = ftruncate((int)fd, off) == 0;
       break;
 
-    case FileOp::Rename:
-      ok = rename(m.cstring(buf).c_str(), m.cstring(count).c_str()) == 0;
+    case FileOp::Rename: {
+      std::string from = m.cstring(buf), to = m.cstring(count);
+
+      ok = machine.unlocked([&] { return rename(from.c_str(), to.c_str()); }) == 0;
       break;
+    }
 
     case FileOp::Chmod:
       ok = chmod(m.cstring(buf).c_str(), (mode_t)(off & 07777)) == 0;

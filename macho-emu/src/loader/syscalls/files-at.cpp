@@ -296,14 +296,19 @@ int Syscalls::openHost(int dirfd, const char* path, uint64_t flags, uint64_t mod
     if (fd < 0) {
       return fd;
     }
-  } else if ((fd = openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777))) < 0) {
-    return -errno;
+  } else {
+    // It can block: a FIFO waits for the other end, which may be another thread.
+    fd = machine.unlocked([&] { return openat(dirfd, path, hf | O_CLOEXEC, (mode_t)(mode & 07777)); });
+
+    if (fd < 0) {
+      return -errno;
+    }
   }
 
   if (flags & (darwin::SharedLock | darwin::ExclusiveLock)) { // O_SHLOCK, O_EXLOCK: locked at once
     int op = (flags & darwin::ExclusiveLock) ? LOCK_EX : LOCK_SH;
 
-    if (flock(fd, op | ((flags & darwin::NonBlock) ? LOCK_NB : 0)) < 0) {
+    if (machine.unlocked([&] { return flock(fd, op | ((flags & darwin::NonBlock) ? LOCK_NB : 0)); }) < 0) {
       int e = errno;
       close(fd);
       return -e;
@@ -399,7 +404,12 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
         return badFd();
       }
 
-      ok = renameat(dirfd, m.cstring(buf).c_str(), dirfd2, m.cstring(count).c_str()) == 0;
+      {
+        std::string from = m.cstring(buf), to = m.cstring(count);
+
+        ok = machine.unlocked([&] { return renameat(dirfd, from.c_str(), dirfd2, to.c_str()); }) == 0;
+      }
+
       break;
 
     case AtOp::Symlinkat: // symlinkat(target = buf, dirfd, linkpath = count)
@@ -590,9 +600,9 @@ void Syscalls::sysFileAt(uint64_t r0, int64_t* b) {
       }
 
 #ifdef __APPLE__
-      ok = (count == 2 ? fcntl(fd, F_FULLFSYNC) : fsync(fd)) == 0;
+      ok = machine.unlocked([&] { return count == 2 ? fcntl(fd, F_FULLFSYNC) : fsync(fd); }) == 0;
 #else
-      ok = (count == 1 ? fdatasync(fd) : fsync(fd)) == 0;
+      ok = machine.unlocked([&] { return count == 1 ? fdatasync(fd) : fsync(fd); }) == 0;
 #endif
       break;
     }
@@ -908,7 +918,7 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
 #ifdef __APPLE__
       if (fcntl(fd, F_FULLFSYNC) < 0) {
 #else
-      if (fsync(fd) < 0) {
+      if (machine.unlocked([&] { return fsync(fd); }) < 0) {
 #endif
         return fail(errno);
       }

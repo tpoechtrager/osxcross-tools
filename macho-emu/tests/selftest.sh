@@ -353,7 +353,8 @@ string-words string-words 0
 stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
-stdio-thread stdio-thread 0 -- --timeout 120"
+stdio-thread stdio-thread 0 -- --timeout 120
+thr-files thr-files 0 -- --timeout 60"
 # The iPhoneOS 4.2 SDK (armv6) lacks most of what dispatch-queues uses (block objects, queue-specific data).
 [ $EMU_ARCH = armv6 ] && TABLE=$(echo "$TABLE" | grep -v '^dispatch-queues ')
 # Processes without fork (both modes): descriptor inheritance, posix_spawn, wait, ids and limits
@@ -544,6 +545,8 @@ libproc libproc 0 -- --timeout 60"
 # --native and real threads, else one.
 CPUS=1
 [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && CPUS=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+# One host thread waits for the other end of a FIFO while the program runs on: only with real threads.
+[ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | sed 's/^thr-files .*/& --env FIFO=1/')
 # 1000 threads at once with real threads, fewer where they take turns on one CPU. 64-bit programs also run into the
 # limit of 4096 threads (the stacks of the others come from 1 GB of address space).
 LIVE=200; LIMIT=

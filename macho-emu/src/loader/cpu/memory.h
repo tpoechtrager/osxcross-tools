@@ -51,6 +51,14 @@ public:
     return nullptr;
   }
 
+  // As hostPtr, for a host call without the lock of the loader (Machine::unlocked): the memory stays mapped in this
+  // process until unpin, also when another thread of the program unmaps it meanwhile. Null when the caller has to copy.
+  virtual uint8_t* pin(uint64_t, size_t, bool) {
+    return nullptr;
+  }
+
+  virtual void unpin(uint8_t*, size_t) {}
+
   // The contents of ADDR..ADDR+SIZE are not needed: read zeros from now on, and give the pages back to the host
   // if the runner can. False when part of the range is not mapped.
   virtual bool discard(uint64_t addr, uint64_t size);

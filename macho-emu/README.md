@@ -1514,6 +1514,8 @@ handlers that `fork` runs.
   some cores run AArch32 (the Dimensity 9000), the kernel moves the program to them itself  
   (`allow_mismatched_32bit_el0`).
 - Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](#native-mode)).
+- Under Unicorn and with `--green-threads`, `open` of a FIFO that waits for the other end stops all threads of  
+  the program.
 - Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (512 KB by  
   default, as on Darwin) from 1 GB of address space that the heap shares, so they get fewer than 2000.  
   `pthread_cancel` is deferred only (see [Threads](#threads)).  
