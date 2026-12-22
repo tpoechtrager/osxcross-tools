@@ -362,7 +362,9 @@ void Syscalls::dispatchCall() {
       return;
 
     case guest::Call::Fork: { // fork: the host child continues with a copy of the emulator state
-      if (machine.cpu().realThreads()) { // the helper and its threads would not be copied
+      // --native: the guest runs in the helper process, which a fork of the loader does not copy (with green threads
+      // too). The runtime then runs the child on the stack of the parent until execve or _exit (process.c).
+      if (machine.cpu().hostPid()) {
         machine.setRet(-darwin::NotSupported);
         return;
       }

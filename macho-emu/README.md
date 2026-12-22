@@ -375,8 +375,8 @@ the DWARF entries that libunwind needs.
 ### Starting other programs
 
 A guest can start a program with `posix_spawn`, `posix_spawnp`, `execve` or `execvp` in both  
-Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native` and  
-real threads, `fork` works as `vfork`: see the end of this section.
+Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native`  
+(also with `--green-threads`), `fork` works as `vfork`: see the end of this section.
 
 | Program started by the guest | How it runs |
 |---|---|
@@ -890,9 +890,9 @@ Guest file descriptors are host descriptors. On the host, descriptors above 2 al
 The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
 `EOVERFLOW`, `ENOTSUP`, the socket errors and others) are translated on Linux hosts. `unlink` of a  
 directory gives `EPERM`, as on Darwin.  
-A child that `fork` made and that exits without `exec` works with Unicorn and with  
-`--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
-threads, a 64-bit program cannot copy the process. `fork` then returns 0 in a child that runs in  
+A child that `fork` made and that exits without `exec` works with Unicorn. With `--native` (real  
+threads or `--green-threads`), a 64-bit program cannot copy the process: the program runs in the helper,  
+which a fork of the loader does not copy. `fork` then returns 0 in a child that runs in  
 the parent, on its stack, until it calls `execve` (or `execv`, `execvp`, ...) or `_exit`, as after  
 `vfork`. The `dup2` and `close` calls of the child are recorded and applied to the new program, so  
 the descriptors of the parent do not change. `execve` starts the program as `posix_spawn` does, and  
