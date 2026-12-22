@@ -244,17 +244,23 @@ const char* mach_error_string(int error) {
 
 /* ---- the dyld shared cache: there is none ---- */
 /* dyld_info calls DyldSharedCache::archName on the result of _dyld_get_shared_cache_range without a check: the
-   header of a cache is its magic, "dyld_v1" padded with spaces and the architecture, and 0 for the rest. The length
-   is 0, so that a program that walks the cache finds nothing. */
+   header of a cache is its magic, "dyld_v1" padded with spaces and the architecture, and 0 for the rest, so that a
+   program that walks the cache finds no mappings and no images in it. The length must not be 0: AddressSanitizer
+   checks [start, start + length - 1] against the ranges it maps and fails a CHECK on an empty range. */
+static const union {
+  char magic[16];
+  char header[1024]; /* room for the fields of dyld_cache_header that a reader may look at, all 0 */
+} fake_cache = {
 #if defined(__x86_64__)
-static const char fake_cache[16] = "dyld_v1  x86_64";
+    "dyld_v1  x86_64"
 #else
-static const char fake_cache[16] = "dyld_v1   arm64";
+    "dyld_v1   arm64"
 #endif
+};
 
 const void* _dyld_get_shared_cache_range(size_t* length) {
-  *length = 0;
-  return fake_cache;
+  *length = sizeof fake_cache;
+  return &fake_cache;
 }
 
 void dyld_for_each_installed_shared_cache(void* block) {
