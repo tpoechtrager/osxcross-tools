@@ -1194,7 +1194,7 @@ Real implementations of the functions that are easy to miss:
   included), the `scanf` family, `strtod`, `strtof`, `strtold` (hexadecimal floats, `inf`, `nan`), `strtol`  
   and the other integer conversions, `strtonum`, `atof`, `atoi`. Output and input of floating point numbers are exact and  
   rounded to nearest, ties to even. The decimal point of `printf`, `scanf` and `strtod` is the one of `LC_NUMERIC`  
-  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented. `ecvt`, `fcvt` and `gcvt` don't exist.  
+  (`,` in `de_DE`); the thousands grouping of `%'d` is not implemented. `ecvt`, `fcvt` and `gcvt` give the digits of Gay's `dtoa` (0 has the exponent 1).  
   On x86_64, `%La` of a `long double` prints the top nibble of the 64-bit mantissa before the point (`0xcp-2`  
   for 3.0L), as Darwin does.  
   `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  
@@ -1279,6 +1279,8 @@ Real implementations of the functions that are easy to miss:
 - Atomics: the functions of `<libkern/OSAtomic.h>` (`OSAtomic*`, `OSMemoryBarrier`, `OSSpinLock*` and the atomic  
   queues; the FIFO queues for macOS). The queues take a lock, so unlike Apple's they are not safe in a signal  
   handler.  
+- `wcscasecmp`, `wcsncasecmp`, `wcpcpy`, `wcpncpy`, `wcstoimax`, `wcstoumax`, `a64l`, `l64a`, and `digittoint`,  
+  `isascii` and `toascii` as functions.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 

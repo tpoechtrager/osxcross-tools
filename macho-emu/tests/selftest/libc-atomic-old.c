@@ -1,5 +1,6 @@
 /* <libkern/OSAtomic.h>: the values the functions return, the spin locks, and the queues, also from several
    threads at once. The exit code is the line of the first failed check. */
+#pragma clang diagnostic ignored "-Wdeprecated-declarations" /* the whole header is deprecated */
 #include <TargetConditionals.h>
 #include <libkern/OSAtomic.h>
 #include <pthread.h>
@@ -69,7 +70,7 @@ int main(void) {
   CHECK(!OSAtomicCompareAndSwap64(1, 2, &w) && OSAtomicCompareAndSwap64Barrier(0x200000000LL, 7, &w) && w == 7);
   volatile int vi = 4;
   volatile long vl = 4;
-  void* volatile vp = &v;
+  void* volatile vp = (void*)&v;
   CHECK(OSAtomicCompareAndSwapInt(4, 5, &vi) && vi == 5);
   CHECK(!OSAtomicCompareAndSwapLongBarrier(5, 6, &vl) && OSAtomicCompareAndSwapLong(4, 6, &vl) && vl == 6);
   CHECK(OSAtomicCompareAndSwapPtr((void*)&v, (void*)&u, &vp) && vp == (void*)&u);
