@@ -280,6 +280,7 @@ free-zero free-zero 0
 mincore mincore 0
 libc-conf libc-conf 0
 qsort-order qsort-order 0
+qsort-calls qsort-calls 0
 host-cpu-type host-cpu-type 0
 stubs stubs 0
 net net 0 -- --timeout 60

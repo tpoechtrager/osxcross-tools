@@ -1198,9 +1198,8 @@ Real implementations of the functions that are easy to miss:
   for 3.0L), as Darwin does.  
   `arc4random` and `arc4random_uniform` come from the host. The math functions are in [Math library](#math-library).  
   `rand`, `rand_r`, `random`, `initstate`, `setstate` and the `*rand48` functions give the same numbers as macOS for a seed. `qsort`, `qsort_r`,
-  `qsort_b`, `heapsort` and `mergesort` sort like macOS. `qsort` leaves equal elements in the order of macOS 26 for
-  the sizes that `qsort-order` checks (2 to 1000); `heapsort` and the number of calls of the comparison function can
-  differ.  
+  `qsort_b`, `heapsort` and `mergesort` sort like macOS. `qsort`, `qsort_r`, `qsort_b` and `heapsort` call the  
+  comparison function in the order of macOS 26, so equal elements end up in the same order.  
 - Patterns and ids: `fnmatch` with Darwin's flags (single-byte characters; a `[` without its `]` returns 2 once a  
   character is left to match, as on macOS 26), `getdate` with `DATEMSK` and `getdate_err`, `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),  
   `uuid_parse`, `uuid_unparse` and its `_lower` and `_upper` forms, `uuid_compare`, `uuid_copy`, `uuid_clear`,  

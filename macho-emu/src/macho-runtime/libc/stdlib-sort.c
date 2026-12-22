@@ -1,5 +1,6 @@
-/* qsort, qsort_r, qsort_b, heapsort and mergesort of macOS. qsort is Bentley and McIlroy's algorithm as in Libc, so
-   that the order of equal elements and the calls of the comparison function are the same. */
+/* qsort, qsort_r, qsort_b, heapsort and mergesort of macOS. qsort is Bentley and McIlroy's algorithm with the changes
+   that macOS 26 shows in its comparison calls (a bounded insertion sort and a fallback to heapsort), so that the order
+   of equal elements and the calls of the comparison function are the same. */
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
@@ -55,12 +56,67 @@ static char* med3(char* a, char* b, char* cc, const struct sort_cmp* c) {
                        : (CMP(b, cc) > 0 ? b : (CMP(a, cc) < 0 ? a : cc));
 }
 
-static void bm_qsort(void* a, size_t n, size_t es, const struct sort_cmp* c) {
+/* The heapsort of BSD, which compares in this order: elements are numbered from 1, and the sift down after a
+   removal goes to a leaf first and then back up. */
+static int heap_sort(void* base, size_t n, size_t es, const struct sort_cmp* c) {
+  char *b, stack[64], *k;
+  size_t l, parent, child;
+
+  if (es == 0) {
+    errno = EINVAL;
+    return -1;
+  }
+  if (n < 2)
+    return 0;
+  k = es <= sizeof stack ? stack : malloc(es);
+  if (!k)
+    return -1;
+  b = (char*)base - es;
+
+  /* Build the max heap. */
+  for (l = n / 2; l > 0; l--)
+    for (parent = l; (child = parent * 2) <= n; parent = child) {
+      if (child < n && CMP(b + child * es, b + (child + 1) * es) < 0)
+        child++;
+      if (CMP(b + child * es, b + parent * es) <= 0)
+        break;
+      swap_bytes(b + parent * es, b + child * es, es);
+    }
+
+  /* Move the maximum to the end and put the former last element, k, into the heap again. */
+  while (n > 1) {
+    memcpy(k, b + n * es, es);
+    memcpy(b + n * es, b + es, es);
+    n--;
+    for (parent = 1; (child = parent * 2) <= n; parent = child) {
+      if (child < n && CMP(b + child * es, b + (child + 1) * es) < 0)
+        child++;
+      memcpy(b + parent * es, b + child * es, es);
+    }
+    for (;;) {
+      child = parent;
+      parent = child / 2;
+      if (child == 1 || CMP(k, b + parent * es) < 0) {
+        memcpy(b + child * es, k, es);
+        break;
+      }
+      memcpy(b + child * es, b + parent * es, es);
+    }
+  }
+  if (k != stack)
+    free(k);
+  return 0;
+}
+
+/* depth is the number of partitioning steps left before a range is sorted with heapsort. */
+static void bm_qsort(void* a, size_t n, size_t es, int depth, const struct sort_cmp* c) {
   char *pa, *pb, *pc, *pd, *pl, *pm, *pn;
   size_t d1, d2;
   int cmp_result, swap_cnt;
 
 loop:
+  if (depth-- <= 0 && heap_sort(a, n, es, c) == 0)
+    return;
   if (n < 8) {
     for (pm = (char*)a + es; pm < (char*)a + n * es; pm += es)
       for (pl = pm; pl > (char*)a && CMP(pl - es, pl) > 0; pl -= es)
@@ -108,24 +164,32 @@ loop:
     pb += es;
     pc -= es;
   }
-  if (swap_cnt == 0) { /* switch to insertion sort */
-    for (pm = (char*)a + es; pm < (char*)a + n * es; pm += es)
-      for (pl = pm; pl > (char*)a && CMP(pl - es, pl) > 0; pl -= es)
-        swap(pl, pl - es);
-    return;
-  }
-
   pn = (char*)a + n * es;
   d1 = (size_t)(pa - (char*)a) < (size_t)(pb - pa) ? (size_t)(pa - (char*)a) : (size_t)(pb - pa);
   vecswap(a, pb - d1, d1, es);
   d1 = (size_t)(pd - pc) < (size_t)(pn - pd - es) ? (size_t)(pd - pc) : (size_t)(pn - pd - es);
   vecswap(pb, pn - d1, d1, es);
 
+  /* Nothing moved while partitioning: the range may be sorted already. Try insertion sort, but give up after more
+     than 1 + n / 4 swaps and go on partitioning. */
+  if (swap_cnt == 0) {
+    size_t swaps = 0;
+
+    for (pm = (char*)a + es; pm < pn; pm += es)
+      for (pl = pm; pl > (char*)a && CMP(pl - es, pl) > 0; pl -= es) {
+        swap(pl, pl - es);
+        if (++swaps > 1 + n / 4)
+          goto partitions;
+      }
+    return;
+  }
+partitions:
+
   d1 = pb - pa;
   d2 = pd - pc;
   if (d1 <= d2) { /* recurse on the left partition, iterate on the right one */
     if (d1 > es)
-      bm_qsort(a, d1 / es, es, c);
+      bm_qsort(a, d1 / es, es, depth, c);
     if (d2 > es) {
       a = pn - d2;
       n = d2 / es;
@@ -133,7 +197,7 @@ loop:
     }
   } else {
     if (d2 > es)
-      bm_qsort(pn - d2, d2 / es, es, c);
+      bm_qsort(pn - d2, d2 / es, es, depth, c);
     if (d1 > es) {
       n = d1 / es;
       goto loop;
@@ -141,22 +205,31 @@ loop:
   }
 }
 
+/* Twice the binary logarithm of n. */
+static int depth_limit(size_t n) {
+  int d = 0;
+
+  for (; n > 1; n >>= 1)
+    d += 2;
+  return d;
+}
+
 void qsort(void* base, size_t n, size_t es, int (*cmp)(const void*, const void*)) {
   struct sort_cmp c = {0, 0, cmp, 0};
 
-  bm_qsort(base, n, es, &c);
+  bm_qsort(base, n, es, depth_limit(n), &c);
 }
 
 void qsort_r(void* base, size_t n, size_t es, void* thunk, int (*cmp)(void*, const void*, const void*)) {
   struct sort_cmp c = {cmp, thunk, 0, 0};
 
-  bm_qsort(base, n, es, &c);
+  bm_qsort(base, n, es, depth_limit(n), &c);
 }
 
 void qsort_b(void* base, size_t n, size_t es, void* block) {
   struct sort_cmp c = {0, 0, 0, block};
 
-  bm_qsort(base, n, es, &c);
+  bm_qsort(base, n, es, depth_limit(n), &c);
 }
 
 /* Merge sort of runs of the array, stable. A temporary array of n elements. */
@@ -212,34 +285,6 @@ int mergesort_b(void* base, size_t n, size_t es, void* block) {
   struct sort_cmp c = {0, 0, 0, block};
 
   return merge_sort(base, n, es, &c);
-}
-
-static int heap_sort(void* base, size_t n, size_t es, const struct sort_cmp* c) {
-  char* b = base;
-  size_t i, parent, child, last;
-
-  if (es == 0) {
-    errno = EINVAL;
-    return -1;
-  }
-  if (n < 2)
-    return 0;
-  /* Sift down in a binary max heap, then move the maximum to the end. */
-#define SIFT(root, end)                                                         \
-  for (parent = (root); (child = 2 * parent + 1) < (end); parent = child) {   \
-    if (child + 1 < (end) && CMP(b + child * es, b + (child + 1) * es) < 0)     \
-      child++;                                                                  \
-    if (CMP(b + parent * es, b + child * es) >= 0)                              \
-      break;                                                                    \
-    swap_bytes(b + parent * es, b + child * es, es);                            \
-  }
-  for (i = n / 2; i-- > 0;)
-    SIFT(i, n)
-  for (last = n - 1; last > 0; last--) {
-    swap_bytes(b, b + last * es, es);
-    SIFT(0, last)
-  }
-  return 0;
 }
 
 int heapsort(void* base, size_t n, size_t es, int (*cmp)(const void*, const void*)) {
