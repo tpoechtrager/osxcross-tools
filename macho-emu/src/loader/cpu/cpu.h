@@ -85,6 +85,9 @@ public:
   // From another thread of the loader: interrupt the program soon, so that the loader can deliver a signal.
   virtual void kick() {}
 
+  // From the thread of the CPU, before the first kick(): the runs must notice kick() from now on.
+  virtual void allowKicks() {}
+
   // The same for the guest thread ID only, where the runner can tell its threads apart (real threads).
   virtual void kickThread(uint64_t id) {
     (void)id;

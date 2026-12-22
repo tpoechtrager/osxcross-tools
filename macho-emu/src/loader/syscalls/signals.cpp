@@ -389,6 +389,7 @@ void Signals::startWatcher() {
     }
   }
 
+  m.cpu().allowKicks();
   instance = this;
   watcherPid = getpid();
   quit = false;

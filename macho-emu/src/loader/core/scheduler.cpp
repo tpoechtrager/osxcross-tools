@@ -237,13 +237,20 @@ void Scheduler::clearMonitor() {
   uint64_t pc = c.reg(R_PC);
 
   if (ai.a64) {
-    c.setReg(R_PC, CLREX_STUB);
-    c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    do { // Cpu::kick can end a run before the instruction
+      c.setReg(R_PC, CLREX_STUB);
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
     c.setReg(R_PC, pc);
   } else {
     uint64_t cpsr = c.reg(R_CPSR);
     c.setReg(R_CPSR, cpsr & ~0x0600fc20ull); // ARM state, no IT block
-    c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+
+    do {
+      c.run(CLREX_STUB, CLREX_STUB + 4, 0, 1, f);
+    } while (c.reg(R_PC) == CLREX_STUB);
+
     c.setReg(R_PC, pc); // R_PC carries the Thumb bit; this also clears the IT state of the CPSR
     c.setReg(R_CPSR,
              cpsr); // so restore the CPSR (IT state of a thread stopped inside an IT block) last

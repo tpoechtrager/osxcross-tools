@@ -1,5 +1,6 @@
 #include "alignment.h"
 #include "unicorn-api.h"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -546,8 +547,19 @@ public:
     ucf->emu_stop(uc);
   }
 
+  // Not uc_emu_stop: Unicorn also checks for a stop right after the memory access of an instruction, and leaves the
+  // PC at that instruction. A stop from another thread can arrive in between, and the next run then executes the load
+  // or store again (ldr x8, [x23, x8] reads from a wrong address). onBlock and onCount stop the run between two
+  // instructions.
   void kick() override {
-    ucf->emu_stop(uc);
+    kicked = true;
+  }
+
+  void allowKicks() override {
+    if (!kicks) {
+      kicks = true;
+      ucf->emu_stop(uc); // the current run has no onBlock yet
+    }
   }
 
   std::vector<uint64_t> threadState() override {
@@ -652,15 +664,10 @@ public:
     // inside the range then goes on in the same uc_emu_start, and not in many short runs of the caller.
     bool own = count && keepLo < keepHi;
 
-    if (own != (countHook != 0)) {
-      if (own) {
-        ucf->hook_add(uc, &countHook, UC_HOOK_CODE, (void*)onCount, this, 1, 0);
-      } else {
-        ucf->hook_del(uc, countHook);
-        countHook = 0;
-      }
+    bool changed = setHook(countHook, own, UC_HOOK_CODE, (void*)onCount);
+    changed |= setHook(blockHook, kicks && !own, UC_HOOK_BLOCK, (void*)onBlock);
 
-      // The blocks translated before do not call the code hooks, or still call the one removed.
+    if (changed) { // the blocks translated before do not call the hooks, or still call the one removed
       ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_TB_FLUSH, 0));
     }
 
@@ -741,6 +748,25 @@ private:
   uint64_t keepLo = 0, keepHi = 0; // keepRunningIn
   uc_hook countHook = 0;           // onCount, while a run has a count and a range to keep
   uint64_t counted = 0, budget = 0;
+  uc_hook blockHook = 0; // onBlock, in the runs without onCount once kick() is used
+  bool kicks = false;    // allowKicks
+  std::atomic<bool> kicked{false};
+
+  // Adds or removes a hook. True when something changed.
+  bool setHook(uc_hook& h, bool on, int type, void* fn) {
+    if (on == (h != 0)) {
+      return false;
+    }
+
+    if (on) {
+      ucf->hook_add(uc, &h, type, fn, this, 1, 0);
+    } else {
+      ucf->hook_del(uc, h);
+      h = 0;
+    }
+
+    return true;
+  }
 
   // The time limit of a run: one thread for all runs that sleeps until the deadline of the current one (Unicorn's own
   // timer would start a thread for every run, and runs of a few hundred instructions are common with threads). The
@@ -786,8 +812,18 @@ private:
     return timerState;
   }
 
+  static void onBlock(uc_engine* u, uint64_t, uint32_t, void* user) {
+    UnicornCpu* c = (UnicornCpu*)user;
+
+    if (c->kicked.load(std::memory_order_relaxed)) {
+      c->kicked = false;
+      ucf->emu_stop(u);
+    }
+  }
+
   static void onCount(uc_engine* u, uint64_t address, uint32_t, void* user) {
     UnicornCpu* c = (UnicornCpu*)user;
+    onBlock(u, address, 0, user);
 
     if (++c->counted > c->budget && (address < c->keepLo || address >= c->keepHi)) {
       ucf->emu_stop(u);
