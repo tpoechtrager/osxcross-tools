@@ -94,7 +94,7 @@ _objc_msgSend_stret:
   movq %rdx, %rsi
   leaq 136(%rsp), %rdi
   xorl %edx, %edx
-  callq __emu_objc_lookup
+  callq __emu_objc_lookup_stret
   RESTORE_JUMP
 Lnil_stret:
   movq %rdi, %rax
@@ -140,8 +140,33 @@ Lsuper_stret:
   leaq 136(%rsp), %rdi
   movq 144(%rsp), %rsi
   movq %r10, %rdx
-  callq __emu_objc_lookup
+  callq __emu_objc_lookup_stret
   RESTORE_JUMP
+
+// An unrecognized message with a result in memory: the receiver and the selector move to the first two arguments.
+  .globl __emu_objc_unrecognized_stret
+  .private_extern __emu_objc_unrecognized_stret
+  .p2align 4
+__emu_objc_unrecognized_stret:
+  movq %rsi, %rdi
+  movq %rdx, %rsi
+  jmp __emu_objc_unrecognized
+
+// method_invoke(receiver, method, args...) calls the method's IMP with its selector in place of the method.
+  .globl _method_invoke
+  .p2align 4
+_method_invoke:
+  movq 16(%rsi), %r11
+  movq (%rsi), %rsi
+  jmpq *%r11
+
+// With a struct result in memory: %rdi the result, %rsi the receiver, %rdx the method.
+  .globl _method_invoke_stret
+  .p2align 4
+_method_invoke_stret:
+  movq 16(%rdx), %r11
+  movq (%rdx), %rdx
+  jmpq *%r11
 
 // IMPs of the runtime's interface that forward a message: objc_msgSend with the same arguments.
   .globl __objc_msgForward

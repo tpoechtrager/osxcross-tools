@@ -111,6 +111,7 @@ struct protocol {
   const void* instance_properties;
   uint32_t size;
   uint32_t flags;
+  const char** extended_method_types; // there if size covers it
 };
 
 struct category {

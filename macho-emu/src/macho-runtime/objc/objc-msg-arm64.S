@@ -106,6 +106,25 @@ Lsuper:
   bl __emu_objc_lookup
   RESTORE_JUMP
 
+// method_invoke(receiver, method, args...) calls the method's IMP with its selector in place of the method. A
+// struct result in memory has its address in x8, so there is no separate _stret.
+  .globl _method_invoke
+  .p2align 2
+_method_invoke:
+#ifdef __arm64e__
+  add x17, x1, #16 // the IMP: __ptrauth_objc_method_list_imp
+  ldr x16, [x17]
+  ldr x1, [x1]
+  braa x16, x17
+#elif defined(__LP64__)
+  ldr x17, [x1, #16]
+  ldr x1, [x1]
+#else // arm64_32: a method is three 32-bit pointers
+  ldr w17, [x1, #8]
+  ldr w1, [x1]
+#endif
+  br x17
+
   .globl __objc_msgForward
   .p2align 2
 __objc_msgForward:

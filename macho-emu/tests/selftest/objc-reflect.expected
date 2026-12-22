@@ -1,0 +1,32 @@
+property extra Ti,R,N
+property on Tc,R,N,GisOn,V_on
+property number Ti,V_number
+getter isOn
+ivar count i
+offset 7
+object_getIvar 1
+arguments 4 returns i third i
+invoke 5
+inherited base
+optional class methods 1 hello
+protocols 1 Base
+addProtocol 1 0 1
+category property extra
+extended types 1
+superclass Thing, size 1
+inherited number 9 7
+refused NSObject 1
+name in use 1
+indexed 0 1
+set: deallocs 1, strong 1 1, weak 0
+cleared: deallocs 2
+copied: deallocs 2, same 1
+weak of the copy: 0, deallocs 3
+copy gone: deallocs 5
+duplicate Twin 2
+class names of the image 1
+mutation handler 1
+forwarded Thing unknownNumber
+number 41
+forwarded Thing unknownStruct
+struct 1 4

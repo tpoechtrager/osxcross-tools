@@ -304,6 +304,9 @@ struct class_info {
   unsigned long rr_generation;
   struct protocol_list** protocols; // of the class and its categories
   size_t nprotocols;
+  const struct property_list** properties; // of the categories, in the order they were attached
+  size_t nproperties;
+  uint32_t instance_start;    // of class_ro, moved along if the superclass has grown
   pthread_t initializing_thread;
 };
 
@@ -316,6 +319,7 @@ enum {
   CI_CXX_DESTRUCT = 32,
   CI_LOADED = 64,         // +load was called
   CI_ROOT = 128,
+  CI_INSTANTIATED = 256,  // the runtime has made an instance
 };
 
 // The empty cache that the compiler puts into the class structures. A realized class has its class_info there.
@@ -367,6 +371,13 @@ static void add_protocols(struct class_info* ci, struct protocol_list* pl) {
   ci->protocols[ci->nprotocols++] = pl;
 }
 
+static void add_properties(struct class_info* ci, const struct property_list* list) {
+  if (!list)
+    return;
+  ci->properties = realloc(ci->properties, (ci->nproperties + 1) * sizeof(*ci->properties));
+  ci->properties[ci->nproperties++] = list;
+}
+
 static int has_own_method(Class cls, SEL sel) {
   struct class_info* ci = class_info(cls);
   return ci && mt_get(&ci->methods, sel) != NULL;
@@ -396,6 +407,7 @@ static void realize_class(Class cls) {
     class_info(cls->isa)->nonmeta = cls;
   // Non-fragile instance variables: the superclass may be larger than when this class was compiled.
   uint32_t size = ro->instance_size;
+  ci->instance_start = ro->instance_start;
   if (cls->superclass && !(ci->flags & CI_META)) {
     uint32_t super_size = class_info(cls->superclass)->instance_size;
     if (super_size > ro->instance_start) {
@@ -411,6 +423,7 @@ static void realize_class(Class cls) {
         }
       }
       size += diff;
+      ci->instance_start += diff;
     }
   }
   ci->instance_size = size;
@@ -525,10 +538,20 @@ static BOOL resolve_method(id receiver, Class cls, SEL sel) {
   return ok && lookup_imp(cls, sel) != NULL;
 }
 
-static id unrecognized_selector(id self, SEL _cmd) {
+// objc_setForwardHandler: the messengers jump to the handler with the arguments of the message that no method
+// answers, to the second one for a result in memory (x86_64). Without a handler the program ends.
+static void* forward_handler;
+static void* forward_stret_handler;
+
+void objc_setForwardHandler(void* handler, void* stret_handler) {
+  __atomic_store_n(&forward_handler, handler, __ATOMIC_RELEASE);
+  __atomic_store_n(&forward_stret_handler, stret_handler, __ATOMIC_RELEASE);
+}
+
+__attribute__((visibility("hidden"))) id _emu_objc_unrecognized(id self, SEL _cmd) {
   Class cls = object_getClass(self);
   int meta = class_isMetaClass(cls);
-  // objc4's default forward handler; Foundation would install one that calls -doesNotRecognizeSelector:.
+  // objc4's default forward handler.
   _objc_fatal("%c[%s %s]: unrecognized selector sent to instance %p (no message forward handler is installed)",
               meta ? '+' : '-', class_getName(cls), sel_getName(_cmd), (void*)self);
   return nil;
@@ -566,14 +589,33 @@ IMP _emu_objc_lookup(id* receiver, SEL sel, Class start) {
       return _emu_objc_lookup(receiver, sel, NULL);
     }
   }
-  return (IMP)unrecognized_selector;
+  void* handler = __atomic_load_n(&forward_handler, __ATOMIC_ACQUIRE);
+  return handler ? (IMP)handler : (IMP)_emu_objc_unrecognized;
 }
+
+#if defined(__x86_64__)
+// For the _stret messengers, where the first argument is the result: a message that no method answers must not
+// reach a function of the ordinary kind.
+extern void _emu_objc_unrecognized_stret(void);
+
+IMP _emu_objc_lookup_stret(id* receiver, SEL sel, Class start) {
+  IMP imp = _emu_objc_lookup(receiver, sel, start);
+  if (imp == (IMP)_emu_objc_unrecognized)
+    return (IMP)_emu_objc_unrecognized_stret;
+  void* handler = __atomic_load_n(&forward_handler, __ATOMIC_ACQUIRE);
+  if (handler && imp == (IMP)handler) {
+    void* stret = __atomic_load_n(&forward_stret_handler, __ATOMIC_ACQUIRE);
+    return stret ? (IMP)stret : (IMP)_emu_objc_unrecognized_stret;
+  }
+  return imp;
+}
+#endif
 
 IMP class_getMethodImplementation(Class cls, SEL sel) {
   if (!cls || !sel)
     return NULL;
   IMP imp = lookup_imp(cls, sel);
-  return imp ? imp : (IMP)unrecognized_selector;
+  return imp ? imp : (IMP)_emu_objc_unrecognized;
 }
 
 IMP objc_msg_lookup(id self, SEL sel) {
@@ -678,6 +720,8 @@ static void attach_category(struct category* cat) {
   add_method_list(ci, cat->instance_methods);
   add_method_list(mi, cat->class_methods);
   add_protocols(ci, cat->protocols);
+  // (Class properties of categories are not listed.)
+  add_properties(ci, cat->instance_properties);
   if (cat->protocols)
     for (uintptr_t i = 0; i < cat->protocols->count; i++)
       cat->protocols->list[i] = remap_protocol(cat->protocols->list[i]);
@@ -852,7 +896,8 @@ size_t class_getInstanceSize(Class cls) {
   realize_class(cls);
   size_t s = class_info(cls)->instance_size;
   unlock_runtime();
-  return s;
+  // As objc4: rounded up to the pointer size, which is also where object_getIndexedIvars starts.
+  return (s + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
 }
 
 int class_getVersion(Class cls) {
@@ -931,6 +976,9 @@ id objc_constructInstance(Class cls, void* bytes) {
     return nil;
   id obj = bytes;
   obj->isa = cls;
+  struct class_info* ci = class_info(cls);
+  if (ci && !(ci->flags & CI_INSTANTIATED))
+    __atomic_fetch_or(&ci->flags, CI_INSTANTIATED, __ATOMIC_RELAXED);
   call_cxx_construct(obj, cls);
   return obj;
 }
@@ -938,7 +986,10 @@ id objc_constructInstance(Class cls, void* bytes) {
 id class_createInstance(Class cls, size_t extra) {
   if (!cls)
     return nil;
-  size_t size = class_getInstanceSize(cls) + extra;
+  size_t size = class_getInstanceSize(cls);
+  if (extra > SIZE_MAX - size)
+    return nil;
+  size += extra;
   if (size < sizeof(void*))
     size = sizeof(void*);
   void* bytes = calloc(1, size);
@@ -1799,7 +1850,18 @@ void objc_copyCppObjectAtomic(void* dest, const void* src, void (*copy)(void*, c
 }
 
 // for-in over a collection that changes: Foundation raises an exception; without Foundation the program ends.
+static void (*mutation_handler)(id);
+
+void objc_setEnumerationMutationHandler(void (*handler)(id)) {
+  __atomic_store_n(&mutation_handler, handler, __ATOMIC_RELEASE);
+}
+
 void objc_enumerationMutation(id obj) {
+  void (*handler)(id) = __atomic_load_n(&mutation_handler, __ATOMIC_ACQUIRE);
+  if (handler) {
+    handler(obj);
+    return;
+  }
   _objc_fatal("collection %p was mutated while being enumerated", (void*)obj);
 }
 
@@ -2044,4 +2106,646 @@ BOOL imp_removeBlock(IMP imp) {
   pthread_mutex_unlock(&block_imp_lock);
   _Block_release(b);
   return YES;
+}
+
+// --- Properties and instance variables of classes ------------------------------------------------------------------
+struct property {
+  const char* name;
+  const char* attributes;
+};
+
+struct property_list {
+  uint32_t entsize_and_flags;
+  uint32_t count;
+};
+
+static const struct property* property_at(const struct property_list* l, uint32_t i) {
+  return (const struct property*)((const char*)(l + 1) + i * l->entsize_and_flags);
+}
+
+// The property lists of a class: those of its categories, the latest first, then its own. List i, or NULL.
+static const struct property_list* class_property_list(Class cls, size_t i) {
+  struct class_info* ci = class_info(cls);
+  size_t n = ci ? ci->nproperties : 0;
+  return i < n ? ci->properties[n - 1 - i] : i == n ? class_ro(cls)->base_properties : NULL;
+}
+
+static size_t class_property_lists(Class cls) {
+  struct class_info* ci = class_info(cls);
+  return (ci ? ci->nproperties : 0) + 1;
+}
+
+// The properties that the class itself and its categories declare.
+const struct property** class_copyPropertyList(Class cls, unsigned int* out) {
+  if (out)
+    *out = 0;
+  if (!cls)
+    return NULL;
+  lock_runtime();
+  realize_class(cls);
+  uint32_t n = 0;
+  for (size_t j = 0; j < class_property_lists(cls); j++) {
+    const struct property_list* l = class_property_list(cls, j);
+    n += l ? l->count : 0;
+  }
+  const struct property** r = n ? calloc(n + 1, sizeof *r) : NULL;
+  uint32_t k = 0;
+  for (size_t j = 0; r && j < class_property_lists(cls); j++) {
+    const struct property_list* l = class_property_list(cls, j);
+    for (uint32_t i = 0; l && i < l->count; i++)
+      r[k++] = property_at(l, i);
+  }
+  unlock_runtime();
+  if (out)
+    *out = n;
+  return r;
+}
+
+const struct property* class_getProperty(Class cls, const char* name) {
+  const struct property* found = NULL;
+  if (!name)
+    return NULL;
+  lock_runtime();
+  for (; cls && !found; cls = cls->superclass) {
+    realize_class(cls);
+    for (size_t j = 0; !found && j < class_property_lists(cls); j++) {
+      const struct property_list* l = class_property_list(cls, j);
+      for (uint32_t i = 0; !found && l && i < l->count; i++)
+        if (!strcmp(property_at(l, i)->name, name))
+          found = property_at(l, i);
+    }
+  }
+  unlock_runtime();
+  return found;
+}
+
+const char* property_getName(const struct property* p) {
+  return p ? p->name : "";
+}
+
+const char* property_getAttributes(const struct property* p) {
+  return p ? p->attributes : NULL;
+}
+
+// The attributes are "T<type>,<letter><value>,...", each named by its first character.
+char* property_copyAttributeValue(const struct property* p, const char* name) {
+  if (!p || !name || !*name || name[1])
+    return NULL;
+  for (const char* a = p->attributes; *a;) {
+    const char* end = a + 1;
+    for (int quoted = 0; *end && (quoted || *end != ','); end++)
+      if (*end == '"')
+        quoted = !quoted;
+    if (*a == *name)
+      return strndup(a + 1, end - a - 1);
+    a = *end ? end + 1 : end;
+  }
+  return NULL;
+}
+
+static const struct ivar* ivar_at(const struct ivar_list* l, uint32_t i) {
+  return (const struct ivar*)((const char*)(l + 1) + i * (l->entsize_and_flags & ~3u));
+}
+
+const struct ivar** class_copyIvarList(Class cls, unsigned int* out) {
+  if (out)
+    *out = 0;
+  if (!cls)
+    return NULL;
+  const struct ivar_list* l = class_ro(cls)->ivars;
+  if (!l || !l->count)
+    return NULL;
+  const struct ivar** r = calloc(l->count + 1, sizeof *r);
+  unsigned n = 0;
+  for (uint32_t i = 0; i < l->count; i++)
+    if (ivar_at(l, i)->offset) // not an anonymous bit field
+      r[n++] = ivar_at(l, i);
+  if (out)
+    *out = n;
+  return r;
+}
+
+const struct ivar* class_getInstanceVariable(Class cls, const char* name) {
+  if (!cls || !name)
+    return NULL;
+  lock_runtime();
+  realize_class(cls); // which moves the offsets behind a superclass that has grown
+  unlock_runtime();
+  for (; cls; cls = cls->superclass) {
+    const struct ivar_list* l = class_ro(cls)->ivars;
+    for (uint32_t i = 0; l && i < l->count; i++)
+      if (ivar_at(l, i)->offset && ivar_at(l, i)->name && !strcmp(ivar_at(l, i)->name, name))
+        return ivar_at(l, i);
+  }
+  return NULL;
+}
+
+const char* ivar_getName(const struct ivar* iv) {
+  return iv ? iv->name : NULL;
+}
+
+const char* ivar_getTypeEncoding(const struct ivar* iv) {
+  return iv ? iv->type : NULL;
+}
+
+ptrdiff_t ivar_getOffset(const struct ivar* iv) {
+  return iv ? *iv->offset : 0;
+}
+
+// The ivar layouts of class_ro are bytes of two nibbles: skip that many words, then that many words belong to the
+// layout. ARC layouts start at the class's own instance variables.
+static int layout_has(const uint8_t* layout, size_t word) {
+  size_t index = 0;
+  for (; layout && *layout; layout++) {
+    index += *layout >> 4;
+    if (word < index)
+      return 0;
+    index += *layout & 0xf;
+    if (word < index)
+      return 1;
+  }
+  return 0;
+}
+
+static size_t layout_start(Class cls) {
+  return (class_info(cls)->instance_start + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
+}
+
+enum { IVAR_PLAIN, IVAR_STRONG, IVAR_WEAK };
+
+// How the class that declares the instance variable owns it.
+static int ivar_ownership(Class cls, const struct ivar* iv) {
+  for (; cls; cls = cls->superclass) {
+    const struct ivar_list* l = class_ro(cls)->ivars;
+    if (!l || (const char*)iv < (const char*)(l + 1) || iv >= ivar_at(l, l->count))
+      continue;
+    size_t offset = *iv->offset, start = layout_start(cls);
+    if (offset < start)
+      return IVAR_PLAIN;
+    size_t word = (offset - start) / sizeof(void*);
+    return layout_has(class_ro(cls)->ivar_layout, word)        ? IVAR_STRONG
+           : layout_has(class_ro(cls)->weak_ivar_layout, word) ? IVAR_WEAK
+                                                               : IVAR_PLAIN;
+  }
+  return IVAR_PLAIN;
+}
+
+id object_getIvar(id obj, const struct ivar* iv) {
+  if (!obj || !iv)
+    return nil;
+  id* slot = (id*)((char*)obj + *iv->offset);
+  return ivar_ownership(obj->isa, iv) == IVAR_WEAK ? objc_loadWeak(slot) : *slot;
+}
+
+void object_setIvar(id obj, const struct ivar* iv, id value) {
+  if (!obj || !iv)
+    return;
+  id* slot = (id*)((char*)obj + *iv->offset);
+  switch (ivar_ownership(obj->isa, iv)) {
+    case IVAR_STRONG:
+      objc_storeStrong(slot, value);
+      break;
+    case IVAR_WEAK:
+      objc_storeWeak(slot, value);
+      break;
+    default:
+      *slot = value;
+  }
+}
+
+// The bytes that class_createInstance allocated behind the instance variables.
+void* object_getIndexedIvars(id obj) {
+  if (!obj)
+    return NULL;
+  return (char*)obj + class_getInstanceSize(obj->isa);
+}
+
+id object_copy(id obj, size_t size) {
+  if (!obj)
+    return nil;
+  size_t min = class_getInstanceSize(obj->isa);
+  if (size < min)
+    size = min;
+  id copy = calloc(1, size);
+  if (!copy)
+    return nil;
+  // The bytes are copied, also those of C++ members and behind the instance variables. Then the copy takes its own
+  // references for the strong and weak variables of ARC.
+  memcpy((void*)copy, obj, size);
+  copy->isa = obj->isa; // signed for its address on arm64e
+  for (Class c = obj->isa; c; c = c->superclass) {
+    const uint8_t* layouts[2] = {class_ro(c)->ivar_layout, class_ro(c)->weak_ivar_layout};
+    size_t end = class_info(c)->instance_size;
+    for (size_t offset = layout_start(c); offset + sizeof(id) <= end && offset + sizeof(id) <= size;
+         offset += sizeof(id)) {
+      size_t word = (offset - layout_start(c)) / sizeof(id);
+      id* slot = (id*)((char*)copy + offset);
+      if (layout_has(layouts[0], word)) {
+        objc_retain(*slot);
+      } else if (layout_has(layouts[1], word)) {
+        id value = objc_loadWeakRetained((id*)((char*)obj + offset));
+        *slot = nil;
+        objc_storeWeak(slot, value);
+        objc_release(value);
+      }
+    }
+  }
+  return copy;
+}
+
+// --- Changes to classes ----------------------------------------------------------------------------------------------
+// Whether cls is super or a subclass of it.
+static int is_subclass(Class cls, Class super) {
+  for (; cls; cls = cls->superclass)
+    if (cls == super)
+      return 1;
+  return 0;
+}
+
+// A new superclass with larger instances: possible while neither cls nor a subclass has instance variables of its
+// own (their offsets would have to move) or an instance of the runtime (it could not grow). Foundation does this
+// with its bridged classes, whose objects CoreFoundation makes.
+static int grow_instances(Class cls, size_t size, int commit) {
+  for (size_t i = 0; i < class_names.cap; i++) {
+    Class c = class_names.keys[i] ? class_names.vals[i] : Nil;
+    if (!c || c == cls || !is_subclass(c, cls))
+      continue;
+    const struct ivar_list* l = class_ro(c)->ivars;
+    if ((l && l->count) || (class_info(c) && (class_info(c)->flags & CI_INSTANTIATED)))
+      return 0;
+    if (commit && class_info(c))
+      class_info(c)->instance_size = class_info(c)->instance_start = size;
+  }
+  const struct ivar_list* l = class_ro(cls)->ivars;
+  if ((l && l->count) || (class_info(cls)->flags & CI_INSTANTIATED))
+    return 0;
+  if (commit)
+    class_info(cls)->instance_size = class_info(cls)->instance_start = size;
+  return 1;
+}
+
+Class class_setSuperclass(Class cls, Class super) {
+  if (!cls || !super)
+    return Nil;
+  lock_runtime();
+  realize_class(cls);
+  realize_class(super);
+  Class old = cls->superclass;
+  int ok = old && !is_subclass(super, cls);
+  if (ok && class_getInstanceSize(super) > class_getInstanceSize(old)) {
+    size_t size = class_getInstanceSize(super);
+    ok = grow_instances(cls, size, 0) && grow_instances(cls, size, 1);
+  }
+  if (ok) {
+    cls->superclass = super;
+    cls->isa->superclass = super->isa;
+    method_generation++;
+  } else {
+    fprintf(stderr, "objc[%d]: class_setSuperclass: the layout of %s does not allow the superclass %s, nothing changed\n",
+            (int)getpid(), class_getName(cls), class_getName(super));
+  }
+  unlock_runtime();
+  return old;
+}
+
+// A class pair in storage of the caller: cls and meta are zeroed memory of the size of a class.
+Class objc_initializeClassPair(Class superclass, const char* name, Class cls, Class meta) {
+  if (objc_getClass(name))
+    return Nil;
+  uint32_t size = superclass ? (uint32_t)class_getInstanceSize(superclass) : sizeof(void*);
+  cls->isa = meta;
+  cls->superclass = superclass;
+  cls->cache[0] = _objc_empty_cache;
+  cls->bits = (__typeof__(cls->bits + 0))new_ro(name, superclass ? 0 : RO_ROOT, size);
+  meta->isa = superclass ? superclass->isa->isa : cls;
+  meta->superclass = superclass ? superclass->isa : cls;
+  meta->cache[0] = _objc_empty_cache;
+  meta->bits = (__typeof__(meta->bits + 0))new_ro(name, RO_META | (superclass ? 0 : RO_ROOT), sizeof(struct objc_class));
+  return cls;
+}
+
+// A sibling of cls with a copy of its methods; the two share the instance variables and, as in objc4, the metaclass.
+Class objc_duplicateClass(Class cls, const char* name, size_t extra) {
+  if (!cls)
+    return Nil;
+  lock_runtime();
+  if (objc_getClass(name)) {
+    unlock_runtime();
+    return Nil;
+  }
+  realize_class(cls);
+  Class copy = calloc(1, sizeof(struct objc_class) + extra);
+  struct class_ro* ro = malloc(sizeof *ro);
+  *ro = *class_ro(cls);
+  ro->name = strdup(name);
+  struct class_info* ci = calloc(1, sizeof *ci);
+  struct class_info* from = class_info(cls);
+  ci->cls = copy;
+  ci->name = ro->name;
+  ci->instance_size = from->instance_size;
+  ci->flags = from->flags & (CI_INITIALIZED | CI_CXX_CONSTRUCT | CI_CXX_DESTRUCT | CI_ROOT);
+  for (size_t i = 0; i < from->methods.cap; i++)
+    if (from->methods.slots[i]) {
+      struct objc_method* m = malloc(sizeof *m);
+      *m = *from->methods.slots[i];
+      mt_put(&ci->methods, m);
+    }
+  for (size_t i = 0; i < from->nprotocols; i++)
+    add_protocols(ci, from->protocols[i]);
+  for (size_t i = 0; i < from->nproperties; i++)
+    add_properties(ci, from->properties[i]);
+  ci->instance_start = from->instance_start;
+  copy->isa = cls->isa;
+  copy->superclass = cls->superclass;
+  copy->cache[0] = ci;
+  copy->bits = (__typeof__(copy->bits + 0))ro;
+  *sm_slot(&class_names, ro->name, 1) = copy;
+  method_generation++;
+  unlock_runtime();
+  return copy;
+}
+
+// There are no future classes: every class of the loaded images is known before an initializer runs. A name that
+// no image has gets an empty subclass of NSObject.
+Class objc_getFutureClass(const char* name) {
+  lock_runtime();
+  Class cls = objc_getClass(name);
+  if (!cls) {
+    cls = objc_allocateClassPair(objc_getClass("NSObject"), name, 0);
+    if (cls)
+      objc_registerClassPair(cls);
+  }
+  unlock_runtime();
+  return cls;
+}
+
+BOOL _class_isFutureClass(Class cls) {
+  (void)cls;
+  return NO;
+}
+
+BOOL class_addProtocol(Class cls, Protocol* proto) {
+  if (!cls || !proto)
+    return NO;
+  lock_runtime();
+  BOOL add = !class_conformsToProtocol(cls, proto);
+  if (add) {
+    struct protocol_list* l = malloc(sizeof *l + sizeof(Protocol*));
+    l->count = 1;
+    l->list[0] = proto;
+    realize_class(cls);
+    add_protocols(class_info(cls), l);
+  }
+  unlock_runtime();
+  return add;
+}
+
+// --- Method and protocol descriptions --------------------------------------------------------------------------------
+// The end of the type at t in a type encoding (without the offset digits that follow it in a method's types).
+static const char* skip_type(const char* t) {
+  while (*t && strchr("rnNoORVA", *t))
+    t++;
+  switch (*t) {
+    case 0:
+      return t;
+    case '^':
+    case 'j': // _Complex
+      return skip_type(t + 1);
+    case '{':
+    case '(':
+    case '[': {
+      int depth = 0;
+      for (int quoted = 0; *t; t++) {
+        if (*t == '"')
+          quoted = !quoted;
+        else if (!quoted && (*t == '{' || *t == '(' || *t == '['))
+          depth++;
+        else if (!quoted && (*t == '}' || *t == ')' || *t == ']') && !--depth)
+          return t + 1;
+      }
+      return t;
+    }
+    case 'b':
+      for (t++; *t >= '0' && *t <= '9'; t++)
+        ;
+      return t;
+    case '@':
+      t++;
+      if (*t == '?')
+        return t + 1;
+      if (*t == '"')
+        for (t++; *t && *t++ != '"';)
+          ;
+      return t;
+    default:
+      return t + 1;
+  }
+}
+
+static const char* skip_offset(const char* t) {
+  if (*t == '+' || *t == '-')
+    t++;
+  while (*t >= '0' && *t <= '9')
+    t++;
+  return t;
+}
+
+// The type number n of a method's types: 0 is the result, 1 self, 2 _cmd. NULL past the last one.
+static const char* method_type(Method m, unsigned n) {
+  const char* t = method_getTypeEncoding(m);
+  while (t && *t && n--)
+    t = skip_offset(skip_type(t));
+  return t && *t ? t : NULL;
+}
+
+unsigned int method_getNumberOfArguments(Method m) {
+  unsigned n = 0;
+  while (method_type(m, n + 1))
+    n++;
+  return n;
+}
+
+static void copy_type(const char* t, char* dst, size_t len) {
+  if (!dst || !len)
+    return;
+  size_t n = t ? (size_t)(skip_type(t) - t) : 0;
+  memset(dst, 0, len);
+  memcpy(dst, t, n < len ? n : len - 1);
+}
+
+void method_getReturnType(Method m, char* dst, size_t len) {
+  copy_type(method_type(m, 0), dst, len);
+}
+
+void method_getArgumentType(Method m, unsigned int i, char* dst, size_t len) {
+  copy_type(method_type(m, i + 1), dst, len);
+}
+
+char* method_copyReturnType(Method m) {
+  const char* t = method_type(m, 0);
+  return t ? strndup(t, skip_type(t) - t) : NULL;
+}
+
+char* method_copyArgumentType(Method m, unsigned int i) {
+  const char* t = method_type(m, i + 1);
+  return t ? strndup(t, skip_type(t) - t) : NULL;
+}
+
+struct method_description {
+  SEL name;
+  char* types;
+};
+
+struct method_description* method_getDescription(Method m) {
+  return (struct method_description*)m; // the two first fields of struct objc_method
+}
+
+static const struct method_list* protocol_list_of(struct protocol* p, BOOL required, BOOL instance) {
+  if (required)
+    return instance ? p->instance_methods : p->class_methods;
+  return instance ? p->optional_instance_methods : p->optional_class_methods;
+}
+
+// Method i of a method list, in either format.
+static struct method_description method_list_at(const struct method_list* l, uint32_t i) {
+  const char* p = (const char*)(l + 1) + i * (l->entsize_and_flags & ~METHOD_LIST_FLAG_MASK);
+  struct method_description d;
+  if (l->entsize_and_flags & METHOD_LIST_SMALL) {
+    const int32_t* rel = (const int32_t*)p;
+    d.name = sel_registerName(*(const char**)(p + rel[0]));
+    d.types = rel[1] ? (char*)(p + 4 + rel[1]) : NULL;
+  } else {
+    const struct objc_method* big = (const struct objc_method*)p;
+    d.name = sel_registerName((const char*)big->name);
+    d.types = (char*)big->types;
+  }
+  return d;
+}
+
+struct method_description* protocol_copyMethodDescriptionList(Protocol* proto, BOOL required, BOOL instance,
+                                                              unsigned int* out) {
+  const struct method_list* l = proto ? protocol_list_of((struct protocol*)proto, required, instance) : NULL;
+  uint32_t n = l ? l->count : 0;
+  if (out)
+    *out = n;
+  if (!n)
+    return NULL;
+  struct method_description* r = calloc(n + 1, sizeof *r);
+  for (uint32_t i = 0; i < n; i++)
+    r[i] = method_list_at(l, i);
+  return r;
+}
+
+struct method_description protocol_getMethodDescription(Protocol* proto, SEL sel, BOOL required, BOOL instance) {
+  struct method_description none = {NULL, NULL};
+  if (!proto)
+    return none;
+  struct protocol* p = (struct protocol*)proto;
+  const struct method_list* l = protocol_list_of(p, required, instance);
+  for (uint32_t i = 0; l && i < l->count; i++) {
+    struct method_description d = method_list_at(l, i);
+    if (d.name == sel)
+      return d;
+  }
+  for (uintptr_t i = 0; p->protocols && i < p->protocols->count; i++) {
+    struct method_description d = protocol_getMethodDescription(p->protocols->list[i], sel, required, instance);
+    if (d.name)
+      return d;
+  }
+  return none;
+}
+
+// The encodings with the class names of object types. A protocol has them in one array for its four method lists:
+// required instance, required class, optional instance, optional class.
+const char* _protocol_getMethodTypeEncoding(Protocol* proto, SEL sel, BOOL required, BOOL instance) {
+  if (!proto)
+    return NULL;
+  struct protocol* p = (struct protocol*)proto;
+  uint32_t index = 0;
+  for (int k = 0; k < 4; k++) {
+    int req = k < 2, inst = !(k & 1);
+    const struct method_list* l = protocol_list_of(p, req, inst);
+    if (req == !!required && inst == !!instance) {
+      for (uint32_t i = 0; l && i < l->count; i++) {
+        struct method_description d = method_list_at(l, i);
+        if (d.name != sel)
+          continue;
+        if (p->size >= offsetof(struct protocol, extended_method_types) + sizeof(char**) && p->extended_method_types)
+          return p->extended_method_types[index + i];
+        return d.types;
+      }
+      break;
+    }
+    index += l ? l->count : 0;
+  }
+  for (uintptr_t i = 0; p->protocols && i < p->protocols->count; i++) {
+    const char* types = _protocol_getMethodTypeEncoding(p->protocols->list[i], sel, required, instance);
+    if (types)
+      return types;
+  }
+  return NULL;
+}
+
+Protocol** protocol_copyProtocolList(Protocol* proto, unsigned int* out) {
+  struct protocol_list* l = proto ? ((struct protocol*)proto)->protocols : NULL;
+  if (out)
+    *out = l ? (unsigned)l->count : 0;
+  if (!l || !l->count)
+    return NULL;
+  Protocol** r = calloc(l->count + 1, sizeof *r);
+  for (uintptr_t i = 0; i < l->count; i++)
+    r[i] = remap_protocol(l->list[i]);
+  return r;
+}
+
+// --- Images of classes -----------------------------------------------------------------------------------------------
+const char** objc_copyImageNames(unsigned int* out) {
+  uint32_t n = _dyld_image_count();
+  const char** r = calloc(n + 1, sizeof *r);
+  unsigned k = 0;
+  for (uint32_t i = 0; i < n; i++) {
+    size_t count;
+    if (image_section(_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i), "__objc_imageinfo", &count, 1))
+      r[k++] = _dyld_get_image_name(i);
+  }
+  if (out)
+    *out = k;
+  return r;
+}
+
+const char** objc_copyClassNamesForImage(const char* image, unsigned int* out) {
+  if (out)
+    *out = 0;
+  for (uint32_t i = 0; image && i < _dyld_image_count(); i++) {
+    if (strcmp(_dyld_get_image_name(i), image))
+      continue;
+    size_t n;
+    Class* classes = image_section(_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i), "__objc_classlist",
+                                   &n, sizeof(Class));
+    const char** r = calloc(n + 1, sizeof *r);
+    for (size_t j = 0; j < n; j++)
+      r[j] = class_getName(classes[j]);
+    if (out)
+      *out = (unsigned)n;
+    return r;
+  }
+  return NULL;
+}
+
+// --- Entry points of NSObject that other root classes use ------------------------------------------------------------
+uintptr_t _objc_rootHash(id obj) {
+  return (uintptr_t)obj;
+}
+
+void* _objc_rootZone(id obj) {
+  (void)obj;
+  return NULL;
+}
+
+void* _objc_autoreleasePoolPush(void) {
+  return objc_autoreleasePoolPush();
+}
+
+void _objc_autoreleasePoolPop(void* token) {
+  objc_autoreleasePoolPop(token);
 }
