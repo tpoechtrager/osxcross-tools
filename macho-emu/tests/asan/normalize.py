@@ -57,8 +57,8 @@ def main():
         if line.startswith('AddressSanitizer:DEADLYSIGNAL'):
             out.append(re.sub(r'==\d+==', '==PID==', line))
             continue
-        if re.match(r'^\s*\w+ = 0x[0-9a-f]+(\s+\w+ = 0x[0-9a-f]+)*\s*$', line):
-            continue   # register values
+        if re.match(r'^\s*[\w\[\]]+ = 0x[0-9a-f]+(\s+[\w\[\]]+ = 0x[0-9a-f]+)*\s*$', line):
+            continue   # register values (x86_64: rax = ..., arm64: x[0] = ...)
         line = re.sub(r'^==\d+==', '==PID==', line)
         line = re.sub(r'0x[0-9a-f]+', '0xADDR', line)
         line = re.sub(r'\bpid \d+', 'pid N', line)
@@ -66,6 +66,7 @@ def main():
         line = re.sub(r'^(SUMMARY: AddressSanitizer: \S+ \S+\.\w+:\d+):\d+ in ', r'\1 in ', line)
         line = re.sub(r"(defined in '[^']*?)(:\d+)+'", r"\1'", line)   # atos gives no line for a global, llvm-symbolizer does
         line = re.sub(r'\(([^()]*)\+0xADDR\)', r'(\1)', line)
+        line = re.sub(r':(x86_64h?|arm64e?|i386)\)', ':ARCH)', line)   # module:arch in the summary of symbolize=0
         if line.startswith('==PID==') and re.search(r'(Parsing|Mapped|Reading|Failed|Hint|Using|Reserve|libdispatch)', line) and 'ERROR' not in line:
             continue
         if re.search(r'(MallocStackLogging|Dyld|malloc\[\d+\]|\bmalloc: )', line):
