@@ -18,7 +18,7 @@ static const void* main_header(void) {
 }
 
 #define FIND(bits, header, segment, section, cmd_segment)                                                              \
-  static const struct segment* find_segment##bits(const struct header* mh, const char* name) {                         \
+  __attribute__((unused)) static const struct segment* find_segment##bits(const struct header* mh, const char* name) { \
     const struct load_command* lc = (const void*)(mh + 1);                                                             \
                                                                                                                        \
     for (uint32_t i = 0; i < mh->ncmds; i++, lc = (const void*)((const char*)lc + lc->cmdsize)) {                      \
