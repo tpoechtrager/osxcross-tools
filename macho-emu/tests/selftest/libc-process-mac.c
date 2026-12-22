@@ -146,6 +146,8 @@ static int check_malloc(void) {
   void* q = typed_aligned(64, 128, 1);
   CHECK(q && !((uintptr_t)q % 64));
   typed_free(q, 1);
+  errno = 0;
+  CHECK(!typed_aligned(2, 8, 1) && errno == EINVAL);
   CHECK(typed_memalign(&q, 4096, 10, 1) == 0 && !((uintptr_t)q % 4096));
   typed_free(q, 1);
   q = typed_zone_malloc(malloc_default_zone(), 33, 1);

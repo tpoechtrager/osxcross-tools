@@ -13,7 +13,7 @@ extern void* emu_aligned(size_t, size_t);
 extern int* __error(void);
 
 void* aligned_alloc(size_t align, size_t size) {
-  if (!align || (align & (align - 1)) || size % align) { /* macOS: a power of two, and the size a multiple of it */
+  if (align < sizeof(void*) || (align & (align - 1)) || size % align) { /* macOS: a power of two of at least this */
     *__error() = 22; /* EINVAL */
     return 0;
   }
