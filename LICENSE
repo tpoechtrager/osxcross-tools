@@ -2,3 +2,7 @@ All parts of this repository (codesign, xcodebuild, xc-sdk-gen,
 test-framework, common) are under the GNU General Public License version 2
 only (GPL-2.0-only), with an exception that allows linking with OpenSSL and
 LibreSSL. See the COPYING file in each directory.
+
+macho-emu is separate: it is under the GNU General Public License version 2 or
+later (GPL-2.0-or-later), its runtime in macho-emu/src/macho-runtime/ under the
+MIT license. See "License" in macho-emu/README.md.
