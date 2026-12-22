@@ -330,6 +330,18 @@ for program in xc-sdk-gen/xc-sdk-gen xc-unpack/xc-unpack \
   expectNothing "$program: no change"
 done
 
+# Quotes in the flags must reach the tests of OpenSSL and of the system
+# libraries as they are. The new flags run them again.
+runFake -C "$src/xc-unpack" ENABLE_OPENSSL=auto CXXFLAGS="-O0 -DX='a b'"
+if grep -q 'not found' "$out" ||
+   ! grep -q '^crypto: openssl' "$out" ||
+   ! grep -q '^xz: using the system library' "$out"; then
+  fail "quotes in CXXFLAGS"
+  grep -E 'not found|^[a-z0-9]*:' "$out" | head -n 10
+else
+  echo "ok   quotes in CXXFLAGS"
+fi
+
 # The test programs of codesign and xcodebuild and the programs that they test.
 # Each one has to be linked again after its library was switched back to one
 # that was kept, and after a source was removed from the list.

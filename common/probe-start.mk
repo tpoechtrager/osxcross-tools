@@ -48,9 +48,8 @@ endif
 # $(shell) returns when this make and all its tests have ended. MAKEFLAGS of
 # the calling make must not reach it: its -j and its variables do not fit.
 ifneq ($(strip $(PROBES_MISSING)),)
-probe_quote = $(common_lib_sq)$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(1))$(common_lib_sq)
 PROBES_RUN := $(shell \
-  $(foreach p,$(PROBES_MISSING),PROBE_$(p)=$(call probe_quote,$(PROBE_COMMAND_$(p)))) \
+  $(foreach p,$(PROBES_MISSING),PROBE_$(p)=$(call shell_quote,$(PROBE_COMMAND_$(p)))) \
   MAKEFLAGS= $(MAKE) --no-print-directory -j$(words $(PROBES_MISSING)) \
   -f $(COMMON_LIB_HERE)probes.mk $(PROBES_MISSING))
 endif

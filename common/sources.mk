@@ -8,6 +8,10 @@
 ifndef COMMON_SOURCES_MK
 COMMON_SOURCES_MK = 1
 
+# $(call shell_quote,<text>): the text as one word of a shell command, also if
+# it has quotes (CXXFLAGS=-DNAME='a b').
+shell_quote = '$(subst ','\'',$(1))'
+
 # Module "formats": libosxcross-tools-formats.a. The file formats and
 # compression of the tools; formats/external.mk has the libraries they use.
 MODULE_SRCS_formats = \

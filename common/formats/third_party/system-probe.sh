@@ -31,6 +31,9 @@
 
 set -f
 
+# The compiler, the flags and the libraries are shell text, as in the recipes of
+# make, which may have quotes: eval reads them as the build does.
+
 dir=$XG_OBJ/system-probe/$XG_LIB
 result=$dir/result
 log=$dir/log
@@ -70,9 +73,8 @@ flags="$XG_CFLAGS $XG_CXXFLAGS"
 
 # The text of the header after the preprocessor, so that an update of the
 # library runs the probe again, also on systems without pkg-config.
-# shellcheck disable=SC2086
 headerKey=$(printf '#include <%s>\n' "$header" |
-  $XG_CXX $flags -E -x c++ - 2>/dev/null | cksum)
+  eval "$XG_CXX $flags -E -x c++ -" 2>/dev/null | cksum)
 key="$XG_CXX|$XG_CXXFLAGS|$XG_LDFLAGS|$XG_CFLAGS|$XG_LIBS|$headerKey"
 watched="$probe $sources $third/probe-data.h $third/system-probe.sh
 $common/crypto/builtin/sha.h $root/compress/xz.h $root/compress/gzip.h
@@ -114,16 +116,14 @@ for source in $probe $sources; do
   objects="$objects $object"
   echo "$XG_CXX -c $source" >> "$log"
 
-  # shellcheck disable=SC2086
-  $XG_CXX -std=c++11 -I"$repo" $flags \
-    -c -o "$object" "$source" >> "$log" 2>&1 ||
+  eval "$XG_CXX -std=c++11 -I\"\$repo\" $flags \
+    -c -o \"\$object\" \"\$source\"" >> "$log" 2>&1 ||
     finish "0 cannot compile the test with these flags; is the header $header installed? (see $log)"
 done
 
 echo "$XG_CXX -o probe" >> "$log"
 
-# shellcheck disable=SC2086
-$XG_CXX $XG_CXXFLAGS $XG_LDFLAGS -o "$dir/probe" $objects $XG_LIBS \
+eval "$XG_CXX $XG_CXXFLAGS $XG_LDFLAGS -o \"\$dir/probe\" $objects $XG_LIBS" \
   >> "$log" 2>&1 ||
   finish "0 cannot link the test with these libraries: $XG_LIBS (see $log)"
 

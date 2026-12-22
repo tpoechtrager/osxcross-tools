@@ -27,10 +27,14 @@ endif
 PROBE_COMMAND_openssl =
 ifeq ($(ENABLE_OPENSSL),auto)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
-# The values go to the script in its environment, in single quotes.
-PROBE_COMMAND_openssl := CS_ROOT='$(CRYPTO_ROOT)' CS_OBJ='$(CRYPTO_PROBE_DIR)' \
-  CS_CXX='$(CXX)' CS_CXXFLAGS='$(CXXFLAGS)' CS_LDFLAGS='$(LDFLAGS)' \
-  CS_CFLAGS='$(OPENSSL_CFLAGS)' CS_LIBS='$(OPENSSL_LIBS)' \
+# The values go to the script in its environment.
+PROBE_COMMAND_openssl := CS_ROOT=$(call shell_quote,$(CRYPTO_ROOT)) \
+  CS_OBJ=$(call shell_quote,$(CRYPTO_PROBE_DIR)) \
+  CS_CXX=$(call shell_quote,$(CXX)) \
+  CS_CXXFLAGS=$(call shell_quote,$(CXXFLAGS)) \
+  CS_LDFLAGS=$(call shell_quote,$(LDFLAGS)) \
+  CS_CFLAGS=$(call shell_quote,$(OPENSSL_CFLAGS)) \
+  CS_LIBS=$(call shell_quote,$(OPENSSL_LIBS)) \
   sh '$(OPENSSL_FLAGS_DIR)/../lock.sh' \
   '$(CRYPTO_PROBE_DIR)/openssl-probe.lock' \
   sh '$(OPENSSL_FLAGS_DIR)/openssl-probe.sh'

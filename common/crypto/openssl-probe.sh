@@ -26,6 +26,9 @@
 
 set -f
 
+# The compiler, the flags and the libraries are shell text, as in the recipes of
+# make, which may have quotes: eval reads them as the build does.
+
 dir=$CS_OBJ/openssl-probe
 result=$dir/result
 log=$dir/log
@@ -33,9 +36,8 @@ log=$dir/log
 shownLog=${log#"$CS_ROOT"/}
 # The version of the headers that the compiler finds, so that an update of
 # the library runs the probe again also on systems without pkg-config.
-# shellcheck disable=SC2086
 version=$(printf '#include <openssl/opensslv.h>\nOPENSSL_VERSION_TEXT\n' |
-  $CS_CXX $CS_CFLAGS $CS_CXXFLAGS -E -x c++ - 2>/dev/null | tail -n 1)
+  eval "$CS_CXX $CS_CFLAGS $CS_CXXFLAGS -E -x c++ -" 2>/dev/null | tail -n 1)
 key="$CS_CXX|$CS_CXXFLAGS|$CS_LDFLAGS|$CS_CFLAGS|$CS_LIBS|$version"
 sources="$CS_ROOT/common/crypto/openssl/probe.cpp
 $CS_ROOT/common/crypto/openssl/openssl.cpp
@@ -78,17 +80,15 @@ for name in crypto/crypto crypto/openssl/openssl crypto/openssl/probe; do
   objects="$objects $object"
   echo "$CS_CXX -c $name.cpp" >> "$log"
 
-  # shellcheck disable=SC2086
-  $CS_CXX -std=c++11 -I"$CS_ROOT" -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 \
-    -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='"openssl"' $CS_CFLAGS $CS_CXXFLAGS \
-    -c -o "$object" "$CS_ROOT/common/$name.cpp" >> "$log" 2>&1 ||
+  eval "$CS_CXX -std=c++11 -I\"\$CS_ROOT\" -DOSXCROSS_TOOLS_CRYPTO_OPENSSL=1 \
+    -DOSXCROSS_TOOLS_DEFAULT_CRYPTO='\"openssl\"' $CS_CFLAGS $CS_CXXFLAGS \
+    -c -o \"\$object\" \"\$CS_ROOT/common/\$name.cpp\"" >> "$log" 2>&1 ||
     finish "0 openssl.cpp does not build with these OPENSSL_CFLAGS (see $shownLog)"
 done
 
 echo "$CS_CXX -o probe" >> "$log"
 
-# shellcheck disable=SC2086
-$CS_CXX $CS_CXXFLAGS $CS_LDFLAGS -o "$dir/probe" $objects $CS_LIBS \
+eval "$CS_CXX $CS_CXXFLAGS $CS_LDFLAGS -o \"\$dir/probe\" $objects $CS_LIBS" \
   >> "$log" 2>&1 ||
   finish "0 cannot link with these OPENSSL_LIBS (see $shownLog)"
 

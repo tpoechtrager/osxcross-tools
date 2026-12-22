@@ -36,12 +36,15 @@ ifeq ($(origin SYSTEM_$(SYSLIB_VAR)_LIBS),undefined)
 SYSTEM_$(SYSLIB_VAR)_LIBS := $(or $(shell pkg-config --libs $(SYSLIB_PC) 2>/dev/null),$(SYSLIB_DEFAULT_LIBS))
 endif
 
-# The values go to the script in its environment, in single quotes.
+# The values go to the script in its environment.
 PROBE_COMMAND_$(SYSLIB_NAME) := XG_LIB='$(SYSLIB_NAME)' \
-  XG_ROOT='$(SYSLIB_FLAGS_DIR)/..' XG_OBJ='$(THIRD_PARTY_PROBE_DIR)' \
-  XG_CXX='$(CXX)' XG_CXXFLAGS='$(or $(CXXFLAGS),-O2) $(THREAD_FLAGS)' \
-  XG_LDFLAGS='$(LDFLAGS)' XG_CFLAGS='$(SYSTEM_$(SYSLIB_VAR)_CFLAGS)' \
-  XG_LIBS='$(SYSTEM_$(SYSLIB_VAR)_LIBS)' \
+  XG_ROOT=$(call shell_quote,$(SYSLIB_FLAGS_DIR)/..) \
+  XG_OBJ=$(call shell_quote,$(THIRD_PARTY_PROBE_DIR)) \
+  XG_CXX=$(call shell_quote,$(CXX)) \
+  XG_CXXFLAGS=$(call shell_quote,$(or $(CXXFLAGS),-O2) $(THREAD_FLAGS)) \
+  XG_LDFLAGS=$(call shell_quote,$(LDFLAGS)) \
+  XG_CFLAGS=$(call shell_quote,$(SYSTEM_$(SYSLIB_VAR)_CFLAGS)) \
+  XG_LIBS=$(call shell_quote,$(SYSTEM_$(SYSLIB_VAR)_LIBS)) \
   sh '$(SYSLIB_FLAGS_DIR)/../../lock.sh' \
   '$(THIRD_PARTY_PROBE_DIR)/$(SYSLIB_NAME)-probe.lock' \
   sh '$(SYSLIB_FLAGS_DIR)/system-probe.sh'
