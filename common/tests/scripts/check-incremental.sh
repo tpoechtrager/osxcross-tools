@@ -231,6 +231,27 @@ build
 expectNothing "no change after other CXXFLAGS"
 
 change
+ldflags=-L$work/ldflags
+build
+expect "other LDFLAGS" 0 "$all"
+build
+expectNothing "no change after other LDFLAGS"
+
+# The builtin crypto backend as the default is another crypto library. Going
+# back uses the first one again, which is older than the programs.
+if grep -q '^crypto: openssl' "$out"; then
+  change
+  build CRYPTO=builtin
+  change
+  build
+  names=$(linked)
+  case " $names" in
+  *" codesign "*) echo "ok   back to a crypto library that was kept" ;;
+  *) fail "back to a crypto library that was kept: linked '$names'" ;;
+  esac
+fi
+
+change
 pch=0
 build
 expect "PCH=1 to 0" "$total" "$all"

@@ -60,7 +60,14 @@ $(OBJ)/%.o: $(ROOT)/src/%.cpp $(OBJ)/.config $(COMMON_PCH_FILE)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(ALL_FLAGS) -c -o $@ $<
 
-$(ROOT)/xcodebuild: $(OBJS) $(COMMON_LIBS)
+# Switching back to a cached library can make it older than the tool.
+$(OBJ)/.link: export LINK_CONFIG = $(OBJS)|$(COMMON_LIBS)|$(LDFLAGS)
+$(OBJ)/.link: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$LINK_CONFIG" > $@
+
+$(ROOT)/xcodebuild: $(OBJS) $(COMMON_LIBS) $(OBJ)/.link
 	$(call show,LD  $(notdir $@))
 	$(Q)$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $@ $(OBJS) $(COMMON_LIBS)
 
