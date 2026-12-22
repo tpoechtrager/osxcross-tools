@@ -27,6 +27,10 @@ CR=$LLVM_SRC/compiler-rt/lib/builtins
 export PATH=$CLANG_DIR:$PATH
 [ -x "$LD" ] || ld64_build
 O=$RT
+. "$B/src/macho-runtime/config.sh"
+CONFIG=$(runtime_config)
+# Written again at the end: a runtime whose build failed counts as not built.
+rm -f "$O.config"
 rm -rf "$O"
 mkdir -p "$O/obj" "$O/hobj"
 
@@ -573,4 +577,5 @@ if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]
     "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
 fi
 [ -n "${OPTLIBS:-}" ] && . "$B/src/macho-runtime/optlibs/build-optlibs.sh"
+printf '%s\n' "$CONFIG" >"$O.config"
 echo "Done: $O"

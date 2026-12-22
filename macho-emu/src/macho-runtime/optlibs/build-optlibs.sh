@@ -1,13 +1,14 @@
 # Sourced by build.sh when OPTLIBS is set: open source libraries as /usr/lib dylibs of the runtime. OPTLIBS is "all"
 # or names of OPT_ALL, separated by spaces or commas. Each library has a script <name>.sh here; a library for which
-# the SDK has no stub is skipped. The marker file optlib-<name> in the runtime directory tells build-all.sh that the
-# library was handled. It uses the variables and functions of build.sh: B, O, SDK, CF, LD, J, TMPDIR, par,
+# the SDK has no stub is skipped. It uses the variables and functions of build.sh: B, O, SDK, CF, LD, J, TMPDIR, par,
 # wait_jobs, run, step.
 OPTD=$B/src/macho-runtime/optlibs
 . "$OPTD/optlib-names.sh"
 OPT_LIST=$(optlib_list "$OPTLIBS") || exit 1
 OPTB=$O/optbuild
-rm -rf "$OPTB"
+# The unpacked sources of this runtime (one directory per variant, as variants can be built at the same time).
+OPTX=$TMPDIR/optlibs/src/$(basename "$O")
+rm -rf "$OPTB" "$OPTX"
 mkdir -p "$OPTB"
 case $EMU_ARCH in
   x86_64 | i386) OPT_HOST=$EMU_ARCH-apple-darwin ;;
@@ -16,11 +17,12 @@ case $EMU_ARCH in
 esac
 
 # opt_fetch <file name> <sha256> <url>...: download into TMPDIR/optlibs (each URL in turn), check the SHA-256 and
-# unpack into a directory of its own. Sets OPT_SRC to the top directory of the archive.
+# unpack into a directory of its own, anew each time: only the checked archive is kept between builds. Sets OPT_SRC
+# to the top directory of the archive.
 opt_fetch() {
   local f=$1 sum=$2 d=$TMPDIR/optlibs u got
   shift 2
-  mkdir -p "$d/archives" "$d/src"
+  mkdir -p "$d/archives"
   if [ ! -f "$d/archives/$f" ]; then
     for u in "$@"; do
       echo "Fetching $u" >&2
@@ -36,13 +38,10 @@ opt_fetch() {
     echo "build.sh: $d/archives/$f has the wrong checksum ($got)" >&2
     exit 1
   }
-  if [ ! -d "$d/src/$f" ]; then
-    rm -rf "$d/src/$f.tmp"
-    mkdir -p "$d/src/$f.tmp"
-    tar -xf "$d/archives/$f" -C "$d/src/$f.tmp" --no-same-owner
-    mv "$d/src/$f.tmp" "$d/src/$f"
-  fi
-  OPT_SRC=$(echo "$d/src/$f"/*)
+  rm -rf "$OPTX/$f"
+  mkdir -p "$OPTX/$f"
+  tar -xf "$d/archives/$f" -C "$OPTX/$f" --no-same-owner
+  OPT_SRC=$(echo "$OPTX/$f"/*)
   OPT_CONFIG_GUESS=$(ls "$OPT_SRC/config.guess" "$OPT_SRC"/*/config.guess 2>/dev/null | head -1)
 }
 
@@ -164,6 +163,5 @@ for opt in $OPT_LIST; do
       echo "  optional library $opt: skipped, the SDK has no $(optlib_stub "$opt")"
     fi
   fi
-  : >"$O/optlib-$opt"
 done
-rm -rf "$OPTB"
+rm -rf "$OPTB" "$OPTX"

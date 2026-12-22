@@ -380,10 +380,11 @@ make rt OPTLIBS="ncurses edit"
 make rt-all OPTLIBS=all
 ```
 
-`make rt` builds a runtime again when it lacks one of the selected libraries. A build without `OPTLIBS`  
-removes them. The sources are release archives that are downloaded into `tmp/optlibs/` and checked against  
-their SHA-256. A library whose stub the SDK of a platform does not have is skipped there. A program linked  
-against the SDK finds the library in the runtime directory.
+`make rt` builds a runtime again when its configuration changes: the SDK, `OBJC`, `COREFOUNDATION`, `LIBCXX`,  
+`ZLIB` or the selected libraries, so a build without `OPTLIBS` removes them. It also builds a runtime again  
+whose last build failed. The sources are archives that are downloaded into `tmp/optlibs/`, checked against  
+their SHA-256 and unpacked anew for each build. A library whose stub the SDK of a platform does not have is  
+skipped there. A program linked against the SDK finds the library in the runtime directory.
 
 | Name | Files | Source and license | Contents |
 |---|---|---|---|
