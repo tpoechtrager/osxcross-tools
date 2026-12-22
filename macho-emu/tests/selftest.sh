@@ -1173,14 +1173,23 @@ ubsan_check() {
 optlib_check() {
   local name=$1 lib=$2 rc; shift 2
   [ -f "$RT/$lib" ] && [ "${EMU_PREBUILT:-0}" != 1 ] || return 0
-  n=$((n+1)); rm -f "$OUT/optlib-$name"
-  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/optlib-$name.c" "$@" -o "$OUT/optlib-$name" > "$OUT/optlib-$name.ld.log" 2>&1
-  if [ ! -x "$OUT/optlib-$name" ]; then echo "FAIL optlib-$name: does not build"; fail=$((fail+1)); return; fi
-  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 300 "$OUT/optlib-$name") > "$OUT/optlib-$name.out" 2> "$OUT/optlib-$name.err"; rc=$?
-  [ $rc = 0 ] || { echo "FAIL optlib-$name: check $rc failed: $(tail -1 "$OUT/optlib-$name.err")"; fail=$((fail+1)); }
+  local t=optlib-$name${OPTLIB_TAG:-}
+  n=$((n+1)); rm -f "$OUT/$t"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/optlib-$name.c" "$@" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
+  if [ ! -x "$OUT/$t" ]; then echo "FAIL $t: does not build"; fail=$((fail+1)); return; fi
+  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 300 "$OUT/$t") > "$OUT/$t.out" 2> "$OUT/$t.err"; rc=$?
+  [ $rc = 0 ] || { echo "FAIL $t: check $rc failed: $(tail -1 "$OUT/$t.err")"; fail=$((fail+1)); }
 }
 optlibs_check() {
   optlib_check iconv libiconv.2.dylib -liconv
+  local f flags=()
+  for f in panel menu form; do
+    [ -f "$RT/lib$f.5.4.dylib" ] && flags+=(-DHAVE_$(echo $f | tr a-z A-Z) -l$f)
+  done
+  optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses
+  # A deployment target of macOS 15 binds the $NCURSES60 names.
+  [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && [ -f "$SDK/usr/include/curses.h" ] &&
+    OPTLIB_TAG=-ncurses60 optlib_check ncurses libncurses.5.4.dylib "${flags[@]}" -lncurses -mmacosx-version-min=15.0
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue

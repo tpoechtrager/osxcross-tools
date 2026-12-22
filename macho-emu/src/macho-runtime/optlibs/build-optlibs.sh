@@ -43,6 +43,7 @@ opt_fetch() {
     mv "$d/src/$f.tmp" "$d/src/$f"
   fi
   OPT_SRC=$(echo "$d/src/$f"/*)
+  OPT_CONFIG_GUESS=$(ls "$OPT_SRC/config.guess" "$OPT_SRC"/*/config.guess 2>/dev/null | head -1)
 }
 
 # opt_configure <build directory> <source directory> <arguments>...: cross configure for the runtime. Configure tests
