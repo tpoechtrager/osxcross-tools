@@ -377,6 +377,21 @@ void emu_tsd_main(void) {
 }
 #endif
 
+/* pthread_introspection_hook_install: create and destroy on the parent (destroy on the thread itself for a detached
+   one), start and terminate on the thread, as Apple's libpthread delivers them. addr and size are the stack. */
+static void (*volatile introspection_hook)(unsigned, unsigned long, void*, size_t);
+
+static void introspect(unsigned event, struct thr* th) {
+  void (*h)(unsigned, unsigned long, void*, size_t) = __atomic_load_n(&introspection_hook, ACQ);
+
+  if (h)
+    h(event, (unsigned long)th, th->stack, th->stack_size);
+}
+
+void* pthread_introspection_hook_install(void* hook) {
+  return (void*)__atomic_exchange_n(&introspection_hook, (void (*)(unsigned, unsigned long, void*, size_t))hook, SEQ);
+}
+
 static void thread_main(void* (*fn)(void*), void* arg) {
   extern void pthread_exit(void*) __attribute__((noreturn));
 #ifdef __x86_64__
@@ -388,6 +403,7 @@ static void thread_main(void* (*fn)(void*), void* arg) {
 #ifdef __i386__
   tsd_init(CUR);
 #endif
+  introspect(2, T[emu_tself()]); /* PTHREAD_INTROSPECTION_THREAD_START */
   pthread_exit(fn(arg));
 }
 
@@ -496,6 +512,7 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
   th->name[0] = 0;
   memset(th->keys, 0, sizeof th->keys);
   th->sjlj = NULL;
+  introspect(1, th); /* PTHREAD_INTROSPECTION_THREAD_CREATE */
   __atomic_add_fetch(&emu_threads, 1, SEQ);
   e = emu_tnew(block);
 
@@ -553,6 +570,11 @@ void pthread_exit(void* r) {
       break;
   }
 
+  if (id != 1) {
+    introspect(3, th); /* PTHREAD_INTROSPECTION_THREAD_TERMINATE */
+    if (__atomic_load_n(&th->detached, SEQ))
+      introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
+  }
   emu_tls_free();
   if (id != 1)
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
@@ -661,6 +683,7 @@ int pthread_join(unsigned long t, void** r) {
     *r = th->result;
   th->state = 0;
   emu_unlock(&tlock);
+  introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
   return 0;
 }
 
@@ -680,6 +703,8 @@ int pthread_detach(unsigned long t) {
   else
     th->detached = 1;
   emu_unlock(&tlock);
+  if (!e && !th->state)
+    introspect(4, th); /* PTHREAD_INTROSPECTION_THREAD_DESTROY */
   return e;
 }
 

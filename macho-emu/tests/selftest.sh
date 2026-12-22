@@ -350,7 +350,8 @@ fi
 # The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
-malloc-zone malloc-zone 0"
+malloc-zone malloc-zone 0
+pthread-introspection pthread-introspection 0 -- --timeout 60"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then

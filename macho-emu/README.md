@@ -504,7 +504,10 @@ blocked in one of them is woken. The cleanup handlers and the key destructors ru
 system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists,  
 and a signal to the calling thread is `raise`; a signal to another thread fails with `ENOSYS`.  
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
-(`PTHREAD_KEYS_MAX`).
+(`PTHREAD_KEYS_MAX`).  
+The hook of `pthread_introspection_hook_install` gets the events of Apple's libpthread: create and destroy  
+on the creating or joining thread, start and terminate on the thread itself, and destroy of a detached  
+thread on the thread itself. The address and size are those of the stack.
 
 ### Time and CPUs
 
