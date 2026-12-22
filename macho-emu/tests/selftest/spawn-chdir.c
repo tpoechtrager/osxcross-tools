@@ -7,6 +7,7 @@
 #include <sys/param.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 // The iOS SDK marks it unavailable.
 int add_chdir(posix_spawn_file_actions_t*, const char*) __asm("_posix_spawn_file_actions_addchdir_np");

@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 static int run_child(char** argv, char** envp, int mode, int* out) {
   int fds[2];

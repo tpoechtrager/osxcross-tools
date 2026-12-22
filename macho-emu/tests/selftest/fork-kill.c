@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 static void* spin(void* arg) {
   for (volatile unsigned long i = 0;; i++) {

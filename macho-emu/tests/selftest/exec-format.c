@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 static int n;
 #define CHECK(c) do { n++; if (!(c)) { fprintf(stderr, "check %d: errno %d\n", n, errno); return n; } } while (0)
