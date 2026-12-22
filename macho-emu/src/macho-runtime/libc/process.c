@@ -370,6 +370,7 @@ int getrusage(int who, struct rusage* usage) {
 }
 
 extern int emu_fork(void);
+extern void emu_mach_after_fork(void); /* mach-ipc.c: the child has no Mach port rights */
 extern int emu_execve(const char*, char* const[], char* const[], const uint32_t*);
 extern char** environ;
 
@@ -430,6 +431,8 @@ long emu_fork_try(void) { /* called by fork.S; -1000 starts the child described 
     errno = -r;
     return -1;
   }
+  if (r == 0)
+    emu_mach_after_fork();
 
   return r;
 }
@@ -511,6 +514,8 @@ pid_t fork(void) {
     errno = -r;
     return -1;
   }
+  if (r == 0)
+    emu_mach_after_fork();
 
   return r;
 }

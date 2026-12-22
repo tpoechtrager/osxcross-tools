@@ -315,6 +315,16 @@ proc-fds proc-fds 0 -- --timeout 60
 proc-spawn proc-spawn 0 -- --timeout 60
 proc-wait proc-wait 0 -- --timeout 60
 proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
+# Mach IPC (libc/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork). With --native
+# and real threads, fork works as vfork and the child would use the parent's ports; with --green-threads the forked
+# child crashes (fork-exec too).
+TABLE="$TABLE
+mach-ipc mach-ipc 0 -- --timeout 60
+mach-ipc-proc mach-ipc-proc 0 -- --timeout 60
+mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork"
+[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^mach-ipc-fork ')
+# The watchOS SDK marks mach_msg unavailable.
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc');; esac
 # Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
 TABLE="$TABLE
 signals signals 0 -- --timeout 60

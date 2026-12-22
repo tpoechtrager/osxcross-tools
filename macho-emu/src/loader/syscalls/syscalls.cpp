@@ -378,6 +378,10 @@ void Syscalls::dispatchCall() {
       sysDyld(r0);
       return;
 
+    case guest::Call::MachSession:
+      sysMachSession(r0, r1);
+      return;
+
     case guest::Call::Wait:
       sysWait(r0, r1, r2);
       return;

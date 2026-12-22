@@ -195,10 +195,10 @@ int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count
   if (!state_layout(flavor, &header) || *count < (unsigned)(header + STATE_WORDS))
     return 4; /* KERN_INVALID_ARGUMENT */
   n = emu_thread_ctl(2, thread, words, NWORDS);
-  if (n < 0 || n > NWORDS)
+  if (n <= 5) /* the error of the loader (KERN_INVALID_ARGUMENT, KERN_FAILURE), else the number of words */
+    return n > 0 ? (int)n : 5;
+  if (n > NWORDS)
     return 4;
-  if (n == 0)
-    return 5; /* KERN_FAILURE */
   for (unsigned i = 0; i < (unsigned)(header + STATE_WORDS); i++)
     state[i] = 0;
   if (header) {

@@ -75,6 +75,7 @@ enum Call : uint64_t {
   Kqueue = 0x1150, // kqueue and kevent (syscalls/kqueue.cpp)
   FutexWaitSig = 0x1100, // emu_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the wait
   VmQuery = 0x10a0, // the mappings for mach_vm_region and the address limits of task_info (syscalls/memory.cpp)
+  MachSession = 0x1180, // the directory of the run for Mach IPC between processes (syscalls/mach.cpp)
 };
 
 } // namespace guest

@@ -1,0 +1,214 @@
+== rights
+receive: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+insert make_send: 0
+receive+send: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+insert make_send again: 0
+send x2: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+insert under other name: 0x15
+insert copy_send: 0
+send x3: type r=0 t=0x30000 refs send=3 once=0 recv=1 dead=0 set=0
+mod_refs send -1: 0
+mod_refs send -5: 0x12
+mod_refs send +1: 0
+mod_refs receive +1: 0x12
+mod_refs send_once -1: 0x11
+send x3 again: type r=0 t=0x30000 refs send=3 once=0 recv=1 dead=0 set=0
+deallocate: 0
+send x2 after deallocate: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+deallocate x2: 0 0
+receive only: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+deallocate receive only: 0x11
+mod_refs send -1 without send: 0x11
+insert make_send_once: 0xd
+insert move_receive: 0
+mod_refs receive -1: 0
+destroyed: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+mod_refs receive -1 again: 0xf
+deallocate unknown name: 0xf
+allocate bad right: 0x12
+allocate dead name: 0
+allocated dead name: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=1 set=0
+mod_refs dead +2: 0
+dead name x3: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=3 set=0
+mod_refs dead -3: 0
+dead name gone: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+allocate_name: 0
+allocate_name: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+allocate_name again: 0xd
+destroy: 0
+destroy: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+== simple
+send make_send: 0
+after make_send in message: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+receive: 0 id=100 size=88 bits=0x1100 local=1 remote=0 voucher=0 body=hello trailer type=0 size=8
+send to receive right only: 0x10000003
+send to null: 0x10000003
+send to bad name: 0x10000003
+send bad disposition: 0x10000010
+send copy_send: 0
+after copy_send: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+send move_send: 0
+after move_send: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+receive audit trailer: 0 id=101 bits=0x1100 trailer size=52 seqno=1 uid=1 pid=1
+receive seqno trailer: 0 id=102 bits=0x1100 trailer size=12 seqno=2
+receive empty, timeout 0: 0x10004003
+receive empty, timeout 100: 0x10004003 waited=1
+receive bad name: 0x10004002
+receive null: 0x10004002
+too large: 0x10004004 size=24 id=200
+too large, then: 0x10004003
+too large with RCV_LARGE: 0x10004004 size=88 id=0
+then: 0 id=201
+buffer without trailer room: 0x10004003
+message fits, trailer does not: 0x10004004 size=24
+then: 0x10004003 id=0
+limits: 0 qlimit=5 count=1
+send 0: 0
+send 1: 0
+send 2: 0
+send 3: 0
+send 4: 0
+send 5: 0x10000004
+send 6: 0x10000004
+status: 0 msgcount=5 qlimit=5 seqno=6 mscount=3 srights=1 sorights=0 count=10
+set qlimit 2: 0
+drain 0: 0 id=300
+drain 1: 0 id=301
+drain 2: 0 id=302
+drain 3: 0 id=303
+drain 4: 0 id=304
+drain 5: 0x10004003 id=0
+send with qlimit 2, 0: 0
+send with qlimit 2, 1: 0
+send with qlimit 2, 2: 0x10000004
+set qlimit 0: 0
+send with qlimit 0: 0x10000004
+set qlimit max+1: 0x12
+== reply ports
+mig_get_reply_port twice equal: 1 nonzero: 1
+mig reply port: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+new mig reply port after dealloc: 1
+request: 0
+server receive: 0 bits=0x1112 reply is new name=1
+send-once right: type r=0 t=0x40000 refs send=0 once=1 recv=0 dead=0 set=0
+reply: 0
+send-once right after reply: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+client receive: 0 id=700 bits=0x1200 local=1
+deallocate send-once: 0
+notification: 0 id=71 bits=0x1200 size=24
+send+receive without reply: 0x10004003
+send+receive on bad name: 0x10004002
+pending send-once: type r=0 t=0x40000 refs send=0 once=1 recv=0 dead=0 set=0
+mach_reply_port: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+== complex
+send complex: 0
+a with right in flight: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+receive complex: 0 bits=0x80001100 size_ok=1 count=3 tail=0x12345678
+port descriptor: same name=1 disposition=17 type=0
+a after receive: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+ool: new address=1 size=10000 copy=1 deallocate=1 type=1 equal=1
+ool ports: count=2 disposition=17 type=2 copy=1 deallocate=1 names=1 1
+b after receive: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+c after receive: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+send move_receive: 0
+c in flight: type r=0 t=0x10000 refs send=1 once=0 recv=0 dead=0 set=0
+receive move_receive: 0 disposition=16
+c received: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+send bad port descriptor: 0x1000000a
+then receive: 0x10004003
+b in flight: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+b received: type r=0 t=0x30000 refs send=3 once=0 recv=1 dead=0 set=0
+b after mach_msg_destroy: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+data unchanged: 1
+== port sets
+allocate set: 0
+set: type r=0 t=0x80000 refs send=0 once=0 recv=0 dead=0 set=1
+move a: 0
+insert b: 0
+insert b again: 0xb
+set status: 0 count=2
+receive on set: 0 id=900 from b=1
+receive on member: 0 id=901
+receive on empty set: 0x10004003
+send to set: 0x10000003
+extract a: 0
+extract a again: 0xc
+move b out (null): 0
+allocate set2: 0
+move a to set2: 0
+move a to set: 0
+set2 status: 0 count=0
+destroy set with member: 0
+a after set destroyed: type r=0 t=0x20000 refs send=0 once=0 recv=1 dead=0 set=0
+set after destroy: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+deallocate set2: 0
+== dead names
+destroy receive with sends: 0
+dead name: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=2 set=0
+send to dead name: 0x10000003
+receive on dead name: 0x10004002
+deallocate dead: 0
+dead name after deallocate: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=1 set=0
+deallocate dead: 0
+dead name gone: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+extract make_send_once: 0 new name=1
+extracted send-once: type r=0 t=0x40000 refs send=0 once=1 recv=0 dead=0 set=0
+send-once after port died: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=1 set=0
+send to dead send-once: 0x10000003
+dead send-once after send: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=1 set=0
+queue receive right: 0
+carried after queue died: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+== threads
+send to waiting thread: 0
+thread received: 0 id=1000
+destroy port of waiting thread: 0
+thread result: 0x10004006
+blocked send: 0
+thread received: 0 id=1100
+== construct
+construct: 0
+constructed: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+qlimit: 3
+destruct with wrong srdelta: 0x12
+after failed destruct: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+destruct: 0
+destructed: type r=0xf t=0 refs send=0 once=0 recv=0 dead=0 set=0
+construct guarded: 0
+destruct with wrong guard: skipped
+destruct guarded: 0
+== bootstrap
+task_get_special_port: 0 equal=1 nonzero=1
+task_get_bootstrap_port: 0 equal=1
+look_up unknown: 1102 (Unknown service name)
+register: 0
+look_up: 0 same name=1
+registered port: type r=0 t=0x30000 refs send=2 once=0 recv=1 dead=0 set=0
+send to looked up: 0
+receive: 0 id=1200
+register again: 1101
+check_in registered: 1103
+check_in unknown: 0
+look_up null: 268435459
+destruct registered: 0
+bootstrap_strerror(1100): Permission denied
+bootstrap_strerror(1101): Service name already exists
+bootstrap_strerror(1102): Unknown service name
+bootstrap_strerror(1103): Service is already active
+bootstrap_strerror(1104): Too many lookups were requested in one request
+bootstrap_strerror(1105): Out of memory
+bootstrap_strerror(1106): unknown error code
+== notifications
+request port-destroyed: 0 previous=0
+destroy receive right: 0
+port after destroy: type r=0 t=0x10000 refs send=1 once=0 recv=0 dead=0 set=0
+port-destroyed notification: 0 id=69 bits=0x80001200 size=40 count=1 disposition=16 same name=1
+port back: type r=0 t=0x30000 refs send=1 once=0 recv=1 dead=0 set=0
+queued message kept: 0 id=1300
+request dead-name on a receive right: 0
+request dead-name on a send-once right: 0 previous=0
+dead-name notification: 0 id=72 bits=0x1200 size=36 name=1
+dead send-once name: type r=0 t=0x100000 refs send=0 once=0 recv=0 dead=2 set=0
+request no-senders: 0 previous=0
+deallocate the last send right: 0
+no-senders notification: 0 id=70 bits=0x1200 size=36 mscount=0
+== end
