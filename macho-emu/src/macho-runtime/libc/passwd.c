@@ -282,6 +282,48 @@ int initgroups(const char* name, int basegid) {
   return -1;
 }
 
+/* The base group first, then the groups of /etc/group that list NAME. With too small a list the result is -1. */
+int getgrouplist(const char* name, int basegid, int* groups, int* count) {
+  char* f[MAXFIELDS];
+  char* text = read_file("/etc/group");
+  char* pos = text;
+  int n = 0, max = *count, full = 0;
+
+  if (max > 0)
+    groups[n++] = basegid;
+  else
+    full = 1;
+
+  while (pos && *pos) {
+    if (next_line(&pos, f) != 4)
+      continue;
+
+    gid_t gid = (gid_t)strtoul(f[2], NULL, 10);
+    char* save = NULL;
+
+    for (char* m = strtok_r(f[3], ",", &save); m; m = strtok_r(NULL, ",", &save)) {
+      if (strcmp(m, name))
+        continue;
+
+      int i = 0;
+
+      while (i < n && groups[i] != (int)gid)
+        i++;
+      if (i < n)
+        break;
+      if (n < max)
+        groups[n++] = (int)gid;
+      else
+        full = 1;
+      break;
+    }
+  }
+
+  free(text);
+  *count = n;
+  return full ? -1 : 0;
+}
+
 /* ---- shells ---- */
 static char* sh_file;
 static char* sh_pos;

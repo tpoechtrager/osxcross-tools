@@ -697,3 +697,169 @@ int ftw(const char* path, int (*fn)(const char*, const struct stat*, int), int n
   (void)nopenfd;
   return walk(&w, path);
 }
+
+/* ---- BSD calls, as for a process without privileges on macOS 26 ---- */
+
+/* No file system of the host stores Darwin's file flags: clearing them succeeds, setting one fails with ENOTSUP. */
+static int set_flags(const char* path, uint32_t flags, int nofollow) {
+  struct stat st;
+
+  if ((nofollow ? lstat : stat)(path, &st))
+    return -1;
+  if (flags) {
+    errno = ENOTSUP;
+    return -1;
+  }
+  return 0;
+}
+
+int chflags(const char* path, unsigned int flags) {
+  return set_flags(path, flags, 0);
+}
+
+int lchflags(const char* path, unsigned int flags) {
+  return set_flags(path, flags, 1);
+}
+
+/* Linux cannot change the mode of a symbolic link; macOS can. */
+int lchmod(const char* path, mode_t mode) {
+  struct stat st;
+
+  if (lstat(path, &st))
+    return -1;
+  if (S_ISLNK(st.st_mode)) {
+    errno = ENOTSUP;
+    return -1;
+  }
+  return chmod(path, mode);
+}
+
+/* Only a FIFO can be made without privileges. */
+int mknodat(int fd, const char* path, mode_t mode, dev_t dev) {
+  (void)dev;
+  if (S_ISFIFO(mode))
+    return mkfifoat(fd, path, mode & 07777);
+  errno = EPERM;
+  return -1;
+}
+
+int mknod(const char* path, mode_t mode, dev_t dev) {
+  return mknodat(AT_FDCWD, path, mode, dev);
+}
+
+/* Buffers are written by the host as it sees fit. */
+void sync(void) {
+}
+
+static ssize_t pvector(int fd, const struct iovec* iov, int count, off_t at, int out) {
+  ssize_t total = 0;
+
+  if (count < 0 || count > IOV_MAX || at < 0) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  for (int i = 0; i < count; i++) {
+    if (!iov[i].iov_len)
+      continue;
+    ssize_t n = out ? pwrite(fd, iov[i].iov_base, iov[i].iov_len, at + total)
+                    : pread(fd, iov[i].iov_base, iov[i].iov_len, at + total);
+
+    if (n < 0)
+      return total ? total : -1;
+    total += n;
+
+    if ((size_t)n < iov[i].iov_len)
+      break;
+  }
+
+  return total;
+}
+
+ssize_t preadv(int fd, const struct iovec* iov, int count, off_t at) {
+  return pvector(fd, iov, count, at, 0);
+}
+
+ssize_t pwritev(int fd, const struct iovec* iov, int count, off_t at) {
+  return pvector(fd, iov, count, at, 1);
+}
+
+/* lockf() locks a section from the current offset, as BSD does it with fcntl record locks. */
+int lockf(int fd, int func, off_t size) {
+  struct flock l;
+
+  memset(&l, 0, sizeof l);
+  l.l_whence = SEEK_CUR;
+  l.l_len = size;
+  l.l_type = F_WRLCK;
+
+  switch (func) {
+    case F_ULOCK:
+      l.l_type = F_UNLCK;
+      return fcntl(fd, F_SETLK, &l);
+    case F_LOCK:
+      return fcntl(fd, F_SETLKW, &l);
+    case F_TLOCK:
+      return fcntl(fd, F_SETLK, &l);
+    case F_TEST:
+      if (fcntl(fd, F_GETLK, &l))
+        return -1;
+      if (l.l_type == F_UNLCK || l.l_pid == getpid())
+        return 0;
+      errno = EAGAIN;
+      return -1;
+  }
+
+  errno = EINVAL;
+  return -1;
+}
+
+/* ---- POSIX shared memory ---- */
+
+/* An object is a file in /dev/shm of the host, so that processes share it by name. Unlike on macOS, ftruncate can
+   change its size again and does not round it up to whole pages, and read and write work on it. */
+#define SHM_NAME_MAX 31 /* PSHMNAMLEN */
+#define SHM_PREFIX "/dev/shm/darwin."
+
+static int shm_path(const char* name, char* path, size_t size) {
+  if (strlen(name) > SHM_NAME_MAX) {
+    errno = ENAMETOOLONG;
+    return -1;
+  }
+
+  strlcpy(path, SHM_PREFIX, size);
+  size_t n = strlen(path);
+
+  /* A '/' inside the name is part of the name. */
+  for (const char* p = name[0] == '/' ? name + 1 : name; *p && n + 1 < size; p++)
+    path[n++] = *p == '/' ? '\\' : *p;
+  path[n] = 0;
+  return 0;
+}
+
+int shm_open(const char* name, int flags, ...) {
+  char path[sizeof SHM_PREFIX + SHM_NAME_MAX + 1];
+  int mode = 0;
+
+  if (flags & O_CREAT) {
+    va_list ap;
+    va_start(ap, flags);
+    mode = va_arg(ap, int);
+    va_end(ap);
+  }
+
+  if (shm_path(name, path, sizeof path))
+    return -1;
+
+  int fd = open(path, flags | O_NOFOLLOW, mode);
+
+  if (fd >= 0)
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+  return fd;
+}
+
+int shm_unlink(const char* name) {
+  char path[sizeof SHM_PREFIX + SHM_NAME_MAX + 1];
+
+  return shm_path(name, path, sizeof path) ? -1 : unlink(path);
+}

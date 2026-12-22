@@ -161,6 +161,15 @@ int* __h_errno(void) {
   return &h_errno;
 }
 
+const char* hstrerror(int error) {
+  static const char* const text[] = {"Resolver Error 0 (no error)", "Unknown host", "Host name lookup failure",
+                                     "Unknown server error", "No address associated with name"};
+
+  if (error < 0)
+    return "Resolver internal error";
+  return error < (int)(sizeof text / sizeof *text) ? text[error] : "Unknown resolver error";
+}
+
 static struct hostent he;
 static char* he_aliases[1];
 static char* he_addrs[2];

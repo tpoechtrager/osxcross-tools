@@ -3,12 +3,14 @@
    submaps and no shared cache: every region has depth 0. The counters of resident, shared and dirty pages are 0. */
 #include <stdint.h>
 #include <string.h>
+#include <unistd.h>
 
 typedef unsigned int port_t;
 
 #define KERN_OK 0
 #define KERN_INVALID_ADDRESS 1
 #define KERN_INVALID_ARGUMENT 4
+#define KERN_FAILURE 5
 
 /* vm_region_submap_info_64 of <mach/vm_region.h> in its latest version (V3), which older SDKs do not have yet,
    and the counts of its versions in 32-bit words. The short layout is the first fields up to ref_count, then
@@ -109,4 +111,96 @@ int vm_region_recurse_64(port_t task, unsigned long* addr, unsigned long* size, 
   }
 
   return r;
+}
+
+/* vm_region_basic_info_64 of <mach/vm_region.h>. */
+#pragma pack(push, 4)
+struct basic_info_64 {
+  int protection, max_protection, inheritance, is_submap, reserved;
+  uint64_t offset;
+  int behavior;
+  unsigned short user_wired_count;
+};
+#pragma pack(pop)
+
+enum { BASIC_INFO_64 = 9, COUNT_BASIC_64 = sizeof(struct basic_info_64) / 4 };
+
+int mach_vm_region(port_t task, uint64_t* addr, uint64_t* size, int flavor, int* info, unsigned* count,
+                   port_t* object) {
+  struct submap_short_info s;
+  struct basic_info_64 b;
+  unsigned depth = 0, n = COUNT_SHORT;
+
+  if (flavor != BASIC_INFO_64 && flavor != BASIC_INFO_64 + 1) /* and VM_REGION_BASIC_INFO */
+    return KERN_INVALID_ARGUMENT;
+  if (*count < COUNT_BASIC_64)
+    return KERN_INVALID_ARGUMENT;
+
+  int r = region(task, addr, size, &depth, (int*)&s, &n);
+
+  if (r != KERN_OK)
+    return r;
+  memset(&b, 0, sizeof b);
+  b.protection = s.protection;
+  b.max_protection = s.max_protection;
+  b.inheritance = s.inheritance;
+  memcpy(info, &b, sizeof b);
+  *count = COUNT_BASIC_64;
+  *object = 0;
+  return KERN_OK;
+}
+
+/* Only the own task can be named. */
+int task_for_pid(port_t task, int pid, port_t* out) {
+  if (task != mach_task_self_ || pid != getpid())
+    return KERN_FAILURE;
+  *out = mach_task_self_;
+  return KERN_OK;
+}
+
+/* Whether [addr, addr+size) is mapped with PROT throughout. */
+static int accessible(uint64_t addr, uint64_t size, int prot) {
+  uint64_t end = addr + size;
+
+  if (end < addr)
+    return 0;
+  while (addr < end) {
+    uint64_t b[3];
+
+    if (addr != (unsigned long)addr || emu_vm_query(0, (unsigned long)addr, b) != 0 || b[0] > addr ||
+        !(b[2] & (unsigned)prot))
+      return 0;
+    addr = b[1];
+  }
+  return 1;
+}
+
+int mach_vm_read_overwrite(port_t task, uint64_t addr, uint64_t size, uint64_t data, uint64_t* out_size) {
+  if (task != mach_task_self_)
+    return KERN_INVALID_ARGUMENT;
+  if (!accessible(addr, size, 1) || !accessible(data, size, 2))
+    return KERN_INVALID_ADDRESS;
+  memmove((void*)(uintptr_t)data, (const void*)(uintptr_t)addr, (size_t)size);
+  *out_size = size;
+  return KERN_OK;
+}
+
+int mach_vm_write(port_t task, uint64_t addr, uintptr_t data, unsigned size) {
+  if (task != mach_task_self_)
+    return KERN_INVALID_ARGUMENT;
+  if (!accessible(addr, size, 2) || !accessible(data, size, 1))
+    return KERN_INVALID_ADDRESS;
+  memmove((void*)(uintptr_t)addr, (const void*)data, size);
+  return KERN_OK;
+}
+
+/* Suspending the own task would stop its only way to resume it. */
+int task_suspend(port_t task) {
+  (void)task;
+  return KERN_FAILURE;
+}
+
+int task_resume(port_t task) {
+  (void)task;
+  return KERN_FAILURE;
 }

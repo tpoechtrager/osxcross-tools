@@ -1,0 +1,54 @@
+chflags 0: 0 errno 0
+chflags missing: -1 errno 2
+lchflags 0: 0 errno 0
+lchmod file: 0 errno 0
+file mode 600
+mknod fifo: 0 errno 0
+fifo 1
+mknod exists: -1 errno 17
+mknod chr: -1 errno 1
+pwritev: 6 errno 0
+preadv: 5 errno 0
+[bcd][ef] off 0
+preadv neg: -1 errno 22
+pwritev count: -1 errno 22
+lockf tlock: 0 errno 0
+lockf test: 0 errno 0
+lockf ulock: 0 errno 0
+lockf bad: -1 errno 22
+lockf ro: -1 errno 9
+nice 0: 0 errno 0
+nice 5: 5 errno 0
+nice -5: -1 errno 1
+nice 0: 5 errno 0
+getgrouplist 0 n>0 1 first is base 1
+nouser 0 4242
+sethostname: -1 errno 1
+hstrerror -2 Resolver internal error
+hstrerror -1 Resolver internal error
+hstrerror 0 Resolver Error 0 (no error)
+hstrerror 1 Unknown host
+hstrerror 2 Host name lookup failure
+hstrerror 3 Unknown server error
+hstrerror 4 No address associated with name
+hstrerror 5 Unknown resolver error
+shm 1 flags 1
+shm excl: -1 errno 17
+size 0 mode 600
+ftruncate: 0 errno 0
+size at least 100 1
+map shared
+shm unlink: 0 errno 0
+shm unlink again: -1 errno 2
+shm open gone: -1 errno 2
+shm long: -1 errno 63
+shm noslash 1
+task_for_pid self 0 1
+task_for_pid 1 5
+read 0 3 1
+read bad 1
+write 0 xy
+write bad 1
+region 0 in 1 prot 3 max 7 off 1
+region end 1
+setpgrp 1

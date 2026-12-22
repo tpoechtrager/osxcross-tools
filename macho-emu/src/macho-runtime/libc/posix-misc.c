@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -327,4 +328,48 @@ int syscall(int number, ...) {
     return -1;
   }
   return (int)r;
+}
+
+int nice(int increment) {
+  errno = 0;
+
+  int old = getpriority(PRIO_PROCESS, 0);
+
+  if (old == -1 && errno)
+    return -1;
+  if (setpriority(PRIO_PROCESS, 0, old + increment)) {
+    if (errno == EACCES)
+      errno = EPERM;
+    return -1;
+  }
+  return getpriority(PRIO_PROCESS, 0);
+}
+
+/* The BSD form without arguments returns the new process group. */
+pid_t setpgrp(void) {
+  return setpgid(0, 0) ? -1 : getpgrp();
+}
+
+int sethostname(const char* name, int length) {
+  (void)name;
+  (void)length;
+  errno = EPERM;
+  return -1;
+}
+
+int getgroups_extsn(int, gid_t*) __asm("_getgroups$DARWIN_EXTSN");
+int getgroups_extsn(int n, gid_t* groups) {
+  return getgroups(n, groups);
+}
+
+/* The streams here take any descriptor, which is what the extension of fdopen is about. */
+FILE* fdopen_extsn(int, const char*) __asm("_fdopen$DARWIN_EXTSN");
+FILE* fdopen_extsn(int fd, const char* mode) {
+  return fdopen(fd, mode);
+}
+
+/* There is no dyld shared cache. */
+int _dyld_shared_cache_contains_path(const char* path) {
+  (void)path;
+  return 0;
 }
