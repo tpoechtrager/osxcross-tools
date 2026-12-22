@@ -62,6 +62,7 @@ constexpr uint32_t CPUSubtypePPC970 = 100;
 
 constexpr uint32_t FileTypeObject = 1;
 constexpr uint32_t FileTypeExecute = 2;
+constexpr uint32_t FileTypePreload = 5;
 constexpr uint32_t FileTypeDylib = 6;
 constexpr uint32_t FileTypeDylinker = 7;
 constexpr uint32_t FileTypeBundle = 8;
