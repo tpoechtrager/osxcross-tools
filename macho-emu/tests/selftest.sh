@@ -249,6 +249,7 @@ libc-match-uuid libc-match-uuid 0
 libc-getdate libc-getdate 0
 bsd-compat bsd-compat 0
 getopt-long getopt-long 0
+args-layout args-layout 0 -- --env A=1 --env BB=22
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0
