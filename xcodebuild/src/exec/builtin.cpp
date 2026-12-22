@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "common/base/util/file.h"
+#include "common/codesign/signature/entitlements.h"
 #include "common/base/util/text.h"
 #include "exec/info-plist.h"
 
@@ -175,6 +176,21 @@ bool runProductPackaging(const plan::Step &step, std::string &error) {
   return writeContent(output, step.content, error);
 }
 
+// derq query -f xml -i <entitlements> -o <file> --raw: writes the entitlements
+// in DER.
+bool runDERQuery(const plan::Step &step, std::string &error) {
+  util::Bytes data;
+  util::Bytes der;
+
+  if (step.inputs.empty() || !util::readFile(step.inputs[0], data)) {
+    error = "unable to read the entitlements";
+    return false;
+  }
+
+  return signature::encodeEntitlements(util::toString(data), der, error) &&
+         writeContent(step.outputs[0], util::toString(der), error);
+}
+
 // UTF-16 code units of UTF-8 text. False for bytes that are not UTF-8.
 bool decodeUTF8(const std::string &text, std::vector<unsigned> &units) {
   for (size_t i = 0; i < text.size();) {
@@ -227,6 +243,7 @@ bool decodeUTF8(const std::string &text, std::vector<unsigned> &units) {
 bool isBuiltin(const plan::Step &step) {
   return step.command.empty() ||
          util::startsWith(step.command[0], "builtin-") ||
+         step.kind == "ProcessProductPackagingDER" ||
          step.kind == "MkDir" || step.kind == "SymLink" || step.kind == "Touch";
 }
 
@@ -278,6 +295,9 @@ bool runBuiltin(const plan::Step &step, const settings::Table &table,
   if (name == "builtin-infoPlistUtility")
     return processInfoPlist(std::vector<std::string>(c.begin() + 1, c.end()),
                             table, error);
+
+  if (step.kind == "ProcessProductPackagingDER")
+    return runDERQuery(step, error);
 
   if (name == "builtin-productPackagingUtility")
     return runProductPackaging(step, error);

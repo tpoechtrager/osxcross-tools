@@ -21,6 +21,7 @@
 
 #include "common/base/plist/openstep.h"
 #include "common/base/util/file.h"
+#include "settings/plist.h"
 
 namespace exec {
 namespace {
@@ -73,17 +74,6 @@ void setIfMissing(plist::Value &dict, const char *key,
 // A type or creator code in PkgInfo.
 std::string getFourCharacters(const plist::Value &value) {
   return value.isString() && value.string.size() == 4 ? value.string : "????";
-}
-
-// Expands the build settings in every string of a value.
-void expand(plist::Value &value, const settings::Table &table) {
-  if (value.type == plist::Value::STRING) {
-    value.string = table.expand(value.string);
-    return;
-  }
-
-  for (plist::Value &member : value.values)
-    expand(member, table);
 }
 
 // Compares versions such as 10.13 and 12.0. False for an empty version.
@@ -486,7 +476,7 @@ bool processInfoPlist(const std::vector<std::string> &args,
   }
 
   if (expandSettings)
-    expand(dict, table);
+    settings::expandPropertyList(dict, table, /*expandKeys=*/false);
 
   if (table.isYes("GENERATE_INFOPLIST_FILE"))
     addGeneratedInfoPlistKeys(dict, table, productType);

@@ -844,17 +844,11 @@ PLAN_SKIPPED_LOGS = {
         "header as it is",
     ("prefix-header", "build-m3_PchYesNotUsed.txt"):
         "the same as build-m3_PchYes.txt",
-    ("tool", "build-m3_Sim.txt"):
-        "a simulator links the entitlements into the binary "
-        "(-sectcreate __entitlements and __ents_der, <product>-Simulated."
-        "xcent); the DER file needs derq, a tool of macOS",
     ("framework", "build-m3_Sim.txt"):
         "the deployment target is the version of the simulator SDK: "
         "26.5 on the Mac, that of OSXCross here",
-    ("ios-app", "build-m3_SimSign.txt"):
-        "the same as tool/build-m3_Sim.txt",
-    ("ios-app", "build-m3_SimEnt.txt"):
-        "the same as tool/build-m3_Sim.txt",
+    ("tool", "build-m3_Sim.txt"):
+        "the same as framework/build-m3_Sim.txt",
     ("m3-types", "build-m3_Mac.txt"):
         "a .defs file needs mig, which OSXCross does not have",
     ("m3-types", "build-m3_Ios.txt"):

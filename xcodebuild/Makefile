@@ -39,7 +39,7 @@ OBJS = $(addprefix $(OBJ)/,$(LIB_SRCS:.cpp=.o) main.o)
 # xcodebuild uses only the builtin MD5 of the crypto module, so it does not
 # use OpenSSL (ENABLE_OPENSSL=1 would).
 ENABLE_OPENSSL ?= 0
-COMMON_MODULES = crypto
+COMMON_MODULES = codesign crypto
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 PCH ?= 1
 COMMON_PCH = $(PCH)

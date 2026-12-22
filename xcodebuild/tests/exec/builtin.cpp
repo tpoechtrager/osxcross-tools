@@ -224,6 +224,23 @@ TEST("entitlements are written as planned") {
   CHECK_CONTAINS(error, "missing.entitlements\" could not be opened");
 }
 
+TEST("entitlements in DER") {
+  const std::string file = ut::tmpDir() + "/a.xcent";
+  REQUIRE(ut::writeFile(file, "<plist version=\"1.0\"><dict><key>a</key>"
+                              "<true/></dict></plist>"));
+  plan::Step step = makeStep("ProcessProductPackagingDER",
+                             {"/usr/bin/derq", "query", "-f", "xml", "-i",
+                              file, "-o", file + ".der", "--raw"});
+  step.inputs = {file};
+  step.outputs = {file + ".der"};
+  std::string error;
+  REQUIRE(run(step, error));
+  std::string der;
+  REQUIRE(ut::readFile(file + ".der", der));
+  CHECK_EQ(der, std::string("\x70\x0d\x02\x01\x01\xb0\x08\x30\x06\x0c\x01"
+                            "a\x01\x01\xff"));
+}
+
 TEST("an unknown builtin command") {
   std::string error;
   CHECK(!run(makeStep("X", {"builtin-nope"}), error));

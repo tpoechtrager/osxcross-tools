@@ -1152,6 +1152,77 @@ TEST("entitlements of the sandbox, the hardened runtime and none") {
   CHECK_NOT_CONTAINS(join(sign->command), "--entitlements");
 }
 
+TEST("references in a file with entitlements") {
+  const std::string file = ut::tmpDir() + "/e.plist";
+  REQUIRE(ut::writeFile(
+      file, "<plist version=\"1.0\"><dict>"
+            "<key>keychain-access-groups</key><array>"
+            "<string>$(AppIdentifierPrefix)$(CFBundleIdentifier)</string>"
+            "</array><key>$(PRODUCT_NAME)</key><string>a$(UNDEFINED)b"
+            "</string><key>com.apple.security.get-task-allow</key><false/>"
+            "</dict></plist>"));
+  Planned p;
+  makePlan("tool", "tool",
+           {{"ARCHS", "x86_64"},
+            {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.tool"},
+            {"CODE_SIGN_ENTITLEMENTS", file}},
+           p);
+  const plan::Step *packaging = findStep(p.steps, "ProcessProductPackaging");
+  REQUIRE(packaging);
+  CHECK_CONTAINS(packaging->content,
+                 "<dict>\n\t<key>com.apple.security.get-task-allow</key>\n"
+                 "\t<false/>\n\t<key>keychain-access-groups</key>\n"
+                 "\t<array>\n\t\t<string>org.example.tool</string>\n"
+                 "\t</array>\n\t<key>tool</key>\n\t<string>ab</string>\n");
+}
+
+TEST("the entitlements of an app for a simulator") {
+  // They go into sections of the executable; the signature gets none.
+  const std::string file = ut::tmpDir() + "/e.plist";
+  REQUIRE(ut::writeFile(
+      file, "<plist version=\"1.0\"><dict>"
+            "<key>com.apple.security.app-sandbox</key><true/>"
+            "<key>com.apple.security.application-groups</key>"
+            "<string>g</string><key>k</key>"
+            "<string>$(AppIdentifierPrefix)k</string></dict></plist>"));
+  Planned p;
+  makePlan("ios-app", "ios-app",
+           {{"SDKROOT", "iphonesimulator"},
+            {"CODE_SIGNING_ALLOWED", "YES"},
+            {"CODE_SIGN_IDENTITY", "-"},
+            {"PRODUCT_BUNDLE_IDENTIFIER", "org.example.app"},
+            {"CODE_SIGN_ENTITLEMENTS", file}},
+           p);
+  const plan::Step *simulated = nullptr;
+  const plan::Step *signedOnes = nullptr;
+
+  for (const plan::Step &step : p.steps) {
+    if (step.kind == "ProcessProductPackaging")
+      (join(step.outputs).find("-Simulated.xcent") != std::string::npos
+           ? simulated
+           : signedOnes) = &step;
+  }
+
+  REQUIRE(simulated);
+  REQUIRE(signedOnes);
+  CHECK_CONTAINS(signedOnes->content, "<dict/>");
+  CHECK_CONTAINS(simulated->content,
+                 "<dict>\n\t<key>application-identifier</key>\n"
+                 "\t<string>FAKETEAMID.org.example.app</string>\n"
+                 "\t<key>com.apple.security.application-groups</key>\n"
+                 "\t<string>g</string>\n\t<key>k</key>\n"
+                 "\t<string>FAKETEAMID.k</string>\n</dict>");
+  const std::string path = join(simulated->outputs);
+  const plan::Step *link = findStep(p.steps, "Ld");
+  REQUIRE(link);
+  CHECK_CONTAINS(join(link->command),
+                 "-Xlinker -sectcreate -Xlinker __TEXT -Xlinker "
+                 "__entitlements -Xlinker " + path +
+                     " -Xlinker -sectcreate -Xlinker __TEXT -Xlinker "
+                     "__ents_der -Xlinker " + path +
+                     ".der -framework UIKit -Xlinker -no_adhoc_codesign");
+}
+
 TEST("the search paths of searchpaths") {
   // As in Apple's log of searchpaths, whose configuration Debug sets the
   // search paths without $(inherited).

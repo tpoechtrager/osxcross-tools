@@ -22,9 +22,11 @@
 
 #include "common/base/plist/plist.h"
 #include "common/base/util/file.h"
+#include "common/base/util/text.h"
 #include "graph/graph.h"
 #include "plan/flags.h"
 #include "settings/assignment.h"
+#include "settings/plist.h"
 #include "common/crypto/md5.h"
 
 namespace plan {
@@ -250,6 +252,8 @@ struct Planner {
   bool copiesFramework = false;
   // The entitlements for signing the product (.xcent), if it gets any.
   std::string entitlements;
+  // Those for the sections of a product for a simulator.
+  std::string simulatedEntitlements;
   // How many sources of the target have each name without suffix.
   std::map<std::string, size_t> stemCounts;
 
@@ -897,6 +901,16 @@ struct Planner {
 
     append(c, getLinkerDriverOptions(archTable, languages));
     append(c, getLinkOptions(archTable, LINK_OTHER));
+
+    if (!simulatedEntitlements.empty()) {
+      const std::string der = simulatedEntitlements + ".der";
+      append(c, {"-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker",
+                 "__entitlements", "-Xlinker", simulatedEntitlements,
+                 "-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker",
+                 "__ents_der", "-Xlinker", der});
+      append(inputs, {simulatedEntitlements, der});
+    }
+
     append(c, getLinkedLibraries(inputs));
 
     // Only if Xcode signs the product (measured with ios-app for the iOS
@@ -1603,6 +1617,10 @@ struct Planner {
           target.name + "' from project '" + project.name + "')";
   }
 
+  bool isSimulator() {
+    return util::endsWith(table.get("PLATFORM_NAME"), "simulator");
+  }
+
   // True if the target links a product and signs it.
   bool willSign() {
     return isYes(table, "CODE_SIGNING_ALLOWED") &&
@@ -1611,66 +1629,90 @@ struct Planner {
            !getArchs(table).empty();
   }
 
-  // The entitlements of the signature, measured with Xcode 26.6: tools,
-  // applications and dynamic libraries get them, frameworks and bundles
-  // only from CODE_SIGN_ENTITLEMENTS (ent-types). Without a file, Xcode
-  // adds the application
-  // identifier PRODUCT_BUNDLE_IDENTIFIER for a product without a bundle
-  // (empty without the setting). It adds get-task-allow, which lets a
-  // debugger attach, for an executable, and app-sandbox with
-  // ENABLE_APP_SANDBOX. The file of CODE_SIGN_ENTITLEMENTS is read here, as the
-  // log of Xcode shows the entitlements when it plans the build; the step
-  // fails later if the file cannot be read.
-  void processEntitlements() {
-    const std::string wrapperExtension = table.get("WRAPPER_EXTENSION");
+  // The entitlements of the signature, or with simulated those that a
+  // product for a simulator has in its sections, as Simulator does not read
+  // the signature. source has those of CODE_SIGN_ENTITLEMENTS.
+  plist::Value getEntitlements(const plist::Value &source, bool simulated) {
+    const std::string bundleIdentifier =
+        table.get("PRODUCT_BUNDLE_IDENTIFIER");
+    const std::string team = table.get("DEVELOPMENT_TEAM");
     const bool executable = table.get("MACH_O_TYPE") == "mh_execute";
-
-    if (!willSign())
-      return;
-
-    const std::string file = table.get("CODE_SIGN_ENTITLEMENTS");
-    std::string source;
+    const bool hasBase =
+        executable &&
+        isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS");
+    // A product without a bundle gets its identifier here.
+    const bool addIdentifier = table.get("WRAPPER_EXTENSION").empty() &&
+                               table.get("CODE_SIGN_ENTITLEMENTS").empty();
     plist::Value value = plist::makeDict();
 
-    if (!file.empty()) {
-      source = file[0] == '/' ? file
-                              : util::joinPath(table.get("SRCROOT"), file);
-      util::Bytes data;
-      plist::Value read;
+    if (simulated) {
+      const std::string identifier =
+          (team.empty() ? "FAKETEAMID" : team) + "." + bundleIdentifier;
 
-      if (util::readFile(source, data) &&
-          plist::parse(util::toString(data), read) && read.isDict())
-        value = read;
+      for (size_t i = 0; i < source.size(); ++i) {
+        const std::string &key = source.keys[i];
+
+        if (!util::startsWith(key, "com.apple.security.") ||
+            key == "com.apple.security.application-groups")
+          value.set(key, source.values[i]);
+      }
+
+      if (hasBase || addIdentifier)
+        value.set("application-identifier", plist::makeString(identifier));
+
+      if (addIdentifier) {
+        plist::Value groups = plist::makeArray();
+        groups.append(plist::makeString(identifier));
+        value.set("keychain-access-groups", groups);
+      }
+
+      return value;
     }
 
-    if (wrapperExtension.empty() && file.empty())
-      value.set("com.apple.application-identifier",
-                plist::makeString(table.get("PRODUCT_BUNDLE_IDENTIFIER")));
+    if (isSimulator())
+      return value;
 
-    if (executable &&
-        isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS"))
+    value = source;
+
+    if (addIdentifier)
+      value.set("com.apple.application-identifier",
+                plist::makeString(bundleIdentifier));
+
+    // Lets a debugger attach.
+    if (hasBase && !isYes(table, "DEPLOYMENT_POSTPROCESSING") &&
+        value["com.apple.security.get-task-allow"].type ==
+            plist::Value::NONE)
       value.set("com.apple.security.get-task-allow",
                 plist::makeBoolean(true));
 
     if (isYes(table, "ENABLE_APP_SANDBOX"))
       value.set("com.apple.security.app-sandbox", plist::makeBoolean(true));
 
-    // Without any entitlement, Xcode writes no file and signs without.
-    if (value.size() == 0)
-      return;
+    return value;
+  }
 
+  // Writes a file with entitlements and returns its path. Entitlements of
+  // the project that are empty get no file in the derived files.
+  std::string packEntitlements(const plist::Value &value,
+                               const std::string &source,
+                               const std::string &suffix, bool hasSource) {
     const std::string content = plist::writeXML(value);
-    const std::string derived =
-        util::joinPath(table.get("DERIVED_FILE_DIR"), "Entitlements.plist");
-    Step &aux = addStep("WriteAuxiliaryFile", getTitlePath(derived));
-    aux.content = content;
-    aux.outputs = {derived};
 
-    entitlements = util::joinPath(table.get("TARGET_TEMP_DIR"),
-                                  table.get("FULL_PRODUCT_NAME") + ".xcent");
+    if (value.size() > 0 || !hasSource) {
+      const std::string derived =
+          util::joinPath(table.get("DERIVED_FILE_DIR"),
+                         "Entitlements" + suffix + ".plist");
+      Step &aux = addStep("WriteAuxiliaryFile", getTitlePath(derived));
+      aux.content = content;
+      aux.outputs = {derived};
+    }
+
+    const std::string path = util::joinPath(
+        table.get("TARGET_TEMP_DIR"),
+        table.get("FULL_PRODUCT_NAME") + suffix + ".xcent");
     Step &step = addStep("ProcessProductPackaging",
                          (source.empty() ? "\"\"" : getTitlePath(source)) +
-                             " " + getTitlePath(entitlements));
+                             " " + getTitlePath(path));
     step.command = {"builtin-productPackagingUtility"};
 
     if (!source.empty()) {
@@ -1678,10 +1720,89 @@ struct Planner {
       step.inputs = {source};
     }
 
-    append(step.command,
-           {"-entitlements", "-format", "xml", "-o", entitlements});
+    append(step.command, {"-entitlements", "-format", "xml", "-o", path});
     step.content = content;
-    step.outputs = {entitlements};
+    step.outputs = {path};
+
+    if (isSimulator()) {
+      Step &der = addStep("ProcessProductPackagingDER",
+                          getTitlePath(path) + " " +
+                              getTitlePath(path + ".der"));
+      der.command = {"/usr/bin/derq", "query",       "-f", "xml", "-i", path,
+                     "-o",            path + ".der", "--raw"};
+      der.inputs = {path};
+      der.outputs = {path + ".der"};
+    }
+
+    return path;
+  }
+
+  // The file of CODE_SIGN_ENTITLEMENTS is read here, as the log of Xcode
+  // shows the entitlements when it plans the build; the step fails later if
+  // the file cannot be read.
+  void processEntitlements() {
+    if (!willSign())
+      return;
+
+    const std::string file = table.get("CODE_SIGN_ENTITLEMENTS");
+    const std::string contents = table.get("CODE_SIGN_ENTITLEMENTS_CONTENTS");
+    const bool hasSource = !file.empty() || !contents.empty();
+    const bool executable = table.get("MACH_O_TYPE") == "mh_execute";
+    std::string path;
+    plist::Value source = plist::makeDict();
+
+    // Frameworks and bundles only get those that the project has.
+    if (!hasSource && !executable && !table.get("WRAPPER_EXTENSION").empty())
+      return;
+
+    if (!file.empty()) {
+      path = file[0] == '/' ? file
+                            : util::joinPath(table.get("SRCROOT"), file);
+      util::Bytes data;
+
+      if (util::readFile(path, data))
+        readEntitlements(util::toString(data), source);
+    }
+
+    readEntitlements(contents, source);
+    const plist::Value value = getEntitlements(source, /*simulated=*/false);
+
+    // Without any entitlement, Xcode writes no file and signs without.
+    if (hasSource || value.size() > 0 ||
+        (executable && !isSimulator() &&
+         isYesByDefault(table, "CODE_SIGN_INJECT_BASE_ENTITLEMENTS")))
+      entitlements = packEntitlements(value, path, "", hasSource);
+
+    if (!isSimulator())
+      return;
+
+    const plist::Value simulated =
+        getEntitlements(source, /*simulated=*/true);
+
+    if (simulated.size() > 0)
+      simulatedEntitlements =
+          packEntitlements(simulated, path, "-Simulated", hasSource);
+  }
+
+  // Adds the entitlements of a property list to value.
+  void readEntitlements(const std::string &text, plist::Value &value) {
+    const std::string team = table.get("DEVELOPMENT_TEAM");
+    settings::Table references = table;
+    plist::Value read;
+
+    if (!plist::parse(text, read) || !read.isDict())
+      return;
+
+    references.push("CFBundleIdentifier", "$(PRODUCT_BUNDLE_IDENTIFIER)");
+    references.push("TeamIdentifierPrefix", team.empty() ? "" : team + ".");
+    references.push("AppIdentifierPrefix",
+                    !team.empty() ? team + "."
+                    : isSimulator() ? "FAKETEAMID."
+                                    : "");
+    settings::expandPropertyList(read, references, /*expandKeys=*/true);
+
+    for (size_t i = 0; i < read.size(); ++i)
+      value.set(read.keys[i], read.values[i]);
   }
 
   void codeSign() {

@@ -10,6 +10,7 @@ LIB_SRCS = \
   settings/assignment.cpp \
   settings/xcconfig.cpp \
   settings/table.cpp \
+  settings/plist.cpp \
   sdk/sdk.cpp \
   build/defaults.cpp \
   build/settings.cpp \

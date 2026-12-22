@@ -143,9 +143,8 @@ The simulators, tvOS, watchOS and visionOS use the same rules.
 - **Languages and resources.** Swift, Metal and `mig` sources (`.defs`) are unsupported.  
   Apart from `.strings` files, resources are copied as-is. You need additional tools to compile  
   asset catalogs, `.xib`, `.storyboard` and `.xcstrings` files or Core Data models.
-- **Signing.** Simulator entitlements go to `codesign`. Xcode embeds them in the executable's  
-  `__entitlements` section. For DER entitlements, `xcodebuild` passes `--generate-entitlement-der`  
-  to `codesign` and skips Xcode's separate `derq` step.
+- **Signing.** Provisioning profiles are unsupported. Xcode fails if an entitlement needs one;  
+  `xcodebuild` signs without it.
 - **Host tools.** Build scripts use the host's tools, including `sed` and `ln`. LLVM's `libtool`  
   rejects `EXPORTED_SYMBOLS_FILE` and `UNEXPORTED_SYMBOLS_FILE` for static libraries.  
   If `dsymutil` is missing, the build warns and skips dSYM generation.
