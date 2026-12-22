@@ -99,17 +99,29 @@ other programs with `fork`.
 
 ## Speed
 
-Compile times with `-O2 -c` for `arm64-apple-macos14`:
+Compile times of Xcode's `clang` in macho-emu, with a Linux `clang` for comparison (`-O2 -c`, target  
+`arm64-apple-macos14`, same SDK).
 
-| Source | Native, x86_64 PC | Native, Dimensity 9000 | Unicorn, x86_64 PC | Host clang 23.1.6, x86_64 PC |
+On an x86_64 PC, also with [Darling](https://www.darlinghq.org/):
+
+| Source | Xcode clang, native | Xcode clang, Darling | Xcode clang, Unicorn | Linux clang 23.1.6 |
 |---|---:|---:|---:|---:|
-| `hello.c` | 0.07 s | 0.24 s | 0.9 s | 0.01 s |
-| `templates.cpp` (208 lines) | 1.4 s | 3.4 s | 58 s | 1.0 s |
-| SQLite amalgamation (`sqlite3.c`) | 12.5 s | 27 s | 446 s | 9.1 s |
+| `hello.c` | 0.04 s | 0.16 s | 1.0 s | 0.02 s |
+| `templates.cpp` (208 lines) | 1.03 s | 1.06 s | 68 s | 0.95 s |
+| SQLite amalgamation (`sqlite3.c`) | 8.7 s | 9.7 s | 561 s | 8.8 s |
 
-In native mode, the PC ran the x86_64 slice from Command Line Tools 26.3. The phone and Unicorn  
-both ran the arm64 `clang` from Xcode 27.3. The last column shows times for a `clang` built for  
-Linux, using the same target and SDK.
+On an arm64 phone (Redmi K50 Pro, Dimensity 9000, fastest core):
+
+| Source | Xcode clang, native | Xcode clang, Unicorn | Linux clang 23.1.7 |
+|---|---:|---:|---:|
+| `hello.c` | 0.27 s | 2.1 s | 0.07 s |
+| `templates.cpp` (208 lines) | 3.4 s | 195 s | 4.2 s |
+| SQLite amalgamation (`sqlite3.c`) | 24 s | too long | 29 s |
+
+On the PC, native mode and Darling (master, a187a9940) ran the x86_64 slice of `clang` 17.0.0 from  
+Xcode's Command Line Tools 26.3 and wrote identical object files. The time of `hello.c` with Darling  
+includes entering its container; started inside the container, `clang` took 0.06 s. Unicorn and the phone ran  
+the arm64 `clang` 21.0.0 from Xcode 27.3. "Too long" is a run that was stopped after 5 minutes.
 
 Link times with `ld` from Xcode 27.3:
 
