@@ -118,7 +118,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
   try {
     launch();
   } catch (Fail&) {
-    pid = -1;
+    setHelper(-1);
   } // the helper starts now, while the loader parses and maps; run() reports a failure
 }
 
@@ -169,31 +169,35 @@ void NativeCpu::stop() {
 }
 
 void NativeCpu::kick() {
-  pid_t p = pid;
+  std::lock_guard<std::mutex> l(tidMu);
 
-  if (p > 0 && started) {
-    signalHelper(SIGALRM); // the helper reports the end of a time slice
+  if (started) {
+    signalHelperLocked(SIGALRM); // the helper reports the end of a time slice
   }
+}
+
+void NativeCpu::setHelper(pid_t p) {
+  std::lock_guard<std::mutex> l(tidMu);
+  pid = p;
 }
 
 // A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a
 // thread that loops on calls that the helper serves itself (emu_fwait) would rarely get it.
 void NativeCpu::kickThread(uint64_t id) {
-  int tid = 0;
-
   if (real) {
     std::lock_guard<std::mutex> l(tidMu);
     auto it = tids.find(id);
-    tid = it == tids.end() ? 0 : it->second;
+
+    if (it != tids.end() && it->second && pid > 0 && started) {
+      if (helperRuns()) {
+        syscall(SYS_tgkill, pid, it->second, SIGALRM);
+      }
+
+      return;
+    }
   }
 
-  pid_t p = pid;
-
-  if (!tid || p <= 0 || !started) {
-    kick();
-  } else if (helperRuns()) {
-    syscall(SYS_tgkill, p, tid, SIGALRM);
-  }
+  kick();
 }
 
 // The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
@@ -475,15 +479,15 @@ void NativeCpu::launch() {
 
   fflush(stdout);
   fflush(stderr);
-  pid = fork();
+  const pid_t child = fork();
 
-  if (pid < 0) {
+  if (child < 0) {
     close(sv[0]);
     close(sv[1]);
     throw Fail(EXIT_INTERNAL, "fork failed");
   }
 
-  if (pid == 0) {
+  if (child == 0) {
     if (sv[1] != 3) {
       dup2(sv[1], 3);
     } else {
@@ -524,6 +528,7 @@ void NativeCpu::launch() {
     _exit(127);
   }
 
+  setHelper(child);
   close(sv[1]);
   mainChan.sock = sv[0];
 }
@@ -806,24 +811,24 @@ void NativeCpu::killHelper(bool wait) {
 
   if (pid > 0 && lifeFd >= 0) {
     killForkedHelper(wait);
-    pid = -2;
+    setHelper(-2);
     return;
   }
 
   if (pid > 0) {
-    kill(pid, SIGKILL);
+    const pid_t helperPid = pid;
+    kill(helperPid, SIGKILL);
+    setHelper(-2); // ended: a later run() would need a new helper. Before the wait, which frees the pid.
     int st = 0;
 
     if (!wait) {
-      pid = -2;
       return;
     }
 
-    while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {
+    while (waitpid(helperPid, &st, 0) < 0 && errno == EINTR) {
     }
 
     status = st;
-    pid = -2; // ended: a later run() would need a new helper
   }
 }
 

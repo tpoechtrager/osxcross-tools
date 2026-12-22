@@ -353,8 +353,11 @@ pid_t NativeCpu::copyProcess(const std::function<pid_t()>& hostFork, Vfork* shar
       ch.sock = sv[0];
       closeLife();
       lifeFd = life[1];
-      pidFd = helperFd;
-      pid = helperPid;
+      {
+        std::lock_guard<std::mutex> l(tidMu);
+        pidFd = helperFd;
+        pid = helperPid;
+      }
       sendBlock(ch, false);
 #ifdef __linux__
       if (affinity) {
@@ -483,6 +486,8 @@ bool NativeCpu::helperRuns() const {
 }
 
 void NativeCpu::closeLife() {
+  std::lock_guard<std::mutex> l(tidMu);
+
   for (int* fd : {&lifeFd, &pidFd}) {
     if (*fd >= 0) {
       close(*fd);
@@ -492,6 +497,11 @@ void NativeCpu::closeLife() {
 }
 
 void NativeCpu::signalHelper(int sig) {
+  std::lock_guard<std::mutex> l(tidMu);
+  signalHelperLocked(sig);
+}
+
+void NativeCpu::signalHelperLocked(int sig) {
   if (pid <= 0) {
     return;
   }

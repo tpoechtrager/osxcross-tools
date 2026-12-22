@@ -1,6 +1,7 @@
 #pragma once
 #include "affinity.h"
 #include "cpu/cpu.h"
+#include <atomic>
 #include <condition_variable>
 #include <exception>
 #include <functional>
@@ -299,9 +300,12 @@ private:
   void threadEnded(Chan& c);
   void wakeAll();
 
-  // The thread ids in the host of the guest threads, for kickThread (which runs without the lock of the loader).
+  // For kick and kickThread, which run without the lock of the loader: the thread ids in the host of the guest
+  // threads, and the writes of pid and pidFd.
   std::mutex tidMu;
   std::map<uint64_t, int> tids;
+  void signalHelperLocked(int sig);
+  void setHelper(pid_t p);
 
   Chan* primary = &mainChan; // the thread of this process that watches the time limit and ends the run
   double limit = 0;          // the time limit, 0: none
@@ -380,7 +384,7 @@ private:
   int lifeFd = -1; // of a helper that a fork made: the write end of its lifeline
   int pidFd = -1;  // and its pidfd
   bool stopped = false;
-  bool started = false;
+  std::atomic<bool> started{false};
   uint64_t sliceUs = 0;
   std::vector<bool> slotUsed; // contexts of the helper; slot 0 holds the start state of the program
   int status = 0;
