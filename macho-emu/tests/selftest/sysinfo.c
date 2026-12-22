@@ -341,6 +341,9 @@ int main(void) {
     len = sizeof la;
     CHECK(sysctlbyname("vm.loadavg", &la, &len, 0, 0) == 0 && len == sizeof la && la.fscale == 2048);
     CHECK(la.ldavg[0] < 2048 * 10000);
+    double avg[4] = {-1, -1, -1, -1};
+    CHECK(getloadavg(avg, 4) == 3 && avg[0] >= 0 && avg[0] < 10000 && avg[2] >= 0 && avg[3] == -1);
+    CHECK(getloadavg(avg, 1) == 1);
     len = sizeof sw;
     CHECK(sysctlbyname("vm.swapusage", &sw, &len, 0, 0) == 0 && len == sizeof sw);
     CHECK(sw.xsu_used <= sw.xsu_total && sw.xsu_avail + sw.xsu_used == sw.xsu_total);

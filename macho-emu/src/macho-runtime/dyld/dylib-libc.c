@@ -61,11 +61,21 @@ unsigned long long __atomic_load_8(const volatile void* p, int order) {
 }
 #endif
 
-/* Threads: macho-runtime/libc/pthread-stubs.c. */
 int getloadavg(double* l, int n) {
-  (void)l;
-  (void)n;
-  return -1;
+  extern int sysctlbyname(const char*, void*, size_t*, void*, size_t);
+  struct {
+    unsigned int ldavg[3];
+    long fscale;
+  } v; /* struct loadavg of vm.loadavg */
+  size_t len = sizeof v;
+
+  if (n < 0 || sysctlbyname("vm.loadavg", &v, &len, 0, 0))
+    return -1;
+  if (n > 3)
+    n = 3;
+  for (int i = 0; i < n; i++)
+    l[i] = (double)v.ldavg[i] / (double)v.fscale;
+  return n;
 }
 
 int strncasecmp(const char* a, const char* b, size_t n) {
