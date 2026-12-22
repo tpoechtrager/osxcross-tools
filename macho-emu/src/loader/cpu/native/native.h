@@ -5,6 +5,7 @@
 #include <exception>
 #include <map>
 #include <mutex>
+#include <sys/resource.h>
 
 namespace native {
 // The address range of the helper (native-runner/build-helpers.sh).
@@ -157,14 +158,40 @@ private:
   std::unique_ptr<RunnerAffinity> affinity; // not with real threads: they must run on several CPUs
 #endif
 
+  // A memfd with memory of the program.
+  struct Backing {
+    int fd = -1;
+    uint64_t size = 0, used = 0;
+
+    Backing() = default;
+    Backing(const Backing&) = delete;
+    ~Backing();
+  };
+
+  // While one exists, the limit for the size of files (ulimit -f), which the loader has from the program, does not
+  // apply to the memfds.
+  struct FileSizeLimit {
+    rlimit old = {RLIM_INFINITY, RLIM_INFINITY};
+    bool changed = false;
+
+    FileSizeLimit();
+    ~FileSizeLimit();
+  };
+
   struct Region {
     uint64_t start = 0, end = 0;
     int prot = 0;
     bool file = false;        // a shared mapping of a file (mapHostFile): never MADV_REMOVE, it would cut the file
     uint8_t* local = nullptr; // address of the first page in this process
-    std::shared_ptr<uint64_t>
-        view; // bytes of the mapping that are still mapped (shared by split pieces)
+    std::shared_ptr<Backing> mem; // the memfd, null for a file or a segment of shmat
+    uint64_t off = 0;             // the offset of the start in MEM
   };
+
+  std::shared_ptr<Backing> arena; // where allocate() takes the memory of new mappings from
+  static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
+  bool allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
+  bool mapLocal(const Region& r);
+  void pushMap(const Region& r);
 
   bool mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes, bool writable,
                  bool shm);
@@ -173,8 +200,9 @@ private:
     MappingOp kind;
     uint64_t addr, size, prot;
     int fd;
-    bool owned;
-  }; // owned: the descriptor is ours to close
+    bool owned;                   // the descriptor is ours to close
+    std::shared_ptr<Backing> mem; // keeps the descriptor open otherwise
+  };
 
   CpuHandler* handler;
   bool x86;  // x86_64

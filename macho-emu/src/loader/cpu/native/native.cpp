@@ -111,7 +111,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
   guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
   if (arch == ARCH_ARM64_32) {
-    ops.push_back({Addr32, 0, 0, 0, -1, false});
+    ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr});
   }
 
   try {
@@ -308,7 +308,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
 
   if (count != sliceUs) {
     sliceUs = count;
-    ops.push_back({SetSlice, count, 0, 0, -1, false});
+    ops.push_back({SetSlice, count, 0, 0, -1, false, nullptr});
   }
 
   mainChan.regs[slots->pc] = start & wmask;
@@ -378,14 +378,14 @@ Cpu::Context NativeCpu::contextSave() {
 
   slotUsed[s] = true;
   c->slot = (int)s;
-  ops.push_back({CtxSave, s, 0, 0, -1, false});
+  ops.push_back({CtxSave, s, 0, 0, -1, false, nullptr});
   return c;
 }
 
 void NativeCpu::contextRestore(Context ctx) {
   Ctx* c = static_cast<Ctx*>(ctx);
   C().regs = c->regs;
-  ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false});
+  ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr});
 }
 
 void NativeCpu::contextFree(Context ctx) {
@@ -443,7 +443,7 @@ void NativeCpu::pushName() {
   uint64_t w[3] = {};
 
   memcpy(w, name.data(), name.size());
-  ops.push_back({SetName, w[0], w[1], w[2], -1, false});
+  ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr});
 }
 
 void NativeCpu::launch() {
@@ -1104,7 +1104,7 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   }
 
   shared = static_cast<uint8_t*>(p);
-  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true});
+  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr});
   sendBlock(mainChan);
   serve(mainChan, deadline, l);
 
@@ -1164,8 +1164,8 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   *record(*ch) = Shared();
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;
-  ops.push_back({Spawn, pc, sp, 0, sv[1], true});
-  ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false});
+  ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr});
+  ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr});
   workers.push_back(std::move(ch));
   live++;
 

@@ -3,6 +3,7 @@
 #include "native.h"
 #include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/resource.h>
 #include <sys/shm.h>
 
 #ifdef MAP_POPULATE
@@ -12,9 +13,70 @@
 #endif
 
 namespace native {
-static int guestMemfd() {
-  LoaderFdLimit raised;
-  return loaderFd(memfd_create("macho-emu-guest", MFD_CLOEXEC));
+NativeCpu::Backing::~Backing() {
+  if (fd >= 0) {
+    close(fd);
+  }
+}
+
+NativeCpu::FileSizeLimit::FileSizeLimit() {
+  if (getrlimit(RLIMIT_FSIZE, &old) == 0 && old.rlim_cur != old.rlim_max) {
+    rlimit rl = {old.rlim_max, old.rlim_max};
+    changed = setrlimit(RLIMIT_FSIZE, &rl) == 0;
+  }
+}
+
+NativeCpu::FileSizeLimit::~FileSizeLimit() {
+  if (changed) {
+    int e = errno;
+    setrlimit(RLIMIT_FSIZE, &old);
+    errno = e;
+  }
+}
+
+// A new memfd of at least SIZE bytes, and of WANTED bytes if the limit for files allows it.
+std::shared_ptr<NativeCpu::Backing> NativeCpu::newBacking(uint64_t size, uint64_t wanted) {
+  FileSizeLimit raised;
+  auto b = std::make_shared<Backing>();
+  b->size = std::max(size, std::min(std::max(size, wanted), (uint64_t)raised.old.rlim_max & ~(PAGE - 1)));
+
+  if (b->size > raised.old.rlim_max) { // ftruncate would send SIGXFSZ
+    return nullptr;
+  }
+
+  {
+    LoaderFdLimit raisedFds;
+    b->fd = loaderFd(memfd_create("macho-emu-guest", MFD_CLOEXEC));
+  }
+
+  return b->fd >= 0 && ftruncate(b->fd, (off_t)b->size) == 0 ? b : nullptr;
+}
+
+// SIZE bytes of zeros for a mapping: part of a memfd that many mappings share, so that the loader can keep the
+// descriptor (fork copies the memory through it).
+bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off) {
+  const uint64_t ArenaSize = 1ull << 40;
+
+  if (size > ArenaSize / 4) {
+    mem = newBacking(size, size);
+    off = 0;
+    return mem != nullptr;
+  }
+
+  if (!arena || size > arena->size - std::min(arena->used, arena->size)) {
+    auto b = newBacking(size, ArenaSize);
+
+    if (!b) {
+      return false;
+    }
+
+    arena = b;
+  }
+
+  mem = arena;
+  off = mem->used;
+  mem->used += size + PAGE; // the gap keeps the kernel from merging neighbouring mappings, see region()
+  return true;
 }
 
 static int dupHigh(int fd) {
@@ -52,27 +114,33 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
     return false;
   }
 
-  int fd = guestMemfd();
-  if (fd < 0) {
+  std::shared_ptr<Backing> mem;
+  uint64_t off;
+
+  if (!allocate(size, mem, off)) {
     return false;
   }
 
-  void* p = MAP_FAILED;
-  bool ok = ftruncate(fd, (off_t)size) == 0;
+  bool ok = true;
 
-  for (uint64_t done = 0; ok && done < initlen;) {
-    ssize_t k = pwrite(fd, init + done, initlen - done, (off_t)done);
+  if (initlen) {
+    FileSizeLimit raised;
 
-    ok = k > 0;
-    done += ok ? (uint64_t)k : 0;
+    for (uint64_t done = 0; ok && done < initlen;) {
+      ssize_t k = pwrite(mem->fd, init + done, initlen - done, (off_t)(off + done));
+
+      ok = k > 0;
+      done += ok ? (uint64_t)k : 0;
+    }
   }
 
+  void* p = MAP_FAILED;
+
   if (ok) {
-    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | (initlen ? POPULATE : 0), fd, 0);
+    p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED | (initlen ? POPULATE : 0), mem->fd, (off_t)off);
   }
 
   if (p == MAP_FAILED) {
-    close(fd);
     return false;
   }
 
@@ -81,13 +149,14 @@ bool NativeCpu::mapInit(uint64_t addr, uint64_t size, int prot, const uint8_t* i
   r.end = end;
   r.prot = prot;
   r.local = (uint8_t*)p;
-  r.view = std::make_shared<uint64_t>(size);
+  r.mem = mem;
+  r.off = off;
   regions[addr] = r;
   if (initlen && (prot & MEM_X)) {
     flush((uint8_t*)p, initlen);
   }
 
-  ops.push_back({MappingOp::MapShared, addr, size, (uint64_t)prot, fd, true});
+  pushMap(r);
   return true;
 }
 
@@ -111,7 +180,7 @@ bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
     }
   }
 
-  ops.push_back({MappingOp::Protect, addr, size, (uint64_t)prot, -1, false});
+  ops.push_back({MappingOp::Protect, addr, size, (uint64_t)prot, -1, false, nullptr});
   return true;
 }
 
@@ -130,7 +199,7 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
     it = regions.erase(it);
   }
 
-  ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false});
+  ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false, nullptr});
   return true;
 }
 
@@ -175,40 +244,37 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
     return Memory::mapFile(addr, size, prot, d, off, filesize, guest_writes);
   }
 
-  if (size > fp) { // the partial page and the zeros: a memfd
-    int fd = guestMemfd();
-    void* q = MAP_FAILED;
+  Region r;
+  r.start = addr;
+  r.end = addr + fp;
+  r.prot = prot;
+  r.local = p;
 
-    if (fd >= 0 && ftruncate(fd, (off_t)(size - fp)) == 0) {
-      q = mmap(p + fp, size - fp, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0);
-    }
+  Region rest; // the partial page and the zeros: a memfd
 
-    if (q == MAP_FAILED) {
-      if (fd >= 0) {
-        close(fd);
-      }
+  if (size > fp) {
+    rest.start = addr + fp;
+    rest.end = end;
+    rest.prot = prot;
+    rest.local = p + fp;
 
+    if (!allocate(size - fp, rest.mem, rest.off) || !mapLocal(rest)) {
       close(ffd);
       munmap(p, size);
       return false;
     }
 
     memcpy(p + fp, d.data() + off + fp, filesize - fp);
-    ops.push_back({MappingOp::MapPrivate, addr, fp,
-                   (uint64_t)prot | (d.fileOff() + off) / PAGE << 8, ffd, true});
-    ops.push_back({MappingOp::MapShared, addr + fp, size - fp, (uint64_t)prot, fd, true});
-  } else {
-    ops.push_back({MappingOp::MapPrivate, addr, fp,
-                   (uint64_t)prot | (d.fileOff() + off) / PAGE << 8, ffd, true});
   }
 
-  Region r;
-  r.start = addr;
-  r.end = end;
-  r.prot = prot;
-  r.local = p;
-  r.view = std::make_shared<uint64_t>(size);
   regions[addr] = r;
+  ops.push_back({MappingOp::MapPrivate, addr, fp, (uint64_t)prot | (d.fileOff() + off) / PAGE << 8, ffd, true, nullptr});
+
+  if (size > fp) {
+    regions[rest.start] = rest;
+    pushMap(rest);
+  }
+
   fileback[addr] = addr + fp;
   return true;
 }
@@ -280,7 +346,8 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
   // This process maps a file that is not open for writing privately: the program cannot write it, and a write of
   // the loader (a system call that fills a buffer) must not fault here. The helper maps it shared, read-only.
   uint8_t* p = (uint8_t*)m;
-  int ffd = fb && !shm ? dupHigh(fd) : -1, tfd = -1;
+  int ffd = fb && !shm ? dupHigh(fd) : -1;
+  Region rest; // the pages after the end of the file: a memfd
   bool ok;
 
   if (shm) { // attached writable here when permitted, so that a system call that fills a buffer cannot fault
@@ -290,10 +357,12 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
                                   fd, (off_t)off) != MAP_FAILED);
   }
 
-  if (ok && size > fb) { // the pages after the end of the file: a memfd
-    tfd = guestMemfd();
-    ok = tfd >= 0 && ftruncate(tfd, (off_t)(size - fb)) == 0 &&
-         mmap(p + fb, size - fb, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, tfd, 0) != MAP_FAILED;
+  if (ok && size > fb) {
+    rest.start = addr + fb;
+    rest.end = end;
+    rest.prot = prot;
+    rest.local = p + fb;
+    ok = allocate(size - fb, rest.mem, rest.off) && mapLocal(rest);
   }
 
   if (!ok) {
@@ -301,39 +370,28 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
       close(ffd);
     }
 
-    if (tfd >= 0) {
-      close(tfd);
-    }
-
     munmap(p, size);
     return false;
   }
 
-  Region r;
-  r.start = addr;
-  r.prot = prot;
-  r.local = p;
-
   if (fb) {
+    Region r;
+    r.start = addr;
     r.end = addr + fb;
+    r.prot = prot;
+    r.local = p;
     r.file = true;
-    r.view = std::make_shared<uint64_t>(fb);
     regions[addr] = r;
     if (shm) {
-      ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false});
+      ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr});
     } else {
-      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true});
+      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true, nullptr});
     }
   }
 
   if (size > fb) {
-    r.start = addr + fb;
-    r.end = end;
-    r.file = false;
-    r.local = p + fb;
-    r.view = std::make_shared<uint64_t>(size - fb);
-    regions[addr + fb] = r;
-    ops.push_back({MappingOp::MapShared, addr + fb, size - fb, (uint64_t)prot, tfd, true});
+    regions[addr + fb] = rest;
+    pushMap(rest);
   }
 
   return true;
@@ -342,15 +400,27 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
 uint8_t* NativeCpu::hostPtr(uint64_t addr, size_t n, bool write) {
   Region* r = find(addr);
 
-  if (!r || addr + n < addr || addr + n > r->end) {
+  if (!r || addr + n < addr) {
     return nullptr;
+  }
+
+  uint8_t* p = r->local + (addr - r->start);
+
+  while (addr + n > r->end) { // the pieces of one mapping are neighbours here too
+    Region* next = find(r->end);
+
+    if (!next || next->local != r->local + (r->end - r->start)) {
+      return nullptr;
+    }
+
+    r = next;
   }
 
   if (write) {
     promote(addr, n);
   }
 
-  return r->local + (addr - r->start);
+  return p;
 }
 
 bool NativeCpu::read(uint64_t addr, void* buf, size_t n) {
@@ -482,6 +552,7 @@ void NativeCpu::split(uint64_t at) {
     Region n = *r;
     n.start = at;
     n.local = r->local + (at - r->start);
+    n.off = r->off + (at - r->start);
     r->end = at;
     regions[at] = n;
   }
@@ -489,12 +560,24 @@ void NativeCpu::split(uint64_t at) {
 
 void NativeCpu::release(Region& r) {
   uint64_t n = r.end - r.start;
-  *r.view -= n;
-  if (*r.view > 0 && !r.file) {
-    madvise(r.local, n, MADV_REMOVE); // the rest of the mapping stays, this part is freed
+
+  if (r.mem) {
+    madvise(r.local, n, MADV_REMOVE); // the memfd stays: free the pages
   }
 
   munmap(r.local, n);
+}
+
+// The local mapping of R at R.local, in place of what is there.
+bool NativeCpu::mapLocal(const Region& r) {
+  return mmap(r.local, r.end - r.start, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, r.mem->fd, (off_t)r.off) !=
+         MAP_FAILED;
+}
+
+// The helper maps the memory of R.
+void NativeCpu::pushMap(const Region& r) {
+  ops.push_back({MappingOp::MapShared, r.start, r.end - r.start, (uint64_t)r.prot | r.off / PAGE << 8, r.mem->fd, false,
+                 r.mem});
 }
 
 void NativeCpu::forgetFileback(uint64_t a, uint64_t e) {
@@ -546,31 +629,30 @@ void NativeCpu::promote(uint64_t addr, uint64_t n) {
 
   for (auto& h : hits) {
     forgetFileback(h.first, h.second);
+    split(h.first);
+    split(h.second);
 
-    for (uint64_t p = h.first; p < h.second;) {
-      Region* r = find(p);
-      uint64_t k = std::min(h.second, r->end) - p;
-      uint8_t* host = r->local + (p - r->start);
-      int fd = guestMemfd();
+    for (auto rt = regions.find(h.first); rt != regions.end() && rt->first < h.second; ++rt) {
+      Region& r = rt->second;
+      uint64_t k = r.end - r.start;
       void* t = MAP_FAILED;
 
-      if (fd >= 0 && ftruncate(fd, (off_t)k) == 0) {
-        t = mmap(nullptr, k, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+      if (allocate(k, r.mem, r.off)) {
+        t = mmap(nullptr, k, PROT_READ | PROT_WRITE, MAP_SHARED, r.mem->fd, (off_t)r.off);
       }
 
       if (t == MAP_FAILED) {
         throw Fail(EXIT_INTERNAL, "cannot copy a file page of the program");
       }
 
-      memcpy(t, host, k);
+      memcpy(t, r.local, k);
       munmap(t, k);
 
-      if (mmap(host, k, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, fd, 0) == MAP_FAILED) {
+      if (!mapLocal(r)) {
         throw Fail(EXIT_INTERNAL, "cannot copy a file page of the program");
       }
 
-      ops.push_back({MappingOp::MapShared, p, k, (uint64_t)r->prot, fd, true});
-      p += k;
+      pushMap(r);
     }
   }
 }
