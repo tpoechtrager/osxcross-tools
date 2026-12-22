@@ -59,6 +59,16 @@ bool forwarded(int sig) {
   return false;
 }
 
+// Whether the default action of a signal ends or stops the program.
+bool acts(int sig) {
+  switch (sig) {
+    case D_URG: case D_CONT: case D_CHLD: case D_IO: case D_WINCH: case D_INFO:
+      return false;
+  }
+
+  return true;
+}
+
 const uint32_t UNBLOCKABLE = 1u << (D_KILL - 1) | 1u << (D_STOP - 1);
 
 uint32_t bit(int sig) {
@@ -592,6 +602,9 @@ void Signals::setHostAction(int sig) {
     sa.sa_sigaction = onHostSignal;
   } else if (sig == D_PIPE) {
     sa.sa_handler = SIG_IGN; // main(): a write to a closed pipe fails with EPIPE; sigpipe() sends the signal
+  } else if (act[sig].handler == 0 && (heldBack & bit(sig)) && acts(sig)) {
+    instance = this; // the signal waits in hostPending until a thread unblocks it
+    sa.sa_sigaction = onHostSignal;
   } else if (act[sig].handler == 0) {
     sa.sa_handler = SIG_DFL;
   } else if (act[sig].handler == 1) {
@@ -602,6 +615,42 @@ void Signals::setHostAction(int sig) {
   }
 
   sigaction(hs, &sa, nullptr);
+}
+
+// After a change of a mask. The host does not know the masks: its default action would end or stop the program although
+// every thread blocks the signal. SIGTTIN and SIGTTOU are blocked on the host, because its terminal calls depend on it:
+// a background process that blocks SIGTTOU may call tcsetpgrp, as the shells do, and gets no signal.
+void Signals::masksChanged() {
+  uint32_t all = ~UNBLOCKABLE;
+
+  for (auto& kv : threads) {
+    all &= kv.second.mask;
+  }
+
+  const uint32_t terminal = bit(D_TTIN) | bit(D_TTOU);
+  auto self = threads.find(curId());
+  const uint32_t mask = m.cpu().realThreads() && self != threads.end() ? self->second.mask : all;
+  static thread_local uint32_t onHost = ~0u; // the terminal signals that this thread of the loader blocks; ~0: unknown
+
+  if ((mask & terminal) != onHost) {
+    onHost = mask & terminal;
+
+    for (int sig : {D_TTIN, D_TTOU}) {
+      sigset_t s;
+      sigemptyset(&s);
+      sigaddset(&s, toHost(sig));
+      pthread_sigmask(onHost & bit(sig) ? SIG_BLOCK : SIG_UNBLOCK, &s, nullptr);
+    }
+  }
+
+  const uint32_t changed = (all ^ heldBack) & ~terminal;
+  heldBack = all;
+
+  for (int sig = 1; changed && sig < NSIG_D; sig++) {
+    if ((changed & bit(sig)) && act[sig].handler == 0 && acts(sig)) {
+      setHostAction(sig);
+    }
+  }
 }
 
 void Signals::watchSignal(int sig) {
@@ -933,6 +982,7 @@ void Signals::sigreturn(Thread& t) {
 
   c.setThreadState(st);
   t.mask = (uint32_t)get(bu, 4, 4) & ~UNBLOCKABLE;
+  masksChanged();
 }
 
 bool Signals::fault(const Fault& f) {
@@ -965,6 +1015,8 @@ void Signals::faultLater(const Fault& f) {
 
 // The current thread has no signal left that it could take now: no more interruptions for it.
 void Signals::settle(Thread& t) {
+  masksChanged();
+
   if (!((procPending | t.pending) & ~t.mask)) {
     std::lock_guard<std::mutex> l(tmu);
     kickIds.erase(curId());
@@ -1075,6 +1127,7 @@ void Signals::sysSigsuspend(Thread& t, uint32_t mask) {
   t.savedMask = t.mask;
   t.hasSaved = true;
   t.mask = mask & ~UNBLOCKABLE;
+  masksChanged();
 
   auto ready = [&]() {
     collectHost();
@@ -1111,6 +1164,7 @@ void Signals::sysSigsuspend(Thread& t, uint32_t mask) {
 
   t.mask = t.savedMask;
   t.hasSaved = false;
+  masksChanged();
   m.setRet(1); // nothing yet: ask again
 }
 
@@ -1217,6 +1271,7 @@ void Signals::syscall(uint64_t num) {
       }
 
       if (t.mask != old) {
+        masksChanged();
         t.sync = true; // a signal that is no longer blocked arrives before the call returns
       }
 
@@ -1454,6 +1509,7 @@ void Signals::threadCall(uint64_t num, uint64_t r0) {
     Thread nt;
     nt.mask = cur().mask;
     threads[id] = nt;
+    masksChanged();
   } else if (num == guest::Call::ThreadExit) {
     auto it = threads.find(curId());
 
@@ -1463,6 +1519,7 @@ void Signals::threadCall(uint64_t num, uint64_t r0) {
       }
 
       threads.erase(it);
+      masksChanged();
     }
 
     std::lock_guard<std::mutex> l(tmu);

@@ -153,6 +153,7 @@ private:
     std::atomic<int> code{0}, pid{0}, uid{0}, status{0};
   } hostInfo[NSIG_D]; // the siginfo of the last signal from the host
   std::atomic<bool> stopped{false}; // a run was stopped for a signal
+  uint32_t heldBack = 0;             // signals that every thread blocks (masksChanged)
   uint32_t kqWatched = 0;            // signals that a kqueue counts (watchSignal)
 
   // The timer of ITIMER_REAL (seconds of the virtual clock, 0: off) and the thread that fires it and interrupts the
@@ -179,6 +180,7 @@ private:
   void watch();
   void wake();
   void setHostAction(int sig);
+  void masksChanged();
   void collectHost();
   bool discarded(int sig);
   void raiseProc(int sig, const Info& i);
