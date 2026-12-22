@@ -203,6 +203,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale.c
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/ctype-locale.c" -o "$O/obj/ctype-locale.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/multibyte.c" -o "$O/obj/multibyte.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wchar-string.c" -o "$O/obj/wchar-string.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/collate.c" -o "$O/obj/collate.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/iconv.c" -o "$O/obj/iconv.o"
 if [ "$EMU_ARCH" = armv6 ]; then
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
