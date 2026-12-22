@@ -14,6 +14,11 @@ start_dyn:
   movl      %ebx, (%esp)
   call      ___libc_init
   call      _run_mod_init
+  // After the initializers of this image: the program starts with the default floating point environment.
+  fninit
+  movl      $0x1f80, (%esp)
+  ldmxcsr   (%esp)
+  movl      %ebx, (%esp)
   call      _run_mod_init_dyn
   movl      (%ebx), %eax
   leal      4(%ebx), %ecx

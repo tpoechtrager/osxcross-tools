@@ -691,6 +691,19 @@ elif ! diff -q "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" >
   diff "$B/tests/selftest/backtrace.expected" "$OUT/backtrace-dyn.out" | head; fail=$((fail+1))
 fi
 }
+# The runtime's initializers run before the program's: the program starts without floating point exception flags.
+fp_start_check() {
+[ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ] || return 0
+local rc
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/fp-start-dyn"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/fp-start.c" -o "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/fp-start-dyn" ]; then echo "FAIL fp-start: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT --timeout 60 "$OUT/fp-start-dyn" > "$OUT/fp-start-dyn.out" 2>&1; rc=$?
+[ $rc = 0 ] || { echo "FAIL fp-start: check $rc failed"; fail=$((fail+1)); }
+}
 personality_check() {
 # C++ exceptions through C frames with cleanups (___gcc_personality_v0), dynamically linked against the SDK. The C
 # library has it for the 64-bit targets and i386.
@@ -935,6 +948,7 @@ if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
+if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
@@ -1268,6 +1282,7 @@ fi
 [ -z "$EMU_ONLY" ] && ubsan_check
 [ -z "$EMU_ONLY" ] && asan_gcc_check
 [ -z "$EMU_ONLY" ] && backtrace_check
+[ -z "$EMU_ONLY" ] && fp_start_check
 [ -z "$EMU_ONLY" ] && personality_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
