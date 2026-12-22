@@ -11,9 +11,12 @@ FRAME = re.compile(r'^(\s*)#(\d+) 0x[0-9a-f]+(?: in (.*))?$')
 def frame(rest, prog):
     # "func file:line:col", "func+0xoff (module:arch+0xoff)", "func (module+0xoff)", "func file:line (module+0xoff)"
     m = re.match(r'^(\S.*?) (\S+\.(?:c|cc|cpp|cxx|h|hpp):\d+(?::\d+)?)(?: \(.*\))?$', rest)
+    if m and re.search(r'\.(?:h|hpp):', m.group(2)):
+        return None   # inlined library code (libc++ headers): the names depend on the library version
     if m:
         f, loc = m.group(1), m.group(2)
-        return '%s %s' % (re.sub(r'\+0x[0-9a-f]+$', '', f), loc.rsplit('/', 1)[-1])
+        loc = re.sub(r'(:\d+):0$', r'\1', loc.rsplit('/', 1)[-1])   # atos prints column 0 for a stack variable's frame
+        return '%s %s' % (re.sub(r'\+0x[0-9a-f]+$', '', f), loc)
     m = re.match(r'^(\S.*?) \(([^:+)]+)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', rest)
     if m:
         mod = m.group(2).rsplit('/', 1)[-1]
@@ -58,6 +61,7 @@ def main():
         line = re.sub(r'0x[0-9a-f]+', '0xADDR', line)
         line = re.sub(r'\bpid \d+', 'pid N', line)
         line = re.sub(r'(?:/[\w.+-]+)+/', '', line)   # directories of paths
+        line = re.sub(r"(defined in '[^']*?)(:\d+)+'", r"\1'", line)   # atos gives no line for a global, llvm-symbolizer does
         line = re.sub(r'\(([^()]*)\+0xADDR\)', r'(\1)', line)
         if line.startswith('==PID==') and re.search(r'(Parsing|Mapped|Reading|Failed|Hint|Using|Reserve|libdispatch)', line) and 'ERROR' not in line:
             continue
@@ -66,6 +70,7 @@ def main():
         if re.match(r'^(Thread T\d+.*) (created|at) ', line) is None and re.match(r'^\s*$', line):
             out.append('')
             continue
+        line = re.sub(r'^(#\d+ \S+ \S+\.(?:c|cc|cpp|cxx|h|hpp):\d+)(?::\d+)?$', r'\1', line)   # frame of a variable: atos adds :0
         out.append(line)
     # one blank line between blocks, none at the ends
     text = re.sub(r'\n{3,}', '\n\n', '\n'.join(out)).strip('\n')

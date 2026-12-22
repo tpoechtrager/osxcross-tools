@@ -8,7 +8,7 @@ READ of size 4 at 0xADDR thread T0
 #0 main use-after-scope.c:9:18
 
 Address 0xADDR is located in stack of thread T0 at offset 40 in frame
-#0 main use-after-scope.c:2:0
+#0 main use-after-scope.c:2
 
   This frame has 1 object(s):
     [32, 48) 'x' (line 5) <== Memory access at offset 40 is inside this variable

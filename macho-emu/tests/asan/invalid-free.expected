@@ -8,7 +8,7 @@ before
 #1 main invalid-free.c:7:3
 
 Address 0xADDR is located in stack of thread T0 at offset 32 in frame
-#0 main invalid-free.c:3:0
+#0 main invalid-free.c:3
 
   This frame has 1 object(s):
     [32, 48) 'buf' (line 4) <== Memory access at offset 32 is inside this variable

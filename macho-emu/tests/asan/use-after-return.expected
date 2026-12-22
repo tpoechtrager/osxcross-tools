@@ -8,7 +8,7 @@ READ of size 4 at 0xADDR thread T0
 #0 main use-after-return.c:10:18
 
 Address 0xADDR is located in stack of thread T0 at offset 36 in frame
-#0 leak use-after-return.c:2:0
+#0 leak use-after-return.c:2
 
   This frame has 1 object(s):
     [32, 48) 'x' (line 3) <== Memory access at offset 36 is inside this variable

@@ -12,13 +12,7 @@ READ of size 4 at 0xADDR thread T0
 0xADDR is located 0 bytes after 40-byte region [0xADDR,0xADDR)
 allocated by thread T0 here:
 #0 _Znwm (libclang_rt.asan_osx_dynamic.dylib)
-#1 int* std::__1::__libcpp_allocate[abi:nqe220106]<int>(std::__1::__element_count, unsigned long) (cxx-vector)
-#2 std::__1::allocator<int>::allocate[abi:nqe220106](unsigned long) (cxx-vector)
-#3 std::__1::__allocation_result<std::__1::allocator_traits<std::__1::allocator<int>>::pointer, std::__1::allocator_traits<std::__1::allocator<int>>::size_type> std::__1::__allocate_at_least[abi:nqe220106]<std::__1::allocator<int>, std::__1::allocator_traits<std::__1::allocator<int>>>(std::__1::allocator<int>&, unsigned long) (cxx-vector)
-#4 std::__1::vector<int, std::__1::allocator<int>>::__vallocate[abi:nqe220106](unsigned long) (cxx-vector)
-#5 std::__1::vector<int, std::__1::allocator<int>>::vector[abi:nqe220106](unsigned long, int const&) (cxx-vector)
-#6 std::__1::vector<int, std::__1::allocator<int>>::vector[abi:nqe220106](unsigned long, int const&) (cxx-vector)
-#7 main cxx-vector.cpp:7:20
+#1 main cxx-vector.cpp:7:20
 
 SUMMARY: AddressSanitizer: heap-buffer-overflow cxx-vector.cpp:17:23 in main
 Shadow bytes around the buggy address:

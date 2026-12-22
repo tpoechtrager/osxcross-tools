@@ -9,7 +9,7 @@ WRITE of size 4 at 0xADDR thread T0
 #1 main stack-overflow.c:13:18
 
 Address 0xADDR is located in stack of thread T0 at offset 64 in frame
-#0 main stack-overflow.c:10:0
+#0 main stack-overflow.c:10
 
   This frame has 1 object(s):
     [32, 64) 'a' (line 11) <== Memory access at offset 64 overflows this variable

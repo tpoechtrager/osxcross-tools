@@ -6,7 +6,7 @@ import re, subprocess, sys
 
 binary, tool = sys.argv[1], sys.argv[2]
 name = binary.rsplit('/', 1)[-1]
-pat = re.compile(r'^(\s*#\d+ 0x[0-9a-f]+) in (\S+?)\+0x[0-9a-f]+ \(%s:[a-z0-9_]+\+(0x[0-9a-f]+)\)$' % re.escape(name))
+pat = re.compile(r'^(\s*#\d+ 0x[0-9a-f]+) in (.+?)\+0x[0-9a-f]+ \(%s:[a-z0-9_]+\+(0x[0-9a-f]+)\)$' % re.escape(name))
 summary = re.compile(r'^(SUMMARY: AddressSanitizer: \S+) \(%s:[a-z0-9_]+\+(0x[0-9a-f]+)\) in (\S+?)\+0x[0-9a-f]+$' % re.escape(name))
 
 
