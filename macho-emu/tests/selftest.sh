@@ -328,9 +328,9 @@ commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
 commoncrypto-gcm commoncrypto-gcm 0 -- --timeout 300
 commoncrypto-gcm-stream commoncrypto-gcm-stream 0 -- --timeout 300
-xattr xattr 0 -- --timeout 60
+xattr xattr 0 -- --timeout 60 --env XDIR=@OUT@
 proc-sysctl proc-sysctl 0 -- --timeout 60
-copyfile-fsstat copyfile-fsstat 0 -- --timeout 60
+copyfile-fsstat copyfile-fsstat 0 -- --timeout 60 --env XDIR=@OUT@
 clock-fixed clock 0 -- --timeout 60 --fixed-clock --env FIXED=1
 cpus cpus 0 -- --timeout 60 --env CPUS=@CPUS@
 sysinfo sysinfo 0 -- --timeout 60 --env CPUS=@CPUS@@HOSTENV@
@@ -616,7 +616,7 @@ TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
 PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/null)
 GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
 IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
-TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|")
+TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|; s|@OUT@|$OUT|g")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.
@@ -677,6 +677,10 @@ check() { # id mode
   fi
   local exp=$B/tests/selftest/$name.expected   # the output of the program on a Mac; .expected32 for 32-bit long
   case $EMU_ARCH in armv6|armv7|armv7s|armv7k|arm64_32|i386) [ -f "$exp"32 ] && exp=$exp"32";; esac
+  # "limit: ..." as the first line: the host lacks a feature, and the program has checked what it can.
+  if [ $ok = 1 ] && [ -f "$exp" ] && [[ $(head -n 1 "$OUT/$id$mode.out") == "limit: "* ]]; then
+    echo "limit $id $mode: $(head -n 1 "$OUT/$id$mode.out" | cut -c8-)"; exp=
+  fi
   if [ $ok = 1 ] && [ -f "$exp" ]; then
     if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
   fi

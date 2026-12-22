@@ -1,5 +1,7 @@
 /* Extended attributes: getxattr, setxattr, listxattr, removexattr and the f variants, with the errno values of macOS 26.
-   The expected output is what macOS 26 prints. The program needs a file system with extended attributes in /tmp. */
+   The expected output is what macOS 26 prints. The files are made in XDIR (default /tmp). Where that file system has
+   no extended attributes (the tmpfs of Linux before 6.6), the program checks that the calls fail with ENOTSUP and
+   starts its output with "limit:". */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -42,17 +44,51 @@ static void list(const char* what, const char* path, int fd, int options) {
   printf("\n");
 }
 
+static int refused(long r) {
+  return r == -1 && errno == ENOTSUP;
+}
+
+/* The checks without extended attributes. */
+static int without(const char* file, int fd) {
+  char value[8];
+  int ok = refused(getxattr(file, "com.example.a", value, sizeof value, 0, 0)) &&
+           refused(fgetxattr(fd, "com.example.a", value, sizeof value, 0, 0)) &&
+           refused(setxattr(file, "com.example.a", "v", 1, 0, 0)) &&
+           refused(fsetxattr(fd, "com.example.a", "v", 1, 0, 0)) &&
+           refused(removexattr(file, "com.example.a", 0)) && refused(fremovexattr(fd, "com.example.a", 0)) &&
+           listxattr(file, NULL, 0, 0) == 0 && flistxattr(fd, NULL, 0, 0) == 0;
+
+  ok = ok && getxattr("/tmp/emu-xattr-no-such-file", "com.example.a", value, sizeof value, 0, 0) == -1 &&
+       errno == ENOENT && fgetxattr(999, "com.example.a", value, sizeof value, 0, 0) == -1 && errno == EBADF;
+  puts(ok ? "every call failed as it should" : "a call did NOT fail as it should");
+  return ok ? 0 : 1;
+}
+
 int main(void) {
-  char dir[64], file[96], link[96];
+  const char* base = getenv("XDIR") ? getenv("XDIR") : "/tmp";
+  char dir[512], file[544], link[544];
   char value[64];
   int fd;
 
-  snprintf(dir, sizeof dir, "/tmp/emu-xattr-%d", (int)getpid());
+  snprintf(dir, sizeof dir, "%s/emu-xattr-%d", base, (int)getpid());
   snprintf(file, sizeof file, "%s/f", dir);
   snprintf(link, sizeof link, "%s/l", dir);
   mkdir(dir, 0700);
   fd = open(file, O_RDWR | O_CREAT, 0600);
   symlink("f", link);
+
+  if (refused(setxattr(file, "com.example.probe", "p", 1, 0, 0))) {
+    printf("limit: no extended attributes in %s\n", base);
+    int r = without(file, fd);
+
+    close(fd);
+    unlink(link);
+    unlink(file);
+    rmdir(dir);
+    return r;
+  }
+
+  removexattr(file, "com.example.probe", 0);
 
   list("empty list", file, -1, 0);
   show("size of the list", listxattr(file, NULL, 0, 0));

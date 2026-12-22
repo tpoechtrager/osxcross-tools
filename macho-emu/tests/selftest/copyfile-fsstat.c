@@ -1,5 +1,6 @@
 /* copyfile, fcopyfile with the flags of copyfile(3), getfsstat and getmntinfo. The expected output is what macOS 26
-   prints. The program needs a file system with extended attributes in /tmp. */
+   prints. The files are made in XDIR (default /tmp). Where that file system has no extended attributes, the copies
+   have none, and the program prints what it prints otherwise if getxattr fails with ENOTSUP. */
 #include <copyfile.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -27,13 +28,26 @@ static void slurp(const char* path, char* out, size_t n) {
     close(fd);
 }
 
+static int supported;
+
+/* The length of the attribute that a copy with COPYFILE_XATTR got. */
+static ssize_t copied(const char* path) {
+  char text[64];
+  ssize_t n = getxattr(path, "com.example.copy", text, sizeof text, 0, 0);
+
+  if (supported)
+    return n;
+  return n == -1 && errno == ENOTSUP ? 2 : -2;
+}
+
 int main(void) {
-  char dir[64], src[96], dst[96];
+  const char* base = getenv("XDIR") ? getenv("XDIR") : "/tmp";
+  char dir[512], src[544], dst[544];
   char text[64];
   struct stat s1, s2;
   int fd;
 
-  snprintf(dir, sizeof dir, "/tmp/emu-copyfile-test");
+  snprintf(dir, sizeof dir, "%s/emu-copyfile-test", base);
   snprintf(src, sizeof src, "%s/src", dir);
   snprintf(dst, sizeof dst, "%s/dst", dir);
   unlink(src);
@@ -43,7 +57,7 @@ int main(void) {
   fd = open(src, O_RDWR | O_CREAT, 0640);
   write(fd, "some data\n", 10);
   close(fd);
-  setxattr(src, "com.example.copy", "xv", 2, 0, 0);
+  supported = !(setxattr(src, "com.example.copy", "xv", 2, 0, 0) == -1 && errno == ENOTSUP);
   chmod(src, 0640);
 
   umask(022);
@@ -63,11 +77,11 @@ int main(void) {
   stat(src, &s1);
   stat(dst, &s2);
   printf("all: mode %o, mtime %s, xattr %zd\n", s2.st_mode & 0777, s1.st_mtimespec.tv_sec == s2.st_mtimespec.tv_sec ? "same" : "DIFFERENT",
-         getxattr(dst, "com.example.copy", text, sizeof text, 0, 0));
+         copied(dst));
   unlink(dst);
 
   result("copyfile xattr", copyfile(src, dst, NULL, COPYFILE_DATA | COPYFILE_XATTR));
-  printf("xattr %zd\n", getxattr(dst, "com.example.copy", text, sizeof text, 0, 0));
+  printf("xattr %zd\n", copied(dst));
   unlink(dst);
 
   result("copyfile missing source", copyfile("/tmp/emu-copyfile-none", dst, NULL, COPYFILE_DATA));

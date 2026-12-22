@@ -485,8 +485,8 @@ work on pseudo terminals. Tests: [pty.c](tests/selftest/pty.c), [pty-fork.c](tes
 namespace `user.` under the names that the program gives (a Linux `user.com.example.a` is `com.example.a`).  
 The names, the `XATTR_CREATE`/`XATTR_REPLACE` rules and the errno values (`ENOATTR` 93, `ENAMETOOLONG` for  
 names of 128 bytes or more) are those of macOS 26 ([xattr.c](tests/selftest/xattr.c)). A file system without  
-user attributes gives `ENOTSUP`. Linux keeps no `user.` attributes on symbolic links, so `XATTR_NOFOLLOW` on  
-a link finds none and cannot set one.  
+user attributes, such as the tmpfs of Linux before 6.6 (`/tmp` of many systems), gives `ENOTSUP`. Linux keeps no  
+`user.` attributes on symbolic links, so `XATTR_NOFOLLOW` on a link finds none and cannot set one.  
 
 ### Attribute lists
 
