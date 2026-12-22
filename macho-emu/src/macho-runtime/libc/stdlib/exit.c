@@ -1,0 +1,63 @@
+/* atexit and the ends of a program.
+   tools/split-libc.py cuts one unit per global function out of this file. */
+#include "../libc-shared.h"
+
+int atexit(void (*f)(void)) {
+  int r = -1;
+
+  emu_lock(&atexit_lock);
+  if (atexit_n != MAXATEXIT) {
+    atexit_fn[atexit_n++] = f;
+    r = 0;
+  }
+  emu_unlock(&atexit_lock);
+  return r;
+}
+
+/* The atexit functions in LO..HI, for dlclose (emu_finalize_range in cxa-atexit.h), the last one first. */
+void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
+  for (;;) {
+    void (*f)(void) = 0;
+
+    emu_lock(&atexit_lock);
+    for (int i = atexit_n; i > 0; i--)
+      if ((uintptr_t)atexit_fn[i - 1] >= lo && (uintptr_t)atexit_fn[i - 1] < hi) {
+        f = atexit_fn[i - 1];
+        memmove(atexit_fn + i - 1, atexit_fn + i, (atexit_n - i) * sizeof *atexit_fn);
+        atexit_n--;
+        break;
+      }
+    emu_unlock(&atexit_lock);
+    if (!f)
+      break;
+    f();
+  }
+}
+
+void exit(int status) {
+  emu_tlv_run_dtors();
+  for (;;) { /* a handler may register more; none runs under the lock */
+    void (*f)(void);
+
+    emu_lock(&atexit_lock);
+    f = atexit_n ? atexit_fn[--atexit_n] : 0;
+    emu_unlock(&atexit_lock);
+    if (!f)
+      break;
+    f();
+  }
+
+  emu_stdio_exit();
+  _exit(status);
+}
+
+void _exit(int status) {
+  __armv7run_exit(status);
+}
+
+/* Darwin's abort flushes the open streams first (glibc does not). */
+void abort(void) {
+  emu_stdio_exit();
+  emu_abort_signal();
+  __armv7run_abort();
+}

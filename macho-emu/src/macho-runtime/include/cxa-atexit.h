@@ -44,7 +44,7 @@ int __cxa_atexit(void (*f)(void*), void* arg, void* dso) {
   return r;
 }
 
-extern void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi); /* libc.c */
+extern void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi); /* libc/stdlib/exit.c */
 
 /* dlclose unloads the image at LO..HI: like __cxa_finalize_ranges of Darwin's libc, run the destructors that
    it registered (its dso handle or a function in it), the last one first, and the atexit functions in it. */

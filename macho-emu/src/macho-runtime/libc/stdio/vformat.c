@@ -1,5 +1,5 @@
 /* The printf engine of the C library: __emu_vformat writes the formatted text in pieces through a callback, so that
-   vfprintf, vsnprintf, vdprintf and the others share it (libc/libc.c). __emu_vwformat is the same engine for a wide
+   vfprintf, vsnprintf, vdprintf and the others share it (libc/stdio/printf.c). __emu_vwformat is the same engine for a wide
    format and wide output (libc/stdio/stdio-wide.c): widths, precisions and %n count wide characters. Floating point values are
    converted exactly: the binary value is expanded into decimal digits and then rounded to the precision with ties to
    even, which is what Darwin's libc (gdtoa) and glibc do in the default rounding mode. */

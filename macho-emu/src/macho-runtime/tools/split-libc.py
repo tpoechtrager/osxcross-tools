@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Split libc.c into one source file per global function.
+"""Cut the files of libc with global functions into one source file per function.
 
 A program that defines its own strcpy must not get a second one from libc.a,
-and ld64 pulls whole archive members. libc.c has the parts
-//@@shared (types, includes, declarations: in every unit), //@@code (functions:
-every non-static function becomes a unit, static items are copied into all
-units) and //@@data (the definitions of shared variables: one unit, libc_data).
-In //@@code a condition may surround whole items (#if, #ifdef, #ifndef and
-#endif); #else and #elif are only supported inside functions.
-usage: split-libc.py libc.c outdir
+and ld64 pulls whole archive members. Each input file includes the shared
+header (#include "../libc-shared.h"); only what follows that line is read.
+Every non-static function becomes a unit: the shared header, then the other
+items of all files (static functions, declarations) in the order of the files,
+then the function. The data file gives the unit libc_data: the shared header
+and what the data file has after its #include line.
+A condition may surround whole items (#if, #ifdef, #ifndef and #endif); #else
+and #elif are only supported inside functions.
+usage: split-libc.py outdir libc-shared.h libc-data.c file.c...
 """
 
 import re
@@ -120,14 +122,31 @@ def classify(items):
     return funcs, extras
 
 
-def main():
-    src = open(sys.argv[1]).read()
-    out = sys.argv[2]
-    shared = src[src.index("//@@shared") + len("//@@shared") : src.index("//@@code")]
-    code = src[src.index("//@@code") + len("//@@code") : src.index("//@@data")]
-    data = src[src.index("//@@data") + len("//@@data") :]
+def read(path):
+    with open(path) as f:
+        return f.read()
 
-    funcs, extras = classify(parse(code))
+
+def after_include(path):
+    """The text of path after the line that includes the shared header."""
+    m = re.search(r'^#include "(?:\.\./)?libc-shared\.h"\n', read(path), re.M)
+    if not m:
+        fail("%s does not include libc-shared.h" % path)
+    return m.string[m.end() :]
+
+
+def main():
+    if len(sys.argv) < 5:
+        fail("usage: split-libc.py outdir libc-shared.h libc-data.c file.c...")
+    out = sys.argv[1]
+    shared = read(sys.argv[2])
+    data = after_include(sys.argv[3])
+
+    funcs, extras = [], []
+    for path in sys.argv[4:]:
+        f, e = classify(parse(after_include(path)))
+        funcs += f
+        extras += e
     prelude = (
         '#pragma clang diagnostic ignored "-Wunused-function"\n'
         + shared

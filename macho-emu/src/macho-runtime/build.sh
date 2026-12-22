@@ -323,12 +323,23 @@ else
   cc_obj "unwind-sjlj.o" clang $CF -marm -w -DNDEBUG -I"$B/src/macho-runtime/fake" -I"$LU/include" -I"$LU/src" -c "$LU/src/Unwind-sjlj.c"
 fi
 mkdir -p "$O/src"
-step "C library (macho-runtime/libc/libc.c, one unit per function)"
+step "C library (one unit per function)"
 CTYPE_DEF=-D_EXTERNALIZE_CTYPE_INLINES_
 [ "$EMU_ARCH" = armv6 ] && CTYPE_DEF=-D_DONT_USE_CTYPE_INLINE_
-units=$(python3 "$B/src/macho-runtime/tools/split-libc.py" "$B/src/macho-runtime/libc/libc.c" "$O/src")
+UNIT_CL="$CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF"
+# tools/split-libc.py cuts these files into one unit per function, with libc-data.c as the unit libc_data. The order of
+# the files is the order of their static functions and declarations in every unit.
+LIBC=$B/src/macho-runtime/libc
+units=$(python3 "$B/src/macho-runtime/tools/split-libc.py" "$O/src" "$LIBC/libc-shared.h" "$LIBC/libc-data.c" \
+  "$LIBC/string/string.c" "$LIBC/malloc/malloc.c" "$LIBC/stdlib/stdlib.c" "$LIBC/stdlib/exit.c" \
+  "$LIBC/stdlib/environ.c" "$LIBC/locale/ctype.c" "$LIBC/stdio/printf.c" "$LIBC/stdio/stdio-misc.c" \
+  "$LIBC/system/startup.c" "$LIBC/time/clock.c")
 for u in $units; do
-  cc_obj "$u.o" clang $CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF -c "$O/src/$u.c"
+  cc_obj "$u.o" clang $UNIT_CL -c "$O/src/$u.c"
+done
+# The functions of <string.h> with a file of their own.
+for f in memcpy memmove memset memcmp memchr strlen strcmp strchr; do
+  cc_obj "$f.o" clang $UNIT_CL -c "$LIBC/string/$f.c"
 done
 [ $I386 = 1 ] && reserve_obj variants.o
 step "Compiling crt1.o and the objects of libc.a"
@@ -396,9 +407,9 @@ llvm-ar rcs "$O/libhelpers.a" "$O"/hobj/*.o
 echo "  libhelpers.a: $n objects; not for this target: $skipped"
 step "libsystem (the C library as the image that stands in for libSystem)"
 # The functions of dyld/interposable.c: libc-interposable.a is libc.a with their definitions renamed to
-# emu_real_<name> and with interposable.o, which defines <name>. The units of libc.c among them (the heap) and
-# emu_aligned also call each other under the new names, as libsystem_malloc does not reach a replacement
-# itself. libc.a stays as it is for static programs.
+# emu_real_<name> and with interposable.o, which defines <name>. The units of the split among them (the heap), memcpy,
+# memmove, memset and emu_aligned also call each other under the new names, as libsystem_malloc does not reach a
+# replacement itself. libc.a stays as it is for static programs.
 rm -rf "$O/iobj" && mkdir -p "$O/iobj"
 cp "$O/libc.a" "$O/libc-interposable.a"
 IDEFS= IREN= IHEAP=emu_aligned.o
@@ -407,7 +418,11 @@ for n in $(sed -n 's/^INTERPOSABLE(\([^,]*\), *\([a-z_]*\),.*/\2/p; s/^INTERPOSA
   m=$(llvm-nm -A --defined-only "$O/libc.a" | sed -n "s/^.*libc\.a:\([^:]*\): [0-9a-f]* [STst] _$n\$/\1/p" | head -1)
   [ -n "$m" ] || continue
   [ -e "$O/iobj/$m" ] || (cd "$O/iobj" && llvm-ar x "$O/libc.a" "$m")
-  [ -e "$O/src/${m%.o}.c" ] && IHEAP="$IHEAP $m" || run llvm-objcopy --redefine-sym "_$n=_emu_real_$n" "$O/iobj/$m"
+  if [ -e "$O/src/${m%.o}.c" ] || [[ " memcpy.o memmove.o memset.o " == *" $m "* ]]; then
+    IHEAP="$IHEAP $m"
+  else
+    run llvm-objcopy --redefine-sym "_$n=_emu_real_$n" "$O/iobj/$m"
+  fi
   IDEFS="$IDEFS -DEMU_HAS_$n"
   IREN="$IREN --redefine-sym _$n=_emu_real_$n"
 done

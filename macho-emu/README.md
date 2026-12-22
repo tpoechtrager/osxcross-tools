@@ -1225,6 +1225,12 @@ Its sources are in [libc/](src/macho-runtime/libc/), in directories by subject (
 `stdlib/`, `malloc/`, `locale/`, `file/`, `process/` and so on). `system/` also holds the files that  
 mix several subjects, `arch/` the code for one architecture, and `bsd/`, `db/`, `libm/` and `regex/`  
 the third party code.  
+The linker takes whole members of `libc.a`, so a program that defines its own `strcpy` must not  
+get a second one. [tools/split-libc.py](src/macho-runtime/tools/split-libc.py) therefore cuts the  
+files that `build.sh` lists for it (`string/string.c`, `malloc/malloc.c` and others) into one unit per  
+global function, each with [libc/libc-shared.h](src/macho-runtime/libc/libc-shared.h); the variables  
+that they share are in [libc/libc-data.c](src/macho-runtime/libc/libc-data.c). `memcpy`, `memmove`,  
+`memset`, `memcmp`, `memchr`, `strlen`, `strcmp` and `strchr` have a file each in `libc/string/`.  
 
 Real implementations of the functions that are easy to miss:  
 

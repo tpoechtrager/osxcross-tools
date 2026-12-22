@@ -11,29 +11,38 @@ SPLIT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/macho-r
 
 
 class SplitTest(unittest.TestCase):
-    def split(self, code, shared="int shared;\n", data="int data;\n"):
-        """Split a source with these parts. Returns the run and the text of every file that was written."""
+    def split(self, *codes):
+        """Split a shared header, a data file and one file per code. Returns the run and the text of every file that
+        was written."""
         with tempfile.TemporaryDirectory() as d:
-            src = os.path.join(d, "libc.c")
             out = os.path.join(d, "out")
             os.mkdir(out)
-            with open(src, "w") as f:
-                f.write("//@@shared\n%s//@@code\n%s//@@data\n%s" % (shared, code, data))
-            run = subprocess.run([sys.executable, SPLIT, src, out], capture_output=True, text=True)
+
+            def source(name, text):
+                path = os.path.join(d, name)
+                with open(path, "w") as f:
+                    f.write(text)
+                return path
+
+            args = [out, source("libc-shared.h", "int shared;\n"),
+                    source("libc-data.c", '#include "libc-shared.h"\nint data;\n')]
+            for i, code in enumerate(codes):
+                args.append(source("%d.c" % i, '/* file comment */\n#include "../libc-shared.h"\n' + code))
+            run = subprocess.run([sys.executable, SPLIT] + args, capture_output=True, text=True)
             units = {}
             for name in os.listdir(out):
                 with open(os.path.join(out, name)) as f:
                     units[name[:-2]] = f.read()
             return run, units
 
-    def units(self, code):
-        run, units = self.split(code)
+    def units(self, *codes):
+        run, units = self.split(*codes)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(sorted(run.stdout.split()), sorted(units))
         return units
 
-    def fails(self, code, message):
-        run, units = self.split(code)
+    def fails(self, code, message, *more):
+        run, units = self.split(code, *more)
         self.assertNotEqual(run.returncode, 0)
         self.assertIn(message, run.stderr)
         self.assertEqual(units, {})
@@ -45,6 +54,16 @@ class SplitTest(unittest.TestCase):
         self.assertNotIn("two", units["one"])
         self.assertIn("int data;", units["libc_data"])
         self.assertNotIn("one", units["libc_data"])
+
+    def test_several_files(self):
+        units = self.units("static int a(void) { return 1; }\nint one(void) { return a(); }\n",
+                           "static int b(void) { return 2; }\nint two(void) { return b(); }\n")
+        self.assertEqual(sorted(units), ["libc_data", "one", "two"])
+        for name in ("one", "two"):
+            self.assertIn("int shared;", units[name])
+            self.assertLess(units[name].index("int a(void)"), units[name].index("int b(void)"))
+            self.assertNotIn("file comment", units[name])
+            self.assertNotIn("#include", units[name])
 
     def test_condition_around_functions(self):
         units = self.units("#ifdef A\nint one(void) { return 1; }\nint two(void) { return 2; }\n#endif\n"
@@ -80,6 +99,16 @@ class SplitTest(unittest.TestCase):
     def test_duplicate_names(self):
         self.fails("int one(void) { return 1; }\n#ifdef A\nint one(void) { return 2; }\n#endif\n", "two units are named one")
         self.fails("int libc_data(void) { return 1; }\n", "two units are named libc_data")
+        self.fails("int one(void) { return 1; }\n", "two units are named one", "int one(void) { return 2; }\n")
+
+    def test_missing_include(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".c") as f:
+            f.write("int one(void) { return 1; }\n")
+            f.flush()
+            run = subprocess.run([sys.executable, SPLIT, "unused", f.name, f.name, f.name],
+                                 capture_output=True, text=True)
+        self.assertNotEqual(run.returncode, 0)
+        self.assertIn("does not include libc-shared.h", run.stderr)
 
     def test_unsupported(self):
         self.fails("#if A\nint one(void) { return 1; }\n#else\nint two(void) { return 2; }\n#endif\n", "#else")

@@ -17,7 +17,7 @@ typedef unsigned long long emu_word;
 extern void* calloc(size_t, size_t);
 extern void* malloc(size_t);
 extern void free(void*);
-extern void* emu_aligned(size_t, size_t); /* macho-runtime/libc/libc.c */
+extern void* emu_aligned(size_t, size_t); /* macho-runtime/libc/malloc/malloc.c */
 extern unsigned long emu_tself(void); /* macho-runtime/libc/thread/pthread-stubs.c */
 extern int pthread_setspecific(unsigned long, const void*);
 

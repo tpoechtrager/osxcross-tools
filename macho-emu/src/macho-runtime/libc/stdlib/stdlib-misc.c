@@ -1,4 +1,4 @@
-/* arc4random_uniform (div and its relatives are in libc.c). */
+/* arc4random_uniform (div and its relatives are in stdlib.c). */
 #include <stddef.h>
 #include <stdint.h>
 

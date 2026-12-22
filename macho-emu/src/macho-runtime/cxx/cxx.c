@@ -1,5 +1,5 @@
 
-/* What libsupc++ needs besides libc.c: __cxa_atexit, posix_memalign and the rest of the
+/* What libsupc++ needs besides the C library: __cxa_atexit, posix_memalign and the rest of the
    pthread functions, for one thread. */
 #include <stddef.h>
 void* __dso_handle;

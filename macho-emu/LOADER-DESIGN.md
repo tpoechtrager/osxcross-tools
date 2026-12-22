@@ -53,6 +53,11 @@ can search all images. The loader binds lazy imports at startup.
 the build option. `LC_CODE_SIGNATURE` is ignored in every image. Xcode's clang is such a dynamic  
 program (chained fixups, `LC_RPATH`, TLV descriptors).  
 
+Static programs link `libc.a`, and dyld-linked programs get the image `libsystem` in place of  
+libSystem, linked from the whole of it. `macho-runtime/build.sh` compiles each file of  
+`macho-runtime/libc/` into one member of the archive. The exceptions are the files that it passes to  
+`tools/split-libc.py`, which gives one member per global function.  
+
 `dlopen` and friends (`macho-runtime/dyld/dlfcn.c`) ask the loader through the call `Dyld`  
 (`syscalls/dyld.cpp`). The `DynLoader` of the launch stays alive in `Machine::dyld`; `macho/dlfcn.cpp`  
 loads and binds with the same `find`, `loadDeps` and `fix`, undoes a failed `dlopen`, and writes new  

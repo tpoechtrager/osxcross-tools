@@ -1,5 +1,5 @@
 /* Character classes and case mapping by locale: the functions behind the ctype and wctype inlines of the SDK,
-   wcwidth and the wctype/wctrans names. The C locale has the ASCII table of _DefaultRuneLocale (libc.c). A
+   wcwidth and the wctype/wctrans names. The C locale has the ASCII table of _DefaultRuneLocale (ctype.c). A
    UTF-8 locale also knows the code points above 127, and treats the bytes 128 to 255 as the code points
    U+0080 to U+00FF, as Darwin does. The Unicode data comes with locale.c through emu_locale_ops. */
 #define _DONT_USE_CTYPE_INLINE_
