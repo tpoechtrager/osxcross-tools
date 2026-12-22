@@ -2,12 +2,13 @@
      (none)    sigaction, signal, raise, kill, masks, pending signals, SA_SIGINFO, SA_RESETHAND, SA_NODEFER,
                SIG_IGN, sigsetjmp, abort with a handler, pthread_kill and the masks of threads
      alarm     alarm, setitimer with an interval, pause, sigsuspend; the registers of an interrupted loop
-     fault     SIGSEGV, SIGBUS, SIGILL (SIGFPE on x86_64) to a handler: siginfo_t, the pc in the ucontext_t,
+     fault     SIGSEGV, SIGBUS, SIGILL (SIGFPE on x86) to a handler: siginfo_t, the pc in the ucontext_t,
                siglongjmp out of the handler, a handler that repairs the fault and returns, a PROT_NONE page
      altstack  a stack overflow handled on the alternate stack
      host      signals of the host: SIGUSR1 and SIGTERM from another process, SIGPIPE, SIGCHLD, and the status of a
                child that a signal ended
      term      raise(SIGTERM) without a handler ends the program by the signal
+     threadkill pthread_kill to a new thread that waits in usleep, 20 times
    A failed check prints a line and the program ends with its number. */
 #include <errno.h>
 #include <pthread.h>
@@ -22,6 +23,15 @@
 #include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <TargetConditionals.h>
+
+#if TARGET_OS_WATCH /* the watchOS SDK marks these unavailable; the C library of the emulator has them */
+extern int watch_sigaltstack(const stack_t*, stack_t*) __asm__("_sigaltstack");
+extern int watch_posix_spawn(pid_t*, const char*, const posix_spawn_file_actions_t*, const posix_spawnattr_t*,
+                             char* const[], char* const[]) __asm__("_posix_spawn");
+#define sigaltstack watch_sigaltstack
+#define posix_spawn watch_posix_spawn
+#endif
 
 static int failures;
 #define CHECK(n, c)                                                                                                    \
@@ -47,6 +57,8 @@ static uintptr_t pc_of(void* ucv) {
   ucontext_t* uc = ucv;
 #if defined(__x86_64__)
   return uc->uc_mcontext->__ss.__rip;
+#elif defined(__i386__)
+  return uc->uc_mcontext->__ss.__eip;
 #elif defined(__arm64__) || defined(__aarch64__)
   return (uintptr_t)uc->uc_mcontext->__ss.__pc;
 #else
@@ -211,6 +223,24 @@ static void basics(void) {
   CHECK(35, pthread_sigmask(9, &s, 0) == EINVAL);
 }
 
+/* With --native, usleep waits in the helper without the loader: the loader must interrupt that thread itself. */
+static void threadkill(void) {
+  signal(SIGUSR1, on_thread);
+  for (int round = 0; round < 20; round++) {
+    pthread_t t;
+
+    thread_hits = 0;
+    waiting = 1;
+    CHECK(36, pthread_create(&t, 0, waiter, 0) == 0);
+    CHECK(37, pthread_kill(t, SIGUSR1) == 0);
+    for (int i = 0; i < 2000 && !thread_hits; i++)
+      usleep(1000);
+    waiting = 0;
+    pthread_join(t, 0);
+    CHECK(38, thread_hits == 1);
+  }
+}
+
 /* ---- alarm ---- */
 static volatile int alarms;
 static void on_alarm(int sig) {
@@ -259,8 +289,7 @@ static void timers(void) {
   memset(&v, 0, sizeof v);
   setitimer(ITIMER_REAL, &v, 0);
   CHECK(45, got == want);
-  /* The emulator has no virtual-time timer. */
-  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0 || errno == ENOTSUP);
+  CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0);
 
   /* pause and sigsuspend return after a handler. */
   alarms = 0;
@@ -290,6 +319,8 @@ static void repair(int sig, siginfo_t* si, void* ucv) {
   with_info(sig, si, ucv);
 #if defined(__x86_64__)
   uc->uc_mcontext->__ss.__rdi = (uintptr_t)target;
+#elif defined(__i386__) /* write_at loads its argument from the stack into eax */
+  uc->uc_mcontext->__ss.__eax = (uintptr_t)target;
 #elif defined(__arm64__) || defined(__aarch64__)
   uc->uc_mcontext->__ss.__x[0] = (uintptr_t)target;
 #else
@@ -310,7 +341,7 @@ __attribute__((noinline)) static void write_at(volatile char* p) {
 }
 
 __attribute__((noinline)) static void undefined(void) {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__i386__)
   __asm__ volatile("ud2");
 #elif defined(__arm64__) || defined(__aarch64__)
   __asm__ volatile(".inst 0x00000000"); /* udf #0 */
@@ -389,7 +420,7 @@ static void faults(void) {
     munmap((void*)p, (size_t)pg);
   }
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__i386__)
   {
     volatile int zero = 0;
     if (!sigsetjmp(jb, 1)) {
@@ -521,6 +552,8 @@ int main(void) {
     altstack();
   else if (!strcmp(mode, "host"))
     host();
+  else if (!strcmp(mode, "threadkill"))
+    threadkill();
   else if (!strcmp(mode, "term")) {
     raise(SIGTERM);
     return 1;

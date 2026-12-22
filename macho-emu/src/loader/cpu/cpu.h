@@ -84,9 +84,16 @@ public:
   // From another thread of the loader: interrupt the program soon, so that the loader can deliver a signal.
   virtual void kick() {}
 
+  // The same for the guest thread ID only, where the runner can tell its threads apart (real threads).
+  virtual void kickThread(uint64_t id) {
+    (void)id;
+    kick();
+  }
+
   // Signal frames: the general registers in the order of Darwin's thread state. arm64: x0-x28, fp, lr, sp, pc,
   // cpsr; ARM: r0-r12, sp, lr, pc (without the Thumb bit), cpsr; x86_64: rax, rbx, rcx, rdx, rdi, rsi, rbp, rsp,
-  // r8-r15, rip, rflags, cs, fs, gs. A register that the runner cannot read is 0, and writing it has no effect.
+  // r8-r15, rip, rflags, cs, fs, gs; i386: eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs,
+  // gs. A register that the runner cannot read is 0, and writing it has no effect.
   virtual std::vector<uint64_t> threadState() = 0;
   virtual void setThreadState(const std::vector<uint64_t>& v) = 0;
 

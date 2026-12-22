@@ -1,0 +1,55 @@
+1: signaled 1 core 0
+2: signaled 2 core 0
+3: signaled 3 core 0
+4: signaled 4 core 0
+5: signaled 5 core 0
+6: signaled 6 core 0
+7: signaled 7 core 0
+8: signaled 8 core 0
+9: signaled 9 core 0
+10: signaled 10 core 0
+11: signaled 11 core 0
+12: signaled 12 core 0
+13: signaled 13 core 0
+14: signaled 14 core 0
+15: signaled 15 core 0
+16: exited 0
+17: stopped 17
+17: continued 1
+17: exited 0
+18: stopped 18
+18: continued 1
+18: exited 0
+19: exited 0
+20: exited 0
+21: stopped 21
+21: continued 1
+21: exited 0
+22: stopped 22
+22: continued 1
+22: exited 0
+23: exited 0
+24: signaled 24 core 0
+25: signaled 25 core 0
+26: signaled 26 core 0
+27: signaled 27 core 0
+28: exited 0
+29: exited 0
+30: signaled 30 core 0
+31: signaled 31 core 0
+abort: signaled 6
+abort-blocked: signaled 6
+abort-ignored: signaled 6
+SIGCHLD exit 3: CLD_EXITED status 3 pid child
+SIGCHLD raise USR1: CLD_KILLED status 30 pid child
+SIGCHLD raise STOP: CLD_STOPPED status 17 pid child
+SIGCHLD on continue: 0
+SIGCHLD exit after SIGCONT: CLD_EXITED status 0 pid child
+SA_NOCLDSTOP: flags 0x4a
+SA_NOCLDSTOP: SIGCHLD on stop 0
+SA_NOCLDWAIT: flags 0x60
+SA_NOCLDWAIT: waitpid -1 errno 10, SIGCHLD 0
+SIG_IGN: flags 0x20
+SIG_IGN: waitpid -1 errno 10
+SIG_DFL: flags 0x0
+done

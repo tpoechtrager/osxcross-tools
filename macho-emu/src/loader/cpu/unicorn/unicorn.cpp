@@ -63,6 +63,12 @@ bool faultFor(uc_err e, Fault& f) {
   return false;
 }
 
+// The i386 thread state of Darwin (Cpu::threadState).
+const int I386_STATE[16] = {UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX,    UC_X86_REG_EDX,
+                            UC_X86_REG_EDI, UC_X86_REG_ESI, UC_X86_REG_EBP,    UC_X86_REG_ESP,
+                            UC_X86_REG_SS,  UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_CS,
+                            UC_X86_REG_DS,  UC_X86_REG_ES,  UC_X86_REG_FS,     UC_X86_REG_GS};
+
 class UnicornCpu : public Cpu {
 public:
   UnicornCpu(ArchKind a, const CpuOptions& o, CpuHandler* h) : arch(a), opts(o), handler(h) {
@@ -320,6 +326,12 @@ public:
         ucf->reg_read(uc, id, &x);
         v.push_back(id == UC_X86_REG_CS || id == UC_X86_REG_FS || id == UC_X86_REG_GS ? x & 0xffff : x);
       }
+    } else if (arch == ARCH_I386) {
+      for (int id : I386_STATE) {
+        uint32_t x = 0;
+        ucf->reg_read(uc, id, &x);
+        v.push_back(x);
+      }
     } else if (arch == ARCH_ARM32) {
       for (int i = 0; i < 17; i++) {
         uint32_t x = 0;
@@ -348,6 +360,15 @@ public:
                               UC_X86_REG_R15, UC_X86_REG_RIP, UC_X86_REG_RFLAGS};
       for (size_t i = 0; i < sizeof r / sizeof r[0] && i < v.size(); i++) {
         ucf->reg_write(uc, r[i], &v[i]);
+      }
+    } else if (arch == ARCH_I386) {
+      // Not the segment registers: %gs holds the thread data of the runtime.
+      for (int i = 0; i < 11 && i < (int)v.size(); i++) {
+        uint32_t x = (uint32_t)v[i];
+
+        if (i != 8) { // ss
+          ucf->reg_write(uc, I386_STATE[i], &x);
+        }
       }
     } else if (arch == ARCH_ARM32) {
       for (int i = 0; i < 15 && i < (int)v.size(); i++) {

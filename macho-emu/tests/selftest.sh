@@ -306,6 +306,9 @@ signals-fault signals 0 -- --timeout 60 --env MODE=fault
 signals-altstack signals 0 -- --timeout 60 --env MODE=altstack
 signals-host signals 0 -- --timeout 60 --env MODE=host
 signals-term signals 143 -- --timeout 60 --env MODE=term
+signals-threadkill signals 0 -- --timeout 120 --env MODE=threadkill
+sigflags sigflags 0 -- --timeout 60
+sigdefault sigdefault 0 -- --timeout 300
 sigchld sigchld 0 -- --timeout 60
 sigpipe sigpipe 0 -- --timeout 60
 sigpipe-default sigpipe 141 -- --timeout 60 --env MODE=default"
@@ -379,10 +382,9 @@ fi
 if [ -n "$NATIVE_OPT" ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-preempt thr-preempt 0 -- --timeout 60) .*/\1 --env ROUNDS=20000 --slice-us 100/; s/^(thr-many thr-many 0 -- --timeout 60)$/\1 --env ROUNDS=2000 --slice-us 200/')
 fi
-# i386 does not have what these tests need yet: signal frames for handlers (signals.cpp writes those of arm64, 32-bit
-# ARM and x86_64; net and sigchld use handlers too), the 80-bit long double of strtold and of libm-math (strtod.c needs a
-# 128-bit integer for it), and mem-protect fails with an unmapped read.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect) ')
+# i386 does not have what these tests need yet: net, the 80-bit long double of strtold and of libm-math (strtod.c needs
+# a 128-bit integer for it), and mem-protect fails with an unmapped read.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|fmt|libm-math|mem-protect) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # i386 has no signal frames yet.

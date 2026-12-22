@@ -72,6 +72,7 @@
   SYS       _emu_setitimer, 83
   SYS       _emu_getitimer, 86
   SYS       _emu_sigsuspend, 111
+  SYSL      _emu_sigwait, 0x1120
   SYS       _emu_sigreturn, 184
   SYSL      _emu_pthread_kill, 328
 

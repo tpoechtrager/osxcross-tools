@@ -170,11 +170,36 @@ void NativeCpu::kick() {
   }
 }
 
+// A signal for the whole helper goes to any of its threads that does not block SIGALRM, mostly the first one; a
+// thread that loops on calls that the helper serves itself (emu_fwait) would rarely get it.
+void NativeCpu::kickThread(uint64_t id) {
+  int tid = 0;
+
+  if (real) {
+    std::lock_guard<std::mutex> l(tidMu);
+    auto it = tids.find(id);
+    tid = it == tids.end() ? 0 : it->second;
+  }
+
+  pid_t p = pid;
+
+  if (!tid || p <= 0 || !started) {
+    kick();
+  } else {
+    syscall(SYS_tgkill, p, tid, SIGALRM);
+  }
+}
+
 // The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
 // block (the helper keeps it in the context).
-static int stateSlot(bool x86, bool a32, int i) {
+static int stateSlot(bool x86, bool i386, bool a32, int i) {
   if (x86) {
     static const int s[21] = {0, -1, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, -1, -1, -1, -1, 10, -1, -1, -1, -1};
+    return s[i];
+  }
+
+  if (i386) { // eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs, gs
+    static const int s[16] = {0, 3, 1, 2, 5, 4, 6, 7, -1, -1, 8, -1, -1, -1, -1, -1};
     return s[i];
   }
 
@@ -182,11 +207,11 @@ static int stateSlot(bool x86, bool a32, int i) {
 }
 
 std::vector<uint64_t> NativeCpu::threadState() {
-  bool a32 = slots->wsize == 4;
-  std::vector<uint64_t> v(x86 ? 21 : a32 ? 17 : 34);
+  bool a32 = slots->wsize == 4 && !i386;
+  std::vector<uint64_t> v(x86 ? 21 : i386 ? 16 : a32 ? 17 : 34);
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, a32, (int)i);
+    int s = stateSlot(x86, i386, a32, (int)i);
     v[i] = s < 0 ? 0 : C().regs[s];
   }
 
@@ -199,10 +224,10 @@ std::vector<uint64_t> NativeCpu::threadState() {
 }
 
 void NativeCpu::setThreadState(const std::vector<uint64_t>& v) {
-  bool a32 = slots->wsize == 4;
+  bool a32 = slots->wsize == 4 && !i386;
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, a32, (int)i);
+    int s = stateSlot(x86, i386, a32, (int)i);
 
     if (s >= 0) {
       C().regs[s] = v[i] & wmask;
@@ -576,7 +601,7 @@ static int spinTries() {
 
 NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind) {
   const size_t rb = (size_t)slots->nregs * slots->wsize;
-  std::vector<uint8_t> buf(rb + 32);
+  std::vector<uint8_t> buf(rb + 40);
 
   for (;;) {
     int ms = -1;
@@ -623,12 +648,24 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
       continue;
     }
 
-    if (n != (ssize_t)rb + 32) {
+    if (n != (ssize_t)rb + 40) {
       return Eof;
     }
 
     memcpy(&kind, &buf[rb], 8);
     memcpy(ch.fault, &buf[rb + 8], 24);
+
+    if (real) {
+      uint64_t tid;
+      memcpy(&tid, &buf[rb + 32], 8);
+      std::lock_guard<std::mutex> l(tidMu);
+
+      if (kind == TrapThreadExit) {
+        tids.erase(ch.id);
+      } else {
+        tids[ch.id] = (int)tid;
+      }
+    }
 
     for (int s = 0; s < slots->nregs; s++) {
       if (slots->wsize == 8) {

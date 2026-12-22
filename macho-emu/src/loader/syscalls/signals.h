@@ -7,9 +7,11 @@
 #include <csignal>
 #include <condition_variable>
 #include <cstdint>
+#include <ctime>
 #include <map>
 #include <mutex>
 #include <pthread.h>
+#include <set>
 #include <thread>
 #include <vector>
 #include "cpu/cpu.h"
@@ -76,6 +78,9 @@ public:
   // Waits up to SECONDS of real time for a signal from the host.
   void waitHost(double seconds);
 
+  // abort() without a handler of SIGABRT, or after it returned: the program ends by SIGABRT.
+  void abortProgram();
+
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
   static int toHost(int sig);   // 0: no such signal on the host
@@ -93,6 +98,7 @@ private:
   struct Info {
     int code = 0, pid = 0, uid = 0, status = 0;
     uint64_t addr = 0, value = 0;
+    bool fault = false; // from the CPU: si_addr is the address of the fault, si_status 0
   };
 
   struct Frame { // a delivered signal whose handler has not returned
@@ -118,6 +124,7 @@ private:
   Action act[NSIG_D];
   uint64_t tramp = 0; // emu_sigtramp of the runtime
   uint32_t procPending = 0;
+  uint32_t chldFlags = 0; // SA_NOCLDSTOP and SA_NOCLDWAIT of the process, from the sigaction of SIGCHLD
   Info procInfo[NSIG_D];
   std::map<uint64_t, Thread> threads;
 
@@ -133,7 +140,12 @@ private:
   std::mutex tmu;
   std::condition_variable tcv;
   double timerAt = 0, timerInterval = 0;
+  // ITIMER_VIRTUAL and ITIMER_PROF: in seconds of the CPU time of the program (cpuNow), 0: off.
+  double cpuAt[2] = {0, 0}, cpuInterval[2] = {0, 0};
+  clockid_t cpuClock = CLOCK_PROCESS_CPUTIME_ID;
+  int cpuPid = 0; // the helper of --native, whose user time ITIMER_VIRTUAL counts; 0: the loader
   bool retry = false; // a pending signal waits for the thread to leave the C library
+  std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
   bool quit = false;
   std::thread watcher;
   int watcherPid = 0;
@@ -142,11 +154,13 @@ private:
   Thread& cur();
   uint64_t curId();
   double now();
+  double cpuNow(bool userOnly);
   void startWatcher();
   void watch();
   void wake();
   void setHostAction(int sig);
   void collectHost();
+  bool discarded(int sig);
   void raiseProc(int sig, const Info& i);
   void raiseThread(Thread& t, int sig, const Info& i);
   bool deliverPending(Thread& t, bool async, uint64_t pc);
@@ -157,6 +171,7 @@ private:
   bool asyncOk(uint64_t pc);
   uint64_t returnAddress();
   void checkOthers();
+  void settle(Thread& t);
   void sysSigsuspend(Thread& t, uint32_t mask);
   int interruptingSignal(Thread& t);
   void interruptHostCalls();
@@ -166,4 +181,5 @@ private:
   std::mutex wmu;
   std::vector<pthread_t> hostWaiters;
   std::atomic<bool> interruptible{false}; // a handler or the timer exists: host calls must be interruptible
+  void sysSigwait(Thread& t, uint32_t set);
 };

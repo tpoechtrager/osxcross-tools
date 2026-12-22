@@ -68,6 +68,7 @@ enum Call : uint64_t {
   SemOpen = 0x1111, // emu_sem_open(name, oflag, mode, value): POSIX named semaphores (syscalls/semaphores.cpp)
   Sem = 0x1112,     // emu_sem(op, number or name)
   SysInfo = 0x1090, // sysctl and Mach host queries (syscalls/sysinfo.cpp)
+  SigWait = 0x1120, // sigwait(set): a pending signal of SET, 0 for none yet (syscalls/sigwait.cpp)
   ThreadPointer = 0x1070, // emu_set_tp(base, slot): i386, the base of %gs of the calling thread
   FutexWaitSig = 0x1100, // emu_fwait_sig: as FutexWait, and 3 when a signal of the guest ended the wait
 };

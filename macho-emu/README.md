@@ -502,8 +502,8 @@ Unicorn: no switch inside the C library, the virtual clock and exit 122.
 `pthread_cond_wait` and `pthread_cond_timedwait`, `pthread_join`, `sleep`, `usleep` and `nanosleep`. A thread  
 blocked in one of them is woken. The cleanup handlers and the key destructors run, and `pthread_join` returns  
 `PTHREAD_CANCELED`. `PTHREAD_CANCEL_ASYNCHRONOUS` is accepted but behaves like the deferred type, and a blocking  
-system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists,  
-and a signal to the calling thread is `raise`; a signal to another thread fails with `ENOSYS`.  
+system call such as `read` is no cancellation point. `pthread_kill` with signal 0 checks that the thread exists;  
+a signal reaches the thread it names (see [Signals](#signals)).  
 `pthread_attr_setstack` uses the size and ignores the address. There are up to 511 thread-specific keys  
 (`PTHREAD_KEYS_MAX`).
 
@@ -582,11 +582,19 @@ work with real and green threads; a wait that nothing ends is a deadlock for the
 ### Signals
 
 `sigaction`, `signal`, `sigprocmask`, `pthread_sigmask`, `raise`, `kill`, `pthread_kill`, `sigpending`,  
-`sigsuspend`, `pause`, `sigaltstack`, `alarm`, `ualarm` and `setitimer` work in both modes, with Darwin's signal  
-numbers and flags. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
+`sigsuspend`, `sigwait`, `pause`, `sigaltstack`, `alarm`, `ualarm` and `setitimer` work in both modes, with Darwin's  
+signal numbers and flags. As on Darwin, there is no `sigtimedwait`, `sigwaitinfo` or `sigqueue`. The loader delivers a signal as the kernel does: the handler gets Darwin's `siginfo_t` and  
 `ucontext_t`, and `uc_mcontext` holds the general registers and the pc. A handler can change them; sigreturn  
 takes them from there. `setjmp`, `sigsetjmp(env, 1)` and `siglongjmp` save and restore the signal mask, so a  
-handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) for the tests.
+handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c), [sigflags.c](tests/selftest/sigflags.c)  
+and [sigdefault.c](tests/selftest/sigdefault.c) for the tests; the last two compare with the output of macOS 26.
+
+- The rules of xnu apply: signals that become deliverable at once all get a frame, and the handler of the highest  
+  number runs first. A signal that is ignored, by `SIG_IGN` or by its default action, is dropped even while it is  
+  blocked (except `SIGCONT`). `sigaction` reports the flags as xnu does (no `SA_RESETHAND`; `SA_NOCLDSTOP` and  
+  `SA_NOCLDWAIT` only for `SIGCHLD`, where `SIG_IGN` implies `SA_NOCLDWAIT`), and `SA_RESETHAND` does not reset  
+  `SIGILL` and `SIGTRAP`. `uc_onstack`, `uc_stack` and `si_addr` (the pc for a signal that is no fault) and  
+  `si_status` (the signal number for `kill`, `raise`, `pthread_kill` and the timer) have the values of xnu.
 
 - Faults go to a handler with `si_addr`, `si_code` and the pc of the faulting instruction: `SIGSEGV` for an  
   unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
@@ -595,13 +603,18 @@ handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) f
 - Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
   number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
-  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED` or `CLD_KILLED`, `si_pid`, and `si_status`  
-  (the exit status, or the Darwin number of the signal).
+  with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED`, `CLD_KILLED` or `CLD_STOPPED`, `si_pid`,  
+  and `si_status` (the exit status, or the Darwin number of the signal); as on Darwin, a child that continues  
+  sends none, and with `SA_NOCLDWAIT` no child sends one and `waitpid` fails with `ECHILD`.
 - A write to a pipe or socket without a reader fails with `EPIPE` and sends `SIGPIPE` to the thread, as on  
   Darwin: a program without a handler ends by `SIGPIPE`. `send` with `MSG_NOSIGNAL` and a socket with  
   `SO_NOSIGPIPE` give only the error.
 - A signal whose default action ends the program ends the loader by the same signal of the host (a shell  
-  shows 128 plus the Linux number). `SIGABRT` gives 134, as `abort()`.
+  shows 128 plus the Linux number), without a core file. `SIGEMT`, which Linux lacks, ends it by `SIGSTKFLT`, which  
+  a parent under the emulator sees as `SIGEMT`. `abort()` ends the program by `SIGABRT` (134 in a shell) after a  
+  handler of `SIGABRT`, or without one, also when the signal is blocked or ignored. The stop  
+  signals (`SIGSTOP`, `SIGTSTP`, `SIGTTIN`, `SIGTTOU`) stop the loader by the same signal, and with `--native` its  
+  helper.
 
 Limits:
 
@@ -612,10 +625,13 @@ Limits:
   a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
   program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
-  no `rbx` and `r12` to `r15`), the others read as 0. They are restored all the same. The FP and SIMD  
-  registers are not in `uc_mcontext` in either mode, but they are restored.
-- `setitimer` with `ITIMER_VIRTUAL` or `ITIMER_PROF` fails with `ENOTSUP`. `kill` with pid 0 or -1 only reaches  
-  the program itself. `SIGSTOP` and the other stop signals stop the loader.
+  no `rbx` and `r12` to `r15`; on i386: no `eflags` and segment registers), the others read as 0. They are  
+  restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
+  restored. A handler cannot change the segment registers of i386.
+- `ITIMER_VIRTUAL` counts the user time of the program and `ITIMER_PROF` its user and system time: with `--native`  
+  that of the helper, under Unicorn that of the loader. The loader looks at them every 2 ms; the user time of the  
+  helper comes in clock ticks (10 ms on most hosts). `kill` with pid 0 or -1 only  
+  reaches the program itself.
 
 ### Memory
 
