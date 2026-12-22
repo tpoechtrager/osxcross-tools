@@ -17,6 +17,7 @@ static char fifo[64], file[64];
 static char* volatile target;
 static volatile int done;
 static int fd;
+static char* buffers[4][2];
 
 static void* open_reader(void* a) {
   char b[4] = "";
@@ -49,9 +50,8 @@ static void* reader(void* a) {
 /* Reads its own part of the file into its own memory. */
 static void* part(void* a) {
   long id = (long)a;
-  char *p = malloc(BLOCK), *q = malloc(BLOCK);
+  char *p = buffers[id][0], *q = buffers[id][1];
 
-  CHECK(p && q);
   memset(p, 'a' + (int)id, BLOCK);
   for (int i = 0; i < ROUNDS; i++) {
     p[i] ^= 1;
@@ -60,8 +60,6 @@ static void* part(void* a) {
     CHECK(!memcmp(p, q, BLOCK));
   }
 
-  free(p);
-  free(q);
   return 0;
 }
 
@@ -84,6 +82,11 @@ int main(void) {
 
   fd = open(file, O_RDWR | O_CREAT | O_TRUNC, 0600);
   CHECK(fd >= 0 && !unlink(file) && !ftruncate(fd, 2 * BLOCK));
+
+  /* Allocated before the mappings below: the readers may still write where those were, so nothing of the other
+     threads must come to lie there. */
+  for (int i = 0; i < 4; i++)
+    CHECK((buffers[i][0] = malloc(BLOCK)) && (buffers[i][1] = malloc(BLOCK)));
 
   gone = mmap(0, BLOCK, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
   CHECK(gone != MAP_FAILED && !munmap(gone, BLOCK));
