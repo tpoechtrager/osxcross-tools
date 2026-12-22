@@ -124,8 +124,9 @@ under a temporary name and replaces an existing one. A package inside the direct
 A file name or link target that is not UTF-8, or has a control character other than tab, line feed  
 and carriage return (or U+FFFE or U+FFFF), is refused with `pkgutil: ...` and its path, in which  
 such bytes are written as `\xNN`, and no package is written (status 1). Apple's pkgutil on macOS 26  
-writes control characters into the table as they are and cannot expand the package itself. APFS  
-takes no names that are not UTF-8, so what Apple's tool does with them is not measured.
+writes control characters into the table as they are and cannot expand the package itself, and does  
+the same with a link target that is not UTF-8. APFS takes no names that are not UTF-8, and HFS+  
+stores such a name with `%XX` escapes, which Apple's tool then writes.
 
 A tree that `--expand` could not open again is refused in the same way: one with an entry more than  
 60 levels below the directory, or one whose table of contents would be larger than 64 MiB (more than  
