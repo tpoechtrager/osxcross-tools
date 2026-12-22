@@ -1201,6 +1201,7 @@ optlibs_check() {
   [ -f "$SDK/usr/include/ffi/ffi.h" ] && optlib_check ffi libffi.dylib -lffi $(optlib_lacks libffi _ffi_closure_alloc -DOLD_STUB)
   optlib_check sqlite3 libsqlite3.dylib -lsqlite3
   optlib_check xml2 libxml2.2.dylib -I"$SDK/usr/include/libxml2" -lxml2
+  [ -f "$SDK/usr/include/curl/curl.h" ] && optlib_check curl libcurl.4.dylib -lcurl
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
