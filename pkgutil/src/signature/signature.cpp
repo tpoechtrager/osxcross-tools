@@ -66,6 +66,14 @@ void printFingerprint(const util::Bytes &der, std::ostream &out) {
   out << "\n";
 }
 
+// Apple's pkgutil prints the time also for an untrusted signer.
+void printTimestamp(const archive::XarSignatureDetail &detail,
+                    std::ostream &out) {
+  if (detail.timestamp != 0 && detail.timestampTrusted)
+    out << Indent << "Signed with a trusted timestamp on: "
+        << formatTime(detail.timestamp) << "\n";
+}
+
 void printChain(const std::vector<x509::Certificate> &chain,
                 std::ostream &out) {
   out << Indent << "Certificate Chain:\n";
@@ -198,16 +206,14 @@ int checkSignature(const std::string &path, std::ostream &out,
                                "Apple for distribution")
         << "\n";
 
-    if (detail.timestamp != 0 && detail.timestampTrusted)
-      out << Indent << "Signed with a trusted timestamp on: "
-          << formatTime(detail.timestamp) << "\n";
-
+    printTimestamp(detail, out);
     printChain(detail.path, out);
     return 0;
   }
 
   if (status == archive::XAR_SIGNATURE_UNTRUSTED) {
     out << Indent << "Status: signed by untrusted certificate\n";
+    printTimestamp(detail, out);
     printChain(detail.chain, out);
     return 1;
   }

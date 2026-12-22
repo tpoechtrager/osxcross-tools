@@ -328,6 +328,24 @@ TEST("a package with a CMS signature and no RSA signature") {
   CHECK_CONTAINS(result.out, "Status: package is invalid (checksum did not "
                              "verify)\n");
 
+  // An untrusted signer still shows the time of a trusted time-stamp.
+  harness::makeApplePKI("tsa-pki");
+  const std::string otherTsa = harness::makeAppleTSA("tsa2", "tsa-pki/root");
+  const std::string signerRoots = setup.roots;
+  setup.roots = ut::tmpDir() + "/tsa-pki/root.pem";
+  const cms::Timestamper otherStamp = [&](const util::Bytes &signature,
+                                          util::Bytes &token, std::string &) {
+    token = harness::makeTimestampToken(otherTsa, signature, "sha1");
+    return true;
+  };
+  REQUIRE(ut::writeFile(path, make(otherStamp)));
+  result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out,
+                 "   Status: signed by untrusted certificate\n"
+                 "   Signed with a trusted timestamp on: ");
+  setup.roots = signerRoots;
+
   // Without a time-stamp the signature alone is not enough.
   REQUIRE(ut::writeFile(path, make(cms::Timestamper())));
   result = setup.check(path, true);
