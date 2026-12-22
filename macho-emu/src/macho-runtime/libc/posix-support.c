@@ -216,13 +216,13 @@ char* ttyname(int fd) {
   return buf;
 }
 
-/* Through waitpid: WNOWAIT (look without reaping) is not possible and gives EINVAL, and a child that has exited is
-   reaped even without WEXITED. */
+/* Through waitpid: a child that has exited is reaped even without WEXITED, except with WNOWAIT, which the loader
+   implements with the waitid of the host. */
 int waitid(idtype_t type, id_t id, siginfo_t* info, int options) {
   int st, flags = 0;
   pid_t pid, r;
 
-  if (!(options & (WEXITED | WSTOPPED | WCONTINUED)) || (options & WNOWAIT)) {
+  if (!(options & (WEXITED | WSTOPPED | WCONTINUED))) {
     errno = EINVAL;
     return -1;
   }
@@ -246,6 +246,8 @@ int waitid(idtype_t type, id_t id, siginfo_t* info, int options) {
     flags |= WUNTRACED;
   if (options & WCONTINUED)
     flags |= WCONTINUED;
+  if (options & WNOWAIT)
+    flags |= options & (WNOWAIT | WEXITED | WSTOPPED);
   if ((r = waitpid(pid, &st, flags)) < 0)
     return -1;
   memset(info, 0, sizeof *info);

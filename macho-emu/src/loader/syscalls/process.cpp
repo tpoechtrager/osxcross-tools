@@ -796,19 +796,54 @@ bool Syscalls::childRunning() const {
   return false;
 }
 
+// waitpid() that leaves the child waitable (waitid with WNOWAIT), with the status word of the host.
+static pid_t peekChild(pid_t pid, int* status, int options) {
+  siginfo_t si;
+  si.si_pid = 0;
+
+  if (waitid(pid == -1 ? P_ALL : pid < -1 || !pid ? P_PGID : P_PID, pid == -1 ? 0 : !pid ? getpgrp() : pid < 0 ? -pid : pid,
+             &si, options | WNOWAIT) != 0) {
+    return -1;
+  }
+
+  if (!si.si_pid) {
+    return 0;
+  }
+
+  switch (si.si_code) {
+    case CLD_EXITED:
+      *status = (si.si_status & 0xff) << 8;
+      break;
+    case CLD_KILLED:
+    case CLD_DUMPED:
+      *status = si.si_status | (si.si_code == CLD_DUMPED ? 0x80 : 0);
+      break;
+    case CLD_CONTINUED:
+      *status = 0xffff;
+      break;
+    default:
+      *status = (si.si_status & 0xff) << 8 | 0x7f;
+  }
+
+  return si.si_pid;
+}
+
 // wait4(pid, status, options, usage): Darwin's options and status word; usage is the 64-bit layout of
-// macho-runtime/libc/process.c.
+// macho-runtime/libc/process.c. With WNOWAIT the options are those of waitid() and no usage is given.
 void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   const uint64_t usage = machine.reg(R_A3);
   const int32_t pid = (int32_t)(r0 & 0xffffffff);
   r2 &= 0xffffffff;
 
-  if (r2 & ~0x13ull) { // WNOHANG 1, WUNTRACED 2, WCONTINUED 0x10
+  const bool peek = r2 & 0x20; // WNOWAIT, with WEXITED 4 and WSTOPPED 8
+
+  if (r2 & ~(peek ? 0x3full : 0x13ull)) { // WNOHANG 1, WUNTRACED 2, WCONTINUED 0x10
     machine.setRet(-EINVAL);
     return;
   }
 
-  const int options = (r2 & 1 ? WNOHANG : 0) | (r2 & 2 ? WUNTRACED : 0) | (r2 & 0x10 ? WCONTINUED : 0);
+  const int options = (r2 & 1 ? WNOHANG : 0) | (r2 & 0x10 ? WCONTINUED : 0) |
+                      (peek ? (r2 & 4 ? WEXITED : 0) | (r2 & 8 ? WSTOPPED : 0) : r2 & 2 ? WUNTRACED : 0);
 
   // With --native the helper is a child of the loader too, in its process group, and never ends before it: a
   // wait for any child must not block on it.
@@ -856,7 +891,10 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
   // Green threads: the other threads run while no child has changed.
   bool yield = cooperative() && !(options & WNOHANG);
 
-  if (int64_t g = machine.blockingCall(true, got, [&] { return wait4(pid, &status, options | (yield ? WNOHANG : 0), &ru); })) {
+  if (int64_t g = machine.blockingCall(true, got, [&] {
+        const int o = options | (yield ? WNOHANG : 0);
+        return peek ? peekChild(pid, &status, o) : wait4(pid, &status, o, &ru);
+      })) {
     machine.setRet(g);
     return;
   }
@@ -876,7 +914,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     return;
   }
 
-  if (got && (WIFEXITED(status) || WIFSIGNALED(status))) {
+  if (got && !peek && (WIFEXITED(status) || WIFSIGNALED(status))) {
     children.erase(got);
   }
 
@@ -885,7 +923,7 @@ void Syscalls::sysWait(uint64_t r0, uint64_t r1, uint64_t r2) {
     machine.mem().mustWrite(r1, &s, 4);
   }
 
-  if (usage && got) {
+  if (usage && got && !peek) {
     writeUsage(usage, ru);
   }
 
