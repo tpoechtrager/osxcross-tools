@@ -14,7 +14,7 @@
 #include <pthread.h>
 
 /* The kinds of the loader (syscalls/syscalls.h). */
-enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6 };
+enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6, ACT_CTTY = 7 };
 
 struct action {
   uint32_t kind, fd, arg, mode;
@@ -452,8 +452,20 @@ void emu_vfork_exit(int status) {
 int emu_vfork_close(int fd) { /* 1 when the call was recorded */
   return in_vfork_child() && !posix_spawn_file_actions_addclose(&vfork_child.actions, fd);
 }
+
+/* login_tty in the child of a vfork-like fork: the new program becomes a session leader with FD as its controlling terminal. 1 when recorded. */
+int emu_vfork_ctty(int fd) {
+  struct action a = {ACT_CTTY, (uint32_t)fd, 0, 0, 0};
+
+  return in_vfork_child() && !append(&vfork_child.actions, a);
+}
 #else
 int emu_vfork_close(int fd) {
+  (void)fd;
+  return 0;
+}
+
+int emu_vfork_ctty(int fd) {
   (void)fd;
   return 0;
 }

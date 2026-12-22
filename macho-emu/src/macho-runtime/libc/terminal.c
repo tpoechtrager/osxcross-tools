@@ -109,6 +109,14 @@ int tcsendbreak(int fd, int duration) {
   return (int)term_call(EXTRAS_TERM_CTL, (uint64_t)(int64_t)fd, EXTRAS_TC_BREAK, (uint64_t)duration);
 }
 
+pid_t tcgetpgrp(int fd) {
+  return (pid_t)term_call(EXTRAS_PGRP_GET, (uint64_t)(int64_t)fd, 0, 0);
+}
+
+int tcsetpgrp(int fd, pid_t pgrp) {
+  return (int)term_call(EXTRAS_PGRP_SET, (uint64_t)(int64_t)fd, (uint64_t)pgrp, 0);
+}
+
 speed_t cfgetispeed(const struct termios* t) {
   return t->c_ispeed;
 }

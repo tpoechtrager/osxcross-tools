@@ -17,6 +17,9 @@ enum {
   EXTRAS_WINSIZE_SET = 9, /* fd, rows, columns */
   EXTRAS_FORK_COPIES = 11, /* 1 when fork copies the process (Unicorn, green threads), 0 when it works as vfork */
   EXTRAS_PROC_ARGS = 12, /* buffer, size: argc (4 bytes), the path of the program, the arguments and the environment of this program, as KERN_PROCARGS2; the size needed */
+  EXTRAS_TERM_CTTY = 13, /* fd: make it the controlling terminal of this process (TIOCSCTTY) */
+  EXTRAS_PGRP_GET = 14, /* fd: tcgetpgrp */
+  EXTRAS_PGRP_SET = 15, /* fd, pgrp: tcsetpgrp of a pseudo terminal that the program opened */
   EXTRAS_TERM_CTL = 10 /* fd, kind (EXTRAS_TC_*), argument: tcflush, tcdrain, tcflow and tcsendbreak with Darwin's values */
 };
 

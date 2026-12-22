@@ -467,6 +467,32 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
       break;
     }
 
+    case EXTRAS_TERM_CTTY: {
+      int fd = fdOf(a[0]);
+
+      if (fd < 3 || !files.count(fd)) {
+        r = -EBadF;
+      } else {
+        r = ioctl(fd, TIOCSCTTY, 0) < 0 ? -fileError(errno) : 0;
+      }
+
+      break;
+    }
+
+    case EXTRAS_PGRP_GET: {
+      pid_t pg = tcgetpgrp(fdOf(a[0]));
+
+      r = pg < 0 ? -(errno == ENOTTY && fdOf(a[0]) > 2 && !files.count(fdOf(a[0])) ? EBadF : fileError(errno)) : pg;
+      break;
+    }
+
+    case EXTRAS_PGRP_SET: {
+      int fd = fdOf(a[0]);
+
+      r = !ownPty(fd) ? -ENotTty : tcsetpgrp(fd, (pid_t)a[1]) < 0 ? -fileError(errno) : 0;
+      break;
+    }
+
     case EXTRAS_FORK_COPIES:
       r = machine.cpu().realThreads() ? 0 : 1;
       break;

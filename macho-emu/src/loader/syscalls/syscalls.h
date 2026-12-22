@@ -48,7 +48,7 @@ private:
   std::set<int> sockets;      // the ones of them that are sockets
   std::map<int, int> noSigpipe; // sockets with SO_NOSIGPIPE set (SIGPIPE is ignored anyway; for getsockopt)
 
-  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
+  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6, Ctty = 7 };
 
   struct SpawnAction {
     Action kind;

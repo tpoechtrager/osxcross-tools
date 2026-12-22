@@ -1,0 +1,4 @@
+forkpty: parent
+child said: opened 
+foreground 
+child status 0

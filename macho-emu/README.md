@@ -420,7 +420,10 @@ and `forkpty`. `tcgetattr`, `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `TIOCSWINSZ`, `
 `tcsendbreak` and `cfmakeraw` work on the pseudo terminals that the program opened, with the flag values and  
 `c_cc` indices of Darwin converted to the host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo  
 terminal is always 8 bits without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and  
-`forkpty` set up the descriptors of the child but start no session and give it no controlling terminal.  
+`forkpty` start a new session in the child and make the slave its controlling terminal (a terminal that the  
+child opens first, or `TIOCSCTTY` in a copied child), so `/dev/tty` opens and job control works; with the  
+vfork-like `fork` of `--native` the loader does this when it starts the new program. `tcgetpgrp` and `tcsetpgrp`  
+work on pseudo terminals.  
 `forkpty` needs a fork that copies the process and fails with `ENOTSUP` with `--native` and real threads (see  
 [Starting other programs](#starting-other-programs)). Tests: [pty.c](tests/selftest/pty.c),  
 [pty-fork.c](tests/selftest/pty-fork.c) (Unicorn only).  

@@ -213,6 +213,7 @@ number-parse number-parse 0
 printf-scanf printf-scanf 0
 pty pty 0 -- --timeout 60
 pty-fork pty-fork 0 -- --timeout 60
+pty-ctty pty-ctty 0 -- --timeout 60
 attrlist attrlist 0 -- --timeout 60"
 fi
 # Threads (the loader switches between the guest threads, see README).
@@ -388,7 +389,7 @@ case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}
 [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
 libproc libproc 0 -- --timeout 60"
 # forkpty is tested under Unicorn only (with --native --green-threads the child of fork ends with an error of the helper)
-[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^pty-fork ')
+[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^pty-(fork|ctty) ')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
