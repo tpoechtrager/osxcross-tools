@@ -71,6 +71,15 @@ static void nap(int ms) {
   usleep(ms * 1000);
 }
 
+/* Until a signal ends the process, or the parent has ended. Not a sleep: with green threads and Unicorn the clock jumps
+   to its end when no other thread runs, and the process would exit before the signal. P: a pipe that the parent keeps. */
+static void wait_for_kill(const int* p) {
+  char c;
+  close(p[1]);
+  while (read(p[0], &c, 1) < 0 && errno == EINTR)
+    ;
+}
+
 /* The program itself with the arguments A and B. */
 static void start(const char* a, const char* b) {
   char* args[] = {self, (char*)a, (char*)b, NULL};
@@ -208,15 +217,20 @@ static void programs(void) {
   CHECK_EXIT(pid, 0);
 
   /* exec releases the parent, not the end of the program */
-  double t = now();
+  char number[8];
+  CHECK(pipe(p) == 0);
+  snprintf(number, sizeof number, "%d", p[0]);
   pid = vfork();
   if (pid == 0) {
-    start("sleep", "60000");
+    close(p[1]);
+    start("read", number);
     _exit(126);
   }
-  CHECK(pid > 0 && now() - t < 30);
+  CHECK(pid > 0);
   kill(pid, SIGKILL);
   int st = reap(pid);
+  close(p[0]);
+  close(p[1]);
   CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
 
   /* exec fails twice and returns to the child */
@@ -405,15 +419,19 @@ static void* counter(void* arg) {
   return arg;
 }
 
-/* The other threads of the parent run while the child sleeps. */
+/* The other threads of the parent run while the child does. */
 static void others_run(void) {
   unsigned from = ticks;
   pid_t pid = vfork();
   if (pid == 0) {
-    nap(200);
+    /* emulator: the child sees the counter; on a busy host it takes a while */
+    for (int i = 0; shares() == 1 && ticks - from < 5; i++) {
+      if (i == 3000)
+        _exit(1);
+      nap(10);
+    }
     _exit(0);
   }
-  CHECK(shares() != 1 || ticks - from >= 5); /* emulator */
   CHECK_EXIT(pid, 0);
 }
 
@@ -428,18 +446,21 @@ static void* killer(void* arg) {
 /* Another thread of the parent kills the child: the waiting thread goes on. */
 static void killed_by_thread(void) {
   pthread_t t;
+  int p[2];
   victim = 0;
-  CHECK(pthread_create(&t, NULL, killer, NULL) == 0);
+  CHECK(pipe(p) == 0 && pthread_create(&t, NULL, killer, NULL) == 0);
   pid_t pid = vfork();
   if (pid == 0) {
     victim = getpid(); /* reaches the thread only in shared memory */
-    nap(20000);
+    wait_for_kill(p);
     _exit(1);
   }
   CHECK(pid > 0);
   victim = pid;
   int st = reap(pid);
   CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+  close(p[0]);
+  close(p[1]);
   pthread_join(t, NULL);
 }
 
@@ -516,7 +537,9 @@ int main(int argc, char** argv) {
       return atoi(argv[2]);
     if (!strcmp(argv[1], "say"))
       return write(1, argv[2], strlen(argv[2])) < 0;
-    nap(atoi(argv[2]));
+    char c; /* "read" */
+    while (read(atoi(argv[2]), &c, 1) < 0 && errno == EINTR)
+      ;
     return 0;
   }
 
