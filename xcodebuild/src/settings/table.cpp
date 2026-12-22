@@ -223,11 +223,21 @@ const size_t MaxSteps = 100000;
 // The limit keeps the recursion within the stack.
 const size_t MaxDepth = 500;
 
+// An assignment is evaluated again in the same expansion only if its value
+// had a cutoff. With references to settings that are being expanded, the
+// levels below are evaluated in many contexts, and the values grow with
+// each level (Apple's xcodebuild printed 6.4 MB for 12 levels of
+// "H1 = ${H1} $H1 $(inherited) x"). The limit is not Apple's. The test
+// projects and the 31 xcconfigs measured with Apple's xcodebuild stay
+// below it; two settings that refer to each other at 5 levels reach it.
+const size_t MaxReevaluations = 50;
+
 } // unnamed namespace
 
 void Table::push(const Assignment &assignment) {
   byName[assignment.name].push_back(assignments.size());
   assignments.push_back(assignment);
+  evaluatedIn.push_back(0);
   cache.clear();
   evaluated.clear();
   invalid.clear();
@@ -262,6 +272,8 @@ std::string Table::get(const std::string &name) const {
 
   std::vector<Frame> stack;
   steps = 0;
+  ++expansion;
+  reevaluations = 0;
   clearRepeated();
   const size_t before = problems;
   const std::string value = evaluate(name, assignments.size(), stack);
@@ -290,6 +302,8 @@ bool Table::isDefined(const std::string &name) const {
 std::string Table::expand(const std::string &text) const {
   std::vector<Frame> stack;
   steps = 0;
+  ++expansion;
+  reevaluations = 0;
   clearRepeated();
   return expandText(text, std::string(), 0, stack);
 }
@@ -349,7 +363,8 @@ std::string Table::evaluate(const std::string &name, size_t below,
   const size_t nesting = deepest - depth;
   deepest = std::max(deepest, deepestBefore);
 
-  if (cutoffs == cutoffsBefore || steps > MaxSteps || tooDeep != tooDeepBefore)
+  if (cutoffs == cutoffsBefore || steps > MaxSteps ||
+      reevaluations > MaxReevaluations || tooDeep != tooDeepBefore)
     return value;
 
   Repeated &entry = repeated[key];
@@ -396,6 +411,15 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
       return known->second.value;
     }
 
+    if (evaluatedIn[index] == expansion &&
+        ++reevaluations > MaxReevaluations) {
+      warn("the value of " + name + " needs too many evaluations");
+      ++problems;
+      ++cutoffs;
+      return std::string();
+    }
+
+    evaluatedIn[index] = expansion;
     Frame frame;
     frame.name = name;
     frame.index = index;

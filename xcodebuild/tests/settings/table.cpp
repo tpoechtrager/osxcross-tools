@@ -358,6 +358,33 @@ TEST("a value that depends on the stack at many levels, to the step limit") {
   }
 }
 
+TEST("settings evaluated again too often in one expansion") {
+  // A and B refer to each other and to the levels below, so the levels are
+  // evaluated again in many contexts. With 4 levels each, 50 evaluations
+  // again are enough. With 5, the limit is reached before the steps run
+  // out: as with the step limit, the evaluations past it are empty, and A
+  // and B are reported and not listed.
+  for (int levels = 4; levels <= 5; ++levels) {
+    settings::Table table;
+
+    for (int i = 1; i <= levels; ++i) {
+      table.push("A", "$(inherited) $(B) a" + std::to_string(i));
+      table.push("B", "$(inherited) $(A) b" + std::to_string(i));
+    }
+
+    table.push("Q", "q");
+    const std::string a = table.get("A");
+    CHECK_EQ(a.substr(a.size() - 3), " a" + std::to_string(levels));
+    CHECK_EQ(table.expand("$(A)"), a);
+    CHECK_EQ(table.get("Q"), "q");
+    CHECK_EQ(join(table.getNames()), levels == 4 ? "A|B|Q" : "Q");
+    CHECK_EQ(join(table.getWarnings()),
+             levels == 4 ? ""
+                         : "the value of A needs too many evaluations|"
+                           "the value of B needs too many evaluations");
+  }
+}
+
 TEST("references nested too deeply are empty and reported") {
   settings::Table table;
   table.push("X", "x");

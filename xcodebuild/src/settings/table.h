@@ -62,7 +62,7 @@ class Table {
 public:
   Table()
       : projectStart(0), problems(0), cutoffs(0), depth(0), deepest(0),
-        tooDeep(0), steps(0) {}
+        tooDeep(0), steps(0), expansion(0), reevaluations(0) {}
 
   // Adds an assignment above all that were added before.
   void push(const Assignment &assignment);
@@ -167,6 +167,12 @@ private:
   mutable size_t deepest; // the largest depth of the evaluation in progress
   mutable size_t tooDeep; // the times the depth reached its limit
   mutable size_t steps;   // of the expansion in progress
+  // The number of the expansion in progress, counted from 1, and the
+  // number of the last expansion that evaluated each assignment.
+  mutable size_t expansion;
+  mutable std::vector<size_t> evaluatedIn;
+  // Assignments evaluated again in the expansion in progress.
+  mutable size_t reevaluations;
   // The contexts of the stack during an expansion: for each setting on
   // the stack, the index of its innermost frame, sorted by name. That is
   // all that a reference looks at. A context is identified by its index in
