@@ -1438,3 +1438,41 @@ TEST("a product to install is stripped before it is signed") {
                             {"STRIP_INSTALLED_PRODUCT", "NO"}}, p);
   CHECK(!findStep(p.steps, "Strip"));
 }
+
+TEST("the generated source of the apple-generic versioning system") {
+  Planned p;
+  makePlan("tool", "tool", {{"VERSIONING_SYSTEM", "apple-generic"},
+                            {"CURRENT_PROJECT_VERSION", "1.2.3"},
+                            {"VERSION_INFO_PREFIX", "pre_"}}, p);
+  const std::string temp =
+      harness::projectDir("tool") + "/build/tool.build/Debug/tool.build";
+  const plan::Step *source = findStep(p.steps, "WriteAuxiliaryFile",
+                                      "/DerivedSources/tool_vers.c");
+  REQUIRE(source);
+  CHECK_EQ(source->content,
+           " extern const unsigned char pre_toolVersionString[];\n"
+           " extern const double pre_toolVersionNumber;\n"
+           "\n"
+           " const unsigned char pre_toolVersionString[] __attribute__ "
+           "((used)) = \"@(#)PROGRAM:tool  PROJECT:tool-1.2.3\" \"\\n\";\n"
+           " const double pre_toolVersionNumber __attribute__ ((used)) = "
+           "(double)1.2;\n");
+  CHECK(findStep(p.steps, "CompileC", "/arm64/tool_vers.o " + temp +
+                                          "/DerivedSources/tool_vers.c"));
+  const plan::Step *list =
+      findStep(p.steps, "WriteAuxiliaryFile", "arm64/tool.LinkFileList");
+  REQUIRE(list);
+  CHECK_CONTAINS(list->content, temp + "/Objects-normal/arm64/tool_vers.o\n");
+
+  // Without a version and with a version without a dot.
+  makePlan("tool", "tool", {{"VERSIONING_SYSTEM", "apple-generic"},
+                            {"CURRENT_PROJECT_VERSION", ""}}, p);
+  source = findStep(p.steps, "WriteAuxiliaryFile", "tool_vers.c");
+  REQUIRE(source);
+  CHECK_CONTAINS(source->content, "= (double)0.;");
+  makePlan("tool", "tool", {{"VERSIONING_SYSTEM", "apple-generic"},
+                            {"CURRENT_PROJECT_VERSION", "7"}}, p);
+  source = findStep(p.steps, "WriteAuxiliaryFile", "tool_vers.c");
+  REQUIRE(source);
+  CHECK_CONTAINS(source->content, "= (double)7.;");
+}

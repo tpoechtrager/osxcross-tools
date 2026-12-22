@@ -574,7 +574,52 @@ struct Planner {
       }
     }
 
+    // The objects of the target link with the generated file in front.
+    if (!sources.empty() && table.get("VERSIONING_SYSTEM") == "apple-generic")
+      sources.insert(sources.begin(),
+                     Source{getVersionSource(), "c", std::string()});
+
     return sources;
+  }
+
+  std::string getVersionSource() const {
+    return util::joinPath(table.get("DERIVED_FILE_DIR"),
+                          table.get("VERSION_INFO_FILE"));
+  }
+
+  // The source with the version of the product for agvtool and what(1).
+  // Without an exact number in CURRENT_PROJECT_VERSION, Xcode does not
+  // change the text either and the compiler reports it.
+  void writeVersionSource() {
+    if (getSources().empty() ||
+        table.get("VERSIONING_SYSTEM") != "apple-generic")
+      return;
+
+    const std::string name =
+        table.expand("$(VERSION_INFO_PREFIX)$(PRODUCT_NAME:c99extidentifier)");
+    const std::string suffix = table.get("VERSION_INFO_SUFFIX");
+    const std::string string = name + "VersionString" + suffix;
+    const std::string number = name + "VersionNumber" + suffix;
+    const std::string declaration = table.get("VERSION_INFO_EXPORT_DECL");
+    // Only major and minor of 1.2.3 make a number.
+    std::string version = table.get("CURRENT_PROJECT_VERSION");
+    const size_t dot = version.find('.');
+
+    if (dot == std::string::npos)
+      version = (version.empty() ? "0" : version) + ".";
+    else
+      version = version.substr(0, version.find('.', dot + 1));
+
+    Step &step =
+        addStep("WriteAuxiliaryFile", getTitlePath(getVersionSource()));
+    step.content = declaration + " extern const unsigned char " + string +
+                   "[];\n" + declaration + " extern const double " + number +
+                   ";\n\n" + declaration + " const unsigned char " + string +
+                   "[] __attribute__ ((used)) = " +
+                   table.get("VERSION_INFO_STRING") + " \"\\n\";\n" +
+                   declaration + " const double " + number +
+                   " __attribute__ ((used)) = (double)" + version + ";\n";
+    step.outputs = {getVersionSource()};
   }
 
   // Sources with the same name but another suffix (plain.c, plain.cpp)
@@ -1650,6 +1695,7 @@ struct Planner {
     writeOverlay();
     writeHeaderMaps();
     writeModuleMap();
+    writeVersionSource();
     processEntitlements();
 
     const std::vector<const project::BuildPhase *> phases =
