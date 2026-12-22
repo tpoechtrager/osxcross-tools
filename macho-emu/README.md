@@ -855,7 +855,7 @@ Real implementations of the functions that are easy to miss:
 - Limits: `sysconf`, `pathconf`, `fpathconf` and `confstr` return the values of macOS 26.  
 - Memory: `malloc_size` of a pointer that malloc did not return is 0, `realloc(p, 0)` returns a minimum-size block,
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
-  `malloc_zone_*` calls (one zone) exist. `mincore` reports all pages as resident.  
+  `malloc_zone_*` calls exist (see [Malloc zones](#malloc-zones)). `mincore` reports all pages as resident.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
@@ -980,6 +980,19 @@ call `setlocale`, `newlocale` or `uselocale`.
 `strcoll` and `wcscoll` compare by byte value or code point in every locale. macOS uses the `LC_COLLATE`  
 tables for `en_US.UTF-8` and the like, where `a`, `A`, `ä`, `b`, `B` come in that order: that is not  
 implemented. `uselocale` sets a locale per thread.  
+
+### Malloc zones
+
+`malloc_default_zone`, `malloc_create_zone`, `malloc_destroy_zone`, the `malloc_zone_*` calls,  
+`malloc_set_zone_name`, `malloc_default_purgeable_zone` and the list of registered zones (`malloc_zones`,  
+`malloc_num_zones`, `malloc_zone_register`, `malloc_zone_unregister`) are in  
+[libc/malloc-zone.c](src/macho-runtime/libc/malloc-zone.c). All zones of the C library allocate from the one  
+heap, so `free` takes a block of any of them. `malloc_zone_from_ptr` therefore names the first registered  
+zone of the C library for such a block, not the zone it came from, and `malloc_destroy_zone` does not free  
+the blocks of the zone. A zone that the program registers itself (AddressSanitizer registers its own) gets  
+the calls through its function pointers, and `malloc_size` and `malloc_zone_from_ptr` ask it for pointers  
+that the heap did not return. As in libmalloc, `malloc_zone_register` makes the list read-only with  
+`mprotect` after it adds a zone. Purgeable memory is never purged.  
 
 ## Known limits
 
