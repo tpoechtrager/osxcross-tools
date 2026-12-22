@@ -72,6 +72,35 @@ afterwards.
 For both arm64 and x86_64 targets, the object files and programs were byte-for-byte identical to  
 those produced by the same tools on a Mac. Native mode and Unicorn also produced identical files.
 
+## Other tools
+
+The other command-line tools of the toolchains run in the same ways as `clang` and `ld`: `ar`,  
+`ranlib`, `libtool -static`, `lipo`, `nm`, `otool` (`otool-classic` and `llvm-otool`, also `-tV`),  
+`size`, `strings`, `strip`, `install_name_tool`, `codesign_allocate`, `vtool`, `segedit`, `nmedit`,  
+`dyld_info`, `dsymutil`, `dwarfdump`, `llvm-nm`, `llvm-size`, `llvm-objdump`, `c++filt`,  
+`clang-format` and `clangd`. Natively on an x86_64 host they run the x86_64 slices of the Command Line  
+Tools 26.3. The arm64 slices of both toolchains run natively if the host CPU supports arm64, and with  
+Unicorn on any host.
+
+Of 1168 command lines, 1103 give the same output, exit status and output files with the x86_64 slices on  
+the PC as on an Intel Mac, apart from the first point below. The other 65 differ in these ways:
+
+- `ar`, `ranlib` and `libtool` write the time and the user ID into archives, and `nmedit` signs its  
+  output differently in every run, also on a Mac.
+- `llvm-size` prints one slice of a universal file without its name, where it prints all slices on a  
+  Mac. `nm -a` and `strip` list the debug entries of programs with debug information in another  
+  order. The reason is not known.
+- `strip` on objects and archives starts `ld-classic`, which warns about the missing directory  
+  `/System/Library/Frameworks/`.
+- `dsymutil` reads the object files that the debug map of the program names. They were not at that path  
+  on the PC, which explains most of its differences.
+- `ar` starts the message about an unknown option with `ar` instead of its full path.
+
+`bitcode_strip` does not work (the `ld` of Xcode 27.3 does not take the option that it passes), and  
+`libtool -dynamic` is obsolete: use `clang -dynamiclib`. `ar`, `bitcode_strip` and `llvm-otool` start  
+other programs with `fork`. With `--native`, `fork` then works as `vfork`: the child may only use  
+`dup2`, `close`, `execve` and `_exit`.
+
 ## Speed
 
 Compile times with `-O2 -c` for `arm64-apple-macos14`:
