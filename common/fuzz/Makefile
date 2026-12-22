@@ -64,22 +64,38 @@ FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MD -MP -I$(COMMON)/.. \
 
 MAKEFLAGS += -r
 .SECONDARY:
-.PHONY: all corpus clean
+.PHONY: all corpus clean FORCE
 all: $(addprefix $(OBJ_ROOT)/fuzz-,$(TARGETS) $(OWN_TARGETS))
 
-$(addprefix $(OBJ)/target/,$(OWN_TARGETS:=.o)): $(OBJ)/target/%.o: $(HERE)fuzz-%.cpp
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export FZ_CONFIG = $(CXX)|$(CXX_ID)|$(FLAGS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$FZ_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$FZ_CONFIG" > $@
+
+# The binaries are linked again if the list of the objects or libraries
+# changes: a library that was kept may be older than them.
+$(OBJ_ROOT)/.link: export LINK_CONFIG = $(COMMON_LIBS)|$(COMMON_LIB_LIBS)|$(PLATFORM_LIBS)
+$(OBJ_ROOT)/.link: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$LINK_CONFIG" > $@
+
+$(addprefix $(OBJ)/target/,$(OWN_TARGETS:=.o)): $(OBJ)/target/%.o: $(HERE)fuzz-%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX fuzz-$*.cpp)
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ)/target/%.o: $(HERE)fuzz.cpp
+$(OBJ)/target/%.o: $(HERE)fuzz.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX fuzz.cpp ($*))
 	$(Q)$(CXX) $(FLAGS) -DFUZZ_TARGET_$(shell echo $* | tr a-z A-Z) -c -o $@ $<
 
-$(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(COMMON_LIBS)
+$(OBJ_ROOT)/fuzz-%: $(OBJ)/target/%.o $(COMMON_LIBS) $(OBJ_ROOT)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^ $(COMMON_LIB_LIBS) \
+	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^) \
+	  $(COMMON_LIB_LIBS) \
 	  $(PLATFORM_LIBS)
 
 # The signer of the target xarsign: a test PKI with new keys (needs the

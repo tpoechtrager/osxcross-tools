@@ -344,6 +344,52 @@ for tool in codesign xcodebuild; do
   linkedAgain "after a source was removed" "$programs"
 done
 
+# The fuzz targets: compiled again if the compiler or its flags change, and
+# linked again after their crypto library was switched back.
+mkdir -p "$src/common/fuzz/obj/pki" &&
+  : > "$src/common/fuzz/obj/pki/developer-id-installer-identity.pem" || exit 1
+for part in codesign common pkgutil xc-sdk-gen xc-unpack xcodebuild; do
+  runFuzz() { runFake -C "$src/$part/fuzz" "$@"; }
+  # Libraries of another part with the same flags would not be counted.
+  echo "first version for $part" > "$work/version"
+  runFuzz
+  objects=$(count)
+  change
+  runFuzz
+  expectNothing "$part/fuzz: no change"
+  change
+  echo "version for $part" > "$work/version"
+  runFuzz
+  number=$(count)
+  if [ "$number" = "$objects" ]; then
+    echo "ok   $part/fuzz: another compiler ($number files)"
+  else
+    fail "$part/fuzz: another compiler: compiled $number of $objects"
+  fi
+  change
+  runFuzz SANITIZE=address
+  number=$(count)
+  if [ "$number" = "$objects" ]; then
+    echo "ok   $part/fuzz: other flags"
+  else
+    fail "$part/fuzz: other flags: compiled $number of $objects"
+  fi
+  case $part in
+  codesign|common)
+    change
+    runFuzz ENABLE_OPENSSL=1
+    change
+    runFuzz ENABLE_OPENSSL=1 CRYPTO=builtin
+    change
+    runFuzz ENABLE_OPENSSL=1
+    if grep -q "^L .*fuzz-" "$log"; then
+      echo "ok   $part/fuzz: linked again after going back to a kept library"
+    else
+      fail "$part/fuzz: not linked again after going back to a kept library"
+    fi ;;
+  esac
+done
+
 if [ "$failures" != 0 ]; then
   echo "check-incremental.sh: $failures failed"
   exit 1

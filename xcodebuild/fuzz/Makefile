@@ -55,22 +55,37 @@ include $(COMMON)/library.mk
 
 MAKEFLAGS += -r
 .SECONDARY:
-.PHONY: all corpus clean
+.PHONY: all corpus clean FORCE
 all: $(addprefix $(OBJ)/fuzz-,$(TARGETS))
 
-$(OBJ)/lib/%.o: $(SRC)/%.cpp
+# Objects are rebuilt if the compiler or its flags change.
+$(OBJ)/.config: export FZ_CONFIG = $(CXX)|$(CXX_ID)|$(FLAGS)
+$(OBJ)/.config: FORCE
+	@mkdir -p $(OBJ)
+	@printf '%s\n' "$$FZ_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$FZ_CONFIG" > $@
+
+# The binaries are linked again if the list of the objects or libraries
+# changes: a library that was kept may be older than them.
+$(OBJ)/.link: export LINK_CONFIG = $(LIB_OBJS)|$(COMMON_LIBS)
+$(OBJ)/.link: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' "$$LINK_CONFIG" | cmp -s - $@ || \
+	  printf '%s\n' "$$LINK_CONFIG" > $@
+
+$(OBJ)/lib/%.o: $(SRC)/%.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))
 	$(Q)$(CXX) $(FLAGS) -c -o $@ $<
 
-$(OBJ)/target/%.o: $(HERE)fuzz.cpp
+$(OBJ)/target/%.o: $(HERE)fuzz.cpp $(OBJ)/.config
 	@mkdir -p $(@D)
 	$(call show,CXX fuzz.cpp ($*))
 	$(Q)$(CXX) $(FLAGS) -DFUZZ_TARGET_$(shell echo $* | tr a-z A-Z) -c -o $@ $<
 
-$(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS)
+$(OBJ)/fuzz-%: $(OBJ)/target/%.o $(LIB_OBJS) $(COMMON_LIBS) $(OBJ)/.link
 	$(call show,LD  $(notdir $@))
-	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $^
+	$(Q)$(CXX) $(FLAGS) -fsanitize=fuzzer -o $@ $(filter-out %/.link,$^)
 
 # Each file is copied to the targets that read its format.
 PROJECTS = $(ROOT)/tests/projects
