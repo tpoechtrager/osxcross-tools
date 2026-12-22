@@ -72,8 +72,8 @@ program: $(OBJS) $(COMMON_LIBS)
 ```
 
 `library.mk` runs `library-build.mk` for each library. It builds into
-`common/obj/<target of CXX>/<key>/`, where the key is a checksum of the compiler, the flags, the platform
-and the source list. Builds with the same compiler and flags (the tools, and `make` in the root) share the
+`common/obj/<target of CXX>/<key>/`, where the key is a checksum of the compiler and its version, the
+flags, the platform and the source list. Builds with the same compiler and flags (the tools, and `make` in the root) share the
 objects; the tests, the fuzz targets, coverage builds and other compilers each get a directory. The
 library is rebuilt from the `.d` files of its objects; a tool links again when the library file changed.
 `make -C common clean` removes all of them; `COMMON_LIB_OBJ=<dir>` puts them elsewhere. The archiver

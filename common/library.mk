@@ -20,18 +20,20 @@
 #
 #   COMMON_LIBS           the library files in link order: a module before the
 #                         modules it depends on
+#   CXX_ID                changes with the version of CXX, for the .config
+#                         files of the Makefiles
 #   COMMON_LIB_LIBS       the system libraries that the modules need (liblzma,
 #                         libdeflate and libbz2 if they are not built); link
 #                         them after COMMON_LIBS
 #
 # Each library is built by a make of its own (library-build.mk) into
 # common/obj/<target of CXX>/<key>/ (COMMON_LIB_OBJ=<dir> replaces common/obj).
-# The key is a checksum of the compiler, the flags and the source list. Tools
-# with the same compiler and flags share the objects; another compiler or other
-# flags get a directory of their own, so that nothing is linked twice or
-# rebuilt by every switch. The make of the library decides what to compile from
-# its own .d files, so the library files depend on FORCE: a tool links again
-# only if the file changed.
+# The key is a checksum of the compiler and its version, the flags and the
+# source list. Tools with the same compiler and flags share the objects;
+# another compiler or other flags get a directory of their own, so that nothing
+# is linked twice or rebuilt by every switch. The make of the library decides
+# what to compile from its own .d files, so the library files depend on FORCE:
+# a tool links again only if the file changed.
 #
 # The modules and what they depend on:
 #
@@ -78,10 +80,18 @@ common_lib_sq = '
 COMMON_LIB_TARGET := $(or $(strip $(shell $(CXX) -dumpmachine 2>/dev/null)),unknown)
 COMMON_LIB_OBJ ?= $(COMMON_LIB_HERE)obj
 
+# Changes with the version of the compiler, so that an update under the same
+# path builds everything again. A distribution may build GCC again without
+# another version; the size of cc1plus (Clang has none) shows that.
+CXX_ID := $(shell { LC_ALL=C $(CXX) --version; \
+                    f=$$($(CXX) -print-prog-name=cc1plus); \
+                    [ ! -f "$$f" ] || wc -c < "$$f"; } 2>/dev/null | \
+                  cksum | tr ' ' -)
+
 # Where the results of the tests of the external libraries are kept: one
 # directory for each compiler and set of flags, so that tools with other flags
 # do not run the tests again and again.
-COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
+COMMON_LIB_PROBE_DIR := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/probe-$(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(CXXFLAGS)|$(LDFLAGS))' | cksum | tr ' ' -)
 
 # Flags and libraries of the modules that use external libraries.
 COMMON_LIB_FLAGS_base = $(COMMON_LIB_FLAGS)
@@ -126,7 +136,7 @@ COMMON_LIB_LIBS += $(COMMON_LIB_LIBS_crypto)
 # The key of a module: a POSIX cksum of everything that changes its objects
 # (not the place of the repository, so that a copy of the tree reuses them).
 # Single quotes in the text are quoted for the shell.
-common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
+common_lib_key = $(shell printf '%s' '$(subst $(common_lib_sq),$(common_lib_sq)\$(common_lib_sq)$(common_lib_sq),$(CXX)|$(CXX_ID)|$(PLATFORM)|$(filter-out -I$(COMMON_LIB_REPO),$(COMMON_LIB_FLAGS_$(1)))|$(COMMON_LIB_CONFIG_$(1))|$(MODULE_SRCS_$(1)))' | cksum | tr ' ' -)
 
 $(foreach m,$(COMMON_LIB_MODULES),$(eval COMMON_LIB_DIR_$(m) := $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)/$(call common_lib_key,$(m))))
 COMMON_LIBS = $(foreach m,$(COMMON_LIB_MODULES),$(COMMON_LIB_DIR_$(m))/libosxcross-tools-$(m).a)

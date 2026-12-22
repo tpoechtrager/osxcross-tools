@@ -71,7 +71,7 @@ include $(COMMON)/library.mk
 all: $(ROOT)/xc-unpack$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export XU_CONFIG = $(CXX)|$(ALL_FLAGS)
+$(OBJ)/.config: export XU_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$XU_CONFIG" | cmp -s - $@ || \

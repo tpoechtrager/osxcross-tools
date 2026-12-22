@@ -44,7 +44,7 @@ include $(COMMON)/library.mk
 all: $(ROOT)/codesign$(EXE)
 
 # Objects are rebuilt if the compiler or its flags change.
-$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(ALL_FLAGS)|$(COMMON_LIB_LIBS)
+$(OBJ)/.config: export CS_CONFIG = $(CXX)|$(CXX_ID)|$(ALL_FLAGS)|$(COMMON_LIB_LIBS)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)
 	@printf '%s\n' "$$CS_CONFIG" | cmp -s - $@ || \

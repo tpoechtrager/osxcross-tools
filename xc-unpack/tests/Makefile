@@ -106,7 +106,7 @@ $(DATA)/.generated: $(HERE)scripts/gen-fixtures.py \
 	@touch $@
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
+CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(DATA)|$(COVERAGE)|$(PYTHON)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)

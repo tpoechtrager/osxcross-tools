@@ -47,7 +47,7 @@ BIN = $(OBJ)/self-tests
 all: $(BIN)
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)
+CONFIG = $(CXX)|$(shell LC_ALL=C $(CXX) --version 2>/dev/null)|$(SANITIZE)|$(OPTIMIZE)
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
 $(OBJ)/.config: FORCE
 	@mkdir -p $(OBJ)

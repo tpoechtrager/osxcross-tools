@@ -97,7 +97,7 @@ XCODEBUILD_BIN = $(OBJ)/xcodebuild
 all: $(TEST_BIN) $(XCODEBUILD_BIN)
 
 # Objects are rebuilt if the compiler or its flags change.
-CONFIG = $(CXX)|$(SANITIZE)|$(OPTIMIZE)|$(COVERAGE)
+CONFIG = $(CXX)|$(CXX_ID)|$(SANITIZE)|$(OPTIMIZE)|$(COVERAGE)
 # The text goes through the environment, so that the quotes in the defines do
 # not matter.
 $(OBJ)/.config: export UT_CONFIG = $(CONFIG)
