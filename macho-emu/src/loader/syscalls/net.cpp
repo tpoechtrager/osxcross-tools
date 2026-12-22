@@ -33,6 +33,33 @@
 #include <unistd.h>
 #include <vector>
 
+// Whether an internet socket has no peer (getpeername fails with ENOTCONN). A socket of AF_UNIX loses its peer when
+// that closes, and is not asked.
+bool unconnected(int fd) {
+  sockaddr_storage ps;
+  socklen_t pl = sizeof ps;
+
+  if (getsockname(fd, (sockaddr*)&ps, &pl) != 0 || (ps.ss_family != AF_INET && ps.ss_family != AF_INET6)) {
+    return false;
+  }
+
+  pl = sizeof ps;
+  return getpeername(fd, (sockaddr*)&ps, &pl) != 0 && errno == ENOTCONN;
+}
+
+// Whether an unconnected socket has not tried to connect yet: it has no port. One whose peer refused or reset the
+// connection is unconnected to Linux as well, but keeps its port.
+bool neverConnected(int fd) {
+  sockaddr_storage ss;
+  socklen_t sl = sizeof ss;
+
+  if (!unconnected(fd) || getsockname(fd, (sockaddr*)&ss, &sl) != 0) {
+    return false;
+  }
+
+  return ss.ss_family == AF_INET6 ? !((sockaddr_in6*)&ss)->sin6_port : !((sockaddr_in*)&ss)->sin_port;
+}
+
 namespace {
 
 // Keep in sync with macho-runtime/include/emunet.h.
@@ -675,20 +702,6 @@ private:
   Memory& mem;
   const int ws;
 
-  // Whether an internet socket has no peer (getpeername fails with ENOTCONN). A socket of AF_UNIX loses its peer when
-  // that closes, and is not asked.
-  static bool unconnected(int fd) {
-    sockaddr_storage ps;
-    socklen_t pl = sizeof ps;
-
-    if (getsockname(fd, (sockaddr*)&ps, &pl) != 0 || (ps.ss_family != AF_INET && ps.ss_family != AF_INET6)) {
-      return false;
-    }
-
-    pl = sizeof ps;
-    return getpeername(fd, (sockaddr*)&ps, &pl) != 0 && errno == ENOTCONN;
-  }
-
   // Whether a stream socket has read the end of the stream (the peer closed or shut its write side).
   static bool peerClosed(int fd) {
     int type = 0;
@@ -718,7 +731,7 @@ private:
   int64_t brokenPipe(int fd, int guestFlags) {
     int e = errno;
 
-    if (unconnected(fd)) {
+    if (neverConnected(fd)) {
       return -ENotConn;
     }
 
@@ -1138,7 +1151,7 @@ int64_t NetCall::doSendTo() {
     return g;
   }
 
-  if (n < 0 && unixStreamReset(fd)) {
+  if (n < 0 && sendReset(fd)) {
     errno = EPIPE;
   }
 
@@ -1391,7 +1404,7 @@ int64_t NetCall::doSendMsg() {
     return g;
   }
 
-  if (n < 0 && unixStreamReset(fd)) {
+  if (n < 0 && sendReset(fd)) {
     errno = EPIPE;
   }
 
@@ -2185,6 +2198,18 @@ int64_t NetCall::doGetNameInfo() {
 
 int socketError(int error) {
   return hostToDarwinError(error);
+}
+
+bool sendReset(int fd) {
+  if (errno != ECONNRESET) {
+    return false;
+  }
+
+  int type = 0;
+  socklen_t tl = sizeof type;
+  bool reset = getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &tl) == 0 && type == SOCK_STREAM;
+  errno = ECONNRESET;
+  return reset;
 }
 
 bool unixStreamReset(int fd) {

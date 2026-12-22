@@ -12,6 +12,7 @@
 namespace darwin {
 enum Error {
   BadDescriptor = 9,
+  NotConnected = 57,
   PermissionDenied = 13,
   InvalidArgument = 22,
   TryAgain = 35,
@@ -53,6 +54,10 @@ int socketError(int error);
 // errno is ECONNRESET of a Unix stream socket: Linux reports it when the peer closed with unread data. Darwin has no
 // such error, a read gets the end of the stream and a write EPIPE (net.cpp).
 bool unixStreamReset(int fd);
+// Whether errno is the ECONNRESET of a write to a stream socket, for which Darwin reports EPIPE.
+bool sendReset(int fd);
+// Whether a socket has not had a peer: a write to it fails with ENOTCONN on Darwin, not with EPIPE.
+bool neverConnected(int fd);
 
 // The errno values of Darwin. A BSD host has them already. Linux numbers differ from 35 on (and EAGAIN is 11).
 inline int fileError(int error) {

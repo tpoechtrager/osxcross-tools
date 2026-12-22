@@ -115,12 +115,18 @@ void Syscalls::dispatchCall() {
         return;
       }
 
-      if (n < 0 && socket && unixStreamReset((int)r0)) {
+      if (n < 0 && socket && sendReset((int)r0)) {
         errno = EPIPE;
       }
 
       if (n < 0 && errno == EPIPE) {
+        if (socket && neverConnected((int)r0)) {
+          machine.setRet(-darwin::NotConnected);
+          return;
+        }
+
         brokenPipe((int)r0);
+        errno = EPIPE; // neverConnected() asks the socket for its peer
       }
 
       machine.setRet(n < 0 ? -(socket ? socketError(errno) : fileError(errno)) : n); // sockets: EOPNOTSUPP is 102

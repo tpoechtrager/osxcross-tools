@@ -255,6 +255,7 @@ stack-min stack-min 0
 netdb-services netdb-services 0
 posix-ids-netdb posix-ids-netdb 0
 posix-fileproc posix-fileproc 0
+sock-reset sock-reset 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 unix-reset unix-reset 0
