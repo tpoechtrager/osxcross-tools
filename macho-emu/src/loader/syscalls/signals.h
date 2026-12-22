@@ -25,6 +25,18 @@ public:
   Signals(const Signals&) = delete;
   Signals& operator=(const Signals&) = delete;
 
+  // Around fork(): the child has no timer thread to unlock a mutex that it held. The timer thread takes every other
+  // lock of the loader only while it holds tmu.
+  void lockFork() {
+    tmu.lock();
+    wmu.lock();
+  }
+
+  void unlockFork() {
+    wmu.unlock();
+    tmu.unlock();
+  }
+
   static bool isCall(uint64_t num);
   void syscall(uint64_t num);
 

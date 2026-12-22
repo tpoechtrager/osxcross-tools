@@ -407,7 +407,9 @@ void Syscalls::dispatchCall() {
         return;
       }
 
+      machine.sigs.lockFork();
       pid_t pid = fork();
+      machine.sigs.unlockFork();
 
       if (pid == 0) {
         machine.armWatchdog();

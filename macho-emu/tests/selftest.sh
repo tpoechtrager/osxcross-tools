@@ -405,6 +405,9 @@ thread-suspend thread-suspend 0 -- --timeout 120"
 # A thread that makes calls back to back does not keep the others from running (--native --green-threads).
 TABLE="$TABLE
 thread-calls thread-calls 0 -- --timeout 120"
+# fork while the timer thread of the loader holds its locks.
+TABLE="$TABLE
+fork-timer fork-timer 0 -- --timeout 120"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
