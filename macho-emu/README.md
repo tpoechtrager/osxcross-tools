@@ -458,7 +458,7 @@ Put loader options before the executable. Everything after it goes into the prog
 | `--host-env` | Pass the environment of the calling process. A variable set with `--env` replaces the one of the process. `emu-run-native` and `emu-binfmt` do this without the option. The selftests use `emu-run --native` and keep the empty environment. |
 | `--lib-dir DIR` | Search DIR after the paths recorded in the binary. Repeat for more directories. |
 | `--trace[=FILE]` | Log every system call (thread, name, arguments, result), process launches and the frame chain on `abort()` to stderr, or to FILE. |
-| `--stack-mb N` | Set the main thread's stack size in MiB (default 4). |
+| `--stack-mb N` | Set the main thread's stack size in MiB (default 8). |
 | `--arch NAME` | Run the [slice](#universal-binaries) NAME of a universal binary: `armv6`, `armv7`, `armv7s`, `armv7k`, `arm64`, `arm64_32`, `x86_64`, `x86_64h` or `i386`. |
 | `--cpu NAME` | Override the [default CPU](#pick-an-sdk). Other models include `a9`, `a53`, `a57`, `a72`, `nehalem`, `skylake` and `qemu64`, and for i386 `coreduo` (the first Intel Macs) and `core2duo`. |
 | `--check-align` | Check alignment on 32-bit ARM for instructions such as `ldrd`, `stm` and `vldm`. This slows execution considerably. |
@@ -1185,8 +1185,8 @@ handlers that `fork` runs.
   some cores run AArch32 (the Dimensity 9000), the kernel moves the program to them itself  
   (`allow_mismatched_32bit_el0`).
 - Natively, 32-bit programs that are not PIE need a low `vm.mmap_min_addr` (see [Native mode](#native-mode)).
-- Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (1 MB by default)  
-  from 1 GB of address space that the heap shares, so they get about 900.  
+- Up to 4096 threads can run at a time in 64-bit programs. Other programs take thread stacks (512 KB by  
+  default, as on Darwin) from 1 GB of address space that the heap shares, so they get fewer than 2000.  
   `pthread_cancel` is deferred only (see [Threads](#threads)).  
   armv6, armv7 and armv7s lack `__thread`.
 - The runtime's image table holds the executable, libSystem and 254 dylibs. Beyond that,  

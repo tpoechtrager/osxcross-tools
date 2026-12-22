@@ -12,7 +12,7 @@ struct Options {
   std::vector<std::string> env;
 
   bool checkAlign = false;
-  int stackMb = 4;
+  int stackMb = 8;
   std::vector<std::string> libDir;
   int slice = 20000; // threads: instructions after which the next thread runs
   int sliceUs = 1000; // --native: microseconds after which the next thread runs

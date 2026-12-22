@@ -19,7 +19,7 @@
 
 #define MAXT 4096 /* threads at a time, the main thread included */
 #define MAXKEYS 512 /* PTHREAD_KEYS_MAX of Darwin */
-#define DEF_STACK (1 << 20)
+#define DEF_STACK (512 << 10) /* the default of Darwin */
 #define NOTIMEOUT ((unsigned long)-1)
 #define ACQ __ATOMIC_ACQUIRE
 #define REL __ATOMIC_RELEASE
@@ -150,12 +150,12 @@ static int tmax = 1; /* the highest slot that has a struct */
 volatile unsigned emu_threads; /* started by pthread_create and not ended; free scales the pages it keeps by it */
 
 /* The stacks of the threads by granule: owner[address >> GSHIFT] is the number of the thread whose stack contains the
-   address, 0 for the rest. 64-bit programs take the stacks from the mmap area (up to 256 GB, the granule is 1 MB). The
+   address, 0 for the rest. 64-bit programs take the stacks from the mmap area (up to 256 GB, the granule is 512 KB). The
    other programs have 4 GB and take them below 4 GB (emu_map_low: the loader allocates them from 0x20000000 to
-   0x60000000, shared with the heap: about 900 stacks of 1 MB). */
+   0x60000000, shared with the heap: about 900 stacks of 1 MB, or 1800 of 512 KB). */
 #ifdef __LP64__
-#define GSHIFT 20
-#define NOWNER (1 << 18)
+#define GSHIFT 19
+#define NOWNER (1 << 19)
 #else
 #define GSHIFT 16
 #define NOWNER 65536
