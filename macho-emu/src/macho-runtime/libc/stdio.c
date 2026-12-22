@@ -29,21 +29,24 @@ size_t strnlen(const char*, size_t);
 /* ---- operations on a descriptor ---- */
 
 /* read, write, lseek and close set errno (libc/file-fs.c). Should one of them fail without it, the operations set
-   a likely value, so that a program that looks at errno after a failed stdio call gets one. */
+   a likely value, so that a program that looks at errno after a failed stdio call gets one. A successful operation
+   leaves errno alone, as on Darwin. */
 static int fd_read(void* c, char* b, int n) {
-  int r;
+  int r, err = errno;
 
   errno = 0;
   r = (int)read(((FILE*)c)->_file, b, (size_t)n);
 
   if (r < 0 && !errno)
     errno = EIO;
+  else if (r >= 0)
+    errno = err;
   return r;
 }
 
 static int fd_write(void* c, const char* b, int n) {
   FILE* fp = c;
-  int r;
+  int r, err = errno;
 
   if (EMU_FX(fp)->append)
     lseek(fp->_file, 0, SEEK_END);
@@ -52,6 +55,8 @@ static int fd_write(void* c, const char* b, int n) {
 
   if (r < 0 && !errno)
     errno = EIO;
+  else if (r >= 0)
+    errno = err;
   return r;
 }
 
@@ -67,23 +72,28 @@ static int seek_errno(int fd) {
 static fpos_t fd_seek(void* c, fpos_t off, int whence) {
   int fd = ((FILE*)c)->_file;
   fpos_t r;
+  int err = errno;
 
   errno = 0;
   r = lseek(fd, off, whence);
 
   if (r < 0 && !errno)
     errno = seek_errno(fd);
+  else if (r >= 0)
+    errno = err;
   return r;
 }
 
 static int fd_close(void* c) {
-  int r;
+  int r, err = errno;
 
   errno = 0;
   r = close(((FILE*)c)->_file);
 
   if (r < 0 && !errno)
     errno = EBADF;
+  else if (r >= 0)
+    errno = err;
   return r;
 }
 
@@ -1068,6 +1078,7 @@ int fseeko(FILE* fp, off_t off, int whence) {
   fp->_r = 0;
   fp->_p = fp->_bf._base;
   fp->_flags &= ~__SEOF;
+  memset(EMU_FX(fp)->mbs, 0, sizeof EMU_FX(fp)->mbs); /* the bytes of a character cut off before */
   set_w(fp);
   funlockfile(fp);
   return 0;
