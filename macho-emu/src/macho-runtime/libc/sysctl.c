@@ -34,8 +34,12 @@ extern int emu_cpu_count(void);
 #define SDK_VERSION 101500
 #endif
 #elif TARGET_OS_OSX
+/* macOS programs see macOS 26.0 whatever the SDK, or the version of the loader's EMU_OS_VERSION (os_version). */
 #define PLATFORM 0
-#define SDK_VERSION __MAC_OS_X_VERSION_MAX_ALLOWED
+#define MACOS_PROGRAM 1
+#define SDK_VERSION 260000
+#define MAC_BUILD "25A5279m"
+#define MAC_KERNEL "Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308"
 #elif TARGET_OS_WATCH
 #define PLATFORM 2
 #define SDK_VERSION __WATCH_OS_VERSION_MAX_ALLOWED
@@ -47,10 +51,30 @@ extern int emu_cpu_count(void);
 #define SDK_VERSION __IPHONE_OS_VERSION_MAX_ALLOWED
 #endif
 
+/* The version of the OS, encoded like SDK_VERSION. */
+static int os_version(void) {
+#ifdef MACOS_PROGRAM
+  extern long emu_sysinfo(long what, void* buf, unsigned long size, long arg);
+  static int cached;
+
+  if (!cached) {
+    uint64_t v = 0;
+
+    if (emu_sysinfo(EMU_SYSINFO_OS_VERSION, &v, sizeof v, 0) != (long)sizeof v || !v)
+      v = SDK_VERSION;
+    cached = (int)v;
+  }
+
+  return cached;
+#else
+  return SDK_VERSION;
+#endif
+}
+
 /* The major version of Darwin that belongs to an OS release. From version 26 on, every platform has the number
    of the OS minus one. */
 static int darwin_major(void) {
-  int major = SDK_VERSION / 10000, minor = SDK_VERSION / 100 % 100;
+  int major = os_version() / 10000, minor = os_version() / 100 % 100;
 
   if (major >= 26)
     return major - 1;
@@ -80,23 +104,29 @@ static char* put_uint(char* p, unsigned v) {
   return p;
 }
 
-/* "24.0.0" */
+/* "24.0.0"; on macOS the minor version follows that of the OS (15.5 is 24.5.0, 10.15.6 is 19.6.0). */
 static void release_string(char* s) {
   char* p = put_uint(s, (unsigned)darwin_major());
+  int minor = 0;
 
-  strcpy(p, ".0.0");
+#ifdef MACOS_PROGRAM
+  minor = os_version() / 10000 == 10 ? os_version() % 100 : os_version() / 100 % 100;
+#endif
+  *p++ = '.';
+  p = put_uint(p, (unsigned)minor);
+  strcpy(p, ".0");
 }
 
-/* "15.4": the SDK's version, with the patch level when it has one. */
+/* "15.4": the version of the OS, with the patch level when it has one. */
 static void product_version(char* s) {
-  char* p = put_uint(s, SDK_VERSION / 10000);
+  char* p = put_uint(s, os_version() / 10000);
 
   *p++ = '.';
-  p = put_uint(p, SDK_VERSION / 100 % 100);
+  p = put_uint(p, os_version() / 100 % 100);
 
-  if (SDK_VERSION % 100) {
+  if (os_version() % 100) {
     *p++ = '.';
-    p = put_uint(p, SDK_VERSION % 100);
+    p = put_uint(p, os_version() % 100);
   }
 
   *p = 0;
@@ -116,18 +146,67 @@ static void product_version(char* s) {
 #define KERNEL_FLAVOR "ARM"
 #endif
 
-/* "Darwin Kernel Version 24.0.0: macho-emu; root:xnu/RELEASE_ARM64" */
+/* "Darwin Kernel Version 24.0.0: macho-emu; root:xnu/RELEASE_ARM64"; on macOS 26.0 the string of that release */
 static void version_string(char* s) {
   strcpy(s, "Darwin Kernel Version ");
   release_string(s + strlen(s));
+#ifdef MACOS_PROGRAM
+  if (os_version() == SDK_VERSION) {
+    strcat(s, ": " MAC_KERNEL "/RELEASE_" KERNEL_FLAVOR);
+    return;
+  }
+#endif
   strcat(s, ": macho-emu; root:xnu/RELEASE_" KERNEL_FLAVOR);
 }
 
-/* The build of the OS: the Darwin version and a fixed letter and number, like "24A0". */
+/* The build of the OS: that of macOS 26.0, else the Darwin version and a fixed letter and number, like "24A0". */
 static void build_string(char* s) {
+#ifdef MACOS_PROGRAM
+  if (os_version() == SDK_VERSION) {
+    strcpy(s, MAC_BUILD);
+    return;
+  }
+#endif
   char* p = put_uint(s, (unsigned)darwin_major());
 
   strcpy(p, "A0");
+}
+
+/* The platform numbers of <mach-o/loader.h> that __builtin_available passes for this program, and the version that
+   they compare with: that of a Mac Catalyst program is its iOS version. */
+#if TARGET_OS_MACCATALYST
+#define OWN_PLATFORM(p) ((p) == 6)
+#define AVAILABILITY_VERSION __IPHONE_OS_VERSION_MAX_ALLOWED
+#else
+#if TARGET_OS_OSX
+#define OWN_PLATFORM(p) ((p) == 1)
+#elif TARGET_OS_WATCH
+#define OWN_PLATFORM(p) ((p) == 4 || (p) == 9)
+#elif TARGET_OS_VISION
+#define OWN_PLATFORM(p) ((p) == 11 || (p) == 12)
+#elif TARGET_OS_TV
+#define OWN_PLATFORM(p) ((p) == 3 || (p) == 8)
+#else
+#define OWN_PLATFORM(p) ((p) == 2 || (p) == 7)
+#endif
+#define AVAILABILITY_VERSION os_version()
+#endif
+
+struct emu_build_version {
+  uint32_t platform, version; /* version: 0xMMMMmmpp */
+};
+
+/* The dyld function behind __builtin_available (compiler-rt's os_version_check). As on macOS 26, the first entry for
+   the platform of the program decides, and without one the answer is yes. */
+_Bool _availability_version_check(uint32_t count, const struct emu_build_version* versions) {
+  unsigned v = (unsigned)AVAILABILITY_VERSION;
+  uint32_t current = (v / 10000) << 16 | (v / 100 % 100) << 8 | v % 100;
+
+  for (uint32_t i = 0; i < count; i++)
+    if (OWN_PLATFORM(versions[i].platform))
+      return versions[i].version <= current;
+
+  return 1;
 }
 
 /* hw.model: the identifier of a machine of the platform. These are placeholders; the emulator is none of them. */

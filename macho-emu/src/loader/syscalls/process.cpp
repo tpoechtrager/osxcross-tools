@@ -295,8 +295,16 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
   // A child emu-run joins the Mach IPC directory of this run (syscalls/mach.cpp).
   std::string machEnv = "EMU_MACH_SESSION=" + machSessionDir();
 
+  // Its loader reads EMU_OS_VERSION too. The first entry wins over one in the guest environment.
+  const std::string& osVersion = machine.options().osVersionText;
+  std::string versionEnv = "EMU_OS_VERSION=" + osVersion;
+
   if (loader) {
     ev.push_back(const_cast<char*>(machEnv.c_str()));
+
+    if (!osVersion.empty()) {
+      ev.insert(ev.begin(), const_cast<char*>(versionEnv.c_str()));
+    }
   }
 
   ev.push_back(nullptr);

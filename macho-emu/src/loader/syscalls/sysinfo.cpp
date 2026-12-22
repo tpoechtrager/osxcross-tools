@@ -380,6 +380,18 @@ void Syscalls::sysSysInfo(uint64_t what, uint64_t buf, uint64_t size) {
   const uint64_t arg = machine.reg(R_A3);
   const int64_t fail = -1;
 
+  if (what == EMU_SYSINFO_OS_VERSION) {
+    const uint64_t version = machine.options().osVersion;
+
+    if (size < sizeof version) {
+      machine.setRet(fail);
+      return;
+    }
+
+    machine.setRet(m.write(buf, &version, sizeof version) ? (int64_t)sizeof version : fail);
+    return;
+  }
+
   if (what == EMU_SYSINFO_HOST) {
     emu_sysinfo_host h;
     memset(&h, 0, sizeof h);

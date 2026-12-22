@@ -9,7 +9,9 @@ enum {
   EMU_SYSINFO_HOST = 0,      /* struct emu_sysinfo_host */
   EMU_SYSINFO_CPU_TICKS = 1, /* ncpu times struct emu_cpu_ticks */
   EMU_SYSINFO_SELF = 2,      /* struct emu_proc_info of the loader process (the guest runs in it) */
-  EMU_SYSINFO_PROC = 3       /* struct emu_proc_info of the host process ARG; -1 when it does not exist */
+  EMU_SYSINFO_PROC = 3,      /* struct emu_proc_info of the host process ARG; -1 when it does not exist */
+  EMU_SYSINFO_OS_VERSION = 4 /* uint64_t: the macOS version of EMU_OS_VERSION as major * 10000 + minor * 100 + patch,
+                                0 when it is not set */
 };
 
 #define EMU_MAX_PERFLEVELS 4

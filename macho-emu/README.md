@@ -713,8 +713,8 @@ and setting a value `EPERM`. `sysctlnametomib` returns the Darwin numbers for th
 | `hw.model` | A fixed identifier for the platform (`Mac14,2`, `D63AP`, ...). The emulator is none of these machines. |
 | `hw.cputype`, `hw.cpusubtype` | The architecture of the program. |
 | `hw.tbfrequency` | 24 MHz on arm64 and arm64_32, 1 GHz otherwise (see `mach_timebase_info`). |
-| `kern.ostype`, `kern.osrelease`, `kern.version`, `uname()` | `Darwin`, and the Darwin release that belongs to the version of the SDK that the program was built against (macOS 15 and iOS 18: 24; from version 26 on, the OS version minus 1). The date and `xnu` build in `kern.version` are fixed text. |
-| `kern.osproductversion`, `kern.osversion` | The SDK's version (`15.4`), and the Darwin release with the letter `A` and `0` (`24A0`). |
+| `kern.ostype`, `kern.osrelease`, `kern.version`, `uname()` | `Darwin`, and the Darwin release of the [OS version](#os-version). macOS 26.0 has its own `kern.version` (`Darwin Kernel Version 25.0.0: Fri May 30 19:24:43 PDT 2025; root:xnu-12377.0.81.0.3~308/RELEASE_X86_64`, `RELEASE_ARM64` for arm64); other versions get fixed text for the date and `xnu` build. |
+| `kern.osproductversion`, `kern.osversion` | The [OS version](#os-version) (`18.4`). `kern.osversion` is `25A5279m` for macOS 26.0, else the Darwin release with the letter `A` and `0` (`24A0`). |
 | `kern.hostname`, `gethostname`, `uname().nodename` | The host name. |
 | `kern.boottime`, `vm.loadavg`, `vm.swapusage` | Boot time, load average and swap of the host. |
 | `kern.maxproc`, `kern.maxfiles` | `pid_max` (at most 99999) and `file-max` of the host. `kern.argmax` is `ARG_MAX` of the SDK. |
@@ -749,6 +749,17 @@ change nothing about how the host schedules it.
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  
 `semaphore_signal`, `semaphore_signal_all`, `semaphore_wait`, `semaphore_timedwait`, `semaphore_wait_signal`)  
 work with real and green threads; a wait that nothing ends is a deadlock for the scheduler like any other.  
+
+#### OS version
+
+macOS programs see macOS 26.0, whatever SDK the runtime was built with. Set the environment variable  
+`EMU_OS_VERSION` of the loader (not of the program) to `MAJOR[.MINOR[.PATCH]]` to change it, for example  
+`EMU_OS_VERSION=15.5 emu-run ./program`. MAJOR is 10 to 99. A malformed value is an error. iOS, tvOS,  
+watchOS, visionOS and Mac Catalyst programs see the version of the SDK and ignore the variable.
+
+The Darwin release follows from it (macOS 26.0 is 25.0.0, 15.5 is 24.5.0, 10.15.6 is 19.6.0), and  
+`__builtin_available` and `@available` compare with it (`_availability_version_check`). There is no  
+`/System/Library/CoreServices/SystemVersion.plist` and no `Gestalt`.
 
 ### Mach messages
 

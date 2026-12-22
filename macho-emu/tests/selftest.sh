@@ -309,6 +309,7 @@ time-format time-format 0 -- --timeout 60
 time-calendar time-calendar 0
 time-zonefile time-zonefile 0
 clock-macos clock-macos 0
+os-version os-version 0 -- --timeout 60
 clock clock 0 -- --timeout 60 --env NOW=@NOW@
 commoncrypto-digest commoncrypto-digest 0 -- --timeout 120
 commoncrypto-cryptor commoncrypto-cryptor 0 -- --timeout 300
@@ -636,6 +637,25 @@ check() { # id mode
   if [ $ok = 1 ]; then [ "$VERBOSE" = 1 ] && echo "ok   $id $mode (exit $rc): $(tail -1 "$OUT/$id$mode.err")"
   else echo "FAIL $id $mode: exit $rc, expected $want: $(tail -1 "$OUT/$id$mode.err")"; fail=$((fail+1)); fi
 }
+# The loader's EMU_OS_VERSION sets the version of macOS programs (os-version.c, built for the table) and is checked at
+# the start.
+os_version_check() {
+local exe=$OUT/os-version${MODES%% *} v rc
+[ -x "$exe" ] || return 0
+for v in 15.5 10.15.6 27; do
+  n=$((n+1))
+  local want=$v; [ $v = 27 ] && want=27.0
+  EMU_OS_VERSION=$v "$EMU_RUN" $NATIVE_OPT --timeout 60 --env WANT_MAC=$want "$exe" > "$OUT/os-version-$v.out" 2>&1; rc=$?
+  [ $rc = 0 ] || { echo "FAIL os-version EMU_OS_VERSION=$v: exit $rc: $(tail -1 "$OUT/os-version-$v.out")"; fail=$((fail+1)); }
+done
+for v in 26. 9.0 26.100 1.2 26.0.0.1 ' 26' macOS; do
+  n=$((n+1))
+  EMU_OS_VERSION=$v "$EMU_RUN" $NATIVE_OPT "$exe" > "$OUT/os-version-bad.out" 2>&1; rc=$?
+  if [ $rc != 2 ] || ! grep -q "EMU_OS_VERSION: invalid macOS version '$v'" "$OUT/os-version-bad.out"; then
+    echo "FAIL os-version EMU_OS_VERSION='$v': exit $rc: $(tail -1 "$OUT/os-version-bad.out")"; fail=$((fail+1))
+  fi
+done
+}
 [ "$1" = -v ] && VERBOSE=1
 # Reference output of print.c from the host compiler.
 ${HOSTCC:-cc} -w -o "$OUT/print.host" "$B/tests/selftest/print.c" && env -i "$OUT/print.host" arg1 > "$OUT/print.host.out"
@@ -960,6 +980,7 @@ if [ -n "$EMU_ONLY" ] && [[ asan-gcc =~ $EMU_ONLY ]]; then asan_gcc_check; fi
 if [ -n "$EMU_ONLY" ] && [[ backtrace =~ $EMU_ONLY ]]; then backtrace_check; fi
 if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
+if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1294,6 +1315,7 @@ fi
 [ -z "$EMU_ONLY" ] && backtrace_check
 [ -z "$EMU_ONLY" ] && fp_start_check
 [ -z "$EMU_ONLY" ] && personality_check
+[ -z "$EMU_ONLY" ] && os_version_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

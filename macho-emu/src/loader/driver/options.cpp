@@ -49,6 +49,47 @@ static long long toInt(const std::string& opt, const std::string& v) {
   return x;
 }
 
+// EMU_OS_VERSION=MAJOR[.MINOR[.PATCH]]: the macOS version that macOS programs see. Empty is like unset.
+static void readOsVersion(Options& o) {
+  const char* text = getenv("EMU_OS_VERSION");
+
+  if (!text || !*text) {
+    return;
+  }
+
+  unsigned part[3] = {0, 0, 0};
+  const char* p = text;
+  int n = 0;
+  bool bad = false;
+
+  while (!bad) {
+    size_t digits = strspn(p, "0123456789");
+
+    bad = digits < 1 || digits > 2;
+
+    if (bad) {
+      break;
+    }
+
+    part[n++] = (unsigned)strtoul(p, nullptr, 10);
+    p += digits;
+
+    if (!*p) {
+      break;
+    }
+
+    bad = *p++ != '.' || n == 3;
+  }
+
+  if (bad || part[0] < 10) {
+    usageError(std::string("EMU_OS_VERSION: invalid macOS version '") + text +
+               "' (expected MAJOR[.MINOR[.PATCH]] such as 15.5 or 26.1: MAJOR 10 to 99, MINOR and PATCH 0 to 99)");
+  }
+
+  o.osVersion = part[0] * 10000 + part[1] * 100 + part[2];
+  o.osVersionText = text;
+}
+
 // The kernel starts the interpreter of a binfmt_misc entry with the flags P and O (tools/binfmt.sh) as
 //   emu-binfmt PATH ARGV0 ARG...
 // and, with O, the opened program as the descriptor AT_EXECFD of the auxiliary vector. The program
@@ -65,6 +106,7 @@ static Options parseBinfmtOptions(int argc, char** argv) {
   o.program = argv[1];
   o.argv0 = argv[2];
   o.timeout = 0;
+  readOsVersion(o);
 
   for (int i = 3; i < argc; i++) {
     o.args.push_back(argv[i]);
@@ -116,6 +158,7 @@ Options parseOptions(int argc, char** argv) {
     hostEnv = true;
   }
 
+  readOsVersion(o);
   const char* fixed = getenv("EMU_FIXED_CLOCK");
 
   if (fixed && !strcmp(fixed, "1")) {
