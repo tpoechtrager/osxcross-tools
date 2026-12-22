@@ -1,36 +1,152 @@
-/* A small iconv for UTF-8, UTF-16, UTF-32, ISO-8859-1 and ASCII, with the libiconv interface of Darwin
-   (iconv_open, iconv, iconv_close, and the libiconv_* names of the GNU library that libstdc++ links). The
-   names are not case sensitive. A suffix //TRANSLIT replaces a character that the target cannot hold with
-   a similar one (see translit) or '?', and //IGNORE skips invalid input and unencodable characters.
+/* iconv with the libiconv interface of Darwin (iconv_open, iconv, iconv_close, and the libiconv_* names of the
+   GNU library that libstdc++ links): the Unicode forms, ASCII, the single byte code sets of ISO 8859, Windows,
+   KOI8, DOS and MacRoman, the Japanese, Chinese and Korean code sets, ISO-2022-JP and -KR and UTF-7. The names
+   are not case sensitive. It behaves as macOS 26, whose iconv converts some characters to similar ones even
+   without a suffix. A suffix //TRANSLIT also writes a replacement in ASCII, such as "a for U+00E4 or EUR for the
+   euro sign, and //IGNORE skips invalid input and unencodable characters.
    As on macOS 26, "UTF-16" and "UTF-32" write a byte order mark and big endian, read a byte order mark and
-   assume big endian without one; "UCS-2" and "UCS-4" are big endian without a mark. WCHAR_T is UTF-32LE. */
+   assume big endian without one; "UCS-2" and "UCS-4" are big endian without a mark. WCHAR_T and the -INTERNAL
+   names are little endian, the -SWAPPED names big endian. */
 #include <errno.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "iconv-codes.h"
+
 int _libiconv_version = 0x010B;
 
-enum { UTF8, UTF16, UTF16LE, UTF16BE, UTF32, UTF32LE, UTF32BE, LATIN1, ASCII, NENC };
-
+/* The first name of each encoding is its canonical one. */
 static const struct {
   const char* name;
   int enc;
-} names[] = {{"UTF-8", UTF8},          {"UTF8", UTF8},          {"UTF-16", UTF16},
-             {"UTF16", UTF16},         {"UCS-2", UTF16BE},        {"UTF-16LE", UTF16LE},
-             {"UTF-16BE", UTF16BE},    {"UCS-2LE", UTF16LE},    {"UCS-2BE", UTF16BE},
-             {"UTF-32", UTF32},        {"UTF32", UTF32},        {"UCS-4", UTF32BE},
-             {"UTF-32LE", UTF32LE},    {"UTF-32BE", UTF32BE},   {"UCS-4LE", UTF32LE},
-             {"UCS-4BE", UTF32BE},     {"WCHAR_T", UTF32LE},    {"ISO-8859-1", LATIN1},
-             {"ISO_8859-1", LATIN1},   {"ISO8859-1", LATIN1},   {"LATIN1", LATIN1},
-             {"L1", LATIN1},           {"ASCII", ASCII},        {"US-ASCII", ASCII},
-             {"ANSI_X3.4-1968", ASCII}, {"646", ASCII}};
+} names[] = {
+  {"UTF-8", UTF8}, {"UTF8", UTF8},
+  {"UTF-16", UTF16}, {"UTF16", UTF16}, {"UNICODE", UTF16},
+  {"UCS-2", UTF16BE}, {"UCS-2BE", UTF16BE}, {"UTF-16BE", UTF16BE}, {"UTF16BE", UTF16BE}, {"CSUNICODE", UTF16BE},
+  {"CSUNICODE11", UTF16BE}, {"ISO-10646-UCS-2", UTF16BE}, {"UNICODE-1-1", UTF16BE}, {"UNICODEBIG", UTF16BE},
+  {"UTF-16LE", UTF16LE}, {"UTF16LE", UTF16LE}, {"UCS-2LE", UTF16LE}, {"UNICODELITTLE", UTF16LE},
+  {"UTF-32", UTF32}, {"UTF32", UTF32},
+  {"UCS-4", UTF32BE}, {"UCS-4BE", UTF32BE}, {"UTF-32BE", UTF32BE}, {"UTF32BE", UTF32BE}, {"CSUCS4", UTF32BE},
+  {"ISO-10646-UCS-4", UTF32BE},
+  {"UTF-32LE", UTF32LE}, {"UTF32LE", UTF32LE}, {"UCS-4LE", UTF32LE}, {"WCHAR_T", UTF32LE},
+  {"UCS-2-INTERNAL", UTF16LE}, {"UTF-16-INTERNAL", UTF16LE}, {"UCS-2-SWAPPED", UTF16BE},
+  {"UTF-16-SWAPPED", UTF16BE}, {"UCS-4-INTERNAL", UTF32LE}, {"UTF-32-INTERNAL", UTF32LE},
+  {"UCS-4-SWAPPED", UTF32BE}, {"UTF-32-SWAPPED", UTF32BE},
+  {"US-ASCII", ASCII}, {"ASCII", ASCII}, {"ANSI_X3.4-1968", ASCII}, {"ANSI_X3.4-1986", ASCII}, {"646", ASCII},
+  {"CP367", ASCII}, {"CSASCII", ASCII}, {"IBM367", ASCII}, {"ISO-IR-6", ASCII}, {"ISO_646.IRV:1991", ASCII},
+  {"ISO646-US", ASCII}, {"US", ASCII},
+  {"UTF-7", UTF7}, {"UTF7", UTF7}, {"CSUNICODE11UTF7", UTF7}, {"UNICODE-1-1-UTF-7", UTF7},
+  {"ISO-8859-1", TABLE(ISO_8859_1)}, {"ISO_8859-1", TABLE(ISO_8859_1)}, {"ISO8859-1", TABLE(ISO_8859_1)},
+  {"LATIN1", TABLE(ISO_8859_1)}, {"L1", TABLE(ISO_8859_1)}, {"CP819", TABLE(ISO_8859_1)},
+  {"CSISOLATIN1", TABLE(ISO_8859_1)}, {"IBM819", TABLE(ISO_8859_1)}, {"ISO-IR-100", TABLE(ISO_8859_1)},
+  {"ISO_8859-1:1987", TABLE(ISO_8859_1)},
+  {"ISO-8859-2", TABLE(ISO_8859_2)}, {"CP912", TABLE(ISO_8859_2)}, {"CSISOLATIN2", TABLE(ISO_8859_2)},
+  {"IBM912", TABLE(ISO_8859_2)}, {"ISO-IR-101", TABLE(ISO_8859_2)}, {"ISO8859-2", TABLE(ISO_8859_2)},
+  {"ISO_8859-2", TABLE(ISO_8859_2)}, {"ISO_8859-2:1987", TABLE(ISO_8859_2)}, {"L2", TABLE(ISO_8859_2)},
+  {"LATIN2", TABLE(ISO_8859_2)},
+  {"ISO-8859-3", TABLE(ISO_8859_3)}, {"CP913", TABLE(ISO_8859_3)}, {"CSISOLATIN3", TABLE(ISO_8859_3)},
+  {"IBM913", TABLE(ISO_8859_3)}, {"ISO-IR-109", TABLE(ISO_8859_3)}, {"ISO8859-3", TABLE(ISO_8859_3)},
+  {"ISO_8859-3", TABLE(ISO_8859_3)}, {"ISO_8859-3:1988", TABLE(ISO_8859_3)}, {"L3", TABLE(ISO_8859_3)},
+  {"LATIN3", TABLE(ISO_8859_3)},
+  {"ISO-8859-4", TABLE(ISO_8859_4)}, {"CP914", TABLE(ISO_8859_4)}, {"CSISOLATIN4", TABLE(ISO_8859_4)},
+  {"IBM914", TABLE(ISO_8859_4)}, {"ISO-IR-110", TABLE(ISO_8859_4)}, {"ISO8859-4", TABLE(ISO_8859_4)},
+  {"ISO_8859-4", TABLE(ISO_8859_4)}, {"ISO_8859-4:1988", TABLE(ISO_8859_4)}, {"L4", TABLE(ISO_8859_4)},
+  {"LATIN4", TABLE(ISO_8859_4)},
+  {"ISO-8859-5", TABLE(ISO_8859_5)}, {"CP915", TABLE(ISO_8859_5)}, {"CSISOLATINCYRILLIC", TABLE(ISO_8859_5)},
+  {"CYRILLIC", TABLE(ISO_8859_5)}, {"IBM915", TABLE(ISO_8859_5)}, {"ISO-IR-144", TABLE(ISO_8859_5)},
+  {"ISO8859-5", TABLE(ISO_8859_5)}, {"ISO_8859-5", TABLE(ISO_8859_5)}, {"ISO_8859-5:1988", TABLE(ISO_8859_5)},
+  {"ISO-8859-6", TABLE(ISO_8859_6)}, {"ARABIC", TABLE(ISO_8859_6)}, {"ASMO-708", TABLE(ISO_8859_6)},
+  {"CP1089", TABLE(ISO_8859_6)}, {"CSISOLATINARABIC", TABLE(ISO_8859_6)}, {"ECMA-114", TABLE(ISO_8859_6)},
+  {"IBM1089", TABLE(ISO_8859_6)}, {"ISO-IR-127", TABLE(ISO_8859_6)}, {"ISO8859-6", TABLE(ISO_8859_6)},
+  {"ISO_8859-6", TABLE(ISO_8859_6)}, {"ISO_8859-6:1987", TABLE(ISO_8859_6)},
+  {"ISO-8859-7", TABLE(ISO_8859_7)}, {"CP813", TABLE(ISO_8859_7)}, {"CSISOLATINGREEK", TABLE(ISO_8859_7)},
+  {"ECMA-118", TABLE(ISO_8859_7)}, {"ELOT_928", TABLE(ISO_8859_7)}, {"GREEK", TABLE(ISO_8859_7)},
+  {"GREEK8", TABLE(ISO_8859_7)}, {"IBM813", TABLE(ISO_8859_7)}, {"ISO-IR-126", TABLE(ISO_8859_7)},
+  {"ISO8859-7", TABLE(ISO_8859_7)}, {"ISO_8859-7", TABLE(ISO_8859_7)}, {"ISO_8859-7:1987", TABLE(ISO_8859_7)},
+  {"ISO_8859-7:2003", TABLE(ISO_8859_7)},
+  {"ISO-8859-8", TABLE(ISO_8859_8)}, {"CP916", TABLE(ISO_8859_8)}, {"CSISOLATINHEBREW", TABLE(ISO_8859_8)},
+  {"HEBREW", TABLE(ISO_8859_8)}, {"IBM916", TABLE(ISO_8859_8)}, {"ISO-IR-138", TABLE(ISO_8859_8)},
+  {"ISO8859-8", TABLE(ISO_8859_8)}, {"ISO_8859-8", TABLE(ISO_8859_8)}, {"ISO_8859-8:1988", TABLE(ISO_8859_8)},
+  {"ISO-8859-9", TABLE(ISO_8859_9)}, {"CP920", TABLE(ISO_8859_9)}, {"CSISOLATIN5", TABLE(ISO_8859_9)},
+  {"IBM920", TABLE(ISO_8859_9)}, {"ISO-IR-148", TABLE(ISO_8859_9)}, {"ISO8859-9", TABLE(ISO_8859_9)},
+  {"ISO_8859-9", TABLE(ISO_8859_9)}, {"ISO_8859-9:1989", TABLE(ISO_8859_9)}, {"L5", TABLE(ISO_8859_9)},
+  {"LATIN5", TABLE(ISO_8859_9)},
+  {"ISO-8859-10", TABLE(ISO_8859_10)}, {"CSISOLATIN6", TABLE(ISO_8859_10)}, {"ISO-IR-157", TABLE(ISO_8859_10)},
+  {"ISO8859-10", TABLE(ISO_8859_10)}, {"ISO_8859-10", TABLE(ISO_8859_10)}, {"ISO_8859-10:1992", TABLE(ISO_8859_10)},
+  {"L6", TABLE(ISO_8859_10)}, {"LATIN6", TABLE(ISO_8859_10)},
+  {"ISO-8859-11", TABLE(ISO_8859_11)}, {"ISO-IR-166", TABLE(ISO_8859_11)}, {"ISO8859-11", TABLE(ISO_8859_11)},
+  {"ISO_8859-11", TABLE(ISO_8859_11)}, {"TIS-620", TABLE(ISO_8859_11)}, {"TIS.2533-1", TABLE(ISO_8859_11)},
+  {"TIS620", TABLE(ISO_8859_11)}, {"TIS620-0", TABLE(ISO_8859_11)}, {"TIS620.2529-1", TABLE(ISO_8859_11)},
+  {"TIS620.2533-0", TABLE(ISO_8859_11)}, {"TIS620.2533-1", TABLE(ISO_8859_11)},
+  {"ISO-8859-13", TABLE(ISO_8859_13)}, {"ISO-IR-179", TABLE(ISO_8859_13)}, {"ISO8859-13", TABLE(ISO_8859_13)},
+  {"ISO_8859-13", TABLE(ISO_8859_13)}, {"ISO_8859-13:1998", TABLE(ISO_8859_13)}, {"L7", TABLE(ISO_8859_13)},
+  {"LATIN7", TABLE(ISO_8859_13)},
+  {"ISO-8859-14", TABLE(ISO_8859_14)}, {"ISO-CELTIC", TABLE(ISO_8859_14)}, {"ISO-IR-199", TABLE(ISO_8859_14)},
+  {"ISO8859-14", TABLE(ISO_8859_14)}, {"ISO_8859-14", TABLE(ISO_8859_14)}, {"ISO_8859-14:1998", TABLE(ISO_8859_14)},
+  {"L8", TABLE(ISO_8859_14)}, {"LATIN8", TABLE(ISO_8859_14)},
+  {"ISO-8859-15", TABLE(ISO_8859_15)}, {"CP923", TABLE(ISO_8859_15)}, {"IBM923", TABLE(ISO_8859_15)},
+  {"ISO-IR-203", TABLE(ISO_8859_15)}, {"ISO8859-15", TABLE(ISO_8859_15)}, {"ISO_8859-15", TABLE(ISO_8859_15)},
+  {"ISO_8859-15:1998", TABLE(ISO_8859_15)}, {"L9", TABLE(ISO_8859_15)}, {"LATIN-9", TABLE(ISO_8859_15)},
+  {"LATIN9", TABLE(ISO_8859_15)},
+  {"ISO-8859-16", TABLE(ISO_8859_16)}, {"ISO-IR-226", TABLE(ISO_8859_16)}, {"ISO8859-16", TABLE(ISO_8859_16)},
+  {"ISO_8859-16", TABLE(ISO_8859_16)}, {"ISO_8859-16:2001", TABLE(ISO_8859_16)}, {"L10", TABLE(ISO_8859_16)},
+  {"LATIN10", TABLE(ISO_8859_16)},
+  {"WINDOWS-1250", TABLE(CP1250)}, {"CP1250", TABLE(CP1250)}, {"1250", TABLE(CP1250)}, {"MSCP1250", TABLE(CP1250)},
+  {"MS-EE", TABLE(CP1250)},
+  {"WINDOWS-1251", TABLE(CP1251)}, {"CP1251", TABLE(CP1251)}, {"1251", TABLE(CP1251)}, {"MSCP1251", TABLE(CP1251)},
+  {"MS-CYRL", TABLE(CP1251)},
+  {"WINDOWS-1252", TABLE(CP1252)}, {"CP1252", TABLE(CP1252)}, {"1252", TABLE(CP1252)}, {"MSCP1252", TABLE(CP1252)},
+  {"MS-ANSI", TABLE(CP1252)},
+  {"WINDOWS-1253", TABLE(CP1253)}, {"CP1253", TABLE(CP1253)}, {"1253", TABLE(CP1253)}, {"MSCP1253", TABLE(CP1253)},
+  {"MS-GREEK", TABLE(CP1253)},
+  {"WINDOWS-1254", TABLE(CP1254)}, {"CP1254", TABLE(CP1254)}, {"1254", TABLE(CP1254)}, {"MSCP1254", TABLE(CP1254)},
+  {"MS-TURK", TABLE(CP1254)},
+  {"WINDOWS-1255", TABLE(CP1255)}, {"CP1255", TABLE(CP1255)}, {"1255", TABLE(CP1255)}, {"MSCP1255", TABLE(CP1255)},
+  {"MS-HEBR", TABLE(CP1255)},
+  {"WINDOWS-1256", TABLE(CP1256)}, {"CP1256", TABLE(CP1256)}, {"1256", TABLE(CP1256)}, {"MSCP1256", TABLE(CP1256)},
+  {"MS-ARAB", TABLE(CP1256)},
+  {"WINDOWS-1257", TABLE(CP1257)}, {"CP1257", TABLE(CP1257)}, {"1257", TABLE(CP1257)}, {"MSCP1257", TABLE(CP1257)},
+  {"WINBALTRIM", TABLE(CP1257)},
+  {"WINDOWS-1258", TABLE(CP1258)}, {"CP1258", TABLE(CP1258)}, {"1258", TABLE(CP1258)}, {"MSCP1258", TABLE(CP1258)},
+  {"CP437", TABLE(CP437)}, {"437", TABLE(CP437)}, {"CSPC8CODEPAGE437", TABLE(CP437)}, {"IBM437", TABLE(CP437)},
+  {"CP850", TABLE(CP850)}, {"850", TABLE(CP850)}, {"CSPC850MULTILINGUAL", TABLE(CP850)}, {"IBM850", TABLE(CP850)},
+  {"CP866", TABLE(CP866)}, {"866", TABLE(CP866)}, {"CSIBM866", TABLE(CP866)}, {"IBM866", TABLE(CP866)},
+  {"MSCP866", TABLE(CP866)},
+  {"KOI8-R", TABLE(KOI8_R)}, {"CSKOI8R", TABLE(KOI8_R)}, {"KOI8-RU", TABLE(KOI8_R)},
+  {"KOI8-U", TABLE(KOI8_U)},
+  {"MACROMAN", TABLE(MACROMAN)}, {"MACINTOSH", TABLE(MACROMAN)}, {"CSMACINTOSH", TABLE(MACROMAN)},
+  {"MAC", TABLE(MACROMAN)}, {"MACROMANIA", TABLE(MACROMAN)}, {"MACROMANIAN", TABLE(MACROMAN)},
+  {"EUC-JP", TABLE(EUC_JP)}, {"EUCJP", TABLE(EUC_JP)}, {"CSEUCPKDFMTJAPANESE", TABLE(EUC_JP)},
+  {"IBM-EUCJP", TABLE(EUC_JP)},
+  {"SHIFT_JIS", TABLE(SHIFT_JIS)}, {"SHIFT-JIS", TABLE(SHIFT_JIS)}, {"SJIS", TABLE(SHIFT_JIS)},
+  {"CSSHIFTJIS", TABLE(SHIFT_JIS)}, {"MS_KANJI", TABLE(SHIFT_JIS)},
+  {"CP932", TABLE(CP932)}, {"932", TABLE(CP932)}, {"CSWINDOWS31J", TABLE(CP932)}, {"MS932", TABLE(CP932)},
+  {"MSCP932", TABLE(CP932)}, {"SHIFT_JIS-MS", TABLE(CP932)}, {"SJIS-MS", TABLE(CP932)}, {"SJIS-OPEN", TABLE(CP932)},
+  {"SJIS-WIN", TABLE(CP932)}, {"WINDOWS-31J", TABLE(CP932)}, {"WINDOWS-932", TABLE(CP932)},
+  {"ISO-2022-JP", ISO2022JP}, {"ISO2022-JP", ISO2022JP}, {"CSISO2022JP", ISO2022JP},
+  {"EUC-CN", TABLE(EUC_CN)}, {"EUCCN", TABLE(EUC_CN)}, {"GB2312", TABLE(EUC_CN)}, {"CN-GB", TABLE(EUC_CN)},
+  {"CSGB2312", TABLE(EUC_CN)}, {"CSGB3212", TABLE(EUC_CN)},
+  {"GBK", TABLE(GBK)},
+  {"GB18030", TABLE(GB18030)},
+  {"BIG5", TABLE(BIG5)}, {"BIG-5", TABLE(BIG5)}, {"BIG5-E", TABLE(BIG5)}, {"BIG5E", TABLE(BIG5)},
+  {"BIG-FIVE", TABLE(BIG5)}, {"BIG5-ETEN", TABLE(BIG5)},
+  {"BIG5ETEN", TABLE(BIG5)}, {"BIGFIVE", TABLE(BIG5)}, {"CN-BIG5", TABLE(BIG5)}, {"CSBIG5", TABLE(BIG5)},
+  {"CP950", TABLE(CP950)}, {"950", TABLE(CP950)}, {"MSCP950", TABLE(CP950)},
+  {"BIG5-HKSCS", TABLE(BIG5_HKSCS)}, {"BIG5HKSCS", TABLE(BIG5_HKSCS)}, {"BIG5-HKSCS:2004", TABLE(BIG5_HKSCS)},
+  {"EUC-KR", TABLE(EUC_KR)}, {"EUCKR", TABLE(EUC_KR)}, {"CSEUCKR", TABLE(EUC_KR)}, {"CSKSC56011987", TABLE(EUC_KR)},
+  {"ISO-IR-149", TABLE(EUC_KR)}, {"KOREAN", TABLE(EUC_KR)}, {"KSC_5601", TABLE(EUC_KR)},
+  {"KS_C_5601-1987", TABLE(EUC_KR)}, {"KS_C_5601-1989", TABLE(EUC_KR)},
+  {"CP949", TABLE(CP949)}, {"949", TABLE(CP949)}, {"MSCP949", TABLE(CP949)}, {"UHC", TABLE(CP949)},
+  {"ISO-2022-KR", ISO2022KR}, {"ISO2022-KR", ISO2022KR}, {"CSISO2022KR", ISO2022KR},
+};
 
 struct cd {
   int from, to;
   int translit, ignore;
   int from_order; /* UTF-16 and UTF-32 input: 0 not known yet, 1 little endian, 2 big endian */
   int bom_written;
+  struct shift in_shift, out_shift; /* of ISO-2022 and UTF-7 */
 };
 
 static int upper(int c) {
@@ -108,11 +224,6 @@ int libiconv_close(void* cd) {
 int iconv_close(void* cd) {
   return libiconv_close(cd);
 }
-
-#define OK 0
-#define SHORT 1   /* the input ends inside a character */
-#define BAD 2     /* invalid; *used bytes to skip */
-#define SKIP 3    /* a byte order mark: no character */
 
 static unsigned rd16(const unsigned char* p, int be) {
   return be ? p[0] << 8 | p[1] : p[1] << 8 | p[0];
@@ -234,14 +345,17 @@ static int decode(struct cd* cd, const unsigned char* p, size_t n, unsigned* cp,
     case UTF32LE:
     case UTF32BE:
       return dec_utf32(cd, cd->from, p, n, cp, used);
-    case LATIN1:
-      *used = 1;
-      *cp = p[0];
-      return OK;
-    default:
+    case ASCII:
       *used = 1;
       *cp = p[0];
       return p[0] < 0x80 ? OK : BAD;
+    case ISO2022JP:
+    case ISO2022KR:
+      return dec_iso2022(&cd->in_shift, cd->from == ISO2022KR, p, n, cp, used);
+    case UTF7:
+      return dec_utf7(&cd->in_shift, p, n, cp, used);
+    default:
+      return dec_table(cd->from - TABLES, p, n, cp, used);
   }
 }
 
@@ -256,7 +370,7 @@ static void wr32(unsigned char* o, unsigned v, int be) {
 }
 
 /* The bytes of cp in o (at most 4); the length, or 0 if the target has no such character. */
-static size_t encode(int enc, unsigned cp, unsigned char* o) {
+static size_t encode_unicode(int enc, unsigned cp, unsigned char* o) {
   size_t n = 0;
   int be = enc == UTF16BE || enc == UTF32BE || enc == UTF16 || enc == UTF32;
 
@@ -304,12 +418,7 @@ static size_t encode(int enc, unsigned cp, unsigned char* o) {
         return 0;
       wr32(o + n, cp, be);
       return n + 4;
-    case LATIN1:
-      if (cp > 0xff)
-        return 0;
-      o[0] = (unsigned char)cp;
-      return 1;
-    default:
+    default: /* ASCII */
       if (cp > 0x7f)
         return 0;
       o[0] = (unsigned char)cp;
@@ -317,24 +426,61 @@ static size_t encode(int enc, unsigned cp, unsigned char* o) {
   }
 }
 
-/* What //TRANSLIT writes for a character that the target lacks. macOS 26 writes "a for U+00E4; the other
-   letters with a diaeresis follow that, ss is the usual one for U+00DF. */
-static const char* translit(unsigned cp) {
-  switch (cp) {
-    case 0xc4: return "\"A";
-    case 0xcb: return "\"E";
-    case 0xcf: return "\"I";
-    case 0xd6: return "\"O";
-    case 0xdc: return "\"U";
-    case 0xdf: return "ss";
-    case 0xe4: return "\"a";
-    case 0xeb: return "\"e";
-    case 0xef: return "\"i";
-    case 0xf6: return "\"o";
-    case 0xfc: return "\"u";
-    case 0xff: return "\"y";
+/* The bytes of cp in the target (at most 16), 0 if it has no such character. The shift states of ISO-2022 and
+   UTF-7 change in cd. *replaced is set when '?' stands for the character. */
+static size_t encode(struct cd* cd, unsigned cp, unsigned char* o, int* replaced) {
+  switch (cd->to) {
+    case ISO2022JP:
+    case ISO2022KR:
+      return enc_iso2022(&cd->out_shift, cd->to == ISO2022KR, cp, o);
+    case UTF7:
+      return enc_utf7(&cd->out_shift, cp, o);
+    default:
+      if (cd->to >= TABLES) {
+        size_t k = enc_table(cd->to - TABLES, cp, o);
+
+        if (k == 1 && o[0] == '?' && cp != '?' && question_counts(cd->to - TABLES))
+          *replaced = 1;
+        return k;
+      }
+      return encode_unicode(cd->to, cp, o);
   }
-  return "?";
+}
+
+/* //TRANSLIT: the replacement in ASCII, if the target has all of its characters; *replaced is its count. As on
+   macOS 26, EUC-JP gets the first character of a longer replacement only, SHIFT_JIS the geta mark U+3013 counted
+   twice instead of it, and CP1253 gets no replacements. */
+static size_t encode_translit(struct cd* cd, unsigned cp, unsigned char* o, int* replaced) {
+  struct shift before = cd->out_shift;
+  const uint16_t* t = ascii_replacement(cp);
+  size_t n = 0;
+  int question = 0;
+
+  if (!t || cd->to == TABLE(CP1253))
+    return 0;
+  *replaced = 1;
+  if (cd->to == TABLE(SHIFT_JIS)) {
+    if (!t[1]) {
+      o[0] = (unsigned char)t[0]; /* also \ and ~, which SHIFT_JIS does not encode otherwise */
+      return 1;
+    }
+    *replaced = 2;
+    o[0] = 0x81;
+    o[1] = 0xac;
+    return 2;
+  }
+  for (; *t; t++) {
+    size_t k = encode(cd, *t, o + n, &question);
+
+    if (!k || question) {
+      cd->out_shift = before;
+      return 0;
+    }
+    n += k;
+    if (cd->to == TABLE(EUC_JP))
+      break;
+  }
+  return n;
 }
 
 size_t libiconv(void* h, char** in, size_t* inleft, char** out, size_t* outleft) {
@@ -346,32 +492,12 @@ size_t libiconv(void* h, char** in, size_t* inleft, char** out, size_t* outleft)
     return (size_t)-1;
   }
   if (!in || !*in) { /* reset the shift state */
-    cd->from_order = 0;
-    cd->bom_written = 0;
-    return 0;
-  }
-  while (*inleft) {
-    unsigned cp = 0;
-    size_t used = 0, n;
-    unsigned char buf[8];
-    int r = decode(cd, (const unsigned char*)*in, *inleft, &cp, &used);
-
-    if (r == SHORT) {
-      errno = EINVAL;
-      return (size_t)-1;
-    }
-    if (r == BAD && !cd->ignore) {
-      errno = EILSEQ;
-      return (size_t)-1;
-    }
-    if (r == BAD || r == SKIP) {
-      *in += used;
-      *inleft -= used;
-      continue;
-    }
-    if (!cd->bom_written && (cd->to == UTF16 || cd->to == UTF32)) {
-      /* The byte order mark goes out on its own: it stays when the character does not fit. */
-      size_t k = encode(cd->to, 0xfeff, buf);
+    if (out && *out) {
+      struct shift s = cd->out_shift;
+      unsigned char buf[8];
+      size_t k = cd->to == ISO2022JP || cd->to == ISO2022KR ? end_iso2022(&s, cd->to == ISO2022KR, buf)
+               : cd->to == UTF7                             ? end_utf7(&s, buf)
+                                                            : 0;
 
       if (k > *outleft) {
         errno = E2BIG;
@@ -381,29 +507,74 @@ size_t libiconv(void* h, char** in, size_t* inleft, char** out, size_t* outleft)
       *out += k;
       *outleft -= k;
     }
-    cd->bom_written = 1;
-    n = encode(cd->to, cp, buf);
-    if (!n) {
-      if (cd->translit) {
-        const char* t = translit(cp);
+    memset(&cd->in_shift, 0, sizeof cd->in_shift);
+    memset(&cd->out_shift, 0, sizeof cd->out_shift);
+    cd->from_order = 0;
+    cd->bom_written = 0;
+    return 0;
+  }
+  while (*inleft) {
+    unsigned cp = 0;
+    size_t used = 0, n;
+    unsigned char buf[48];
+    struct shift in_before = cd->in_shift, out_before;
+    int order_before = cd->from_order, replaced = 0;
+    int r = decode(cd, (const unsigned char*)*in, *inleft, &cp, &used);
 
-        n = 0;
-        for (; *t; t++)
-          n += encode(cd->to, (unsigned char)*t, buf + n);
+    if (r == SHORT) {
+      cd->in_shift = in_before;
+      errno = EINVAL;
+      return (size_t)-1;
+    }
+    if ((r == BAD || r == UNMAPPED) && !cd->ignore) {
+      cd->in_shift = in_before;
+      errno = EILSEQ;
+      return (size_t)-1;
+    }
+    if (r == BAD || r == UNMAPPED || r == SKIP) {
+      if (r == BAD)
+        cd->in_shift = in_before;
+      *in += used;
+      *inleft -= used;
+      continue;
+    }
+    if (!cd->bom_written && (cd->to == UTF16 || cd->to == UTF32)) {
+      /* The byte order mark goes out on its own: it stays when the character does not fit. */
+      size_t k = encode_unicode(cd->to, 0xfeff, buf);
+
+      if (k > *outleft) {
+        cd->in_shift = in_before;
+        cd->from_order = order_before;
+        errno = E2BIG;
+        return (size_t)-1;
+      }
+      memcpy(*out, buf, k);
+      *out += k;
+      *outleft -= k;
+    }
+    cd->bom_written = 1;
+    out_before = cd->out_shift;
+    n = encode(cd, cp, buf, &replaced);
+    if (!n && cd->translit)
+      n = encode_translit(cd, cp, buf, &replaced);
+    if (!n) {
+      if (cd->ignore) {
         irreversible++;
-      } else if (cd->ignore) {
         *in += used;
         *inleft -= used;
         continue;
-      } else {
-        errno = EILSEQ;
-        return (size_t)-1;
       }
+      cd->in_shift = in_before;
+      errno = EILSEQ;
+      return (size_t)-1;
     }
     if (n > *outleft) {
+      cd->in_shift = in_before;
+      cd->out_shift = out_before;
       errno = E2BIG;
       return (size_t)-1;
     }
+    irreversible += (size_t)replaced;
     memcpy(*out, buf, n);
     *out += n;
     *outleft -= n;

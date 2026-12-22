@@ -542,6 +542,11 @@ wide-stream wide-stream 0
 wide-memstream wide-memstream 0
 wide-locale wide-locale 0"
 fi
+# The code sets of iconv (libc/iconv.c). The .expected files are compared with macOS 26, see the sources for the
+# differences.
+TABLE="$TABLE
+iconv-cases iconv-cases 0
+iconv-map iconv-map 0 -- --timeout 900"
 # The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE

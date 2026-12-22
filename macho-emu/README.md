@@ -1289,10 +1289,24 @@ Real implementations of the functions that are easy to miss:
   `fgetwc`, `fputwc`, `ungetwc`, `fgetws`, `fputws`, `fgetwln`, the `wprintf` and `wscanf` families and  
   `open_wmemstream`. A stream converts with the locale that is current at each call.  
 - `mach_absolute_time`, `ldexp`, `exp2`, `uuid_unparse`, `getentropy`.  
-- `iconv`: UTF-8, UTF-16, UTF-32 (with `LE` and `BE`), UCS-2, UCS-4, WCHAR_T (little endian), ISO-8859-1 and  
-  ASCII, with `//TRANSLIT` and `//IGNORE`. As on macOS, `UTF-16` and `UTF-32` write a byte order mark and big  
-  endian, and read a mark, else big endian; `UCS-2` and `UCS-4` are big endian without a mark. The `libiconv_*`  
-  names exist too.  
+- `iconv` ([libc/iconv.c](src/macho-runtime/libc/iconv.c)) with these encodings and the names that macOS  
+  accepts for them. The `libiconv_*` names exist too.  
+  - Unicode: UTF-7, UTF-8, UTF-16, UTF-32 (with `LE` and `BE`), UCS-2, UCS-4, WCHAR_T (little endian).  
+    As on macOS, `UTF-16` and `UTF-32` write a byte order mark and big endian, and read a mark, else  
+    big endian; `UCS-2` and `UCS-4` are big endian without a mark.  
+  - ASCII, ISO-8859-1 to -11 and -13 to -16, CP1250 to CP1258, KOI8-R, KOI8-U, CP437, CP850, CP866,  
+    MacRoman.  
+  - Japanese: EUC-JP, Shift_JIS, CP932, ISO-2022-JP. Chinese: EUC-CN, GBK, GB18030, Big5, CP950,  
+    Big5-HKSCS. Korean: EUC-KR, CP949, ISO-2022-KR.  
+  - `//TRANSLIT` and `//IGNORE` work as on macOS, and like macOS some single byte code sets write a  
+    similar character for one they lack, without a suffix.  
+  - Differences from macOS 26: the encoders of BIG5-HKSCS and ISO-2022-KR, which are broken there, work  
+    here. Three BIG5 codes (C87A, C87C, C8A4) give characters of plane 2. The encoders of ISO-8859-2  
+    and -3 have no words such as `gal.` for characters they lack. After `E2BIG`, `*outbuf` is always  
+    behind what was written, which macOS 26 did not do in all cases that were tried. GB18030 has no characters beyond U+FFFF, as on macOS. ISO-2022-JP-1,  
+    ISO-2022-JP-2, ISO-2022-CN, UTF-8-MAC, EBCDIC and the other encodings of macOS are missing.  
+  - The tables in [libc/iconv-tables.h](src/macho-runtime/libc/iconv-tables.h) are written by  
+    [tools/gen-iconv-tables.py](tools/gen-iconv-tables.py).  
 - Atomics: the functions of `<libkern/OSAtomic.h>` (`OSAtomic*`, `OSMemoryBarrier`, `OSSpinLock*` and the atomic  
   queues; the FIFO queues for macOS). The queues take a lock, so unlike Apple's they are not safe in a signal  
   handler.  
@@ -1683,6 +1697,9 @@ Copyright (C) 2026 Thomas Pöchtrager
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 - The locale data in `libc/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  
   CLDR (Unicode License V3); the file has both notices.
+- The mapping tables of `iconv` in `libc/iconv-tables.h` come from the mapping files of FreeBSD (BSD  
+  licenses, Unicode License V3), from mapping files of Unicode (Unicode License V3), from musl (MIT) and  
+  from the WHATWG Encoding Standard (BSD 3-Clause License); the file has the notices.  
 - The class tables of the Asian code sets in `libc/cjk-data.h` come from the `mklocale` sources of FreeBSD 10.4  
   (BSD licenses) and, for `SJIS`, from Unicode data (Unicode License V3); the file has the notices.
 - CoreFoundation is built from swift-corelibs-foundation, Copyright Apple Inc. and the Swift project  

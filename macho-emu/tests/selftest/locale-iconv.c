@@ -41,18 +41,18 @@ int main(void) {
   // //TRANSLIT replaces what the target cannot hold, and counts it.
   len = sizeof out;
   r = run("ASCII//TRANSLIT", "UTF-8", "a\xc3\xa9z\xe2\x82\xac", 7, out, &len, &left);
-  CHECK(r == 2 && left == 0 && len == 4 && !memcmp(out, "a?z?", 4));
-  // //IGNORE drops it.
+  CHECK(r == 2 && left == 0 && len == 7 && !memcmp(out, "a'ezEUR", 7));
+  // //IGNORE drops it, and counts it too.
   len = sizeof out;
   r = run("ASCII//IGNORE", "UTF-8", "a\xc3\xa9z", 4, out, &len, &left);
-  CHECK(r == 0 && left == 0 && len == 2 && !memcmp(out, "az", 2));
+  CHECK(r == 1 && left == 0 && len == 2 && !memcmp(out, "az", 2));
   // Invalid input is skipped with //IGNORE on the source side too.
   len = sizeof out;
   r = run("UTF-8//IGNORE", "UTF-8", "a\xff" "b", 3, out, &len, &left);
   CHECK(r == 0 && left == 0 && len == 2 && !memcmp(out, "ab", 2));
   len = sizeof out;
   r = run("ASCII//TRANSLIT//IGNORE", "ISO-8859-1", "a\xe9", 2, out, &len, &left);
-  CHECK(r == 1 && len == 2 && !memcmp(out, "a?", 2));
+  CHECK(r == 1 && len == 3 && !memcmp(out, "a'e", 3));
   // Without a suffix: EILSEQ at the character, and what came before is converted.
   len = sizeof out;
   errno = 0;
