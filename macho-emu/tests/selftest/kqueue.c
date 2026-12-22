@@ -280,6 +280,11 @@ static void files(void) {
   close(kq);
 }
 
+/* Whether COUNT expirations of a 10 ms timer fit a report made between LEAST and MOST seconds after its start. */
+static int periods(long count, double least, double most) {
+  return count >= (long)(least / 0.01) && count <= (long)(most / 0.01);
+}
+
 static void timers(void) {
   int kq = kqueue();
   struct kevent ev[4];
@@ -300,13 +305,22 @@ static void timers(void) {
            (long)ev[0].data, now() - t0 >= want * 0.9);
   }
 
-  /* Periodic: the expirations since the last report. */
+  /* Periodic: the expirations since the last report. A loaded host may report late, so the counts are compared with
+     the time that passed: the total is the number of periods of 10 ms from the start of the timer to the report. */
+  double add0 = now();
   change(kq, 2, EVFILT_TIMER, EV_ADD, 0, 10, 62);
+  double add1 = now();
   usleep(55000);
+  double a0 = now();
   int n = kevent(kq, NULL, 0, ev, 4, &zero);
-  printf("timer periodic: %d data>=4 %d\n", n, n == 1 && ev[0].data >= 4 && ev[0].data <= 6);
+  double a1 = now();
+  long first = (long)ev[0].data;
+  printf("timer periodic: %d elapsed %d\n", n, n == 1 && periods(first, a0 - add1, a1 - add0));
+  double b0 = now();
   n = kevent(kq, NULL, 0, ev, 4, NULL);
-  printf("timer periodic next: %d data %ld\n", n, (long)ev[0].data);
+  double b1 = now();
+  long next = (long)ev[0].data;
+  printf("timer periodic next: %d elapsed %d\n", n, next >= 1 && periods(first + next, b0 - add1, b1 - add0));
   change(kq, 2, EVFILT_TIMER, EV_DELETE, 0, 0, 0);
 
   /* NOTE_ABSOLUTE: a time of the calendar clock, in microseconds (64 bits: kevent64). A kqueue takes either kevent

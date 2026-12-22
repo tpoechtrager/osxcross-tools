@@ -54,8 +54,8 @@ timer ms: 1 flags 0x31 fflags 0x0 data 1 waited 1
 timer s: 1 flags 0x31 fflags 0x0 data 1 waited 1
 timer us: 1 flags 0x31 fflags 0x0 data 1 waited 1
 timer ns: 1 flags 0x31 fflags 0x0 data 1 waited 1
-timer periodic: 1 data>=4 1
-timer periodic next: 1 data 1
+timer periodic: 1 elapsed 1
+timer periodic next: 1 elapsed 1
 timer absolute: 1 flags 0x31 data 1 waited 1
 timer absolute after: 0
 kevent on a kevent64 queue: -1 errno 22

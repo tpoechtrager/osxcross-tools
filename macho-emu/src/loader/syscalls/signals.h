@@ -25,6 +25,18 @@ public:
   Signals(const Signals&) = delete;
   Signals& operator=(const Signals&) = delete;
 
+  // Around fork(): the child has no timer thread to unlock a mutex that it held. The timer thread takes every other
+  // lock of the loader only while it holds tmu.
+  void lockFork() {
+    tmu.lock();
+    wmu.lock();
+  }
+
+  void unlockFork() {
+    wmu.unlock();
+    tmu.unlock();
+  }
+
   static bool isCall(uint64_t num);
   void syscall(uint64_t num);
 
@@ -72,6 +84,9 @@ public:
   // For the scheduler: whether thread ID has a signal that ends an interruptible wait (emu_fwait_sig). If so, the
   // signal is delivered before the wait returns.
   bool takesSignal(uint64_t id);
+
+  // For the scheduler: whether PC is where a system call that the program made returns (see asyncOk).
+  bool atUserCall(uint64_t pc);
   // The virtual time at which the timer fires next (0: off). fireTimer makes the signal of a timer that is due
   // pending.
   double nextTimer();
@@ -182,6 +197,7 @@ private:
   void sigreturn(Thread& t);
   bool inLibc(uint64_t pc);
   bool asyncOk(uint64_t pc);
+  bool afterStubCall(uint64_t pc, uint64_t& num);
   uint64_t returnAddress();
   void checkOthers();
   void settle(Thread& t);

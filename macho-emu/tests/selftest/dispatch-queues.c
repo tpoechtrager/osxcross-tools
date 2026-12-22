@@ -118,11 +118,14 @@ static void after_and_timer(void) {
   static char order[8];
   __block int n = 0;
   dispatch_group_t g = dispatch_group_create();
-  static const int delays[3] = {60, 20, 40};
+  static const int delays[3] = {180, 60, 120};
+  /* One base for the three deadlines: a loaded host can take longer for a call than the delays differ, and the order
+     is that of the deadlines. */
+  dispatch_time_t base = dispatch_time(DISPATCH_TIME_NOW, 0);
   for (int i = 0; i < 3; i++) {
     dispatch_group_enter(g);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delays[i] * NSEC_PER_MSEC), q, ^{
-      order[n++] = (char)('0' + delays[i] / 20);
+    dispatch_after(dispatch_time(base, delays[i] * NSEC_PER_MSEC), q, ^{
+      order[n++] = (char)('0' + delays[i] / 60);
       dispatch_group_leave(g);
     });
   }
