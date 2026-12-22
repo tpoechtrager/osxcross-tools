@@ -355,7 +355,8 @@ dispatch-many dispatch-many 0 -- --timeout 300 --env N=64"
 # Process, terminal and system functions (libc/daemon.c, signal-xsi.c, process-query.c and others).
 TABLE="$TABLE
 libc-process-bsd libc-process-bsd 0 -- --timeout 60
-libc-process-mac libc-process-mac 0 -- --timeout 60"
+libc-process-mac libc-process-mac 0 -- --timeout 60
+libc-process-aio libc-process-aio 0 -- --timeout 60"
 # libdispatch (dispatch/libdispatch) and the libSystem functions of Xcode's ld
 TABLE="$TABLE
 thr-dispatch thr-dispatch 0 -- --timeout 120
