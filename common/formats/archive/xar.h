@@ -39,7 +39,10 @@ namespace archive {
 // has one), the bytes of the table before compression, and the sum of the
 // lengths of all paths. A small table can stand for many gigabytes of paths,
 // as the names of the directories are repeated in each path below them.
-const unsigned MaxXarDepth = 60;
+// The depth is that of Apple's pkgutil on macOS 26, which expands 253 levels
+// and fails for 254 (libxml2 reads 256 nested elements). Reading, copying and
+// writing the tree of the table are recursive, so a higher value costs stack.
+const unsigned MaxXarDepth = 253;
 const uint64_t MaxXarTocSize = 64u << 20;
 const uint64_t MaxXarPathBytes = 256u << 20;
 

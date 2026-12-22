@@ -80,11 +80,11 @@ def write(directory):
             "sub", kind="directory", children=file_element(
                 "file", data())))))
     deep = file_element("leaf", data())
-    for i in range(70):
+    for i in range(253):
         deep = file_element("d%d" % i, kind="directory", children=deep)
     add("nested-too-deep", toc(deep))
     ok_deep = file_element("leaf", data())
-    for i in range(58):
+    for i in range(252):
         ok_deep = file_element("d%d" % i, kind="directory", children=ok_deep)
     add("nested-deep-enough", toc(ok_deep))
     add("no-data", toc(file_element("file")))
@@ -122,7 +122,7 @@ def write(directory):
     add("xml-entity", "<xar><toc>&bogus;</toc></xar>")
     add("xml-reference", "<xar><toc>&#xD800;</toc></xar>")
     add("xml-attribute", "<xar><toc a='1' a='2'/></xar>")
-    add("xml-too-deep", "<a>" * 65 + "</a>" * 65)
+    add("xml-too-deep", "<a>" * 258 + "</a>" * 258)
     # One case for every other message of the XML reader.
     add("xml-name", "<xar><1/></xar>")
     add("xml-start-tag", "<xar><toc")

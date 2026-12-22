@@ -110,7 +110,7 @@ TEST("the XAR reader words the errors of the table of contents as XML") {
       {"xml-no-root", "no root element at offset 10"},
       {"xml-after-root", "data after the root element at offset 11"},
       {"xml-after-root-open", "data after the root element at offset 6"},
-      {"xml-too-deep", "elements nested too deep at offset 192"}};
+      {"xml-too-deep", "elements nested too deep at offset 771"}};
   std::vector<harness::Case> cases = loaded();
 
   for (const auto &row : rows) {
@@ -187,7 +187,7 @@ TEST("the XAR reader reads base64 names, directories and odd encodings") {
     const harness::Case &entry = find(cases, "nested-deep-enough");
     archive::MemorySource source(entry.input);
     REQUIRE(reader.open(source, error));
-    CHECK_EQ(reader.files().size(), 59u);
+    CHECK_EQ(reader.files().size(), 253u);
   }
 }
 

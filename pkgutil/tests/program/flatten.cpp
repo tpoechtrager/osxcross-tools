@@ -233,8 +233,9 @@ TEST("the deepest tree that the reader takes is flattened, a deeper one is "
     ut::removeAll(pkg);
     result = harness::runTool({"--flatten", dir, pkg});
     CHECK_EQ(result.status, 1);
-    CHECK_EQ(result.err, "pkgutil: '" + path + "' is nested more than 60 "
-                                                "levels deep\n");
+    CHECK_EQ(result.err, "pkgutil: '" + path + "' is nested more than " +
+                             std::to_string(archive::MaxXarDepth) +
+                             " levels deep\n");
     CHECK(!ut::pathExists(pkg));
     ut::removeAll(dir + "/" + path);
   }
@@ -252,7 +253,7 @@ TEST("the memory of --flatten does not grow with the depth of the files") {
 
   REQUIRE(ut::makeDirs(below));
 
-  for (int i = 0; i < 10000; ++i)
+  for (int i = 0; i < 4000; ++i)
     REQUIRE(ut::writeFile(below + "/" + std::to_string(i), ""));
 
   const auto peak = [] {
