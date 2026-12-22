@@ -123,12 +123,15 @@ under a temporary name and replaces an existing one. A package inside the direct
 
 A file name or link target that is not UTF-8, or has a control character other than tab, line feed  
 and carriage return (or U+FFFE or U+FFFF), is refused with `pkgutil: ...` and its path, in which  
-such bytes are written as `\xNN`, and no package is written (status 1). Apple's behavior is not  
-measured.
+such bytes are written as `\xNN`, and no package is written (status 1). Apple's pkgutil on macOS 26  
+writes control characters into the table as they are and cannot expand the package itself. APFS  
+takes no names that are not UTF-8, so what Apple's tool does with them is not measured.
 
 A tree that `--expand` could not open again is refused in the same way: one with an entry more than  
 60 levels below the directory, or one whose table of contents would be larger than 64 MiB (more than  
-about 100,000 files).
+about 100,000 files). Apple's pkgutil has no limit of 60 levels (200 were measured), so `--expand`  
+refuses deeper packages of Apple's tool. It also writes a package inside the directory into itself,  
+and fails for a symbolic link whose target does not exist, which this tool stores.
 
 The table has the type, name, mode, mtime and, for a symbolic link, the target; it has no owner,  
 group, ctime or atime (Apple's tool writes them, and also bytes of uninitialized memory in some  
