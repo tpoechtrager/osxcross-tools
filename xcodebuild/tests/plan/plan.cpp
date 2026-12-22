@@ -1413,3 +1413,28 @@ TEST("the files of a synchronized folder are compiled and copied") {
   CHECK_EQ(strings, "en.lproj/Localizable.strings,"
                     "de.lproj/Localizable.strings,");
 }
+
+TEST("a product to install is stripped before it is signed") {
+  const std::string path = "/build/Debug/tool";
+  Planned p;
+  makePlan("tool", "tool", {{"DEPLOYMENT_POSTPROCESSING", "YES"}}, p);
+  const std::string tool = harness::projectDir("tool") + path;
+  const plan::Step *strip = findStep(p.steps, "Strip");
+  REQUIRE(strip);
+  CHECK_EQ(join(strip->command), "xcrun strip -D " + tool);
+  CHECK_CONTAINS(kinds(p.steps), "Strip,CodeSign");
+  const plan::Step *sign = findStep(p.steps, "CodeSign");
+  REQUIRE(sign);
+  CHECK_NOT_CONTAINS(join(sign->command), "--timestamp");
+
+  makePlan("tool", "tool", {{"DEPLOYMENT_POSTPROCESSING", "YES"},
+                            {"STRIP_STYLE", "non-global"},
+                            {"STRIPFLAGS", "-T"}}, p);
+  strip = findStep(p.steps, "Strip");
+  REQUIRE(strip);
+  CHECK_EQ(join(strip->command), "xcrun strip -D -x -T " + tool);
+
+  makePlan("tool", "tool", {{"DEPLOYMENT_POSTPROCESSING", "YES"},
+                            {"STRIP_INSTALLED_PRODUCT", "NO"}}, p);
+  CHECK(!findStep(p.steps, "Strip"));
+}

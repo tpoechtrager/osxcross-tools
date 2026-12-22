@@ -919,6 +919,29 @@ struct Planner {
     generateDSYM(product);
   }
 
+  // Installed products are stripped.
+  void strip() {
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING") ||
+        !isYes(table, "STRIP_INSTALLED_PRODUCT"))
+      return;
+
+    const std::string binary = util::joinPath(table.get("TARGET_BUILD_DIR"),
+                                              table.get("EXECUTABLE_PATH"));
+    const std::string style = table.get("STRIP_STYLE");
+    Step &step = addStep("Strip", getTitlePath(binary));
+    step.command = {"xcrun", "strip", "-D"};
+
+    if (style == "debugging")
+      step.command.push_back("-S");
+    else if (style == "non-global")
+      step.command.push_back("-x");
+
+    append(step.command, getList(table, "STRIPFLAGS"));
+    step.command.push_back(binary);
+    step.barrier = true;
+    step.afterChanges = true;
+  }
+
   void generateDSYM(const std::string &binary) {
     if (table.get("DEBUG_INFORMATION_FORMAT") != "dwarf-with-dsym" ||
         table.get("MACH_O_TYPE") == "staticlib")
@@ -1591,8 +1614,12 @@ struct Planner {
       step.inputs = {entitlements};
     }
 
-    append(step.command,
-           {"--timestamp=none", "--generate-entitlement-der", path});
+    // A product to install gets a secure timestamp, if the identity is not
+    // that for ad-hoc signatures.
+    if (!isYes(table, "DEPLOYMENT_POSTPROCESSING"))
+      step.command.push_back("--timestamp=none");
+
+    append(step.command, {"--generate-entitlement-der", path});
     step.barrier = true;
     step.afterChanges = true;
   }
@@ -1669,6 +1696,7 @@ struct Planner {
 
     if (linked) {
       linkFramework();
+      strip();
       codeSign();
       touchWrapper();
     }
