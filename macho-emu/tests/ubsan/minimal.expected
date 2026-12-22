@@ -1,0 +1,6 @@
+exit 0
+--- stdout
+before
+after -2147483648
+--- stderr
+ubsan: add-overflow by 0xADDR

@@ -1,0 +1,20 @@
+exit 134
+--- stdout
+before
+--- stderr
+null-deref.c:8:16: runtime error: member access within null pointer of type 'struct S'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior null-deref.c:8:16
+null-deref.c:9:21: runtime error: member access within null pointer of type 'struct S'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior null-deref.c:9:21
+null-deref.c:9:21: runtime error: load of null pointer of type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior null-deref.c:9:21
+UndefinedBehaviorSanitizer:DEADLYSIGNAL
+==PID==ERROR: UndefinedBehaviorSanitizer: SEGV on unknown address 0xADDR (pc 0xADDR bp 0xADDR sp 0xADDR T)
+==PID==The signal is caused by a READ memory access.
+==PID==HINT: address points to the zero page.
+#0 main null-deref.c:9
+
+==PID==Register values:
+UndefinedBehaviorSanitizer can not provide additional info.
+SUMMARY: UndefinedBehaviorSanitizer: SEGV null-deref.c:9 in main
+==PID==ABORTING

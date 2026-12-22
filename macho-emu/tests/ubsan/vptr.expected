@@ -1,0 +1,18 @@
+exit 0
+--- stdout
+before
+1
+3
+--- stderr
+vptr.cpp:13:10: runtime error: downcast of address 0xADDR which does not point to an object of type 'B'
+              ^~~~~~~~~~~~~~~~~~~~~~~
+              vptr for 'A'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior vptr.cpp:13:10
+vptr.cpp:14:26: runtime error: member call on address 0xADDR which does not point to an object of type 'B'
+              ^~~~~~~~~~~~~~~~~~~~~~~
+              vptr for 'A'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior vptr.cpp:14:26
+vptr.cpp:16:27: runtime error: member call on address 0xADDR which does not point to an object of type 'A'
+              ^~~~~~~~~~~~~~~~~~~~~~~
+              vptr for 'C'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior vptr.cpp:16:27

@@ -1,0 +1,8 @@
+exit 0
+--- stdout
+before
+0
+--- stderr
+nonnull.c:9:20: runtime error: null pointer passed as argument 1, which is declared to never be null
+nonnull.c:4:16: note: nonnull attribute specified here
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior nonnull.c:9:20

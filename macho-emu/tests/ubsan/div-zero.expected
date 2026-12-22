@@ -1,0 +1,6 @@
+exit 134
+--- stdout
+before
+--- stderr
+div-zero.c:7:14: runtime error: division by zero
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior div-zero.c:7:14

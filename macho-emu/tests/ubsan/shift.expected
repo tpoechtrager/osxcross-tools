@@ -1,0 +1,9 @@
+exit 0
+--- stdout
+before
+after 1 -2
+--- stderr
+shift.c:6:13: runtime error: shift exponent 32 is too large for 32-bit type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior shift.c:6:13
+shift.c:7:17: runtime error: left shift of negative value -1
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior shift.c:7:17

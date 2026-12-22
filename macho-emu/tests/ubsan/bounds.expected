@@ -1,0 +1,7 @@
+exit 0
+--- stdout
+before
+after
+--- stderr
+bounds.c:7:11: runtime error: index 4 out of bounds for type 'int[4]'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior bounds.c:7:11

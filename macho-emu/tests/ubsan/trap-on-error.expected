@@ -1,0 +1,6 @@
+exit 134
+--- stdout
+before
+--- stderr
+fatal.c:7:13: runtime error: signed integer overflow: 2147483647 + 1 cannot be represented in type 'int'
+SUMMARY: UndefinedBehaviorSanitizer: undefined-behavior fatal.c:7:13

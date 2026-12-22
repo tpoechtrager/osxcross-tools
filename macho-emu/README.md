@@ -705,6 +705,23 @@ pieces of 64 MB when the program first touches them, so `munmap`, `mprotect` and
 it only change the pieces that exist. (Unicorn takes time in proportion to the size of a region to split or  
 unmap it, about 15 seconds per terabyte.) `__mmap` and `__munmap` are `mmap` and `munmap`.
 
+### UndefinedBehaviorSanitizer
+
+Programs that Clang built with `-fsanitize=undefined` (and `-fsanitize=vptr`, `-fsanitize-minimal-runtime`,
+`-fsanitize=address,undefined`) use LLVM's `libclang_rt.ubsan_osx_dynamic.dylib` (the minimal runtime:
+`libclang_rt.ubsan_minimal_osx_dynamic.dylib`). Both need no emulator support beyond what ASan needs. The tests in
+[tests/ubsan/](tests/ubsan/) (signed overflow, shifts, null and misaligned access, array bounds, unreachable, float
+casts, division, `nonnull`, `bool` and `enum` values, `vptr`, fatal errors, stack traces, UBSan with ASan) compare
+exit status, stdout and report with the same binary on macOS 26; they use the `normalize.py` of the ASan tests.
+
+```sh
+EMU_ARCH=x86_64 tests/ubsan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
+EMU_ARCH=x86_64 tests/ubsan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
+```
+
+`selftest.sh` runs them like the ASan tests. The `.expected` files come from x86_64. Hardware differences of arm64
+(an integer division by zero does not trap) are avoided by `halt_on_error=1` in `div-zero`.
+
 ### AddressSanitizer
 
 Programs that Clang built with `-fsanitize=address` for macOS use LLVM's `libclang_rt.asan_osx_dynamic.dylib`.  

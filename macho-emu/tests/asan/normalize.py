@@ -53,6 +53,8 @@ def main():
         n = None
         if re.match(r'^\s*(=>)?0x[0-9a-f]+: ', line) or re.match(r'^\s*=>', line):
             continue   # shadow rows depend on the layout of the host
+        if re.match(r'^ +([0-9a-f]{2} +)*[0-9a-f]{2}$', line) or re.match(r'^ +\^( ~)*$', line):
+            continue   # UBSan's dump of the bytes around a misaligned address
         if line.startswith('Shadow bytes around'):
             out.append(line)
             continue
@@ -65,8 +67,10 @@ def main():
         line = re.sub(r'^==PID==Hint: (\w+ points to the zero page)', r'==PID==HINT: \1', line)   # Xcode's runtime
         line = re.sub(r'0x[0-9a-f]+', '0xADDR', line)
         line = re.sub(r'\bpid \d+', 'pid N', line)
+        line = re.sub(r'(UndefinedBehaviorSanitizer: .* sp 0xADDR) T\d+\)', r'\1 T)', line)   # the thread id of a fatal signal is the pthread id on macOS
         line = re.sub(r'(?:/[\w.+-]+)+/', '', line)   # directories of paths
         line = re.sub(r'^(SUMMARY: AddressSanitizer: \S+ \S+\.\w+:\d+):\d+ in ', r'\1 in ', line)
+        line = re.sub(r'^(SUMMARY: UndefinedBehaviorSanitizer: (?:SEGV|FPE|BUS|ILL) \S+\.\w+:\d+):\d+ in ', r'\1 in ', line)   # the Mac's summary has no column
         line = re.sub(r"(defined in '[^']*?)(:\d+)+'", r"\1'", line)   # atos gives no line for a global, llvm-symbolizer does
         line = re.sub(r'\(([^()]*)\+0xADDR\)', r'(\1)', line)
         line = re.sub(r':(x86_64h?|arm64e?|i386)\)', ':ARCH)', line)   # module:arch in the summary of symbolize=0
