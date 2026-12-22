@@ -472,6 +472,9 @@ connectx connectx 0"
 # getaddrinfo of a numeric address of the other family (src/loader/syscalls/net.cpp).
 TABLE="$TABLE
 gai-numeric gai-numeric 0"
+# Descriptors in flight above the descriptor limit (src/loader/cpu/native).
+TABLE="$TABLE
+fd-inflight fd-inflight 0 -- --timeout 60"
 if [ $EMU_ARCH = x86_64 ]; then   # Darwin's thread data at %gs (libc/pthread-stubs.c, the helper, cpu/unicorn)
   TABLE="$TABLE
 x86_64-tsd x86_64-tsd 0 -- --timeout 60"

@@ -585,7 +585,24 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
       memcpy(CMSG_DATA(c), fds.data(), fds.size() * sizeof(int));
     }
 
-    ssize_t r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
+    ssize_t r;
+
+    if (fds.empty()) {
+      r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL);
+    } else {
+      // The descriptors in flight of all processes of the user count against the descriptor limit of the sender.
+      // The program may have lowered its limit, and others receive theirs soon.
+      LoaderFdLimit raised;
+      const double until = nowS() + 10;
+
+      while ((r = sendmsg(ch.sock, &mh, MSG_NOSIGNAL)) < 0 && errno == ETOOMANYREFS && nowS() < until) {
+        usleep(1000);
+      }
+
+      if (r < 0 && errno == ETOOMANYREFS) {
+        throw Fail(EXIT_INTERNAL, "cannot pass a descriptor to the helper: too many in flight for ulimit -n");
+      }
+    }
 
     for (size_t j = 0; j < k; j++) {
       if (pending[i + j].owned) {
