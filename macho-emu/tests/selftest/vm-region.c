@@ -20,6 +20,7 @@ int __munmap(void*, size_t);
 
 static int fails;
 static int data_var = 1;
+static unsigned sink;
 
 #define CHECK(cond)                                         \
   do {                                                      \
@@ -30,6 +31,8 @@ static int data_var = 1;
   } while (0)
 
 /* The region that contains A or follows it: 0 for KERN_SUCCESS. */
+static int submap;
+
 static kern_return_t region_at(uint64_t a, uint64_t* start, uint64_t* size, int* prot) {
   mach_vm_address_t addr = a;
   mach_vm_size_t sz = 0;
@@ -43,6 +46,7 @@ static kern_return_t region_at(uint64_t a, uint64_t* start, uint64_t* size, int*
     *start = addr;
     *size = sz;
     *prot = info.protection;
+    submap = info.is_submap;
   }
 
   return k;
@@ -89,6 +93,10 @@ int main(void) {
       data = 1;
       CHECK(prot & VM_PROT_WRITE);
     }
+    /* ASan reads the start of every readable region (it looks for the Mach header of dyld). On macOS the start of
+       the submap of the shared cache is not mapped. */
+    if ((prot & VM_PROT_READ) && !submap)
+      sink += *(volatile unsigned char*)(uintptr_t)s;
     last_end = s + n;
     a = s + n;
     regions++;
