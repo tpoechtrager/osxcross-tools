@@ -199,6 +199,7 @@ for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
 done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/asl.c" -o "$O/obj/asl.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/membership.c" -o "$O/obj/membership.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-framework-swap.c" -o "$O/obj/getsect-framework-swap.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/aio.c" -o "$O/obj/aio.o"
 par clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c" -o "$O/obj/notify.o"

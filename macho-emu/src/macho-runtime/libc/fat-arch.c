@@ -1,6 +1,6 @@
 /* NXFindBestFatArch of <mach-o/arch.h>: the slice of a universal file that runs best on a CPU type and subtype. The
    fat_arch structs are in the byte order of the host. NXFreeArchInfo frees nothing: the NXArchInfo of bsd-compat.c are
-   static. */
+   static. NXCombineCpuSubtypes gives the subtype that code of both subtypes needs, or -1. */
 #include <mach-o/arch.h>
 #include <mach-o/fat.h>
 #include <mach/machine.h>
@@ -69,6 +69,33 @@ FIND_BEST(NXFindBestFatArch, fat_arch)
 #ifdef FAT_MAGIC_64 /* not in the iPhoneOS 4.2 SDK */
 FIND_BEST(NXFindBestFatArch_64, fat_arch_64)
 #endif
+
+cpu_subtype_t NXCombineCpuSubtypes(cpu_type_t cputype, cpu_subtype_t first, cpu_subtype_t second) {
+  int a = SUB(first), b = SUB(second);
+  int all = cputype == 7 || cputype == 0x01000007 ? 3 : 0;
+
+  if (a == b)
+    return first;
+
+  if (!compatible(cputype, a) || (cputype == 0x0100000c && (a == 2 || b == 2))) /* arm64e has an ABI of its own */
+    return -1;
+
+  if (a == all)
+    return second;
+
+  if (b == all)
+    return first;
+
+  for (const int* list = compatible(cputype, a); *list >= 0; list++)
+    if (*list == b)
+      return first;
+
+  for (const int* list = compatible(cputype, b); list && *list >= 0; list++)
+    if (*list == a)
+      return second;
+
+  return -1;
+}
 
 void NXFreeArchInfo(const NXArchInfo* info) {
   (void)info;

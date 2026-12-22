@@ -827,6 +827,20 @@ if [ ! -x "$D/preflight" ]; then echo "FAIL preflight: does not build (see $D.ld
 "$EMU_RUN" $RUN_OPT "$D/preflight" > "$D.out" 2> "$D.err"; rc=$?
 [ $rc = 0 ] || { echo "FAIL preflight: check $rc failed: $(tail -1 "$D.err")"; fail=$((fail+1)); }
 }
+getsect_framework_check() {
+# selftest/libc-more-getsect.c: a program and the framework whose section it reads.
+local D=$OUT/getsect S=$B/tests/selftest rc
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -rf "$D"; mkdir -p "$D/Probe.framework"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" -dynamiclib -DPROBE -install_name @executable_path/Probe.framework/Probe \
+    "$S/libc-more-getsect.c" -o "$D/Probe.framework/Probe" > "$D.ld.log" 2>&1
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$S/libc-more-getsect.c" "$D/Probe.framework/Probe" -o "$D/getsect" >> "$D.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$D/getsect" ]; then echo "FAIL getsect-framework: does not build (see $D.ld.log)"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $RUN_OPT "$D/getsect" > "$D.out" 2> "$D.err"; rc=$?
+[ $rc = 0 ] || { echo "FAIL getsect-framework: check $rc failed: $(tail -1 "$D.err")"; fail=$((fail+1)); }
+}
 framework_standin_check() {
 [ "$EMU_PLATFORM" = macos ] && [ -f "$RT/SystemConfiguration" ] || return 0
 n=$((n+1))
@@ -1157,6 +1171,7 @@ if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; f
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ preflight =~ $EMU_ONLY ]]; then preflight_check; fi
+if [ -n "$EMU_ONLY" ] && [[ getsect-framework =~ $EMU_ONLY ]]; then getsect_framework_check; fi
 if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 if [ -n "$EMU_ONLY" ] && [[ vm-region-dyn =~ $EMU_ONLY ]]; then vm_dyn_check; fi
 if [ -n "$EMU_ONLY" ] && [[ ubsan =~ $EMU_ONLY ]]; then ubsan_check; fi
@@ -1495,6 +1510,7 @@ fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
 [ -z "$EMU_ONLY" ] && preflight_check
+[ -z "$EMU_ONLY" ] && getsect_framework_check
 [ -z "$EMU_ONLY" ] && asan_check
 [ -z "$EMU_ONLY" ] && vm_dyn_check
 [ -z "$EMU_ONLY" ] && ubsan_check

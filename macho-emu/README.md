@@ -1330,6 +1330,8 @@ Real implementations of the functions that are easy to miss:
   is dropped and `asl_search` finds nothing.  
 - `mbr_*` without a directory service: a user or group has the UUID that macOS gives one without a directory record,  
   names and group members come from the user database of the host, and the calls that need a SID return `ENOENT`.  
+- `getsectdatafromFramework`, `getsectbynamefromheaderwithswap(_64)` (converts the segment commands and sections  
+  in place) and `NXCombineCpuSubtypes`.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
