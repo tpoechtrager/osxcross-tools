@@ -105,6 +105,9 @@ case $EMU_ARCH in
   arm64 | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
   x86_64 | i386) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
 esac
+# The i386 programs of macOS also run on a Core Duo, which has SSE3 and no more. Clang's default for i386 macOS is
+# newer and emits SSSE3 and SSE4.1.
+[ $I386 = 1 ] && CF="$CF -march=yonah"
 # The C of the C library goes into the section that a thread is never preempted in (macho-runtime/include/emulibc.h).
 CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emulibc.h"
 # Start code, system calls and support code of the C library
