@@ -227,10 +227,10 @@ They do not authenticate the publisher.
 ### Signature check
 
 `--verify-signature` authenticates an `.xip`, or the packages of a Command Line Tools `.dmg`.  
-It checks the RSA signature of the XAR table of contents (and a CMS signature, if the package  
-has one), and that the signer chains to an Apple root built into the program (see  
-[apple-roots](../common/formats/third_party/apple-roots/README.md)) and is Apple's software  
-update signer. The README of [xc-unpack](../xc-unpack/README.md#signatures) lists the  
+It checks the RSA signature of the XAR table of contents, and a CMS signature if there is one. A  
+package with only a CMS signature needs a trusted time-stamp. The signer must chain to an Apple root  
+built into the program (see [apple-roots](../common/formats/third_party/apple-roots/README.md)) and  
+be Apple's software update signer. The README of [xc-unpack](../xc-unpack/README.md#signatures) lists the  
 accepted signers and how the time of the check is chosen. The output says what was found:
 
 ```

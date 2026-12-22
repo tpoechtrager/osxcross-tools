@@ -716,6 +716,8 @@ TEST("the signed attributes of a direct CMS signature") {
   std::string error;
   const util::Bytes good =
       signAttributes(pki, direct, {unsorted, digest, type});
+  REQUIRE(cms::verify(good, content, data, error));
+  CHECK(data.strict);
   REQUIRE(cms::verifyDirect(good, content, data, error));
   CHECK_EQ(data.chain.front().commonName,
            "Developer ID Application: Test (TEAM123456)");
@@ -765,7 +767,16 @@ TEST("the signed attributes of a direct CMS signature") {
     CHECK(!cms::verifyDirect(signAttributes(pki, direct, entry.attributes),
                              content, data, error));
     CHECK_CONTAINS(error, entry.error);
+
+    // cms::verify() takes some of them, but tells.
+    if (cms::verify(signAttributes(pki, direct, entry.attributes), content,
+                    data, error))
+      CHECK(!data.strict);
   }
+
+  REQUIRE(cms::verify(signAttributes(pki, direct, {type, digest, digest}),
+                      content, data, error));
+  CHECK(!data.strict);
 
   // The attributes were changed after signing: the last value of 'unsorted'.
   util::Bytes changed = good;

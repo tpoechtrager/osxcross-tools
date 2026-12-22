@@ -14,9 +14,10 @@
 #ifndef OSXCROSS_COMMON_TESTS_HARNESS_XAR_FIXTURES_H
 #define OSXCROSS_COMMON_TESTS_HARNESS_XAR_FIXTURES_H
 
-// Unsigned XAR archives (packages) made in the tests: a zlib table of stored
-// blocks, members that are stored, and the checksums of crypto::hash().
+// XAR archives (packages) made in the tests: a zlib table of stored blocks,
+// members that are stored, and the checksums of crypto::hash().
 
+#include <functional>
 #include <string>
 
 namespace harness {
@@ -40,6 +41,13 @@ extern const char *const PackageScript;
 // An unsigned package with the members Payload and Scripts, a directory and
 // a gap in the heap, with <creation-time> of 2020.
 std::string makeUnsignedPackage();
+
+// A package with the member Payload and a CMS signature but no RSA signature,
+// as the Command Line Tools for Xcode 27.3. 'sign' gets the SHA-1 of the
+// compressed table (20 bytes) and returns the CMS signature. The data of the
+// member is at the end.
+std::string makeCmsPackage(
+    const std::function<std::string(const std::string &digest)> &sign);
 
 } // namespace harness
 

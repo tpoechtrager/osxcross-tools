@@ -258,7 +258,8 @@ TEST("--verify-signature refuses unsigned packages of a Command Line Tools "
     harness::Result result =
         runTool({"--verify-signature", "-o", dir, input(name)});
     CHECK_EQ(result.status, 1);
-    CHECK_CONTAINS(result.err, "not signed: the archive has no RSA signature");
+    CHECK_CONTAINS(result.err, "not signed: the archive has no RSA or CMS "
+                               "signature");
     CHECK_NOT_CONTAINS(result.err, "supports only");
     CHECK(filesIn(dir).empty());
 

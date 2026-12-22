@@ -67,7 +67,7 @@ bool signPackage(const x509::Identity &identity, const util::Bytes &content,
                  const Timestamper &timestamper = Timestamper());
 
 struct SignedData {
-  SignedData() : signingTime(0), timestamp(0) {}
+  SignedData() : signingTime(0), timestamp(0), strict(false) {}
 
   std::vector<x509::Certificate> certificates; // in the order of the CMS
   std::vector<x509::Certificate> chain; // the signer and its issuers
@@ -81,6 +81,10 @@ struct SignedData {
   // root.
   std::vector<x509::Certificate> timestampChain;
   std::vector<util::Bytes> cdHashes;    // of the property list attribute
+  // The SignedData is detached id-data, and the signed attributes have this
+  // content type and the message digest, each once and with one value
+  // (RFC 5652, 11.1 and 11.2). verify() does not demand that.
+  bool strict;
 };
 
 // Reads SignedData without checking it, for codesign -d.

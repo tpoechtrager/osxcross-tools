@@ -21,18 +21,20 @@
 //   - <signature style="RSA">: RSA PKCS#1 v1.5 over that digest, with the
 //     certificates in <KeyInfo>, the signer first;
 //   - <x-signature style="CMS">: detached CMS SignedData over the same
-//     digest bytes, in packages besides the RSA signature.
+//     digest bytes, in packages besides the RSA signature or, as in the
+//     Command Line Tools for Xcode 27.3, alone.
 //
 // The table holds the checksum of each member's archived bytes, so the
 // signature covers the data only together with those checksums
 // (verifyXarMembers()).
 //
-// Policy: the archive must have exactly one RSA signature, and it must
-// verify and chain to an anchor for the purpose of the policy. A CMS
-// signature, if there is one, must verify the same way (cms::verify(),
-// including its time-stamp token) with a signer that passes the same
-// chain check. Other styles fail. The CMS signature may be DER or BER with
-// indefinite lengths.
+// Policy: the archive must have an RSA or a CMS signature, at most one of
+// each, and every one it has must verify and chain to an anchor for the
+// purpose of the policy (the CMS signature with cms::verify(), including its
+// time-stamp token). So an RSA signature that fails is an error, whatever the
+// CMS signature is. A CMS signature without an RSA signature must also have a
+// time-stamp token and conform to RFC 5652 (cms::SignedData::strict). Other
+// styles fail. The CMS signature may be DER or BER with indefinite lengths.
 //
 // Time: with a CMS signature that has a time-stamp token, the token must
 // verify (its authority chains to an anchor, has the extended key usage
@@ -56,10 +58,12 @@ namespace archive {
 
 enum XarSignatureStatus {
   XAR_SIGNATURE_VALID,
-  XAR_SIGNATURE_MISSING,     // no RSA signature, or no table digest
+  XAR_SIGNATURE_MISSING,     // no signature, or no table digest
   XAR_SIGNATURE_UNSUPPORTED, // an unknown style or digest
   XAR_SIGNATURE_INVALID,     // malformed, or the signature does not match
-  XAR_SIGNATURE_UNTRUSTED    // the signer does not chain to an anchor
+  // The signer or the time-stamp authority does not chain to an anchor, or
+  // a CMS signature without an RSA signature has no time-stamp token.
+  XAR_SIGNATURE_UNTRUSTED
 };
 
 struct XarTrust {
@@ -114,11 +118,14 @@ XarTrust getInstallerTrust(int64_t time,
 
 struct XarSignatureResult {
   XarSignatureResult()
-      : checkedCms(false), signedAt(0), now(0), signerNotAfter(0),
-        issuerNotAfter(0) {}
+      : checkedRsa(false), checkedCms(false), signedAt(0), now(0),
+        signerNotAfter(0), issuerNotAfter(0) {}
 
-  std::string signer; // the common name of the RSA signer
+  // The common name of the signer: that of the RSA signature, or of the CMS
+  // signature if there is no RSA signature.
+  std::string signer;
   std::string issuer; // the common name of its issuer
+  bool checkedRsa;    // the archive had an RSA signature, and it passed
   bool checkedCms;    // the archive had a CMS signature, and it passed
   // The time of the time-stamp token under which the chain was checked;
   // 0 if there was none, or the RSA signer is another one than the CMS
@@ -154,7 +161,8 @@ struct XarSignatureDetail {
   bool hasSignatures; // the table has a <signature> or <x-signature>
   // The certificates of the RSA signature, the signer first, and the
   // signer's chain as far as the issuers are among them (also when the
-  // signer is not trusted).
+  // signer is not trusted). Without an RSA signature, those of the CMS
+  // signature in its order, if it is valid, and the chain of its signer.
   std::vector<x509::Certificate> certificates;
   std::vector<x509::Certificate> chain;
   bool rsaValid; // the RSA signature matches the digest of the table

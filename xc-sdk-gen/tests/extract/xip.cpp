@@ -954,7 +954,8 @@ TEST("--verify-signature refuses unsigned .xip files and other inputs") {
   Result result =
       runTool({"--verify-signature", "-o", dir, xip("sorted")});
   CHECK_EQ(result.status, 1);
-  CHECK_CONTAINS(result.err, "not signed: the archive has no RSA signature");
+  CHECK_CONTAINS(result.err, "not signed: the archive has no RSA or CMS "
+                             "signature");
   CHECK(harness::filesIn(dir).empty());
 
   result = runTool({"--verify-signature", "-l", xip("sorted")});

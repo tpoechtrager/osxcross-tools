@@ -19,10 +19,12 @@
 #include <ctime>
 
 #include "common/base/util/text.h"
+#include "common/crypto/cms/cms.h"
 #include "common/crypto/x509/x509.h"
 #include "common/formats/archive/xar-sign.h"
 #include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
+#include "common/tests/harness/timestamps.h"
 #include "common/tests/harness/xar-fixtures.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
@@ -226,6 +228,62 @@ TEST("damaged signatures and members") {
   CHECK_EQ(result.status, 1);
   CHECK_EQ(result.out, "Package \"c.pkg\":\n   Status: package is invalid "
                        "(checksum did not verify)\n");
+}
+
+TEST("a package with a CMS signature and no RSA signature") {
+  Setup setup;
+  const x509::Identity identity =
+      readIdentity(setup.pki + "/developer-id-installer-identity.pem");
+  const std::string tsa = harness::makeAppleTSA("tsa", "apple-pki/root");
+  const std::string path = ut::tmpDir() + "/d.pkg";
+  const cms::Timestamper stamp = [&](const util::Bytes &signature,
+                                     util::Bytes &token, std::string &) {
+    token = harness::makeTimestampToken(tsa, signature, "sha1");
+    return true;
+  };
+  const auto make = [&](const cms::Timestamper &timestamper) {
+    return harness::makeCmsPackage([&](const std::string &digest) {
+      util::Bytes der;
+      std::string error;
+      REQUIRE(cms::signPackage(identity, util::toBytes(digest), 1700000000,
+                               der, error, timestamper));
+      return util::toString(der);
+    });
+  };
+  const std::string good = make(stamp);
+  REQUIRE(ut::writeFile(path, good));
+  harness::Result result = setup.check(path, true);
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.out,
+                 "   Status: signed by a certificate trusted on this system\n"
+                 "   Signed with a trusted timestamp on: ");
+  CHECK_CONTAINS(result.out,
+                 "   Certificate Chain:\n" +
+                     certificateBlock(
+                         setup.pki + "/developer-id-installer.pem",
+                         "Developer ID Installer: Test Org (TEAM123456)", 1,
+                         false));
+
+  // Neither the signer nor the authority chains to a trusted root.
+  result = setup.check(path, false);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
+  CHECK_CONTAINS(result.out, "    1. Developer ID Installer: Test Org");
+
+  std::string bad = good;
+  bad[bad.size() - 3] ^= 1;
+  REQUIRE(ut::writeFile(path, bad));
+  result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "Status: package is invalid (checksum did not "
+                             "verify)\n");
+
+  // Without a time-stamp the signature alone is not enough.
+  REQUIRE(ut::writeFile(path, make(cms::Timestamper())));
+  result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.out, "   Status: signed by untrusted certificate\n");
+  CHECK_CONTAINS(result.out, "    1. Developer ID Installer: Test Org");
 }
 
 TEST("the usage, abbreviations and the receipt commands") {

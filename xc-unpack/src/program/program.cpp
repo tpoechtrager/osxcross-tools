@@ -107,8 +107,9 @@ handler::Status checkSignature(const archive::FileSource &file,
 
   if (verbose)
     output.checked(std::string("the ") +
-                   (result.checkedCms ? "RSA and CMS signatures"
-                                      : "RSA signature") +
+                   (!result.checkedRsa   ? "CMS signature"
+                    : result.checkedCms ? "RSA and CMS signatures"
+                                        : "RSA signature") +
                    " of the table of contents");
 
   output.checked("the archived data of every member against the table");

@@ -9,9 +9,10 @@
 # the target takes as anchors. <work> holds the keys and the temporary files.
 #
 # The archives: an RSA signature alone; with a CMS signature from openssl
-# cms; and with a CMS signature that carries a time-stamp token of the
-# authority as an unsigned attribute (added here, openssl cms cannot). Each
-# has a stored and a zlib member with checksums.
+# cms; with a CMS signature that carries a time-stamp token of the
+# authority as an unsigned attribute (added here, openssl cms cannot); and
+# with such a CMS signature alone. Each has a stored and a zlib member with
+# checksums.
 #
 # Needs the openssl tool, 3.0 or later. Called by corpus.sh.
 
@@ -139,9 +140,10 @@ def timestamp_token(data):
     return read("stamped.tst")
 
 
-def archive(cms_kind):
+def archive(cms_kind, with_rsa=True):
     """A signed archive: header, table, heap (the table digest at 0, the
-    RSA signature at 20, the members, then the CMS signature)."""
+    RSA signature at 20, the members, then the CMS signature). Without
+    'with_rsa' the table does not name the RSA signature."""
     stored = b"the stored member\n"
     plain = b"the zlib member " * 40
     packed = zlib.compress(plain, 9)
@@ -151,18 +153,21 @@ def archive(cms_kind):
         "<X509Certificate>%s</X509Certificate>" %
         base64.b64encode(read(n + ".der")).decode()
         for n in ("signer", "int", "root"))
+    key_info = ('<KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">'
+                '<X509Data>' + key_info + '</X509Data></KeyInfo>')
     toc = ('<?xml version="1.0" encoding="UTF-8"?>\n<xar><toc>'
            '<checksum style="sha1"><offset>0</offset><size>20</size>'
-           '</checksum><signature style="RSA"><offset>20</offset>'
-           '<size>256</size><KeyInfo '
-           'xmlns="http://www.w3.org/2000/09/xmldsig#"><X509Data>' +
-           key_info + '</X509Data></KeyInfo></signature>')
+           '</checksum>')
+    if with_rsa:
+        toc += ('<signature style="RSA"><offset>20</offset>'
+                '<size>256</size>' + key_info + '</signature>')
     heap = b""
     cms_slot = 8192
     if cms_kind:
         toc += ('<x-signature style="CMS"><offset>%d</offset><size>%d</size>'
-                '</x-signature>' %
-                (276 + sum(len(m[1]) for m in members), cms_slot))
+                '%s</x-signature>' %
+                (276 + sum(len(m[1]) for m in members), cms_slot,
+                 "" if with_rsa else key_info))
     offset = 276
     for number, (name, data, original, style) in enumerate(members):
         toc += ('<file id="%d"><name>%s</name><type>file</type><data>'
@@ -228,6 +233,8 @@ def main():
     for kind in ("", "cms", "token"):
         with open(os.path.join(out, "signed-" + (kind or "rsa")), "wb") as f:
             f.write(archive(kind))
+    with open(os.path.join(out, "signed-cms-only"), "wb") as f:
+        f.write(archive("token", with_rsa=False))
 
 
 OPENSSL = "openssl"

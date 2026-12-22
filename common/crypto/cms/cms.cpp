@@ -649,6 +649,10 @@ int64_t readTimestampTime(const util::Bytes &token) {
   return info.time;
 }
 
+bool isDetachedData(const ParsedSignedData &data) {
+  return data.detached && data.contentType == OIDData;
+}
+
 bool parseSignedData(const util::Bytes &ber, SignedData &result,
                      SignerInfo &signer, std::string &error) {
   ParsedSignedData data;
@@ -666,6 +670,9 @@ bool parseSignedData(const util::Bytes &ber, SignedData &result,
                          ? readTimestampTime(signer.timestampToken)
                          : 0;
   result.cdHashes = signer.cdHashes;
+  std::string reason;
+  result.strict =
+      isDetachedData(data) && checkSignedAttributes(data, reason);
   result.chain = findChain(data);
 
   if (result.chain.empty())
@@ -869,7 +876,7 @@ bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
   if (!parseContentInfo(der, parsed, error))
     return false;
 
-  if (!parsed.detached || parsed.contentType != OIDData ||
+  if (!isDetachedData(parsed) ||
       parsed.signer.hasOtherUnsignedAttributes ||
       parsed.signer.hasTimestampToken)
     return fail("expected a detached CMS signature without unsigned "

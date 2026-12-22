@@ -32,6 +32,14 @@ std::string makeTestTSA(const std::string &name = "tsa",
                         const std::vector<std::string> &dates =
                             std::vector<std::string>());
 
+// The same with a certificate from an intermediate <name>ca that has the
+// marker extension of Apple's time-stamp CA (or 'extension', lines of an
+// openssl extension file, instead of it), issued by 'issuer' as for
+// makeCertificate().
+std::string makeAppleTSA(const std::string &name, const std::string &issuer,
+                         const std::string &extension =
+                             "1.2.840.113635.100.6.2.9=ASN1:NULL\n");
+
 // A TimeStampToken of the authority in 'tsa' for 'data', hashed with
 // 'digest' ("sha256", "sha1", ...) by openssl ts -query. 'certificates'
 // asks for the authority's certificate in the token. 'nonce' receives the

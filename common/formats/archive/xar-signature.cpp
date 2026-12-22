@@ -235,6 +235,69 @@ std::vector<x509::Certificate> buildChain(
   return chain;
 }
 
+// Checks the RSA signature of the table digest with the key of its first
+// certificate, not the chain, and sets its certificates and the result in
+// 'detail'.
+XarSignatureStatus readRsa(const XarReader &reader, const XarSignature &rsa,
+                           const util::Bytes &digest,
+                           XarSignatureDetail &detail, std::string &error) {
+  if (!rsa.valid || rsa.certificates.empty())
+    return fail(XAR_SIGNATURE_INVALID,
+                "the RSA signature lacks its position or certificates",
+                error);
+
+  if (rsa.size == 0 || rsa.size > MaxSignatureSize)
+    return fail(XAR_SIGNATURE_INVALID, "invalid size of the RSA signature",
+                error);
+
+  const archive::Source &source = reader.getSource();
+  const uint64_t heap = reader.heapOffset();
+
+  if (heap > source.size() || rsa.offset > source.size() - heap ||
+      rsa.size > source.size() - heap - rsa.offset)
+    return fail(XAR_SIGNATURE_INVALID, "the RSA signature is cut off", error);
+
+  util::Bytes signature(static_cast<size_t>(rsa.size));
+
+  if (!source.read(heap + rsa.offset, signature.data(), signature.size(),
+                   error))
+    return XAR_SIGNATURE_INVALID;
+
+  std::vector<x509::Certificate> certificates;
+
+  for (const std::vector<uint8_t> &der : rsa.certificates) {
+    x509::Certificate certificate;
+
+    if (!x509::parseCertificate(util::Bytes(der.begin(), der.end()),
+                                certificate, error))
+      return fail(XAR_SIGNATURE_INVALID,
+                  "a certificate of the RSA signature: " + error, error);
+
+    certificates.push_back(certificate);
+  }
+
+  const x509::Certificate &signer = certificates[0];
+  detail.certificates = certificates;
+  detail.chain = buildChain(signer, certificates);
+
+  if (signer.keyType != x509::RSA_KEY)
+    return fail(XAR_SIGNATURE_INVALID, "the signer has no RSA key", error);
+
+  const crypto::HashAlgorithm algorithm =
+      digest.size() == 20 ? crypto::SHA1 : crypto::SHA256;
+  std::string reason;
+
+  if (!crypto::getBackend().verifyRSA(signer.rsaKey, algorithm,
+                                      digest.data(), digest.size(),
+                                      signature, reason))
+    return fail(XAR_SIGNATURE_INVALID,
+                "the RSA signature does not match the table of contents",
+                error);
+
+  detail.rsaValid = true;
+  return XAR_SIGNATURE_VALID;
+}
+
 std::string formatDate(int64_t seconds) {
   const util::CivilTime time = util::toCivilTime(seconds);
   char buffer[64];
@@ -396,9 +459,9 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
     }
   }
 
-  if (rsa == nullptr)
-    return fail(XAR_SIGNATURE_MISSING, "the archive has no RSA signature",
-                error);
+  if (rsa == nullptr && cmsSignature == nullptr)
+    return fail(XAR_SIGNATURE_MISSING,
+                "the archive has no RSA or CMS signature", error);
 
   if (digest.empty())
     return fail(XAR_SIGNATURE_MISSING,
@@ -406,60 +469,13 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
                 "which the signature would sign",
                 error);
 
-  if (!rsa->valid || rsa->certificates.empty())
-    return fail(XAR_SIGNATURE_INVALID,
-                "the RSA signature lacks its position or certificates",
-                error);
+  if (rsa != nullptr) {
+    const XarSignatureStatus status =
+        readRsa(reader, *rsa, digest, detail, error);
 
-  if (rsa->size == 0 || rsa->size > MaxSignatureSize)
-    return fail(XAR_SIGNATURE_INVALID, "invalid size of the RSA signature",
-                error);
-
-  const archive::Source &source = reader.getSource();
-  const uint64_t heap = reader.heapOffset();
-
-  if (heap > source.size() || rsa->offset > source.size() - heap ||
-      rsa->size > source.size() - heap - rsa->offset)
-    return fail(XAR_SIGNATURE_INVALID, "the RSA signature is cut off", error);
-
-  util::Bytes signature(static_cast<size_t>(rsa->size));
-
-  if (!source.read(heap + rsa->offset, signature.data(), signature.size(),
-                   error))
-    return XAR_SIGNATURE_INVALID;
-
-  std::vector<x509::Certificate> certificates;
-
-  for (const std::vector<uint8_t> &der : rsa->certificates) {
-    x509::Certificate certificate;
-
-    if (!x509::parseCertificate(util::Bytes(der.begin(), der.end()),
-                                certificate, error))
-      return fail(XAR_SIGNATURE_INVALID,
-                  "a certificate of the RSA signature: " + error, error);
-
-    certificates.push_back(certificate);
+    if (status != XAR_SIGNATURE_VALID)
+      return status;
   }
-
-  const x509::Certificate &signer = certificates[0];
-  detail.certificates = certificates;
-  detail.chain = buildChain(signer, certificates);
-
-  if (signer.keyType != x509::RSA_KEY)
-    return fail(XAR_SIGNATURE_INVALID, "the signer has no RSA key", error);
-
-  const crypto::HashAlgorithm algorithm =
-      digest.size() == 20 ? crypto::SHA1 : crypto::SHA256;
-  std::string reason;
-
-  if (!crypto::getBackend().verifyRSA(signer.rsaKey, algorithm,
-                                      digest.data(), digest.size(),
-                                      signature, reason))
-    return fail(XAR_SIGNATURE_INVALID,
-                "the RSA signature does not match the table of contents",
-                error);
-
-  detail.rsaValid = true;
 
   cms::SignedData cmsData;
   int64_t signedAt = 0;
@@ -469,6 +485,11 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
     XarSignatureStatus status =
         readCms(reader, *cmsSignature, digest, cmsData, error);
     detail.cmsValid = status == XAR_SIGNATURE_VALID;
+
+    if (rsa == nullptr) {
+      detail.certificates = cmsData.certificates;
+      detail.chain = cmsData.chain;
+    }
 
     if (status == XAR_SIGNATURE_VALID && cmsData.timestamp != 0) {
       detail.timestamp = cmsData.timestamp;
@@ -481,24 +502,44 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
       return status;
   }
 
-  // The time-stamp covers the CMS signature, so the RSA signature gets
-  // its time only if the same certificate made it.
-  const bool sameSigner = cmsSignature != nullptr &&
-                          cmsData.chain.front().der == signer.der;
-  std::vector<x509::Certificate> untrusted(certificates.begin() + 1,
-                                           certificates.end());
+  if (rsa == nullptr) {
+    // Nothing but the CMS signature vouches for the archive.
+    if (!cmsData.strict)
+      return fail(XAR_SIGNATURE_INVALID,
+                  "the CMS signature is not a detached signature with one "
+                  "content type and one message digest",
+                  error);
+
+    if (signedAt == 0)
+      return fail(XAR_SIGNATURE_UNTRUSTED,
+                  "a CMS signature without an RSA signature needs a "
+                  "time-stamp",
+                  error);
+  }
+
   std::vector<x509::Certificate> path;
-
+  std::string reason;
   size_t matched = 0;
+  int64_t checkedAt = signedAt;
 
-  if (!verifySigner(trust, signer, untrusted, sameSigner ? signedAt : 0,
-                    path, matched, reason))
-    return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
-                error);
+  if (rsa != nullptr) {
+    const x509::Certificate &signer = detail.certificates.front();
+    const std::vector<x509::Certificate> untrusted(
+        detail.certificates.begin() + 1, detail.certificates.end());
+
+    // The time-stamp covers the CMS signature, so the RSA signature gets
+    // its time only if the same certificate made it.
+    if (cmsSignature != nullptr && cmsData.chain.front().der != signer.der)
+      checkedAt = 0;
+
+    if (!verifySigner(trust, signer, untrusted, checkedAt, path, matched,
+                      reason))
+      return fail(XAR_SIGNATURE_UNTRUSTED, "untrusted signer: " + reason,
+                  error);
+  }
 
   if (cmsSignature != nullptr) {
     std::vector<x509::Certificate> cmsPath;
-
     size_t cmsMatched = 0;
 
     if (!verifySigner(trust, cmsData.chain.front(), cmsData.certificates,
@@ -507,18 +548,23 @@ XarSignatureStatus inspectXarSignature(const XarReader &reader,
                   "untrusted signer of the CMS signature: " + reason,
                   error);
 
-    result.checkedCms = true;
+    if (rsa == nullptr) {
+      path = cmsPath;
+      matched = cmsMatched;
+    }
   }
 
   detail.path = path;
   detail.policy = matched < trust.signerNames.size()
                       ? trust.signerNames[matched]
                       : std::string();
-  result.signer = signer.commonName;
+  result.signer = path[0].commonName;
   result.issuer = path[1].commonName;
-  result.signedAt = sameSigner ? signedAt : 0;
+  result.checkedRsa = rsa != nullptr;
+  result.checkedCms = cmsSignature != nullptr;
+  result.signedAt = checkedAt;
   result.now = trust.time;
-  result.signerNotAfter = signer.notAfter;
+  result.signerNotAfter = path[0].notAfter;
   result.issuerNotAfter = path[1].notAfter;
   return XAR_SIGNATURE_VALID;
 }

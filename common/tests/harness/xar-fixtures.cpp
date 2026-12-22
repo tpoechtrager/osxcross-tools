@@ -97,4 +97,22 @@ std::string makeUnsignedPackage() {
                  heap);
 }
 
+std::string makeCmsPackage(
+    const std::function<std::string(const std::string &digest)> &sign) {
+  const size_t slot = 9216, digestSize = 20;
+  const std::string payload = PackagePayload;
+  const std::string start = makeXar(
+      "<checksum style=\"sha1\"><offset>0</offset><size>20</size></checksum>"
+      "<x-signature style=\"CMS\"><offset>20</offset><size>" +
+          std::to_string(slot) + "</size></x-signature>" +
+          makeFileElement("1", "Payload", digestSize + slot, payload),
+      std::string());
+  const std::string digest = util::toString(
+      crypto::hash(crypto::SHA1, util::toBytes(start.substr(28))));
+  std::string cms = sign(digest);
+  REQUIRE(cms.size() <= slot);
+  cms.resize(slot, '\0');
+  return start + digest + cms + payload;
+}
+
 } // namespace harness

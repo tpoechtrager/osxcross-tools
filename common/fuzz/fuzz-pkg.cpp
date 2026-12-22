@@ -146,7 +146,8 @@ void checkSignatures(const archive::XarReader &reader) {
       archive::describeXarSignature(inspected.result, /*verdict=*/false);
 
       if (inspected.path.empty() || inspected.policy.empty() ||
-          !inspected.rsaValid)
+          !(inspected.rsaValid || (inspected.cmsValid && inspected.timestamp &&
+                                   inspected.timestampTrusted)))
         __builtin_trap();
     }
   }

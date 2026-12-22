@@ -18,6 +18,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include "common/tests/harness/certificates.h"
 #include "common/tests/harness/openssl.h"
 #include "common/tests/harness/python.h"
 #include "test-framework/files.h"
@@ -48,6 +49,30 @@ std::string makeTestTSA(const std::string &name,
     FAIL("tsa.py setup failed:\n" + result.err);
 
   return dir;
+}
+
+std::string makeAppleTSA(const std::string &name, const std::string &issuer,
+                         const std::string &extension) {
+  makeCertificate(name + "ca", issuer,
+                  "basicConstraints=critical,CA:TRUE\n"
+                  "keyUsage=critical,keyCertSign,cRLSign\n" + extension);
+  const std::string tsa = makeTestTSA(name);
+  const std::string d = ut::tmpDir() + "/";
+  runOpenSSL({"req", "-new", "-key", tsa + "/tsa.key", "-out",
+              tsa + "/tsa.csr", "-subj", "/CN=Test TSA/O=Test"});
+  REQUIRE(ut::writeFile(tsa + "/tsa.ext",
+                        "basicConstraints=critical,CA:FALSE\n"
+                        "keyUsage=critical,digitalSignature\n"
+                        "extendedKeyUsage=critical,timeStamping\n"));
+  runOpenSSL({"x509", "-req", "-in", tsa + "/tsa.csr", "-CA",
+              d + name + "ca.pem", "-CAkey", d + name + "ca.key",
+              "-set_serial", "9", "-days", "3650", "-extfile",
+              tsa + "/tsa.ext", "-out", tsa + "/tsa.pem"});
+  std::string config;
+  REQUIRE(ut::readFile(tsa + "/tsa.cnf", config));
+  REQUIRE(ut::writeFile(tsa + "/tsa.cnf",
+                        config + "certs = " + d + name + "ca.pem\n"));
+  return tsa;
 }
 
 util::Bytes makeTimestampToken(const std::string &tsa, const util::Bytes &data,

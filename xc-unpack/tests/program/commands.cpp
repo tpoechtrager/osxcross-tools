@@ -746,8 +746,8 @@ TEST("--verify-signature refuses unsigned archives and other formats") {
     Result notSigned = runTool({"--verify-signature", command, in("xar")});
     CHECK_EQ(notSigned.status, 1);
     CHECK(notSigned.out.empty());
-    CHECK_CONTAINS(notSigned.err, "not signed: the archive has no RSA "
-                                  "signature");
+    CHECK_CONTAINS(notSigned.err, "not signed: the archive has no RSA or "
+                                  "CMS signature");
   }
 
   Result xip = runTool({"--verify-signature", "ls", in("xip")});

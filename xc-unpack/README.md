@@ -371,7 +371,8 @@ segments. If a segment fails, the command exits with status 1 and earlier output
 For a `.xip` or `.pkg`, `--verify-signature` checks the following before the command runs.
 
 - that the table of contents has an RSA signature over its SHA-1 or SHA-256 digest, made with the  
-  key of the first certificate in the table;
+  key of the first certificate in the table (a package may have only a CMS signature instead, see  
+  below);
 - that this certificate chains to an Apple root built into the program (see  
   [apple-roots](../common/formats/third_party/apple-roots/README.md)) through the certificates in  
   the table, and is Apple's software update signer: extended key usage 1.2.840.113635.100.4.1  
@@ -381,7 +382,9 @@ For a `.xip` or `.pkg`, `--verify-signature` checks the following before the com
   Tools of 2013 to 2015);
 - that the CMS signature of a package, if there is one, signs the same digest with a valid  
   time-stamp token and a signer that passes the same chain check. The authority of the token must  
-  chain to the same Apple root and have the extended key usage timeStamping;
+  chain to the same Apple root and have the extended key usage timeStamping. A package without an  
+  RSA signature, such as the Command Line Tools for Xcode 27.3, passes only if its CMS signature  
+  has such a time-stamp token. An RSA signature that does not verify is always an error;
 - that the archived bytes of every member match the SHA-1 or SHA-256 of the table. This reads  
   the whole archive once more.
 
@@ -398,7 +401,7 @@ checked: Apple signature, valid when signed on 2019-10-04 (certificate "Software
 ```
 
 With an expired certificate and no time-stamp, nothing shows when the file was signed. `-v` also  
-says whether the RSA signature or the RSA and CMS signatures were checked.
+says whether the RSA signature, the CMS signature or both were checked.
 
 A missing signature, an untrusted signer, a signature that does not match and a damaged member  
 exit with status 1, a signature style that is not supported and every format but `.aea`, `.xip` and  

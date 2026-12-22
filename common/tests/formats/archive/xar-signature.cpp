@@ -117,6 +117,8 @@ struct Archive {
   std::string tsa;
   // The data that the token stamps; empty for the CMS signature.
   std::string stampedData;
+  // The CMS signature of openssl holds the signed content.
+  bool attachedCms = false;
 };
 
 x509::Identity readIdentity(const std::string &name,
@@ -147,7 +149,8 @@ std::string signStamped(const Archive &spec, const std::string &digest) {
   util::Bytes der;
   std::string error;
   REQUIRE(cms::sign(
-      readIdentity(spec.cmsSigner), content, {hash}, 1700000000, der, error,
+      readIdentity(spec.cmsSigner, spec.cmsIntermediate), content, {hash},
+      1700000000, der, error,
       [tsa, other](const util::Bytes &signature, util::Bytes &token,
                    std::string &) {
         token = harness::makeTimestampToken(
@@ -250,12 +253,16 @@ std::string makeArchive(const Archive &spec) {
     cms.resize(cmsSlot, '\0');
   } else if (spec.cms) {
     // A signer identified by key identifier (-keyid), as in Apple's.
-    harness::runOpenSSL({"cms", "-sign", "-binary", "-nosmimecap", "-keyid",
-                         "-md", "sha256", "-in", d + "toc.sha1", "-signer",
-                         d + spec.cmsSigner + ".pem", "-inkey",
-                         d + spec.cmsSigner + ".key", "-certfile",
-                         d + "int.pem", "-outform", "DER", "-out",
-                         d + "toc.cms"});
+    std::vector<std::string> command = {
+        "cms", "-sign", "-binary", "-nosmimecap", "-keyid", "-md", "sha256",
+        "-in", d + "toc.sha1", "-signer", d + spec.cmsSigner + ".pem",
+        "-inkey", d + spec.cmsSigner + ".key", "-certfile", d + "int.pem",
+        "-outform", "DER", "-out", d + "toc.cms"};
+
+    if (spec.attachedCms)
+      command.push_back("-nodetach");
+
+    harness::runOpenSSL(command);
     cms = readTmp("toc.cms");
     REQUIRE(cms.size() + 16 <= cmsSlot);
     cms.resize(cmsSlot, '\0');
@@ -312,7 +319,7 @@ TEST("a signed XAR archive and its members pass") {
   CHECK(check(bytes, makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_VALID);
   CHECK_EQ(result.signer, "Test signer");
-  CHECK(!result.checkedCms);
+  CHECK(result.checkedRsa && !result.checkedCms);
   CHECK(checkMembers(bytes, error));
 
   // The style in capitals, as in the packages of Xcode 3.2.6.
@@ -332,7 +339,7 @@ TEST("a signed XAR archive and its members pass") {
   spec.cms = true;
   CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_VALID);
-  CHECK(result.checkedCms);
+  CHECK(result.checkedRsa && result.checkedCms);
 }
 
 TEST("CMS signatures of XAR archives that fail") {
@@ -452,6 +459,7 @@ TEST("XAR archives without a usable signature") {
   spec.signature = false;
   CHECK(check(makeArchive(spec), makeTrust(), result, error) ==
         archive::XAR_SIGNATURE_MISSING);
+  CHECK_EQ(error, "the archive has no RSA or CMS signature");
 
   spec = Archive();
   spec.checksum = false;
@@ -598,42 +606,10 @@ TEST("expired certificates without a time-stamp") {
   CHECK_CONTAINS(error, "was issued outside the validity of");
 }
 
-namespace {
-
-// A time-stamp authority with a certificate from an intermediate that has
-// the extension of Apple's time-stamp CA, under the root of the PKI.
-std::string makeAppleTSA(const std::string &name, const std::string &ca,
-                         const std::string &extension =
-                             "1.2.840.113635.100.6.2.9=ASN1:NULL\n") {
-  harness::makeCertificate(name + "ca", ca,
-                           "basicConstraints=critical,CA:TRUE\n"
-                           "keyUsage=critical,keyCertSign,cRLSign\n" +
-                               extension);
-  const std::string tsa = harness::makeTestTSA(name);
-  const std::string d = ut::tmpDir() + "/";
-  harness::runOpenSSL({"req", "-new", "-key", tsa + "/tsa.key", "-out",
-                       tsa + "/tsa.csr", "-subj", "/CN=Test TSA/O=Test"});
-  REQUIRE(ut::writeFile(tsa + "/tsa.ext",
-                        "basicConstraints=critical,CA:FALSE\n"
-                        "keyUsage=critical,digitalSignature\n"
-                        "extendedKeyUsage=critical,timeStamping\n"));
-  harness::runOpenSSL({"x509", "-req", "-in", tsa + "/tsa.csr", "-CA",
-                       d + name + "ca.pem", "-CAkey", d + name + "ca.key",
-                       "-set_serial", "9", "-days", "3650", "-extfile",
-                       tsa + "/tsa.ext", "-out", tsa + "/tsa.pem"});
-  std::string config;
-  REQUIRE(ut::readFile(tsa + "/tsa.cnf", config));
-  REQUIRE(ut::writeFile(tsa + "/tsa.cnf",
-                        config + "certs = " + d + name + "ca.pem\n"));
-  return tsa;
-}
-
-} // unnamed namespace
-
 TEST("a time-stamp makes an expired signer valid") {
   harness::requireOpenSSL();
   makeLongPKI();
-  const std::string tsa = makeAppleTSA("tsa", "root");
+  const std::string tsa = harness::makeAppleTSA("tsa", "root");
   archive::XarSignatureResult result;
   std::string error;
   Archive spec;
@@ -690,19 +666,19 @@ TEST("time-stamps that are not accepted") {
   // An authority under another root.
   Archive spec;
   spec.cms = true;
-  spec.tsa = makeAppleTSA("othertsa", "other-root");
+  spec.tsa = harness::makeAppleTSA("othertsa", "other-root");
   CHECK(check(makeArchive(spec), trust, result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
   CHECK_CONTAINS(error, "untrusted time-stamp authority");
 
   // An authority whose intermediate lacks the marker of the time-stamp CA.
-  spec.tsa = makeAppleTSA("plaintsa", "root", "");
+  spec.tsa = harness::makeAppleTSA("plaintsa", "root", "");
   CHECK(check(makeArchive(spec), trust, result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
   CHECK_CONTAINS(error, "lacks the extension 1.2.840.113635.100.6.2.9");
 
   // A token of other data is no error of the chains but of the token.
-  spec.tsa = makeAppleTSA("tsa", "root");
+  spec.tsa = harness::makeAppleTSA("tsa", "root");
   spec.stampedData = "not the signature";
   CHECK(check(makeArchive(spec), trust, result, error) ==
         archive::XAR_SIGNATURE_INVALID);
@@ -729,7 +705,7 @@ TEST("the RSA signer uses the time-stamp only when it made the CMS signature") {
   harness::makeCertificate("signer2", "int", SignerExt);
   Archive spec;
   spec.cms = true;
-  spec.tsa = makeAppleTSA("tsa", "root");
+  spec.tsa = harness::makeAppleTSA("tsa", "root");
   archive::XarSignatureResult result;
   std::string error;
   archive::XarTrust trust = makeTrust();
@@ -743,6 +719,210 @@ TEST("the RSA signer uses the time-stamp only when it made the CMS signature") {
   CHECK(check(makeArchive(spec), trust, result, error) ==
         archive::XAR_SIGNATURE_VALID);
   CHECK_EQ(result.signedAt, 0);
+}
+
+namespace {
+
+// An archive with a CMS signature and a time-stamp and no RSA signature, as
+// the Command Line Tools for Xcode 27.3.
+Archive cmsOnlyArchive() {
+  Archive spec;
+  spec.signature = false;
+  spec.cms = true;
+  spec.tsa = harness::makeAppleTSA("tsa", "root");
+  return spec;
+}
+
+// The slot of the CMS signature is at the end of the archive.
+const size_t CmsSlot = 8192;
+
+// The offset of the value of the first RSA signature (256 bytes) in an OCTET
+// STRING of the slot, which is that of the signer; those of certificates
+// are BIT STRINGs.
+size_t findCmsValue(const std::string &bytes) {
+  const size_t at = bytes.find(std::string("\x04\x82\x01\x00", 4),
+                               bytes.size() - CmsSlot);
+  REQUIRE(at != std::string::npos);
+  return at + 4;
+}
+
+} // unnamed namespace
+
+TEST("a CMS signature with a time-stamp is enough") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  const std::string bytes = makeArchive(cmsOnlyArchive());
+  const x509::Certificate signer = readCertificate("signer");
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+  const util::Bytes data = util::toBytes(bytes);
+  archive::MemorySource source(data);
+  archive::XarReader reader;
+  std::string error;
+  REQUIRE(reader.open(source, error));
+  archive::XarSignatureDetail detail;
+  REQUIRE(archive::inspectXarSignature(reader, trust, detail, error) ==
+          archive::XAR_SIGNATURE_VALID);
+  CHECK(!detail.rsaValid && detail.hasCms && detail.cmsValid);
+  CHECK(detail.timestamp != 0 && detail.timestampTrusted);
+  CHECK_EQ(detail.policy, "software update");
+  REQUIRE(detail.path.size() == 3u);
+  CHECK(detail.path.front().der == signer.der);
+  REQUIRE(!detail.chain.empty());
+  CHECK(detail.chain.front().der == signer.der);
+  CHECK(!detail.certificates.empty());
+  CHECK(!detail.result.checkedRsa && detail.result.checkedCms);
+  CHECK_EQ(detail.result.signer, "Test signer");
+  CHECK_EQ(detail.result.issuer, "Test int");
+  CHECK_EQ(detail.result.signedAt, detail.timestamp);
+  CHECK(checkMembers(bytes, error));
+  std::string changed = bytes;
+  changed[bytes.size() - CmsSlot - 1] ^= 1;
+  CHECK(!checkMembers(changed, error));
+
+  // The time-stamp keeps the signature valid when the signer has expired.
+  archive::XarSignatureResult result;
+  trust.time = signer.notAfter + 86400;
+  CHECK(check(bytes, trust, result, error) == archive::XAR_SIGNATURE_VALID);
+  CHECK_CONTAINS(archive::describeXarSignature(result, true),
+                 "ok, valid when signed on " + dateOf(result.signedAt) +
+                     " (certificate \"Test signer\", Test int, expired ");
+}
+
+TEST("CMS signatures that are not enough without an RSA signature") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  makePKI("other-");
+  const Archive good = cmsOnlyArchive();
+  const std::string bytes = makeArchive(good);
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+  archive::XarSignatureResult result;
+  std::string error;
+  REQUIRE(check(bytes, trust, result, error) ==
+          archive::XAR_SIGNATURE_VALID);
+
+  // The valid CMS signature of another table.
+  Archive spec = good;
+  spec.memberStyle = "SHA1";
+  std::string changed = makeArchive(spec);
+  REQUIRE(check(changed, trust, result, error) ==
+          archive::XAR_SIGNATURE_VALID);
+  changed = changed.substr(0, changed.size() - CmsSlot) +
+            bytes.substr(bytes.size() - CmsSlot);
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the CMS signature");
+  CHECK_EQ(result.signer, "");
+
+  // Another signature value.
+  changed = bytes;
+  changed[findCmsValue(bytes) + 100] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the CMS signature is not valid");
+
+  // No time-stamp, from a signer that is valid now, and later when it has
+  // expired.
+  spec = good;
+  spec.tsa.clear();
+  changed = makeArchive(spec);
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "needs a time-stamp");
+  archive::XarTrust later = trust;
+  later.time = readCertificate("signer").notAfter + 86400;
+  CHECK(check(changed, later, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+
+  // A CMS signature that holds the content.
+  spec.attachedCms = true;
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "not a detached signature");
+
+  // A time-stamp of an authority under another root, of one without the
+  // marker, and of other data.
+  spec = good;
+  spec.tsa = harness::makeAppleTSA("othertsa", "other-root");
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted time-stamp authority");
+  spec.tsa = harness::makeAppleTSA("plaintsa", "root", "");
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted time-stamp authority");
+  spec = good;
+  spec.stampedData = "not the signature";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "invalid time-stamp token");
+
+  // A signer without the marker, and one of another CA with the same
+  // extensions.
+  harness::makeCertificate("codesigner", "int",
+                           "basicConstraints=critical,CA:FALSE\n"
+                           "keyUsage=critical,digitalSignature\n"
+                           "extendedKeyUsage=critical,codeSigning\n"
+                           "1.2.840.113635.100.6.1.29.2=ASN1:NULL\n");
+  spec = good;
+  spec.cmsSigner = "codesigner";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted signer of the CMS signature");
+  spec.cmsSigner = "other-signer";
+  spec.cmsIntermediate = "other-int";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted signer of the CMS signature");
+
+  // A table without a checksum has nothing that the signature would sign.
+  spec = good;
+  spec.checksum = false;
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_MISSING);
+}
+
+TEST("a CMS signature does not replace an RSA signature that fails") {
+  harness::requireOpenSSL();
+  makeLongPKI();
+  makePKI("other-");
+  Archive good = cmsOnlyArchive();
+  good.signature = true;
+  const std::string bytes = makeArchive(good);
+  archive::XarTrust trust = makeTrust();
+  trust.time = static_cast<int64_t>(time(nullptr));
+  archive::XarSignatureResult result;
+  std::string error;
+  REQUIRE(check(bytes, trust, result, error) ==
+          archive::XAR_SIGNATURE_VALID);
+  CHECK(result.checkedRsa && result.checkedCms);
+
+  // A byte of the RSA signature, which is before the member.
+  std::string changed = bytes;
+  changed[bytes.size() - CmsSlot - strlen(Content) - 100] ^= 1;
+  CHECK(check(changed, trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the RSA signature does not match");
+
+  Archive spec = good;
+  spec.certificates.clear();
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK_CONTAINS(error, "the RSA signature lacks its position");
+
+  // A valid RSA signature of a signer that is not trusted.
+  spec.signer = "other-signer";
+  spec.certificates = {"other-signer", "other-int", "other-root"};
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK_CONTAINS(error, "untrusted signer: ");
+  CHECK(!result.checkedCms);
+
+  spec = good;
+  spec.style = "DSA";
+  CHECK(check(makeArchive(spec), trust, result, error) ==
+        archive::XAR_SIGNATURE_UNSUPPORTED);
 }
 
 namespace {
