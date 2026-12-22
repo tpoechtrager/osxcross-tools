@@ -385,7 +385,7 @@ against the SDK finds the library in the runtime directory.
 
 | Name | Files | Source and license | Contents |
 |---|---|---|---|
-| `iconv` | `libiconv.2.dylib` | The `iconv` of the runtime's C library (`libc/iconv.c`), no third party code. | The encodings of the C library only (UTF-8, UTF-16, UTF-32, ISO-8859-1, ASCII). |
+| `iconv` | `libiconv.2.dylib` | The `iconv` of the runtime's C library (`libc/iconv.c`), no third party code. | The encodings and names of the C library's `iconv`, listed below; `iconv_canonicalize` gives the first name that the library has for an encoding. |
 | `ncurses` | `libncurses.5.4.dylib` (also as `libcurses`, `libtermcap`), `libform.5.4`, `libmenu.5.4`, `libpanel.5.4` | [ncurses](https://invisible-island.net/ncurses/) 6.5, MIT-style license (X11) | ABI 5 with wide characters, and the `$NCURSES60` names of macOS 15 where the SDK has them. Uses the terminfo database of the host (`/etc/terminfo`, `/lib/terminfo`, `/usr/share/terminfo`, with directories named by letter or by hex code, and `TERMINFO`, `TERMINFO_DIRS`, `~/.terminfo`); `xterm`, `xterm-256color` and `vt100` are built in when the host has `tic`. In programs of SDKs up to macOS 14 that use the wide `WACS_` constants or `add_wchnstr` and `in_wchnstr` on a 64-bit runtime, the size of `cchar_t` does not match. |
 | `edit` | `libedit.3.dylib` (also as `libreadline`) | [libedit](https://thrysoee.dk/editline/) 20260512-3.1, BSD | NetBSD's editline with its readline interface, not GNU readline. Selects `ncurses` too. |
 | `bz2` | `libbz2.1.0.dylib` | [bzip2](https://sourceware.org/bzip2/) 1.0.8, BSD-style (bzip2 license) | |

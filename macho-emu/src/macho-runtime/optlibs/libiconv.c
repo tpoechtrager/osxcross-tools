@@ -20,11 +20,6 @@ enum {
 
 #define COUNT(a) (sizeof(a) / sizeof *(a))
 
-/* The names that iconv_canonicalize and iconvlist give; the others in names[] are aliases of these. */
-static const char* const canonical[] = {"UTF-8",    "UTF-16",   "UTF-16LE", "UTF-16BE", "UCS-2",      "UCS-2LE",
-                                        "UCS-2BE",  "UTF-32",   "UTF-32LE", "UTF-32BE", "UCS-4",      "UCS-4LE",
-                                        "UCS-4BE",  "WCHAR_T",  "ISO-8859-1", "US-ASCII"};
-
 /* The index in names[] of a name, or -1. */
 static int find_name(const char* n) {
   for (size_t i = 0; i < COUNT(names); i++) {
@@ -38,20 +33,13 @@ static int find_name(const char* n) {
   return -1;
 }
 
-static int is_canonical(const char* n) {
-  for (size_t i = 0; i < COUNT(canonical); i++)
-    if (!strcmp(n, canonical[i]))
-      return 1;
-  return 0;
-}
-
+/* iconv_canonicalize and iconvlist give the first name of an encoding in names[]; the others are aliases. */
 static const char* canonical_of(int i) {
-  if (is_canonical(names[i].name))
-    return names[i].name;
-  for (size_t k = 0; k < COUNT(canonical); k++)
-    if (names[find_name(canonical[k])].enc == names[i].enc)
-      return canonical[k];
-  return names[i].name;
+  int k = 0;
+
+  while (names[k].enc != names[i].enc)
+    k++;
+  return names[k].name;
 }
 
 const char* iconv_canonicalize(const char* name) {
@@ -61,14 +49,16 @@ const char* iconv_canonicalize(const char* name) {
 }
 
 void libiconvlist(int (*do_one)(unsigned int, const char* const*, void*), void* data) {
-  for (size_t c = 0; c < COUNT(canonical); c++) {
+  for (size_t c = 0; c < COUNT(names); c++) {
     const char* list[COUNT(names)];
     unsigned int n = 0;
 
-    for (size_t i = 0; i < COUNT(names); i++)
-      if (!strcmp(canonical_of((int)i), canonical[c]))
+    if (canonical_of((int)c) != names[c].name)
+      continue;
+    for (size_t i = c; i < COUNT(names); i++)
+      if (names[i].enc == names[c].enc)
         list[n++] = names[i].name;
-    if (n && do_one(n, list, data))
+    if (do_one(n, list, data))
       return;
   }
 }
