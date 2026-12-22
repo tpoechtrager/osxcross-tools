@@ -1,9 +1,9 @@
 /* The string functions of <wchar.h> and the collation functions. wchar_t is int on Darwin. The C locale
-   collates by byte value. The other locales do too: the collation tables of macOS (LC_COLLATE) are not
-   implemented, so a locale such as en_US.UTF-8 sorts by code point, where macOS sorts a, A, ä, b, B. */
+   collates by byte value; the order of the other locales is in collate.c. */
 #include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+#include "emu-locale.h"
 
 typedef int wchar;
 
@@ -171,18 +171,25 @@ wchar* wcsdup(const wchar* s) {
   return r ? memcpy(r, s, n) : 0;
 }
 
-int wcscoll(const wchar* a, const wchar* b) {
-  return wcscmp(a, b);
-}
-
+/* The collation of the locales that do not compare the values is in collate.c. */
 int wcscoll_l(const wchar* a, const wchar* b, void* l) {
-  (void)l;
+  int r;
+
+  if (emu_locale_ops && emu_locale_ops->collate(l, a, b, 1, &r))
+    return r;
   return wcscmp(a, b);
 }
 
-size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
-  size_t len = wcslen(s);
+int wcscoll(const wchar* a, const wchar* b) {
+  return wcscoll_l(a, b, EMU_CURRENT_LOCALE);
+}
 
+size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
+  size_t len;
+
+  if (emu_locale_ops && emu_locale_ops->transform(l, s, 1, d, n, &len))
+    return len;
+  len = wcslen(s);
   if (n) {
     size_t k = len < n - 1 ? len : n - 1;
 
@@ -192,26 +199,32 @@ size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
   return len;
 }
 
-size_t wcsxfrm_l(wchar* d, const wchar* s, size_t n, void* l) {
-  (void)l;
-  return wcsxfrm(d, s, n);
+size_t wcsxfrm(wchar* d, const wchar* s, size_t n) {
+  return wcsxfrm_l(d, s, n, EMU_CURRENT_LOCALE);
 }
 
-/* The difference of the first bytes that differ, as unsigned characters (macOS 26: strcoll("a", "B") is 31). */
-int strcoll(const char* a, const char* b) {
+/* By value: the difference of the first bytes that differ, as unsigned characters (macOS 26: strcoll("a", "B") is
+   31 in the C locale). */
+int strcoll_l(const char* a, const char* b, void* l) {
+  int r;
+
+  if (emu_locale_ops && emu_locale_ops->collate(l, a, b, 0, &r))
+    return r;
   for (; *a && *a == *b; a++, b++)
     ;
   return (unsigned char)*a - (unsigned char)*b;
 }
 
-int strcoll_l(const char* a, const char* b, void* l) {
-  (void)l;
-  return strcoll(a, b);
+int strcoll(const char* a, const char* b) {
+  return strcoll_l(a, b, EMU_CURRENT_LOCALE);
 }
 
-size_t strxfrm(char* d, const char* s, size_t n) {
-  size_t len = strlen(s);
+size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
+  size_t len;
 
+  if (emu_locale_ops && emu_locale_ops->transform(l, s, 0, d, n, &len))
+    return len;
+  len = strlen(s);
   if (n) {
     size_t k = len < n - 1 ? len : n - 1;
 
@@ -221,7 +234,6 @@ size_t strxfrm(char* d, const char* s, size_t n) {
   return len;
 }
 
-size_t strxfrm_l(char* d, const char* s, size_t n, void* l) {
-  (void)l;
-  return strxfrm(d, s, n);
+size_t strxfrm(char* d, const char* s, size_t n) {
+  return strxfrm_l(d, s, n, EMU_CURRENT_LOCALE);
 }

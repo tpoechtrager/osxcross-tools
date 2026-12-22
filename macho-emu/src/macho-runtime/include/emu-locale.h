@@ -43,10 +43,18 @@ struct emu_locale_ops {
   unsigned (*flags)(const void* loc, int c);     /* class bits (<runetype.h>, with the column width) of c above 127 */
   int (*upper)(const void* loc, int c);          /* case mapping of c above 127 */
   int (*lower)(const void* loc, int c);
-  int (*collation)(const void* loc);             /* 0: compare by code point, else the table of the collation */
+  /* strcoll and strxfrm (wide: wcscoll and wcsxfrm) of a locale; 0 if it collates by value (collate.c) */
+  int (*collate)(const void* loc, const void* a, const void* b, int wide, int* result);
+  int (*transform)(const void* loc, const void* s, int wide, void* dst, size_t n, size_t* len);
   const char* (*radix)(const void* loc);         /* the decimal point of LC_NUMERIC */
 };
 extern const struct emu_locale_ops* emu_locale_ops;
+
+int emu_collate(const void* loc, const void* a, const void* b, int wide, int* result);
+int emu_transform(const void* loc, const void* s, int wide, void* dst, size_t n, size_t* len);
+/* The LC_COLLATE of a locale: a number for it, its name and, for a single-byte code set, the code points of the
+   bytes above 127 (0xffff: none). -1 for C and POSIX. */
+int emu_collate_locale(const void* loc, const char** name, const unsigned short** sb);
 
 static inline int emu_locale_ctype(const void* loc) {
   return emu_locale_ops ? emu_locale_ops->ctype(loc) & 255 : EMU_CT_NONE;

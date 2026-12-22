@@ -433,6 +433,8 @@ locale-mac2 locale-mac2 0
 locale-numeric locale-numeric 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0
+locale-coll locale-coll 0 -- --timeout 120
+locale-xfrm locale-xfrm 0 -- --timeout 120
 wprintf wprintf 0
 wide-printf wide-printf 0
 wide-scanf wide-scanf 0

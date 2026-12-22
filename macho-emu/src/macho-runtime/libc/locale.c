@@ -305,7 +305,6 @@ static int lower_of(const void* loc, int c) {
   return (kind & 255) == CT_SB ? sb_map(kind, c, 0) : c;
 }
 
-static int collation_of(const void* loc);
 static const char* radix_of(const void* loc) {
   const struct xloc* l = resolve(loc);
   int nd = l->def[CAT_NUMERIC];
@@ -313,7 +312,8 @@ static const char* radix_of(const void* loc) {
   return nd >= 0 ? str(lnum[ldefs[nd].num].dp) : ".";
 }
 
-static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, collation_of, radix_of};
+static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, emu_collate, emu_transform,
+                                           radix_of};
 
 /* The entry of ldefs that a name means for a category, -1 for C and POSIX, -2 if there is none. "C.UTF-8" has the
    characters of UTF-8 and the data of C. */
@@ -514,10 +514,19 @@ const char* querylocale(int mask, void* l) {
   return 0;
 }
 
-/* The collation of a locale, for strcoll (wchar-string.c): 0 compares the bytes. */
-static int collation_of(const void* loc) {
-  (void)loc;
-  return 0;
+int emu_collate_locale(const void* loc, const char** name, const unsigned short** sb) {
+  const struct xloc* l = resolve(loc);
+  int d = l->def[CAT_COLLATE];
+  const unsigned char* k;
+
+  if (d < 0)
+    return -1;
+  k = lkind[ldefs[d].codeset];
+  if (!k[0]) /* a code set whose characters are not known, such as CP1131: by value */
+    return -1;
+  *name = l->name[CAT_COLLATE];
+  *sb = k[0] == 3 ? lsb[k[1]] : 0;
+  return d;
 }
 
 /* ---- localeconv and nl_langinfo ---- */
