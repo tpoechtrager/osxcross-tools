@@ -17,6 +17,7 @@
 #include <string.h>
 #include <sys/time.h>
 #include <time.h>
+#include <unistd.h>
 
 #define MAXT 4096 /* threads at a time, the main thread included */
 #define MAXKEYS 512 /* PTHREAD_KEYS_MAX of Darwin */
@@ -811,8 +812,16 @@ int pthread_threadid_np(unsigned long t, uint64_t* id) {
 
   if (!th)
     return ESRCH;
-  *id = th->id;
+  /* Darwin's thread ids are unique in the whole system, the thread numbers only in the process. */
+  *id = (uint64_t)getpid() << 16 | (unsigned)th->id;
   return 0;
+}
+
+/* The number of thread T, which is the Mach port that mach_thread_self returns for it. */
+unsigned emu_thread_number(unsigned long t) {
+  struct thr* th = t ? tptr(t) : CUR;
+
+  return th ? (unsigned)th->id : 0;
 }
 
 int pthread_setname_np(const char* name) {

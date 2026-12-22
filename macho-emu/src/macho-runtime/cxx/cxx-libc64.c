@@ -194,11 +194,9 @@ int catclose(int c) {
 
 /* The number of the thread: libc++abi tells a recursive initialization of a static from one in another thread by it. */
 int pthread_mach_thread_np(void* t) {
-  extern int pthread_threadid_np(unsigned long, uint64_t*);
-  uint64_t id = 0;
+  extern unsigned emu_thread_number(unsigned long);
 
-  pthread_threadid_np((unsigned long)t, &id);
-  return (int)id;
+  return (int)emu_thread_number((unsigned long)t);
 }
 
 extern void *__stdinp, *__stdoutp, *__stderrp;
