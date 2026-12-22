@@ -160,6 +160,7 @@ TEST("which steps run again") {
 // again.
 TEST("colors do not make steps run again") {
   plan::Step compile = makeStep("compile", "object");
+  compile.command.push_back("sh");
   compile.command.push_back("-fcolor-diagnostics");
   plan::Step script = makeStep("script", "script-output");
   script.kind = "PhaseScriptExecution";
