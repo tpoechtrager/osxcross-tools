@@ -52,11 +52,7 @@ endif
 LZFSE_CFLAGS ?= -O2
 
 # The system library or ours (SYSTEM_LZFSE, see system-lib.mk).
-SYSTEM_LZFSE ?= $(if $(filter win32,$(PLATFORM)),0,auto)
-SYSLIB_NAME := lzfse
 SYSLIB_VAR := LZFSE
-SYSLIB_PC := lzfse
-SYSLIB_DEFAULT_LIBS := -llzfse
 SYSLIB_PINNED := $(LZFSE_VERSION)
 include $(LZFSE_DIR)/../system-lib.mk
 

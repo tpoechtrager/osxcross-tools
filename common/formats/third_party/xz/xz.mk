@@ -41,11 +41,7 @@ endif
 XZ_CFLAGS ?= -O2
 
 # The system library or ours (SYSTEM_LZMA, see system-lib.mk).
-SYSTEM_LZMA ?= $(if $(filter win32,$(PLATFORM)),0,auto)
-SYSLIB_NAME := xz
 SYSLIB_VAR := LZMA
-SYSLIB_PC := liblzma
-SYSLIB_DEFAULT_LIBS := -llzma
 SYSLIB_PINNED := $(XZ_VERSION)
 include $(XZ_DIR)/../system-lib.mk
 

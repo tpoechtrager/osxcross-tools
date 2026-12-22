@@ -85,6 +85,9 @@ the tools, so that `make -j` does not compile them several times.
 Two builds that run at the same time, such as `make` in two tools, wait for each other at a library
 (`lock.sh`).
 
+The first `make` tests OpenSSL and the libraries of the system at the same time (`probe-start.mk`),
+also with `-j1`. Each test keeps its result for the next run.
+
 A tool that needs a new general function adds it here, so that the tools keep one copy.
 
 ### Precompiled header

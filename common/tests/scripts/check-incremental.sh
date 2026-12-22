@@ -162,6 +162,19 @@ expectNothing() {
   fi
 }
 
+# The tests of OpenSSL and of the system libraries that the build ran, one
+# line for each run (sorted). Each one says that it is checking.
+probes() { grep '^[a-z0-9]*: checking .*\.\.\.$' "$out" | sort; }
+
+# expectProbes <title>: each test of the first build ran once again.
+expectProbes() {
+  if [ "$(probes)" = "$firstProbes" ]; then
+    echo "ok   $1: each test ran once"
+  else
+    fail "$1: the tests ran: $(probes | tr '\n' ' ')"
+  fi
+}
+
 # Make 3.81 (macOS) compares times in whole seconds, so a change waits for the
 # next one.
 change() { sleep 1; }
@@ -170,6 +183,13 @@ all="${tools}"
 
 build
 total=$(count)
+firstProbes=$(probes)
+if [ -z "$firstProbes" ] ||
+   [ "$firstProbes" != "$(printf '%s\n' "$firstProbes" | uniq)" ]; then
+  fail "full build: the tests ran: $(probes | tr '\n' ' ')"
+else
+  echo "ok   full build: each test ran once"
+fi
 withPch=0
 if grep -q '^precompiled header: used' "$out"; then
   withPch=1
@@ -184,6 +204,11 @@ fi
 
 build
 expectNothing "no change"
+if [ -z "$(probes)" ]; then
+  echo "ok   no change: no test ran"
+else
+  fail "no change: tests ran"
+fi
 
 # A make in the directory of a tool has to use the same settings as the one in
 # the root.
@@ -269,6 +294,7 @@ change
 echo "another version" > "$work/version"
 build
 expect "another compiler under the same path" "$total" "$all"
+expectProbes "another compiler"
 build
 expectNothing "no change after another compiler"
 

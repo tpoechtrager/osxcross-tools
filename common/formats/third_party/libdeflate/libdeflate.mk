@@ -44,11 +44,7 @@ endif
 LIBDEFLATE_CFLAGS ?= -O2
 
 # The system library or ours (SYSTEM_LIBDEFLATE, see system-lib.mk).
-SYSTEM_LIBDEFLATE ?= $(if $(filter win32,$(PLATFORM)),0,auto)
-SYSLIB_NAME := libdeflate
 SYSLIB_VAR := LIBDEFLATE
-SYSLIB_PC := libdeflate
-SYSLIB_DEFAULT_LIBS := -ldeflate
 SYSLIB_PINNED := $(LIBDEFLATE_VERSION)
 include $(LIBDEFLATE_DIR)/../system-lib.mk
 

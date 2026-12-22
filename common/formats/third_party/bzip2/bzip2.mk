@@ -36,11 +36,7 @@ endif
 BZIP2_CFLAGS ?= -O2
 
 # The system library or ours (SYSTEM_BZIP2, see system-lib.mk).
-SYSTEM_BZIP2 ?= $(if $(filter win32,$(PLATFORM)),0,auto)
-SYSLIB_NAME := bzip2
 SYSLIB_VAR := BZIP2
-SYSLIB_PC := bzip2
-SYSLIB_DEFAULT_LIBS := -lbz2
 SYSLIB_PINNED := $(BZIP2_VERSION)
 include $(BZIP2_DIR)/../system-lib.mk
 

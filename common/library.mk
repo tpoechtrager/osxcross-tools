@@ -132,6 +132,13 @@ endif
 # Others, such as -pthread, would not match the precompiled header.
 common_lib_pch = $(if $(filter-out -I% -DOSXCROSS_TOOLS_% -DLZMA_API_STATIC,$(1)),,$(COMMON_PCH_FILE))
 
+# Where crypto.mk and external.mk keep the results of their tests, and the
+# tests that have none yet, run at the same time.
+CRYPTO_ROOT = $(COMMON_LIB_REPO)
+CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
+THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
+include $(COMMON_LIB_HERE)probe-start.mk
+
 # Flags and libraries of the modules that use external libraries.
 COMMON_LIB_FLAGS_base = $(COMMON_LIB_FLAGS)
 COMMON_LIB_CONFIG_base =
@@ -141,8 +148,6 @@ CRYPTO_FLAGS =
 ifneq ($(filter crypto,$(COMMON_LIB_MODULES)),)
 # The test of OpenSSL runs here, and again in the make of the library, which
 # finds its result.
-CRYPTO_ROOT = $(COMMON_LIB_REPO)
-CRYPTO_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)crypto/crypto.mk
 COMMON_LIB_FLAGS_crypto = $(COMMON_LIB_FLAGS) $(CRYPTO_FLAGS)
 COMMON_LIB_CONFIG_crypto = $(CRYPTO_CONFIG)
@@ -159,7 +164,6 @@ ifneq ($(filter formats,$(COMMON_LIB_MODULES)),)
 # library runs once (its result is kept in obj/<target>/).
 THIRD_PARTY_OBJ = $(COMMON_LIB_OBJ)/$(COMMON_LIB_TARGET)
 THIRD_PARTY_SRC_ROOT = $(COMMON_LIB_OBJ)
-THIRD_PARTY_PROBE_DIR = $(COMMON_LIB_PROBE_DIR)
 include $(COMMON_LIB_HERE)formats/external.mk
 COMMON_LIB_FLAGS_formats = $(COMMON_LIB_FLAGS) $(FORMATS_CPPFLAGS)
 COMMON_LIB_CONFIG_formats = $(FORMATS_CONFIG)

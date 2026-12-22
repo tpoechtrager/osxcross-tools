@@ -56,25 +56,7 @@ BUILTIN_CRYPTO_SRCS := $(patsubst $(CRYPTO_DIR)/%,crypto/%,\
                            $(wildcard $(CRYPTO_DIR)/builtin/*.cpp)))
 endif
 
-# The Windows build uses the builtin backend (see sources.mk for PLATFORM).
-ENABLE_OPENSSL ?= $(if $(filter win32,$(PLATFORM)),0,auto)
-
-ifeq ($(filter auto 1 0,$(ENABLE_OPENSSL)),)
-$(error ENABLE_OPENSSL must be auto, 1 or 0)
-endif
-
-# "make clean" needs neither the flags nor the test.
-CRYPTO_CLEAN_ONLY = $(if $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)),,1))
-
-ifneq ($(ENABLE_OPENSSL),0)
-ifeq ($(origin OPENSSL_CFLAGS),undefined)
-OPENSSL_CFLAGS := $(shell pkg-config --cflags libcrypto 2>/dev/null)
-endif
-ifeq ($(origin OPENSSL_LIBS),undefined)
-OPENSSL_LIBS := $(or $(shell pkg-config --libs libcrypto 2>/dev/null),\
-                     -lcrypto)
-endif
-endif
+include $(CRYPTO_DIR)/openssl-flags.mk
 
 # OPENSSL_USED is 1 or empty. CRYPTO_MESSAGE is what make prints.
 OPENSSL_USED =
@@ -88,15 +70,8 @@ endif
 
 ifeq ($(ENABLE_OPENSSL),auto)
 ifeq ($(CRYPTO_CLEAN_ONLY),)
-# The result is "1 <version>" or "0 <reason>". The values go to the script in
-# its environment, in single quotes.
-OPENSSL_PROBE := $(shell CS_ROOT='$(CRYPTO_ROOT)' CS_OBJ='$(CRYPTO_PROBE_DIR)' \
-                   CS_CXX='$(CXX)' CS_CXXFLAGS='$(CXXFLAGS)' \
-                   CS_LDFLAGS='$(LDFLAGS)' CS_CFLAGS='$(OPENSSL_CFLAGS)' \
-                   CS_LIBS='$(OPENSSL_LIBS)' \
-                   sh '$(CRYPTO_DIR)/../lock.sh' \
-                   '$(CRYPTO_PROBE_DIR)/openssl-probe.lock' \
-                   sh '$(CRYPTO_DIR)/openssl-probe.sh')
+# The result is "1 <version>" or "0 <reason>" (openssl-flags.mk).
+OPENSSL_PROBE := $(shell $(PROBE_COMMAND_openssl))
 ifeq ($(firstword $(OPENSSL_PROBE)),1)
 OPENSSL_USED = 1
 CRYPTO_MESSAGE = openssl ($(wordlist 2,99,$(OPENSSL_PROBE)))

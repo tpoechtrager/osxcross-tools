@@ -1,11 +1,9 @@
 # Decides for one library whether to use the one of the system or to build
-# the pinned version (see README.md). Included by xz.mk, libdeflate.mk and
-# bzip2.mk, which set these variables first:
+# the pinned version (see README.md). Included by xz.mk, libdeflate.mk,
+# bzip2.mk and lzfse.mk, which set these variables first:
 #
-#   SYSLIB_NAME      xz, libdeflate or bzip2 (the name of the directory)
-#   SYSLIB_VAR       LZMA, LIBDEFLATE or BZIP2: SYSTEM_<SYSLIB_VAR> chooses
-#   SYSLIB_PC        the name for pkg-config
-#   SYSLIB_DEFAULT_LIBS  the linker flags if pkg-config does not know it
+#   SYSLIB_VAR       LZMA, LIBDEFLATE, BZIP2 or LZFSE: SYSTEM_<SYSLIB_VAR>
+#                    chooses
 #   SYSLIB_PINNED    the version that is built otherwise
 #
 # SYSTEM_<SYSLIB_VAR> is auto (default: use the system library if the test
@@ -22,36 +20,14 @@
 # SYSLIB_QUIET=1 leaves out the line (the make of the library in library.mk
 # has printed it already).
 SYSLIB_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+include $(SYSLIB_DIR)/system-flags.mk
 SYSLIB_MODE := $(SYSTEM_$(SYSLIB_VAR))
 SYSLIB_USE :=
 
-ifeq ($(filter auto 1 0,$(SYSLIB_MODE)),)
-$(error SYSTEM_$(SYSLIB_VAR) must be auto, 1 or 0)
-endif
-
-# "make clean" needs neither the flags nor the test.
-SYSLIB_CLEAN_ONLY := $(if $(MAKECMDGOALS),$(if $(filter-out clean,$(MAKECMDGOALS)),,1))
-
 ifeq ($(SYSLIB_CLEAN_ONLY),)
 ifneq ($(SYSLIB_MODE),0)
-ifeq ($(origin SYSTEM_$(SYSLIB_VAR)_CFLAGS),undefined)
-SYSTEM_$(SYSLIB_VAR)_CFLAGS := $(shell pkg-config --cflags $(SYSLIB_PC) 2>/dev/null)
-endif
-ifeq ($(origin SYSTEM_$(SYSLIB_VAR)_LIBS),undefined)
-SYSTEM_$(SYSLIB_VAR)_LIBS := $(or $(shell pkg-config --libs $(SYSLIB_PC) 2>/dev/null),$(SYSLIB_DEFAULT_LIBS))
-endif
-
-# The result is "1 <version>" or "0 <reason>". The values go to the script in
-# its environment, in single quotes.
-SYSLIB_PROBE := $(shell XG_LIB='$(SYSLIB_NAME)' XG_ROOT='$(SYSLIB_DIR)/..' \
-                  XG_OBJ='$(THIRD_PARTY_PROBE_DIR)' XG_CXX='$(CXX)' \
-                  XG_CXXFLAGS='$(or $(CXXFLAGS),-O2) $(THREAD_FLAGS)' \
-                  XG_LDFLAGS='$(LDFLAGS)' \
-                  XG_CFLAGS='$(SYSTEM_$(SYSLIB_VAR)_CFLAGS)' \
-                  XG_LIBS='$(SYSTEM_$(SYSLIB_VAR)_LIBS)' \
-                  sh '$(SYSLIB_DIR)/../../lock.sh' \
-                  '$(THIRD_PARTY_PROBE_DIR)/$(SYSLIB_NAME)-probe.lock' \
-                  sh '$(SYSLIB_DIR)/system-probe.sh')
+# The result is "1 <version>" or "0 <reason>" (system-flags.mk).
+SYSLIB_PROBE := $(shell $(PROBE_COMMAND_$(SYSLIB_NAME)))
 
 ifeq ($(firstword $(SYSLIB_PROBE)),1)
 SYSLIB_USE := 1
