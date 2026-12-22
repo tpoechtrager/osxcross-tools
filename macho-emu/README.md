@@ -689,6 +689,10 @@ the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOL
 [tests/asan/TESTS](tests/asan/TESTS) has a known difference and prints `limit`. `ASAN_PREBUILT=1` runs programs that  
 an earlier run built (for a host without SDK and ld64, such as a phone).
 
+All tests pass for x86_64 (`--native` and Unicorn) and arm64 (Unicorn). On an aarch64 host with 39-bit  
+addresses, such as an Android phone, ASan does not start natively: the macOS runtimes of LLVM and of Xcode's  
+clang need 16 TB for their shadow memory and stop with "Unable to find a memory range for dynamic shadow".  
+
 ### Native mode
 
 `./emu-run-native ./program` is shorthand for `./emu-run --native --host-env ./program`.  
