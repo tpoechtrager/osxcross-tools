@@ -37,7 +37,8 @@ enum MappingOp : uint64_t {
   SpawnArgs = 8,
   RealThreads = 9,
   SetName = 10, // address, size, prot hold the 24 bytes of the name
-  Addr32 = 11
+  Addr32 = 11,
+  MapShm = 12 // address, size, prot | the segment id in the bits above: shmat
 };
 
 // The kind of a message of the helper after the register block.
@@ -65,6 +66,8 @@ public:
   // rest of the range is a memfd.
   bool mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, uint64_t off,
                uint64_t filesize, bool guest_writes) override;
+
+  bool mapShm(uint64_t addr, uint64_t size, int prot, int shmid, uint64_t shmbytes, bool readOnly) override;
 
   bool mapHostFile(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes,
                    bool writable) override;
@@ -139,6 +142,9 @@ private:
     std::shared_ptr<uint64_t>
         view; // bytes of the mapping that are still mapped (shared by split pieces)
   };
+
+  bool mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64_t off, uint64_t filebytes, bool writable,
+                 bool shm);
 
   struct Op {
     MappingOp kind;

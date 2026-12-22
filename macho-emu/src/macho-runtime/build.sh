@@ -119,6 +119,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/time-zon
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strptime.c" -o "$O/obj/strptime.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported.c" -o "$O/obj/unsupported.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysv-ipc.c" -o "$O/obj/sysv-ipc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sockets.c" -o "$O/obj/sockets.o"

@@ -1,0 +1,29 @@
+ftok id byte 101
+val 2
+op(0, -1, IPC_NOWAIT): -1 EAGAIN
+pid 1
+all 4 5 6 ncnt 0 zcnt 0
+nsems 3 mode 600 uid 1 ctime 1
+mode 640
+semget(IPC_PRIVATE, 0, 0600): -1 EINVAL
+attached 1
+hello hello 0
+segsz 100000 nattch 3 cpid 1
+write from the segment: hello
+nattch 1
+after IPC_RMID hello
+shmdt(a): -1 EINVAL
+shmctl(shm, IPC_STAT, &mds): -1 EINVAL
+msgget(named, IPC_CREAT | IPC_EXCL | 0600): -1 EEXIST
+same 1
+qnum 2 cbytes 13 lspid 1
+msgrcv(queue, &m, 2, 3, IPC_NOWAIT): -1 E2BIG
+msgrcv(queue, &m, sizeof m.text, 9, IPC_NOWAIT): -1 ENOMSG
+msgrcv(queue, &m, sizeof m.text, -2, 0): 7 
+got 2 second
+msgrcv(queue, &m, 2, 0, MSG_NOERROR): 2 
+got 3 th
+thread got 7 seven
+msgget(named, 0): -1 ENOENT
+semctl(sem, 0, GETVAL): -1 EINVAL
+done

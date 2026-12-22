@@ -31,6 +31,12 @@ public:
     return false;
   }
 
+  // shmat of the System V segment SHMID of SHMBYTES: ADDR..ADDR+SIZE shows the segment and zeros after it. Unmap
+  // detaches it. False when the runner cannot attach it.
+  virtual bool mapShm(uint64_t, uint64_t, int, int, uint64_t, bool) {
+    return false;
+  }
+
   // A pointer to the N bytes at ADDR in this process, valid until the range is unmapped, or null
   // when there is none (the caller then reads and writes through read/write). WRITE: the caller
   // will modify the bytes.

@@ -818,6 +818,9 @@ Real implementations of the functions that are easy to miss:
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
   missing.  
 - Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
+- System V IPC: `ftok`, `semget`, `semop`, `semctl`, `shmget`, `shmat`, `shmdt`, `shmctl`, `msgget`, `msgsnd`,  
+  `msgrcv` and `msgctl`. The semaphore sets, segments and queues are those of the host (see `ipcs`), with its  
+  limits, and they stay there until the program removes them.  
 - Mach: `mach_task_self`, `mach_host_self`, `host_page_size` (16 KiB on arm64 and arm64_32,  
   4 KiB on x86_64, i386 and 32-bit ARM), the host and task queries and the semaphores of  
   [System queries](#system-queries), `vm_allocate`, `vm_deallocate`, `vm_remap`, `vm_protect` and the  
