@@ -11,6 +11,7 @@ pipe reader closed: 1 flags 0x8001
 clear first: 1 [filter -1 flags 0x21 fflags 0x0 data 2 udata 14]
 clear second: 0
 clear more: 1 [filter -1 flags 0x21 fflags 0x0 data 3 udata 14]
+clear after a read: 1 [filter -1 flags 0x21 fflags 0x0 data 2 udata 14]
 oneshot: 1 [filter -1 flags 0x11 fflags 0x0 data 1 udata 21]
 oneshot gone: 0
 oneshot delete: -1 errno 2
@@ -34,6 +35,10 @@ socket writable: 2 data>0 1
 socket shutdown: 1 [filter -1 flags 0x8001 fflags 0x0 data 10 udata 41]
 listen none: 0
 listen two: 1 data>=1 1
+connect to nothing: -1 errno 61
+tcp connect: -1 errno 36
+refused: 1 eof 1
+SO_ERROR: 61
 file at 4 of 10: 1 [filter -1 flags 0x1 fflags 0x0 data 6 udata 51]
 file at end: 0
 file write: 1 [filter -2 flags 0x1 fflags 0x0 data 1 udata 52]

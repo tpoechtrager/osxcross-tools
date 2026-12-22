@@ -16,6 +16,8 @@
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/un.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -99,6 +101,8 @@ static void pipes(void) {
   poll1(kq, "clear second", &zero);
   write(p[1], "c", 1);
   poll1(kq, "clear more", &zero);
+  read(p[0], &ch[0], 1);
+  poll1(kq, "clear after a read", &zero);
   close(p[0]);
   close(p[1]);
   close(kq);
@@ -196,7 +200,37 @@ static void sockets(void) {
   close(c1);
   close(c2);
   close(ls);
+
+  /* A non-blocking connect that fails: EVFILT_WRITE with EV_EOF, and SO_ERROR still has the error. */
+  change(kq, ls, EVFILT_READ, EV_DELETE, 0, 0, 0);
+  int c = socket(AF_UNIX, SOCK_STREAM, 0);
+  fcntl(c, F_SETFL, O_NONBLOCK);
+  int r = connect(c, (struct sockaddr*)&a, sizeof a);
+  printf("connect to nothing: %d errno %d\n", r, errno);
   unlink(a.sun_path);
+  c1 = socket(AF_INET, SOCK_STREAM, 0);
+  struct sockaddr_in in;
+  memset(&in, 0, sizeof in);
+  in.sin_family = AF_INET;
+  in.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t inlen = sizeof in;
+  bind(c1, (struct sockaddr*)&in, sizeof in);
+  getsockname(c1, (struct sockaddr*)&in, &inlen);
+  close(c1); /* nothing listens on the port now */
+  c2 = socket(AF_INET, SOCK_STREAM, 0);
+  fcntl(c2, F_SETFL, O_NONBLOCK);
+  r = connect(c2, (struct sockaddr*)&in, sizeof in);
+  printf("tcp connect: %d errno %d\n", r, errno);
+  change(kq, c2, EVFILT_WRITE, EV_ADD, 0, 0, 44);
+  struct timespec sec = {5, 0};
+  n = kevent(kq, NULL, 0, ev, 4, &sec);
+  printf("refused: %d eof %d\n", n, n == 1 && (ev[0].flags & EV_EOF) != 0);
+  int err = 0;
+  socklen_t elen = sizeof err;
+  getsockopt(c2, SOL_SOCKET, SO_ERROR, &err, &elen);
+  printf("SO_ERROR: %d\n", err);
+  close(c);
+  close(c2);
   close(kq);
 }
 

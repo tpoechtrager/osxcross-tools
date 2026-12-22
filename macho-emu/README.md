@@ -868,8 +868,9 @@ Real implementations of the functions that are easy to miss:
   Darwin. As there, a kqueue takes either `kevent` or `kevent64` (the other fails with `EINVAL`), and it is not  
   inherited by `fork`. Missing: the other filters (`EINVAL`), `NOTE_FORK`, `NOTE_EXEC`  
   and `NOTE_SIGNAL` of `EVFILT_PROC` (accepted, never reported), `kevent_qos`, and `poll` or `select` on a kqueue  
-  descriptor (never ready). `EV_CLEAR` on a pipe or socket reports again when the byte count changes, so data  
-  that arrives after a read of the same amount is missed. A listening socket reports 1 in `data`, not the number of  
+  descriptor (never ready). `EV_CLEAR` on a socket reports again when the byte count grew since the last `kevent`,  
+  so data that arrives after a read of the same amount is missed. On a pipe any change of the count reports, as  
+  on Darwin. The `fflags` of `EV_EOF` are 0, not the error of the socket. A listening socket reports 1 in `data`, not the number of  
   connections that wait.
 - Standard I/O (`FILE`, [libc/stdio.c](src/macho-runtime/libc/stdio.c) and  
   [libc/stdio-extra.c](src/macho-runtime/libc/stdio-extra.c)), as in the BSD libc of Darwin: a buffer  

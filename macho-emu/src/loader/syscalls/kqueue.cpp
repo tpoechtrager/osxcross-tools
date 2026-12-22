@@ -723,26 +723,22 @@ bool Kqueues::ready(Queue& q, Knote& k, short revents, KEvent& e) {
         return false;
       }
 
+      // EV_CLEAR: only a new state. Darwin wakes the knotes of a pipe on every read and write, so any other count
+      // is new there; on a socket only new data or a new EOF is, approximated by a count that grew since the last
+      // check (a read between two checks may hide new data of the same amount).
       if (k.kev.flags & EvClear) {
-        if (data == k.lastData && eof == k.lastEof) {
-          return false;
-        }
-
+        bool fresh = (k.kind == Kind::Pipe ? data != k.lastData : data > k.lastData) || (eof && !k.lastEof);
         k.lastData = data;
         k.lastEof = eof;
+
+        if (!fresh) {
+          return false;
+        }
       }
 
+      // fflags stays 0: SO_ERROR would clear the error of the socket on the host before the program reads it.
       if (eof) {
         e.flags |= EvEof;
-
-        if (k.kind == Kind::Socket) {
-          int err = 0;
-          socklen_t len = sizeof err;
-
-          if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len) == 0 && err) {
-            e.fflags = (uint32_t)socketError(err);
-          }
-        }
       }
 
       e.data = data;
