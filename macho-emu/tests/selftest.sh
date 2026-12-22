@@ -252,6 +252,7 @@ getopt-long getopt-long 0
 args-layout args-layout 0 -- --env A=1 --env BB=22
 stack-min stack-min 0
 netdb-services netdb-services 0
+pipe2 pipe2 0
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0

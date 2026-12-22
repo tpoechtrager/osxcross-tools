@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/resource.h>
@@ -581,6 +582,27 @@ int pipe(int fds[2]) {
   if (r < 0) {
     errno = -r;
     return -1;
+  }
+
+  return 0;
+}
+
+/* New in macOS 27; the SDK declares it weak, and programs built for older versions call it when their configure
+   script found it. The flags are set after the pipe is made, not atomically. */
+int pipe2(int fds[2], int flags) {
+  if (flags & ~(O_CLOEXEC | O_NONBLOCK)) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  if (pipe(fds))
+    return -1;
+
+  for (int i = 0; i < 2; i++) {
+    if ((flags & O_CLOEXEC) && fcntl(fds[i], F_SETFD, FD_CLOEXEC))
+      return -1;
+    if ((flags & O_NONBLOCK) && fcntl(fds[i], F_SETFL, O_NONBLOCK))
+      return -1;
   }
 
   return 0;
