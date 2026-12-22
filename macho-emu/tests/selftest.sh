@@ -328,6 +328,9 @@ TABLE="$TABLE
 vm-region vm-region 0
 vm-region-far vm-region 0 -- --env FAR=36"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed 's/^\(vm-region-far .*FAR=\)36$/\140/')
+# Thread lists for LeakSanitizer (libc/mach.c): only the calling thread, which cannot be suspended.
+TABLE="$TABLE
+mach-threads mach-threads 0"
 # Locales, multibyte characters, wide characters and iconv (libc/locale.c and the files next to it). locale-wide is
 # compared with the output of the same program on the host, locale-mac1 and locale-mac2 with what macOS 26 prints.
 if [ $EMU_ARCH != armv6 ]; then

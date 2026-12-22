@@ -118,3 +118,39 @@ int host_page_size(port_t host, u32* size) {
   *size = (u32)getpagesize();
   return 0; /* KERN_SUCCESS */
 }
+
+/* Thread lists and control, as LeakSanitizer stops the world with them. Only the calling thread is listed; the
+   threads cannot be suspended and their registers cannot be read. The list is memory of vm_allocate, which the
+   caller gives back with vm_deallocate. */
+extern unsigned mach_thread_self(void);
+
+int task_threads(port_t task, port_t** list, unsigned* count) {
+  u32 a = 0;
+
+  if (task != mach_task_self_)
+    return 4; /* KERN_INVALID_ARGUMENT */
+  if (vm_allocate(task, &a, (u32)getpagesize(), 1) != 0)
+    return 6; /* KERN_RESOURCE_SHORTAGE */
+  *list = (port_t*)a;
+  (*list)[0] = mach_thread_self();
+  *count = 1;
+  return 0;
+}
+
+int thread_suspend(port_t thread) {
+  (void)thread;
+  return 4; /* KERN_INVALID_ARGUMENT */
+}
+
+int thread_resume(port_t thread) {
+  (void)thread;
+  return 4;
+}
+
+int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count) {
+  (void)thread;
+  (void)flavor;
+  (void)state;
+  (void)count;
+  return 4;
+}
