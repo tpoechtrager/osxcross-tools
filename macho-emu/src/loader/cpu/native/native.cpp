@@ -31,15 +31,15 @@
 namespace native {
 const Area AREA32 = {0xe0000000ull, 1ull << 32};
 const Area AREA64 = {0x4000000000ull, 0x4001000000ull};
-const Slots SLOTS_A32 = {16, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
-const Slots SLOTS_A64 = {33, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
+const Slots SLOTS_A32 = {18, 4, 15, 14, 13, 7, 12, {0, 1, 2, 3, 4, 5}, 0};
+const Slots SLOTS_A64 = {34, 8, 32, 30, 31, 29, 16, {0, 1, 2, 3, 4, 5}, 0};
 
-// x86_64: rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, -, rbp; the role LR is the stack
-// pointer.
-const Slots SLOTS_X86 = {16, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
+// x86_64: rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags; the role LR is the
+// stack pointer.
+const Slots SLOTS_X86 = {18, 8, 10, 7, 7, 12, 0, {1, 2, 3, 4, 5, 6}, 0};
 
-// i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip (the registers of macho-runtime/syscalls/sys-i386.S).
-const Slots SLOTS_I386 = {9, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
+// i386: eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags.
+const Slots SLOTS_I386 = {10, 4, 8, 7, 7, 6, 0, {1, 2, 3, 4, 5, 6}, 0};
 
 static double nowS() {
   timespec ts;
@@ -192,18 +192,18 @@ void NativeCpu::kickThread(uint64_t id) {
 
 // The slots of the register block in the order of Darwin's thread state (see Cpu::threadState); -1: not in the
 // block (the helper keeps it in the context).
-static int stateSlot(bool x86, bool i386, bool a32, int i) {
+static int stateSlot(bool x86, bool i386, int i) {
   if (x86) {
-    static const int s[21] = {0, -1, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, -1, -1, -1, -1, 10, -1, -1, -1, -1};
+    static const int s[21] = {0, 11, 8, 3, 1, 2, 12, 7, 5, 6, 4, 9, 13, 14, 15, 16, 10, 17, -1, -1, -1};
     return s[i];
   }
 
   if (i386) { // eax, ebx, ecx, edx, edi, esi, ebp, esp, ss, eflags, eip, cs, ds, es, fs, gs
-    static const int s[16] = {0, 3, 1, 2, 5, 4, 6, 7, -1, -1, 8, -1, -1, -1, -1, -1};
+    static const int s[16] = {0, 3, 1, 2, 5, 4, 6, 7, -1, 9, 8, -1, -1, -1, -1, -1};
     return s[i];
   }
 
-  return a32 ? (i < 16 ? i : -1) : (i < 33 ? i : -1);
+  return i; // ARM and arm64: the same order
 }
 
 std::vector<uint64_t> NativeCpu::threadState() {
@@ -211,12 +211,12 @@ std::vector<uint64_t> NativeCpu::threadState() {
   std::vector<uint64_t> v(x86 ? 21 : i386 ? 16 : a32 ? 17 : 34);
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, i386, a32, (int)i);
+    int s = stateSlot(x86, i386, (int)i);
     v[i] = s < 0 ? 0 : C().regs[s];
   }
 
   if (a32) { // the Thumb bit of the pc is the T bit of the CPSR
-    v[16] = (v[15] & 1) << 5;
+    v[16] = (v[16] & ~0x20ull) | (v[15] & 1) << 5;
     v[15] &= ~1ull;
   }
 
@@ -227,7 +227,7 @@ void NativeCpu::setThreadState(const std::vector<uint64_t>& v) {
   bool a32 = slots->wsize == 4 && !i386;
 
   for (size_t i = 0; i < v.size(); i++) {
-    int s = stateSlot(x86, i386, a32, (int)i);
+    int s = stateSlot(x86, i386, (int)i);
 
     if (s >= 0) {
       C().regs[s] = v[i] & wmask;

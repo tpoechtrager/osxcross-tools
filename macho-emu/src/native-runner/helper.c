@@ -28,16 +28,16 @@
  * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
  * the handler runs futex and sched_yield itself, and a thread that ends clears and wakes its tid word, tells the
  * loader and exits.
- * A context is what the register block does not hold: all other general registers, the flags (eflags, pstate,
- * cpsr) and the FP and SIMD registers (slot 0: the state at the start of the program, for new threads). The
+ * A context is what the register block does not hold: the segment registers, the flags that a program cannot set (the
+ * block has the others) and the FP and SIMD registers (slot 0: the state at the start of the program, for new threads). The
  * loader keeps the contexts of the threads that do not run; the helper keeps one slot for each.
  * The time slice is a one-shot timer (SIGALRM) that the helper arms each time it continues the program.
- * The register block has REGS slots: r0-r12, sp, lr, pc (32-bit words) on ARM; x0-x30, sp, pc on aarch64;
- * rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, -, rbp on x86_64 (64-bit words); eax, ecx, edx, ebx,
- * esi, edi, ebp, esp, eip on i386 (32-bit words, the registers of macho-runtime/syscalls/sys-i386.S). */
+ * The register block has REGS slots: r0-r12, sp, lr, pc, cpsr, - (32-bit words) on ARM; x0-x30, sp, pc, pstate on
+ * aarch64; rax, rdi, rsi, rdx, r10, r8, r9, rsp, rcx, r11, rip, rbx, rbp, r12-r15, rflags on x86_64 (64-bit words);
+ * eax, ecx, edx, ebx, esi, edi, ebp, esp, eip, eflags on i386 (32-bit words). */
 #if defined(__arm__)
 typedef unsigned int reg_t;
-#define REGS 16
+#define REGS 18 /* even: 64-bit words follow the block */
 #define AUDIT_ARCH 0x40000028u
 #define NR_read 3
 #define NR_write 4
@@ -70,7 +70,7 @@ typedef unsigned int reg_t;
 #define S_RET 0
 #elif defined(__aarch64__)
 typedef unsigned long reg_t;
-#define REGS 33
+#define REGS 34
 #define AUDIT_ARCH 0xc00000b7u
 #define NR_read 63
 #define NR_write 64
@@ -103,7 +103,7 @@ typedef unsigned long reg_t;
 #define S_RET 0
 #elif defined(__x86_64__)
 typedef unsigned long reg_t;
-#define REGS 16
+#define REGS 18
 #define AUDIT_ARCH 0xc000003eu
 #define NR_read 0
 #define NR_write 1
@@ -137,7 +137,7 @@ typedef unsigned long reg_t;
 #define S_RET 0
 #elif defined(__i386__)
 typedef unsigned int reg_t;
-#define REGS 9
+#define REGS 10
 #define AUDIT_ARCH 0x40000003u
 #define NR_read 3
 #define NR_write 4
@@ -494,11 +494,12 @@ static int getmsg(struct hthr* t) {
 #define CTX_KEEP(i) 0
 #define CTX_FP 304 /* the VFP record of uc_regspace, without its header */
 #define TFLAG 0x20u
+#define USER_FLAGS 0xf80f0000u /* N, Z, C, V, Q, GE */
 
 static void from_uc(reg_t* R, void* uc) {
   reg_t* r = UC_REGS(uc);
 
-  for (int i = 0; i < REGS; i++)
+  for (int i = 0; i < CTX_REGS; i++)
     R[i] = r[i];
   R[15] |= (r[16] >> 5) & 1; /* the Thumb bit travels in bit 0 of the pc, as in Unicorn */
 }
@@ -506,10 +507,10 @@ static void from_uc(reg_t* R, void* uc) {
 static void to_uc(reg_t* R, void* uc) {
   reg_t* r = UC_REGS(uc);
 
-  for (int i = 0; i < REGS; i++)
+  for (int i = 0; i < 15; i++)
     r[i] = R[i];
   r[15] = R[15] & ~1u;
-  r[16] = (r[16] & ~TFLAG) | ((R[15] & 1) << 5);
+  r[16] = (r[16] & ~(TFLAG | USER_FLAGS)) | ((R[15] & 1) << 5) | (R[16] & USER_FLAGS);
 }
 
 /* The record with the VFP and NEON registers in uc_regspace: its body, and the size of that. */
@@ -548,8 +549,9 @@ static void from_uc(reg_t* R, void* uc) {
 static void to_uc(reg_t* R, void* uc) {
   reg_t* r = UC_REGS(uc);
 
-  for (int i = 0; i < REGS; i++)
+  for (int i = 0; i < CTX_FLAGS; i++)
     r[i] = R[i];
+  r[CTX_FLAGS] = (r[CTX_FLAGS] & ~0xf0000000ul) | (R[CTX_FLAGS] & 0xf0000000ul); /* N, Z, C, V */
 }
 
 static char* fp_area(void* uc, u32* size) {
@@ -580,7 +582,7 @@ static reg_t start_flags(reg_t f) {
 #define SI_SYSCALL 24
 
 /* gregs of x86_64 (R8 = 0, R9, R10, R11, R12-R15, RDI = 8, RSI, RBP, RBX, RDX, RAX = 13, RCX, RSP, RIP = 16) for the slots */
-static const signed char gi[REGS] = {13, 8, 9, 12, 2, 0, 1, 15, 14, 3, 16, -1, 10, -1, -1, -1};
+static const signed char gi[REGS] = {13, 8, 9, 12, 2, 0, 1, 15, 14, 3, 16, 11, 10, 4, 5, 6, 7, CTX_FLAGS};
 #else
 /* uc_mcontext.gregs of i386: GS = 0, FS, ES, DS, EDI = 4, ESI, EBP, ESP, EBX, EDX, ECX, EAX = 11, TRAPNO, ERR,
  * EIP = 14, CS, EFL = 16, UESP, SS. A context keeps the segment registers of a new thread (the start state). */
@@ -592,23 +594,26 @@ static const signed char gi[REGS] = {13, 8, 9, 12, 2, 0, 1, 15, 14, 3, 16, -1, 1
 #define FP_LEGACY 112 /* struct _fpstate_32: the fsave header in front of the fxsave area */
 #define SI_SYSCALL 16
 
-static const signed char gi[REGS] = {11, 10, 9, 8, 5, 4, 6, 7, 14};
+static const signed char gi[REGS] = {11, 10, 9, 8, 5, 4, 6, 7, 14, CTX_FLAGS};
 #endif
 
 #if defined(__x86_64__) || defined(__i386__)
+#define USER_FLAGS 0xcd5 /* CF, PF, AF, ZF, SF, DF, OF */
+
 static void from_uc(reg_t* R, void* uc) {
   const reg_t* g = UC_REGS(uc);
 
   for (int i = 0; i < REGS; i++)
-    R[i] = gi[i] < 0 ? 0 : g[(int)gi[i]];
+    R[i] = g[(int)gi[i]];
 }
 
 static void to_uc(reg_t* R, void* uc) {
   reg_t* g = UC_REGS(uc);
+  reg_t flags = (g[CTX_FLAGS] & ~(reg_t)USER_FLAGS) | (R[REGS - 1] & USER_FLAGS);
 
   for (int i = 0; i < REGS; i++)
-    if (gi[i] >= 0)
-      g[(int)gi[i]] = R[i];
+    g[(int)gi[i]] = R[i];
+  g[CTX_FLAGS] = flags;
 }
 
 /* The xsave area that uc_mcontext.fpregs points to (after the 23 gregs of x86_64, the 19 of i386); its software

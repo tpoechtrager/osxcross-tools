@@ -88,8 +88,9 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   request contains four words. Map requests also pass a descriptor via `SCM_RIGHTS`. For a  
   private file mapping the protection occupies the low byte of the fourth word and the page  
   offset occupies the remaining bits. Three more requests save a thread's context into a helper  
-  slot, load it from a slot and set the time slice. The helper saves what the register block lacks  
-  (other registers, flags, FP and SIMD state) from the signal context. Its timer signal reports the  
+  slot, load it from a slot and set the time slice. The register block has the general  
+  registers and the flags; the helper saves the rest (segment registers, FP and SIMD state) from the signal  
+  context. Its timer signal reports the  
   end of a slice like a system call, with the kind of the message after the registers. The loader  
   sends the same signal to interrupt the program for a guest signal (`kick`). A fault of the program  
   (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) is a message of its own, with the signal, `si_code` and  

@@ -815,10 +815,8 @@ Limits:
   `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
   a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
-  program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
-  no `rbx` and `r12` to `r15`; on i386: no `eflags` and segment registers), the others read as 0. They are  
-  restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
-  restored. A handler cannot change the segment registers of i386.
+  program. With `--native`, the segment registers in `uc_mcontext` read as 0. The FP and SIMD registers are not  
+  in `uc_mcontext` in either mode, but they are restored. A handler cannot change the segment registers of i386.
 - `ITIMER_VIRTUAL` counts the user time of the program and `ITIMER_PROF` its user and system time: with `--native`  
   that of the helper, under Unicorn that of the loader. The loader looks at them every 2 ms; the user time of the  
   helper comes in clock ticks (10 ms on most hosts). `kill` with pid 0 or -1 only  
