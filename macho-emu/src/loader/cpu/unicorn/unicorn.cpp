@@ -102,11 +102,127 @@ public:
   struct Block {
     uint8_t* p;
     uint64_t size;
-    bool anon; // anonymous memory of map (not a file): discard can give the pages back
   };
 
-  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, large map)
+  std::map<uint64_t, Block> blocks; // guest ranges that are host memory (mapFile, mapHostFile)
+
+  // A mapping of LazyMap bytes or more (the shadow memory of AddressSanitizer: terabytes) is host memory with
+  // MAP_NORESERVE, whose pages exist once they are touched. Unicorn does not get it as one region: uc_mem_unmap and a
+  // split of a region (mprotect or munmap of a part, MAP_FIXED over a part) take time in proportion to the size of
+  // the region, about 15 s per terabyte, and AddressSanitizer maps parts of its reservations again and again. Instead
+  // onInvalid gives Unicorn the piece of at most LazyPiece bytes around an address when the program first touches
+  // it, and protect and unmap only change the pieces that exist.
+  struct Lazy {
+    uint64_t end;
+    int prot;
+    uint8_t* p; // the host memory of the start
+  };
+
   static const uint64_t LazyMap = 1ull << 32;
+  static const uint64_t LazyPiece = 1ull << 26;
+  std::map<uint64_t, Lazy> lazy;       // [start, end) with one protection
+  std::map<uint64_t, uint64_t> pieces; // [start, end) of lazy that are regions of Unicorn: a piece is the part of
+                                       // one range of lazy in one aligned block of LazyPiece bytes
+
+  std::map<uint64_t, Lazy>::iterator lazyAt(uint64_t a) {
+    auto it = lazy.upper_bound(a);
+
+    if (it == lazy.begin() || a >= (--it)->second.end) {
+      return lazy.end();
+    }
+
+    return it;
+  }
+
+  // A range of lazy and a piece that contain X start at X from now on.
+  void lazySplit(uint64_t x) {
+    auto it = lazyAt(x);
+
+    if (it != lazy.end() && it->first < x) {
+      Lazy l = it->second;
+      it->second.end = x;
+      lazy[x] = {l.end, l.prot, l.p + (x - it->first)};
+    }
+
+    auto pt = pieces.upper_bound(x);
+
+    if (pt != pieces.begin() && (--pt)->first < x && x < pt->second) {
+      uint64_t e = pt->second;
+      pt->second = x;
+      pieces[x] = e;
+    }
+  }
+
+  // Unicorn gets the pieces of [a, a + n) that are lazy and not yet regions. False if there was none.
+  bool lazyTouch(uint64_t a, uint64_t n) {
+    bool added = false;
+
+    for (uint64_t x = a; x < a + n;) {
+      auto it = lazyAt(x);
+
+      if (it == lazy.end()) {
+        break;
+      }
+
+      uint64_t cell = x & ~(LazyPiece - 1), s = std::max(it->first, cell),
+               e = std::min(it->second.end, cell + LazyPiece);
+
+      if (!pieces.count(s)) {
+        if (ucf->mem_map_ptr(uc, s, e - s, up(it->second.prot), it->second.p + (s - it->first)) != UC_ERR_OK) {
+          break;
+        }
+
+        pieces[s] = e;
+        added = true;
+      }
+
+      x = e;
+    }
+
+    return added;
+  }
+
+  // Calls LAZYFN(s, e) for the parts of [a, e) in lazy and OTHERFN(s, e) for the others, in order. False when one
+  // of them fails.
+  template <class F, class G> bool lazyWalk(uint64_t a, uint64_t e, F lazyFn, G otherFn) {
+    for (uint64_t x = a; x < e;) {
+      auto it = lazyAt(x);
+      uint64_t y;
+
+      if (it != lazy.end()) {
+        y = std::min(e, it->second.end);
+        lazyFn(x, y);
+      } else {
+        auto nx = lazy.upper_bound(x);
+        y = nx == lazy.end() ? e : std::min(e, nx->first);
+
+        if (!otherFn(x, y)) {
+          return false;
+        }
+      }
+
+      x = y;
+    }
+
+    return true;
+  }
+
+  bool overlaps(uint64_t addr, uint64_t end) {
+    auto it = lazy.lower_bound(end);
+    uc_mem_region* r = nullptr;
+    uint32_t n = 0;
+    bool found = it != lazy.begin() && (--it)->second.end > addr;
+
+    if (!found && ucf->mem_regions(uc, &r, &n) == UC_ERR_OK) {
+      for (uint32_t i = 0; i < n && !found; i++) {
+        found = r[i].begin < end && r[i].end >= addr;
+      }
+
+      ucf->free(r);
+    }
+
+    return found;
+  }
 
   // ---- Memory ----
   bool map(uint64_t addr, uint64_t size, int prot) override {
@@ -114,43 +230,78 @@ public:
       return ucf->mem_map(uc, addr, size, up(prot)) == UC_ERR_OK;
     }
 
-    // Unicorn allocates the memory of mem_map at once, which the kernel refuses for terabytes (the shadow memory
-    // of AddressSanitizer). Host memory with MAP_NORESERVE gets its pages when they are touched.
+    if (addr + size < addr || overlaps(addr, addr + size)) {
+      return false;
+    }
+
     void* p = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 
     if (p == MAP_FAILED) {
       return false;
     }
 
-    if (ucf->mem_map_ptr(uc, addr, size, up(prot), p) != UC_ERR_OK) {
-      munmap(p, size);
-      return false;
-    }
-
-    blocks[addr] = {(uint8_t*)p, size, true};
+    lazy[addr] = {addr + size, prot, (uint8_t*)p};
     return true;
   }
 
-  // The pages of a large anonymous mapping go back to the host instead of being overwritten with zeros page by page.
+  // The pages of a large mapping go back to the host instead of being overwritten with zeros page by page.
   bool discard(uint64_t addr, uint64_t size) override {
-    auto it = blocks.upper_bound(addr);
+    uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), e = addr + size;
+    bool all = e > addr && addr % hp == 0 && size % hp == 0;
 
-    if (it != blocks.begin() && (--it)->second.anon && addr + size <= it->first + it->second.size && addr + size > addr) {
-      uint64_t hp = (uint64_t)sysconf(_SC_PAGESIZE), off = addr - it->first;
+    lazyWalk(addr, e, [](uint64_t, uint64_t) {}, [&](uint64_t, uint64_t) { return all = false; });
 
-      if (off % hp == 0 && size % hp == 0) {
-        return madvise(it->second.p + off, size, MADV_DONTNEED) == 0;
-      }
+    if (!all) {
+      return Memory::discard(addr, size);
     }
 
-    return Memory::discard(addr, size);
+    return lazyWalk(addr, e, [&](uint64_t s, uint64_t t) {
+      auto it = lazyAt(s);
+      madvise(it->second.p + (s - it->first), t - s, MADV_DONTNEED);
+    }, [](uint64_t, uint64_t) { return false; });
   }
 
   bool protect(uint64_t addr, uint64_t size, int prot) override {
-    return ucf->mem_protect(uc, addr, size, up(prot)) == UC_ERR_OK;
+    if (lazy.empty()) {
+      return ucf->mem_protect(uc, addr, size, up(prot)) == UC_ERR_OK;
+    }
+
+    return lazyWalk(addr, addr + size, [&](uint64_t s, uint64_t e) {
+      lazySplit(s);
+      lazySplit(e);
+
+      for (auto it = lazy.lower_bound(s); it != lazy.end() && it->first < e; ++it) {
+        it->second.prot = prot;
+      }
+
+      for (auto pt = pieces.lower_bound(s); pt != pieces.end() && pt->first < e; ++pt) {
+        ucf->mem_protect(uc, pt->first, pt->second - pt->first, up(prot));
+      }
+    }, [&](uint64_t s, uint64_t e) { return ucf->mem_protect(uc, s, e - s, up(prot)) == UC_ERR_OK; });
   }
 
   bool unmap(uint64_t addr, uint64_t size) override {
+    if (lazy.empty()) {
+      return unmapRegions(addr, size);
+    }
+
+    return lazyWalk(addr, addr + size, [&](uint64_t s, uint64_t e) {
+      lazySplit(s);
+      lazySplit(e);
+
+      for (auto pt = pieces.lower_bound(s); pt != pieces.end() && pt->first < e;) {
+        ucf->mem_unmap(uc, pt->first, pt->second - pt->first);
+        pt = pieces.erase(pt);
+      }
+
+      for (auto it = lazy.lower_bound(s); it != lazy.end() && it->first < e;) {
+        munmap(it->second.p, it->second.end - it->first);
+        it = lazy.erase(it);
+      }
+    }, [&](uint64_t s, uint64_t e) { return unmapRegions(s, e - s); });
+  }
+
+  bool unmapRegions(uint64_t addr, uint64_t size) {
     bool ok = ucf->mem_unmap(uc, addr, size) == UC_ERR_OK;
 
     if (ok) { // the host memory of the blocks that overlap: unmap that part, keep the rest
@@ -162,16 +313,15 @@ public:
         if (s < end && addr < e) {
           uint64_t cs = std::max(s, addr), ce = std::min(e, end);
           uint8_t* p = it->second.p;
-          bool anon = it->second.anon;
           munmap(p + (cs - s), ce - cs);
           it = blocks.erase(it);
 
           if (s < cs) {
-            blocks[s] = {p, cs - s, anon};
+            blocks[s] = {p, cs - s};
           }
 
           if (ce < e) {
-            blocks[ce] = {p + (ce - s), e - ce, anon};
+            blocks[ce] = {p + (ce - s), e - ce};
           }
         } else {
           ++it;
@@ -209,7 +359,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {(uint8_t*)p, size, false};
+    blocks[addr] = {(uint8_t*)p, size};
     return true;
   }
 
@@ -226,7 +376,7 @@ public:
       return false;
     }
 
-    blocks[addr] = {p, size, false};
+    blocks[addr] = {p, size};
     return true;
   }
 
@@ -250,10 +400,27 @@ public:
     }
 
     ucf->free(r);
+
+    for (auto& l : lazy) { // the pieces of a range are inside it
+      if (l.second.end > addr && (!found || l.first <= *start)) {
+        *start = l.first;
+        *end = l.second.end;
+        *prot = l.second.prot;
+        found = true;
+        break;
+      }
+    }
+
     return found;
   }
 
   uint8_t* hostPtr(uint64_t addr, size_t n, bool) override {
+    auto l = lazyAt(addr);
+
+    if (l != lazy.end()) {
+      return n <= l->second.end - addr ? l->second.p + (addr - l->first) : nullptr;
+    }
+
     auto it = blocks.upper_bound(addr);
 
     if (it == blocks.begin()) {
@@ -267,10 +434,18 @@ public:
   }
 
   bool read(uint64_t addr, void* buf, size_t n) override {
+    if (!lazy.empty()) {
+      lazyTouch(addr, n);
+    }
+
     return ucf->mem_read(uc, addr, buf, n) == UC_ERR_OK;
   }
 
   bool write(uint64_t addr, const void* buf, size_t n) override {
+    if (!lazy.empty()) {
+      lazyTouch(addr, n);
+    }
+
     return ucf->mem_write(uc, addr, buf, n) == UC_ERR_OK;
   }
 
@@ -831,8 +1006,14 @@ private:
 
   // After the error, the PC of ARM32 is that of the start of the translated block, not of the faulting
   // instruction: the hook sees the right one.
-  static bool onInvalid(uc_engine*, uc_mem_type, uint64_t address, int, int64_t, void* user) {
+  static bool onInvalid(uc_engine*, uc_mem_type type, uint64_t address, int size, int64_t, void* user) {
     UnicornCpu* c = (UnicornCpu*)user;
+
+    if ((type == UC_MEM_READ_UNMAPPED || type == UC_MEM_WRITE_UNMAPPED || type == UC_MEM_FETCH_UNMAPPED) &&
+        c->lazyTouch(address, size > 0 ? (uint64_t)size : 1)) {
+      return true; // the access runs again
+    }
+
     c->badAddr = address;
     c->badPc = c->reg(R_PC);
     return false;

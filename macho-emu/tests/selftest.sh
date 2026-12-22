@@ -324,11 +324,13 @@ mem-guard-exec mem-guard 115 -- --env MODE=exec"
 [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed -E 's/^(mem-guard-[a-z]+ mem-guard) 115 /\1 112 /')
 # The address space as AddressSanitizer sees it (syscalls/vm-region.cpp): mach_vm_region_recurse, the limits of
 # task_info, MAP_FIXED far from the range of mmap. vm-region-far reserves a terabyte as the shadow memory of ASan
-# does; under Unicorn 16 GB, as munmap there takes time in proportion to the size (see README).
+# does.
 TABLE="$TABLE
 vm-region vm-region 0
-vm-region-far vm-region 0 -- --timeout 60 --env FAR=34"
-[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | sed 's/^\(vm-region-far .*FAR=\)34$/\140/')
+vm-region-far vm-region 0 -- --timeout 60 --env FAR=40"
+# A reservation of 4 TB, parts of which are mapped, protected and unmapped (the allocator of ASan).
+TABLE="$TABLE
+vm-reserve vm-reserve 0 -- --timeout 30"
 # Thread lists for LeakSanitizer (libc/mach.c): only the calling thread, which cannot be suspended.
 TABLE="$TABLE
 mach-threads mach-threads 0"

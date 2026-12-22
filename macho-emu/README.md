@@ -661,9 +661,10 @@ host has less than Darwin, the rest up to Darwin's limit is listed as one region
 
 `MAP_FIXED` also works outside the range of `mmap` if nothing but other such mappings lies there, below the  
 limit. AddressSanitizer reserves its shadow memory this way (16 TB on x86_64). Such a mapping costs no memory  
-until the program touches its pages. Under Unicorn, `munmap` and `mprotect` of a mapping of 4 GB or more (or of  
-a part of it) take time in proportion to the size of the mapping: about 15 seconds per terabyte for x86_64  
-and 6 minutes for arm64. `__mmap` and `__munmap` are `mmap` and `munmap`.
+until the program touches its pages. Under Unicorn, a mapping of 4 GB or more reaches the emulated CPU in  
+pieces of 64 MB when the program first touches them, so `munmap`, `mprotect` and `MAP_FIXED` over a part of  
+it only change the pieces that exist. (Unicorn takes time in proportion to the size of a region to split or  
+unmap it, about 15 seconds per terabyte.) `__mmap` and `__munmap` are `mmap` and `munmap`.
 
 ### AddressSanitizer
 
