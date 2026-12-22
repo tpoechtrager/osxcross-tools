@@ -54,7 +54,7 @@ struct blk {
 
 #define BLK_FREE 1
 #define BLK_ALIGNED 2 /* emu_aligned result, next is the real block */
-/* A block in use has its address, xor this constant, in next (see heap_mark). */
+/* A block in use has its address, xor this constant, in next (see blk_use). */
 #define BLK_MAGIC ((uintptr_t)0x6d616c6c6f634d4bULL)
 #define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages emu_discard has released */
 #define BLK_REQ 8     /* LP64: bits 32 and up of size are the size that malloc_size reports, divided by 16 */

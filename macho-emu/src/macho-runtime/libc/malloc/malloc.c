@@ -11,16 +11,30 @@
    stay mapped.  The largest number of threads that free has seen counts
    (heap_threads): a program that starts one group of threads after another
    needs the pages again.  Blocks above HEAP_BIG are mapped and unmapped for
-   each call.  heap_lock protects the lists and the counters.  */
+   each call.  heap_lock protects the lists and the counters.
+
+   The operations are separate: heap_get gives a free block, blk_use makes it a
+   block in use, and heap_account counts it.  */
 
 /* heap_lo and heap_hi span the memory of the heap: emu_heap_size recognizes a pointer that malloc did not return and
-   reports 0 for it, as Apple's malloc_size does. */
-static void heap_mark(struct blk* b) {
-  b->next = (struct blk*)((uintptr_t)b ^ BLK_MAGIC);
-  if ((uintptr_t)b < heap_lo || !heap_lo)
-    heap_lo = (uintptr_t)b;
-  if ((uintptr_t)b + sizeof *b + b->size > heap_hi)
-    heap_hi = (uintptr_t)b + sizeof *b + b->size;
+   reports 0 for it, as Apple's malloc_size does. They change when memory is mapped, before a block of it is given out;
+   emu_heap_size reads them without the lock. */
+static void heap_span(const void* p, size_t n) {
+  uintptr_t lo = (uintptr_t)p, hi = lo + n;
+
+  if (lo < heap_lo || !heap_lo)
+    __atomic_store_n(&heap_lo, lo, __ATOMIC_RELAXED);
+  if (hi > heap_hi)
+    __atomic_store_n(&heap_hi, hi, __ATOMIC_RELAXED);
+}
+
+static void* heap_map(size_t n) {
+  void* p = mmap(0, n, 3, 0x1002, -1, 0);
+
+  if ((intptr_t)p == -1 || !p)
+    return 0;
+  heap_span(p, n);
+  return p;
 }
 
 /* The capacity of a block, and the size that malloc_size reports for it. */
@@ -42,18 +56,18 @@ static size_t blk_usable(const struct blk* b) {
   return blk_cap(b);
 }
 
-/* A block of capacity sz above HEAP_DARWIN_SMALL gets the size of a request of n bytes on Darwin: whole pages. */
-static void heap_request(struct blk* b, size_t n) {
+/* Makes the free block B of capacity sz a block in use, for a request of n bytes. Above HEAP_DARWIN_SMALL it gets the
+   size of such a request on Darwin: whole pages. */
+static void blk_use(struct blk* b, size_t sz, size_t n) {
+  b->size = sz;
+  b->next = (struct blk*)((uintptr_t)b ^ BLK_MAGIC);
 #ifdef __LP64__
-  size_t sz = b->size;
-
   if (sz > HEAP_DARWIN_SMALL && sz <= HEAP_BIG) {
     size_t page = (size_t)getpagesize(), d = (n + page - 1) & ~(page - 1);
 
     b->size = sz | BLK_REQ | ((d >> 4) << 32);
   }
 #else
-  (void)b;
   (void)n;
 #endif
 }
@@ -95,69 +109,71 @@ static int heap_bin(size_t n, size_t* sz) {
   return i;
 }
 
+/* Takes a free block of capacity sz off the list of bin I. */
+static struct blk* heap_pop(int i, size_t sz) {
+  struct blk* b = heap_bins[i];
+
+  if (!b)
+    return 0;
+  heap_bins[i] = b->next;
+  if (sz > HEAP_CARVE) {
+    if (!b->next)
+      heap_tails[i] = 0;
+    heap_cached -= sz;
+    if (!(b->size & BLK_PURGED))
+      heap_dirty -= sz;
+  }
+  return b;
+}
+
+/* Cuts a block of capacity sz from the chunk. */
+static struct blk* heap_cut(size_t sz) {
+  struct blk* b = (struct blk*)heap_cur;
+
+  if ((size_t)(heap_end - heap_cur) < sz + sizeof *b)
+    return 0;
+  heap_cur += sz + sizeof *b;
+  return b;
+}
+
+static struct blk* heap_get(int i, size_t sz) {
+  struct blk* b = heap_pop(i, sz);
+
+  if (b)
+    return b;
+  if (sz > HEAP_CARVE)
+    return heap_map(sz + sizeof *b);
+  if ((b = heap_cut(sz)))
+    return b;
+
+  char* c = heap_map(HEAP_CHUNK);
+
+  if (!c)
+    return 0;
+  heap_cur = c;
+  heap_end = c + HEAP_CHUNK;
+  return heap_cut(sz);
+}
+
 static void* heap_alloc(size_t n) {
   struct blk* b;
   size_t sz;
-  int i;
 
   if (n > HEAP_BIG) {
     if (n > (size_t)-1 / 2)
       return 0;
-    sz = (n + sizeof *b + 0xfff) & ~(size_t)0xfff;
-    b = mmap(0, sz, 3, 0x1002, -1, 0);
+    sz = ((n + sizeof *b + 0xfff) & ~(size_t)0xfff) - sizeof *b;
+    b = heap_map(sz + sizeof *b);
+  } else {
+    int i = heap_bin(n, &sz);
 
-    if ((intptr_t)b == -1 || !b)
-      return 0;
-    b->size = sz - sizeof *b;
-    heap_mark(b);
-    heap_account(b->size);
-    return b + 1;
+    b = heap_get(i, sz);
   }
 
-  i = heap_bin(n, &sz);
-  if ((b = heap_bins[i])) {
-    heap_bins[i] = b->next;
-    if (sz > HEAP_CARVE) {
-      if (!b->next)
-        heap_tails[i] = 0;
-      heap_cached -= sz;
-      if (!(b->size & BLK_PURGED))
-        heap_dirty -= sz;
-    }
-    b->size = sz;
-    heap_mark(b);
-    heap_account(sz);
-    heap_request(b, n);
-    return b + 1;
-  }
-
-  if (sz > HEAP_CARVE) {
-    b = mmap(0, sz + sizeof *b, 3, 0x1002, -1, 0);
-
-    if ((intptr_t)b == -1 || !b)
-      return 0;
-    b->size = sz;
-    heap_mark(b);
-    heap_account(sz);
-    heap_request(b, n);
-    return b + 1;
-  }
-
-  if ((size_t)(heap_end - heap_cur) < sz + sizeof *b) {
-    char* c = mmap(0, HEAP_CHUNK, 3, 0x1002, -1, 0);
-
-    if ((intptr_t)c == -1 || !c)
-      return 0;
-    heap_cur = c;
-    heap_end = c + HEAP_CHUNK;
-  }
-
-  b = (struct blk*)heap_cur;
-  heap_cur += sz + sizeof *b;
-  b->size = sz;
-  heap_mark(b);
+  if (!b)
+    return 0;
+  blk_use(b, sz, n);
   heap_account(sz);
-  heap_request(b, n);
   return b + 1;
 }
 
@@ -294,15 +310,16 @@ void* calloc(size_t a, size_t b) {
    asks the other zones then), and the size that a request of n bytes gets. */
 size_t emu_heap_size(const void* p) {
   uintptr_t a = (uintptr_t)p;
+  uintptr_t lo = __atomic_load_n(&heap_lo, __ATOMIC_RELAXED), hi = __atomic_load_n(&heap_hi, __ATOMIC_RELAXED);
 
-  if (!p || (a & 15) || a < heap_lo + sizeof(struct blk) || a >= heap_hi)
+  if (!p || (a & 15) || a < lo + sizeof(struct blk) || a >= hi)
     return 0;
 
   const struct blk* b = (const struct blk*)p - 1;
 
   if (b->size & BLK_ALIGNED)
     b = b->next;
-  if ((uintptr_t)b < heap_lo || (uintptr_t)b >= heap_hi || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
+  if ((uintptr_t)b < lo || (uintptr_t)b >= hi || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
     return 0;
   return blk_usable(b);
 }

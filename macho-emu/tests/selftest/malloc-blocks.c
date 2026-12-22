@@ -1,0 +1,146 @@
+// Blocks around 1024 bytes, where the steps of 16 bytes end, and around 1008, up to which free clears: sizes, reuse,
+// aligned blocks, realloc, calloc, a double free, and the totals of malloc_zone_statistics.
+#include <setjmp.h>
+#include <signal.h>
+#include "malloc-test.h"
+
+static sigjmp_buf back;
+
+static void on_abort(int s) {
+  (void)s;
+  siglongjmp(back, 1);
+}
+
+static int aborts(void* p) {
+  if (sigsetjmp(back, 1))
+    return 1;
+  release(p);
+  return 0;
+}
+
+static int is_zero(const char* volatile p, size_t n) {
+  for (size_t i = 0; i < n; i++)
+    if (p[i])
+      return 0;
+  return 1;
+}
+
+static void sizes(void) {
+  static const size_t requests[] = {1, 16, 17, 992, 1007, 1008, 1009, 1024, 1025, 1040};
+
+  for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
+    size_t n = requests[i], usable;
+    void* p[40];
+
+    for (int k = 0; k < 40; k++) {
+      p[k] = fill(alloc(n), n, (unsigned)k);
+      usable = malloc_size(p[k]);
+      CHECK(usable >= n && usable == malloc_good_size(n) && !((uintptr_t)p[k] & 15));
+      if (n <= 1024)
+        CHECK(usable == ((n + 15) & ~(size_t)15));
+    }
+    for (int k = 0; k < 40; k++)
+      CHECK(intact(p[k], n, (unsigned)k));
+    for (int k = 0; k < 40; k++) {
+      release(p[k]);
+      CHECK(malloc_size(p[k]) == 0);
+    }
+
+    /* the block that was freed last comes back, and calloc clears it */
+    char* q = alloc(n);
+
+    memset(q, 0xaa, malloc_size(q));
+    release(q);
+    char* again = alloc_zero(1, n);
+    CHECK(again == q && is_zero(again, n));
+    release(again);
+
+    /* realloc within the block and out of it */
+    q = fill(alloc(n), n, 7);
+    usable = malloc_size(q);
+    CHECK(resize(q, usable) == q && intact(q, n, 7));
+    char *copy = alloc(n), *moved;
+    memcpy(copy, q, n);
+    moved = resize(q, usable + 1);
+    CHECK(moved && moved != q && !memcmp(moved, copy, n));
+    release(moved);
+    release(copy);
+  }
+}
+
+/* The request with the alignment decides which list the real block belongs to, not the size that malloc_size reports. */
+static void aligned(void) {
+  static const size_t aligns[] = {32, 64, 512, 1024, 4096};
+
+  for (unsigned a = 0; a < sizeof aligns / sizeof *aligns; a++)
+    for (size_t n = 16; n <= 1100; n += n < 900 ? 97 : 16) {
+      void* p[20];
+
+      for (int round = 0; round < 3; round++) {
+        for (int k = 0; k < 20; k++) {
+          CHECK(posix_memalign(&p[k], aligns[a], n) == 0);
+          CHECK(!((uintptr_t)p[k] & (aligns[a] - 1)) && malloc_size(p[k]) >= n);
+          fill(p[k], n, (unsigned)k);
+        }
+        for (int k = 0; k < 20; k++)
+          CHECK(intact(p[k], n, (unsigned)k));
+        for (int k = 0; k < 20; k++)
+          release(p[k]);
+      }
+    }
+}
+
+static void double_free(void) {
+  static const size_t requests[] = {16, 64, 1008, 1024, 1040, 5000};
+
+  CHECK(signal(SIGABRT, on_abort) != SIG_ERR);
+  for (unsigned i = 0; i < sizeof requests / sizeof *requests; i++) {
+    void* p[200];
+
+    for (int k = 0; k < 200; k++)
+      p[k] = alloc(requests[i]);
+    for (int k = 0; k < 200; k++)
+      release(p[k]);
+    CHECK(aborts(p[199]) && aborts(p[0]) && aborts(p[100]));
+
+    void* a;
+    CHECK(posix_memalign(&a, 256, requests[i]) == 0);
+    release(a);
+    CHECK(aborts(a));
+
+    void* q = alloc(requests[i]); /* the heap still works */
+    CHECK(!aborts(q));
+  }
+  signal(SIGABRT, SIG_DFL);
+}
+
+static void statistics(void) {
+  void* p[30];
+  malloc_statistics_t before = heap_statistics(), peak, after;
+
+  for (int round = 0; round < 3; round++) {
+    for (int k = 0; k < 30; k++)
+      p[k] = alloc((size_t)(k % 3 ? 100 : 3000));
+    size_t large = malloc_size(p[0]);
+
+    peak = heap_statistics();
+    CHECK(peak.blocks_in_use == before.blocks_in_use + 30);
+    CHECK(peak.size_in_use == before.size_in_use + 20 * 112 + 10 * large);
+    CHECK(peak.max_size_in_use >= peak.size_in_use && peak.size_allocated >= peak.size_in_use);
+    for (int k = 0; k < 30; k++)
+      release(p[k]);
+    after = heap_statistics();
+    CHECK(after.blocks_in_use == before.blocks_in_use && after.size_in_use == before.size_in_use);
+    CHECK(after.max_size_in_use >= peak.max_size_in_use);
+  }
+}
+
+int main(void) {
+  sizes();
+  aligned();
+  double_free();
+  statistics();
+  CHECK(heap_statistics().size_in_use < 100000);
+  puts("malloc-blocks: ok");
+  return 0;
+}

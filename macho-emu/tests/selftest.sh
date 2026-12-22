@@ -547,6 +547,9 @@ fi
 TABLE="$TABLE
 iconv-cases iconv-cases 0
 iconv-map iconv-map 0 -- --timeout 900"
+# The limits of the size classes of malloc.
+TABLE="$TABLE
+malloc-blocks malloc-blocks 0"
 # The malloc zones and the other libSystem calls that AddressSanitizer imports (libc/malloc/malloc-zone.c and the files
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
