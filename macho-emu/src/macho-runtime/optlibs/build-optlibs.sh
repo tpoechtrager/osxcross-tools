@@ -48,13 +48,14 @@ opt_fetch() {
 
 # opt_configure <build directory> <source directory> <arguments>...: cross configure for the runtime. Configure tests
 # link against the SDK, so a function that the SDK has and the runtime lacks is found by them; opt_dylib reports it.
+# pkg-config is off: one in PATH for the target would add the headers and libraries of the host toolchain.
 opt_configure() {
   local b=$1 s=$2
   shift 2
   mkdir -p "$b"
   (cd "$b" && env SDKROOT="$SDK" CC="$CLANG_DIR/clang $CF -w -fuse-ld=$LD" CPP="$CLANG_DIR/clang $CF -E" \
     CFLAGS=-O2 AR="$CLANG_DIR/llvm-ar" RANLIB="$CLANG_DIR/llvm-ranlib" NM="$CLANG_DIR/llvm-nm" LD="$LD" \
-    STRIP="$CLANG_DIR/llvm-strip" BUILD_CC="$CLANG_DIR/clang" \
+    STRIP="$CLANG_DIR/llvm-strip" BUILD_CC="$CLANG_DIR/clang" PKG_CONFIG=false \
     "$s/configure" --build="$(sh "$OPT_CONFIG_GUESS")" --host="$OPT_HOST" --prefix=/usr "$@") || {
     echo "build.sh: configure failed in $b" >&2
     tail -30 "$b/config.log" >&2
