@@ -44,6 +44,10 @@ int main(void) {
   void* q = z->malloc(z, 64);
   CHECK(14, q && z->size(z, q) >= 64);
   z->free(z, q);
+  malloc_zone_t* d = malloc_default_zone();
+  q = d->malloc(d, 64);
+  CHECK(15, q && d->size(d, q) >= 64);
+  d->free(d, q);
   malloc_destroy_zone(z);
   return 0;
 }

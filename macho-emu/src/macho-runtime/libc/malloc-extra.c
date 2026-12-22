@@ -22,10 +22,41 @@ void* valloc(size_t n) {
   return emu_aligned((size_t)getpagesize(), n);
 }
 
-static char default_zone[64];
+/* Zones that a program creates (SQLite does) share the one heap. They keep the function table of Darwin's
+   malloc_zone_t, which such programs call directly: reserved1, reserved2, size, malloc, calloc, valloc, free,
+   realloc, destroy, zone_name. */
+struct emu_zone {
+  void *r1, *r2;
+  size_t (*size)(struct emu_zone*, const void*);
+  void* (*malloc)(struct emu_zone*, size_t);
+  void* (*calloc)(struct emu_zone*, size_t, size_t);
+  void* (*valloc)(struct emu_zone*, size_t);
+  void (*free)(struct emu_zone*, void*);
+  void* (*realloc)(struct emu_zone*, void*, size_t);
+  void (*destroy)(struct emu_zone*);
+  const char* name;
+  char pad[256];
+};
+
+static size_t zsize(struct emu_zone* z, const void* p) { (void)z; return malloc_size(p); }
+static void* zmalloc(struct emu_zone* z, size_t n) { (void)z; return malloc(n); }
+static void* zcalloc(struct emu_zone* z, size_t c, size_t n) { (void)z; return calloc(c, n); }
+static void* zvalloc(struct emu_zone* z, size_t n) { (void)z; return valloc(n); }
+static void zfree(struct emu_zone* z, void* p) { (void)z; free(p); }
+static void* zrealloc(struct emu_zone* z, void* p, size_t n) { (void)z; return realloc(p, n); }
+static void zdestroy(struct emu_zone* z) { (void)z; }
+
+static struct emu_zone default_zone;
+
+static void zone_init(struct emu_zone* z) {
+  z->size = zsize; z->malloc = zmalloc; z->calloc = zcalloc; z->valloc = zvalloc;
+  z->free = zfree; z->realloc = zrealloc; z->destroy = zdestroy;
+}
 
 void* malloc_default_zone(void) {
-  return default_zone;
+  if (!default_zone.malloc)
+    zone_init(&default_zone);
+  return &default_zone;
 }
 
 void* malloc_zone_malloc(void* zone, size_t n) {
@@ -60,42 +91,16 @@ void malloc_zone_free(void* zone, void* p) {
 
 /* Only the heap exists: a pointer it did not allocate belongs to no zone. */
 void* malloc_zone_from_ptr(const void* p) {
-  return malloc_size(p) ? default_zone : 0;
+  return malloc_size(p) ? malloc_default_zone() : 0;
 }
-
-/* Zones that a program creates (SQLite does) share the one heap. They keep the function table of Darwin's
-   malloc_zone_t, which such programs call directly: reserved1, reserved2, size, malloc, calloc, valloc, free,
-   realloc, destroy, zone_name. */
-struct emu_zone {
-  void *r1, *r2;
-  size_t (*size)(struct emu_zone*, const void*);
-  void* (*malloc)(struct emu_zone*, size_t);
-  void* (*calloc)(struct emu_zone*, size_t, size_t);
-  void* (*valloc)(struct emu_zone*, size_t);
-  void (*free)(struct emu_zone*, void*);
-  void* (*realloc)(struct emu_zone*, void*, size_t);
-  void (*destroy)(struct emu_zone*);
-  const char* name;
-  char pad[256];
-};
-
-static size_t zsize(struct emu_zone* z, const void* p) { (void)z; return malloc_size(p); }
-static void* zmalloc(struct emu_zone* z, size_t n) { (void)z; return malloc(n); }
-static void* zcalloc(struct emu_zone* z, size_t c, size_t n) { (void)z; return calloc(c, n); }
-static void* zvalloc(struct emu_zone* z, size_t n) { (void)z; return valloc(n); }
-static void zfree(struct emu_zone* z, void* p) { (void)z; free(p); }
-static void* zrealloc(struct emu_zone* z, void* p, size_t n) { (void)z; return realloc(p, n); }
-static void zdestroy(struct emu_zone* z) { (void)z; }
 
 void* malloc_create_zone(size_t start_size, unsigned flags) {
   struct emu_zone* z = calloc(1, sizeof *z);
 
   (void)start_size;
   (void)flags;
-  if (z) {
-    z->size = zsize; z->malloc = zmalloc; z->calloc = zcalloc; z->valloc = zvalloc;
-    z->free = zfree; z->realloc = zrealloc; z->destroy = zdestroy;
-  }
+  if (z)
+    zone_init(z);
   return z;
 }
 
