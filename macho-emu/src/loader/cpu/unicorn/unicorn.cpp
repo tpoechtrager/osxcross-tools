@@ -7,6 +7,7 @@
 #include <thread>
 #include <unistd.h>
 #include <map>
+#include <tuple>
 #include <memory>
 #include <unicorn/unicorn.h>
 #include <unicorn/arm.h>
@@ -378,6 +379,7 @@ public:
     restart = 0;
     badPc = 0;
     hitAt = ~0ull;
+    watchType = 0;
 
     if (skipAt != (start & ~1ull)) {
       skipAt = ~0ull;
@@ -409,6 +411,20 @@ public:
     }
 
     uc_err e = ucf->emu_start(uc, start, until, 0, count);
+
+    // The stop in the hook of a watchpoint undoes the access: the pc is that of the instruction. Run it once more,
+    // so that the debugger sees the access done, as on x86.
+    if (watchType && e == UC_ERR_OK && !pending) {
+      int wt = watchType;
+      uint64_t wa = watchAddr, pc = reg(R_PC);
+      watchMute = true;
+      skipAt = pc & ~1ull;
+      e = ucf->emu_start(uc, pc, until, 0, 1);
+      watchMute = false;
+      watchType = wt;
+      watchAddr = wa;
+    }
+
     skipAt = ~0ull;
 
     if (t) {
@@ -470,6 +486,33 @@ public:
 
   void skipBreakpointOnce(uint64_t addr) override {
     skipAt = addr;
+  }
+
+  bool setWatchpoint(uint64_t addr, uint64_t len, int type, bool on) override {
+    auto key = std::make_tuple(addr, len, type);
+    auto it = wps.find(key);
+
+    if (on && it == wps.end()) {
+      uc_hook h;
+      int t = (type & 1 ? UC_HOOK_MEM_WRITE : 0) | (type & 2 ? UC_HOOK_MEM_READ : 0);
+
+      if (!len || ucf->hook_add(uc, &h, t, (void*)onWatch, this, addr, addr + len - 1) != UC_ERR_OK) {
+        return false;
+      }
+
+      wps[key] = h;
+    } else if (!on && it != wps.end()) {
+      ucf->hook_del(uc, it->second);
+      wps.erase(it);
+    }
+
+    return true;
+  }
+
+  bool watchpointHit(uint64_t& addr, int& type) override {
+    addr = watchAddr;
+    type = watchType;
+    return watchType != 0;
   }
 
   uint64_t breakpointHit() override {
@@ -541,6 +584,10 @@ private:
   std::unique_ptr<Fail> pending; // a Fail raised in a hook: rethrown by run()
   std::map<uint64_t, uc_hook> bps; // breakpoints of the debugger
   uint64_t skipAt = ~0ull, hitAt = ~0ull;
+  std::map<std::tuple<uint64_t, uint64_t, int>, uc_hook> wps; // watchpoints: address, length, type
+  uint64_t watchAddr = 0;
+  int watchType = 0; // of the access that hit a watchpoint, 0: none
+  bool watchMute = false; // the instruction of the access runs again
 
   static uint32_t up(int p) {
     return (p & MEM_R ? UC_PROT_READ : 0) | (p & MEM_W ? UC_PROT_WRITE : 0) |
@@ -823,6 +870,17 @@ private:
     }
 
     ucf->ctl(uc, UC_CTL_WRITE(UC_CTL_CPU_MODEL, 1), model);
+  }
+
+  // The access is undone by the stop; run() then executes the instruction once more.
+  static void onWatch(uc_engine* u, uc_mem_type type, uint64_t address, int, int64_t, void* user) {
+    UnicornCpu* c = (UnicornCpu*)user;
+
+    if (!c->watchType && !c->watchMute) {
+      c->watchType = type == UC_MEM_WRITE ? 1 : 2;
+      c->watchAddr = address;
+      ucf->emu_stop(u);
+    }
   }
 
   static void onBreak(uc_engine* u, uint64_t address, uint32_t, void* user) {

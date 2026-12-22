@@ -260,9 +260,8 @@ std::string GdbStub::targetXml() {
   return x + "</target>\n";
 }
 
-// The dylibs with the address of their mach header, for GDB (LLDB takes jGetLoadedDynamicLibrariesInfos). GDB reads
-// <segment> as the address of the first segment (__TEXT, which starts with the header); LLDB, if it asks, reads the
-// first <section> as the address of the mach header.
+// The dylibs, for GDB (LLDB takes jGetLoadedDynamicLibrariesInfos). GDB reads <section address> as the address of
+// the first section (__TEXT,__text); LLDB, if it asks, as that of the mach header.
 std::string GdbStub::librariesXml() {
   std::string x = "<library-list>\n";
   std::string prog = absolute(m.args.program);
@@ -273,7 +272,7 @@ std::string GdbStub::librariesXml() {
     }
 
     x += "<library name=\"" + xmlEscape(absolute(l.first)) + "\">" +
-         fmt(lldb ? "<section address=\"0x%llx\"/>" : "<segment address=\"0x%llx\"/>", (unsigned long long)l.second) +
+         fmt("<section address=\"0x%llx\"/>", (unsigned long long)(lldb ? l.second : firstSection(l.second))) +
          "</library>\n";
   }
 
@@ -393,6 +392,75 @@ std::vector<std::pair<std::string, uint64_t>> GdbStub::imageList() {
   return list;
 }
 
+// The address of the first section of the image whose mach header is at HEADER (__TEXT,__text), as loaded.
+uint64_t GdbStub::firstSection(uint64_t header) {
+  uint32_t h[8] = {0};
+
+  if (!m.mem().read(header, h, sizeof h) || (h[0] != 0xfeedfacf && h[0] != 0xfeedface)) {
+    return header;
+  }
+
+  bool wide = h[0] == 0xfeedfacf;
+  std::vector<uint8_t> cmds(h[5]);
+
+  if (!m.mem().read(header + (wide ? 32 : 28), cmds.data(), cmds.size())) {
+    return header;
+  }
+
+  uint64_t textVm = 0, first = 0;
+  bool haveText = false, haveFirst = false;
+
+  for (size_t off = 0, k = 0; k < h[4] && off + 8 <= cmds.size(); k++) {
+    uint32_t cmd, size;
+    memcpy(&cmd, &cmds[off], 4);
+    memcpy(&size, &cmds[off + 4], 4);
+
+    if (size < 8 || off + size > cmds.size()) {
+      break;
+    }
+
+    if ((cmd == 0x19 && size >= 72) || (cmd == 0x1 && size >= 56)) {
+      const uint8_t* c = &cmds[off];
+      uint64_t vm = 0, sect = 0;
+      uint32_t nsects = 0;
+
+      if (cmd == 0x19) {
+        memcpy(&vm, c + 24, 8);
+        memcpy(&nsects, c + 64, 4);
+
+        if (nsects && size >= 72 + 80) {
+          memcpy(&sect, c + 72 + 32, 8);
+        }
+      } else {
+        uint32_t v32 = 0, s32 = 0;
+        memcpy(&v32, c + 24, 4);
+        memcpy(&nsects, c + 48, 4);
+
+        if (nsects && size >= 56 + 68) {
+          memcpy(&s32, c + 56 + 32, 4);
+        }
+
+        vm = v32;
+        sect = s32;
+      }
+
+      if (!strncmp((const char*)c + 8, "__TEXT", 16)) {
+        textVm = vm;
+        haveText = true;
+      }
+
+      if (nsects && !haveFirst) {
+        first = sect;
+        haveFirst = true;
+      }
+    }
+
+    off += size;
+  }
+
+  return haveText && haveFirst ? header + (first - textVm) : header;
+}
+
 uint64_t GdbStub::imagesSignature() {
   uint64_t s = 1;
 
@@ -472,6 +540,7 @@ void GdbStub::forked() {
   }
 
   breakpoints.clear();
+  dropWatchpoints();
   stopPending = stepping = false;
   closeConnection();
 }
@@ -619,7 +688,22 @@ std::string GdbStub::stopReply(uint64_t thread) {
     s += "library:;";
   }
 
-  if (current && stopReason) {
+  if (current && stopReason && !strcmp(stopReason, "watchpoint")) {
+    // The kind of the watchpoint that the access hit: a write is "watch", a read "rwatch" or "awatch".
+    const char* kind = "watch";
+
+    if (watchType == 2) {
+      kind = "awatch";
+
+      for (auto& w : watchpoints) {
+        if (std::get<2>(w) == 2 && std::get<0>(w) <= watchAddr && watchAddr < std::get<0>(w) + std::get<1>(w)) {
+          kind = "rwatch";
+        }
+      }
+    }
+
+    s += fmt("%s:%llx;", kind, (unsigned long long)watchAddr);
+  } else if (current && stopReason) {
     if (!strcmp(stopReason, "breakpoint") && swbreak) {
       s += "swbreak:;";
     }
@@ -643,6 +727,7 @@ void GdbStub::pollInterrupt() {
       }
 
       breakpoints.clear();
+      dropWatchpoints();
       closeConnection();
       return;
     }
@@ -722,9 +807,17 @@ bool GdbStub::afterRun() {
     stopSig = 5;
     stopReason = "breakpoint";
     stop = true;
+  } else if (m.cpu().watchpointHit(watchAddr, watchType)) {
+    stopSig = 5;
+    stopReason = "watchpoint";
+    stop = true;
   } else if (stepping) {
     stopSig = 5;
     stopReason = "trace";
+    stop = true;
+  } else if (imagesStop) {
+    stopSig = 5;
+    stopReason = nullptr;
     stop = true;
   } else if (interrupted) {
     stopSig = 2;
@@ -733,7 +826,7 @@ bool GdbStub::afterRun() {
   }
 
   if (stop) {
-    stepping = interrupted = false;
+    stepping = interrupted = imagesStop = false;
     stopThread = m.sched.currentId();
     stopPending = true;
   }
@@ -798,6 +891,7 @@ void GdbStub::serve() {
   }
 
   breakpoints.clear();
+  dropWatchpoints();
   stepping = false;
   resumeSig = 0;
   closeConnection();
@@ -1033,16 +1127,41 @@ bool GdbStub::handle(const std::string& p, bool& resume) {
 
     case 'Z':
     case 'z': {
-      // Software (0) and hardware (1) breakpoints are both hooks of the CPU; watchpoints are not supported.
-      if (p.size() < 3 || (p[1] != '0' && p[1] != '1') || p[2] != ',') {
+      // Software (0) and hardware (1) breakpoints are both code hooks of the CPU, watchpoints (2 write, 3 read,
+      // 4 access) memory hooks.
+      if (p.size() < 3 || p[1] < '0' || p[1] > '4' || p[2] != ',') {
         return false;
       }
 
       size_t pos = 3;
-      uint64_t addr = 0;
+      uint64_t addr = 0, len = 0;
 
       if (!hexNum(p, pos, addr)) {
         send("E01");
+        return true;
+      }
+
+      if (p[1] >= '2') {
+        if (pos >= p.size() || p[pos++] != ',' || !hexNum(p, pos, len)) {
+          send("E01");
+          return true;
+        }
+
+        int type = p[1] == '2' ? 1 : p[1] == '3' ? 2 : 3;
+        bool ok = m.cpu().setWatchpoint(addr, len, type, p[0] == 'Z');
+
+        if (ok) {
+          auto w = std::make_tuple(addr, len, type);
+          auto it = std::find(watchpoints.begin(), watchpoints.end(), w);
+
+          if (p[0] == 'Z' && it == watchpoints.end()) {
+            watchpoints.push_back(w);
+          } else if (p[0] == 'z' && it != watchpoints.end()) {
+            watchpoints.erase(it);
+          }
+        }
+
+        send(ok ? "OK" : "E01");
         return true;
       }
 
@@ -1087,6 +1206,7 @@ bool GdbStub::handle(const std::string& p, bool& resume) {
       }
 
       breakpoints.clear();
+      dropWatchpoints();
       send("OK");
       closeConnection();
       resumeSig = 0;
@@ -1186,6 +1306,8 @@ bool GdbStub::handle(const std::string& p, bool& resume) {
     // instead of looking for the data of dyld in memory, which macho-emu does not have.
     if (!proc) {
       r += "os_version:26.0;";
+      // The stub stops after the access: LLDB must not step over the instruction again.
+      r += "watchpoint_exceptions_received:after;";
     }
 
     send(r);
@@ -1267,4 +1389,19 @@ bool GdbStub::handle(const std::string& p, bool& resume) {
   }
 
   return false;
+}
+
+void GdbStub::dropWatchpoints() {
+  for (auto& w : watchpoints) {
+    m.cpu().setWatchpoint(std::get<0>(w), std::get<1>(w), std::get<2>(w), false);
+  }
+
+  watchpoints.clear();
+}
+
+void GdbStub::imagesChanged() {
+  if (fd >= 0 && !lldb && imagesSignature() != imagesSeen) {
+    imagesStop = true;
+    m.cpu().stop();
+  }
 }

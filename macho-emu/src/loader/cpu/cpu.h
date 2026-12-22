@@ -170,6 +170,23 @@ public:
     (void)addr;
   }
 
+  // Watchpoints: a run stops after an access (TYPE 1 write, 2 read, 3 both) to ADDR..ADDR+LEN. False when the
+  // runner has none.
+  virtual bool setWatchpoint(uint64_t addr, uint64_t len, int type, bool on) {
+    (void)addr;
+    (void)len;
+    (void)type;
+    (void)on;
+    return false;
+  }
+
+  // The watchpoint access that ended the last run: its address and type (1 write, 2 read), false: none.
+  virtual bool watchpointHit(uint64_t& addr, int& type) {
+    (void)addr;
+    (void)type;
+    return false;
+  }
+
   // The breakpoint that ended the last run, or ~0: none.
   virtual uint64_t breakpointHit() {
     return ~0ull;

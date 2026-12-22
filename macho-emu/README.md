@@ -492,7 +492,7 @@ gdb -ex "set osabi none" -ex "target remote 127.0.0.1:1234" -ex "b main" -ex c t
 ```
 
 The stub has registers (the general ones and those of the FPU and SIMD unit), memory, breakpoints (hooks of  
-Unicorn, the code stays unchanged), single steps, interrupts (Ctrl-C), the threads of the scheduler with their own  
+Unicorn, the code stays unchanged), watchpoints for writes, reads or both (they stop after the access), single steps, interrupts (Ctrl-C), the threads of the scheduler with their own  
 registers, and stops for the signals of faults, `__builtin_trap` and `brk`. Continuing with a signal (`signal SIGSEGV`  
 in GDB) passes the signal of the fault to the program, whatever number the debugger names; continuing without one  
 runs the instruction again. Detaching lets the program run on without a debugger, and killing ends the loader with  
@@ -501,10 +501,11 @@ runs the instruction again. Detaching lets the program run on without a debugger
 Limits:
 
 - Unicorn only: `--native` rejects `--gdb`.
-- No watchpoints.
 - A stepped thread may block in a system call; the step then stops in the thread that runs next.
-- Images that `dlopen` loads are known at the next stop, not when they are loaded. A child of `fork` runs without  
-  the debugger, and `exec` ends the session.
+- After `dlopen` and `dlclose`, GDB gets a stop that names the new list of images (`library:`) and continues by  
+  itself. GDB 18.1 then lists a dylib but does not move its symbols to the address where the loader put it, so  
+  breakpoints in it stay at the linked address. LLDB learns of the new images at its next stop.
+- A child of `fork` runs without the debugger, and `exec` ends the session.
 - LLDB never reads inside `__PAGEZERO`. Because macho-emu keeps stacks below 4 GB, the stub reports the  
   `__PAGEZERO` of a 64-bit program as ending at 0x20000000.
 

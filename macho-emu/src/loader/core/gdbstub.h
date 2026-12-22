@@ -5,6 +5,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <vector>
 #include "cpu/cpu.h"
 
@@ -40,6 +41,10 @@ public:
   // The program has ended: tell the debugger and close the connection. SIG: the Darwin signal that ended it.
   void exited(int status, int sig = 0);
 
+  // dlopen or dlclose changed the image list: GDB gets a stop with "library:", after which it reads the list again
+  // and continues by itself (LLDB reads the list at its next stop).
+  void imagesChanged();
+
   // In the child of a fork: the connection belongs to the parent.
   void forked();
 
@@ -67,6 +72,10 @@ private:
   std::vector<std::string> features;
   std::vector<RegDef> regs;
   std::vector<uint64_t> breakpoints;
+  std::vector<std::tuple<uint64_t, uint64_t, int>> watchpoints; // address, length, type (1 write, 2 read, 3 both)
+  uint64_t watchAddr = 0; // the access of the last watchpoint stop
+  int watchType = 0;
+  bool imagesStop = false; // a stop for GDB after dlopen or dlclose
 
   // The current stop. SIG 0: none (the program runs).
   int stopSig = 0;
@@ -88,6 +97,7 @@ private:
   std::string imagesJson(const std::vector<uint64_t>& only);
   std::vector<std::pair<std::string, uint64_t>> imageList(); // path and mach header of every loaded image
   uint64_t imagesSignature();
+  uint64_t firstSection(uint64_t header);
 
   bool readPacket(std::string& out);
   void send(const std::string& payload);
@@ -101,5 +111,6 @@ private:
   std::string xfer(const std::string& data, const std::string& range);
   bool setBreakpoint(uint64_t addr, bool on);
   void pollInterrupt();
+  void dropWatchpoints();
   void closeConnection();
 };

@@ -569,7 +569,8 @@ if [ ! -x "$D/dlfcn-cxx" ]; then echo "FAIL dlfcn-cxx: does not build (see $L)";
 [ $rc = 0 ] || { echo "FAIL dlfcn-cxx: exit $rc: $(cat "$OUT/dlfcn-cxx.out")$(tail -1 "$OUT/dlfcn-cxx.err")"; fail=$((fail+1)); }
 }
 # The debugger stub (emu-run --gdb, Unicorn only): LLDB and GDB connect to a -g program (selftest/gdbstub.c), stop at
-# breakpoints in two threads, step, show the frames and the variables, see a SIGSEGV and let the program end. Skipped
+# breakpoints in two threads and at a watchpoint, step, show the frames and the variables, see a SIGSEGV and let the
+# program end. Skipped
 # without lldb (LLDB=<path>, else lldb in PATH or in CLANG_DIR); the GDB part needs a gdb with the architecture.
 gdbstub_check() {
   local P=$OUT/gdbstub L=$OUT/gdbstub.log lldb=${LLDB:-$(command -v lldb || command -v "$CLANG_DIR/lldb")} mode= w
@@ -617,6 +618,13 @@ gdbstub_check() {
     '^\* thread #2: tid = 0x0002, .*`square\(x=4\) at gdbstub\.c:8' 'frame #1: .*`worker\(arg=0x0*4\) at gdbstub\.c:13' \
     'exited with status = 0' &&
     { grep -q '^total=14 counter=16$' "$P.lldb.prog" || { echo "FAIL gdbstub lldb: program: $(tr '\n' ' ' < "$P.lldb.prog")"; fail=$((fail+1)); }; }
+  # A watchpoint on a local: the stop comes after the store, with the old and the new value (LLDB steps off the
+# breakpoint first, so the first continue can already stop at the store of 0).
+  n=$((n+1))
+  gdbstub_run lldb-watch "$lldb" -b -o "gdb-remote @PORT@" -o "b main" -o c -o "watchpoint set variable total" -o c -o c \
+    -o "frame variable total" -o "watchpoint delete 1" -o c -- a &&
+    gdbstub_match lldb-watch 'Watchpoint created' 'Watchpoint 1 hit' 'old value: 0' 'new value: 1' '^\(int\) total = [15]$' \
+      'exited with status = 0'
   n=$((n+1))
   gdbstub_run lldb-segv "$lldb" -b -o "gdb-remote @PORT@" -o c -- a b &&
     gdbstub_match lldb-segv 'stop reason = signal SIGSEGV' 'gdbstub\.c:31'
