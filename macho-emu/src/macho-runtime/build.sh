@@ -255,6 +255,8 @@ elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
   par clang++ $UF -std=c++11 -nostdinc++ -c "$LU_SRC/libunwind.cpp" -o "$O/obj/unw-libunwind.o"
   par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind64.c" -o "$O/obj/dyld-unwind64.o"
   par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c" -o "$O/obj/unwind-stubs.o"
+  # The personality routine of C frames with cleanups (GCC and Clang -fexceptions), part of libSystem on Apple's side.
+  par clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include" -o "$O/obj/gcc-personality.o"
 else
   par clang $CF -marm -w -DNDEBUG -I"$B/src/macho-runtime/fake" -I"$LU/include" -I"$LU/src" -c "$LU/src/Unwind-sjlj.c" -o "$O/obj/unwind-sjlj.o"
 fi

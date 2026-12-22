@@ -1,0 +1,11 @@
+inner returns
+cleanup inner
+outer returns
+cleanup outer
+no exception
+cleanup inner
+cleanup outer
+caught 1
+cleanup inner
+cleanup outer
+caught 2

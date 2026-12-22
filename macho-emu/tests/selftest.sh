@@ -526,6 +526,24 @@ if [ -f "$RT/libc++.1.dylib" ]; then
   fi
 fi
 }
+personality_check() {
+# C++ exceptions through C frames with cleanups (___gcc_personality_v0), dynamically linked against the SDK. The C
+# library has it for the 64-bit targets and i386.
+case $EMU_ARCH in arm64|arm64_32|x86_64|i386) ;; *) return;; esac
+[ -f "$RT/libc++.1.dylib" ] || return
+if [ "${EMU_PREBUILT:-0}" != 1 ]; then
+  rm -f "$OUT/personality"
+  "$CLANG_REF" -O2 -fexceptions -c "$B/tests/selftest/personality-c.c" -o "$OUT/personality-c.o" > "$OUT/personality.ld.log" 2>&1 \
+    && "$CLANG_REF" --driver-mode=g++ -O2 -fuse-ld="$LD" "$B/tests/selftest/personality-main.cpp" "$OUT/personality-c.o" \
+      -o "$OUT/personality" >> "$OUT/personality.ld.log" 2>&1
+fi
+n=$((n+1))
+if [ ! -x "$OUT/personality" ]; then echo "FAIL personality: does not build"; fail=$((fail+1)); return; fi
+"$EMU_RUN" $NATIVE_OPT "$OUT/personality" > "$OUT/personality.out" 2> "$OUT/personality.err"; rc=$?
+if [ $rc != 0 ]; then echo "FAIL personality: exit $rc: $(tail -1 "$OUT/personality.err")"; fail=$((fail+1))
+elif ! diff "$B/tests/selftest/personality.expected" "$OUT/personality.out" > /dev/null; then
+  echo "FAIL personality: output differs from personality.expected"; fail=$((fail+1)); fi
+}
 dlfcn_check() {
 # dlopen, dlsym, dlclose, dlerror, dladdr, weak imports and the image callbacks: the dylibs of
 # selftest/dlfcn-*.c in $OUT/dl (see dlfcn-main.c), then the program, also with DYLD_LIBRARY_PATH; interposing.
@@ -597,6 +615,7 @@ done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
+if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -896,6 +915,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
+[ -z "$EMU_ONLY" ] && personality_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))
