@@ -14,7 +14,7 @@ invalid-free invalid-free.c
 memcpy-overlap memcpy-overlap.c
 strcpy-overflow strcpy-overflow.c
 null-deref null-deref.c
-null-write null-write.c XFAIL
+null-write null-write.c
 huge-alloc huge-alloc.c
 thread-use-after-free thread-use-after-free.c
 recover recover.c ASAN_OPTIONS=halt_on_error=0 -fsanitize-recover=address

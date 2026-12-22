@@ -219,6 +219,7 @@ Fault NativeCpu::faultOf(const Chan& c) {
   int sig = (int)c.fault[0], code = (int)c.fault[1];
   Fault f = {EXIT_INTERNAL, std::string("program terminated by ") + sigName(sig)};
   f.addr = c.fault[2] & wmask;
+  f.access = (int)c.fault[3];
 
   switch (sig) {
     case SIGSEGV:
@@ -576,7 +577,7 @@ static int spinTries() {
 
 NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& kind) {
   const size_t rb = (size_t)slots->nregs * slots->wsize;
-  std::vector<uint8_t> buf(rb + 32);
+  std::vector<uint8_t> buf(rb + 40);
 
   for (;;) {
     int ms = -1;
@@ -623,12 +624,12 @@ NativeCpu::RecvResult NativeCpu::recvBlock(Chan& ch, double deadline, uint64_t& 
       continue;
     }
 
-    if (n != (ssize_t)rb + 32) {
+    if (n != (ssize_t)rb + 40) {
       return Eof;
     }
 
     memcpy(&kind, &buf[rb], 8);
-    memcpy(ch.fault, &buf[rb + 8], 24);
+    memcpy(ch.fault, &buf[rb + 8], 32);
 
     for (int s = 0; s < slots->nregs; s++) {
       if (slots->wsize == 8) {

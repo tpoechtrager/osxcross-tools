@@ -665,6 +665,10 @@ public:
     if (e != UC_ERR_OK) {
       faultFor(e, f);
       f.addr = e == UC_ERR_INSN_INVALID ? reg(R_PC) & ~1ull : badAddr;
+      f.access = e == UC_ERR_READ_UNMAPPED || e == UC_ERR_READ_PROT || e == UC_ERR_READ_UNALIGNED     ? 1
+                 : e == UC_ERR_WRITE_UNMAPPED || e == UC_ERR_WRITE_PROT || e == UC_ERR_WRITE_UNALIGNED ? 2
+                 : e == UC_ERR_FETCH_UNMAPPED || e == UC_ERR_FETCH_PROT || e == UC_ERR_FETCH_UNALIGNED ? 3
+                                                                                                       : 0;
 
       if (badPc && e != UC_ERR_INSN_INVALID && e != UC_ERR_FETCH_UNMAPPED && e != UC_ERR_FETCH_PROT) {
         setReg(R_PC, badPc);

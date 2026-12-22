@@ -165,7 +165,7 @@ private:
     std::vector<uint64_t> regs;
     uint64_t id = 1;       // the number of the guest thread
     bool started = false;  // the helper thread has sent a message
-    uint64_t fault[3] = {}; // TrapFault: Linux signal, si_code, si_addr
+    uint64_t fault[4] = {}; // TrapFault: Linux signal, si_code, si_addr, access (as Fault::access)
   };
 
   Chan mainChan; // the first thread; with the green threads the only channel

@@ -29,6 +29,7 @@ struct Fault { // a CPU fault that ended a run
   int sig = 0;       // the Darwin signal of the fault (0: none, the program ends)
   int sigCode = 0;   // its si_code
   uint64_t addr = 0; // its si_addr
+  int access = 0;    // the memory access of a SIGSEGV or SIGBUS: 1 read, 2 write, 3 instruction fetch, 0 not known
 };
 
 // What the CPU runner calls back.

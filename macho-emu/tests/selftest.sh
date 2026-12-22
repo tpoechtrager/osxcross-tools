@@ -337,6 +337,9 @@ mach-threads mach-threads 0"
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"
+# Read or write in the exception state of a SIGSEGV (syscalls/signals.cpp), which ASan reports.
+TABLE="$TABLE
+fault-access fault-access 0"
 # The calls of the ASan runtime of Xcode's clang that LLVM's does not import (libc/sandbox.c and others).
 TABLE="$TABLE
 asan-ios-calls asan-ios-calls 0"
@@ -412,9 +415,10 @@ if [ -n "$NATIVE_OPT" ]; then
   TABLE=$(echo "$TABLE" | sed -E 's/^(thr-preempt thr-preempt 0 -- --timeout 60) .*/\1 --env ROUNDS=20000 --slice-us 100/; s/^(thr-many thr-many 0 -- --timeout 60)$/\1 --env ROUNDS=2000 --slice-us 200/')
 fi
 # i386 does not have what these tests need yet: signal frames for handlers (signals.cpp writes those of arm64, 32-bit
-# ARM and x86_64; net, sigchld and the sigwait of libsystem-extra use handlers too), the 80-bit long double of strtold
-# and of libm-math (strtod.c needs a 128-bit integer for it), and mem-protect fails with an unmapped read.
-[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect|libsystem-extra) ')
+# ARM and x86_64; net, sigchld, fault-access and the sigwait of libsystem-extra use handlers too), the 80-bit long
+# double of strtold and of libm-math (strtod.c needs a 128-bit integer for it), and mem-protect fails with an unmapped
+# read.
+[ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(signals[a-z-]*|sigchld|sigpipe[a-z-]*|net|fmt|libm-math|mem-protect|libsystem-extra|fault-access) ')
 # fork with --native and real threads works as vfork for 64-bit programs only.
 case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && [ "${EMU_GREEN:-0}" != 1 ] && TABLE=$(echo "$TABLE" | grep -v '^fork-exec ');; esac
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with

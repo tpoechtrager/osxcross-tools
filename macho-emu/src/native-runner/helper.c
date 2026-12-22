@@ -18,7 +18,8 @@
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
- *                     2: the thread ends, 3: a fault) and three u64: the signal, si_code and si_addr of a fault.
+ *                     2: the thread ends, 3: a fault) and four u64: the signal, si_code, si_addr and the access
+ *                     (1 read, 2 write, 0 not known) of a fault.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
@@ -247,7 +248,7 @@ struct hthr {
   struct {
     reg_t r[REGS];
     u64 kind;
-    u64 fsig, fcode, faddr;
+    u64 fsig, fcode, faddr, faccess;
   } out;
   char buf[24 + REGS * 8 + MAXOPS * 32] __attribute__((aligned(8)));
   char ctl[MAXOPS * 4 + 64] __attribute__((aligned(8)));
@@ -847,6 +848,25 @@ static void on_alarm(int sig, void* info, void* uc) {
   interrupted(ME(), uc, info, 1);
 }
 
+/* The access of a SIGSEGV or SIGBUS: 1 read, 2 write, 0 not known. x86_64: bit 1 of the page fault error code
+ * (uc_mcontext.gregs[REG_ERR]); aarch64: WnR (bit 6) of the ESR in the esr_context record (magic 0x45535201) of
+ * uc_mcontext.__reserved. */
+static u64 fault_access(int sig, void* uc) {
+  if (sig != SIGSEGV && sig != 7) /* SIGBUS */
+    return 0;
+#if defined(__x86_64__)
+  return UC_REGS(uc)[19] & 2 ? 2 : 1;
+#elif defined(__aarch64__)
+  for (char *p = (char*)uc + 0x1d0, *e = p + 4096; p + 16 <= e && *(u32*)p; p += *(u32*)(p + 4))
+    if (*(u32*)p == 0x45535201u)
+      return *(u64*)(p + 8) & 0x40 ? 2 : 1;
+  return 0;
+#else
+  (void)uc;
+  return 0;
+#endif
+}
+
 static void on_fault(int sig, void* info, void* uc) {
   struct hthr* t = ME();
 
@@ -860,6 +880,7 @@ static void on_fault(int sig, void* info, void* uc) {
   t->out.fsig = (u64)sig;
   t->out.fcode = (u64)(long)*(int*)((char*)info + 8);
   t->out.faddr = (u64)*(uptr*)((char*)info + (sizeof(uptr) == 8 ? 16 : 12)); /* si_addr */
+  t->out.faccess = fault_access(sig, uc);
   interrupted(t, uc, info, 3);
 }
 

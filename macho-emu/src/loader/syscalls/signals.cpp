@@ -544,6 +544,17 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
   // The exception state: the fault address in far (arm64: __far at 0; ARM: __far at 8; x86_64: __faultvaddr at 8).
   if (sig == D_SEGV || sig == D_BUS) {
     put(bm, ai.a64 ? 0 : 8, i.addr, ai.a64 || ai.x86 ? 8 : 4);
+
+    // The kind of access, which AddressSanitizer reports (READ or WRITE). x86_64: __trapno T_PGFLT (14) at 0 and the
+    // page fault error code in __err at 4 (user mode, write, protection: 4, 2, 1; a null read is 4 and a null write
+    // 6 on macOS 26). arm64: __esr at 8 with the class of a data or instruction abort from EL0 (0x24 or 0x20), IL
+    // and WnR (bit 6); its fault status code stays 0.
+    if (i.access && ai.x86 && ai.wide) {
+      put(bm, 0, 14, 2);
+      put(bm, 4, 4 | (i.access == 2 ? 2 : 0) | (i.code == 2 ? 1 : 0), 4);
+    } else if (i.access && ai.a64) {
+      put(bm, 8, (i.access == 3 ? 0x20u : 0x24u) << 26 | 1u << 25 | (i.access == 2 ? 1u << 6 : 0), 4);
+    }
   }
 
   for (int r = 0; r < L.nregs; r++) {
@@ -639,6 +650,7 @@ bool Signals::fault(const Fault& f) {
   Info i;
   i.code = f.sigCode;
   i.addr = f.addr;
+  i.access = f.access;
   return deliver(t, f.sig, i);
 }
 

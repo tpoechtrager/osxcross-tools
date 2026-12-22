@@ -604,7 +604,9 @@ handler can leave with `siglongjmp`. See [signals.c](tests/selftest/signals.c) f
 - Faults go to a handler with `si_addr`, `si_code` and the pc of the faulting instruction: `SIGSEGV` for an  
   unmapped address, `SIGBUS` for a protected one (as on Darwin), `SIGILL`, `SIGTRAP`, and `SIGFPE` for an integer  
   division by zero on x86_64. Without a handler the program ends with the [exit status](#debug-a-failing-test)  
-  of the fault.
+  of the fault. The exception state in `uc_mcontext` has the fault address and, for x86_64 and arm64, whether  
+  the access read or wrote: `__err` (4 for a read, 6 for a write, as on macOS) and `__trapno` 14 on x86_64,  
+  the class of a data abort and the WnR bit in `__esr` on arm64 (its fault status code is 0).
 - Signals from the host, such as `SIGINT`, `SIGTERM`, `SIGHUP`, `SIGUSR1` and `SIGCHLD`, reach a  
   handler of the program. `kill` of another process sends the host's signal, and `waitpid` reports the Darwin  
   number of the signal that ended a child. As on Darwin, `si_code` is 0 for `kill`, `raise` and `pthread_kill`,  
