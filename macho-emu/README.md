@@ -680,7 +680,7 @@ EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NA
 EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
 ```
 
-`selftest.sh` runs them with `--native` on x86_64 and arm64 (`EMU_ASAN_UNICORN=1` adds Unicorn), and skips them when  
+`selftest.sh` runs them for x86_64 and arm64, under Unicorn and with `--native`, and skips them when  
 the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
 (a host program, started with `posix_spawn`) or, without it, with `dladdr`. `tests/asan/run.sh` passes the host's  
 `llvm-symbolizer`; `sym-dladdr` points the variable to a missing program on purpose. A test marked `XFAIL` in  

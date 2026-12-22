@@ -641,11 +641,10 @@ stdio_tty_check() {
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
-# AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, --native on x86_64 and arm64; skipped
-# without LLVM's ASan runtime).
+# AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, x86_64 and arm64, in the mode of this
+# run; skipped without LLVM's ASan runtime).
 asan_check() {
   case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
-  [ -n "$NATIVE_OPT" ] || [ "${EMU_ASAN_UNICORN:-0}" = 1 ] || return
   [ "${EMU_PREBUILT:-0}" != 1 ] || return
   local out rc
   out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan" \
