@@ -138,26 +138,14 @@ bool matchFrom(const std::string &pattern, size_t p, const std::string &name,
       const bool matched = matchBracket(
           pattern, p + 1, static_cast<unsigned char>(name[n]), next, valid);
 
-      if (!valid) {
-        if (name[n] != '[')
-          return false;
-
-        ++p;
-        ++n;
-        continue;
-      }
-
-      if (!matched)
+      if (!valid || !matched)
         return false;
 
       p = next;
       ++n;
     } else {
-      if (c == '\\') {
-        // A backslash at the end of the pattern matches nothing.
-        if (++p == pattern.size())
-          return false;
-      }
+      if (c == '\\' && p + 1 < pattern.size())
+        ++p;
 
       if (pattern[p] != name[n])
         return false;

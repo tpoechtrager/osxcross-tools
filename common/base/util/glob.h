@@ -23,8 +23,9 @@ namespace util {
 // True if the whole name matches the pattern, as fnmatch() with no flags
 // does in the C locale. "*" and "?" also match '/' and a leading '.'; a
 // backslash quotes the next character; "[...]" has ranges, "!" or "^" for
-// the complement and the classes "[:alpha:]" and so on. An unfinished "["
-// stands for itself. Bytes are compared as unsigned values.
+// the complement and the classes "[:alpha:]" and so on. As on macOS, and
+// unlike glibc, a "[" without "]" matches nothing, and a backslash at the
+// end stands for itself. Bytes are compared as unsigned values.
 bool matchGlob(const std::string &pattern, const std::string &name);
 
 } // namespace util

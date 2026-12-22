@@ -35,8 +35,33 @@ TEST("glob patterns") {
   CHECK(util::matchGlob("\\*", "*"));
   CHECK(!util::matchGlob("\\*", "a"));
   CHECK(util::matchGlob("[[:digit:]]*", "1a"));
-  CHECK(util::matchGlob("[", "["));
   CHECK(util::matchGlob("*/x", "a/b/x"));
+}
+
+// The results of fnmatch() of macOS 26, where glibc differs.
+TEST("glob patterns that are not complete") {
+  const struct {
+    const char *pattern;
+    const char *name;
+    bool matches;
+  } cases[] = {
+      {"[", "[", false},        {"[a", "[a", false},    {"[a", "a", false},
+      {"*[", "[", false},       {"*[a", "[a", false},   {"a[", "a[", false},
+      {"[!", "a", false},       {"[]", "[]", false},    {"[a-", "a", false},
+      {"[[:alpha:]", "a", false},
+      {"[[:alpha:]", "[a", false},
+      {"\\", "\\", true},       {"\\", "", false},      {"\\", "a", false},
+      {"a\\", "a\\", true},     {"a\\", "a", false},    {"*\\", "ab\\", true},
+      {"*\\", "ab", false},     {"[a]\\", "a\\", true},
+  };
+
+  for (const auto &test : cases) {
+    ut::Context context(std::string(test.pattern) + " " + test.name);
+    CHECK_EQ(util::matchGlob(test.pattern, test.name), test.matches);
+#ifdef __APPLE__
+    CHECK_EQ(fnmatch(test.pattern, test.name, 0) == 0, test.matches);
+#endif
+  }
 }
 
 // The same results as the fnmatch() of the system, for all combinations of
@@ -46,10 +71,8 @@ TEST("glob patterns match fnmatch") {
     "a",    "b",    "*",     "?",    "[ab]",       "[!a]", "[^a]",
     "[a-b]", "[]a]", "[[:alpha:]]", "\\*", "\\a", "]",    ".",
     "/",    "[!]a]", "[b-a]",
-#ifndef __APPLE__
-    // The fnmatch() of macOS matches nothing with a "[" that is not closed or
-    // a "\" at the end; glibc and matchGlob() take both literally.
-    "[",    "[a",   "\\",
+#ifdef __APPLE__
+    "[",    "[a",
 #endif
   };
   const char *const names[] = {"",   "a",   "b",   "ab",  "ba", "aa",
