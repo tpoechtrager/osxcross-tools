@@ -655,6 +655,7 @@ TABLE="$TABLE
 fs-glob fs-glob 0
 fs-glob-print fs-glob-print 0
 fs-fts fs-fts 0
+fs-fts-print fs-fts-print 0
 fs-removefile fs-removefile 0
 fs-acl fs-acl 0
 fs-rename fs-rename 0"

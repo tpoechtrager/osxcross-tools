@@ -1,0 +1,365 @@
+physical 0x10:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  2 t/d/e                    D      type 40000
+  3 t/d/e/f                  F      type 100000
+  2 t/d/e                    DP     type 40000
+  2 t/d/up                   SL     type 120000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+logical 0x2:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  2 t/d/e                    D      type 40000
+  3 t/d/e/f                  F      type 100000
+  2 t/d/e                    DP     type 40000
+  2 t/d/up                   DC     cycle t type 40000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+nostat 0x18:
+  0 t                        D     
+  1 t/d                      D     
+  2 t/d/e                    D     
+  3 t/d/e/f                  NSOK  
+  2 t/d/e                    DP    
+  2 t/d/up                   NSOK  
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+nostat_type 0x810:
+  0 t                        D     
+  1 t/d                      D     
+  2 t/d/e                    D     
+  3 t/d/e/f                  F     
+  2 t/d/e                    DP    
+  2 t/d/up                   SL    
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+nostat_type nostat 0x818:
+  0 t                        D     
+  1 t/d                      D     
+  2 t/d/e                    D     
+  3 t/d/e/f                  F     
+  2 t/d/e                    DP    
+  2 t/d/up                   SL    
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+nostat_type logical 0x802:
+  0 t                        D     
+  1 t/d                      D     
+  2 t/d/e                    D     
+  3 t/d/e/f                  F     
+  2 t/d/e                    DP    
+  2 t/d/up                   DC     cycle t
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+nostat logical 0xa:
+  0 t                        D     
+  1 t/d                      D     
+  2 t/d/e                    D     
+  3 t/d/e/f                  NSOK  
+  2 t/d/e                    DP    
+  2 t/d/up                   DC     cycle t
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+seedot nostat_type 0x830:
+  0 t                        D     
+  1 t/.                      DOT   
+  1 t/..                     DOT   
+  1 t/d                      D     
+  2 t/d/.                    DOT   
+  2 t/d/..                   DOT   
+  2 t/d/e                    D     
+  3 t/d/e/.                  DOT   
+  3 t/d/e/..                 DOT   
+  3 t/d/e/f                  F     
+  2 t/d/e                    DP    
+  2 t/d/up                   SL    
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0
+xdev nochdir 0x54:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  2 t/d/e                    D      type 40000
+  3 t/d/e/f                  F      type 100000
+  2 t/d/e                    DP     type 40000
+  2 t/d/up                   SL     type 120000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+neither 0:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  2 t/d/e                    D      type 40000
+  3 t/d/e/f                  F      type 100000
+  2 t/d/e                    DP     type 40000
+  2 t/d/up                   SL     type 120000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+both 0x12:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  2 t/d/e                    D      type 40000
+  3 t/d/e/f                  F      type 100000
+  2 t/d/e                    DP     type 40000
+  2 t/d/up                   DC     cycle t type 40000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+invalid 0x1010:
+  fts_open: errno 22
+stop option 0x2010:
+  fts_open: errno 22
+roots in order 0x10:
+  0 t/d/e/f                  F      type 100000
+  0 p                        DEF    type 10000
+  0 none                     NS     errno 2
+  0 t/d/e                    D      type 40000
+  1 t/d/e/f                  F      type 100000
+  0 t/d/e                    DP     type 40000
+  0 t/d/e/f                  F      type 100000
+  end: errno 0
+roots sorted 0x14:
+  0 none                     NS     errno 2
+  0 p                        DEF    type 10000
+  0 t/d/e                    D      type 40000
+  1 t/d/e/f                  F      type 100000
+  0 t/d/e                    DP     type 40000
+  0 t/d/e/f                  F      type 100000
+  0 t/d/e/f                  F      type 100000
+  end: errno 0
+roots nostat_type 0x810:
+  0 t/d/e/f                  F     
+  0 p                        DEF   
+  0 none                     NS     errno 2
+  0 t/d/e                    D     
+  1 t/d/e/f                  F     
+  0 t/d/e                    DP    
+  0 t/d/e/f                  F     
+  end: errno 0
+slashes 0x10:
+  0 t/d/e/                   D      type 40000
+  1 t/d/e/f                  F      type 100000
+  0 t/d/e/                   DP     type 40000
+  0 t/d//e                   D      type 40000
+  1 t/d//e/f                 F      type 100000
+  0 t/d//e                   DP     type 40000
+  0 ./t/d/e                  D      type 40000
+  1 ./t/d/e/f                F      type 100000
+  0 ./t/d/e                  DP     type 40000
+  end: errno 0
+empty root 0x10:
+  0 t/d/e                    D      type 40000
+  1 t/d/e/f                  F      type 100000
+  0 t/d/e                    DP     type 40000
+  0                          NS     errno 2
+  end: errno 0
+readdir order: 1 1
+children(99): 0 errno 22
+children: d errno 0
+read: t/d
+again: 0 t/d D
+set -1: 1 errno 22
+children of a file: 0 errno 0
+read after the end: 0 errno 77
+links 0x10:
+  0 ln                       D      type 40000
+  1 ln/dir                   D      type 40000
+  2 ln/dir/x                 F      type 100000
+  1 ln/dir                   DP     type 40000
+  1 ln/fifo                  DEF    type 10000
+  1 ln/sdir                  SL     type 120000
+  1 ln/sfile                 SL     type 120000
+  1 ln/sgone                 SL     type 120000
+  0 ln                       DP     type 40000
+  end: errno 0
+links 0x2:
+  0 ln                       D      type 40000
+  1 ln/dir                   D      type 40000
+  2 ln/dir/x                 F      type 100000
+  1 ln/dir                   DP     type 40000
+  1 ln/fifo                  DEF    type 10000
+  1 ln/sdir                  D      type 40000
+  2 ln/sdir/x                F      type 100000
+  1 ln/sdir                  DP     type 40000
+  1 ln/sfile                 F      type 100000
+  1 ln/sgone                 SLNONE type 120000
+  0 ln                       DP     type 40000
+  end: errno 0
+links 0x18:
+  0 ln                       D     
+  1 ln/dir                   D     
+  2 ln/dir/x                 NSOK  
+  1 ln/dir                   DP    
+  1 ln/fifo                  NSOK  
+  1 ln/sdir                  NSOK  
+  1 ln/sfile                 NSOK  
+  1 ln/sgone                 NSOK  
+  0 ln                       DP    
+  end: errno 0
+links 0xa:
+  0 ln                       D     
+  1 ln/dir                   D     
+  2 ln/dir/x                 NSOK  
+  1 ln/dir                   DP    
+  1 ln/fifo                  NSOK  
+  1 ln/sdir                  D     
+  2 ln/sdir/x                NSOK  
+  1 ln/sdir                  DP    
+  1 ln/sfile                 F     
+  1 ln/sgone                 SLNONE
+  0 ln                       DP    
+  end: errno 0
+links 0x810:
+  0 ln                       D     
+  1 ln/dir                   D     
+  2 ln/dir/x                 F     
+  1 ln/dir                   DP    
+  1 ln/fifo                  DEF   
+  1 ln/sdir                  SL    
+  1 ln/sfile                 SL    
+  1 ln/sgone                 SL    
+  0 ln                       DP    
+  end: errno 0
+links 0x802:
+  0 ln                       D     
+  1 ln/dir                   D     
+  2 ln/dir/x                 F     
+  1 ln/dir                   DP    
+  1 ln/fifo                  DEF   
+  1 ln/sdir                  D     
+  2 ln/sdir/x                F     
+  1 ln/sdir                  DP    
+  1 ln/sfile                 F     
+  1 ln/sgone                 SLNONE
+  0 ln                       DP    
+  end: errno 0
+mode 600
+dir 0x10:
+  0 t/d                      D      type 40000
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir nochdir 0x14:
+  0 t/d                      D      type 40000
+  1 t/d/e                    NS     errno 13
+  1 t/d/up                   NS     errno 13
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir logical 0x2:
+  0 t/d                      D      type 40000
+  1 t/d/e                    NS     errno 13
+  1 t/d/up                   NS     errno 13
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir nostat 0x18:
+  0 t/d                      D     
+  0 t/d                      DP    
+  end: errno 0
+  children 0 errno 13
+  then t/d DP errno 13
+mode 400
+dir 0x10:
+  0 t/d                      D      type 40000
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir nochdir 0x14:
+  0 t/d                      D      type 40000
+  1 t/d/e                    NS     errno 13
+  1 t/d/up                   NS     errno 13
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir logical 0x2:
+  0 t/d                      D      type 40000
+  1 t/d/e                    NS     errno 13
+  1 t/d/up                   NS     errno 13
+  0 t/d                      DP     type 40000
+  end: errno 0
+dir nostat 0x18:
+  0 t/d                      D     
+  0 t/d                      DP    
+  end: errno 0
+  children 0 errno 13
+  then t/d DP errno 13
+mode 200
+dir 0x10:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nochdir 0x14:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir logical 0x2:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nostat 0x18:
+  0 t/d                      D     
+  0 t/d                      DNR    errno 13
+  end: errno 0
+  children 0 errno 13
+  then t/d DNR errno 13
+mode 100
+dir 0x10:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nochdir 0x14:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir logical 0x2:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nostat 0x18:
+  0 t/d                      D     
+  0 t/d                      DNR    errno 13
+  end: errno 0
+  children 0 errno 13
+  then t/d DNR errno 13
+mode 0
+dir 0x10:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nochdir 0x14:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir logical 0x2:
+  0 t/d                      D      type 40000
+  0 t/d                      DNR    errno 13 type 40000
+  end: errno 0
+dir nostat 0x18:
+  0 t/d                      D     
+  0 t/d                      DNR    errno 13
+  end: errno 0
+  children 0 errno 13
+  then t/d DNR errno 13
+unreadable 0x10:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  1 t/d                      DNR    errno 13 type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+not searchable 0x10:
+  0 t                        D      type 40000
+  1 t/d                      D      type 40000
+  1 t/d                      DP     type 40000
+  0 t                        DP     type 40000
+  end: errno 0
+not searchable nostat_type 0x810:
+  0 t                        D     
+  1 t/d                      D     
+  1 t/d                      DP    
+  0 t                        DP    
+  end: errno 0

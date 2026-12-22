@@ -635,7 +635,7 @@ fts_build(FTS *sp, int type)
 	DIR *dirp;
 	void *oldaddr;
 	char *cp;
-	int cderrno, descend, saved_errno, nostat, doadjust,
+	int descend, saved_errno, nostat, doadjust,
 	    readdir_errno;
 	long level;
 	long nlinks;	/* has to be signed because -1 is a magic value */
@@ -665,39 +665,30 @@ fts_build(FTS *sp, int type)
 		nlinks = 0;
 		/* Be quiet about nostat, GCC. */
 		nostat = 0;
-	} else if (ISSET(FTS_NOSTAT) && ISSET(FTS_PHYSICAL)) {
-		nlinks = -1;
-		nostat = 1;
 	} else {
+		/* As on macOS, also FTS_LOGICAL leaves out the stat calls. */
 		nlinks = -1;
-		nostat = 0;
+		nostat = ISSET(FTS_NOSTAT) != 0;
 	}
 
 	/*
 	 * If we're going to need to stat anything or we want to descend
-	 * and stay in the directory, chdir.  If this fails we keep going,
-	 * but set a flag so we don't chdir after the post-order visit.
-	 * We won't be able to stat anything, but we can still return the
-	 * names themselves.  Note, that since fts_read won't be able to
-	 * chdir into the directory, it will have to return different path
-	 * names than before, i.e. "a/b" instead of "b".  Since the node
-	 * has already been visited in pre-order, have to wait until the
-	 * post-order visit to return the error.  There is a special case
-	 * here, if there was nothing to stat then it's not an error to
-	 * not be able to stat.  This is all fairly nasty.  If a program
-	 * needed sorted entries or stat information, they had better be
-	 * checking FTS_NS on the returned nodes.
+	 * and stay in the directory, chdir.  If this fails (a directory
+	 * without search permission), its entries are not returned, as on
+	 * macOS: the directory gets the post-order visit with the errno.
 	 */
-	cderrno = 0;
 	if (nlinks || type == BREAD) {
 		if (fts_safe_changedir(sp, cur, dirfd(dirp), NULL)) {
-			if (nlinks && type == BREAD)
-				cur->fts_errno = errno;
-			cur->fts_flags |= FTS_DONTCHDIR;
-			descend = 0;
-			cderrno = errno;
-		} else
-			descend = 1;
+			saved_errno = errno;
+			(void)closedir(dirp);
+			if (type == BREAD) {
+				cur->fts_info = FTS_DP;
+				cur->fts_errno = saved_errno;
+			}
+			errno = saved_errno;
+			return (NULL);
+		}
+		descend = 1;
 	} else
 		descend = 0;
 
@@ -772,16 +763,10 @@ mem1:				saved_errno = errno;
 		p->fts_parent = sp->fts_cur;
 		p->fts_pathlen = len + dnamlen;
 
-		if (cderrno) {
-			if (nlinks) {
-				p->fts_info = FTS_NS;
-				p->fts_errno = cderrno;
-			} else
-				p->fts_info = FTS_NSOK;
-			p->fts_accpath = cur->fts_accpath;
-		} else if (nlinks == 0
+		if (nlinks == 0
 		    || (nostat &&
-		    dp->d_type != DT_DIR && dp->d_type != DT_UNKNOWN)
+		    dp->d_type != DT_DIR && dp->d_type != DT_UNKNOWN &&
+		    (ISSET(FTS_PHYSICAL) || dp->d_type != DT_LNK))
 		    ) {
 			p->fts_accpath =
 			    ISSET(FTS_NOCHDIR) ? p->fts_path : p->fts_name;
