@@ -65,7 +65,7 @@ static void* busy(void* arg) {
     snprintf(buf, sizeof(buf), "%ld %f", k, 1.5);
     p[0] = buf[0];
     free(p);
-    if (counters[k] % 100 == 0) /* every call may allocate memory for good */
+    if (counters[k] % 100 == 0 && counters[k] < 100000) /* every call may allocate memory for good */
       setenv("FORK_THREADS", buf, 1);
     pthread_mutex_lock(&guarded);
     guarded_a++;

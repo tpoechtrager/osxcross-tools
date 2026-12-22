@@ -552,7 +552,6 @@ LIVE=200; LIMIT=
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
 TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
 # The ids and limits of the host for proc-ids.
-# The loader keeps the descriptors from 32768 on for itself.
 # The loader keeps the upper half of the descriptors, at most those from 32768 on, for itself (support/fds.cpp).
 nofile() {
   local n h; n=$(ulimit $1); h=$(ulimit -Hn)
@@ -1019,37 +1018,7 @@ if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
-[ -n "$EMU_ONLY" ] && { # Named semaphores on a host without /dev/shm (a chroot): the sem-posix test in a mount namespace of bubblewrap.
-sem_no_shm_check() {
-command -v bwrap > /dev/null && [ -x "$OUT/sem-posix${MODES%% *}" ] || return 0
-local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom)
-"${BW[@]}" true 2> /dev/null || return 0
-n=$((n+1))
-"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/sem-posix${MODES%% *}" > "$OUT/sem-no-shm.out" 2> "$OUT/sem-no-shm.err"
-diff "$B/tests/selftest/sem-posix.expected" "$OUT/sem-no-shm.out" > "$OUT/sem-no-shm.diff" \
-  || { echo "FAIL sem-posix without /dev/shm:"; head "$OUT/sem-no-shm.diff"; fail=$((fail+1)); }
-}
-# SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
-# All processes of the run are in a session of their own.
-fork_kill_check() {
-local P=$OUT/fork-kill hm=${MODES%% *} sid left=
-command -v setsid > /dev/null && [ -d /proc/self ] || return 0
-[ "$hm" = none ] && hm=
-"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/fork-kill.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
-n=$((n+1))
-if [ ! -x "$P" ]; then echo "FAIL fork-kill: does not build"; fail=$((fail+1)); return; fi
-members() { cat /proc/[0-9]*/stat 2> /dev/null | sed 's/^\([0-9]*\) (.*) /\1 /' | awk -v s=$sid '$5 == s && $2 != "Z" {print $1}'; }
-: > "$P.out"
-setsid "$EMU_RUN" $RUN_OPT --timeout 60 "$P" > "$P.out" 2> "$P.err" &
-sid=$!
-for i in $(seq 100); do [ "$(wc -l < "$P.out")" = 3 ] && break; sleep 0.1; done
-if [ "$(wc -l < "$P.out")" != 3 ]; then echo "FAIL fork-kill: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
-kill -9 $(cat "$P.out") 2> /dev/null
-wait $sid 2> /dev/null
-for i in $(seq 30); do left=$(members); [ -z "$left" ] && break; sleep 0.1; done
-[ -z "$left" ] || { echo "FAIL fork-kill: processes left: "$left; fail=$((fail+1)); kill -9 $left; }
-}
-# isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
+[ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
@@ -1445,6 +1414,16 @@ else
   if [ $rc != 7 ]; then echo "FAIL trace: exit $rc, expected 7: $(tail -1 "$OUT/trace.err")"; fail=$((fail+1))
   elif [ -n "$missing" ]; then echo "FAIL trace: no line (in this order) matches $missing, see $OUT/trace.log"; fail=$((fail+1)); fi
 fi
+# Named semaphores on a host without /dev/shm (a chroot): the sem-posix test in a mount namespace of bubblewrap.
+sem_no_shm_check() {
+command -v bwrap > /dev/null && [ -x "$OUT/sem-posix${MODES%% *}" ] || return 0
+local BW=(bwrap --bind / / --tmpfs /dev --dev-bind /dev/null /dev/null --dev-bind /dev/urandom /dev/urandom)
+"${BW[@]}" true 2> /dev/null || return 0
+n=$((n+1))
+"${BW[@]}" "$EMU_RUN" $RUN_OPT --timeout 60 "$OUT/sem-posix${MODES%% *}" > "$OUT/sem-no-shm.out" 2> "$OUT/sem-no-shm.err"
+diff "$B/tests/selftest/sem-posix.expected" "$OUT/sem-no-shm.out" > "$OUT/sem-no-shm.diff" \
+  || { echo "FAIL sem-posix without /dev/shm:"; head "$OUT/sem-no-shm.diff"; fail=$((fail+1)); }
+}
 # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
 # All processes of the run are in a session of their own.
 fork_kill_check() {
