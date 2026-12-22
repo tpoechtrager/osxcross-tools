@@ -254,6 +254,7 @@ stack-min stack-min 0
 netdb-services netdb-services 0
 pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
+exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0

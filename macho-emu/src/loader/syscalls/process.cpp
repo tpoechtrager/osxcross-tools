@@ -169,10 +169,9 @@ void Syscalls::inheritForExec(bool on) {
     }
   }
 
+  // A pipe or file that took the number of a closed standard descriptor was made with close-on-exec on the host.
   for (int fd = 0; fd <= 2; fd++) {
-    if (cloexec.count(fd)) {
-      fcntl(fd, F_SETFD, on ? FD_CLOEXEC : 0);
-    }
+    fcntl(fd, F_SETFD, on && cloexec.count(fd) ? FD_CLOEXEC : 0);
   }
 }
 
@@ -427,10 +426,13 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     }
   }
 
-  // Standard descriptors never have close-on-exec on the host.
+  // Standard descriptors never have close-on-exec on the host. One that took the number of a closed one was made
+  // with it.
   for (int fd = 0; fd <= 2; fd++) {
     if ((closeDefault || cloexec.count(fd)) && !named.count(fd)) {
       posix_spawn_file_actions_addclose(&fa, fd);
+    } else {
+      fcntl(fd, F_SETFD, 0);
     }
   }
 
