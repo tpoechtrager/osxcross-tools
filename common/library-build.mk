@@ -46,6 +46,12 @@ MAKEFLAGS += -r
 all: $(LIB)
 	@:
 
+# make -n does not build the precompiled header. Without a rule for its file, it
+# would find no rule for the objects either.
+ifneq ($(COMMON_LIB_PCH),)
+$(COMMON_LIB_PCH):
+endif
+
 $(LIB_DIR)/o/%.o: $(HERE)%.cpp $(COMMON_LIB_PCH)
 	@mkdir -p $(@D)
 	$(call show,CXX $(notdir $<))

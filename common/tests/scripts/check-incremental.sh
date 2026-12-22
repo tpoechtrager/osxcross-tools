@@ -342,6 +342,11 @@ else
   echo "ok   quotes in CXXFLAGS"
 fi
 
+# make -n in a tree without the libraries and the precompiled header. runMake
+# stops the script if make fails.
+runFake -C "$src" -n PCH=1 COMMON_LIB_OBJ="$work/dry-obj"
+echo "ok   make -n without built libraries"
+
 # The test programs of codesign and xcodebuild and the programs that they test.
 # Each one has to be linked again after its library was switched back to one
 # that was kept, and after a source was removed from the list.
