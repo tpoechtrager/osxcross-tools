@@ -85,4 +85,8 @@ void Syscalls::sysDyld(uint64_t req) {
   }
 
   machine.setRet(ok ? 0 : -1);
+
+  if (machine.gdb && (word(Op) == Open || word(Op) == Unload)) {
+    machine.gdb->imagesChanged();
+  }
 }

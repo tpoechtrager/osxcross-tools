@@ -187,5 +187,19 @@ int Machine::run() {
   setupArch(kind);
   const uint64_t entry = prepareProgram(image, *model);
 
-  return execute(entry);
+  if (args.gdbPort < 0) {
+    return execute(entry);
+  }
+
+  gdb.reset(new GdbStub(*this, args.gdbPort));
+  gdb->waitForDebugger();
+
+  try {
+    int rc = execute(entry);
+    gdb->exited(rc);
+    return rc;
+  } catch (Fail& e) {
+    gdb->exited(e.code);
+    throw;
+  }
 }

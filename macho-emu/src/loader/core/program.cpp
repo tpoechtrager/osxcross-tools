@@ -30,6 +30,17 @@ static std::string runtimeVariant(const Bytes& image, const ArchInfo& arch) {
   }
 }
 
+// The address of the mach header of an image loaded at its linked address: that of its __TEXT segment.
+static uint64_t textAddress(const Bytes& d) {
+  for (const SegInfo& seg : machoSegments(d)) {
+    if (seg.name == "__TEXT") {
+      return seg.vmaddr;
+    }
+  }
+
+  return 0;
+}
+
 // The comm page that xnu maps into every x86_64 process (osfmk/i386/cpu_capabilities.h). Apple's tools read the CPU
 // capabilities from it (the ld of the Command Line Tools tests the translation bit before it replaces the output).
 // Only the signature, the version and the capabilities are filled in; bit 62 (running under Rosetta) stays clear.
@@ -55,6 +66,8 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   uint64_t entry, main_addr = 0;
 
   calls.deviceLayout = ai->wide && !ai->x86 && forEmbeddedDevice(d);
+  progCpu = get<uint32_t>(d, 4);
+  progSub = get<uint32_t>(d, 8);
 
   if (dyn) {
     // No dyld and no libSystem: the C library of macho-runtime is loaded as a static image and the
@@ -77,6 +90,8 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     }
 
     entry = loadMacho(m, ld, lib, ai->wide ? 64 : 32);
+    libPath = lib;
+    libHeader = textAddress(ld);
     syms = ai->reg64 || ai->x86 ? machoSymbols(ld) : machoSymbols32(ld);
 
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
@@ -85,6 +100,8 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     dyld->publish(ld, syms);
   } else {
     entry = loadImage(m, d, a.program);
+    libPath = a.program;
+    libHeader = textAddress(d);
 
     if (ai->reg64) {
       syms = machoSymbols(d);

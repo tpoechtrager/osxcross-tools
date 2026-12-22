@@ -413,6 +413,10 @@ void Syscalls::dispatchCall() {
         machine.armWatchdog();
         children.clear();
         kqueues.forkChild();
+
+        if (machine.gdb) {
+          machine.gdb->forked();
+        }
       } else if (pid > 0) {
         children.insert(pid);
       }

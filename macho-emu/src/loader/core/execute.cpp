@@ -83,9 +83,9 @@ int Machine::execute(uint64_t entry) {
     throw Fail(EXIT_TIMEOUT, fmt("time limit reached after %.1fs", nowS() - t0));
   }
 
-  // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns, which has to
-  // end the run inside it too.
-  if (!a.maxInsns && sched.libcStart() < sched.libcEnd()) {
+  // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns or a
+  // debugger (single steps), which have to end the run inside it too.
+  if (!a.maxInsns && !gdb && sched.libcStart() < sched.libcEnd()) {
     cpu_->keepRunningIn(sched.libcStart(), sched.libcEnd());
   }
 
@@ -122,6 +122,10 @@ int Machine::execute(uint64_t entry) {
       timeout = (uint64_t)left;
     }
 
+    if (gdb) {
+      gdb->beforeRun(start, count, timeout);
+    }
+
     sched.clearFlags();
     extend = false;
     Fault f;
@@ -131,6 +135,11 @@ int Machine::execute(uint64_t entry) {
 
       if (cpu_->takeRestart(pc)) {
         start = pc;
+        continue;
+      }
+
+      if (gdb && gdb->fault(f)) { // the debugger discards the signal
+        start = reg(R_PC);
         continue;
       }
 
@@ -144,6 +153,11 @@ int Machine::execute(uint64_t entry) {
 
     if (exitStatus >= 0) {
       break;
+    }
+
+    if (gdb && gdb->afterRun()) { // a stop for the debugger, in the thread that ran
+      start = reg(R_PC);
+      continue;
     }
 
     // A sigreturn and the signals of the thread that ran, before the scheduler may switch to another one.

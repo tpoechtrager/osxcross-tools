@@ -10,12 +10,14 @@
 extern char** environ;
 
 static const char* const VALUE_OPTS[] = {"--cpu",      "--timeout", "--max-insns", "--env",
-                                         "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch"};
+                                         "--stack-mb", "--lib-dir", "--slice",  "--slice-us", "--arch",
+                                         "--gdb"};
 
 static const char* USAGE =
     "usage: emu-run [-h] [--arch ARCH] [--cpu CPU] [--timeout TIMEOUT] [--max-insns MAX_INSNS] [--env ENV] [--host-env] "
     "[--check-align]\n"
-    "                   [--stack-mb STACK_MB] [--lib-dir DIR] [--slice N] [--slice-us US] [--trace[=FILE]] [--fixed-clock] [--unicorn | --native [--green-threads]]\n"
+    "                   [--stack-mb STACK_MB] [--lib-dir DIR] [--slice N] [--slice-us US] [--trace[=FILE]] [--fixed-clock] [--gdb PORT]\n"
+    "                   [--unicorn | --native [--green-threads]]\n"
     "                   program ...\n";
 
 [[noreturn]] static void usageError(const std::string& msg) {
@@ -95,6 +97,7 @@ Options parseOptions(int argc, char** argv) {
   Options o;
   bool unicorn = false;
   bool hostEnv = false;
+  bool timeoutGiven = false;
   int i = 1;
   const char* name = strrchr(argv[0], '/');
 
@@ -179,6 +182,15 @@ Options parseOptions(int argc, char** argv) {
       o.cpuGiven = true;
     } else if (a == "--timeout") {
       o.timeout = toDouble(a, val);
+      timeoutGiven = true;
+    } else if (a == "--gdb") {
+      long long p = toInt(a, val);
+
+      if (p < 0 || p > 65535) {
+        usageError("argument --gdb: invalid port: '" + val + "'");
+      }
+
+      o.gdbPort = (int)p;
     } else if (a == "--max-insns") {
       o.maxInsns = (uint64_t)toInt(a, val);
     } else if (a == "--env") {
@@ -237,6 +249,16 @@ Options parseOptions(int argc, char** argv) {
 
   if (unicorn && o.native) {
     usageError("--unicorn and --native are mutually exclusive");
+  }
+
+  if (o.gdbPort >= 0) {
+    if (o.native) {
+      usageError("--gdb needs Unicorn: it does not work with --native");
+    }
+
+    if (!timeoutGiven) { // a debugging session has no time limit
+      o.timeout = 0;
+    }
   }
 
   if (i >= argc) {
