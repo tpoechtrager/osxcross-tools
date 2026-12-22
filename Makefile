@@ -27,6 +27,11 @@ COMMON_MODULES = formats codesign
 COMMON_LIB_CXXFLAGS = $(CXXFLAGS)
 include $(COMMON)/library.mk
 
+# The include above already printed which crypto backend and system libraries
+# are used. The tools include the same files; keep them from repeating it.
+export CRYPTO_QUIET = 1
+export SYSLIB_QUIET = 1
+
 .PHONY: all install check clean common-lib $(TOOLS)
 
 all: $(TOOLS)
