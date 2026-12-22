@@ -920,6 +920,11 @@ if [ -f "$RT/objc-runtime" ]; then
     -fobjc-arc -fobjc-exceptions -lobjc
   objc_cf_check objc-impblock "$B/tests/selftest/objc-impblock.m" "$B/tests/selftest/objc-impblock.expected" \
     -fobjc-arc -lobjc
+  # Manual reference counting, and a superclass in a dylib that has grown (objc-slide-base.m).
+  [ "${EMU_PREBUILT:-0}" = 1 ] || "$CLANG_REF" -O1 -fuse-ld="$LD" -dynamiclib -install_name @rpath/libobjc-slide-base.dylib \
+    -I"$B/tests/selftest" "$B/tests/selftest/objc-slide-base.m" -lobjc -o "$OUT/libobjc-slide-base.dylib" > "$OUT/objc-slide-base.ld.log" 2>&1
+  objc_cf_check objc-mrc "$B/tests/selftest/objc-mrc.m" "$B/tests/selftest/objc-mrc.expected" -fno-objc-arc \
+    -I"$B/tests/selftest" "$OUT/libobjc-slide-base.dylib" -Wl,-rpath,@executable_path -lobjc
 fi
 if [ -f "$RT/corefoundation-runtime" ]; then
   objc_cf_check cf-basic "$B/tests/selftest/cf-basic.c" "$B/tests/selftest/cf-basic.expected" -fblocks \
