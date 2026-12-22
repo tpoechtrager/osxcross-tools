@@ -64,6 +64,34 @@ wait_jobs() {
 
 step() { echo "== $*"; }
 
+# The objects of libc.a are first collected and then compiled by compile_objects, which stops before the first compile
+# if two of them have the same name: the second one would silently replace the first.
+JOB_OBJ=()
+JOB_CMD=()
+# cc_obj <object> <compiler> <arguments>...: queue the compile of $O/obj/<object>.
+cc_obj() {
+  local o=$1
+  shift
+  JOB_OBJ[${#JOB_OBJ[@]}]=$o
+  JOB_CMD[${#JOB_CMD[@]}]=$(printf '%q ' "$@" -o "$O/obj/$o")
+}
+# reserve_obj <object>: the name of an object that is compiled later.
+reserve_obj() {
+  JOB_OBJ[${#JOB_OBJ[@]}]=$1
+  JOB_CMD[${#JOB_CMD[@]}]=
+}
+compile_objects() {
+  local dup c
+  dup=$(printf '%s\n' "${JOB_OBJ[@]}" | sort | uniq -d | tr '\n' ' ')
+  [ -z "$dup" ] || {
+    echo "build.sh: two files give the same object: $dup" >&2
+    exit 1
+  }
+  for c in "${JOB_CMD[@]}"; do
+    [ -z "$c" ] || eval "par $c"
+  done
+}
+
 echo "build.sh: $EMU_ARCH${EMU_LD_SDK:+ for $EMU_PLATFORM}"
 echo "  SDK     $SDK"
 echo "  Clang   $CLANG_DIR/clang ($(command clang --version | head -1))"
@@ -79,7 +107,7 @@ case $EMU_ARCH in
 esac
 # The C of the C library goes into the section that a thread is never preempted in (macho-runtime/include/emulibc.h).
 CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emulibc.h"
-step "Start code, system calls and support code of the C library"
+# Start code, system calls and support code of the C library
 CRT=crt1.S
 SYS=sys.S
 if [ "$EMU_ARCH" = arm64 ]; then
@@ -98,133 +126,61 @@ if [ $I386 = 1 ]; then
   CRT=crt1-i386.S
   SYS=sys-i386.S
 fi
-par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
-par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
-par clang $CF -c "$B/src/macho-runtime/syscalls/$SYS" -o "$O/obj/sys.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/pthread-stubs.c" -o "$O/obj/pthread-stubs.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach.c" -o "$O/obj/mach.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/host-info.c" -o "$O/obj/host-info.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysctl.c" -o "$O/obj/sysctl.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-info.c" -o "$O/obj/mach-info.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-policy.c" -o "$O/obj/thread-policy.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-semaphore.c" -o "$O/obj/mach-semaphore.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-semaphore.c" -o "$O/obj/posix-semaphore.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale-variants.c" -o "$O/obj/locale-variants.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fnmatch.c" -o "$O/obj/fnmatch.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-vm-region.c" -o "$O/obj/mach-vm-region.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mmap-direct.c" -o "$O/obj/mmap-direct.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getdate.c" -o "$O/obj/getdate.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-ipc.c" -o "$O/obj/mach-ipc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/terminal.c" -o "$O/obj/terminal.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c" -o "$O/obj/file-info.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c" -o "$O/obj/file-extra.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/file-fs.c" -o "$O/obj/file-fs.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/syslog.c" -o "$O/obj/syslog.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/ucontext.c" -o "$O/obj/ucontext.o"
-par clang $CF -c "$B/src/macho-runtime/libc/ucontext.S" -o "$O/obj/ucontext-asm.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c" -o "$O/obj/blocks-rt.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c" -o "$O/obj/signals.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-support.c" -o "$O/obj/posix-support.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/attrlist.c" -o "$O/obj/attrlist.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libproc.c" -o "$O/obj/libproc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/copyfile.c" -o "$O/obj/copyfile.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/xattr.c" -o "$O/obj/xattr.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/pty.c" -o "$O/obj/pty.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/backtrace.c" -o "$O/obj/backtrace.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process.c" -o "$O/obj/process.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fork.c" -o "$O/obj/fork.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/time-zone.c" -o "$O/obj/time-zone.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strptime.c" -o "$O/obj/strptime.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported.c" -o "$O/obj/unsupported.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-zone.c" -o "$O/obj/malloc-zone.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/os-log.c" -o "$O/obj/os-log.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/passwd.c" -o "$O/obj/passwd.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sandbox.c" -o "$O/obj/sandbox.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fstab.c" -o "$O/obj/fstab.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/tsearch.c" -o "$O/obj/tsearch.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wordexp.c" -o "$O/obj/wordexp.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/utmpx.c" -o "$O/obj/utmpx.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/network-databases.c" -o "$O/obj/network-databases.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/crypt-des.c" -o "$O/obj/crypt-des.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sysv-ipc.c" -o "$O/obj/sysv-ipc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/sockets.c" -o "$O/obj/sockets.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/interfaces.c" -o "$O/obj/interfaces.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/kqueue.c" -o "$O/obj/kqueue.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/netdb.c" -o "$O/obj/netdb.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/errno-strings.c" -o "$O/obj/errno-strings.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/string-extra.c" -o "$O/obj/string-extra.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/string-chk.c" -o "$O/obj/string-chk.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdio.c" -o "$O/obj/stdio.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdio-extra.c" -o "$O/obj/stdio-extra.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdio-wide.c" -o "$O/obj/stdio-wide.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-random.c" -o "$O/obj/stdlib-random.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-rand48.c" -o "$O/obj/stdlib-rand48.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-sort.c" -o "$O/obj/stdlib-sort.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/stdlib-misc.c" -o "$O/obj/stdlib-misc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/conf.c" -o "$O/obj/conf.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-extra.c" -o "$O/obj/malloc-extra.o"
+cc_obj "sys.o" clang $CF -c "$B/src/macho-runtime/syscalls/$SYS"
+cc_obj "pthread-stubs.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/pthread-stubs.c"
+cc_obj "mach.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/mach.c"
+# The ordinary files of libc/: each gives the object of its name, compiled with the same flags. Files with other flags
+# have commands of their own below.
+for f in \
+  host-info sysctl mach-info thread-policy mach-semaphore posix-semaphore locale-variants fnmatch \
+  mach-vm-region mmap-direct getdate mach-ipc terminal file-fs syslog ucontext posix-support attrlist libproc \
+  copyfile xattr pty backtrace process fork time-zone strptime unsupported malloc-zone os-log passwd sandbox \
+  fstab tsearch wordexp utmpx network-databases crypt-des unsupported-posix sysv-ipc thread-file-stubs \
+  posix-misc sockets interfaces kqueue netdb errno-strings string-extra string-chk stdio stdio-extra \
+  stdio-wide stdlib-random stdlib-rand48 stdlib-sort stdlib-misc conf malloc-extra daemon getsubopt \
+  readpassphrase signal-xsi process-query mach-clock getsect-main fat-arch asl membership \
+  getsect-framework-swap malloc-type aio corecrypto libsystem-os vformat strtod scanf bsd-compat strftime \
+  locale ctype-locale multibyte wchar-string collate iconv glob fts removefile rename-clone filesec acl \
+  dispatch-aliases mach-vm-map mach-msg-server iopolicy old-unix; do
+  cc_obj "$f.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c"
+done
+cc_obj "file-info.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-info.c"
+cc_obj "file-extra.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/file-extra.c"
+cc_obj "ucontext-asm.o" clang $CF -c "$B/src/macho-runtime/libc/ucontext.S"
+cc_obj "blocks-rt.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/blocks/blocks-rt.c"
+cc_obj "signals.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/libc/signals.c"
 # Strings, search and sort, BSD helpers and the atomics of before C11
 # (bsd/ holds files of FreeBSD and NetBSD, see libc/bsd/README.md)
 BSD_CL="$CL -ffreestanding -fno-builtin -I$B/src/macho-runtime/libc/bsd/shim -include $B/src/macho-runtime/libc/bsd/shim/compat.h -DRBTEST"
 for f in atomic-old wchar-case float-digits ctype-ascii bsd/a64l bsd/l64a bsd/strfmon bsd/vis bsd/unvis bsd/fmtcheck fparseln hsearch bsd/lsearch bsd/insque bsd/remque bsd/rb psort bsd/radixsort err-warn bsd/setmode bsd/getbsize bsd/strtofflags uid-names devname getwd sranddev bsd/getcap bsd/inet_lnaof bsd/inet_makeaddr bsd/inet_netof bsd/inet_network bsd/inet_net_ntop bsd/inet_net_pton; do
-  par clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/${f//\//-}.o"
+  cc_obj "${f//\//-}.o" clang $BSD_CL -c "$B/src/macho-runtime/libc/$f.c"
 done
 if [ -f "$SDK/usr/include/netinet/ip6.h" ]; then # not in the iPhoneOS 4.2 SDK
   for f in ip6opt rthdr; do # the IPv6 option and routing header calls, with the values of RFC 2292 for the old ones
-    par clang $BSD_CL -D__APPLE_USE_RFC_2292 -c "$B/src/macho-runtime/libc/bsd/$f.c" -o "$O/obj/bsd-$f.o"
+    cc_obj "bsd-$f.o" clang $BSD_CL -D__APPLE_USE_RFC_2292 -c "$B/src/macho-runtime/libc/bsd/$f.c"
   done
 fi
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/daemon.c" -o "$O/obj/daemon.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsubopt.c" -o "$O/obj/getsubopt.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/readpassphrase.c" -o "$O/obj/readpassphrase.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/signal-xsi.c" -o "$O/obj/signal-xsi.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process-query.c" -o "$O/obj/process-query.o"
-# glob, fts, removefile, renamex_np, filesec and ACLs
-for f in glob fts removefile rename-clone filesec acl; do
-  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
-done
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/mach-clock.c" -o "$O/obj/mach-clock.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-main.c" -o "$O/obj/getsect-main.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fat-arch.c" -o "$O/obj/fat-arch.o"
-# The dispatch names of newer SDKs, more Mach calls, I/O policies and old Unix calls
-for f in dispatch-aliases mach-vm-map mach-msg-server iopolicy old-unix; do
-  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
-done
 # Berkeley DB and ndbm (libc/db/README.md)
 for f in "$B"/src/macho-runtime/libc/db/*/*.c; do
   o=${f##*/}
-  par clang $CL -ffreestanding -fno-builtin -D__DBINTERFACE_PRIVATE -I"$B/src/macho-runtime/libc/db/include" \
-    -I"$B/src/macho-runtime/libc/db/shim" -include "$B/src/macho-runtime/libc/db/shim/compat.h" -c "$f" -o "$O/obj/db-${o%.c}.o"
+  cc_obj "db-${o%.c}.o" clang $CL -ffreestanding -fno-builtin -D__DBINTERFACE_PRIVATE -I"$B/src/macho-runtime/libc/db/include" \
+    -I"$B/src/macho-runtime/libc/db/shim" -include "$B/src/macho-runtime/libc/db/shim/compat.h" -c "$f"
 done
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/asl.c" -o "$O/obj/asl.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/membership.c" -o "$O/obj/membership.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsect-framework-swap.c" -o "$O/obj/getsect-framework-swap.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-type.c" -o "$O/obj/malloc-type.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/aio.c" -o "$O/obj/aio.o"
-par clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c" -o "$O/obj/notify.o"
+cc_obj "notify.o" clang $CL -ffreestanding -fno-builtin -fblocks -c "$B/src/macho-runtime/libc/notify.c"
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
 # Not compiled with -include emulibc.h: libdispatch spins and calls blocks, so a thread may be preempted in it.
 LD_SRC=$B/src/macho-runtime/dispatch
 LDF="$CF -w -fblocks -fno-exceptions -include $LD_SRC/emu-platform.h -I$LD_SRC -I$LD_SRC/include -I$LD_SRC/libdispatch -I$LD_SRC/libdispatch/private -I$LD_SRC/libdispatch/src"
 for f in allocator apply benchmark data init introspection io object once queue semaphore source time transform voucher shims \
   event/event event/event_kevent event/workqueue shims/lock shims/yield; do
-  par clang $LDF -c "$LD_SRC/libdispatch/src/$f.c" -o "$O/obj/dispatch-${f//\//-}.o"
+  cc_obj "dispatch-${f//\//-}.o" clang $LDF -c "$LD_SRC/libdispatch/src/$f.c"
 done
-par clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_SRC/libdispatch/src/block.cpp" -o "$O/obj/dispatch-block.o"
-par clang $CF -c "$LD_SRC/kevent-local.c" -o "$O/obj/dispatch-kevent-local.o"
-par clang $CF -c "$LD_SRC/mach-stubs.c" -o "$O/obj/dispatch-mach-stubs.o"
-# digests and the other libSystem services of Xcode's ld
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/corecrypto.c" -o "$O/obj/corecrypto.o"
+cc_obj "dispatch-block.o" clang++ $LDF -std=c++11 -nostdinc++ -fno-rtti -c "$LD_SRC/libdispatch/src/block.cpp"
+cc_obj "dispatch-kevent-local.o" clang $CF -c "$LD_SRC/kevent-local.c"
+cc_obj "dispatch-mach-stubs.o" clang $CF -c "$LD_SRC/mach-stubs.c"
 # CommonCrypto computes on the caller's data only, so the scheduler may preempt it (no emulibc.h)
-par clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncrypto.c" -o "$O/obj/commoncrypto.o"
-par clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncryptor.c" -o "$O/obj/commoncryptor.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/libsystem-os.c" -o "$O/obj/libsystem-os.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/vformat.c" -o "$O/obj/vformat.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strtod.c" -o "$O/obj/strtod.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/scanf.c" -o "$O/obj/scanf.o"
+cc_obj "commoncrypto.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncrypto.c"
+cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/commoncryptor.c"
 # libm: musl's math and complex functions (libc/libm/musl, with the assembler files of musl replaced by C), the
 # floating-point environment and the functions that only Darwin has. Not compiled with -include emulibc.h:
 # the functions compute only and may be preempted.
@@ -238,66 +194,57 @@ esac
 for f in "$LM"/musl/*.c; do
   b=$(basename "$f" .c)
   [ -f "$LM/musl/$LM_ARCH/$b.c" ] && f=$LM/musl/$LM_ARCH/$b.c
-  par clang $LMF -w -include "$LM/shim/libm-defs.h" -c "$f" -o "$O/obj/libm-$b.o"
+  cc_obj "libm-$b.o" clang $LMF -w -include "$LM/shim/libm-defs.h" -c "$f"
 done
-par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
+cc_obj "libm-darwin.o" clang $LMF -c "$LM/darwin.c"
 if [ "$EMU_PLATFORM" = macos ] && [ $X64$I386 != 00 ]; then
-  par clang $LMF -c "$LM/legacy-bsd.c" -o "$O/obj/libm-legacy-bsd.o"
-  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/nlist.c" -o "$O/obj/nlist.o"
+  cc_obj "libm-legacy-bsd.o" clang $LMF -c "$LM/legacy-bsd.c"
+  cc_obj "nlist.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/nlist.c"
 fi
-par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
+cc_obj "libm-fenv.o" clang $LMF -c "$LM/fenv.c"
 # Regular expressions: musl's TRE (libc/regex/musl) with Darwin's interface. Like libm not compiled with
 # -include emulibc.h: a match may take long and may be preempted.
 RE=$B/src/macho-runtime/libc/regex
 for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
-  par clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c" -o "$O/obj/regex-${f#musl/}.o"
+  cc_obj "regex-${f#musl/}.o" clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c"
 done
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/bsd-compat.c" -o "$O/obj/bsd-compat.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strftime.c" -o "$O/obj/strftime.o"
-# Locales, multibyte characters and wide characters (see README, "C library notes")
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/locale.c" -o "$O/obj/locale.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/ctype-locale.c" -o "$O/obj/ctype-locale.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/multibyte.c" -o "$O/obj/multibyte.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/wchar-string.c" -o "$O/obj/wchar-string.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/collate.c" -o "$O/obj/collate.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/iconv.c" -o "$O/obj/iconv.o"
 if [ "$EMU_ARCH" = armv6 ]; then
-  par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c" -o "$O/obj/atomic8-armv6.o"
+  cc_obj "atomic8-armv6.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/atomic8-armv6.c"
 fi
 if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
-  par clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c" -o "$O/obj/macos-x86_64.o"
-  par clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/stat-legacy-x86_64.c" -o "$O/obj/stat-legacy-x86_64.o"
+  cc_obj "macos-x86_64.o" clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c"
+  cc_obj "stat-legacy-x86_64.o" clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/stat-legacy-x86_64.c"
 fi
 if [ $I386 = 1 ]; then
-  par clang $CF -c "$B/src/macho-runtime/libc/macos-i386.c" -o "$O/obj/macos-i386.o"
+  cc_obj "macos-i386.o" clang $CF -c "$B/src/macho-runtime/libc/macos-i386.c"
 fi
 if [ $A64 = 0 ] && [ $I386 = 0 ]; then # the C++ runtime is for the 32-bit ARM programs only
-  par clang $CL -ffreestanding -c "$B/src/macho-runtime/cxx/cxx.c" -o "$O/obj/cxx.o"
+  cc_obj "cxx.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/cxx/cxx.c"
 fi
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/tls/tlv.c" -o "$O/obj/tlv.o"
-par clang $CL -w -ffreestanding -fno-builtin -c "$B/src/macho-runtime/cxx/cxx-libc64.c" -o "$O/obj/cxx-libc64.o"
+cc_obj "tlv.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/tls/tlv.c"
+cc_obj "cxx-libc64.o" clang $CL -w -ffreestanding -fno-builtin -c "$B/src/macho-runtime/cxx/cxx-libc64.c"
 if [ $I386 = 1 ]; then
-  par clang $CF -c "$B/src/macho-runtime/tls/tlv-i386.S" -o "$O/obj/tlv-asm.o"
+  cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-i386.S"
 elif [ $A64 = 1 ]; then
   if [ $X64 = 1 ]; then
-    par clang $CF -c "$B/src/macho-runtime/tls/tlv-x86_64.S" -o "$O/obj/tlv-asm.o"
+    cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-x86_64.S"
   else
-    par clang $CF -c "$B/src/macho-runtime/tls/tlv-arm64.S" -o "$O/obj/tlv-asm.o"
+    cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-arm64.S"
   fi
 else
-  par clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S" -o "$O/obj/tlv-asm.o"
+  cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S"
 fi
 if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
-  par clang $CF -c "$B/src/macho-runtime/libc/chkstk-x86_64.S" -o "$O/obj/chkstk.o"
+  cc_obj "chkstk.o" clang $CF -c "$B/src/macho-runtime/libc/chkstk-x86_64.S"
 fi
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c" -o "$O/obj/mod-init.o"
-par clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c" -o "$O/obj/dyld-images.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dlfcn.c" -o "$O/obj/dlfcn.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dylib-libc.c" -o "$O/obj/dylib-libc.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/crt-externs.c" -o "$O/obj/crt-externs.o"
-par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/mach-o-sections.c" -o "$O/obj/mach-o-sections.o"
+cc_obj "mod-init.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c"
+cc_obj "dyld-images.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/dyld/dyld-images.c"
+cc_obj "dlfcn.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dlfcn.c"
+cc_obj "dylib-libc.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/dylib-libc.c"
+cc_obj "crt-externs.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/crt-externs.c"
+cc_obj "mach-o-sections.o" clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/dyld/mach-o-sections.c"
 LU=$LLVM_SRC/libunwind
-step "Unwinder (libunwind)"
+# Unwinder (libunwind)
 if [ "$EMU_ARCH" = armv7k ]; then
   # armv7k uses DWARF exceptions. libunwind finds the tables through _dyld_find_unwind_sections (macho-runtime/unwind/dyld-unwind.c).
   # Its register save and restore code for ARM is for the EHABI only and is guarded by !__APPLE__: take it for Apple too.
@@ -314,15 +261,15 @@ open(sys.argv[1], 'w').write(t)
 PY
   for f in UnwindRegistersSave UnwindRegistersRestore; do
     sed 's/defined(__arm__) && !defined(__APPLE__)/defined(__arm__)/' "$LU/src/$f.S" >"$O/unw/$f.S"
-    par clang $CF -I"$LU/src" -I"$LU/include" -c "$O/unw/$f.S" -o "$O/obj/unw-$f.o"
+    cc_obj "unw-$f.o" clang $CF -I"$LU/src" -I"$LU/include" -c "$O/unw/$f.S"
   done
   UF="$CF -w -DNDEBUG -D_LIBUNWIND_IS_NATIVE_ONLY -D_LIBUNWIND_BUILD_ZERO_COST_APIS -fno-exceptions -fno-rtti -I$LU/include -I$LU_SRC"
-  par clang $UF -x c -c "$LU_SRC/UnwindLevel1.c" -o "$O/obj/unw-level1.o"
-  par clang $UF -x c -c "$LU_SRC/UnwindLevel1-gcc-ext.c" -o "$O/obj/unw-gcc-ext.o"
-  par clang++ $UF -std=c++11 -nostdinc++ -c "$LU_SRC/libunwind.cpp" -o "$O/obj/unw-libunwind.o"
-  par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind.c" -o "$O/obj/dyld-unwind.o"
-  par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c" -o "$O/obj/unwind-stubs.o"
-  par clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include" -o "$O/obj/gcc-personality.o"
+  cc_obj "unw-level1.o" clang $UF -x c -c "$LU_SRC/UnwindLevel1.c"
+  cc_obj "unw-gcc-ext.o" clang $UF -x c -c "$LU_SRC/UnwindLevel1-gcc-ext.c"
+  cc_obj "unw-libunwind.o" clang++ $UF -std=c++11 -nostdinc++ -c "$LU_SRC/libunwind.cpp"
+  cc_obj "dyld-unwind.o" clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind.c"
+  cc_obj "unwind-stubs.o" clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c"
+  cc_obj "gcc-personality.o" clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include"
 elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
   # arm64, arm64_32, x86_64, i386: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
   mkdir -p "$O/unw"
@@ -343,18 +290,18 @@ elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
     grep -c 'typename R::reg_t' "$LU_SRC/DwarfInstructions.hpp" >/dev/null
   fi
   for f in UnwindRegistersSave UnwindRegistersRestore; do
-    par clang $CF -I"$LU_SRC" -I"$LU/include" -c "$LU_SRC/$f.S" -o "$O/obj/unw-$f.o"
+    cc_obj "unw-$f.o" clang $CF -I"$LU_SRC" -I"$LU/include" -c "$LU_SRC/$f.S"
   done
   UF="$CF -w -DNDEBUG -D_LIBUNWIND_IS_NATIVE_ONLY -D_LIBUNWIND_BUILD_ZERO_COST_APIS -fno-exceptions -fno-rtti -I$LU/include -I$LU_SRC"
-  par clang $UF -x c -c "$LU_SRC/UnwindLevel1.c" -o "$O/obj/unw-level1.o"
-  par clang $UF -x c -c "$LU_SRC/UnwindLevel1-gcc-ext.c" -o "$O/obj/unw-gcc-ext.o"
-  par clang++ $UF -std=c++11 -nostdinc++ -c "$LU_SRC/libunwind.cpp" -o "$O/obj/unw-libunwind.o"
-  par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind64.c" -o "$O/obj/dyld-unwind64.o"
-  par clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c" -o "$O/obj/unwind-stubs.o"
+  cc_obj "unw-level1.o" clang $UF -x c -c "$LU_SRC/UnwindLevel1.c"
+  cc_obj "unw-gcc-ext.o" clang $UF -x c -c "$LU_SRC/UnwindLevel1-gcc-ext.c"
+  cc_obj "unw-libunwind.o" clang++ $UF -std=c++11 -nostdinc++ -c "$LU_SRC/libunwind.cpp"
+  cc_obj "dyld-unwind64.o" clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/dyld-unwind64.c"
+  cc_obj "unwind-stubs.o" clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c"
   # The personality routine of C frames with cleanups (GCC and Clang -fexceptions), part of libSystem on Apple's side.
-  par clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include" -o "$O/obj/gcc-personality.o"
+  cc_obj "gcc-personality.o" clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include"
 else
-  par clang $CF -marm -w -DNDEBUG -I"$B/src/macho-runtime/fake" -I"$LU/include" -I"$LU/src" -c "$LU/src/Unwind-sjlj.c" -o "$O/obj/unwind-sjlj.o"
+  cc_obj "unwind-sjlj.o" clang $CF -marm -w -DNDEBUG -I"$B/src/macho-runtime/fake" -I"$LU/include" -I"$LU/src" -c "$LU/src/Unwind-sjlj.c"
 fi
 mkdir -p "$O/src"
 step "C library (macho-runtime/libc/libc.c, one unit per function)"
@@ -362,8 +309,13 @@ CTYPE_DEF=-D_EXTERNALIZE_CTYPE_INLINES_
 [ "$EMU_ARCH" = armv6 ] && CTYPE_DEF=-D_DONT_USE_CTYPE_INLINE_
 units=$(python3 "$B/src/macho-runtime/tools/split-libc.py" "$B/src/macho-runtime/libc/libc.c" "$O/src")
 for u in $units; do
-  par clang $CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF -c "$O/src/$u.c" -o "$O/obj/$u.o"
+  cc_obj "$u.o" clang $CL -ffreestanding -fno-builtin -D_FORTIFY_SOURCE=0 $CTYPE_DEF -c "$O/src/$u.c"
 done
+[ $I386 = 1 ] && reserve_obj variants.o
+step "Compiling crt1.o and the objects of libc.a"
+compile_objects
+par clang $CF -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1.o"
+par clang $CF -DRAW_EXIT -c "$B/src/macho-runtime/crt/$CRT" -o "$O/crt1-raw.o"
 wait_jobs
 if [ $I386 = 1 ]; then
   # The variant names of the functions ($UNIX2003 and the like) that the C library does not define itself.
