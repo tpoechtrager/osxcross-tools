@@ -29,7 +29,7 @@
 
 */
 
-#include <regex.h>
+#include "../regex-darwin.h"
 #include <wchar.h>
 #include <wctype.h>
 
@@ -37,7 +37,9 @@
 
 #define NDEBUG
 
-#define TRE_REGEX_T_FIELD __opaque
+#define TRE_REGEX_T_FIELD re_g
+#define REG_OK 0
+#define hidden __attribute__((visibility("hidden")))
 typedef int reg_errcode_t;
 
 typedef wchar_t tre_char_t;
@@ -46,7 +48,6 @@ typedef wchar_t tre_char_t;
 
 #define elementsof(x)	( sizeof(x) / sizeof(x[0]) )
 
-#define tre_mbrtowc(pwc, s, n, ps) (mbtowc((pwc), (s), (n)))
 
 /* Wide characters. */
 typedef wint_t tre_cint_t;
@@ -167,6 +168,7 @@ struct tnfa {
   int cflags;
   int have_backrefs;
   int have_approx;
+  void *locale; /* of regcomp_l and the like, else NULL */
 };
 
 /* from tre-mem.h: */

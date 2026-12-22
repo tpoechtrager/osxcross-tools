@@ -31,7 +31,6 @@
 
 #include <string.h>
 #include <stdlib.h>
-#include <regex.h>
 #include <limits.h>
 #include <stdint.h>
 #include <ctype.h>
@@ -411,29 +410,15 @@ typedef struct {
 	int max_backref;
 	/* Compilation flags. */
 	int cflags;
+	/* End of the pattern, which may contain NULs. A few NULs follow it. */
+	const char *end;
+	/* The pattern is regex_wide_to_bytes() of a wide string and not in the encoding of the locale. */
+	int wide;
+	/* Bit n is set when the subexpression n is complete (n <= 9). */
+	int closed;
+	/* A back reference names a subexpression that is not complete; reported unless there is another error. */
+	int bad_backref;
 } tre_parse_ctx_t;
-
-/* Some macros for expanding \w, \s, etc. */
-static const struct {
-	char c;
-	const char *expansion;
-} tre_macros[] = {
-	{'t', "\t"}, {'n', "\n"}, {'r', "\r"},
-	{'f', "\f"}, {'a', "\a"}, {'e', "\033"},
-	{'w', "[[:alnum:]_]"}, {'W', "[^[:alnum:]_]"}, {'s', "[[:space:]]"},
-	{'S', "[^[:space:]]"}, {'d', "[[:digit:]]"}, {'D', "[^[:digit:]]"},
-	{ 0, 0 }
-};
-
-/* Expands a macro delimited by `regex' and `regex_end' to `buf', which
-   must have at least `len' items.  Sets buf[0] to zero if the there
-   is no match in `tre_macros'. */
-static const char *tre_expand_macro(const char *s)
-{
-	int i;
-	for (i = 0; tre_macros[i].c && tre_macros[i].c != *s; i++);
-	return tre_macros[i].expansion;
-}
 
 static int
 tre_compare_lit(const void *a, const void *b)
@@ -528,6 +513,77 @@ coll_single is a single char collating element but it can be
  '^' anywhere except after the openning '['
 */
 
+/* Reads the character at s. Returns its length, 0 at the end of the pattern or -1 if it is malformed. */
+static int parse_char(const tre_parse_ctx_t *ctx, const char *s, wchar_t *wc)
+{
+	mbstate_t st = {0};
+	size_t len;
+
+	if (s >= ctx->end)
+		return 0;
+	if (ctx->wide)
+		return __tre_wide_char(s, wc);
+	len = mbrtowc(wc, s, ctx->end - s, &st);
+	if (len == (size_t)-1 || len == (size_t)-2)
+		return -1;
+	if (len == 0) {
+		*wc = 0;
+		return 1;
+	}
+	return len;
+}
+
+/* The names of the POSIX portable character set, usable as [[.name.]] and [[=name=]]. */
+static const struct {
+	const char *name;
+	char c;
+} coll_names[] = {
+	{"NUL", 0}, {"SOH", 1}, {"STX", 2}, {"ETX", 3}, {"EOT", 4}, {"ENQ", 5}, {"ACK", 6}, {"BEL", 7}, {"alert", 7},
+	{"BS", 8}, {"backspace", 8}, {"HT", 9}, {"tab", 9}, {"LF", 10}, {"newline", 10}, {"VT", 11},
+	{"vertical-tab", 11}, {"FF", 12}, {"form-feed", 12}, {"CR", 13}, {"carriage-return", 13}, {"SO", 14},
+	{"SI", 15}, {"DLE", 16}, {"DC1", 17}, {"DC2", 18}, {"DC3", 19}, {"DC4", 20}, {"NAK", 21}, {"SYN", 22},
+	{"ETB", 23}, {"CAN", 24}, {"EM", 25}, {"SUB", 26}, {"ESC", 27}, {"IS4", 28}, {"FS", 28}, {"IS3", 29},
+	{"GS", 29}, {"IS2", 30}, {"RS", 30}, {"IS1", 31}, {"US", 31}, {"space", ' '}, {"exclamation-mark", '!'},
+	{"quotation-mark", '"'}, {"number-sign", '#'}, {"dollar-sign", '$'}, {"percent-sign", '%'},
+	{"ampersand", '&'}, {"apostrophe", '\''}, {"left-parenthesis", '('}, {"right-parenthesis", ')'},
+	{"asterisk", '*'}, {"plus-sign", '+'}, {"comma", ','}, {"hyphen", '-'}, {"hyphen-minus", '-'},
+	{"period", '.'}, {"full-stop", '.'}, {"slash", '/'}, {"solidus", '/'}, {"zero", '0'}, {"one", '1'},
+	{"two", '2'}, {"three", '3'}, {"four", '4'}, {"five", '5'}, {"six", '6'}, {"seven", '7'},
+	{"eight", '8'}, {"nine", '9'}, {"colon", ':'}, {"semicolon", ';'}, {"less-than-sign", '<'},
+	{"equals-sign", '='}, {"greater-than-sign", '>'}, {"question-mark", '?'}, {"commercial-at", '@'},
+	{"left-square-bracket", '['}, {"backslash", '\\'}, {"reverse-solidus", '\\'},
+	{"right-square-bracket", ']'}, {"circumflex", '^'}, {"circumflex-accent", '^'}, {"underscore", '_'},
+	{"low-line", '_'}, {"grave-accent", '`'}, {"left-brace", '{'}, {"left-curly-bracket", '{'},
+	{"vertical-line", '|'}, {"right-brace", '}'}, {"right-curly-bracket", '}'}, {"tilde", '~'},
+	{"DEL", 127},
+};
+
+/* Reads [.x.] or [=x=] at s. */
+static reg_errcode_t parse_coll(const tre_parse_ctx_t *ctx, const char *s, wchar_t *wc, const char **next)
+{
+	const char *name = s + 2, *e;
+	size_t i, n;
+	int len;
+
+	for (e = name + 1; e + 1 < ctx->end && !(e[0] == s[1] && e[1] == ']'); e++)
+		;
+	if (e + 1 >= ctx->end)
+		return REG_ECOLLATE;
+	*next = e + 2;
+	n = e - name;
+	len = parse_char(ctx, name, wc);
+	if (len < 0)
+		return REG_ILLSEQ;
+	if ((size_t)len == n)
+		return REG_OK;
+	for (i = 0; i < sizeof coll_names / sizeof *coll_names; i++)
+		if (strlen(coll_names[i].name) == n && !memcmp(coll_names[i].name, name, n)) {
+			*wc = coll_names[i].c;
+			return REG_OK;
+		}
+	return REG_ECOLLATE;
+}
+
 static reg_errcode_t parse_bracket_terms(tre_parse_ctx_t *ctx, const char *s, struct literals *ls, struct neg *neg)
 {
 	const char *start = s;
@@ -537,21 +593,22 @@ static reg_errcode_t parse_bracket_terms(tre_parse_ctx_t *ctx, const char *s, st
 	int len;
 
 	for (;;) {
+		int equivalence = 0;
+		const char *next;
+		reg_errcode_t err;
+
 		class = 0;
-		len = mbtowc(&wc, s, -1);
-		if (len <= 0)
-			return *s ? REG_BADPAT : REG_EBRACK;
+		len = parse_char(ctx, s, &wc);
+		if (len < 0)
+			return REG_ILLSEQ;
+		if (len == 0)
+			return REG_EBRACK;
 		if (*s == ']' && s != start) {
 			ctx->s = s+1;
 			return REG_OK;
 		}
-		if (*s == '-' && s != start && s[1] != ']' &&
-		    /* extension: [a-z--@] is accepted as [a-z]|[--@] */
-		    (s[1] != '-' || s[2] == ']'))
+		if (*s == '-' && s != start && s[1] != ']')
 			return REG_ERANGE;
-		if (*s == '[' && (s[1] == '.' || s[1] == '='))
-			/* collating symbols and equivalence classes are not supported */
-			return REG_ECOLLATE;
 		if (*s == '[' && s[1] == ':') {
 			char tmp[CHARCLASS_NAME_MAX+1];
 			s += 2;
@@ -569,17 +626,40 @@ static reg_errcode_t parse_bracket_terms(tre_parse_ctx_t *ctx, const char *s, st
 			max = TRE_CHAR_MAX;
 			s += len+2;
 		} else {
+			if (*s == '[' && (s[1] == '.' || s[1] == '=')) {
+				equivalence = s[1] == '=';
+				err = parse_coll(ctx, s, &wc, &next);
+				if (err != REG_OK)
+					return err;
+				s = next;
+			} else {
+				s += len;
+			}
 			min = max = wc;
-			s += len;
-			if (*s == '-' && s[1] != ']') {
+			if (*s == '-' && s + 1 < ctx->end && s[1] != ']') {
+				if (equivalence)
+					return REG_ERANGE;
 				s++;
-				len = mbtowc(&wc, s, -1);
+				if (*s == '[' && (s[1] == '=' || s[1] == ':'))
+					return REG_ERANGE;
+				if (*s == '[' && s[1] == '.') {
+					err = parse_coll(ctx, s, &wc, &next);
+					if (err != REG_OK)
+						return err;
+					s = next;
+				} else {
+					len = parse_char(ctx, s, &wc);
+					if (len < 0)
+						return REG_ILLSEQ;
+					s += len;
+				}
 				max = wc;
 				/* XXX - Should use collation order instead of
 				   encoding values in character ranges. */
-				if (len <= 0 || min > max)
+				if (min > max)
 					return REG_ERANGE;
-				s += len;
+			} else if (*s == '-' && s + 1 >= ctx->end) {
+				return REG_EBRACK;
 			}
 		}
 
@@ -722,16 +802,20 @@ static const char *parse_dup_count(const char *s, int *n)
 	return s;
 }
 
-static const char *parse_dup(const char *s, int ere, int *pmin, int *pmax)
+/* Parses the bound after the brace at s. */
+static reg_errcode_t parse_dup(const tre_parse_ctx_t *ctx, const char *s, int ere, const char **next, int *pmin,
+                               int *pmax)
 {
 	int min, max;
 
 	s = parse_dup_count(s, &min);
-	if (*s == ',')
+	if (min >= 0 && *s == ',')
 		s = parse_dup_count(s+1, &max);
 	else
 		max = min;
 
+	if (s >= ctx->end || (!ere && *s == '\\' && s + 1 >= ctx->end))
+		return REG_EBRACE;
 	if (
 		(max < min && max >= 0) ||
 		max > RE_DUP_MAX ||
@@ -740,18 +824,11 @@ static const char *parse_dup(const char *s, int ere, int *pmin, int *pmax)
 		(!ere && *s++ != '\\') ||
 		*s++ != '}'
 	)
-		return 0;
+		return REG_BADBR;
+	*next = s;
 	*pmin = min;
 	*pmax = max;
-	return s;
-}
-
-static int hexval(unsigned c)
-{
-	if (c-'0'<10) return c-'0';
-	c |= 32;
-	if (c-'a'<6) return c-'a'+10;
-	return -1;
+	return REG_OK;
 }
 
 static reg_errcode_t marksub(tre_parse_ctx_t *ctx, tre_ast_node_t *node, int subid)
@@ -790,89 +867,69 @@ Dup    =  '*'  |  '+'  |  '?'  |  '{' Count '}'  |  '{' Count ',}'  |  '{' Count
 (a*+?, ^*, $+, \X, {, (|a) are unspecified)
 */
 
+/* A node that matches the character wc, in both cases with REG_ICASE. */
+static tre_ast_node_t *new_char_node(tre_parse_ctx_t *ctx, wchar_t wc)
+{
+	tre_ast_node_t *node;
+
+	if (ctx->cflags & REG_ICASE && (tre_isupper(wc) || tre_islower(wc))) {
+		tre_ast_node_t *tmp1, *tmp2;
+		/* multiple opposite case characters are not supported */
+		tmp1 = tre_ast_new_literal(ctx->mem, tre_toupper(wc), tre_toupper(wc), ctx->position);
+		tmp2 = tre_ast_new_literal(ctx->mem, tre_tolower(wc), tre_tolower(wc), ctx->position);
+		if (tmp1 && tmp2)
+			node = tre_ast_new_union(ctx->mem, tmp1, tmp2);
+		else
+			node = 0;
+	} else {
+		node = tre_ast_new_literal(ctx->mem, wc, wc, ctx->position);
+	}
+	ctx->position++;
+	return node;
+}
+
 static reg_errcode_t parse_atom(tre_parse_ctx_t *ctx, const char *s)
 {
 	int len, ere = ctx->cflags & REG_EXTENDED;
-	const char *p;
+	int min, max;
 	tre_ast_node_t *node;
+	reg_errcode_t err;
+	const char *next;
 	wchar_t wc;
 	switch (*s) {
 	case '[':
+		if (!strncmp(s+1, "[:<:]]", 6) || !strncmp(s+1, "[:>:]]", 6)) {
+			node = tre_ast_new_literal(ctx->mem, ASSERTION,
+			                           s[3] == '<' ? ASSERT_AT_BOW : ASSERT_AT_EOW, -1);
+			s += 7;
+			break;
+		}
 		return parse_bracket(ctx, s+1);
 	case '\\':
-		p = tre_expand_macro(s+1);
-		if (p) {
-			/* assume \X expansion is a single atom */
-			reg_errcode_t err = parse_atom(ctx, p);
-			ctx->s = s+2;
-			return err;
-		}
-		/* extensions: \b, \B, \<, \>, \xHH \x{HHHH} */
-		switch (*++s) {
-		case 0:
+		if (s + 1 >= ctx->end)
 			return REG_EESCAPE;
-		case 'b':
-			node = tre_ast_new_literal(ctx->mem, ASSERTION, ASSERT_AT_WB, -1);
-			break;
-		case 'B':
-			node = tre_ast_new_literal(ctx->mem, ASSERTION, ASSERT_AT_WB_NEG, -1);
-			break;
-		case '<':
-			node = tre_ast_new_literal(ctx->mem, ASSERTION, ASSERT_AT_BOW, -1);
-			break;
-		case '>':
-			node = tre_ast_new_literal(ctx->mem, ASSERTION, ASSERT_AT_EOW, -1);
-			break;
-		case 'x':
-			s++;
-			int i, v = 0, c;
-			len = 2;
-			if (*s == '{') {
-				len = 8;
-				s++;
-			}
-			for (i=0; i<len && v<0x110000; i++) {
-				c = hexval(s[i]);
-				if (c < 0) break;
-				v = 16*v + c;
-			}
-			s += i;
-			if (len == 8) {
-				if (*s != '}')
-					return REG_EBRACE;
-				s++;
-			}
-			node = tre_ast_new_literal(ctx->mem, v, v, ctx->position++);
-			s--;
-			break;
-		case '{':
-		case '+':
-		case '?':
-			/* extension: treat \+, \? as repetitions in BRE */
-			/* reject repetitions after empty expression in BRE */
-			if (!ere)
-				return REG_BADRPT;
-		case '|':
-			/* extension: treat \| as alternation in BRE */
-			if (!ere) {
-				node = tre_ast_new_literal(ctx->mem, EMPTY, -1, -1);
-				s--;
-				goto end;
-			}
-			/* fallthrough */
-		default:
-			if (!ere && (unsigned)*s-'1' < 9) {
-				/* back reference */
-				int val = *s - '0';
-				node = tre_ast_new_literal(ctx->mem, BACKREF, val, ctx->position++);
-				ctx->max_backref = MAX(val, ctx->max_backref);
-			} else {
-				/* extension: accept unknown escaped char
-				   as a literal */
-				goto parse_literal;
-			}
-		}
 		s++;
+		if (!ere && (unsigned)(*s-'1') < 9) {
+			/* back reference */
+			int val = *s - '0';
+			if (!(ctx->closed & 1 << val))
+				ctx->bad_backref = 1;
+			node = tre_ast_new_literal(ctx->mem, BACKREF, val, ctx->position++);
+			ctx->max_backref = MAX(val, ctx->max_backref);
+			s++;
+			break;
+		}
+		if (!ere && *s == '{') {
+			/* a bound with nothing to repeat */
+			err = parse_dup(ctx, s+1, ere, &next, &min, &max);
+			return err != REG_OK ? err : REG_BADRPT;
+		}
+		/* An escaped character matches in its own case only, also with REG_ICASE. */
+		len = parse_char(ctx, s, &wc);
+		if (len < 0)
+			return REG_ILLSEQ;
+		node = tre_ast_new_literal(ctx->mem, wc, wc, ctx->position++);
+		s += len;
 		break;
 	case '.':
 		if (ctx->cflags & REG_NEWLINE) {
@@ -897,51 +954,62 @@ static reg_errcode_t parse_atom(tre_parse_ctx_t *ctx, const char *s)
 		break;
 	case '$':
 		/* '$' is special everywhere in EREs, and at the end of a BRE subexpression. */
-		if (!ere && s[1] && (s[1]!='\\'|| (s[2]!=')' && s[2]!='|')))
+		if (!ere && s + 1 < ctx->end && !(s[1] == '\\' && s[2] == ')'))
 			goto parse_literal;
 		node = tre_ast_new_literal(ctx->mem, ASSERTION, ASSERT_AT_EOL, -1);
 		s++;
 		break;
-	case '*':
 	case '{':
+		if (!ere || !isdigit(s[1]))
+			goto parse_literal;
+		err = parse_dup(ctx, s+1, ere, &next, &min, &max);
+		return err != REG_OK ? err : REG_BADRPT;
+	case '*':
 	case '+':
 	case '?':
 		/* reject repetitions after empty expression in ERE */
 		if (ere)
 			return REG_BADRPT;
-	case '|':
-		if (!ere)
-			goto parse_literal;
-	case 0:
-		node = tre_ast_new_literal(ctx->mem, EMPTY, -1, -1);
-		break;
+		goto parse_literal;
 	default:
 parse_literal:
-		len = mbtowc(&wc, s, -1);
+		len = parse_char(ctx, s, &wc);
 		if (len < 0)
-			return REG_BADPAT;
-		if (ctx->cflags & REG_ICASE && (tre_isupper(wc) || tre_islower(wc))) {
-			tre_ast_node_t *tmp1, *tmp2;
-			/* multiple opposite case characters are not supported */
-			tmp1 = tre_ast_new_literal(ctx->mem, tre_toupper(wc), tre_toupper(wc), ctx->position);
-			tmp2 = tre_ast_new_literal(ctx->mem, tre_tolower(wc), tre_tolower(wc), ctx->position);
-			if (tmp1 && tmp2)
-				node = tre_ast_new_union(ctx->mem, tmp1, tmp2);
-			else
-				node = 0;
-		} else {
-			node = tre_ast_new_literal(ctx->mem, wc, wc, ctx->position);
-		}
-		ctx->position++;
+			return REG_ILLSEQ;
+		node = new_char_node(ctx, wc);
 		s += len;
 		break;
 	}
-end:
 	if (!node)
 		return REG_ESPACE;
 	ctx->n = node;
 	ctx->s = s;
 	return REG_OK;
+}
+
+/* REG_NOSPEC: every character of the pattern stands for itself. */
+static reg_errcode_t tre_parse_nospec(tre_parse_ctx_t *ctx)
+{
+	tre_ast_node_t *node = 0, *n;
+	const char *s = ctx->start;
+	wchar_t wc;
+	int len;
+
+	if (s >= ctx->end)
+		return REG_EMPTY;
+	for (; s < ctx->end; s += len) {
+		len = parse_char(ctx, s, &wc);
+		if (len < 0)
+			return REG_ILLSEQ;
+		n = new_char_node(ctx, wc);
+		if (!n)
+			return REG_ESPACE;
+		node = tre_ast_new_catenation(ctx->mem, node, n);
+		if (!node)
+			return REG_ESPACE;
+	}
+	ctx->submatch_id = 1;
+	return marksub(ctx, node, 0);
 }
 
 #define PUSHPTR(err, s, v) do { \
@@ -966,6 +1034,10 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 
 	PUSHINT(err, stack, subid++);
 	for (;;) {
+		/* The atom is an anchor, or has been repeated: it takes no (further) repetition. */
+		int anchor = 0, repeated = 0, word_anchor = 0;
+		int close;
+
 		if ((!ere && *s == '\\' && s[1] == '(') ||
 		    (ere && *s == '(')) {
 			PUSHPTR(err, stack, nunion);
@@ -979,15 +1051,25 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 			ctx->start = s;
 			continue;
 		}
-		if ((!ere && *s == '\\' && s[1] == ')') ||
-		    (ere && *s == ')' && depth)) {
+		close = (!ere && *s == '\\' && s[1] == ')') ||
+		        (ere && *s == ')' && depth);
+		/* An empty expression or branch is an error, but () is not. */
+		if (!nbranch && ((s >= ctx->end && !depth) || (ere && *s == '|') || (close && depth && nunion)))
+			return REG_EMPTY;
+		if (close || s >= ctx->end) {
 			ctx->n = tre_ast_new_literal(ctx->mem, EMPTY, -1, -1);
 			if (!ctx->n)
 				return REG_ESPACE;
 		} else {
+			word_anchor = *s == '[';
+			anchor = *s == '^' || *s == '$' || *s == '[';
 			err = parse_atom(ctx, s);
 			if (err != REG_OK)
 				return err;
+			/* "^" and "$" that are ordinary characters are no anchors */
+			if (anchor)
+				anchor = ((tre_literal_t *)ctx->n->obj)->code_min == ASSERTION;
+			word_anchor &= anchor;
 			s = ctx->s;
 		}
 
@@ -995,32 +1077,23 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 		for (;;) {
 			int min, max;
 
-			if (*s!='\\' && *s!='*') {
-				if (!ere)
+			if (ere) {
+				if (*s!='*' && *s!='+' && *s!='?' && !(*s=='{' && isdigit(s[1])))
 					break;
-				if (*s!='+' && *s!='?' && *s!='{')
-					break;
-			}
-			if (*s=='\\' && ere)
+			} else if (*s!='*' && !(*s=='\\' && s[1]=='{')) {
 				break;
-			/* extension: treat \+, \? as repetitions in BRE */
-			if (*s=='\\' && s[1]!='+' && s[1]!='?' && s[1]!='{')
+			}
+			/* In a BRE '*' is an ordinary character behind a '^' at the start and behind [[:<:]]
+			   and [[:>:]]. */
+			if (!ere && *s=='*' && ((s==ctx->start+1 && s[-1]=='^') || word_anchor))
 				break;
 			if (*s=='\\')
 				s++;
 
-			/* handle ^* at the start of a BRE. */
-			if (!ere && s==ctx->start+1 && s[-1]=='^')
-				break;
-
-			/* extension: multiple consecutive *+?{,} is unspecified,
-			   but (a+)+ has to be supported so accepting a++ makes
-			   sense, note however that the RE_DUP_MAX limit can be
-			   circumvented: (a{255}){255} uses a lot of memory.. */
 			if (*s=='{') {
-				s = parse_dup(s+1, ere, &min, &max);
-				if (!s)
-					return REG_BADBR;
+				err = parse_dup(ctx, s+1, ere, &s, &min, &max);
+				if (err != REG_OK)
+					return err;
 			} else {
 				min=0;
 				max=-1;
@@ -1030,6 +1103,9 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 					max = 1;
 				s++;
 			}
+			if (repeated || anchor)
+				return REG_BADRPT;
+			repeated = 1;
 			if (max == 0)
 				ctx->n = tre_ast_new_literal(ctx->mem, EMPTY, -1, -1);
 			else
@@ -1042,39 +1118,40 @@ static reg_errcode_t tre_parse(tre_parse_ctx_t *ctx)
 		if ((ere && *s == '|') ||
 		    (ere && *s == ')' && depth) ||
 		    (!ere && *s == '\\' && s[1] == ')') ||
-		    /* extension: treat \| as alternation in BRE */
-		    (!ere && *s == '\\' && s[1] == '|') ||
-		    !*s) {
-			/* extension: empty branch is unspecified (), (|a), (a|)
-			   here they are not rejected but match on empty string */
-			int c = *s;
+		    s >= ctx->end) {
+			int c = s >= ctx->end ? 0 : *s;
 			nunion = tre_ast_new_union(ctx->mem, nunion, nbranch);
 			nbranch = 0;
 
-			if (c == '\\' && s[1] == '|') {
-				s+=2;
-				ctx->start = s;
-			} else if (c == '|') {
+			if (c == '|') {
 				s++;
 				ctx->start = s;
 			} else {
+				int id;
+
 				if (c == '\\') {
 					if (!depth) return REG_EPAREN;
 					s+=2;
 				} else if (c == ')')
 					s++;
 				depth--;
-				err = marksub(ctx, nunion, tre_stack_pop_int(stack));
+				id = tre_stack_pop_int(stack);
+				err = marksub(ctx, nunion, id);
 				if (err != REG_OK)
 					return err;
 				if (!c && depth<0) {
+					if (ctx->bad_backref)
+						return REG_ESUBREG;
 					ctx->submatch_id = subid;
 					return REG_OK;
 				}
 				if (!c || depth<0)
 					return REG_EPAREN;
+				if (id <= 9)
+					ctx->closed |= 1 << id;
 				nbranch = tre_stack_pop_voidptr(stack);
 				nunion = tre_stack_pop_voidptr(stack);
+				anchor = repeated = word_anchor = 0;
 				goto parse_iter;
 			}
 		}
@@ -2687,8 +2764,9 @@ tre_ast_to_tnfa(tre_ast_node_t *node, tre_tnfa_transition_t *transitions,
  while (/*CONSTCOND*/0)
 
 
+/* Compiles the pattern from regex to end. A few NULs follow end. */
 int
-regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
+__tre_compile(regex_t *preg, const char *regex, const char *end, int cflags, int wide)
 {
   tre_stack_t *stack;
   tre_ast_node_t *tree, *tmp_ast_l, *tmp_ast_r;
@@ -2704,6 +2782,12 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
 
   /* Parse context. */
   tre_parse_ctx_t parse_ctx;
+
+  preg->re_magic = 0;
+  preg->TRE_REGEX_T_FIELD = NULL;
+  /* The additions of REG_ENHANCED (non-greedy repetition, \d, (?:...) and so on) are missing. */
+  if (cflags & REG_ENHANCED)
+    return REG_INVARG;
 
   /* Allocate a stack used throughout the compilation process for various
      purposes. */
@@ -2725,7 +2809,9 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
   parse_ctx.start = regex;
   parse_ctx.cflags = cflags;
   parse_ctx.max_backref = -1;
-  errcode = tre_parse(&parse_ctx);
+  parse_ctx.end = end;
+  parse_ctx.wide = wide;
+  errcode = cflags & REG_NOSPEC ? tre_parse_nospec(&parse_ctx) : tre_parse(&parse_ctx);
   if (errcode != REG_OK)
     ERROR_EXIT(errcode);
   preg->re_nsub = parse_ctx.submatch_id - 1;
@@ -2777,6 +2863,9 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
       if (submatch_data == NULL)
 	ERROR_EXIT(REG_ESPACE);
       tnfa->submatch_data = submatch_data;
+      /* A subexpression may be dropped with its {0} bound and then gets no tags. */
+      for (i = 0; i < parse_ctx.submatch_id; i++)
+	submatch_data[i].so_tag = submatch_data[i].eo_tag = -1;
 
       errcode = tre_add_tags(mem, stack, tree, tnfa);
       if (errcode != REG_OK)
@@ -2884,6 +2973,7 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
   xfree(offs);
 
   preg->TRE_REGEX_T_FIELD = (void *)tnfa;
+  preg->re_magic = REGEX_MAGIC;
   return REG_OK;
 
  error_exit:
@@ -2896,6 +2986,7 @@ regcomp(regex_t *restrict preg, const char *restrict regex, int cflags)
   if (offs != NULL)
     xfree(offs);
   preg->TRE_REGEX_T_FIELD = (void *)tnfa;
+  preg->re_magic = REGEX_MAGIC;
   regfree(preg);
   return errcode;
 }
@@ -2911,8 +3002,9 @@ regfree(regex_t *preg)
   tre_tnfa_transition_t *trans;
 
   tnfa = (void *)preg->TRE_REGEX_T_FIELD;
-  if (!tnfa)
+  if (preg->re_magic != REGEX_MAGIC || !tnfa)
     return;
+  preg->re_magic = 0;
 
   for (i = 0; i < tnfa->num_transitions; i++)
     if (tnfa->transitions[i].state)
@@ -2949,5 +3041,7 @@ regfree(regex_t *preg)
     xfree(tnfa->firstpos_chars);
   if (tnfa->minimal_tags)
     xfree(tnfa->minimal_tags);
+  if (tnfa->locale)
+    freelocale(tnfa->locale);
   xfree(tnfa);
 }

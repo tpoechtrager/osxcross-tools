@@ -1196,7 +1196,7 @@ Real implementations of the functions that are easy to miss:
 - Patterns and ids: `fnmatch` with Darwin's flags (single-byte characters; a `[` without its `]` returns 2 once a  
   character is left to match, as on macOS 26), `getdate` with `DATEMSK` and `getdate_err`, `uuid_generate`, `uuid_generate_random`, `uuid_generate_time` (version 1 with a random node),  
   `uuid_parse`, `uuid_unparse` and its `_lower` and `_upper` forms, `uuid_compare`, `uuid_copy`, `uuid_clear`,  
-  `uuid_is_null`. `regcomp` is missing.  
+  `uuid_is_null`. The regular expressions are in [Regular expressions](#regular-expressions).  
 - The `*_l` variants of the `printf` and `scanf` families, `strtol_l` and the other integer conversions,  
   `ato*_l`, `wcsto*_l`, `strptime_l`, `tolower_l` and `toupper_l` run their function with the given locale  
   as the locale of the thread (a null locale is the C locale, as on Darwin).
@@ -1326,6 +1326,25 @@ Behavior to know:
 - `lrint` and `lround` of a value outside the range follow the CPU (arm64: saturation, x86_64: the most negative
   number), as on Darwin.
 - The SIMD functions of libsystem_m (`__sin_d2`, `_simd_*`) and the half-precision functions are missing.
+### Regular expressions
+
+`regcomp`, `regexec`, `regerror` and `regfree` are musl's version of TRE (2-clause BSD license, sources in
+[src/macho-runtime/libc/regex/](src/macho-runtime/libc/regex/)) with Darwin's `regex_t`, flags, error numbers
+and messages, and the behavior of macOS 26 for basic and extended expressions. `REG_NOSPEC`, `REG_PEND`,
+`REG_STARTEND`, `regncomp`, `regnexec`, the wide character functions (`regwcomp` and the others) and the `*_l`
+variants work.
+
+Known limits:
+
+- `REG_ENHANCED` is missing (non-greedy repetition, `\d`, `\w`, `(?:...)` and so on): `regcomp` returns
+  `REG_INVARG`. `REG_MINIMAL` changes nothing, as on macOS without `REG_ENHANCED`.
+- Where a match can be divided among the groups in more than one way, the groups can report other offsets
+  than on macOS, mostly with repeated or empty groups: `(a|ab)(c|bcd)(d*)` on `abcd` gives `a`, `bcd`
+  and an empty third group, macOS gives `ab`, `c` and `d`. The offsets of the whole match are the same.
+- An equivalence class `[[=e=]]` holds `e` only; macOS adds the accented letters in UTF-8 locales.
+- Back references to multibyte characters and the offsets of `regwexec` are correct; macOS 26 finds no
+  match for the former and reports offsets one too high for the latter.
+
 ### libdispatch
 
 libdispatch (Grand Central Dispatch) is swift-corelibs-libdispatch (swift-6.4.4-RELEASE), built into `libc.a`
@@ -1516,7 +1535,9 @@ Copyright (C) 2026 Thomas Pöchtrager
   The `emu-run` executable links Unicorn (GPLv2) or loads it at run time.
 - The runtime in [src/macho-runtime/](src/macho-runtime/), which programs link, is under the  
   MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
-  It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`) and  
+  It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`), the TRE regular  
+  expression library of Ville Laurikari as changed by musl (2-clause BSD license in the files of  
+  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 - CoreFoundation is built from swift-corelibs-foundation, Copyright Apple Inc. and the Swift project  

@@ -96,6 +96,10 @@ tre_mem_alloc_impl(tre_mem_t mem, int provided, void *provided_block,
       return NULL;
     }
 
+  /* The blocks of the backtracking matcher hold regoff_t, which has 8 bytes on 32-bit Darwin too. Rounding
+     before the check also keeps mem->n from wrapping around. */
+  size = (size + 7) & ~(size_t)7;
+
   if (mem->n < size)
     {
       /* We need more memory than is available in the current block.
@@ -141,9 +145,6 @@ tre_mem_alloc_impl(tre_mem_t mem, int provided, void *provided_block,
 	  mem->n = block_size;
 	}
     }
-
-  /* Make sure the next pointer will be aligned. */
-  size += ALIGN(mem->ptr + size, long);
 
   /* Allocate from current block. */
   ptr = mem->ptr;

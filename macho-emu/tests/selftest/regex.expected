@@ -1,0 +1,160 @@
+/abc/0 'xabcabc' 0: match 1,4
+/a.c/0 'abbabc' 0: match 3,6
+/a*/0 'bbaaa' 0: match 0,0
+/*a/0 'x*a' 0: match 1,3
+/^*a/0 '*a' 0: match 0,2
+/a+?|()/0 'a+?|()' 0: match 0,6
+/a\+/0 'aaa+' 0: match 2,4
+/a\|b/0 'a a|b' 0: match 2,5
+/\d\w\n/0 '1 dwn' 0: match 2,5
+/\(a\{2,3\}\)*b/0 'aaaab' 0: match 0,5 2,4
+/\(a*\)b\1/0 'xaabaay' 0: match 1,6 1,3
+/\(.*\)\1/0 'abcabc' 0: match 0,6 0,3
+/^\(.\{1,\}\)\1\{1,\}$/0 'ababab' 0: match 0,6 0,2
+/\(a\)*b\1/0 'b' 0: exec 1
+/x\(a\|b\)*\1/0 'x' 0: exec 1
+/\(a\)\(b\)\(c\)\(d\)\4\3\2\1/0 'abcddcba' 0: match 0,8 0,1 1,2 2,3 3,4
+/\(^a$\)/0 'a' 0: match 0,1 0,1
+/a^b$c/0 'a^b$c' 0: match 0,5
+/\(\)x/0 'x' 0: match 0,1 0,0
+/abc|x(y|z)+/1 'wxzyzq' 0: match 1,5 4,5
+/(a|b|ab|abc)(c|cd|d)?(e*)/1 'abcde' 0: match 0,5 0,3 3,4 4,5
+/(wee|week)(knights|night)/1 'weeknights' 0: match 0,10 0,3 3,10
+/(a*)*(x)/1 'ax' 0: match 0,2 0,1 1,2
+/((a)|b)*/1 'ab' 0: match 0,2 1,2 -1,-1
+/x*(x*)x*/1 'xxx' 0: match 0,3 3,3
+/(a){0}b/1 'ab' 0: match 1,2 -1,-1
+/a{2,4}/1 'aaaaaa' 0: match 0,4
+/a{,3}|{}|b{x/1 'a{,3}' 0: match 0,5
+/a)|\1|\d|\./1 'a)1d.' 0: match 0,2
+/(a)\1/1 'aaa1a1' 0: match 2,4 2,3
+/()|x/1 '' 0: match 0,0 0,0
+/(^)*$/1 'ab' 0: exec 1
+/abc/2 'xABCx' 0: match 1,4
+/[a-c]+/3 'xAbCd' 0: match 1,4
+/[^a]/3 'Ab' 0: match 1,2
+/[[:lower:]]+/3 'ABc' 0: match 0,3
+/\(a\)\1/2 'aA' 0: exec 1
+/\a/2 'Aa' 0: match 1,2
+/a.b/11 'a\x0ab' 0: exec 1
+/a[^x]b/11 'a\x0ab' 0: exec 1
+/^b$/11 'a\x0ab\x0ac' 0: match 2,3
+/^b$/1 'a\x0ab\x0ac' 0: exec 1
+/a.b/1 'a\x0ab' 0: match 0,3
+/[][:digit:]-]+/1 'x]1-2y' 0: match 1,5
+/[^][:space:]a]+/1 ' ]abc d' 0: match 3,5
+/[[:alpha:][:digit:]_]+/1 '  a_1B ' 0: match 2,6
+/[[:upper:]][[:punct:]][[:xdigit:]]+/1 'aA!fF0g' 0: match 1,6
+/[[.space.][.hyphen.]]+/1 'a - b' 0: match 1,4
+/[[.a.]-c][[=d=]]/1 'xbdx' 0: match 1,3
+/[%--]+/1 'a%+-,b' 0: match 1,5
+/[[:<:]]ab[[:>:]]/1 'cab abc ab.' 0: match 8,10
+/[[:<:]]*b/0 '*b' 0: exec 1
+//1 '' 0: comp 14
+/a|/1 '' 0: comp 14
+/(|a)/1 '' 0: comp 14
+/a**/1 '' 0: comp 13
+/a+?/1 '' 0: comp 13
+/*a/1 '' 0: comp 13
+/^*/1 '' 0: comp 13
+/a|{1}/1 '' 0: comp 13
+/[[:foo:]]/1 '' 0: comp 4
+/[[.ab.]]/1 '' 0: comp 3
+/a\/1 '' 0: comp 5
+/\(a\)\2/0 '' 0: comp 6
+/\(a\1\)/0 '' 0: comp 6
+/\(x\(\1/0 '' 0: comp 8
+/[a/1 '' 0: comp 7
+/[a-/1 '' 0: comp 7
+/(a/1 '' 0: comp 8
+/(/1 '' 0: comp 8
+/a\)/0 '' 0: comp 8
+/{1,2/1 '' 0: comp 9
+/a\{1/0 '' 0: comp 9
+/a\{1}/0 '' 0: comp 10
+/a{2,1}/1 '' 0: comp 10
+/a{256}/1 '' 0: comp 10
+/a{1x}/1 '' 0: comp 10
+/^\{1,2\}/0 '' 0: comp 13
+/a*\{1\}/0 '' 0: comp 13
+/c\{1,1\}\{/0 '' 0: comp 9
+/[z-a]/1 '' 0: comp 11
+/[a-c-e]/1 '' 0: comp 11
+/[[=a=]-z]/1 '' 0: comp 11
+/a.c|(/20 'abc a.c|(' 0: match 4,9
+/a+/21 'aa a+' 0: match 3,5
+//20 'a' 0: comp 14
+/aB/22 'xAb' 0: match 1,3
+/a/5 'ba' 0: match 1,3
+/a*/101 'aaa' 0: match 0,3
+/^a/1 'a' 1: exec 1
+/a$/1 'a' 2: exec 1
+/^b/11 'a\x0ab' 1: match 2,3
+/a$/11 'a\x0ab' 2: match 0,1
+pend: comp 0 match 0,3
+pend backwards: comp 16
+regncomp with a NUL: comp 0
+match 1,4
+match 1,4
+exec 1
+regncomp of nothing: comp 14
+startend: match 2,4 2,4
+startend notbol: exec 1
+startend reversed: 16
+startend negative: 16
+startend nmatch 0: 0
+freed: 2
+zeroed: 2
+regwcomp: comp 0 nsub 1
+match 0,3 0,3
+error -1: 15 'REG_0xfffffeff'
+error 0: 34 '*** unknown regexp error code ***' REG_0x0 0
+error 1: 26 'regexec() failed to match' REG_NOMATCH 1
+error 2: 27 'invalid regular expression' REG_BADPAT 2
+error 3: 26 'invalid collating element' REG_ECOLLATE 3
+error 4: 24 'invalid character class' REG_ECTYPE 4
+error 5: 23 'trailing backslash (\)' REG_EESCAPE 5
+error 6: 29 'invalid backreference number' REG_ESUBREG 6
+error 7: 28 'brackets ([ ]) not balanced' REG_EBRACK 7
+error 8: 25 'parentheses not balanced' REG_EPAREN 8
+error 9: 20 'braces not balanced' REG_EBRACE 9
+error 10: 28 'invalid repetition count(s)' REG_BADBR 10
+error 11: 24 'invalid character range' REG_ERANGE 11
+error 12: 14 'out of memory' REG_ESPACE 12
+error 13: 36 'repetition-operator operand invalid' REG_BADRPT 13
+error 14: 22 'empty (sub)expression' REG_EMPTY 14
+error 15: 34 '"can't happen" -- you found a bug' REG_ASSERT 15
+error 16: 34 'invalid argument to regex routine' REG_INVARG 16
+error 17: 22 'illegal byte sequence' REG_ILLSEQ 17
+error 18: 34 '*** unknown regexp error code ***' REG_0x12 0
+error 19: 34 '*** unknown regexp error code ***' REG_0x13 0
+truncated: 26 'reg' 26
+-- UTF-8 bytes in the C locale
+/a.b/1 'a\xc3\xa9b' 0: exec 1
+/a..b/1 'a\xc3\xa9b' 0: match 0,4
+/[\xc3\xa9\xe2\x82\xac]+/1 'x\xc3\xa9\xe2\x82\xac\xc3\xa9y' 0: match 1,8
+/[^a]/1 'a\xf0\x9f\x98\x80' 0: match 1,2
+/[[:alpha:]]+/1 '1 \xc3\xa9t\xc3\xa9 ' 0: match 4,5
+/[[:upper:]]+/1 '\xc3\xa9\xc3\x89' 0: exec 1
+/[\xc3\xa0-\xc3\xb6]+/1 'x\xc3\xa9' 0: match 1,3
+/./1 '\xff' 0: match 0,1
+/a/1 'a\xc3' 0: match 0,1
+/\xff/1 'a' 0: exec 1
+/\xc3\x89t\xc3\x89/3 '\xc3\xa9T\xc3\xa9' 0: exec 1
+/\(a\)\xc3\xa9\1/0 'a\xc3\xa9a' 0: match 0,4 0,1
+-- en_US.UTF-8
+/a.b/1 'a\xc3\xa9b' 0: match 0,4
+/a..b/1 'a\xc3\xa9b' 0: exec 1
+/[\xc3\xa9\xe2\x82\xac]+/1 'x\xc3\xa9\xe2\x82\xac\xc3\xa9y' 0: match 1,8
+/[^a]/1 'a\xf0\x9f\x98\x80' 0: match 1,5
+/[[:alpha:]]+/1 '1 \xc3\xa9t\xc3\xa9 ' 0: match 2,7
+/[[:upper:]]+/1 '\xc3\xa9\xc3\x89' 0: match 2,4
+/[\xc3\xa0-\xc3\xb6]+/1 'x\xc3\xa9' 0: match 1,3
+/./1 '\xff' 0: exec 17
+/a/1 'a\xc3' 0: exec 17
+/\xff/1 'a' 0: comp 17
+/\xc3\x89t\xc3\x89/3 '\xc3\xa9T\xc3\xa9' 0: match 0,5
+/\(a\)\xc3\xa9\1/0 'a\xc3\xa9a' 0: match 0,4 0,1
+compiled in UTF-8, matched in C: 1
+compiled in C, matched in UTF-8: 0
+regcomp_l: 0

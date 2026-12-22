@@ -198,6 +198,12 @@ for f in "$LM"/musl/*.c; do
 done
 par clang $LMF -c "$LM/darwin.c" -o "$O/obj/libm-darwin.o"
 par clang $LMF -c "$LM/fenv.c" -o "$O/obj/libm-fenv.o"
+# Regular expressions: musl's TRE (libc/regex/musl) with Darwin's interface. Like libm not compiled with
+# -include emulibc.h: a match may take long and may be preempted.
+RE=$B/src/macho-runtime/libc/regex
+for f in musl/regcomp musl/regexec musl/tre-mem darwin; do
+  par clang $CF -ffreestanding -fno-builtin -c "$RE/$f.c" -o "$O/obj/regex-${f#musl/}.o"
+done
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/bsd-compat.c" -o "$O/obj/bsd-compat.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strftime.c" -o "$O/obj/strftime.o"
 # Locales, multibyte characters and wide characters (see README, "C library notes")

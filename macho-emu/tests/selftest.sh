@@ -394,6 +394,9 @@ libm-math libm-math 0
 libm-fenv libm-fenv 0
 libm-complex libm-complex 0
 libm-macos libm-macos 0"
+# Regular expressions (libc/regex).
+TABLE="$TABLE
+regex regex 0"
 # Memory (syscalls/memory.cpp): mprotect, file mappings, MAP_FIXED, and accesses that the protection forbids. Unicorn
 # reports them as protection faults (115), --native as SIGSEGV (112).
 TABLE="$TABLE
