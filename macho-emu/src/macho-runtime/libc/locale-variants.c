@@ -51,6 +51,8 @@ int vasprintf_l(char** out, void* loc, const char* fmt, va_list ap) {
   WITH(loc, vasprintf(out, fmt, ap));
 }
 
+extern int vdprintf(int, const char*, va_list); /* the iPhoneOS 4.2 SDK does not declare it */
+
 int vdprintf_l(int fd, void* loc, const char* fmt, va_list ap) {
   WITH(loc, vdprintf(fd, fmt, ap));
 }
