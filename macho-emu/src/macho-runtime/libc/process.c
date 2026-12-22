@@ -589,6 +589,10 @@ int pipe(int fds[2]) {
 
 /* New in macOS 27; the SDK declares it weak, and programs built for older versions call it when their configure
    script found it. The flags are set after the pipe is made, not atomically. */
+#ifndef O_CLOEXEC /* SDKs before iOS 5 */
+#define O_CLOEXEC 0x1000000
+#endif
+
 int pipe2(int fds[2], int flags) {
   if (flags & ~(O_CLOEXEC | O_NONBLOCK)) {
     errno = EINVAL;
