@@ -502,9 +502,8 @@ Limits:
 
 - Unicorn only: `--native` rejects `--gdb`.
 - A stepped thread may block in a system call; the step then stops in the thread that runs next.
-- After `dlopen` and `dlclose`, GDB gets a stop that names the new list of images (`library:`) and continues by  
-  itself. GDB 18.1 then lists a dylib but does not move its symbols to the address where the loader put it, so  
-  breakpoints in it stay at the linked address. LLDB learns of the new images at its next stop.
+- After `dlopen` and `dlclose`, GDB gets a stop that names the new list of images (`library:`), reads the list and  
+  continues by itself, so a pending breakpoint in the new dylib works. LLDB learns of new images at its next stop.
 - A child of `fork` runs without the debugger, and `exec` ends the session.
 - LLDB never reads inside `__PAGEZERO`. Because macho-emu keeps stacks below 4 GB, the stub reports the  
   `__PAGEZERO` of a 64-bit program as ending at 0x20000000.

@@ -260,8 +260,9 @@ std::string GdbStub::targetXml() {
   return x + "</target>\n";
 }
 
-// The dylibs, for GDB (LLDB takes jGetLoadedDynamicLibrariesInfos). GDB reads <section address> as the address of
-// the first section (__TEXT,__text); LLDB, if it asks, as that of the mach header.
+// The dylibs, for GDB (LLDB takes jGetLoadedDynamicLibrariesInfos). GDB 18 relocates a Mach-O file by <segment
+// address>, which it takes as the address of the lowest allocated section (__TEXT,__text); <section> would need one
+// address per allocated section. LLDB, if it asks, reads <section address> as that of the mach header.
 std::string GdbStub::librariesXml() {
   std::string x = "<library-list>\n";
   std::string prog = absolute(m.args.program);
@@ -272,7 +273,8 @@ std::string GdbStub::librariesXml() {
     }
 
     x += "<library name=\"" + xmlEscape(absolute(l.first)) + "\">" +
-         fmt("<section address=\"0x%llx\"/>", (unsigned long long)(lldb ? l.second : firstSection(l.second))) +
+         (lldb ? fmt("<section address=\"0x%llx\"/>", (unsigned long long)l.second)
+               : fmt("<segment address=\"0x%llx\"/>", (unsigned long long)firstSection(l.second))) +
          "</library>\n";
   }
 

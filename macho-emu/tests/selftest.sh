@@ -577,9 +577,13 @@ gdbstub_check() {
   [ -n "$lldb" ] && [ -x "$lldb" ] || { echo "selftest: gdbstub skipped, no lldb"; return; }
   [ "$MODES" = none ] || mode=-mthumb
   if [ "${EMU_PREBUILT:-0}" != 1 ]; then
-    rm -f "$P"
+    rm -f "$P" "$P-dl" "$P-plugin.dylib"
     "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub.c" -o "$P.o" > "$L" 2>&1 \
       && "$CLANG_REF" -fuse-ld="$LD" "$P.o" -o "$P" >> "$L" 2>&1
+    "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub-plugin.c" -o "$P-plugin.o" >> "$L" 2>&1 \
+      && "$CLANG_REF" -fuse-ld="$LD" -dynamiclib "$P-plugin.o" -o "$P-plugin.dylib" >> "$L" 2>&1 \
+      && "$CLANG_REF" -g -O0 $mode -c "$B/tests/selftest/gdbstub-dl.c" -o "$P-dl.o" >> "$L" 2>&1 \
+      && "$CLANG_REF" -fuse-ld="$LD" "$P-dl.o" -o "$P-dl" >> "$L" 2>&1
   fi
   n=$((n+1))
   [ -x "$P" ] || { echo "FAIL gdbstub: does not build (see $L)"; fail=$((fail+1)); return; }
@@ -589,7 +593,7 @@ gdbstub_check() {
     local name=$1 port= i cmd=(); shift
     while [ "$1" != -- ]; do cmd+=("$1"); shift; done; shift
     rm -f "$P.$name.err" "$P.$name.out" "$P.$name.prog"
-    ( "$EMU_RUN" --gdb 0 "$P" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
+    ( "$EMU_RUN" --gdb 0 "${PROG:-$P}" "$@" > "$P.$name.prog" 2> "$P.$name.err"; echo "exit $?" >> "$P.$name.prog" ) &
     for i in $(seq 100); do
       port=$(sed -n 's/.*waiting for a debugger on 127.0.0.1:\([0-9]*\)$/\1/p' "$P.$name.err" 2> /dev/null)
       [ -n "$port" ] && break; sleep 0.1
@@ -637,6 +641,16 @@ gdbstub_check() {
       gdbstub_match gdb '/libsystem$' 'Breakpoint 1, square \(x=1\) at .*gdbstub\.c:8' 'in main \(argc=2, argv=0x[0-9a-f]+\) at .*gdbstub\.c:22' \
       '^9[[:space:]]+return y;' '^y = 1$' 'Value returned is \$1 = 1' 'Inferior 1 .* detached' &&
       { grep -q '^exit 0$' "$P.gdb.prog" || { echo "FAIL gdbstub gdb: program: $(tr '\n' ' ' < "$P.gdb.prog")"; fail=$((fail+1)); }; }
+    # A breakpoint in a dylib that dlopen loads at an address other than its linked one: GDB relocates it after the stop
+    # with "library:".
+    n=$((n+1))
+    if [ ! -x "$P-dl" ]; then echo "FAIL gdbstub gdb-dlopen: does not build (see $L)"; fail=$((fail+1))
+    else
+      PROG=$P-dl gdbstub_run gdb-dlopen gdb -nx -batch -ex "set osabi none" -ex "target remote 127.0.0.1:@PORT@" \
+        -ex "set breakpoint pending on" -ex "b plugin_triple" -ex c -ex bt -ex c "$P-dl" -- "$P-plugin.dylib" &&
+        gdbstub_match gdb-dlopen 'Breakpoint 1, plugin_triple \(x=5\) at .*gdbstub-plugin\.c:3' \
+          'in main \(argc=2, argv=0x[0-9a-f]+\) at .*gdbstub-dl\.c:9' 'exited normally'
+    fi
   fi
 }
 # The buffering of stdout: fully buffered for a pipe, line buffered for a terminal (when script exists), stderr not
