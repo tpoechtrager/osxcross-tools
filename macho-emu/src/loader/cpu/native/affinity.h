@@ -39,6 +39,32 @@ public:
     }
   }
 
+  // The child of a fork starts on the CPU of its parent. It and its helper HELPER move to another one, so that
+  // the children of one parent do not share a CPU.
+  void forkChild(int helper) {
+    if (current() != this) {
+      return;
+    }
+
+    int cpu = sched_getcpu();
+
+    for (unsigned n = 0; n <= forks; n++) {
+      do {
+        cpu = (cpu + 1) % CPU_SETSIZE;
+      } while (!CPU_ISSET(cpu, &original));
+    }
+
+    CPU_ZERO(&single);
+    CPU_SET(cpu, &single);
+    apply(single);
+    sched_setaffinity(helper, sizeof(single), &single);
+    forks = 0;
+  }
+
+  void forkParent() {
+    forks++;
+  }
+
   // A program launched by the guest may use multiple threads. Let it
   // inherit the caller's CPU set, including any taskset restrictions.
   class ForSpawn {
@@ -70,6 +96,7 @@ private:
   }
 
   cpu_set_t original, single;
+  unsigned forks = 0; // of this process
 };
 
 } // namespace native

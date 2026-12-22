@@ -129,6 +129,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/xattr.c"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/pty.c" -o "$O/obj/pty.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/backtrace.c" -o "$O/obj/backtrace.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process.c" -o "$O/obj/process.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fork.c" -o "$O/obj/fork.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/time-zone.c" -o "$O/obj/time-zone.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/strptime.c" -o "$O/obj/strptime.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported.c" -o "$O/obj/unsupported.o"
@@ -238,9 +239,6 @@ elif [ $A64 = 1 ]; then
   fi
 else
   par clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S" -o "$O/obj/tlv-asm.o"
-fi
-if [ $A64 = 1 ] && [ "$EMU_ARCH" != arm64_32 ]; then # fork of the 64-bit programs
-  par clang $CF -c "$B/src/macho-runtime/libc/fork.S" -o "$O/obj/fork.o"
 fi
 if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
   par clang $CF -c "$B/src/macho-runtime/libc/chkstk-x86_64.S" -o "$O/obj/chkstk.o"

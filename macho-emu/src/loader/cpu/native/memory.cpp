@@ -55,8 +55,6 @@ std::shared_ptr<NativeCpu::Backing> NativeCpu::newBacking(uint64_t size, uint64_
 // SIZE bytes of zeros for a mapping: part of a memfd that many mappings share, so that the loader can keep the
 // descriptor (fork copies the memory through it).
 bool NativeCpu::allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off) {
-  const uint64_t ArenaSize = 1ull << 40;
-
   if (size > ArenaSize / 4) {
     mem = newBacking(size, size);
     off = 0;

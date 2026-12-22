@@ -171,7 +171,7 @@ void NativeCpu::kick() {
   pid_t p = pid;
 
   if (p > 0 && started) {
-    kill(p, SIGALRM); // the helper reports the end of a time slice
+    signalHelper(SIGALRM); // the helper reports the end of a time slice
   }
 }
 
@@ -190,7 +190,7 @@ void NativeCpu::kickThread(uint64_t id) {
 
   if (!tid || p <= 0 || !started) {
     kick();
-  } else {
+  } else if (helperRuns()) {
     syscall(SYS_tgkill, p, tid, SIGALRM);
   }
 }
@@ -561,7 +561,8 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
       memcpy(&msg[24 + rb + j * 32], w, 32);
 
       if (o.kind == MappingOp::MapShared || o.kind == MappingOp::MapPrivate ||
-          o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads) {
+          o.kind == MappingOp::Spawn || o.kind == MappingOp::RealThreads || o.kind == MappingOp::ForkLife ||
+          o.kind == MappingOp::Fork) {
         fds.push_back(o.fd);
       }
     }
@@ -708,7 +709,13 @@ void NativeCpu::loadBlock(std::vector<uint64_t>& regs, const uint8_t* p) const {
 }
 
 Fail NativeCpu::helperFailure() {
+  const bool forked = lifeFd >= 0;
   killHelper();
+
+  if (forked) { // its parent is another helper
+    return Fail(EXIT_INTERNAL, "the helper of the forked process ended");
+  }
+
   int st = status;
 
   if (WIFSIGNALED(st)) {
@@ -753,6 +760,12 @@ Fail NativeCpu::helperFailure() {
 }
 
 void NativeCpu::killHelper(bool wait) {
+  if (pid > 0 && lifeFd >= 0) {
+    killForkedHelper(wait);
+    pid = -2;
+    return;
+  }
+
   if (pid > 0) {
     kill(pid, SIGKILL);
     int st = 0;
@@ -864,7 +877,7 @@ bool NativeCpu::waitStopped(Chan& ch) {
          !__atomic_load_n(&s->waiting, __ATOMIC_SEQ_CST)) {
     int tid = (int)__atomic_load_n(&s->tid, __ATOMIC_ACQUIRE);
 
-    if (tid && pid > 0) {
+    if (tid && pid > 0 && helperRuns()) {
       syscall(SYS_tgkill, pid, tid, SIGALRM);
     }
 
@@ -876,7 +889,9 @@ bool NativeCpu::waitStopped(Chan& ch) {
 
 // The current thread has stopped (the loader has its message): keep it while it is held, then give it the registers of
 // thread_set_state.
-void NativeCpu::park(Chan& ch, double deadline, std::unique_lock<std::mutex>& l) {
+void NativeCpu::park(Chan& ch, std::unique_lock<std::mutex>& l) {
+  const double deadline = limitOf(ch);
+
   if (ch.held()) {
     sendBlock(ch, false); // other threads must see the mappings that its call changed
   }
@@ -987,7 +1002,7 @@ int NativeCpu::accessThread(uint64_t id, std::vector<uint64_t>& state, bool writ
   return alive ? KernSuccess : KernTerminated;
 }
 
-void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l) {
+void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
   struct Reset { // L is gone when the function returns
     ~Reset() {
       tlk = nullptr;
@@ -999,6 +1014,7 @@ void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l
 
   for (;;) {
     uint64_t kind = 0;
+    const double deadline = limitOf(ch);
 
     l.unlock();
     RecvResult rr = recvBlock(ch, deadline, kind);
@@ -1045,7 +1061,7 @@ void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l
       }
 
       if (!ended) {
-        park(ch, deadline, l); // before a signal is delivered: that waits for the end of the suspension
+        park(ch, l); // before a signal is delivered: that waits for the end of the suspension
       }
 
       if (ended) {
@@ -1077,7 +1093,7 @@ void NativeCpu::serve(Chan& ch, double deadline, std::unique_lock<std::mutex>& l
 }
 
 int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
-  double deadline = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
+  limit = timeout_us ? nowS() + timeout_us * 1e-6 : 0;
   std::unique_lock<std::mutex> l(lock);
   started = true;
   mainChan.started = true; // an end of the channel is the end of the helper
@@ -1106,12 +1122,15 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   shared = static_cast<uint8_t*>(p);
   ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr});
   sendBlock(mainChan);
-  serve(mainChan, deadline, l);
+  serve(mainChan, l);
+  return awaitEnd(l);
+}
 
-  // The first thread has ended (or the program): wait for the others.
+// The primary thread has ended (or the program): wait for the others. Returns how the program ended.
+int NativeCpu::awaitEnd(std::unique_lock<std::mutex>& l) {
   while (!ended && live > 0) {
-    if (deadline) {
-      double left = deadline - nowS();
+    if (limit) {
+      double left = limit - nowS();
 
       if (left <= 0) {
         timedOut = true;
@@ -1172,7 +1191,11 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   // The thread of the loader serves the channel; it ends with the thread or the program.
   std::thread([this, raw] {
     std::unique_lock<std::mutex> l(lock); // serve starts with the lock held
-    serve(*raw, 0, l);
+    serve(*raw, l);
+
+    if (raw == primary) { // this process is the child of a fork by this thread
+      handler->endProcess([&] { return awaitEnd(l); });
+    }
   }).detach();
   return 0;
 }

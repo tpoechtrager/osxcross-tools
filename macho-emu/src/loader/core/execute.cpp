@@ -43,12 +43,29 @@ void Machine::armWatchdog() {
   setitimer(ITIMER_REAL, &tv, nullptr);
 }
 
+// The exit status of a program with real threads. R: how it ended (Cpu::ThreadsResult).
+int Machine::threadsResult(int r) {
+  if (exitStatus >= 0) {
+    return exitStatus;
+  }
+
+  if (r == Cpu::AllThreadsEnded) {
+    return 0;
+  }
+
+  throw Fail(EXIT_TIMEOUT, fmt("time limit reached after %.1fs", nowS() - startedAt));
+}
+
+void Machine::endProcess(const std::function<int()>& result) {
+  exitWith([&] { return threadsResult(result()); });
+}
+
 int Machine::execute(uint64_t entry) {
   const Options& a = args;
 
   // Execution ends only through exit/abort, a fault, the end of the last thread or the time limit.
   uint64_t until = ai->reg64 ? ~0ull - 15 : 0xfffffff0ull;
-  double t0 = nowS(), wall = a.timeout > 0 ? t0 + a.timeout : 0;
+  const double t0 = startedAt = nowS(), wall = a.timeout > 0 ? t0 + a.timeout : 0;
   uint64_t used = 0, start = entry;
   bool extend = false;
 
@@ -70,17 +87,7 @@ int Machine::execute(uint64_t entry) {
       left = s > 1 ? (uint64_t)s : 1;
     }
 
-    int r = cpu_->runThreads(entry, left);
-
-    if (exitStatus >= 0) {
-      return exitStatus;
-    }
-
-    if (r == Cpu::AllThreadsEnded) {
-      return 0;
-    }
-
-    throw Fail(EXIT_TIMEOUT, fmt("time limit reached after %.1fs", nowS() - t0));
+    return threadsResult(cpu_->runThreads(entry, left));
   }
 
   // A backend that can (Unicorn) ends a slice only outside the C library itself. Not with --max-insns or a

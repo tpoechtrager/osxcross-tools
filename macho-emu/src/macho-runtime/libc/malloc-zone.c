@@ -135,6 +135,24 @@ unsigned malloc_num_zones = 1;
 static volatile int zone_lock;
 static malloc_zone_t* purgeable_zone;
 
+/* fork (fork.c): no other thread changes the zones or allocates from one with locks of its own (AddressSanitizer). */
+void emu_zones_lock(int on) {
+  if (on)
+    emu_lock(&zone_lock);
+
+  for (unsigned i = 0; i < malloc_num_zones; i++) {
+    malloc_zone_t* z = zone_list[i];
+    struct malloc_introspection_t* in = z ? (struct malloc_introspection_t*)z->introspect : NULL;
+    void (*fn)(malloc_zone_t*) = !in ? NULL : on ? in->force_lock : in->force_unlock;
+
+    if (fn)
+      fn(z);
+  }
+
+  if (!on)
+    emu_unlock(&zone_lock);
+}
+
 malloc_zone_t* malloc_default_zone(void) {
   return &default_zone;
 }

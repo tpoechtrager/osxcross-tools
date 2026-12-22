@@ -310,6 +310,13 @@ void Kqueues::forkChild() {
   }
 
   queues.clear();
+
+  // The threads that waited are the parent's.
+  for (int fd : waiters) {
+    close(fd);
+  }
+
+  waiters.clear();
 }
 
 int64_t Kqueues::create() {

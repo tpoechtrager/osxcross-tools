@@ -2,6 +2,7 @@
    (src/loader/syscalls/semaphores.cpp), so that other processes share them. sem_init, sem_getvalue and sem_destroy
    fail with ENOSYS, as on macOS. A sem_t* is an entry of `slots`, which holds the loader's number plus one; another
    pointer, or one that sem_close has closed, is EBADF. */
+#include <emu-fork.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -20,6 +21,7 @@ enum { SEM_CLOSE = 0, SEM_POST = 1, SEM_TRYWAIT = 2, SEM_WAIT = 3, SEM_UNLINK = 
 
 static sem_t slots[NSLOTS];
 static volatile int slot_lock;
+EMU_FORK_LOCK(slot_lock, EMU_RANK_VALUE);
 
 static int fail(long r) {
   errno = (int)-r;

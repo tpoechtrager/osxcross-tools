@@ -3,6 +3,7 @@
 #include "cpu/cpu.h"
 #include <condition_variable>
 #include <exception>
+#include <functional>
 #include <map>
 #include <mutex>
 #include <sys/resource.h>
@@ -40,13 +41,24 @@ enum MappingOp : uint64_t {
   RealThreads = 9,
   SetName = 10, // address, size, prot hold the 24 bytes of the name
   Addr32 = 11,
-  MapShm = 12 // address, size, prot | the segment id in the bits above: shmat
+  MapShm = 12, // address, size, prot | the segment id in the bits above: shmat
+  ForkLife = 13, // the descriptor of the lifeline for the next Fork
+  Fork = 14,     // the descriptor of the channel for the child; the helper answers with TrapForked
+  SetGroup = 15  // address: the process group, 0 for a new session
 };
 
 // The kind of a message of the helper after the register block.
 // TrapFault: a fault of the program; the message then also holds the Linux signal, its si_code and si_addr.
 // TrapStop: the thread has finished a futex wait of its own and must not go on (Shared::stop).
-enum TrapKind : uint64_t { TrapSyscall = 0, TrapSliceEnd = 1, TrapThreadExit = 2, TrapFault = 3, TrapStop = 4 };
+// TrapForked: the answer to Fork, with the pid of the child or a negative errno in the place of the signal.
+enum TrapKind : uint64_t {
+  TrapSyscall = 0,
+  TrapSliceEnd = 1,
+  TrapThreadExit = 2,
+  TrapFault = 3,
+  TrapStop = 4,
+  TrapForked = 5
+};
 
 // The record of a thread in the memory shared with the helper (struct shared in native-runner/helper.c); the register
 // block of the thread follows it.
@@ -143,6 +155,22 @@ public:
 
   void shutdown() override;
 
+  pid_t forkProcess(const std::function<pid_t()>& hostFork) override;
+
+  void forkLock(bool on) override {
+    if (on) {
+      tidMu.lock();
+    } else {
+      tidMu.unlock();
+    }
+  }
+
+  void signalHelper(int sig) override;
+
+  void setGroup(int pgid) override {
+    ops.push_back({SetGroup, (uint64_t)pgid, 0, 0, -1, false, nullptr});
+  }
+
   // COUNT is the time slice in microseconds for the threads (0: no preemption); run() returns
   // when it ends, like Unicorn when it has executed COUNT instructions.
   bool run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t count, Fault&) override;
@@ -190,6 +218,7 @@ private:
     uint64_t off = 0;             // the offset of the start in MEM
   };
 
+  static const uint64_t ArenaSize = 1ull << 40;
   std::shared_ptr<Backing> arena; // where allocate() takes the memory of new mappings from
   static std::shared_ptr<Backing> newBacking(uint64_t size, uint64_t wanted);
   bool allocate(uint64_t size, std::shared_ptr<Backing>& mem, uint64_t& off);
@@ -252,13 +281,30 @@ private:
   Chan* findThread(uint64_t id);
   void setStop(Chan& c);
   bool waitStopped(Chan& c);
-  void park(Chan& c, double deadline, std::unique_lock<std::mutex>& l);
+  void park(Chan& c, std::unique_lock<std::mutex>& l);
   void threadEnded(Chan& c);
   void wakeAll();
 
   // The thread ids in the host of the guest threads, for kickThread (which runs without the lock of the loader).
   std::mutex tidMu;
   std::map<uint64_t, int> tids;
+
+  Chan* primary = &mainChan; // the thread of this process that watches the time limit and ends the run
+  double limit = 0;          // the time limit, 0: none
+
+  double limitOf(const Chan& c) const {
+    return &c == primary ? limit : 0;
+  }
+
+  // fork.cpp
+  struct ForkMemory;
+  int copyMemory(ForkMemory& f);
+  bool holdOthers(std::vector<Chan*>& held);
+  void releaseOthers(std::vector<Chan*>& held);
+  void becomeChild(Chan& ch, ForkMemory& f, int table);
+  bool helperRuns() const;
+  void closeLife();
+  void killForkedHelper(bool wait);
 
   Chan mainChan; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Chan>> workers;
@@ -284,6 +330,8 @@ private:
   std::map<uint64_t, uint64_t> fileback; // ranges that are still the file (start, end; whole pages)
 
   pid_t pid = -1;
+  int lifeFd = -1; // of a helper that a fork made: the write end of its lifeline
+  int pidFd = -1;  // and its pidfd
   bool stopped = false;
   bool started = false;
   uint64_t sliceUs = 0;
@@ -345,7 +393,8 @@ private:
 
   // Real threads: serve the channel of a thread until the thread or the program ends. L holds the lock
   // except while the loader waits for the helper.
-  void serve(Chan& c, double deadline, std::unique_lock<std::mutex>& l);
+  void serve(Chan& c, std::unique_lock<std::mutex>& l);
+  int awaitEnd(std::unique_lock<std::mutex>& l);
   void endProgram(std::exception_ptr e);
 };
 } // namespace native

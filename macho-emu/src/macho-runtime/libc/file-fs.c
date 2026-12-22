@@ -134,12 +134,7 @@ ssize_t write(int fd, const void* buf, size_t n) {
   return r;
 }
 
-extern int emu_vfork_close(int fd); /* process.c: the child of fork in --native mode records the call instead */
-
 int close(int fd) {
-  if (emu_vfork_close(fd))
-    return 0;
-
   int r = emu_close(fd);
 
   if (r < 0) {

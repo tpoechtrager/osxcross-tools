@@ -1,6 +1,5 @@
 // fork followed by dup2, close, execve or _exit in the child, as Apple's ar (which starts ranlib) and otool (which starts
-// otool-classic) use it. --native with real threads cannot copy the process: there the child runs on the stack of the
-// parent until it calls execve or _exit, and the parent must find its registers, descriptors and memory as before.
+// otool-classic) use it. The parent must find its registers, descriptors and memory as before.
 // The harness passes one argument; the program starts itself without arguments as the child.
 #include <fcntl.h>
 #include <stdio.h>

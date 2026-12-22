@@ -1,5 +1,6 @@
 /* rand, random and their relatives with the sequences of macOS (Libc's rand.c and random.c): the same seed
    gives the same numbers. */
+#include <emu-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
@@ -9,6 +10,7 @@ extern void emu_unlock(volatile int* lock);
 extern long write(int, const void*, unsigned long);
 
 static volatile int rand_lock;
+EMU_FORK_LOCK(rand_lock, EMU_RANK_VALUE);
 
 /* rand_r: Park and Miller's minimal standard generator, with the seed taken as unsigned 32 bits. */
 int rand_r(unsigned* ctx) {

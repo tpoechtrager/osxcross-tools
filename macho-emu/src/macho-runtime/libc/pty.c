@@ -1,6 +1,6 @@
 /* Pseudo terminals: posix_openpt opens the host's /dev/ptmx, the rest asks the loader (src/loader/syscalls/extras.cpp).
    The slave has the name of the host (/dev/pts/N), not /dev/ttysNNN. login_tty and forkpty give the child its descriptors
-   and make it the controlling terminal of a new session. forkpty fails with ENOTSUP where fork works as vfork. */
+   and make it the controlling terminal of a new session. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -77,15 +77,10 @@ int openpty(int* amaster, int* aslave, char* name, struct termios* termp, struct
   return 0;
 }
 
-extern int emu_vfork_ctty(int fd);
-
-/* A new session with FD as the controlling terminal, then FD on 0, 1 and 2. In the child of a vfork-like fork the
-   session and the terminal are for the new program (the loader applies them when it starts it). */
+/* A new session with FD as the controlling terminal, then FD on 0, 1 and 2. */
 int login_tty(int fd) {
-  if (!emu_vfork_ctty(fd)) {
-    setsid();
-    pty_call(EXTRAS_TERM_CTTY, (uint64_t)(int64_t)fd, 0, 0);
-  }
+  setsid();
+  pty_call(EXTRAS_TERM_CTTY, (uint64_t)(int64_t)fd, 0, 0);
 
   if (dup2(fd, 0) < 0 || dup2(fd, 1) < 0 || dup2(fd, 2) < 0)
     return -1;
@@ -94,15 +89,8 @@ int login_tty(int fd) {
   return 0;
 }
 
-/* Needs a fork that copies the process: with the vfork-like fork of --native with real threads, the child would
-   return from forkpty into the frame that the parent resumes in. */
 pid_t forkpty(int* amaster, char* name, struct termios* termp, struct winsize* winp) {
   int master, slave;
-
-  if (pty_call(EXTRAS_FORK_COPIES, 0, 0, 0) != 1) {
-    errno = ENOTSUP;
-    return -1;
-  }
 
   if (openpty(&master, &slave, name, termp, winp) < 0)
     return -1;

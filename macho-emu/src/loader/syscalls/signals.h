@@ -25,17 +25,9 @@ public:
   Signals(const Signals&) = delete;
   Signals& operator=(const Signals&) = delete;
 
-  // Around fork(): the child has no timer thread to unlock a mutex that it held. The timer thread takes every other
-  // lock of the loader only while it holds tmu.
-  void lockFork() {
-    tmu.lock();
-    wmu.lock();
-  }
-
-  void unlockFork() {
-    wmu.unlock();
-    tmu.unlock();
-  }
+  // fork() of this process. The child has no timer thread to unlock a mutex that it held. The timer thread takes every
+  // other lock of the loader only while it holds tmu. A signal for the child waits until forkChild has run.
+  pid_t fork();
 
   static bool isCall(uint64_t num);
   void syscall(uint64_t num);
@@ -176,10 +168,10 @@ private:
   std::set<uint64_t> kickIds; // threads with a signal to take: interrupted until they take it (Cpu::kickThread)
   bool quit = false;
   std::thread watcher;
-  int watcherPid = 0;
   int wakeFd[2] = {-1, -1};
 
   Thread& cur();
+  bool forkChild();
   uint64_t curId();
   double now();
   double cpuNow(bool userOnly);

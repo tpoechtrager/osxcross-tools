@@ -1,5 +1,6 @@
 #include "support/fds.h"
 #include "core/machine.h"
+#include "syscalls/mach-session.h"
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -136,6 +137,29 @@ void Machine::openTrace() {
   if (!traceOut) {
     throw Fail(2, "--trace: cannot open " + args.traceFile + ": " + strerror(errno));
   }
+}
+
+void Machine::exitWith(const std::function<int()>& program) {
+  int code;
+
+  try {
+    code = program();
+  } catch (Fail& e) {
+    fprintf(stderr, "emu-run: %s\n", e.what());
+    code = e.code;
+    shutdown(); // the helper must not outlive the loader
+  } catch (std::exception& e) { // loader bug: never mistake it for a program result
+    fprintf(stderr, "emu-run: internal error: %s\n", e.what());
+    code = EXIT_INTERNAL;
+    shutdown();
+  }
+
+  fflush(nullptr);
+  machSessionCleanup();
+
+  // Each run owns a process. Let the OS reclaim guest mappings on success.
+  // After fork(), running host exit handlers here would run them twice.
+  _exit(code);
 }
 
 int Machine::run() {

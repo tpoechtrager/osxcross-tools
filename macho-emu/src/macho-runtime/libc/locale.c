@@ -6,6 +6,7 @@
    without a code set), US-ASCII, the single-byte ISO8859-x, KOI8 and CP125x sets, and bytes as characters for
    the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have valid names, but their
    characters are bytes. */
+#include <emu-fork.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +38,7 @@ struct xloc {
 static const struct xloc c_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static struct xloc global_locale = {{"C", "C", "C", "C", "C", "C"}, {-1, -1, -1, -1, -1, -1}};
 static volatile int state_lock;
+EMU_FORK_LOCK(state_lock, EMU_RANK_OUTER);
 static unsigned long thread_key;
 static volatile int thread_key_made;
 

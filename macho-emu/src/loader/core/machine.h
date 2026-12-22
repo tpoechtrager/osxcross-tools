@@ -29,6 +29,11 @@ public:
     sigs.threadPoint(afterCall);
   }
 
+  void endProcess(const std::function<int()>& result) override;
+
+  // Runs PROGRAM, whose result is the exit status, and ends the process as main() does.
+  [[noreturn]] void exitWith(const std::function<int()>& program);
+
   void syscallInsn() override {
     calls.dispatch();
   }
@@ -123,6 +128,7 @@ private:
   Syscalls calls;
   Signals sigs; // after cpu_: its thread uses the CPU until it ends
   std::unique_ptr<DynLoader> dyld; // dyld-linked programs: dlopen and friends at run time
+  double startedAt = 0;  // wall clock time (seconds) at which the program started
   double watchdogAt = 0; // wall clock time (seconds) at which the host timer ends the process
   // For the debugger: the C library image of a dyld-linked program, the image of a static one (path, mach header),
   // and the CPU type and subtype of the program.
@@ -132,6 +138,7 @@ private:
 
   uint64_t prepareProgram(const Bytes& image, const CpuModel& model);
   int execute(uint64_t entry);
+  int threadsResult(int r);
   void armWatchdog();
   ArchKind selectArchitecture(const Bytes& image, const CpuModel& model);
   void setupArch(ArchKind k);

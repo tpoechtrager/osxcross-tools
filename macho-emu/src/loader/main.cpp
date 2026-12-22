@@ -2,20 +2,7 @@
 #include "support/path.h"
 #include <csignal>
 #include <cstdlib>
-#include <unistd.h>
 #include "core/machine.h"
-#include "syscalls/mach-session.h"
-
-// End the helper (it must not outlive the loader) and leave without running destructors.
-[[noreturn]] static void finish(Machine* machine, int code) {
-  if (machine) {
-    machine->shutdown();
-  }
-
-  fflush(NULL);
-  machSessionCleanup();
-  _exit(code);
-}
 
 int main(int argc, char** argv) {
   signal(SIGPIPE, SIG_IGN); // a write to a closed pipe is an error of the call
@@ -31,23 +18,7 @@ int main(int argc, char** argv) {
   g_rt_dir = g_emu_dir + "/build/macho-runtime";
 
   // Not deleted: with real threads other threads of the loader may still use it when this one ends the run.
-  Machine* machine = nullptr;
+  Machine* machine = new Machine(o);
 
-  try {
-    machine = new Machine(o);
-    int rc = machine->run();
-
-    fflush(NULL);
-    machSessionCleanup();
-
-    // Each run owns a process. Let the OS reclaim guest mappings on success.
-    // After fork(), running host exit handlers here would run them twice.
-    _exit(rc);
-  } catch (Fail& e) {
-    fprintf(stderr, "emu-run: %s\n", e.what());
-    finish(machine, e.code);
-  } catch (std::exception& e) { // loader bug: never mistake it for a program result
-    fprintf(stderr, "emu-run: internal error: %s\n", e.what());
-    finish(machine, EXIT_INTERNAL);
-  }
+  machine->exitWith([machine] { return machine->run(); });
 }

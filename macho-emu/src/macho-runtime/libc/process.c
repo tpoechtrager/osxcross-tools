@@ -13,10 +13,9 @@
 #include <sys/time.h>
 #include <unistd.h>
 #include <emunet.h>
-#include <pthread.h>
 
 /* The kinds of the loader (syscalls/syscalls.h). */
-enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6, ACT_CTTY = 7 };
+enum { ACT_DUP2 = 1, ACT_OPEN = 2, ACT_CLOSE = 3, ACT_INHERIT = 4, ACT_CHDIR = 5, ACT_FCHDIR = 6 };
 
 struct action {
   uint32_t kind, fd, arg, mode;
@@ -370,177 +369,11 @@ int getrusage(int who, struct rusage* usage) {
   return 0;
 }
 
-extern int emu_fork(void);
-extern void emu_mach_after_fork(void); /* mach-ipc.c: the child has no Mach port rights */
 extern int emu_execve(const char*, char* const[], char* const[], const uint32_t*);
 extern char** environ;
 
-/* pthread_atfork: PREPARE in the reverse order of registration before the fork, PARENT and CHILD in the order of
-   registration after it. */
-#define MAX_ATFORK 64
-static void (*atfork[MAX_ATFORK][3])(void);
-static int n_atfork;
-
-int pthread_atfork(void (*prepare)(void), void (*parent)(void), void (*child)(void)) {
-  if (n_atfork == MAX_ATFORK)
-    return ENOMEM;
-  atfork[n_atfork][0] = prepare;
-  atfork[n_atfork][1] = parent;
-  atfork[n_atfork][2] = child;
-  n_atfork++;
-  return 0;
-}
-
-static void atfork_prepare(void) {
-  for (int i = n_atfork - 1; i >= 0; i--)
-    if (atfork[i][0])
-      atfork[i][0]();
-}
-
-static void atfork_after(int child) {
-  for (int i = 0; i < n_atfork; i++)
-    if (atfork[i][child ? 2 : 1])
-      atfork[i][child ? 2 : 1]();
-}
-
-#ifdef __LP64__
-/* --native with real threads cannot copy the process (the loader answers emu_fork with ENOTSUP). fork (fork.S) then
-   starts a child that runs in the parent's process, on its stack, until it calls execve or _exit, as after vfork. The
-   child's dup2 and close are not carried out but recorded and passed to the new process as file actions, so the
-   descriptors of the parent stay as they are. execve starts the program as posix_spawn does, _exit starts a shell that
-   exits with the status, and the parent continues in fork with the pid of that process. Anything else that the child
-   changes (memory, the working directory, signal handlers) it changes for the parent too. */
-extern void emu_fork_resume(long pid) __attribute__((noreturn)); /* fork.S */
-
-static struct {
-  int active;
-  pthread_t thread;
-  void* actions;
-} vfork_child;
-
-long emu_fork_try(void) { /* called by fork.S; -1000 starts the child described above */
-  int r;
-
-  atfork_prepare();
-  r = emu_fork();
-  /* The child of the -1000 path runs in this process until execve or _exit, as after vfork, which runs no handlers
-     of pthread_atfork: the PARENT handlers release what PREPARE took. */
-  atfork_after(r == 0);
-  if (r == -ENOTSUP)
-    return -1000;
-  if (r < 0) {
-    errno = -r;
-    return -1;
-  }
-  if (r == 0)
-    emu_mach_after_fork();
-
-  return r;
-}
-
-void emu_fork_begin(void) {
-  posix_spawn_file_actions_init(&vfork_child.actions);
-  vfork_child.thread = pthread_self();
-  vfork_child.active = 1;
-}
-
-static int in_vfork_child(void) {
-  return vfork_child.active && pthread_equal(vfork_child.thread, pthread_self());
-}
-
-static void vfork_done(long pid, int err) {
-  posix_spawn_file_actions_destroy(&vfork_child.actions);
-  vfork_child.active = 0;
-  if (pid < 0)
-    errno = err;
-  emu_fork_resume(pid);
-}
-
-static int vfork_exec(const char* path, char* const argv[], char* const envp[]) {
-  pid_t pid;
-  int e = spawn(&pid, path, &vfork_child.actions, NULL, argv, envp, 0);
-
-  if (e) {
-    errno = e;
-    return -1;
-  }
-
-  vfork_done(pid, 0);
-  return 0;
-}
-
-void emu_vfork_exit(int status) {
-  if (!in_vfork_child())
-    return;
-
-  char cmd[16] = "exit ";
-  char digits[4];
-  int n = 0, len = 5;
-  unsigned v = (unsigned)status & 0xff;
-
-  do
-    digits[n++] = (char)('0' + v % 10);
-  while ((v /= 10) != 0);
-  while (n)
-    cmd[len++] = digits[--n];
-  cmd[len] = 0;
-
-  char* const argv[] = {"sh", "-c", cmd, NULL};
-  pid_t pid;
-  int e = spawn(&pid, "/bin/sh", NULL, NULL, argv, environ, 0);
-
-  vfork_done(e ? -1 : pid, e);
-}
-
-int emu_vfork_close(int fd) { /* 1 when the call was recorded */
-  return in_vfork_child() && !posix_spawn_file_actions_addclose(&vfork_child.actions, fd);
-}
-
-/* login_tty in the child of a vfork-like fork: the new program becomes a session leader with FD as its controlling terminal. 1 when recorded. */
-int emu_vfork_ctty(int fd) {
-  struct action a = {ACT_CTTY, (uint32_t)fd, 0, 0, 0};
-
-  return in_vfork_child() && !append(&vfork_child.actions, a);
-}
-#else
-int emu_vfork_close(int fd) {
-  (void)fd;
-  return 0;
-}
-
-int emu_vfork_ctty(int fd) {
-  (void)fd;
-  return 0;
-}
-
-void emu_vfork_exit(int status) {
-  (void)status;
-}
-
-pid_t fork(void) {
-  int r;
-
-  atfork_prepare();
-  r = emu_fork();
-  atfork_after(r == 0);
-  if (r < 0) {
-    errno = -r;
-    return -1;
-  }
-  if (r == 0)
-    emu_mach_after_fork();
-
-  return r;
-}
-#endif
-
 int execve(const char* path, char* const argv[], char* const envp[]) {
   uint32_t sig[2];
-
-#ifdef __LP64__
-  if (in_vfork_child())
-    return vfork_exec(path, argv, envp);
-#endif
 
   signal_state(&sig[0], &sig[1]);
   int r = emu_execve(path, argv, envp, sig);
@@ -559,11 +392,6 @@ pid_t wait(int* status) {
 extern int emu_dup2(int, int);
 
 int dup2(int from, int to) {
-#ifdef __LP64__
-  if (in_vfork_child() && from != to)
-    return posix_spawn_file_actions_adddup2(&vfork_child.actions, from, to) ? -1 : to;
-#endif
-
   int r = emu_dup2(from, to);
 
   if (r < 0) {

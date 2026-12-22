@@ -1,0 +1,468 @@
+// fork of a native program. The program runs in the helper, so two processes have to be copied: the helper forks
+// itself in the system call of the program (operation Fork), and then this process forks. The memory of the program is
+// a shared mapping of both, which a fork would not copy: the pages that exist go to new memfds first, and the child maps
+// those over the old ones. The new helper is not a child of the new loader. A pipe that only the loader holds open (the
+// lifeline) ends it with the loader, and the loader addresses it through a pidfd.
+#ifndef __APPLE__
+#include "native.h"
+#include "support/fds.h"
+#include <algorithm>
+#include <fcntl.h>
+#include <new>
+#include <poll.h>
+#include <signal.h>
+#include <sys/mman.h>
+#include <sys/sendfile.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
+#include <system_error>
+#include <thread>
+#include <unistd.h>
+
+#ifndef SYS_pidfd_send_signal
+#define SYS_pidfd_send_signal 424
+#endif
+#ifndef SYS_pidfd_open
+#define SYS_pidfd_open 434
+#endif
+
+namespace native {
+// A memfd that takes a part of the memory for the child, and the ranges to copy: source, its offset, offset here, size.
+struct NativeCpu::ForkMemory {
+  struct Range {
+    int fd;
+    uint64_t from, to, size;
+  };
+
+  // [START, END) of the program is at OFF of TARGET.
+  struct Part {
+    uint64_t start, end, off;
+    size_t target;
+  };
+
+  struct Target {
+    std::shared_ptr<Backing> mem;
+    std::vector<Range> ranges;
+    uint64_t used = 0;
+    int error = 0;
+  };
+
+  std::vector<Part> parts;
+  std::vector<Target> targets;
+};
+
+// The data that exists in SIZE bytes of FD from OFF on, as calls of FN(offset, size).
+template <class F> static void forData(int fd, uint64_t off, uint64_t size, F fn) {
+  for (uint64_t at = off, end = off + size; at < end;) {
+    off_t s = lseek(fd, (off_t)at, SEEK_DATA);
+
+    if (s < 0 || (uint64_t)s >= end) {
+      return; // ENXIO: only a hole is left
+    }
+
+    off_t e = lseek(fd, s, SEEK_HOLE);
+
+    at = e < 0 ? end : std::min(end, (uint64_t)e);
+    fn((uint64_t)s, at - (uint64_t)s);
+  }
+}
+
+static int copyRange(int to, const uint64_t at, int from, uint64_t off, uint64_t size) {
+  if (lseek(to, (off_t)at, SEEK_SET) < 0) {
+    return errno;
+  }
+
+  off_t in = (off_t)off;
+
+  while (size) {
+    ssize_t n = sendfile(to, from, &in, (size_t)std::min<uint64_t>(size, 1u << 30));
+
+    if (n < 0 && errno == EINTR) {
+      continue;
+    }
+
+    if (n <= 0) {
+      return n < 0 ? errno : EIO;
+    }
+
+    size -= (uint64_t)n;
+  }
+
+  return 0;
+}
+
+// Copies the memory of the program that the child gets a copy of: not the pages of files and shared mappings. Large
+// memory goes to several memfds, one thread each: writes to one memfd exclude each other in the kernel.
+// Returns an errno.
+int NativeCpu::copyMemory(ForkMemory& f) {
+  const uint64_t PerThread = 8ull << 20;
+  uint64_t total = 0;
+
+  for (auto& kv : regions) {
+    const Region& r = kv.second;
+
+    if (r.mem && !r.shared) {
+      forData(r.mem->fd, r.off, r.end - r.start, [&](uint64_t, uint64_t n) { total += n; });
+    }
+  }
+
+  const uint64_t cpus = real ? std::max(1u, std::thread::hardware_concurrency()) : 1;
+  const uint64_t n = std::max<uint64_t>(1, std::min({cpus, total / PerThread, (uint64_t)4}));
+  const uint64_t share = total / n + 1; // bytes of data per target
+  uint64_t filled = 0;                  // of the last target
+  const Region* before = nullptr;
+  f.targets.resize(1);
+
+  // Neighbours in one memfd stay neighbours, so that the kernel lists them as before (region()). Others get a gap.
+  auto place = [&](uint64_t start, uint64_t size, bool adjacent) {
+    ForkMemory::Target& t = f.targets.back();
+    t.used += adjacent || !t.used ? 0 : PAGE;
+    f.parts.push_back({start, start + size, t.used, f.targets.size() - 1});
+    t.used += size;
+  };
+
+  for (auto& kv : regions) {
+    const Region& r = kv.second;
+
+    if (!r.mem || r.shared) {
+      before = nullptr;
+      continue;
+    }
+
+    uint64_t done = 0; // of the region: has a place
+    bool adjacent = before && before->end == r.start && before->mem == r.mem &&
+                    before->off + (before->end - before->start) == r.off;
+
+    forData(r.mem->fd, r.off, r.end - r.start, [&](uint64_t off, uint64_t size) {
+      uint64_t at = off - r.off;
+
+      while (size) {
+        if (filled >= share) { // the rest of the region goes to the next target
+          if (at > done) {
+            place(r.start + done, at - done, adjacent);
+            done = at;
+          }
+
+          f.targets.emplace_back();
+          adjacent = false;
+          filled = 0;
+        }
+
+        uint64_t k = std::min(size, share - filled);
+        k = std::min(size, (k + PAGE - 1) & ~(PAGE - 1));
+        // Its offset in the target follows when the part has its place: the address of the program until then.
+        f.targets.back().ranges.push_back({r.mem->fd, r.off + at, r.start + at, k});
+        filled += k;
+        at += k;
+        size -= k;
+      }
+    });
+
+    place(r.start + done, r.end - r.start - done, adjacent);
+    before = &r;
+  }
+
+  for (size_t i = 0; i < f.targets.size(); i++) {
+    ForkMemory::Target& t = f.targets[i];
+    t.mem = newBacking(std::max(t.used, (uint64_t)PAGE), i + 1 == f.targets.size() ? ArenaSize : 0);
+
+    if (!t.mem) {
+      return errno == EMFILE || errno == ENFILE ? EAGAIN : ENOMEM;
+    }
+
+    t.mem->used = t.used + PAGE;
+    auto part = f.parts.begin();
+
+    for (auto& r : t.ranges) { // both are in the order of the addresses
+      while (part->end <= r.to) {
+        ++part;
+      }
+
+      r.to = part->off + (r.to - part->start);
+    }
+  }
+
+  FileSizeLimit raised;
+  auto copy = [](ForkMemory::Target* t) {
+    for (auto& r : t->ranges) {
+      if (!t->error) {
+        t->error = copyRange(t->mem->fd, r.to, r.fd, r.from, r.size);
+      }
+    }
+  };
+  std::vector<std::thread> threads;
+
+  for (size_t i = 1; i < f.targets.size(); i++) {
+    try {
+      threads.emplace_back(copy, &f.targets[i]);
+    } catch (std::system_error&) {
+      copy(&f.targets[i]);
+    }
+  }
+
+  copy(&f.targets[0]);
+
+  for (auto& t : threads) {
+    t.join();
+  }
+
+  for (auto& t : f.targets) {
+    if (t.error) {
+      return ENOMEM;
+    }
+  }
+
+  return 0;
+}
+
+// Real threads: stops the other threads of the program, also those that start meanwhile. They are in the loader or
+// wait in the helper then, and none changes the memory. They stay so until releaseOthers. False: the program ends.
+bool NativeCpu::holdOthers(std::vector<Chan*>& held) {
+  for (bool again = true; again && !ended;) {
+    again = false;
+
+    for (auto& kv : chans) {
+      Chan* ch = kv.second;
+
+      if (ch == tc || std::find(held.begin(), held.end(), ch) != held.end()) {
+        continue;
+      }
+
+      held.push_back(ch);
+      ch->inspected++;
+      setStop(*ch);
+      waitStopped(*ch); // releases the lock: the list of the threads may have changed
+      again = true;
+      break;
+    }
+  }
+
+  return !ended;
+}
+
+void NativeCpu::releaseOthers(std::vector<Chan*>& held) {
+  for (Chan* ch : held) {
+    ch->inspected--;
+
+    if (!ch->done) { // the record of a thread that has ended may have a new owner
+      setStop(*ch);
+    }
+
+    ch->cv.notify_all();
+  }
+
+  held.clear();
+}
+
+
+pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
+  Chan& ch = C();
+  std::vector<Chan*> held;
+  ForkMemory memory;
+  int sv[2] = {-1, -1}, life[2] = {-1, -1}, table = -1, helperFd = -1, error = 0;
+  pid_t helperPid = -1, result = -1;
+
+  if (real) {
+    sendBlock(ch, false); // start the threads that this one has created
+  }
+
+  if (real && !holdOthers(held)) {
+    error = EAGAIN;
+  }
+
+  if (!error) {
+    error = copyMemory(memory);
+  }
+
+  if (!error) {
+    LoaderFdLimit raised;
+
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
+      sv[0] = sv[1] = -1;
+      error = EAGAIN;
+    } else if (pipe2(life, O_CLOEXEC) != 0) {
+      life[0] = life[1] = -1;
+      error = EAGAIN;
+    } else if (real && ((table = memfd_create("macho-emu-threads", MFD_CLOEXEC)) < 0 ||
+                        ftruncate(table, (off_t)SharedCount * SharedSize) != 0)) {
+      error = EAGAIN;
+    }
+
+    for (int* fd : {&sv[0], &sv[1], &life[0], &life[1], &table}) {
+      *fd = loaderFd(*fd);
+    }
+  }
+
+  if (!error) { // the helper first: if this process cannot fork then, the end of the lifeline ends the new helper
+    std::vector<uint64_t> regs = ch.regs;
+    uint64_t kind = 0;
+
+    ops.push_back({ForkLife, 0, 0, 0, life[0], true, nullptr});
+    ops.push_back({Fork, 0, 0, 0, sv[1], true, nullptr});
+    life[0] = sv[1] = -1;
+    sendBlock(ch, false);
+
+    if (recvBlock(ch, limitOf(ch), kind) != Received || kind != TrapForked) {
+      error = EAGAIN; // the next receive reports why
+    } else {
+      helperPid = (pid_t)(int64_t)ch.fault[0];
+      error = helperPid < 0 ? EAGAIN : 0;
+    }
+
+    ch.regs = regs;
+  }
+
+  if (!error) {
+    LoaderFdLimit raised;
+    helperFd = loaderFd((int)syscall(SYS_pidfd_open, helperPid, 0));
+    error = helperFd < 0 && errno != ENOSYS ? EAGAIN : 0;
+  }
+
+  if (!error) {
+    result = hostFork();
+
+    if (result == 0) {
+      becomeChild(ch, memory, table);
+      close(ch.sock);
+      ch.sock = sv[0];
+      closeLife();
+      lifeFd = life[1];
+      pidFd = helperFd;
+      pid = helperPid;
+      sendBlock(ch, false);
+#ifdef __linux__
+      if (affinity) {
+        affinity->forkChild(pid);
+      }
+#endif
+      return 0;
+    }
+
+    error = result < 0 ? errno : 0;
+#ifdef __linux__
+    if (affinity) {
+      affinity->forkParent();
+    }
+#endif
+  }
+
+  for (int fd : {sv[0], sv[1], life[0], life[1], table, helperFd}) {
+    if (fd >= 0) {
+      close(fd);
+    }
+  }
+
+  releaseOthers(held);
+  errno = error;
+  return result;
+}
+
+// The rest of the state in the child: only the thread of CH exists, in this process and in the helper.
+void NativeCpu::becomeChild(Chan& ch, ForkMemory& f, int table) {
+  // The other threads' channels are never deleted: they waited on their condition variables, and destroying one with a
+  // waiter blocks.
+  for (auto& w : workers) {
+    if (w.get() != &ch) {
+      if (w->sock >= 0) {
+        close(w->sock);
+      }
+
+      w.release();
+    }
+  }
+
+  workers.erase(std::remove(workers.begin(), workers.end(), nullptr), workers.end());
+
+  if (&ch != &mainChan && mainChan.sock >= 0) {
+    close(mainChan.sock);
+    mainChan.sock = -1;
+  }
+
+  if (real) {
+    chans.clear();
+    chans[ch.id] = &ch;
+    tids.clear();
+    freeRecords.clear();
+    usedRecords = 1;
+    opSeq = 0;
+    live = 1;
+    ch.record = 0;
+    ch.suspended = ch.inspected = 0;
+    ch.newState.clear();
+    new (&ch.cv) std::condition_variable;
+    new (&endCv) std::condition_variable;
+    primary = &ch;
+
+    if (mmap(shared, (size_t)SharedCount * SharedSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_FIXED, table, 0) ==
+        MAP_FAILED) {
+      throw Fail(EXIT_INTERNAL, "cannot map the memory for the threads after a fork");
+    }
+
+    ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, table, true, nullptr});
+  }
+
+  for (auto& p : f.parts) {
+    split(p.start);
+    split(p.end);
+
+    for (auto it = regions.find(p.start); it != regions.end() && it->first < p.end; ++it) {
+      Region& r = it->second;
+      r.mem = f.targets[p.target].mem;
+      r.off = p.off + (r.start - p.start);
+
+      if (!mapLocal(r)) {
+        throw Fail(EXIT_INTERNAL, "cannot map the memory of the program after a fork");
+      }
+
+      pushMap(r);
+    }
+  }
+
+  arena = f.targets.back().mem;
+}
+
+// Only for a helper of a fork, which is not a child of this process: whether it still runs.
+bool NativeCpu::helperRuns() const {
+  if (pidFd < 0) {
+    return true;
+  }
+
+  pollfd p = {pidFd, POLLIN, 0};
+  return poll(&p, 1, 0) == 0;
+}
+
+void NativeCpu::closeLife() {
+  for (int* fd : {&lifeFd, &pidFd}) {
+    if (*fd >= 0) {
+      close(*fd);
+      *fd = -1;
+    }
+  }
+}
+
+void NativeCpu::signalHelper(int sig) {
+  if (pid <= 0) {
+    return;
+  }
+
+  if (pidFd >= 0) {
+    syscall(SYS_pidfd_send_signal, pidFd, sig, nullptr, 0);
+  } else {
+    kill(pid, sig);
+  }
+}
+
+// See killHelper: this helper has another parent. Its status is not known.
+void NativeCpu::killForkedHelper(bool wait) {
+  signalHelper(SIGKILL);
+
+  if (wait && pidFd >= 0) {
+    pollfd p = {pidFd, POLLIN, 0};
+
+    while (poll(&p, 1, -1) < 0 && errno == EINTR) {
+    }
+  }
+}
+} // namespace native
+#endif

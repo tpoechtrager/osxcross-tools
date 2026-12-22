@@ -5,6 +5,7 @@
 #include "syscalls/host.h"
 #include <cerrno>
 #include <cstring>
+#include <new>
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
@@ -185,17 +186,13 @@ bool Signals::isCall(uint64_t num) {
 
 Signals::~Signals() {
   if (watcher.joinable()) {
-    if (watcherPid == getpid()) {
-      {
-        std::lock_guard<std::mutex> l(tmu);
-        quit = true;
-      }
-
-      wake();
-      watcher.join();
-    } else {
-      watcher.detach(); // a fork: the thread is the parent's
+    {
+      std::lock_guard<std::mutex> l(tmu);
+      quit = true;
     }
+
+    wake();
+    watcher.join();
   }
 
   if (instance == this) {
@@ -351,6 +348,80 @@ uint64_t Signals::returnAddress() {
   return m.reg(R_LR);
 }
 
+// ---- fork ----
+
+pid_t Signals::fork() {
+  sigset_t all, old;
+
+  sigfillset(&all);
+  pthread_sigmask(SIG_SETMASK, &all, &old);
+  tmu.lock();
+  wmu.lock();
+  m.cpu().forkLock(true);
+
+  pid_t pid = ::fork();
+  int e = errno;
+
+  m.cpu().forkLock(false);
+  wmu.unlock();
+  tmu.unlock();
+
+  const bool watched = pid == 0 && forkChild();
+
+  pthread_sigmask(SIG_SETMASK, &old, nullptr);
+
+  if (watched) {
+    startWatcher();
+  }
+
+  errno = e;
+  return pid;
+}
+
+// The child: only the current thread exists, no signal is pending and no timer runs. The actions, the mask and the
+// alternate stack stay. True when the timer thread has to start again.
+bool Signals::forkChild() {
+  const uint64_t id = curId();
+
+  for (auto it = threads.begin(); it != threads.end();) {
+    if (it->first == id) {
+      it->second.pending = 0;
+      ++it;
+      continue;
+    }
+
+    for (Frame& f : it->second.frames) {
+      m.cpu().contextFree(f.ctx);
+    }
+
+    it = threads.erase(it);
+  }
+
+  procPending = 0;
+  hostPending = 0;
+  stopped = false;
+  retry = false;
+  kickIds.clear();
+  hostWaiters.clear();
+  timerAt = timerInterval = 0;
+  cpuAt[0] = cpuAt[1] = cpuInterval[0] = cpuInterval[1] = 0;
+
+  if (!watcher.joinable()) {
+    return false;
+  }
+
+  // The thread is the parent's. Its handle and what it waited on start again.
+  new (&watcher) std::thread;
+  new (&tcv) std::condition_variable;
+
+  for (int& fd : wakeFd) {
+    close(fd);
+    fd = -1;
+  }
+
+  return true;
+}
+
 // ---- The thread that fires the timer and interrupts the CPU ----
 
 // Darwin gives si_code 0 for kill, and for SIGCHLD the CLD_ codes (the same numbers as on Linux) with the status of the
@@ -386,15 +457,8 @@ void Signals::wake() {
 }
 
 void Signals::startWatcher() {
-  if (watcher.joinable() && watcherPid == getpid()) {
+  if (watcher.joinable()) {
     return;
-  }
-
-  if (watcher.joinable()) { // the child of a fork: the timer is not inherited
-    watcher.detach();
-    timerAt = cpuAt[0] = cpuAt[1] = 0;
-    std::lock_guard<std::mutex> l(wmu);
-    hostWaiters.clear();
   }
 
   interruptible = true;
@@ -415,7 +479,6 @@ void Signals::startWatcher() {
 
   m.cpu().allowKicks();
   instance = this;
-  watcherPid = getpid();
   quit = false;
   watcher = std::thread([this] { watch(); });
 }
@@ -626,11 +689,9 @@ void Signals::defaultAction(int sig) {
     // The loader stops by the same signal (the host's default action), so that the parent sees which one, and the
     // helper of --native with it. A signal to the thread itself stops it before pthread_kill returns.
     case D_STOP: case D_TSTP: case D_TTIN: case D_TTOU: {
-      int helper = m.cpu().hostPid(), hs = toHost(sig);
+      int hs = toHost(sig);
 
-      if (helper > 0) {
-        kill(helper, SIGSTOP);
-      }
+      m.cpu().signalHelper(SIGSTOP);
 
       if (sig != D_STOP) {
         signal(hs, SIG_DFL);
@@ -642,9 +703,7 @@ void Signals::defaultAction(int sig) {
         setHostAction(sig);
       }
 
-      if (helper > 0) {
-        kill(helper, SIGCONT);
-      }
+      m.cpu().signalHelper(SIGCONT);
 
       return;
     }

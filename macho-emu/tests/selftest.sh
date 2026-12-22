@@ -359,14 +359,11 @@ proc-fds proc-fds 0 -- --timeout 60
 proc-spawn proc-spawn 0 -- --timeout 60
 proc-wait proc-wait 0 -- --timeout 60
 proc-ids proc-ids 0 -- --env UID=@UID@ --env EUID=@EUID@ --env GID=@GID@ --env EGID=@EGID@ --env GROUPS=@GROUPS@ --env NOFILE=@NOFILE@ --env NOFILE_MAX=@NOFILE_MAX@ --env CPU=@CPU@"
-# Mach IPC (libc/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork). With --native
-# and real threads, fork works as vfork and the child would use the parent's ports; with --green-threads the forked
-# child crashes (fork-exec too).
+# Mach IPC (libc/mach-ipc.c): in one process, and between a parent and its child (posix_spawn, or fork).
 TABLE="$TABLE
 mach-ipc mach-ipc 0 -- --timeout 60
 mach-ipc-proc mach-ipc-proc 0 -- --timeout 60
 mach-ipc-fork mach-ipc-proc 0 -- --timeout 60 --env MODE=fork"
-[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -v '^mach-ipc-fork ')
 # The watchOS SDK marks mach_msg unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -v '^mach-ipc');; esac
 # Signals to handlers of the guest (src/loader/syscalls/signals.cpp). signals-term ends by SIGTERM: 128 + 15.
@@ -432,9 +429,13 @@ thread-calls thread-calls 0 -- --timeout 120"
 # fork while the timer thread of the loader holds its locks.
 TABLE="$TABLE
 fork-timer fork-timer 0 -- --timeout 120"
-# MAP_SHARED memory of a parent and its children.
-[ -z "$NATIVE_OPT" ] && TABLE="$TABLE
-fork-shared-memory fork-shared-memory 0 -- --timeout 60"
+# MAP_SHARED memory of a parent and its children; the copy that a child gets; fork with threads and signals.
+TABLE="$TABLE
+fork-shared-memory fork-shared-memory 0 -- --timeout 60
+fork-copy fork-copy 0 -- --timeout 60
+fork-many fork-many 0 -- --timeout 120
+fork-signals fork-signals 0 -- --timeout 120
+fork-threads fork-threads 0 -- --timeout 120"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
@@ -495,8 +496,8 @@ if [ "$EMU_PLATFORM" = macos ]; then   # wordexp is unavailable in the other SDK
 wordexp wordexp 0 -- --timeout 60"
 fi
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
-# are not part of the default run and need the Unicorn loader (no fork in --native).
-if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
+# are not part of the default run.
+if [ "${EMU_HOSTTESTS:-0}" = 1 ]; then
   TABLE="$TABLE
 hostio hostio 0
 process process 0 -- --env INHERITED=guest
@@ -531,13 +532,9 @@ fi
 # i386 does not have what these tests need yet: net, the 80-bit long double of libm-math, and mem-protect fails with an
 # unmapped read. fault-access and libsystem-extra are not checked on i386 yet.
 [ $EMU_ARCH = i386 ] && TABLE=$(echo "$TABLE" | grep -vE '^(net|libm-math|mem-protect|libsystem-extra|fault-access) ')
-# fork with --native works as vfork for 64-bit programs only.
-case $EMU_ARCH in arm64|x86_64) ;; *) [ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^(fork-exec|exec-reused-stdin) ');; esac
 # libproc.h exists in the macOS SDK only
 [ "$EMU_PLATFORM" = macos ] && [ $EMU_ARCH != i386 ] && TABLE="$TABLE
 libproc libproc 0 -- --timeout 60"
-# forkpty is tested under Unicorn only (with --native the child of fork runs as after vfork)
-[ -n "$NATIVE_OPT" ] && TABLE=$(echo "$TABLE" | grep -vE '^pty-(fork|ctty) ')
 # The clock test compares the real time with the host's. The program sees the CPUs that the loader may run on with
 # --native and real threads, else one.
 CPUS=1
@@ -1015,7 +1012,27 @@ if [ -n "$EMU_ONLY" ] && [[ fp-start =~ $EMU_ONLY ]]; then fp_start_check; fi
 if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check; fi
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
-[ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
+[ -n "$EMU_ONLY" ] && { # SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
+# All processes of the run are in a session of their own.
+fork_kill_check() {
+local P=$OUT/fork-kill hm=${MODES%% *} sid left=
+command -v setsid > /dev/null && [ -d /proc/self ] || return 0
+[ "$hm" = none ] && hm=
+"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/fork-kill.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+n=$((n+1))
+if [ ! -x "$P" ]; then echo "FAIL fork-kill: does not build"; fail=$((fail+1)); return; fi
+members() { cat /proc/[0-9]*/stat 2> /dev/null | sed 's/^\([0-9]*\) (.*) /\1 /' | awk -v s=$sid '$5 == s && $2 != "Z" {print $1}'; }
+: > "$P.out"
+setsid "$EMU_RUN" $RUN_OPT --timeout 60 "$P" > "$P.out" 2> "$P.err" &
+sid=$!
+for i in $(seq 100); do [ "$(wc -l < "$P.out")" = 3 ] && break; sleep 0.1; done
+if [ "$(wc -l < "$P.out")" != 3 ]; then echo "FAIL fork-kill: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
+kill -9 $(cat "$P.out") 2> /dev/null
+wait $sid 2> /dev/null
+for i in $(seq 30); do left=$(members); [ -z "$left" ] && break; sleep 0.1; done
+[ -z "$left" ] || { echo "FAIL fork-kill: processes left: "$left; fail=$((fail+1)); kill -9 $left; }
+}
+# isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
 "$CLANG_REF" -O2 $tm -c "$B/tests/selftest/terminal.c" -o "$OUT/terminal.o" 2> "$OUT/terminal.cc.log" \
@@ -1411,6 +1428,26 @@ else
   if [ $rc != 7 ]; then echo "FAIL trace: exit $rc, expected 7: $(tail -1 "$OUT/trace.err")"; fail=$((fail+1))
   elif [ -n "$missing" ]; then echo "FAIL trace: no line (in this order) matches $missing, see $OUT/trace.log"; fail=$((fail+1)); fi
 fi
+# SIGKILL of a program and its children leaves no process behind, the helpers of --native included (selftest/fork-kill.c).
+# All processes of the run are in a session of their own.
+fork_kill_check() {
+local P=$OUT/fork-kill hm=${MODES%% *} sid left=
+command -v setsid > /dev/null && [ -d /proc/self ] || return 0
+[ "$hm" = none ] && hm=
+"$CLANG_REF" -O2 $hm -c "$B/tests/selftest/fork-kill.c" -o "$P.o" 2> "$P.cc.log" && "$LINK_STATIC" -o "$P" "$P.o" 2> "$P.ld.log"
+n=$((n+1))
+if [ ! -x "$P" ]; then echo "FAIL fork-kill: does not build"; fail=$((fail+1)); return; fi
+members() { cat /proc/[0-9]*/stat 2> /dev/null | sed 's/^\([0-9]*\) (.*) /\1 /' | awk -v s=$sid '$5 == s && $2 != "Z" {print $1}'; }
+: > "$P.out"
+setsid "$EMU_RUN" $RUN_OPT --timeout 60 "$P" > "$P.out" 2> "$P.err" &
+sid=$!
+for i in $(seq 100); do [ "$(wc -l < "$P.out")" = 3 ] && break; sleep 0.1; done
+if [ "$(wc -l < "$P.out")" != 3 ]; then echo "FAIL fork-kill: does not start: $(tail -1 "$P.err")"; fail=$((fail+1)); fi
+kill -9 $(cat "$P.out") 2> /dev/null
+wait $sid 2> /dev/null
+for i in $(seq 30); do left=$(members); [ -z "$left" ] && break; sleep 0.1; done
+[ -z "$left" ] || { echo "FAIL fork-kill: processes left: "$left; fail=$((fail+1)); kill -9 $left; }
+}
 # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1429,6 +1466,7 @@ else
   fi
 fi
 stdio_tty_check
+fork_kill_check
 [ -z "$NATIVE_OPT" ] && gdbstub_check
 echo "selftest: $n checks, $fail failed"
 [ $fail = 0 ]

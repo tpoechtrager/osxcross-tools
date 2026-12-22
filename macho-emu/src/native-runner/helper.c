@@ -15,14 +15,17 @@
  *                     7 start a thread (the next descriptor is the thread's own channel; address = pc, size = sp)
  *                     followed by 8 (address = first and size = second
  *                     argument, protection = the number of its record in the shared table), 9 real threads from now
- *                     on (address = size of a guest word, the next descriptor is the shared table, struct shared).
+ *                     on (address = size of a guest word, the next descriptor is the shared table, struct shared),
+ *                     13 the next descriptor is the lifeline of the child that 14 starts: fork this process, the next
+ *                     descriptor is the channel of the child (see fork_child),
+ *                     15 the process group is the address, or 0 for a new session.
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
  *                     2: the thread ends, 3: a fault, 4: the thread returns from a wait of its own and the loader
  *                     wants it stopped), four u64: the signal, si_code, si_addr and the access
  *                     (1 read, 2 write, 0 not known) of a fault, and the u64 thread id of the sending thread in the
- *                     host.
+ *                     host. Kind 5 answers operation 14: the first of the four u64 is the pid or a negative errno.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
  * registers of a signal handler of the program. A fault of the helper's own code ends the helper with the signal.
  * With real threads (op 9) every thread of the program is a thread of this process with a channel of its own, and a
@@ -68,6 +71,10 @@ typedef unsigned int reg_t;
 #define NR_sched_yield 158
 #define NR_sched_getaffinity 242
 #define NR_clock_gettime 263
+#define NR_clone 120
+#define NR_setpgid 57
+#define NR_setsid 66
+#define NR_fcntl 221 /* fcntl64 */
 #define S_NUM 12
 #define S_A0 0
 #define S_PC 15
@@ -101,6 +108,10 @@ typedef unsigned long reg_t;
 #define NR_sched_yield 124
 #define NR_sched_getaffinity 123
 #define NR_clock_gettime 113
+#define NR_clone 220
+#define NR_setpgid 154
+#define NR_setsid 157
+#define NR_fcntl 25
 #define S_NUM 16
 #define S_A0 0
 #define S_PC 32
@@ -135,6 +146,10 @@ typedef unsigned long reg_t;
 #define NR_sched_getaffinity 204
 #define NR_clock_gettime 228
 #define NR_arch_prctl 158
+#define NR_clone 56
+#define NR_setpgid 109
+#define NR_setsid 112
+#define NR_fcntl 72
 #define S_NUM 0
 #define S_A0 1
 #define S_PC 10
@@ -168,6 +183,10 @@ typedef unsigned int reg_t;
 #define NR_sched_yield 158
 #define NR_sched_getaffinity 242
 #define NR_clock_gettime 265
+#define NR_clone 120
+#define NR_setpgid 57
+#define NR_setsid 66
+#define NR_fcntl 221 /* fcntl64 */
 #define S_NUM 0
 #define S_A0 1
 #define S_PC 8
@@ -297,6 +316,9 @@ static u64 slice_us;  /* the time slice, 0: no preemption */
 static int new_slice; /* the timer is to start again: the slice ended, or another thread or slice length follows */
 static int capturing; /* the helper takes the start state of the program (slot 0) */
 static int spawn_lock;
+static struct hthr* last_slot = SLOT(0); /* the highest one in use so far */
+static int fork_life = -1;               /* the lifeline for the next child (op 13) */
+static int own_life = -1;                /* that of this process if it is such a child */
 static int spin_tries; /* polls of the channel before the helper sleeps in recvmsg; 0 with one CPU */
 static void ctx_save(void* uc, u64 slot);
 static void ctx_restore(void* uc, u64 slot);
@@ -357,6 +379,8 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
   c->claimed = 1;
   c->sock = sock;
   c->alive = 1;
+  if (c > last_slot)
+    last_slot = c;
   c->cur_uc = 0;
   c->spawn_failed = 0;
   c->sh = (struct shared*)shared[rec];
@@ -379,6 +403,39 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
 }
 
 static void addr32_install(void);
+
+/* The child of a fork, a copy of this process with only the thread T, which is in the handler of a system call: its
+ * registers and FP state, the signal handlers and the contexts are those of the parent, and the seccomp filter is
+ * inherited. The memory of the program is still the parent's: the loader of the child sends its own mappings over SOCK,
+ * the new channel, before it lets the program go on.
+ * The loader is not the parent of this process, so PR_SET_PDEATHSIG does not work. LIFE is the read end of a pipe whose
+ * write end only the loader has. When the loader ends, the kernel closes it and sends the signal of F_SETSIG. */
+static void fork_child(struct hthr* t, int sock, int life) {
+  char c;
+
+  for (struct hthr* h = SLOT(0); h <= last_slot; h = (struct hthr*)((char*)h + POOL)) {
+    if (h->claimed && h->sock >= 0)
+      sc(NR_close, h->sock, 0, 0, 0, 0, 0);
+    if (h != t)
+      h->claimed = 0;
+  }
+
+  if (own_life >= 0) /* the parent's */
+    sc(NR_close, own_life, 0, 0, 0, 0, 0);
+  own_life = life;
+  t->sock = sock;
+  t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
+  applied = 0;
+  spawn_lock = 0;
+  new_slice = 1; /* timers are not inherited */
+
+  sc(NR_fcntl, life, 8 /* F_SETOWN */, (long)t->out.tid, 0, 0, 0);
+  sc(NR_fcntl, life, 10 /* F_SETSIG */, 9 /* SIGKILL */, 0, 0, 0);
+  if (sc(NR_fcntl, life, 4 /* F_SETFL */, 020000 | 04000 /* O_ASYNC | O_NONBLOCK */, 0, 0, 0))
+    die(124);
+  if (!sc(NR_read, life, (long)&c, 1, 0, 0, 0)) /* the loader ended before the signal was set up */
+    die(120);
+}
 
 /* One message of the loader: map, protect and unmap what it says; with run set, take its registers. */
 static int getmsg(struct hthr* t) {
@@ -442,6 +499,41 @@ static int getmsg(struct hthr* t) {
       t->spawn_failed |= spawn(sock, op[1], op[2], op[5], op[6], op[7]);
       i++;
       op += 4;
+      continue;
+    }
+
+    if (op[0] == 13) {
+      if (!fd)
+        die(121);
+      fork_life = *fd++;
+      continue;
+    }
+
+    if (op[0] == 14) { /* the last operation of its message */
+      if (!fd || fork_life < 0)
+        die(121);
+      int life = fork_life;
+
+      fork_life = -1;
+      r = sc(NR_clone, 17 /* SIGCHLD */, 0, 0, 0, 0, 0);
+      if (r == 0) {
+        fork_child(t, *fd, life);
+        return 0;
+      }
+
+      sc(NR_close, *fd++, 0, 0, 0, 0, 0);
+      sc(NR_close, life, 0, 0, 0, 0, 0);
+      t->out.kind = 5;
+      t->out.fsig = (u64)(long long)r;
+      wr(t, &t->out, sizeof t->out);
+      continue;
+    }
+
+    if (op[0] == 15) {
+      if (op[1])
+        sc(NR_setpgid, 0, op[1], 0, 0, 0, 0);
+      else
+        sc(NR_setsid, 0, 0, 0, 0, 0, 0);
       continue;
     }
 
@@ -849,7 +941,10 @@ static int local_call(struct hthr* t, reg_t* r) {
     for (int i = 0; i < REGS; i++)
       t->out.r[i] = r[i];
     wr(t, &t->out, sizeof t->out);
-    sc(NR_close, t->sock, 0, 0, 0, 0, 0);
+    int sock = t->sock;
+
+    t->sock = -1; /* first: another thread may fork now, and the child closes what it finds here */
+    sc(NR_close, sock, 0, 0, 0, 0, 0);
     for (;;)
       sc(NR_exit, 0, 0, 0, 0, 0, 0);
   }
@@ -1130,6 +1225,7 @@ void helper_main(void) {
   sc(NR_sigaction, 1 /* SIGHUP */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 2 /* SIGINT */, (long)ign, 0, 8, 0, 0);
   sc(NR_sigaction, 3 /* SIGQUIT */, (long)ign, 0, 8, 0, 0);
+  sc(NR_sigaction, 17 /* SIGCHLD */, (long)ign, 0, 8, 0, 0); /* the kernel reaps the copies of fork */
   sc(NR_prctl, 1, 9, 0, 0, 0, 0); /* PR_SET_PDEATHSIG, SIGKILL: no helper without its loader */
   {
     unsigned char set[128];

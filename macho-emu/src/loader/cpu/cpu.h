@@ -1,7 +1,9 @@
 
 // The CPU runner interface. The backends share register roles and guest memory operations.
 #pragma once
+#include <functional>
 #include <memory>
+#include <sys/types.h>
 #include <vector>
 #include "core/arch.h"
 #include "cpu/memory.h"
@@ -55,6 +57,12 @@ public:
   // Real threads: the current thread continues after a system call (AFTER_CALL) or an interruption.
   virtual void trapPoint(bool afterCall) {
     (void)afterCall;
+  }
+
+  // The process is the child of a fork by a thread other than the first: the run ends on that thread. RESULT waits for
+  // the end of the program and returns what runThreads would. Does not return.
+  virtual void endProcess(const std::function<int()>& result) {
+    (void)result;
   }
 };
 
@@ -179,6 +187,28 @@ public:
   // takes it again.
   virtual void hostWait(bool begin) {
     (void)begin;
+  }
+
+  // fork(): HOSTFORK forks this process. A runner that has the program in another process copies that one too. Returns
+  // what fork does, with errno. In the child, only the calling thread exists.
+  virtual pid_t forkProcess(const std::function<pid_t()>& hostFork) {
+    return hostFork();
+  }
+
+  // Held by HOSTFORK around the fork, after the locks of the timer thread: a lock of the runner that no thread may hold
+  // at that moment.
+  virtual void forkLock(bool on) {
+    (void)on;
+  }
+
+  // Sends a signal of the host to the process of hostPid(), if there is one.
+  virtual void signalHelper(int sig) {
+    (void)sig;
+  }
+
+  // The program called setpgid for itself, or setsid (PGID 0): the process of hostPid() follows.
+  virtual void setGroup(int pgid) {
+    (void)pgid;
   }
 
   virtual void shutdown() {} // end the helper, before an exec or when the loader gives up

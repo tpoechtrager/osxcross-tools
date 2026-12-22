@@ -51,6 +51,26 @@ void Scheduler::setup(const Bytes& lib_img) {
   initial = m.cpu().contextSave();
 }
 
+void Scheduler::forkChild() {
+  for (size_t i = order.size(); i-- > 0;) {
+    if (order[i].get() != cur) {
+      if (order[i]->ctx) {
+        m.cpu().contextFree(order[i]->ctx);
+      }
+
+      order.erase(order.begin() + i);
+    }
+  }
+
+  if (cur != mainThread) {
+    mainThread = nullptr;
+  }
+
+  if (cur) {
+    cur->suspended = 0;
+  }
+}
+
 uint64_t Scheduler::currentId() const {
   uint64_t id = m.cpu().threadId();
 

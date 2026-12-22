@@ -1,4 +1,5 @@
 /* The 48-bit linear congruential generators of POSIX (drand48 and the others), as macOS has them. */
+#include <emu-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -6,6 +7,7 @@ extern void emu_lock(volatile int* lock);
 extern void emu_unlock(volatile int* lock);
 
 static volatile int rand48_lock;
+EMU_FORK_LOCK(rand48_lock, EMU_RANK_VALUE);
 static unsigned short x48[3] = {0x330e, 0xabcd, 0x1234};
 static unsigned short a48[3] = {0xe66d, 0xdeec, 0x5};
 static unsigned short c48 = 0xb;

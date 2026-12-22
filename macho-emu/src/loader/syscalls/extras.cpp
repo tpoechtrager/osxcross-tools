@@ -494,7 +494,7 @@ void Syscalls::sysExtras(uint64_t op, uint64_t block) {
     }
 
     case EXTRAS_FORK_COPIES:
-      r = machine.cpu().realThreads() ? 0 : 1;
+      r = 1; // a static program with an older runtime asks
       break;
 
     case EXTRAS_TERM_CTL: {

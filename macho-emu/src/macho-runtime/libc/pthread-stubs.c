@@ -10,6 +10,7 @@
    the rest is ours. pthread_t is a pointer to the struct thr of the thread, as in Darwin, where the first two words
    of the thread (the signature and the list of cleanup handlers) are what pthread_cleanup_push and pop use. The
    thread number (1 is the main thread) is thr.id. */
+#include <emu-fork.h>
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -169,6 +170,7 @@ volatile unsigned emu_threads; /* started by pthread_create and not ended; free 
 #define GRAIN (1UL << GSHIFT)
 static volatile unsigned short owner[NOWNER];
 static volatile int tlock;          /* state, detached, the choice of a free slot; the keys and their destructors */
+EMU_FORK_LOCK(tlock, EMU_RANK_THREADS);
 
 /* The number of the thread that runs this code (1: the main thread). There is no register that
    holds it: the thread is the one whose stack contains the stack pointer. Anything that is not the stack
@@ -553,12 +555,17 @@ int pthread_create(unsigned long* t, const void* attr, void* (*fn)(void*), void*
 
     /* The stack of another size stays mapped: the thread that ended may still run on it (the slot is free as soon as
        tid is 0), so it cannot be unmapped here. */
-    for (unsigned long g = (unsigned long)th->stack >> GSHIFT, e = g + (th->stack_size >> GSHIFT); g < e; g++)
+    unsigned long g = (unsigned long)th->stack >> GSHIFT, e = g + (th->stack_size >> GSHIFT);
+
+    /* A fork by another thread can copy the process at any point here: the child must not take a stack for complete
+       whose entries in OWNER are missing. */
+    __atomic_store_n(&th->stack, NULL, SEQ);
+    for (; g < e; g++)
       owner[g] = 0;
-    th->stack = (void*)base;
-    th->stack_size = size;
-    for (unsigned long g = base >> GSHIFT, e = g + (size >> GSHIFT); g < e; g++)
+    for (g = base >> GSHIFT, e = g + (size >> GSHIFT); g < e; g++)
       owner[g] = (unsigned short)id;
+    th->stack_size = size;
+    __atomic_store_n(&th->stack, (void*)base, SEQ);
   }
 
   unsigned long block[6] = {(unsigned long)thread_main, (unsigned long)fn, (unsigned long)arg,
@@ -643,6 +650,22 @@ void pthread_exit(void* r) {
     __atomic_sub_fetch(&emu_threads, 1, SEQ);
   th->result = r;
   emu_texit(&th->tid);
+}
+
+/* The child of fork (fork.c), with the locks held: the other threads do not exist. As on macOS 26, their pthread_t is
+   not valid any more, and the calling thread stays the same, also when it is not the main thread. */
+void emu_threads_after_fork(void) {
+  int self = (int)emu_tself();
+
+  for (int i = 1; i <= tmax; i++) {
+    if (i != self) {
+      T[i]->state = 0;
+      T[i]->tid = 0;
+    }
+  }
+
+  nwaiters = 0;
+  emu_threads = self != 1;
 }
 
 /* --- cancellation --- */

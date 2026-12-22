@@ -691,10 +691,7 @@ void exit(int status) {
   _exit(status);
 }
 
-extern void emu_vfork_exit(int status); /* process.c: the child of fork in --native mode ends here */
-
 void _exit(int status) {
-  emu_vfork_exit(status);
   __armv7run_exit(status);
 }
 
@@ -1388,7 +1385,11 @@ void __libc_init(void* sp) {
 }
 
 //@@data
+#include <emu-fork.h>
 volatile int heap_lock, atexit_lock, env_lock;
+EMU_FORK_LOCK(heap_lock, EMU_RANK_HEAP);
+EMU_FORK_LOCK(atexit_lock, EMU_RANK_LIST);
+EMU_FORK_LOCK(env_lock, EMU_RANK_ENV);
 struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS];
 char *heap_cur, *heap_end;
 size_t heap_in_use, heap_in_use_max, heap_cached, heap_dirty;

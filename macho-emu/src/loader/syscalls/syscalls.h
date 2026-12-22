@@ -69,7 +69,7 @@ private:
   std::map<int, int> shutSides; // sockets that shutdown() was called on: 1 read side, 2 write side
   Kqueues kqueues{machine, *this};
 
-  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6, Ctty = 7 };
+  enum class Action : uint32_t { Dup2 = 1, Open = 2, Close = 3, Inherit = 4, Chdir = 5, Fchdir = 6 };
 
   struct SpawnAction {
     Action kind;

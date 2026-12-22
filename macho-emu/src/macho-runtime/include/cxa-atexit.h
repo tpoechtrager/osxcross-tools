@@ -1,4 +1,5 @@
 
+#include <emu-fork.h>
 #include <stdint.h>
 #include <string.h>
 /* One process, one destructor stack. LLVM registers more than 1024 objects. */
@@ -12,6 +13,7 @@ struct destructor {
 static struct destructor* fns;
 static size_t nfns, capacity;
 static volatile int fns_lock; /* the list; a destructor runs outside it and may register more */
+EMU_FORK_LOCK(fns_lock, EMU_RANK_OUTER);
 
 static void run_all(void) {
   for (;;) {

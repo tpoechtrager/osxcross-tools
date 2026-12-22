@@ -2,6 +2,7 @@
    counts _r and _w that the inline getc and putc of <stdio.h> use, and read, write, seek and close
    operations on a cookie. A stream locks itself (flockfile, recursive); fflush(NULL) and exit walk the list
    of all streams. Not here: getline, popen, memory streams, funopen (stdio-extra.c) and the formatted I/O. */
+#include <emu-fork.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -115,6 +116,7 @@ FILE* __stderrp = &emu_std[2].f;
    lock are never waited for in both orders. */
 static struct emu_fx* list = &emu_std[0].x;
 static volatile int list_lock;
+EMU_FORK_LOCK(list_lock, EMU_RANK_LIST);
 
 FILE* emu_stdio_alloc(void) {
   struct emu_file* s = calloc(1, sizeof *s);
@@ -180,6 +182,19 @@ void flockfile(FILE* fp) {
   emu_lock(&x->lk);
   x->owner = me;
   x->depth = 1;
+}
+
+/* The child of fork (fork.c): the streams that other threads had locked are free. */
+void emu_stdio_after_fork(void) {
+  unsigned long me = emu_tself();
+
+  for (struct emu_fx* x = list; x; x = x->next) {
+    if (x->owner != me) {
+      x->owner = 0;
+      x->depth = 0;
+      x->lk = 0;
+    }
+  }
 }
 
 int ftrylockfile(FILE* fp) {

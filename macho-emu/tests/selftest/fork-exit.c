@@ -1,5 +1,5 @@
 // A forked guest process that exits without exec (Unicorn with a time limit: the child must not wait for the
-// timer thread of the parent). Needs the Unicorn loader (no fork in --native).
+// timer thread of the parent).
 #include <stdio.h>
 #include <sys/types.h>
 #include <sys/wait.h>

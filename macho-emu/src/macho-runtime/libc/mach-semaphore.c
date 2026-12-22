@@ -2,6 +2,7 @@
    number that semaphore_signal_all advances, and a futex word that every change moves, so that waiters of green and
    real threads sleep in emu_fwait. The port number is an index into a table whose entries are never freed: a thread
    that waits on a destroyed semaphore finds the flag and returns, and no number is used twice. */
+#include <emu-fork.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -36,6 +37,7 @@ struct msem {
 
 static struct msem* volatile chunks[MAXCHUNKS];
 static volatile int table_lock;
+EMU_FORK_LOCK(table_lock, EMU_RANK_OUTER);
 static volatile unsigned count; /* changed with table_lock held */
 
 static struct msem* lookup(port_t port) {

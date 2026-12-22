@@ -7,6 +7,7 @@
    A wait sleeps on a futex word that every change and trigger of another thread changes, with the timeout of the
    next timer: the loader then advances the clock of green threads and Unicorn to it, which a thread that waits in
    poll prevents. So descriptors are polled without a timeout, every millisecond while there are any. */
+#include "../include/emu-fork.h"
 #include <errno.h>
 #include <limits.h>
 #include <fcntl.h>
@@ -41,6 +42,7 @@ struct knote {
 };
 
 static volatile int kq_lock;
+EMU_FORK_LOCK(kq_lock, EMU_RANK_OUTER);
 static struct knote* knotes;
 static int kq_fd = -1;
 static volatile unsigned seq; /* the futex word of the waits */

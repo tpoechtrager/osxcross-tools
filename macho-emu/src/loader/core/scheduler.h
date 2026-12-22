@@ -30,6 +30,9 @@ public:
     return (num >= guest::Call::ThreadCreate && num <= guest::Call::ThreadExit) || num == guest::Call::FutexWaitSig;
   }
 
+  // The child of a fork has only the thread that called it.
+  void forkChild();
+
   // Suspend (op 0) and resume (1) the thread ID, and read (2) or write (3) its registers, which are the words of
   // Cpu::threadState at BUF (SIZE words at most). The result is a Mach kern_return_t, or the number of words for op 2.
   void control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size);

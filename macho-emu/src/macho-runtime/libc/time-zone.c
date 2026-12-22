@@ -2,6 +2,7 @@
    The zone comes from TZ (a POSIX string, ":Area/City", "Area/City" or a file path) or else from /etc/localtime, as
    on Darwin: TZif files (versions 1 to 4) of /usr/share/zoneinfo and the POSIX rule string of their footer for the
    times after the last transition. Without a usable zone the local time is UTC. */
+#include <emu-fork.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -54,6 +55,7 @@ static struct {
 } zone;
 
 static volatile int tz_lock;
+EMU_FORK_LOCK(tz_lock, EMU_RANK_OUTER);
 static unsigned char file_buf[FILE_MAX];
 static char cached_tz[256];
 static int cached_set = -2; /* -2 nothing loaded, 0 TZ unset, 1 TZ set */
