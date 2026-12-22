@@ -2,6 +2,7 @@
 // uses it has a socket there, and the bootstrap names are files. The first emu-run of a run picks the directory,
 // creates nothing, and passes its path to the emu-run of its children in EMU_MACH_SESSION. The directory name
 // ends with the pid of that first emu-run, which removes it when it ends (also after exec, which keeps the pid).
+#include "support/fds.h"
 #include "core/machine.h"
 #include "syscalls/mach-session.h"
 #include <cerrno>
@@ -50,6 +51,7 @@ void machSessionCleanup() {
     return;
   }
 
+  LoaderFdLimit raised;
   DIR* d = opendir(g_session.c_str());
 
   if (!d) {

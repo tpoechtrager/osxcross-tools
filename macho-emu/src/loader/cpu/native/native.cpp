@@ -23,6 +23,7 @@
 #include <map>
 #include <memory>
 #include <thread>
+#include "support/fds.h"
 #include "cpu/cpu.h"
 #include "macho/macho.h"
 
@@ -460,10 +461,14 @@ void NativeCpu::launch() {
     throw Fail(EXIT_BAD_IMAGE, "cannot run " + path + " (build it with make helpers)");
   }
 
+  LoaderFdLimit raised; // the helper keeps this limit: it receives a descriptor for every mapping
   int sv[2];
   if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
     throw Fail(EXIT_INTERNAL, "socketpair failed");
   }
+
+  sv[0] = loaderFd(sv[0]);
+  sv[1] = loaderFd(sv[1]);
 
   fflush(stdout);
   fflush(stderr);
@@ -1077,14 +1082,6 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   started = true;
   mainChan.started = true; // an end of the channel is the end of the helper
 
-  // Every thread has a socket pair: 4096 threads need more than the usual soft limit of 1024 descriptors.
-  rlimit nofile;
-
-  if (getrlimit(RLIMIT_NOFILE, &nofile) == 0 && nofile.rlim_cur < nofile.rlim_max && nofile.rlim_cur < 16384) {
-    nofile.rlim_cur = nofile.rlim_max < 16384 ? nofile.rlim_max : 16384;
-    setrlimit(RLIMIT_NOFILE, &nofile);
-  }
-
   if (pid == -1) {
     launch();
   }
@@ -1093,7 +1090,11 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   pushName();
 
   const size_t sharedBytes = (size_t)SharedCount * SharedSize;
-  int fd = memfd_create("macho-emu-threads", MFD_CLOEXEC);
+  int fd;
+  {
+    LoaderFdLimit raised;
+    fd = loaderFd(memfd_create("macho-emu-threads", MFD_CLOEXEC));
+  }
   void* p = fd >= 0 && ftruncate(fd, (off_t)sharedBytes) == 0
                 ? mmap(nullptr, sharedBytes, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0)
                 : MAP_FAILED;
@@ -1138,11 +1139,15 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
 int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, uint64_t id) {
   int sv[2];
 
+  LoaderFdLimit raised;
+
   if ((freeRecords.empty() && usedRecords == SharedCount) ||
       socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, sv) != 0) {
     return 35; // EAGAIN
   }
 
+  sv[0] = loaderFd(sv[0]);
+  sv[1] = loaderFd(sv[1]);
   std::unique_ptr<Chan> ch(new Chan);
   ch->sock = sv[0];
   ch->id = id;

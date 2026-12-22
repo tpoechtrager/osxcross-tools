@@ -256,6 +256,7 @@ pipe2 pipe2 0
 unix-shutdown unix-shutdown 0
 exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
 fd-getpath fd-getpath 0
+loader-fds loader-fds 0 -- --timeout 60
 spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
@@ -527,7 +528,9 @@ LIVE=200; LIMIT=
 WINTER=$(env -u TZ date -d @1700000000 +%z/%Z 2>/dev/null) || WINTER=-; SUMMER=$(env -u TZ date -d @1720000000 +%z/%Z 2>/dev/null) || SUMMER=-
 TABLE=$(echo "$TABLE" | sed "s/@CPUS@/$CPUS/; s/@LIVE@/$LIVE/; s|@WINTER@|$WINTER|; s|@SUMMER@|$SUMMER|; s/@LIMIT@/$LIMIT/")
 # The ids and limits of the host for proc-ids.
-TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(ulimit -Sn)/; s/@NOFILE_MAX@/$(ulimit -Hn)/; s/@CPU@/$(ulimit -St)/")
+# The loader keeps the descriptors from 32768 on for itself.
+nofile() { local n; n=$(ulimit $1); if [ $n = unlimited ] || [ $n -gt 32768 ]; then n=32768; fi; echo $n; }
+TABLE=$(echo "$TABLE" | sed "s/@UID@/$(id -ru)/; s/@EUID@/$(id -u)/; s/@GID@/$(id -rg)/; s/@EGID@/$(id -g)/; s/@GROUPS@/$(id -G | tr ' ' ,)/; s/@NOFILE@/$(nofile -Sn)/; s/@NOFILE_MAX@/$(nofile -Hn)/; s/@CPU@/$(ulimit -St)/")
 # What the host has, for the sysinfo test: the memory and host name that sysctl reports, and with --native the CPU
 # features of /proc/cpuinfo.
 HOSTENV=

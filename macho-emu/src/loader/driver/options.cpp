@@ -1,3 +1,4 @@
+#include "support/fds.h"
 #include "options.h"
 #include "macho/macho.h"
 #include <cstdlib>
@@ -76,7 +77,7 @@ static Options parseBinfmtOptions(int argc, char** argv) {
   unsigned long fd = getauxval(AT_EXECFD);
 
   if (fd > 0) {
-    o.execFd = (int)fd;
+    o.execFd = loaderFd((int)fd);
     fcntl(o.execFd, F_SETFD, FD_CLOEXEC); // the guest and the programs it starts do not inherit it
     useOpenedProgram(o.program, o.execFd);
   }

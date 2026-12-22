@@ -1,3 +1,4 @@
+#include "support/fds.h"
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>
@@ -69,6 +70,7 @@ enum class FileOp : uint64_t {
 // pages that sysconf reports as free, or half of the physical memory.
 static int64_t availableMemory() {
 #ifdef __linux__
+  LoaderFdLimit raised;
   FILE* f = fopen("/proc/meminfo", "r");
 
   if (f) {
@@ -156,7 +158,14 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
     }
 
     case FileInfo::Access: { // access(path, mode)
-      if (access(m.cstring(r0).c_str(), (int)(r1 & 7)) < 0) {
+      std::string path = m.cstring(r0);
+
+      if (isClosedFdPath(path.c_str())) {
+        fail(EBADF);
+        return;
+      }
+
+      if (access(path.c_str(), (int)(r1 & 7)) < 0) {
         fail(errno);
         return;
       }
@@ -443,7 +452,8 @@ void Syscalls::sysFileops(uint64_t r0) {
       break;
 
     case FileOp::ListDir: { // every entry of the directory FD, packed (macho-runtime/libc/file-extra.c); the result is the size
-      int d = dup((int)fd);
+      LoaderFdLimit raised;
+      int d = loaderFd(fcntl((int)fd, F_DUPFD_CLOEXEC, 0));
       DIR* dir = d < 0 ? nullptr : fdopendir(d);
 
       if (!dir) {
@@ -457,8 +467,17 @@ void Syscalls::sysFileops(uint64_t r0) {
 
       rewinddir(dir);
       std::vector<uint8_t> packed;
+      // /dev/fd lists the descriptors of the program only.
+      char link[64];
+      ssize_t ln = readlink(fmt("/proc/self/fd/%d", d).c_str(), link, sizeof link - 1);
+      link[ln < 0 ? 0 : ln] = 0;
+      bool ownFds = link == fmt("/proc/%d/fd", (int)getpid());
 
       while (struct dirent* e = readdir(dir)) {
+        if (ownFds && atoi(e->d_name) >= fdBase()) {
+          continue;
+        }
+
         unsigned type = e->d_type;
         size_t namlen = strlen(e->d_name);
 

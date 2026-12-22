@@ -1,6 +1,7 @@
 // The address space of the program as the Mach VM calls of Darwin see it (mach_vm_region_recurse, the address
 // limits of task_info), and the MAP_FIXED mappings outside the areas of mmap that need it: the shadow memory of
 // AddressSanitizer reserves terabytes at fixed addresses.
+#include "support/fds.h"
 #include "core/machine.h"
 #include <cstdio>
 #include <cstring>
@@ -15,6 +16,7 @@ const uint64_t DarwinMaxArm64 = 0x7ffffe000000ull;
 uint64_t hostLimit() {
   static uint64_t limit = []() -> uint64_t {
     uint64_t top = 0;
+    LoaderFdLimit raised;
     FILE* f = fopen("/proc/self/maps", "re");
     char line[512];
 

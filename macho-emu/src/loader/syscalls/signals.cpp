@@ -1,4 +1,5 @@
 // Signals of the guest, see syscalls/signals.h.
+#include "support/fds.h"
 #include "syscalls/signals.h"
 #include "core/machine.h"
 #include "syscalls/host.h"
@@ -232,6 +233,7 @@ double Signals::cpuNow(bool userOnly) {
   if (userOnly && cpuPid > 0) {
     char path[64], buf[1024];
     snprintf(path, sizeof path, "/proc/%d/stat", cpuPid);
+    LoaderFdLimit raised;
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
 
@@ -380,11 +382,14 @@ void Signals::startWatcher() {
   interruptible = true;
 
   if (wakeFd[0] < 0) {
+    LoaderFdLimit raised;
+
     if (pipe(wakeFd) != 0) {
       throw Fail(EXIT_INTERNAL, "pipe failed");
     }
 
-    for (int fd : wakeFd) {
+    for (int& fd : wakeFd) {
+      fd = loaderFd(fd);
       fcntl(fd, F_SETFD, FD_CLOEXEC);
       fcntl(fd, F_SETFL, O_NONBLOCK);
     }
