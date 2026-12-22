@@ -353,7 +353,8 @@ TABLE="$TABLE
 malloc-zone malloc-zone 0
 pthread-introspection pthread-introspection 0 -- --timeout 60
 os-log os-log 0
-dispatch-after dispatch-after 0 -- --timeout 60"
+dispatch-after dispatch-after 0 -- --timeout 60
+passwd-group passwd-group 0 -- --env PWNAME=@PWNAME@ --env PWDIR=@PWDIR@ --env PWSHELL=@PWSHELL@ --env GRNAME=@GRNAME@"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
@@ -418,6 +419,11 @@ hn=$(hostname 2>/dev/null)
 [ -n "$hn" ] && HOSTENV="$HOSTENV --env HOST=$hn"
 [ -n "$NATIVE_OPT" ] && HOSTENV="$HOSTENV --env NATIVE=1"
 TABLE=$(echo "$TABLE" | sed "s/@HOSTENV@/$HOSTENV/")
+# passwd-group: the entries of the user and the group in the files of the host ("-" if there are none).
+PWLINE=$(awk -F: -v u="$(id -ru)" '$3 == u { print; exit }' /etc/passwd 2>/dev/null)
+GRNAME=$(awk -F: -v g="$(id -rg)" '$3 == g { print $1; exit }' /etc/group 2>/dev/null)
+IFS=: read -r PWNAME _ _ _ _ PWDIR PWSHELL <<< "${PWLINE:--::::-:-}"
+TABLE=$(echo "$TABLE" | sed "s|@PWNAME@|${PWNAME:--}|; s|@PWDIR@|${PWDIR:--}|; s|@PWSHELL@|${PWSHELL:--}|; s|@GRNAME@|${GRNAME:--}|")
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.

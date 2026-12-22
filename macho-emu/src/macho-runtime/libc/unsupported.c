@@ -70,17 +70,4 @@ uint8_t* getsectdatafromheader_64(const struct mach_header_64* h, const char* se
 }
 
 /* pthread_create, pthread_join and pthread_detach are in dylib-libc.c. */
-int getpwuid_r(unsigned id, void* pwd, char* buf, size_t n, void** out) {
-  (void)id;
-  (void)pwd;
-  (void)buf;
-  (void)n;
-  *out = NULL;
-  return ENOENT;
-}
-
-int getpwnam_r(const char* name, void* pwd, char* buf, size_t n, void** out) {
-  (void)name;
-  return getpwuid_r(0, pwd, buf, n, out);
-}
 

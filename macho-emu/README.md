@@ -1006,6 +1006,11 @@ concurrent queue; it runs the work like `dispatch_async`. There are no dispatch 
 `dispatch_source_set_event_handler` and `dispatch_source_set_cancel_handler` do nothing, and  
 `dispatch_mach_create` returns NULL.  
 
+The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
+`getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
+([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `initgroups` fails  
+with `EPERM`, and `getusershell` reads `/etc/shells`.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
