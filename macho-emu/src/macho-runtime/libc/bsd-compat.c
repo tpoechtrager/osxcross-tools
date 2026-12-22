@@ -1,5 +1,5 @@
 /* BSD functions that the command-line tools of Apple's toolchains (ar, lipo, otool, strip, size, ...) import
-   from libSystem and that the C library of the emulator did not have: err and warn, getopt, the program name,
+   from libSystem and that the C library of the emulator did not have: getopt, the program name,
    strmode, mach_error_string, the architecture table of libmacho, and stand-ins for the dyld shared
    cache (the emulator has none). */
 #include <errno.h>
@@ -84,77 +84,6 @@ char* mktemp(char* tmpl) {
 
   tmpl[0] = 0;
   return tmpl;
-}
-
-/* ---- err and warn ---- */
-static void vwarn_common(int with_errno, const char* fmt, va_list ap) {
-  int saved = errno;
-
-  fprintf(stderr, "%s: ", __progname);
-
-  if (fmt) {
-    vfprintf(stderr, fmt, ap);
-
-    if (with_errno)
-      fputs(": ", stderr);
-  }
-
-  if (with_errno)
-    fputs(strerror(saved), stderr);
-
-  fputc('\n', stderr);
-}
-
-void vwarn(const char* fmt, va_list ap) {
-  vwarn_common(1, fmt, ap);
-}
-
-void vwarnx(const char* fmt, va_list ap) {
-  vwarn_common(0, fmt, ap);
-}
-
-void verr(int code, const char* fmt, va_list ap) {
-  vwarn_common(1, fmt, ap);
-  exit(code);
-}
-
-void verrx(int code, const char* fmt, va_list ap) {
-  vwarn_common(0, fmt, ap);
-  exit(code);
-}
-
-void warn(const char* fmt, ...) {
-  va_list ap;
-
-  va_start(ap, fmt);
-  vwarn_common(1, fmt, ap);
-  va_end(ap);
-}
-
-void warnx(const char* fmt, ...) {
-  va_list ap;
-
-  va_start(ap, fmt);
-  vwarn_common(0, fmt, ap);
-  va_end(ap);
-}
-
-void err(int code, const char* fmt, ...) {
-  va_list ap;
-
-  va_start(ap, fmt);
-  vwarn_common(1, fmt, ap);
-  va_end(ap);
-  exit(code);
-}
-
-void errx(int code, const char* fmt, ...) {
-  va_list ap;
-
-  va_start(ap, fmt);
-  vwarn_common(0, fmt, ap);
-  va_end(ap);
-  exit(code);
 }
 
 /* ---- getopt ---- */
