@@ -28,11 +28,13 @@ util::Bytes digest(const util::Bytes &data) {
 }
 
 // A thin Mach-O with LC_CODE_SIGNATURE, a CodeDirectory with three
-// special slots and a direct signature from openssl cms -sign.
+// special slots and a signature from openssl cms -sign, with or without
+// signed attributes.
 util::Bytes makeExecutable(const harness::TestPKI &pki,
                            const util::Bytes &info,
                            const util::Bytes &resources,
-                           const std::string &identifier) {
+                           const std::string &identifier,
+                           bool attributes) {
   util::Bytes directory(48, 0);
   util::writeBE32(directory.data(), 0xfade0c02);
   util::writeBE32(directory.data() + 8, 0x20100);
@@ -48,10 +50,16 @@ util::Bytes makeExecutable(const harness::TestPKI &pki,
   util::writeBE32(directory.data() + 4, directory.size());
   util::writeBE32(directory.data() + 16, directory.size());
 
-  const std::string cms = harness::runOpenSSL(
-      {"cms", "-sign", "-binary", "-noattr", "-md", "sha1", "-outform",
-       "DER", "-signer", "software.pem", "-inkey", pki.leafKey,
-       "-certfile", pki.intermediatePEM}, util::toString(directory)).out;
+  std::vector<std::string> command = {
+      "cms", "-sign", "-binary", "-outform", "DER", "-signer",
+      "software.pem", "-inkey", pki.leafKey, "-certfile",
+      pki.intermediatePEM, "-md", attributes ? "sha256" : "sha1"};
+
+  if (!attributes)
+    command.push_back("-noattr");
+
+  const std::string cms =
+      harness::runOpenSSL(command, util::toString(directory)).out;
 
   const uint32_t size = 28 + directory.size() + 8 + cms.size();
   util::Bytes file(48, 0);
@@ -89,9 +97,7 @@ void issueSigner(const harness::TestPKI &pki, const std::string &marker) {
                        "software.pem", "-extfile", "software.ext"});
 }
 
-} // unnamed namespace
-
-TEST("Xcode requires a trusted Software Signing certificate and both seals") {
+void checkXcodeSignatures(bool attributes) {
   const harness::TestPKI pki = harness::makeTestPKI();
   issueSigner(pki, "1.2.840.113635.100.6.22=ASN1:NULL\n");
   const util::Bytes root = util::toBytes(harness::runOpenSSL(
@@ -107,7 +113,7 @@ TEST("Xcode requires a trusted Software Signing certificate and both seals") {
       "<key>CFBundleShortVersionString</key><string>6.4</string>"
       "</dict></plist>");
   const util::Bytes resources = util::toBytes("signed resources");
-  util::Bytes file = makeExecutable(pki, info, resources, id);
+  util::Bytes file = makeExecutable(pki, info, resources, id, attributes);
   signature::XcodeSignatureResult result;
   std::string error;
   const int64_t now = std::time(nullptr) + 2 * 86400;
@@ -125,12 +131,22 @@ TEST("Xcode requires a trusted Software Signing certificate and both seals") {
   CHECK(!signature::verifyXcodeSignature(file, {}, resources, root, now,
                                          result, error, intermediate));
   CHECK_CONTAINS(error, "Info.plist");
+  // A byte of the first CodeDirectory (its flags), which starts after the
+  // load command and the index of the signature.
+  util::Bytes changed = file;
+  changed[48 + 28 + 12] ^= 1;
+  CHECK(!signature::verifyXcodeSignature(changed, info, resources, root, now,
+                                         result, error, intermediate));
+  CHECK_EQ(error, attributes
+                      ? "the CMS signature does not match the CodeDirectory"
+                      : "the CMS signature is not valid");
   file.back() ^= 1;
   CHECK(!signature::verifyXcodeSignature(file, info, resources, root, now,
                                          result, error, intermediate));
   CHECK_CONTAINS(error, "CMS signature");
 
-  file = makeExecutable(pki, info, resources, "com.example.other");
+  file = makeExecutable(pki, info, resources, "com.example.other",
+                        attributes);
   CHECK(!signature::verifyXcodeSignature(file, info, resources, root, now,
                                          result, error, intermediate));
   CHECK_CONTAINS(error, "identifier");
@@ -138,14 +154,24 @@ TEST("Xcode requires a trusted Software Signing certificate and both seals") {
   const util::Bytes other = util::toBytes(
       "<plist version=\"1.0\"><dict><key>CFBundleIdentifier</key>"
       "<string>com.example.other</string></dict></plist>");
-  file = makeExecutable(pki, other, resources, id);
+  file = makeExecutable(pki, other, resources, id, attributes);
   CHECK(!signature::verifyXcodeSignature(file, other, resources, root, now,
                                          result, error, intermediate));
   CHECK_CONTAINS(error, "bundle identifier");
 
   issueSigner(pki, "");
-  file = makeExecutable(pki, info, resources, id);
+  file = makeExecutable(pki, info, resources, id, attributes);
   CHECK(!signature::verifyXcodeSignature(file, info, resources, root, now,
                                          result, error, intermediate));
   CHECK_CONTAINS(error, "1.2.840.113635.100.6.22");
+}
+
+} // unnamed namespace
+
+TEST("Xcode requires a trusted Software Signing certificate and both seals") {
+  checkXcodeSignatures(/*attributes=*/false);
+}
+
+TEST("Xcode signatures with signed attributes pass the same checks") {
+  checkXcodeSignatures(/*attributes=*/true);
 }

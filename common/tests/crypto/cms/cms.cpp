@@ -606,7 +606,54 @@ TEST("signers identified by their subject key identifier") {
   CHECK_EQ(error, "invalid signer in the CMS signature");
 }
 
-TEST("a direct CMS signature covers the detached content without attributes") {
+namespace {
+
+const char *const OIDData = "1.2.840.113549.1.7.1";
+const char *const OIDContentType = "1.2.840.113549.1.9.3";
+const char *const OIDMessageDigest = "1.2.840.113549.1.9.4";
+
+// Gives the signer of the CMS signature 'direct' of openssl cms -noattr
+// these signed attributes, in this order, and a signature of openssl over
+// them as a SET OF.
+util::Bytes signAttributes(const harness::TestPKI &pki,
+                           const util::Bytes &direct,
+                           const std::vector<util::Bytes> &attributes) {
+  der::Reader top(direct);
+  der::Element contentInfo;
+  REQUIRE(top.next(contentInfo));
+  const std::vector<der::Element> info = children(contentInfo);
+  const std::vector<der::Element> signedData =
+      children(children(info.at(1)).at(0));
+  const std::vector<der::Element> signer =
+      children(children(signedData.back()).at(0));
+  // The version, the identifier, the digest and the signature algorithm and
+  // the signature.
+  REQUIRE(signer.size() == 5u);
+  const util::Bytes signature = util::toBytes(
+      harness::runOpenSSL({"dgst", "-sha256", "-sign", pki.leafKey},
+                          util::toString(encodeAll(der::TagSet, attributes)))
+          .out);
+  std::vector<util::Bytes> fields;
+
+  for (size_t i = 0; i + 1 < signedData.size(); ++i)
+    fields.push_back(signedData[i].getEncoding());
+
+  fields.push_back(der::encode(
+      der::TagSet,
+      {der::sequence({signer[0].getEncoding(), signer[1].getEncoding(),
+                      signer[2].getEncoding(),
+                      encodeAll(der::contextTag(0, true), attributes),
+                      signer[3].getEncoding(),
+                      der::octetString(signature)})}));
+  return der::sequence(
+      {info.at(0).getEncoding(),
+       der::encode(der::contextTag(0, true),
+                   {encodeAll(der::TagSequence, fields)})});
+}
+
+} // unnamed namespace
+
+TEST("a direct CMS signature covers the detached content") {
   const harness::TestPKI pki = harness::makeTestPKI();
   const std::string text = "the CodeDirectory";
   const util::Bytes content = util::toBytes(text);
@@ -618,7 +665,10 @@ TEST("a direct CMS signature covers the detached content without attributes") {
   std::string error;
   const util::Bytes attributes =
       util::toBytes(harness::runOpenSSL(command, text).out);
-  CHECK(!cms::verifyDirect(attributes, content, data, error));
+  REQUIRE(cms::verifyDirect(attributes, content, data, error));
+  CHECK_EQ(data.chain.size(), 2u);
+  CHECK(!cms::verifyDirect(attributes, util::toBytes("other"), data, error));
+  CHECK_EQ(error, "the CMS signature does not match the CodeDirectory");
 
   command.push_back("-noattr");
   const util::Bytes direct =
@@ -634,6 +684,113 @@ TEST("a direct CMS signature covers the detached content without attributes") {
   const util::Bytes attached =
       util::toBytes(harness::runOpenSSL(command, text).out);
   CHECK(!cms::verifyDirect(attached, content, data, error));
+}
+
+TEST("the signed attributes of a direct CMS signature") {
+  const harness::TestPKI pki = harness::makeTestPKI();
+  const std::string text = "the CodeDirectory";
+  const util::Bytes content = util::toBytes(text);
+  const util::Bytes direct = util::toBytes(
+      harness::runOpenSSL({"cms", "-sign", "-binary", "-noattr", "-md",
+                           "sha256", "-outform", "DER", "-signer",
+                           pki.leafPEM, "-inkey", pki.leafKey, "-certfile",
+                           pki.intermediatePEM},
+                          text)
+          .out);
+  const auto digestOf = [](const std::string &data) {
+    return der::octetString(util::toBytes(
+        harness::runOpenSSL({"dgst", "-sha256", "-binary"}, data).out));
+  };
+  const util::Bytes value = digestOf(text), otherValue = digestOf("other");
+  const util::Bytes type = makeAttribute(OIDContentType, der::oid(OIDData));
+  const util::Bytes digest = makeAttribute(OIDMessageDigest, value);
+  const util::Bytes otherDigest = makeAttribute(OIDMessageDigest, otherValue);
+  // Neither the attributes nor the values of this one are in DER order, as
+  // in the signatures of Xcode 7.2.1 and 7.3: the signature covers the bytes
+  // as they are.
+  const util::Bytes unsorted = der::sequence(
+      {der::oid("1.2.840.113635.100.9.2"),
+       der::encode(der::TagSet, {der::octetString({2}),
+                                 der::octetString({1})})});
+  cms::SignedData data;
+  std::string error;
+  const util::Bytes good =
+      signAttributes(pki, direct, {unsorted, digest, type});
+  REQUIRE(cms::verifyDirect(good, content, data, error));
+  CHECK_EQ(data.chain.front().commonName,
+           "Developer ID Application: Test (TEAM123456)");
+
+  struct Case {
+    const char *name;
+    std::vector<util::Bytes> attributes;
+    const char *error;
+  };
+
+  const char *const badType = "content type in the signed attributes";
+  const char *const badDigest = "message digest in the signed attributes";
+  const char *const mismatch = "does not match the CodeDirectory";
+
+  // Each has a valid signature over its attributes.
+  for (const Case &entry : std::vector<Case>{
+           {"no attributes", {}, badType},
+           {"no message digest", {type}, badDigest},
+           {"another message digest", {type, otherDigest}, mismatch},
+           {"message digest twice", {type, digest, digest}, badDigest},
+           {"another message digest first", {type, otherDigest, digest},
+            badDigest},
+           {"another message digest last", {type, digest, otherDigest},
+            badDigest},
+           {"two values of the message digest",
+            {type, der::sequence({der::oid(OIDMessageDigest),
+                                  der::encode(der::TagSet,
+                                              {value, otherValue})})},
+            badDigest},
+           {"message digest of another type",
+            {type, makeAttribute(OIDMessageDigest, der::integer(1))},
+            mismatch},
+           {"no content type", {digest}, badType},
+           {"another content type",
+            {makeAttribute(OIDContentType,
+                           der::oid("1.2.840.113549.1.9.16.1.4")), digest},
+            badType},
+           {"content type twice", {type, type, digest}, badType},
+           {"two values of the content type",
+            {der::sequence({der::oid(OIDContentType),
+                            der::encode(der::TagSet, {der::oid(OIDData),
+                                                      der::oid(OIDData)})}),
+             digest},
+            badType},
+       }) {
+    ut::Context context(entry.name);
+    CHECK(!cms::verifyDirect(signAttributes(pki, direct, entry.attributes),
+                             content, data, error));
+    CHECK_CONTAINS(error, entry.error);
+  }
+
+  // The attributes were changed after signing: the last value of 'unsorted'.
+  util::Bytes changed = good;
+  const util::Bytes last = {0x04, 0x01, 0x01};
+  const auto at = std::search(changed.begin(), changed.end(), unsorted.begin(),
+                              unsorted.end());
+  REQUIRE(at != changed.end());
+  REQUIRE(std::equal(last.begin(), last.end(), at + unsorted.size() - 3));
+  *(at + unsorted.size() - 1) = 3;
+  CHECK(!cms::verifyDirect(changed, content, data, error));
+  CHECK_EQ(error, "the CMS signature is not valid");
+
+  // The signature is not the signer's.
+  changed = good;
+  changed.back() ^= 1;
+  CHECK(!cms::verifyDirect(changed, content, data, error));
+  CHECK_EQ(error, "the CMS signature is not valid");
+
+  CHECK(!cms::verifyDirect(addUnsignedAttribute(good, type), content, data,
+                           error));
+  CHECK_CONTAINS(error, "without unsigned attributes");
+  CHECK(!cms::verifyDirect(
+      addUnsignedAttribute(good, makeAttribute(OIDTimestampToken, type)),
+      content, data, error));
+  CHECK_CONTAINS(error, "without unsigned attributes");
 }
 
 TEST("the detached SignedData of a package") {

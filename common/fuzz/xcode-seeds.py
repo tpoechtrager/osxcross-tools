@@ -49,8 +49,10 @@ def be32(n):
     return struct.pack(">I", n)
 
 
-def executable(info, resources, identifier, seal_info=None):
-    """The seals are those of 'seal_info' (default: 'info') and 'resources'."""
+def executable(info, resources, identifier, seal_info=None,
+               attributes=False):
+    """The seals are those of 'seal_info' (default: 'info') and 'resources'.
+    With 'attributes', the signature has signed attributes and SHA-256."""
     seal_info = info if seal_info is None else seal_info
     directory = bytearray(48)
     directory[0:4] = be32(0xfade0c02)
@@ -64,7 +66,9 @@ def executable(info, resources, identifier, seal_info=None):
     directory[4:8] = be32(len(directory))
     directory[16:20] = be32(len(directory))
     directory = bytes(directory)
-    cms = run("cms", "-sign", "-binary", "-noattr", "-md", "sha1",
+    cms = run("cms", "-sign", "-binary",
+              *(["-md", "sha256"] if attributes
+                else ["-noattr", "-md", "sha1"]),
               "-outform", "DER", "-signer", leaf, "-inkey", leaf_key,
               "-certfile", pki + "/devidca.pem", data=directory)
     size = 28 + len(directory) + 8 + len(cms)
@@ -109,6 +113,9 @@ resources = (b"<plist version=\"1.0\"><dict><key>files2</key><dict>"
 good = info()
 exe = executable(good, resources, b"com.apple.dt.Xcode")
 seed("xcode-valid", 1, exe, good, resources, root, inter, now)
+seed("xcode-attributes", 1,
+     executable(good, resources, b"com.apple.dt.Xcode", attributes=True), good,
+     resources, root, inter, now)
 seed("xcode-apple-intermediate", 0, exe, good, resources, root, b"", now)
 seed("xcode-wrong-intermediate", 1, exe, good, resources, root, root, now)
 seed("xcode-no-root", 1, exe, good, resources, b"", inter, now)

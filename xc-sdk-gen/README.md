@@ -266,9 +266,11 @@ Installed trees are refused with this option.
 xc-sdk-gen --verify-signature -p macos -o sdks Xcode_6.4.dmg
 ```
 
-The tool checks the direct CMS signature of the first architecture's CodeDirectory in  
-`Xcode.app/Contents/MacOS/Xcode`. It requires Apple's Software Signing certificate with code signing  
-usage and marker `1.2.840.113635.100.6.22` under the pinned Apple Code Signing CA and Apple Root CA.  
+The tool checks the CMS signature of the first architecture's CodeDirectory in  
+`Xcode.app/Contents/MacOS/Xcode`. It covers the CodeDirectory directly, or in 7.2.1 and 7.3, which  
+Apple signed again, through signed attributes with its SHA-256. It requires Apple's Software Signing  
+certificate with code signing usage and marker `1.2.840.113635.100.6.22` under the pinned Apple Code  
+Signing CA and Apple Root CA.  
 The signer and intermediate have expired. There is no trusted signing time. The root must be valid  
 now. The signed hashes of Info.plist and CodeResources bind the displayed version and the resource  
 list to Xcode. For example, the command above reports
@@ -282,14 +284,14 @@ for the libc++ headers and manual pages of the toolchain that the tool adds to t
 sealed one must be present and match, also if no SDK needs it. Optional entries are required.  
 Omission rules grant no exceptions. Nested code in an SDK is unsupported. Listing checks this  
 inventory. Extraction also checks each file it writes against SHA-256 (`hash2`) or,  
-when absent, SHA-1, before applying SDK changes. The four tested images use SHA-1. A file of more  
-than 4 MiB is hashed in pieces as it goes into the tarball. A mismatch fails the command and  
-deletes the tarballs, which still have their temporary names.
+when absent, SHA-1, before applying SDK changes. Of the tested images, 7.2.1 and 7.3 have SHA-256,  
+the others only SHA-1. A file of more than 4 MiB is hashed in pieces as it goes into the tarball. A  
+mismatch fails the command and deletes the tarballs, which still have their temporary names.
 
 The check excludes executable pages, the rest of the disk image, directory metadata, modes and  
 owners. Keep the input unchanged during extraction. Xcode 4.3 to 5.1.1 omit the SDKs from their  
-signed resources, so the signature does not cover them. The checks were tested on 6.0.1, 6.4, 7  
-and 7.3.1.
+signed resources, so the signature does not cover them. The checks were tested on 6.0.1, 6.4, 7,  
+7.2.1, 7.3 and 7.3.1.
 
 #### Known Xcode archives
 

@@ -169,8 +169,9 @@ crypto::HashAlgorithm getDigestAlgorithm(const std::string &oid) {
 }
 
 struct SignerInfo {
-  SignerInfo() : signingTime(0), hasTimestampToken(false),
-                 hasOtherUnsignedAttributes(false) {}
+  SignerInfo()
+      : contentTypeValues(0), messageDigestValues(0), signingTime(0),
+        hasTimestampToken(false), hasOtherUnsignedAttributes(false) {}
 
   // IssuerAndSerialNumber, or the SubjectKeyIdentifier (version 3).
   util::Bytes issuer;
@@ -180,7 +181,12 @@ struct SignerInfo {
   util::Bytes signedAttributes; // the [0] element with its tag; or empty
   std::string signatureAlgorithm;
   util::Bytes signature;
+  // The two signed attributes that are always there, and how many values
+  // of each were found; an attribute with several values counts as two.
+  std::string contentType;
+  size_t contentTypeValues;
   util::Bytes messageDigest;
+  size_t messageDigestValues;
   int64_t signingTime;
   std::vector<util::Bytes> cdHashes;
   bool hasTimestampToken;
@@ -209,8 +215,18 @@ bool parseAttributes(const der::Element &attributes, SignerInfo &info) {
     if (!valueReader.next(value))
       return false;
 
-    if (oid == OIDMessageDigest && value.tag == der::TagOctetString) {
-      info.messageDigest = value.getContent();
+    const size_t count = valueReader.atEnd() ? 1 : 2;
+
+    if (oid == OIDContentType) {
+      info.contentTypeValues += count;
+
+      if (!der::parseOID(value, info.contentType))
+        info.contentType.clear();
+    } else if (oid == OIDMessageDigest) {
+      info.messageDigestValues += count;
+
+      if (value.tag == der::TagOctetString)
+        info.messageDigest = value.getContent();
     } else if (oid == OIDSigningTime) {
       if (!der::parseTime(value, info.signingTime))
         return false;
@@ -458,6 +474,26 @@ std::vector<x509::Certificate> findChain(const ParsedSignedData &data) {
   }
 
   return std::vector<x509::Certificate>();
+}
+
+// Signed attributes must have the content type, which must be that of the
+// content, and the message digest, each once and with one value (RFC 5652,
+// 5.3, 11.1 and 11.2). checkSignature() compares the message digest.
+bool checkSignedAttributes(const ParsedSignedData &data, std::string &error) {
+  const SignerInfo &signer = data.signer;
+
+  if (signer.contentTypeValues != 1 ||
+      signer.contentType != data.contentType)
+    return fail("missing, repeated or wrong content type in the signed "
+                "attributes of the CMS signature",
+                error);
+
+  if (signer.messageDigestValues != 1)
+    return fail("missing or repeated message digest in the signed "
+                "attributes of the CMS signature",
+                error);
+
+  return true;
 }
 
 // Checks the signature of 'signer' made with the key of 'leaf': over the
@@ -834,11 +870,15 @@ bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
     return false;
 
   if (!parsed.detached || parsed.contentType != OIDData ||
-      !parsed.signer.signedAttributes.empty() ||
       parsed.signer.hasOtherUnsignedAttributes ||
       parsed.signer.hasTimestampToken)
-    return fail("expected a detached CMS signature without attributes",
+    return fail("expected a detached CMS signature without unsigned "
+                "attributes",
                 error);
+
+  if (!parsed.signer.signedAttributes.empty() &&
+      !checkSignedAttributes(parsed, error))
+    return false;
 
   SignedData result;
   result.chain = findChain(parsed);

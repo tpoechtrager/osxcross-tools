@@ -94,9 +94,13 @@ bool parse(const util::Bytes &der, SignedData &data, std::string &error);
 bool verify(const util::Bytes &der, const util::Bytes &content,
             SignedData &data, std::string &error);
 
-// Old code signatures (Xcode 6 and 7) use detached id-data without
+// The code signatures of Xcode 6 and 7: detached id-data, in most without
 // signed attributes. Checks the first signer's signature over 'content'
-// directly. Rejects attributes and encapsulated data. The caller must
+// directly, or with signed attributes, as in Xcode 7.2.1 and 7.3, over
+// these. They must then have the content type id-data and the message digest
+// of 'content', each once and with one value; the CDHashes in them are not
+// compared with anything. Rejects unsigned attributes and encapsulated data.
+// Sets only the certificates and the chain in 'data'. The caller must
 // validate the signer's certificate (data.chain.front()) and its chain.
 bool verifyDirect(const util::Bytes &der, const util::Bytes &content,
                   SignedData &data, std::string &error);
