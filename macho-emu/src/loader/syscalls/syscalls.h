@@ -34,6 +34,8 @@ public:
   void brokenPipe(int fd);
   bool cooperative() const; // green threads: a blocking host call would stop all threads
   void yieldRetry();        // switch threads and return -NetRetry
+  // Whether a child process that the guest started has not ended yet.
+  bool childRunning() const;
   // A 64-bit program for iOS and the other devices: the address space ends where it ends on such a device
   // (vm-region.cpp), and mmap stays below that.
   bool deviceLayout = false;

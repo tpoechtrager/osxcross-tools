@@ -491,8 +491,8 @@ stderr for the `emu-run:` diagnostic as well as the status. A test can return th
 Unicorn runs `pthread_create` and `std::thread` on a single emulated CPU. Threads take turns  
 in round-robin order. A blocking call gives up the rest of the turn. If all threads are waiting,  
 the clock jumps to the next timeout, so a lone `sleep(3600)` returns immediately. It does not jump  
-past the timer of `setitimer` or `alarm`, whose signal can end the sleep. If no thread has a timeout,  
-the loader reports a deadlock.
+past the timer of `setitimer` or `alarm`, whose signal can end the sleep, and not at all while a child  
+process of the program runs. If no thread has a timeout, the loader reports a deadlock.
 
 Try a smaller `--slice` to change how threads interleave. The scheduler avoids switching threads  
 inside the C library. Tests that depend on two cores executing simultaneously won't reproduce  

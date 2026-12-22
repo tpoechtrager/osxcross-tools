@@ -75,6 +75,10 @@ public:
   void fireTimer();
   // Whether a signal can come from the host (a handler for a host signal is installed).
   bool hostSignalsPossible();
+  // Whether a signal from the host has arrived that no thread has looked at yet.
+  bool hostSignalArrived() const {
+    return hostPending.load() != 0;
+  }
   // Waits up to SECONDS of real time for a signal from the host.
   void waitHost(double seconds);
 

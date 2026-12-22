@@ -2,6 +2,8 @@
 // The thread scheduler: block/wake, virtual time, deadlock detection (122), clrex between threads
 // and the preemption rule for __emulibc. See core/scheduler.h.
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <time.h>
 #include "core/scheduler.h"
 #include "core/machine.h"
@@ -199,6 +201,25 @@ Scheduler::Thread* Scheduler::pick() {
 
     // The clock does not jump over the timer of setitimer: its signal may end a wait.
     double timer = m.sigs.nextTimer();
+
+    // It does not jump at all while a child process runs: the program may wait for it, by polling or for SIGCHLD.
+    const double next = dl && timer > 0 ? std::min(timer, earliest) : dl ? earliest : timer;
+
+    if (next > t && m.calls.childRunning()) {
+      const double left = std::min(next - t, 0.05);
+
+      if (sigWaits) {
+        m.sigs.waitHost(left);
+      } else {
+        std::this_thread::sleep_for(std::chrono::duration<double>(left));
+      }
+
+      continue;
+    }
+
+    if (sigWaits && m.sigs.hostSignalArrived()) { // for example the SIGCHLD of a child that has just ended
+      continue;
+    }
 
     if (timer > 0 && (dl ? timer < earliest : !fired)) {
       if (timer > t) {
