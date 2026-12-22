@@ -994,6 +994,8 @@ Real implementations of the functions that are easy to miss:
   `aligned_alloc` needs a power of two and a size that is a multiple of it, and `valloc`, `reallocf` and the
   `malloc_zone_*` calls exist (see [Malloc zones](#malloc-zones)). `mincore` never fails: a page is 0x87 (resident) when it has
   been written, else 0x80 (a page that was only read looks like one that was not touched).  
+  `malloc_size` and `malloc_good_size` follow Darwin's size classes on 64-bit targets: 16 byte steps up to 1008, 512
+  byte steps up to 32768 and whole pages above.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`

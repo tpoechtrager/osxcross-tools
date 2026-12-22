@@ -1,0 +1,47 @@
+malloc 0: size 16 good 16
+malloc 1: size 16 good 16
+malloc 15: size 16 good 16
+malloc 16: size 16 good 16
+malloc 17: size 32 good 32
+malloc 100: size 112 good 112
+malloc 111: size 112 good 112
+malloc 112: size 112 good 112
+malloc 113: size 128 good 128
+malloc 496: size 496 good 496
+malloc 497: size 512 good 512
+malloc 500: size 512 good 512
+malloc 1000: size 1008 good 1008
+malloc 1008: size 1008 good 1008
+malloc 1009: size 1024 good 1024
+malloc 1024: size 1024 good 1024
+malloc 1025: size 1536 good 1536
+malloc 1500: size 1536 good 1536
+malloc 2000: size 2048 good 2048
+malloc 4000: size 4096 good 4096
+malloc 5000: size 5120 good 5120
+malloc 10000: size 10240 good 10240
+malloc 15000: size 15360 good 15360
+malloc 15360: size 15360 good 15360
+malloc 15361: size 15872 good 15872
+malloc 15872: size 15872 good 15872
+malloc 16000: size 16384 good 16384
+malloc 16385: size 16896 good 16896
+malloc 20000: size 20480 good 20480
+malloc 32768: size 32768 good 32768
+malloc 32769: pages 1 good 1
+malloc 65536: pages 1 good 1
+malloc 100000: pages 1 good 1
+malloc 126976: pages 1 good 1
+malloc 126977: pages 1 good 1
+malloc 127000: pages 1 good 1
+malloc 131072: pages 1 good 1
+malloc 131073: pages 1 good 1
+malloc 200000: pages 1 good 1
+malloc 500000: pages 1 good 1
+malloc 1048576: pages 1 good 1
+malloc 1048577: pages 1 good 1
+malloc 5000000: pages 1 good 1
+realloc 100 to 111: same 1 size 112
+realloc to 113: size 128
+calloc 3 * 100: size 304
+malloc_size(NULL): 0, of a stack address: 0

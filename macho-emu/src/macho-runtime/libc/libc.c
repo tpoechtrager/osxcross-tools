@@ -57,11 +57,20 @@ struct blk {
 /* A block in use has its address, xor this constant, in next (see heap_mark). */
 #define BLK_MAGIC ((uintptr_t)0x6d616c6c6f634d4bULL)
 #define BLK_PURGED 4  /* free block above HEAP_CARVE whose pages emu_discard has released */
+#define BLK_REQ 8     /* LP64: bits 32 and up of size are the size that malloc_size reports, divided by 16 */
 #define BLK_FLAGS 15
 #define HEAP_SMALL 1024  /* 16 byte classes up to here */
-#define HEAP_CARVE 0x20000 /* power of two classes up to here are cut from chunks */
+#define HEAP_CARVE 0x20000 /* classes up to here are cut from chunks */
 #define HEAP_BIG 0x40000000 /* power of two classes up to here, then mmap */
+#ifdef __LP64__
+/* Sizes of Darwin's allocator (measured on macOS 26, x86_64): 16 byte steps up to 1008, 512 byte steps up to
+   HEAP_DARWIN_SMALL, then whole pages. The blocks above HEAP_DARWIN_SMALL keep power of two capacities (for reuse);
+   malloc_size reports the size of a block of Darwin (BLK_REQ). */
+#define HEAP_DARWIN_SMALL 32768
+#define HEAP_NBINS (HEAP_SMALL / 16 + (HEAP_DARWIN_SMALL / 512 - 2) + 15)
+#else
 #define HEAP_NBINS (HEAP_SMALL / 16 + 20)
+#endif
 #define HEAP_CHUNK 0x100000
 #define HEAP_CACHE_MAX 0x40000000 /* free bytes that blocks above HEAP_CARVE may keep mapped */
 #ifndef HEAP_DIRTY_MAX
@@ -316,6 +325,41 @@ static void heap_mark(struct blk* b) {
     heap_hi = (uintptr_t)b + sizeof *b + b->size;
 }
 
+/* The capacity of a block, and the size that malloc_size reports for it. */
+static size_t blk_cap(const struct blk* b) {
+  size_t s = b->size;
+
+#ifdef __LP64__
+  if (s & BLK_REQ)
+    s &= 0xffffffffu;
+#endif
+  return s & ~(size_t)BLK_FLAGS;
+}
+
+static size_t blk_usable(const struct blk* b) {
+#ifdef __LP64__
+  if (b->size & BLK_REQ)
+    return (b->size >> 32) << 4;
+#endif
+  return blk_cap(b);
+}
+
+/* A block of capacity sz above HEAP_DARWIN_SMALL gets the size of a request of n bytes on Darwin: whole pages. */
+static void heap_request(struct blk* b, size_t n) {
+#ifdef __LP64__
+  size_t sz = b->size;
+
+  if (sz > HEAP_DARWIN_SMALL && sz <= HEAP_BIG) {
+    size_t page = (size_t)getpagesize(), d = (n + page - 1) & ~(page - 1);
+
+    b->size = sz | BLK_REQ | ((d >> 4) << 32);
+  }
+#else
+  (void)b;
+  (void)n;
+#endif
+}
+
 /* What malloc_zone_statistics reports: the usable size of the blocks in use. */
 static void heap_account(size_t size) {
   heap_blocks++;
@@ -326,6 +370,19 @@ static void heap_account(size_t size) {
 
 /* Bin index for usable size n; *sz gets the class size.  */
 static int heap_bin(size_t n, size_t* sz) {
+#ifdef __LP64__
+  size_t c = 0x10000; /* the capacity of the blocks above HEAP_DARWIN_SMALL: 2^16 and up */
+  int i = HEAP_SMALL / 16 + (HEAP_DARWIN_SMALL / 512 - 2);
+
+  if (n <= HEAP_SMALL) {
+    *sz = n ? (n + 15) & ~(size_t)15 : 16;
+    return *sz / 16 - 1;
+  }
+  if (n <= HEAP_DARWIN_SMALL) {
+    *sz = (n + 511) & ~(size_t)511;
+    return HEAP_SMALL / 16 + (int)(*sz / 512) - 3;
+  }
+#else
   size_t c = 2 * HEAP_SMALL;
   int i = HEAP_SMALL / 16;
 
@@ -333,6 +390,7 @@ static int heap_bin(size_t n, size_t* sz) {
     *sz = n ? (n + 15) & ~(size_t)15 : 16;
     return *sz / 16 - 1;
   }
+#endif
   while (c < n)
     c *= 2, i++;
   *sz = c;
@@ -371,6 +429,7 @@ static void* heap_alloc(size_t n) {
     b->size = sz;
     heap_mark(b);
     heap_account(sz);
+    heap_request(b, n);
     return b + 1;
   }
 
@@ -382,6 +441,7 @@ static void* heap_alloc(size_t n) {
     b->size = sz;
     heap_mark(b);
     heap_account(sz);
+    heap_request(b, n);
     return b + 1;
   }
 
@@ -399,6 +459,7 @@ static void* heap_alloc(size_t n) {
   b->size = sz;
   heap_mark(b);
   heap_account(sz);
+  heap_request(b, n);
   return b + 1;
 }
 
@@ -426,7 +487,7 @@ void* emu_aligned(size_t align, size_t size) {
   struct blk* b = (struct blk*)p - 1;
   char* q = (char*)(((uintptr_t)p + align - 1) & -align);
   struct blk* r = (struct blk*)q - 1;
-  r->size = ((b->size & ~(size_t)BLK_FLAGS) - (q - p)) | BLK_ALIGNED;
+  r->size = (blk_cap(b) - (q - p)) | BLK_ALIGNED;
   r->next = b;
   return q;
 }
@@ -444,7 +505,7 @@ void free(void* p) {
   if (b->size & BLK_FREE)
     abort(); /* double free */
   emu_lock(&heap_lock);
-  sz = b->size;
+  sz = blk_cap(b);
   b->size |= BLK_FREE;
   heap_blocks--;
   heap_in_use -= sz;
@@ -537,12 +598,19 @@ size_t emu_heap_size(const void* p) {
     b = b->next;
   if ((uintptr_t)b < heap_lo || (uintptr_t)b >= heap_hi || b->next != (struct blk*)((uintptr_t)b ^ BLK_MAGIC))
     return 0;
-  return b->size & ~(size_t)BLK_FLAGS;
+  return blk_usable(b);
 }
 
 size_t malloc_good_size(size_t n) {
   size_t sz;
 
+#ifdef __LP64__
+  if (n > HEAP_DARWIN_SMALL && n <= HEAP_BIG) {
+    size_t page = (size_t)getpagesize();
+
+    return (n + page - 1) & ~(page - 1);
+  }
+#endif
   if (n > HEAP_BIG)
     return ((n + sizeof(struct blk) + 0xfff) & ~(size_t)0xfff) - sizeof(struct blk);
   heap_bin(n, &sz);
@@ -561,13 +629,13 @@ void* realloc(void* p, size_t n) {
   }
 
   b = (struct blk*)p - 1;
-  if ((b->size & ~(size_t)BLK_FLAGS) >= n)
+  if (blk_usable(b) >= n)
     return p;
   q = malloc(n);
 
   if (!q)
     return 0;
-  memcpy(q, p, b->size & ~(size_t)BLK_FLAGS);
+  memcpy(q, p, blk_usable(b));
   free(p);
   return q;
 }
