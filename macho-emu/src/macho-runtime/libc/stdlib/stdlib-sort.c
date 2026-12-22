@@ -1,6 +1,7 @@
 /* qsort, qsort_r, qsort_b, heapsort and mergesort of macOS. qsort is Bentley and McIlroy's algorithm with the changes
    that macOS 26 shows in its comparison calls (a bounded insertion sort and a fallback to heapsort), so that the order
    of equal elements and the calls of the comparison function are the same. */
+#include <emu-ptrauth.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <errno.h>
@@ -15,7 +16,7 @@ typedef int (*cmp_thunk_t)(void*, const void*, const void*);
 struct block {
   void* isa;
   int flags, reserved;
-  int (*invoke)(void*, const void*, const void*);
+  int (*EMU_BLOCK_FUNCTION invoke)(void*, const void*, const void*);
 };
 
 struct sort_cmp {

@@ -1,3 +1,4 @@
+#include <emu-ptrauth.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -220,6 +221,9 @@ int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count
 #if defined(__aarch64__) /* cpsr is 32 bit, after pc */
   memcpy(state, words, 33 * sizeof *words);
   state[66] = (unsigned)words[33];
+#ifdef __arm64e__
+  state[67] = 1; /* __DARWIN_ARM_THREAD_STATE64_FLAGS_NO_PTRAUTH: fp, lr, sp and pc are not signed */
+#endif
 #else
   memcpy(state + header, words, sizeof words);
 #endif
@@ -235,6 +239,9 @@ int thread_set_state(port_t thread, int flavor, const unsigned* state, unsigned 
     return 4;
 #if defined(__aarch64__)
   memcpy(words, state, 33 * sizeof *words);
+#ifdef __arm64e__
+  words[32] = EMU_FUNCTION_ADDRESS(words[32]);
+#endif
   words[33] = state[66];
 #else
   memcpy(words, state + header, sizeof words);

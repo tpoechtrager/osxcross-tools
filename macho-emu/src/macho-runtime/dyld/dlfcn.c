@@ -3,6 +3,7 @@
    _dyld_register_func_for_add_image and _remove_image. One recursive lock, as in dyld: an initializer may call
    dlopen. */
 #include <dlfcn.h>
+#include <emu-ptrauth.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -131,6 +132,10 @@ void* dlsym(void* handle, const char* name) {
   pthread_mutex_lock(&lock);
   call(&r, OP_SYM, (word)handle, (word)name, (word)__builtin_return_address(0), 0, 0);
   pthread_mutex_unlock(&lock);
+#ifdef __arm64e__
+  if (r.count) /* the symbol is code: dyld gives a function pointer */
+    return EMU_SIGN_FUNCTION(r.result);
+#endif
   return (void*)r.result;
 }
 

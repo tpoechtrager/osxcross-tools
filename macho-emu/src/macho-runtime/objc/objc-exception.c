@@ -11,8 +11,21 @@ void* __cxa_begin_catch(void* exc);
 void __cxa_end_catch(void);
 int __gxx_personality_v0(int version, int actions, uint64_t exception_class, void* exception, void* context);
 
+#if defined(__arm64e__) && __has_feature(ptrauth_calls)
+#define EHTYPE_VTABLE __ptrauth(ptrauth_key_cxx_vtable_pointer, 0, 0)
+// Virtual functions are signed with their slot and the mangled name of the function that declares them.
+#define CAN_CATCH                                                                                                  \
+  ptrauth_sign_constant((const void*)exception_do_catch, ptrauth_key_process_independent_code,                      \
+                        ptrauth_blend_discriminator(&objc_ehtype_vtable[6],                                         \
+                                                    ptrauth_string_discriminator(                                   \
+                                                        "_ZNK10__cxxabiv116__shim_type_info9can_catchEPKS0_RPv")))
+#else
+#define EHTYPE_VTABLE
+#define CAN_CATCH exception_do_catch
+#endif
+
 struct objc_typeinfo {
-  const void* const* vtable; // objc_ehtype_vtable + 2
+  const void* const* EHTYPE_VTABLE vtable; // objc_ehtype_vtable + 2
   const char* name;
   Class cls;
 };
@@ -48,7 +61,7 @@ const void* const objc_ehtype_vtable[] = {
     (const void*)exception_noop,
     (const void*)exception_noop,
     (const void*)exception_noop,
-    (const void*)exception_do_catch,
+    (const void*)(CAN_CATCH),
     (const void*)exception_false,
     (const void*)exception_false,
     (const void*)exception_abort,

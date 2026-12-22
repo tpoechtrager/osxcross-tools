@@ -79,8 +79,15 @@ _emu_context_start:
   stp       x23, x24, [x2, #32]
   stp       x25, x26, [x2, #48]
   stp       x27, x28, [x2, #64]
+#ifdef __arm64e__
+  mov       x3, sp
+  mov       x4, x30
+  pacib     x4, x3
+  stp       x29, x4, [x2, #80]
+#else
   stp       x29, x30, [x2, #80]
   mov       x3, sp
+#endif
   str       x3, [x2, #96]
   stp       d8, d9, [x2, #104]
   stp       d10, d11, [x2, #120]
@@ -117,6 +124,9 @@ _emu_context_load:
   ldp       x29, x30, [x9, #80]
   ldr       x10, [x9, #96]
   mov       sp, x10
+#ifdef __arm64e__
+  autib     x30, x10
+#endif
   ldp       d8, d9, [x9, #104]
   ldp       d10, d11, [x9, #120]
   ldp       d12, d13, [x9, #136]
@@ -133,7 +143,11 @@ _emu_context_load:
 _emu_context_start:
   .cfi_startproc
   .cfi_undefined lr
+#ifdef __arm64e__
+  blraaz    x19
+#else
   blr       x19
+#endif
   mov       x0, x20
   bl        _emu_context_end
   brk       #0

@@ -21,7 +21,7 @@ void emu_atexit_finalize_range(uintptr_t lo, uintptr_t hi) {
 
     emu_lock(&atexit_lock);
     for (int i = atexit_n; i > 0; i--)
-      if ((uintptr_t)atexit_fn[i - 1] >= lo && (uintptr_t)atexit_fn[i - 1] < hi) {
+      if (EMU_FUNCTION_ADDRESS(atexit_fn[i - 1]) >= lo && EMU_FUNCTION_ADDRESS(atexit_fn[i - 1]) < hi) {
         f = atexit_fn[i - 1];
         memmove(atexit_fn + i - 1, atexit_fn + i, (atexit_n - i) * sizeof *atexit_fn);
         atexit_n--;

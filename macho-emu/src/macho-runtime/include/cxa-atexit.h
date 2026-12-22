@@ -1,5 +1,6 @@
 
 #include <emu-fork.h>
+#include <emu-ptrauth.h>
 #include <stdint.h>
 #include <string.h>
 /* One process, one destructor stack. LLVM registers more than 1024 objects. */
@@ -56,7 +57,7 @@ void emu_finalize_range(uintptr_t lo, uintptr_t hi) {
     emu_lock(&fns_lock);
     for (i = nfns; i > 0; i--) {
       d = fns[i - 1];
-      if (((uintptr_t)d.dso >= lo && (uintptr_t)d.dso < hi) || ((uintptr_t)d.f >= lo && (uintptr_t)d.f < hi))
+      if (((uintptr_t)d.dso >= lo && (uintptr_t)d.dso < hi) || (EMU_FUNCTION_ADDRESS(d.f) >= lo && EMU_FUNCTION_ADDRESS(d.f) < hi))
         break;
     }
 

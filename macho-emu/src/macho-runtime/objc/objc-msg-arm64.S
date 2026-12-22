@@ -20,6 +20,15 @@
   str x8, [sp, #192]
 .endm
 
+// Jumps to and loads of signed pointers (arm64e). The IMP comes from C and is signed as a function pointer.
+.macro JUMP_FUNCTION reg
+#ifdef __arm64e__
+  braaz \reg
+#else
+  br \reg
+#endif
+.endm
+
 // Restores the registers and jumps to the IMP in x0.
 .macro RESTORE_JUMP
   mov x17, x0
@@ -34,7 +43,7 @@
   ldr x8, [sp, #192]
   mov sp, x29
   ldp x29, x30, [sp], #16
-  br x17
+  JUMP_FUNCTION x17
 .endm
 
   .text
@@ -78,7 +87,14 @@ _objc_msgSendSuper:
 _objc_msgSendSuper2:
 #ifdef __LP64__
   ldp x0, x16, [x0]
+#ifdef __arm64e__
+  add x17, x16, #8 // the superclass: __ptrauth_objc_super_pointer
+  ldr x16, [x17]
+  movk x17, #0xb5ab, lsl #48
+  autda x16, x17
+#else
   ldr x16, [x16, #8]
+#endif
 #else
   ldp w0, w16, [x0]
   ldr w16, [x16, #4]
@@ -179,12 +195,19 @@ __emu_objc_block_trampolines:
   add x16, x16, __emu_objc_block_table@PAGEOFF
 #ifdef __LP64__
   ldr x0, [x16, #8*ti]
+#ifdef __arm64e__
+  add x17, x0, #16
+  ldr x16, [x17]
+  braa x16, x17
+#else
   ldr x16, [x0, #16]
+  br x16
+#endif
 #else
   ldr w0, [x16, #4*ti]
   ldr w16, [x0, #12]
-#endif
   br x16
+#endif
   .p2align 5
   .set ti, ti+1
   .endr

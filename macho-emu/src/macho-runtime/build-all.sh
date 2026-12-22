@@ -9,7 +9,7 @@ force=0
 [ "$1" = -f ] && force=1
 VARIANTS="armv6 armv7 armv7s armv7k arm64_32
 arm64:ios arm64:ios-sim arm64:tvos arm64:tvos-sim arm64:watchos arm64:watchos-sim arm64:xros arm64:xros-sim
-arm64:macabi arm64:macos
+arm64:macabi arm64:macos arm64e:macos
 x86_64:ios-sim x86_64:tvos-sim x86_64:watchos-sim x86_64:xros-sim x86_64:macabi x86_64:macos
 i386:macos"
 mkdir -p tmp

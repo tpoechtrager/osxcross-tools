@@ -17,6 +17,10 @@
 
 #include "Block.h"
 
+#if DISPATCH_EMU && __has_include(<ptrauth.h>)
+#include <ptrauth.h>
+#endif
+
 #if __cplusplus
 extern "C" {
 #endif
@@ -60,7 +64,11 @@ struct Block_layout {
     void *isa;
     volatile int32_t flags; // contains ref count
     int32_t reserved; 
+#if DISPATCH_EMU && defined(__arm64e__) && __has_feature(ptrauth_calls)
+    void (*__ptrauth(ptrauth_key_function_pointer, 1, 0) invoke)(void *, ...);
+#else
     void (*invoke)(void *, ...);
+#endif
     struct Block_descriptor_1 *descriptor;
     // imported variables
 };

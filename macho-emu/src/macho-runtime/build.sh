@@ -4,10 +4,11 @@
 # compiler-rt. A GCC test replaces it with libgcc.
 set -e
 . "$(dirname "$0")/../../env.sh"
-# A64: AArch64 code, as arm64 (LP64) and arm64_32 (ILP32, 32-bit pointers and a 32-bit Mach-O file).
+# A64: AArch64 code, as arm64 and arm64e (LP64, arm64e with signed pointers) and arm64_32 (ILP32, 32-bit pointers and a
+# 32-bit Mach-O file).
 # X64: x86_64 (LP64, the simulators and Mac Catalyst); it shares the 64-bit parts of the C library with arm64.
 A64=0
-case $EMU_ARCH in arm64 | arm64_32) A64=1 ;; esac
+case $EMU_ARCH in arm64 | arm64e | arm64_32) A64=1 ;; esac
 X64=0
 [ "$EMU_ARCH" = x86_64 ] && {
   X64=1
@@ -102,7 +103,7 @@ CF="-target ${EMU_ARCH}-apple-${EMU_OS}${EMU_RT_IOS:-$EMU_VER}${EMU_TSUF} $EMU_C
 # ld64 keeps no compact unwind info in a static executable: Clang has to emit the DWARF tables.
 case $EMU_ARCH in
   armv7k) CF="$CF -funwind-tables -femit-dwarf-unwind=always" ;;
-  arm64 | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
+  arm64 | arm64e | arm64_32) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;; # "always" leaves compact unwind alone on arm64
   x86_64 | i386) CF="$CF -funwind-tables -femit-dwarf-unwind=dwarf-only" ;;
 esac
 # The i386 programs of macOS also run on a Core Duo, which has SSE3 and no more. Clang's default for i386 macOS is
@@ -113,7 +114,7 @@ CL="$CF -I$B/src/macho-runtime/include -include $B/src/macho-runtime/include/emu
 # Start code, system calls and support code of the C library
 CRT=crt1.S
 SYS=sys.S
-if [ "$EMU_ARCH" = arm64 ]; then
+if [ "$EMU_ARCH" = arm64 ] || [ "$EMU_ARCH" = arm64e ]; then
   CRT=crt1-arm64.S
   SYS=sys-arm64.S
 fi
@@ -210,7 +211,7 @@ cc_obj "commoncryptor.o" clang $CF -ffreestanding -fno-builtin -c "$B/src/macho-
 LM=$B/src/macho-runtime/libc/libm
 LMF="$CF -ffreestanding -fno-builtin -ffp-model=strict -fno-math-errno -I$LM/shim -I$LM/musl"
 case $EMU_ARCH in
-  arm64 | arm64_32) LM_ARCH=aarch64 ;;
+  arm64 | arm64e | arm64_32) LM_ARCH=aarch64 ;;
   x86_64) LM_ARCH=x86_64 ;;
   *) LM_ARCH=none ;;
 esac
@@ -257,7 +258,7 @@ elif [ $A64 = 1 ]; then
 else
   cc_obj "tlv-asm.o" clang $CF -c "$B/src/macho-runtime/tls/tlv-arm32.S"
 fi
-if [ $X64 = 1 ]; then # arm64 and arm64_32 have ___chkstk_darwin in sys-arm64.S
+if [ $X64 = 1 ]; then # arm64, arm64e and arm64_32 have ___chkstk_darwin in sys-arm64.S
   cc_obj "chkstk.o" clang $CF -c "$B/src/macho-runtime/libc/arch/chkstk-x86_64.S"
 fi
 cc_obj "mod-init.o" clang $CL -ffreestanding -c "$B/src/macho-runtime/crt/mod-init.c"
@@ -294,7 +295,7 @@ PY
   cc_obj "unwind-stubs.o" clang $CF -ffreestanding -c "$B/src/macho-runtime/unwind/unwind-stubs.c"
   cc_obj "gcc-personality.o" clang $CF -ffreestanding -c "$CR/gcc_personality_v0.c" -I"$LU/include"
 elif [ $A64 = 1 ] || [ $I386 = 1 ]; then
-  # arm64, arm64_32, x86_64, i386: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
+  # arm64, arm64e, arm64_32, x86_64, i386: LLVM's libunwind (compact unwind and DWARF), for GCC's and Clang's C++ exceptions.
   mkdir -p "$O/unw"
   LU_SRC=$LU/src
   if [ "$EMU_ARCH" = arm64_32 ]; then
@@ -392,7 +393,7 @@ for f in "$CR"/*.c; do
       case "$b" in
         *tf* | *ppc* | *float128* | *f80*) continue ;;
       esac
-    elif [ "$EMU_ARCH" = arm64 ] || [ "$EMU_ARCH" = arm64_32 ]; then
+    elif [ $A64 = 1 ]; then
       case "$b" in
         *ti3*) ;;
         *) continue ;;
@@ -447,14 +448,17 @@ for m in $IHEAP; do
 done
 clang $CF -ffreestanding -fno-builtin $IDEFS -c "$B/src/macho-runtime/dyld/interposable.c" -o "$O/iobj/interposable.o"
 (cd "$O/iobj" && run llvm-ar r "$O/libc-interposable.a" *.o)
-# arm64 only: the C library as a static image at its own address. The loader runs dyld-linked arm64
+# arm64 and arm64e only: the C library as a static image at its own address. The loader runs dyld-linked arm64
 # programs with it in place of libSystem (src/loader/core/program.cpp): it binds their imports to the
 # symbols of this image, which therefore holds all of libc.a.
-if [ "$EMU_ARCH" = arm64 ]; then
+if [ "$EMU_ARCH" = arm64 ] || [ "$EMU_ARCH" = arm64e ]; then
+  # The loader signs the pointers of the arm64e image, which it finds through __TEXT,__thread_starts.
+  STARTS=
+  [ "$EMU_ARCH" = arm64e ] && STARTS=-threaded_starts_section
   par clang $CF -c "$B/src/macho-runtime/dyld/dyld-start-arm64.S" -o "$O/dyld-start.o"
   export SDKROOT=$SDK
   wait_jobs
-  run "$LD" -arch arm64 -static -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
+  run "$LD" -arch $EMU_ARCH -static $STARTS -e start_dyn $EMU_LD_MIN "$EMU_VER" $EMU_LD_SDK -syslibroot "$SDK" \
     -pagezero_size 0 -image_base 0x200000000 "$O/dyld-start.o" -force_load "$O/libc-interposable.a" -u ___udivti3 -u ___divti3 -u ___umodti3 -u ___modti3 "$O/libhelpers.a" \
     -o "$O/libsystem" 2>&1 | grep -v "directory not found for option '-F" || true
 fi
@@ -531,7 +535,7 @@ dylib_link libxar.1.dylib "$O/usrlib/xar.o"
 run clang $CF -ffreestanding -fvisibility=hidden -c "$B/src/macho-runtime/usrlib/util.c" -o "$O/usrlib/util.o"
 dylib_link libutil.dylib "$O/usrlib/util.o"
 # The libraries that Xcode's ld imports besides libSystem (usrlib/objc.c): stand-ins that do nothing. Xcode's ld
-# is an arm64 macOS program, but the same names serve the programs of every 64-bit variant (arm64, arm64_32, x86_64,
+# is an arm64 macOS program, but the same names serve the programs of every 64-bit variant (arm64, arm64e, arm64_32, x86_64,
 # all platforms). 32-bit ARM gets libobjc only: the other three libraries are the ones that ld imports, and there are
 # no 32-bit ARM programs of Xcode's tools; libobjc exists on iOS and watchOS with the same install name.
 U=$B/src/macho-runtime/usrlib

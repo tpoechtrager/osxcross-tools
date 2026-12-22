@@ -11,7 +11,7 @@ rm -rf "$OPTB"
 mkdir -p "$OPTB"
 case $EMU_ARCH in
   x86_64 | i386) OPT_HOST=$EMU_ARCH-apple-darwin ;;
-  arm64) OPT_HOST=aarch64-apple-darwin ;;
+  arm64 | arm64e) OPT_HOST=aarch64-apple-darwin ;;
   *) OPT_HOST=arm-apple-darwin ;; # 32-bit ARM and arm64_32 (32-bit pointers)
 esac
 

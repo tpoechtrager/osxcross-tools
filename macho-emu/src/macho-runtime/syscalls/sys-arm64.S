@@ -105,7 +105,11 @@ _emu_sigtramp:
   mov       w0, w1
   mov       x1, x2
   mov       x2, x3
+#ifdef __arm64e__
+  blraaz    x9
+#else
   blr       x9
+#endif
   mov       x0, x19
   mov       x16, #184
   svc       #0x80
@@ -122,7 +126,8 @@ _emu_syscall6:
   ret
 
 // int setjmp(jmp_buf): x19-x28, fp, lr, sp, d8-d15 (168 bytes of the 192 of jmp_buf), then at 176 whether the
-// signal mask was saved and at 180 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not.
+// signal mask was saved and at 180 the mask. setjmp and sigsetjmp(env, 1) save it, _setjmp does not. On arm64e, lr is
+// signed with the stack pointer.
   .globl    _setjmp, __setjmp, _sigsetjmp
 _setjmp:
   mov       w1, #1
@@ -145,8 +150,15 @@ __setjmp:
   stp       x23, x24, [x0], #16
   stp       x25, x26, [x0], #16
   stp       x27, x28, [x0], #16
+#ifdef __arm64e__
+  mov       x3, sp
+  mov       x4, x30
+  pacib     x4, x3
+  stp       x29, x4, [x0], #16
+#else
   stp       x29, x30, [x0], #16
   mov       x3, sp
+#endif
   str       x3, [x0], #8
   stp       d8, d9, [x0], #16
   stp       d10, d11, [x0], #16
@@ -179,6 +191,9 @@ __longjmp:
   ldp       x29, x30, [x0], #16
   ldr       x3, [x0], #8
   mov       sp, x3
+#ifdef __arm64e__
+  autib     x30, x3
+#endif
   ldp       d8, d9, [x0], #16
   ldp       d10, d11, [x0], #16
   ldp       d12, d13, [x0], #16

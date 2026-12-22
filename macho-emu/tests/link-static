@@ -21,7 +21,9 @@ export SDKROOT=$SDK
 # A static image names its platform only when asked. The loader provides SystemVersion.plist to macOS programs
 # (and to all of i386).
 platform=; [ "$EMU_PLATFORM" = macos ] && [ "$EMU_ARCH" != i386 ] && platform=-version_load_command
-out=$("$LD" -arch "$EMU_ARCH" -static -e start $EMU_LD_MIN "${EMU_VERSION_MIN:-5.0}" $EMU_LD_SDK $platform -syslibroot "$SDK" $EMU_LDFLAGS \
+# The loader signs the pointers of an arm64e image, which it finds through __TEXT,__thread_starts.
+starts=; [ "$EMU_ARCH" = arm64e ] && starts=-threaded_starts_section
+out=$("$LD" -arch "$EMU_ARCH" -static $starts -e start $EMU_LD_MIN "${EMU_VERSION_MIN:-5.0}" $EMU_LD_SDK $platform -syslibroot "$SDK" $EMU_LDFLAGS \
   "$RT/$crt" "${args[@]}" "$RT/libc.a" $helpers 2>&1)
 rc=$?
 # ld64 warns about the missing default framework directory of the SDK; drop that.

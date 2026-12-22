@@ -2,6 +2,7 @@
    ucontext_t, in the layout of ucontext.S (not in that of Darwin's mcontext). */
 #define _XOPEN_SOURCE 700
 #define _DARWIN_C_SOURCE
+#include <emu-ptrauth.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stddef.h>
@@ -68,7 +69,11 @@ void makecontext(ucontext_t* uc, void (*function)(), int argc, ...) {
   }
   va_end(ap);
   REG(uc, CONTEXT_SP) = sp;
+#ifdef __arm64e__
+  REG(uc, CONTEXT_PC) = (uintptr_t)ptrauth_sign_unauthenticated((void*)EMU_FUNCTION_ADDRESS(emu_context_start), ptrauth_key_asib, sp);
+#else
   REG(uc, CONTEXT_PC) = (uintptr_t)&emu_context_start;
+#endif
   REG(uc, CONTEXT_FP) = 0;
   REG(uc, CONTEXT_FUNCTION) = (uintptr_t)function;
   REG(uc, CONTEXT_LINK) = (uintptr_t)uc->uc_link;

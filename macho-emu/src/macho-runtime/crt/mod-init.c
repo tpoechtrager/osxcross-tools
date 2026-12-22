@@ -1,12 +1,17 @@
 
 /* Run the constructors of a static program, like dyld does for __mod_init_func. */
+#include <emu-ptrauth.h>
+
 typedef void (*initfn)(int, char**, char**);
 extern initfn mod_start[] __asm("section$start$__DATA$__mod_init_func");
 extern initfn mod_end[] __asm("section$end$__DATA$__mod_init_func");
 
-/* GCC -static puts them into __TEXT,__constructor. */
+/* GCC -static puts them into __TEXT,__constructor. Not for arm64e: the loader could not sign pointers there. */
+#ifndef __arm64e__
+#define TEXT_CONSTRUCTORS 1
 extern initfn ctor_start[] __asm("section$start$__TEXT$__constructor");
 extern initfn ctor_end[] __asm("section$end$__TEXT$__constructor");
+#endif
 
 /* Each section of an image must have a size: the linker creates an empty section for the references above, and
    sanitizer runtimes that build a module map of the image report an empty section that starts where the next one
@@ -17,13 +22,17 @@ static void no_init(int argc, char** argv, char** envp) {
   (void)envp;
 }
 __attribute__((used, section("__DATA,__mod_init_func"))) static initfn mod_dummy = no_init;
+#ifdef TEXT_CONSTRUCTORS
 __attribute__((used, section("__TEXT,__constructor"))) static initfn ctor_dummy = no_init;
+#endif
 
 void run_mod_init(void) {
   for (initfn* p = mod_start; p < mod_end; p++)
     (*p)(0, 0, 0);
+#ifdef TEXT_CONSTRUCTORS
   for (initfn* p = ctor_start; p < ctor_end; p++)
     (*p)(0, 0, 0);
+#endif
 }
 
 /* Dyld-linked programs: the loader writes the initializers of the program here: the range of its
@@ -50,5 +59,5 @@ void emu_run_init_entry(unsigned long* e) {
   for (unsigned long i = 0; i < e[1]; i++)
     p[i](0, 0, 0);
   for (unsigned long i = 0; i < e[3]; i++)
-    ((initfn)(e[4] + o[i]))(0, 0, 0);
+    ((initfn)EMU_SIGN_FUNCTION(e[4] + o[i]))(0, 0, 0);
 }

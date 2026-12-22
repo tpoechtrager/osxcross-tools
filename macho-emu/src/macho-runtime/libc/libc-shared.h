@@ -18,6 +18,7 @@ size_t strnlen(const char*, size_t);
 #include <limits.h>
 #include <inttypes.h>
 #include <unistd.h>
+#include <emu-ptrauth.h>
 #include <sys/mman.h>
 #include <math.h>
 /* iPhoneOS 4.x SDK (armv6): macho-runtime/build.sh sets _DONT_USE_CTYPE_INLINE_, because there

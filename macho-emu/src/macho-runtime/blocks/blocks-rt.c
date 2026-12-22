@@ -2,6 +2,7 @@
    It follows Block_private.h of the blocks runtime: the flags, the layout of
    the descriptor and of the byref structure.  The C library of the emulator
    has no blocks runtime, so a test that uses blocks links this file.  */
+#include <emu-ptrauth.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,16 +30,16 @@ struct descriptor
 {
   unsigned long reserved;
   unsigned long size;
-  void (*copy) (void *, const void *);
-  void (*dispose) (const void *);
+  void (*EMU_BLOCK_FUNCTION copy) (void *, const void *);
+  void (*EMU_BLOCK_FUNCTION dispose) (const void *);
 };
 
 struct layout
 {
-  void *isa;
+  void *EMU_ISA isa;
   int flags;
   int reserved;
-  void (*invoke) (void);
+  void (*EMU_BLOCK_FUNCTION invoke) (void);
   struct descriptor *descriptor;
 };
 
@@ -48,8 +49,8 @@ struct byref
   struct byref *forwarding;
   int flags;
   unsigned size;
-  void (*keep) (struct byref *, struct byref *);
-  void (*destroy) (struct byref *);
+  void (*EMU_BLOCK_FUNCTION keep) (struct byref *, struct byref *);
+  void (*EMU_BLOCK_FUNCTION destroy) (struct byref *);
 };
 
 void *
@@ -68,7 +69,10 @@ _Block_copy (const void *arg)
   struct layout *r = malloc (b->descriptor->size);
   if (!r)
     return 0;
-  memmove (r, b, b->descriptor->size);
+  memmove ((void *) r, b, b->descriptor->size);
+#ifdef __arm64e__
+  r->invoke = b->invoke; /* signed for the new address */
+#endif
   r->flags = (r->flags & ~BLOCK_REFCOUNT_MASK) | BLOCK_NEEDS_FREE | 1;
   r->isa = _NSConcreteMallocBlock;
   if (r->flags & BLOCK_HAS_COPY_DISPOSE)
@@ -101,7 +105,14 @@ _Block_object_assign (void *dest, const void *object, const int flags)
 	if (!(src->flags & BLOCK_NEEDS_FREE))
 	  {
 	    struct byref *c = malloc (src->size);
-	    memmove (c, src, src->size);
+	    memmove ((void *) c, src, src->size);
+#ifdef __arm64e__
+	    if (src->flags & BLOCK_HAS_COPY_DISPOSE)
+	      {
+		c->keep = src->keep;
+		c->destroy = src->destroy;
+	      }
+#endif
 	    /* One reference for the variable, one for the block.  */
 	    c->flags = (src->flags & ~BLOCK_REFCOUNT_MASK) | BLOCK_NEEDS_FREE | 2;
 	    c->forwarding = c;

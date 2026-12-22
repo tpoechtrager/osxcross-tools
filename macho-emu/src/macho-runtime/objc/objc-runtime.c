@@ -323,7 +323,7 @@ uintptr_t _objc_empty_cache[2];
 uintptr_t _objc_empty_vtable[1];
 
 static struct class_ro* class_ro(Class cls) {
-  return (struct class_ro*)(cls->bits & FAST_DATA_MASK);
+  return (struct class_ro*)((uintptr_t)cls->bits & FAST_DATA_MASK);
 }
 
 static struct class_info* class_info(Class cls) {
@@ -348,7 +348,7 @@ static void add_method_list(struct class_info* ci, const struct method_list* lis
       const char** selref = (const char**)(p + rel[0]);
       m->name = sel_registerName(*selref);
       m->types = rel[1] ? p + 4 + rel[1] : NULL;
-      m->imp = (IMP)(uintptr_t)(p + 8 + rel[2]);
+      m->imp = (IMP)EMU_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
     } else {
       const struct objc_method* big = (const struct objc_method*)p;
       m->name = sel_registerName((const char*)big->name);
@@ -695,7 +695,7 @@ static IMP own_load_method(const struct method_list* list) {
     if (list->entsize_and_flags & METHOD_LIST_SMALL) {
       const int32_t* rel = (const int32_t*)p;
       if (sel_registerName(*(const char**)(p + rel[0])) == SEL_load)
-        return (IMP)(uintptr_t)(p + 8 + rel[2]);
+        return (IMP)EMU_SIGN_FUNCTION((uintptr_t)(p + 8 + rel[2]));
     } else if (sel_registerName((const char*)((const struct objc_method*)p)->name) == SEL_load) {
       return ((const struct objc_method*)p)->imp;
     }
@@ -787,7 +787,11 @@ static void setup_block_class(void* storage, const char* name, Class* out) {
   void** slot = sm_slot(&class_names, name, 0);
   Class model = *slot;
   Class c = (Class)storage;
+#ifdef __arm64e__
+  *c = *model; // signs the pointers for the new address
+#else
   memcpy(c, model, sizeof(struct objc_class));
+#endif
   struct class_info* ci = calloc(1, sizeof *ci);
   *ci = *class_info(model);
   ci->cls = c;
@@ -1957,11 +1961,12 @@ Class objc_allocateClassPair(Class superclass, const char* name, size_t extra) {
   cls->isa = meta;
   cls->superclass = superclass;
   cls->cache[0] = _objc_empty_cache;
-  cls->bits = (uintptr_t)new_ro(name, superclass ? 0 : RO_ROOT, size);
+  // bits is a signed pointer on arm64e and an integer elsewhere; + 0 drops the qualifier.
+  cls->bits = (__typeof__(cls->bits + 0))new_ro(name, superclass ? 0 : RO_ROOT, size);
   meta->isa = superclass ? superclass->isa->isa : cls;
   meta->superclass = superclass ? superclass->isa : cls;
   meta->cache[0] = _objc_empty_cache;
-  meta->bits = (uintptr_t)new_ro(name, RO_META | (superclass ? 0 : RO_ROOT), sizeof(struct objc_class));
+  meta->bits = (__typeof__(meta->bits + 0))new_ro(name, RO_META | (superclass ? 0 : RO_ROOT), sizeof(struct objc_class));
   return cls;
 }
 
@@ -1996,15 +2001,15 @@ IMP imp_implementationWithBlock(id block) {
     if (!_emu_objc_block_table[i]) {
       _emu_objc_block_table[i] = copy;
       pthread_mutex_unlock(&block_imp_lock);
-      return (IMP)(void*)(_emu_objc_block_trampolines + i * TRAMPOLINE_SIZE);
+      return (IMP)EMU_SIGN_FUNCTION((void*)(_emu_objc_block_trampolines + i * TRAMPOLINE_SIZE));
     }
   pthread_mutex_unlock(&block_imp_lock);
   _objc_fatal("imp_implementationWithBlock: all %d trampolines are in use", BLOCK_TRAMPOLINES);
 }
 
 static int trampoline_index(IMP imp) {
-  uintptr_t off = (uintptr_t)imp - (uintptr_t)_emu_objc_block_trampolines;
-  if ((uintptr_t)imp < (uintptr_t)_emu_objc_block_trampolines || off % TRAMPOLINE_SIZE ||
+  uintptr_t off = EMU_FUNCTION_ADDRESS(imp) - (uintptr_t)_emu_objc_block_trampolines;
+  if (EMU_FUNCTION_ADDRESS(imp) < (uintptr_t)_emu_objc_block_trampolines || off % TRAMPOLINE_SIZE ||
       off / TRAMPOLINE_SIZE >= BLOCK_TRAMPOLINES)
     return -1;
   return (int)(off / TRAMPOLINE_SIZE);

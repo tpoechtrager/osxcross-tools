@@ -1,5 +1,6 @@
 /* execinfo.h: backtrace, backtrace_symbols and backtrace_symbols_fd, as in libSystem of macOS 26. */
 #include <dlfcn.h>
+#include <emu-ptrauth.h>
 #include <execinfo.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -15,7 +16,7 @@ int backtrace(void** buffer, int size) {
   int n = 0;
 
   while (n < size && fp && ((uintptr_t)fp & (sizeof(void*) - 1)) == 0) {
-    void* ret = fp[1];
+    void* ret = EMU_RETURN_ADDRESS(fp[1]);
     void** next = fp[0];
 
     if (!ret)
