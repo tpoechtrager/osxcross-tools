@@ -393,6 +393,8 @@ pid_t Signals::fork() {
 bool Signals::forkChild() {
   const uint64_t id = curId();
 
+  m.args.guestChild = true;
+
   for (auto it = threads.begin(); it != threads.end();) {
     if (it->first == id) {
       it->second.pending = 0;
@@ -916,8 +918,9 @@ bool Signals::deliver(Thread& t, int sig, const Info& i) {
 
   if (!c.write(info, bi.data(), bi.size()) || !c.write(uc, bu.data(), bu.size()) ||
       !c.write(mc, bm.data(), bm.size())) {
+    // xnu sends SIGILL when it cannot write the frame, as after a stack overflow without an alternate stack.
     throw Fail(EXIT_WRITE_FAULT, fmt("cannot write the frame of signal %d below 0x%llx, ", sig,
-                                     (unsigned long long)top) + m.where());
+                                     (unsigned long long)top) + m.where(), 4);
   }
 
   Frame f = {uc, c.contextSave()};
@@ -1049,7 +1052,7 @@ bool Signals::runLoopPoint(bool beforeSwitch) {
     Fault f = t.fault;
 
     if (!fault(f)) {
-      throw Fail(f.code, f.text + ", " + m.where());
+      throw Fail(f.code, f.text + ", " + m.where(), f.sig);
     }
 
     return true;

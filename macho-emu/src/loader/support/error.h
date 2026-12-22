@@ -23,8 +23,9 @@ enum ExitCode {
 // CODE.
 struct Fail : std::runtime_error {
   int code;
+  int sig; // the Darwin signal of a CPU fault, 0 when the code alone tells it (Machine::exitWith)
 
-  Fail(int c, const std::string& m) : std::runtime_error(m), code(c) {}
+  Fail(int c, const std::string& m, int s = 0) : std::runtime_error(m), code(c), sig(s) {}
 };
 
 std::string fmt(const char* f, ...) __attribute__((format(printf, 1, 2)));

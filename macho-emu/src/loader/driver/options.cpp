@@ -271,6 +271,8 @@ Options parseOptions(int argc, char** argv) {
       }
 
       o.fixedClock = true;
+    } else if (a == "--guest-child") { // not in the usage text: see Options::guestChild
+      o.guestChild = true;
     } else if (a == "--green-threads") {
       if (has_val) {
         usageError("argument --green-threads: expected no value");

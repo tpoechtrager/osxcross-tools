@@ -744,7 +744,7 @@ Fail NativeCpu::helperFailure() {
 
   if (WIFSIGNALED(st)) {
     int sig = WTERMSIG(st);
-    int code = EXIT_INTERNAL;
+    int code = EXIT_INTERNAL, darwinSig = 0;
 
     switch (sig) {
       case SIGILL:
@@ -752,17 +752,21 @@ Fail NativeCpu::helperFailure() {
         break;
 
       case SIGBUS:
+        darwinSig = 10;
+        // fall through
       case SIGSEGV:
         code = EXIT_READ_FAULT;
         break;
 
       case SIGFPE:
+        darwinSig = 8;
+        // fall through
       case SIGTRAP:
         code = EXIT_OTHER_EXCEPTION;
         break;
     }
 
-    return Fail(code, std::string("program terminated by ") + sigName(sig));
+    return Fail(code, std::string("program terminated by ") + sigName(sig), darwinSig);
   }
 
   int ex = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
@@ -1102,7 +1106,7 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
         Fault f = faultOf(ch);
 
         if (!handler->trapFault(f)) {
-          throw Fail(f.code, f.text);
+          throw Fail(f.code, f.text, f.sig);
         }
       } else if (kind == TrapSliceEnd) { // the loader interrupted the thread for a signal
         handler->trapPoint(false);

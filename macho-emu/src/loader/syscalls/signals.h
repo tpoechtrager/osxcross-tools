@@ -101,6 +101,10 @@ public:
 
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
+  // Ends the loader by the signal of a fault that no handler took, as the default action of SIG does.
+  void endByFault(int sig) {
+    defaultAction(sig);
+  }
   static int toHost(int sig);   // 0: no such signal on the host
   static int fromHost(int sig); // 0: no Darwin signal
 

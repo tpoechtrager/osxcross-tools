@@ -559,6 +559,9 @@ Put loader options before the executable. Everything after it goes into the prog
 
 The loader returns the program's exit status. `abort()` gives 134. For loader failures, check  
 stderr for the `emu-run:` diagnostic as well as the status. A test can return the same number.
+These statuses are those of the program that you start. A child of the program that ends by a fault  
+(of `fork` or of `posix_spawn`) ends by the signal of the fault, so that `wait`, `waitpid` and  
+`waitid` in the parent report it, as on macOS. The `emu-run:` line still goes to stderr.
 
 | Status | Meaning |
 |---|---|
@@ -832,6 +835,11 @@ and [sigdefault.c](tests/selftest/sigdefault.c) for the tests; the last two comp
   with `si_pid` and `si_uid` of the sender. `SIGCHLD` has `CLD_EXITED`, `CLD_KILLED` or `CLD_STOPPED`, `si_pid`,  
   and `si_status` (the exit status, or the Darwin number of the signal); as on Darwin, a child that continues  
   sends none, and with `SA_NOCLDWAIT` no child sends one and `waitpid` fails with `ECHILD`.
+- A child that ends by a fault reports the Darwin signal to its parent: `SIGSEGV` for an unmapped address,  
+  `SIGBUS` for a protected one or a misaligned access, `SIGILL`, `SIGFPE` or `SIGTRAP`. On macOS 26, a fault  
+  whose signal the program ignores or blocks repeats forever; here it ends the program. A child that the host  
+  starts, such as a Mach-O program that a host shell runs through binfmt_misc, reports the exit status of  
+  `emu-run` instead.
 - A write to a pipe or socket without a reader fails with `EPIPE` and sends `SIGPIPE` to the thread, as on  
   Darwin: a program without a handler ends by `SIGPIPE`. `send` with `MSG_NOSIGNAL` and a socket with  
   `SO_NOSIGPIPE` give only the error.

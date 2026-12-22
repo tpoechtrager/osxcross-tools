@@ -139,14 +139,34 @@ void Machine::openTrace() {
   }
 }
 
+// The Darwin signal of a failure whose exit status says which fault it was: SIGILL, SIGSEGV, SIGBUS, SIGTRAP.
+static int darwinSignalOf(int code) {
+  switch (code) {
+    case EXIT_UNDEFINED:
+      return 4;
+    case EXIT_READ_FAULT:
+    case EXIT_WRITE_FAULT:
+    case EXIT_FETCH_FAULT:
+      return 11;
+    case EXIT_PROT_FAULT:
+    case EXIT_ALIGN_FAULT:
+      return 10;
+    case EXIT_OTHER_EXCEPTION:
+      return 5;
+  }
+
+  return 0;
+}
+
 void Machine::exitWith(const std::function<int()>& program) {
-  int code;
+  int code, faultSig = 0;
 
   try {
     code = program();
   } catch (Fail& e) {
     fprintf(stderr, "emu-run: %s\n", e.what());
     code = e.code;
+    faultSig = e.sig ? e.sig : darwinSignalOf(e.code);
     shutdown(); // the helper must not outlive the loader
   } catch (std::exception& e) { // loader bug: never mistake it for a program result
     fprintf(stderr, "emu-run: internal error: %s\n", e.what());
@@ -156,6 +176,10 @@ void Machine::exitWith(const std::function<int()>& program) {
 
   fflush(nullptr);
   machSessionCleanup();
+
+  if (faultSig && args.guestChild) {
+    sigs.endByFault(faultSig);
+  }
 
   // Each run owns a process. Let the OS reclaim guest mappings on success.
   // After fork(), running host exit handlers here would run them twice.

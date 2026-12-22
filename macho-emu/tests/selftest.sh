@@ -154,12 +154,12 @@ varargs a64-varargs 0
 fp a64-fp 0
 x87 x86-x87 0
 tls x86-tls 0
-spawn-self spawn-self 113
+spawn-self spawn-self 51
 commpage x86-commpage 0
 movaps x86-movaps 121~0 112
 '
   if [ -n "$NATIVE_OPT" ]; then   # a fault is a signal: SIGSEGV is 112 for every kind of memory fault
-    TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext|spawn-self) [^ ]+) [0-9]+/\1 112/')
+    TABLE=$(echo "$TABLE" | sed -E 's/^((nullwrite|jump0|writetext) [^ ]+) [0-9]+/\1 112/')
   fi
 fi
 if [ $EMU_ARCH = i386 ]; then
@@ -187,7 +187,7 @@ setjmp a64-setjmp 0
 varargs a64-varargs 0
 fp a64-fp 0
 tls x86-tls 0
-spawn-self spawn-self 113
+spawn-self spawn-self 51
 movaps x86-movaps 121~0
 i386-stack i386-stack 0
 i386-cpu i386-cpu 0
@@ -197,7 +197,7 @@ i386-tsd i386-tsd 0 -- --timeout 60
 '
   # Natively the host CPU runs the program: a misaligned movaps faults (SIGSEGV), and --cpu does not change cpuid.
   if [ -n "$NATIVE_OPT" ]; then
-    TABLE=$(echo "$TABLE" | sed -E 's/^(spawn-self [^ ]+) [0-9]+/\1 112/; s/^(movaps x86-movaps) 121~0$/\1 112/' | grep -v '^i386-cpu-coreduo ')
+    TABLE=$(echo "$TABLE" | sed -E 's/^(movaps x86-movaps) 121~0$/\1 112/' | grep -v '^i386-cpu-coreduo ')
   fi
 fi
 if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = arm64_32 ] || [ $EMU_ARCH = x86_64 ]; then
@@ -458,6 +458,9 @@ signal-blocked signal-blocked 0 -- --timeout 60"
 VFORK=copy; [ -n "$NATIVE_OPT" ] && { VFORK=real; [ "${EMU_GREEN:-0}" = 1 ] && VFORK=green; }
 TABLE="$TABLE
 vfork vfork 0 -- --timeout 120 --env EXPECT=$VFORK"
+# The wait status of a child that a fault or a signal ends, for fork and posix_spawn (Machine::exitWith).
+TABLE="$TABLE
+wait-fault wait-fault 0 -- --timeout 120"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).

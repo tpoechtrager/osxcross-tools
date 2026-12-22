@@ -155,7 +155,7 @@ int Machine::execute(uint64_t entry) {
         continue;
       }
 
-      throw Fail(f.code, f.text + ", " + where());
+      throw Fail(f.code, f.text + ", " + where(), f.sig);
     }
 
     if (exitStatus >= 0) {

@@ -357,6 +357,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
       a.push_back("--fixed-clock");
     }
 
+    // The program that an execve of the directly started one runs is still the user's own process.
+    if (!exec || machine.options().guestChild) {
+      a.push_back("--guest-child");
+    }
+
     // Clang may launch itself for -cc1. Keep that compilation on the same backend.
     if (machine.options().native) {
       a.push_back("--native");

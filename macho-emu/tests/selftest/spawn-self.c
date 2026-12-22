@@ -4,7 +4,7 @@
 
 int main(int argc, char **argv) {
   if (argc == 1) {
-    // A bad write reports SIGSEGV (112) natively and a write fault (113) in Unicorn.
+    // The parent reports 40 plus the signal of the bad write (SIGSEGV).
     *(volatile int *)0 = 1;
     return 1;
   }
@@ -17,8 +17,8 @@ int main(int argc, char **argv) {
   if (posix_spawn(&pid, argv[0], 0, 0, args, env))
     return 2;
 
-  if (waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+  if (waitpid(pid, &status, 0) != pid || !WIFSIGNALED(status))
     return 3;
 
-  return WEXITSTATUS(status);
+  return 40 + WTERMSIG(status);
 }
