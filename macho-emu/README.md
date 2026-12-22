@@ -1324,6 +1324,7 @@ Real implementations of the functions that are easy to miss:
 - On Intel macOS also `finite`, `drem`, `gamma` (`tgamma`, as on Darwin), `significand` and `nlist`.  
 - `inet_network`, `inet_netof`, `inet_lnaof`, `inet_makeaddr`, `inet_net_pton`, `inet_net_ntop` and the IPv6  
   option and routing header calls `inet6_opt_*`, `inet6_rth_*` and `inet6_option_*` (FreeBSD's).  
+- `dbopen` (btree, hash, recno) and the `dbm_*` calls of `<ndbm.h>` (FreeBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
@@ -1663,7 +1664,8 @@ Copyright (C) 2026 Thomas Pöchtrager
   MIT license ([LICENSE](src/macho-runtime/LICENSE)).  
   It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`), the TRE regular  
   expression library of Ville Laurikari as changed by musl (2-clause BSD license in the files of  
-  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), files of  
+  `src/macho-runtime/libc/regex/musl/`, `src/macho-runtime/libc/regex/COPYRIGHT-musl`), the Berkeley DB of  
+  FreeBSD (3-clause BSD license in the files of `src/macho-runtime/libc/db/`), files of  
   FreeBSD and NetBSD (public domain and BSD licenses in the files of `src/macho-runtime/libc/bsd/`, see its  
   [README.md](src/macho-runtime/libc/bsd/README.md)), the DES  
   `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`), `daemon` and `getsubopt`  
