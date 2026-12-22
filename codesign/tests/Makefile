@@ -79,7 +79,9 @@ FRAMEWORK_SRCS := $(filter-out %/coverage-exec.cpp, \
                     $(wildcard $(FRAMEWORK)/*.cpp))
 # The helpers of the tests of common/ (OpenSSL tool, Python, fixtures).
 HARNESS := $(COMMON)/tests/harness
-HARNESS_SRCS := $(wildcard $(HARNESS)/*.cpp)
+# known-archives.cpp needs the formats library, which codesign does not link.
+HARNESS_SRCS := $(filter-out %/known-archives.cpp, \
+                  $(wildcard $(HARNESS)/*.cpp))
 
 TEST_BIN = $(OBJ)/unit-tests
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))
