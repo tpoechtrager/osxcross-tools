@@ -1351,7 +1351,10 @@ With `--native`:
 
 - `glob`, `glob_b` and `globfree` are FreeBSD's ([libc/glob.c](src/macho-runtime/libc/glob.c)). A range such as
   `[a-z]` compares code points in every locale. Brace expansions are sorted together, as in FreeBSD 14.
-- On x86_64 and i386 macOS only the `$INODE64` names of `glob` exist.
+- `fts_open`, `fts_open_b` and the other `fts_*` calls are FreeBSD's ([libc/fts.c](src/macho-runtime/libc/fts.c)),
+  with the `FTS` and `FTSENT` of the SDK headers. The newer interface for deployment targets of macOS 28 (`$NFTS`)
+  is missing.
+- On x86_64 and i386 macOS only the `$INODE64` names of `glob` and `fts` exist.
 
 ### Math library
 
@@ -1621,8 +1624,8 @@ Copyright (C) 2026 Thomas Pöchtrager
   [README.md](src/macho-runtime/libc/bsd/README.md)), the DES  
   `crypt` of FreeBSD (3-clause BSD license in `src/macho-runtime/libc/crypt-des.c`), `daemon` and `getsubopt`  
   of FreeBSD (3-clause BSD license in `libc/daemon.c` and `libc/getsubopt.c`), `readpassphrase` of OpenBSD  
-  (ISC license in `libc/readpassphrase.c`), `glob` of FreeBSD  
-  (3-clause BSD license in `src/macho-runtime/libc/glob.c`) and  
+  (ISC license in `libc/readpassphrase.c`), `glob` and `fts` of FreeBSD  
+  (3-clause BSD license in `src/macho-runtime/libc/glob.c` and `fts.c`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
 - The locale data in `libc/locale-data.h` come from the locale sources of FreeBSD (BSD license) and from  

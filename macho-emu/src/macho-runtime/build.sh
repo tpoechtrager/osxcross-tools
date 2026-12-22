@@ -177,8 +177,8 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/getsubop
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/readpassphrase.c" -o "$O/obj/readpassphrase.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/signal-xsi.c" -o "$O/obj/signal-xsi.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/process-query.c" -o "$O/obj/process-query.o"
-# glob
-for f in glob; do
+# glob and fts
+for f in glob fts; do
   par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/$f.c" -o "$O/obj/$f.o"
 done
 # libdispatch (swift-corelibs-libdispatch, dispatch/libdispatch, built for a generic Unix: see dispatch/emu-platform.h).
