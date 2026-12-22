@@ -306,7 +306,14 @@ static int lower_of(const void* loc, int c) {
 }
 
 static int collation_of(const void* loc);
-static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, collation_of};
+static const char* radix_of(const void* loc) {
+  const struct xloc* l = resolve(loc);
+  int nd = l->def[CAT_NUMERIC];
+
+  return nd >= 0 ? str(lnum[ldefs[nd].num].dp) : ".";
+}
+
+static const struct emu_locale_ops ops = {ctype_of, flags_of, upper_of, lower_of, collation_of, radix_of};
 
 /* The entry of ldefs that a name means for a category, -1 for C and POSIX, -2 if there is none. "C.UTF-8" has the
    characters of UTF-8 and the data of C. */

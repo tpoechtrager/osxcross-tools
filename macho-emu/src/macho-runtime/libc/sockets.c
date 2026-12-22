@@ -2,6 +2,7 @@
    constants (src/loader/syscalls/net.cpp). A result of -errno becomes errno and -1. */
 #include <errno.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/select.h>
@@ -251,4 +252,25 @@ int select(int nfds, fd_set* rd, fd_set* wr, fd_set* ex, struct timeval* tv) {
   }
 
   return count;
+}
+
+/* The mask is set around select, not atomically with it. */
+int pselect(int n, fd_set* r, fd_set* w, fd_set* e, const struct timespec* ts, const sigset_t* mask) {
+  struct timeval tv, *tvp = NULL;
+  sigset_t old;
+  int rc, saved;
+
+  if (ts) {
+    tv.tv_sec = ts->tv_sec;
+    tv.tv_usec = (int)(ts->tv_nsec / 1000);
+    tvp = &tv;
+  }
+  if (mask)
+    sigprocmask(SIG_SETMASK, mask, &old);
+  rc = select(n, r, w, e, tvp);
+  saved = errno;
+  if (mask)
+    sigprocmask(SIG_SETMASK, &old, NULL);
+  errno = saved;
+  return rc;
 }

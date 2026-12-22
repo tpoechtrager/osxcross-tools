@@ -169,7 +169,8 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Close: // close(fd)
-      if (files.count((int)r0)) {
+      // The standard descriptors are not in `files`, but the guest may close them (minigzip does).
+      if (files.count((int)r0) || (r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
         kqueues.closed((int)r0);
         files.erase((int)r0);
         cloexec.erase((int)r0);
@@ -217,7 +218,7 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Seek: { // lseek(fd, offset, whence)
-      if (!files.count((int)r0)) {
+      if (r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
 
         if (!machine.arch().reg64) {

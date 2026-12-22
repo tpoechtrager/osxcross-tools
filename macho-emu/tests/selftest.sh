@@ -241,11 +241,16 @@ libc-posix-extra libc-posix-extra 0
 libc-match-uuid libc-match-uuid 0
 libc-getdate libc-getdate 0
 bsd-compat bsd-compat 0
+getopt-long getopt-long 0
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0
 fs-at fs-at 0
 fs-fcntl fs-fcntl 0
+fs-close-std fs-close-std 0
+fs-std-seek fs-std-seek 0
+libc-passwd-zone libc-passwd-zone 0
+libc-shell-calls libc-shell-calls 0
 fs-dir fs-dir 0
 fs-errno fs-errno 0
 mach-host mach-host 0
@@ -412,6 +417,7 @@ locale-env-category locale-env 0 -- --env MODE=category --env LANG=en_US.UTF-8
 locale-mb locale-mb 0
 locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
+locale-numeric locale-numeric 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0"
 fi
@@ -876,6 +882,32 @@ for name in print $TLS; do
     echo "FAIL dyn-$name: output differs"; fail=$((fail+1))
   fi
 done
+fi
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+# backtrace_symbols names the image and symbol through dladdr, which only a dyld-linked program has. The output is
+# compared with what macOS 26 printed (selftest/backtrace-symbols.expected).
+name=backtrace-symbols
+"$CLANG_REF" -O2 -c "$B/tests/selftest/$name.c" -o "$OUT/dyn-$name.o" 2> "$OUT/dyn-$name.cc.log" \
+  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem "$OUT/dyn-$name.o" \
+     -o "$OUT/dyn-$name" > "$OUT/dyn-$name.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/dyn-$name" ]; then echo "FAIL dyn-$name: does not build"; fail=$((fail+1))
+elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-$name" > "$OUT/dyn-$name.out" 2> "$OUT/dyn-$name.err"; then
+  echo "FAIL dyn-$name: exit $?: $(tail -1 "$OUT/dyn-$name.err")"; fail=$((fail+1))
+elif ! diff -q "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" > /dev/null; then
+  echo "FAIL dyn-$name: output differs from $name.expected:"; diff "$B/tests/selftest/$name.expected" "$OUT/dyn-$name.out" | head; fail=$((fail+1))
+fi
+fi
+if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
+# libutil (openpty and forkpty) is a stand-in in the runtime directory: a program that links it must load.
+"$CLANG_REF" -O2 -c "$B/tests/selftest/dyn-util.c" -o "$OUT/dyn-util.o" 2> "$OUT/dyn-util.cc.log" \
+  && SDKROOT=$SDK "$LD" -arch $EMU_ARCH $EMU_LD_MIN $EMU_VERSION_MIN $EMU_LD_SDK -syslibroot "$SDK" -lSystem -lutil "$OUT/dyn-util.o" \
+     -o "$OUT/dyn-util" > "$OUT/dyn-util.ld.log" 2>&1
+n=$((n+1))
+if [ ! -x "$OUT/dyn-util" ]; then echo "FAIL dyn-util: does not build"; fail=$((fail+1))
+elif ! "$EMU_RUN" $NATIVE_OPT "$OUT/dyn-util" > "$OUT/dyn-util.out" 2> "$OUT/dyn-util.err"; then
+  echo "FAIL dyn-util: exit $?: $(tail -1 "$OUT/dyn-util.err")"; fail=$((fail+1))
+fi
 fi
 if [ $EMU_ARCH = arm64_32 ]; then
 # An image with chained fixups of the 32-bit pointer format (DYLD_CHAINED_PTR_32), several

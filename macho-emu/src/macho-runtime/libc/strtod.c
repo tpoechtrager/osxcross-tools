@@ -1,10 +1,12 @@
 /* strtod, strtof and strtold with correct rounding: the decimal number is converted exactly with big integers and
    rounded once to the precision of the result (ties to even, with gradual underflow), as Darwin's libc and glibc do
-   in the default rounding mode. Hexadecimal floating point, "inf", "infinity" and "nan" are accepted. The C locale
-   is the only one: the decimal point is '.'. */
+   in the default rounding mode. Hexadecimal floating point, "inf", "infinity" and "nan" are accepted. The decimal
+   point is the one of LC_NUMERIC. */
 #include <errno.h>
 #include <stdint.h>
 #include <string.h>
+
+#include "emu-locale.h"
 
 #ifdef __SIZEOF_INT128__
 typedef unsigned __int128 uq;
@@ -238,8 +240,9 @@ static const char* parse_exp(const char* p, int* out) {
 
 /* pt_hi: a decimal exponent above which the value overflows, pt_lo: below which it is zero (both are bounds that
    are safe; values near them take the exact path). */
-static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi, int pt_lo, struct fres* r) {
+static const char* convert_(const char* s, const char* rp, int p, int qmin, int emax, int pt_hi, int pt_lo, struct fres* r) {
   const char* t = s;
+  size_t rl = strlen(rp);
   int neg = 0;
 
   memset(r, 0, sizeof *r);
@@ -271,15 +274,16 @@ static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi,
   }
 
   if (t[0] == '0' && lower((unsigned char)t[1]) == 'x' &&
-      (hexval((unsigned char)t[2]) >= 0 || (t[2] == '.' && hexval((unsigned char)t[3]) >= 0))) {
+      (hexval((unsigned char)t[2]) >= 0 || (!strncmp(t + 2, rp, rl) && hexval((unsigned char)t[2 + rl]) >= 0))) {
     unsigned long long m = 0;
     int bexp = 0, pexp = 0, sticky = 0, seen_point = 0, sh;
 
     for (t += 2;; t++) {
       int d;
 
-      if (*t == '.' && !seen_point) {
+      if (!seen_point && !strncmp(t, rp, rl)) {
         seen_point = 1;
+        t += rl - 1;
         continue;
       }
 
@@ -321,8 +325,9 @@ static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi,
     int pt10;
 
     for (;; t++) {
-      if (*t == '.' && !seen_point) {
+      if (!seen_point && !strncmp(t, rp, rl)) {
         seen_point = 1;
+        t += rl - 1;
         continue;
       }
 
@@ -494,8 +499,8 @@ static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi,
   return t;
 }
 
-static const char* convert(const char* s, int p, int qmin, int emax, int pt_hi, int pt_lo, struct fres* r) {
-  const char* end = convert_(s, p, qmin, emax, pt_hi, pt_lo, r);
+static const char* convert(const char* s, void* loc, int p, int qmin, int emax, int pt_hi, int pt_lo, struct fres* r) {
+  const char* end = convert_(s, emu_radix(loc), p, qmin, emax, pt_hi, pt_lo, r);
 
   /* No number: the result is a positive zero, whatever sign was read. */
   if (end == s)
@@ -512,9 +517,9 @@ static void set_errno(const struct fres* r, int p) {
     errno = ERANGE; /* zero or a subnormal that lost bits */
 }
 
-double strtod(const char* s, char** e) {
+static double strtod_x(const char* s, char** e, void* loc) {
   struct fres r;
-  const char* end = convert(s, 53, -1074, 1023, 310, -330, &r);
+  const char* end = convert(s, loc, 53, -1074, 1023, 310, -330, &r);
   unsigned long long bits;
   double d;
 
@@ -542,9 +547,9 @@ double strtod(const char* s, char** e) {
   return d;
 }
 
-float strtof(const char* s, char** e) {
+static float strtof_x(const char* s, char** e, void* loc) {
   struct fres r;
-  const char* end = convert(s, 24, -149, 127, 40, -60, &r);
+  const char* end = convert(s, loc, 24, -149, 127, 40, -60, &r);
   unsigned bits;
   float f;
 
@@ -573,9 +578,9 @@ float strtof(const char* s, char** e) {
 }
 
 #if __LDBL_MANT_DIG__ == 64
-long double strtold(const char* s, char** e) {
+static long double strtold_x(const char* s, char** e, void* loc) {
   struct fres r;
-  const char* end = convert(s, 64, -16445, 16383, 4934, -4960, &r);
+  const char* end = convert(s, loc, 64, -16445, 16383, 4934, -4960, &r);
   unsigned long long m = 0;
   unsigned short se;
   long double d;
@@ -604,22 +609,31 @@ long double strtold(const char* s, char** e) {
   return d;
 }
 #else
-long double strtold(const char* s, char** e) {
-  return strtod(s, e);
+static long double strtold_x(const char* s, char** e, void* loc) {
+  return strtod_x(s, e, loc);
 }
 #endif
 
+double strtod(const char* s, char** e) {
+  return strtod_x(s, e, EMU_CURRENT_LOCALE);
+}
+
+float strtof(const char* s, char** e) {
+  return strtof_x(s, e, EMU_CURRENT_LOCALE);
+}
+
+long double strtold(const char* s, char** e) {
+  return strtold_x(s, e, EMU_CURRENT_LOCALE);
+}
+
 double strtod_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtod(s, e);
+  return strtod_x(s, e, l);
 }
 
 float strtof_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtof(s, e);
+  return strtof_x(s, e, l);
 }
 
 long double strtold_l(const char* s, char** e, void* l) {
-  (void)l;
-  return strtold(s, e);
+  return strtold_x(s, e, l);
 }

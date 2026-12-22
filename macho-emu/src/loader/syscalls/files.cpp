@@ -171,7 +171,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       std::string path;
 
       if (query == FileInfo::DescriptorPath) {
-        if (!files.count((int)r0)) {
+        if (r0 > 2 && !files.count((int)r0)) {
           machine.setRet(darwin::BadDescriptor);
           return;
         }
@@ -294,7 +294,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       int64_t a[3];
       m.mustRead(r0, a, 24);
 
-      if (!files.count((int)a[0])) {
+      if (a[0] > 2 && !files.count((int)a[0])) {
         machine.setRet(darwin::BadDescriptor);
         return;
       }
@@ -342,7 +342,7 @@ void Syscalls::sysFileops(uint64_t r0) {
 
   if ((operation == FileOp::Pread || operation == FileOp::Pwrite ||
        operation == FileOp::Ftruncate || operation == FileOp::Fchmod || operation == FileOp::ListDir) &&
-      !files.count((int)fd)) {
+      fd > 2 && !files.count((int)fd)) {
     machine.setRet(darwin::BadDescriptor);
     return;
   }

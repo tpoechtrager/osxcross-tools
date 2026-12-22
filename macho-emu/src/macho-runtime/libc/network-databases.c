@@ -1,7 +1,7 @@
-/* Ethernet addresses (with /etc/ethers of the host), the host list of gethostent and if_indextoname. The parsing
-   follows the BSD libc of Darwin, as measured on macOS 26: ether_aton takes six hexadecimal numbers separated by
-   ':' and keeps the low byte of each, after leading blanks and before anything else; ether_line returns 0 or 7
-   minus the number of fields it read. */
+/* Ethernet addresses (with /etc/ethers of the host), the lists of gethostent and getservent, which are empty, and
+   if_indextoname. The parsing follows the BSD libc of Darwin, as measured on macOS 26: ether_aton takes six
+   hexadecimal numbers separated by ':' and keeps the low byte of each, after leading blanks and before anything else;
+   ether_line returns 0 or 7 minus the number of fields it read. */
 #include <errno.h>
 #include <fcntl.h>
 #include <net/ethernet.h>
@@ -102,6 +102,18 @@ void endhostent(void) {
 }
 
 struct hostent* gethostent(void) {
+  return NULL;
+}
+
+/* There is no list of services either. */
+void setservent(int stayopen) {
+  (void)stayopen;
+}
+
+void endservent(void) {
+}
+
+struct servent* getservent(void) {
   return NULL;
 }
 

@@ -469,6 +469,8 @@ run clang $CF -ffreestanding -fvisibility=hidden -c "$B/src/macho-runtime/usrlib
 dylib_link libresolv.9.dylib "$O/usrlib/resolv.o"
 run clang $CF -ffreestanding -fvisibility=hidden -c "$B/src/macho-runtime/usrlib/xar.c" -o "$O/usrlib/xar.o"
 dylib_link libxar.1.dylib "$O/usrlib/xar.o"
+run clang $CF -ffreestanding -fvisibility=hidden -c "$B/src/macho-runtime/usrlib/util.c" -o "$O/usrlib/util.o"
+dylib_link libutil.dylib "$O/usrlib/util.o"
 # The libraries that Xcode's ld imports besides libSystem (usrlib/objc.c): stand-ins that do nothing. Xcode's ld
 # is an arm64 macOS program, but the same names serve the programs of every 64-bit variant (arm64, arm64_32, x86_64,
 # all platforms). 32-bit ARM gets libobjc only: the other three libraries are the ones that ld imports, and there are
