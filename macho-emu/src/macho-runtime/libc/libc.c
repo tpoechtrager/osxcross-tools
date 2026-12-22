@@ -90,6 +90,25 @@ struct sink {
   int ntmp;
 };
 
+/* The string functions compare a word of the size of a register at a time. All targets are little endian: the first
+   byte in memory is the lowest one. */
+typedef uintptr_t __attribute__((may_alias)) word;
+#define WORD_ONES (~(word)0 / 255)
+#define WORD_HIGH (WORD_ONES << 7)
+/* Not 0 if W has a zero byte. Then the lowest bit set is the high bit of the first zero byte. */
+#define WORD_ZERO(w) (((w)-WORD_ONES) & ~(w)&WORD_HIGH)
+#define WORD_FIRST(bits) ((size_t)(sizeof(word) == 8 ? __builtin_ctzll(bits) : __builtin_ctz((unsigned)(bits))) / 8)
+#define WORD_ALIGNED(p) (!((uintptr_t)(p) & (sizeof(word) - 1)))
+/* A word at P does not reach into the next page, which may not be mapped. */
+#define WORD_IN_PAGE(p) (((uintptr_t)(p)&0xfff) <= 0x1000 - sizeof(word))
+__attribute__((unused)) static inline word word_at(const void* p) {
+  struct {
+    word w;
+  } __attribute__((packed, may_alias)) const* u = p;
+
+  return u->w;
+}
+
 #define MAXATEXIT 64
 extern struct blk *heap_bins[HEAP_NBINS], *heap_tails[HEAP_NBINS]; /* tails: the last block of a bin above HEAP_CARVE */
 extern char *heap_cur, *heap_end;
@@ -147,6 +166,15 @@ void* memset(void* d, int c, size_t n) {
 int memcmp(const void* x, const void* y, size_t n) {
   const unsigned char *a = x, *b = y;
 
+  for (; n >= sizeof(word); n -= sizeof(word), a += sizeof(word), b += sizeof(word)) {
+    word d = word_at(a) ^ word_at(b);
+
+    if (d) {
+      size_t i = WORD_FIRST(d);
+      return a[i] - b[i];
+    }
+  }
+
   for (; n; n--, a++, b++)
     if (*a != *b)
       return *a - *b;
@@ -156,7 +184,17 @@ int memcmp(const void* x, const void* y, size_t n) {
 
 void* memchr(const void* s, int c, size_t n) {
   const unsigned char* p = s;
+  const word k = WORD_ONES * (unsigned char)c;
 
+  for (; n && !WORD_ALIGNED(p); n--, p++)
+    if (*p == (unsigned char)c)
+      return (void*)p;
+  for (; n >= sizeof(word); n -= sizeof(word), p += sizeof(word)) {
+    word w = *(const word*)p ^ k, z = WORD_ZERO(w);
+
+    if (z)
+      return (void*)(p + WORD_FIRST(z));
+  }
   for (; n; n--, p++)
     if (*p == (unsigned char)c)
       return (void*)p;
@@ -165,19 +203,21 @@ void* memchr(const void* s, int c, size_t n) {
 }
 
 size_t strlen(const char* s) {
-  size_t n = 0;
+  const char* p = s;
+  word z;
 
-  while (s[n])
-    n++;
-  return n;
+  for (; !WORD_ALIGNED(p); p++)
+    if (!*p)
+      return p - s;
+  while (!(z = WORD_ZERO(*(const word*)p)))
+    p += sizeof(word);
+  return p - s + WORD_FIRST(z);
 }
 
 size_t strnlen(const char* s, size_t m) {
-  size_t n = 0;
+  const char* e = memchr(s, 0, m);
 
-  while (n < m && s[n])
-    n++;
-  return n;
+  return e ? (size_t)(e - s) : m;
 }
 
 char* strcpy(char* d, const char* s) {
@@ -214,6 +254,13 @@ char* strncat(char* d, const char* s, size_t n) {
 }
 
 int strcmp(const char* a, const char* b) {
+  while (WORD_IN_PAGE(a) && WORD_IN_PAGE(b)) {
+    word w = word_at(a);
+
+    if (w != word_at(b) || WORD_ZERO(w))
+      break;
+    a += sizeof(word), b += sizeof(word);
+  }
   while (*a && *a == *b)
     a++, b++;
 
@@ -222,6 +269,13 @@ int strcmp(const char* a, const char* b) {
 }
 
 int strncmp(const char* a, const char* b, size_t n) {
+  for (; n >= sizeof(word) && WORD_IN_PAGE(a) && WORD_IN_PAGE(b); n -= sizeof(word)) {
+    word w = word_at(a);
+
+    if (w != word_at(b) || WORD_ZERO(w))
+      break;
+    a += sizeof(word), b += sizeof(word);
+  }
   for (; n; n--, a++, b++) {
     if (*a != *b)
       return *(const unsigned char*)a - *(const unsigned char*)b;
@@ -233,6 +287,20 @@ int strncmp(const char* a, const char* b, size_t n) {
 }
 
 char* strchr(const char* s, int c) {
+  const word k = WORD_ONES * (unsigned char)c;
+
+  for (; !WORD_ALIGNED(s); s++) {
+    if (*s == (char)c)
+      return (char*)s;
+    if (!*s)
+      return 0;
+  }
+  for (;; s += sizeof(word)) {
+    word w = *(const word*)s, x = w ^ k;
+
+    if (WORD_ZERO(w) | WORD_ZERO(x))
+      break;
+  }
   for (;; s++) {
     if (*s == (char)c)
       return (char*)s;

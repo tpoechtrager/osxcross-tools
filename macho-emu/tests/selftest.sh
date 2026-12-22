@@ -349,6 +349,7 @@ poll-timeout poll-timeout 0 -- --timeout 30
 ld-libc ld-libc 0
 errno-strings errno-strings 0
 string-funcs string-funcs 0
+string-words string-words 0
 stdio-file stdio-file 0 -- --timeout 60
 stdio-pipe stdio-pipe 0 -- --timeout 60
 stdio-exit stdio-exit 0 -- --timeout 60
