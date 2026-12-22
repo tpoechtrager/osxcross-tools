@@ -41,7 +41,7 @@
 // signature uses that time only if its signer is the CMS signer. Without a
 // token, the chain is checked at the current time, except that the signer
 // and the intermediates may have expired (trust::Policy::allowExpired).
-// Apple's signatures of 2012 and earlier have no token and expired
+// Apple's signatures of 2015 and earlier have no token and expired
 // certificates, and the result tells the caller.
 
 #include <cstdint>
@@ -87,10 +87,11 @@ struct XarTrust {
 //   - since 2019: extended key usage 1.2.840.113635.100.4.1, the signer
 //     extension 1.2.840.113635.100.6.1.29.2 and the intermediate extension
 //     1.2.840.113635.100.6.2.19;
-//   - 2007 to 2012 (Xcode 3 and 4): signers with the extended key usage
-//     1.2.840.113635.100.4.1.1 or 100.4.1 and no marker extensions, under
-//     the one intermediate of that time, which is identified by its
-//     SHA-256 and has the extended key usage 100.4.1.
+//   - signers without marker extensions, under two intermediates without
+//     them, which are identified by their SHA-256 and have the extended
+//     key usage 1.2.840.113635.100.4.1: that of 2007 to 2015 (Xcode 3 and
+//     4) for signers with 100.4.1.1 or 100.4.1, and that of 2011 to 2019
+//     (Command Line Tools of 2013 to 2015) for signers with 100.4.1.
 // The time-stamp authority has the extended key usage timeStamping and its
 // intermediate the extension 1.2.840.113635.100.6.2.9. No revocation check.
 XarTrust getAppleSoftwareUpdateTrust(int64_t time);

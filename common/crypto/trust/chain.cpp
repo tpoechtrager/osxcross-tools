@@ -221,13 +221,17 @@ struct Search {
       if (!marked)
         continue;
 
-      if (!policy.intermediateFingerprints.empty() &&
-          !contains(policy.intermediateFingerprints,
-                    util::toHex(crypto::hash(crypto::SHA256, candidate.der)))) {
-        fail(describe(candidate) + " is not a certificate that is accepted "
-                                   "as an intermediate",
-             error);
-        continue;
+      if (!policy.intermediateFingerprints.empty()) {
+        const std::string fingerprint =
+            util::toHex(crypto::hash(crypto::SHA256, candidate.der));
+
+        if (!contains(policy.intermediateFingerprints, fingerprint)) {
+          fail(describe(candidate) + " is not a certificate that is "
+                                     "accepted as an intermediate (SHA-256 " +
+                   fingerprint + ")",
+               error);
+          continue;
+        }
       }
 
       used[i] = true;

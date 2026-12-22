@@ -376,8 +376,9 @@ For a `.xip` or `.pkg`, `--verify-signature` checks the following before the com
   [apple-roots](../common/formats/third_party/apple-roots/README.md)) through the certificates in  
   the table, and is Apple's software update signer: extended key usage 1.2.840.113635.100.4.1  
   with Apple's marker extensions, as in Xcode `.xip` files and Command Line Tools packages, or  
-  the signers of 2007 to 2012 (Xcode 3.2.6 and 4.2) under the intermediate of that time, which  
-  the program knows by its SHA-256;
+  an older signer without them under one of two intermediates that the program knows by their  
+  SHA-256: that of 2007 to 2015 (Xcode 3.2.6 and 4.2) and that of 2011 to 2019 (Command Line  
+  Tools of 2013 to 2015);
 - that the CMS signature of a package, if there is one, signs the same digest with a valid  
   time-stamp token and a signer that passes the same chain check. The authority of the token must  
   chain to the same Apple root and have the extended key usage timeStamping;

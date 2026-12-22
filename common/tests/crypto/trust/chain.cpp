@@ -404,7 +404,8 @@ TEST("the extended key usage of issuers and pinned intermediates") {
   CHECK(verify(sub, {plain}, pki.root, policy, error));
   policy.intermediateFingerprints = {std::string(64, '0')};
   CHECK(!verify(sub, {plain}, pki.root, policy, error));
-  CHECK_CONTAINS(error, "is not a certificate that is accepted");
+  CHECK_CONTAINS(error, "is not a certificate that is accepted as an "
+                        "intermediate (SHA-256 " + pin + ")");
 
   // An issuer for another purpose fails with the issuer's purpose too.
   policy.intermediateFingerprints.clear();

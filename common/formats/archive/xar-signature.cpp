@@ -32,7 +32,7 @@ namespace {
 const char *const OIDSoftwareUpdateSigning = "1.2.840.113635.100.4.1";
 const char *const OIDSoftwareUpdateSigner = "1.2.840.113635.100.6.1.29.2";
 const char *const OIDSoftwareUpdateCA = "1.2.840.113635.100.6.2.19";
-// The purpose of the signers of 2007 to 2012 (Xcode 3.2.6 has
+// The purpose of some signers of the CA of 2007 (Xcode 3.2.6 has
 // "Development Update" with it).
 const char *const OIDSoftwareUpdateSubPurpose = "1.2.840.113635.100.4.1.1";
 const char *const OIDTimeStamping = "1.3.6.1.5.5.7.3.8";
@@ -49,12 +49,16 @@ const char *const OIDDeveloperIDCA = "1.2.840.113635.100.6.2.6";
 const char *const OIDWWDRCA = "1.2.840.113635.100.6.2.1";
 const char *const OIDTimestampCA = "1.2.840.113635.100.6.2.9";
 
-// The SHA-256 of the DER encoding of "Apple Software Update Certification
-// Authority" of 2007 to 2015 (signed by Apple Root CA, with the extended
-// key usage 1.2.840.113635.100.4.1 and no marker extension). It issued the
-// signers of Xcode 3.2.6 and 4.2.
-const char *const LegacyIntermediate =
+// The SHA-256 of the DER encodings of two certificates of "Apple Software
+// Update Certification Authority" (signed by Apple Root CA, with the
+// extended key usage 1.2.840.113635.100.4.1 and no marker extension).
+// Valid from 2007 to 2015; it issued the signers of Xcode 3.2.6 and 4.2.
+const char *const Intermediate2007 =
     "420a0c9f7c837835113a0e7f62e6fd5975912ab2200259a8ffae98c6d4a3b1a7";
+// Valid from 2011-10-24 to 2019-10-24; it issued the signer of Command Line
+// Tools packages of 2013 to 2015, such as those for Xcode 6.3.
+const char *const Intermediate2011 =
+    "ae4ba75765a2d91a9f866ee12ab153f8759bc1d129460e7db5ff45fc986f987a";
 
 // How far a time-stamp may be ahead of the clock, in seconds.
 const int64_t MaxTimestampAhead = 86400;
@@ -151,8 +155,9 @@ XarSignatureStatus checkTimestamp(const XarTrust &trust,
 
 // Checks 'signer' against the policies of 'trust' at the time of the
 // time-stamp, or without one ('signedAt' 0) at the current time with
-// expired certificates allowed. The error is that of the first policy
-// whose purpose the signer has, or else of the first.
+// expired certificates allowed. The error is that of the policy that fits
+// the signer best: the first one whose purpose and marker extensions the
+// signer has, else the first one whose purpose it has, else the first.
 bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
                   const std::vector<x509::Certificate> &given,
                   int64_t signedAt, std::vector<x509::Certificate> &path,
@@ -169,9 +174,8 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
       untrusted.push_back(certificate);
   }
 
-  size_t shown = 0;
-  bool shownMatches = false;
-  std::vector<std::string> errors;
+  int shownFit = -1;
+  error = "no policy for the signer";
 
   for (size_t i = 0; i < trust.signers.size(); ++i) {
     trust::Policy policy = trust.signers[i];
@@ -185,18 +189,23 @@ bool verifySigner(const XarTrust &trust, const x509::Certificate &signer,
       return true;
     }
 
-    const bool matches = signer.extendedKeyUsages.count(
-                             policy.extendedKeyUsage) != 0;
+    int fit = 0;
 
-    if (i == 0 || (matches && !shownMatches)) {
-      shown = i;
-      shownMatches = matches;
+    if (signer.extendedKeyUsages.count(policy.extendedKeyUsage) != 0) {
+      fit = 2;
+
+      for (const std::string &oid : policy.signerExtensions) {
+        if (!signer.extensions.count(oid))
+          fit = 1;
+      }
     }
 
-    errors.push_back(reason);
+    if (fit > shownFit) {
+      error = reason;
+      shownFit = fit;
+    }
   }
 
-  error = errors.empty() ? "no policy for the signer" : errors[shown];
   return false;
 }
 
@@ -264,17 +273,19 @@ XarTrust getAppleSoftwareUpdateTrust(int64_t time) {
   trust.signers.push_back(current);
   trust.signerNames.push_back("software update");
 
-  // The signers of 2007 to 2012 have no marker extension, nor has their
-  // intermediate, which is why it is identified by its hash.
+  // The older signers have no marker extension, nor have their
+  // intermediates, which is why these are identified by their hashes.
   trust::Policy legacy;
   legacy.extendedKeyUsage = OIDSoftwareUpdateSubPurpose;
   legacy.issuerExtendedKeyUsage = OIDSoftwareUpdateSigning;
-  legacy.intermediateFingerprints.push_back(LegacyIntermediate);
+  legacy.intermediateFingerprints.push_back(Intermediate2007);
   trust.signers.push_back(legacy);
-  trust.signerNames.push_back("software update (2007 to 2012)");
+  trust.signerNames.push_back("software update (without markers)");
+  // No signer with the sub-purpose is known from the CA of 2011.
   legacy.extendedKeyUsage = OIDSoftwareUpdateSigning;
+  legacy.intermediateFingerprints.push_back(Intermediate2011);
   trust.signers.push_back(legacy);
-  trust.signerNames.push_back("software update (2007 to 2012)");
+  trust.signerNames.push_back("software update (without markers)");
 
   trust.timestamp.extendedKeyUsage = OIDTimeStamping;
   trust.timestamp.intermediateExtensions.push_back(OIDTimestampCA);

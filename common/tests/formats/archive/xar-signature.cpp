@@ -747,8 +747,8 @@ TEST("the RSA signer uses the time-stamp only when it made the CMS signature") {
 
 namespace {
 
-// The 2007 to 2012 kind of chain: no marker extensions, a signer with a
-// sub-purpose, and an intermediate with the purpose.
+// The older kind of chain: no marker extensions, a signer with the purpose
+// or a sub-purpose, and an intermediate with the purpose.
 void makeLegacyPKI(const char *signerPurpose) {
   harness::makeCertificate("root", "", RootExt);
   harness::makeCertificate("int", "root",
@@ -778,16 +778,27 @@ archive::XarTrust makeLegacyTrust() {
 
 } // unnamed namespace
 
-TEST("signers of 2007 to 2012 without marker extensions") {
+TEST("software update signers without marker extensions") {
   harness::requireOpenSSL();
   archive::XarSignatureResult result;
   std::string error;
 
-  // The built-in pin is a SHA-256.
+  // The built-in pins: the SHA-256 of the certificates in the packages of
+  // Xcode 3.2.6 and of the Command Line Tools for Xcode 6.3 (the latter from
+  // openssl dgst). The second one is for the purpose 100.4.1 only.
+  const std::string ca2007 =
+      "420a0c9f7c837835113a0e7f62e6fd5975912ab2200259a8ffae98c6d4a3b1a7";
+  const std::string ca2011 =
+      "ae4ba75765a2d91a9f866ee12ab153f8759bc1d129460e7db5ff45fc986f987a";
   const archive::XarTrust builtin = archive::getAppleSoftwareUpdateTrust(0);
   REQUIRE(builtin.signers.size() == 3);
-  REQUIRE(builtin.signers[1].intermediateFingerprints.size() == 1);
-  CHECK_EQ(builtin.signers[1].intermediateFingerprints[0].size(), 64u);
+  CHECK(builtin.signers[0].intermediateFingerprints.empty());
+  CHECK_EQ(builtin.signers[1].extendedKeyUsage, "1.2.840.113635.100.4.1.1");
+  CHECK(builtin.signers[1].intermediateFingerprints ==
+        std::vector<std::string>({ca2007}));
+  CHECK_EQ(builtin.signers[2].extendedKeyUsage, "1.2.840.113635.100.4.1");
+  CHECK(builtin.signers[2].intermediateFingerprints ==
+        std::vector<std::string>({ca2007, ca2011}));
 
   for (const char *purpose :
        {"1.2.840.113635.100.4.1.1", "1.2.840.113635.100.4.1"}) {
@@ -797,9 +808,23 @@ TEST("signers of 2007 to 2012 without marker extensions") {
           archive::XAR_SIGNATURE_VALID);
     CHECK_EQ(result.signer, "Test signer");
 
-    // The intermediate is not the pinned one.
+    // The intermediate is not the pinned one. The message names it, not
+    // the marker that the signers since 2019 have.
     CHECK(check(makeArchive(Archive()), makeTrust(), result, error) ==
           archive::XAR_SIGNATURE_UNTRUSTED);
+    CHECK_EQ(error, "untrusted signer: \"Test int\" is not a certificate "
+                    "that is accepted as an intermediate (SHA-256 " +
+                        util::toHex(crypto::hash(
+                            crypto::SHA256, readCertificate("int").der)) +
+                        ")");
+
+    // A pinned intermediate still has to chain to the anchor.
+    makePKI("other-");
+    archive::XarTrust trust = makeLegacyTrust();
+    trust.anchors = {util::toBytes(readTmp("other-root.der"))};
+    CHECK(check(makeArchive(Archive()), trust, result, error) ==
+          archive::XAR_SIGNATURE_UNTRUSTED);
+    CHECK_CONTAINS(error, "no trusted issuer of \"Test int\"");
   }
 
   // A signer for another purpose.
