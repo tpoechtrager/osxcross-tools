@@ -17,7 +17,7 @@ def frame(rest, prog):
         f, loc = m.group(1), m.group(2)
         loc = re.sub(r'(:\d+):\d+$', r'\1', loc.rsplit('/', 1)[-1])   # no columns: atos and llvm-symbolizer differ
         return '%s %s' % (re.sub(r'\+0x[0-9a-f]+$', '', f), loc)
-    m = re.match(r'^(\S.*?) \(([^:+)]+)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', rest)
+    m = re.match(r'^(\S.*?) \(([^:)]+?)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', rest)
     if m:
         mod = m.group(2).rsplit('/', 1)[-1]
         if mod.startswith('libclang_rt') or mod == prog:
@@ -43,7 +43,7 @@ def main():
                 out.append('#%d %s' % (n, f))
                 n += 1
             continue
-        m = re.match(r'^(\s*)#(\d+) 0x[0-9a-f]+ +\(([^:+)]+)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', line)
+        m = re.match(r'^(\s*)#(\d+) 0x[0-9a-f]+ +\(([^:)]+?)(?::[a-z0-9_]+)?(?:\+0x[0-9a-f]+)?\)$', line)
         if m:   # symbolize=0: the module only
             mod = m.group(3).rsplit('/', 1)[-1]
             if mod.startswith('libclang_rt') or mod == prog:
