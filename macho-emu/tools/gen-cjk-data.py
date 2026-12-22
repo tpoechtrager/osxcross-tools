@@ -39,6 +39,8 @@ SOURCES = [
      '40d38d3926f03161aa57cebec3f4406fb10797a5f13c2e31531c43dad34bbf6f'),
     ('eucKR', 'ko_KR.eucKR',
      'd15598e2c47c3c20344e4c16a9def8e4e14384f81c8a1477378f0913c1aced5d'),
+    ('CP949', 'ko_KR.CP949',
+     '684aa60e94c074746af01d8143a1cf3816b44c7f2e3373da15f119d705282c36'),
 ]
 UNICODE_SHA256 = {
     'CP932.TXT':

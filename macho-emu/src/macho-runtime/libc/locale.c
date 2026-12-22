@@ -230,7 +230,7 @@ static int sb_map(int kind, int c, int upper) {
   return c;
 }
 
-/* The table of cjk-data.h of a multibyte code set of Asia: by the name, as eucCN and GB2312, eucKR and CP949 are one. */
+/* The table of cjk-data.h of a multibyte code set of Asia: by the name, as eucCN and GB2312 are one. */
 static const struct cjk_table* cjk_of(const void* loc, int kind) {
   const char* cs;
 
@@ -238,7 +238,7 @@ static const struct cjk_table* cjk_of(const void* loc, int kind) {
     return 0;
   cs++;
   if ((kind & 255) == CT_EUC2)
-    return &cjk_tables[!strcmp(cs, "eucCN") || !strcmp(cs, "GB2312") ? 4 : 6];
+    return &cjk_tables[!strcmp(cs, "eucCN") || !strcmp(cs, "GB2312") ? 4 : !strcmp(cs, "CP949") ? 7 : 6];
   return &cjk_tables[(kind & 255) == CT_EUCJP ? 0 : (kind & 255) == CT_SJIS ? 1 : (kind & 255) == CT_GBK ? 2
                      : (kind & 255) == CT_GB18030 ? 3 : 5];
 }
