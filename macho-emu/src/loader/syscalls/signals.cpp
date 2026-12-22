@@ -804,7 +804,9 @@ void Signals::defaultAction(int sig) {
     sigemptyset(&s);
     sigaddset(&s, hs);
     pthread_sigmask(SIG_UNBLOCK, &s, nullptr);
-    kill(getpid(), hs);
+    // To this thread: it takes the signal before pthread_kill returns. The timer thread could take one to the process,
+    // and _exit below would win.
+    pthread_kill(pthread_self(), hs);
   }
 
   _exit(128 + sig);
