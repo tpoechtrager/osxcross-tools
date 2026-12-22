@@ -48,7 +48,16 @@ int main(void) {
   int prot;
   char* p;
 
-  if (sizeof(void*) != 8) {
+  if (sizeof(void*) == 8) { /* a host with 39-bit addresses (some aarch64 kernels) has no room for it */
+    task_vm_info_data_t v;
+    mach_msg_type_number_t c = TASK_VM_INFO_COUNT;
+
+    CHECK(task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&v, &c) == KERN_SUCCESS);
+    if (v.max_address < base + size) {
+      printf("vm-reserve: ok\n");
+      return 0;
+    }
+  } else {
     printf("vm-reserve: ok\n");
     return 0;
   }
