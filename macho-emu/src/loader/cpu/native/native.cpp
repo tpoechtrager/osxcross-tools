@@ -788,6 +788,18 @@ Fail NativeCpu::helperFailure() {
         "the helper cannot install its seccomp filter (the kernel needs CONFIG_SECCOMP_FILTER)");
   }
 
+  enum PtrauthStatus { NoPtrauthInstructions = 118, PtrauthKeysStuck = 119 };
+
+  if (ex == NoPtrauthInstructions) {
+    return Fail(EXIT_BAD_IMAGE, "this CPU lacks the pointer authentication instructions of arm64e code (FEAT_PAuth, "
+                                "ARMv8.3): use --unicorn");
+  }
+
+  if (ex == PtrauthKeysStuck) {
+    return Fail(EXIT_BAD_IMAGE, "the kernel cannot switch pointer authentication off for arm64e code (Linux 5.13 "
+                                "or newer, or booted with arm64.nopauth): use --unicorn");
+  }
+
   return Fail(EXIT_INTERNAL, fmt("the helper ended with status %d", ex));
 }
 

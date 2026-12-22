@@ -20,6 +20,14 @@ public:
   // Load the program D with its dylibs and bind everything. Returns the address of main.
   uint64_t load(const Bytes& d, const std::string& path);
 
+  // Whether an image other than the program is for arm64e.
+  bool hasArm64eDylib() const;
+  // An arm64 program: whether dlopen can load arm64e images. Their pointers are unsigned, so the CPU must not
+  // authenticate.
+  void allowArm64e(bool allowed) {
+    arm64eAllowed = allowed;
+  }
+
   // Write the tables of the runtime (macho-runtime/crt/mod-init.c,
   // macho-runtime/dyld/dyld-images.c, macho-runtime/tls/tlv.c) into guest memory. LD is the image
   // of the C library, LSYMS its symbols.
@@ -54,6 +62,7 @@ private:
   int want;
   std::vector<std::string> libDirs;
   std::string rtDir; // the runtime directory of the variant: the dylibs that stand in for /usr/lib
+  bool arm64eAllowed = true;
   uint64_t page;
   std::vector<std::unique_ptr<Image>> owned;
   std::vector<Image*> images; // the program first, then the dylibs in the order they were loaded

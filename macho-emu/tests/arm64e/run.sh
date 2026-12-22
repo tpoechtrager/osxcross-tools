@@ -96,6 +96,14 @@ if [ $PRE != 1 ]; then
       -o "$OUT/mixed/mixed.dylib"
     [ $a = arm64 ] || cc $a 12.0 --driver-mode=g++ -std=c++17 "$T/mixed-main.mm" "$OUT/mixed/mixed.dylib" -lobjc -o "$OUT/mixed/mixed"
   done
+  # The other direction: an arm64 program with an arm64e dylib at launch, and with a plugin that has no arm64 slice.
+  mkdir -p "$OUT/reverse" "$OUT/reverse-dlopen"
+  cc arm64 12.0 "$T/dl.c" "$OUT/mixed/dep.dylib" -o "$OUT/reverse/dl"
+  cp "$OUT/chained24/dep.dylib" "$OUT/chained24/plugin.dylib" "$OUT/reverse/"
+  cp "$OUT/reverse/dl" "$OUT/mixed/dep.dylib" "$OUT/reverse-dlopen/"
+  cc x86_64 12.0 -dynamiclib -DDEP "$T/dl-plugin.c" -install_name @loader_path/plugin.dylib -o "$OUT/reverse-dlopen/x86_64.dylib"
+  "$LIPO" -create "$OUT/chained24/plugin.dylib" "$OUT/reverse-dlopen/x86_64.dylib" -output "$OUT/reverse-dlopen/plugin.dylib" \
+    >> "$OUT/build.log" 2>&1
   # Universal files: the exit code names the slice.
   for a in arm64 arm64e; do
     echo "int main(void) { return $([ $a = arm64 ] && echo 64 || echo 65); }" > "$OUT/fat/$a.c"
@@ -165,6 +173,16 @@ slices "$OPTS" 1
 run "$OPTS mixed" 0 "$OUT/mixed/dl" && notes "$OPTS mixed" 1
 run "$OPTS mixed Objective-C, C++, blocks" 0 "$OUT/mixed/mixed" && notes "$OPTS mixed Objective-C, C++, blocks" 1
 damaged "$OPTS"
+# An arm64 program with an arm64e dylib. Natively the keys can only be switched off at launch.
+run "$OPTS reverse" 0 "$OUT/reverse/dl" && notes "$OPTS reverse" 0
+if [ $NATIVE = 1 ]; then
+  run "$OPTS reverse-dlopen" 0 "$OUT/reverse-dlopen/dl" refused
+  grep -q 'an arm64e dylib in a running arm64 program' "$OUT/out" || bad "$OPTS reverse-dlopen: $(tail -1 "$OUT/out")"
+else
+  run "$OPTS reverse-dlopen" 0 "$OUT/reverse-dlopen/dl"
+  run "reverse --cpu a72" 118 --cpu a72 "$OUT/reverse/dl"
+  run "reverse-dlopen --cpu a72" 0 --cpu a72 "$OUT/reverse-dlopen/dl" refused
+fi
 run "$OPTS mixed-dlopen" 0 "$OUT/mixed-dlopen/dl" && notes "$OPTS mixed-dlopen" 1
 for m in discriminator key data-key data; do run "$OPTS fault $m" 0 "$OUT/chained24/fault" $m; done
 echo "arm64e: $n checks, $fail failed"

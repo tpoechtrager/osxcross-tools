@@ -287,6 +287,11 @@ Image* DynLoader::loadDylib(const std::string& path, const std::string& real, Im
     }
   }
 
+  if (cpu == CPU_TYPE_ARM64 && sub == CPU_SUBTYPE_ARM64E && !main->arm64e() && !arm64eAllowed) {
+    throw Fail(EXIT_BAD_IMAGE, path + ": an arm64e dylib in a running arm64 program, whose CPU authenticates pointers "
+                                      "(link the dylib to the program, or use --unicorn)");
+  }
+
   owned.emplace_back(new Image(path, std::move(d), wide));
   Image* img = owned.back().get();
 
@@ -676,6 +681,16 @@ uint64_t DynLoader::load(const Bytes& d, const std::string& path) {
   }
 
   return addr;
+}
+
+bool DynLoader::hasArm64eDylib() const {
+  for (Image* img : images) {
+    if (img != images[0] && img->arm64e()) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 // The dylibs in the order of their initialization: the dependencies of an image before it.

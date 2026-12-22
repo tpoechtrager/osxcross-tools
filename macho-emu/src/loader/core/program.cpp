@@ -82,6 +82,7 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
   progSub = get<uint32_t>(d, 8);
 
   if (imageIsArm64e(d)) {
+    cpu_->disablePtrauth();
     notePtrauth(a.native ? "native mode" : "no support in Unicorn mode");
   }
 
@@ -120,6 +121,24 @@ uint64_t Machine::prepareProgram(const Bytes& d, const CpuModel& model) {
     dyld.reset(new DynLoader(m, syms, *ai, model, a.libDir, g_rt_dir + "/" + variant));
     dyld->setEnvironment(a.env);
     main_addr = dyld->load(d, a.program);
+
+    if (!arm64e() && ai->kind == ARCH_ARM64) {
+      // An arm64 program with arm64e dylibs, which work with unsigned pointers. The helper of --native can switch the
+      // keys off now but not later, when the threads of the program run.
+      const bool arm64eDylib = dyld->hasArm64eDylib(), known = a.cpu == "max";
+
+      if (arm64eDylib && !a.native && !known) {
+        throw Fail(EXIT_BAD_IMAGE, a.program + ": has an arm64e dylib, --cpu " + a.cpu +
+                                       " has no pointer authentication: use --cpu max");
+      }
+
+      if (arm64eDylib) {
+        cpu_->disablePtrauth();
+      }
+
+      dyld->allowArm64e(a.native ? arm64eDylib : known);
+    }
+
     dyld->publish(ld, syms);
   } else {
     entry = loadImage(m, d, a.program);

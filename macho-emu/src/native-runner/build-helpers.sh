@@ -19,7 +19,8 @@ build() { # name target base asm flags
 build helper32 armv7a-linux-gnueabihf 0xe0000000 helper-arm.S "-marm -mfpu=none -mfloat-abi=soft -fno-pic"
 # A compiler that defaults to outline atomics (Clang on Arch Linux ARM) calls __aarch64_swp4_acq and the like,
 # which live in libgcc or compiler-rt and are not linked here.
-A64=-mgeneral-regs-only
+# No signed return addresses: the helper switches the keys off for arm64e programs.
+A64="-mgeneral-regs-only -mbranch-protection=none"
 $CC -target aarch64-linux-gnu -mno-outline-atomics -Werror -x c -c /dev/null -o "$T/probe.o" 2>/dev/null &&
   A64="$A64 -mno-outline-atomics"
 build helper64 aarch64-linux-gnu 0x4000000000 helper-aarch64.S "$A64"

@@ -403,6 +403,7 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
 }
 
 static void addr32_install(void);
+static void ptrauth_off(void);
 
 /* The child of a fork, a copy of this process with only the thread T, which is in the handler of a system call: its
  * registers and FP state, the signal handlers and the contexts are those of the parent, and the seccomp filter is
@@ -544,6 +545,11 @@ static int getmsg(struct hthr* t) {
 
     if (op[0] == 11) {
       addr32_install();
+      continue;
+    }
+
+    if (op[0] == 16) {
+      ptrauth_off();
       continue;
     }
 
@@ -1112,8 +1118,61 @@ static void addr32_install(void) {
   if (sc(NR_sigaction, SIGSEGV, (long)&sa, 0, 8, 0, 0))
     die(124);
 }
+
+/* arm64e (op 16): the program has unsigned pointers, so its instructions of pointer authentication must do nothing.
+ * PR_PAC_SET_ENABLED_KEYS came with Linux 5.13. It fails with EINVAL on older kernels, but also where nothing is to be
+ * done: when the kernel has the keys off (arm64.nopauth), and on a CPU without pointer authentication. Then look at what
+ * the instructions do. */
+static volatile int pac_undefined;
+
+static void on_undefined(int sig, void* info, void* uc) {
+  (void)sig;
+  (void)info;
+  pac_undefined = 1;
+  UC_REGS(uc)[32] += 4;
+}
+
+/* Signs P with each key: 0 when no instruction changes it. The instructions are undefined without FEAT_PAuth, as blraa
+ * and retab are. */
+static int pac_signs(u64 p) {
+  register u64 x0 __asm__("x0");
+  register u64 x1 __asm__("x1") = p >> 3;
+  int changed = 0;
+
+#define PAC(insn)                                                                                                     \
+  x0 = p;                                                                                                             \
+  __asm__ volatile(".inst " insn : "+r"(x0) : "r"(x1));                                                               \
+  changed |= x0 != p
+  PAC("0xdac10020"); /* pacia x0, x1 */
+  PAC("0xdac10420"); /* pacib x0, x1 */
+  PAC("0xdac10820"); /* pacda x0, x1 */
+  PAC("0xdac10c20"); /* pacdb x0, x1 */
+#undef PAC
+  return changed;
+}
+
+static void ptrauth_off(void) {
+  struct ksigaction sa = {(uptr)on_undefined, 4 | 0x08000000 | 0x04000000, (uptr)emu_restorer, {0}}, old;
+  int off = sc(NR_prctl, 60 /* PR_PAC_SET_ENABLED_KEYS */, 15 /* IA, IB, DA, DB */, 0, 0, 0, 0) == 0;
+
+  if (off && sc(NR_prctl, 61 /* PR_PAC_GET_ENABLED_KEYS */, 0, 0, 0, 0, 0) != 0)
+    die(119);
+  if (sc(NR_sigaction, 4 /* SIGILL */, (long)&sa, (long)&old, 8, 0, 0))
+    die(124);
+  /* A signature can be 0, but hardly those of 16 pointers with four keys. */
+  for (u64 p = 0x10000; p < 0x20000 && !pac_undefined; p += 0x1000)
+    if (pac_signs(p) && !pac_undefined)
+      die(119);
+  if (sc(NR_sigaction, 4, (long)&old, 0, 8, 0, 0))
+    die(124);
+  if (pac_undefined)
+    die(118);
+}
 #else
 static void addr32_install(void) {
+}
+
+static void ptrauth_off(void) {
 }
 #endif
 

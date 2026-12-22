@@ -98,6 +98,10 @@ public:
 
   virtual void initState() = 0; // start state of the architecture: enable FP and SIMD and so on
 
+  // The program is an arm64e one that runs with unsigned pointers: its instructions of pointer authentication must do
+  // nothing.
+  virtual void disablePtrauth() {}
+
   // i386 and x86_64: the base of %gs of the current thread (Darwin's thread data). False if the runner has none.
   virtual bool setThreadPointer(uint64_t base) {
     (void)base;

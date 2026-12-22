@@ -45,7 +45,8 @@ enum MappingOp : uint64_t {
   MapShm = 12, // address, size, prot | the segment id in the bits above: shmat
   ForkLife = 13, // the descriptor of the lifeline for the next Fork
   Fork = 14,     // the descriptor of the channel for the child; the helper answers with TrapForked
-  SetGroup = 15  // address: the process group, 0 for a new session
+  SetGroup = 15, // address: the process group, 0 for a new session
+  PtrauthOff = 16 // arm64e: switch the keys of the thread off (new threads inherit that); ends the helper if it cannot
 };
 
 // The kind of a message of the helper after the register block.
@@ -119,6 +120,10 @@ public:
   uint64_t reg(Reg r) override;
 
   void setReg(Reg r, uint64_t v) override;
+
+  void disablePtrauth() override {
+    ops.push_back({PtrauthOff, 0, 0, 0, -1, false, nullptr, false});
+  }
 
   void initState() override {} // the host CPU starts the program with FP and SIMD enabled
 
