@@ -119,8 +119,12 @@ extern unsigned heap_threads;
 extern size_t heap_cached, heap_dirty; /* bytes of free blocks above HEAP_CARVE, and of those with pages */
 extern void (*atexit_fn[MAXATEXIT])(void);
 extern int atexit_n;
-extern char** environ_p;
 extern char** environ;
+/* The strings that setenv allocated and the array that setenv or putenv allocated last. */
+extern char** env_owned;
+extern size_t env_owned_count, env_owned_room;
+extern char** env_array;
+size_t emu_heap_size(const void* p);
 int isalnum(int), isalpha(int), isblank(int), iscntrl(int), isdigit(int), isgraph(int),
     islower(int);
 int isprint(int), ispunct(int), isspace(int), isupper(int), isxdigit(int), toupper(int),
@@ -958,7 +962,7 @@ char* getenv(const char* name) {
   size_t n = strlen(name);
 
   emu_lock(&env_lock);
-  for (e = environ_p; e && *e; e++)
+  for (e = environ; e && *e; e++)
     if (!strncmp(*e, name, n) && (*e)[n] == '=') {
       r = *e + n + 1;
       break;
@@ -972,10 +976,73 @@ char* getenv(const char* name) {
   return r;
 }
 
-/* The initial environ is the array on the stack of the program: a change makes a new array (the old one and
-   the replaced strings are not freed, as there is no way to tell where they came from). */
+/* Only memory that the libc allocated for the environment is written over or freed: the strings of setenv, listed in
+   env_owned, and env_array. The strings of putenv, the initial environment on the stack and the arrays and strings
+   that the program put there stay as they are. */
+static size_t env_owned_index(const char* s) {
+  size_t i;
+
+  for (i = 0; i < env_owned_count; i++)
+    if (env_owned[i] == s)
+      break;
+
+  return i;
+}
+
+static void env_own(char* s) {
+  if (env_owned_count == env_owned_room) {
+    size_t room = env_owned_room * 2 + 16;
+    char** v = realloc(env_owned, room * sizeof(char*));
+
+    if (!v)
+      return; /* the string is never freed */
+
+    env_owned = v;
+    env_owned_room = room;
+  }
+
+  env_owned[env_owned_count++] = s;
+}
+
+/* A string that left the environment. The heap reports 0 for a block that the program has freed itself. */
+static void env_release(char* s) {
+  size_t i = env_owned_index(s);
+
+  if (i == env_owned_count)
+    return;
+
+  env_owned[i] = env_owned[--env_owned_count];
+
+  if (emu_heap_size(s))
+    free(s);
+}
+
+/* Adds S to the environment of COUNT entries. The array is allocated anew when it is not ours or full. */
+static int env_append(char* s, size_t count) {
+  char** v = environ;
+
+  if (v != env_array || emu_heap_size(v) < (count + 2) * sizeof(char*)) {
+    v = malloc((2 * count + 8) * sizeof(char*));
+
+    if (!v) {
+      errno = ENOMEM;
+      return -1;
+    }
+
+    if (count)
+      memcpy(v, environ, count * sizeof(char*));
+    if (environ == env_array && emu_heap_size(env_array))
+      free(env_array);
+    environ = env_array = v;
+  }
+
+  v[count] = s;
+  v[count + 1] = 0;
+  return 0;
+}
+
 static int setenv_locked(const char* name, const char* value, int overwrite) {
-  char **e, **v;
+  char** e;
   char* s;
   size_t n, vl, count = 0;
 
@@ -993,6 +1060,13 @@ static int setenv_locked(const char* name, const char* value, int overwrite) {
 
   if (e && *e && !overwrite)
     return 0;
+
+  /* The value may be part of the string that it replaces (getenv). */
+  if (e && *e && env_owned_index(*e) < env_owned_count && emu_heap_size(*e) >= n + vl + 2) {
+    memmove(*e + n + 1, value, vl + 1);
+    return 0;
+  }
+
   s = malloc(n + vl + 2);
 
   if (!s) {
@@ -1005,21 +1079,16 @@ static int setenv_locked(const char* name, const char* value, int overwrite) {
   memcpy(s + n + 1, value, vl + 1);
 
   if (e && *e) {
+    char* old = *e;
+
     *e = s;
-    return 0;
-  }
-
-  v = malloc((count + 2) * sizeof(char*));
-
-  if (!v) {
-    errno = ENOMEM;
+    env_release(old);
+  } else if (env_append(s, count)) {
+    free(s);
     return -1;
   }
 
-  memcpy(v, environ, count * sizeof(char*));
-  v[count] = s;
-  v[count + 1] = 0;
-  environ_p = environ = v;
+  env_own(s);
   return 0;
 }
 
@@ -1032,6 +1101,7 @@ int setenv(const char* name, const char* value, int overwrite) {
 
 int unsetenv(const char* name) {
   char **e, **o;
+  char* holds_name = 0;
   size_t n;
 
   if (!name || !*name || strchr(name, '=')) {
@@ -1046,17 +1116,24 @@ int unsetenv(const char* name) {
   for (e = o = environ; e && *e; e++)
     if (strncmp(*e, name, n) || (*e)[n] != '=')
       *o++ = *e;
+    else if (name >= *e && name <= *e + strlen(*e))
+      holds_name = *e; /* released when name is no longer read */
+    else
+      env_release(*e);
 
   if (o)
     *o = 0;
+  if (holds_name)
+    env_release(holds_name);
   emu_unlock(&env_lock);
   return 0;
 }
 
 /* The string itself becomes part of the environment, not a copy (as on macOS). */
 int putenv(char* str) {
-  char *eq = strchr(str, '='), **e, **v;
+  char *eq = strchr(str, '='), **e;
   size_t n, count = 0;
+  int r = 0;
 
   if (!eq) {
     errno = EINVAL;
@@ -1070,25 +1147,17 @@ int putenv(char* str) {
       break;
 
   if (e && *e) {
+    char* old = *e;
+
     *e = str;
-    emu_unlock(&env_lock);
-    return 0;
+    if (old != str)
+      env_release(old);
+  } else {
+    r = env_append(str, count);
   }
 
-  v = malloc((count + 2) * sizeof(char*));
-
-  if (!v) {
-    emu_unlock(&env_lock);
-    errno = ENOMEM;
-    return -1;
-  }
-
-  memcpy(v, environ, count * sizeof(char*));
-  v[count] = str;
-  v[count + 1] = 0;
-  environ_p = environ = v;
   emu_unlock(&env_lock);
-  return 0;
+  return r;
 }
 
 /* ---- ctype ---- */
@@ -1453,7 +1522,7 @@ void memset_pattern16(void* d, const void* p, size_t n) {
 void __libc_init(void* sp) {
   uintptr_t* w = sp;
   int argc = w[0];
-  environ_p = environ = (char**)(w + 1 + argc + 1);
+  environ = (char**)(w + 1 + argc + 1);
   if (argc > 0)
     emu_set_progname(((char**)(w + 1))[0]);
   emu_set_args(argc, (char**)(w + 1));
@@ -1478,8 +1547,10 @@ uintptr_t heap_lo, heap_hi;
 unsigned heap_blocks;
 void (*atexit_fn[MAXATEXIT])(void);
 int atexit_n;
-char** environ_p;
 char** environ;
+char** env_owned;
+size_t env_owned_count, env_owned_room;
+char** env_array;
 _RuneLocale _DefaultRuneLocale;
 int the_errno;
 uintptr_t __stack_chk_guard = 0x2a3b4c00;

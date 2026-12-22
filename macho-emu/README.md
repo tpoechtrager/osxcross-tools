@@ -1185,7 +1185,10 @@ Real implementations of the functions that are easy to miss:
   with `d_type`, `d_namlen`, `d_ino` and `d_seekoff` (the host lists the whole directory when it is opened),
   `scandir`, `alphasort`, `ftw`, `nftw` (without `FTW_CHDIR`), and `symlink`, `readlink`, `link`. `fts` is  
   missing.  
-- Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only).  
+- Environment: `getenv`, `setenv`, `unsetenv`, `putenv` (they change `environ` of the program only). `setenv`  
+  writes over or frees the strings that it allocated itself. A pointer that `getenv` returned for such a variable  
+  is not valid after the variable has changed. The strings of `putenv` and of the initial environment are never  
+  changed or freed.  
 - System V IPC: `ftok`, `semget`, `semop`, `semctl`, `shmget`, `shmat`, `shmdt`, `shmctl`, `msgget`, `msgsnd`,  
   `msgrcv` and `msgctl`. The semaphore sets, segments and queues are those of the host (see `ipcs`), with its  
   limits, and they stay there until the program removes them.  

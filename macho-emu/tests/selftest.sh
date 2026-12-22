@@ -461,6 +461,9 @@ vfork vfork 0 -- --timeout 120 --env EXPECT=$VFORK"
 # The wait status of a child that a fault or a signal ends, for fork and posix_spawn (Machine::exitWith).
 TABLE="$TABLE
 wait-fault wait-fault 0 -- --timeout 120"
+# The memory of setenv, unsetenv and putenv.
+TABLE="$TABLE
+setenv-memory setenv-memory 0 -- --timeout 120 --env KEEP=original"
 # The watchOS SDK marks these calls unavailable.
 case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend|thread-policy) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
