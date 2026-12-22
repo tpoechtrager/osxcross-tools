@@ -61,6 +61,7 @@ const Default Defaults[] = {
      "*.nib *.lproj *.framework *.gch *.xcode* *.xcassets *.icon (*) "
      ".DS_Store CVS .svn .git .hg *.pbproj *.pbxproj"},
     {"FRAMEWORK_VERSION", "A"},
+    {"GENERATE_PKGINFO_FILE", "NO"},
     {"GCC_PFE_FILE_C_DIALECTS", "c objective-c c++ objective-c++"},
     {"GCC_TREAT_WARNINGS_AS_ERRORS", "NO"},
     {"GCC_VERSION", "com.apple.compilers.llvm.clang.1_0"},
@@ -276,6 +277,7 @@ const Default ApplicationDefaults[] = {
     {"MACH_O_TYPE", "mh_execute"},
     {"PACKAGE_TYPE", "com.apple.package-type.wrapper.application"},
     {"PRODUCT_BUNDLE_PACKAGE_TYPE", "APPL"},
+    {"GENERATE_PKGINFO_FILE", "YES"},
     {"WRAPPER_EXTENSION", "app"},
     {"INSTALL_PATH", "$(LOCAL_APPS_DIR)"},
 };

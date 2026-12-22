@@ -750,6 +750,27 @@ TEST("the steps of an app") {
   CHECK_EQ(link->title, wrapper + "/Contents/MacOS/app normal");
 }
 
+TEST("GENERATE_PKGINFO_FILE") {
+  // The default is YES only for applications.
+  Planned p;
+  makePlan("framework", "MyFW", {{"GENERATE_PKGINFO_FILE", "YES"}}, p);
+  const plan::Step *info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_CONTAINS(join(info->command), "/MyFW.framework/PkgInfo ");
+  makePlan("app", "app", {{"GENERATE_PKGINFO_FILE", "NO"}}, p);
+  info = findStep(p.steps, "ProcessInfoPlistFile");
+  REQUIRE(info);
+  CHECK_NOT_CONTAINS(join(info->command), "-genpkginfo");
+}
+
+TEST("a framework without an Info.plist is not signed") {
+  Planned p;
+  makePlan("framework", "MyFW",
+           {{"INFOPLIST_FILE", ""}, {"GENERATE_INFOPLIST_FILE", "NO"}}, p);
+  CHECK(findStep(p.steps, "Ld"));
+  CHECK(!findStep(p.steps, "CodeSign"));
+}
+
 TEST("no dSYM without debugging symbols") {
   Planned p;
   makePlan("ios-app", "ios-app",

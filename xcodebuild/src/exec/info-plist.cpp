@@ -266,7 +266,9 @@ void addKeysOfSettings(plist::Value &dict, const settings::Table &table) {
       for (const std::string &item : settings::splitList(value))
         list.append(plist::makeString(item));
 
-      dict.set(key, list);
+      // An empty list keeps that of the source.
+      if (list.size() > 0)
+        dict.set(key, list);
     } else if (entry.type == FLAG) {
       dict.set(key, plist::makeBoolean(settings::isYes(value)));
     } else {
@@ -318,6 +320,12 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   setIfMissing(dict, "DTXcode", table, "XCODE_VERSION_ACTUAL");
   setIfMissing(dict, "DTXcodeBuild", table, "XCODE_PRODUCT_BUILD_VERSION");
 
+  // Xcode removes only these two if the source sets them to "".
+  for (const char *key : {"DTXcode", "DTXcodeBuild"}) {
+    if (dict[key].isString() && dict[key].string.empty())
+      dict.remove(key);
+  }
+
   const std::string minimum =
       table.get(table.get("DEPLOYMENT_TARGET_SETTING_NAME"));
 
@@ -336,7 +344,7 @@ void addInfoPlistKeys(plist::Value &dict, const settings::Table &table,
   const std::vector<std::string> families =
       settings::splitList(table.get("TARGETED_DEVICE_FAMILY"));
 
-  if (!hasKey(dict, "UIDeviceFamily") && !families.empty()) {
+  if (!dict["UIDeviceFamily"].isArray() && !families.empty()) {
     plist::Value list = plist::makeArray();
 
     for (const std::string &item : families) {
@@ -410,7 +418,8 @@ void addGeneratedInfoPlistKeys(plist::Value &dict,
 
   if (productType == "com.apple.product-type.application" &&
       (platform == "iphoneos" || platform == "iphonesimulator") &&
-      !hasKey(dict, "LSRequiresIPhoneOS"))
+      (!hasKey(dict, "LSRequiresIPhoneOS") ||
+       dict["LSRequiresIPhoneOS"].isString()))
     dict.set("LSRequiresIPhoneOS", plist::makeBoolean(true));
 }
 

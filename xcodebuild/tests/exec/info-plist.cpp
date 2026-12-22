@@ -268,6 +268,22 @@ TEST("keys without a value or for another platform are removed") {
   CHECK(!dict["LSUIElement"].isString());
 }
 
+TEST("strings instead of a list or a flag for iOS are replaced") {
+  const plist::Value dict = process(
+      "{ UIDeviceFamily = \"\"; LSRequiresIPhoneOS = \"\"; DTXcode = \"\";"
+      " \"UISupportedInterfaceOrientations~ipad\" = (a); }",
+      "iphonesimulator",
+      {{"GENERATE_INFOPLIST_FILE", "YES"},
+       {"TARGETED_DEVICE_FAMILY", "1"},
+       {"XCODE_VERSION_ACTUAL", "2660"},
+       {"INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad", ""}});
+  REQUIRE(dict["UIDeviceFamily"].isArray());
+  CHECK_EQ(dict["UIDeviceFamily"][0].string, "1");
+  CHECK_EQ(dict["LSRequiresIPhoneOS"].type, plist::Value::BOOLEAN);
+  CHECK_EQ(dict["DTXcode"].type, plist::Value::NONE);
+  CHECK_EQ(dict["UISupportedInterfaceOrientations~ipad"].size(), 1u);
+}
+
 TEST("the later one of LSMinimumSystemVersion and the deployment target") {
   const std::vector<std::pair<std::string, std::string>> settings = {
       {"DEPLOYMENT_TARGET_SETTING_NAME", "MACOSX_DEPLOYMENT_TARGET"},

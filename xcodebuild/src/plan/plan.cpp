@@ -1481,7 +1481,7 @@ struct Planner {
     step.outputs = {output};
     step.always = copiesFramework;
 
-    if (productType == "com.apple.product-type.application") {
+    if (isYes(table, "GENERATE_PKGINFO_FILE")) {
       const std::string pkgInfo = util::joinPath(
           table.get("TARGET_BUILD_DIR"), table.get("PKGINFO_PATH"));
       append(c, {"-genpkginfo", pkgInfo});
@@ -1809,6 +1809,12 @@ struct Planner {
 
     if (!isYes(table, "CODE_SIGNING_ALLOWED") || identity.empty() ||
         table.get("MACH_O_TYPE").empty())
+      return;
+
+    // A framework or bundle without an Info.plist is not signed.
+    if (!table.get("WRAPPER_EXTENSION").empty() &&
+        table.get("MACH_O_TYPE") != "mh_execute" &&
+        getInfoPlistSource().empty())
       return;
 
     const std::string path = table.get("CODESIGNING_FOLDER_PATH");
