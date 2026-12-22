@@ -535,6 +535,10 @@ const char* mach_error_string(int error) {
   }
 }
 
+void mach_error(const char* str, int error) {
+  fprintf(stderr, "%s %s (%x)\n", str, mach_error_string(error), error);
+}
+
 /* ---- the dyld shared cache: there is none ---- */
 /* dyld_info calls DyldSharedCache::archName on the result of _dyld_get_shared_cache_range without a check: the
    header of a cache is its magic, "dyld_v1" padded with spaces and the architecture, and 0 for the rest, so that a

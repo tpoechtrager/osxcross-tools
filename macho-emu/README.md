@@ -1116,7 +1116,7 @@ Real implementations of the functions that are easy to miss:
 - Processes: `fork`, `execve`, `execv`, `execvp`, `execl`, `execle`, `execlp`, `posix_spawn`,  
   `posix_spawnp`, `waitpid`, `wait3`, `wait4`, `system`. `execvp` searches `PATH` of the current  
   environment (default `/usr/bin:/bin`).  
-- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `setgroups` (fails with `EPERM`, the list cannot be changed), `getpgrp`,  
+- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `setgroups` (fails with `EPERM`, the list cannot be changed), `issetugid`, `getpgrp`,  
   `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
   numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
   (with `--native` only the time of the loader, not of the helper that runs the program).  
@@ -1173,7 +1173,8 @@ Real implementations of the functions that are easy to miss:
   (`FIONBIO`, `FIONREAD`). A socket is a host socket: AF_UNIX, AF_INET and AF_INET6 work like on the host, and the loader
   converts `sockaddr` (with `sa_len`), `msghdr`, the constants and the errno values to Darwin's. `getaddrinfo`,
   `getnameinfo`, `gethostbyname`, `gethostbyname2` and `gethostbyaddr` resolve through the host, so they see the
-  host's `/etc/hosts` and DNS configuration. `inet_pton` and `inet_ntop` handle IPv6, and there are `inet_aton`,
+  host's `/etc/hosts` and DNS configuration. `getservbyname`, `getservbyport`, `getprotobyname` and `getprotobynumber` read the host's `/etc/services` and  
+  `/etc/protocols`. `inet_pton` and `inet_ntop` handle IPv6, and there are `inet_aton`,
   `inet_addr` and `inet_ntoa`. The options are those of `SOL_SOCKET` that programs set (`SO_REUSEADDR`, `SO_REUSEPORT`,
   `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
   `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
@@ -1187,7 +1188,7 @@ Real implementations of the functions that are easy to miss:
   `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
   descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
   `EBADF` for one inside it.
-  There is no `getifaddrs` or `sendfile`.
+  There is no `getifaddrs`.
 - `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
   `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
   `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  

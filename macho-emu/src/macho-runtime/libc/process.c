@@ -820,6 +820,11 @@ int setregid(gid_t r, gid_t e) {
   return id_result((r == (gid_t)-1 || id_ok(r, getgid(), getegid())) && (e == (gid_t)-1 || id_ok(e, getgid(), getegid())));
 }
 
+/* The ids cannot change after the start, so only a difference of the real and effective ids counts. */
+int issetugid(void) {
+  return getuid() != geteuid() || getgid() != getegid();
+}
+
 /* The emulator cannot change the group list, so the call fails also for root. */
 int setgroups(int n, const gid_t* groups) {
   (void)n;

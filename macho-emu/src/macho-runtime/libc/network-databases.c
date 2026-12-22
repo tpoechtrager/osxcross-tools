@@ -1,7 +1,8 @@
-/* Ethernet addresses (with /etc/ethers of the host), the lists of gethostent and getservent, which are empty, and
-   if_indextoname. The parsing follows the BSD libc of Darwin, as measured on macOS 26: ether_aton takes six
+/* Ethernet addresses (with /etc/ethers of the host), the services and protocols of /etc/services and /etc/protocols
+   of the host, the lists of gethostent and getservent, which are empty, and if_indextoname. The parsing follows the BSD libc of Darwin, as measured on macOS 26: ether_aton takes six
    hexadecimal numbers separated by ':' and keeps the low byte of each, after leading blanks and before anything else;
    ether_line returns 0 or 7 minus the number of fields it read. */
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <net/ethernet.h>
@@ -91,6 +92,116 @@ int ether_ntohost(char* host, const struct ether_addr* e) {
   struct lookup l = {NULL, (struct ether_addr*)e, host};
 
   return ethers(by_addr, &l);
+}
+
+/* A line of /etc/services or /etc/protocols: "name value alias... # comment". */
+struct netdb_line {
+  char text[512];
+  char* name;
+  char* value;
+  char* aliases[16];
+};
+
+/* The next line of F with a name and a value; 0 at the end of the file. */
+static int netdb_next(FILE* f, struct netdb_line* l) {
+  while (fgets(l->text, sizeof l->text, f)) {
+    char* save = NULL;
+
+    l->text[strcspn(l->text, "#\n")] = 0;
+    l->name = strtok_r(l->text, " \t", &save);
+    l->value = l->name ? strtok_r(NULL, " \t", &save) : NULL;
+
+    if (l->value) {
+      int n = 0;
+
+      while (n < 15 && (l->aliases[n] = strtok_r(NULL, " \t", &save)))
+        n++;
+      l->aliases[n] = NULL;
+      return 1;
+    }
+  }
+
+  return 0;
+}
+
+static int netdb_named(const struct netdb_line* l, const char* name) {
+  if (!strcmp(l->name, name))
+    return 1;
+  for (int i = 0; l->aliases[i]; i++)
+    if (!strcmp(l->aliases[i], name))
+      return 1;
+  return 0;
+}
+
+/* NAME, or with NAME 0 the port PORT (network byte order), for the protocol PROTO (0: any). */
+static struct servent* find_service(const char* name, int port, const char* proto) {
+  static struct netdb_line l;
+  static struct servent e;
+  FILE* f = fopen("/etc/services", "r");
+  struct servent* found = NULL;
+
+  if (!f)
+    return NULL;
+
+  while (!found && netdb_next(f, &l)) {
+    char* slash = strchr(l.value, '/');
+
+    if (!slash)
+      continue;
+    *slash = 0;
+
+    int p = atoi(l.value);
+
+    if ((proto && strcmp(slash + 1, proto)) || (name ? !netdb_named(&l, name) : htons((uint16_t)p) != port))
+      continue;
+    e.s_name = l.name;
+    e.s_aliases = l.aliases;
+    e.s_port = htons((uint16_t)p);
+    e.s_proto = slash + 1;
+    found = &e;
+  }
+
+  fclose(f);
+  return found;
+}
+
+struct servent* getservbyname(const char* name, const char* proto) {
+  return find_service(name, 0, proto);
+}
+
+struct servent* getservbyport(int port, const char* proto) {
+  return find_service(NULL, port, proto);
+}
+
+/* NAME, or with NAME 0 the protocol NUMBER. */
+static struct protoent* find_protocol(const char* name, int number) {
+  static struct netdb_line l;
+  static struct protoent e;
+  FILE* f = fopen("/etc/protocols", "r");
+  struct protoent* found = NULL;
+
+  if (!f)
+    return NULL;
+
+  while (!found && netdb_next(f, &l)) {
+    if (name ? !netdb_named(&l, name) : atoi(l.value) != number)
+      continue;
+    e.p_name = l.name;
+    e.p_aliases = l.aliases;
+    e.p_proto = atoi(l.value);
+    found = &e;
+  }
+
+  fclose(f);
+  return found;
+}
+
+struct protoent* getprotobyname(const char* name) {
+  return find_protocol(name, 0);
+}
+
+struct protoent* getprotobynumber(int number) {
+  return find_protocol(NULL, number);
 }
 
 /* gethostbyname and the others ask the host; a list of all hosts is not offered. */
