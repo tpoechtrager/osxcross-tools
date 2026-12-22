@@ -181,7 +181,7 @@ static void round_pack(struct fres* r, uq m, int q, int sticky, int p, int qmin,
     q += s;
   }
 
-  if (m == ((uq)1 << p)) {
+  if (p < UQ_BITS && m == ((uq)1 << p)) {
     m >>= 1;
     q++;
   }
@@ -423,10 +423,66 @@ static const char* convert_(const char* s, int p, int qmin, int emax, int pt_hi,
     memcpy(tt, dn, (size_t)nb * sizeof(unsigned));
     ntt = big_shl(tt, nb, p + 1);
 
+    if (p + 2 > UQ_BITS && q > qmin - 2) {
+      /* Without a type of 128 bits (32-bit targets) the quotient of p + 2 bits does not fit uq. The quotient of the
+         bits p + 1 to 1 does, with its top bit (bit p of that quotient) apart; the lowest bit and the remainder follow,
+         and the rounding is done here. */
+      int hi = 0, rbit, sticky;
+      uq m;
+      int qq = q;
+
+      for (i = p + 1; i >= 1; i--) {
+        if (big_cmp(a, na, tt, ntt) >= 0) {
+          na = big_sub(a, na, tt, ntt);
+          if (i - 1 >= UQ_BITS)
+            hi = 1;
+          else
+            qm |= (uq)1 << (i - 1);
+        }
+
+        ntt = big_shr1(tt, ntt);
+      }
+
+      i = 0; /* the lowest bit of the quotient */
+      if (big_cmp(a, na, tt, ntt) >= 0) {
+        na = big_sub(a, na, tt, ntt);
+        i = 1;
+      }
+
+      sticky = na != 0;
+      if (hi) { /* 66 bits: two bits go */
+        m = qm >> 1 | (uq)1 << (UQ_BITS - 1);
+        rbit = (int)(qm & 1);
+        sticky |= i;
+        qq += 2;
+      } else { /* 65 bits: one bit goes */
+        m = qm;
+        rbit = i;
+        qq += 1;
+      }
+
+      r->overflow = 0;
+      r->inexact = rbit || sticky;
+      if (rbit && (sticky || (m & 1))) {
+        m++;
+        if (!m) {
+          m = (uq)1 << (UQ_BITS - 1);
+          qq++;
+        }
+      }
+
+      if (m && qq + uq_bits(m) - 1 > emax)
+        r->overflow = 1;
+      r->m = m;
+      r->q = qq;
+      return t;
+    }
+
     for (i = p + 1; i >= 0; i--) {
       if (big_cmp(a, na, tt, ntt) >= 0) {
         na = big_sub(a, na, tt, ntt);
-        qm |= (uq)1 << i;
+        if (i < UQ_BITS)
+          qm |= (uq)1 << i;
       }
 
       ntt = big_shr1(tt, ntt);
