@@ -6,7 +6,7 @@
 
 #define MARK 0x6d61726b6d61726bull
 
-static int foreign;
+static int foreign, inside, reentered;
 
 static void* mark(char* p) {
   if (!p)
@@ -15,7 +15,10 @@ static void* mark(char* p) {
   return p + 16;
 }
 
-static void* my_malloc(size_t n) { return mark(malloc(n + 16)); }
+static void* my_malloc(size_t n) {
+  reentered += inside;
+  return mark(malloc(n + 16));
+}
 
 static void* my_calloc(size_t n, size_t size) {
   void* p = my_malloc(n * size);
@@ -56,6 +59,20 @@ static size_t my_malloc_size(const void* p) {
 }
 
 int lib_foreign(void) { return foreign; }
+
+/* The number of calls of malloc from a dlsym that finds its symbol and from dladdr; plus 1 when dlerror then
+   has no message for a failed dlsym. AddressSanitizer calls dlsym while it initializes itself, and its malloc
+   waits for that to end. As on macOS 26, only the first failure of a thread may allocate (the dlerror buffer). */
+int lib_dlfcn_mallocs(void) {
+  Dl_info info;
+  inside = 1;
+  void* p = dlsym(RTLD_DEFAULT, "free");
+  dladdr((void*)my_malloc, &info);
+  inside = 0;
+  void* q = dlsym(RTLD_DEFAULT, "no_such_symbol");
+  const char* e = dlerror();
+  return reentered + (p == 0) + (q != 0) + (e == 0);
+}
 
 /* dlsym gives the interposer the replacement, also for RTLD_NEXT and the handle of the C library (as macOS 26
    does): 1, 2, 3 when one of them does not. */

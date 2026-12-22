@@ -1,6 +1,6 @@
 /* Interposing of malloc, calloc, realloc and free (libinterposelibc.dylib, interpose-libc-lib.c) also reaches
    the calls inside the C library: the blocks of strdup, getline, realpath and asprintf come from the replacement,
-   and fclose gives the buffer of fopen back to it. The exit status is the number of the first check that
+   and fclose gives the buffer of fopen back to it. dlsym of a symbol that exists and dladdr do not call malloc. The exit status is the number of the first check that
    failed. */
 #include <dlfcn.h>
 #include <stdio.h>
@@ -11,9 +11,11 @@
 int lib_owned(const void* p);
 int lib_foreign(void);
 int lib_dlsym(void);
+int lib_dlfcn_mallocs(void);
 
 int main(int argc, char** argv) {
   (void)argc;
+  int dlfcn_mallocs = lib_dlfcn_mallocs(); /* first: before any dlsym of this thread */
   char* s = strdup("abc");
   if (!lib_owned(s) || strcmp(s, "abc"))
     return 1;
@@ -53,6 +55,8 @@ int main(int argc, char** argv) {
 
   if (lib_foreign())
     return 10;
+  if (dlfcn_mallocs)
+    return 11;
   printf("interpose-libc: ok\n");
   return 0;
 }
