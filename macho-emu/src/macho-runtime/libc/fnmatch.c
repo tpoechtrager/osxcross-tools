@@ -1,6 +1,6 @@
 /* fnmatch with the flags of Darwin (FNM_NOESCAPE, FNM_PATHNAME, FNM_PERIOD, FNM_LEADING_DIR, FNM_CASEFOLD), the
    algorithm of FreeBSD's fnmatch for single-byte characters: * backtracks to the last star only. A bracket without
-   its closing ] matches a literal [. */
+   its closing ] returns 2 once a character is left to match, as on macOS 26. */
 #include <ctype.h>
 #include <string.h>
 
@@ -54,7 +54,6 @@ int fnmatch(const char* pattern, const char* string, int flags) {
   const char *bt_pat = 0, *bt_str = 0;
 
   for (;;) {
-    const char* p = pattern;
     int c = (unsigned char)*pattern++, sc = (unsigned char)*string;
 
     switch (c) {
@@ -97,11 +96,9 @@ int fnmatch(const char* pattern, const char* string, int flags) {
         if (sc == '.' && (flags & PERIOD) && (string == str0 || ((flags & PATHNAME) && string[-1] == '/')))
           goto backtrack;
         int r = bracket(&pattern, sc, flags);
-        if (r < 0) { /* a literal [ */
-          pattern = p + 1;
-          if (sc != '[')
-            goto backtrack;
-        } else if (!r)
+        if (r < 0)
+          return 2;
+        if (!r)
           goto backtrack;
         string++;
         break;

@@ -1,0 +1,27 @@
+getdate "2020-01-02": NULL err 1
+getdate "2020-01-02": NULL err 2
+getdate "2020-01-02": NULL err 4
+getdate "2020-01-02": 2020-01-02 wday 4 yday 1 isdst 0
+getdate "2020-01-02 junk": 2020-01-02 wday 4 yday 1 isdst 0
+getdate "13:45:10": 13:45:10 isdst 0
+getdate "03/04/21 05:06": 2021-04-03 05:06:00 wday 6 yday 92 isdst 0
+getdate "nonsense": NULL err 7
+getdate "": NULL err 7
+getdate "2020-02-30": NULL err 8
+getdate "2020-02-31": NULL err 8
+getdate "2021-02-29": NULL err 8
+getdate "2020-02-29": 2020-02-29 wday 6 yday 59 isdst 0
+getdate "2020-01-02": NULL err 7
+getdate "1999": 1999-01-01 wday 5 yday 0 isdst 0
+getdate "7": 07:00:00 isdst 0
+getdate "99": 1999-01-01 wday 5 yday 0 isdst 0
+fnmatch:
+  "[a-": 2 2 2 2 1
+  "[a": 2 2 2 2 1
+  "[": 2 2 2 2 1
+  "[!": 2 2 2 2 1
+  "a[": 1 1 2 1 1
+  "a[b": 1 1 2 1 1
+  "[a-]": 0 1 1 1 1
+  "[a-z": 2 2 2 2 1
+  "*[" "ab": 2
