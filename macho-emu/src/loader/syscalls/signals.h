@@ -58,6 +58,10 @@ public:
   // abort() without a handler of SIGABRT, or after it returned: the program ends by SIGABRT.
   void abortProgram();
 
+  // The guest asked for SA_NOCLDWAIT (or SIG_IGN) for SIGCHLD. With --native the host never gets that flag: the
+  // loader reaps its helper itself, so sysWait() emulates it for the children of the guest.
+  bool noChildWait() const { return chldFlags & 32; }
+
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
   static int toHost(int sig);   // 0: no such signal on the host

@@ -452,8 +452,13 @@ void Signals::setHostAction(int sig) {
   sigfillset(&sa.sa_mask);
   sa.sa_flags = SA_RESTART | SA_SIGINFO;
 
-  if (sig == D_CHLD) { // the host reaps the children itself with SA_NOCLDWAIT, as xnu does
-    sa.sa_flags |= (chldFlags & D_SA_NOCLDSTOP ? SA_NOCLDSTOP : 0) | (chldFlags & D_SA_NOCLDWAIT ? SA_NOCLDWAIT : 0);
+  // The host reaps the children itself with SA_NOCLDWAIT, as xnu does. Not with --native: the helper is a child of
+  // the loader, which needs its status (sysWait() emulates SA_NOCLDWAIT there). Linux also reaps with SIG_IGN.
+  const bool reapsHelper = sig == D_CHLD && m.options().native;
+
+  if (sig == D_CHLD) {
+    sa.sa_flags |= (chldFlags & D_SA_NOCLDSTOP ? SA_NOCLDSTOP : 0) |
+                   (chldFlags & D_SA_NOCLDWAIT && !reapsHelper ? SA_NOCLDWAIT : 0);
   }
 
   if (sig == D_PIPE) {
@@ -461,7 +466,7 @@ void Signals::setHostAction(int sig) {
   } else if (act[sig].handler == 0) {
     sa.sa_handler = SIG_DFL;
   } else if (act[sig].handler == 1) {
-    sa.sa_handler = SIG_IGN;
+    sa.sa_handler = reapsHelper ? SIG_DFL : SIG_IGN; // SIG_DFL ignores SIGCHLD too
   } else {
     startWatcher();
     sa.sa_sigaction = onHostSignal;
