@@ -634,6 +634,19 @@ stdio_tty_check() {
     [ "$got" = "$(printf '1one two\n2E3three4P5')" ] || { echo "FAIL stdio-tty: terminal: got '$got'"; fail=$((fail+1)); }
   fi
 }
+# AddressSanitizer reports (tests/asan/run.sh builds its own programs for macOS, --native on x86_64 and arm64; skipped
+# without LLVM's ASan runtime).
+asan_check() {
+  case $EMU_ARCH in arm64|x86_64) ;; *) return;; esac
+  [ -n "$NATIVE_OPT" ] || [ "${EMU_ASAN_UNICORN:-0}" = 1 ] || return
+  [ "${EMU_PREBUILT:-0}" != 1 ] || return
+  local out rc
+  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=$EMU_ARCH EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan" \
+    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
+  case $out in *skipped*) echo "limit asan: $(echo "$out" | head -1)"; return;; esac
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -641,6 +654,7 @@ done
 if [ -z "$EMU_ONLY" ] || [[ thr-parallel =~ $EMU_ONLY ]]; then parallel_check; fi
 if [ -n "$EMU_ONLY" ] && [[ thr-cxx =~ $EMU_ONLY ]]; then cxx_threads_check; fi
 if [ -n "$EMU_ONLY" ] && [[ dlfcn =~ $EMU_ONLY ]]; then dlfcn_check; fi
+if [ -n "$EMU_ONLY" ] && [[ asan =~ $EMU_ONLY ]]; then asan_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -940,6 +954,7 @@ if [ -f "$RT/libc++.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
 fi
 [ -z "$EMU_ONLY" ] && cxx_threads_check
 [ -z "$EMU_ONLY" ] && dlfcn_check
+[ -z "$EMU_ONLY" ] && asan_check
 # zlib of the runtime directory (built with ZLIB=1): a program linked against libz of the SDK runs with libz.1.dylib.
 if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
   n=$((n+1))

@@ -1,0 +1,20 @@
+exit 134
+--- stdout
+before
+--- stderr
+=================================================================
+==PID==ERROR: AddressSanitizer: attempting double-free on 0xADDR in thread T0:
+#0 free (libclang_rt.asan_osx_dynamic.dylib)
+#1 main double-free.c:7:3
+
+0xADDR is located 0 bytes inside of 32-byte region [0xADDR,0xADDR)
+freed by thread T0 here:
+#0 free (libclang_rt.asan_osx_dynamic.dylib)
+#1 main double-free.c:5:3
+
+previously allocated by thread T0 here:
+#0 malloc (libclang_rt.asan_osx_dynamic.dylib)
+#1 main double-free.c:4:13
+
+SUMMARY: AddressSanitizer: double-free double-free.c:7:3 in main
+==PID==ABORTING

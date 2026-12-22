@@ -661,6 +661,25 @@ until the program touches its pages. Under Unicorn, `munmap` and `mprotect` of a
 a part of it) take time in proportion to the size of the mapping: about 15 seconds per terabyte for x86_64  
 and 6 minutes for arm64. `__mmap` and `__munmap` are `mmap` and `munmap`.
 
+### AddressSanitizer
+
+Programs that Clang built with `-fsanitize=address` for macOS use LLVM's `libclang_rt.asan_osx_dynamic.dylib`.  
+Put the dylib next to the program (the compiler adds `@executable_path` as an rpath). The tests in  
+[tests/asan/](tests/asan/) build about 20 such programs (heap, stack and global overflows, use after  
+free, double and invalid free, `memcpy` overlap, a null access, threads, C++) and compare exit status,  
+stdout and the report with the report of the same binary on macOS 26. `normalize.py` drops addresses,  
+offsets and the frames of other libraries first.
+
+```sh
+EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
+EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
+```
+
+`selftest.sh` runs them with `--native` on x86_64 and arm64 (`EMU_ASAN_UNICORN=1` adds Unicorn), and skips them when  
+the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
+(a host program, started with `posix_spawn`) or, without it, with `dladdr`. `tests/asan/run.sh` passes the host's  
+`llvm-symbolizer`; `sym-dladdr` points the variable to a missing program on purpose.
+
 ### Native mode
 
 `./emu-run-native ./program` is shorthand for `./emu-run --native --host-env ./program`.  

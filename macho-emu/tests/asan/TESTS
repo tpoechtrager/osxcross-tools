@@ -1,0 +1,23 @@
+# id source [VAR=value ...] [compiler options]
+# The expected report of each test (<id>.expected) is that of the same binary on macOS 26 (run.sh --gen-expected).
+heap-overflow-read heap-overflow-read.c
+heap-overflow-write heap-overflow-write.c
+heap-underflow heap-underflow.c
+stack-overflow stack-overflow.c
+global-overflow global-overflow.c
+use-after-free use-after-free.c
+use-after-return use-after-return.c ASAN_OPTIONS=detect_stack_use_after_return=1
+use-after-scope use-after-scope.c
+double-free double-free.c
+invalid-free invalid-free.c
+memcpy-overlap memcpy-overlap.c
+strcpy-overflow strcpy-overflow.c
+null-deref null-deref.c
+huge-alloc huge-alloc.c
+thread-use-after-free thread-use-after-free.c
+recover recover.c ASAN_OPTIONS=halt_on_error=0 -fsanitize-recover=address
+clean clean.c
+new-delete-mismatch new-delete-mismatch.cpp ASAN_OPTIONS=alloc_dealloc_mismatch=1
+cxx-vector cxx-vector.cpp
+sym-off heap-overflow-write.c ASAN_OPTIONS=symbolize=0
+sym-dladdr heap-overflow-write.c ASAN_SYMBOLIZER_PATH=/nonexistent/llvm-symbolizer
