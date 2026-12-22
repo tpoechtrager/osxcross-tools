@@ -336,10 +336,11 @@ TEST("$(inherited) many times in settings that refer to themselves") {
 
 TEST("a value that depends on the stack at many levels, to the step limit") {
   // Each level uses the one below three times, once through its own name,
-  // so no level is cached. A level costs one step: 10 levels take
-  // (3^11 - 1) / 2 = 88573 steps and give 3^10 "a". With 11 levels the
-  // steps run out at 100000; counting the steps in the same order (depth
-  // first, left to right) gives the 66663 "a" before.
+  // so no level is cached. A level costs one step, and one more for each
+  // KiB of its value: 10 levels take (3^11 - 1) / 2 = 88573 steps plus 222
+  // for the values of 3^7 "a" and more, and give 3^10 "a". With 11 levels
+  // the steps run out at 100000; counting the steps in the same order
+  // (depth first, left to right) gives the 66506 "a" before.
   for (int levels = 10; levels <= 11; ++levels) {
     settings::Table table;
     table.push("X", "a");
@@ -348,13 +349,56 @@ TEST("a value that depends on the stack at many levels, to the step limit") {
       table.push("X", "$(inherited)$(inherited)$(X)");
 
     table.push("Y", "y");
-    const std::string expected(levels == 10 ? 59049 : 66663, 'a');
+    const std::string expected(levels == 10 ? 59049 : 66506, 'a');
     CHECK_EQ(table.get("X"), expected);
     // A new expansion counts its steps from 0 again.
     CHECK_EQ(table.expand("$(X)"), expected);
     CHECK_EQ(join(table.getNames()), levels == 10 ? "X|Y" : "Y");
     CHECK_EQ(join(table.getWarnings()),
              levels == 10 ? "" : "the value of X needs too many steps");
+  }
+}
+
+TEST("long values count one step more for each KiB") {
+  // Each $(L:suffix) is one step, 64 for the 64 KiB value of L (the cache
+  // hit, or the first evaluation), and 64 for the input of the modifier.
+  // With M itself, 775 references take 1 + 775 * 129 = 99976 steps, and the
+  // 776th passes the limit of 100000.
+  const std::string long64k(65536, 'a');
+
+  for (int references = 775; references <= 776; ++references) {
+    settings::Table table;
+    table.push("L", long64k);
+    std::string m;
+
+    for (int i = 0; i < references; ++i)
+      m += "$(L:suffix)m";
+
+    table.push("M", m);
+    CHECK_EQ(table.get("M"), std::string(references, 'm'));
+    CHECK_EQ(join(table.getNames()), references == 775 ? "L|M" : "L");
+    CHECK_EQ(join(table.getWarnings()),
+             references == 775 ? "" : "the value of L needs too many steps");
+  }
+}
+
+TEST("values shorter than 1 KiB count one step as before") {
+  // 33334 references to a value of 1023 bytes take 33335 steps. With one
+  // byte more, a reference costs 3 steps (the step, the copy of the value
+  // and the pass of the modifier over it), 100003 in all.
+  for (size_t length = 1023; length <= 1024; ++length) {
+    settings::Table table;
+    table.push("L", std::string(length, 'a'));
+    std::string m;
+
+    for (int i = 0; i < 33334; ++i)
+      m += "$(L:suffix)";
+
+    table.push("M", m + "m");
+    CHECK_EQ(table.get("M"), "m");
+    CHECK_EQ(join(table.getNames()), length == 1023 ? "L|M" : "L");
+    CHECK_EQ(join(table.getWarnings()),
+             length == 1023 ? "" : "the value of L needs too many steps");
   }
 }
 

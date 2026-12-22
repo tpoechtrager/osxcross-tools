@@ -144,6 +144,10 @@ private:
   // 'below'.
   size_t pushContext(size_t below, const std::string &name,
                      size_t index) const;
+  // Adds the work on a value of 'length' bytes (a copy or a pass of a
+  // modifier) to the steps: one step for each KiB. False, with the outcome
+  // of the step limit, if the steps pass the limit.
+  bool chargeLength(const std::string &name, size_t length) const;
   void clearRepeated() const;
   void warn(const std::string &message) const;
 

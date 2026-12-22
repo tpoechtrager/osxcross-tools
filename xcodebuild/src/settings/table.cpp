@@ -216,7 +216,10 @@ std::string relativeTo(const std::string &path, const std::string &dir) {
 // Table::evaluated, and settings that refer to themselves through several
 // $(inherited) take exponential time. The limit is not Apple's; Apple's
 // xcodebuild takes exponential time for them (33 s for 15 levels of
-// "P = $(inherited)$(inherited)$(P)").
+// "P = $(inherited)$(inherited)$(P)"). References to a setting being
+// expanded can make values of megabytes, and the work on them grows with
+// their length: a value that a step returns is copied, and each modifier
+// passes over its input. Each of these counts one more step for each KiB.
 const size_t MaxSteps = 100000;
 
 // Not measured with Apple's xcodebuild; real projects nest a few levels.
@@ -408,6 +411,10 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
 
     if (known != evaluated.end()) {
       problems += known->second.problems;
+
+      if (!chargeLength(name, known->second.value.size()))
+        return std::string();
+
       return known->second.value;
     }
 
@@ -440,6 +447,8 @@ std::string Table::evaluateChain(const std::string &name, size_t below,
       entry.problems = problems - problemsBefore;
     }
 
+    // The work is done; a step after it meets the limit.
+    steps += value.size() / 1024;
     return value;
   }
 
@@ -557,6 +566,10 @@ std::string Table::expandReference(const std::string &inner, bool bare,
   size_t start = colon;
 
   while (start != std::string::npos) {
+    if (!chargeLength(reference == "inherited" ? name : reference,
+                      value.size()))
+      return std::string();
+
     const size_t end = expanded.find(':', start + 1);
     const std::string modifier = expanded.substr(
         start + 1, end == std::string::npos ? std::string::npos
@@ -614,6 +627,18 @@ size_t Table::pushContext(size_t below, const std::string &name,
 
   next.first->second = added.first->second;
   return added.first->second;
+}
+
+bool Table::chargeLength(const std::string &name, size_t length) const {
+  steps += length / 1024;
+
+  if (steps <= MaxSteps)
+    return true;
+
+  warn("the value of " + name + " needs too many steps");
+  ++problems;
+  ++cutoffs;
+  return false;
 }
 
 void Table::clearRepeated() const {
