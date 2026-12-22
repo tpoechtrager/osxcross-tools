@@ -657,6 +657,7 @@ fs-glob-print fs-glob-print 0
 fs-fts fs-fts 0
 fs-fts-print fs-fts-print 0
 fs-removefile fs-removefile 0
+fs-removefile-print fs-removefile-print 0
 fs-acl fs-acl 0
 fs-rename fs-rename 0"
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each

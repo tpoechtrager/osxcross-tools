@@ -2,8 +2,11 @@
    overwrite a regular file with one hard link before it is unlinked: random bytes (zeros for
    REMOVEFILE_SECURE_1_PASS_ZERO), in 1, 3, 7 or 35 passes. A host file system that writes elsewhere (copy on
    write, flash) keeps the old data whatever the flags say.
-   Without an error callback the first error ends the call. With one, REMOVEFILE_STOP ends it and the other
-   results continue; the call then succeeds. */
+   The behavior is that of macOS 26 (tests/selftest/fs-removefile-print.c): without REMOVEFILE_RECURSIVE a
+   directory is left alone and the call succeeds. Callbacks get the resolved path of a directory and of what is
+   below it. REMOVEFILE_STOP from the confirm or status callback ends the call successfully, removefile_cancel
+   makes it fail with ECANCELED. Without an error callback the first error ends the call. With one, only
+   REMOVEFILE_STOP ends it; otherwise the call goes on and succeeds. Unknown flags are ignored. */
 #include <errno.h>
 #include <fcntl.h>
 #include <fts.h>
@@ -33,8 +36,7 @@ enum {
   FLAG_3_PASS = 1 << 5,
   FLAG_1_PASS_ZERO = 1 << 6,
   FLAG_CROSS_MOUNT = 1 << 7,
-  FLAG_LONG_PATHS = 1 << 8,
-  FLAG_ALL = (1 << 12) - 1
+  FLAG_LONG_PATHS = 1 << 8
 };
 
 enum { KEY_CONFIRM = 1, KEY_CONFIRM_CTX, KEY_ERROR, KEY_ERROR_CTX, KEY_ERRNO, KEY_STATUS, KEY_STATUS_CTX, KEY_FTSENT };
@@ -148,35 +150,64 @@ fail: {
   }
 }
 
-/* Returns 1 when the call ends with the error E. */
+/* How a call goes on: GO, END (successfully) or FAIL (with errno set). */
+enum { GO, END, FAIL };
+
+static int cancelled(removefile_state_t state) {
+  if (!state || !state->cancelled)
+    return 0;
+  state->error_num = ECANCELED;
+  errno = ECANCELED;
+  return 1;
+}
+
 static int failed(removefile_state_t state, const char* path, int e) {
   if (state) {
     state->error_num = e;
 
-    if (state->error && state->error(state, path, state->error_ctx) != REMOVEFILE_STOP)
-      return 0;
+    if (state->error) {
+      int answer = state->error(state, path, state->error_ctx);
+
+      if (cancelled(state))
+        return FAIL;
+      if (answer != REMOVEFILE_STOP)
+        return GO;
+    }
   }
 
   errno = e;
-  return 1;
+  return FAIL;
 }
 
-static int confirm(removefile_state_t state, const char* path) {
-  return state && state->confirm ? state->confirm(state, path, state->confirm_ctx) : REMOVEFILE_PROCEED;
+/* The answer of the confirm callback in *ANSWER. */
+static int confirm(removefile_state_t state, const char* path, int* answer) {
+  *answer = REMOVEFILE_PROCEED;
+
+  if (state && state->confirm)
+    *answer = state->confirm(state, path, state->confirm_ctx);
+
+  if (cancelled(state))
+    return FAIL;
+  return *answer == REMOVEFILE_STOP ? END : GO;
 }
 
-/* Removes the file or the empty directory PATH; 1 when the call ends with an error. */
+static int removed(removefile_state_t state, const char* path) {
+  int answer = REMOVEFILE_PROCEED;
+
+  if (state && state->status)
+    answer = state->status(state, path, state->status_ctx);
+
+  if (cancelled(state))
+    return FAIL;
+  return answer == REMOVEFILE_STOP ? END : GO;
+}
+
+/* Removes the file or the empty directory PATH. */
 static int remove_one(removefile_state_t state, const char* accpath, const char* path, const struct stat* st,
                       unsigned flags) {
   if (S_ISDIR(st->st_mode) ? rmdir(accpath) : overwrite(accpath, st, flags) || unlink(accpath))
     return failed(state, path, errno);
-
-  if (state && state->status && state->status(state, path, state->status_ctx) == REMOVEFILE_STOP) {
-    errno = ECANCELED;
-    return 1;
-  }
-
-  return 0;
+  return removed(state, path);
 }
 
 static int remove_tree(char* path, removefile_state_t state, unsigned flags) {
@@ -184,52 +215,50 @@ static int remove_tree(char* path, removefile_state_t state, unsigned flags) {
   int options = FTS_PHYSICAL | (flags & FLAG_CROSS_MOUNT ? 0 : FTS_XDEV) | (flags & FLAG_LONG_PATHS ? 0 : FTS_NOCHDIR);
   FTS* fts = fts_open(argv, options, NULL);
   FTSENT* e;
-  int rc = 0;
+  int next = GO, answer;
 
   if (!fts)
-    return -1;
+    return FAIL;
 
-  while (!rc && (errno = 0, e = fts_read(fts))) {
-    if (state) {
+  while (next == GO && (errno = 0, e = fts_read(fts))) {
+    if (state)
       state->ent = e;
 
-      if (state->cancelled) {
-        errno = ECANCELED;
-        rc = -1;
-        break;
-      }
+    if (cancelled(state)) {
+      next = FAIL;
+      break;
     }
 
-    switch (e->fts_info) {
-      case FTS_DNR:
-      case FTS_ERR:
-      case FTS_NS:
-        rc = -failed(state, e->fts_path, e->fts_errno);
-        break;
-      case FTS_DP:
-        if (!e->fts_number && !(e->fts_level == FTS_ROOTLEVEL && (flags & FLAG_KEEP_PARENT)))
-          rc = -remove_one(state, e->fts_accpath, e->fts_path, e->fts_statp, flags);
-        break;
-      default: {
-        int answer = confirm(state, e->fts_path);
+    if (e->fts_info == FTS_DP) {
+      if (e->fts_number)
+        continue;
+      if (e->fts_level == FTS_ROOTLEVEL && (flags & FLAG_KEEP_PARENT))
+        next = removed(state, e->fts_path); /* the status callback is called, too */
+      else
+        next = remove_one(state, e->fts_accpath, e->fts_path, e->fts_statp, flags);
+      continue;
+    }
 
-        if (answer == REMOVEFILE_STOP) {
-          errno = ECANCELED;
-          rc = -1;
-        } else if (answer == REMOVEFILE_SKIP) {
-          if (e->fts_info == FTS_D) {
-            e->fts_number = 1;
-            fts_set(fts, e, FTS_SKIP);
-          }
-        } else if (e->fts_info != FTS_D) {
-          rc = -remove_one(state, e->fts_accpath, e->fts_path, e->fts_statp, flags);
-        }
+    /* an entry that cannot be read is confirmed, too */
+    next = confirm(state, e->fts_path, &answer);
+
+    if (next != GO)
+      break;
+
+    if (answer == REMOVEFILE_SKIP) {
+      if (e->fts_info == FTS_D) {
+        e->fts_number = 1;
+        fts_set(fts, e, FTS_SKIP);
       }
+    } else if (e->fts_info == FTS_DNR || e->fts_info == FTS_ERR || e->fts_info == FTS_NS) {
+      next = failed(state, e->fts_path, e->fts_errno);
+    } else if (e->fts_info != FTS_D) {
+      next = remove_one(state, e->fts_accpath, e->fts_path, e->fts_statp, flags);
     }
   }
 
-  if (!rc && errno)
-    rc = -1;
+  if (next == GO && errno)
+    next = FAIL;
 
   int saved = errno;
 
@@ -238,14 +267,15 @@ static int remove_tree(char* path, removefile_state_t state, unsigned flags) {
   if (state)
     state->ent = NULL;
   errno = saved;
-  return rc;
+  return next;
 }
 
 int removefileat(int fd, const char* path, removefile_state_t state, removefile_flags_t flags) {
-  char full[PATH_MAX];
+  char full[PATH_MAX], resolved[PATH_MAX];
   struct stat st;
+  int answer, next;
 
-  if (!path || (flags & ~(removefile_flags_t)FLAG_ALL)) {
+  if (!path) {
     errno = EINVAL;
     return -1;
   }
@@ -261,10 +291,6 @@ int removefileat(int fd, const char* path, removefile_state_t state, removefile_
     }
     if (fcntl(fd, F_GETPATH, dir) < 0)
       return -1;
-    if (!*path) {
-      errno = ENOENT;
-      return -1;
-    }
     if (snprintf(full, sizeof full, "%s/%s", dir, path) >= (int)sizeof full) {
       errno = ENAMETOOLONG;
       return -1;
@@ -277,38 +303,25 @@ int removefileat(int fd, const char* path, removefile_state_t state, removefile_
     state->error_num = 0;
   }
 
-  if (lstat(path, &st))
-    return -1;
+  int missing = lstat(path, &st) ? errno : 0;
 
-  if (S_ISDIR(st.st_mode)) {
-    if (flags & FLAG_RECURSIVE) {
-      char* copy = strdup(path);
+  if (!missing && S_ISDIR(st.st_mode)) {
+    if (!realpath(path, resolved))
+      return -1;
 
-      if (!copy)
-        return -1;
+    if (flags & FLAG_RECURSIVE)
+      return remove_tree(resolved, state, flags) == FAIL ? -1 : 0;
 
-      int rc = remove_tree(copy, state, flags);
-      int saved = errno;
-
-      free(copy);
-      errno = saved;
-      return rc;
-    }
-
-    if (flags & FLAG_KEEP_PARENT)
-      return 0;
+    next = confirm(state, resolved, &answer);
+    if (next == GO && answer != REMOVEFILE_SKIP)
+      next = removed(state, resolved);
+  } else {
+    next = confirm(state, path, &answer);
+    if (next == GO && answer != REMOVEFILE_SKIP)
+      next = missing ? failed(state, path, missing) : remove_one(state, path, path, &st, flags);
   }
 
-  int answer = confirm(state, path);
-
-  if (answer == REMOVEFILE_STOP) {
-    errno = ECANCELED;
-    return -1;
-  }
-
-  if (answer == REMOVEFILE_SKIP)
-    return 0;
-  return -remove_one(state, path, path, &st, flags);
+  return next == FAIL ? -1 : 0;
 }
 
 int removefile(const char* path, removefile_state_t state, removefile_flags_t flags) {

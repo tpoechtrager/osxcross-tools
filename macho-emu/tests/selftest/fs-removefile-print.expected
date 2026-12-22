@@ -1,0 +1,467 @@
+all callbacks: t 7 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+keep parent: t 7 0x3
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: t f
+plain file: f 7 0
+  confirm f         
+  status  f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f
+plain file, recursive: f 7 0x1
+  confirm f         
+  status  f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f
+plain file, keep parent: f 7 0x2
+  confirm f         
+  status  f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f
+directory, not recursive: t 7 0
+  confirm t         
+  status  t         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+directory, not recursive, keep parent: t 7 0x2
+  confirm t         
+  status  t         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+directory, not recursive, no callbacks: t -1 0
+  rc 0
+  left: t t/d t/d/e t/d/e/f f
+empty directory: t 7 0
+  confirm t         
+  status  t         
+  rc 0 state errno 0
+  left: t f
+directory, not recursive, status stops: t 7 0
+  confirm t         
+  status  t         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+unknown flag: t -1 0x10001
+  rc 0
+  left: f
+missing: none 7 0
+  confirm none      
+  error   none       errno 2
+  rc 0 state errno 2
+  left: t t/d t/d/e t/d/e/f f
+missing, recursive: none 7 0x1
+  confirm none      
+  error   none       errno 2
+  rc 0 state errno 2
+  left: t t/d t/d/e t/d/e/f f
+missing, no callbacks: none -1 0x1
+  rc -1 errno 2
+  left: t t/d t/d/e t/d/e/f f
+empty path:  7 0
+  confirm           
+  error              errno 2
+  rc 0 state errno 2
+  left: t t/d t/d/e t/d/e/f f
+below a file: f/x 7 0
+  confirm f/x       
+  error   f/x        errno 20
+  rc 0 state errno 20
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 1 at t
+ : t 3 0x1
+  confirm t         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 1 at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  rc -1 errno 66 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 1 at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  rc -1 errno 66 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 2 at t
+ : t 3 0x1
+  confirm t         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 2 at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 2 at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+status answers 1 at t
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+status answers 1 at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+status answers 1 at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+status answers 2 at t
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+status answers 2 at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  rc 0 state errno 0
+  left: t f
+status answers 2 at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  rc 0 state errno 0
+  left: t t/d t/d/e f
+confirm answers 1 for a file
+ : f 3 0
+  confirm f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+status answers 1 for a file
+ : f 3 0
+  confirm f         
+  status  f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f
+confirm answers 2 for a file
+ : f 3 0
+  confirm f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+status answers 2 for a file
+ : f 3 0
+  confirm f         
+  status  f         
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f
+confirm cancels at t
+ : t 3 0x1
+  confirm t         
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+confirm cancels at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+confirm cancels at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+status cancels at t
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc -1 errno 89 state errno 89
+  left: f
+status cancels at t/d
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  rc -1 errno 89 state errno 89
+  left: t f
+status cancels at t/d/e/f
+ : t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e f
+confirm answers 1, with an error callback
+ : t 7 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+confirm answers 2, with an error callback
+ : t 7 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+confirm cancels a file: f 3 0
+  confirm f         
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+confirm cancels, not recursive: t 3 0
+  confirm t         
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+status cancels a file: f 3 0
+  confirm f         
+  status  f         
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f
+missing, error stops: none 4 0
+  error   none       errno 2
+  rc -1 errno 2 state errno 2
+  left: t t/d t/d/e t/d/e/f
+missing, status only: none 2 0
+  rc -1 errno 2 state errno 2
+  left: t t/d t/d/e t/d/e/f
+link to a directory: tl 3 0x1
+  confirm tl        
+  status  tl        
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+  link 0
+tree with a link: t 3 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  confirm t/d/e/f   
+  status  t/d/e/f   
+  status  t/d/e     
+  status  t/d       
+  status  t         
+  rc 0 state errno 0
+  left: f
+error answers 0 at t/d/e/f
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 0 at t/d/e
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 0 at t/d
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 0 at t
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 1 at t/d/e/f
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 1 at t/d/e
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 1 at t/d
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 1 at t
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 2 at t/d/e/f
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  rc -1 errno 13 state errno 13
+  left: t t/d t/d/e t/d/e/f f
+error answers 2 at t/d/e
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  rc -1 errno 66 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 2 at t/d
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  rc -1 errno 66 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+error answers 2 at t
+ : t 6 0x1
+  error   t/d/e/f    errno 13
+  error   t/d/e      errno 66
+  error   t/d        errno 66
+  error   t          errno 66
+  rc -1 errno 66 state errno 66
+  left: t t/d t/d/e t/d/e/f f
+unchangeable, no callbacks: t -1 0x1
+  rc -1 errno 13
+  left: t t/d t/d/e t/d/e/f f
+unchangeable, only status: t 2 0x1
+  rc -1 errno 13 state errno 13
+  left: t t/d t/d/e t/d/e/f f
+t/d mode 600
+ : t 7 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d/e     
+  error   t/d/e      errno 13
+  error   t/d        errno 66
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d f
+ no callbacks: t -1 0x1
+  rc -1 errno 13
+  left: t t/d f
+t/d mode 0
+ : t 7 0x1
+  confirm t         
+  confirm t/d       
+  confirm t/d       
+  error   t/d        errno 13
+  error   t          errno 66
+  rc 0 state errno 66
+  left: t t/d f
+ no callbacks: t -1 0x1
+  rc -1 errno 13
+  left: t t/d f
+unchangeable parent, not recursive: t/d 7 0
+  confirm t/d       
+  status  t/d       
+  rc 0 state errno 0
+  left: t t/d t/d/e t/d/e/f f
+unchangeable directory, file: t/d/e/f 7 0
+  confirm t/d/e/f   
+  error   t/d/e/f    errno 13
+  rc 0 state errno 13
+  left: t t/d t/d/e t/d/e/f f
+error cancels: t 4 0x1
+  error   t/d/e/f    errno 13
+  rc -1 errno 89 state errno 89
+  left: t t/d t/d/e t/d/e/f f
+removefileat
+  rc 0
+  left: t t/d t/d/e f
+  rc -1 errno 9
+  rc -1 errno 20
+  rc 0
+  confirm t/d       
+  confirm t/d/e     
+  rc 0 state errno 0
+state: get 0 value 0, set unknown -1 errno 22, get unknown -1 errno 22
+free 0 0
