@@ -230,7 +230,7 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 
 | Command | What it builds |
 |---|---|
-| `make loader` | `build/loader/emu-run` and the symlinks `emu-run` and `emu-run-native`. Use `make CXX=clang++ loader` to build with Clang. |
+| `make loader` | `build/loader/emu-run` and the symlinks `emu-run` and `emu-run-native`. Clang builds it by default. Use `make CXX=g++ loader` to build with GCC. |
 | `make helpers` | The four Linux helpers in `build/native-runner/`. |
 | `make rt` | Missing runtimes and those whose sources or `env.sh` changed. See `tmp/<variant>.log` for the compiler and linker commands. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |

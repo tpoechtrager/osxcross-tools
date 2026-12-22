@@ -7,7 +7,10 @@
 #   make UNICORN_DLOPEN=0   link the system libunicorn directly (it must then be installed to run --native too)
 #   (macOS: Unicorn mode only; cmake must be in PATH, see README)
 #   make UNICORN=0  build without Unicorn (only a native runner)
-CXX ?= g++
+# Make predefines CXX, so "CXX ?=" would keep its g++.
+ifeq ($(origin CXX),default)
+CXX := clang++
+endif
 CXXFLAGS ?= -std=c++14 -O2 -Wall
 UNICORN ?= 1
 UNICORN_SYSTEM ?= 1
