@@ -13,6 +13,16 @@ arm64:macabi arm64:macos
 x86_64:ios-sim x86_64:tvos-sim x86_64:watchos-sim x86_64:xros-sim x86_64:macabi x86_64:macos
 i386:macos"
 mkdir -p tmp
+# The libraries of OPTLIBS: a runtime is also built again when one of them has no marker file yet.
+opts=
+if [ -n "${OPTLIBS:-}" ]; then
+  . src/macho-runtime/optlibs/optlib-names.sh
+  opts=$(optlib_list "$OPTLIBS") || exit 1
+fi
+has_opts() {
+  local o
+  for o in $opts; do [ -f "$1/optlib-$o" ] || return 1; done
+}
 # The first build fetches compiler-rt and libunwind and builds ld64, which takes several minutes. Do it
 # here, with a message on the terminal, not hidden in the log of the first variant.
 EMU_ARCH=armv7 bash -c '. ./env.sh >/dev/null && llvm_src compiler-rt/lib/builtins libunwind $([ "${LIBCXX:-1}" = 1 ] && echo libcxx libcxxabi libc) >/dev/null &&
@@ -46,7 +56,7 @@ for v in $VARIANTS; do
   if [ $force = 0 ] && [ -f "$rt/libc.a" ] &&
     [ -z "$(find src/macho-runtime -type f ! -name build-all.sh -newer "$rt/libc.a" -print -quit)" ] &&
     [ ! env.sh -nt "$rt/libc.a" ] && { [ "${LIBCXX:-1}" != 1 ] || [ -f "$rt/libc++.1.dylib" ] || [ -f "$rt/libc++.skipped" ]; } &&
-    { [ "${ZLIB:-1}" != 1 ] || [ -f "$rt/libz.1.dylib" ]; }; then
+    { [ "${ZLIB:-1}" != 1 ] || [ -f "$rt/libz.1.dylib" ]; } && has_opts "$rt"; then
     continue
   fi
   # V=0: the output of build.sh goes only to tmp/<name>.log, not to the terminal.

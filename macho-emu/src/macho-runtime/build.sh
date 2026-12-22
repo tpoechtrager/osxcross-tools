@@ -567,4 +567,5 @@ if [ $A64 = 1 ] && [ "$EMU_PLATFORM" = macos ] && [ "${COREFOUNDATION:-1}" = 1 ]
     /System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration \
     "$O/usrlib/systemconfiguration.o" "$O/CoreFoundation"
 fi
+[ -n "${OPTLIBS:-}" ] && . "$B/src/macho-runtime/optlibs/build-optlibs.sh"
 echo "Done: $O"

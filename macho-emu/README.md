@@ -234,6 +234,7 @@ The helpers need `clang` and `ld.lld` in `PATH`. You can override them with `CC=
 | `make helpers` | The four Linux helpers in `build/native-runner/`. |
 | `make rt` | Missing runtimes and those whose sources or `env.sh` changed. The compiler and linker commands are also in `tmp/<variant>.log`. |
 | `make rt-all` | All available runtimes. Use this after switching SDKs or compilers. |
+| `make rt OPTLIBS=all` | The runtimes with the [optional libraries](#optional-libraries). |
 | `make rt LIBCXX=0 ZLIB=0` | The runtimes without libc++ and zlib. Both are built by default (see [Dynamic linking](#dynamic-linking)) and take about 10 s per runtime longer (36% on iPhoneOS 11.4: 1:01 min without, 1:23 min with, for armv7, armv7s and arm64). Use `make rt-all` to add them to runtimes that already exist. |
 | `make V=0` | The same as `make`, without the output of the ld64 and runtime builds and of the downloads. |
 | `make clean` | Removes `build/` and keeps the downloads and tools in `tmp/`. |
@@ -366,6 +367,25 @@ from the runtime directory by its file name. `build.sh` builds these:
 With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
 message that names the option. [libcxx.cpp](tests/selftest/libcxx.cpp) and  
 [zlib.c](tests/selftest/zlib.c) run in `selftest.sh` when the runtime has the dylibs.  
+
+#### Optional libraries
+
+`OPTLIBS` adds open source libraries of `/usr/lib` to the runtimes. It is off by default. The value is  
+`all` or names from the table, separated by spaces or commas:
+
+```sh
+make rt OPTLIBS="ncurses edit"
+make rt-all OPTLIBS=all
+```
+
+`make rt` builds a runtime again when it lacks one of the selected libraries. A build without `OPTLIBS`  
+removes them. The sources are release archives that are downloaded into `tmp/optlibs/` and checked against  
+their SHA-256. A library whose stub the SDK of a platform does not have is skipped there. A program linked  
+against the SDK finds the library in the runtime directory.
+
+| Name | Files | Source and license | Contents |
+|---|---|---|---|
+| `iconv` | `libiconv.2.dylib` | The `iconv` of the runtime's C library (`libc/iconv.c`), no third party code. | The encodings of the C library only (UTF-8, UTF-16, UTF-32, ISO-8859-1, ASCII). |
 
 ### C++ libraries and ARM exceptions
 

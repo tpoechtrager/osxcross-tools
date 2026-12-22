@@ -183,8 +183,11 @@ Image* DynLoader::find(const std::string& name, Image* img, bool& found, bool no
                                    "@loader_path/libatomic.1.dylib"};
   found = true;
 
+  // A runtime built with OPTLIBS=iconv has a libiconv of its own.
+  bool ownIconv = name == "/usr/lib/libiconv.2.dylib" && isFile(joinPath(rtDir, "libiconv.2.dylib"));
+
   for (const char* p : provided) {
-    if (name == p) {
+    if (name == p && !ownIconv) {
       return STANDIN;
     }
   }

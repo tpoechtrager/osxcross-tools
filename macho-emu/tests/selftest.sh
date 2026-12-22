@@ -1168,6 +1168,20 @@ ubsan_check() {
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^ubsan '; echo "FAIL ubsan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
+# The libraries of OPTLIBS that the runtime has: for each a program linked against the SDK's stub.
+# optlib_check <name> <dylib of the runtime> <compiler arguments>...
+optlib_check() {
+  local name=$1 lib=$2 rc; shift 2
+  [ -f "$RT/$lib" ] && [ "${EMU_PREBUILT:-0}" != 1 ] || return 0
+  n=$((n+1)); rm -f "$OUT/optlib-$name"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" "$B/tests/selftest/optlib-$name.c" "$@" -o "$OUT/optlib-$name" > "$OUT/optlib-$name.ld.log" 2>&1
+  if [ ! -x "$OUT/optlib-$name" ]; then echo "FAIL optlib-$name: does not build"; fail=$((fail+1)); return; fi
+  (cd "$OUT" && exec "$EMU_RUN" $RUN_OPT --timeout 300 "$OUT/optlib-$name") > "$OUT/optlib-$name.out" 2> "$OUT/optlib-$name.err"; rc=$?
+  [ $rc = 0 ] || { echo "FAIL optlib-$name: check $rc failed: $(tail -1 "$OUT/optlib-$name.err")"; fail=$((fail+1)); }
+}
+optlibs_check() {
+  optlib_check iconv libiconv.2.dylib -liconv
+}
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue
   for mode in $MODES; do check $id $mode; done
@@ -1187,6 +1201,7 @@ if [ -n "$EMU_ONLY" ] && [[ personality =~ $EMU_ONLY ]]; then personality_check;
 if [ -n "$EMU_ONLY" ] && [[ os-version =~ $EMU_ONLY ]]; then os_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ system-version =~ $EMU_ONLY ]]; then system_version_check; fi
 if [ -n "$EMU_ONLY" ] && [[ framework-standins =~ $EMU_ONLY ]]; then framework_standin_check; fi
+if [ -n "$EMU_ONLY" ] && [[ optlibs =~ $EMU_ONLY ]]; then optlibs_check; fi
 [ -n "$EMU_ONLY" ] && { # isatty and TIOCGWINSZ (tcgetattr always fails): no terminal for a pipe, and, when script (util-linux) exists, a terminal of the
 # size that stty sets in a pseudo-terminal.
 tm=${MODES%% *}; [ "$tm" = none ] && tm=
@@ -1535,6 +1550,7 @@ if [ -f "$RT/libz.1.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ]; then
     [ $rc = 0 ] || { echo "FAIL zlib: check $rc failed: $(tail -1 "$OUT/zlib.err")"; fail=$((fail+1)); }
   fi
 fi
+[ -z "$EMU_ONLY" ] && optlibs_check
 # The Objective-C runtime (objc/, marked by the file objc-runtime in the runtime directory) and CoreFoundation
 # (corefoundation/, marked by corefoundation-runtime): programs linked against the SDK's libobjc and CoreFoundation,
 # whose output must be what macOS 26 printed.
