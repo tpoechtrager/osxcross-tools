@@ -1,12 +1,13 @@
 /* The network interfaces of the host: getifaddrs, and the if_* functions from the same list. The loader gives the
    addresses in Darwin's layouts (src/loader/syscalls/net-interfaces.cpp). */
 #include <errno.h>
+#include <sys/types.h>
+#include <sys/socket.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/socket.h>
 #include <emunet.h>
 
 /* Keep in sync with Record in net-interfaces.cpp. */
