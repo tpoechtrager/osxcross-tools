@@ -437,6 +437,11 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
 #endif
 
   if (!exec) {
+    // The host would run a script whose interpreter is a script.
+    if (!loader && execError(file) == ENOEXEC) {
+      throw std::system_error(ENOEXEC, std::generic_category());
+    }
+
     prepareChildTimes();
   }
 
@@ -766,12 +771,27 @@ void Syscalls::sysSpawn(uint64_t r0) {
     const bool setExec = attr.flags & SpawnSetExec;
     int pid = -1;
 
-    auto start = [&](const std::string& file) {
+    auto run = [&](const std::string& file, const std::vector<std::string>& args) {
       if (setExec) {
-        startProcess(true, file, argv, env, nullptr, &attr);
+        startProcess(true, file, args, env, nullptr, &attr);
       }
 
-      return startProcess(false, file, argv, env, &actions, &attr);
+      return startProcess(false, file, args, env, &actions, &attr);
+    };
+
+    auto start = [&](const std::string& file) {
+      try {
+        return run(file, argv);
+      } catch (std::system_error& e) {
+        if (!(flags & 1) || e.code().value() != ENOEXEC) {
+          throw;
+        }
+      }
+
+      // Like Darwin's posix_spawnp: the shell runs a file that exec does not know.
+      std::vector<std::string> args = {"sh", file};
+      args.insert(args.end(), argv.begin() + (argv.empty() ? 0 : 1), argv.end());
+      return run("/bin/sh", args);
     };
 
     if (setExec) {

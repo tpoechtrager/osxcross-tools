@@ -447,6 +447,8 @@ that it inherits. `posix_spawn` supports the file actions `addopen`, `addclose`,
 `SETSIGMASK`, `SETSIGDEF`, `SETSID`, `RESETIDS`, `SETEXEC` and `CLOEXEC_DEFAULT`. Other flags,  
 such as `POSIX_SPAWN_START_SUSPENDED`, make `posix_spawn` fail with `ENOTSUP`. `posix_spawnp`  
 searches the `PATH` of the caller, as on Darwin, not the one of the new environment.  
+As on Darwin, `execve` and `posix_spawn` fail with `ENOEXEC` for a script whose interpreter is a script, and  
+`posix_spawnp` runs a file that fails with `ENOEXEC` with `/bin/sh`.  
 `waitpid`, `wait3` and `wait4` report the status with Darwin's signal numbers and the resource usage of  
 the child, with `ru_maxrss` in bytes.
 

@@ -12,6 +12,8 @@ int test_execv(const char*, char* const*) __asm__("_execv");
 int test_execl(const char*, const char*, ...) __asm__("_execl");
 int test_posix_spawn(pid_t*, const char*, const posix_spawn_file_actions_t*, const posix_spawnattr_t*, char* const*,
                      char* const*) __asm__("_posix_spawn");
+int test_posix_spawnp(pid_t*, const char*, const posix_spawn_file_actions_t*, const posix_spawnattr_t*, char* const*,
+                      char* const*) __asm__("_posix_spawnp");
 int test_spawn_actions_init(posix_spawn_file_actions_t*) __asm__("_posix_spawn_file_actions_init");
 int test_spawn_actions_destroy(posix_spawn_file_actions_t*) __asm__("_posix_spawn_file_actions_destroy");
 int test_spawn_actions_close(posix_spawn_file_actions_t*, int) __asm__("_posix_spawn_file_actions_addclose");
@@ -27,6 +29,7 @@ int test_spawnattr_setflags(posix_spawnattr_t*, short) __asm__("_posix_spawnattr
 #define execv test_execv
 #define execl test_execl
 #define posix_spawn test_posix_spawn
+#define posix_spawnp test_posix_spawnp
 #define posix_spawn_file_actions_init test_spawn_actions_init
 #define posix_spawn_file_actions_destroy test_spawn_actions_destroy
 #define posix_spawn_file_actions_addclose test_spawn_actions_close
