@@ -635,6 +635,11 @@ private:
     return recv(fd, &c, 1, MSG_PEEK | MSG_DONTWAIT) == 0;
   }
 
+  static bool hungUp(int fd) {
+    pollfd p = {fd, POLLIN, 0};
+    return poll(&p, 1, 0) > 0 && (p.revents & POLLHUP);
+  }
+
   static bool unixSocket(int fd) {
     sockaddr_storage ss;
     socklen_t sl = sizeof ss;
@@ -830,7 +835,8 @@ int64_t NetCall::run(NetOp op) {
       int have = shutSides.count(fd) ? shutSides[fd] : 0;
 
       if (!(have & 1) && peerClosed(fd)) {
-        have |= unixSocket(fd) ? 3 : 1;
+        // A peer of AF_UNIX that closed shuts both sides; one that only shut its write side does not.
+        have |= unixSocket(fd) && hungUp(fd) ? 3 : 1;
       }
 
       if (have & need) {

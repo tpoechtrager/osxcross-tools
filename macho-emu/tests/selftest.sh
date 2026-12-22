@@ -225,7 +225,8 @@ pty-ctty pty-ctty 0 -- --timeout 60
 pty-pgrp pty-pgrp 0 -- --timeout 60
 attrlist attrlist 0 -- --timeout 60
 attrlist-volume attrlist-volume 0 -- --timeout 60
-sysv-ipc sysv-ipc 0 -- --timeout 60"
+sysv-ipc sysv-ipc 0 -- --timeout 60
+libc-darwin-io libc-darwin-io 0 -- --timeout 60"
 fi
 # MAP_JIT memory and the JIT write-protection functions (GCC's heap trampolines for nested functions).
 if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
@@ -248,6 +249,14 @@ libc-match-uuid libc-match-uuid 0
 libc-getdate libc-getdate 0
 bsd-compat bsd-compat 0
 getopt-long getopt-long 0
+args-layout args-layout 0 -- --env A=1 --env BB=22
+stack-min stack-min 0
+netdb-services netdb-services 0
+pipe2 pipe2 0
+unix-shutdown unix-shutdown 0
+exec-reused-stdin exec-reused-stdin 0 -- --timeout 60
+fd-getpath fd-getpath 0
+spawn-chdir spawn-chdir 0 -- --timeout 60
 strftime strftime 0
 chdir chdir 0
 fs-stat fs-stat 0

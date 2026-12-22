@@ -169,10 +169,9 @@ void Syscalls::inheritForExec(bool on) {
     }
   }
 
+  // A pipe or file that took the number of a closed standard descriptor was made with close-on-exec on the host.
   for (int fd = 0; fd <= 2; fd++) {
-    if (cloexec.count(fd)) {
-      fcntl(fd, F_SETFD, on ? FD_CLOEXEC : 0);
-    }
+    fcntl(fd, F_SETFD, on && cloexec.count(fd) ? FD_CLOEXEC : 0);
   }
 }
 
@@ -187,18 +186,41 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
                            const SpawnAttr* attr) {
   std::string self = selfExePath();
 
+  // A relative path is looked up in the working directory that the file actions set for the child.
+  std::string file = path;
+
+  if (actions && !path.empty() && path[0] != '/') {
+    std::string dir;
+
+    for (auto& a : *actions) {
+      if (a.kind == Action::Chdir) {
+        dir = a.path[0] == '/' || dir.empty() ? a.path : joinPath(dir, a.path);
+      } else if (a.kind == Action::Fchdir) {
+        std::string d;
+
+        if (!hostDescriptorPath(a.fd, d)) {
+          dir = d;
+        }
+      }
+    }
+
+    if (!dir.empty()) {
+      file = joinPath(dir, path);
+    }
+  }
+
 #ifdef __APPLE__
   // A macOS host runs Mach-O files itself: only the program of this run is emulated again.
   char rp1[4096], rp2[4096];
-  const bool again = realpath(path.c_str(), rp1) &&
+  const bool again = realpath(file.c_str(), rp1) &&
                      realpath(machine.options().program.c_str(), rp2) && !strcmp(rp1, rp2);
 #else
-  const bool again = isMachO(path);
+  const bool again = isMachO(file);
 #endif
   const bool loader = !self.empty() && again;
 
   if (loader) {
-    if (access(path.c_str(), X_OK) != 0) { // the loader itself is executable, the program must be too
+    if (access(file.c_str(), X_OK) != 0) { // the loader itself is executable, the program must be too
       throw std::system_error(errno, std::generic_category());
     }
 
@@ -427,10 +449,13 @@ int Syscalls::startProcess(bool exec, std::string path, std::vector<std::string>
     }
   }
 
-  // Standard descriptors never have close-on-exec on the host.
+  // Standard descriptors never have close-on-exec on the host. One that took the number of a closed one was made
+  // with it.
   for (int fd = 0; fd <= 2; fd++) {
     if ((closeDefault || cloexec.count(fd)) && !named.count(fd)) {
       posix_spawn_file_actions_addclose(&fa, fd);
+    } else {
+      fcntl(fd, F_SETFD, 0);
     }
   }
 

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/resource.h>
@@ -586,6 +587,31 @@ int pipe(int fds[2]) {
   return 0;
 }
 
+/* New in macOS 27; the SDK declares it weak, and programs built for older versions call it when their configure
+   script found it. The flags are set after the pipe is made, not atomically. */
+#ifndef O_CLOEXEC /* SDKs before iOS 5 */
+#define O_CLOEXEC 0x1000000
+#endif
+
+int pipe2(int fds[2], int flags) {
+  if (flags & ~(O_CLOEXEC | O_NONBLOCK)) {
+    errno = EINVAL;
+    return -1;
+  }
+
+  if (pipe(fds))
+    return -1;
+
+  for (int i = 0; i < 2; i++) {
+    if ((flags & O_CLOEXEC) && fcntl(fds[i], F_SETFD, FD_CLOEXEC))
+      return -1;
+    if ((flags & O_NONBLOCK) && fcntl(fds[i], F_SETFL, O_NONBLOCK))
+      return -1;
+  }
+
+  return 0;
+}
+
 /* PATH search over execve with the current environ (not the original environment: setenv must count).
    ENOENT and ENOTDIR go on to the next directory, EACCES is remembered. */
 int execvp(const char* file, char* const argv[]) {
@@ -818,6 +844,19 @@ int setegid(gid_t g) {
 
 int setregid(gid_t r, gid_t e) {
   return id_result((r == (gid_t)-1 || id_ok(r, getgid(), getegid())) && (e == (gid_t)-1 || id_ok(e, getgid(), getegid())));
+}
+
+/* The ids cannot change after the start, so only a difference of the real and effective ids counts. */
+int issetugid(void) {
+  return getuid() != geteuid() || getgid() != getegid();
+}
+
+/* The emulator cannot change the group list, so the call fails also for root. */
+int setgroups(int n, const gid_t* groups) {
+  (void)n;
+  (void)groups;
+  errno = EPERM;
+  return -1;
 }
 
 /* The nice value of the process is kept here (without effect on the host) and starts at 0 in every process. Other

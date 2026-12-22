@@ -150,6 +150,12 @@ int close(int fd) {
   return 0;
 }
 
+/* libuv calls this name of close. */
+int close_nocancel(int fd) __asm("_close$NOCANCEL");
+int close_nocancel(int fd) {
+  return close(fd);
+}
+
 int unlink(const char* path) {
   int r = emu_unlink(path);
 

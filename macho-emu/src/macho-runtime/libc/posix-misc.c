@@ -252,6 +252,15 @@ int utimes(const char* path, const struct timeval tv[2]) {
   return utimensat(-2, path, ts, 0);
 }
 
+int lutimes(const char* path, const struct timeval tv[2]) {
+  struct timespec ts[2];
+
+  if (!tv)
+    return utimensat(-2 /* AT_FDCWD */, path, 0, 0x0020 /* AT_SYMLINK_NOFOLLOW */);
+  to_timespec(tv, ts);
+  return utimensat(-2, path, ts, 0x0020);
+}
+
 void srandomdev(void) {
   srandom(arc4random());
 }

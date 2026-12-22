@@ -1112,7 +1112,7 @@ Real implementations of the functions that are easy to miss:
 
 - Files: `open` and `openat` (with the flags of Darwin and its errno values), `read`, `write`, `readv`,  
   `writev`, `pread`, `pwrite`, `lseek`, `rename`, `unlink`, `mkdir`, `rmdir`, `chdir`, `fchdir`, `mkstemp`,  
-  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `mkfifo`, `mkfifoat`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `futimes`, `futimens`, `umask`, `dup`,  
+  `mkstemps`, `mkostemp`, `mkostemps`, `mkdtemp`, `mkfifo`, `mkfifoat`, `chmod`, `chown`, `truncate`, `ftruncate`, `utimes`, `lutimes`, `futimes`, `futimens`, `umask`, `dup`,  
   `dup2`, `pipe`, `fsync`, `flock`, `realpath`, `access`.  
   `stat`, `lstat`, `fstat` and `fstatat` fill every field of `struct stat` of the SDK, including the  
   nanoseconds and the birth time (the modification time on a host without it). `statfs`, `fstatfs`,  
@@ -1132,7 +1132,7 @@ Real implementations of the functions that are easy to miss:
 - Processes: `fork`, `execve`, `execv`, `execvp`, `execl`, `execle`, `execlp`, `posix_spawn`,  
   `posix_spawnp`, `waitpid`, `wait3`, `wait4`, `system`. `execvp` searches `PATH` of the current  
   environment (default `/usr/bin:/bin`).  
-- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `getpgrp`,  
+- Ids and limits from the host: `getuid`, `geteuid`, `getgid`, `getegid`, `getgroups`, `setgroups` (fails with `EPERM`, the list cannot be changed), `issetugid`, `getpgrp`,  
   `getpgid`, `setpgid`, `getsid`, `setsid`, `getrlimit` and `setrlimit` (with Darwin's resource  
   numbers; `RLIMIT_STACK` is the stack of the program, `--stack-mb`, and cannot be changed), `getrusage`  
   (with `--native` only the time of the loader, not of the helper that runs the program).  
@@ -1185,11 +1185,12 @@ Real implementations of the functions that are easy to miss:
   byte steps up to 32768 and whole pages above.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
-  `getsockopt`, `poll`, `select`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
+  `getsockopt`, `poll`, `select` (also `select$DARWIN_EXTSN`), `sendfile`, `sendmsg_x`, `recvmsg_x`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`
   (`FIONBIO`, `FIONREAD`). A socket is a host socket: AF_UNIX, AF_INET and AF_INET6 work like on the host, and the loader
   converts `sockaddr` (with `sa_len`), `msghdr`, the constants and the errno values to Darwin's. `getaddrinfo`,
   `getnameinfo`, `gethostbyname`, `gethostbyname2` and `gethostbyaddr` resolve through the host, so they see the
-  host's `/etc/hosts` and DNS configuration. `inet_pton` and `inet_ntop` handle IPv6, and there are `inet_aton`,
+  host's `/etc/hosts` and DNS configuration. `getservbyname`, `getservbyport`, `getprotobyname` and `getprotobynumber` read the host's `/etc/services` and  
+  `/etc/protocols`. `inet_pton` and `inet_ntop` handle IPv6, and there are `inet_aton`,
   `inet_addr` and `inet_ntoa`. The options are those of `SOL_SOCKET` that programs set (`SO_REUSEADDR`, `SO_REUSEPORT`,
   `SO_KEEPALIVE`, `SO_LINGER`, `SO_SNDBUF`, `SO_RCVBUF`, `SO_SNDTIMEO`, `SO_RCVTIMEO`, `SO_ERROR`, `SO_TYPE`,
   `SO_NOSIGPIPE`), `TCP_NODELAY`, `TCP_MAXSEG`, `TCP_KEEPALIVE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `IPV6_V6ONLY` and the IP
@@ -1203,7 +1204,7 @@ Real implementations of the functions that are easy to miss:
   `ENOPROTOOPT`; an accepted socket has `O_NONBLOCK` when the listening socket has it; `select` ignores a
   descriptor that is not open and lies beyond the descriptor table (25 entries, then 50, 100, 200, ...) and fails with
   `EBADF` for one inside it.
-  There is no `getifaddrs` or `sendfile`.
+  There is no `getifaddrs`.
 - `kqueue`, `kevent` and `kevent64` ([syscalls/kqueue.cpp](src/loader/syscalls/kqueue.cpp)), with the filters  
   `EVFILT_READ` and `EVFILT_WRITE` (pipes, sockets, terminals and files, with the byte counts in `data` and  
   `EV_EOF`), `EVFILT_TIMER` (all units, `NOTE_ABSOLUTE`, periodic timers count the expirations),  
