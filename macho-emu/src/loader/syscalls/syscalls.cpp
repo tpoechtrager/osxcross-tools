@@ -43,6 +43,10 @@ void Syscalls::dispatchCall() {
     return;
   }
 
+  if (machine.cpu().isVforkChild() && parentRuns(num)) {
+    return;
+  }
+
   switch (num) {
     case guest::Call::Exit: // exit(status)
       machine.exitStatus = (int)(r0 & 0xff);
@@ -414,25 +418,20 @@ void Syscalls::dispatchCall() {
       sysProcess(r0, r1, r2);
       return;
 
-    case guest::Call::Fork: { // fork: the host child continues with a copy of the emulator state
-      pid_t pid = machine.cpu().forkProcess([&] { return machine.sigs.fork(); });
+    case guest::Call::Fork:
+      sysFork(false);
+      return;
 
-      if (pid == 0) {
-        machine.sched.forkChild();
-        machine.armWatchdog();
-        children.clear();
-        kqueues.forkChild();
-
-        if (machine.gdb) {
-          machine.gdb->forked();
-        }
-      } else if (pid > 0) {
-        children.insert(pid);
+    case guest::Call::Vfork:
+      // The one place that decides whether vfork shares the memory. Green threads: the other threads of the parent could
+      // not run meanwhile, and the child could not wait for a lock that one of them holds.
+      if (machine.cpu().canVfork() && (machine.cpu().realThreads() || !machine.sched.multi())) {
+        sysFork(true);
+      } else {
+        machine.setRet(-darwin::NotSupported);
       }
 
-      machine.setRet(pid < 0 ? -processError(errno) : pid);
       return;
-    }
 
     case guest::Call::LegacySpawn:
       sysSpawnLegacy(r0, r1, r2);

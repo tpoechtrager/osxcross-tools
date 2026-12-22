@@ -3,6 +3,7 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <vector>
 
 class AddrRanges {
 public:
@@ -29,24 +30,13 @@ public:
   // The lowest range of SIZE bytes (a multiple of PAGE) that fits, followed by one page that
   // stays unmapped, or false. The block in use is [*addr, *addr + size).
   bool alloc(uint64_t size, uint64_t page, uint64_t* addr) {
-    for (auto it = free_.begin(); it != free_.end(); ++it) {
-      if (it->second - it->first < size + page) {
-        continue;
-      }
+    return allocFrom(floor_, size, page, addr) || (floor_ && allocFrom(0, size, page, addr));
+  }
 
-      uint64_t a = it->first, e = it->second;
-      free_.erase(it);
-
-      if (a + size + page < e) {
-        free_[a + size + page] = e;
-      }
-
-      used_[a] = {a + size, true};
-      *addr = a;
-      return true;
-    }
-
-    return false;
+  // While ON, alloc returns a range that has been released since then only when no other fits.
+  void hold(bool on) {
+    held_ = on;
+    floor_ = 0;
   }
 
   // Give back a block that alloc returned and was not used, with its guard page.
@@ -152,13 +142,73 @@ public:
     return true;
   }
 
+  // The state as words for another process, and back: load moves W to the word after it.
+  void save(std::vector<uint64_t>& out) const {
+    out.insert(out.end(), {lo_, hi_, free_.size(), used_.size()});
+
+    for (auto& f : free_) {
+      out.insert(out.end(), {f.first, f.second});
+    }
+
+    for (auto& u : used_) {
+      out.insert(out.end(), {u.first, u.second.end, u.second.guard});
+    }
+  }
+
+  void load(const uint64_t*& w) {
+    lo_ = w[0];
+    hi_ = w[1];
+    uint64_t frees = w[2], uses = w[3];
+    free_.clear();
+    used_.clear();
+    hold(false);
+
+    for (w += 4; frees; frees--, w += 2) {
+      free_[w[0]] = w[1];
+    }
+
+    for (; uses; uses--, w += 3) {
+      used_[w[0]] = {w[1], w[2] != 0};
+    }
+  }
+
 private:
   struct Used {
     uint64_t end;
     bool guard; // the page after end is reserved and stays unmapped
   };
 
+  bool allocFrom(uint64_t from, uint64_t size, uint64_t page, uint64_t* addr) {
+    for (auto it = free_.begin(); it != free_.end(); ++it) {
+      const uint64_t s = it->first, e = it->second, a = s > from ? s : from;
+
+      if (a >= e || e - a < size + page) {
+        continue;
+      }
+
+      free_.erase(it);
+
+      if (s < a) {
+        free_[s] = a;
+      }
+
+      if (a + size + page < e) {
+        free_[a + size + page] = e;
+      }
+
+      used_[a] = {a + size, true};
+      *addr = a;
+      return true;
+    }
+
+    return false;
+  }
+
   void put(uint64_t s, uint64_t e) {
+    if (held_ && e > floor_) {
+      floor_ = e;
+    }
+
     auto n = free_.lower_bound(s);
 
     if (n != free_.end() && n->first == e) {
@@ -179,6 +229,8 @@ private:
   }
 
   uint64_t lo_ = 0, hi_ = 0;
+  uint64_t floor_ = 0; // the highest end of a range that was released while held_
+  bool held_ = false;
   std::map<uint64_t, uint64_t> free_; // start -> end
   std::map<uint64_t, Used> used_;     // start -> end of the blocks in use
 };

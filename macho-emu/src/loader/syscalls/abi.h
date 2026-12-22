@@ -45,6 +45,7 @@ enum Call : uint64_t {
   Spawn = 0x1007,
   Wait = 0x1008,
   Fork = 0x1009,
+  Vfork = 0x11f0, // -ENOTSUP: the runtime copies the process with Fork
   Execve = 0x100a,
   LegacySpawn = 0x100b,
   Execv = 0x100c,

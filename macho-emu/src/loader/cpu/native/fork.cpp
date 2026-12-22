@@ -3,6 +3,7 @@
 // a shared mapping of both, which a fork would not copy: the pages that exist go to new memfds first, and the child maps
 // those over the old ones. The new helper is not a child of the new loader. A pipe that only the loader holds open (the
 // lifeline) ends it with the loader, and the loader addresses it through a pidfd.
+// vfork makes the two processes in the same way, but the child keeps the mappings of the parent (vfork.cpp).
 #ifndef __APPLE__
 #include "native.h"
 #include "support/fds.h"
@@ -216,6 +217,13 @@ int NativeCpu::copyMemory(ForkMemory& f) {
   return 0;
 }
 
+static void waitEnd(int pidfd) {
+  pollfd p = {pidfd, POLLIN, 0};
+
+  while (poll(&p, 1, -1) < 0 && errno == EINTR) {
+  }
+}
+
 // Real threads: stops the other threads of the program, also those that start meanwhile. They are in the loader or
 // wait in the helper then, and none changes the memory. They stay so until releaseOthers. False: the program ends.
 bool NativeCpu::holdOthers(std::vector<Chan*>& held) {
@@ -255,11 +263,12 @@ void NativeCpu::releaseOthers(std::vector<Chan*>& held) {
   held.clear();
 }
 
-
-pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
+// SHARE: vfork. The child then uses the memory as it is, and the other threads need not stop.
+pid_t NativeCpu::copyProcess(const std::function<pid_t()>& hostFork, Vfork* share) {
   Chan& ch = C();
   std::vector<Chan*> held;
   ForkMemory memory;
+  std::vector<uint64_t> ranges;
   int sv[2] = {-1, -1}, life[2] = {-1, -1}, table = -1, helperFd = -1, error = 0;
   pid_t helperPid = -1, result = -1;
 
@@ -267,11 +276,15 @@ pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
     sendBlock(ch, false); // start the threads that this one has created
   }
 
-  if (real && !holdOthers(held)) {
+  if (real && !share && !holdOthers(held)) {
     error = EAGAIN;
   }
 
-  if (!error) {
+  if (!error && !share && isVforkChild() && !parentRanges(ranges)) {
+    error = EAGAIN;
+  }
+
+  if (!error && !share) {
     error = copyMemory(memory);
   }
 
@@ -298,8 +311,8 @@ pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
     std::vector<uint64_t> regs = ch.regs;
     uint64_t kind = 0;
 
-    ops.push_back({ForkLife, 0, 0, 0, life[0], true, nullptr});
-    ops.push_back({Fork, 0, 0, 0, sv[1], true, nullptr});
+    ops.push_back({ForkLife, 0, 0, 0, life[0], true, nullptr, false});
+    ops.push_back({Fork, 0, 0, 0, sv[1], true, nullptr, false});
     life[0] = sv[1] = -1;
     sendBlock(ch, false);
 
@@ -323,7 +336,19 @@ pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
     result = hostFork();
 
     if (result == 0) {
-      becomeChild(ch, memory, table);
+      becomeChild(ch, table);
+
+      if (share) {
+        joinParent(*share);
+      } else {
+        takeCopies(memory);
+
+        if (isVforkChild()) {
+          leaveParent();
+          handler->loadRanges(ranges);
+        }
+      }
+
       close(ch.sock);
       ch.sock = sv[0];
       closeLife();
@@ -347,10 +372,24 @@ pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
 #endif
   }
 
-  for (int fd : {sv[0], sv[1], life[0], life[1], table, helperFd}) {
+  for (int fd : {sv[0], sv[1], life[0], life[1], table}) {
     if (fd >= 0) {
       close(fd);
     }
+  }
+
+  if (share && result > 0) {
+    serveVfork(ch, *share);
+
+    if (!ended) {
+      hostWait(true);
+      waitEnd(helperFd); // when its loader was killed, the new helper runs the program a moment longer
+      hostWait(false);
+    }
+  }
+
+  if (helperFd >= 0) {
+    close(helperFd);
   }
 
   releaseOthers(held);
@@ -359,7 +398,13 @@ pid_t NativeCpu::forkProcess(const std::function<pid_t()>& hostFork) {
 }
 
 // The rest of the state in the child: only the thread of CH exists, in this process and in the helper.
-void NativeCpu::becomeChild(Chan& ch, ForkMemory& f, int table) {
+void NativeCpu::becomeChild(Chan& ch, int table) {
+  for (Vfork* v : vforks) { // of other threads of the parent
+    close(v->sock);
+  }
+
+  vforks.clear();
+
   // The other threads' channels are never deleted: they waited on their condition variables, and destroying one with a
   // waiter blocks.
   for (auto& w : workers) {
@@ -399,9 +444,12 @@ void NativeCpu::becomeChild(Chan& ch, ForkMemory& f, int table) {
       throw Fail(EXIT_INTERNAL, "cannot map the memory for the threads after a fork");
     }
 
-    ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, table, true, nullptr});
+    ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, table, true, nullptr, false});
   }
+}
 
+// The child maps the copies of the memory over the mappings of the parent.
+void NativeCpu::takeCopies(ForkMemory& f) {
   for (auto& p : f.parts) {
     split(p.start);
     split(p.end);
@@ -458,10 +506,7 @@ void NativeCpu::killForkedHelper(bool wait) {
   signalHelper(SIGKILL);
 
   if (wait && pidFd >= 0) {
-    pollfd p = {pidFd, POLLIN, 0};
-
-    while (poll(&p, 1, -1) < 0 && errno == EINTR) {
-    }
+    waitEnd(pidFd);
   }
 }
 } // namespace native

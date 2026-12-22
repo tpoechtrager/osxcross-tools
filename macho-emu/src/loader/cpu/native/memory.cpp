@@ -184,7 +184,7 @@ bool NativeCpu::protect(uint64_t addr, uint64_t size, int prot) {
     }
   }
 
-  ops.push_back({MappingOp::Protect, addr, size, (uint64_t)prot, -1, false, nullptr});
+  ops.push_back({MappingOp::Protect, addr, size, (uint64_t)prot, -1, false, nullptr, false});
   return true;
 }
 
@@ -203,7 +203,7 @@ bool NativeCpu::unmap(uint64_t addr, uint64_t size) {
     it = regions.erase(it);
   }
 
-  ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false, nullptr});
+  ops.push_back({MappingOp::Unmap, addr, size, 0, -1, false, nullptr, false});
   return true;
 }
 
@@ -272,7 +272,7 @@ bool NativeCpu::mapFile(uint64_t addr, uint64_t size, int prot, const Bytes& d, 
   }
 
   regions[addr] = r;
-  ops.push_back({MappingOp::MapPrivate, addr, fp, (uint64_t)prot | (d.fileOff() + off) / PAGE << 8, ffd, true, nullptr});
+  ops.push_back({MappingOp::MapPrivate, addr, fp, (uint64_t)prot | (d.fileOff() + off) / PAGE << 8, ffd, true, nullptr, false});
 
   if (size > fp) {
     regions[rest.start] = rest;
@@ -387,9 +387,9 @@ bool NativeCpu::mapBacked(uint64_t addr, uint64_t size, int prot, int fd, uint64
     r.file = true;
     regions[addr] = r;
     if (shm) {
-      ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr});
+      ops.push_back({MappingOp::MapShm, addr, fb, (uint64_t)prot | (uint64_t)fd << 8, -1, false, nullptr, false});
     } else {
-      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true, nullptr});
+      ops.push_back({MappingOp::MapShared, addr, fb, (uint64_t)prot | off / PAGE << 8, ffd, true, nullptr, false});
     }
   }
 
@@ -581,7 +581,7 @@ bool NativeCpu::mapLocal(const Region& r) {
 // The helper maps the memory of R.
 void NativeCpu::pushMap(const Region& r) {
   ops.push_back({MappingOp::MapShared, r.start, r.end - r.start, (uint64_t)r.prot | r.off / PAGE << 8, r.mem->fd, false,
-                 r.mem});
+                 r.mem, r.shared});
 }
 
 void NativeCpu::forgetFileback(uint64_t a, uint64_t e) {

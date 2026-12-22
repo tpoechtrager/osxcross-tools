@@ -101,7 +101,11 @@ pid_t fork(void) {
   return pid;
 }
 
-/* The child has a copy of the memory here, and the parent goes on at once. */
-pid_t vfork(void) {
-  return copy_process();
+/* The end of vfork (macho-runtime/syscalls) when the loader returned the error R. ENOTSUP: the child cannot share the
+   memory with the parent here, so it gets a copy, and the parent goes on at once. */
+int emu_vfork_failed(int r) {
+  if (r == -ENOTSUP)
+    return copy_process();
+  errno = -r;
+  return -1;
 }

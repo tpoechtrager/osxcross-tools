@@ -16,6 +16,11 @@ public:
 
   void dispatch();
 
+  // The child of a vfork (syscalls/vfork.cpp, CpuHandler::callOfChild): run its call here; the state of its mappings.
+  void callOfChild(int fd);
+  std::vector<uint64_t> saveRanges() const;
+  void loadRanges(const std::vector<uint64_t>& words);
+
   // The posix_spawn attributes, with Darwin's flag values and signal sets.
   struct SpawnAttr {
     uint32_t flags = 0;
@@ -47,6 +52,7 @@ public:
 
 private:
   friend class Kqueues;
+  static const int NoChildFile = -2;
   Machine& machine;
   std::set<uint64_t> vmPages; // page numbers of vm_allocate and vm_remap
   AddrRanges lowMap, highMap; // mmap below 4 GB, and for 64-bit guests above it (memory.cpp)
@@ -79,6 +85,12 @@ private:
     std::string path;
   };
 
+  void sysFork(bool share);
+  bool parentRuns(uint64_t num);
+  void shareMemory(int more);
+  int sharing = 0;      // children of vfork that use the memory of this process now
+  uint64_t vmFloor = 0; // while there are any: vm_allocate starts at this page
+  int childFile = NoChildFile; // while a call of the child of a vfork runs: the file to map, or -1
   void dispatchCall();
   void dispatchTraced();
   void memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2);

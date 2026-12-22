@@ -1300,15 +1300,24 @@ directory gives `EPERM`, as on Darwin.
 `st_rdev` of `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/console`, `/dev/ptmx` and the pseudo
 terminals has the major and minor numbers of Darwin (`/dev/null` is 3, 2).  
 
-`fork` copies the process in all modes. `vfork` does the same: the child has its own memory, and the parent does  
-not wait for it. As on macOS, the child has only the thread that called `fork`, no pending signal, no timer and no  
-kqueue, and the functions of `pthread_atfork` run in both processes. The locks of the C library and of the malloc  
-zones are free in the child. With `--native`:
+`fork` copies the process in all modes. As on macOS, the child has only the thread that called `fork`, no pending  
+signal, no timer and no kqueue, and the functions of `pthread_atfork` run in both processes. The locks of the C library  
+and of the malloc zones are free in the child. `vfork` makes such a copy with Unicorn, and the parent does not wait for  
+the child.
+
+With `--native`:
 
 - `fork` copies the memory that the program has written at once, not page by page on the first write.  
   Creating the child and waiting for it took about 12 ms with 10 MB, 90 ms with 200 MB and 300 ms with 1 GB on a PC,  
   and 27 ms, 160 ms and 890 ms on a Dimensity 9000 (both under load).  
-  `posix_spawn` copies nothing. A program with much memory that only starts other programs is faster with it.
+  `posix_spawn` and `vfork` copy nothing.
+- `vfork` shares the memory with the child until it calls `exec` or `_exit`, and the calling thread of the parent waits  
+  until then. macOS 26 copies the memory, and the parent does not wait. A program that uses `vfork` as POSIX allows (only  
+  `exec` or `_exit` in the child) does not notice the difference, only one that changes variables in the child does.  
+  `vfork` and `exec` took 2 to 7 ms on the PC and 7 ms on the Dimensity 9000, with 10 MB as with 1 GB.
+- `vfork` copies like `fork` with `--green-threads` when the program has more than one thread, in the child of another  
+  `vfork`, and on a host without `pidfd_open` (Linux before 5.3).
+- In the child of `vfork`, `dlopen` and `dlclose` fail until `exec`.
 - `fork` fails with `ENOMEM` without memory for the copy, and with `EAGAIN` without processes or descriptors.  
   The parent goes on as before.
 - `execve` ends the program with exit status 119 when the host cannot start the file for a reason that the loader does  

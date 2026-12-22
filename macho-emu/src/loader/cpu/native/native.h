@@ -155,7 +155,19 @@ public:
 
   void shutdown() override;
 
-  pid_t forkProcess(const std::function<pid_t()>& hostFork) override;
+  pid_t forkProcess(const std::function<pid_t()>& hostFork) override {
+    return copyProcess(hostFork, nullptr);
+  }
+
+  // vfork.cpp
+  bool canVfork() const override;
+  pid_t vforkProcess(const std::function<pid_t()>& hostFork) override;
+
+  bool isVforkChild() const override {
+    return parent.count != nullptr;
+  }
+
+  void parentCall(int fd) override;
 
   void forkLock(bool on) override {
     if (on) {
@@ -234,6 +246,7 @@ private:
     int fd;
     bool owned;                   // the descriptor is ours to close
     std::shared_ptr<Backing> mem; // keeps the descriptor open otherwise
+    bool shared;                  // Region::shared
   };
 
   CpuHandler* handler;
@@ -299,12 +312,44 @@ private:
   // fork.cpp
   struct ForkMemory;
   int copyMemory(ForkMemory& f);
+  struct Vfork;
+  pid_t copyProcess(const std::function<pid_t()>& hostFork, Vfork* share);
   bool holdOthers(std::vector<Chan*>& held);
   void releaseOthers(std::vector<Chan*>& held);
-  void becomeChild(Chan& ch, ForkMemory& f, int table);
+  void becomeChild(Chan& ch, int table);
+  void takeCopies(ForkMemory& f);
   bool helperRuns() const;
   void closeLife();
   void killForkedHelper(bool wait);
+
+  // vfork.cpp. A child of vfork that has not started a program yet, in the parent.
+  struct Vfork {
+    int sock = -1, childSock = -1;
+    uint32_t* count = nullptr; // shared with the child: the number of changes of the mappings since the vfork
+    std::vector<Op> changes;   // those that the child does not have yet
+  };
+
+  std::vector<Vfork*> vforks;
+
+  struct { // in the child
+    int sock = -1; // -1 also when the parent has ended
+    uint32_t* count = nullptr;
+    uint32_t seen = 0;
+  } parent;
+
+  struct Request;
+  struct Reply;
+  void noteChanges(const std::vector<Op>& done);
+  void wakeVforks();
+  void serveVfork(Chan& ch, Vfork& v);
+  bool answer(Chan& ch, Vfork& v, const Request& q, int fd);
+  void joinParent(Vfork& v);
+  void leaveParent();
+  bool askParent(Request& q, int fd, Reply& r, int* state);
+  bool parentRanges(std::vector<uint64_t>& words);
+  bool syncMemory();
+  void takeChange(Op o);
+  void dropLocal(uint64_t a, uint64_t e);
 
   Chan mainChan; // the first thread; with the green threads the only channel
   std::vector<std::unique_ptr<Chan>> workers;

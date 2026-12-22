@@ -201,6 +201,36 @@ their owners do not exist in the child. A static lock is registered with `EMU_FO
 ([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)): a thread that holds a lock may only take one of a  
 higher rank. Register every new lock that a child may need.
 
+### vfork with `--native`
+
+`vfork` of macOS 26 copies the memory, and the parent does not wait. The emulator shares the memory instead, because the  
+copy is what makes `fork` slow. The system call `Vfork` in [syscalls.cpp](src/loader/syscalls/syscalls.cpp) is the only  
+place that decides this. When it returns `ENOTSUP`, the runtime copies as for `fork`.
+
+The two new processes come from the same code as for `fork` (`copyProcess`), without the copy of the memory: the program's  
+memory is `MAP_SHARED` in the loader and the helper, so both new processes have it already. Everything else is a copy,  
+such as descriptors, working directory and signals. The rest is in [cpu/native/vfork.cpp](src/loader/cpu/native/vfork.cpp):
+
+- The calling thread of the parent waits without the lock of the loader (`serveVfork`), so the other threads go on. The  
+  wait ends when the child's end of a socket closes, through `exec` (close-on-exec) or the end of the child's loader, and  
+  its helper has ended too.
+- All mappings belong to the parent. The child sends it each system call that changes mappings (`parentRuns` in  
+  [syscalls/vfork.cpp](src/loader/syscalls/vfork.cpp)), with the descriptor of the file to map. The waiting thread runs  
+  the call and sends the changes back, and the child repeats them in its loader and its helper. A new system call that  
+  maps or unmaps memory must be added to `parentRuns`.
+- Other threads of the parent can change mappings as well. A counter in shared memory tells the child, which asks for the  
+  changes at its next system call and after a fault, and then repeats the instruction. Until then it would reach the old  
+  memory at an address that was unmapped and given out again. `mmap` and `vm_allocate` therefore do not reuse addresses  
+  that were released while such a child exists, unless no other range is free.
+- When the parent has ended, the child can still call `exec` and `_exit`, but a call that changes mappings ends it with  
+  an error of the loader (exit status 119).
+- `fork` in the child copies the memory, and its child takes over the list of address ranges from the parent (`saveRanges`).
+- The runtime does not take the locks of the C library, because their owners go on running in the parent. The stub of  
+  `vfork` keeps the return address in a register, because the child overwrites the stack below its caller.
+
+With green threads the other threads of the parent could not run while it waits, and the child could wait forever for a  
+lock that one of them holds. `vfork` therefore shares only while the program has one thread.
+
 The loader built with `-fsanitize=thread` (`make -C src/loader CXX=clang++ CXXFLAGS="-std=c++14  
 -O1 -g -fsanitize=thread" OUT=...`) runs the thread and fork tests of x86_64 without a report (`TSAN_OPTIONS=die_after_fork=0`).
 

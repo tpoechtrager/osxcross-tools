@@ -111,7 +111,7 @@ NativeCpu::NativeCpu(ArchKind arch, const std::vector<std::string>& argv, CpuHan
   guestWord = arch == ARCH_ARM64_32 ? 4 : slots->wsize;
 
   if (arch == ARCH_ARM64_32) {
-    ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr});
+    ops.push_back({Addr32, 0, 0, 0, -1, false, nullptr, false});
   }
 
   try {
@@ -308,7 +308,7 @@ bool NativeCpu::run(uint64_t start, uint64_t, uint64_t timeout_us, uint64_t coun
 
   if (count != sliceUs) {
     sliceUs = count;
-    ops.push_back({SetSlice, count, 0, 0, -1, false, nullptr});
+    ops.push_back({SetSlice, count, 0, 0, -1, false, nullptr, false});
   }
 
   mainChan.regs[slots->pc] = start & wmask;
@@ -378,14 +378,14 @@ Cpu::Context NativeCpu::contextSave() {
 
   slotUsed[s] = true;
   c->slot = (int)s;
-  ops.push_back({CtxSave, s, 0, 0, -1, false, nullptr});
+  ops.push_back({CtxSave, s, 0, 0, -1, false, nullptr, false});
   return c;
 }
 
 void NativeCpu::contextRestore(Context ctx) {
   Ctx* c = static_cast<Ctx*>(ctx);
   C().regs = c->regs;
-  ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr});
+  ops.push_back({CtxRestore, (uint64_t)c->slot, 0, 0, -1, false, nullptr, false});
 }
 
 void NativeCpu::contextFree(Context ctx) {
@@ -400,6 +400,8 @@ void NativeCpu::contextFree(Context ctx) {
 
 // The instruction that the helper trapped: syscall, int $0x80 or svc.
 void NativeCpu::trapped() {
+  syncMemory();
+
   if (x86) {
     handler->syscallInsn();
   } else if (i386) {
@@ -443,7 +445,7 @@ void NativeCpu::pushName() {
   uint64_t w[3] = {};
 
   memcpy(w, name.data(), name.size());
-  ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr});
+  ops.push_back({SetName, w[0], w[1], w[2], -1, false, nullptr, false});
 }
 
 void NativeCpu::launch() {
@@ -533,6 +535,11 @@ void NativeCpu::sendBlock(Chan& ch, bool go) {
   ch.running = go;
   std::vector<Op> pending;
   pending.swap(ops);
+
+  if (!vforks.empty()) {
+    noteChanges(pending);
+  }
+
   size_t i = 0;
   const size_t CHUNK = 128;
   const size_t rb = (size_t)slots->nregs * slots->wsize;
@@ -853,6 +860,7 @@ void NativeCpu::endProgram(std::exception_ptr e) {
 
 void NativeCpu::wakeAll() {
   endCv.notify_all();
+  wakeVforks();
 
   for (auto& kv : chans) {
     kv.second->cv.notify_all();
@@ -1065,6 +1073,11 @@ void NativeCpu::serve(Chan& ch, std::unique_lock<std::mutex>& l) {
 
     ch.started = true;
 
+    if (kind == TrapFault && syncMemory()) { // another thread of the parent of a vfork may have mapped the address
+      sendBlock(ch);
+      continue;
+    }
+
     if (kind == TrapThreadExit) {
       close(ch.sock);
       ch.sock = -1;
@@ -1137,7 +1150,7 @@ int NativeCpu::runThreads(uint64_t start, uint64_t timeout_us) {
   }
 
   shared = static_cast<uint8_t*>(p);
-  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr});
+  ops.push_back({RealThreads, (uint64_t)guestWord, 0, 0, fd, true, nullptr, false});
   sendBlock(mainChan);
   serve(mainChan, l);
   return awaitEnd(l);
@@ -1200,8 +1213,8 @@ int NativeCpu::spawnThread(uint64_t pc, uint64_t sp, uint64_t a0, uint64_t a1, u
   *record(*ch) = Shared();
   ch->running = true; // it runs when the helper has the request
   chans[id] = raw;
-  ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr});
-  ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr});
+  ops.push_back({Spawn, pc, sp, 0, sv[1], true, nullptr, false});
+  ops.push_back({SpawnArgs, a0, a1, (uint64_t)raw->record, -1, false, nullptr, false});
   workers.push_back(std::move(ch));
   live++;
 

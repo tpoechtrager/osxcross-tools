@@ -62,6 +62,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Spawn, "Spawn", Result::PosErrno, true},
     {guest::Call::Wait, "Wait", Result::NegErrno, true},
     {guest::Call::Fork, "Fork", Result::NegErrno, true},
+    {guest::Call::Vfork, "Vfork", Result::NegErrno, true},
     {guest::Call::Execve, "Execve", Result::NegErrno, false},
     {guest::Call::LegacySpawn, "LegacySpawn", Result::PosErrno, true},
     {guest::Call::Execv, "Execv", Result::NegErrno, false},

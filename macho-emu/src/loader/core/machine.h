@@ -38,6 +38,18 @@ public:
     calls.dispatch();
   }
 
+  void callOfChild(int fd) override {
+    calls.callOfChild(fd);
+  }
+
+  std::vector<uint64_t> saveRanges() override {
+    return calls.saveRanges();
+  }
+
+  void loadRanges(const std::vector<uint64_t>& words) override {
+    calls.loadRanges(words);
+  }
+
   // For the scheduler and the runners.
   Cpu& cpu() {
     return *cpu_;

@@ -108,6 +108,10 @@ void Syscalls::unmapRange(uint64_t a, uint64_t e) {
       next++;
     }
 
+    if (sharing) {
+      vmFloor = std::max(vmFloor, next);
+    }
+
     m.unmap(first * page, (next - first) * page);
   }
 }
@@ -141,7 +145,10 @@ int64_t Syscalls::mmapCall(uint64_t addr, uint64_t len, int prot, int flags, int
   int mode = 0;
 
   if (!anon) {
-    if (fd < 0 || (fd > 2 && !files.count(fd)) || (mode = fcntl(fd, F_GETFL)) < 0 || fstat(fd, &st) < 0) {
+    const bool known = childFile != NoChildFile || fd <= 2 || files.count(fd);
+    fd = childFile != NoChildFile ? childFile : fd;
+
+    if (fd < 0 || !known || (mode = fcntl(fd, F_GETFL)) < 0 || fstat(fd, &st) < 0) {
       return -BadDescriptor;
     }
 
@@ -463,7 +470,11 @@ void Syscalls::memoryCall(uint64_t num, uint64_t r0, uint64_t r1, uint64_t r2) {
 
     case guest::Call::VmAllocate: { // vm_allocate(&addr, size): anywhere, the address is returned
                                     // in *addr
-      uint64_t pg = VM_BASE / page, n = size / page;
+      uint64_t pg = std::max(VM_BASE / page, vmFloor), n = size / page;
+
+      if (pg + n > VM_LIMIT / page) {
+        pg = VM_BASE / page;
+      }
 
       while (pg + n <= VM_LIMIT / page) {
         uint64_t busy = 0;

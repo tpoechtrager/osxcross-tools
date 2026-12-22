@@ -33,8 +33,17 @@ void Syscalls::sysDyld(uint64_t req) {
   uint64_t result = 0;
   bool ok = true;
 
+  const bool sharedMemory = machine.cpu().isVforkChild(); // the images are the parent's
+  const char* const notShared = "not possible in the child of vfork before exec";
+
   switch (word(Op)) {
     case Open:
+      if (sharedMemory) {
+        err = notShared;
+        ok = false;
+        break;
+      }
+
       result = dl->dlopen(m.cstring(word(Arg1)), word(Arg2), word(Arg3), entries, err);
       ok = result != 0;
       break;
@@ -45,11 +54,20 @@ void Syscalls::sysDyld(uint64_t req) {
       break;
 
     case Close:
+      if (sharedMemory) {
+        err = notShared;
+        ok = false;
+        break;
+      }
+
       ok = dl->dlclose(word(Arg1), entries, err);
       break;
 
     case Unload:
-      dl->unloadPending();
+      if (!sharedMemory) {
+        dl->unloadPending();
+      }
+
       break;
 
     case Addr: {

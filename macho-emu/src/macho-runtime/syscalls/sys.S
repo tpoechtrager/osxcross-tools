@@ -83,6 +83,19 @@
   SYS       _emu_sigreturn, 184
   SYSL      _emu_pthread_kill, 328
 
+@ pid_t vfork(void). The child may run on the stack of the parent, so the return address stays in a register during the
+@ call. emu_vfork_failed is in macho-runtime/libc/fork.c.
+  .globl    _vfork
+_vfork:
+  ldr       r12, =0x11f0
+  svc       #0x80
+  cmp       r0, #0
+  bxge      lr
+  push      {r7, lr}
+  bl        _emu_vfork_failed
+  pop       {r7, pc}
+  .ltorg
+
 @ The loader starts a signal handler here (ARM state): r0 handler, r1 signal, r2 siginfo_t, r3 ucontext_t. When
 @ the handler returns, sigreturn restores the registers of the ucontext_t.
   .globl    _emu_sigtramp

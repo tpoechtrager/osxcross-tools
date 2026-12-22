@@ -59,6 +59,21 @@ public:
     (void)afterCall;
   }
 
+  // The child of a vfork (Cpu::vforkProcess) has made a system call that changes the mappings: run it with the registers
+  // of the child. FD: the file that the call maps, -1: the child has no such descriptor.
+  virtual void callOfChild(int fd) {
+    (void)fd;
+  }
+
+  // The address ranges in use by mmap and the like, for a fork in the child of a vfork.
+  virtual std::vector<uint64_t> saveRanges() {
+    return {};
+  }
+
+  virtual void loadRanges(const std::vector<uint64_t>& words) {
+    (void)words;
+  }
+
   // The process is the child of a fork by a thread other than the first: the run ends on that thread. RESULT waits for
   // the end of the program and returns what runThreads would. Does not return.
   virtual void endProcess(const std::function<int()>& result) {
@@ -193,6 +208,26 @@ public:
   // what fork does, with errno. In the child, only the calling thread exists.
   virtual pid_t forkProcess(const std::function<pid_t()>& hostFork) {
     return hostFork();
+  }
+
+  // vfork(): the child uses the memory of this process, and the call returns here when the child has started another
+  // program or has ended. False from canVfork: the runner can only copy.
+  virtual bool canVfork() const {
+    return false;
+  }
+
+  virtual pid_t vforkProcess(const std::function<pid_t()>& hostFork) {
+    return forkProcess(hostFork);
+  }
+
+  // Whether this process is such a child. Its system calls that change the mappings go through parentCall.
+  virtual bool isVforkChild() const {
+    return false;
+  }
+
+  // The parent runs the current system call; the registers then hold the result. FD: see CpuHandler::callOfChild.
+  virtual void parentCall(int fd) {
+    (void)fd;
   }
 
   // Held by HOSTFORK around the fork, after the locks of the timer thread: a lock of the runner that no thread may hold

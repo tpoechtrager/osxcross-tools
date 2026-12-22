@@ -97,6 +97,24 @@
   SYS       _emu_sem_open, 0x1111
   SYS       _emu_sem, 0x1112
 
+// pid_t vfork(void). The child may run on the stack of the parent, so the return address stays in a register during the
+// call. emu_vfork_failed is in macho-runtime/libc/fork.c.
+  .globl    _vfork
+_vfork:
+  popl      %ecx
+  movl      $0x11f0, %eax
+  int       $0x80
+  pushl     %ecx
+  testl     %eax, %eax
+  js        1f
+  ret
+1:
+  subl      $8, %esp
+  pushl     %eax
+  calll     _emu_vfork_failed
+  addl      $12, %esp
+  ret
+
 // The loader starts a signal handler here, with esp 16 byte aligned: ecx handler, edx signal, ebx siginfo_t, esi
 // ucontext_t. The handler gets them on the stack (cdecl). When it returns, sigreturn restores the registers of the
 // ucontext_t.
