@@ -8,9 +8,11 @@
 #                           the .expected files. Only for x86_64: the binary of the PC runs on the Mac.
 # Native mode (--native) is the default, EMU_NATIVE=0 selects Unicorn. ASAN_RT is the runtime dylib (default: that of
 # the LLVM of clang), ASAN_EXTRA_OPTIONS is appended to ASAN_OPTIONS of every run in the emulator.
+# ASAN_PLATFORM=ios builds arm64 programs for iOS (the runtime libclang_rt.asan_ios_dynamic.dylib); ASAN_CFLAGS is
+# added to the compiler options (Xcode's runtime with a newer clang: -mllvm -asan-guard-against-version-mismatch=0).
 # ASAN_PREBUILT=1 runs the programs that an earlier run built into ASAN_OUT (copied to a host without SDK and ld64, such
 # as a phone). Without the runtime or an SDK the script says "skipped" and succeeds.
-export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=macos
+export EMU_ARCH=${EMU_ARCH:-x86_64} EMU_PLATFORM=${ASAN_PLATFORM:-macos}
 . "$(dirname "$0")/../../env.sh"
 A=$B/tests/asan
 [ -d "$TMPDIR/cctools/lib" ] && export LD_LIBRARY_PATH=$TMPDIR/cctools/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}   # libtapi of ld64
@@ -25,14 +27,22 @@ while [ $# -gt 0 ]; do
   esac
 done
 ONLY=" $* "
-RT_ASAN=${ASAN_RT:-$(ls "$CLANG_DIR"/../lib/clang/*/lib/darwin/libclang_rt.asan_osx_dynamic.dylib 2>/dev/null | tail -1)}
+case $EMU_PLATFORM in
+  macos) TARGET=$EMU_ARCH-apple-macos13.0 RT_NAME=osx;;
+  ios) TARGET=arm64-apple-ios15.0 RT_NAME=ios;;
+  *) echo "asan: ASAN_PLATFORM must be macos or ios"; exit 2;;
+esac
+RT_ASAN=${ASAN_RT:-$(ls "$CLANG_DIR"/../lib/clang/*/lib/darwin/libclang_rt.asan_${RT_NAME}_dynamic.dylib 2>/dev/null | tail -1)}
 SYMBOLIZER=$CLANG_DIR/llvm-symbolizer
 PRE=${ASAN_PREBUILT:-0}
 [ -x "$SYMBOLIZER" ] || SYMBOLIZER=$(command -v llvm-symbolizer)
-[ $PRE = 1 ] || [ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_osx_dynamic.dylib (ASAN_RT)"; exit 0; }
+[ $PRE = 1 ] || [ -f "$RT_ASAN" ] || { echo "asan: skipped, no libclang_rt.asan_${RT_NAME}_dynamic.dylib (ASAN_RT)"; exit 0; }
 [ $PRE = 1 ] || [ -d "$SDK" ] || { echo "asan: $EMU_ARCH skipped, no SDK"; exit 0; }
 [ $PRE = 1 ] || [ -x "$LD" ] || { echo "asan: skipped, no ld64"; exit 0; }
 NATIVE_OPT=; [ "${EMU_NATIVE:-1}" = 1 ] && NATIVE_OPT=--native
+# A runtime from outside the resource directory of clang (Xcode's) is linked by its path.
+link=(-fsanitize=address)
+case $RT_ASAN in "$CLANG_DIR"/../lib/clang/*) ;; ?*) link=("$OUT/${RT_ASAN##*/}");; esac
 mkdir -p "$OUT"; [ $PRE = 1 ] || cp "$RT_ASAN" "$OUT/"
 fail=0; n=0
 ids() { awk '!/^#/ && NF {print $1}' "$A/TESTS"; }
@@ -46,9 +56,9 @@ build() { # id: compile and link (and dsymutil)
     *) cc=("$CLANG_DIR/clang");;
   esac
   # The object file stays: dsymutil reads the debug information from it (the debug map of the link).
-  "${cc[@]}" -target $EMU_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot -O0 -g -fno-omit-frame-pointer \
-    -fsanitize=address "${opts[@]}" -c "$A/$src" -o "$OUT/$id.o" > "$OUT/$id.cc.log" 2>&1 \
-    && "${cc[@]}" -target $EMU_ARCH-apple-macos13.0 -isysroot "$SDK" -Wno-incompatible-sysroot -fsanitize=address \
+  "${cc[@]}" -target $TARGET -isysroot "$SDK" -Wno-incompatible-sysroot -O0 -g -fno-omit-frame-pointer \
+    -fsanitize=address $ASAN_CFLAGS "${opts[@]}" -c "$A/$src" -o "$OUT/$id.o" > "$OUT/$id.cc.log" 2>&1 \
+    && "${cc[@]}" -target $TARGET -isysroot "$SDK" -Wno-incompatible-sysroot "${link[@]}" \
     -fuse-ld="$LD" "$OUT/$id.o" -o "$OUT/$id" -Wl,-rpath,@executable_path >> "$OUT/$id.cc.log" 2>&1 || return 1
   "$CLANG_DIR/dsymutil" "$OUT/$id" -o "$OUT/$id.dSYM" >> "$OUT/$id.cc.log" 2>&1
 }
@@ -103,7 +113,7 @@ for id in $(ids); do
   render "$id" > "$OUT/$id.actual"
   xfail=0; case " $(field "$id") " in *" XFAIL "*) xfail=1;; esac
   if [ ! -f "$A/$id.expected" ]; then echo "FAIL $id: no $id.expected"; fail=$((fail+1))
-  elif diff -u "$A/$id.expected" "$OUT/$id.actual" > "$OUT/$id.diff"; then
+  elif sed "s/asan_osx_dynamic/asan_${RT_NAME}_dynamic/" "$A/$id.expected" | diff -u - "$OUT/$id.actual" > "$OUT/$id.diff"; then
     [ $VERBOSE = 1 ] && echo "ok   $id (exit $(cat "$OUT/$id.rc"))"
     [ $xfail = 1 ] && echo "note $id: passes, remove XFAIL"
   elif [ $xfail = 1 ]; then

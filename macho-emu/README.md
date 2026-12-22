@@ -727,8 +727,24 @@ the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOL
 an earlier run built (for a host without SDK and ld64, such as a phone).
 
 All tests pass for x86_64 (`--native` and Unicorn) and arm64 (Unicorn). On an aarch64 host with 39-bit  
-addresses, such as an Android phone, ASan does not start natively: the macOS runtimes of LLVM and of Xcode's  
-clang need 16 TB for their shadow memory and stop with "Unable to find a memory range for dynamic shadow".  
+addresses, such as an Android phone, the macOS runtimes do not start: they need 16 TB for their shadow memory and  
+stop with "Unable to find a memory range for dynamic shadow".
+
+`ASAN_PLATFORM=ios` builds the tests as iOS programs, for the iOS runtime of Xcode's clang. They pass  
+under Unicorn and natively on a phone with 39-bit addresses (aarch64 Linux). The runtime puts its shadow memory  
+below the end of the [address space](#address-space) of a device program, as on a device whose `max_address` is  
+at most 448 GB, and does not use the sysctls of the debug memory range (`vm.debug_range_enabled`,  
+`vm.vm_map_user_range_debug`, `vm.all_map_ranges`), which the emulator does not have. The `.expected` files of  
+macOS are compared after the name of the runtime is changed; `normalize.py` also drops the `.cold` frames and  
+the spelling `Hint:` of the zero page hint of Xcode's runtime.
+
+```sh
+EMU_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT=<Xcode>/usr/lib/clang/21/lib/darwin/libclang_rt.asan_ios_dynamic.dylib \
+  ASAN_CFLAGS="-mllvm -asan-guard-against-version-mismatch=0" tests/asan/run.sh -v
+```
+
+`ASAN_CFLAGS` is needed when `clang` is newer than Xcode's. `selftest.sh` runs them as well when `ASAN_IOS_RT` names  
+that runtime.  
 
 ### Native mode
 

@@ -37,6 +37,8 @@ def main():
             if n is None:
                 n = 0
             f = frame(m.group(3) or '', prog)
+            if f is not None and re.match(r'^\S+\.cold\.\d+ \(libclang_rt', f):
+                continue   # a part of a runtime function that the compiler of Xcode's runtime moved out
             if f is not None:
                 out.append('#%d %s' % (n, f))
                 n += 1
@@ -60,6 +62,7 @@ def main():
         if re.match(r'^\s*[\w\[\]]+ = 0x[0-9a-f]+(\s+[\w\[\]]+ = 0x[0-9a-f]+)*\s*$', line):
             continue   # register values (x86_64: rax = ..., arm64: x[0] = ...)
         line = re.sub(r'^==\d+==', '==PID==', line)
+        line = re.sub(r'^==PID==Hint: (\w+ points to the zero page)', r'==PID==HINT: \1', line)   # Xcode's runtime
         line = re.sub(r'0x[0-9a-f]+', '0xADDR', line)
         line = re.sub(r'\bpid \d+', 'pid N', line)
         line = re.sub(r'(?:/[\w.+-]+)+/', '', line)   # directories of paths

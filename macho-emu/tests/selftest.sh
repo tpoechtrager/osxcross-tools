@@ -673,6 +673,13 @@ asan_check() {
   case $out in *skipped*) echo "limit asan: $(echo "$out" | head -1)"; return;; esac
   n=$((n+1))
   if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
+  # As iOS programs with the runtime ASAN_IOS_RT (Xcode's libclang_rt.asan_ios_dynamic.dylib), when it is set.
+  [ $EMU_ARCH = arm64 ] && [ -f "${ASAN_IOS_RT:-}" ] || return
+  out=$(env -u EMU_PLATFORM -u EMU_TARGET -u EMU_VERSION_MIN EMU_ARCH=arm64 ASAN_PLATFORM=ios ASAN_RT="$ASAN_IOS_RT" \
+    ASAN_CFLAGS="-mllvm -asan-guard-against-version-mismatch=0" EMU_RUN="$EMU_RUN" ASAN_OUT="$OUT/asan-ios" \
+    EMU_NATIVE=$([ -n "$NATIVE_OPT" ] && echo 1 || echo 0) "$B/tests/asan/run.sh" 2>&1); rc=$?
+  n=$((n+1))
+  if [ $rc != 0 ]; then echo "$out" | grep -v '^asan '; echo "FAIL asan-ios: $(echo "$out" | tail -1)"; fail=$((fail+1)); fi
 }
 # vm-region as a dyld-linked program, which has the platform of the run: the end of the address space of an iOS (or
 # other device) program is that of such a device (syscalls/vm-region.cpp).
