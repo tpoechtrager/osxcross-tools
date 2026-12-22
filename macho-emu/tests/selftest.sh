@@ -351,7 +351,8 @@ fi
 # named by content next to it). The .expected files are the output on macOS 26.
 TABLE="$TABLE
 malloc-zone malloc-zone 0
-pthread-introspection pthread-introspection 0 -- --timeout 60"
+pthread-introspection pthread-introspection 0 -- --timeout 60
+os-log os-log 0"
 # EMU_HOSTTESTS=1 adds the checks of the host interface (file information, errno values, process creation). They
 # are not part of the default run and need the Unicorn loader (no fork in --native).
 if [ "${EMU_HOSTTESTS:-0}" = 1 ] && [ -z "$NATIVE_OPT" ]; then
@@ -477,6 +478,7 @@ check() { # id mode
   if [ $ok = 1 ] && [ -f "$exp" ]; then
     if ! diff -q "$exp" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from ${exp##*/}:"; diff "$exp" "$OUT/$id$mode.out" | head; fi
   fi
+  if [ $ok = 1 ] && [ $id = os-log ] && [ -s "$OUT/$id$mode.err" ]; then ok=0; echo "  os-log wrote to stderr:"; head -3 "$OUT/$id$mode.err"; fi
   if [ $ok = 1 ] && [ $id = locale-wide ]; then
     if [ -s "$OUT/locale-wide.host.out" ] && ! grep -q '^no en_US.UTF-8' "$OUT/locale-wide.host.out"; then
       if ! diff -q "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" >/dev/null; then ok=0; echo "  output differs from the host:"; diff "$OUT/locale-wide.host.out" "$OUT/$id$mode.out" | head; fi

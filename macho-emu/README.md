@@ -997,6 +997,9 @@ the calls through its function pointers, and `malloc_size` and `malloc_zone_from
 that the heap did not return. As in libmalloc, `malloc_zone_register` makes the list read-only with  
 `mprotect` after it adds a zone. Purgeable memory is never purged.  
 
+`os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
+stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
