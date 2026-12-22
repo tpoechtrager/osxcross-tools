@@ -398,9 +398,12 @@ vm-reserve vm-reserve 0 -- --timeout 30"
 # Where mmap puts the mappings of a 64-bit program, and a MAP_FIXED mapping that crosses the end of its range.
 TABLE="$TABLE
 mem-layout mem-layout 0 -- --timeout 60"
-# Thread lists for LeakSanitizer (libc/mach.c): only the calling thread, which cannot be suspended.
+# Thread lists and thread_suspend for LeakSanitizer (libc/mach.c).
 TABLE="$TABLE
-mach-threads mach-threads 0"
+mach-threads mach-threads 0
+thread-suspend thread-suspend 0 -- --timeout 120"
+# The watchOS SDK marks these calls unavailable.
+case $EMU_ARCH in armv7k|arm64_32) TABLE=$(echo "$TABLE" | grep -vE '^(mach-threads|thread-suspend) ');; esac
 # The guard exception setting that AddressSanitizer turns off at startup (libc/mach.c).
 TABLE="$TABLE
 mach-exc-guard mach-exc-guard 0"

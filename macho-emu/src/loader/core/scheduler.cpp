@@ -460,14 +460,50 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
   }
 }
 
-// thread_suspend, thread_resume, thread_get_state and thread_set_state. Another thread has a saved context (or
-// has not started); its registers are read and written by loading the context into the CPU for a moment.
+// thread_suspend, thread_resume, thread_get_state (it returns the number of registers or the negative Mach kernel
+// result) and thread_set_state. With real threads the CPU does it. Otherwise another thread has a saved context (or has
+// not started); its registers are read and written by loading the context into the CPU for a moment.
 void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
   enum { KernSuccess = 0, KernInvalidArgument = 4, KernFailure = 5 };
   Cpu& c = m.cpu();
+  const int width = m.arch().a64 ? 8 : m.arch().ws; // of a register in BUF
+  std::vector<uint64_t> v;
 
-  if (c.realThreads()) { // the threads run on host threads that the loader cannot stop
-    m.setRet(KernFailure);
+  if (op == 3) {
+    if (size > 64) {
+      m.setRet(KernInvalidArgument);
+      return;
+    }
+
+    for (uint64_t i = 0; i < size; i++) {
+      v.push_back(m.mem().readWord(buf + i * width, width));
+    }
+  }
+
+  auto returnState = [&] {
+    const size_t n = std::min<size_t>(v.size(), (size_t)size);
+
+    for (size_t i = 0; i < n; i++) {
+      m.mem().writeWord(buf + i * width, v[i], width);
+    }
+
+    m.setRet(n);
+  };
+
+  if (c.realThreads()) {
+    int k = op == 0   ? c.suspendThread(id)
+            : op == 1 ? c.resumeThread(id)
+            : op <= 3 ? c.accessThread(id, v, op == 3)
+                      : KernInvalidArgument;
+
+    if (op != 2) {
+      m.setRet(k);
+    } else if (k != KernSuccess) {
+      m.setRet(-(int64_t)k);
+    } else {
+      returnState();
+    }
+
     return;
   }
 
@@ -480,7 +516,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
   }
 
   if (!th) {
-    m.setRet(KernInvalidArgument);
+    m.setRet(op == 2 ? -(int64_t)KernInvalidArgument : KernInvalidArgument);
     return;
   }
 
@@ -508,17 +544,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 
     case 2:
     case 3: {
-      std::vector<uint64_t> v;
       const bool put = op == 3;
-      uint64_t ws = m.arch().ws;
-
-      if (put) {
-        v.resize((size_t)size);
-
-        for (size_t i = 0; i < v.size(); i++) {
-          v[i] = m.mem().readWord(buf + i * ws, (int)ws);
-        }
-      }
 
       if (th == cur) {
         if (put) {
@@ -532,12 +558,8 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
 
         if (th->ctx) {
           c.contextRestore(th->ctx);
-        } else { // not started: the registers it starts with
-          c.contextRestore(initial);
-          c.setReg(R_PC, th->entry);
-          c.setReg(R_SP, (th->stack + th->size) & ~15ull);
-          c.setReg(R_A0, th->fn);
-          c.setReg(R_A1, th->arg);
+        } else {
+          startThread(th);
         }
 
         if (put) {
@@ -558,13 +580,7 @@ void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
       }
 
       if (!put) {
-        size_t n = std::min<size_t>(v.size(), (size_t)size);
-
-        for (size_t i = 0; i < n; i++) {
-          m.mem().writeWord(buf + i * ws, v[i], (int)ws);
-        }
-
-        m.setRet(n);
+        returnState();
         return;
       }
 

@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 
 /* The Mach virtual memory functions that the trampolines of libgcc use (vm_allocate, vm_deallocate and
    vm_remap), vm_protect and the mach_vm_* variants. The emulator has one address space and no kernel: vm_remap makes
@@ -121,8 +122,7 @@ int host_page_size(port_t host, u32* size) {
 
 /* Thread lists and control, as LeakSanitizer stops the world with them. The threads are listed by their ports (the
    numbers that mach_thread_self returns). The list is memory of vm_allocate, which the caller gives back with
-   vm_deallocate. A thread can be suspended and its registers read and written when the loader schedules the threads
-   (Unicorn, --native --green-threads); with real threads of the host they fail with KERN_FAILURE. */
+   vm_deallocate. */
 extern unsigned mach_thread_self(void);
 extern unsigned emu_thread_ids(unsigned* out, unsigned max);
 extern long emu_thread_ctl(long op, unsigned thread, void* buffer, long size);
@@ -146,36 +146,49 @@ int task_threads(port_t task, port_t** list, unsigned* count) {
 }
 
 /* The flavors of thread_get_state and thread_set_state that the loader's register words fit: the general registers.
-   The loader's words are 64 bit on x86_64 and arm64 and 32 bit on 32-bit ARM, in the order of Darwin's
-   x86_thread_state64_t, arm_thread_state64_t and arm_thread_state_t. */
+   The loader's words are 64 bit on x86_64, arm64 and arm64_32 and 32 bit on i386 and 32-bit ARM, in the order of
+   Darwin's x86_thread_state64_t, arm_thread_state64_t, x86_thread_state32_t and arm_thread_state_t. */
 #if defined(__x86_64__)
 #define NWORDS 21
 #define STATE_WORDS 42 /* unsigned ints of x86_thread_state64_t */
-#elif defined(__aarch64__) && defined(__LP64__)
+#elif defined(__aarch64__)
 #define NWORDS 34
 #define STATE_WORDS 68 /* x0 to x28, fp, lr, sp, pc, cpsr and a pad: ARM_THREAD_STATE64_COUNT */
 #elif defined(__arm__)
 #define NWORDS 17
 #define STATE_WORDS 17 /* ARM_THREAD_STATE_COUNT */
+#elif defined(__i386__)
+#define NWORDS 16
+#define STATE_WORDS 16 /* x86_THREAD_STATE32_COUNT */
 #endif
 
-/* The flavor that the state has and the offset of its data in unsigned ints: x86_THREAD_STATE (7) is the same with a
-   header of flavor and count. */
-static int state_layout(int flavor, int* header) {
-#if defined(__x86_64__)
-  *header = flavor == 7 ? 2 : 0;
-  return flavor == 4 || flavor == 7;
-#elif defined(__aarch64__) && defined(__LP64__)
-  *header = 0;
-  return flavor == 6;
-#elif defined(__arm__)
-  *header = 0;
-  return flavor == 1;
+#if defined(__x86_64__) || defined(__aarch64__)
+typedef unsigned long long word_t;
 #else
-  (void)flavor;
-  *header = 0;
-  return 0;
+typedef unsigned int word_t;
 #endif
+
+#if defined(__x86_64__)
+#define FLAVOR 4 /* x86_THREAD_STATE64 */
+#elif defined(__aarch64__)
+#define FLAVOR 6 /* ARM_THREAD_STATE64 */
+#else
+#define FLAVOR 1 /* ARM_THREAD_STATE, x86_THREAD_STATE32 */
+#endif
+
+/* Whether FLAVOR is known, the offset of its data and the size of the whole state in unsigned ints. x86_THREAD_STATE (7)
+   has a header of flavor and count, and its size is that of the 64-bit state in 32-bit programs too. */
+static int state_layout(int flavor, unsigned* header, unsigned* size) {
+  *header = 0;
+  *size = STATE_WORDS;
+#if defined(__x86_64__) || defined(__i386__)
+  if (flavor == 7) {
+    *header = 2;
+    *size = 44;
+    return 1;
+  }
+#endif
+  return flavor == FLAVOR;
 }
 
 int thread_suspend(port_t thread) {
@@ -187,72 +200,46 @@ int thread_resume(port_t thread) {
 }
 
 int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count) {
-#ifdef NWORDS
-  unsigned long words[NWORDS];
-  int header;
+  word_t words[NWORDS];
+  unsigned header, size;
   long n;
 
-  if (!state_layout(flavor, &header) || *count < (unsigned)(header + STATE_WORDS))
+  if (!state_layout(flavor, &header, &size) || *count < size)
     return 4; /* KERN_INVALID_ARGUMENT */
   n = emu_thread_ctl(2, thread, words, NWORDS);
-  if (n <= 5) /* the error of the loader (KERN_INVALID_ARGUMENT, KERN_FAILURE), else the number of words */
-    return n > 0 ? (int)n : 5;
-  if (n > NWORDS)
-    return 4;
-  for (unsigned i = 0; i < (unsigned)(header + STATE_WORDS); i++)
+  if (n < 0)
+    return (int)-n;
+  if (n != NWORDS)
+    return 5; /* KERN_FAILURE */
+  for (unsigned i = 0; i < size; i++)
     state[i] = 0;
   if (header) {
-    state[0] = 4; /* x86_THREAD_STATE64 */
+    state[0] = FLAVOR;
     state[1] = STATE_WORDS;
   }
-  for (long i = 0; i < n; i++) {
-#if defined(__arm__)
-    state[header + i] = (unsigned)words[i];
-#elif defined(__aarch64__)
-    if (i == 33) { /* cpsr is 32 bit, after pc */
-      state[header + 66] = (unsigned)words[i];
-      continue;
-    }
-    ((unsigned long*)(state + header))[i] = words[i];
+#if defined(__aarch64__) /* cpsr is 32 bit, after pc */
+  memcpy(state, words, 33 * sizeof *words);
+  state[66] = (unsigned)words[33];
 #else
-    ((unsigned long*)(state + header))[i] = words[i];
+  memcpy(state + header, words, sizeof words);
 #endif
-  }
-  *count = (unsigned)(header + STATE_WORDS);
+  *count = size;
   return 0;
-#else
-  (void)thread;
-  (void)flavor;
-  (void)state;
-  (void)count;
-  return 4;
-#endif
 }
 
 int thread_set_state(port_t thread, int flavor, const unsigned* state, unsigned count) {
-#ifdef NWORDS
-  unsigned long words[NWORDS];
-  int header;
+  word_t words[NWORDS];
+  unsigned header, size;
 
-  if (!state_layout(flavor, &header) || count < (unsigned)(header + STATE_WORDS))
+  if (!state_layout(flavor, &header, &size) || count < size)
     return 4;
-  for (long i = 0; i < NWORDS; i++) {
-#if defined(__arm__)
-    words[i] = state[header + i];
-#elif defined(__aarch64__)
-    words[i] = i == 33 ? state[header + 66] : ((const unsigned long*)(state + header))[i];
+#if defined(__aarch64__)
+  memcpy(words, state, 33 * sizeof *words);
+  words[33] = state[66];
 #else
-    words[i] = ((const unsigned long*)(state + header))[i];
+  memcpy(words, state + header, sizeof words);
 #endif
-  }
   return (int)emu_thread_ctl(3, thread, words, NWORDS);
-#else
-  (void)thread;
-  (void)flavor;
-  (void)state;
-  (void)count;
-  return 4;
-#endif
 }
 
 /* The guard exceptions of the task (task_info.h: TASK_EXC_GUARD_*): kept, not acted on. As measured on macOS 26, the

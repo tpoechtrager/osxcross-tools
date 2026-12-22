@@ -89,8 +89,9 @@ must lie below 4 GB asks for it with `emu_map_low` (the stacks of the threads: t
   request contains four words. Map requests also pass a descriptor via `SCM_RIGHTS`. For a  
   private file mapping the protection occupies the low byte of the fourth word and the page  
   offset occupies the remaining bits. Three more requests save a thread's context into a helper  
-  slot, load it from a slot and set the time slice. The helper saves what the register block lacks  
-  (other registers, flags, FP and SIMD state) from the signal context. Its timer signal reports the  
+  slot, load it from a slot and set the time slice. The register block has the general  
+  registers and the flags; the helper saves the rest (segment registers, FP and SIMD state) from the signal  
+  context. Its timer signal reports the  
   end of a slice like a system call, with the kind of the message after the registers. The loader  
   sends the same signal to interrupt the program for a guest signal (`kick`). A fault of the program  
   (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) is a message of its own, with the signal, `si_code` and  
@@ -156,6 +157,14 @@ its channel), found from the stack pointer in the signal handler.
   calls `futex` (the shared kind, because the kernel wakes the tid word of an ended thread that way)  
   and `sched_yield`. The thread that ends clears its tid word, tells the loader and exits.  
   A new thread starts with an empty signal mask, as it inherits the one of the handler.
+- `thread_suspend` (`NativeCpu::suspendThread`) counts in the channel of the thread and returns when the thread has  
+  stopped. A thread whose message the loader has is stopped already: `serve` answers it only after the last  
+  `thread_resume` (`park`), and delivers signals after that. A thread that runs is interrupted with SIGALRM, every  
+  millisecond until it reports, because the helper drops a signal that arrives in its own code. A thread in  
+  `emu_fwait` stays in the futex, so that no wake is lost: it publishes its registers in a table in shared memory  
+  (`struct shared` in the helper) and asks the loader after the wait if it has to stop. The caller waits without the  
+  lock of the loader, so a thread that needs the lock to come to a stop gets it. `thread_get_state` of a thread that is  
+  not suspended holds it for that moment.
 - The program ends when a thread calls `exit` or `abort`, faults, the time limit passes, or the last  
   thread ends. The thread of the loader that notices it records the reason, kills the helper and  
   wakes the first one, which throws it from `runThreads`. `main.cpp` does not delete the machine, so that  

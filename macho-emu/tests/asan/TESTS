@@ -19,6 +19,7 @@ huge-alloc huge-alloc.c
 thread-use-after-free thread-use-after-free.c
 recover recover.c ASAN_OPTIONS=halt_on_error=0 -fsanitize-recover=address
 clean clean.c
+leak-threads leak-threads.c ASAN_OPTIONS=detect_leaks=1
 new-delete-mismatch new-delete-mismatch.cpp ASAN_OPTIONS=alloc_dealloc_mismatch=1
 cxx-vector cxx-vector.cpp
 sym-off heap-overflow-write.c ASAN_OPTIONS=symbolize=0

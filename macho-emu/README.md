@@ -721,13 +721,16 @@ The CPU time is that of all CPUs of the host, in ticks of 10 ms.
 `task_info` (`TASK_BASIC_INFO`, `MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, `TASK_THREAD_TIMES_INFO`) describes the  
 process that runs the program: the loader, or with `--native` the helper process. Memory and CPU times come  
 from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_INFO)` knows the CPU time of  
-the calling thread only.  
+the calling thread only, `THREAD_IDENTIFIER_INFO` the `thread_id` of `pthread_threadid_np`.  
 
-`task_threads` lists the threads of the program. With Unicorn and `--native --green-threads`, `thread_suspend` and
-`thread_resume` stop and continue another thread, and `thread_get_state` and `thread_set_state` read and write its
-general registers (`x86_THREAD_STATE64`, `ARM_THREAD_STATE64`, `ARM_THREAD_STATE`; `x86_THREAD_STATE` too). With
-`--native` and real threads they fail with `KERN_FAILURE`, and the same goes for the 32-bit i386 and arm64_32
-registers.  
+`task_threads` lists the threads of the program. `thread_suspend` and `thread_resume` stop and continue a thread,  
+and `thread_get_state` and `thread_set_state` read and write its general registers (`x86_THREAD_STATE64`,  
+`x86_THREAD_STATE32`, `ARM_THREAD_STATE64`, `ARM_THREAD_STATE`; `x86_THREAD_STATE` too), in all modes. As on Darwin,  
+a thread that is suspended in a system call has the registers of the call, the calls of `thread_suspend` are counted,  
+and a signal for a suspended thread runs its handler after the last `thread_resume`. With `--native`, registers that  
+`thread_set_state` gives to a thread in a wait or a system call take effect when that call ends, and the segment  
+registers read as 0. If all threads are suspended, a run with `--native` and real threads hangs until `--timeout`;  
+the other modes report a deadlock.  
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  
@@ -815,10 +818,8 @@ Limits:
   `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
   a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
-  program. With `--native`, `uc_mcontext` holds only the registers of the system call interface (on x86_64:  
-  no `rbx` and `r12` to `r15`; on i386: no `eflags` and segment registers), the others read as 0. They are  
-  restored all the same. The FP and SIMD registers are not in `uc_mcontext` in either mode, but they are  
-  restored. A handler cannot change the segment registers of i386.
+  program. With `--native`, the segment registers in `uc_mcontext` read as 0. The FP and SIMD registers are not  
+  in `uc_mcontext` in either mode, but they are restored. A handler cannot change the segment registers of i386.
 - `ITIMER_VIRTUAL` counts the user time of the program and `ITIMER_PROF` its user and system time: with `--native`  
   that of the helper, under Unicorn that of the loader. The loader looks at them every 2 ms; the user time of the  
   helper comes in clock ticks (10 ms on most hosts). `kill` with pid 0 or -1 only  
@@ -912,6 +913,8 @@ offsets and the frames of other libraries first.
 EMU_ARCH=x86_64 tests/asan/run.sh -v [id ...]      # --native by default, EMU_NATIVE=0 for Unicorn
 EMU_ARCH=x86_64 tests/asan/run.sh --gen-expected   # rewrite the .expected files on a Mac (ssh)
 ```
+
+LeakSanitizer is part of this runtime. It is off by default, as on macOS: `ASAN_OPTIONS=detect_leaks=1` turns it on.
 
 `selftest.sh` runs them for x86_64 and arm64, under Unicorn and with `--native`, and skips them when  
 the LLVM of `clang` has no ASan runtime. Frames are symbolized with `ASAN_SYMBOLIZER_PATH=<llvm-symbolizer>`  
