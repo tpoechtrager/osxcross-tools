@@ -19,7 +19,7 @@ static unsigned runetype(int c, const void* l) {
     return 0;
   if (c < 128)
     return _DefaultRuneLocale.__runetype[c];
-  if (c > 0x8fffff || !emu_locale_ops)
+  if (!emu_locale_ops)
     return 0;
   return emu_locale_ops->flags(l, c);
 }
@@ -46,7 +46,7 @@ static int mapcase(int c, int upper, const void* l) {
     return c;
   if (c < 128)
     return upper ? _DefaultRuneLocale.__mapupper[c] : _DefaultRuneLocale.__maplower[c];
-  if (c > 0x8fffff || !emu_locale_ops)
+  if (!emu_locale_ops)
     return c;
   return upper ? emu_locale_ops->upper(l, c) : emu_locale_ops->lower(l, c);
 }

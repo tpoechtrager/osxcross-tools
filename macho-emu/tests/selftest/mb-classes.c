@@ -1,9 +1,12 @@
 // The character classes, case mapping and widths of the wide characters in the locales with multibyte code sets, as
 // hashes of ___runetype, towupper, towlower, the isw functions and wcwidth for every character from 128 up to 0xffff
-// (eucJP: 0x8fffff). The expected output, mb-classes.expected, is from macOS 26.
+// (eucJP: 0x8fffff) and for the four byte characters of GB18030 up to the lead byte 0x84. The expected output,
+// mb-classes.expected, was computed from the mklocale sources of FreeBSD releng/10.4 by a second parser, not by the
+// emulator or tools/gen-cjk-data.py.
 #include <locale.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 #include <wctype.h>
 
@@ -18,28 +21,36 @@ static void mix(uint64_t v)
   }
 }
 
+static long alpha, wide;
+
+static void one(unsigned long w)
+{
+  wint_t c = (wint_t)w;
+  unsigned m = 0;
+
+  mix(___runetype((int)w));
+  mix(towupper(c));
+  mix(towlower(c));
+  mix(wcwidth((wchar_t)w));
+  m |= iswalnum(c) | iswalpha(c) << 1 | iswblank(c) << 2 | iswcntrl(c) << 3 | iswdigit(c) << 4 | iswgraph(c) << 5 |
+       iswlower(c) << 6 | iswprint(c) << 7 | iswpunct(c) << 8 | iswspace(c) << 9 | iswupper(c) << 10 | iswxdigit(c) << 11;
+  mix(m);
+  alpha += iswalpha(c) != 0;
+  wide += wcwidth((wchar_t)w) == 2;
+}
+
 static void run(const char* name, unsigned long lim)
 {
-  long alpha = 0, wide = 0;
-
   h = 1469598103934665603ull;
+  alpha = wide = 0;
   printf("%s %s\n", name, setlocale(LC_ALL, name) ? "ok" : "no locale");
 
-  for (unsigned long w = 128; w <= lim; w++) {
-    wint_t c = (wint_t)w;
-    unsigned m = 0;
-
-    if (w > 255) /* macOS gives 0 for 128 to 255 here, while the isw functions use the table of the bytes */
-      mix(___runetype((int)w));
-    mix(towupper(c));
-    mix(towlower(c));
-    mix(wcwidth((wchar_t)w));
-    m |= iswalnum(c) | iswalpha(c) << 1 | iswblank(c) << 2 | iswcntrl(c) << 3 | iswdigit(c) << 4 | iswgraph(c) << 5 |
-         iswlower(c) << 6 | iswprint(c) << 7 | iswpunct(c) << 8 | iswspace(c) << 9 | iswupper(c) << 10 | iswxdigit(c) << 11;
-    mix(m);
-    alpha += iswalpha(c) != 0;
-    wide += wcwidth((wchar_t)w) == 2;
-  }
+  for (unsigned long w = 128; w <= lim; w++)
+    one(w);
+  // GB18030: four bytes are one number, the top bit of the lead byte cleared
+  if (strstr(name, "GB18030"))
+    for (unsigned long b = 0; b < 4 * 10 * 126 * 10; b++)
+      one((1 + b / 12600) << 24 | (0x30 + b / 1260 % 10) << 16 | (0x81 + b / 10 % 126) << 8 | (0x30 + b % 10));
 
   printf("  hash %016llx alpha %ld wide %ld\n", (unsigned long long)h, alpha, wide);
 }

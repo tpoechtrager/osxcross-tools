@@ -4,8 +4,9 @@
    it: locale-data.h (tools/gen-locale-data.py) holds the numeric, monetary, time and message data of
    every name, from the locale sources of FreeBSD and CLDR. "UTF-8" has LC_CTYPE only. The characters follow the code set of the name: UTF-8 (also a name
    without a code set), US-ASCII, the single-byte ISO8859-x, KOI8 and CP125x sets, and bytes as characters for
-   the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have valid names, but their
-   characters are bytes. */
+   the C locale. The multibyte Asian code sets (SJIS, eucJP, GB2312, Big5, ...) have multibyte characters
+   (multibyte.c) with the classes and case mapping of cjk-data.h (tools/gen-cjk-data.py), from the mklocale
+   sources of FreeBSD. */
 #include <emu-fork.h>
 #include <errno.h>
 #include <stdlib.h>
@@ -257,10 +258,17 @@ static unsigned cjk_flags(const struct cjk_table* t, int c) {
 }
 
 static int cjk_map(const struct cjk_table* t, int c, int upper) {
-  for (int i = 0; i < t->nmaps; i++)
-    if (t->maps[i][0] == (unsigned)c)
-      return (int)t->maps[i][upper ? 1 : 2];
-  return c;
+  int lo = 0, hi = t->nmaps;
+
+  while (lo < hi) {
+    int mid = (lo + hi) / 2;
+
+    if (t->maps[mid][0] < (unsigned)c)
+      lo = mid + 1;
+    else
+      hi = mid;
+  }
+  return lo < t->nmaps && t->maps[lo][0] == (unsigned)c ? (int)t->maps[lo][upper ? 1 : 2] : c;
 }
 
 static unsigned flags_of(const void* loc, int c) {
