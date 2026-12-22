@@ -19,6 +19,7 @@
 #include "common/formats/compress/zlib.h"
 #include "common/formats/compress/xz.h"
 #include "common/tests/harness/fixtures.h"
+#include "common/tests/harness/xar-fixtures.h"
 #include "test-framework/files.h"
 #include "test-framework/test.h"
 
@@ -306,6 +307,20 @@ TEST("the XAR reader reads the metadata of the entries") {
   }
 
   CHECK_EQ(checked, 9u);
+}
+
+TEST("the XAR reader keeps the white space of a link target") {
+  const std::string table =
+      "<file id=\"1\"><name>l</name><type>symlink</type>"
+      "<link type=\"file\"> a b \n</link></file>";
+  const std::string data = harness::makeXar(table, "");
+  archive::MemorySource source(
+      reinterpret_cast<const uint8_t *>(data.data()), data.size());
+  archive::XarReader reader;
+  std::string error;
+  REQUIRE(reader.open(source, error));
+  REQUIRE(reader.files().size() == 1);
+  CHECK_EQ(reader.files()[0].linkTarget, " a b \n");
 }
 
 TEST("the XAR reader reports the size of the table of contents") {

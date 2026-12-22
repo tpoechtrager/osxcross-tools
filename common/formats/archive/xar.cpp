@@ -328,7 +328,8 @@ bool readFiles(const xml::Element &parent, const std::string &prefix,
     }
 
     if (const xml::Element *link = node.findChild("link")) {
-      file.linkTarget = link->trimmedText();
+      // White space is a part of the target, unlike that of a number.
+      file.linkTarget = link->text;
       link->attribute("type", file.linkType);
     }
 
