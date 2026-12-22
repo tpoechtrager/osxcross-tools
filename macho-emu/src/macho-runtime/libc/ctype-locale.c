@@ -19,17 +19,18 @@ static unsigned runetype(int c, const void* l) {
     return 0;
   if (c < 128)
     return _DefaultRuneLocale.__runetype[c];
-  if (c > 0x10ffff || !emu_locale_ops)
+  if (c > 0x8fffff || !emu_locale_ops)
     return 0;
   return emu_locale_ops->flags(l, c);
 }
 
+/* Sign extended like the result on macOS 26: the width bits are the top bits of the 32 bit class. */
 unsigned long ___runetype_l(int c, void* l) {
-  return runetype(c, l);
+  return (unsigned long)(long)(int)runetype(c, l);
 }
 
 unsigned long ___runetype(int c) {
-  return runetype(c, EMU_CURRENT_LOCALE);
+  return (unsigned long)(long)(int)runetype(c, EMU_CURRENT_LOCALE);
 }
 
 int __maskrune_l(int c, unsigned long f, void* l) {
@@ -45,7 +46,7 @@ static int mapcase(int c, int upper, const void* l) {
     return c;
   if (c < 128)
     return upper ? _DefaultRuneLocale.__mapupper[c] : _DefaultRuneLocale.__maplower[c];
-  if (c > 0x10ffff || !emu_locale_ops)
+  if (c > 0x8fffff || !emu_locale_ops)
     return c;
   return upper ? emu_locale_ops->upper(l, c) : emu_locale_ops->lower(l, c);
 }

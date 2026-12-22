@@ -56,6 +56,7 @@ struct ucd_case {
 };
 #include "unicode-data.h"
 #include "locale-data.h"
+#include "cjk-data.h"
 
 static unsigned ucd_flags(int c) {
   unsigned lo = 0, hi = UCD_NRUN;
@@ -226,9 +227,49 @@ static int sb_map(int kind, int c, int upper) {
   return c;
 }
 
+/* The table of cjk-data.h of a multibyte code set of Asia: by the name, as eucCN and GB2312, eucKR and CP949 are one. */
+static const struct cjk_table* cjk_of(const void* loc, int kind) {
+  const char* cs;
+
+  if ((kind & 255) < CT_EUC2 || (kind & 255) > CT_BIG5 || !(cs = strchr(resolve(loc)->name[CAT_CTYPE], '.')))
+    return 0;
+  cs++;
+  if ((kind & 255) == CT_EUC2)
+    return &cjk_tables[!strcmp(cs, "eucCN") || !strcmp(cs, "GB2312") ? 4 : 6];
+  return &cjk_tables[(kind & 255) == CT_EUCJP ? 0 : (kind & 255) == CT_SJIS ? 1 : (kind & 255) == CT_GBK ? 2
+                     : (kind & 255) == CT_GB18030 ? 3 : 5];
+}
+
+static unsigned cjk_flags(const struct cjk_table* t, int c) {
+  int lo = 0, hi = t->nruns;
+
+  while (hi - lo > 1) {
+    int mid = (lo + hi) / 2;
+
+    if (t->runs[mid][0] <= (unsigned)c)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  return c >= 128 && t->runs[lo][0] <= (unsigned)c ? t->runs[lo][1] : 0;
+}
+
+static int cjk_map(const struct cjk_table* t, int c, int upper) {
+  for (int i = 0; i < t->nmaps; i++)
+    if (t->maps[i][0] == (unsigned)c)
+      return (int)t->maps[i][upper ? 1 : 2];
+  return c;
+}
+
 static unsigned flags_of(const void* loc, int c) {
   int kind = ctype_of(loc);
+  const struct cjk_table* t = cjk_of(loc, kind);
 
+  if (t)
+    return cjk_flags(t, c);
+
+  if (c > 0x10ffff)
+    return 0;
   if ((kind & 255) == CT_UTF8)
     return ucd_flags(c);
   if ((kind & 255) == CT_SB)
@@ -238,7 +279,13 @@ static unsigned flags_of(const void* loc, int c) {
 
 static int upper_of(const void* loc, int c) {
   int kind = ctype_of(loc);
+  const struct cjk_table* t = cjk_of(loc, kind);
 
+  if (t)
+    return cjk_map(t, c, 1);
+
+  if (c > 0x10ffff)
+    return c;
   if ((kind & 255) == CT_UTF8)
     return ucd_upper(c);
   return (kind & 255) == CT_SB ? sb_map(kind, c, 1) : c;
@@ -246,7 +293,13 @@ static int upper_of(const void* loc, int c) {
 
 static int lower_of(const void* loc, int c) {
   int kind = ctype_of(loc);
+  const struct cjk_table* t = cjk_of(loc, kind);
 
+  if (t)
+    return cjk_map(t, c, 0);
+
+  if (c > 0x10ffff)
+    return c;
   if ((kind & 255) == CT_UTF8)
     return ucd_lower(c);
   return (kind & 255) == CT_SB ? sb_map(kind, c, 0) : c;
