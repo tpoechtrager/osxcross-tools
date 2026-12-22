@@ -123,6 +123,7 @@ par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsuppor
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/malloc-zone.c" -o "$O/obj/malloc-zone.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/os-log.c" -o "$O/obj/os-log.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/passwd.c" -o "$O/obj/passwd.o"
+par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/fstab.c" -o "$O/obj/fstab.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/unsupported-posix.c" -o "$O/obj/unsupported-posix.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/thread-file-stubs.c" -o "$O/obj/thread-file-stubs.o"
 par clang $CL -ffreestanding -fno-builtin -c "$B/src/macho-runtime/libc/posix-misc.c" -o "$O/obj/posix-misc.o"
@@ -175,6 +176,7 @@ if [ "$EMU_ARCH" = armv6 ]; then
 fi
 if [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macos ] || [ "$EMU_ARCH$EMU_PLATFORM" = x86_64macabi ] || [ $I386 = 1 ]; then # SDK of macOS
   par clang $CF -c "$B/src/macho-runtime/libc/macos-x86_64.c" -o "$O/obj/macos-x86_64.o"
+  par clang $CF -D_DARWIN_NO_64_BIT_INODE -c "$B/src/macho-runtime/libc/stat-legacy-x86_64.c" -o "$O/obj/stat-legacy-x86_64.o"
 fi
 if [ $I386 = 1 ]; then
   par clang $CF -c "$B/src/macho-runtime/libc/macos-i386.c" -o "$O/obj/macos-i386.o"

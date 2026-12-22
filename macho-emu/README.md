@@ -1011,6 +1011,11 @@ The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` var
 ([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `initgroups` fails  
 with `EPERM`, and `getusershell` reads `/etc/shells`.  
 
+`getmntinfo` lists the mounts of the host (`/proc/self/mounts`, else only `/`) as `statfs` reports them. The  
+`getfsent` calls find nothing, as on a Mac without `/etc/fstab`. On macOS x86_64, `stat`, `lstat`, `fstat`,  
+`statfs`, `fstatfs` and `getmntinfo` also exist under their plain names, with the structs of 32-bit inode  
+numbers (`_DARWIN_NO_64_BIT_INODE`), and `realpath` also without `$DARWIN_EXTSN`.  
+
 ## Known limits
 
 - The C library covers the functions needed by the tests and Clang. For the limits of  
