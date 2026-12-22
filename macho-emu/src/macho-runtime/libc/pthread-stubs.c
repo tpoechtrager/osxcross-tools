@@ -175,15 +175,20 @@ unsigned long emu_tself(void) {
 }
 #define CUR T[emu_tself()]
 
+/* Without tlock: the caller may have suspended the thread that holds it. The structs are never freed. */
+int emu_thread_runs(unsigned id) {
+  struct thr* th = id >= 1 && id <= MAXT ? __atomic_load_n(&T[id], ACQ) : NULL;
+
+  return th && __atomic_load_n(&th->state, ACQ) == 1 && th->tid;
+}
+
 /* The numbers of the threads that run (the port that mach_thread_self returns), for task_threads. */
 unsigned emu_thread_ids(unsigned* out, unsigned max) {
-  unsigned n = 0;
+  unsigned n = 0, last = (unsigned)__atomic_load_n(&tmax, ACQ);
 
-  emu_lock(&tlock);
-  for (int i = 1; i <= tmax && n < max; i++)
-    if (T[i] && T[i]->state == 1 && T[i]->tid)
-      out[n++] = (unsigned)i;
-  emu_unlock(&tlock);
+  for (unsigned i = 1; i <= last && n < max; i++)
+    if (emu_thread_runs(i))
+      out[n++] = i;
   return n;
 }
 

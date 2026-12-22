@@ -61,6 +61,18 @@ int main(void) {
   mach_port_t wp = pthread_mach_thread_np(t);
 
   CHECK(task_threads(mach_task_self(), &list, &n) == KERN_SUCCESS && n == 2);
+
+#ifdef THREAD_IDENTIFIER_INFO
+  thread_identifier_info_data_t info;
+  uint64_t tid = 0;
+
+  c = THREAD_IDENTIFIER_INFO_COUNT;
+  CHECK(thread_info(wp, THREAD_IDENTIFIER_INFO, (thread_info_t)&info, &c) == KERN_SUCCESS);
+  CHECK(pthread_threadid_np(t, &tid) == 0 && tid == info.thread_id);
+  c = THREAD_IDENTIFIER_INFO_COUNT;
+  CHECK(thread_info(MACH_PORT_NULL, THREAD_IDENTIFIER_INFO, (thread_info_t)&info, &c) != KERN_SUCCESS);
+#endif
+
   CHECK(thread_resume(wp) == KERN_FAILURE);
 
   CHECK(thread_suspend(wp) == KERN_SUCCESS);

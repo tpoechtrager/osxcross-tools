@@ -29,6 +29,7 @@ extern int getpid(void);
 extern port_t mach_task_self_;
 extern long emu_vm_query(long what, unsigned long addr, unsigned long long* block);
 extern unsigned mach_thread_self(void);
+extern int emu_thread_runs(unsigned id);
 extern int vm_allocate(port_t task, unsigned long* addr, unsigned long size, int flags);
 
 static unsigned pages(unsigned long long bytes) {
@@ -338,10 +339,27 @@ kern_t task_info(port_t task, int flavor, int* info, unsigned int* count) {
   return KERN_BAD_ARG;
 }
 
-/* THREAD_BASIC_INFO. The CPU time is known for the calling thread only; other threads show 0. */
+/* THREAD_BASIC_INFO: the CPU time is known for the calling thread only; other threads show 0. THREAD_IDENTIFIER_INFO: the
+   thread_id is that of pthread_threadid_np, by which LeakSanitizer finds the threads it suspended; the rest is 0. */
 kern_t thread_info(port_t thread, int flavor, int* info, unsigned int* count) {
   thread_basic_info_data_t* b = (thread_basic_info_data_t*)info;
   unsigned long long ns = 0;
+
+#ifdef THREAD_IDENTIFIER_INFO
+  if (flavor == THREAD_IDENTIFIER_INFO) {
+    thread_identifier_info_data_t id;
+
+    if (!emu_thread_runs(thread))
+      return KERN_BAD_ARG;
+
+    NEED(count, THREAD_IDENTIFIER_INFO_COUNT);
+    memset(&id, 0, sizeof id);
+    id.thread_id = thread;
+    memcpy(info, &id, sizeof id);
+    *count = THREAD_IDENTIFIER_INFO_COUNT;
+    return KERN_OK;
+  }
+#endif
 
   if (flavor != THREAD_BASIC_INFO)
     return KERN_BAD_ARG;

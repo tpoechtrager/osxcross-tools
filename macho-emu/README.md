@@ -721,7 +721,7 @@ The CPU time is that of all CPUs of the host, in ticks of 10 ms.
 `task_info` (`TASK_BASIC_INFO`, `MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, `TASK_THREAD_TIMES_INFO`) describes the  
 process that runs the program: the loader, or with `--native` the helper process. Memory and CPU times come  
 from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_INFO)` knows the CPU time of  
-the calling thread only.  
+the calling thread only, `THREAD_IDENTIFIER_INFO` the `thread_id` of `pthread_threadid_np`.  
 
 `task_threads` lists the threads of the program. `thread_suspend` and `thread_resume` stop and continue a thread,  
 and `thread_get_state` and `thread_set_state` read and write its general registers (`x86_THREAD_STATE64`,  
