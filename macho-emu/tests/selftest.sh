@@ -211,7 +211,8 @@ if [ $EMU_ARCH = arm64 ] || [ $EMU_ARCH = x86_64 ]; then
   TABLE="$TABLE
 number-parse number-parse 0
 printf-scanf printf-scanf 0
-sock-darwin sock-darwin 0"
+sock-darwin sock-darwin 0
+char-rdev char-rdev 0"
 fi
 # Threads (the loader switches between the guest threads, see README).
 TABLE="$TABLE

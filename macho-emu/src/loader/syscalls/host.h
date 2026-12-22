@@ -294,6 +294,40 @@ inline int64_t darwinDevice(uint64_t host) {
 #endif
 }
 
+// The device number of a character device as Darwin reports it in st_rdev: the devices that have a fixed number there
+// and the terminals. Other devices keep the number of the host.
+inline int64_t darwinRdev(uint64_t host, uint32_t mode) {
+#ifdef __linux__
+  if ((mode & S_IFMT) == S_IFCHR) {
+    unsigned ma = major(host), mi = minor(host);
+    int dma = -1, dmi = 0;
+
+    if (ma == 1 && mi == 3) { // /dev/null
+      dma = 3, dmi = 2;
+    } else if (ma == 1 && mi == 5) { // /dev/zero
+      dma = 3, dmi = 3;
+    } else if (ma == 1 && mi == 8) { // /dev/random
+      dma = 14, dmi = 0;
+    } else if (ma == 1 && mi == 9) { // /dev/urandom
+      dma = 14, dmi = 1;
+    } else if (ma == 5 && mi == 0) { // /dev/tty
+      dma = 2, dmi = 0;
+    } else if (ma == 5 && mi == 1) { // /dev/console
+      dma = 0, dmi = 0;
+    } else if (ma == 5 && mi == 2) { // /dev/ptmx
+      dma = 15, dmi = 0;
+    } else if (ma >= 136 && ma <= 143) { // /dev/pts/N, the ttysNNN of Darwin
+      dma = 4, dmi = (int)((ma - 136) * 256 + mi);
+    }
+
+    if (dma >= 0) {
+      return ((int64_t)dma << 24) | dmi;
+    }
+  }
+#endif
+  return darwinDevice(host);
+}
+
 // Defined in files-at.cpp. hostStat fills 20 words: dev, ino, mode, nlink, uid, gid, rdev, size, atime, mtime,
 // ctime and birthtime (seconds, then nanoseconds), blksize, blocks, flags, gen. A null PATH means the descriptor
 // DIRFD. Both return 0 or a host errno.

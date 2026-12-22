@@ -169,7 +169,7 @@ int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
                    (int64_t)sx.stx_nlink,
                    (int64_t)sx.stx_uid,
                    (int64_t)sx.stx_gid,
-                   darwinDevice(makedev(sx.stx_rdev_major, sx.stx_rdev_minor)),
+                   darwinRdev(makedev(sx.stx_rdev_major, sx.stx_rdev_minor), sx.stx_mode),
                    (int64_t)sx.stx_size,
                    sx.stx_atime.tv_sec,
                    sx.stx_atime.tv_nsec,
@@ -210,7 +210,7 @@ int hostStat(int dirfd, const char* path, bool nofollow, int64_t* v) {
 #endif
 #endif
   int64_t r[20] = {darwinDevice(st.st_dev), (int64_t)st.st_ino,   (int64_t)st.st_mode, (int64_t)st.st_nlink,
-                   (int64_t)st.st_uid,      (int64_t)st.st_gid,   darwinDevice(st.st_rdev),
+                   (int64_t)st.st_uid,      (int64_t)st.st_gid,   darwinRdev(st.st_rdev, st.st_mode),
                    (int64_t)st.st_size,     at.tv_sec,            at.tv_nsec,
                    mt.tv_sec,               mt.tv_nsec,           ct.tv_sec,
                    ct.tv_nsec,              bt.tv_sec,            bt.tv_nsec,

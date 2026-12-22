@@ -1047,6 +1047,8 @@ Guest file descriptors are host descriptors. On the host, descriptors above 2 al
 The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, `ENOTEMPTY`, `ELOOP`,  
 `EOVERFLOW`, `ENOTSUP`, the socket errors and others) are translated on Linux hosts. `unlink` of a  
 directory gives `EPERM`, as on Darwin.  
+`st_rdev` of `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/console`, `/dev/ptmx` and the pseudo
+terminals has the major and minor numbers of Darwin (`/dev/null` is 3, 2).  
 A child that `fork` made and that exits without `exec` works with Unicorn and with  
 `--native --green-threads`, where the child of `fork` ends with SIGSEGV. With `--native` and real  
 threads, a 64-bit program cannot copy the process. `fork` then returns 0 in a child that runs in  
