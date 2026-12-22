@@ -676,13 +676,14 @@ fs-acl-print fs-acl-print 0
 fs-filesec-print fs-filesec-print 0
 fs-rename fs-rename 0"
 # More of libSystem: the $V2 names of libdispatch, Mach VM and mach_msg_server, threads, processes,
-# I/O policies and old Unix calls, network numbers, Berkeley DB.
+# I/O policies and old Unix calls, network numbers, Berkeley DB, asl.
 TABLE="$TABLE
 libc-more-mach libc-more-mach 0 -- --timeout 600
 libc-more-system libc-more-system 0 -- --timeout 120
 libc-more-intel libc-more-intel 0 -- --timeout 60
 libc-more-inet libc-more-inet 0 -- --timeout 60
-libc-more-db libc-more-db 0 -- --timeout 300"
+libc-more-db libc-more-db 0 -- --timeout 300
+libc-more-asl libc-more-asl 0 -- --timeout 60"
 # EMU_ONLY=<regex of test ids> runs only those tests and skips the checks after the table. EMU_REPEAT=N runs each
 # of them N times (EMU_JOBS at a time, default 6), for stress runs of the thread tests; a run counts as a failure
 # when its exit code is not one the table accepts.

@@ -1325,6 +1325,9 @@ Real implementations of the functions that are easy to miss:
 - `inet_network`, `inet_netof`, `inet_lnaof`, `inet_makeaddr`, `inet_net_pton`, `inet_net_ntop` and the IPv6  
   option and routing header calls `inet6_opt_*`, `inet6_rth_*` and `inet6_option_*` (FreeBSD's).  
 - `dbopen` (btree, hash, recno) and the `dbm_*` calls of `<ndbm.h>` (FreeBSD's).  
+- `asl_*` within one process: messages and queries in memory, output to stderr (`ASL_OPT_STDERR`) and to files  
+  (`asl_add_log_file`, `asl_add_output_file`). There is no log daemon and no store: a message that goes to no file  
+  is dropped and `asl_search` finds nothing.  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
