@@ -264,8 +264,15 @@ TEST("damaged signatures and members") {
     tableSize = tableSize << 8 | static_cast<unsigned char>(good[8 + i]);
 
   const size_t heap = 28 + static_cast<size_t>(tableSize);
+  // A byte of the RSA signature at the end of the SignerInfo, before the
+  // zeros that fill the CMS slot.
+  size_t last = heap + 276 + 6144 - 1;
+
+  while (good[last] == 0)
+    --last;
+
   std::string bad = good;
-  bad[heap + 276 + 200] ^= 1;
+  bad[last - 20] ^= 1;
   REQUIRE(ut::writeFile(path, bad));
   harness::Result result = setup.check(path, true);
   CHECK_EQ(result.status, 1);

@@ -148,10 +148,10 @@ TEST("names and link targets that XML cannot hold are refused") {
       // The file systems of macOS refuse such names.
       {"a\xff", nullptr, "the name of 'sub/a\\xff'"},
       {"\xc0\xaf", nullptr, "the name of 'sub/\\xc0\\xaf'"},
+      {"\xef\xbf\xbe", nullptr, "the name of 'sub/\\xef\\xbf\\xbe'"},
 #endif
       {"a\x01", nullptr, "the name of 'sub/a\\x01'"},
       {"\xc3\xa9\x1b", nullptr, "the name of 'sub/\\xc3\\xa9\\x1b'"},
-      {"\xef\xbf\xbe", nullptr, "the name of 'sub/\\xef\\xbf\\xbe'"},
       {"l", "x\xc0", "the target of the symbolic link 'sub/l'"},
       {"l", "x\x02", "the target of the symbolic link 'sub/l'"}};
 
