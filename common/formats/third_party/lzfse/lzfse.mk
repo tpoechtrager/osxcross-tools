@@ -100,7 +100,7 @@ LZFSE_OBJS = $(addprefix $(THIRD_PARTY_OBJ)/lzfse/,$(LZFSE_SRCS:.c=.o))
 $(THIRD_PARTY_OBJ)/lzfse/%.o: $(LZFSE_SRC)/src/%.c
 	@mkdir -p $(@D)
 	$(call show,CC  lzfse/$*.c)
-	$(Q)$(CC) $(LZFSE_CFLAGS) -std=gnu99 -w -MMD -MP -I$(LZFSE_SRC)/src \
+	$(Q)$(CC) $(LZFSE_CFLAGS) -std=gnu99 -w -MD -MP -I$(LZFSE_SRC)/src \
 	  -c -o $@ $<
 endif
 endif

@@ -71,7 +71,7 @@ $(error unknown common module: $(COMMON_LIB_UNKNOWN))
 endif
 COMMON_LIB_MODULES := $(filter $(call common_lib_closure,$(COMMON_MODULES)),$(COMMON_LIB_ORDER))
 
-COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MMD -MP -I$(COMMON_LIB_REPO) \
+COMMON_LIB_FLAGS = -std=c++11 -Wall -Wextra -MD -MP -I$(COMMON_LIB_REPO) \
                    $(THREAD_FLAGS) $(LARGEFILE_FLAGS) $(COMMON_LIB_CXXFLAGS)
 
 common_lib_sq = '

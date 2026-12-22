@@ -56,7 +56,7 @@ include $(ROOT)/sources.mk
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MMD -MP $(LARGEFILE_FLAGS)
+COMMON_FLAGS = -g -O$(OPTIMIZE) -Wall -Wextra -MD -MP $(LARGEFILE_FLAGS)
 ifneq ($(strip $(SANITIZE)),)
 COMMON_FLAGS += -fsanitize=$(SANITIZE) -fno-omit-frame-pointer
 endif

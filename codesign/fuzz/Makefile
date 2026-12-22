@@ -41,7 +41,7 @@ V ?= 1
 Q = $(if $(filter 1,$(V)),,@)
 show = $(if $(filter 1,$(V)),,@echo "  $(1)")
 
-FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(SRC) -I$(ROOT)/.. \
+FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MD -MP -I$(SRC) -I$(ROOT)/.. \
         $(LARGEFILE_FLAGS) -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
 LIB_OBJS = $(addprefix $(OBJ)/lib/,$(LIB_SRCS:.cpp=.o))

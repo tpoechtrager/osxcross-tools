@@ -87,6 +87,6 @@ BZIP2_OBJS = $(addprefix $(THIRD_PARTY_OBJ)/bzip2/,$(BZIP2_SRCS:.c=.o))
 $(THIRD_PARTY_OBJ)/bzip2/%.o: $(BZIP2_SRC)/%.c
 	@mkdir -p $(@D)
 	$(call show,CC  bzip2/$*.c)
-	$(Q)$(CC) $(BZIP2_CFLAGS) -w -MMD -MP -D_FILE_OFFSET_BITS=64 \
+	$(Q)$(CC) $(BZIP2_CFLAGS) -w -MD -MP -D_FILE_OFFSET_BITS=64 \
 	  -I$(BZIP2_SRC) -c -o $@ $<
 endif

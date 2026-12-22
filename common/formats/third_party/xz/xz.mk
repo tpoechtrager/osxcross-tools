@@ -134,5 +134,5 @@ XZ_OBJS = $(addprefix $(THIRD_PARTY_OBJ)/xz/,$(XZ_SRCS:.c=.o))
 $(THIRD_PARTY_OBJ)/xz/%.o: $(XZ_LIBDIR)/%.c
 	@mkdir -p $(@D)
 	$(call show,CC  xz/$*.c)
-	$(Q)$(CC) $(XZ_CFLAGS) -w -MMD -MP $(XZ_DEFINES) $(XZ_INCLUDES) -c -o $@ $<
+	$(Q)$(CC) $(XZ_CFLAGS) -w -MD -MP $(XZ_DEFINES) $(XZ_INCLUDES) -c -o $@ $<
 endif

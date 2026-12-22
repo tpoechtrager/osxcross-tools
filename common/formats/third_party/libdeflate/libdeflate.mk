@@ -95,6 +95,6 @@ LIBDEFLATE_OBJS = $(addprefix $(THIRD_PARTY_OBJ)/libdeflate/,$(LIBDEFLATE_SRCS:.
 $(THIRD_PARTY_OBJ)/libdeflate/%.o: $(LIBDEFLATE_SRC)/lib/%.c
 	@mkdir -p $(@D)
 	$(call show,CC  libdeflate/$*.c)
-	$(Q)$(CC) $(LIBDEFLATE_CFLAGS) -w -MMD -MP -I$(LIBDEFLATE_SRC) \
+	$(Q)$(CC) $(LIBDEFLATE_CFLAGS) -w -MD -MP -I$(LIBDEFLATE_SRC) \
 	  -I$(LIBDEFLATE_SRC)/lib -c -o $@ $<
 endif

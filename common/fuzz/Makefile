@@ -57,7 +57,7 @@ COMMON_LIB_CXXFLAGS = -g -O1 -fsanitize=fuzzer-no-link,$(SANITIZE) \
   -fno-omit-frame-pointer -fno-sanitize-recover=all
 include $(COMMON)/library.mk
 
-FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MMD -MP -I$(COMMON)/.. \
+FLAGS = -std=c++11 -g -O1 -Wall -Wextra -MD -MP -I$(COMMON)/.. \
         $(THREAD_FLAGS) $(LARGEFILE_FLAGS) \
         -fsanitize=fuzzer-no-link,$(SANITIZE) \
         -fno-omit-frame-pointer -fno-sanitize-recover=all
