@@ -1,0 +1,274 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see productsign/COPYING.                    *
+ ***********************************************************************/
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <ctime>
+
+#include "common/crypto/x509/x509.h"
+#include "common/formats/archive/xar-signature.h"
+#include "common/formats/archive/xar.h"
+#include "common/tests/harness/certificates.h"
+#include "common/tests/harness/openssl.h"
+#include "common/tests/harness/python.h"
+#include "common/tests/harness/timestamps.h"
+#include "common/tests/harness/xar-fixtures.h"
+#include "harness/run.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+// The messages are those of Apple's productsign on macOS 26.
+
+namespace {
+
+const char *const Usage =
+    "Usage: productsign [options] --sign <identity> <input-product-path> "
+    "<output-product-path>\n\n";
+
+std::string read(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
+}
+
+// A directory with the identities of the PKI as a keychain, and an unsigned
+// package.
+struct Setup {
+  Setup() {
+    pki = harness::makeApplePKI();
+    keychain = ut::tmpDir() + "/keychain";
+    ut::removeAll(keychain);
+    REQUIRE(ut::makeDirs(keychain));
+
+    for (const char *kind : {"developer-id-installer", "mac-installer",
+                             "developer-id"})
+      REQUIRE(ut::writeFile(keychain + "/" + kind + ".pem",
+                            read(pki + "/" + kind + "-identity.pem")));
+
+    input = ut::tmpDir() + "/in.pkg";
+    output = ut::tmpDir() + "/out.pkg";
+    unlink(output.c_str());
+    REQUIRE(ut::writeFile(input, harness::makeUnsignedPackage()));
+  }
+
+  std::vector<std::string> args(const std::string &identity,
+                                std::vector<std::string> more =
+                                    std::vector<std::string>()) const {
+    std::vector<std::string> list = {"--keychain", keychain, "--sign",
+                                     identity};
+    list.insert(list.end(), more.begin(), more.end());
+    list.push_back(input);
+    list.push_back(output);
+    return list;
+  }
+
+  std::string pki, keychain, input, output;
+};
+
+archive::XarSignatureStatus check(const std::string &path,
+                                  const std::string &pki,
+                                  archive::XarSignatureDetail &detail) {
+  const std::string bytes = read(path);
+  const util::Bytes data = util::toBytes(bytes);
+  archive::MemorySource source(data);
+  archive::XarReader reader;
+  std::string error;
+  REQUIRE(reader.open(source, error));
+  x509::KeyFile contents;
+  REQUIRE(x509::readKeyFile(util::toBytes(read(pki + "/root.pem")), "",
+                            contents, error) == x509::PKCS12_OK);
+  archive::XarTrust trust =
+      archive::getInstallerTrust(0, {contents.certificates.front().der});
+  trust.time = static_cast<int64_t>(time(nullptr));
+  return archive::inspectXarSignature(reader, trust, detail, error);
+}
+
+} // unnamed namespace
+
+TEST("a wrong command line shows the usage of Apple's productsign") {
+  harness::Result result = harness::runTool({});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, Usage);
+  CHECK_EQ(result.out, "");
+
+  result = harness::runTool({"--sign", "X", "only-one"});
+  CHECK_EQ(result.err, Usage);
+  result = harness::runTool({"-s", "X", "a", "b"});
+  CHECK_EQ(result.err, Usage);
+
+  result = harness::runTool({"--bogus"});
+  CHECK_EQ(result.err, "productsign: unrecognized option `--bogus'\n" +
+                           std::string(Usage));
+  result = harness::runTool({"--sign"});
+  CHECK_EQ(result.err, "productsign: option `--sign' requires an argument\n" +
+                           std::string(Usage));
+  result = harness::runTool({"--keychain"});
+  CHECK_EQ(result.err,
+           "productsign: option `--keychain' requires an argument\n" +
+               std::string(Usage));
+
+  result = harness::runTool({"a.pkg", "b.pkg"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "productsign: error: --sign is required to specify a "
+                       "signing identity.\n");
+
+  result = harness::runTool({"--sign", "X", "--timestamp=bogus", "a", "b"});
+  CHECK_EQ(result.err,
+           "productsign: error: unsupported --timestamp value \"bogus\".\n");
+  result = harness::runTool(
+      {"--sign", "X", "--timestamp=http://localhost:1/", "a", "b"});
+  CHECK_EQ(result.err,
+           "productsign: error: unsupported --timestamp value "
+           "\"http://localhost:1/\".\n");
+}
+
+TEST("the input, the output and the identity are checked as Apple's does") {
+  Setup setup;
+  harness::Result result =
+      harness::runTool({"--sign", "X", "nonexist.pkg", setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "productsign: error: input product archive "
+                       "\"nonexist.pkg\" not found.\n");
+
+  result = harness::runTool({"--sign", "X", setup.input, setup.input});
+  CHECK_EQ(result.err, "productsign: error: input and output product archive "
+                       "paths cannot be the same.\n");
+
+  const std::string dir = ut::tmpDir() + "/dir.pkg";
+  REQUIRE(ut::makeDirs(dir));
+  result = harness::runTool({"--sign", "X", dir, setup.output});
+  CHECK_EQ(result.err, "productsign: error: \"" + dir +
+                           "\" is not a package format which supports "
+                           "signing.\n\n");
+
+  result = harness::runTool(setup.args("Nobody"));
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err,
+           "productsign: error: Could not find appropriate signing identity "
+           "for \xe2\x80\x9cNobody\xe2\x80\x9d in keychain at \xe2\x80\x9c" +
+               setup.keychain + "\xe2\x80\x9d.\n");
+  CHECK(!ut::pathExists(setup.output));
+
+  // A code signing identity is not an installer identity.
+  result = harness::runTool(setup.args("Developer ID Application"));
+  CHECK_CONTAINS(result.err, "Could not find appropriate signing identity");
+  CHECK(!ut::pathExists(setup.output));
+}
+
+TEST("a package is signed with an installer identity") {
+  Setup setup;
+  const std::string before = read(setup.input);
+  const harness::Result result = harness::runTool(
+      setup.args("Developer ID Installer: Test Org (TEAM123456)",
+                 {"--timestamp=none"}));
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.err,
+           "productsign: signing product with identity \"Developer ID "
+           "Installer: Test Org (TEAM123456)\" from keychain " +
+               setup.keychain + "\n"
+               "productsign: adding certificate \"Test Developer ID CA\"\n"
+               "productsign: adding certificate \"Test Root CA\"\n"
+               "productsign: Wrote signed product archive to " +
+               setup.output + "\n");
+  CHECK_EQ(read(setup.input), before);
+
+  archive::XarSignatureDetail detail;
+  CHECK(check(setup.output, setup.pki, detail) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(detail.policy, "Developer ID Installer");
+  CHECK_EQ(detail.timestamp, 0);
+
+  // A part of the name is enough; the other installer identity.
+  const harness::Result mas = harness::runTool(
+      setup.args("Mac Developer Installer", {"--timestamp=none"}));
+  CHECK_EQ(mas.status, 0);
+  CHECK(check(setup.output, setup.pki, detail) ==
+        archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(detail.policy, "3rd Party Mac Developer Installer");
+}
+
+TEST("SOURCE_DATE_EPOCH makes the output reproducible") {
+  Setup setup;
+  setenv("SOURCE_DATE_EPOCH", "1700000000", 1);
+  const std::vector<std::string> args =
+      setup.args("Developer ID Installer", {"--timestamp=none"});
+  REQUIRE(harness::runTool(args).status == 0);
+  const std::string first = read(setup.output);
+  REQUIRE(harness::runTool(args).status == 0);
+  unsetenv("SOURCE_DATE_EPOCH");
+  CHECK(read(setup.output) == first);
+  CHECK(first.find("2023-11-14T22:13:20") == std::string::npos);
+}
+
+TEST("by default the CMS signature has a time-stamp of the authority") {
+  harness::requireOpenSSL();
+  Setup setup;
+  const std::string tsa = harness::makeTestTSA();
+  harness::TestTSAServer server(tsa, "reply");
+  setenv("OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL", server.getURL().c_str(),
+         1);
+  const harness::Result result =
+      harness::runTool(setup.args("Developer ID Installer"));
+  CHECK_EQ(result.status, 0);
+  CHECK_CONTAINS(result.err,
+                 "productsign: using timestamp authority for signature\n"
+                 "productsign: signing product");
+  archive::XarSignatureDetail detail;
+  const archive::XarSignatureStatus status =
+      check(setup.output, setup.pki, detail);
+  // The authority of the test is not one of Apple's, so the signer is valid
+  // but the time-stamp is not trusted.
+  CHECK(status == archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK(detail.timestamp != 0);
+  CHECK(detail.cmsValid);
+
+  // An authority that fails: an error and no output.
+  unlink(setup.output.c_str());
+  harness::TestTSAServer broken(tsa, "http:500");
+  setenv("OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL", broken.getURL().c_str(),
+         1);
+  const harness::Result failed =
+      harness::runTool(setup.args("Developer ID Installer"));
+  unsetenv("OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL");
+  CHECK_EQ(failed.status, 1);
+  CHECK_CONTAINS(failed.err, "productsign: error: the timestamp service is "
+                             "not available");
+  CHECK(!ut::pathExists(setup.output));
+}
+
+TEST("an existing output is replaced and a damaged input is refused") {
+  Setup setup;
+  REQUIRE(ut::writeFile(setup.output, "old"));
+  CHECK_EQ(harness::runTool(setup.args("Developer ID Installer",
+                                       {"--timestamp=none"}))
+               .status,
+           0);
+  CHECK(read(setup.output) != "old");
+
+  const std::string junk = ut::tmpDir() + "/junk.pkg";
+  REQUIRE(ut::writeFile(junk, "not a package at all"));
+  const std::string copy = read(setup.output);
+  harness::Result result = harness::runTool(
+      {"--keychain", setup.keychain, "--sign", "Developer ID Installer",
+       "--timestamp=none", junk, setup.output});
+  CHECK_EQ(result.status, 1);
+  CHECK_CONTAINS(result.err, "is not a package format which supports "
+                             "signing");
+  CHECK(read(setup.output) == copy);
+
+  result = harness::runTool(setup.args("Developer ID Installer",
+                                       {"--cert", "x"}));
+  CHECK_EQ(result.err, "productsign: error: --cert is not supported\n");
+}

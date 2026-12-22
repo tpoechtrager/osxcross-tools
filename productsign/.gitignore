@@ -1,0 +1,6 @@
+/obj/
+/productsign
+/productsign.exe
+/tests/obj/
+__pycache__/
+/obj-coverage/

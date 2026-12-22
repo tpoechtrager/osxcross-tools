@@ -1,0 +1,213 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see productsign/COPYING.                    *
+ ***********************************************************************/
+
+#include "program/program.h"
+
+#include <cerrno>
+
+#include "common/base/http/http.h"
+#include "common/base/platform/platform.h"
+#include "common/base/util/output-file.h"
+#include "common/base/util/signing-time.h"
+#include "common/crypto/cms/timestamp-client.h"
+#include "common/crypto/identity/lookup.h"
+#include "common/formats/archive/file-source.h"
+#include "common/formats/archive/xar-sign.h"
+#include "common/formats/archive/xar.h"
+#include "common/formats/compress/output-sink.h"
+#include "program/options.h"
+
+namespace program {
+
+namespace {
+
+// The time-stamp authority that productsign uses (as codesign does: the
+// authority of the token in a package of productsign was not named).
+const char *const DefaultTimestampURL = "http://timestamp.apple.com/ts01";
+const double TimestampTimeoutSeconds = 15;
+
+// The extended key usages of the installer signing certificates: Developer
+// ID Installer and the installer of the Mac App Store.
+bool isInstallerCertificate(const x509::Certificate &leaf) {
+  return leaf.extendedKeyUsages.count("1.2.840.113635.100.4.13") != 0 ||
+         leaf.extendedKeyUsages.count("1.2.840.113635.100.4.9") != 0;
+}
+
+identity::LookupPolicy getLookupPolicy() {
+  identity::LookupPolicy policy;
+  policy.passwordVariable = "OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD";
+  policy.passwordFileVariable = "OSXCROSS_TOOLS_PRODUCTSIGN_PASSWORD_FILE";
+  policy.isEligible = isInstallerCertificate;
+  policy.ineligibleMessage = "the identity is not an installer identity";
+  return policy;
+}
+
+const char *describeTimestamp(cms::TimestampOutcome outcome) {
+  switch (outcome) {
+  case cms::TIMESTAMP_OK:
+    return "";
+  case cms::TIMESTAMP_TIMED_OUT:
+    return "the timestamp service did not answer in time";
+  case cms::TIMESTAMP_REJECTED:
+  case cms::TIMESTAMP_TOKEN_WRONG_NONCE:
+    return "the timestamp request was rejected";
+  case cms::TIMESTAMP_TOKEN_UNTRUSTED:
+    return "the timestamp is not trusted";
+  case cms::TIMESTAMP_TOKEN_BAD_TIME:
+  case cms::TIMESTAMP_TOKEN_BAD_ALGORITHM:
+  case cms::TIMESTAMP_TOKEN_WRONG_IMPRINT:
+    return "the timestamp is not valid";
+  default:
+    return "the timestamp service is not available";
+  }
+}
+
+int fail(std::ostream &err, const std::string &message) {
+  err << "productsign: error: " << message << "\n";
+  return 1;
+}
+
+} // unnamed namespace
+
+int run(const std::vector<std::string> &args, std::ostream &,
+        std::ostream &err) {
+  Options options;
+  std::string error;
+
+  if (!parseOptions(args, options, error)) {
+    if (error.compare(0, 7, "error: ") == 0) {
+      err << "productsign: " << error << "\n";
+      return 1;
+    }
+
+    if (!error.empty())
+      err << "productsign: " << error << "\n";
+
+    err << Usage;
+    return 1;
+  }
+
+  platform::FileInfo input, output;
+
+  if (!platform::getFileInfo(options.input, true, input))
+    return fail(err, "input product archive \"" + options.input +
+                         "\" not found.");
+
+  if (options.input == options.output ||
+      (platform::getFileInfo(options.output, true, output) &&
+       output.device == input.device && output.file == input.file))
+    return fail(err,
+                "input and output product archive paths cannot be the same.");
+
+  if (input.type != platform::FILE_REGULAR)
+    return fail(err, "\"" + options.input +
+                         "\" is not a package format which supports "
+                         "signing.\n");
+
+  if (!options.certificates.empty())
+    return fail(err, "--cert is not supported");
+
+  x509::Identity identity;
+  std::string keychain;
+  std::vector<std::string> keychains;
+
+  for (const std::string &path : options.keychains)
+    keychains.push_back(platform::normalizePath(path));
+
+  if (!identity::findIdentity(options.identity, keychains, getLookupPolicy(),
+                              identity, error, &keychain)) {
+    // The lookup says why: a missing identity has Apple's message.
+    if (error == options.identity + ": no identity found") {
+      std::string text = "Could not find appropriate signing identity for "
+                         "\xe2\x80\x9c" + options.identity + "\xe2\x80\x9d";
+
+      if (!options.keychains.empty())
+        text += " in keychain at \xe2\x80\x9c" + options.keychains.back() +
+                "\xe2\x80\x9d";
+
+      return fail(err, text + ".");
+    }
+
+    return fail(err, error);
+  }
+
+  archive::FileSource source;
+
+  if (!source.open(options.input, error))
+    return fail(err, error);
+
+  archive::XarReader reader;
+
+  if (!reader.open(source, error))
+    return fail(err, "\"" + options.input +
+                         "\" is not a package format which supports "
+                         "signing.\n");
+
+  archive::XarSignSettings settings;
+  settings.identity = &identity;
+  settings.signingTime = util::getSigningTime();
+
+  if (options.timestamp) {
+    std::string text = DefaultTimestampURL;
+    platform::getEnvironment("OSXCROSS_TOOLS_PRODUCTSIGN_TIMESTAMP_URL",
+                             text);
+    http::URL url;
+
+    if (!http::parseURL(text, url))
+      return fail(err, "only HTTP timestamp URLs are supported");
+
+    err << "productsign: using timestamp authority for signature\n";
+    settings.timestamper = [url](const util::Bytes &signature,
+                                 util::Bytes &token, std::string &message) {
+      std::string detail;
+      const cms::TimestampOutcome outcome = cms::requestTimestamp(
+          url, crypto::SHA1, signature, TimestampTimeoutSeconds, token,
+          detail);
+      message = describeTimestamp(outcome);
+      return outcome == cms::TIMESTAMP_OK;
+    };
+  }
+
+  err << "productsign: signing product with identity \""
+      << identity.chain.front().commonName << "\" from keychain " << keychain
+      << "\n";
+
+  for (size_t i = 1; i < identity.chain.size(); ++i)
+    err << "productsign: adding certificate \""
+        << identity.chain[i].commonName << "\"\n";
+
+  uint64_t device = 0, file = 0;
+  std::vector<std::pair<uint64_t, uint64_t> > inputs;
+
+  if (source.getIdentity(device, file))
+    inputs.push_back(std::make_pair(device, file));
+
+  util::OutputFile result;
+
+  if (!result.open(options.output, /*overwrite=*/true, inputs, error))
+    return fail(err, error);
+
+  compress::OutputFileSink sink(result);
+
+  if (!archive::signXar(source, settings, sink, error))
+    return fail(err, error);
+
+  if (!result.commit(error))
+    return fail(err, error);
+
+  err << "productsign: Wrote signed product archive to " << options.output
+      << "\n";
+  return 0;
+}
+
+} // namespace program

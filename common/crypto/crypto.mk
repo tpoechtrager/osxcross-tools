@@ -113,8 +113,10 @@ endif
 MODULE_SRCS_crypto = \
   crypto/builtin/sha.cpp \
   crypto/cms/cms.cpp \
+  crypto/cms/timestamp-client.cpp \
   crypto/crypto.cpp \
   crypto/der/der.cpp \
+  crypto/identity/lookup.cpp \
   crypto/kdf.cpp \
   crypto/keychain/reader.cpp \
   crypto/md5.cpp \

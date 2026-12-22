@@ -1,0 +1,82 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see common/COPYING.                         *
+ ***********************************************************************/
+
+#ifndef OSXCROSS_COMMON_CRYPTO_IDENTITY_LOOKUP_H
+#define OSXCROSS_COMMON_CRYPTO_IDENTITY_LOOKUP_H
+
+// Finding the signing identity that a tool's --sign option names, as Apple's
+// codesign and productsign find it in the keychains of macOS.
+//
+// Here a keychain is a file or a directory. A file is PEM (private keys and
+// certificates), PKCS#12 or a certificate in DER. A directory holds such
+// files, with the extensions .p12, .pfx, .pem, .cer, .crt, .der or .key; the
+// others are ignored. The tool names the keychains; without any, the lookup
+// searches the directory of getDefaultKeychain(), the counterpart of the
+// keychain search list of macOS.
+
+#include <string>
+#include <vector>
+
+#include "common/crypto/x509/x509.h"
+
+namespace identity {
+
+// What differs between the tools that look up an identity.
+struct LookupPolicy {
+  LookupPolicy() : isEligible(nullptr) {}
+
+  // The environment variables for the password of a PKCS#12 file: the
+  // password itself and the file that has it. Both are named in messages.
+  std::string passwordVariable;
+  std::string passwordFileVariable;
+
+  // Decides whether a leaf certificate may be selected at all. Applied to
+  // every candidate before the match is decided, so that a certificate of
+  // another kind never makes a name ambiguous. nullptr: every certificate.
+  bool (*isEligible)(const x509::Certificate &leaf);
+
+  // The message for a file whose one identity is not eligible, such as
+  // "the identity is not an installer identity".
+  std::string ineligibleMessage;
+};
+
+// $XDG_CONFIG_HOME/osxcross/keychains, or ~/.config/osxcross/keychains if
+// XDG_CONFIG_HOME is not set (or not an absolute path); empty if HOME is
+// not set either.
+std::string getDefaultKeychain();
+
+// The identity that 'name' selects:
+// - an existing file with exactly one identity (extension), or
+// - the identity in the keychains whose certificate has this SHA-1 (40
+//   hexadecimal digits) or whose common name contains 'name', ignoring
+//   case. Certificates outside of their validity period and those that
+//   the policy does not accept are left out; Apple's tools leave out
+//   those that have expired.
+// Private keys and certificates of all files of the keychains are
+// combined, so that a key, its certificate and the issuers may be in
+// separate files. 'keychains' empty means the default keychain.
+//
+// 'source', if given, gets the keychain that has the identity (the file for
+// a direct file), as it was named.
+//
+// PKCS#12 files with a password are opened only if the other files have
+// no match. The password comes from the file or the environment variable
+// of the policy, or is asked at the terminal.
+bool findIdentity(const std::string &name,
+                  const std::vector<std::string> &keychains,
+                  const LookupPolicy &policy, x509::Identity &identity,
+                  std::string &error, std::string *source = nullptr);
+
+} // namespace identity
+
+#endif // OSXCROSS_COMMON_CRYPTO_IDENTITY_LOOKUP_H

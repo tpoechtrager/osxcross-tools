@@ -428,7 +428,7 @@ nothing changes.
 | Path | Contents |
 |---|---|
 | `src/detect/` | the detection of the format and the names of the formats |
-| `src/extract/` | `x`: the checks of names and the extractor, which writes a tree into a directory and knows nothing of the formats |
+| `common/formats/extract/` | `x`: the checks of names and the extractor, which writes a tree into a directory and knows nothing of the formats (shared with other tools) |
 | `src/handler/` | the commands of each format (`xar` with the installer packages, `pbzx`, `aea`, `aar`, `cpio`, `compressed`, `macbinary`, `udif`) and the helpers that they share, among them the session of `x` |
 | `src/listing/` | the lines of `ls` |
 | `src/io/` | where the output goes |

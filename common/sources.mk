@@ -24,9 +24,13 @@ MODULE_SRCS_formats = \
   formats/archive/known-archives.cpp \
   formats/archive/macbinary.cpp \
   formats/archive/pbzx.cpp \
+  formats/archive/pkg.cpp \
+  formats/archive/range.cpp \
   formats/archive/source.cpp \
   formats/archive/stream-cpio.cpp \
   formats/archive/tar.cpp \
+  formats/archive/xar-member.cpp \
+  formats/archive/xar-sign.cpp \
   formats/archive/xar.cpp \
   formats/archive/xar-signature.cpp \
   formats/compress/adc.cpp \
@@ -37,6 +41,9 @@ MODULE_SRCS_formats = \
   formats/compress/lzvn.cpp \
   formats/compress/xz.cpp \
   formats/compress/zlib.cpp \
+  formats/extract/cpio-extraction.cpp \
+  formats/extract/extractor.cpp \
+  formats/extract/names.cpp \
   formats/image/hfs-disk.cpp \
   formats/image/hfsplus.cpp \
   formats/image/partitions.cpp \
@@ -73,12 +80,16 @@ MODULE_SRCS_base = \
   base/plist/plist.cpp \
   base/udif/trailer.cpp \
   base/util/bytes.cpp \
+  base/util/civil-time.cpp \
   base/util/file.cpp \
   base/util/format.cpp \
+  base/util/output-file.cpp \
   base/util/regex.cpp \
+  base/util/signing-time.cpp \
   base/util/text.cpp \
   base/xml/element.cpp \
-  base/xml/scanner.cpp
+  base/xml/scanner.cpp \
+  base/xml/writer.cpp
 
 # The system interface (base/platform/platform.h): base/platform/<system>/ has
 # one implementation of it. PLATFORM is posix, or win32 if the compiler targets

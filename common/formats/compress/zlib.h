@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "common/formats/compress/sink.h"
 
@@ -47,6 +48,15 @@ enum ZlibResult {
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
                       size_t outCapacity, size_t &outSize,
                       std::string &error);
+
+// Compresses data[0, size) into one zlib stream (RFC 1950) with the header
+// 78 DA and the Adler-32 of the data, at libdeflate's 'level' (1 to 12). The
+// deflate data is made by libdeflate_deflate_compress() and framed here,
+// because the pinned libdeflate does not build its zlib_compress.c. The
+// bytes are those of libdeflate, not of zlib. The whole data and the whole
+// output are in memory.
+bool encodeZlib(int level, const uint8_t *data, size_t size,
+                std::vector<uint8_t> &out, std::string &error);
 
 // Decodes one zlib stream of any size in pieces, like decodeGzipStream() does
 // for gzip (same buffers and the same Huffman code checks; it is implemented

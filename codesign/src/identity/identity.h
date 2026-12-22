@@ -14,8 +14,8 @@
 #ifndef OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 #define OSXCROSS_CODESIGN_IDENTITY_IDENTITY_H
 
-// Signing identities: signing with one (keychain.h finds it), and checking
-// the CMS signature of signed code.
+// Signing identities: signing with one (common/crypto/identity/lookup.h finds
+// it), and checking the CMS signature of signed code.
 
 #include <memory>
 #include <string>
@@ -25,9 +25,15 @@
 #include "common/codesign/requirements/requirements.h"
 #include "sign/options.h"
 #include "common/codesign/signature/embedded.h"
+#include "common/crypto/identity/lookup.h"
 #include "common/crypto/x509/x509.h"
 
 namespace identity {
+
+// How codesign looks up the identity of -s: any certificate qualifies, and
+// the password of a PKCS#12 file comes from OSXCROSS_CODESIGN_PASSWORD or
+// OSXCROSS_CODESIGN_PASSWORD_FILE.
+LookupPolicy getLookupPolicy();
 
 // The designated requirement that Apple's codesign gives code signed with
 // this chain: with Apple's root, the one of the kind of certificate
@@ -75,9 +81,6 @@ private:
   bool hasTimestampURL;
   http::URL timestampURL;
 };
-
-// The time to sign with: SOURCE_DATE_EPOCH if it is set, otherwise now.
-int64_t getSigningTime();
 
 // Checks the CMS signature of a signature that is not ad hoc: the
 // signature over the first CodeDirectory, the CDHashes of all of them, the

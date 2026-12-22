@@ -46,6 +46,8 @@
 #include "common/formats/archive/macbinary.h"
 #include "common/formats/archive/pbzx.h"
 #include "common/formats/archive/source.h"
+#include "common/formats/archive/pkg.h"
+#include "common/formats/archive/xar-member.h"
 #include "common/formats/archive/xar-signature.h"
 #include "common/formats/archive/xar.h"
 #include "common/formats/compress/adc.h"
@@ -194,6 +196,19 @@ FUZZ_UNUSED void fuzzXar(const uint8_t *data, size_t size) {
       reader, archive::getAppleSoftwareUpdateTrust(1800000000), result,
       error);
   archive::verifyXarMembers(reader, error);
+
+  // The detailed result and the installer policies, and the Payload members
+  // of a package: their cpio archives are read to the end.
+  archive::XarSignatureDetail detail;
+  archive::inspectXarSignature(
+      reader, archive::getInstallerTrust(1800000000), detail, error);
+  archive::MemberChecks checks;
+
+  for (const archive::XarFile *payload : archive::findPayloads(reader)) {
+    archive::listPayload(
+        reader, *payload, [](const std::string &) { return true; }, error);
+    archive::checkMember(reader, source, *payload, checks, error);
+  }
 }
 
 FUZZ_UNUSED void fuzzPbzx(const uint8_t *data, size_t size) {

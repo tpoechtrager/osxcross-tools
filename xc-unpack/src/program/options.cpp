@@ -15,7 +15,7 @@
 
 #include <cstdlib>
 
-#include "extract/names.h"
+#include "common/formats/extract/names.h"
 
 namespace program {
 
@@ -285,13 +285,13 @@ bool parseOptions(const std::vector<std::string> &args, Options &options,
       std::vector<std::string> components;
       std::string reason;
 
-      if (!extract::splitName(positional[i], components, reason)) {
+      if (!unpack::splitName(positional[i], components, reason)) {
         error = "'" + positional[i] + "': " + reason;
         return false;
       }
 
       options.request.selection.push_back(
-          extract::joinName(components, components.size()));
+          unpack::joinName(components, components.size()));
     }
   } else if (command == "dump") {
     if (!parseNumber(positional[2], number)) {

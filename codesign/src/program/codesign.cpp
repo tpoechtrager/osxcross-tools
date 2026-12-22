@@ -25,12 +25,12 @@
 #include "common/crypto/cms/cms.h"
 #include "common/base/platform/platform.h"
 #include "common/base/util/file.h"
+#include "common/base/util/signing-time.h"
 #include "common/crypto/crypto.h"
 #include "display/display.h"
 #include "dmg/dmg.h"
 #include "common/base/http/http.h"
 #include "identity/identity.h"
-#include "identity/keychain.h"
 #include "policy/names.h"
 #include "common/base/macho/file.h"
 #include "common/base/macho/image.h"
@@ -266,8 +266,8 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
     x509::Identity found;
     std::string error;
 
-    if (!identity::findIdentity(options.identity, options.keychains, found,
-                                error)) {
+    if (!identity::findIdentity(options.identity, options.keychains,
+                                identity::getLookupPolicy(), found, error)) {
       std::cerr << error << "\n";
       return 1;
     }
@@ -277,7 +277,7 @@ int prepareSigning(const Options &options, sign::Options &signOptions,
 
     const bool timestamp = !noTimestamp && !timestampURL.host.empty();
     signer.reset(new identity::CertificateSigner(
-        found, identity::getSigningTime(),
+        found, util::getSigningTime(),
         timestamp ? &timestampURL : nullptr));
     signOptions.signer = signer.get();
   }

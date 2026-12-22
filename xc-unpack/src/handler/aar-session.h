@@ -66,7 +66,7 @@ private:
   bool partial;
   std::unique_ptr<crypto::Hasher> hasher;
   ExtractSession *extraction;
-  extract::Entry current;
+  unpack::Entry current;
   bool inFile;
   std::string extractError;
 };

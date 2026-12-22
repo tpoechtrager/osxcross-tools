@@ -27,8 +27,8 @@
 #include <vector>
 
 #include "common/base/platform/platform.h"
-#include "extract/extractor.h"
-#include "extract/names.h"
+#include "common/formats/extract/extractor.h"
+#include "common/formats/extract/names.h"
 #include "handler/cpio.h"
 #include "harness/run.h"
 #include "test-framework/files.h"
@@ -656,25 +656,25 @@ namespace {
 
 // The extractor with small limits, fed by hand.
 struct Rig {
-  explicit Rig(const std::string &name, const extract::Limits &limits,
+  explicit Rig(const std::string &name, const unpack::Limits &limits,
                const std::vector<std::string> &selection =
                    std::vector<std::string>())
       : path(ut::tmpDir() + "/" + name) {
     ut::removeAll(path);
     REQUIRE(ut::makeDirs(path));
     REQUIRE(root.openRoot(path));
-    extractor.reset(new extract::Extractor(root, limits, selection));
+    extractor.reset(new unpack::Extractor(root, limits, selection));
   }
 
   std::string path;
   platform::Directory root;
-  std::unique_ptr<extract::Extractor> extractor;
+  std::unique_ptr<unpack::Extractor> extractor;
 };
 
-extract::Entry file(const std::string &path, uint64_t size = 0) {
-  extract::Entry entry;
+unpack::Entry file(const std::string &path, uint64_t size = 0) {
+  unpack::Entry entry;
   entry.path = path;
-  entry.type = extract::Entry::FILE;
+  entry.type = unpack::Entry::FILE;
   entry.size = size;
   return entry;
 }
@@ -684,13 +684,13 @@ extract::Entry file(const std::string &path, uint64_t size = 0) {
 TEST("the extractor limits entries, depth and what it keeps") {
   std::string error;
   bool selected = false;
-  extract::Limits limits;
+  unpack::Limits limits;
   limits.maxEntries = 100;
   limits.maxDepth = 5;
   limits.maxRetainedBytes = 2000;
   limits.maxLinkTarget = 10;
   Rig rig("limits", limits);
-  extract::Extractor &x = *rig.extractor;
+  unpack::Extractor &x = *rig.extractor;
 
   // A flood of empty entries.
   for (int i = 0; i < 100; i++)
@@ -707,8 +707,8 @@ TEST("the extractor limits entries, depth and what it keeps") {
 
   // The target of a link.
   Rig links("limits-link", limits);
-  extract::Entry link = file("l");
-  link.type = extract::Entry::SYMLINK;
+  unpack::Entry link = file("l");
+  link.type = unpack::Entry::SYMLINK;
   link.link = "0123456789";
   CHECK(links.extractor->makeSymlink(link, error));
   link.link = "01234567890";
@@ -731,32 +731,32 @@ TEST("the extractor limits entries, depth and what it keeps") {
 
 TEST("the extractor limits the bytes and counts the copies") {
   std::string error;
-  extract::Limits limits;
+  unpack::Limits limits;
   limits.maxBytes = 100;
   Rig rig("limits-bytes", limits);
-  extract::Extractor &x = *rig.extractor;
+  unpack::Extractor &x = *rig.extractor;
   std::vector<uint8_t> data(60, 'x');
-  REQUIRE(x.beginFile(file("a", 60), true, std::vector<extract::Entry>(),
+  REQUIRE(x.beginFile(file("a", 60), true, std::vector<unpack::Entry>(),
                       error));
   REQUIRE(x.write(data.data(), data.size(), error));
   REQUIRE(x.endFile(error));
   // 60 + 60 is more than 100.
-  CHECK(!x.beginFile(file("b", 60), true, std::vector<extract::Entry>(),
+  CHECK(!x.beginFile(file("b", 60), true, std::vector<unpack::Entry>(),
                      error));
   CHECK_CONTAINS(error, "--max-size");
   // A size that overflows 64 bits when it is multiplied by the copies.
-  std::vector<extract::Entry> copies(3, file("c", 0));
+  std::vector<unpack::Entry> copies(3, file("c", 0));
   CHECK(!x.beginFile(file("c", UINT64_MAX / 2), true, copies, error));
   // Data beyond the declared size, and less of it.
   Rig more("limits-more", limits);
   REQUIRE(more.extractor->beginFile(file("a", 2), true,
-                                    std::vector<extract::Entry>(), error));
+                                    std::vector<unpack::Entry>(), error));
   CHECK(!more.extractor->write(data.data(), 3, error));
   CHECK_CONTAINS(error, "more data than its size");
   CHECK(!ut::pathExists(more.path + "/a"));
   Rig less("limits-less", limits);
   REQUIRE(less.extractor->beginFile(file("a", 5), true,
-                                    std::vector<extract::Entry>(), error));
+                                    std::vector<unpack::Entry>(), error));
   REQUIRE(less.extractor->write(data.data(), 3, error));
   CHECK(!less.extractor->endFile(error));
   CHECK_CONTAINS(error, "less data than its size");
@@ -765,17 +765,17 @@ TEST("the extractor limits the bytes and counts the copies") {
 
 TEST("the extractor removes the file that it was writing") {
   std::string error;
-  Rig rig("abandon", extract::Limits());
+  Rig rig("abandon", unpack::Limits());
   std::vector<uint8_t> data(10, 'x');
 
   {
-    extract::Extractor &x = *rig.extractor;
+    unpack::Extractor &x = *rig.extractor;
     REQUIRE(x.beginFile(file("done", 10), true,
-                        std::vector<extract::Entry>(), error));
+                        std::vector<unpack::Entry>(), error));
     REQUIRE(x.write(data.data(), 10, error));
     REQUIRE(x.endFile(error));
     REQUIRE(x.beginFile(file("sub/partial", 10), true,
-                        std::vector<extract::Entry>(), error));
+                        std::vector<unpack::Entry>(), error));
     REQUIRE(x.write(data.data(), 4, error));
     CHECK(ut::pathExists(rig.path + "/sub/partial"));
   }
@@ -789,29 +789,29 @@ TEST("the extractor removes the file that it was writing") {
 TEST("names and selections are split as the extraction takes them") {
   std::vector<std::string> parts;
   std::string error;
-  REQUIRE(extract::splitName("./a/b/", parts, error));
-  CHECK_EQ(extract::joinName(parts, parts.size()), "a/b");
-  REQUIRE(extract::splitName(".//a", parts, error));
-  CHECK_EQ(extract::joinName(parts, parts.size()), "a");
-  REQUIRE(extract::splitName(".", parts, error));
+  REQUIRE(unpack::splitName("./a/b/", parts, error));
+  CHECK_EQ(unpack::joinName(parts, parts.size()), "a/b");
+  REQUIRE(unpack::splitName(".//a", parts, error));
+  CHECK_EQ(unpack::joinName(parts, parts.size()), "a");
+  REQUIRE(unpack::splitName(".", parts, error));
   CHECK(parts.empty());
-  REQUIRE(extract::splitName("./", parts, error));
+  REQUIRE(unpack::splitName("./", parts, error));
   CHECK(parts.empty());
-  CHECK(!extract::splitName("/a", parts, error));
-  CHECK(!extract::splitName("a/../b", parts, error));
-  CHECK(!extract::splitName("a//b", parts, error));
-  CHECK(!extract::splitName("a//", parts, error));
-  CHECK(!extract::splitName(std::string("a\0b", 3), parts, error));
-  CHECK(!extract::splitName("..", parts, error));
-  REQUIRE(extract::splitName("a\\b:c", parts, error));
+  CHECK(!unpack::splitName("/a", parts, error));
+  CHECK(!unpack::splitName("a/../b", parts, error));
+  CHECK(!unpack::splitName("a//b", parts, error));
+  CHECK(!unpack::splitName("a//", parts, error));
+  CHECK(!unpack::splitName(std::string("a\0b", 3), parts, error));
+  CHECK(!unpack::splitName("..", parts, error));
+  REQUIRE(unpack::splitName("a\\b:c", parts, error));
   CHECK_EQ(parts.size(), 1u);
-  REQUIRE(extract::splitName(std::string(255, 'x'), parts, error));
-  CHECK(!extract::splitName(std::string(256, 'x'), parts, error));
-  CHECK(extract::isSelectedBy("a", "a"));
-  CHECK(extract::isSelectedBy("a", "a/b"));
-  CHECK(!extract::isSelectedBy("a", "ab"));
-  CHECK(!extract::isSelectedBy("a/b", "a"));
-  CHECK(extract::isSelectedBy("", "anything"));
+  REQUIRE(unpack::splitName(std::string(255, 'x'), parts, error));
+  CHECK(!unpack::splitName(std::string(256, 'x'), parts, error));
+  CHECK(unpack::isSelectedBy("a", "a"));
+  CHECK(unpack::isSelectedBy("a", "a/b"));
+  CHECK(!unpack::isSelectedBy("a", "ab"));
+  CHECK(!unpack::isSelectedBy("a/b", "a"));
+  CHECK(unpack::isSelectedBy("", "anything"));
 }
 
 
@@ -1688,7 +1688,7 @@ namespace {
 
 // An extractor on a directory that exists and has content.
 struct ExistingRig {
-  ExistingRig(const std::string &name, const extract::Limits &limits,
+  ExistingRig(const std::string &name, const unpack::Limits &limits,
               bool replace)
       : path(ut::tmpDir() + "/" + name) {
     ut::removeAll(path);
@@ -1698,10 +1698,10 @@ struct ExistingRig {
   }
 
   // Call after the directory has its content.
-  void open(const std::vector<extract::FileKey> &input =
-                std::vector<extract::FileKey>()) {
+  void open(const std::vector<unpack::FileKey> &input =
+                std::vector<unpack::FileKey>()) {
     REQUIRE(root.openRoot(path));
-    extractor.reset(new extract::Extractor(root, limits,
+    extractor.reset(new unpack::Extractor(root, limits,
                                            std::vector<std::string>()));
     extractor->setReplace(replace);
     extractor->setInput(input);
@@ -1710,25 +1710,25 @@ struct ExistingRig {
   }
 
   std::string path;
-  extract::Limits limits;
+  unpack::Limits limits;
   bool replace;
   platform::Directory root;
-  std::unique_ptr<extract::Extractor> extractor;
+  std::unique_ptr<unpack::Extractor> extractor;
 };
 
 // Writes a file of 'size' bytes of 'fill'.
-bool writeEntry(extract::Extractor &x, const std::string &path, size_t size,
+bool writeEntry(unpack::Extractor &x, const std::string &path, size_t size,
                 char fill, std::string &error) {
   const std::vector<uint8_t> data(size, static_cast<uint8_t>(fill));
 
-  return x.beginFile(file(path, size), true, std::vector<extract::Entry>(),
+  return x.beginFile(file(path, size), true, std::vector<unpack::Entry>(),
                      error) &&
          x.write(data.data(), data.size(), error) && x.endFile(error);
 }
 
 // Replaces the name of the file that is being written by a directory once
 // the data is written, so that the rename fails.
-class Saboteur : public extract::Progress {
+class Saboteur : public unpack::Progress {
 public:
   Saboteur(const std::string &path, uint64_t trigger)
       : path(path), trigger(trigger), done(false) {}
@@ -1753,7 +1753,7 @@ private:
 TEST("the extractor keeps the old entry and removes its temporary file when "
      "the rename fails") {
   std::string error;
-  ExistingRig rig("rename-fails", extract::Limits(), true);
+  ExistingRig rig("rename-fails", unpack::Limits(), true);
   REQUIRE(ut::writeFile(rig.path + "/f", "old"));
   rig.open();
   Saboteur saboteur(rig.path + "/f", 10);
@@ -1767,7 +1767,7 @@ TEST("the extractor keeps the old entry and removes its temporary file when "
 
 TEST("the extractor keeps the old file when writing fails") {
   std::string error;
-  ExistingRig rig("write-fails", extract::Limits(), true);
+  ExistingRig rig("write-fails", unpack::Limits(), true);
   REQUIRE(ut::writeFile(rig.path + "/f", "old"));
   rig.open();
   struct rlimit old;
@@ -1787,12 +1787,12 @@ TEST("the extractor keeps the old file when writing fails") {
 
 TEST("the extractor replaces a file once and counts what the target has") {
   std::string error;
-  extract::Limits limits;
+  unpack::Limits limits;
   ExistingRig rig("replace-once", limits, true);
   REQUIRE(ut::writeFile(rig.path + "/f", "old"));
   REQUIRE(ut::writeFile(rig.path + "/g", "old"));
   rig.open();
-  extract::Extractor &x = *rig.extractor;
+  unpack::Extractor &x = *rig.extractor;
   REQUIRE(writeEntry(x, "f", 4, 'a', error));
   expectSame("f", slurp(rig.path + "/f"), "aaaa");
   CHECK(!writeEntry(x, "f", 4, 'b', error));
@@ -1808,7 +1808,7 @@ TEST("the extractor replaces a file once and counts what the target has") {
 
 TEST("the extractor counts the names of the target against the memory limit") {
   std::string error;
-  extract::Limits limits;
+  unpack::Limits limits;
   limits.maxRetainedBytes = 64 * 20;
   ExistingRig rig("names-limit", limits, true);
 
@@ -1816,7 +1816,7 @@ TEST("the extractor counts the names of the target against the memory limit") {
     REQUIRE(ut::writeFile(rig.path + "/file-" + std::to_string(i), "x"));
 
   REQUIRE(rig.root.openRoot(rig.path));
-  extract::Extractor x(rig.root, limits, std::vector<std::string>());
+  unpack::Extractor x(rig.root, limits, std::vector<std::string>());
   CHECK(!x.rootReady(error));
   CHECK_CONTAINS(error, "too many entries");
 
@@ -1833,7 +1833,7 @@ TEST("the extractor counts the names of the target against the memory limit") {
 
 TEST("the extractor does not replace the input, a link to it or a copy") {
   std::string error;
-  ExistingRig rig("input-identity", extract::Limits(), true);
+  ExistingRig rig("input-identity", unpack::Limits(), true);
   REQUIRE(ut::writeFile(rig.path + "/in", "input"));
   REQUIRE(link((rig.path + "/in").c_str(), (rig.path + "/hard").c_str()) ==
           0);
@@ -1842,17 +1842,17 @@ TEST("the extractor does not replace the input, a link to it or a copy") {
   platform::FileInfo info, linkInfo;
   REQUIRE(platform::getFileInfo(rig.path + "/in", false, info));
   REQUIRE(platform::getFileInfo(rig.path + "/soft", false, linkInfo));
-  std::vector<extract::FileKey> input;
-  input.push_back(extract::FileKey(info.device, info.file));
-  input.push_back(extract::FileKey(linkInfo.device, linkInfo.file));
+  std::vector<unpack::FileKey> input;
+  input.push_back(unpack::FileKey(info.device, info.file));
+  input.push_back(unpack::FileKey(linkInfo.device, linkInfo.file));
   rig.open(input);
-  extract::Extractor &x = *rig.extractor;
+  unpack::Extractor &x = *rig.extractor;
 
   for (const char *name : {"in", "hard", "soft"}) {
     CHECK(!writeEntry(x, name, 3, 'n', error));
     CHECK_CONTAINS(error, "is the input file");
-    extract::Entry entry = file(name);
-    entry.type = extract::Entry::SYMLINK;
+    unpack::Entry entry = file(name);
+    entry.type = unpack::Entry::SYMLINK;
     entry.link = "elsewhere";
     CHECK(!x.makeSymlink(entry, error));
     CHECK_CONTAINS(error, "is the input file");
@@ -1920,7 +1920,7 @@ TEST("package components share the hard link budget") {
   io::Output output(sink, sink);
   handler::Request request;
   handler::Context context(source, request, output);
-  extract::Limits limits;
+  unpack::Limits limits;
   limits.maxRetainedBytes = 2000;
   Rig rig("package-budget", limits);
   handler::CpioPart part;
@@ -1944,7 +1944,7 @@ TEST("package preflight charges the memory for symbolic link targets") {
   io::Output output(sink, sink);
   handler::Request request;
   handler::Context context(source, request, output);
-  extract::Limits limits;
+  unpack::Limits limits;
   limits.maxRetainedBytes = 2000;
   Rig rig("package-link-target-budget", limits);
   handler::CpioPart part;

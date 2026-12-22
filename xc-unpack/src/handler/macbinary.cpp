@@ -11,6 +11,8 @@
  *  exception for OpenSSL; see xc-unpack/COPYING.                      *
  ***********************************************************************/
 
+#include "common/base/util/text.h"
+#include "common/formats/archive/range.h"
 #include "common/formats/archive/macbinary.h"
 #include "handler/handler.h"
 #include "handler/stream.h"
@@ -97,10 +99,10 @@ Status MacBinaryHandler::info(Context &context) {
   io::Output &out = context.output;
   out.print("format: MacBinary file (version %u%s)\n", header.version,
             header.hasSignature ? ", with the mBIN signature" : "");
-  out.print("name: %s\n", listing::escape(header.name).c_str());
+  out.print("name: %s\n", util::escape(header.name).c_str());
   out.print("type: '%s', creator: '%s', Finder flags: 0x%04x\n",
-            listing::escape(header.type).c_str(),
-            listing::escape(header.creator).c_str(), header.finderFlags);
+            util::escape(header.type).c_str(),
+            util::escape(header.creator).c_str(), header.finderFlags);
   out.print("data fork: %llu bytes at 128%s\n",
             static_cast<unsigned long long>(header.dataLength),
             inside ? "" : " (not inside the file)");
@@ -127,8 +129,8 @@ Status MacBinaryHandler::cat(Context &context) {
     return FAILED;
   }
 
-  return copyRange(*context.source, offset, length, context.output.out,
-                   context.error)
+  return archive::copyRange(*context.source, offset, length,
+                            context.output.out, context.error)
              ? OK
              : FAILED;
 }

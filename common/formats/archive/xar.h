@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "common/base/xml/element.h"
 #include "common/formats/archive/source.h"
 #include "common/formats/compress/sink.h"
 
@@ -107,7 +108,12 @@ class XarReader {
 public:
   XarReader()
       : source(nullptr), heap(0), tocStored(0), tocDecoded(0),
-        checksumAlgorithm(0) {}
+        checksumAlgorithm(0), keepTable(false) {}
+
+  // Call before open() to keep the parsed table of contents, for a caller
+  // that writes the archive again (getTable()). Ordinary readers do not
+  // keep it.
+  void setKeepTable(bool keep) { keepTable = keep; }
 
   // Reads the header and the table of contents. The source must stay valid
   // as long as the reader is used. Fails if the header is wrong, if the
@@ -175,6 +181,13 @@ public:
   const std::string &tocChecksumStyle() const { return checksumStyle; }
   uint32_t headerChecksumAlgorithm() const { return checksumAlgorithm; }
 
+  // The root element (<xar>) of the table as parsed, if setKeepTable(true)
+  // was called before open(); empty otherwise. It has what XarFile leaves
+  // out (unknown elements, attributes, extended attributes), but not
+  // comments, processing instructions and the position of text between
+  // elements.
+  const xml::Element &getTable() const { return tableRoot; }
+
 private:
   const Source *source;
   uint64_t heap;
@@ -186,6 +199,8 @@ private:
   std::vector<XarSignature> signatureList;
   std::vector<uint8_t> digest;
   std::vector<XarFile> entries;
+  bool keepTable;
+  xml::Element tableRoot;
 };
 
 } // namespace archive

@@ -17,6 +17,8 @@
 #   distribution          "Apple Distribution", markers .6.1.4 and .6.1.7
 #   iphone-distribution   "iPhone Distribution", marker .6.1.4
 #   developer-id          "Developer ID Application", marker .6.1.13
+#   developer-id-installer  "Developer ID Installer", marker .6.1.14
+#   mac-installer         "3rd Party Mac Developer Installer", marker .6.1.10
 #   profile-signing       the signer of provisioning profiles
 #
 # For each leaf <kind>: <kind>.key, <kind>.pem, <kind>-identity.pem (the
@@ -86,6 +88,22 @@ subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
 certificatePolicies=$apple.5.1
 $apple.6.1.4=critical,ASN1:NULL
+[devid-installer]
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,$apple.4.13
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
+certificatePolicies=$apple.5.1
+$apple.6.1.14=critical,ASN1:NULL
+[mac-installer]
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+extendedKeyUsage=critical,$apple.4.9
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid
+certificatePolicies=$apple.5.1
+$apple.6.1.10=critical,ASN1:NULL
 [devid]
 basicConstraints=critical,CA:FALSE
 keyUsage=critical,digitalSignature
@@ -142,15 +160,21 @@ issue iphone-distribution \
 issue developer-id \
   "/UID=$team/CN=Developer ID Application: Test Org ($team)$org" devid \
   devidca
+issue developer-id-installer \
+  "/UID=$team/CN=Developer ID Installer: Test Org ($team)$org" \
+  devid-installer devidca
+issue mac-installer \
+  "/UID=$team/CN=3rd Party Mac Developer Installer: Test Org ($team)$org" \
+  mac-installer wwdr
 issue profile-signing \
   "/CN=Test iPhone OS Provisioning Profile Signing/O=Test CA/C=US" leaf root
 
 cat wwdr.pem devidca.pem root.pem > chain.pem
 
 for kind in development development-ec distribution iphone-distribution \
-            developer-id profile-signing; do
+            developer-id developer-id-installer mac-installer profile-signing; do
   case $kind in
-    developer-id) intermediate=devidca.pem ;;
+    developer-id|developer-id-installer) intermediate=devidca.pem ;;
     profile-signing) intermediate= ;;
     *) intermediate=wwdr.pem ;;
   esac

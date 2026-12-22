@@ -19,6 +19,46 @@
 
 namespace compress {
 
+bool encodeZlib(int level, const uint8_t *data, size_t size,
+                std::vector<uint8_t> &out, std::string &error) {
+  out.clear();
+
+  if (level < 1 || level > 12) {
+    error = "invalid zlib compression level";
+    return false;
+  }
+
+  libdeflate_compressor *compressor = libdeflate_alloc_compressor(level);
+
+  if (compressor == nullptr) {
+    error = "out of memory";
+    return false;
+  }
+
+  const size_t bound = libdeflate_deflate_compress_bound(compressor, size);
+  out.resize(2 + bound + 4);
+  const size_t used = libdeflate_deflate_compress(compressor, data, size,
+                                                  out.data() + 2, bound);
+  libdeflate_free_compressor(compressor);
+
+  if (used == 0) {
+    out.clear();
+    error = "zlib output buffer too small";
+    return false;
+  }
+
+  out[0] = 0x78;
+  out[1] = 0xda;
+  const uint32_t adler = libdeflate_adler32(1, data, size);
+  uint8_t *tail = out.data() + 2 + used;
+  tail[0] = static_cast<uint8_t>(adler >> 24);
+  tail[1] = static_cast<uint8_t>(adler >> 16);
+  tail[2] = static_cast<uint8_t>(adler >> 8);
+  tail[3] = static_cast<uint8_t>(adler);
+  out.resize(2 + used + 4);
+  return true;
+}
+
 ZlibResult decodeZlib(const uint8_t *in, size_t inSize, uint8_t *out,
                       size_t outCapacity, size_t &outSize,
                       std::string &error) {

@@ -19,8 +19,8 @@ namespace handler {
 
 namespace {
 
-extract::Limits limitsOf(const Request &request) {
-  extract::Limits limits;
+unpack::Limits limitsOf(const Request &request) {
+  unpack::Limits limits;
   limits.maxBytes = request.maxSize;
   return limits;
 }
@@ -32,10 +32,10 @@ ExtractSession::ExtractSession(Context &context)
       extracted(root, limitsOf(context.request), context.request.selection) {
   extracted.setProgress(context.progress);
   extracted.setReplace(context.request.replace);
-  std::vector<extract::FileKey> input;
+  std::vector<unpack::FileKey> input;
 
   for (const std::pair<uint64_t, uint64_t> &id : context.request.input)
-    input.push_back(extract::FileKey(id.first, id.second));
+    input.push_back(unpack::FileKey(id.first, id.second));
 
   extracted.setInput(input);
 }

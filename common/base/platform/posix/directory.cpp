@@ -421,6 +421,30 @@ bool Directory::getInfo(const std::string &name, FileInfo &info) const {
   return true;
 }
 
+bool Directory::readSymlink(const std::string &name,
+                            std::string &target) const {
+  if (!isOpen() || !isValidDirectoryEntryName(name)) {
+    errno = isOpen() ? EINVAL : EBADF;
+    return false;
+  }
+
+  const size_t maxTarget = 65536;
+  std::vector<char> buffer(maxTarget + 1);
+  const ssize_t length =
+      readlinkat(fd(*this), name.c_str(), buffer.data(), buffer.size());
+
+  if (length < 0)
+    return false;
+
+  if (static_cast<size_t>(length) > maxTarget) {
+    errno = ENAMETOOLONG;
+    return false;
+  }
+
+  target.assign(buffer.data(), static_cast<size_t>(length));
+  return true;
+}
+
 bool Directory::removeFile(const std::string &name) {
   if (!isOpen() || !isValidDirectoryEntryName(name)) {
     errno = isOpen() ? EINVAL : EBADF;

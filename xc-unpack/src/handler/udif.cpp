@@ -17,9 +17,11 @@
 #include <map>
 #include <vector>
 
+#include "common/base/util/text.h"
 #include "common/base/platform/platform.h"
 #include "common/base/udif/trailer.h"
 #include "common/crypto/crypto.h"
+#include "common/formats/archive/range.h"
 #include "common/formats/compress/lzfse.h"
 #include "common/formats/image/hfs-disk.h"
 #include "common/formats/image/hfsplus.h"
@@ -114,11 +116,11 @@ public:
     const bool raw = context.request.raw;
     const bool ok = context.output.print(
         "%s\t%s\t%o\t%u\t%u\t%lld\t%llu\t%u\t%s\t%s\n",
-        (raw ? e.path : listing::escape(e.path)).c_str(), Types[e.type],
+        (raw ? e.path : util::escape(e.path)).c_str(), Types[e.type],
         e.mode, e.uid, e.gid, static_cast<long long>(e.mtime), big(e.size),
         e.linkInode, Storage[e.storage],
         (raw || extra.compare(0, 5, "ERROR") == 0 ? extra
-                                                  : listing::escape(extra))
+                                                  : util::escape(extra))
             .c_str());
 
     if (!ok) {
@@ -212,12 +214,12 @@ public:
 // "x": writes the entries. A hard link is a copy: every entry has the data.
 class Extracter : public image::HfsVisitor {
 public:
-  Extracter(const image::HfsVolume &volume, extract::Extractor &extractor)
+  Extracter(const image::HfsVolume &volume, unpack::Extractor &extractor)
       : volume(volume), extractor(extractor), failed(false),
         unsupported(false) {}
 
   Action entry(const image::HfsEntry &e) override {
-    extract::Entry x;
+    unpack::Entry x;
     x.path = e.path;
     x.hasMode = x.hasMtime = true;
     x.mode = e.mode & 07777;
@@ -225,17 +227,17 @@ public:
 
     switch (e.type) {
     case image::HfsEntry::DIRECTORY:
-      x.type = extract::Entry::DIRECTORY;
+      x.type = unpack::Entry::DIRECTORY;
       break;
     case image::HfsEntry::SYMLINK:
-      x.type = extract::Entry::SYMLINK;
+      x.type = unpack::Entry::SYMLINK;
       break;
     case image::HfsEntry::FILE:
-      x.type = extract::Entry::FILE;
+      x.type = unpack::Entry::FILE;
       x.size = e.size;
       break;
     default:
-      x.type = extract::Entry::OTHER;
+      x.type = unpack::Entry::OTHER;
       x.kind = "a special file";
       break;
     }
@@ -248,10 +250,10 @@ public:
     if (!selected)
       return CONTINUE;
 
-    if (x.type == extract::Entry::DIRECTORY) {
+    if (x.type == unpack::Entry::DIRECTORY) {
       if (!extractor.makeDirectory(x, error))
         return stop();
-    } else if (x.type == extract::Entry::SYMLINK) {
+    } else if (x.type == unpack::Entry::SYMLINK) {
       if (!volume.readLink(e, x.link, error)) {
         unsupported = needsLzfse(e);
         return stop();
@@ -267,7 +269,7 @@ public:
   }
 
   const image::HfsVolume &volume;
-  extract::Extractor &extractor;
+  unpack::Extractor &extractor;
   bool failed;
   bool unsupported;
   std::string error;
@@ -278,8 +280,8 @@ private:
     return STOP;
   }
 
-  bool writeFile(const image::HfsEntry &e, const extract::Entry &x) {
-    if (!extractor.beginFile(x, true, std::vector<extract::Entry>(), error))
+  bool writeFile(const image::HfsEntry &e, const unpack::Entry &x) {
+    if (!extractor.beginFile(x, true, std::vector<unpack::Entry>(), error))
       return false;
 
     std::vector<uint8_t> buffer(PieceSize);
@@ -291,7 +293,7 @@ private:
 
       if (!volume.readFile(e, pos, buffer.data(), part, reason)) {
         unsupported = needsLzfse(e);
-        error = "cannot read '" + listing::escape(e.path) + "': " + reason;
+        error = "cannot read '" + util::escape(e.path) + "': " + reason;
         return false;
       }
 
@@ -323,8 +325,9 @@ public:
       const uint64_t size = std::min<uint64_t>(
           left, static_cast<uint64_t>(extent.count) * blockSize);
 
-      if (!copyRange(volume, static_cast<uint64_t>(extent.start) * blockSize,
-                     size, context.output.out, context.error)) {
+      if (!archive::copyRange(
+              volume, static_cast<uint64_t>(extent.start) * blockSize, size,
+              context.output.out, context.error)) {
         failed = true;
         break;
       }
@@ -539,7 +542,8 @@ Status UdifHandler::dump(Context &context) {
 
   const image::Partition &p = partitions[context.request.partition];
   archive::SliceSource slice(udif, p.offset, p.size);
-  return copyRange(slice, 0, slice.size(), context.output.out, context.error)
+  return archive::copyRange(slice, 0, slice.size(), context.output.out,
+                            context.error)
              ? OK
              : FAILED;
 }

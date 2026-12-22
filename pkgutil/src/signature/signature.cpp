@@ -1,0 +1,197 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#include "signature/signature.h"
+
+#include <chrono>
+#include <cstdio>
+
+#include "common/base/platform/platform.h"
+#include "common/base/util/bytes.h"
+#include "common/base/util/civil-time.h"
+#include "common/base/util/file.h"
+#include "common/crypto/crypto.h"
+#include "common/crypto/x509/x509.h"
+#include "common/formats/archive/file-source.h"
+#include "common/formats/archive/xar-signature.h"
+#include "common/formats/archive/xar.h"
+
+namespace signature {
+
+namespace {
+
+const char *const Indent = "   ";
+
+// "2036-12-18 22:27:55 +0000" for seconds since 1970 (UTC).
+std::string formatTime(int64_t seconds) {
+  const util::CivilTime time = util::toCivilTime(seconds);
+  char buffer[64];
+  snprintf(buffer, sizeof(buffer), "%04lld-%02d-%02d %02d:%02d:%02d +0000",
+           static_cast<long long>(time.year), time.month, time.day,
+           time.hour, time.minute, time.second);
+  return buffer;
+}
+
+// The SHA-256 as pairs of hexadecimal digits, with 22 bytes in the first
+// line (each followed by a space) and the rest in the second.
+void printFingerprint(const util::Bytes &der, std::ostream &out) {
+  const util::Bytes digest = crypto::hash(crypto::SHA256, der);
+  static const char Digits[] = "0123456789ABCDEF";
+  const std::string prefix = std::string(Indent) + "        ";
+  out << prefix;
+
+  for (size_t i = 0; i < digest.size(); ++i) {
+    if (i == 22)
+      out << "\n" << prefix;
+
+    out << Digits[digest[i] >> 4] << Digits[digest[i] & 15];
+
+    if (i < 22)
+      out << ' ';
+    else if (i + 1 != digest.size())
+      out << ' ';
+  }
+
+  out << "\n";
+}
+
+void printChain(const std::vector<x509::Certificate> &chain,
+                std::ostream &out) {
+  out << Indent << "Certificate Chain:\n";
+
+  for (size_t i = 0; i < chain.size(); ++i) {
+    out << Indent << " " << (i + 1) << ". " << chain[i].commonName << "\n";
+    out << Indent << "    Expires: " << formatTime(chain[i].notAfter) << "\n";
+    out << Indent << "    SHA256 Fingerprint:\n";
+    printFingerprint(chain[i].der, out);
+
+    if (i + 1 != chain.size())
+      out << Indent << "    " << std::string(72, '-') << "\n";
+  }
+
+  out << "\n";
+}
+
+// The roots of OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS.
+std::vector<util::Bytes> readExtraRoots() {
+  std::vector<util::Bytes> roots;
+  std::string path;
+
+  if (!platform::getEnvironment("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", path))
+    return roots;
+
+  util::Bytes data;
+  x509::KeyFile contents;
+  std::string error;
+
+  if (!util::readFile(platform::normalizePath(path), data) ||
+      x509::readKeyFile(data, "", contents, error) != x509::PKCS12_OK)
+    return roots;
+
+  for (const x509::Certificate &certificate : contents.certificates)
+    roots.push_back(certificate.der);
+
+  return roots;
+}
+
+} // unnamed namespace
+
+int checkSignature(const std::string &path, std::ostream &out,
+                   std::ostream &err) {
+  const std::string name = util::getBaseName(path);
+  platform::FileInfo info;
+
+  if (!platform::getFileInfo(platform::normalizePath(path), true, info)) {
+    err << "Package does not exist: " << path << "\n";
+    return 1;
+  }
+
+  archive::FileSource source;
+  std::string error;
+  archive::XarReader reader;
+
+  if (info.type != platform::FILE_REGULAR ||
+      !source.open(platform::normalizePath(path), error) ||
+      !reader.open(source, error)) {
+    err << "Could not open package: " << path << "\n";
+    return 1;
+  }
+
+  out << "Package \"" << name << "\":\n";
+
+  if (reader.signatureElements().empty()) {
+    out << Indent << "Status: no signature\n";
+    return 1;
+  }
+
+  const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch())
+                          .count();
+  const std::vector<util::Bytes> extraRoots = readExtraRoots();
+  archive::XarSignatureDetail detail;
+  std::string reason;
+  bool software = false;
+  archive::XarSignatureStatus status = archive::inspectXarSignature(
+      reader, archive::getAppleSoftwareUpdateTrust(now), detail, reason);
+
+  if (status == archive::XAR_SIGNATURE_VALID) {
+    software = true;
+  } else if (status != archive::XAR_SIGNATURE_INVALID) {
+    status = archive::inspectXarSignature(
+        reader, archive::getInstallerTrust(now, extraRoots), detail, reason);
+  }
+
+  if (status == archive::XAR_SIGNATURE_VALID ||
+      status == archive::XAR_SIGNATURE_UNTRUSTED) {
+    // The data of the members is covered by the checksums of the table.
+    std::string memberError;
+
+    if (!archive::verifyXarMembers(reader, memberError)) {
+      out << Indent << "Status: package is invalid (checksum did not "
+                       "verify)\n";
+      return 1;
+    }
+  }
+
+  if (status == archive::XAR_SIGNATURE_VALID) {
+    bool extra = false;
+
+    for (const util::Bytes &root : extraRoots)
+      extra = extra || (!detail.path.empty() && detail.path.back().der == root);
+
+    out << Indent << "Status: "
+        << (software ? "signed Apple Software"
+                     : extra ? "signed by a certificate trusted on this system"
+                             : "signed by a developer certificate issued by "
+                               "Apple for distribution")
+        << "\n";
+
+    if (detail.timestamp != 0 && detail.timestampTrusted)
+      out << Indent << "Signed with a trusted timestamp on: "
+          << formatTime(detail.timestamp) << "\n";
+
+    printChain(detail.path, out);
+    return 0;
+  }
+
+  if (status == archive::XAR_SIGNATURE_UNTRUSTED) {
+    out << Indent << "Status: signed by untrusted certificate\n";
+    printChain(detail.chain, out);
+    return 1;
+  }
+
+  out << Indent << "Status: invalid signature\n";
+  return 1;
+}
+
+} // namespace signature

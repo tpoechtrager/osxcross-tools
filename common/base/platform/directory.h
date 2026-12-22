@@ -109,6 +109,11 @@ public:
   // there is none.
   bool getInfo(const std::string &name, FileInfo &info) const;
 
+  // The target of the symbolic link 'name', as stored. Fails with EINVAL if
+  // the entry is not a symbolic link and with ENAMETOOLONG for a target of
+  // more than 65536 bytes.
+  bool readSymlink(const std::string &name, std::string &target) const;
+
   // Deletes a file or a symbolic link, not a directory.
   bool removeFile(const std::string &name);
 

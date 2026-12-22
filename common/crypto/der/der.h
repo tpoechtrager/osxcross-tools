@@ -113,6 +113,12 @@ private:
 // element.
 bool convertBER(const util::Bytes &ber, util::Bytes &der);
 
+// The length of the first element of 'data', which may have indefinite
+// lengths inside, as Apple's tools write CMS signatures. Fails for data
+// that does not start with a complete element; bytes after it are not
+// looked at.
+bool getBERLength(const util::Bytes &data, size_t &length);
+
 // The value of an INTEGER as an unsigned big-endian number without leading
 // zeros (empty for 0). Fails for negative numbers and non-minimal
 // encodings.

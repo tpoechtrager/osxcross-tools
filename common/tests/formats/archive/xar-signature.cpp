@@ -105,6 +105,11 @@ struct Archive {
   std::vector<std::string> certificates; // in <KeyInfo>
   std::string style;
   bool signature, cms, checksum, memberChecksum;
+  // The CMS signature of cms::signPackage(): the layout of Apple's
+  // productsign (SHA-1, BER with indefinite lengths) with the signer
+  // 'cmsSigner' and the chain int.pem.
+  bool packageCms = false;
+  std::string cmsIntermediate = "int";
   std::string cmsSigner = "signer";
   std::string memberStyle = "sha1";
   // The directory of a time-stamp authority: the CMS signature is made by
@@ -114,13 +119,14 @@ struct Archive {
   std::string stampedData;
 };
 
-x509::Identity readIdentity(const std::string &name) {
+x509::Identity readIdentity(const std::string &name,
+                            const std::string &intermediate = "int") {
   std::string data, error;
 
   for (const char *file : {".key", ".pem"})
     data += readTmp(name + file);
 
-  data += readTmp("int.pem");
+  data += readTmp(intermediate + ".pem");
   x509::KeyFile contents;
   REQUIRE(x509::readKeyFile(util::toBytes(data), "", contents, error) ==
           x509::PKCS12_OK);
@@ -231,6 +237,15 @@ std::string makeArchive(const Archive &spec) {
 
   if (spec.cms && !spec.tsa.empty()) {
     cms = signStamped(spec, digest);
+    REQUIRE(cms.size() + 16 <= cmsSlot);
+    cms.resize(cmsSlot, '\0');
+  } else if (spec.cms && spec.packageCms) {
+    util::Bytes der;
+    std::string error;
+    REQUIRE(cms::signPackage(
+        readIdentity(spec.cmsSigner, spec.cmsIntermediate),
+        util::toBytes(digest), 1700000000, der, error));
+    cms = util::toString(der);
     REQUIRE(cms.size() + 16 <= cmsSlot);
     cms.resize(cmsSlot, '\0');
   } else if (spec.cms) {
@@ -806,4 +821,158 @@ TEST("signers of 2007 to 2012 without marker extensions") {
                            "1.2.840.113635.100.4.1.1\n");
   CHECK(check(makeArchive(Archive()), makeLegacyTrust(), result, error) ==
         archive::XAR_SIGNATURE_UNTRUSTED);
+}
+
+namespace {
+
+const char *const InstallerIntermediateExt =
+    "basicConstraints=critical,CA:TRUE\n"
+    "keyUsage=critical,keyCertSign,cRLSign\n"
+    "1.2.840.113635.100.6.2.6=ASN1:NULL\n";
+const char *const InstallerSignerExt =
+    "basicConstraints=critical,CA:FALSE\n"
+    "keyUsage=critical,digitalSignature\n"
+    "extendedKeyUsage=critical,1.2.840.113635.100.4.13\n"
+    "subjectKeyIdentifier=hash\n"
+    "1.2.840.113635.100.6.1.14=ASN1:NULL\n";
+
+// A PKI with an installer signer, shaped like Apple's Developer ID
+// Installer certificates (the extended key usage is an assumption, see
+// xar-signature.cpp), next to that of makePKI().
+void makeInstallerPKI() {
+  makePKI();
+  harness::makeCertificate("iint", "root", InstallerIntermediateExt);
+  harness::makeCertificate("isigner", "iint", InstallerSignerExt);
+}
+
+Archive installerArchive() {
+  Archive spec;
+  spec.signer = "isigner";
+  spec.cmsSigner = "isigner";
+  spec.cmsIntermediate = "iint";
+  spec.certificates = {"isigner", "iint", "root"};
+  return spec;
+}
+
+archive::XarTrust makeInstallerTrust(bool withRoot = true) {
+  std::vector<util::Bytes> roots;
+
+  if (withRoot)
+    roots.push_back(util::toBytes(readTmp("root.der")));
+
+  archive::XarTrust trust = archive::getInstallerTrust(0, roots);
+  x509::Certificate signer;
+  std::string error;
+  REQUIRE(x509::parseCertificate(util::toBytes(readTmp("isigner.der")),
+                                 signer, error));
+  trust.time = signer.notBefore + 60;
+  return trust;
+}
+
+archive::XarSignatureStatus inspect(const std::string &bytes,
+                                    const archive::XarTrust &trust,
+                                    archive::XarSignatureDetail &detail,
+                                    std::string &error) {
+  const util::Bytes data = util::toBytes(bytes);
+  archive::MemorySource source(data);
+  archive::XarReader reader;
+  REQUIRE(reader.open(source, error));
+  return archive::inspectXarSignature(reader, trust, detail, error);
+}
+
+} // unnamed namespace
+
+TEST("an installer signer is trusted by the installer policies only") {
+  harness::requireOpenSSL();
+  makeInstallerPKI();
+  archive::XarSignatureDetail detail;
+  std::string error;
+  Archive spec = installerArchive();
+  spec.cms = true;
+  spec.packageCms = true;
+  const std::string bytes = makeArchive(spec);
+
+  const archive::XarSignatureStatus status =
+      inspect(bytes, makeInstallerTrust(), detail, error);
+  CHECK_EQ(error, "");
+  REQUIRE(status == archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(detail.policy, "Developer ID Installer");
+  CHECK(detail.rsaValid && detail.hasCms && detail.cmsValid);
+  CHECK_EQ(detail.timestamp, 0);
+  REQUIRE(detail.path.size() == 3u);
+  CHECK_EQ(detail.path[0].commonName, "Test isigner");
+  CHECK_EQ(detail.chain.size(), 3u);
+  CHECK_EQ(detail.certificates.size(), 3u);
+  CHECK_EQ(detail.result.signer, "Test isigner");
+  CHECK(detail.result.checkedCms);
+
+  // The software update policy does not accept an installer signer, also
+  // with the root of the installer PKI as its anchor.
+  archive::XarSignatureResult result;
+  CHECK(check(bytes, makeTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+
+  // The installer policies do not accept a software update signer.
+  CHECK(check(makeArchive(Archive()), makeInstallerTrust(), result, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+}
+
+TEST("an untrusted signature can still be inspected") {
+  harness::requireOpenSSL();
+  makeInstallerPKI();
+  archive::XarSignatureDetail detail;
+  std::string error;
+  const std::string bytes = makeArchive(installerArchive());
+
+  // The root is not an anchor: valid RSA signature, untrusted signer.
+  CHECK(inspect(bytes, makeInstallerTrust(false), detail, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK(detail.rsaValid);
+  CHECK(detail.path.empty());
+  CHECK_EQ(detail.chain.size(), 3u);
+  CHECK_EQ(detail.chain.back().commonName, "Test root");
+  CHECK(detail.policy.empty());
+
+  // A damaged signature is invalid, and what was read is still there.
+  std::string changed = bytes;
+  changed[changed.size() - strlen(Content) - 256 + 100] ^= 1;
+  CHECK(inspect(changed, makeInstallerTrust(), detail, error) ==
+        archive::XAR_SIGNATURE_INVALID);
+  CHECK(!detail.rsaValid);
+  CHECK_EQ(detail.certificates.size(), 3u);
+
+  // No signature at all.
+  Archive bare;
+  bare.signature = false;
+  CHECK(inspect(makeArchive(bare), makeInstallerTrust(), detail,
+                error) == archive::XAR_SIGNATURE_MISSING);
+  CHECK(!detail.hasSignatures);
+}
+
+TEST("supplemental intermediates help build a path and are never anchors") {
+  harness::requireOpenSSL();
+  makeInstallerPKI();
+  archive::XarSignatureDetail detail;
+  std::string error;
+  Archive spec = installerArchive();
+  spec.certificates = {"isigner"};
+  const std::string bytes = makeArchive(spec);
+
+  // The archive has only the signer: without the intermediate there is no
+  // path to the root.
+  CHECK(inspect(bytes, makeInstallerTrust(), detail, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+
+  archive::XarTrust trust = makeInstallerTrust();
+  trust.intermediates.push_back(util::toBytes(readTmp("iint.der")));
+  REQUIRE(inspect(bytes, trust, detail, error) ==
+          archive::XAR_SIGNATURE_VALID);
+  CHECK_EQ(detail.path.size(), 3u);
+
+  // An intermediate without its root stays untrusted: it is not an anchor.
+  trust = makeInstallerTrust(false);
+  trust.intermediates.push_back(util::toBytes(readTmp("iint.der")));
+  CHECK(inspect(bytes, trust, detail, error) ==
+        archive::XAR_SIGNATURE_UNTRUSTED);
+  CHECK(trust.anchors == makeInstallerTrust(false).anchors);
 }

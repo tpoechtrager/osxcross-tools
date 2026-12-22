@@ -1,0 +1,255 @@
+/***********************************************************************
+ *  OSXCross tools                                                     *
+ *  Copyright (C) 2026 by Thomas Poechtrager                           *
+ *  t.poechtrager@gmail.com                                            *
+ *                                                                     *
+ *  SPDX-License-Identifier: GPL-2.0-only                              *
+ *                                                                     *
+ *  This program is free software; you can redistribute it and/or      *
+ *  modify it under the terms of the GNU General Public License        *
+ *  version 2 as published by the Free Software Foundation, with an    *
+ *  exception for OpenSSL; see pkgutil/COPYING.                        *
+ ***********************************************************************/
+
+#include <sys/stat.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+
+#include "common/base/util/text.h"
+#include "common/crypto/x509/x509.h"
+#include "common/formats/archive/xar-sign.h"
+#include "common/tests/harness/certificates.h"
+#include "common/tests/harness/openssl.h"
+#include "common/tests/harness/xar-fixtures.h"
+#include "harness/run.h"
+#include "test-framework/files.h"
+#include "test-framework/test.h"
+
+// The expected output is what Apple's pkgutil on macOS 26 wrote for packages
+// of the same shape; the fingerprints and dates come from the openssl tool.
+
+namespace {
+
+std::string read(const std::string &path) {
+  std::string content;
+  REQUIRE(ut::readFile(path, content));
+  return content;
+}
+
+// The SHA-256 of a certificate as pkgutil prints it.
+std::string fingerprint(const std::string &pem) {
+  const std::string out = harness::runOpenSSL({"x509", "-in", pem, "-noout",
+                                               "-fingerprint", "-sha256"})
+                              .out;
+  std::string bytes = out.substr(out.find('=') + 1);
+  std::string hex;
+
+  for (char c : bytes) {
+    if (c != ':' && c != '\n')
+      hex += c;
+  }
+
+  std::string text = "           ";
+
+  for (size_t i = 0; i < hex.size(); i += 2) {
+    if (i == 44)
+      text += "\n           ";
+
+    text += hex.substr(i, 2);
+
+    if (i < 44 || i + 2 != hex.size())
+      text += ' ';
+  }
+
+  return text;
+}
+
+std::string expires(const std::string &pem) {
+  const std::string out = harness::runOpenSSL({"x509", "-in", pem, "-noout",
+                                               "-enddate"})
+                              .out;
+  // notAfter=Dec 18 22:27:55 2036 GMT
+  struct tm parts;
+  memset(&parts, 0, sizeof(parts));
+  REQUIRE(strptime(out.c_str() + out.find('=') + 1, "%b %d %H:%M:%S %Y",
+                   &parts));
+  char buffer[64];
+  strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S +0000", &parts);
+  return buffer;
+}
+
+std::string certificateBlock(const std::string &pem, const std::string &name,
+                             int index, bool last) {
+  std::string text = "    " + std::to_string(index) + ". " + name + "\n" +
+                     "       Expires: " + expires(pem) + "\n" +
+                     "       SHA256 Fingerprint:\n" + fingerprint(pem) + "\n";
+
+  if (!last)
+    text += "       " + std::string(72, '-') + "\n";
+
+  return text;
+}
+
+x509::Identity readIdentity(const std::string &path) {
+  std::string error;
+  x509::KeyFile contents;
+  REQUIRE(x509::readKeyFile(util::toBytes(read(path)), "", contents, error) ==
+          x509::PKCS12_OK);
+  const std::vector<x509::Identity> identities =
+      x509::buildIdentities(contents);
+  REQUIRE(identities.size() == 1);
+  return identities.front();
+}
+
+struct Setup {
+  Setup() {
+    pki = harness::makeApplePKI();
+    roots = ut::tmpDir() + "/roots.pem";
+    REQUIRE(ut::writeFile(roots, read(pki + "/root.pem")));
+  }
+
+  // The package signed by the identity of the PKI 'kind' ("developer-id-
+  // installer"), without a time-stamp.
+  std::string sign(const std::string &kind, const std::string &name) {
+    const x509::Identity identity =
+        readIdentity(pki + "/" + kind + "-identity.pem");
+    const std::string input = harness::makeUnsignedPackage();
+    const util::Bytes data = util::toBytes(input);
+    archive::MemorySource source(data);
+    archive::XarSignSettings settings;
+    settings.identity = &identity;
+    settings.signingTime = 1700000000;
+    compress::MemorySink sink;
+    std::string error;
+    REQUIRE(archive::signXar(source, settings, sink, error));
+    const std::string path = ut::tmpDir() + "/" + name;
+    REQUIRE(ut::writeFile(path, util::toString(sink.bytes)));
+    return path;
+  }
+
+  harness::Result check(const std::string &path, bool trusted) {
+    if (trusted)
+      setenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS", roots.c_str(), 1);
+    else
+      unsetenv("OSXCROSS_TOOLS_PKGUTIL_TRUSTED_ROOTS");
+
+    return harness::runTool({"--check-signature", path});
+  }
+
+  std::string pki, roots;
+};
+
+} // unnamed namespace
+
+TEST("a package without a signature") {
+  const std::string path = ut::tmpDir() + "/plain.pkg";
+  REQUIRE(ut::writeFile(path, harness::makeUnsignedPackage()));
+  const harness::Result result =
+      harness::runTool({"--check-signature", path});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "Package \"plain.pkg\":\n   Status: no signature\n");
+  CHECK_EQ(result.err, "");
+}
+
+TEST("files that are not packages") {
+  harness::Result result = harness::runTool({"--check-signature", "nonexist"});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "Package does not exist: nonexist\n");
+  CHECK_EQ(result.out, "");
+
+  const std::string junk = ut::tmpDir() + "/junk.pkg";
+  REQUIRE(ut::writeFile(junk, "junk"));
+  result = harness::runTool({"--check-signature", junk});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.err, "Could not open package: " + junk + "\n");
+  CHECK_EQ(result.out, "");
+}
+
+TEST("a signature that a root of the system trusts") {
+  Setup setup;
+  const std::string path = setup.sign("developer-id-installer", "a.pkg");
+  const harness::Result result = setup.check(path, true);
+  CHECK_EQ(result.status, 0);
+  CHECK_EQ(result.out,
+           "Package \"a.pkg\":\n"
+           "   Status: signed by a certificate trusted on this system\n"
+           "   Certificate Chain:\n" +
+               certificateBlock(setup.pki + "/developer-id-installer.pem",
+                                "Developer ID Installer: Test Org "
+                                "(TEAM123456)",
+                                1, false) +
+               certificateBlock(setup.pki + "/devidca.pem",
+                                "Test Developer ID CA", 2, false) +
+               certificateBlock(setup.pki + "/root.pem", "Test Root CA", 3,
+                                true) +
+               "\n");
+}
+
+TEST("a signature of a root that is not trusted") {
+  Setup setup;
+  const std::string path = setup.sign("mac-installer", "b.pkg");
+  const harness::Result result = setup.check(path, false);
+  CHECK_EQ(result.status, 1);
+  CHECK(util::startsWith(result.out,
+                         "Package \"b.pkg\":\n"
+                         "   Status: signed by untrusted certificate\n"));
+  CHECK_CONTAINS(result.out, "    1. 3rd Party Mac Developer Installer: ");
+  CHECK_CONTAINS(result.out, "    3. Test Root CA\n");
+}
+
+TEST("damaged signatures and members") {
+  Setup setup;
+  const std::string path = setup.sign("developer-id-installer", "c.pkg");
+  const std::string good = read(path);
+  // The heap starts after the 28 byte header and the table of contents; the
+  // CMS signature is at 276 in it, the last bytes are the data of a member.
+  uint64_t tableSize = 0;
+
+  for (int i = 0; i < 8; ++i)
+    tableSize = tableSize << 8 | static_cast<unsigned char>(good[8 + i]);
+
+  const size_t heap = 28 + static_cast<size_t>(tableSize);
+  std::string bad = good;
+  bad[heap + 276 + 200] ^= 1;
+  REQUIRE(ut::writeFile(path, bad));
+  harness::Result result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "Package \"c.pkg\":\n   Status: invalid signature\n");
+
+  bad = good;
+  bad[bad.size() - 3] ^= 1;
+  REQUIRE(ut::writeFile(path, bad));
+  result = setup.check(path, true);
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "Package \"c.pkg\":\n   Status: package is invalid "
+                       "(checksum did not verify)\n");
+}
+
+TEST("the usage, abbreviations and the receipt commands") {
+  harness::Result result = harness::runTool({});
+  CHECK_EQ(result.status, 1);
+  CHECK_EQ(result.out, "");
+  CHECK_CONTAINS(result.err, "Usage: pkgutil [OPTIONS] [COMMANDS] ...\n\n"
+                             "Options:\n  --help ");
+  CHECK_CONTAINS(result.err, "  --check-signature PATH Validate the "
+                             "signature of the pkg at PATH and print "
+                             "certificate information\n\n");
+
+  result = harness::runTool({"--bogus"});
+  CHECK(util::startsWith(result.err,
+                         "pkgutil: unrecognized option `--bogus'\nUsage"));
+  result = harness::runTool({"--check-signature"});
+  CHECK_CONTAINS(result.err, "pkgutil: option `--check-signature' requires "
+                             "an argument\nUsage:");
+  result = harness::runTool({"--check-sig", "nonexist"});
+  CHECK_EQ(result.err, "Package does not exist: nonexist\n");
+  result = harness::runTool({"--p", "x"});
+  CHECK_CONTAINS(result.err, "pkgutil: option `--p' is ambiguous");
+
+  result = harness::runTool({"--pkgs"});
+  CHECK_EQ(result.status, 2);
+  CHECK_CONTAINS(result.err, "receipt database");
+}

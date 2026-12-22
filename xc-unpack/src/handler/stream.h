@@ -14,8 +14,8 @@
 #ifndef XC_UNPACK_HANDLER_STREAM_H
 #define XC_UNPACK_HANDLER_STREAM_H
 
-// Helpers for the handlers: reading a source in order, writing a range of
-// it, and the SHA-1 of a range.
+// Helpers for the handlers: reading a source in order and decoding a
+// compressed stream.
 
 #include <string>
 
@@ -54,15 +54,6 @@ const char *compressionChecks(detect::Compression compression);
 
 // "gzip", "xz" or "bzip2".
 const char *compressionName(detect::Compression compression);
-
-// Writes the bytes [offset, offset + size) of the source to the sink. False,
-// with a reason, if reading or writing fails.
-bool copyRange(const archive::Source &source, uint64_t offset, uint64_t size,
-               compress::Sink &sink, std::string &error);
-
-// The digest of the bytes as lower case hexadecimal text.
-bool hashRange(const archive::Source &source, uint64_t offset, uint64_t size,
-               bool sha256, std::string &digest, std::string &error);
 
 } // namespace handler
 
