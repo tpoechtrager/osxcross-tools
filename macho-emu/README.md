@@ -658,9 +658,9 @@ values of `pthread_getspecific` are not there. arm64 programs read 0 from `tpidr
 
 POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and  
 `sem_trywait` use a named semaphore of the host, so other guest processes share it. `sem_init`, `sem_getvalue`  
-and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 characters, a value up to 32767. A signal  
-does not interrupt `sem_wait` with `EINTR`. `pthread_setschedparam` and `pthread_getschedparam` store the policy  
-and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
+and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 characters, a value up to 32767. A handler  
+ends `sem_wait` with `EINTR`, also with `SA_RESTART`. `pthread_setschedparam` and `pthread_getschedparam` store the  
+policy and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
 
 ### Time and CPUs
 
@@ -815,7 +815,7 @@ Limits:
 - A signal from a timer, from the host or from another thread waits until the thread is outside the C library  
   or in a call that blocks. Such a call is interrupted as on Darwin: `read`, `write`, `recv`, `send`, `accept`  
   and `waitpid` fail with `EINTR`, or start again after a handler with `SA_RESTART`. `poll`, `select`, `connect`,  
-  `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
+  `sem_wait`, `sleep`, `usleep` and `nanosleep` always fail with `EINTR` (`sleep` returns the seconds left), and the wait of  
   a condition variable returns 0. `flock` and the locks of `fcntl` are not interrupted.
 - Under Unicorn and with `--green-threads`, the timer of `setitimer` follows the [clock](#time-and-cpus) of the  
   program. With `--native`, the segment registers in `uc_mcontext` read as 0. The FP and SIMD registers are not  

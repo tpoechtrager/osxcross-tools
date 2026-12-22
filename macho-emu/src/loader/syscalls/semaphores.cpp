@@ -7,7 +7,7 @@
 // A wait that would block with green threads (Unicorn, --native --green-threads) and other threads must not stop
 // them: the loader waits a millisecond, then the thread yields and the runtime calls again (-SemRetry, the value of
 // -EMU_NET_RETRY). With one thread or real threads the host call blocks; it waits in slices so that the program can
-// still end (--timeout).
+// still end (--timeout). A signal of the guest ends a wait with EINTR.
 #include "core/machine.h"
 #include "host.h"
 #include <cerrno>
@@ -174,11 +174,10 @@ void Syscalls::sysSem(uint64_t op, uint64_t arg) {
           t.tv_nsec -= 1000000000;
         }
 
-        {
-          Machine::HostWait unlocked(machine);
-
-          while ((r = sem_timedwait(s, &t)) != 0 && errno == EINTR) {
-          }
+        // Darwin's sem_wait fails with EINTR after a handler, also one with SA_RESTART.
+        if (int64_t g = machine.blockingCall(false, r, [&] { return sem_timedwait(s, &t); })) {
+          machine.setRet(g);
+          return;
         }
 
         if (r == 0) {

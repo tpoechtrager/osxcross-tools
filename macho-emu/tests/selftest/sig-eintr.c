@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
+#include <semaphore.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdio.h>
@@ -69,6 +70,15 @@ static void kill_child(int sig) {
   (void)sig;
   hits++;
   kill(child, SIGKILL);
+}
+
+static sem_t* sem;
+
+/* sem_wait fails with EINTR even after a handler with SA_RESTART: the post would otherwise let it succeed. */
+static void post_sem(int sig) {
+  (void)sig;
+  hits++;
+  sem_post(sem);
 }
 
 static void handle(int sig, void (*fn)(int), int flags) {
@@ -312,6 +322,131 @@ static void test_pthread_kill(int flags, const char* what) {
   pthread_join(t, NULL);
 }
 
+static char sem_name[32];
+
+static void open_sem(void) {
+  snprintf(sem_name, sizeof sem_name, "/sig-eintr-%d", (int)getpid());
+  sem_unlink(sem_name);
+  sem = sem_open(sem_name, O_CREAT | O_EXCL, 0600, 0);
+  if (sem == SEM_FAILED)
+    exit(85);
+}
+
+static void close_sem(void) {
+  sem_close(sem);
+  sem_unlink(sem_name);
+}
+
+static void test_sem(int flags, const char* what) {
+  long r;
+  open_sem();
+  handle(SIGALRM, post_sem, flags);
+  arm(100);
+  r = sem_wait(sem);
+  report(what, r, errno);
+  close_sem();
+}
+
+static void test_sem_pthread_kill(int flags, const char* what) {
+  pthread_t t;
+  long r;
+  open_sem();
+  handle(SIGUSR2, post_sem, flags);
+  hits = 0;
+  main_thread = pthread_self();
+  pthread_create(&t, NULL, sender, NULL);
+  r = sem_wait(sem);
+  report(what, r, errno);
+  pthread_join(t, NULL);
+  close_sem();
+}
+
+/* Real time: the sleeps of a process whose only thread waits return at once under Unicorn. */
+static void spin_ms(long ms) {
+  struct timespec a, b;
+  clock_gettime(CLOCK_MONOTONIC, &a);
+  do
+    clock_gettime(CLOCK_MONOTONIC, &b);
+  while ((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000 < ms);
+}
+
+/* The other process of test_sem_processes. */
+static int sem_child(const char* mode, const char* name) {
+  sem = sem_open(name, 0);
+  if (sem == SEM_FAILED)
+    return 3;
+  if (!strcmp(mode, "signal-and-post")) {
+    char c;
+    spin_ms(300);
+    kill(getppid(), SIGUSR1);
+    if (read(0, &c, 1) != 1) /* the parent has seen the signal */
+      return 5;
+    return sem_post(sem) ? 1 : 0;
+  }
+  handle(SIGUSR1, on_alarm, SA_RESTART);
+  if (write(1, "", 1) != 1) /* ready for the signal */
+    return 4;
+  return sem_wait(sem) < 0 && errno == EINTR && hits == 1 ? 0 : 2;
+}
+
+static char* self;
+
+static pid_t start_child(const char* mode, int in, int out) {
+  pid_t k;
+  posix_spawn_file_actions_t fa;
+  char* argv[] = {self, (char*)mode, sem_name, NULL};
+  posix_spawn_file_actions_init(&fa);
+  if (in >= 0)
+    posix_spawn_file_actions_adddup2(&fa, in, 0);
+  if (out >= 0)
+    posix_spawn_file_actions_adddup2(&fa, out, 1);
+  if (posix_spawn(&k, self, &fa, NULL, argv, environ) != 0)
+    exit(86);
+  posix_spawn_file_actions_destroy(&fa);
+  return k;
+}
+
+/* Between processes: a signal of the child ends the wait of the parent, then the child posts. */
+static void test_sem_processes(void) {
+  long r;
+  int st = 0, ready[2], go[2];
+  char c;
+  pid_t k;
+  open_sem();
+  handle(SIGUSR1, on_alarm, SA_RESTART);
+  hits = 0;
+  if (pipe(go) != 0)
+    exit(87);
+  k = start_child("signal-and-post", go[0], -1);
+  r = sem_wait(sem);
+  report("sem_wait, kill from child", r, errno);
+  if (write(go[1], "", 1) != 1)
+    exit(89);
+  r = sem_wait(sem);
+  report("sem_wait, post from child", r, errno);
+  while (waitpid(k, &st, 0) < 0 && errno == EINTR) {
+  }
+
+  /* The other way round: the child waits and the parent sends the signal. */
+  if (pipe(ready) != 0)
+    exit(87);
+  k = start_child("wait", -1, ready[1]);
+  close(ready[1]);
+  if (read(ready[0], &c, 1) != 1)
+    exit(88);
+  spin_ms(300);
+  kill(k, SIGUSR1);
+  spin_ms(500);
+  sem_post(sem); /* a wait that goes on would end here with 0 */
+  while (waitpid(k, &st, 0) < 0 && errno == EINTR) {
+  }
+  printf("%-28s exit=%d\n", "sem_wait in the child", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+  close(ready[0]);
+  close(go[0]);
+  close(go[1]);
+  close_sem();
+}
+
 static volatile int stop_idle;
 
 static void* idle(void* p) {
@@ -324,10 +459,13 @@ static void* idle(void* p) {
   return NULL;
 }
 
-int main(void) {
+int main(int argc, char** argv) {
   pthread_t it;
   const char* th = getenv("THREADS");
 
+  self = argv[0];
+  if (argc == 3)
+    return sem_child(argv[1], argv[2]);
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (pipe(pfd) != 0)
     return 80;
@@ -356,6 +494,11 @@ int main(void) {
   test_kill_read(SA_RESTART, "read SA_RESTART, kill");
   test_pthread_kill(0, "read, pthread_kill");
   test_pthread_kill(SA_RESTART, "read SA_RESTART, pthr_kill");
+  test_sem(0, "sem_wait");
+  test_sem(SA_RESTART, "sem_wait SA_RESTART");
+  test_sem_pthread_kill(0, "sem_wait, pthread_kill");
+  test_sem_pthread_kill(SA_RESTART, "sem_wait SA_RESTART, pthr_k");
+  test_sem_processes();
   disarm();
 
   if (th && *th == '1') {

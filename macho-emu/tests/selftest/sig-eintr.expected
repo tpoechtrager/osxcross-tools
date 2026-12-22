@@ -27,4 +27,11 @@ read, kill                   r=-1 errno=EINTR hits=1
 read SA_RESTART, kill        r=1 errno=- hits=1
 read, pthread_kill           r=-1 errno=EINTR hits=1
 read SA_RESTART, pthr_kill   r=1 errno=- hits=1
+sem_wait                     r=-1 errno=EINTR hits=1
+sem_wait SA_RESTART          r=-1 errno=EINTR hits=1
+sem_wait, pthread_kill       r=-1 errno=EINTR hits=1
+sem_wait SA_RESTART, pthr_k  r=-1 errno=EINTR hits=1
+sem_wait, kill from child    r=-1 errno=EINTR hits=1
+sem_wait, post from child    r=0 errno=- hits=1
+sem_wait in the child        exit=0
 end
