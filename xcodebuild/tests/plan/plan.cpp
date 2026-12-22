@@ -1497,3 +1497,16 @@ TEST("the module maps of a project replace the generated one") {
   CHECK(findStep(p.steps, "Copy", "/Modules/module.private.modulemap "));
   CHECK(!findStep(p.steps, "WriteAuxiliaryFile", "modulemap"));
 }
+
+TEST("Compile Sources As replaces the language of the sources") {
+  Planned p;
+  makePlan("tool", "tool", {{"GCC_INPUT_FILETYPE", "sourcecode.cpp.objcpp"}},
+           p);
+  const plan::Step *compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_EQ(compile->command[3], "objective-c++");
+  makePlan("tool", "tool", {{"GCC_INPUT_FILETYPE", "automatic"}}, p);
+  compile = findStep(p.steps, "CompileC");
+  REQUIRE(compile);
+  CHECK_EQ(compile->command[3], "c");
+}

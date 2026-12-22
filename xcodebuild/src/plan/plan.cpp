@@ -141,9 +141,9 @@ std::string getStem(const std::string &path) {
   return dot == std::string::npos ? name : name.substr(0, dot);
 }
 
-// The language of a source file for -x, or empty if it is not compiled.
-std::string getLanguage(const project::FileReference &ref) {
-  std::string type = ref.fileType();
+// The language of a type of source files for -x, or empty if they are not
+// compiled.
+std::string getLanguageOfType(std::string type) {
   const std::string preprocessed = ".preprocessed";
 
   // MMKV marks sources with #include and #if as
@@ -165,8 +165,12 @@ std::string getLanguage(const project::FileReference &ref) {
   if (type == "sourcecode.asm")
     return "assembler-with-cpp";
 
-  if (!type.empty())
-    return std::string();
+  return std::string();
+}
+
+std::string getLanguage(const project::FileReference &ref) {
+  if (!ref.fileType().empty())
+    return getLanguageOfType(ref.fileType());
 
   const std::string suffix = getSuffix(ref.path);
 
@@ -548,6 +552,9 @@ struct Planner {
 
   std::vector<Source> getSources() {
     std::vector<Source> sources;
+    // "Compile Sources As" replaces the language of every source.
+    const std::string language =
+        getLanguageOfType(table.get("GCC_INPUT_FILETYPE"));
 
     for (const project::BuildPhase *phase :
          graph::getPhases(project, target)) {
@@ -570,8 +577,13 @@ struct Planner {
         source.path = getPath(project, table, ref->first);
         source.compilerFlags = file->compilerFlags;
 
-        if (!source.language.empty() && !source.path.empty())
-          sources.push_back(source);
+        if (source.language.empty() || source.path.empty())
+          continue;
+
+        if (!language.empty())
+          source.language = language;
+
+        sources.push_back(source);
       }
     }
 
