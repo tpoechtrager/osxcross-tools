@@ -776,31 +776,40 @@ double difftime(time_t a, time_t b) {
   return (double)a - (double)b;
 }
 
-char* asctime_r(const struct tm* t, char* buf) {
+/* The text of asctime, as Darwin formats it: ??? for a day or month out of range, and four spaces before a year of
+   more than four characters. */
+#define ASCTIME_MAX 96
+
+static void format_asctime(const struct tm* t, char text[ASCTIME_MAX]) {
   static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
   static const char mon[12][4] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-  int n;
+  char year[24];
 
-  if ((unsigned)t->tm_wday > 6 || (unsigned)t->tm_mon > 11) {
+  snprintf(year, sizeof year, "%04lld", t->tm_year + 1900LL);
+  snprintf(text, ASCTIME_MAX, "%.3s %.3s%3d %.2d:%.2d:%.2d %s%s\n", (unsigned)t->tm_wday < 7 ? day[t->tm_wday] : "???",
+           (unsigned)t->tm_mon < 12 ? mon[t->tm_mon] : "???", t->tm_mday, t->tm_hour, t->tm_min, t->tm_sec,
+           strlen(year) > 4 ? "    " : "", year);
+}
+
+/* The buffer of the caller has 26 bytes: longer text fails. asctime and ctime return it. */
+char* asctime_r(const struct tm* t, char* buf) {
+  char text[ASCTIME_MAX];
+
+  format_asctime(t, text);
+
+  if (strlen(text) > 25) {
     errno = EOVERFLOW;
     return NULL;
   }
 
-  n = snprintf(buf, 26, "%.3s %.3s%3d %.2d:%.2d:%.2d %lld\n", day[t->tm_wday], mon[t->tm_mon], t->tm_mday, t->tm_hour, t->tm_min,
-               t->tm_sec, t->tm_year + 1900LL);
-
-  if (n < 0 || n >= 26) {
-    errno = EOVERFLOW;
-    return NULL;
-  }
-
-  return buf;
+  return strcpy(buf, text);
 }
 
 char* asctime(const struct tm* t) {
-  static char buf[26];
+  static char buf[ASCTIME_MAX];
 
-  return asctime_r(t, buf);
+  format_asctime(t, buf);
+  return buf;
 }
 
 char* ctime_r(const time_t* stamp, char* buf) {
@@ -812,9 +821,9 @@ char* ctime_r(const time_t* stamp, char* buf) {
 }
 
 char* ctime(const time_t* stamp) {
-  static char buf[26];
+  struct tm t;
 
-  return ctime_r(stamp, buf);
+  return localtime_r(stamp, &t) ? asctime(&t) : NULL;
 }
 
 /* Darwin's kernel zone is 0 unless settimeofday set it. */
