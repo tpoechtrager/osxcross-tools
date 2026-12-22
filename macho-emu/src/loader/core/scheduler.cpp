@@ -163,7 +163,7 @@ Scheduler::Thread* Scheduler::pick() {
     for (size_t k = 1; k <= n; k++) {
       Thread* th = order[(i + k) % n].get();
 
-      if (th->state == READY) {
+      if (th->state == READY && !th->suspended) {
         return th;
       }
     }
@@ -187,6 +187,13 @@ Scheduler::Thread* Scheduler::pick() {
     }
 
     if (!cnt) {
+      for (auto& th : order) {
+        if (th->state == READY && th->suspended) {
+          throw Fail(EXIT_DEADLOCK, fmt("deadlock: thread %llu is suspended and no thread can resume it",
+                                        (unsigned long long)th->id));
+        }
+      }
+
       return nullptr;
     }
 
@@ -422,6 +429,124 @@ void Scheduler::syscall(uint64_t num, uint64_t r0, uint64_t r1) {
     default:
       throw Fail(EXIT_BAD_SYSCALL,
                  fmt("unknown system call %llu at %s", (unsigned long long)num, m.where().c_str()));
+  }
+}
+
+// thread_suspend, thread_resume, thread_get_state and thread_set_state. Another thread has a saved context (or
+// has not started); its registers are read and written by loading the context into the CPU for a moment.
+void Scheduler::control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size) {
+  enum { KernSuccess = 0, KernInvalidArgument = 4, KernFailure = 5 };
+  Cpu& c = m.cpu();
+
+  if (c.realThreads()) { // the threads run on host threads that the loader cannot stop
+    m.setRet(KernFailure);
+    return;
+  }
+
+  Thread* th = nullptr;
+
+  for (auto& t : order) {
+    if (t->id == id && t->state != DONE) {
+      th = t.get();
+    }
+  }
+
+  if (!th) {
+    m.setRet(KernInvalidArgument);
+    return;
+  }
+
+  switch (op) {
+    case 0: // thread_suspend
+      th->suspended++;
+      m.setRet(KernSuccess);
+
+      if (th == cur) { // it stops until another thread resumes it
+        switch_ = true;
+        c.stop();
+      }
+
+      return;
+
+    case 1: // thread_resume
+      if (!th->suspended) {
+        m.setRet(KernFailure);
+        return;
+      }
+
+      th->suspended--;
+      m.setRet(KernSuccess);
+      return;
+
+    case 2:
+    case 3: {
+      std::vector<uint64_t> v;
+      const bool put = op == 3;
+      uint64_t ws = m.arch().ws;
+
+      if (put) {
+        v.resize((size_t)size);
+
+        for (size_t i = 0; i < v.size(); i++) {
+          v[i] = m.mem().readWord(buf + i * ws, (int)ws);
+        }
+      }
+
+      if (th == cur) {
+        if (put) {
+          c.setThreadState(v);
+        } else {
+          v = c.threadState();
+        }
+      } else {
+        // Load the context of the thread, read or change it, and put the running thread's back.
+        Cpu::Context mine = c.contextSave();
+
+        if (th->ctx) {
+          c.contextRestore(th->ctx);
+        } else { // not started: the registers it starts with
+          c.contextRestore(initial);
+          c.setReg(R_PC, th->entry);
+          c.setReg(R_SP, (th->stack + th->size) & ~15ull);
+          c.setReg(R_A0, th->fn);
+          c.setReg(R_A1, th->arg);
+        }
+
+        if (put) {
+          c.setThreadState(v);
+          Cpu::Context fresh = c.contextSave();
+
+          if (th->ctx) {
+            c.contextFree(th->ctx);
+          }
+
+          th->ctx = fresh;
+        } else {
+          v = c.threadState();
+        }
+
+        c.contextRestore(mine);
+        c.contextFree(mine);
+      }
+
+      if (!put) {
+        size_t n = std::min<size_t>(v.size(), (size_t)size);
+
+        for (size_t i = 0; i < n; i++) {
+          m.mem().writeWord(buf + i * ws, v[i], (int)ws);
+        }
+
+        m.setRet(n);
+        return;
+      }
+
+      m.setRet(KernSuccess);
+      return;
+    }
+
+    default:
+      m.setRet(KernInvalidArgument);
+      return;
   }
 }
 

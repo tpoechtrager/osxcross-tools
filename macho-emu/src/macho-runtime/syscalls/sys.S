@@ -39,6 +39,7 @@
   SYSL      _emu_fwait_sig_raw, 0x1100
   SYSL      _emu_fwake_raw, 0x1012
   SYSL      _emu_tyield, 0x1013
+  SYSL      _emu_thread_ctl, 0x1190
   SYSL      _emu_texit, 0x1014
   SYSL      _emu_map_low, 0x1015
   SYSL      _emu_clock, 0x1016

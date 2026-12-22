@@ -361,6 +361,10 @@ void Syscalls::dispatchCall() {
       sysSysInfo(r0, r1, r2);
       return;
 
+    case guest::Call::ThreadControl: // emu_thread_ctl(op, thread, buffer, size): see Scheduler::control
+      machine.sched.control(r0, r1, r2, machine.reg(R_A3));
+      return;
+
     case guest::Call::Dyld:
       sysDyld(r0);
       return;

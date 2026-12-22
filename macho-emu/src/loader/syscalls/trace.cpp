@@ -94,6 +94,7 @@ const CallInfo CALLS[] = {
     {guest::Call::Dyld, "Dyld", Result::Plain, true},
     {guest::Call::SysInfo, "SysInfo", Result::Plain, true},
     {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
+    {guest::Call::ThreadControl, "ThreadControl", Result::Plain, true},
     {guest::Call::VmQuery, "VmQuery", Result::Plain, true},
 };
 

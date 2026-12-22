@@ -175,6 +175,18 @@ unsigned long emu_tself(void) {
 }
 #define CUR T[emu_tself()]
 
+/* The numbers of the threads that run (the port that mach_thread_self returns), for task_threads. */
+unsigned emu_thread_ids(unsigned* out, unsigned max) {
+  unsigned n = 0;
+
+  emu_lock(&tlock);
+  for (int i = 1; i <= tmax && n < max; i++)
+    if (T[i] && T[i]->state == 1 && T[i]->tid)
+      out[n++] = (unsigned)i;
+  emu_unlock(&tlock);
+  return n;
+}
+
 int* emu_errno_ptr(void) {
   return &CUR->err;
 }

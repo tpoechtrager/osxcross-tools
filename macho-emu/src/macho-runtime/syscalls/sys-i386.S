@@ -56,6 +56,7 @@
   SYS       _emu_fwait_sig_raw, 0x1100
   SYS       _emu_fwake_raw, 0x1012
   SYS       _emu_tyield, 0x1013
+  SYS       _emu_thread_ctl, 0x1190
   SYS       _emu_texit, 0x1014
   SYS       _emu_map_low, 0x1015
   SYS       _emu_clock, 0x1016
@@ -84,7 +85,7 @@
   SYS       _emu_mprotect, 74
   SYS       _emu_msync, 65
   SYS       _emu_mlock, 203
-  SYS      _emu_mincore, 78
+  SYS       _emu_mincore, 78
   SYS       _emu_munlock, 204
   SYS       _emu_minherit, 250
   SYS       _emu_icache, 0x1041

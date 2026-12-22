@@ -29,6 +29,10 @@ public:
     return (num >= guest::Call::ThreadCreate && num <= guest::Call::ThreadExit) || num == guest::Call::FutexWaitSig;
   }
 
+  // Suspend (op 0) and resume (1) the thread ID, and read (2) or write (3) its registers, which are the words of
+  // Cpu::threadState at BUF (SIZE words at most). The result is a Mach kern_return_t, or the number of words for op 2.
+  void control(uint64_t op, uint64_t id, uint64_t buf, uint64_t size);
+
   // A blocking call receives its result when the scheduler resumes the thread.
   void syscall(uint64_t num, uint64_t r0, uint64_t r1);
 
@@ -78,6 +82,7 @@ private:
     bool hasDeadline = false;
     double deadline = 0; // virtual time of its timeout
     uint64_t seq = 0;    // order of blocking: the wakeup order
+    unsigned suspended = 0; // thread_suspend without thread_resume: it does not run
     bool hasRet = false;
     int64_t ret = 0; // result of its blocking call (0 woken, 1 timeout, 3 a signal), set when it continues
     bool sigWait = false; // a signal of the guest ends the wait (emu_fwait_sig)

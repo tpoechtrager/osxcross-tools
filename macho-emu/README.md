@@ -595,7 +595,13 @@ The CPU time is that of all CPUs of the host, in ticks of 10 ms.
 `task_info` (`TASK_BASIC_INFO`, `MACH_TASK_BASIC_INFO`, `TASK_VM_INFO`, `TASK_THREAD_TIMES_INFO`) describes the  
 process that runs the program: the loader, or with `--native` the helper process. Memory and CPU times come  
 from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_INFO)` knows the CPU time of  
-the calling thread only. `task_threads` is missing.  
+the calling thread only.  
+
+`task_threads` lists the threads of the program. With Unicorn and `--native --green-threads`, `thread_suspend` and
+`thread_resume` stop and continue another thread, and `thread_get_state` and `thread_set_state` read and write its
+general registers (`x86_THREAD_STATE64`, `ARM_THREAD_STATE64`, `ARM_THREAD_STATE`; `x86_THREAD_STATE` too). With
+`--native` and real threads they fail with `KERN_FAILURE`, and the same goes for the 32-bit i386 and arm64_32
+registers.  
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  

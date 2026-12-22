@@ -119,40 +119,140 @@ int host_page_size(port_t host, u32* size) {
   return 0; /* KERN_SUCCESS */
 }
 
-/* Thread lists and control, as LeakSanitizer stops the world with them. Only the calling thread is listed; the
-   threads cannot be suspended and their registers cannot be read. The list is memory of vm_allocate, which the
-   caller gives back with vm_deallocate. */
+/* Thread lists and control, as LeakSanitizer stops the world with them. The threads are listed by their ports (the
+   numbers that mach_thread_self returns). The list is memory of vm_allocate, which the caller gives back with
+   vm_deallocate. A thread can be suspended and its registers read and written when the loader schedules the threads
+   (Unicorn, --native --green-threads); with real threads of the host they fail with KERN_FAILURE. */
 extern unsigned mach_thread_self(void);
+extern unsigned emu_thread_ids(unsigned* out, unsigned max);
+extern long emu_thread_ctl(long op, unsigned thread, void* buffer, long size);
 
 int task_threads(port_t task, port_t** list, unsigned* count) {
   u32 a = 0;
+  unsigned n;
 
   if (task != mach_task_self_)
     return 4; /* KERN_INVALID_ARGUMENT */
   if (vm_allocate(task, &a, (u32)getpagesize(), 1) != 0)
     return 6; /* KERN_RESOURCE_SHORTAGE */
   *list = (port_t*)a;
-  (*list)[0] = mach_thread_self();
-  *count = 1;
+  n = emu_thread_ids((unsigned*)a, (unsigned)getpagesize() / sizeof(port_t));
+  if (!n) { /* never: the caller is one */
+    (*list)[0] = mach_thread_self();
+    n = 1;
+  }
+  *count = n;
   return 0;
 }
 
+/* The flavors of thread_get_state and thread_set_state that the loader's register words fit: the general registers.
+   The loader's words are 64 bit on x86_64 and arm64 and 32 bit on 32-bit ARM, in the order of Darwin's
+   x86_thread_state64_t, arm_thread_state64_t and arm_thread_state_t. */
+#if defined(__x86_64__)
+#define NWORDS 21
+#define STATE_WORDS 42 /* unsigned ints of x86_thread_state64_t */
+#elif defined(__aarch64__) && defined(__LP64__)
+#define NWORDS 34
+#define STATE_WORDS 68 /* x0 to x28, fp, lr, sp, pc, cpsr and a pad: ARM_THREAD_STATE64_COUNT */
+#elif defined(__arm__)
+#define NWORDS 17
+#define STATE_WORDS 17 /* ARM_THREAD_STATE_COUNT */
+#endif
+
+/* The flavor that the state has and the offset of its data in unsigned ints: x86_THREAD_STATE (7) is the same with a
+   header of flavor and count. */
+static int state_layout(int flavor, int* header) {
+#if defined(__x86_64__)
+  *header = flavor == 7 ? 2 : 0;
+  return flavor == 4 || flavor == 7;
+#elif defined(__aarch64__) && defined(__LP64__)
+  *header = 0;
+  return flavor == 6;
+#elif defined(__arm__)
+  *header = 0;
+  return flavor == 1;
+#else
+  (void)flavor;
+  *header = 0;
+  return 0;
+#endif
+}
+
 int thread_suspend(port_t thread) {
-  (void)thread;
-  return 4; /* KERN_INVALID_ARGUMENT */
+  return (int)emu_thread_ctl(0, thread, 0, 0);
 }
 
 int thread_resume(port_t thread) {
-  (void)thread;
-  return 4;
+  return (int)emu_thread_ctl(1, thread, 0, 0);
 }
 
 int thread_get_state(port_t thread, int flavor, unsigned* state, unsigned* count) {
+#ifdef NWORDS
+  unsigned long words[NWORDS];
+  int header;
+  long n;
+
+  if (!state_layout(flavor, &header) || *count < (unsigned)(header + STATE_WORDS))
+    return 4; /* KERN_INVALID_ARGUMENT */
+  n = emu_thread_ctl(2, thread, words, NWORDS);
+  if (n < 0 || n > NWORDS)
+    return 4;
+  if (n == 0)
+    return 5; /* KERN_FAILURE */
+  for (unsigned i = 0; i < (unsigned)(header + STATE_WORDS); i++)
+    state[i] = 0;
+  if (header) {
+    state[0] = 4; /* x86_THREAD_STATE64 */
+    state[1] = STATE_WORDS;
+  }
+  for (long i = 0; i < n; i++) {
+#if defined(__arm__)
+    state[header + i] = (unsigned)words[i];
+#elif defined(__aarch64__)
+    if (i == 33) { /* cpsr is 32 bit, after pc */
+      state[header + 66] = (unsigned)words[i];
+      continue;
+    }
+    ((unsigned long*)(state + header))[i] = words[i];
+#else
+    ((unsigned long*)(state + header))[i] = words[i];
+#endif
+  }
+  *count = (unsigned)(header + STATE_WORDS);
+  return 0;
+#else
   (void)thread;
   (void)flavor;
   (void)state;
   (void)count;
   return 4;
+#endif
+}
+
+int thread_set_state(port_t thread, int flavor, const unsigned* state, unsigned count) {
+#ifdef NWORDS
+  unsigned long words[NWORDS];
+  int header;
+
+  if (!state_layout(flavor, &header) || count < (unsigned)(header + STATE_WORDS))
+    return 4;
+  for (long i = 0; i < NWORDS; i++) {
+#if defined(__arm__)
+    words[i] = state[header + i];
+#elif defined(__aarch64__)
+    words[i] = i == 33 ? state[header + 66] : ((const unsigned long*)(state + header))[i];
+#else
+    words[i] = ((const unsigned long*)(state + header))[i];
+#endif
+  }
+  return (int)emu_thread_ctl(3, thread, words, NWORDS);
+#else
+  (void)thread;
+  (void)flavor;
+  (void)state;
+  (void)count;
+  return 4;
+#endif
 }
 
 /* The guard exceptions of the task (task_info.h: TASK_EXC_GUARD_*): kept, not acted on. As measured on macOS 26, the
