@@ -118,8 +118,8 @@ int main(void)
   pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
   pthread_cond_t c = PTHREAD_COND_INITIALIZER;
   pthread_mutex_lock(&m);
+  m0 = clk(CLOCK_MONOTONIC); /* before the deadline is computed: the program can lose the CPU in between */
   struct timespec dl = after(200 * MS);
-  m0 = clk(CLOCK_MONOTONIC);
   int e = pthread_cond_timedwait(&c, &m, &dl);
   long long m1 = clk(CLOCK_MONOTONIC);
   if (e != ETIMEDOUT || moved("pthread_cond_timedwait of 200 ms", m0, m1, 190 * MS, 2000 * MS))
@@ -140,8 +140,8 @@ int main(void)
   e = (int) dispatch_semaphore_wait(s, dispatch_walltime(0, 200 * MS));
   if (!e || moved("dispatch_semaphore_wait with dispatch_walltime", m0, clk(CLOCK_MONOTONIC), 190 * MS, 2000 * MS))
     return fail("dispatch_semaphore_wait returned", e, 0);
-  struct timespec w = after(200 * MS);
   m0 = clk(CLOCK_MONOTONIC);
+  struct timespec w = after(200 * MS);
   e = (int) dispatch_semaphore_wait(s, dispatch_walltime(&w, 0));
   if (!e || moved("dispatch_walltime of a timespec", m0, clk(CLOCK_MONOTONIC), 190 * MS, 2000 * MS))
     return fail("dispatch_semaphore_wait returned", e, 0);
