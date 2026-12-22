@@ -59,6 +59,8 @@ import os, pty, sys
 answers = sys.argv[1].split('|') if sys.argv[1] else []
 pid, fd = pty.fork()
 if pid == 0:
+    # Without it, the sanitizer runtime of macOS warns at every start.
+    os.environ['MallocNanoZone'] = '0'
     os.execv(sys.argv[2], sys.argv[2:])
 shown = b''
 while True:

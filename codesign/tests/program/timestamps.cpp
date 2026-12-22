@@ -78,9 +78,11 @@ TEST("sign with a time-stamp") {
   const std::string cms = readText(cmsFile);
   CHECK(std::search(cms.begin(), cms.end(), token.begin(), token.end()) !=
         cms.end());
-  harness::runOpenSSL({"ts", "-verify", "-in", tsa + "/reply.tsr",
-                       "-queryfile", tsa + "/request-1.der", "-CAfile",
-                       tsa + "/tsa.pem"});
+  // LibreSSL takes no certificate that is not a CA as the trusted one.
+  if (harness::isOpenSSL3())
+    harness::runOpenSSL({"ts", "-verify", "-in", tsa + "/reply.tsr",
+                         "-queryfile", tsa + "/request-1.der", "-CAfile",
+                         tsa + "/tsa.pem"});
 
   result = harness::runCodesign({"-dvv", path});
   CHECK_CONTAINS(result.err, "\nTimestamp=");

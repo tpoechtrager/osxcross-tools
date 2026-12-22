@@ -101,11 +101,12 @@ TEST("sign with a certificate, verify and display") {
         {"-d", "--extract-certificates=" + pki.dir + "/cert", path});
     std::string first;
     REQUIRE(ut::readFile(pki.dir + "/cert0", first));
-    CHECK_EQ(harness::runOpenSSL({"x509", "-inform", "DER", "-in",
-                                  pki.dir + "/cert0", "-noout", "-subject"})
-                 .out,
-             "subject=CN=Developer ID Application: Test (TEAM123456), "
-             "OU=TEAM123456, O=Test, C=US\n");
+    // OpenSSL 3 and LibreSSL write the names in different forms.
+    CHECK_CONTAINS(harness::runOpenSSL({"x509", "-inform", "DER", "-in",
+                                        pki.dir + "/cert0", "-noout",
+                                        "-subject"})
+                       .out,
+                   "CN=Developer ID Application: Test (TEAM123456)");
     CHECK(ut::pathExists(pki.dir + "/cert2"));
   }
 }

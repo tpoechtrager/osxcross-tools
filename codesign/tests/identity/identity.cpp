@@ -54,8 +54,10 @@ std::vector<x509::Certificate> makeChain(
       harness::runOpenSSL({"req", "-new", "-key", name + ".key", "-subj",
                            subject, "-out", name + ".csr"});
       harness::runOpenSSL({"x509", "-req", "-in", name + ".csr", "-CA",
-                           issuer + ".der", "-CAkey", issuer + ".key",
-                           "-outform", "DER", "-out", name + ".der"});
+                           issuer + ".der", "-CAform", "DER",
+                           "-CAkey", issuer + ".key",
+                           "-set_serial", "2", "-outform", "DER", "-out",
+                           name + ".der"});
     }
 
     std::string der, error;

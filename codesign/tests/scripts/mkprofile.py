@@ -104,10 +104,18 @@ def main():
         content = os.path.join(tmp, "profile.plist")
         with open(content, "wb") as f:
             plistlib.dump(profile, f, fmt=plistlib.FMT_XML)
+        # The issuers of the signer: LibreSSL refuses the signer's own
+        # certificate a second time.
+        with open(args.signer) as f:
+            certificates = f.read().split("-----BEGIN CERTIFICATE-----")[2:]
+        chain = os.path.join(tmp, "chain.pem")
+        with open(chain, "w") as f:
+            f.write("".join("-----BEGIN CERTIFICATE-----" + c
+                            for c in certificates))
         subprocess.run([args.openssl, "cms", "-sign", "-nodetach", "-binary",
                         "-md", "sha256", "-outform", "DER",
                         "-signer", args.signer, "-inkey", args.signer,
-                        "-certfile", args.signer, "-in", content,
+                        "-certfile", chain, "-in", content,
                         "-out", args.out], check=True)
 
 
