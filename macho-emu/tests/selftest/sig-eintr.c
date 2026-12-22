@@ -19,6 +19,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 static volatile sig_atomic_t hits;
 static int pfd[2], sfd[2], lfd;

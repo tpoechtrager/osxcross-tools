@@ -9,6 +9,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 // Declared here: the iOS 4.2 SDK has no spawn.h, and the watchOS SDKs mark the functions unavailable.
 typedef void* posix_spawn_file_actions_t;
 int posix_spawn(int*, const char*, const posix_spawn_file_actions_t*, void* const*, char* const[], char* const[]);

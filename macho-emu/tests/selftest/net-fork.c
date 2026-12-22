@@ -8,6 +8,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 #define CHECK(c) do { if (!(c)) { printf("net-fork: line %d: %s (errno %d)\n", __LINE__, #c, errno); return __LINE__; } } while (0)
 

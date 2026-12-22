@@ -17,6 +17,7 @@
 #if __has_include(<libproc.h>)
 #include <libproc.h>
 #endif
+#include "watchos-processes.h"
 
 static int n;
 #define CHECK(c) do { n++; if (!(c)) return n; } while (0)

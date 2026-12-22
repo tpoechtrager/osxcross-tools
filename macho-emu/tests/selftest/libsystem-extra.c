@@ -20,6 +20,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <utmpx.h>
+#include "watchos-processes.h"
 
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
 

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "watchos-processes.h"
 
 extern const int SANDBOX_CHECK_NO_REPORT;
 extern int sandbox_check(pid_t, const char*, int, ...);
