@@ -1365,7 +1365,9 @@ unless `--env` sets it; programs started with `emu-run-native` also see that of 
 to UTF-8.  
 
 Every valid name has the numeric, monetary, time and message data of macOS (`localeconv`, `nl_langinfo`):  
-`de_DE` has the decimal point `,`, `%d.%m.%Y` and German day names. The tables  
+`de_DE` has the decimal point `,`, `%d.%m.%Y` and German day names. `strftime`, `strptime`, `wcsftime` and their  
+`_l` variants use the names and formats of `LC_TIME`, too. The data lack the second set of month names (`%OB` is  
+`%B`) and the format of `%+`, which stays that of the C locale. The tables  
 ([libc/locale-data.h](src/macho-runtime/libc/locale-data.h)) are generated from a copy of that directory by  
 [tools/gen-locale-data.py](src/macho-runtime/tools/gen-locale-data.py).  
 

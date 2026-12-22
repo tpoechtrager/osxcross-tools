@@ -1,7 +1,9 @@
-/* strptime in the C locale with the conversions of Darwin's strptime(3). */
+/* strptime with the conversions of Darwin's strptime(3) and the names and formats of LC_TIME (libc/locale.c), those
+   of C without a locale. */
 #include <stdint.h>
 #include <string.h>
 #include <time.h>
+#include <emu-locale.h>
 
 static const char* const month_names[12] = {"January", "February", "March",     "April",   "May",      "June",
                                             "July",    "August",   "September", "October", "November", "December"};
@@ -41,6 +43,37 @@ static int match_name(const char** s, const char* const* names, int count) {
       return i;
     }
   }
+
+  return -1;
+}
+
+/* The bytes of NAME at the start of *s, ASCII letters in any case; advances *s. */
+static int match_word(const char** s, const char* name) {
+  size_t k = 0;
+
+  while (name[k] && lower((unsigned char)(*s)[k]) == lower((unsigned char)name[k]))
+    k++;
+
+  if (name[k])
+    return 0;
+  *s += k;
+  return 1;
+}
+
+/* A month or day name of the locale (full or short, from FULL and ABBR of LC_TIME), else of C (match_name). */
+static int match_locale_name(const char** s, int full, int abbr, const char* const* c_names, int count) {
+  int i;
+
+  if (!emu_time_string(EMU_CURRENT_LOCALE, full, 0))
+    return match_name(s, c_names, count);
+
+  for (i = 0; i < count; i++)
+    if (match_word(s, emu_time_string(EMU_CURRENT_LOCALE, full + i, "")))
+      return i;
+
+  for (i = 0; i < count; i++)
+    if (match_word(s, emu_time_string(EMU_CURRENT_LOCALE, abbr + i, "")))
+      return i;
 
   return -1;
 }
@@ -203,23 +236,25 @@ static const char* parse(const char* s, const char* f, struct tm* t, struct stat
       case 'b':
       case 'B':
       case 'h':
-        if ((v = match_name(&s, month_names, 12)) < 0)
+        if ((v = match_locale_name(&s, EMU_TIME_MON, EMU_TIME_ABMON, month_names, 12)) < 0)
           return 0;
         t->tm_mon = v;
         st->have_mon = 1;
         break;
       case 'a':
       case 'A':
-        if ((v = match_name(&s, day_names, 7)) < 0)
+        if ((v = match_locale_name(&s, EMU_TIME_DAY, EMU_TIME_ABDAY, day_names, 7)) < 0)
           return 0;
         t->tm_wday = v;
         st->have_wday = 1;
         break;
       case 'p':
-        if (lower((unsigned char)s[1]) != 'm' || (lower((unsigned char)s[0]) != 'a' && lower((unsigned char)s[0]) != 'p'))
+        if (emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM")[0] && match_word(&s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_PM, "PM")))
+          st->ampm = 2;
+        else if (match_word(&s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AM, "AM")))
+          st->ampm = 1;
+        else
           return 0;
-        st->ampm = lower((unsigned char)s[0]) == 'p' ? 2 : 1;
-        s += 2;
         break;
       case 'n':
       case 't':
@@ -237,18 +272,22 @@ static const char* parse(const char* s, const char* f, struct tm* t, struct stat
           return 0;
         break;
       case 'r':
-        s = sub(s, "%I:%M:%S %p", t, st);
+        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_AMPM, "%I:%M:%S %p"), t, st);
         if (!s)
           return 0;
         break;
       case 'D':
-      case 'x':
         s = sub(s, "%m/%d/%y", t, st);
         if (!s)
           return 0;
         break;
+      case 'x':
+        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_DATE, "%m/%d/%y"), t, st);
+        if (!s)
+          return 0;
+        break;
       case 'X':
-        s = sub(s, "%H:%M:%S", t, st);
+        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_X, "%H:%M:%S"), t, st);
         if (!s)
           return 0;
         break;
@@ -258,7 +297,7 @@ static const char* parse(const char* s, const char* f, struct tm* t, struct stat
           return 0;
         break;
       case 'c':
-        s = sub(s, "%a %b %e %H:%M:%S %Y", t, st);
+        s = sub(s, emu_time_string(EMU_CURRENT_LOCALE, EMU_TIME_C, "%a %b %e %H:%M:%S %Y"), t, st);
         if (!s)
           return 0;
         break;

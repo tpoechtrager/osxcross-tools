@@ -153,6 +153,10 @@ long long atoll_l(const char* s, void* loc) {
   WITH(loc, atoll(s));
 }
 
+size_t wcsftime_l(wchar_t* s, size_t n, const wchar_t* f, const struct tm* t, void* loc) {
+  WITH(loc, wcsftime(s, n, f, t));
+}
+
 char* strptime_l(const char* s, const char* fmt, struct tm* tm, void* loc) {
   WITH(loc, strptime(s, fmt, tm));
 }
