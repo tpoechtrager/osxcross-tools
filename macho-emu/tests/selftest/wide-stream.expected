@@ -63,7 +63,7 @@ fgetws [tw\c3\b6\a]
 fgetws [last]
 fgetws NULL eof=1 err=0
 fgetws NULL eof=1 err=0
-n1 1 0
+n1 0 23
 n0 0 e=22
 fgetws bad 1 e=0 err=0
 fgetwln [one\a]
@@ -102,18 +102,62 @@ fgetws [tw\f6\a]
 fgetws [last]
 fgetws NULL eof=1 err=0
 fgetws NULL eof=1 err=0
-n1 1 0
+n1 0 23
 n0 0 e=22
-fgetws bad 0 e=92 err=1
+fgetws bad 0 e=92 err=0
 fgetwln [one\a]
 fgetwln [tw\f6\a]
 fgetwln [\a]
 fgetwln [last]
 fgetwln NULL len=0 eof=1 err=0
-fgetwln bad 0 e=92 err=1
+fgetwln bad 1 e=0 err=1
+ [ab]
 C->UTF put 20ac
  pos=3 orient=1 bytes[\e2\82\ac]
 UTF->C put e4
  pos=3 orient=1 bytes[\c3\a4\e4]
 _l put 20ac e4
  pos=4 orient=1 bytes[\e2\82\ac\e4]
+cut0 fgetwc 61 e=0 err=0
+cut0 fgetwc ffffffff e=92 err=1
+cut0 fgetwc ffffffff e=0 err=1
+cut0 fgetws 0 e=0 err=0 eof=1 pos=2 61 23 23
+cut0 fgetws 0 e=0 err=0 eof=1 pos=2 61 23 23
+cut0 fgetwln 1 len=1 e=92 err=1
+cut0 fgetwln 0 len=0 e=0 err=1
+cut0 fwscanf 1 e=92 err=1
+cut1 fgetwc ffffffff e=92 err=1
+cut1 fgetwc ffffffff e=0 err=1
+cut1 fgetwc ffffffff e=0 err=1
+cut1 fgetws 0 e=0 err=0 eof=1 pos=1 23 23 23
+cut1 fgetws 0 e=0 err=0 eof=1 pos=1 23 23 23
+cut1 fgetwln 0 len=0 e=92 err=1
+cut1 fgetwln 0 len=0 e=0 err=1
+cut1 fwscanf -1 e=92 err=1
+cut2 fgetwc 61 e=0 err=0
+cut2 fgetwc 62 e=0 err=0
+cut2 fgetwc ffffffff e=92 err=1
+cut2 fgetws 0 e=92 err=0 eof=0 pos=0 61 62 23
+cut2 fgetws 0 e=92 err=0 eof=0 pos=0 61 62 23
+cut2 fgetwln 1 len=2 e=92 err=1
+cut2 fgetwln 0 len=0 e=92 err=1
+cut2 fwscanf 1 e=92 err=1
+cut3 fgetwc 61 e=0 err=0
+cut3 fgetwc 62 e=0 err=0
+cut3 fgetwc a e=0 err=0
+cut3 fgetws 1 e=0 err=0 eof=0 pos=3 61 62 a
+cut3 fgetws 0 e=92 err=0 eof=0 pos=3 61 62 a
+cut3 fgetwln 1 len=3 e=0 err=0
+cut3 fgetwln 0 len=0 e=92 err=1
+cut3 fwscanf 1 e=0 err=0
+cut4 fgetwc 61 e=0 err=0
+cut4 fgetwc 62 e=0 err=0
+cut4 fgetwc 63 e=0 err=0
+cut4 fgetws 0 e=92 err=0 eof=0 pos=8 61 62 63
+cut4 fgetws 0 e=92 err=0 eof=0 pos=8 69 6a 63
+cut4 fgetwln 1 len=10 e=92 err=1
+cut4 fgetwln 0 len=0 e=92 err=1
+cut4 fwscanf 1 e=92 err=1
+fgetws n=-1: 0 e=22 w=23 o=1
+fgetws n=0: 0 e=22 w=23 o=1
+fgetws n=1: 0 e=0 w=23 o=1

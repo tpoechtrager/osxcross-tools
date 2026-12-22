@@ -243,6 +243,12 @@ sscanf("\n5", "%*c%d", &a) = 1
 sscanf(" \n 5", "%d", &a) = 1
 sscanf("abcdefghijklmnopqrstuvwxyz0123456789", "%31s", s) = 1
   [abcdefghijklmnopqrstuvwxyz01234]
+sscanf("abc-b]x", "%[c-a]", s) = 1
+  [a]
+sscanf("abcde-x", "%[a-c-e]", s) = 1
+  [abcde]
+sscanf("-./0a", "%[--0]", s) = 1
+  [-./0]
 fscanf 3: 12 [abc] 3.5 pos=10
 fscanf line 1: [line two]
 fscanf eof 0 feof=0

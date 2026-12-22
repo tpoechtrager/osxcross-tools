@@ -15,7 +15,7 @@ int main(void) {
     execl("/bin/sh", "sh", "-c",
           "if (: < /dev/tty) 2>/dev/null; then echo opened; else echo not-opened; fi;"
           " p=$(ps -o pgid= -p $$); t=$(ps -o tpgid= -p $$); s=$(ps -o sess= -p $$ 2>/dev/null);"
-          " if [ \"$p\" = \"$t\" ]; then echo foreground; else echo background; fi",
+          " if [ $p = $t ]; then echo foreground; else echo background; fi",
           (char*)NULL);
     _exit(127);
   }

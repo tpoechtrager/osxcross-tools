@@ -25,6 +25,7 @@ struct src {
   FILE* fp;       /* stream input */
   const int* wf;  /* the wide format of the wide functions, which read wide characters; else NULL */
   const char* f0; /* the start of the format that is parsed */
+  char radix;     /* the decimal point of a wide function */
   int (*wget)(FILE*); /* wide stream input: fgetwc and ungetwc */
   int (*wunget)(int, FILE*);
   long nread;
@@ -461,7 +462,7 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
               digits = 1;
             }
 
-            if (c != EOF && (char)c == emu_radix(EMU_CURRENT_LOCALE)[0] && taken < limit) {
+            if (c != EOF && (char)c == (in->wf ? in->radix : emu_radix(EMU_CURRENT_LOCALE)[0]) && taken < limit) {
               KEEP();
 
               while (c != EOF && taken < limit && digit_value(c) < (hex ? 16 : 10)) {
@@ -603,20 +604,17 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
             break;
           if (a == ']' && i > 0)
             break;
+          set[a] = 1;
 
-          if (f[1] == '-' && f[2] && f[2] != ']') {
-            unsigned char b = (unsigned char)f[2], x;
+          /* As in the BSD libc, the end of a range can start the next one (a-c-e), and a '-' before a smaller
+             character is a member. */
+          while (f[1] == '-' && f[2] && f[2] != ']' && (unsigned char)f[2] >= a) {
+            unsigned char b = (unsigned char)f[2];
 
-            for (x = a; x <= b && x >= a; x++) {
-              set[x] = 1;
-              if (x == 255)
-                break;
-            }
-
+            while (a < b)
+              set[++a] = 1;
             f += 2;
             i += 2;
-          } else {
-            set[a] = 1;
           }
         }
 
@@ -641,6 +639,11 @@ int __emu_vscanf(struct src* in, const char* f, va_list ap) {
             goto input_failure;
           goto match_failure;
         }
+
+        /* A quirk of Darwin's wide functions: %[ without l that ends with the input fails if nothing was assigned
+           before it, and stores no NUL. */
+        if (in->wf && len != 1 && c == EOF && !assigned)
+          goto input_failure;
 
         if (d) {
           w ? (void)(w[k] = 0) : (void)(d[k] = 0);
@@ -673,7 +676,7 @@ static void wstr_unget(struct src* in, int c) {
   in->ws--;
 }
 
-static int scan_wide(struct src* in, const int* wf, va_list ap) {
+static int scan_wide(struct src* in, const int* wf, va_list ap, char radix) {
   char local[256];
   char* f = emu_narrow_format(wf, local, sizeof local, 1);
   int r;
@@ -685,6 +688,7 @@ static int scan_wide(struct src* in, const int* wf, va_list ap) {
 
   in->wf = wf;
   in->f0 = f;
+  in->radix = radix;
   in->nread = 0;
   r = __emu_vscanf(in, f, ap);
   if (f != local)
@@ -692,13 +696,13 @@ static int scan_wide(struct src* in, const int* wf, va_list ap) {
   return r;
 }
 
-int __emu_vswscanf(const int* s, const int* wf, va_list ap) {
+int __emu_vswscanf(const int* s, const int* wf, va_list ap, char radix) {
   struct src in;
 
   in.get = wstr_get;
   in.unget = wstr_unget;
   in.ws = s;
-  return scan_wide(&in, wf, ap);
+  return scan_wide(&in, wf, ap, radix);
 }
 
 static int wfile_get(struct src* in) {
@@ -710,7 +714,7 @@ static void wfile_unget(struct src* in, int c) {
 }
 
 /* get and unget are fgetwc and ungetwc, which libc/stdio-wide.c passes in: the narrow functions do not link them. */
-int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*)) {
+int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (*unget)(int, FILE*), char radix) {
   struct src in;
 
   in.wget = get;
@@ -718,7 +722,7 @@ int __emu_vfwscanf(FILE* fp, const int* wf, va_list ap, int (*get)(FILE*), int (
   in.get = wfile_get;
   in.unget = wfile_unget;
   in.fp = fp;
-  return scan_wide(&in, wf, ap);
+  return scan_wide(&in, wf, ap, radix);
 }
 
 int vsscanf(const char* s, const char* f, va_list ap) {

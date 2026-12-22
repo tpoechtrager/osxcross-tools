@@ -1,5 +1,5 @@
 /* swscanf and fwscanf: conversions of wide input, %s into char, %[ sets (without ranges, as in the BSD libc),
-   whitespace and input failures. The expected text is that of the program on FreeBSD 15.1. */
+   whitespace and input failures. The expected text is that of the program on macOS 26. */
 #include <errno.h>
 #include <locale.h>
 #include <stdarg.h>
@@ -46,6 +46,33 @@ int main(void) {
     f = mk("12 ab\xff"" 7"); errno=0; r = fwscanf(f, L"%d %ls %d", &a, w, &b); printf("fwsbad r=%d e=%d err=%d eof=%d pos=%ld\n", r, en(errno), ferror(f), feof(f), ftell(f)); fclose(f);
     f = mk("\xff"); errno=0; r = fwscanf(f, L"%d", &a); printf("fwsbad2 r=%d e=%d err=%d eof=%d\n", r, en(errno), ferror(f), feof(f)); fclose(f);
     f = mk("5x"); r = fwscanf(f, L"%dy", &a); printf("mism r=%d pos=%ld next=%x\n", r, ftell(f), (unsigned)fgetwc(f)); fclose(f);
+  }
+  /* %[ without l that ends with the input fails if nothing was assigned before it. */
+  setlocale(LC_ALL, "C");
+  const wchar_t* sets[] = {L"%[abc]%n", L"%3[abc]%n", L"%2[abc]%n", L"%*[abc]%n", L"%*l[abc]%n", L" %[abc]%n",
+                           L"%*2c%[abc]%n"};
+  for (int i = 0; i < 7; i++) {
+    char s1[16] = "........";
+    int n1 = -5, n2 = -5;
+    int r = i == 3 || i == 4 ? swscanf(L"abc", sets[i], &n1) : swscanf(L"abc", sets[i], s1, &n2);
+    printf("eof%d r=%d [%.3s] %d %d\n", i, r, s1, n1 < 0 ? n1 : n1 > 0, n2);
+  }
+  {
+    char s1[16] = "", s2[16] = "";
+    int n2 = -5;
+    int r = swscanf(L"ab abc", L"%s %[abc]%n", s1, s2, &n2);
+    printf("eof after r=%d [%s] [%s] %d\n", r, s1, s2, n2);
+  }
+  /* The _l variants accept the decimal point of the current locale and convert with that of theirs. */
+  locale_t de = newlocale(LC_ALL_MASK, "de_DE.UTF-8", 0), cl = newlocale(LC_ALL_MASK, "C", 0);
+  for (int g = 0; g < 2; g++) {
+    setlocale(LC_ALL, g ? "de_DE.UTF-8" : "C");
+    double v1 = -1, v2 = -1;
+    int n1 = -5, n2 = -5;
+    int r1 = swscanf_l(L"1,5", g ? cl : de, L"%lf%n", &v1, &n1);
+    int r2 = swscanf_l(L"1.5", g ? cl : de, L"%lf%n", &v2, &n2);
+    setlocale(LC_ALL, "C");
+    printf("radix%d %d %g %d, %d %g %d\n", g, r1, v1, n1, r2, v2, n2);
   }
   return 0;
 }

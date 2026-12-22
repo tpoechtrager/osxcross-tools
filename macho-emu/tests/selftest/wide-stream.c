@@ -1,5 +1,5 @@
 /* Wide characters on streams: orientation, fgetwc, fputwc, ungetwc, fgetws, fputws, fgetwln, invalid and cut off
-   sequences, and the locale of each call. The expected text is that of the program on FreeBSD 15.1. */
+   sequences, and the locale of each call. The expected text is that of the program on macOS 26. */
 #include <errno.h>
 #include <locale.h>
 #include <stdarg.h>
@@ -77,5 +77,47 @@ int main(void) {
   setlocale(LC_ALL, "en_US.UTF-8"); f = tmpfile(); fwide(f, 1); fputwc(0xe4, f); setlocale(LC_ALL, "C"); printf("UTF->C put %x\n", (unsigned)fputwc(0xe4, f)); dump("", f); fclose(f);
   locale_t u = newlocale(LC_ALL_MASK, "en_US.UTF-8", 0), c = newlocale(LC_ALL_MASK, "C", 0);
   f = tmpfile(); printf("_l put %x %x\n", (unsigned)fputwc_l(0x20ac, f, u), (unsigned)putwc_l(0xe4, f, c)); dump("", f); fclose(f);
+  /* A character cut off by EOF, and what fgetws and fgetwln do on such errors. */
+  setlocale(LC_ALL, "en_US.UTF-8");
+  const char* bad[] = {"a\xc3", "\xc3", "ab\xff" "cd\n", "ab\n\xff", "abcdefghij\xff" "k\n"};
+  for (int i = 0; i < 5; i++) {
+    static char sbuf[16];
+    wmemset(w, '#', 15);
+    w[15] = 0;
+    f = mk(bad[i]);
+    setvbuf(f, sbuf, _IOFBF, 4);
+    for (int k = 0; k < 3; k++) {
+      errno = 0;
+      wint_t c1 = fgetwc(f);
+      printf("cut%d fgetwc %x e=%d err=%d\n", i, (unsigned)c1, en(errno), ferror(f));
+    }
+    rewind(f);
+    for (int k = 0; k < 2; k++) {
+      errno = 0;
+      wchar_t* p1 = fgetws(w, 14, f);
+      printf("cut%d fgetws %d e=%d err=%d eof=%d pos=%ld %x %x %x\n", i, p1 != 0, en(errno), ferror(f), feof(f), ftell(f),
+             (unsigned)w[0], (unsigned)w[1], (unsigned)w[2]);
+    }
+    rewind(f);
+    for (int k = 0; k < 2; k++) {
+      size_t len = 77;
+      errno = 0;
+      wchar_t* p1 = fgetwln(f, &len);
+      printf("cut%d fgetwln %d len=%zu e=%d err=%d\n", i, p1 != 0, len, en(errno), ferror(f));
+    }
+    errno = 0;
+    rewind(f);
+    int r = fwscanf(f, L"%ls", w);
+    printf("cut%d fwscanf %d e=%d err=%d\n", i, r, en(errno), ferror(f));
+    fclose(f);
+  }
+  for (int k = -1; k < 2; k++) {
+    f = mk("one\n");
+    w[0] = '#';
+    errno = 0;
+    wchar_t* p1 = fgetws(w, k, f);
+    printf("fgetws n=%d: %d e=%d w=%x o=%d\n", k, p1 != 0, en(errno), (unsigned)w[0], fwide(f, 0));
+    fclose(f);
+  }
   return 0;
 }

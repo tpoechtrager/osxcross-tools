@@ -291,7 +291,8 @@ static void timers(void) {
   CHECK(45, got == want);
   CHECK(46, setitimer(ITIMER_VIRTUAL, &v, 0) == 0);
 
-  /* No SIGALRM after setitimer has stopped the timer: the one that fired before arrives before the call returns. */
+  /* setitimer stops the timer: a SIGALRM that fired before arrives at most once. macOS delivers it before the call
+     returns in most runs and just after it in about 1 of 100. */
   for (int round = 0; round < 20; round++) {
     struct timeval t0, t;
 
@@ -305,7 +306,9 @@ static void timers(void) {
     setitimer(ITIMER_REAL, &v, 0);
     alarms = 0;
     CHECK(79, busy(100000) != 0); /* used, so that the compiler keeps the call */
-    CHECK(39, alarms == 0);
+    CHECK(39, alarms <= 1);
+    alarms = 0;
+    CHECK(78, busy(100000) != 0 && alarms == 0);
   }
 
   /* pause and sigsuspend return after a handler. */

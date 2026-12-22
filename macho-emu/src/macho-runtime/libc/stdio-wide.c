@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "emustdio.h"
+#include "emu-locale.h"
 #include "emu-xloc.h"
 
 typedef int wchar;
@@ -17,8 +18,8 @@ typedef int wchar;
 extern size_t mbrtowc(wchar*, const char*, size_t, void*);
 extern size_t wcrtomb(char*, wchar, void*);
 extern int __emu_vwformat(void (*)(void*, const wchar*, size_t), void*, const wchar*, va_list);
-extern int __emu_vswscanf(const wchar*, const wchar*, va_list);
-extern int __emu_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*));
+extern int __emu_vswscanf(const wchar*, const wchar*, va_list, char radix);
+extern int __emu_vfwscanf(FILE*, const wchar*, va_list, int (*)(FILE*), int (*)(int, FILE*), char radix);
 
 /* ---- orientation ---- */
 
@@ -40,6 +41,7 @@ static int get_wc(FILE* fp) {
   void* st = EMU_FX(fp)->mbs;
   wchar wc;
   size_t r;
+  int cut = 0;
 
   EMU_ORIENT(fp, 1);
 
@@ -54,6 +56,7 @@ static int get_wc(FILE* fp) {
     if (r == INCOMPLETE) { /* the state holds the bytes */
       fp->_p += fp->_r;
       fp->_r = 0;
+      cut = 1;
       continue;
     }
 
@@ -62,6 +65,12 @@ static int get_wc(FILE* fp) {
     fp->_p += r;
     fp->_r -= (int)r;
     return wc;
+  }
+
+  /* As on Darwin, EOF inside a character is an encoding error; the state keeps its bytes. */
+  if (cut && (fp->_flags & __SEOF)) {
+    fp->_flags |= __SERR;
+    errno = EILSEQ;
   }
 
   return WEOF_;
@@ -111,33 +120,57 @@ int ungetwc(int c, FILE* fp) {
   return c;
 }
 
+/* As on Darwin, a buffer at a time: after an invalid sequence the characters of that buffer stay unread and the error
+   flag stays clear, and a character cut off by EOF drops the line. The result then has no NUL. */
 wchar* fgetws(wchar* s, int n, FILE* fp) {
+  struct emu_fx* x;
   wchar* d = s;
-  int c = 0;
+  int cut = 0;
+
+  flockfile(fp);
+  EMU_ORIENT(fp, 1);
+  x = EMU_FX(fp);
 
   if (n <= 0) {
+    funlockfile(fp);
     errno = EINVAL;
     return NULL;
   }
 
-  flockfile(fp);
-  EMU_ORIENT(fp, 1);
+  while (n > 1 && (d == s || d[-1] != '\n') && (fp->_r > 0 || !__srefill(fp))) {
+    const char* p = (const char*)fp->_p;
+    const char* nl = memchr(p, '\n', (size_t)fp->_r);
+    size_t left = nl ? (size_t)(nl - p) + 1 : (size_t)fp->_r;
 
-  while (--n > 0 && c != '\n') {
-    c = get_wc(fp);
+    while (left && n > 1) {
+      size_t r = mbrtowc(d, p, left, x->mbs);
 
-    if (c == WEOF_) {
-      if (d == s || !(fp->_flags & __SEOF))
-        s = NULL;
-      break;
+      if (r == INVALID) {
+        funlockfile(fp);
+        return NULL;
+      }
+
+      cut = r == INCOMPLETE;
+      if (cut) {
+        p += left;
+        break;
+      }
+
+      r = r ? r : 1;
+      p += r;
+      left -= r;
+      d++;
+      n--;
     }
 
-    *d++ = c;
+    fp->_r -= (int)(p - (const char*)fp->_p);
+    fp->_p = (unsigned char*)p;
   }
 
   funlockfile(fp);
-  if (s)
-    *d = 0;
+  if (d == s || cut)
+    return NULL;
+  *d = 0;
   return s;
 }
 
@@ -172,8 +205,6 @@ wchar* fgetwln(FILE* fp, size_t* len) {
     x->wline[n++] = c;
   }
 
-  if (c == WEOF_ && !(fp->_flags & __SEOF))
-    n = 0;
   funlockfile(fp);
   *len = n;
   return n ? x->wline : NULL;
@@ -307,11 +338,25 @@ static void wbuf_put(void* ctx, const wchar* s, size_t n) {
 }
 
 int vswprintf(wchar* s, size_t n, const wchar* f, va_list ap) {
-  struct wbuf b = {s, n, 0, 0, 0};
+  struct wbuf b = {s, n, 0, 0, 0}, dry = {0, 0, 0, 0, 0};
+  va_list again;
   int r;
 
   if (!n) {
     errno = EINVAL;
+    return -1;
+  }
+
+  /* As on Darwin, a call that cannot encode its output leaves s as it was: format once without storing. */
+  va_copy(again, ap);
+  r = __emu_vwformat(wbuf_put, &dry, f, again);
+  va_end(again);
+
+  if (r < 0)
+    return -1;
+
+  if (dry.bad) {
+    errno = EILSEQ;
     return -1;
   }
 
@@ -320,12 +365,6 @@ int vswprintf(wchar* s, size_t n, const wchar* f, va_list ap) {
 
   if (r < 0)
     return -1;
-
-  if (b.bad) {
-    s[0] = 0; /* as on FreeBSD, from which Darwin's stdio derives */
-    errno = EILSEQ;
-    return -1;
-  }
 
   if (b.len >= n) {
     errno = EOVERFLOW;
@@ -357,14 +396,23 @@ int swprintf(wchar* s, size_t n, const wchar* f, ...) {
 
 /* ---- formatted input ---- */
 
-int vfwscanf(FILE* fp, const wchar* f, va_list ap) {
+/* As on Darwin, the _l variants accept the decimal point of the current locale and convert with that of theirs. */
+static char current_radix(void) {
+  return emu_radix(EMU_CURRENT_LOCALE)[0];
+}
+
+static int scan_stream(FILE* fp, const wchar* f, va_list ap, char radix) {
   int r;
 
   flockfile(fp);
   EMU_ORIENT(fp, 1);
-  r = __emu_vfwscanf(fp, f, ap, fgetwc, ungetwc);
+  r = __emu_vfwscanf(fp, f, ap, fgetwc, ungetwc, radix);
   funlockfile(fp);
   return r;
+}
+
+int vfwscanf(FILE* fp, const wchar* f, va_list ap) {
+  return scan_stream(fp, f, ap, current_radix());
 }
 
 int vwscanf(const wchar* f, va_list ap) {
@@ -372,7 +420,7 @@ int vwscanf(const wchar* f, va_list ap) {
 }
 
 /* Darwin converts the whole input to multibyte characters first: a character that the locale cannot encode fails. */
-int vswscanf(const wchar* s, const wchar* f, va_list ap) {
+static int scan_string(const wchar* s, const wchar* f, va_list ap, char radix) {
   const wchar* p;
   char buf[8];
 
@@ -381,7 +429,11 @@ int vswscanf(const wchar* s, const wchar* f, va_list ap) {
       return EOF;
   }
 
-  return __emu_vswscanf(s, f, ap);
+  return __emu_vswscanf(s, f, ap, radix);
+}
+
+int vswscanf(const wchar* s, const wchar* f, va_list ap) {
+  return scan_string(s, f, ap, current_radix());
 }
 
 int fwscanf(FILE* fp, const wchar* f, ...) {
@@ -580,15 +632,18 @@ int swprintf_l(wchar* s, size_t n, void* loc, const wchar* f, ...) {
 }
 
 int vfwscanf_l(FILE* fp, void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vfwscanf(fp, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_stream(fp, f, ap, radix));
 }
 
 int vwscanf_l(void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vfwscanf(stdin, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_stream(stdin, f, ap, radix));
 }
 
 int vswscanf_l(const wchar* s, void* loc, const wchar* f, va_list ap) {
-  WITH(loc, vswscanf(s, f, ap));
+  char radix = current_radix();
+  WITH(loc, scan_string(s, f, ap, radix));
 }
 
 int fwscanf_l(FILE* fp, void* loc, const wchar* f, ...) {
