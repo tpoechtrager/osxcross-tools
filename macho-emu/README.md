@@ -1486,6 +1486,9 @@ order of `malloc_zones` differs from macOS: there ASan's zone is the first one, 
 `os_log` and its variants and `asl_log` drop the message: on macOS it goes to the system log, not to stdout or  
 stderr. `os_log_type_enabled` is false for debug messages only, as on macOS 26.  
 
+`syslog` drops the message for the same reason. With `LOG_PERROR` it also writes it to stderr, in the form of  
+macOS 26. `setlogmask` applies to that copy.  
+
 The user and group databases (`getpwnam`, `getpwuid`, `getpwent`, their `_r` variants, `getgrnam`, `getgrgid`,  
 `getgrent` and theirs) read `/etc/passwd` and `/etc/group` of the host for every lookup  
 ([libc/passwd.c](src/macho-runtime/libc/passwd.c)), so users of NIS or LDAP are missing. `pw_passwd` is `********`
