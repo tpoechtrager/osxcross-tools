@@ -1728,6 +1728,7 @@ settings::Table getArchSettings(const settings::Table &table,
   archTable.push("CURRENT_ARCH", arch);
   settings::ConditionValues values = table.getConditionValues();
   values.set("arch", arch);
+  values.set("variant", table.get("CURRENT_VARIANT"));
   archTable.setConditionValues(values);
   return archTable;
 }

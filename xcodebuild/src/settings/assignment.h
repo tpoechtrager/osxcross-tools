@@ -46,7 +46,7 @@ struct Assignment {
 
 // The values that conditions are matched against, such as "sdk" ->
 // "macosx26.0", "arch" -> "arm64", "config" -> "Debug". A condition on a
-// parameter without a value does not match.
+// parameter without a value matches only with the pattern "*".
 struct ConditionValues {
   std::vector<std::pair<std::string, std::string>> values;
 
@@ -58,10 +58,14 @@ struct ConditionValues {
 bool isSettingName(const std::string &name);
 
 // Splits "NAME[cond=value][...]" into the name and the conditions. False if
-// the name is not a setting name or a condition is malformed.
-bool parseKey(const std::string &key, Assignment &assignment);
+// the name is not a setting name or a condition is malformed. Like Xcode,
+// this allows blanks between the parts and conditions on any parameter only
+// for .xcconfig files (xcconfig); elsewhere, the parameters are sdk, arch,
+// config and variant. The pattern keeps its blanks.
+bool parseKey(const std::string &key, bool xcconfig, Assignment &assignment);
 
-// '*' matches any sequence of characters, also an empty one.
+// '*' matches any sequence of characters, also an empty one, and '?' one
+// character.
 bool matchPattern(const std::string &pattern, const std::string &text);
 
 // True if every condition matches.

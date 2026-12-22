@@ -35,7 +35,7 @@ std::string join(const std::vector<std::string> &strings) {
 void push(settings::Table &table, const std::string &key,
           const std::string &value) {
   settings::Assignment assignment;
-  REQUIRE(settings::parseKey(key, assignment));
+  REQUIRE(settings::parseKey(key, /*xcconfig=*/true, assignment));
   assignment.value = value;
   table.push(assignment);
 }

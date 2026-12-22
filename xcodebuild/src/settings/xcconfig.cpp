@@ -225,7 +225,7 @@ bool parseText(const std::string &text, const std::string &path,
     Assignment assignment;
 
     if (split == std::string::npos ||
-        !parseKey(line.substr(0, split), assignment)) {
+        !parseKey(line.substr(0, split), /*xcconfig=*/true, assignment)) {
       config.warnings.push_back(origin + ": ignored line '" + line + "'");
       config.invalidLines.push_back(line);
       continue;

@@ -23,10 +23,15 @@
 namespace settings {
 namespace {
 
+bool isConditionParameter(const std::string &name) {
+  return name == "sdk" || name == "arch" || name == "config" ||
+         name == "variant";
+}
+
 // "sdk=macosx*" -> one condition. A comma is part of the pattern: Apple's
 // xcodebuild never applies [sdk=macosx*,arch=x86_64], so it is not a list
 // of conditions.
-bool parseCondition(const std::string &text,
+bool parseCondition(const std::string &text, bool xcconfig,
                     std::vector<Condition> &conditions) {
   const size_t equals = text.find('=');
 
@@ -34,10 +39,14 @@ bool parseCondition(const std::string &text,
     return false;
 
   Condition condition;
-  condition.parameter = util::trimBlanks(text.substr(0, equals));
-  condition.pattern = util::trimBlanks(text.substr(equals + 1));
+  condition.parameter = text.substr(0, equals);
+  condition.pattern = text.substr(equals + 1);
 
-  if (condition.parameter.empty())
+  if (xcconfig)
+    condition.parameter = util::trimBlanks(condition.parameter);
+
+  if (condition.parameter.empty() ||
+      (!xcconfig && !isConditionParameter(condition.parameter)))
     return false;
 
   conditions.push_back(condition);
@@ -80,8 +89,8 @@ bool isSettingName(const std::string &name) {
   return true;
 }
 
-bool parseKey(const std::string &key, Assignment &assignment) {
-  const std::string text = util::trimBlanks(key);
+bool parseKey(const std::string &key, bool xcconfig, Assignment &assignment) {
+  const std::string text = xcconfig ? util::trimBlanks(key) : key;
   const size_t bracket = text.find('[');
 
   assignment.name = util::trimBlanks(text.substr(0, bracket));
@@ -99,11 +108,11 @@ bool parseKey(const std::string &key, Assignment &assignment) {
     const size_t close = text.find(']', pos);
 
     if (close == std::string::npos ||
-        !parseCondition(text.substr(pos + 1, close - pos - 1),
+        !parseCondition(text.substr(pos + 1, close - pos - 1), xcconfig,
                         assignment.conditions))
       return false;
 
-    pos = text.find_first_not_of(" \t", close + 1);
+    pos = xcconfig ? text.find_first_not_of(" \t", close + 1) : close + 1;
   }
 
   return true;
@@ -120,7 +129,8 @@ bool matchPattern(const std::string &pattern, const std::string &text) {
     if (p < pattern.size() && pattern[p] == '*') {
       star = p++;
       mark = t;
-    } else if (p < pattern.size() && pattern[p] == text[t]) {
+    } else if (p < pattern.size() &&
+               (pattern[p] == '?' || pattern[p] == text[t])) {
       ++p;
       ++t;
     } else if (star != std::string::npos) {
@@ -142,7 +152,8 @@ bool matchConditions(const std::vector<Condition> &conditions,
   for (const Condition &condition : conditions) {
     const std::string *value = values.get(condition.parameter);
 
-    if (!value || !matchPattern(condition.pattern, *value))
+    if (condition.pattern != "*" &&
+        (!value || !matchPattern(condition.pattern, *value)))
       return false;
   }
 

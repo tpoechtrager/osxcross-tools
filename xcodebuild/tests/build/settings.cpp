@@ -191,7 +191,8 @@ TEST("conditions on the configuration and the SDK") {
                         "A[config=Release] = release\n"
                         "B[sdk=macosx*] = mac\n"
                         "B[sdk=iphoneos*] = ios\n"
-                        "C[arch=x86_64] = intel\n"));
+                        "C[arch=x86_64] = intel\n"
+                        "D[variant=normal] = normal\n"));
   request.xcconfig = ut::tmpDir() + "/extra.xcconfig";
   build::TargetSettings result;
   std::string error;
@@ -200,6 +201,38 @@ TEST("conditions on the configuration and the SDK") {
   CHECK_EQ(result.table.get("A"), "release");
   CHECK_EQ(result.table.get("B"), "mac");
   CHECK(!result.table.isDefined("C"));
+  // Measured: -showBuildSettings has no variant for the conditions.
+  CHECK(!result.table.isDefined("D"));
+}
+
+TEST("the order of conditional settings in a project file") {
+  // Measured: the order in the file does not count, but that of the keys
+  // with the conditions sorted as config, sdk, variant, arch.
+  project::Project project = readTestProject("tool", "tool.xcodeproj");
+  const std::string id =
+      project.configurationLists.at(project.buildConfigurationList)
+          .configurations.at(0);
+  project::BuildConfiguration &config = project.buildConfigurations.at(id);
+
+  for (const char *key :
+       {"[variant=*]", "[sdk=*]", "[config=*]", "[arch=*]",
+        "[sdk=*][variant=*]", "[config=*][variant=*]", "[arch=*][config=*]",
+        "[arch=*][sdk=*]", "[config=*][sdk=*]", "[config=D*]",
+        "[config=Debug]", ""})
+    config.buildSettings.set(std::string("F") + key,
+                             plist::makeString(std::string(key) +
+                                               " $(inherited)"));
+
+  build::Request request = makeRequest();
+  request.configuration = config.name;
+  build::TargetSettings result;
+  std::string error;
+  REQUIRE(build::makeSettings(project, *project.findTarget("tool"), request,
+                              result, error));
+  CHECK_EQ(result.table.get("F"),
+           "[variant=*] [sdk=*][variant=*] [arch=*][sdk=*] [sdk=*] "
+           "[config=Debug] [config=D*] [config=*][variant=*] "
+           "[config=*][sdk=*] [arch=*][config=*] [config=*] [arch=*]  ");
 }
 
 TEST("the settings of DerivedData") {

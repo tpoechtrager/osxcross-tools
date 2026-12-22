@@ -21,10 +21,10 @@
 
 namespace {
 
-std::string key(const std::string &text) {
+std::string key(const std::string &text, bool xcconfig = true) {
   settings::Assignment assignment;
 
-  if (!settings::parseKey(text, assignment))
+  if (!settings::parseKey(text, xcconfig, assignment))
     return "invalid";
 
   std::string out = assignment.name;
@@ -54,7 +54,7 @@ TEST("keys with conditions") {
   CHECK_EQ(key("A[sdk=macosx*][arch=arm64]"), "A[sdk=macosx*][arch=arm64]");
   // The comma belongs to the pattern, see "conditions with a comma".
   CHECK_EQ(key("A[sdk=macosx*,arch=arm64]"), "A[sdk=macosx*,arch=arm64]");
-  CHECK_EQ(key("A [ sdk = macosx* ] [config=Debug]"),
+  CHECK_EQ(key("A [ sdk =macosx*] [config=Debug]"),
            "A[sdk=macosx*][config=Debug]");
   CHECK_EQ(key("A[arch=]"), "A[arch=]");
   CHECK_EQ(key("A[arch]"), "invalid");
@@ -65,7 +65,24 @@ TEST("keys with conditions") {
   CHECK_EQ(key("A-B[arch=x]"), "invalid");
 }
 
+TEST("keys of project files") {
+  // Measured: Xcode ignores these settings in project.pbxproj, and accepts
+  // them in .xcconfig files.
+  CHECK_EQ(key("A[sdk=*][config=*]", /*xcconfig=*/false),
+           "A[sdk=*][config=*]");
+  CHECK_EQ(key("A [sdk=*]", /*xcconfig=*/false), "A[sdk=*]");
+
+  for (const char *text : {"A[ sdk=*]", "A[sdk =*]", "A[sdk=*] [config=*]",
+                           "A[sdk=*] ", "A[platform=*]"}) {
+    ut::Context context(text);
+    CHECK_EQ(key(text, /*xcconfig=*/false), "invalid");
+    CHECK(key(text) != "invalid");
+  }
+}
+
 TEST("patterns") {
+  CHECK(settings::matchPattern("D?b*", "Debug"));
+  CHECK(!settings::matchPattern("Debug?", "Debug"));
   CHECK(settings::matchPattern("macosx*", "macosx26.0"));
   CHECK(settings::matchPattern("macosx*", "macosx"));
   CHECK(!settings::matchPattern("macosx*", "iphoneos26.0"));
@@ -89,13 +106,21 @@ TEST("conditions match all of their parameters") {
   CHECK(!values.get("config"));
 
   settings::Assignment assignment;
-  REQUIRE(settings::parseKey("A[sdk=macosx*][arch=x86_64]", assignment));
+  REQUIRE(settings::parseKey("A[sdk=macosx*][arch=x86_64]", /*xcconfig=*/true,
+                             assignment));
   CHECK(settings::matchConditions(assignment.conditions, values));
-  REQUIRE(settings::parseKey("A[sdk=macosx*][arch=arm64]", assignment));
+  REQUIRE(settings::parseKey("A[sdk=macosx*][arch=arm64]", /*xcconfig=*/true,
+                             assignment));
   CHECK(!settings::matchConditions(assignment.conditions, values));
-  REQUIRE(settings::parseKey("A[config=*]", assignment));
+  // Measured: "*" alone matches also without a value.
+  REQUIRE(settings::parseKey("A[config=*]", /*xcconfig=*/true,
+                             assignment));
+  CHECK(settings::matchConditions(assignment.conditions, values));
+  REQUIRE(settings::parseKey("A[config=**]", /*xcconfig=*/true,
+                             assignment));
   CHECK(!settings::matchConditions(assignment.conditions, values));
-  REQUIRE(settings::parseKey("A", assignment));
+  REQUIRE(settings::parseKey("A", /*xcconfig=*/true,
+                             assignment));
   CHECK(settings::matchConditions(assignment.conditions, values));
 }
 
@@ -105,11 +130,13 @@ TEST("conditions with a comma") {
   values.set("sdk", "macosx26.0");
   values.set("arch", "x86_64");
   settings::Assignment assignment;
-  REQUIRE(settings::parseKey("F1[sdk=macosx*,arch=x86_64]", assignment));
+  REQUIRE(settings::parseKey("F1[sdk=macosx*,arch=x86_64]", /*xcconfig=*/true,
+                             assignment));
   REQUIRE(assignment.conditions.size() == 1u);
   CHECK_EQ(assignment.conditions[0].pattern, "macosx*,arch=x86_64");
   CHECK(!settings::matchConditions(assignment.conditions, values));
-  REQUIRE(settings::parseKey("F2[sdk=macosx*,config=Debug]", assignment));
+  REQUIRE(settings::parseKey("F2[sdk=macosx*,config=Debug]", /*xcconfig=*/true,
+                             assignment));
   values.set("config", "Debug");
   CHECK(!settings::matchConditions(assignment.conditions, values));
 }

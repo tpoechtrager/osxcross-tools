@@ -15,6 +15,7 @@
 #include "build/settings.h"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -27,16 +28,35 @@
 namespace build {
 namespace {
 
+// The key of an assignment with its conditions in Xcode's order. Xcode sorts
+// the settings of a project file by it, whatever their order in the file:
+// without a condition first, then [arch=...], [config=...] alone, and so on.
+std::string getSortKey(const settings::Assignment &assignment) {
+  std::string key = assignment.name;
+
+  for (const char *parameter : {"config", "sdk", "variant", "arch"}) {
+    for (const settings::Condition &condition : assignment.conditions) {
+      if (condition.parameter == parameter)
+        key += "[" + condition.parameter + "=" + condition.pattern + "]";
+    }
+  }
+
+  return key;
+}
+
 // Pushes the build settings of a configuration in project.pbxproj; arrays
 // become lists.
 void pushBuildSettings(const plist::Value &buildSettings,
                        settings::Table &table,
                        std::vector<std::string> &warnings) {
+  std::map<std::string, settings::Assignment> sorted;
+
   for (size_t i = 0; i < buildSettings.size(); ++i) {
     settings::Assignment assignment;
     const plist::Value &value = buildSettings.values[i];
 
-    if (!settings::parseKey(buildSettings.keys[i], assignment)) {
+    if (!settings::parseKey(buildSettings.keys[i], /*xcconfig=*/false,
+                            assignment)) {
       warnings.push_back("ignored the build setting '" +
                          buildSettings.keys[i] + "'");
       continue;
@@ -53,8 +73,11 @@ void pushBuildSettings(const plist::Value &buildSettings,
       assignment.value = value.string;
     }
 
-    table.push(assignment);
+    sorted[getSortKey(assignment)] = assignment;
   }
+
+  for (const auto &entry : sorted)
+    table.push(entry.second);
 }
 
 // The path of the .xcconfig that a configuration is based on; empty if it
@@ -201,7 +224,6 @@ settings::ConditionValues getConditions(const std::string &configuration,
   if (!sdkName.empty())
     values.set("sdk", sdkName);
 
-  values.set("variant", "normal");
   return values;
 }
 

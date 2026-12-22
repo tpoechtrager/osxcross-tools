@@ -641,7 +641,8 @@ TEST("architectures") {
   CHECK_EQ(join(plan::getArchs(table)), "x86_64 arm64");
 
   settings::Assignment assignment;
-  REQUIRE(settings::parseKey("FLAG[arch=arm64]", assignment));
+  REQUIRE(settings::parseKey("FLAG[arch=arm64]", /*xcconfig=*/false,
+                             assignment));
   assignment.value = "arm";
   table.push(assignment);
   const settings::Table arm = plan::getArchSettings(table, "arm64");
