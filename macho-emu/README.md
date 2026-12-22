@@ -428,8 +428,8 @@ Foundation (`NSString` and the other classes) is not there.
 ### Starting other programs
 
 A guest can start a program with `posix_spawn`, `posix_spawnp`, `execve` or `execvp` in both  
-Unicorn and native mode. `fork` copies the emulated process in Unicorn mode. With `--native`  
-(also with `--green-threads`), `fork` works as `vfork`: see the end of this section.
+Unicorn and native mode. `fork` copies the process in all modes, for 64-bit and 32-bit programs.  
+How it works and what it costs with `--native` is in [C library notes](#c-library-notes).
 
 | Program started by the guest | How it runs |
 |---|---|
@@ -474,12 +474,8 @@ and `forkpty`. `tcgetattr`, `tcsetattr`, `TIOCGETA`/`TIOCSETA*`, `TIOCSWINSZ`, `
 `c_cc` indices of Darwin converted to the host's. The slave has the host's name (`/dev/pts/N`). A Linux pseudo  
 terminal is always 8 bits without parity: a `tcsetattr` with `CS7` or `PARENB` reads back as `CS8`. `login_tty` and  
 `forkpty` start a new session in the child and make the slave its controlling terminal (a terminal that the  
-child opens first, or `TIOCSCTTY` in a copied child), so `/dev/tty` opens and job control works; with the  
-vfork-like `fork` of `--native` the loader does this when it starts the new program. `tcgetpgrp` and `tcsetpgrp`  
-work on pseudo terminals.  
-`forkpty` needs a fork that copies the process and fails with `ENOTSUP` with `--native` and real threads (see  
-[Starting other programs](#starting-other-programs)). Tests: [pty.c](tests/selftest/pty.c),  
-[pty-fork.c](tests/selftest/pty-fork.c) (Unicorn only).  
+child opens first, or `TIOCSCTTY`), so `/dev/tty` opens and job control works. `tcgetpgrp` and `tcsetpgrp`  
+work on pseudo terminals. Tests: [pty.c](tests/selftest/pty.c), [pty-fork.c](tests/selftest/pty-fork.c).  
 
 ### Extended attributes
 
@@ -630,8 +626,8 @@ same time: atomics, memory ordering and contention are real. `--timeout` is then
 for a program that deadlocks (exit 117; the loader cannot see that all threads wait), and  
 `sleep` and timed waits take their real time. The C library and the pthread functions use locks and  
 atomic operations for this, so a program that is correct on a real Mac is correct here.  
-`fork` of 64-bit programs works as `vfork` in this mode (see [Starting other programs](#starting-other-programs));  
-32-bit programs get `ENOTSUP`.
+`fork` stops the other threads, copies the process and lets them go on. The child  
+has only the thread that called it.
 
 `--native --green-threads` keeps the behavior of Unicorn on the host CPU. The threads take turns  
 on one CPU. A timer ends each turn instead of an instruction count, so the threads interleave  
@@ -661,7 +657,8 @@ values of `pthread_getspecific` are not there. arm64 programs read 0 from `tpidr
 0).
 
 POSIX semaphores are named ones, as on Darwin: `sem_open`, `sem_close`, `sem_unlink`, `sem_post`, `sem_wait` and  
-`sem_trywait` use a named semaphore of the host, so other guest processes share it. `sem_init`, `sem_getvalue`  
+`sem_trywait` use a named semaphore of the host (a file in `/tmp` when the host has no `/dev/shm`), so other guest processes share  
+it. `sem_init`, `sem_getvalue`  
 and `sem_destroy` fail with `ENOSYS`, as on macOS. A name has up to 30 characters, a value up to 32767. A handler  
 ends `sem_wait` with `EINTR`, also with `SA_RESTART`. `pthread_setschedparam` and `pthread_getschedparam` store the  
 policy and the priority without effect; `sched_get_priority_min` and `sched_get_priority_max` return 15 and 47.
@@ -881,8 +878,9 @@ in pages of the program: 16 KB on arm64 and arm64_32, 4 KB on x86_64 and 32-bit 
 - An access that the protection forbids goes to a handler of `SIGBUS` (`BUS_ADRERR`), as on Darwin. Without  
   one, the program ends with 115 under Unicorn and with 112 (SIGSEGV) with `--native`.
 - `msync` writes shared file mappings back. `mlock` and `munlock` lock nothing. `minherit` changes  
-  nothing: `fork` copies all memory. As on macOS 26, `madvise` keeps the contents of the pages, also  
-  with `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE`. `MADV_ZERO` zeroes whole pages,  
+  nothing: `fork` copies all memory except `MAP_SHARED` mappings (also with `MAP_ANON`), which parent and child share.  
+  As on macOS 26, `madvise` keeps the contents of the pages, also with  
+  `MADV_DONTNEED`, `MADV_FREE` and `MADV_FREE_REUSABLE`. `MADV_ZERO` zeroes whole pages,  
   `MADV_PAGEOUT` fails with `ENOTSUP`. Read-only memory and private file mappings do not give the  
   `EPERM` and `ENOTSUP` of macOS for some advice.
 - System calls of the loader write into read-only pages instead of failing with `EFAULT`.
@@ -1294,16 +1292,22 @@ The errno values of the host that differ from Darwin (`EAGAIN`, `ENAMETOOLONG`, 
 directory gives `EPERM`, as on Darwin.  
 `st_rdev` of `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom`, `/dev/tty`, `/dev/console`, `/dev/ptmx` and the pseudo
 terminals has the major and minor numbers of Darwin (`/dev/null` is 3, 2).  
-A child that `fork` made and that exits without `exec` works with Unicorn. With `--native` (real  
-threads or `--green-threads`), a 64-bit program cannot copy the process: the program runs in the helper,  
-which a fork of the loader does not copy. `fork` then returns 0 in a child that runs in  
-the parent, on its stack, until it calls `execve` (or `execv`, `execvp`, ...) or `_exit`, as after  
-`vfork`. The `dup2` and `close` calls of the child are recorded and applied to the new program, so  
-the descriptors of the parent do not change. `execve` starts the program as `posix_spawn` does, and  
-`_exit` starts a shell that exits with the status. The parent then continues in `fork` with the  
-pid of that process, and `waitpid` works as for any spawned program. Everything else that the  
-child changes (memory, the working directory, signal handlers) it changes for the parent too.  
-32-bit programs get `ENOTSUP`.
+
+`fork` copies the process in all modes. `vfork` does the same: the child has its own memory, and the parent does  
+not wait for it. As on macOS, the child has only the thread that called `fork`, no pending signal, no timer and no  
+kqueue, and the functions of `pthread_atfork` run in both processes. The locks of the C library and of the malloc  
+zones are free in the child. With `--native`:
+
+- `fork` copies the memory that the program has written at once, not page by page on the first write.  
+  Creating the child and waiting for it took about 12 ms with 10 MB, 90 ms with 200 MB and 300 ms with 1 GB on a PC,  
+  and 27 ms, 160 ms and 890 ms on a Dimensity 9000 (both under load).  
+  `posix_spawn` copies nothing. A program with much memory that only starts other programs is faster with it.
+- `fork` fails with `ENOMEM` without memory for the copy, and with `EAGAIN` without processes or descriptors.  
+  The parent goes on as before.
+- `execve` ends the program with exit status 119 when the host cannot start the file for a reason that the loader does  
+  not find before (real threads only). It checks the permission, the interpreter of a `#!` line and for a text  
+  file without one (`ENOEXEC`).
+- `shm_nattch` of System V shared memory does not count the child.
 
 ### Math library
 

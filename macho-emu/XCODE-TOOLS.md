@@ -95,8 +95,7 @@ the PC as on an Intel Mac, apart from times, user IDs and code signatures (`ar`,
 
 `bitcode_strip` does not work (the `ld` of Xcode 27.3 does not take the option that it passes), and  
 `libtool -dynamic` is obsolete: use `clang -dynamiclib`. `ar`, `bitcode_strip` and `llvm-otool` start  
-other programs with `fork`. With `--native`, `fork` then works as `vfork`: the child may only use  
-`dup2`, `close`, `execve` and `_exit`.
+other programs with `fork`.
 
 ## Speed
 

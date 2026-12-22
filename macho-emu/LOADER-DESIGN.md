@@ -170,13 +170,39 @@ its channel), found from the stack pointer in the signal handler.
   wakes the first one, which throws it from `runThreads`. `main.cpp` does not delete the machine, so that  
   threads of the loader that are still running do not use freed objects.
 - No pinning to one CPU (`RunnerAffinity`) in this mode. The helper asks for `SIGKILL`  
-  when the loader ends. `fork` fails with `ENOTSUP` (the runtime of 64-bit programs turns that into a  
-  `vfork`-like child, see libc/process.c), and `exec` ends the helper before it replaces  
-  the loader.
+  when the loader ends. `exec` ends the helper before it replaces the loader.
 - A deadlock cannot be detected: `--timeout` ends the run with 117.
 
+### fork with `--native`
+
+The program runs in the helper, so `fork` has to copy two processes. `NativeCpu::forkProcess`  
+([cpu/native/fork.cpp](src/loader/cpu/native/fork.cpp)) does it, with real threads and with green threads:
+
+1. It stops the other threads of the program as `thread_suspend` does (`holdOthers`).
+2. It copies the private memory into new memfds. The memory of all mappings comes from one sparse memfd, so  
+   `SEEK_DATA` finds the pages that exist and `sendfile` copies them. More than 16 MB go to up to four memfds with a  
+   thread each, because the kernel lets only one writer at a time into a memfd. `MAP_SHARED` mappings stay shared.
+3. The helper forks itself inside the system call of the program (operation `Fork`). The new helper has the registers  
+   and the TLS of the calling thread and a new channel.
+4. The loader forks. `Signals::fork` blocks the signals of the host and holds the locks of the timer thread meanwhile.  
+   In the child, `becomeChild` drops the other threads and maps the copies over the old mappings, in the loader and in  
+   the helper.
+
+The new helper is a child of the old helper, not of the new loader. `PR_SET_PDEATHSIG` would therefore watch the wrong  
+process. Instead the new loader holds the write end of a pipe (the lifeline, close-on-exec), and the helper gets `SIGKILL`  
+from the kernel (`O_ASYNC`, `F_SETSIG`) when it closes. The loader sends signals through a pidfd, so a reused process id  
+does no harm. `setpgid` and `setsid` of the program are repeated in the helper, so that signals of a terminal reach both.
+
+The thread that called `fork` ends the process of the child, also when it is not the first one of the loader  
+(`CpuHandler::endProcess`).
+
+`fork` of the runtime ([libc/fork.c](src/macho-runtime/libc/fork.c)) takes the locks of the C library first, because  
+their owners do not exist in the child. A static lock is registered with `EMU_FORK_LOCK` and a rank  
+([include/emu-fork.h](src/macho-runtime/include/emu-fork.h)): a thread that holds a lock may only take one of a  
+higher rank. Register every new lock that a child may need.
+
 The loader built with `-fsanitize=thread` (`make -C src/loader CXX=clang++ CXXFLAGS="-std=c++14  
--O1 -g -fsanitize=thread" OUT=...`) runs the thread tests of x86_64 without a report.
+-O1 -g -fsanitize=thread" OUT=...`) runs the thread and fork tests of x86_64 without a report (`TSAN_OPTIONS=die_after_fork=0`).
 
 On ARM32 the low bit of `R_PC` selects Thumb mode. Write the PC before the CPSR because Unicorn  
 resets Thumb state on a PC write. On ARM a context switch also clears the exclusive monitor.  
