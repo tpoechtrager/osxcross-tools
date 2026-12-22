@@ -1,0 +1,38 @@
++load Animal
++load Animal(Extra)
+main
++initialize Animal
++initialize Dog
+dog: dog says woof with 4 legs
+doubleLegs 8
+isKindOfClass Animal 1, isMemberOfClass Animal 0
+conforms Named 1, Greeter 1
+responds greet 1, optional 0
+class Dog super Animal meta 1
+protocol Greeter
+age 5 friend legs 3
+weak still there 1
+dealloc animal
+weak after release 0 0
+block sees 8 legs
+block sees 8 legs
+counter 5
+trick 5
+block class __NSMallocBlock__
+deallocs 1
+dynamic 42
+forwarded 42
+method sound types yes
+associated legs 1
+synchronized twice
+caught Problem 7
+finally 1
+finally inner
+caught id OtherProblem
+rethrow
+caught rethrown Problem
+dealloc animal
+dealloc dog
+dealloc animal
+dealloc animal
+deallocs after pool 5

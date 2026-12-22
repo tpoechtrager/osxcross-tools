@@ -1,0 +1,24 @@
+format: 42-abc-const 3.14
+length 17
+upper: 42-ABC-CONST 3.14 ÄÖÜ
+compare -1 0
+find 3 3
+parts 3
+  part: 42
+  part: abc
+  part: const 3.14
+joined: 42+abc+const 3.14
+array 1 2 3 4 5
+bsearch 3
+dict count 2
+dict one 1, has two 0
+plist bytes 278
+plist round trip equal 1
+retain count 2
+retain count 3
+timer 1
+timer 2
+timer 3
+run loop stopped after 3
+perform 1, result 3
+empty run result 3

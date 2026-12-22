@@ -1,0 +1,9 @@
+retainCount 1
+retainCount 3
+retainCount 1
+in pool 2, deallocs 0
+after pool 1, deallocs 0
+dealloc Item
+deallocs 1
+base sum 618, mine sum 4006
+size >= base 1

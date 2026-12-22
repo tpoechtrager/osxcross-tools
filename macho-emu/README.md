@@ -355,7 +355,9 @@ from the runtime directory by its file name. `build.sh` builds these:
 | `libxar.1.dylib` | always | The 19 functions that `ld-classic` of the Command Line Tools imports. They fail (null pointer or -1): no archive can be opened. |
 | `libc++.1.dylib`, `libc++abi.dylib` | unless `LIBCXX=0`, every variant | libc++ and libc++abi of the llvm-project version of your Clang, configured like the SDK's. `libc++.1.dylib` re-exports `libc++abi.dylib`. Exceptions: DWARF (arm64, arm64_32, armv7k, x86_64) or SjLj (armv6, armv7, armv7s). |
 | `libz.1.dylib` | unless `ZLIB=0`, every variant | zlib 1.3.1, from `zlib/` of the GCC tree or the pinned tarball of zlib.net. |
-| `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | always; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. |
+| `libobjc.A.dylib` | arm64, arm64_32 and x86_64 unless `OBJC=0` or `LIBCXX=0` | The [Objective-C runtime](#objective-c-and-corefoundation). |
+| `CoreFoundation` | arm64 and x86_64 macOS unless `COREFOUNDATION=0` | [CoreFoundation](#objective-c-and-corefoundation) of swift-corelibs-foundation. |
+| `libobjc.A.dylib`, `Foundation`, `CoreFoundation`, `CoreAnalytics` | where the two above are not built; 32-bit ARM only `libobjc.A.dylib` | Stand-ins for the libraries that [Xcode's ld](XCODE-TOOLS.md) imports. They are found by their file name, also below `/System/Library/`. `Foundation` and `CoreAnalytics` are always stand-ins. |
 
 `make` fetches `libcxx`, `libcxxabi` and `libc` of llvm-project into `tmp/` on the first build (not with `LIBCXX=0`).  
 With `LIBCXX=0` or `ZLIB=0` a program that needs `/usr/lib/libc++.1.dylib` fails with status 118 and a  
@@ -387,6 +389,40 @@ the DWARF entries that libunwind needs.
   missing from the 4.2 libSystem stub resolve by name in the runtime's libsystem.
 - **armv6 and armv7:** Neither SDK provides a usable libc++. The self-test compiles with  
   headers from llvm-project and links against the dylibs in the runtime directory.
+
+### Objective-C and CoreFoundation
+
+On arm64, arm64_32 and x86_64, `make rt` builds an Objective-C runtime into the runtime directory, and for macOS  
+also CoreFoundation. A program built with Apple's Clang and linked against the SDK's `libobjc` or  
+`CoreFoundation.framework` runs with them. [objc-basic.m](tests/selftest/objc-basic.m) and  
+[cf-basic.c](tests/selftest/cf-basic.c) print the same as on macOS 26.
+
+The Objective-C runtime ([src/macho-runtime/objc/](src/macho-runtime/objc/)) is written for macho-emu. It  
+reads the metadata that Clang emits for Apple's modern runtime (`__objc_classlist`, `__objc_catlist`,  
+`__objc_selrefs`, relative method lists) from each image that the loader maps.
+
+- Classes, metaclasses, categories, protocols, `+load`, `+initialize`, `super`, `respondsToSelector:`,  
+  `+resolveInstanceMethod:`, `-forwardingTargetForSelector:`, `imp_implementationWithBlock` (512 at a time).
+- ARC, `__weak`, `@autoreleasepool`, the hand-over of returned objects without the pool (as objc4 does it),  
+  properties, associated objects, `@synchronized`.
+- Blocks are objects of the classes `__NSStackBlock__`, `__NSMallocBlock__` and `__NSGlobalBlock__`.
+- `@try`, `@catch`, `@finally` and `@throw` are C++ exceptions of `libc++abi.dylib`, as on Darwin, so they need  
+  `LIBCXX=1`.
+- Not there: `NSInvocation` forwarding (`-forwardInvocation:`), tagged pointers,  
+  `class_copyPropertyList` and the other property and instance variable queries. An unknown selector ends the  
+  program with status 134 and objc4's message `unrecognized selector sent to instance ... (no message forward  
+  handler is installed)`. On macOS, CoreFoundation raises an `NSInvalidArgumentException` instead.
+
+CoreFoundation is the one of [swift-corelibs-foundation](https://github.com/swiftlang/swift-corelibs-foundation)  
+6.4.4, which `make rt` fetches into `tmp/` with the headers of swift-foundation-icu. Its sources do not build for  
+the other platforms of Darwin. It is built in Darwin's layout without Swift, so the constant strings of `CFSTR`  
+work, and without ICU: the functions that need ICU (localized comparison, calendars, time zone names, the  
+formatters) fail or return nothing.  
+[swift-corelibs-foundation.patch](src/macho-runtime/corefoundation/swift-corelibs-foundation.patch) has the  
+changes to its sources. The run loop sleeps and wakes in a small replacement of Mach ports and timers inside  
+CoreFoundation ([emu-cf.c](src/macho-runtime/corefoundation/emu-cf.c)): timers, `CFRunLoopRunInMode` with a  
+timeout, `CFRunLoopStop` and `CFRunLoopPerformBlock` work; `CFMachPort` and `CFMessagePort` do not exist.  
+Foundation (`NSString` and the other classes) is not there.
 
 ### Starting other programs
 
@@ -1381,6 +1417,11 @@ Copyright (C) 2026 Thomas Pöchtrager
   It includes musl's math library (MIT, `src/macho-runtime/libc/libm/COPYRIGHT-musl`) and  
   swift-corelibs-libdispatch (Apache License 2.0 with the Runtime Library Exception,  
   [src/macho-runtime/dispatch/libdispatch/LICENSE](src/macho-runtime/dispatch/libdispatch/LICENSE)).
+- CoreFoundation is built from swift-corelibs-foundation, Copyright Apple Inc. and the Swift project  
+  authors, under the Apache License 2.0 with the Runtime Library Exception  
+  ([LICENSE-swift-corelibs-foundation](src/macho-runtime/corefoundation/LICENSE-swift-corelibs-foundation)).  
+  The prototypes in `corefoundation/icu-stubs.c` come from the headers of swift-foundation-icu  
+  ([LICENSE-swift-foundation-icu](src/macho-runtime/corefoundation/LICENSE-swift-foundation-icu)).
 
 I designed macho-emu and reviewed the results. Most of the code was written by AI models  
 (Claude, Codex).
