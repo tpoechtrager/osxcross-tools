@@ -1,0 +1,7 @@
+dup2: 2
+x
+write: 2
+dup2: 20
+close: 0
+lseek: 4
+close: 0

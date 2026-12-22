@@ -139,7 +139,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
 
         e = hostStat(absolute ? AT_FDCWD : dirfd, m.cstring(a[1]).c_str(), (a[2] & darwin::SymlinkNoFollow) != 0, v);
       } else if (query == FileInfo::Fstat) {
-        if (!files.count((int)r0) && r0 > 2) {
+        if (!files.count((int)r0) && (int)r0 > 2) {
           machine.setRet(darwin::BadDescriptor);
           return;
         }
@@ -190,7 +190,7 @@ void Syscalls::sysStat(uint64_t r0, uint64_t r1, uint64_t r2) {
       std::string path;
 
       if (query == FileInfo::DescriptorPath) {
-        if (r0 > 2 && !files.count((int)r0)) {
+        if ((int)r0 > 2 && !files.count((int)r0)) {
           machine.setRet(darwin::BadDescriptor);
           return;
         }

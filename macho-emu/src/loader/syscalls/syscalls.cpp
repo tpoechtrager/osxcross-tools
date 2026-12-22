@@ -93,7 +93,7 @@ void Syscalls::dispatchCall() {
 
     case guest::Call::Write: { // write(fd, buf, len): the standard descriptors and the files the
                                // program opened
-      if (r0 > 2 && !files.count((int)r0)) {
+      if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
@@ -138,7 +138,7 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Read: { // read(fd, buf, len): the standard descriptors and the opened files
-      if (r0 > 2 && !files.count((int)r0)) {
+      if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
         return;
       }
@@ -189,7 +189,7 @@ void Syscalls::dispatchCall() {
 
     case guest::Call::Close: // close(fd)
       // The standard descriptors are not in `files`, but the guest may close them (minigzip does).
-      if (files.count((int)r0) || (r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
+      if (files.count((int)r0) || ((int)r0 <= 2 && fcntl((int)r0, F_GETFD) >= 0)) {
         kqueues.closed((int)r0);
         files.erase((int)r0);
         cloexec.erase((int)r0);
@@ -237,7 +237,7 @@ void Syscalls::dispatchCall() {
     }
 
     case guest::Call::Seek: { // lseek(fd, offset, whence)
-      if (r0 > 2 && !files.count((int)r0)) {
+      if ((int)r0 > 2 && !files.count((int)r0)) {
         machine.setRet(-darwin::BadDescriptor);
 
         if (!machine.arch().reg64) {
@@ -281,40 +281,45 @@ void Syscalls::dispatchCall() {
       sysFileops(r0);
       return;
 
-    case guest::Call::Dup2: // dup2, including redirection before exec
-      if ((r0 > 2 && !files.count((int)r0)) || r1 >= 0x80000000ull) {
+    case guest::Call::Dup2: { // dup2, including redirection before exec
+      // int arguments: the upper half of an arm64 register that carries one is undefined.
+      const int from = (int)r0, to = (int)r1;
+
+      if ((from > 2 && !files.count(from)) || to < 0) {
         machine.setRet(-EBADF);
         return;
       }
 
-      if (dup2((int)r0, (int)r1) < 0) {
+      if (dup2(from, to) < 0) {
         machine.setRet(-processError(errno));
         return;
       }
 
-      if (r0 != r1) {
-        kqueues.closed((int)r1);
+      if (from != to) {
+        kqueues.closed(to);
       }
 
-      if (r1 > 2) {
-        files.insert((int)r1);
-        fcntl((int)r1, F_SETFD, FD_CLOEXEC); // the guest's flag is applied at exec and spawn
+      if (to > 2) {
+        files.insert(to);
+        fcntl(to, F_SETFD, FD_CLOEXEC); // the guest's flag is applied at exec and spawn
       }
 
-      if (r0 != r1) {
-        cloexec.erase((int)r1);
-        noSigpipe.erase((int)r1);
-        shutSides.erase((int)r1);
+      if (from != to) {
+        cloexec.erase(to);
+        noSigpipe.erase(to);
+        shutSides.erase(to);
       }
 
-      if (sockets.count((int)r0)) {
-        sockets.insert((int)r1);
+      if (sockets.count(from)) {
+        sockets.insert(to);
       } else {
-        sockets.erase((int)r1);
+        sockets.erase(to);
       }
 
-      machine.setRet(r1);
+      machine.setRet(to);
       return;
+    }
+
     case guest::Call::Pipe: { // pipe(int[2]): both ends are host descriptors, closed on exec as for open
       int fds[2];
 #ifdef __APPLE__ // no pipe2
