@@ -27,5 +27,7 @@ int main(void) {
   CHECK(12, fd >= 0);
   CHECK(13, close(0) == 0);
   CHECK(14, close(2) == 0);
+  errno = 0;
+  CHECK(15, fcntl(2, F_GETFD) == -1 && errno == EBADF);
   return 0;
 }

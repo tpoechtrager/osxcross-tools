@@ -654,7 +654,8 @@ void Syscalls::fcntlCall(int fd, int cmd, int64_t arg, int64_t& result, bool& ok
     ok = false;
   };
 
-  if (fd < 0 || (fd > 2 && !files.count(fd))) {
+  // A standard descriptor that the guest has closed is as bad as any other.
+  if (fd < 0 || (!files.count(fd) && (fd > 2 || fcntl(fd, F_GETFD) < 0))) {
     return fail(EBADF);
   }
 
