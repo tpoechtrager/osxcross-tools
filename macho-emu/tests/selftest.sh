@@ -276,6 +276,7 @@ fs-dir fs-dir 0
 fs-errno fs-errno 0
 mach-host mach-host 0
 libc-malloc libc-malloc 0
+free-zero free-zero 0
 mincore mincore 0
 libc-conf libc-conf 0
 qsort-order qsort-order 0

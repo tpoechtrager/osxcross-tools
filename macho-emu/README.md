@@ -1215,6 +1215,8 @@ Real implementations of the functions that are easy to miss:
   been written, else 0x80 (a page that was only read looks like one that was not touched).  
   `malloc_size` and `malloc_good_size` follow Darwin's size classes on 64-bit targets: 16 byte steps up to 1008, 512
   byte steps up to 32768 and whole pages above.  
+  `free` clears blocks of up to 1008 bytes, as on macOS 26, where programs can depend on it without knowing. It does so  
+  for every platform.  
 - Sockets: `socket`, `socketpair` (AF_UNIX), `bind`, `listen`, `accept`, `connect`, `send`, `sendto`, `sendmsg`, `recv`,
   `recvfrom`, `recvmsg` (with `SCM_RIGHTS` over AF_UNIX), `shutdown`, `getsockname`, `getpeername`, `setsockopt`,
   `getsockopt`, `poll`, `select` (also `select$DARWIN_EXTSN`), `sendfile`, `sendmsg_x`, `recvmsg_x`, `dup`, and `fcntl` (`F_GETFL`, `F_SETFL` with `O_NONBLOCK`, `F_DUPFD`) and `ioctl`

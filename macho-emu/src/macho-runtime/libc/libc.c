@@ -62,6 +62,7 @@ struct blk {
 #define HEAP_SMALL 1024  /* 16 byte classes up to here */
 #define HEAP_CARVE 0x20000 /* classes up to here are cut from chunks */
 #define HEAP_BIG 0x40000000 /* power of two classes up to here, then mmap */
+#define HEAP_ZERO_ON_FREE 1008 /* free() clears blocks up to here, as macOS 26 does */
 #ifdef __LP64__
 /* Sizes of Darwin's allocator (measured on macOS 26, x86_64): 16 byte steps up to 1008, 512 byte steps up to
    HEAP_DARWIN_SMALL, then whole pages. The blocks above HEAP_DARWIN_SMALL keep power of two capacities (for reuse);
@@ -504,8 +505,12 @@ void free(void* p) {
     b = b->next;
   if (b->size & BLK_FREE)
     abort(); /* double free */
-  emu_lock(&heap_lock);
   sz = blk_cap(b);
+  /* macOS clears small blocks on free, and programs that read freed memory rely on it without knowing. From p, not
+     from the block: the header of an aligned block must stay. */
+  if (sz <= HEAP_ZERO_ON_FREE)
+    memset(p, 0, (char*)(b + 1) + sz - (char*)p);
+  emu_lock(&heap_lock);
   b->size |= BLK_FREE;
   heap_blocks--;
   heap_in_use -= sz;
