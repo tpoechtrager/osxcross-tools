@@ -1293,6 +1293,8 @@ Real implementations of the functions that are easy to miss:
 - `wcscasecmp`, `wcsncasecmp`, `wcpcpy`, `wcpncpy`, `wcstoimax`, `wcstoumax`, `a64l`, `l64a`, and `digittoint`,  
   `isascii` and `toascii` as functions.  
 - `strfmon` and `strfmon_l` (FreeBSD's).  
+- The vis(3) family: `vis`, `nvis`, `svis`, `snvis`, the `strvis`, `strnvis`, `strsvis` and `strunvis` variants  
+  and `unvis` (NetBSD's).  
 
 Stubs that fail like a system without the feature (no abort, the errno values of Darwin):  
 
