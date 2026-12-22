@@ -723,11 +723,14 @@ process that runs the program: the loader, or with `--native` the helper process
 from `/proc`. `phys_footprint` is the resident size. `thread_info(THREAD_BASIC_INFO)` knows the CPU time of  
 the calling thread only.  
 
-`task_threads` lists the threads of the program. With Unicorn and `--native --green-threads`, `thread_suspend` and
-`thread_resume` stop and continue another thread, and `thread_get_state` and `thread_set_state` read and write its
-general registers (`x86_THREAD_STATE64`, `ARM_THREAD_STATE64`, `ARM_THREAD_STATE`; `x86_THREAD_STATE` too). With
-`--native` and real threads they fail with `KERN_FAILURE`, and the same goes for the 32-bit i386 and arm64_32
-registers.  
+`task_threads` lists the threads of the program. `thread_suspend` and `thread_resume` stop and continue a thread,  
+and `thread_get_state` and `thread_set_state` read and write its general registers (`x86_THREAD_STATE64`,  
+`x86_THREAD_STATE32`, `ARM_THREAD_STATE64`, `ARM_THREAD_STATE`; `x86_THREAD_STATE` too), in all modes. As on Darwin,  
+a thread that is suspended in a system call has the registers of the call, the calls of `thread_suspend` are counted,  
+and a signal for a suspended thread runs its handler after the last `thread_resume`. With `--native`, registers that  
+`thread_set_state` gives to a thread in a wait or a system call take effect when that call ends, and the segment  
+registers read as 0. If all threads are suspended, a run with `--native` and real threads hangs until `--timeout`;  
+the other modes report a deadlock.  
 
 `mach_timebase_info` returns 125/3 on arm64 and arm64_32 and 1/1 otherwise, and `mach_absolute_time` counts in  
 that unit. The other clocks stay in nanoseconds. Mach semaphores (`semaphore_create`, `semaphore_destroy`,  

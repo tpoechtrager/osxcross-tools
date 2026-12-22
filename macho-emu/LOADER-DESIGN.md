@@ -156,6 +156,14 @@ its channel), found from the stack pointer in the signal handler.
   calls `futex` (the shared kind, because the kernel wakes the tid word of an ended thread that way)  
   and `sched_yield`. The thread that ends clears its tid word, tells the loader and exits.  
   A new thread starts with an empty signal mask, as it inherits the one of the handler.
+- `thread_suspend` (`NativeCpu::suspendThread`) counts in the channel of the thread and returns when the thread has  
+  stopped. A thread whose message the loader has is stopped already: `serve` answers it only after the last  
+  `thread_resume` (`park`), and delivers signals after that. A thread that runs is interrupted with SIGALRM, every  
+  millisecond until it reports, because the helper drops a signal that arrives in its own code. A thread in  
+  `emu_fwait` stays in the futex, so that no wake is lost: it publishes its registers in a table in shared memory  
+  (`struct shared` in the helper) and asks the loader after the wait if it has to stop. The caller waits without the  
+  lock of the loader, so a thread that needs the lock to come to a stop gets it. `thread_get_state` of a thread that is  
+  not suspended holds it for that moment.
 - The program ends when a thread calls `exit` or `abort`, faults, the time limit passes, or the last  
   thread ends. The thread of the loader that notices it records the reason, kills the helper and  
   wakes the first one, which throws it from `runThreads`. `main.cpp` does not delete the machine, so that  

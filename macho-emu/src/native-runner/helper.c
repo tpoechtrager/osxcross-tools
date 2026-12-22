@@ -14,11 +14,13 @@
  *                     `address` into it, 6 time slice in microseconds (`address`; 0: no preemption),
  *                     7 start a thread (the next descriptor is the thread's own channel; address = pc, size = sp)
  *                     followed by 8 (address = first and size = second
- *                     argument), 9 real threads from now on (address = size of a guest word).
+ *                     argument, protection = the number of its record in the shared table), 9 real threads from now
+ *                     on (address = size of a guest word, the next descriptor is the shared table, struct shared).
  *                     run = 1 ends the message series: continue the program with this register block.
  *   helper -> loader: the register block (system call number in the slot of the architecture), then a u64 kind
  *                     (0: system call, 1: the time slice ended or the loader interrupted the program with SIGALRM,
- *                     2: the thread ends, 3: a fault), four u64: the signal, si_code, si_addr and the access
+ *                     2: the thread ends, 3: a fault, 4: the thread returns from a wait of its own and the loader
+ *                     wants it stopped), four u64: the signal, si_code, si_addr and the access
  *                     (1 read, 2 write, 0 not known) of a fault, and the u64 thread id of the sending thread in the
  *                     host.
  * A fault of the program (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP) goes to the loader, which may answer with the
@@ -28,6 +30,9 @@
  * operations in the order of the numbers. emu_fwait, emu_fwake, emu_tyield and emu_texit do not go to the loader:
  * the handler runs futex and sched_yield itself, and a thread that ends clears and wakes its tid word, tells the
  * loader and exits.
+ * thread_suspend: the loader stops a thread that runs with SIGALRM and leaves its message unanswered. A thread in a
+ * futex wait stays there: its record in the shared table says so and has its registers, and the thread looks at the
+ * loader's request before it goes on (struct shared).
  * A context is what the register block does not hold: the segment registers, the flags that a program cannot set (the
  * block has the others) and the FP and SIMD registers (slot 0: the state at the start of the program, for new threads). The
  * loader keeps the contexts of the threads that do not run; the helper keeps one slot for each.
@@ -247,9 +252,26 @@ extern long emu_clone(unsigned long flags, void* stack, void* ctid, void (*fn)(v
 #define NHT 4104   /* threads at a time: the 4096 of the runtime, one more and some that have ended */
 #define HDR 8192   /* the state of a thread is in the first HDR bytes of its memory */
 
+/* Real threads: the record of a thread in the memory that the loader shares (Shared in loader/cpu/native/native.h).
+ * The thread sets WAITING before it sleeps in a futex wait and clears it after, then looks at STOP. The loader sets STOP
+ * and then looks at WAITING. The accesses are sequentially consistent, so either the loader sees that the thread
+ * waits, or the thread sees that it has to stop. */
+struct shared {
+  volatile u32 stop;
+  volatile u32 waiting;
+  volatile u32 tid; /* of the thread in the host, 0 until it runs */
+  u32 pad;
+  reg_t r[REGS]; /* while WAITING is set: the registers of the program */
+};
+#define NSHARED 8192
+#define SHARED_SIZE 512
+static char shared[NSHARED][SHARED_SIZE] __attribute__((aligned(65536)));
+
 /* The state of a thread of the helper. Without real threads there is one, slot 0. */
 struct hthr {
   int sock;      /* the channel of the thread to the loader */
+  int spawn_failed; /* the thread that a call of this one was to start does not exist */
+  struct shared* sh;
   int claimed;   /* in use (a slot is free again when the kernel has cleared its tid word) */
   void* cur_uc;  /* the context of the signal that is being handled: the interrupted thread */
   volatile u32 alive; /* 1 while the thread exists; the kernel clears it when the thread has ended (CLONE_CHILD_CLEARTID) */
@@ -316,7 +338,7 @@ static void wr(struct hthr* t, const void* p, uptr n) {
 static void ctx_jump_child(void* arg);
 
 /* A new thread of the program: its state (registers, channel) is in T. */
-static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1) {
+static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1, u64 rec) {
   struct hthr* c = 0;
 
   while (__atomic_exchange_n(&spawn_lock, 1, __ATOMIC_ACQUIRE))
@@ -335,6 +357,8 @@ static int spawn(int sock, u64 pc, u64 sp, u64 a0, u64 a1) {
   c->sock = sock;
   c->alive = 1;
   c->cur_uc = 0;
+  c->spawn_failed = 0;
+  c->sh = (struct shared*)shared[rec];
   for (int i = 0; i < REGS; i++)
     c->out.r[i] = 0;
   c->out.r[S_PC] = pc;
@@ -359,7 +383,6 @@ static void addr32_install(void);
 static int getmsg(struct hthr* t) {
   char* buf = t->buf;
   char* ctl = t->ctl;
-  int spawn_failed = 0;
   struct iovec iov = {buf, sizeof t->buf};
   struct msghdr mh = {0, 0, &iov, 1, ctl, sizeof t->ctl, 0};
   long n = -11; /* EAGAIN */
@@ -397,8 +420,16 @@ static int getmsg(struct hthr* t) {
     long r;
 
     if (op[0] == 9) {
+      if (!fd)
+        die(121);
+      r = sc(NR_mmap, (long)shared, sizeof shared, 3, 0x11 /* MAP_SHARED | MAP_FIXED */, *fd, 0);
+      sc(NR_close, *fd++, 0, 0, 0, 0, 0);
+      if (r < 0 && r > -4096)
+        die(121);
       real = 1;
       wmask = op[1] == 4 ? 0xffffffffull : ~0ull;
+      t->sh = (struct shared*)shared[0];
+      t->sh->tid = (u32)t->out.tid;
       continue;
     }
 
@@ -407,7 +438,7 @@ static int getmsg(struct hthr* t) {
         die(121);
       int sock = *fd++;
 
-      spawn_failed |= spawn(sock, op[1], op[2], op[5], op[6]);
+      t->spawn_failed |= spawn(sock, op[1], op[2], op[5], op[6], op[7]);
       i++;
       op += 4;
       continue;
@@ -479,8 +510,9 @@ static int getmsg(struct hthr* t) {
 
     for (int i = 0; i < REGS; i++)
       t->out.r[i] = src[i];
-    if (spawn_failed)
+    if (t->spawn_failed)
       t->out.r[S_RET] = (reg_t)-35; /* EAGAIN of Darwin */
+    t->spawn_failed = 0;
   }
 
   return run != 0;
@@ -729,7 +761,20 @@ static void resume(struct hthr* t, void* uc) {
   }
 }
 
-/* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result. */
+/* Around a futex wait, see struct shared. */
+static void wait_begin(struct shared* sh, const reg_t* r) {
+  for (int i = 0; i < REGS; i++)
+    sh->r[i] = r[i];
+  __atomic_store_n(&sh->waiting, 1, __ATOMIC_SEQ_CST);
+}
+
+static int wait_end(struct shared* sh) {
+  __atomic_store_n(&sh->waiting, 0, __ATOMIC_SEQ_CST);
+  return __atomic_load_n(&sh->stop, __ATOMIC_SEQ_CST) != 0;
+}
+
+/* Real threads: the calls of the runtime that the helper does itself. Returns 1 when REGS holds the result, 2 when the
+ * loader also wants the thread stopped, 0 when the call is one for the loader. */
 static int local_call(struct hthr* t, reg_t* r) {
   u64 num = r[S_NUM] & wmask;
 
@@ -742,18 +787,21 @@ static int local_call(struct hthr* t, reg_t* r) {
     u64 us = r[S_A0 + 2] & wmask;
     uptr ts[2] = {(uptr)(us / 1000000), (uptr)(us % 1000000 * 1000)};
     long k;
+    int stop;
 
+    wait_begin(t->sh, r);
     if (num == 0x1100)
       sc(NR_sigprocmask, 1 /* SIG_UNBLOCK */, (long)&alrm, 0, 8, 0, 0);
     k = sc(NR_futex, (long)(r[S_A0] & wmask), 0, (u32)r[S_A0 + 1], us == wmask ? 0 : (long)ts, 0, 0);
     if (num == 0x1100) {
       sc(NR_sigprocmask, 0 /* SIG_BLOCK */, (long)&alrm, 0, 8, 0, 0);
-      if (k == -4)
-        return 0;
     }
 
+    stop = wait_end(t->sh);
+    if (num == 0x1100 && k == -4)
+      return 0;
     r[S_RET] = k == -110 ? 1 : k == -11 ? 2 : 0; /* ETIMEDOUT, EAGAIN; a signal or a bad address ends the wait */
-    return 1;
+    return stop ? 2 : 1;
   }
 
   if (num == 0x1012) { /* emu_fwake(address, n or -1): the number woken */
@@ -844,9 +892,15 @@ static void interrupted(struct hthr* t, void* uc, void* info, u64 kind) {
     return;
   }
 #endif
-  if (real && kind == 0 && local_call(t, t->out.r)) {
-    to_uc(t->out.r, uc);
-    return;
+  if (real && kind == 0) {
+    int done = local_call(t, t->out.r);
+
+    if (done == 1) {
+      to_uc(t->out.r, uc);
+      return;
+    }
+    if (done == 2)
+      kind = 4;
   }
 
   t->out.kind = kind;
@@ -1024,6 +1078,7 @@ static void ctx_jump_child(void* arg) {
   if (sc(NR_sigaltstack, (long)&st, 0, 0, 0, 0, 0) || sc(NR_sigprocmask, 2, (long)&none, 0, 8, 0, 0))
     die(124);
   t->out.tid = (u64)sc(NR_gettid, 0, 0, 0, 0, 0, 0);
+  __atomic_store_n(&t->sh->tid, (u32)t->out.tid, __ATOMIC_RELEASE);
 #if defined(__aarch64__)
   __asm__ volatile("msr s3_3_c4_c4_0, xzr\n\tmsr s3_3_c4_c4_1, xzr" ::: "memory");
 #elif defined(__arm__)

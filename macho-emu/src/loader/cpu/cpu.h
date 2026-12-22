@@ -155,6 +155,26 @@ public:
     return 0;
   }
 
+  // Real threads: thread_suspend, thread_resume and the registers of a thread (the order of threadState). They return
+  // the Mach kernel result. suspendThread returns when the thread has stopped; the calling thread itself stops
+  // when its call returns.
+  virtual int suspendThread(uint64_t id) {
+    (void)id;
+    return 5;
+  }
+
+  virtual int resumeThread(uint64_t id) {
+    (void)id;
+    return 5;
+  }
+
+  virtual int accessThread(uint64_t id, std::vector<uint64_t>& state, bool write) {
+    (void)id;
+    (void)state;
+    (void)write;
+    return 5;
+  }
+
   // Around a host call that can block: BEGIN releases the lock of the loader state, the call with BEGIN false
   // takes it again.
   virtual void hostWait(bool begin) {

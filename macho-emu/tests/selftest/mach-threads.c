@@ -1,6 +1,5 @@
 // task_threads, thread_suspend, thread_resume and thread_get_state, as LeakSanitizer stops the world with them. The
-// outputs that the loader cannot give (threads on host threads of --native without --green-threads: KERN_FAILURE)
-// are reported as a limit and the test ends with 0. Measured on macOS 26: thread_resume of a thread that is not
+// cases that are harder to get right are in thread-suspend.c. Measured on macOS 26: thread_resume of a thread that is not
 // suspended is KERN_FAILURE, a port that is no thread KERN_INVALID_ARGUMENT, a flavor that does not exist
 // KERN_INVALID_ARGUMENT.
 #include <mach/mach.h>
@@ -64,16 +63,7 @@ int main(void) {
   CHECK(task_threads(mach_task_self(), &list, &n) == KERN_SUCCESS && n == 2);
   CHECK(thread_resume(wp) == KERN_FAILURE);
 
-  kern_return_t k = thread_suspend(wp);
-
-  if (k == KERN_FAILURE) {
-    printf("limit: the threads cannot be suspended\n");
-    stop = 1;
-    pthread_join(t, 0);
-    return fails != 0;
-  }
-
-  CHECK(k == KERN_SUCCESS);
+  CHECK(thread_suspend(wp) == KERN_SUCCESS);
   usleep(20000); // a running worker would count meanwhile
   unsigned long c1 = counter;
 
