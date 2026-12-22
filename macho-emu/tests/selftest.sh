@@ -341,6 +341,7 @@ locale-mac1 locale-mac1 0
 locale-mac2 locale-mac2 0
 locale-iconv locale-iconv 0
 locale-wide locale-wide 0
+wprintf wprintf 0
 wide-printf wide-printf 0
 wide-scanf wide-scanf 0
 wide-stream wide-stream 0

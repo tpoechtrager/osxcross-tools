@@ -104,42 +104,56 @@ size_t wcsftime(wchar* b, size_t n, const wchar* f, const void* t) {
   return 0;
 }
 
-/* Wide to narrow: the digits of a number are ASCII. */
-static size_t narrow(const wchar* s, char* b, size_t n) {
-  size_t i = 0;
+/* Wide to narrow: the digits of a number are ASCII. The whole string, since a number may have thousands of digits:
+   in BUF of N bytes when it fits, else in memory that the caller frees. Without memory it is cut. */
+static char* narrow(const wchar* s, char* buf, size_t n) {
+  size_t len = 0, i;
+  char* b = buf;
 
-  while (s[i] && i + 1 < n) {
-    b[i] = s[i] > 127 ? '?' : s[i];
-    i++;
+  while (s[len])
+    len++;
+
+  if (len >= n) {
+    b = malloc(len + 1);
+    if (!b) {
+      b = buf;
+      len = n - 1;
+    }
   }
 
-  b[i] = 0;
-  return i;
+  for (i = 0; i < len; i++)
+    b[i] = s[i] > 127 ? '?' : s[i];
+
+  b[len] = 0;
+  return b;
 }
 
 #define WCS(name, type, call)                                                                      \
   type name(const wchar* s, wchar** e, int base) {                                                 \
-    char b[128];                                                                                   \
-    size_t n = narrow(s, b, sizeof b);                                                             \
+    char small[128];                                                                               \
+    char* b = narrow(s, small, sizeof small);                                                      \
     char* end;                                                                                     \
     type v = call;                                                                                 \
     if (e)                                                                                         \
       *e = (wchar*)s + (end - b);                                                                  \
-    (void)n;                                                                                       \
+    if (b != small)                                                                                \
+      free(b);                                                                                     \
     return v;                                                                                      \
   }
 WCS(wcstol, long, (long)strtoll(b, &end, base))
 WCS(wcstoul, unsigned long, (unsigned long)strtoull(b, &end, base))
 WCS(wcstoll, long long, strtoll(b, &end, base))
 WCS(wcstoull, unsigned long long, strtoull(b, &end, base))
-#define WCSF(name, type, conv)                                                                           \
+#define WCSF(name, type, conv)                                                                     \
   type name(const wchar* s, wchar** e) {                                                           \
-    char b[128];                                                                                   \
+    char small[128];                                                                               \
+    char* b = narrow(s, small, sizeof small);                                                      \
     char* end;                                                                                     \
-    narrow(s, b, sizeof b);                                                                        \
-    type v = conv(b, &end);                                                                      \
+    type v = conv(b, &end);                                                                        \
     if (e)                                                                                         \
       *e = (wchar*)s + (end - b);                                                                  \
+    if (b != small)                                                                                \
+      free(b);                                                                                     \
     return v;                                                                                      \
   }
 WCSF(wcstod, double, strtod)
