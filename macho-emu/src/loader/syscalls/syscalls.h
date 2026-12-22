@@ -141,4 +141,5 @@ private:
 
   std::vector<void*> sems; // the host's sem_t of the guest's named semaphores, by number (null: closed)
   void sysMachSession(uint64_t buf, uint64_t size);
+  void sysRenameFlags(uint64_t block);
 };

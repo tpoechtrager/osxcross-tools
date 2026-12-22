@@ -53,6 +53,7 @@
   SYSL      _emu_sysinfo, 0x1090
   SYSL      _emu_vm_query, 0x10a0
   SYSL      _emu_mach_session, 0x1180
+  SYSL      _emu_renamex, 0x1200
   SYSL      _emu_sysvipc, 0x1130
   SYSL      _emu_munmap, 73
   SYSL      _emu_madvise, 75

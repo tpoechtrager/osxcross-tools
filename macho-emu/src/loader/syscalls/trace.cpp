@@ -100,6 +100,7 @@ const CallInfo CALLS[] = {
     {guest::Call::ThreadPointer, "ThreadPointer", Result::Plain, true},
     {guest::Call::ThreadControl, "ThreadControl", Result::Plain, true},
     {guest::Call::VmQuery, "VmQuery", Result::Plain, true},
+    {guest::Call::RenameFlags, "RenameFlags", Result::NegErrno, true},
 };
 
 const CallInfo* findCall(uint64_t num) {
@@ -524,6 +525,10 @@ void Syscalls::dispatchTraced() {
     case guest::Call::HostInfo: // 0 number of CPUs, 1 fixed clock
     case guest::Call::TerminalInfo: // fd
       args = dec(r0);
+      break;
+
+    case guest::Call::RenameFlags: // block of arguments (files-rename.cpp)
+      args = ptr(r0);
       break;
 
     case guest::Call::Extras: // operation (extras.cpp), block of arguments

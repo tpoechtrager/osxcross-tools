@@ -402,6 +402,10 @@ void Syscalls::dispatchCall() {
       sysDyld(r0);
       return;
 
+    case guest::Call::RenameFlags:
+      sysRenameFlags(r0);
+      return;
+
     case guest::Call::MachSession:
       sysMachSession(r0, r1);
       return;

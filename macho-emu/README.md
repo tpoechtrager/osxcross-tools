@@ -1355,6 +1355,9 @@ With `--native`:
   with the `FTS` and `FTSENT` of the SDK headers. The newer interface for deployment targets of macOS 28 (`$NFTS`)
   is missing.
 - On x86_64 and i386 macOS only the `$INODE64` names of `glob` and `fts` exist.
+- `creat`, `renamex_np` and `renameatx_np` (`RENAME_SWAP` and `RENAME_EXCL`, on Linux with `renameat2`) work.
+  `RENAME_SECLUDE`, `RENAME_NOFOLLOW_ANY` and `RENAME_RESOLVE_BENEATH` fail with `ENOTSUP`, as do `clonefile`,
+  `clonefileat` and `fclonefileat`.
 
 ### Math library
 
