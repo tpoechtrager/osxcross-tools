@@ -129,9 +129,8 @@ int main(void) {
   curl_multi_remove_handle(m, c);
   curl_multi_cleanup(m);
 
-  // No TLS in this library.
-  curl_easy_setopt(c, CURLOPT_URL, "https://127.0.0.1/");
-  CHECK(curl_easy_perform(c) == CURLE_UNSUPPORTED_PROTOCOL);
+  // HTTPS has a test of its own (optlib-curl-tls.c).
+  CHECK(curl_version_info(CURLVERSION_NOW)->features & CURL_VERSION_SSL);
   curl_easy_cleanup(c);
   curl_global_cleanup();
   pthread_join(t, 0);

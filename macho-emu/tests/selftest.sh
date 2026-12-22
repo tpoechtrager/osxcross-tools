@@ -1184,6 +1184,44 @@ optlib_check() {
 optlib_lacks() {
   [ -f "$SDK/usr/lib/$1.tbd" ] && ! grep -qw -- "$2" "$SDK/usr/lib/$1.tbd" && echo "$3"
 }
+# HTTPS with the libcurl of OPTLIBS against local servers (tls-server.py) with a test CA. The iOS SDKs have no curl
+# headers, those of the macOS SDK are used.
+optlib_tls_check() {
+  [ -f "$RT/libcurl.4.dylib" ] && [ "${EMU_PREBUILT:-0}" != 1 ] || return 0
+  if ! command -v openssl > /dev/null || ! command -v python3 > /dev/null; then
+    echo "SKIP optlib-curl-tls: the host has no openssl or python3 for the test server"; return 0
+  fi
+  local t=optlib-curl-tls d="$OUT/tls" pid ports i inc=$SDK/usr/include/curl lib=-lcurl name want envs url got
+  n=$((n+1)); rm -rf "$d"; mkdir -p "$d/include"
+  [ -f "$inc/curl.h" ] || inc=$(ls -d "$B"/sdks/MacOSX*.sdk/usr/include/curl | tail -1)
+  [ -e "$SDK/usr/lib/libcurl.4.tbd" ] || [ -e "$SDK/usr/lib/libcurl.4.dylib" ] || lib=$RT/libcurl.4.dylib
+  ln -s "$inc" "$d/include/curl"
+  "$CLANG_REF" -O2 -fuse-ld="$LD" -I"$d/include" "$B/tests/selftest/$t.c" "$lib" -o "$OUT/$t" > "$OUT/$t.ld.log" 2>&1
+  [ -x "$OUT/$t" ] || { echo "FAIL $t: does not build"; fail=$((fail+1)); return; }
+  "$B/tests/selftest/tls-certs.sh" "$d" > "$d/certs.log" 2>&1 ||
+    { echo "FAIL $t: cannot make the certificates ($d/certs.log)"; fail=$((fail+1)); return; }
+  python3 -I "$B/tests/selftest/tls-server.py" "$d/ports" "$d"/{good,wrong-host,expired,unknown}.{pem,key} \
+    > "$d/server.log" 2>&1 & pid=$!
+  for i in $(seq 100); do [ -f "$d/ports" ] && break; sleep 0.1; done
+  read -r -a ports < "$d/ports"
+  # name, expected CURLcode (60: certificate refused, 77: no CA certificates), environment, port, CURLOPT_CAINFO
+  while read -r name want envs i url; do
+    (cd "$d" && exec "$EMU_RUN" $RUN_OPT --timeout 300 --env "$envs" "$OUT/$t" "https://127.0.0.1:${ports[$i]}/" $url) > "$d/$name.out" 2> "$d/$name.err"; got=$?
+    [[ $got =~ ^($want)$ ]] ||
+      { echo "FAIL $t $name: CURLcode $got, expected $want: $(tail -1 "$d/$name.err")"; fail=$((fail+1)); }
+  done <<EOF
+good 0 CURL_CA_BUNDLE=$d/ca.pem 0
+cert-file 0 SSL_CERT_FILE=$d/ca.pem 0
+cert-dir 0 SSL_CERT_DIR=$d/certs 0
+cainfo 0 IGNORED=1 0 $d/ca.pem
+wrong-host 60 CURL_CA_BUNDLE=$d/ca.pem 1
+expired 60 CURL_CA_BUNDLE=$d/ca.pem 2
+unknown-ca 60 CURL_CA_BUNDLE=$d/ca.pem 3
+host-store 60|77 IGNORED=1 0
+no-bundle 77 CURL_CA_BUNDLE=$d/no-such-file 0
+EOF
+  kill "$pid"; wait "$pid" 2> /dev/null
+}
 optlibs_check() {
   optlib_check iconv libiconv.2.dylib -liconv
   local f flags=()
@@ -1202,6 +1240,7 @@ optlibs_check() {
   optlib_check sqlite3 libsqlite3.dylib -lsqlite3
   optlib_check xml2 libxml2.2.dylib -I"$SDK/usr/include/libxml2" -lxml2
   [ -f "$SDK/usr/include/curl/curl.h" ] && optlib_check curl libcurl.4.dylib -lcurl
+  optlib_tls_check
 }
 for id in $(echo "$TABLE" | awk 'NF {print $1}'); do
   [ -n "$EMU_ONLY" ] && ! [[ $id =~ $EMU_ONLY ]] && continue

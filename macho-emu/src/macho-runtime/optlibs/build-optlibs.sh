@@ -111,7 +111,8 @@ opt_alias() {
 opt_has_stub() { [ -e "$SDK/usr/lib/$1.tbd" ] || [ -e "$SDK/usr/lib/$1.dylib" ]; }
 
 for opt in $OPT_LIST; do
-  if opt_has_stub "$(optlib_stub "$opt")"; then
+  # The iOS SDKs have no libcurl; programs there link against the library of the runtime.
+  if opt_has_stub "$(optlib_stub "$opt")" || [ "$opt" = curl ]; then
     step "Optional library $opt"
     opt_t0=$SECONDS
     . "$OPTD/$opt.sh"

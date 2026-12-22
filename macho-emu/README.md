@@ -394,7 +394,17 @@ against the SDK finds the library in the runtime directory.
 | `ffi` | `libffi.dylib` | [libffi](https://sourceware.org/libffi/) 3.8.3, MIT | Without Apple's `ffi_find_closure_for_code_np`. |
 | `sqlite3` | `libsqlite3.dylib` | [SQLite](https://sqlite.org/) 3.55.0, public domain | With FTS3 to FTS5, R-tree, column metadata, snapshots, unlock notification and loadable extensions; without the locking styles of macOS (`flock`, AFP, proxy files). |
 | `xml2` | `libxml2.2.dylib` | [libxml2](https://gitlab.gnome.org/GNOME/libxml2) 2.13.9, MIT | The last series with the ABI of `libxml2.2`, without the DocBook functions. Other encodings come from `libiconv.2`, not ICU: only those of the C library. |
-| `curl` | `libcurl.4.dylib` | [curl](https://curl.se/) 8.24.0, curl license | Without TLS (no `https`), without the other optional libraries of curl but zlib (none with `ZLIB=0`), and without the system proxy lookup of macOS. |
+| `curl` | `libcurl.4.dylib` | [curl](https://curl.se/) 8.24.0, curl license, with TLS from [LibreSSL](https://www.libressl.org/) 4.4.1 (OpenSSL, SSLeay and ISC licenses) | Also built for platforms whose SDK has no libcurl (iOS). Without the other optional libraries of curl but zlib (none with `ZLIB=0`), without HTTP/2 and without the system proxy lookup of macOS. See below for HTTPS. |
+
+The `libcurl` of `OPTLIBS=curl` verifies the certificate and the host name of HTTPS servers by  
+default. LibreSSL is linked into it and exports nothing, so a program may bring its own OpenSSL. The  
+random numbers are those of the runtime, which takes them from the host. The CA certificates are  
+those of the host: the first of `/etc/ssl/certs/ca-certificates.crt`,  
+`/etc/pki/tls/certs/ca-bundle.crt` and `/etc/ssl/cert.pem` that exists, else the directory  
+`/etc/ssl/certs`. `CURL_CA_BUNDLE`, `SSL_CERT_FILE` and `SSL_CERT_DIR` choose others, as for the  
+`curl` tool, and `CURLOPT_CAINFO` or `CURLOPT_CAPATH` of the program replace all of them. Without  
+any certificates the connection fails with `error adding trust anchors`; verification stays on. Apple's  
+Keychain and `openssl.cnf` are not used.
 
 ### C++ libraries and ARM exceptions
 
