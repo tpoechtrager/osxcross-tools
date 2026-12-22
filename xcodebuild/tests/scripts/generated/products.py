@@ -6,6 +6,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -204,9 +205,11 @@ def compare_batch(options, directory):
                     [options.xcodebuild, "-target", target] + args, env=env,
                     cwd=directory, stdout=log,
                     stderr=subprocess.STDOUT).returncode
-    ours = normalize(json.loads(subprocess.run(
-        [sys.executable, COLLECT, directory], stdout=subprocess.PIPE,
-        check=True).stdout))
+    tree = subprocess.run([sys.executable, COLLECT, directory],
+                          stdout=subprocess.PIPE, check=True).stdout.decode()
+    write(directory + "/ours.tree", tree)
+    shutil.rmtree(directory + "/build")
+    ours = normalize(json.loads(tree))
     out = []
     for name, case in cases:
         lines = []

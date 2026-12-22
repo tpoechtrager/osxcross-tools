@@ -140,7 +140,7 @@ def read(path):
 
 
 RUNNER = r'''
-import concurrent.futures, json, os, subprocess, sys
+import concurrent.futures, json, os, shutil, subprocess, sys, time
 root = os.path.abspath(sys.argv[1])
 env = dict(os.environ, LC_ALL="en_US.UTF-8")
 if sys.argv[2]:
@@ -148,20 +148,23 @@ if sys.argv[2]:
 def one(name):
     path = os.path.join(root, name)
     args = json.load(open(path + "/args.json"))
-    try:
-        p = subprocess.run(["nice", "xcodebuild"] + args, cwd=path, env=env,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           timeout=3000)
-        out, err, code = p.stdout, p.stderr, p.returncode
-    except subprocess.TimeoutExpired:
-        out, err, code = b"", b"timeout", -1
-    open(path + "/apple.out", "wb").write(out)
-    open(path + "/apple.err", "wb").write(err)
-    open(path + "/apple.rc", "w").write(str(code))
+    end = time.time() + 3000
+    with open(path + "/apple.out", "wb") as out, \
+            open(path + "/apple.err", "wb") as err:
+        p = subprocess.Popen(["nice", "xcodebuild"] + args, cwd=path, env=env,
+                             stdout=out, stderr=err)
+        while p.poll() is None:
+            time.sleep(.2)
+            full = shutil.disk_usage(path).free < 10 * 1000 ** 3
+            if full or time.time() > end:
+                p.kill()
+                err.write(b"disk full" if full else b"timeout")
+    open(path + "/apple.rc", "w").write(str(p.returncode))
     if os.path.exists(root + "/../collect.py"):
         tree = subprocess.run([sys.executable, root + "/../collect.py", path],
                               stdout=subprocess.PIPE).stdout
         open(path + "/apple.tree", "wb").write(tree)
+    shutil.rmtree(path + "/build", ignore_errors=True)
 with concurrent.futures.ThreadPoolExecutor(2) as pool:
     list(pool.map(one, sorted(os.listdir(root))))
 '''
