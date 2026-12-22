@@ -604,7 +604,8 @@ and [sigdefault.c](tests/selftest/sigdefault.c) for the tests; the last two comp
   `SO_NOSIGPIPE` give only the error.
 - A signal whose default action ends the program ends the loader by the same signal of the host (a shell  
   shows 128 plus the Linux number), without a core file. `SIGEMT`, which Linux lacks, ends it by `SIGSTKFLT`, which  
-  a parent under the emulator sees as `SIGEMT`. `abort()` without a handler of `SIGABRT` exits with 134. The stop  
+  a parent under the emulator sees as `SIGEMT`. `abort()` ends the program by `SIGABRT` (134 in a shell) after a  
+  handler of `SIGABRT`, or without one, also when the signal is blocked or ignored. The stop  
   signals (`SIGSTOP`, `SIGTSTP`, `SIGTTIN`, `SIGTTOU`) stop the loader by the same signal, and with `--native` its  
   helper.
 

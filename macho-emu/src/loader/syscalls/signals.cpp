@@ -475,6 +475,11 @@ void Signals::raiseThread(Thread& t, int sig, const Info& i) {
 
 // ---- Delivery ----
 
+void Signals::abortProgram() {
+  act[D_ABRT] = Action();
+  defaultAction(D_ABRT);
+}
+
 void Signals::defaultAction(int sig) {
   switch (sig) {
     case D_URG: case D_CONT: case D_CHLD: case D_IO: case D_WINCH: case D_INFO:

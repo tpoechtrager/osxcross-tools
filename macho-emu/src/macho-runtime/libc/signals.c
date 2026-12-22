@@ -202,7 +202,7 @@ int sigismember(const sigset_t* s, int sig) {
   return (*s >> (sig - 1)) & 1;
 }
 
-/* abort(): a handler of SIGABRT runs first; when it returns, or without one, the program ends with 134. */
+/* abort(): a handler of SIGABRT runs first; when it returns, or without one, the loader ends the program by SIGABRT. */
 void emu_abort_signal(void) {
   struct sigaction a;
 

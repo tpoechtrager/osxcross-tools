@@ -77,6 +77,16 @@ static int child(const char* what, int sig, const char* fds) {
   }
   else if (!strcmp(what, "exit"))
     return sig;
+  else if (!strncmp(what, "abort", 5)) {
+    if (!strcmp(what, "abort-blocked")) {
+      sigset_t m;
+      sigemptyset(&m);
+      sigaddset(&m, SIGABRT);
+      sigprocmask(SIG_BLOCK, &m, 0);
+    } else if (!strcmp(what, "abort-ignored"))
+      signal(SIGABRT, SIG_IGN);
+    abort();
+  }
   return 0;
 }
 
@@ -109,6 +119,23 @@ static void defaults(void) {
       if (waitpid(pid, &st, 0) == pid)
         status(sig, st);
     }
+  }
+}
+
+/* abort() without a handler, and with SIGABRT blocked or ignored. */
+static void aborts(void) {
+  static const char* how[] = {"abort", "abort-blocked", "abort-ignored"};
+
+  for (int k = 0; k < 3; k++) {
+    int st;
+    pid_t pid = start(how[k], 0);
+
+    if (pid < 0 || waitpid(pid, &st, 0) != pid)
+      printf("%s: no child\n", how[k]);
+    else if (WIFSIGNALED(st))
+      printf("%s: signaled %d\n", how[k], WTERMSIG(st));
+    else
+      printf("%s: status 0x%x\n", how[k], st);
   }
 }
 
@@ -229,8 +256,10 @@ int main(int argc, char** argv) {
   if (argc > 4 && !strcmp(argv[1], "child"))
     return child(argv[2], atoi(argv[3]), argv[4]);
   setvbuf(stdout, 0, _IONBF, 0);
-  if (argc < 2 || strcmp(argv[1], "children"))
+  if (argc < 2 || strcmp(argv[1], "children")) {
     defaults();
+    aborts();
+  }
   if (argc < 2 || strcmp(argv[1], "defaults"))
     children();
   printf("done\n");

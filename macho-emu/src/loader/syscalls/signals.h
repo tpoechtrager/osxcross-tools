@@ -54,6 +54,9 @@ public:
   // A signal from the host (handler of the loader: only atomics and a write).
   void hostArrived(int sig, const siginfo_t* si);
 
+  // abort() without a handler of SIGABRT, or after it returned: the program ends by SIGABRT.
+  void abortProgram();
+
   // The host status of a child (wait4) with Darwin's signal numbers.
   static int darwinStatus(int hostStatus);
   static int toHost(int sig);   // 0: no such signal on the host

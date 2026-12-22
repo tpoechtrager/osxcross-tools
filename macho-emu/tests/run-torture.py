@@ -265,7 +265,8 @@ def sh(cmd, timeout):
     try:
         p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
                            stdin=subprocess.DEVNULL)
-        return p.returncode, p.stdout.decode(errors='replace')
+        # A signal that ended the program (abort: SIGABRT) as a shell reports it: 128 + its number.
+        return (p.returncode if p.returncode >= 0 else 128 - p.returncode), p.stdout.decode(errors='replace')
     except subprocess.TimeoutExpired:
         return -1, 'timeout'
 

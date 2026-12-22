@@ -83,8 +83,7 @@ void Syscalls::dispatchCall() {
         fflush(out);
       }
 
-      machine.exitStatus = EXIT_ABORT;
-      machine.cpu().stop();
+      machine.sigs.abortProgram(); // ends the loader by SIGABRT, as Darwin's abort()
       return;
     }
 

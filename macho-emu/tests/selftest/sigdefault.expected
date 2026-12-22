@@ -37,6 +37,9 @@
 29: exited 0
 30: signaled 30 core 0
 31: signaled 31 core 0
+abort: signaled 6
+abort-blocked: signaled 6
+abort-ignored: signaled 6
 SIGCHLD exit 3: CLD_EXITED status 3 pid child
 SIGCHLD raise USR1: CLD_KILLED status 30 pid child
 SIGCHLD raise STOP: CLD_STOPPED status 17 pid child
